@@ -202,7 +202,8 @@ CODES = {
         "problem",
         "A file is larger than this reader's cap for its kind, or its index gives a data file a"
         " length over the cap, and is not read; or a run's fields over all their levels, with"
-        " their masks, are over 4 GiB.",
+        " their masks, are over 4 GiB; or a run's chunks declare more than 256 MiB of bytes that"
+        " another of its chunks declares too.",
     ),
     "json.invalid": (
         "problem",
@@ -592,7 +593,7 @@ CODES = {
     ),
     "chunk.bounds": (
         "problem",
-        "A chunk reaches past the end of its resource, or shares bytes of it with another chunk.",
+        "A chunk reaches past the end of its resource.",
     ),
     "chunk.source": ("problem", "A chunk's locator is not one of its level: a source chunk gives `source` (raw or npz_member), a play chunk gives resource, byte_offset and byte_length."),
     "chunk.time": ("problem", "A chunk's time bounds are not the times of its first and last rows, as the same 64-bit numbers; or a static array's chunk, which no time indexes, gives time bounds."),
@@ -1378,35 +1379,46 @@ class Index:
         self.shared_bytes()
 
     def shared_bytes(self):
-        """No chunk shares bytes of a data file with another, of its array or of another (F3 of the
-        search, 10 December 2026, the lane's proposal: neither the recorder nor the packager writes
-        two chunks over one byte, in 49 packages and 2,880 chunks, and chunks over the same bytes
-        declared 8.4 GB from 2.3 MB on disk): every chunk's span sorted once and swept, before any
-        byte is read, a chunk that begins before the furthest end so far is chunk.bounds, and its
-        array is not read on. A chunk of no bytes shares none; a .npz member has no span."""
+        """The bytes a run's chunks declare over bytes another of its chunks declares too, held to
+        C.SHARED_LIMIT before any byte is read (F3 of the search, 10 December 2026, the lane's
+        proposal: the viewer's own packages of bodies give two arrays one span of a data file, so a
+        share is allowed, and chunks over the same bytes declared 8.4 GB from 2.3 MB on disk). The
+        spans of the data files (every play chunk's, as locator reads it whatever else it gives,
+        and every raw source's) are swept once in order: the bytes shared are their lengths past
+        the bytes they cover. Past the limit, size.cap, and no array with a chunk that shares is
+        read on: every such chunk is found (the one that holds the furthest end with the one that
+        begins before it), so no order of the arrays decides which. A .npz member has no span."""
         spans = []
-        for order, (key, held) in enumerate(self.arrays.items()):
-            for k, chunk in enumerate(held["chunks"]):
+        for key, held in self.arrays.items():
+            for chunk in held["chunks"]:
                 where = chunk.get("source") if self.level == "source" else chunk
-                if not (isinstance(where, dict) and where.get("kind", "raw") == "raw"):
+                raw = isinstance(where, dict)
+                raw = raw and (self.level == "play" or where.get("kind") == "raw")
+                if not (raw and isinstance(where.get("resource"), str)):
                     continue
                 offset, length = where.get("byte_offset"), where.get("byte_length")
-                placed = isinstance(where.get("resource"), str) and C.count(offset)
-                if placed and C.count(length) and length > 0:
-                    resource = where["resource"]
-                    spans.append((resource, int(offset), int(offset) + int(length), order, k, key))
-        spans.sort()
-        reach, report = {}, self.package.report
-        for resource, start, end, _, k, key in spans:
-            if start < reach.get(resource, 0):
-                said = f"shares bytes of {resource} with another chunk (from byte {start:,})"
-                at = f"arrays.{key}.chunks[{k}]"
-                said = f"{self.file}: chunk {k} of {key!r} {said}."
-                report.add("chunk.bounds", said, self.file, at)
+                if C.count(offset) and C.count(length) and length > 0:
+                    end = int(offset) + int(length)
+                    spans.append((where["resource"], int(offset), end, key))
+        spans.sort(key=lambda span: span[:3])
+        shared, sharing, reach = 0, set(), {}  # resource -> (the furthest end so far, its array)
+        for resource, start, end, key in spans:
+            furthest, holder = reach.get(resource, (0, None))
+            if start < furthest:
+                shared += min(end, furthest) - start
+                sharing.update((key, holder))
+            if end > furthest:
+                reach[resource] = (end, key)
+        if shared > C.SHARED_LIMIT:
+            said = f"its chunks declare {shared:,} bytes that another of its chunks declares too"
+            said = f"{said}, over the limit of {C.SHARED_LIMIT:,}"
+            said = f"{said}: the arrays that share are not read"
+            said = f"{self.file}: {said}."
+            self.package.report.add("size.cap", said, self.file, "arrays")
+            for key in sharing:
                 self.arrays.pop(key, None)
                 self.sound.discard(key)
                 self.broken.add(key)
-            reach[resource] = max(reach.get(resource, 0), end)
 
     def descriptor(self, key, d):
         """An array's descriptor held to the contract: the descriptor with its whole numbers as integers, or None where it

@@ -1344,6 +1344,12 @@ DEPTH_LIMIT = 64
 # product of its shape is taken, so that a shape of very many axes costs no bigint product. Another
 # number is this one line, and the reader's copy (names()' limits) is held equal to it.
 AXES_LIMIT = 8
+# How many bytes a run's chunks may declare that another of its chunks declares too (F3 of the
+# search, 10 December 2026, the lane's proposal): a share is allowed (the viewer's own packages of
+# bodies give two arrays one span of a data file), and past this many bytes shared, size.cap is
+# said before any byte is read and the arrays that share are not read. One line, and names()'
+# limits.
+SHARED_LIMIT = 1 << 28
 # How many places of one code are said of one document (F6 of the search, 10 December 2026, the
 # lane's proposal): a path of a machine is found as its parts, at most this many are written and
 # said, and those past them in one last line. Every place of a number that is not finite is kept,
@@ -1709,6 +1715,7 @@ def names():
         "limits": {
             "manifest": MANIFEST_LIMIT, "json": JSON_LIMIT, "resource": RESOURCE_LIMIT,
             "whole": WHOLE_LIMIT, "depth": DEPTH_LIMIT, "axes": AXES_LIMIT, "places": PLACES_LIMIT,
+            "shared": SHARED_LIMIT,
         },
         "patterns": {"id": ID_PATTERN, "namespaced": NAMESPACED_PATTERN, "capability": CAPABILITY_PATTERN, "path": PATH_PATTERN, "sha256": SHA256_PATTERN, "words": WORDS_PATTERN, "version": VERSION_PATTERN, "created": CREATED_PATTERN, "category": CATEGORY_PATTERN, "machine": MACHINE_PATTERN},
         "source_kinds": list(SOURCE_KINDS),
