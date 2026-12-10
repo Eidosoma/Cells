@@ -78,7 +78,10 @@ its presets in its document of hints ("How a package is first shown").
   list, an object, a number, a string, `null`, `true`, `1.5`, a 400-digit integer or, for a string, a key of every
   JavaScript object; every 29th such pair, in document order, and every 97th of the five packages revision 1.7
   added), neither stops, and the two give the same verdict and the same codes. Every pair of each package's documents
-  was run once outside the suite, with no difference (48,514 packages for the first four).
+  was run once outside the suite, with no difference (48,514 packages for the first four). It imports nothing of the
+  view, so that main's gate runs it in a tree that holds, of the viewer, only its parity lists;
+  `tests/spatial_replay_view_parity.test.mjs` holds the reader to the view's own code (a hint's chart as the charts'
+  reader holds it, a member's scale in the view's legend, a body's binding and the card of what models a part).
 - `schema/spatial_replay/`: `registry.json`, the name table, and one JSON Schema (draft 2020-12) of each document,
   written by `tools/replay_schema.py`, which also writes this text's tables of track kinds, of shape kinds, of
   capabilities and of codes.
@@ -2142,12 +2145,15 @@ These are written in each validator's own code and are not in `registry.json`:
   the reader's. This is main's behaviour for tracks on entities, which the lead kept; an entry of a population's
   track, of a field's track, of an exchange or on a domain's elements is read by both only once it is whole and held
   (rule 20).
-- **A document nested deeply.** Neither validator caps a document's depth. A JSON document nested about 2,000 deep
-  stops the tools' validator as it searches it for a path of a machine and for numbers that are not finite (Python's
-  limit on recursion; one nested about 10,000 deep is `json.invalid` to its JSON reader), while the reader's validator
-  reads it; the reader's own search for a path of a machine stops past about 5,000. The depths are those of the
-  machine's Python and Node, and the mutation test makes no such document. A cap on depth, the same in both, is the
-  lead's to set.
+- **A document nested deeply.** Neither validator caps a document's depth. Measured on a play package of the fixture
+  `gaps` with a list nested in a field no validator reads, in its manifest or in a view (Python 3.13.5, its limit on
+  recursion 1,000; Node 24.17.0): the tools' validator reads a document nested 496 deep and stops from 497 deep, with
+  Python's `RecursionError` and no report, as it searches the document for a path of a machine and for numbers that
+  are not finite; its JSON reader alone reads 9,998 deep, so from 9,999 deep the document is `json.invalid` and the
+  validator answers again. The reader's validator reads a manifest nested 2,022 deep and a view 2,021 deep, and throws
+  (`RangeError`, its stack) one level deeper. The deepest document of every fixture, source and packed, and of
+  Milestone 0's two recordings is 8 deep (a view, and a packaging report). The mutation test makes no such document.
+  A cap on depth, the same in both, is the lead's to set.
 
 Otherwise the two give one verdict and one set of codes: on the table of breaches, and on every package of the test
 that makes the values of nine sound packages wrong one by one (`tests/spatial_replay.test.mjs`). Their sentences may
