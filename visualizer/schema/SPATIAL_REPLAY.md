@@ -2656,8 +2656,12 @@ both validators (O28); a map of a `sample` axis refused, `array.descriptor`, in 
 main holds them for the promotion (O30); and `worked` kept to `rate` and `turns`.
 
 **The lead's independent review of 10 December 2026** (five blocking faults and four smaller ones, each mended on the
-lane's branch with a row of the engine's tests and of the parity file that fails before it): no input, however
-malformed, makes either validator throw, hang or run past its bounds. What the text says because of it: an exchange
+lane's branch with a row of the engine's tests and of the parity file that fails before it): none of the review's
+inputs makes either validator throw, hang or run past its bounds. A search for the same kinds of fault beyond the
+review found fifteen more; seven are mended the same way (one, of an array's axes, in part), and nine are put to the
+lead: four that need a limit or a refusal of the lead's (the number of an array's axes, chunks that share bytes, the
+places kept of a document, a `.npz` member's size) and five walks that cost the product of two counts within the
+caps. What the text says because of it: an exchange
 whose `entity_ids` are not its bodies' ids is `track.entity`, once, and its rows are not read (B1; both validators had
 thrown counting them); an array of no rows with bricks, and a level of a factor far past its grid, cost no more than
 their bytes (B2, B3: no rule changed, and every level the same bytes); a path the system cannot reach is a file that
