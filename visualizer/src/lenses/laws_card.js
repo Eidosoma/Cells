@@ -97,11 +97,34 @@ const affineWords = ({ parameter, scale, offset }) => {
   const term = scale === 1 ? parameter : scale === -1 ? `−${parameter}` : `${scale < 0 ? "−" : ""}${Math.abs(scale)}×${parameter}`;
   return offset === 0 ? term : `${term} ${offset > 0 ? "+" : "−"} ${Math.abs(offset)}`;
 };
-/** A mode's count: an integer, a parameter's name, a leading "-" negating it, or an integer affine expression, signed as a whole. */
+/**
+ * An exact integer linear count of several parameters, the sum of scale × parameter over its terms plus an offset, as the
+ * manifest writes it ({terms: [[parameter, scale], ...], offset}: forms.py's Linear, FR-86, at main d7788d4c4), in words as
+ * the engine's library pages write it ("n_H - n_ATP"), with a true minus sign: "n_H − n_ATP", "2×n_H − n_ATP + 1".
+ */
+const isLinear = (count) =>
+  Boolean(count) && typeof count === "object" && !Array.isArray(count) && Array.isArray(count.terms) && count.terms.length > 0 && Number.isInteger(count.offset)
+  && count.terms.every((term) => Array.isArray(term) && typeof term[0] === "string" && Number.isInteger(term[1]) && term[1] !== 0);
+const linearWords = ({ terms, offset }) => {
+  const said = terms.map(([parameter, scale], index) => {
+    const size = Math.abs(scale) === 1 ? parameter : `${Math.abs(scale)}×${parameter}`;
+    return index === 0 ? `${scale < 0 ? "−" : ""}${size}` : ` ${scale < 0 ? "−" : "+"} ${size}`;
+  });
+  return `${said.join("")}${offset === 0 ? "" : ` ${offset > 0 ? "+" : "−"} ${Math.abs(offset)}`}`;
+};
+/** A change's count, unsigned: as the engine writes it, an affine or a linear count in words. */
+const changeWords = (count) => (isAffine(count) ? affineWords(count) : isLinear(count) ? linearWords(count) : count);
+/** A mode's count: an integer, a parameter's name, a leading "-" negating it, or an integer affine or linear expression, signed as a whole. */
 const countWords = (count) => {
   if (isAffine(count)) {
     const outward = count.scale > 0 ? count : { parameter: count.parameter, scale: -count.scale, offset: -count.offset };
     return `${count.scale > 0 ? "+" : "−"}${outward.offset === 0 ? affineWords(outward) : `(${affineWords(outward)})`}`;
+  }
+  if (isLinear(count)) {
+    // Signed as a whole by its first term, as an affine count is by its scale.
+    const up = count.terms[0][1] > 0;
+    const outward = up ? count : { terms: count.terms.map(([parameter, scale]) => [parameter, -scale]), offset: -count.offset };
+    return `${up ? "+" : "−"}${outward.terms.length === 1 && outward.offset === 0 ? linearWords(outward) : `(${linearWords(outward)})`}`;
   }
   return typeof count === "number" ? (count > 0 ? `+${count}` : `−${-count}`) : String(count).startsWith("-") ? `−${String(count).slice(1)}` : `+${count}`;
 };
@@ -349,7 +372,7 @@ function describePiece(library, piece, drawn, map) {
         sections.push({ title: "Reads", items: value.map((read) => ({ label: read.name, code: true, detail: `${read.mode}, at the ${read.stage} stage${read.scoped ? ", only the slots it names" : ""}` })) });
         break;
       case "changes":
-        sections.push({ title: "Changes", items: value.map((row) => ("species" in row ? { label: row.species, detail: `valence ${row.valence}, relative permeability ${row.relative_permeability}` } : { label: row.role, detail: `${isAffine(row.per_cycle) ? affineWords(row.per_cycle) : row.per_cycle} per forward cycle` })) });
+        sections.push({ title: "Changes", items: value.map((row) => ("species" in row ? { label: row.species, detail: `valence ${row.valence}, relative permeability ${row.relative_permeability}` } : { label: row.role, detail: `${changeWords(row.per_cycle)} per forward cycle` })) });
         break;
       case "owns":
         sections.push({ title: "Owns", items: Object.entries(value).map(([field, axes]) => ({ label: field, code: true, detail: `by ${list(axes)}` })) });

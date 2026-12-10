@@ -36,7 +36,7 @@
             "source": {
               "path": "docs/history/DECISIONS_D001_D400.md",
               "where": "D325, linear-model verdict",
-              "revision": "8cd57e352b263754abc5ebe2b27cf44c184d3263",
+              "revision": "ccd7edcf0deede10b47fc0160ba15d05709e1a85",
               "line": 10282
             }
           },
@@ -46,7 +46,7 @@
             "source": {
               "path": "docs/history/DECISIONS_D001_D400.md",
               "where": "D388, diffusion-only tissue verdict",
-              "revision": "8cd57e352b263754abc5ebe2b27cf44c184d3263",
+              "revision": "ccd7edcf0deede10b47fc0160ba15d05709e1a85",
               "line": 13154
             }
           },
