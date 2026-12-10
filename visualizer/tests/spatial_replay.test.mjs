@@ -1679,6 +1679,8 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     started = performance.now();
     const ours = await checkPackage(folderResolver(at));
     assert.ok(performance.now() - started < 10_000, `the reader's validator ran past 10 s on ${name}`);
+    // Its report can be written whole (B7: 2,000 sentences each quoting a stop of 3 MB could not be).
+    assert.ok(JSON.stringify(ours).length < 256 << 20, `the reader's report of ${name} is past 256 MiB`);
     assert.deepEqual(codesOf(ours), codesOf([JSON.parse(theirs.stdout)].flat()[0]), name);
     if (expected) assert.deepEqual(codesOf(ours), expected, name);
   }
