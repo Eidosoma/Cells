@@ -2486,36 +2486,34 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     assert bounded(code, memory=512 << 20) == "[] 0\n"
 
 
-def test_chunks_that_share_bytes_are_held_to_a_limit_before_any_is_read(tmp_path):
-    # F3 of the search, the lane's proposal (about 0.2 s, one child): the bytes a run's chunks
-    # declare that another chunk declares too are held to C.SHARED_LIMIT before any byte is read
-    # (the viewer's own packages of bodies give two arrays one span, so a share is allowed; chunks
-    # over the same bytes declared 8.4 GB from 2.3 MB on disk). A planted twin of the toy's first
-    # time array, first in the index, shares its bytes and is said nowhere; with the limit made 10
-    # bytes, size.cap is said, and neither array of the share is read, whichever comes first.
+def test_chunks_that_share_bytes_are_refused_before_any_is_read(tmp_path):
+    # F3 of the search, agreed by the lead on 10 December 2026 (about 0.2 s, two children): no
+    # chunk shares bytes of a data file with another, of its array or another's (neither the
+    # recorder nor the packager writes such, and chunks over the same bytes declared 8.4 GB from
+    # 2.3 MB on disk). A planted twin of the toy's first time array, first in the index: both
+    # chunks are chunk.bounds, from the descriptors, and neither array is read, whichever comes
+    # first (A2 of the bounds round's search).
     write(tmp_path / "toy")
     index_path = next((tmp_path / "toy" / "runs").glob("*/source_arrays.json"))
     index = json.loads(index_path.read_bytes())
     twin = {**index["arrays"]["mech-time-s0"], "array_id": "twin"}
     index["arrays"] = {"twin": twin, **index["arrays"]}
     index_path.write_text(json.dumps(index) + "\n")
-    codes = {item["code"] for item in V.check(tmp_path / "toy")["problems"]}
-    assert not codes & {"chunk.bounds", "size.cap"}, codes
     code = (
-        "from cells.records import spatial_replay_contract as C, spatial_replay_validate as V\n"
-        "C.SHARED_LIMIT = 10\n"
+        "from cells.records import spatial_replay_validate as V\n"
         "read = V.Index.read\n"
         "def held(index, key):\n"
         "    assert key not in ('twin', 'mech-time-s0'), key\n"
         "    return read(index, key)\n"
         "V.Index.read = held\n"
         f"report = V.check({str(tmp_path / 'toy')!r})\n"
-        "print([item['field'] for item in report['problems'] if item['code'] == 'size.cap'])\n"
+        "said = [item['field'] for item in report['problems'] if item['code'] == 'chunk.bounds']\n"
+        "print(sorted(said))\n"
     )
-    assert bounded(code) == "['arrays']\n"
-    # A .npz member named by two arrays shares the bytes they declare past the larger (B2 of this
-    # round's search: 16 chunks of one member declared 4 GiB from 261 KB): with the limit made 10,
-    # size.cap, and neither array read.
+    assert bounded(code) == "['arrays.mech-time-s0.chunks[0]', 'arrays.twin.chunks[0]']\n"
+    # Two chunks that name one member of a .npz are over the same bytes, chunk.bounds both, and
+    # neither array read (B2 of the bounds round's search: 16 chunks of one member declared 4 GiB
+    # from 261 KB).
     np.savez(index_path.parent / "data" / "m.npz", m=np.zeros(3))
     data = (index_path.parent / "data" / "m.npz").read_bytes()
     index = json.loads(index_path.read_bytes())
@@ -2532,7 +2530,7 @@ def test_chunks_that_share_bytes_are_held_to_a_limit_before_any_is_read(tmp_path
         }
     index_path.write_text(json.dumps(index) + "\n")
     named = code.replace("('twin', 'mech-time-s0')", "('n1', 'n2')")
-    assert bounded(named) == "['arrays']\n"
+    assert bounded(named) == "['arrays.n1.chunks[0]', 'arrays.n2.chunks[0]']\n"
     # And the bytes a run's fields declare are held from their descriptors before any mask or row of
     # them is read (one child, about 0.3 s): the limit made 10 bytes, and reading a present mask or
     # a field's row made to raise, the medium on a grid is size.cap and nothing of it is read.
