@@ -66,6 +66,7 @@ export class SpatialCard {
         h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
         ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
         h("p", { class: "sp-refused sp-idle", role: "status" }, view.idle.words),
+        view.hints?.section?.() ?? null,
         view.idle.problems.length ? h("ul", { class: "sp-problems" }, ...view.idle.problems.slice(0, 12).map((problem) => h("li", {}, h("code", {}, problem.code), ` ${problem.says}`))) : null,
         view.comparing.section(this),
         this.armChoice()
@@ -90,8 +91,13 @@ export class SpatialCard {
       h("p", { class: "sp-question" }, experiment.question),
       h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
       ...this.completionRows(),
+      // Each run's whole check (spatial_checks.js): being checked, with its progress written in place; what it found once
+      // it ends; a run it refused, with the reader's codes. Never said to be sound before its check has ended.
+      ...(view.checks?.cardLines?.() ?? []),
       ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
       ...view.openingWords().map((words) => h("p", { class: "sp-standing sp-opening", role: "status" }, words)),
+      // How the package asked to be first shown, and what of it was applied, left or kept by the address (spatial_hints.js).
+      view.hints?.section?.() ?? null,
       view.comparing.section(this),
       this.armChoice(),
       this.lineupChoice(),
@@ -1019,6 +1025,8 @@ export const CARD_STYLES = `
 .sp-standing,.sp-side{margin:0;color:var(--muted);line-height:1.4;font-size:11px}
 .sp-side{border-left:2px solid #c2478f;padding-left:7px;color:var(--fg)}
 .sp-completion,.sp-refused{margin:0;line-height:1.4;font-size:12px;border-left:2px solid var(--st-failed);padding-left:7px}
+.sp-check{margin:0;line-height:1.4;font-size:11px;color:var(--muted);border-left:2px dashed var(--muted);padding-left:7px;overflow-wrap:anywhere}
+.sp-check-refused,.sp-check-error{font-size:12px;color:var(--fg);border-left:2px solid var(--st-failed)}
 .sp-failed{margin:0;line-height:1.4}
 .sp-problems{margin:0;padding-left:16px;display:grid;gap:4px;overflow-wrap:anywhere}
 .sp-problems code{font-size:11px}

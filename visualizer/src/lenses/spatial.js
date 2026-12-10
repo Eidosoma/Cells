@@ -165,9 +165,11 @@ export class SpatialLens {
    * its own title is read. `back` is called by nobody here: the page's own control leaves the view. `species` are the
    * scene's species (schema/SPECIES.md), from whose entries the viewer's body models read their sizes (none: no model
    * is offered). `machines` reads a machine's file by the path a species' entry gives it (none: beside the page, as the
-   * Machines side reads it; spatial_body.js, loadMachineFile).
+   * Machines side reads it; spatial_body.js, loadMachineFile). `hints`: whether a package's hints are read and applied
+   * (spatial_hints.js); the page asks for them (src/ui/viewer.js), and a lens made with none opens every package as the
+   * viewer's own opening.
    */
-  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, local = false, root = null, document = globalThis.document, species = [], machines = null } = {}) {
+  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, local = false, root = null, document = globalThis.document, species = [], machines = null, hints = false } = {}) {
     this.stage = stage;
     /** Whether the page is its own server's (tools/serve.mjs). On any other page a package marked private is refused. */
     this.local = local;
@@ -231,7 +233,7 @@ export class SpatialLens {
     // What the visitor chose of the populations shown: lineage drawn, and the quantity of the viewer's own histogram (spatial_population.js).
     this.crowd = new PopulationChoice(this);
     // How the package asks to be opened, read once and applied once, the address winning (spatial_hints.js).
-    this.hints = new HintChoice(this);
+    this.hints = new HintChoice(this, { on: hints, root, document });
     // Each run's whole check, paced on the page: a field's row is drawn only once its check holds it (spatial_checks.js).
     this.checks = new RunChecks(this);
     mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES + FIELD_STYLES + MODELLED_STYLES + EXCHANGE_STYLES }, { root, document });
@@ -261,14 +263,18 @@ export class SpatialLens {
       // or its first two runs where it states none; or those of a comparison the address asked for (spatial_compare.js).
       // An arm that is a refused pick alone shows no run, and the card says so. Where no arm is a run, or the first
       // comparison cannot be read, no run is open: the card says why, and the visitor chooses runs (`idle`).
-      this.opening = this.pkg.opening;
-      // The package's hint, read before any arm is shown: the arms it asks for, where the address asks for none.
+      // The package's hint, read before any arm is shown (spatial_hints.js): the runs or the comparison it asks for, where
+      // the address names no comparison; then the view's record of its opening is the hint's, and the card says so there.
       await this.hints.read();
-      const shown = this.hints.arms() ?? this.comparing.settle();
+      const hinted = this.hints.arms();
+      this.opening = hinted ? this.hints.opening() : this.pkg.opening;
+      const shown = hinted ?? this.comparing.settle();
       this.comparing.fresh = true;
       this.status = null;
-      if (!shown.length) this.rest();
-      else this.setArms(shown);
+      if (!shown.length) {
+        this.hints.spend(); // no arm to settle: the hint is not applied to runs the visitor chooses later
+        this.rest();
+      } else this.setArms(shown);
     } catch (error) {
       this.fail(String(error?.says || error?.message || error), error?.code ? [{ code: error.code, says: error.says }] : []);
     }
@@ -1069,7 +1075,6 @@ export class SpatialLens {
     // Each turning frame's last reading, kept from the frame before: where play goes on, this frame's stretch starts where
     // that one ended, and its first reading is that one's last (32 bodies of five turning parts are 160 readings a frame).
     const kept = (arm.phases ??= new Map());
-    if (arm.scene) arm.scene.phases = kept; // the scene places each turning frame by the same reading
     for (const [id, found] of arm.run.frames) {
       const attachment = found.frame.phase_attachment;
       if (!attachment) continue;
@@ -1381,9 +1386,18 @@ export class SpatialLens {
   }
 
   /**
+   * The address's word for the opening (`opening=viewer`: the viewer's own opening, whatever the package suggests), and
+   * whether the address states the camera (`camera`: azimuth, polar or distance), told by the page as the lens is made;
+   * or the card's press for the viewer's own opening once the runs are shown (spatial_hints.js, HintChoice.ask).
+   */
+  setOpening(word, { camera = false } = {}) {
+    return this.hints.ask(word, { camera });
+  }
+
+  /**
    * What the page's address carries of this view, each under its own key: the body model the runs' bodies are drawn
    * with (`body`; none: the runs' own recorded shapes) and the charts of the workbench (`charts`; none). The page
-   * writes it when the view calls `onAddress`.
+   * writes it when the view calls `onAddress`. And `opening=viewer` where the viewer's own opening was asked for.
    */
   address() {
     // A package that states comparisons also carries the one shown (`compare`) and the space its arms are drawn in (`space`).
@@ -1391,7 +1405,7 @@ export class SpatialLens {
     const chosen = this.selected ? { select: this.selected, time: String(this.player.time), side: this.player.side === "before" ? "before" : null } : { select: null };
     // What colours the picture (`colour=<track id>`, with "@<member id>" for a quantity that lists members).
     const member = this.colourChoice ? this.memberChoice.get(this.colourChoice) : null, colour = this.colourChoice ? `${this.colourChoice}${member ? `@${member}` : ""}` : null;
-    return { body: this.bodies.address(), colour, path: this.paths.address(), field: this.fields.address(), exchange: this.exchanges.address(), trails: this.trails.address(), charts: this.workbench.address(), population: this.crowd.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}), ...chosen };
+    return { body: this.bodies.address(), colour, path: this.paths.address(), field: this.fields.address(), exchange: this.exchanges.address(), trails: this.trails.address(), charts: this.workbench.address(), population: this.crowd.address(), ...(this.hints.address() ? { opening: this.hints.address() } : {}), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}), ...chosen };
   }
 
   // ------------------------------------------------------------ a population (spatial_population.js)

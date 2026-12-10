@@ -408,6 +408,9 @@ class CellsViewer extends HTMLElement {
     // And the comparison it states that is shown (`compare=<comparison id>`), its arms in one space (`space=one`; src/lenses/spatial_compare.js).
     if (query.get("compare")) this.current?.setComparison?.(query.get("compare"));
     if (query.get("space")) this.current?.setSpace?.(query.get("space"));
+    // And how it is first shown: `opening=viewer` asks for the viewer's own opening, whatever the package's hints suggest;
+    // and whether the address states the camera, which a hint's camera preset then leaves as it is (spatial_hints.js).
+    this.current?.setOpening?.(query.get("opening"), { camera: ["azimuth", "polar", "distance"].some((key) => query.get(key)) });
     const navigation = this.navigation;
     const stillOpening = () => !signal.aborted && this.navigation === navigation;
     const settle = () => {
@@ -506,7 +509,7 @@ class CellsViewer extends HTMLElement {
         });
         // From a part, its networks: the whole's opening run, not whatever run the runs' view held last (another card's).
         const whole = part ? (this.model.raw.replays?.experiments || []).find((item) => item.id === part)?.part_of : null;
-        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: Boolean(this.packagesBase()), root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still"), species: this.model.raw.species || [] }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
+        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: Boolean(this.packagesBase()), root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still"), species: this.model.raw.species || [], hints: true }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
         lens.onChrome = () => {
           if (this.current === lens) this.renderChrome();
         };
@@ -522,7 +525,7 @@ class CellsViewer extends HTMLElement {
         // folder the visitor chose has no address.
         if (pack && pack.resolver?.kind === "http" && lens.address) lens.onAddress = () => {
           const own = lens.address();
-          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path || own.colour || own.field || own.exchange || own.trails || own.compare || own.space || own.population || own.select ? pack.id : undefined } });
+          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path || own.colour || own.field || own.exchange || own.trails || own.compare || own.space || own.population || own.opening || own.select ? pack.id : undefined } });
         };
         // A view whose list of parts says something of the playhead's time (a population's members alive then) asks for the list again.
         lens.onIndex = () => {
@@ -961,7 +964,7 @@ class CellsViewer extends HTMLElement {
         url.searchParams.delete("lens");
         url.hash = lens;
       }
-      if (views) for (const key of ["run", "part", "example", "package", "body", "path", "field", "exchange", "trails", "population", "compare", "space", "time", "side", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
+      if (views) for (const key of ["run", "part", "example", "package", "body", "path", "field", "exchange", "trails", "population", "compare", "space", "opening", "time", "side", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
       // A view's own keys (a play package's `body` and `charts`): set where the view gives a value, taken away where it gives
       // none, left where it says nothing; a way back to the landing takes them away with the rest of a view's address.
       if (views) url.searchParams.delete("charts");

@@ -109,6 +109,12 @@
 //     neither arm is one, or where the first comparison cannot be read; the page of a package of an earlier revision;
 //     no cause and no verdict in the card's own words; and the card and the legend on a phone's window in the dark
 //     theme. With a planted fault after each;
+//   - a package's hints (revision 2.0, step 7), on the fixtures bodies-in-medium and comparisons with their documents of
+//     hints, medium-taxon, and two packages made from the first (tools/lib/spatial_hints_packages.mjs): the hinted
+//     opening and what the card says of it, the camera's preset placed and left, the address winning word by word, the
+//     viewer's own opening by a press and by `opening=viewer`, applied once, the way back, a dropped document and one not
+//     read, the whole picture by itself, and the card on a phone's window in the dark look; its rows in
+//     tools/lib/spatial_hints_rows.mjs.
 //   - a field given by a rule (revision 2.0, step 3), on the fixture field-rule and five packages made from it
 //     (tools/lib/spatial_field_packages.mjs), its rows in tools/lib/spatial_field_rows.mjs: the page with no field chosen
 //     as it was; the field offered on the card with its unit, its epoch, form and origin at the playhead, and the address;
@@ -144,7 +150,7 @@
 //     populations' summaries said as what they are, the recorded count beside the viewer's and the recorded distribution
 //     beside the viewer's histogram, its bins half open; and the card and the legend on a phone's window in the dark
 //     theme. With a planted fault after each "never draw" row;
-//   - a field given on a grid (revision 2.0, step 6), on the fixture field-grid packed with bricks of 4 cells and three
+//   - a field given on a grid (revision 2.0, step 6), on the fixture field-grid packed with bricks of 4 cells and four
 //     packages made from it (tools/lib/spatial_grid_packages.mjs), its rows in tools/lib/spatial_grid_rows.mjs: the slice
 //     at level 0, each cell's pixel the reader's own value and the look of no value where the medium is left out or
 //     masked, nothing outside the grid, nothing blended between cells; between saved times by the track's policy (a
@@ -153,8 +159,11 @@
 //     said, the scale's ends level 0's; a late read never painted; what is held flat over a long play; the volume, its
 //     opacity the picture's own and the visitor's, nothing probed in it; the level surface along cell faces, met by the
 //     probe's march where the card draws it; the probe at level 0; a grid's epoch after a rule's; a quantity sampled
-//     from the field on its scale; the field along a body's path; the address; and the card on a phone's window in the
-//     dark theme. With a planted fault after each "never draw" row;
+//     from the field on its scale; the field along a body's path; the address; the card on a phone's window in the dark
+//     theme; and each run's whole check, paced on the page: being checked with its rows held, a saved row drawn, probed and
+//     charted along a path only once held, a run refused at a level made wrong and its picture kept down, a late check
+//     painting nothing, the visitor leaving and coming back, the store's budget held, and the card's lines on a phone's
+//     window in the dark theme. With a planted fault after each "never draw" row;
 //   - how a part is modelled (MODELLED_PARTS.md, the view's side), on the fixture driven-shaft and five packages made from
 //     it (tools/lib/spatial_modelled_packages.mjs), a run of 32 rods (rods-many) and the engine's own run, its rows in
 //   - an exchange between bodies and a field, drawn, and every body's trail at once (section 16; their rows in
@@ -200,6 +209,8 @@ import { modelledRows } from "./lib/spatial_modelled_rows.mjs";
 import { exchangeRows } from "./lib/spatial_exchange_rows.mjs";
 import { bodiesRows } from "./lib/spatial_bodies_rows.mjs";
 import { writeBodyPackages } from "./lib/spatial_body_packages.mjs";
+import { hintsRows } from "./lib/spatial_hints_rows.mjs";
+import { writeHintPackages } from "./lib/spatial_hints_packages.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -266,6 +277,11 @@ if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), mediumFixture, "
 const BODY_WORK = path.join(scratch, "body-variants"), BODY_VARIANTS_SHOWN = ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only", "medium-mixed", "medium-taxon", "medium-displays"];
 writeBodyPackages(ROOT, fixtures, BODY_WORK, packages, ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only"]);
 writeBodyPackages(ROOT, mediumFixture, BODY_WORK, packages, ["medium-mixed", "medium-taxon", "medium-displays"]);
+// A package's hints (tools/lib/spatial_hints_packages.mjs): the fixture bodies-in-medium as served here, its document of
+// hints dropped (its first chart given a scale), and its document's digest given wrong in the manifest (not read).
+const HINT_VARIANTS_SHOWN = ["medium-dropped", "medium-unread"];
+const hinted = writeHintPackages(packages, path.join(scratch, "hinted"), HINT_VARIANTS_SHOWN, { sources: { "bodies-in-medium": path.join(packages, MEDIUM_PACKAGE) } });
+for (const name of HINT_VARIANTS_SHOWN) cpSync(hinted[name], path.join(packages, name), { recursive: true });
 // And bodies-in-medium at 256 bodies where the check is given one, packed (CELLS_MEDIUM_256: the fixture tool's
 // --medium-bodies 256, then the packager; about 40 s to pack, so not made here), served as bodies-in-medium-256 for the row
 // "bodies: 13"; the row says it is skipped where none is given.
@@ -301,8 +317,9 @@ for (const name of FIELD_VARIANTS) cpSync(path.join(scratch, "fields", name), pa
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--members", "2000").status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, POPULATION_MANY), path.join(packages, POPULATION_MANY)).status !== 0) throw new Error("the fixture populations at 2,000 bodies could not be written");
 writePopulationPackages(path.join(packages, POPULATION_PACKAGE), path.join(scratch, "populations"), POPULATION_VARIANTS);
 for (const name of POPULATION_VARIANTS) cpSync(path.join(scratch, "populations", name), path.join(packages, populationPackage(name)), { recursive: true });
-// And three packages made from the fixture field-grid (tools/lib/spatial_grid_packages.mjs): its solved level kept at its
-// saved samples only, its largest gap less than its saved times are apart, and its nodes known at their node only.
+// And four packages made from the fixture field-grid (tools/lib/spatial_grid_packages.mjs): its solved level kept at its
+// saved samples only, its largest gap less than its saved times are apart, its nodes known at their node only, and a
+// level of its saved row at 0.75 s made wrong by the reader test's recipe (a fault the reader's whole check refuses).
 writeGridPackages(path.join(packages, GRID_PACKAGE), path.join(scratch, "grids"), GRID_VARIANTS);
 for (const name of GRID_VARIANTS) cpSync(path.join(scratch, "grids", name), path.join(packages, gridPackage(name)), { recursive: true });
 // And five packages made from the fixture driven-shaft (tools/lib/spatial_modelled_packages.mjs): its body modelled by no
@@ -310,7 +327,7 @@ for (const name of GRID_VARIANTS) cpSync(path.join(scratch, "grids", name), path
 // forms and in one of none.
 writeModelledPackages(path.join(packages, MODELLED_PACKAGE), path.join(scratch, "modelled"), MODELLED_VARIANTS);
 for (const name of MODELLED_VARIANTS) cpSync(path.join(scratch, "modelled", name), path.join(packages, modelledPackage(name)), { recursive: true });
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, EARLIER, ...(MANY ? [MANY] : [])].sort(); // what the server lists
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, ...HINT_VARIANTS_SHOWN, EARLIER, ...(MANY ? [MANY] : [])].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -2411,8 +2428,11 @@ try {
   // it (but in setting-held, 8 throughout), every quarter second to 1 s; so at 0.75 s setting-held turns at 32 rad/s,
   // as-set (drag 0.25) at -16 and drag-doubled (0.5) at -8. Each row is followed by a planted fault it must catch.
   // A package opened by its address, at rest: where no run is open (or it cannot be read) there is no picture to wait for.
+  // The fixture comparisons carries a document of hints (revision 2.0, step 7), and so do the packages made from it:
+  // these rows hold the viewer's own opening, which the address asks for by `opening=viewer` (the hints' own rows,
+  // tools/lib/spatial_hints_rows.mjs, hold the hinted opening).
   const openCompared = async (query) => {
-    await open(`${base}?lens=experiments&package=${query}&still=1`);
+    await open(`${base}?lens=experiments&package=${query}&still=1&opening=viewer`);
     await until(`${LENS}.id === "spatial" && (${LENS}.built || Boolean(${LENS}.idle) || Boolean(${LENS}.failed))`, 60000);
     if (await evaluate(`${LENS}.built`)) await atRest();
     else await settled({ moving: "auto" });
@@ -2637,6 +2657,10 @@ try {
   // ---- an exchange's marks, every body's trail, a body's card among many, 32 bodies played (revision 2.0, section 16):
   // their rows, in their own module, on this page.
   await exchangeRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE });
+
+  // ---- a package's hints (revision 2.0, step 7; PRESENTATION.md and VIEWER_AND_PACKAGER.md, section 18): their rows, in
+  // their own module, on this page; and the whole picture opening by itself, as far as the hints reach.
+  await hintsRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE, COMPARED, TAXON: "medium-taxon", DROPPED: "medium-dropped", UNREAD: "medium-unread" });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));
