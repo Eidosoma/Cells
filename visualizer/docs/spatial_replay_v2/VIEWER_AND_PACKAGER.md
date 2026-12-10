@@ -4140,7 +4140,37 @@ its words as now, a snapshot with the words `sourceWords` gives for one (its rev
 and whether it was clean), neither form's fields missing; planted sources that name neither, and each form with a field
 taken away, fail.
 
+**The card's run time while the run plays** (found by the round's second whole check). The row "modelled: while the run
+plays, the card's run time follows it, written at most four times a second, …" read 230.2 ms between two writes in the
+second whole check, run while the data builder's validator was on the lane's processors (the load about 7; the graphics
+card held this check's browser alone). Probed with the page's own clock beside the row's, in 40 plays (8 quiet, 8 under
+the CPU throttle at four times, 12 with the card kept busy by a second page playing 256 bodies, 12 with both): the page
+never decided to write nearer than 250 ms apart, but its writes, timed where the words change, came as near as 243.3 ms
+(the work before a write, the values read and the part described again, differs from frame to frame, and the quarter
+second was timed from the start of the writing), and the row's observer, which hears of a write only after the rest of
+the frame's work, as near as 226.6 ms (three plays of twelve under the throttle with the card busy). Two mends: the page
+keeps its quarter second from the end of its writing (`src/lenses/spatial_inspector.js`, `readoutLive`), so that two
+writes are never nearer than a quarter second where they are made; and the row times each write where it is made (the run
+time's words given a setter of their own that notes the time and writes through), every write the observer hears having
+gone through it, the writes taken before the pause (whose own write, made at once, the observer hears later), its bound
+kept at 240 ms; planted, the quarter second not kept (written at every drawn frame). Still a row timed by the clock, as it
+was. Held so by the round's last whole check (below), and by the
+follow rows run eight times on one page under the throttle (four times) with the card kept busy, the machine's load
+about 20: 71 of 72 checks, the one failure the row's own count of writes in a play (two in its 1.5 s: the page, starved,
+drew too few frames to write a third), not its quarter second.
+
 **Rows turned:** the part card test's line of what made Milestone 0's package (it held the checkout's form alone); the
 row "four: on a phone's window in the dark look, …" (it now holds an arm's line of the default it draws too); the comment
 of the modelled motor rows' set-up (the four let go so that the press is on the picture it was on before them; the reason
-given in 18.19 was not the cause).
+given in 18.19 was not the cause); the row of the card's run time while the run plays (timed where each write is made,
+not by the observer, with a planted fault of its own).
+
+**Counts** (10 December 2026, UTC). `npm test`: 1,142 tests, 1,136 passed, 6 skipped, none failed, at `e56edbf39` and
+again at `2c48f9965`. The whole spatial browser check, with a package of 256 bodies made at the head
+(`bodies-in-medium-256-128`), its browser on the graphics card (Vulkan): at `e56edbf39`, 656 of 656 (20:15:58 to
+20:38:36, the processors quiet), and 655 of 656 (20:38:52 to 21:09:46, the data builder's validator on the lane's
+processors from 20:43:57, the load about 7; the card held this check's browser alone), its one failure the run time row
+above; at `2c48f9965`, 657 of 657 (21:40:27 to 22:12:18, the machine's load between 14 and 29). The four rows with the
+pair package: 19 of 19. The modelled motor rows eight times on one page under the throttle (four times): at `2c48f9965`,
+160 of 160 (22:12:43 to 22:56:33), as at `e56edbf39` (160 of 160, the source changed under them there, as said above). `check_fetches`: 29 of 30, the page 6,218,876 bytes against the bound of 6,210,000 set at the last merge
+(8,876 over, from this round's 86 lines of the page's source; the bound is the merge's, and is left as it is).
