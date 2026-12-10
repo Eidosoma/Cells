@@ -218,7 +218,6 @@ export const NAMES = Object.freeze({
     "depth": 64,
     "axes": 8,
     "places": 16,
-    "shared": 268435456,
     "id": 256
   },
   "patterns": {

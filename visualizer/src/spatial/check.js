@@ -855,34 +855,42 @@ export function checkIndex(add, data, file, runId, view = null) {
 }
 
 /**
- * The bytes a run's chunks declare that another of its chunks declares too, held to NAMES.limits.shared before any byte
- * is read (F3 of the search, 10 December 2026, the lane's proposal; the tools' validator's shared_bytes): a share is
- * allowed (the viewer's own packages of bodies give two arrays one span of a data file). Each play chunk's span, as its
- * bytes are read whatever else it gives, swept once in order: the bytes shared are their lengths past the bytes they
- * cover. Past the limit, size.cap, and no array with a chunk that shares is read on: every such chunk is found (the one
- * that holds the furthest end with the one that begins before it), so no order of the arrays decides which.
+ * No chunk shares bytes of a data file with another, of its array or of another (F3 of the search, agreed by the lead on
+ * 10 December 2026; the tools' validator's shared_bytes): from the descriptors, before any byte is read, every chunk
+ * whose bytes overlap another's is chunk.bounds, and its array is not read on. Every such chunk is said, both of each
+ * pair (the one that begins before the furthest end so far, and the one that holds it), so no order of the arrays
+ * decides which (A2 of the bounds round's search); a play chunk's bytes are its span as they are read, whatever else it
+ * gives (B1). A chunk of no bytes shares none.
  */
 function sharedBytes(add, file, arrays, sound, broken) {
-  const spans = [];
+  const spans = [], shares = new Map(); // shares: "array\nchunk" -> what is said of it
   for (const [key, d] of Object.entries(arrays)) {
-    for (const chunk of d.chunks) if (isObject(chunk) && typeof chunk.resource === "string" && isCount(chunk.byte_offset) && isCount(chunk.byte_length) && chunk.byte_length > 0) spans.push([chunk.resource, chunk.byte_offset, chunk.byte_offset + chunk.byte_length, key]);
+    d.chunks.forEach((chunk, k) => {
+      if (isObject(chunk) && typeof chunk.resource === "string" && isCount(chunk.byte_offset) && isCount(chunk.byte_length) && chunk.byte_length > 0) spans.push([chunk.resource, chunk.byte_offset, chunk.byte_offset + chunk.byte_length, key, k]);
+    });
   }
   const before = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   spans.sort((a, b) => before(a[0], b[0]) || a[1] - b[1] || a[2] - b[2]);
-  const reach = new Map(), sharing = new Set(); // resource -> [the furthest end so far, its array]
-  let shared = 0;
-  for (const [resource, start, end, key] of spans) {
-    const [furthest, holder] = reach.get(resource) ?? [0, null];
+  const reach = new Map(); // resource -> [the furthest end so far, the chunk that holds it, its start]
+  const said = (at, resource, from) => {
+    if (!shares.has(at)) shares.set(at, `shares bytes of ${resource} with another chunk (from byte ${from.toLocaleString("en-US")})`);
+  };
+  for (const [resource, start, end, key, k] of spans) {
+    const [furthest, holder, began] = reach.get(resource) ?? [0, null, 0];
     if (start < furthest) {
-      shared += Math.min(end, furthest) - start;
-      sharing.add(key).add(holder);
+      said(`${key}\n${k}`, resource, start);
+      said(holder, resource, began);
     }
-    if (end > furthest) reach.set(resource, [end, key]);
+    if (end > furthest) reach.set(resource, [end, `${key}\n${k}`, start]);
   }
-  const limit = NAMES.limits.shared;
-  if (shared <= limit) return;
-  add("size.cap", `${file}: its chunks declare ${shared.toLocaleString("en-US")} bytes that another of its chunks declares too, over the limit of ${limit.toLocaleString("en-US")}: the arrays that share are not read.`, file, "arrays");
-  for (const key of sharing) {
+  for (const [key, d] of Object.entries(arrays)) {
+    let any = false;
+    d.chunks.forEach((_, k) => {
+      if (!shares.has(`${key}\n${k}`)) return;
+      any = true;
+      add("chunk.bounds", `${file}: chunk ${k} of ${JSON.stringify(key)} ${shares.get(`${key}\n${k}`)}.`, file, `arrays.${key}.chunks[${k}]`);
+    });
+    if (!any) continue;
     delete arrays[key];
     sound.delete(key);
     broken.add(key);
