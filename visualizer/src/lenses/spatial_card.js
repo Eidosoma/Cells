@@ -81,7 +81,7 @@ export class SpatialCard {
         view.failed.problems.length ? h("ul", { class: "sp-problems" }, ...view.failed.problems.slice(0, 12).map((problem) => h("li", {}, h("code", {}, problem.code), ` ${problem.says}`))) : null
       );
     }
-    if (!view.built) return h("div", { class: "sp-controls" }, h("p", { class: "sp-standing" }, "Reading the experiment."));
+    if (!view.built) return h("div", { class: "sp-controls" }, h("p", { class: "sp-standing" }, "Reading the experiment."), view.fetchLine?.line() ?? null);
     const judged = experiment.judgement?.judged ? `Judged: ${experiment.judgement.answer}` : "Not judged";
     this.sideNote = h("p", { class: "sp-side", role: "status", hidden: view.player.side !== "before" }, "Shown just before the event: the state the run had up to that time.");
     queueMicrotask(() => this.readout()); // its cells are filled once it stands
@@ -96,6 +96,7 @@ export class SpatialCard {
       h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
       ...this.completionRows(),
       ...checked.top,
+      view.fetchLine?.line() ?? null, // a fetch of the package's waited for, with its press (spatial_fetch.js)
       ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
       ...view.openingWords().map((words) => h("p", { class: "sp-standing sp-opening", role: "status" }, words)),
       // How the package asked to be first shown, and what of it was applied, left or kept by the address (spatial_hints.js).

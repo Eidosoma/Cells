@@ -123,6 +123,7 @@ import { EXCHANGE_STYLES, ExchangeChoice } from "./spatial_exchange.js";
 import { TrailsChoice, parseTrails } from "./spatial_trails.js";
 import { HintChoice } from "./spatial_hints.js";
 import { RunChecks } from "./spatial_checks.js";
+import { FETCH_STYLES, FetchLine } from "./spatial_fetch.js";
 import { SpatialChart } from "./spatial_chart.js";
 import { MODELLED_STYLES, entryOf, markedBy, parseEntryId } from "./spatial_modelled.js";
 import { h, emit } from "../ui/dom.js";
@@ -167,9 +168,10 @@ export class SpatialLens {
    * is offered). `machines` reads a machine's file by the path a species' entry gives it (none: beside the page, as the
    * Machines side reads it; spatial_body.js, loadMachineFile). `hints`: whether a package's hints are read and applied
    * (spatial_hints.js); the page asks for them (src/ui/viewer.js), and a lens made with none opens every package as the
-   * viewer's own opening.
+   * viewer's own opening. `fetches`: what the page's fetch of the package's files waits for (spatial_fetch.js,
+   * FetchWaits), said on the card; none for a folder the visitor chose, or a lens of other code.
    */
-  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, local = false, root = null, document = globalThis.document, species = [], machines = null, hints = false } = {}) {
+  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, local = false, root = null, document = globalThis.document, species = [], machines = null, hints = false, fetches = null } = {}) {
     this.stage = stage;
     /** Whether the page is its own server's (tools/serve.mjs). On any other page a package marked private is refused. */
     this.local = local;
@@ -236,7 +238,11 @@ export class SpatialLens {
     this.hints = new HintChoice(this, { on: hints, root, document });
     // Each run's whole check, paced on the page: a field's row is drawn only once its check holds it (spatial_checks.js).
     this.checks = new RunChecks(this);
-    mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES + FIELD_STYLES + MODELLED_STYLES + EXCHANGE_STYLES }, { root, document });
+    // A fetch of the package's files that did not arrive, tried again and waited for, never taken for a file that is not
+    // there (spatial_fetch.js): the card's line says each wait, written in place as it changes.
+    this.fetches = fetches;
+    this.fetchLine = new FetchLine(fetches, { shown: () => this.onChrome?.() });
+    mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES + FIELD_STYLES + MODELLED_STYLES + EXCHANGE_STYLES + FETCH_STYLES }, { root, document });
     this.ready = this.open(resolver);
   }
 
@@ -804,6 +810,9 @@ export class SpatialLens {
     this.player.removeEventListener("state", this.wake);
     if (this.active) this.deactivate();
     this.checks.dispose();
+    // What waited for a fetch of this package's is told it was let go (an abort), and the card's line stops.
+    this.fetchLine.dispose();
+    this.fetches?.end();
     this.hints.dispose();
     this.workbench.dispose();
     this.comparing.sweep?.dispose();
