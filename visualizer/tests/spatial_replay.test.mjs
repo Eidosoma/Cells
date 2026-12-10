@@ -733,11 +733,11 @@ const BREACHES = [
   { ...BODY_SURFACE, name: "a quantity on a surface's faces, with a mask, of two entities", code: "track.field", make: (b) => b.view((v) => (v.entities.push({ ...ANOTHER, id: "body-1" }), (trackOf(v, "face-value").entity_ids = ["body-0", "body-1"]))) },
   // A surface that moves (the growing body: its vertices on the track body-0-vertices, [sample, vertex, xyz], linear).
   // Both ways at once: the epoch's own static array as well, declared over the first sample's 7 vertices of the track's bytes.
-  { ...GROWING, name: "an epoch of a surface with static vertices and a track of them", code: "surface.vertices", also: ["chunk.bounds"], make: (b) => (b.index((i) => { const chunk = i.arrays["body-vertices-s0"].chunks[0]; i.arrays["e0-rest"] = { array_id: "e0-rest", dtype: "float64", byte_order: "little", order: "C", shape: [7, 3], axes: ["vertex", "xyz"], index_maps: { xyz: ["x", "y", "z"] }, chunks: [{ resource: chunk.resource, row_start: 0, row_count: 7, byte_offset: chunk.byte_offset, byte_length: 168 }] }; }), b.view((v) => (epochOf(v).arrays.vertices = "e0-rest"))) },
+  { ...GROWING, name: "an epoch of a surface with static vertices and a track of them", code: "surface.vertices", make: (b) => (b.index((i) => { const chunk = i.arrays["body-vertices-s0"].chunks[0]; i.arrays["e0-rest"] = { array_id: "e0-rest", dtype: "float64", byte_order: "little", order: "C", shape: [7, 3], axes: ["vertex", "xyz"], index_maps: { xyz: ["x", "y", "z"] }, chunks: [{ resource: chunk.resource, row_start: 0, row_count: 7, byte_offset: chunk.byte_offset, byte_length: 168 }] }; }), b.view((v) => (epochOf(v).arrays.vertices = "e0-rest"))) },
   { ...GROWING, name: "an epoch of a moving surface with no track of its vertices", code: "surface.vertices", make: (b) => b.view(withoutVertices) },
   // A second track of kind surface whose entry names e0 too, its vertices declared again over the first one's bytes (an
   // array of its own, so that nothing else is wrong): two ways of one epoch's vertices.
-  { ...GROWING, name: "two tracks of kind surface whose entries name one epoch", code: "surface.vertices", also: ["chunk.bounds"], make: (b) => (b.index((i) => (i.arrays["body-vertices-again"] = { ...structuredClone(i.arrays["body-vertices-s0"]), array_id: "body-vertices-again" })), b.view((v) => v.tracks.push({ ...structuredClone(trackOf(v, "body-0-vertices")), track_id: "body-0-vertices-again", segments: [{ ...structuredClone(trackOf(v, "body-0-vertices").segments[0]), arrays: { vertices: "body-vertices-again" } }] }))) },
+  { ...GROWING, name: "two tracks of kind surface whose entries name one epoch", code: "surface.vertices", make: (b) => (b.index((i) => (i.arrays["body-vertices-again"] = { ...structuredClone(i.arrays["body-vertices-s0"]), array_id: "body-vertices-again" })), b.view((v) => v.tracks.push({ ...structuredClone(trackOf(v, "body-0-vertices")), track_id: "body-0-vertices-again", segments: [{ ...structuredClone(trackOf(v, "body-0-vertices").segments[0]), arrays: { vertices: "body-vertices-again" } }] }))) },
   { ...GROWING, name: "a surface's vertices interpolated as quaternions", code: "track.interpolation", make: (b) => b.view((v) => (trackOf(v, "body-0-vertices").segments[0].interpolation.vertices = "slerp")) },
   { ...GROWING, name: "a surface's moving vertices whose vertex axis is mapped", code: "track.array", make: (b) => b.index((i) => (i.arrays["body-vertices-s0"].index_maps.vertex = ["v0", "v1", "v2", "v3", "v4", "v5", "v6"])) },
   // A new epoch. The sheet's epochs are e0 to 0.5 s and e1 from it; the growing body's too, its stream cut there.
@@ -1298,7 +1298,7 @@ const BREACHES = [
   { ...COMPACT, name: "a seam's origin on a population that gives no seam", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "bath-joins").seam_origin = { kind: "simulated", says: "Invented." })) },
   { ...COMPACT, name: "a seam's origin of no kind of the contract", code: "origin.kind", make: (b) => b.view((v) => (domainOf(v, "joins").seam_origin = { kind: "guessed", says: "Invented." })) },
   { ...COMPACT, name: "seams of junctions between members no surface's faces are", code: "population.table", make: (b) => b.view((v) => delete domainOf(v, "sheet-0-surface").epochs[0].face_population) },
-  { ...COMPACT, name: "seams of junctions between members of a population other than the one a sound surface's faces are", code: "population.table", also: ["chunk.bounds"], make: (b) => {
+  { ...COMPACT, name: "seams of junctions between members of a population other than the one a sound surface's faces are", code: "population.table", make: (b) => {
     // Another population of four cells, its tables copies of the cells' own under ids of their own, names the sheet's faces.
     b.index((i) => { for (const id of Object.keys(i.arrays).filter((id) => id.startsWith("cells-c0-"))) i.arrays[`other-${id}`] = { ...structuredClone(i.arrays[id]), array_id: `other-${id}` }; });
     b.view((v) => {
@@ -1421,10 +1421,30 @@ const BREACHES = [
   // F2 of the search, the lane's proposal: an array has at most NAMES.limits.axes (8) axes, said before any product of its
   // shape is taken.
   { ...TURNS, name: "an array of 9 axes (F2 of the search)", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays.nine = { array_id: "nine", dtype: "uint8", byte_order: "little", order: "C", shape: Array(9).fill(1), axes: Array.from({ length: 9 }, (_, k) => `a${k}`), index_maps: {}, chunks: [{ resource: "data/segment-0000-0000.bin", row_start: 0, row_count: 1, byte_offset: 0, byte_length: 1 }] })) },
-  // F3 of the search, the lane's proposal: no chunk shares bytes of a data file with another, said before any byte is read
-  // (chunk.bounds, and the later chunk's array not read on); and the bytes a run's fields declare said from their
-  // descriptors alone (size.cap), before any mask or row of them is read.
-  { ...TURNS, name: "an array over the bytes of another (F3 of the search)", code: "chunk.bounds", make: (b) => b.index((i) => (i.arrays.twin = { ...i.arrays["shaft-phase-values"], array_id: "twin" })) },
+  // F3 of the search, the lane's proposal: a share of bytes is allowed, and the bytes a run's chunks declare that another
+  // chunk declares too are held to NAMES.limits.shared before any byte is read (size.cap, and no array that shares read
+  // on): 300 arrays over one data file of a MiB, 299 MiB shared. Under the limit, an array named "0" over the bytes of
+  // another whose time bound is wrong is read as the other is (A2 of the bounds round's search: the two validators took
+  // different arrays of the tie, and chunk.time was said by the tools alone). And the bytes a run's fields declare said
+  // from their descriptors alone (size.cap), before any mask or row of them is read.
+  { ...TURNS, name: "300 arrays over one data file of a MiB (F3 of the search)", code: "size.cap", make: (b) => b.index((i) => {
+    const raw = Buffer.alloc(1 << 20), file = path.join(path.dirname(b.viewFile()), "data", "shared.bin");
+    writeFileSync(file, raw);
+    i.resources["data/shared.bin"] = { byte_length: raw.length, sha256: digest(raw) };
+    const one = { dtype: "uint8", byte_order: "little", order: "C", shape: [raw.length], axes: ["x"], index_maps: {}, chunks: [{ resource: "data/shared.bin", row_start: 0, row_count: raw.length, byte_offset: 0, byte_length: raw.length }] };
+    for (let k = 0; k < 300; k += 1) i.arrays[`over${k}`] = { ...one, array_id: `over${k}` };
+  }) },
+  // A3 of the bounds round's search: past NAMES.limits.places, the paths of a machine said are those the reader walks
+  // first (an array index first): "/home/x" holding a number not finite, written before keys 0 to 15 that each hold a
+  // path, is in the last line, and so is not value.finite (the tools said their own first 16, and value.finite alone).
+  { ...TURNS, name: "17 paths of a machine, an array index after one holding a number not finite (A3 of the bounds round's search)", code: "machine.path", make: (b) => {
+    const file = b.viewFile(), text = readFileSync(file, "utf8").trimEnd(), paths = Array.from({ length: 16 }, (_, k) => `"${k}":"/home/y"`).join(",");
+    writeFileSync(file, `${text.slice(0, -1)},"z":{"/home/x":1e400,${paths}}}\n`);
+  } },
+  { ...TURNS, name: "an array named 0 over the bytes of another whose time bound is wrong (A2 of the bounds round's search)", code: "chunk.time", make: (b) => b.index((i) => {
+    i.arrays["0"] = { ...structuredClone(i.arrays["shaft-phase-values"]), array_id: "0" };
+    i.arrays["shaft-phase-values"].chunks[0].time_max_s += 1;
+  }) },
   { ...TAKEN, name: "a field's samples declared past the limit of a run's fields (F3 of the search)", code: "size.cap", also: ["chunk.length"], make: (b) => b.index((i) => { const d = i.arrays["level-s0"]; d.shape = [d.shape[0], ...d.shape.slice(1).map(() => 4096)]; }) },
   // NB1: a pair's member whose number a uint32 does not hold, taken by its form before. NB2: an integer of 4,301 digits,
   // more than Python's int() reads (json.invalid in the tools' validator before, value.finite in the reader).
@@ -1597,6 +1617,50 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     const file = path.join(b.viewFile(), "..", "replay.json"), text = readFileSync(file, "utf8");
     writeFileSync(file, text.replace('"@@"', `[${Array(7000).fill("1e400").join(",")}]`).replaceAll('"@"', "[1e400]"));
   };
+  // The bounds round's own search. B5: 20,000 tiny starts and an event at 1e299 that breaks a track 20,000 times, every
+  // distance rounded to one (each break walked every start: the reader 12 s at 12,000). B6: 25,000 more entries of the
+  // track naming no segment and 25,000 breaks where it has no sample (each break walked every entry). A4: a segment of
+  // 2**24 + 16 times, a held track on it and an event between two samples (a Set of more than 2**24 values threw). B7: a
+  // chain of 2,000 frames whose first names a parent of 3 MB that is not declared (each frame wrote the stop's words).
+  const breaking = (b, count, time) => {
+    const file = path.join(b.viewFile(), "..", "events.json"), events = readJson(file);
+    events.events = [{ ...events.events[0], timing: { kind: "exact", time_s: time, sequence: 0 }, continuity: Array(count).fill({ track_id: "shaft-speed", continuous: false }) }];
+    writeFileSync(file, JSON.stringify(events));
+  };
+  const ties = (b) => {
+    b.view((v) => {
+      Object.assign(v.time, { end_s: 1e300 });
+      v.completion.valid_intervals = [{ start_s: 0, end_s: 1e300 }];
+      const track = v.tracks.find((t) => t.track_id === "shaft-speed");
+      v.streams.find((s) => s.stream_id === track.stream_id).segments.push(...Array.from({ length: 20000 }, (_, k) => ({ segment_id: `j${k}`, support: { start_s: (k + 1) * 1e-6 } })));
+    });
+    breaking(b, 20000, 1e299);
+  };
+  const entries = (b) => {
+    b.view((v) => v.tracks.find((t) => t.track_id === "shaft-speed").segments.push(...Array(25000).fill({ segment_id: "zz" })));
+    breaking(b, 25000, 0.123456789);
+  };
+  const timesMany = (b) => {
+    const n = 2 ** 24 + 16, end = (n - 1) / 64, times = new Float64Array(n);
+    for (let k = 0; k < n; k += 1) times[k] = k / 64;
+    const raw = Buffer.from(times.buffer);
+    writeFileSync(path.join(path.dirname(b.viewFile()), "data", "times.bin"), raw);
+    b.index((i) => {
+      i.resources["data/times.bin"] = { byte_length: raw.length, sha256: digest(raw) };
+      Object.assign(i.arrays["motion-time"], { shape: [n], chunks: [{ resource: "data/times.bin", row_start: 0, row_count: n, byte_offset: 0, byte_length: raw.length, time_min_s: 0, time_max_s: end }] });
+    });
+    b.view((v) => {
+      v.time.end_s = end;
+      v.completion.valid_intervals = [{ start_s: 0, end_s: end }];
+      v.streams[0].segments[0].support.end_s = end;
+      v.tracks[0].segments[0].interpolation = { value: "hold" };
+      v.events = [{ event_id: "e0", kind: "example.switch", timing: { kind: "exact", time_s: 1 / 128, sequence: 0 }, continuity: [{ track_id: v.tracks[0].track_id, continuous: false }], origin: { kind: "simulated" } }];
+    });
+  };
+  const stop = (b) => b.view((v) => {
+    const still = { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, origin = v.frames[0].origin, far = "p".repeat(3_000_000);
+    v.frames = [...v.frames, ...Array.from({ length: 2000 }, (_, k) => ({ frame_id: `s${k}`, parent_frame_id: k ? `s${k - 1}` : far, static: still, origin }))];
+  });
   const noted = (b) => {
     // Each as small as an event is (an id, its kind, its time, its origin, one break), so that 40,000 fit the cap of 8 MiB.
     const file = path.join(b.viewFile(), "..", "events.json"), events = readJson(file);
@@ -1604,7 +1668,7 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     events.events = Array.from({ length: 40000 }, (_, k) => small(k));
     writeFileSync(file, JSON.stringify(events));
   };
-  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]]];
+  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]], ["ties", SHAFT, ties], ["entries", SHAFT, entries], ["times", HEADING, timesMany], ["stop", TURNS, stop, ["frame.parent"]]];
   for (const [name, row, change, expected] of planted) {
     const at = path.join(scratch, "bounded", name);
     cpSync(path.join(play, row.of), at, { recursive: true });
@@ -1618,6 +1682,22 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     assert.deepEqual(codesOf(ours), codesOf([JSON.parse(theirs.stdout)].flat()[0]), name);
     if (expected) assert.deepEqual(codesOf(ours), expected, name);
   }
+  // C1 of the bounds round's search: only a document that holds a number not finite is kept, its places found where a
+  // problem is said of it. The view, the index and the evidence each given 1.3 million such numbers under a key read by
+  // nothing, sound in both, the reader in a child of a heap of 256 MiB (every place kept for the whole check: past it).
+  const kept = path.join(scratch, "bounded", "kept"), many = Array(1_300_000).fill("1e400").join(",");
+  cpSync(path.join(play, TURNS.of), kept, { recursive: true });
+  const run = path.dirname(breaker(kept, TURNS.run).viewFile());
+  for (const name of ["view.json", "replay.json", "evidence.json"]) {
+    const text = readFileSync(path.join(run, name), "utf8").trimEnd();
+    writeFileSync(path.join(run, name), `${text.slice(0, -1)},"zz":[${many}]}\n`);
+  }
+  restamp(kept);
+  const reader = `const [root, folder] = process.argv.slice(1); const { checkPackage } = await import(new URL("src/spatial/package.js", root)); const { folderResolver } = await import(new URL("tools/lib/package_folder.mjs", root)); const report = await checkPackage(folderResolver(folder)); console.log(JSON.stringify(report.problems.map((item) => item.code)));`;
+  const child = spawnSync(process.execPath, ["--max-old-space-size=256", "--input-type=module", "-e", reader, pathToFileURL(`${ROOT}/`).href, kept], { encoding: "utf8", timeout: 30_000 });
+  assert.equal(child.stdout.trim(), "[]", child.stderr.slice(-400));
+  const tools = python([path.join(TOOLS, "check_replay_package.py"), "--json", kept], { timeout: 30_000 });
+  assert.deepEqual([JSON.parse(tools.stdout)].flat()[0].problems, []);
 });
 
 // F9 of the search the review asked for: a view this user may not read (EACCES, thrown out of the reader's folder resolver
