@@ -619,9 +619,11 @@ async function anyOver(values, plane, pacer) {
  * C order over its cells and members, in a typed array of its dtype), { unread: true } where a data file it needs could
  * not be read, or { problem } where a chunk of it holds a value that is not finite (the ReplayProblem the store gives,
  * said by the caller where the whole check said it). Its chunks are read in order, each held to its digest when its
- * resource is fetched (ArrayStore.read). The resources it fetched are let go by the caller (letGo).
+ * resource is fetched (ArrayStore.read). The resources it fetched are let go by the caller (letGo). A data file that
+ * cannot be read is said (`said`, the run's note: one said at its first read is not said twice), so that one let go and
+ * read again that is no longer as its index says refuses the run, as the tools' validator says it.
  */
-function rowReader(store, id, pacer, fetched) {
+function rowReader(store, id, pacer, fetched, said) {
   const d = store.descriptor(id), layout = brickedShape(d.axes, d.shape), per = layout.per, grid = layout.grid;
   const Typed = TYPED[d.dtype], width = product(grid) * per;
   const bricks = Array.isArray(d.bricks) ? d.bricks : null;
@@ -647,6 +649,7 @@ function rowReader(store, id, pacer, fetched) {
         if (fetching) pacer.resumed();
       } catch (error) {
         if (!(error instanceof ReplayProblem)) throw error;
+        said(error);
         return { unread: true };
       }
       fetched.add(chunk.resource);
@@ -690,6 +693,7 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), le
   const read = run.read, grids = read?.grids, store = run.store, file = run.entry.view;
   if (!grids) return;
   const note = (code, says, at, where = file) => run.note(new ReplayProblem(code, says, where, at));
+  const said = (problem) => run.note(problem);
   // An array whose chunks are not all located (said where it is declared) is not read, as the tools' validator reads it
   // not (Index.read).
   const whole = (id) => {
@@ -715,7 +719,7 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), le
   // its first chunk, in order, that holds a value that is not finite, said), its bricks a step at a time.
   const readWhole = async (id) => {
     if (!run.index?.sound?.has(id)) return null;
-    const got = await rowReader(store, id, pacer, new Set())(0);
+    const got = await rowReader(store, id, pacer, new Set(), said)(0);
     if (got.problem) run.note(got.problem);
     return got.values ?? null;
   };
@@ -736,7 +740,7 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), le
   const readThrough = async (id) => {
     if (!run.index?.sound?.has(id)) return { ok: false, over: false };
     const plane = planeOf(store.descriptor(id));
-    const rows = store.descriptor(id).shape[0], fetched = new Set(), next = rowReader(store, id, pacer, fetched);
+    const rows = store.descriptor(id).shape[0], fetched = new Set(), next = rowReader(store, id, pacer, fetched, said);
     let over = false;
     for (let row = 0; row < rows; row += 1) {
       const got = await next(row);
@@ -775,8 +779,8 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), le
     const { got, times, entry } = found;
     if (!got.value?.ok || (entry.arrays.validity && (!got.validity?.ok || got.validity.over))) continue;
     const valueD = store.descriptor(item.arrays.value), rows = valueD.shape[0], count = product(item.cells), dtype = valueD.dtype;
-    const fetched = new Set(), nextValue = rowReader(store, item.arrays.value, pacer, fetched);
-    const nextMask = entry.arrays.validity ? rowReader(store, item.arrays.validity, pacer, fetched) : null;
+    const fetched = new Set(), nextValue = rowReader(store, item.arrays.value, pacer, fetched, said);
+    const nextMask = entry.arrays.validity ? rowReader(store, item.arrays.validity, pacer, fetched, said) : null;
     const zero = new ChunkRanges(valueD, item.cells);
     // The medium is sampled in a row where any value of it is read: its life (as check_lives holds a track's samples).
     const medium = run.read.tracks.get(item.track).track.entity_ids[0], life = run.read.lives.get(medium);
@@ -789,7 +793,7 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), le
     const levels = item.levels.map((level) => ({
       level, d: store.descriptor(level.value), value: run.index?.sound?.has(level.value), mask: run.index?.sound?.has(level.validity),
       problem: null, over: false, flag: -1, wrongValue: -1, ranges: new ChunkRanges(store.descriptor(level.value), level.shape),
-      nextValue: rowReader(store, level.value, pacer, fetched), nextMask: rowReader(store, level.validity, pacer, fetched),
+      nextValue: rowReader(store, level.value, pacer, fetched, said), nextMask: rowReader(store, level.validity, pacer, fetched, said),
     }));
     let readAll = true, keepInto = null;
     const plane = item.cells[1] * item.cells[2];

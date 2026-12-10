@@ -4180,6 +4180,21 @@ test("the whole check, paced (the scale round): the same verdict, the page given
       assert.deepEqual([opened.check.state, opened.problems.map((problem) => problem.code), opened.fieldRowsHeld(field, opened.start)], ["refused", ["field.level"], false]);
       assert.ok(seen.has("checking 0") && seen.has("refused 0"), [...seen].join(", "));
     }
+    // A data file the check let go and reads again that is no longer as its index says (each data file given with one
+    // byte changed from its second read on): said where it is read again, as the tools' validator says it, and the run
+    // refused, none of its rows held.
+    const reads = new Map(), changed = folderResolver(folder), readFirst = changed.read.bind(changed);
+    changed.read = async (file, options) => {
+      const raw = await readFirst(file, options);
+      reads.set(file, (reads.get(file) ?? 0) + 1);
+      if (reads.get(file) < 2 || !file.endsWith(".bin")) return raw;
+      const bytes = new Uint8Array(raw.slice(0));
+      bytes[0] ^= 1;
+      return bytes.buffer;
+    };
+    const reread = await (await openPackage(changed)).openRun(name === "field-grid" ? "solved" : "swimming");
+    await reread.verify();
+    assert.deepEqual([[...reads.values()].some((n) => n > 1), reread.check.state, reread.problems.some((problem) => problem.code === "resource.digest"), reread.fieldRowsHeld(field, reread.start)], [true, "refused", true, false]);
     const stop = new AbortController();
     stop.abort(new Error("stopped by the page"));
     await assert.rejects(checkPackage(folderResolver(folder), { signal: stop.signal }), /stopped by the page/);
