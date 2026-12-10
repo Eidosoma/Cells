@@ -493,8 +493,8 @@ file the page saved equal to the command line's.
     that they run together to the eye and that a shorter stretch of time shows each.
   - **A track is kept so where any of its entries says so,** as for what is worked out. A track with one segment
     that joins its samples and another that does not is drawn as marks throughout, which draws less than the first
-    segment declares and nothing it does not; the chart says that the track is kept so in part. *The lane's
-    choice, open to the lead,* as the same choice is for `worked`.
+    segment declares and nothing it does not; the chart says that the track is kept so in part. *The lane's choice, as the same choice is for `worked`; approved by the
+    lead on 10 December 2026* (`FOR_THE_LEAD.md`, "Revision 2.0 read, and every open choice answered", O22).
   - **Of one quantity against another,** where either is kept so, no pair is joined to the next: each is a mark of
     its own, and the chart says so.
   - **A mark carries no dash.** With two runs, where the tone is the run's, one quantity drawn as marks among
@@ -608,7 +608,9 @@ stretch of time or a lineup. The rest are listed on the card and not opened, wit
 shown cannot give of a series is left out for that run and said, on the card in the reader's words (`seriesLeft`) and
 under the chart as for any chart; a series on a population's track that names no member gives no row. An address's
 `charts` wins over the hint's, whole. On a phone's window the hint's charts wait on the bench, a press away, and the
-card says so: the bench would lie over the picture and the card the hint has just set.
+card says so: the bench would lie over the picture and the card the hint has just set. Beside the charts a hint now
+opens the four additions of 9 December 2026 (a field's ways, what moved, the trails, a part's card: section 18.19),
+each in the viewer's one form, as an address gives it; none of them gives a chart a scale or a stretch of time.
 
 **A quantity that lists members** (`quantity_members@1`) is charted one member at a time, the one its `member_id`
 names, in a row named with the member's label. Such a quantity asked for with no member, a member it does not list,
@@ -1240,9 +1242,10 @@ chart. The card's chart gives each arm 16 (its run in space and 15 of its other 
 the next repeats"; a sweep charts 32 runs and says which, with "Chart the next runs"; a refused pick keeps its place
 whichever runs are charted.
 
-**The choices of the view,** each the lane's and open to the lead: side by side is the default where `same_world` is
-true, and one space the visitor's; of two models, the second arm less the first; in one space no colour by value and
-no body model; the comparison chosen stays chosen when other runs are put in space; the grid's scale of tones.
+**The choices of the view,** each the lane's, confirmed as built by the lead on 10 December 2026 (`FOR_THE_LEAD.md`,
+"Revision 2.0 read, and every open choice answered", O5): side by side is the default where `same_world` is true, and
+one space the visitor's; of two models, the second arm less the first; in one space no colour by value and no body
+model; the comparison chosen stays chosen when other runs are put in space; the grid's scale of tones.
 
 ### What it costs: measured, 9 December 2026
 
@@ -1288,8 +1291,8 @@ Every play reached its run's end (5 of 5 in each column), the look gave up no st
 Built on 9 December 2026 on the branch `spatial-replay-20-field-view`, made from the lane's local integration branch
 `spatial-replay-20`, and not promoted: how the view draws a field whose every epoch is a rule (`FIELDS.md`, "How the
 view would draw it" and "What the view must never draw"; the data is step 3's, its "Built"). It reads what the reader
-gives (`run.fields`, `run.field`), and changes nothing in the contract, the reader or the validators. The view now
-draws `field_rule@1` (it is in the lens's `DRAWS`): before, it refused a package that requires it, by name.
+gives (`run.fields`, `run.field`), and changes nothing in the contract, the reader or the validators. The view now draws `field_rule@1` (it is in the lens's `DRAWS`): before, it refused a package that requires it, by name.
+Its choices (`FIELDS.md`, "How the view would draw it") were confirmed as built by the lead on 10 December 2026 (O7).
 
 **Where each thing lives.**
 
@@ -1779,7 +1782,7 @@ own frame is the still frame's), one that fetches a resource in 69 ms at 200,704
 - **No object of the view's own for a cell or a junction,** but one thing three.js makes: where an epoch is first drawn,
   each face of four or more corners is cut into triangles by three.js's ear cutting (`cutFaces`), which makes
   short-lived arrays and nodes for each such face, once for the epoch; the view's own points for it are made once for the
-  whole cut. A sheet of squares could be cut without it; that is open to the lead. The page's heap is 16.3 to 16.8 MB at every size: what grows is typed, the
+  whole cut. A sheet of squares could be cut without it: the lead said yes on 10 December 2026 (O26); not built yet. The page's heap is 16.3 to 16.8 MB at every size: what grows is typed, the
   sheet's own arrays (about 570 bytes a cell at 524,176, two fifths of it its junctions' bands, the rest the slab's
   corners, outlines and walls) and the reader's stores.
 - **Where a large sheet stops playing smoothly, and why.** Up to 65,536 cells every frame of a play shows a new state at
@@ -2965,7 +2968,8 @@ run's whole check (`run.verify` with its `slice`, `pause`, `signal` and `onProgr
 `FIELDS.md`, the scale round's "Built"), every frame of a run at once (`run.framesAt`) and an exchange's rows read
 (`exchangeTotals`' `rows_read`). It changes nothing in the contract, the reader, the validators, the schema or the
 fixtures. **The four additions of 9 December** (a `fields` entry's `drawn`, `opening.exchange`, `opening.trails_of`,
-`opening.select`) are open with the engine's lead, and none of their view's side is built.
+`opening.select`) were open with the engine's lead as this round was built, and none of their view's side was built here;
+the lead approved them on 10 December 2026, and the view's side is built since (18.19).
 
 ### 18.1 A package's hints, read
 
@@ -2986,7 +2990,8 @@ viewer's own opening.
 `aligned_at` and its changed tracks charted first), the time and its side (paused there, as an address's time is), the
 camera's preset, the part kept in the middle, what colours the picture, the field shown and the charts on the
 workbench, each through the view's own choices, so that every run, track, chart and colour stays offered as it is and
-no honest mark is touched. The view shows one field at a time: of the fields a hint names (with a `colour_by` field
+no honest mark is touched; and since 18.19 the four additions of 9 December 2026 (the field's ways, what moved, the
+trails, a part's card). The view shows one field at a time: of the fields a hint names (with a `colour_by` field
 first) it shows the first a run shown gives, and lists the rest, offered under "Field". A field shown gives the
 picture its one scale, so a hint's colour not sampled from it is not applied, and the card says why. The fixture
 `comparisons`, whose hint is wrong against one of its runs, says so for that run.
@@ -2996,8 +3001,8 @@ picture its one scale, so a hint's colour not sampled from it is not applied, an
 - **A hint is the producer's wish and never the record.** Nothing of it is drawn as the run's. The producer's `says`
   stands on the card as the package's words, in quotes, under "The package's own words on its opening", never as a
   finding.
-- **The address wins, word by word.** Each word the address gives keeps the hint's own from being applied: `compare`
-  (the runs), `time` with `side`, the camera (`azimuth`, `polar`, `distance`), `colour`, `field` and `charts`. A part
+- **The address wins, word by word.** Each word the address gives keeps the hint's own from being applied: `compare` (the runs), `time` with `side`, the camera (`azimuth`, `polar`, `distance`), `colour`, `field` and `charts`; and since 18.19 the field's
+  ways (in `field`), `exchange`, `trails` and `select`. A part
   kept in the middle has no word of the address, and the hint's always applies where a run shown has it. The lens
   knows what the address gave from what the page asked of it as it was made, before the package was read (each
   setter parks what it asks), and the page tells it the camera's words and the opening's word. A time kept from a
@@ -3054,9 +3059,10 @@ limits hold over a preset's distance; one field at a time; a hinted time applied
 shown; on a phone's window the hint's charts wait on the bench; a field shown keeps a hint's colour not sampled from
 it, and an address's colour keeps a hint's field not sampling it, off the picture; the address's word is
 `opening=viewer`, and there is no press back to the package's opening (a link without the word opens it); a hinted
-time opens paused there, as an address's time does; and the hint writes nothing into the address by itself, but once
-the visitor's first change writes the address, what the hint chose (its comparison, its colour, its field, its charts)
-stands in it as the view holds it, so that a link opens the same picture with those words the address's.
+time opens paused there, as an address's time does; and the hint writes nothing into the address by itself, but once the visitor's first change writes the address, what the hint chose (its comparison, its colour, its field, its charts; since 18.19 the field's ways, what moved, the
+trails and the part chosen) stands in it as the view holds it, so that a link opens the same picture with those words
+the address's. (A part the hint chose writes no address at the time it is chosen at, as a part the visitor chooses
+does: 18.19.)
 
 ### 18.2 Each run's whole check, paced on the page
 
@@ -3298,16 +3304,17 @@ how it is modelled stands whole in the window, inside the run's card".
 `medium-taxon` (the fixture `bodies-in-medium` with each body's entry naming the organism of the viewer's own file)
 opens with no word in the address as far as the hints reach: its run at 1 s, the camera above the medium, body-0 kept
 in the middle (and so the picture fitted to its model), every body drawn by its model, coloured by the level it met,
-the level shown, and two charts of body-0 on the workbench. While the four additions of 9 December are open, the
-address must still add, for the whole picture of section 17.4: the volume (`field=level;drawn=volume`), what moved over
+the level shown, and two charts of body-0 on the workbench. *As this round built it (until 18.19):* while the four
+additions of 9 December were open, the address had to add, for the whole picture of section 17.4: the volume (`field=level;drawn=volume`), what moved over
 the last stretch (`exchange=uptake;last=0.25`), every body's trail (`trails=last@body-0`) and the body's card
 (`select=spatial:swimming:body-0`):
 
 `?lens=experiments&package=medium-taxon&field=level%3Bdrawn%3Dvolume&exchange=uptake%3Blast%3D0.25&trails=last%40body-0&select=spatial%3Aswimming%3Abody-0`
 
 The field is then the address's (drawn as a volume), and the run, the time, the camera, the centre, the colour and the
-charts the hint's. Two rows hold both openings ("whole: medium-taxon opens by itself..." and "whole: the whole picture's
-address adds only...").
+charts the hint's. **Since 18.19 nothing is left for the address to add:** with no word in it, the fixture's hint names
+the four, and `medium-taxon` opens on its whole picture by itself, its level seen through, what every body took, every
+body's trail of body-0's kind and body-0's card, as the address that spells them out opens it (the rows of 18.19).
 
 ### 18.6 What earlier rounds flagged
 
@@ -3404,8 +3411,8 @@ body's trail, the workbench's charts and the paths are pending for the page and 
 the bodies, as they must (a body is never placed from a row that is not read). A population's rows are among the run's
 own (its tracks): they still hold the bodies' placing, and the bodies theirs, so that the run's state is shown at one time
 and two times never at once. That one was not taken apart this round (placing the bodies while a population's rows are
-read would draw its members at another time, or not at all), and how its rows and the bodies' lie in the run's data files
-was not counted: for the lead.
+read would draw its members at another time, or not at all), and how its rows and the bodies' lie in the run's data files was not counted: for the lead. (A population's rows still
+holding the bodies' placing stands as built, decided by the lane's lead on 10 December 2026.)
 
 **What is built.** `show` (`src/lenses/spatial.js`) waits for the run's own rows only. A field's bricks and an exchange's
 stretch are asked for by their guests (`FieldGuest.asks`, `ExchangeGuest.asks`: what the time needs is asked for and
@@ -3533,7 +3540,8 @@ bytes to the published page's code (the module alone, as the page's build makes 
 saying the wait (a probe of the fetches' hand's scratch, not a row).
 
 **For the lead.** The pauses (1, 2, 4 s, then the visitor) and the rule that a failure after the visitor's press waits
-again at once are the view's choice. The view's fetch asks for a redirect by hand (`redirect: "manual"`) so that a
+again at once are the view's choice; the pauses of 1, 2 and 4 s and then the visitor stand as built, decided by the
+lane's lead on 10 December 2026. The view's fetch asks for a redirect by hand (`redirect: "manual"`) so that a
 refused redirect is told apart from a fetch that did not arrive; the resolver's words for it are its own. A body that
 stops part way is read on by fetching the whole file again and passing over what was already given (no range request:
 the contract reserves ranges); where the file changed between, the reader's length or digest refuses it. A published
@@ -3763,9 +3771,10 @@ the placing, 18.9); a field's last row shown without the time it is of (18.9: th
 shown's); a run refused for a fetch that only failed to arrive (18.10: the view's fetch handing a dropped fetch on at
 once); a retry that hides a file that is not there (18.10: a 404 tried again as a fetch that did not arrive).
 
-**Choices, open to the lead:** the picture drawn last stands while a field's rows are read, rather than the look of
-loading (18.9); the run's own rows (its bodies, its parts, a population's members) still hold each other's placing,
-read together at one time (18.9); the card's count of a check's data files is the store's own count of fetches since the
+**Choices, open to the lead:** the picture drawn last stands while a field's rows are read, said with its time, rather
+than the look of loading (18.9: stands as built, decided by the lane's lead on 10 December 2026); the run's own rows (its
+bodies, its parts, a population's members) still hold each other's placing, read together at one time (18.9: stands as
+built, decided by the lane's lead on 10 December 2026); the card's count of a check's data files is the store's own count of fetches since the
 check began (18.12); the fetch's pauses and its rest rule (18.10); `UNSEEN_PIXELS` and what a held body is (18.11).
 
 ### 18.14 With the reader's two new calls; what it costs: to be measured
@@ -3939,3 +3948,127 @@ length is as it was. The page was never held past 74 ms while a check ran. 256 b
 (37 to 38 ms) and a little sooner as their own shapes (24 to 26 ms, one `framesAt` a placing), on a busier machine than
 the table above was taken on. Not measured: a field read during play with the two new calls, and anything on a machine
 without a graphics card.
+
+### 18.19 The four additions to an opening, and the whole picture by a package's hint alone
+
+Built on 10 December 2026 on the branch `spatial-replay-20-opening-view`, from `spatial-replay-20` at `fdc327cad` (the
+lead's answers of 10 December 2026, and the data builder's round that built the four as data). It reads what the reader
+gives (`pkg.hint()`'s `opening.fields_drawn`, `exchange`, `trails_of` and `select`, each `left` with it; and
+`drawnLeft`, `exchangeLeft`, `trailsLeft` and `selectLeft` of `src/spatial/presentation.js`, asked of the runs actually
+shown: `PRESENTATION.md`, "Built, the four additions") and changes nothing in the contract, the reader, the validators,
+the schema or the fixtures.
+
+| What | Where |
+| --- | --- |
+| The four applied once, each in the viewer's one form; the address's words that keep them; what each run shown cannot give, said; the card's head | `src/lenses/spatial_hints.js` (`HintChoice.settle`, `given`, `read`, `ask`; `ADDRESS_WORDS`, `TRAIL_MODE`) |
+| What of a hint fell back or was left out, said where the field's, the exchange's and the trails' lines stand | `src/lenses/spatial_field.js`, `spatial_exchange.js`, `spatial_trails.js` (`hinted`, let go at the next choice), `src/lenses/spatial_card.js` (`hintNotes`) |
+| The part's card opened as the page opens any; the address's `select` told to the lens before the package is read | `src/ui/viewer.js` (`onSelect`, `packageWords`), `src/lenses/spatial.js` (`setOpening`) |
+| What the measuring tool records of what a hint opened | `tools/measure_spatial.mjs` (`hinted`) |
+| The packages of a field shown first in ways it cannot take, and of two runs each giving alone what the document names; the rows; the Node test | `tools/lib/spatial_hints_packages.mjs` (`rule-drawn`, `exchange-pair`), `tools/lib/spatial_hints_rows.mjs` (the rows "four:" and "whole:"), `tests/spatial_hints.test.mjs` |
+
+**What it opens, each in the viewer's one form** (the form the address and the card's controls give it, so that the
+address the page then writes is the picture's own and a visitor can change every word of it):
+
+- **A field's ways** (`fields_drawn`): the field shown (the first a run shown gives, as before) is chosen as
+  `field=<id>;drawn=<ways>` would choose it, in the ways its entry names that the reader knows, or as the viewer's
+  default (a slice) where it names none. A way no run shown can take falls back as the address's would: a volume of a
+  field given by a rule, or on a grid of one layer along an axis, is not drawn, and where no way named is left the slice
+  is. A word the reader does not know (its `said`), and a way a run shown cannot take (`drawnLeft`, asked of that run),
+  are said where the field's line stands on the card, in the reader's words ("The package's opening: …"); the word is
+  also listed in the card's section of the hints.
+- **What moved** (`exchange`): chosen as `exchange=<track>;whose=<entity>` would choose it, for every body or the one
+  named, over the viewer's own stretch (the whole run so far; a stretch's length is never a hint's), where a run shown
+  records the track as an exchange of what it names; else nothing is chosen. What a run shown cannot give
+  (`exchangeLeft`) is said where the exchange's line stands, and in the card's section.
+- **The trails** (`trails_of`): every body's trail of the named one's kind, chosen as `trails=<mode>@<entity>` would
+  choose it, in the viewer's own way (`TRAIL_MODE`, the last stretch before the playhead, as long as the exchange's
+  stretch: a trail's length is never a hint's), where a run shown declares the entity with a recorded place in the
+  world; what a run cannot give (`trailsLeft`) is said where the trails' line stands, and in the section.
+- **The part's card** (`select`): the part, in the first run shown that declares it (`selectLeft`), chosen as the page
+  chooses any part (`onSelect`: the page's own `select`, without a flight, so that the hint's camera and the part it
+  keeps in the middle stand), and its card opens; a lens with no page chooses it itself. A part no run shown declares
+  is never chosen, and the reader's words say why in the section.
+- **Said.** The card's head names each: "Opened as the package suggests: the run “…”, at 1 s, the camera from “From
+  above the medium”, “…” kept in the middle, coloured by “…”, the field “…” shown as a volume, what moved, “…”, of every
+  body, the trails of every body of the kind of “…”, the card of “…” open, …" (each part by its label).
+
+**How the line is kept, for the four as for the rest.** The address wins word by word: its `field` (with or without
+ways), `exchange`, `trails` and `select` each keep the hint's own from being applied, and the card says so ("The address
+chose the field, what moved, the trails and the part chosen itself: the package's are not applied."). The page tells the
+lens, before the package is read, that the address chooses a part (`setOpening`'s `select`), since the page chooses it
+only once the runs are read. What a run shown cannot give is left out for that run and said where it would stand. A
+dropped document, or one that could not be read, applies none of the four. `opening=viewer` opens as the viewer would with
+no hint, and the press for the viewer's own opening lets them go with the rest. `centre_on`, `select` and `trails_of` are
+three things and may name three parts. Applied once: none of the four comes back after the visitor lets it go, through a
+seek, the arms built anew, a second arm opened, or a comparison chosen. A stretch of time, a trail's length, a scale's
+range, an opacity, a level of detail and a slice's place are never taken from a hint.
+
+**Two runs shown** (`exchange-pair`, from the fixture `field-exchange`: what moved of body-1, an exchange of the second
+run alone; the trails of the swarm's member 0 and the card of its member 1, of the first run alone): each is applied where
+a run gives it, and left out for the other run, said where the exchange's and the trails' lines stand and, for the part,
+in the card's section, in the reader's words.
+
+**The whole picture opens by itself.** `bodies-in-medium` (and `medium-taxon`, its bodies naming the organism of the
+viewer's own file, so drawn by their models) opens with no word in the address on its whole picture: its run at 1 s,
+the camera from above, body-0 kept in the middle and coloured by the level it met, the level seen through, what every
+body took, every body's trail of body-0's kind (body-0's own standing out), and body-0's card. Nothing is left for the
+address to add (18.5): the picture the hint alone opens is the one the address that spells the four out opens
+(`field=level;drawn=volume&exchange=uptake&trails=last@body-0&select=spatial:swimming:body-0`), the same field drawn the
+same ways, the same marks (their count and their sum in each arm), the same trails and the same card, at 32 bodies and
+at 256.
+
+**What the view never draws, held by checks** (`tests/spatial_hints.test.mjs`, "the four additions to an opening", and
+the browser check's rows that begin "four:" and "whole:"), each with a fault planted that its check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| One of the four applied over the visitor's address | An address naming the field (no ways), what moved of body-1, the whole trails of body-2's kind and body-3's card keeps each; the card says the address chose them | The hint's once spent anew with nothing the address gave, the four laid over |
+| Marks of a track the run does not declare as an exchange | `comparisons` (its hint's `speed` no exchange in one run, absent in the other): no exchange chosen, no marks, each run's reason said | The exchange chosen all the same |
+| A trail of an entity with no recorded place | `comparisons` (its hint's trails of a body no run places): no trails, the reason said | The trails chosen all the same |
+| A card opened on a part the run does not have | `comparisons` (its hint's part no run declares): no part chosen, the reason said | The part chosen on the page all the same |
+| A way of drawing a field that the reader left out, drawn all the same | `rule-drawn` (a volume of a rule, and "glow"): the slice, both said at the field's line | The volume added to the field's ways |
+| A dropped document's four applied | `medium-dropped`: no field, no exchange, no trails, no card (with the rest of a lens with no hints) | The document's four applied through the view's setters |
+| Anything of the four applied twice | Let go by the visitor: none back after a seek, the run shown anew and a second arm opened | The hint's once spent anew as the arms change |
+
+**Choices of the view, the lane's and open to the lead:** the trails a hint opens are drawn the last stretch before the
+playhead (`TRAIL_MODE`; the card's other ways are so far and the whole run); the trail that stands out is the part
+chosen where one is, as for a visitor's trails, else the one the hint names (with `select` and `trails_of` naming two
+parts, the card's part stands out); of the ways a hint names, those a run can take are drawn and the rest fall back, as
+the address's `drawn` does (a volume and a level surface of a rule: its level surface); the part is the first run's
+shown that declares it; the hint's card opens without a flight; the words of what fell back are said at a line until the
+visitor's next choice there; an unknown word is said at the field's line and also listed in the section; the press for
+the viewer's own opening lets go of any part chosen, not only the hint's, as it lets go of any field or colour. **Not met
+by a fixture, and open:** with two arms of which one cannot take a way the hint names (a volume of one run's field given
+on a grid, of the other's by a rule), the view's one choice of ways keeps that way, and the second arm draws none of the
+field while it is the only way chosen, though the reader's words say that run draws the viewer's default (a slice): a
+guest that falls back to the slice where its own field cannot take the way would make the two agree. And the lead's yes to
+a sheet of four-cornered faces cut without ear cutting (O26) is not built yet.
+
+**The address the hint leaves.** A part a visitor chooses writes the address at each time the playhead settles at
+(`onTime`), so a chosen part carries its time; the part the hint chose does not (`HintChoice.part`), so that the hint
+writes nothing into the address by itself (18.1). The press for the viewer's own opening lets go of the part first,
+then of the field, the exchange and the trails, so that no time is left behind in the address.
+
+**Rows turned.** "hints: medium-models opens as its hint asks…" and "whole: medium-taxon opens by itself…" held the field
+shown against the document's first entry, an id; the fixture's entry is now an object (`{field_id, drawn}`), and they
+hold it against the reader's own `opening.fields`, the ids of either form (at `fdc327cad`, before this round, both
+failed: 631 of 633 rows passed there, with the hinted package of 256 bodies served). "whole: the whole picture's address
+adds only what the hints cannot name yet (the volume, the marks, the trails, the card)…" held that the address
+`field=level;drawn=volume&exchange=uptake;last=0.25&trails=last@body-0&select=spatial:swimming:body-0` drew the four
+with the rest the hint's; it is turned to "whole: nothing is left for the address to add…" (the hint alone draws the
+four) and to the two rows of the same picture by the hint alone and by the address that spells it out, at 32 bodies and
+at 256. The Node test "a dropped document is said with its note…": its planted fault (the fixture's reading put in place
+of the dropped document) now applies the four too, and the list of what differs gains "the four". The rows the data
+builder expected to turn with the fixture's new hint (the card of `comparisons` with a line for each run, the
+`says` of `bodies-in-medium`, the package of 256 bodies opening hinted) passed at `fdc327cad` as they stood.
+
+### 18.20 What it costs: to be measured
+
+Not measured by the builder: the lane's scratch holds `opening-view/measure.sh`, for the lead to run in a window when no
+builder is working, with `opening-view/measure-table.mjs` for its table and `opening-view/make-packages.mjs`, which made
+its packages at the branch's head (`opening-view/pk`). Its cases: `bodies-in-medium` opened by its hint alone (no word in
+the address but the package), at 32 bodies and at 256, drawn by their models (`medium-taxon`) and as their own shapes:
+the first picture; with the models, when every model stood at its level; and the plays with the volume, the marks and
+the trails drawn and the card open, between frames and with each frame's cost. The measuring tool now records what the
+hint opened (`hinted`: the card's head, the field and its ways, what moved, the trails, the part chosen, and what each
+arm drew of them), and the table marks a case void where the hint did not open the whole picture.
