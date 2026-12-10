@@ -15,10 +15,10 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [37 of
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 19 of 19 | 18 checked · 1 open | 19 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 22 of 22 | 20 checked · 1 failed · 1 open | 18 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 49 checked · 1 failed · 1 open | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 33 of 33 | 31 checked · 2 failed | 25 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 34 of 34 | 32 checked · 2 failed | 26 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 4 of 4 | 3 checked · 1 open | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 61 of 158 claims. Across 89 comparisons, two independent studies support the stated assumption in 47 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 62 of 159 claims. Across 90 comparisons, two independent studies support the stated assumption in 47 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
@@ -37,6 +37,8 @@ The two-step rotor stalls when opposing work per step equals the energy supplied
 The finite-field exchange proof accounts for heat when a changed staging volume mixes back into a uniform field. At extreme single-voxel depletion, all nine cases follow float64 rounding and rollback. Only three reach the requested endpoint exactly. Two experiments resolve local release, with complete donor-to-field recovery still open. [Field proof and numerical finding](claims/continuum-field-exchange.md) · [Paired measurements](WET_LAB_EVIDENCE.md#pair-finite-donor-field-recovery)
 
 On the published multi-port engine, two opposing transfers restored the shared 1 fmol voxel and released 0.337166 pJ at 310 K. All 32 ordinary and 12 trace-stock heat observations passed. All six three-port allocations matched across declaration orders. At the exact positive endpoint of 3 × 2⁻⁵⁵ fmol, both two-port orders refused and rolled back. [Landed replay](PROGRESS.md#fr84-landed-multiport) · [Allocation and conservation](claims/overlapping-field-exchange.md) · [Heat balance](claims/overlapping-field-heat.md) · [Experimental scope](WET_LAB_EVIDENCE.md#pair-overlapping-donors-field-budget)
+
+When mixing conserves total ligand and buffer, Lean proves that equilibration of the chemical forms can only lower or preserve their ideal free energy. Eight cases passed across 22 NumPy and compiled CPU observations. Two independent labs measured ionization enthalpy and equilibrium constants. A direct measurement of the free-energy loss for a complete mixing event remains open. [Proof and replay](claims/buffered-field-mixing-heat.md) · [Paired experimental evidence](WET_LAB_EVIDENCE.md#pair-buffered-field-mixing-energy)
 
 The thermodynamic audit now rejects incompatible reference intervals in either ordering. Five controls exercise incompatibility, a single touching point and positive-width overlap. [Interval proof and audit results](claims/joint-reaction-reference-intervals.md)
 
@@ -312,6 +314,7 @@ The heat replay compares six controls with an independent free-energy ledger. Th
 "$cells_python" -B checks/overlapping_field_heat.py --reference-only
 "$cells_python" -B checks/overlapping_field_heat.py
 "$cells_python" -B checks/overlapping_field_trace_heat.py
+"$cells_python" -B checks/buffered_field_mixing.py
 "$cells_python" -B checks/respiratory_quinone.py
 ```
 

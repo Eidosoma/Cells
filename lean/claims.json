@@ -42,6 +42,32 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "buffered-field-speciation-heat": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "engine_revision": "a890f25777e975331012a699cb2eb6eea0a8cdc1",
+      "record_revision": "128f532d1fd52132bca9266b76b7927db9bb806f",
+      "sources": {
+        "Equilibration of buffered species": "src/cells/numerics/continuum_grid.py#L2625",
+        "Speciation divergence": "src/cells/numerics/continuum_grid.py#L2707",
+        "Buffered field return and per-port heat": "src/cells/numerics/continuum_grid.py#L3367",
+        "Rounded debits and positivity check": "src/cells/numerics/continuum_grid.py#L3516",
+        "Buffered composite operator": "src/cells/operators/continuum_field_exchange.py#L4004",
+        "Public field fixture": "tests/unit/test_species_exchange.py#L2714"
+      },
+      "record_inputs": {
+        "Equilibrated mixing proof": "lean/CellsProofs/Tissue/BufferedFieldMixing.lean",
+        "Declared synthetic cases and measurements": "lean/checks/data/buffered_field_mixing.json"
+      },
+      "driver": "lean/checks/buffered_field_mixing.py",
+      "record": "lean/PROGRESS.md#fr84-buffered-field-mixing"
+    },
     "root-assembly-cycle-readout": {
       "kind": "engine",
       "models": [
@@ -5545,6 +5571,94 @@
   },
   "claims": [
     {
+      "id": "buffered-field-mixing-heat",
+      "category": "tissue-and-conservation",
+      "title": "Equilibrating buffered parcels dissipates free energy at conserved ligand and binder totals",
+      "statement": "For ideal chemical forms at a common temperature, the free-energy loss on mixing equals the volume-weighted sum of divergences from each parcel to the final equilibrium. The loss is nonnegative. A parcel of positive volume at positive temperature contributes zero exactly when its free and bound concentrations already match the destination.",
+      "assumptions": [
+        "All parcels share an ideal concentration standard and standard chemical potentials. Source form concentrations are nonnegative and each destination form in the sum has positive concentration.",
+        "Volume fractions are nonnegative and sum to one. At the destination, each conserved component equals the weighted starting total and the species chemical potentials are linear combinations of component potentials.",
+        "The numerical specialization uses one monoprotic binder, positive amounts, fixed temperature, equal voxel volumes and local mass-action equilibrium."
+      ],
+      "uses": [
+        "overlapping-field-heat"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.BufferedFieldMixing.divergence_nonneg": "lean/CellsProofs/Tissue/BufferedFieldMixing.lean",
+          "CellsProofs.Tissue.BufferedFieldMixing.divergence_eq_zero": "lean/CellsProofs/Tissue/BufferedFieldMixing.lean",
+          "CellsProofs.Tissue.BufferedFieldMixing.energy_difference": "lean/CellsProofs/Tissue/BufferedFieldMixing.lean",
+          "CellsProofs.Tissue.BufferedFieldMixing.equilibrium_mixing": "lean/CellsProofs/Tissue/BufferedFieldMixing.lean",
+          "CellsProofs.Tissue.BufferedFieldMixing.weighted_heat_nonneg": "lean/CellsProofs/Tissue/BufferedFieldMixing.lean",
+          "CellsProofs.Tissue.BufferedFieldMixing.monoprotic_bound_potential": "lean/CellsProofs/Tissue/BufferedFieldMixing.lean"
+        },
+        "sources": {
+          "Mathlib klFun_nonneg and klFun_eq_zero_iff, imported and specialized to each present chemical form": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L145-L148",
+          "Cells single-species ideal free energy and relative-energy expansion, imported into the buffered proof": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "buffered-field-speciation-heat"
+        ],
+        "result": "All 22 NumPy and compiled CPU JAX observations passed eight cases against a 90-digit equilibrium and energy reference. The largest per-port heat error was below 3.56 × 10⁻¹⁵ pJ. Returning an unchanged stage or using a single voxel gave zero heat exactly. In a heterogeneous field a deliberately ligand-proportional debit gave −0.629984 pJ, while the Cells fractional-volume return gave +1.398837 pJ. Extreme depletion is recorded with the shared-voxel endpoint claim."
+      },
+      "biology": {
+        "status": "not_assessable",
+        "observable": "Free-energy inventories, volumes and free and bound chemical concentrations before and after one isothermal mixing event.",
+        "unit": "Energy for the mixing event in pJ, or molar energy with matched amounts",
+        "finding": "Two independent groups measured buffer thermodynamics. A same-event measurement of the Cells free-energy loss remains open.",
+        "evidence": [
+          {
+            "dataset_id": "fukada1998_buffer_ionization",
+            "manifest": "lean/checks/data/buffered_field_mixing.json",
+            "citation": "Fukada and Takahashi (1998)",
+            "url": "https://pubmed.ncbi.nlm.nih.gov/9779785/",
+            "locator": "Aqueous buffer ionization data at 25 °C in 0.1 M KCl, also tabulated in NIST Tables 7.30 and 7.36.",
+            "context": "Aqueous buffers at 25 °C in 0.1 M KCl.",
+            "role": "descriptive",
+            "uncertainty": "The tabulated enthalpies and pK values describe separate buffer dissociations. No uncertainty for a two-parcel free-energy loss is available.",
+            "assessment": "Dissociation enthalpy by calorimetry and pK by potentiometry. Glycerol 2-phosphate, second dissociation, −0.72 kJ/mol and pK 6.26. HEPES, +21.01 kJ/mol and pK 7.45. Initial and final species inventories and the free-energy loss of mixing two buffer portions are unavailable.",
+            "report": "lean/PROGRESS.md#fr84-buffered-field-mixing"
+          },
+          {
+            "dataset_id": "shoghi2009_acid_dissociation",
+            "manifest": "lean/checks/data/buffered_field_mixing.json",
+            "citation": "Shoghi et al. (2009)",
+            "doi": "10.1016/j.jpba.2009.01.037",
+            "locator": "Tables 2 and 5, benzoic acid in aqueous solution.",
+            "context": "Aqueous benzoic acid measured by calorimetry and potentiometry.",
+            "role": "descriptive",
+            "uncertainty": "The printed uncertainties belong to the dissociation assays at their respective temperatures and ionic strengths.",
+            "assessment": "At 25 and 35 °C calorimetry in 50 mM KCl gave dissociation enthalpies of +0.209 ± 0.008 and −0.125 ± 0.002 kcal/mol. Potentiometric pKa values of 4.24 ± 0.01 and 4.27 ± 0.01 were extrapolated to zero ionic strength at 25.1 and 34.4 °C. The measurements use distinct assays and ionic strengths. They do not give the free-energy change for the Cells mixing event.",
+            "report": "lean/PROGRESS.md#fr84-buffered-field-mixing"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "buffered-field-mixing-energy",
+            "assumption": "The ideal chemical free energy falls by the amount Cells books when two buffered parcels mix and equilibrate at fixed total ligand and binder.",
+            "datasets": [
+              "fukada1998_buffer_ionization",
+              "shoghi2009_acid_dissociation"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Separate research groups performed calorimetric and potentiometric experiments on different aqueous compounds. The NIST entries reproduce the first study’s measurements.",
+            "comparison": "The measurements resolve ionization enthalpies and equilibrium constants. They supply no paired before-and-after free-energy inventories for the buffered mixing event.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "A whole-event comparison needs volumes, starting and final compositions and chemical potentials on one concentration scale at the same temperature."
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "root-assembly-cycle",
       "category": "molecular-assembly",
       "title": "Detecting a cycle in a connected assembly",
@@ -6469,9 +6583,10 @@
         "status": "failed",
         "comparisons": [
           "landed-shared-voxel-return",
+          "buffered-field-speciation-heat",
           "shared-voxel-rational-return"
         ],
-        "result": "On the published engine NumPy and compiled CPU JAX agreed in all port orders. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails."
+        "result": "On the published engine NumPy and compiled CPU JAX agreed in all port orders. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded."
       },
       "biology": {
         "status": "not_assessable",

@@ -40,7 +40,7 @@ Uses [Finite field exchange conserves stock and releases the ideal mixing heat](
 
 ## Numerical comparison
 
-**Failed.** On the published engine NumPy and compiled CPU JAX agreed in all port orders. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails.
+**Failed.** On the published engine NumPy and compiled CPU JAX agreed in all port orders. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded.
 
 **Engine** `cells.model.resolved_pump_composite@1`
 
@@ -49,6 +49,14 @@ Uses [Finite field exchange conserves stock and releases the ideal mixing heat](
 [Simultaneous allocation](https://github.com/Eidosoma/Cells/blob/f8d84c32ea94dfa1e3b969fc342a221cb7998c3a/src/cells/numerics/continuum_grid.py#L1154) · [Canonical grid return](https://github.com/Eidosoma/Cells/blob/f8d84c32ea94dfa1e3b969fc342a221cb7998c3a/src/cells/numerics/continuum_grid.py#L1190) · [Public overlap operator and rollback](https://github.com/Eidosoma/Cells/blob/f8d84c32ea94dfa1e3b969fc342a221cb7998c3a/src/cells/operators/continuum_field_exchange.py#L2441) · [Moving field host fixture](https://github.com/Eidosoma/Cells/blob/f8d84c32ea94dfa1e3b969fc342a221cb7998c3a/tests/unit/test_species_exchange.py#L300) · [Exact shared-voxel return and positivity](https://github.com/Eidosoma/Cells/blob/f4024db9f204c852fce946d48ebac8f3f5502b8f/lean/CellsProofs/Tissue/OverlappingFieldExchange.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/f4024db9f204c852fce946d48ebac8f3f5502b8f/lean/checks/overlapping_field_exchange.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/f4024db9f204c852fce946d48ebac8f3f5502b8f/lean/PROGRESS.md#fr84-landed-multiport)
 
 [Tested engine f8d84c32ea94](https://github.com/Eidosoma/Cells/commit/f8d84c32ea94dfa1e3b969fc342a221cb7998c3a) · [Evidence checkpoint f4024db9f204](https://github.com/Eidosoma/Cells/commit/f4024db9f204c852fce946d48ebac8f3f5502b8f)
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.continuum_field_exchange@1`
+
+[Equilibration of buffered species](https://github.com/Eidosoma/Cells/blob/a890f25777e975331012a699cb2eb6eea0a8cdc1/src/cells/numerics/continuum_grid.py#L2625) · [Speciation divergence](https://github.com/Eidosoma/Cells/blob/a890f25777e975331012a699cb2eb6eea0a8cdc1/src/cells/numerics/continuum_grid.py#L2707) · [Buffered field return and per-port heat](https://github.com/Eidosoma/Cells/blob/a890f25777e975331012a699cb2eb6eea0a8cdc1/src/cells/numerics/continuum_grid.py#L3367) · [Rounded debits and positivity check](https://github.com/Eidosoma/Cells/blob/a890f25777e975331012a699cb2eb6eea0a8cdc1/src/cells/numerics/continuum_grid.py#L3516) · [Buffered composite operator](https://github.com/Eidosoma/Cells/blob/a890f25777e975331012a699cb2eb6eea0a8cdc1/src/cells/operators/continuum_field_exchange.py#L4004) · [Public field fixture](https://github.com/Eidosoma/Cells/blob/a890f25777e975331012a699cb2eb6eea0a8cdc1/tests/unit/test_species_exchange.py#L2714) · [Equilibrated mixing proof](https://github.com/Eidosoma/Cells/blob/128f532d1fd52132bca9266b76b7927db9bb806f/lean/CellsProofs/Tissue/BufferedFieldMixing.lean) · [Declared synthetic cases and measurements](https://github.com/Eidosoma/Cells/blob/128f532d1fd52132bca9266b76b7927db9bb806f/lean/checks/data/buffered_field_mixing.json) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/128f532d1fd52132bca9266b76b7927db9bb806f/lean/checks/buffered_field_mixing.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/128f532d1fd52132bca9266b76b7927db9bb806f/lean/PROGRESS.md#fr84-buffered-field-mixing)
+
+[Tested engine a890f25777e9](https://github.com/Eidosoma/Cells/commit/a890f25777e975331012a699cb2eb6eea0a8cdc1) · [Evidence checkpoint 128f532d1fd5](https://github.com/Eidosoma/Cells/commit/128f532d1fd52132bca9266b76b7927db9bb806f)
 
 **Reference calculation**
 
