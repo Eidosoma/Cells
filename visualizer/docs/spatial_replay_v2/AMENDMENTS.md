@@ -309,10 +309,10 @@ codes say more than they said and mean what they meant: `capability.undeclared`,
 `representation.field`, `track.array` and `track.epoch`. No code is gone, and none changed from a problem to a note
 or back.
 
-**Camera presets were built and agreed, and are not promoted.** The lead revised the answer that had agreed them
-(`SHAPES.md`, answer 4): they are how a package is first shown, not what a run recorded, and move into a document
-of hints in a later revision. The capability `camera_presets@1`, the view's section and the code `camera.preset`
-never entered the contract. `SHAPES.md` keeps the checks of a preset's geometry, with their tolerances, for that
+**Camera presets were built and agreed, and were not promoted in revision 1.7.** The lead revised the answer that
+had agreed them (`SHAPES.md`, answer 4): they are how a package is first shown, not what a run recorded, and moved
+into the document of hints of revision 2.0 (`PRESENTATION.md`). The capability `camera_presets@1`, the view's section
+and the code `camera.preset` never entered the contract. `SHAPES.md` keeps the checks of a preset's geometry, with their tolerances, for that
 document.
 
 **What revision 1.7 holds that revision 1.6 passed over.** Five things, each agreed by the lead before it was
