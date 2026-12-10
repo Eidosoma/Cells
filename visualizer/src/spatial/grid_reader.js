@@ -446,12 +446,14 @@ class ChunkRanges {
     this.cells = cells;
     this.found = new Map();
     this.rows = new Map();
+    this.left = new Map(); // a chunk's rows still to add: it is held against what it states once the last is added
     for (const [k, chunk] of d.chunks.entries()) {
       const given = NAMES.range_keys.some((name) => Object.hasOwn(chunk, name)), stated = statedOf(chunk);
       if (given && !stated) continue;
       let box = cells.map((n) => [0, n]);
       if (Array.isArray(d.bricks)) box = chunk.brick.map((b, a) => [b * d.bricks[a], Math.min(cells[a], (b + 1) * d.bricks[a])]);
       this.found.set(k, null);
+      this.left.set(k, chunk.row_count);
       for (let row = chunk.row_start; row < chunk.row_start + chunk.row_count; row += 1) {
         if (!this.rows.has(row)) this.rows.set(row, []);
         this.rows.get(row).push([k, box]);
@@ -459,16 +461,23 @@ class ChunkRanges {
     }
   }
 
-  /** The values read of a row, gathered into each chunk it is part of; whether each chunk that ends at it is right. */
+  /**
+   * The values read of a row, gathered into each chunk it is part of; whether each chunk whose rows it completes is right.
+   * Rows may come in any order, each once: a chunk is held against what it states once the last of its rows is added.
+   */
   async add(row, values, keep, per, pacer = null) {
     let right = true;
     for (const [k, box] of this.rows.get(row) ?? []) {
-      const found = rowLeastMost(values, keep, this.cells, per, box), have = this.found.get(k);
-      if (found === null || have === null) this.found.set(k, have === null ? found : have);
-      else this.found.set(k, [found[0] < have[0] ? found[0] : have[0], found[1] > have[1] ? found[1] : have[1]]);
-      const chunk = this.d.chunks[k];
-      if (chunk.row_start + chunk.row_count - 1 === row && !this.agrees(k)) right = false;
-      await pacer?.step(box.reduce((cells, [low, high]) => cells * (high - low), 1), "a chunk's least and most");
+      // A plane of the chunk's box a step (the same least and most as the box read at once, in the same order).
+      for (let z = box[0][0]; z < box[0][1]; z += 1) {
+        const found = rowLeastMost(values, keep, this.cells, per, [[z, z + 1], box[1], box[2]]), have = this.found.get(k);
+        if (found === null || have === null) this.found.set(k, have === null ? found : have);
+        else this.found.set(k, [found[0] < have[0] ? found[0] : have[0], found[1] > have[1] ? found[1] : have[1]]);
+        await pacer?.step((box[1][1] - box[1][0]) * (box[2][1] - box[2][0]), "a chunk's least and most");
+      }
+      const left = this.left.get(k) - 1;
+      this.left.set(k, left);
+      if (left === 0 && !this.agrees(k)) right = false;
     }
     return right;
   }
@@ -584,12 +593,31 @@ export class Pacer {
   async step(work = 0, at = null) {
     this.done += work;
     if (this.signal?.aborted) throw this.signal.reason ?? new DOMException("The check was stopped.", "AbortError");
-    const now = performance.now();
-    if (now - this.since > this.longest) [this.longest, this.longestAt] = [now - this.since, at];
+    const now = this.account(at);
     if (now - this.since < this.slice) return;
     this.onStep?.(this.done);
     await this.pause();
     this.since = performance.now();
+  }
+
+  /** The stretch since the page last had the thread, counted as held up to now (`at` says where it ends); returns now. */
+  account(at = null) {
+    const now = performance.now();
+    if (now - this.since > this.longest) [this.longest, this.longestAt] = [now - this.since, at];
+    return now;
+  }
+
+  /**
+   * Wait for `promise` (a data file fetched and digested), the page having the thread meanwhile: the stretch up to it is
+   * counted as held (`at`), and the count starts again once it is done.
+   */
+  async wait(promise, at = null) {
+    this.account(at);
+    try {
+      return await promise;
+    } finally {
+      this.since = performance.now();
+    }
   }
 
   /** After a wait on which the page had the thread (a resource fetched and digested): the count starts again. */
@@ -619,11 +647,12 @@ async function anyOver(values, plane, pacer) {
  * C order over its cells and members, in a typed array of its dtype), { unread: true } where a data file it needs could
  * not be read, or { problem } where a chunk of it holds a value that is not finite (the ReplayProblem the store gives,
  * said by the caller where the whole check said it). Its chunks are read in order, each held to its digest when its
- * resource is fetched (ArrayStore.read). The resources it fetched are let go by the caller (letGo). A data file that
- * cannot be read is said (`said`, the run's note: one said at its first read is not said twice), so that one let go and
- * read again that is no longer as its index says refuses the run, as the tools' validator says it.
+ * resource is fetched (ArrayStore.read; the page has the thread meanwhile: Pacer.wait). `used(name, fetched)` is told
+ * each resource a row read, `fetched` where this read fetched it. A data file that cannot be read is said (`said(problem,
+ * name)`, the run's note: one said at its first read is not said twice). `row.resources(r)` names the resources a row
+ * needs, in order.
  */
-function rowReader(store, id, pacer, fetched, said) {
+function rowReader(store, id, pacer, used, said) {
   const d = store.descriptor(id), layout = brickedShape(d.axes, d.shape), per = layout.per, grid = layout.grid;
   const Typed = TYPED[d.dtype], width = product(grid) * per;
   const bricks = Array.isArray(d.bricks) ? d.bricks : null;
@@ -639,20 +668,19 @@ function rowReader(store, id, pacer, fetched, said) {
     return low;
   };
   let out = null; // the row's buffer, made once and written anew for each row: the caller keeps nothing of it past a row
-  return async (row) => {
+  const read = async (row) => {
     const run = runOf(row);
     out ??= new Typed(width);
     for (let k = run * each; k < (run + 1) * each; k += 1) {
       const chunk = d.chunks[k], fetching = !store.isRead(chunk.resource);
       try {
-        await store.read(chunk.resource);
-        if (fetching) pacer.resumed();
+        await (fetching ? pacer.wait(store.read(chunk.resource), "a data file read") : store.read(chunk.resource));
       } catch (error) {
         if (!(error instanceof ReplayProblem)) throw error;
-        said(error);
+        said(error, chunk.resource);
         return { unread: true };
       }
-      fetched.add(chunk.resource);
+      used(chunk.resource, fetching);
       let values;
       try {
         values = store.chunk(id, k);
@@ -674,6 +702,12 @@ function rowReader(store, id, pacer, fetched, said) {
     }
     return { values: out };
   };
+  read.resources = (row) => {
+    const run = runOf(row), names = [];
+    for (let k = run * each; k < Math.min(d.chunks.length, (run + 1) * each); k += 1) names.push(d.chunks[k].resource);
+    return names;
+  };
+  return read;
 }
 
 /**
@@ -681,33 +715,25 @@ function rowReader(store, id, pacer, fetched, said) {
  * (check_on_fields): each grid's present mask holding only 0 and 1 (field.grid); each field track's entry: its arrays'
  * time bounds and its mask's values (as any track's); then, where its present mask and its rows can be read, each chunk's
  * least and most (chunk.range), its samples against its medium's life (lifetime.sample), and each level's time bounds,
- * mask, values (field.level) and least and most. `touch(id)` gives a held array's chunks' values (a present mask's), or
- * null where one cannot be read (said). `timesOf(stream, segment)` gives a segment's times, or undefined. The values of
- * a field's track are read a row at a time (rowReader): `letGo(names)` lets go of the resources a row fetched, once the
- * row is done. `pacer` cuts the work into steps (Pacer). `held(field, segment, row)` is told each row whose own checks
- * passed (its chunks read and finite, its mask 0 and 1, its levels made again and equal), in the order they are done;
- * `failed(field, segment, row)` each row whose own checks did not, at once: what is wrong is said once every row of the
- * field's entry is read, in the order the tools' validator says it.
+ * mask, values (field.level) and least and most. `touch(id)` gives a held array's chunks' values, or null where one
+ * cannot be read (said). `timesOf(stream, segment)` gives a segment's times, or undefined.
+ *
+ * Each saved row of each entry is read once, for all of it at once (rowReader: its values, its mask, each level's), and
+ * its own facts are kept; what is said is said once every row is read, from those facts in the order of the rows, as the
+ * tools' validator says it, so that the order the rows are read in changes no word. The rows are read in their order,
+ * but those `first()` names, [{ field, segment, rows }], come first, as soon as the check can take them: it is asked again
+ * before each row, so that a page may change it as its playhead moves (RunView.fieldRowsFirst). `held(field, segment,
+ * row)` is told each row whose own checks passed (its chunks read and finite, its mask 0 and 1, its levels made again and
+ * equal, and each chunk's least and most where it is the last of the chunk's rows read), in the order they are done;
+ * `failed(field, segment, row)` each row whose own checks did not, at once. `done(names, kept)` is told the resources no
+ * row left to read needs, once a row is done: in `kept`, those a row `first()` names needs (the page reads those held),
+ * in `names` the rest. `used` and `said` are rowReader's. `pacer` cuts the work into steps (Pacer).
  */
-export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), letGo = () => {}, held = () => {}, failed = () => {} } = {}) {
+export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), done = () => {}, held = () => {}, failed = () => {}, first = () => [], used = () => {}, said = null } = {}) {
   const read = run.read, grids = read?.grids, store = run.store, file = run.entry.view;
   if (!grids) return;
   const note = (code, says, at, where = file) => run.note(new ReplayProblem(code, says, where, at));
-  const said = (problem) => run.note(problem);
-  // An array whose chunks are not all located (said where it is declared) is not read, as the tools' validator reads it
-  // not (Index.read).
-  const whole = (id) => {
-    if (!run.index?.sound?.has(id)) return null;
-    const parts = touch(id);
-    if (!parts) return null;
-    const d = store.descriptor(id);
-    if (Array.isArray(d.bricks)) return unbricked(brickedShape(d.axes, d.shape), d.bricks, d.chunks, parts, TYPED[d.dtype]);
-    if (parts.length === 1) return parts[0];
-    const out = new TYPED[d.dtype](parts.reduce((sum, part) => sum + part.length, 0));
-    let n = 0;
-    for (const part of parts) out.set(part, (n += part.length) - part.length);
-    return out;
-  };
+  const tell = said ?? ((problem) => run.note(problem));
   const timeBounds = (id, times) => {
     for (const [k, chunk] of store.descriptor(id).chunks.entries()) {
       for (const [name, theirs] of [["time_min_s", times[chunk.row_start]], ["time_max_s", times[chunk.row_start + chunk.row_count - 1]]]) {
@@ -719,7 +745,7 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), le
   // its first chunk, in order, that holds a value that is not finite, said), its bricks a step at a time.
   const readWhole = async (id) => {
     if (!run.index?.sound?.has(id)) return null;
-    const got = await rowReader(store, id, pacer, new Set(), said)(0);
+    const got = await rowReader(store, id, pacer, used, tell)(0);
     if (got.problem) run.note(got.problem);
     return got.values ?? null;
   };
@@ -734,99 +760,114 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), le
       presents.set(key, { ok, values: ok ? values : null });
     }
   }
-  // An array read through, a row at a time: whether every chunk of it could be read, and a value of it over 1 (a mask's).
-  // The first chunk, in order, that cannot be read stops it: unread, said where its resource was first read; or holding a
-  // value that is not finite, said here, as touching it whole said it.
-  const readThrough = async (id) => {
-    if (!run.index?.sound?.has(id)) return { ok: false, over: false };
-    const plane = planeOf(store.descriptor(id));
-    const rows = store.descriptor(id).shape[0], fetched = new Set(), next = rowReader(store, id, pacer, fetched, said);
-    let over = false;
-    for (let row = 0; row < rows; row += 1) {
-      const got = await next(row);
-      letGo(fetched);
-      fetched.clear();
-      if (got.problem) {
-        run.note(got.problem);
-        return { ok: false, over: false };
-      }
-      if (got.unread) return { ok: false, over: false };
-      if (!over && store.descriptor(id).dtype === "uint8") over = await anyOver(got.values, plane, pacer);
+  // Each field track's entry held against its grid (D490: no row of an entry is read until its counts are held against
+  // its epoch), as the tools' validator reads them (held_entry_rows): its arrays (its values, its mask) read through a
+  // row at a time; and, where its present mask, its entry and its times allow, the rest of check_on_fields over the
+  // same rows (`gated`).
+  const states = grids.entries.map((item) => {
+    const found = read.tracks.get(item.track), entry = found?.entries?.get(item.segment) ?? null;
+    const times = found ? timesOf(found.track.stream_id, item.segment) : undefined;
+    const roles = Object.entries(entry?.arrays ?? {}).map(([role, id]) => {
+      const sound = Boolean(run.index?.sound?.has(id)), d = sound ? store.descriptor(id) : null;
+      return { role, id, sound, rows: sound ? d.shape[0] : 0, uint8: sound && d.dtype === "uint8", plane: sound ? planeOf(d) : 0 };
+    });
+    const readers = new Map(roles.filter((one) => one.sound).map((one) => [one.role, rowReader(store, one.id, pacer, used, tell)]));
+    const present = presents.get(`${item.field}\n${item.epoch}`);
+    const state = { item, entry, times, roles, readers, present, gated: Boolean(entry && present?.ok && item.sound && times), rows: Math.max(0, ...roles.map((one) => one.rows)), facts: [] };
+    if (state.gated) {
+      state.zero = new ChunkRanges(store.descriptor(item.arrays.value), item.cells);
+      state.medium = found.track.entity_ids[0];
+      state.life = read.lives.get(state.medium);
+      const segmentOf = run.streams.get(found.track.stream_id)?.segments.find((one) => one.id === item.segment);
+      state.leftLimit = segmentOf ? segmentOf.leftLimit : false;
+      state.levels = item.levels.map((level) => {
+        const value = Boolean(run.index?.sound?.has(level.value)), mask = Boolean(run.index?.sound?.has(level.validity));
+        return {
+          level, value, mask, ranges: new ChunkRanges(store.descriptor(level.value), level.shape),
+          nextValue: value ? rowReader(store, level.value, pacer, used, tell) : null, nextMask: mask ? rowReader(store, level.validity, pacer, used, tell) : null,
+        };
+      });
     }
-    return { ok: true, over };
+    return state;
+  });
+  // The resources a row needs, and how many rows still to read need each: once none does, it is done.
+  const needs = (state, row) => {
+    const names = new Set();
+    for (const one of state.roles) if (one.sound && row < one.rows) for (const name of state.readers.get(one.role).resources(row)) names.add(name);
+    for (const one of state.levels ?? []) {
+      if (one.nextValue) for (const name of one.nextValue.resources(row)) names.add(name);
+      if (one.nextMask) for (const name of one.nextMask.resources(row)) names.add(name);
+    }
+    return names;
   };
-  // Each field track's sound entries (as RunView.verify reads every track's): its arrays' time bounds and its mask's values,
-  // read only where checkOnFields held the entry against its grid (D490: no row of an entry is read until its counts are
-  // held against its epoch), as the tools' validator reads them (held_entry_rows).
-  const heldEntries = new Set(grids.entries.map((item) => `${item.track}\n${item.segment}`));
-  const readable = new Map();
-  for (const [name, found] of read.tracks) {
-    if (found.track.kind !== "field") continue;
-    for (const [segment, entry] of found.entries) {
-      if (!entry || !heldEntries.has(`${name}\n${segment}`)) continue;
-      const times = timesOf(found.track.stream_id, segment), got = {};
-      for (const [role, id] of Object.entries(entry.arrays)) {
-        got[role] = await readThrough(id);
-        if (got[role].ok && times) timeBounds(id, times);
-      }
-      if (got.validity?.ok && got.validity.over) note("mask.values", `${file}: the mask ${JSON.stringify(entry.arrays.validity)} of the track ${JSON.stringify(name)} holds a value other than 0 and 1.`, `tracks.${name}`);
-      readable.set(`${name}\n${segment}`, { got, times, entry });
+  const left = new Map();
+  for (const state of states) for (let row = 0; row < state.rows; row += 1) for (const name of needs(state, row)) left.set(name, (left.get(name) ?? 0) + 1);
+  const byPlace = new Map(states.map((state, k) => [`${state.item.field}\n${state.item.segment}`, k]));
+  const taken = states.map((state) => new Uint8Array(state.rows));
+  // The rows `first()` names that are still to read, as [state, row].
+  const wanted = () => {
+    const out = [];
+    for (const want of first() ?? []) {
+      const k = byPlace.get(`${want?.field}\n${want?.segment}`);
+      if (k === undefined) continue;
+      for (const row of Array.isArray(want.rows) ? want.rows : []) if (Number.isInteger(row) && row >= 0 && row < states[k].rows && !taken[k][row]) out.push([k, row]);
     }
-  }
-  for (const item of grids.entries) {
-    const found = readable.get(`${item.track}\n${item.segment}`), present = presents.get(`${item.field}\n${item.epoch}`);
-    if (!found || !present?.ok || !item.sound || !found.times) continue;
-    const { got, times, entry } = found;
-    if (!got.value?.ok || (entry.arrays.validity && (!got.validity?.ok || got.validity.over))) continue;
-    const valueD = store.descriptor(item.arrays.value), rows = valueD.shape[0], count = product(item.cells), dtype = valueD.dtype;
-    const fetched = new Set(), nextValue = rowReader(store, item.arrays.value, pacer, fetched, said);
-    const nextMask = entry.arrays.validity ? rowReader(store, item.arrays.validity, pacer, fetched, said) : null;
-    const zero = new ChunkRanges(valueD, item.cells);
-    // The medium is sampled in a row where any value of it is read: its life (as check_lives holds a track's samples).
-    const medium = run.read.tracks.get(item.track).track.entity_ids[0], life = run.read.lives.get(medium);
-    const segmentOf = run.streams.get(run.read.tracks.get(item.track).track.stream_id)?.segments.find((one) => one.id === item.segment);
-    const leftLimit = segmentOf ? segmentOf.leftLimit : false;
-    let outside = null;
-    // Each level, beside level 0: its arrays read through as they are read whole (a value not finite, said at its turn),
-    // its rows made again from level 0's (levelPlanes, a coarse plane at a time), the first flag and the first value it
-    // does not make, and its chunks' least and most.
-    const levels = item.levels.map((level) => ({
-      level, d: store.descriptor(level.value), value: run.index?.sound?.has(level.value), mask: run.index?.sound?.has(level.validity),
-      problem: null, over: false, flag: -1, wrongValue: -1, ranges: new ChunkRanges(store.descriptor(level.value), level.shape),
-      nextValue: rowReader(store, level.value, pacer, fetched, said), nextMask: rowReader(store, level.validity, pacer, fetched, said),
-    }));
-    let readAll = true, keepInto = null;
-    const plane = item.cells[1] * item.cells[2];
-    for (let row = 0; row < rows; row += 1) {
-      const gotValue = await nextValue(row), gotMask = nextMask ? await nextMask(row) : null;
-      if (!gotValue.values || (gotMask && !gotMask.values)) {
-        readAll = false; // a file let go and read again that is no longer as its index says (said where it was read)
-        break;
+    return out;
+  };
+  const kept = () => {
+    const names = new Set();
+    for (const want of first() ?? []) {
+      const k = byPlace.get(`${want?.field}\n${want?.segment}`);
+      if (k !== undefined) for (const row of Array.isArray(want.rows) ? want.rows : []) if (Number.isInteger(row) && row >= 0 && row < states[k].rows) for (const name of needs(states[k], row)) names.add(name);
+    }
+    return names;
+  };
+  // One saved row of one entry: every array of it read once, its own facts kept, and held or failed at once.
+  const readRow = async (state, row) => {
+    const facts = {}, got = {}, { item } = state;
+    for (const one of state.roles) {
+      if (!one.sound || row >= one.rows) continue;
+      const found = await state.readers.get(one.role)(row);
+      if (found.problem) facts[one.role] = { problem: found.problem };
+      else if (found.unread) facts[one.role] = { unread: true };
+      else {
+        facts[one.role] = { ok: true, over: one.uint8 ? await anyOver(found.values, one.plane, pacer) : false };
+        got[one.role] = found.values;
       }
-      keepInto ??= gotMask && present.values ? new Uint8Array(count) : null;
-      const values = gotValue.values, { keep, any } = await rowKeep(gotMask?.values ?? null, present.values, plane, pacer, keepInto);
-      let rowSound = await zero.add(row, values, keep, item.per, pacer);
-      if (outside === null && life && any) {
-        const before = leftLimit && row === rows - 1, time = times[row], { birth_s: birth, death_s: death } = life;
+    }
+    const masked = Boolean(state.entry?.arrays?.validity);
+    let rowSound = false;
+    if (state.gated && facts.value?.ok && (!masked || (facts.validity?.ok && !facts.validity.over))) {
+      const values = got.value, count = product(item.cells), plane = item.cells[1] * item.cells[2], dtype = store.descriptor(item.arrays.value).dtype;
+      state.keepInto ??= got.validity && state.present.values ? new Uint8Array(count) : null;
+      const { keep, any } = await rowKeep(got.validity ?? null, state.present.values, plane, pacer, state.keepInto);
+      rowSound = await state.zero.add(row, values, keep, item.per, pacer);
+      // The medium is sampled in a row where any value of it is read: its life (as check_lives holds a track's samples).
+      if (state.life && any) {
+        const before = state.leftLimit && row === state.rows - 1, time = state.times[row], { birth_s: birth, death_s: death } = state.life;
         const inside = before ? (birth === null || birth < time) && (death === null || time <= death) : (birth === null || birth <= time) && (death === null || time < death);
-        if (!inside) outside = { row, time, before };
+        if (!inside) facts.outside = { row, time, before };
       }
-      for (const one of levels) {
-        // Its arrays are read as touching them whole read them: in order, stopping at the first that cannot be read or
-        // holds a value that is not finite.
-        if (one.value && !one.problem) {
-          const got = await one.nextValue(row);
-          if (got.problem) one.problem = got.problem;
-          if (got.unread) one.value = false;
-          one.stored = got.values ?? null;
+      // Each level, beside level 0: its arrays' row read, made again from level 0's row (levelPlanes, a coarse plane at a
+      // time), the first flag and, where none, the first value of the row it does not make, and its chunks' least and most.
+      facts.levels = [];
+      for (const one of state.levels) {
+        const own = { flag: -1, wrong: -1 };
+        facts.levels.push(own);
+        let stored = null, flags = null;
+        if (one.nextValue) {
+          const found = await one.nextValue(row);
+          if (found.problem) own.problem = found.problem;
+          if (found.unread) own.unread = true;
+          stored = found.values ?? null;
         }
-        if (one.mask) {
-          const got = await one.nextMask(row);
-          if (got.unread) one.mask = false;
-          one.flags = got.values ?? null;
-          if (one.flags && !one.over) one.over = await anyOver(one.flags, plane, pacer);
+        if (one.nextMask) {
+          const found = await one.nextMask(row);
+          if (found.unread) own.maskUnread = true;
+          flags = found.values ?? null;
+          if (flags) own.over = await anyOver(flags, plane, pacer);
         }
-        if (!(one.value && one.mask) || one.problem || one.over || one.flag >= 0) {
+        if (!(one.value && one.mask) || own.problem || own.unread || own.maskUnread || own.over) {
           rowSound = false;
           continue;
         }
@@ -842,55 +883,141 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), le
           }
         }
         const levelPlane = shape[1] * shape[2];
-        for (let n0 = 0; n0 < size && one.flag < 0; n0 += levelPlane) {
-          for (let n = n0; n < Math.min(size, n0 + levelPlane); n += 1) if (valid[n] !== one.flags[n]) {
-            one.flag = row * size + n;
+        for (let n0 = 0; n0 < size && own.flag < 0; n0 += levelPlane) {
+          for (let n = n0; n < Math.min(size, n0 + levelPlane); n += 1) if (valid[n] !== flags[n]) {
+            own.flag = row * size + n;
             break;
           }
           await pacer.step(levelPlane, "a plane of a level's flags");
         }
-        if (one.flag >= 0) {
+        if (own.flag >= 0) {
           rowSound = false;
           continue;
         }
-        for (let n0 = 0; n0 < size && one.wrongValue < 0; n0 += levelPlane) {
+        for (let n0 = 0; n0 < size && own.wrong < 0; n0 += levelPlane) {
           search: for (let n = n0; n < Math.min(size, n0 + levelPlane); n += 1) {
             if (!valid[n]) continue;
-            for (let m = 0; m < item.per; m += 1) if (one.stored[n * item.per + m] !== made[n * item.per + m]) {
-              one.wrongValue = row * size + n;
+            for (let m = 0; m < item.per; m += 1) if (stored[n * item.per + m] !== made[n * item.per + m]) {
+              own.wrong = row * size + n;
               break search;
             }
           }
           await pacer.step(levelPlane, "a plane of a level's values");
         }
-        if (one.wrongValue >= 0) rowSound = false;
-        else if (!(await one.ranges.add(row, one.stored, one.flags, item.per, pacer))) rowSound = false;
+        if (own.wrong >= 0) rowSound = false;
+        else if (!(await one.ranges.add(row, stored, flags, item.per, pacer))) rowSound = false;
       }
-      letGo(fetched);
-      fetched.clear();
-      if (rowSound && !outside) held(item.field, item.segment, row);
+      if (facts.outside) rowSound = false;
+    }
+    state.facts[row] = facts;
+    if (state.gated) {
+      if (rowSound) held(item.field, item.segment, row);
       else failed(item.field, item.segment, row);
     }
+    const free = [], stay = [], keep = kept();
+    for (const name of needs(state, row)) {
+      const count = left.get(name) - 1;
+      left.set(name, count);
+      if (count === 0) (keep.has(name) ? stay : free).push(name);
+    }
+    if (free.length || stay.length) done(free, stay);
+    // A step once a row is done, so that a page may draw it, and ask for other rows first, before the next is chosen.
+    await pacer.step(0, "a row held");
+  };
+  // Every row of every entry, once: those `first()` names as soon as they are named, then the rest in order.
+  let at = 0, row = 0;
+  for (;;) {
+    let pick = wanted()[0] ?? null;
+    if (!pick) {
+      while (at < states.length && (row >= states[at].rows || taken[at][row])) {
+        if (row >= states[at].rows) [at, row] = [at + 1, 0];
+        else row += 1;
+      }
+      if (at >= states.length) break;
+      pick = [at, row];
+    }
+    taken[pick[0]][pick[1]] = 1;
+    await readRow(states[pick[0]], pick[1]);
+  }
+  // What reading each entry's arrays through says (its arrays' time bounds and its mask's values), in the order of the
+  // run's tracks, from each row's facts in the order of its rows: the first row of an array that holds a value not finite
+  // says it, and one that cannot be read stops it (said where it was read).
+  const ofTrack = new Map(states.map((state) => [`${state.item.track}\n${state.item.segment}`, state]));
+  const through = new Map();
+  for (const [name, found] of read.tracks) {
+    if (found.track.kind !== "field") continue;
+    for (const [segment, entry] of found.entries) {
+      const state = ofTrack.get(`${name}\n${segment}`);
+      if (!entry || !state) continue;
+      const got = {};
+      for (const one of state.roles) {
+        let ok = one.sound, over = false;
+        for (let r = 0; ok && r < one.rows; r += 1) {
+          const fact = state.facts[r]?.[one.role];
+          if (fact?.problem) run.note(fact.problem);
+          if (!fact?.ok) ok = false;
+          else over ||= fact.over;
+        }
+        got[one.role] = { ok, over: ok && over };
+        if (ok && state.times) timeBounds(one.id, state.times);
+      }
+      if (got.validity?.ok && got.validity.over) note("mask.values", `${file}: the mask ${JSON.stringify(entry.arrays.validity)} of the track ${JSON.stringify(name)} holds a value other than 0 and 1.`, `tracks.${name}`);
+      through.set(state, got);
+    }
+  }
+  // What the rest says of each entry, in the order of the grid's entries, from each row's facts in the order of its rows.
+  for (const state of states) {
+    const { item, entry, times } = state, got = through.get(state);
+    if (!got || !state.gated) continue;
+    if (!got.value?.ok || (entry.arrays.validity && (!got.validity?.ok || got.validity.over))) continue;
+    let readAll = true, outside = null;
+    const levels = state.levels.map((of) => ({ of, value: of.value, mask: of.mask, problem: null, over: false, flag: -1, wrongValue: -1 }));
+    for (let r = 0; r < state.rows; r += 1) {
+      const facts = state.facts[r];
+      if (!facts?.levels) {
+        readAll = false;
+        break;
+      }
+      if (outside === null && facts.outside) outside = facts.outside;
+      for (const [i, one] of levels.entries()) {
+        const own = facts.levels[i];
+        if (one.value && !one.problem) {
+          if (own.problem) one.problem = own.problem;
+          if (own.unread) one.value = false;
+        }
+        if (one.mask) {
+          if (own.maskUnread) one.mask = false;
+          else if (!one.over && own.over) one.over = true;
+        }
+        if (!(one.value && one.mask) || one.problem || one.over || one.flag >= 0) continue;
+        if (own.flag >= 0) {
+          one.flag = own.flag;
+          continue;
+        }
+        if (one.wrongValue < 0 && own.wrong >= 0) one.wrongValue = own.wrong;
+      }
+    }
     if (!readAll) continue;
-    for (const [k, said] of zero.wrong()) note("chunk.range", `${store.file}: chunk ${k} of ${JSON.stringify(item.arrays.value)} ${said}.`, `arrays.${item.arrays.value}.chunks[${k}]`, store.file);
-    if (outside) note("lifetime.sample", `${file}: the track ${JSON.stringify(item.track)} gives ${JSON.stringify(medium)} an unmasked sample at ${outside.time}${outside.before ? " (a left-limit sample, the state just before that time)" : ""}, outside its lifetime [${life.birth_s}, ${life.death_s}): there is no state outside a life.`, `${item.at}.arrays.${entry.arrays.validity ? "validity" : "value"}.${medium}`);
+    for (const [k, words] of state.zero.wrong()) note("chunk.range", `${store.file}: chunk ${k} of ${JSON.stringify(item.arrays.value)} ${words}.`, `arrays.${item.arrays.value}.chunks[${k}]`, store.file);
+    if (outside) note("lifetime.sample", `${file}: the track ${JSON.stringify(item.track)} gives ${JSON.stringify(state.medium)} an unmasked sample at ${outside.time}${outside.before ? " (a left-limit sample, the state just before that time)" : ""}, outside its lifetime [${state.life.birth_s}, ${state.life.death_s}): there is no state outside a life.`, `${item.at}.arrays.${entry.arrays.validity ? "validity" : "value"}.${state.medium}`);
     // Each level's values, held against level 0 (level_values), said in its turn.
     for (const one of levels) {
+      const level = one.of.level;
       if (one.value && one.problem) run.note(one.problem);
       const stored = one.value && !one.problem, flags = one.mask;
-      if (stored) timeBounds(one.level.value, times);
-      if (flags) timeBounds(one.level.validity, times);
+      if (stored) timeBounds(level.value, times);
+      if (flags) timeBounds(level.validity, times);
       if (!stored || !flags) continue;
       if (one.over) {
-        note("mask.values", `${file}: the mask ${JSON.stringify(one.level.validity)} of the field track ${JSON.stringify(item.track)} holds a value other than 0 and 1.`, `${one.level.at}.validity`);
+        note("mask.values", `${file}: the mask ${JSON.stringify(level.validity)} of the field track ${JSON.stringify(item.track)} holds a value other than 0 and 1.`, `${level.at}.validity`);
         continue;
       }
       const wrong = one.flag >= 0 ? one.flag : one.wrongValue;
       if (wrong >= 0) {
-        note("field.level", `${file}: the field track ${JSON.stringify(item.track)} holds at value ${wrong} of its level of factor ${one.level.factor} in ${JSON.stringify(item.segment)} what its level 0 does not make (a cell's mean over its fine cells, given where all are read; a node's own value).`, one.level.at);
+        note("field.level", `${file}: the field track ${JSON.stringify(item.track)} holds at value ${wrong} of its level of factor ${level.factor} in ${JSON.stringify(item.segment)} what its level 0 does not make (a cell's mean over its fine cells, given where all are read; a node's own value).`, level.at);
         continue;
       }
-      for (const [k, said] of one.ranges.wrong()) note("chunk.range", `${store.file}: chunk ${k} of ${JSON.stringify(one.level.value)} ${said}.`, `arrays.${one.level.value}.chunks[${k}]`, store.file);
+      for (const [k, words] of one.of.ranges.wrong()) note("chunk.range", `${store.file}: chunk ${k} of ${JSON.stringify(level.value)} ${words}.`, `arrays.${level.value}.chunks[${k}]`, store.file);
     }
   }
 }

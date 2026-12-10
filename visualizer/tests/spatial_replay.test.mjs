@@ -4340,6 +4340,37 @@ test("many bodies read without waste (the scale round): every frame in the world
     assert.deepEqual([written.positions === mine.positions, written.orientations === mine.orientations, written.valid === mine.valid], [true, true, true]);
     assert.deepEqual([run.phasesAt(run.start).values === run.phasesAt(run.end).values, run.phasesAt(run.start).ids === run.phasesAt(run.end).ids], [true, true]);
   }
+  // The frames a caller wants (the polish round: a picture of the run's own shapes on its bodies alone): only those, and
+  // what they hang from, read and composed, bit for bit frame(); every other frame not given. Counted by the reader's own
+  // calls inside one call: every frame reads the pose track once and each of the 160 parts' phase tracks once; the 32
+  // bodies' frames, the pose track alone.
+  const medium = await open("bodies-in-medium", "swimming"), bodyFrames = medium.view.entities.filter((entity) => entity.type === "example.body").map((entity) => entity.frame_id);
+  const calls = { posesAt: 0, entitiesAt: 0 };
+  for (const name of Object.keys(calls)) {
+    const own = medium[name].bind(medium);
+    medium[name] = (...args) => ((calls[name] += 1), own(...args));
+  }
+  const counts = [];
+  for (const k of [3, 17, 29]) {
+    const time = medium.start + ((medium.end - medium.start) * k) / 32;
+    await medium.prepare(time);
+    for (const frames of [null, bodyFrames]) {
+      calls.posesAt = calls.entitiesAt = 0;
+      const typed = medium.framesAt(time, "at", { frames });
+      counts.push([calls.posesAt, calls.entitiesAt]);
+      for (const [n, id] of typed.ids.entries()) {
+        if (frames && !bodyFrames.includes(id)) {
+          assert.equal(typed.valid[n], 0, id);
+          continue;
+        }
+        const one = medium.frame(id, time, "at");
+        assert.equal(Boolean(typed.valid[n]), one.available, id);
+        for (let c = 0; c < 3 && one.available; c += 1) assert.equal(bits(typed.positions[3 * n + c]), bits(one.position[c]), id);
+        for (let c = 0; c < 4 && one.available; c += 1) assert.equal(bits(typed.orientations[4 * n + c]), bits(one.orientation[c]), id);
+      }
+    }
+  }
+  assert.deepEqual([bodyFrames.length, counts], [32, Array(3).fill([[1, 160], [1, 0]]).flat()]);
   // Nothing read yet: loading, with what it needs.
   const fresh = await open("moving-rod", "rates-1"), needs = new Set();
   assert.deepEqual([fresh.framesAt(0.5, "at", { needs }).status, needs.size > 0], ["loading", true]);
@@ -4372,8 +4403,10 @@ test("an exchange's totals tell a row masked from a row that moved nothing: the 
 });
 
 test("the whole check, paced (the scale round): the same verdict, the page given back between its steps, each row of a field held, and stopped by a signal", async () => {
-  // Its seconds: about 1 (field-grid and bodies-in-medium checked three times each). Its reason: the reader's check of a
-  // field a row at a time, run as a page would run it, which no other test reaches with a slice.
+  // Its seconds: about 1 (field-grid and bodies-in-medium checked twelve times each; 0.9 s in the whole suite). Its
+  // reason: the reader's check of a field a row at a time, run as a page would run it, which no other test reaches with
+  // a slice; and since the polish round, what a page asks of it: the rows it looks at first, its budget kept, a data file
+  // let go read again, each data file read once.
   for (const name of ["field-grid", "bodies-in-medium"]) {
     const folder = path.join(play, name);
     let pauses = 0;
@@ -4416,22 +4449,132 @@ test("the whole check, paced (the scale round): the same verdict, the page given
       await opened.verify({ slice: 0, pause: async () => seen.add(`${opened.check.state} ${opened.problems.length}`) });
       assert.deepEqual([opened.check.state, opened.problems.map((problem) => problem.code), opened.fieldRowsHeld(field, opened.start)], ["refused", ["field.level"], false]);
       assert.ok(seen.has("checking 0") && seen.has("refused 0"), [...seen].join(", "));
+      // A page asking for rows first, and whether they are held, at every pause, on a run whose field's saved times are not
+      // as its index says (a chunk's time_min_s made 1.5 in a copy: chunk.time): the plain check's problems, in its words
+      // and order, and nothing thrown (the polish round's sweep found the asking calls throwing it, the check stopped).
+      const timed = path.join(scratch, "asked-on-wrong-times", name);
+      cpSync(folder, timed, { recursive: true });
+      const timedIndex = JSON.parse(readFileSync(path.join(timed, "runs", "solved", "replay.json"), "utf8"));
+      timedIndex.arrays["medium-steps-time-s0"].chunks[0].time_min_s = 1.5;
+      const timedText = `${JSON.stringify(timedIndex, null, 1)}\n`;
+      writeFileSync(path.join(timed, "runs", "solved", "replay.json"), timedText);
+      const timedManifest = JSON.parse(readFileSync(path.join(timed, "experiment_package.json"), "utf8"));
+      for (const entry of timedManifest.runs) if (entry.documents?.["runs/solved/replay.json"]) entry.documents["runs/solved/replay.json"] = { byte_length: Buffer.byteLength(timedText), sha256: createHash("sha256").update(timedText).digest("hex") };
+      writeFileSync(path.join(timed, "experiment_package.json"), `${JSON.stringify(timedManifest, null, 1)}\n`);
+      const timedPlain = await checkPackage(folderResolver(timed)), asked = await (await openPackage(folderResolver(timed))).openRun("solved");
+      asked.fieldRowsFirst({ fieldId: field, time: asked.end });
+      await asked.verify({ slice: 0, pause: async () => {
+        asked.fieldRowsHeld(field, asked.end);
+        asked.fieldRowsFirst({ fieldId: field, time: asked.end });
+      } });
+      const words = (problems) => problems.map((problem) => [problem.code, problem.says]);
+      assert.deepEqual([timedPlain.problems.map((problem) => problem.code), asked.check.state, words(asked.problems)], [["chunk.time"], "refused", words(timedPlain.problems)]);
     }
-    // A data file the check let go and reads again that is no longer as its index says (each data file given with one
-    // byte changed from its second read on): said where it is read again, as the tools' validator says it, and the run
-    // refused, none of its rows held.
-    const reads = new Map(), changed = folderResolver(folder), readFirst = changed.read.bind(changed);
-    changed.read = async (file, options) => {
-      const raw = await readFirst(file, options);
-      reads.set(file, (reads.get(file) ?? 0) + 1);
-      if (reads.get(file) < 2 || !file.endsWith(".bin")) return raw;
-      const bytes = new Uint8Array(raw.slice(0));
-      bytes[0] ^= 1;
-      return bytes.buffer;
-    };
-    const reread = await (await openPackage(changed)).openRun(name === "field-grid" ? "solved" : "swimming");
-    await reread.verify();
-    assert.deepEqual([[...reads.values()].some((n) => n > 1), reread.check.state, reread.problems.some((problem) => problem.code === "resource.digest"), reread.fieldRowsHeld(field, reread.start)], [true, "refused", true, false]);
+    // The polish round: each data file is read once by the check (those of fields' rows with their rows), a row's files
+    // let go once no row left needs them. One that is not a field's rows let go all the same while the check reads on (a
+    // page let go of it, at the first pause) is read again before the arrays in it are read: as at first, the same
+    // verdict, once read again; no longer as its index says (each data file given with one byte changed from its second
+    // read on), said where it is read again, as the tools' validator says it, and the run refused, none of its rows held.
+    const runId = name === "field-grid" ? "solved" : "swimming";
+    for (const change of [false, true]) {
+      const reads = new Map(), resolver = folderResolver(folder), readFirst = resolver.read.bind(resolver);
+      resolver.read = async (file, options) => {
+        const raw = await readFirst(file, options);
+        reads.set(file, (reads.get(file) ?? 0) + 1);
+        if (!change || reads.get(file) < 2 || !file.endsWith(".bin")) return raw;
+        const bytes = new Uint8Array(raw.slice(0));
+        bytes[0] ^= 1;
+        return bytes.buffer;
+      };
+      const reread = await (await openPackage(resolver)).openRun(runId);
+      const rows = new Set([...reread.read.grids.entries].flatMap((item) => [item.arrays.value, item.arrays.validity, ...item.levels.flatMap((level) => [level.value, level.validity])]).filter(Boolean).flatMap((id) => reread.store.descriptor(id).chunks.map((chunk) => chunk.resource)));
+      const other = Object.keys(reread.store.index.resources).find((resource) => !rows.has(resource) && reread.store.index.arrays[reread.streams.values().next().value.segments[0].timeId].chunks.some((chunk) => chunk.resource === resource));
+      let letGo = null;
+      await reread.verify({ slice: 0, pause: async () => {
+        if (letGo === null && reread.store.isRead(other)) reread.store.release((letGo = other));
+      } });
+      const again = [...reads].filter(([, n]) => n > 1).map(([file]) => Object.keys(reread.store.index.resources).find((resource) => file.endsWith(`/${resource}`)));
+      assert.deepEqual([letGo, again, reread.check.state, reread.problems.some((problem) => problem.code === "resource.digest"), reread.fieldRowsHeld(field, reread.start)], change ? [other, [other], "refused", true, false] : [other, [other], "sound", false, true], `${name}${change ? ", changed" : ""}`);
+    }
+    // Each data file read once by the check, and the row a page asks for first read once for the check and the picture
+    // together: counted by the resolver's own calls, the check's and then the picture's (prepareField, as the view
+    // prepares a row it draws). Before the polish round field-grid's run solved fetched 67 in its check (2 of its 28 data
+    // files once, 15 twice, 5 three times, 5 four times) and 1 more for the picture.
+    {
+      const counted = new Map(), resolver = folderResolver(folder), readFirst = resolver.read.bind(resolver);
+      let phase = "open";
+      resolver.read = async (file, options) => {
+        counted.set(`${phase}\n${file}`, (counted.get(`${phase}\n${file}`) ?? 0) + 1);
+        return readFirst(file, options);
+      };
+      const looked = await (await openPackage(resolver)).openRun(runId), item = looked.read.grids.entries[0];
+      const middle = looked.start + (looked.end - looked.start) / 2;
+      looked.fieldRowsFirst([{ fieldId: item.field, time: middle }]); // its saved times not read yet: found once they are
+      phase = "check";
+      await looked.verify();
+      phase = "picture";
+      const picture = await looked.prepareField(item.field, middle, { level: 0 });
+      const of = (wanted) => [...counted].filter(([key]) => key.startsWith(`${wanted}\n`) && key.endsWith(".bin"));
+      assert.deepEqual([picture.status, of("open").length, of("check").length, of("check").every(([, n]) => n === 1), of("picture").length], ["read", 0, Object.keys(looked.store.index.resources).length, true, 0], name);
+      // The rows asked for first are held first, then the rest in order: the order the rows are held in, counted. Asked
+      // for again once the first is held (the playhead moved to the last saved time): that row next. The verdict and the
+      // problems are the plain check's.
+      const order = [...looked.check.held.get(item.field)], asked = looked.fieldRows(item.field, middle);
+      const moved = await (await openPackage(folderResolver(folder))).openRun(runId), last = moved.end;
+      moved.fieldRowsFirst({ fieldId: item.field, time: middle });
+      let turned = false;
+      await moved.verify({ slice: 0, pause: async () => {
+        if (!turned && moved.check.held.size) [turned] = [true, moved.fieldRowsFirst([{ fieldId: item.field, time: last }])];
+      } });
+      const lastRows = moved.fieldRows(item.field, last), movedOrder = [...moved.check.held.get(item.field)];
+      const inOrder = [...run.check.held.get(item.field)];
+      assert.deepEqual([order.slice(0, asked.rows.length), [...order].sort(), movedOrder.slice(asked.rows.length, asked.rows.length + lastRows.rows.length), moved.check.state, moved.problems], [asked.rows.map((row) => `${asked.segment}\n${row}`), [...inOrder].sort(), lastRows.rows.map((row) => `${lastRows.segment}\n${row}`), "sound", []], name);
+      assert.ok(inOrder.indexOf(order[0]) > 0, `${name}: the row asked for comes after ${inOrder.indexOf(order[0])} in order`);
+    }
+    // The store's budget is the page's while the check runs, and after it ends, is stopped or fails; what the check
+    // pinned is let go, and it holds no more than the budget after it, but what the page asked for first.
+    for (const end of ["ends", "stopped", "fails"]) {
+      const resolver = folderResolver(folder), readFirst = resolver.read.bind(resolver);
+      let reads = 0;
+      resolver.read = async (file, options) => {
+        if (file.endsWith(".bin")) reads += 1;
+        if (end === "fails" && reads > 3) throw new Error("the network went away");
+        return readFirst(file, options);
+      };
+      const budgeted = await (await openPackage(resolver)).openRun(runId), budget = 4096, stop = new AbortController(), seen = new Set();
+      budgeted.store.budget = budget;
+      let pauses = 0;
+      const checking = budgeted.verify({ slice: 0, signal: stop.signal, pause: async () => {
+        seen.add(budgeted.store.budget);
+        if (end === "stopped" && (pauses += 1) === 5) stop.abort(new Error("the page left"));
+      } });
+      if (end === "ends") await checking;
+      else await assert.rejects(checking, end === "stopped" ? /the page left/ : /the network went away/);
+      assert.deepEqual([[...seen], budgeted.store.budget, budgeted.store.pinned.size, budgeted.store.held().bytes <= budget], [[budget], budget, 0, true], `${name}: ${end}`);
+    }
+    // Asked for first anew once the rows asked for are held (a playhead that jumps over the saved times once it draws):
+    // no data file of fields' rows stays pinned once every row it holds is held, those of a row asked for first neither
+    // (left held for the page, which its budget lets go of: after the check, a page's evict holds the store to its budget).
+    // Before this was mended (in the polish round itself), such files stayed pinned until the check ended: 15 of
+    // field-grid's and 27 of bodies-in-medium's.
+    {
+      const walked = await (await openPackage(folderResolver(folder))).openRun(runId), budget = 4096, rowsOf = new Map();
+      walked.store.budget = budget;
+      for (const item of walked.read.grids.entries) {
+        for (const id of [item.arrays.value, item.arrays.validity, ...item.levels.flatMap((level) => [level.value, level.validity])].filter(Boolean)) {
+          for (const chunk of walked.store.descriptor(id).chunks) for (let row = chunk.row_start; row < chunk.row_start + chunk.row_count; row += 1) rowsOf.set(chunk.resource, [...(rowsOf.get(chunk.resource) ?? []), [item.field, `${item.segment}\n${row}`]]);
+        }
+      }
+      const field = walked.read.grids.entries[0].field, finished = new Set();
+      let k = 0, time = walked.start;
+      walked.fieldRowsFirst({ fieldId: field, time });
+      await walked.verify({ slice: 0, pause: async () => {
+        for (const name of walked.store.pinned) if (rowsOf.get(name)?.every(([of, row]) => walked.check.held.get(of)?.has(row))) finished.add(name);
+        if (walked.fieldRowsHeld(field, time)) walked.fieldRowsFirst({ fieldId: field, time: (time = walked.start + (((k += 1) * 0.37) % 1) * (walked.end - walked.start)) });
+      } });
+      walked.store.evict();
+      assert.deepEqual([[...finished], walked.check.state, walked.store.pinned.size, walked.store.held().bytes <= budget], [[], "sound", 0, true], `${name}: asked for first at each pause`);
+    }
     const stop = new AbortController();
     stop.abort(new Error("stopped by the page"));
     await assert.rejects(checkPackage(folderResolver(folder), { signal: stop.signal }), /stopped by the page/);

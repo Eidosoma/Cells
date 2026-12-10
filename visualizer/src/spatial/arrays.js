@@ -89,6 +89,7 @@ export class ArrayStore {
     this.bytes = 0;
     this.tick = 0;
     this.fetched = 0; // resources fetched so far (a re-fetch after eviction counts again)
+    this.pinned = new Set(); // resources the budget never evicts while pinned (the whole check's, while it reads them)
     // A test's hook to slow the store's reads (VIEWER_AND_PACKAGER.md, section 13.1): a function of a resource's name,
     // awaited once its bytes are read and checked and before they are held. Null: none.
     this.delay = null;
@@ -194,10 +195,22 @@ export class ArrayStore {
     return promise;
   }
 
-  /** Let go of the least lately used resources while more than the budget is held, never of one in `keep`. */
+  /**
+   * Keep a resource from being evicted under the budget until it is unpinned: the whole check's (RunView.verify), while
+   * it reads on in it. Only `release` lets go of a pinned resource.
+   */
+  pin(name) {
+    this.pinned.add(name);
+  }
+
+  unpin(name) {
+    this.pinned.delete(name);
+  }
+
+  /** Let go of the least lately used resources while more than the budget is held, never of one in `keep` nor a pinned one. */
   evict(keep = new Set()) {
     if (this.bytes <= this.budget) return;
-    const idle = [...this.resources].filter(([name]) => !keep.has(name)).sort((a, b) => a[1].used - b[1].used);
+    const idle = [...this.resources].filter(([name]) => !keep.has(name) && !this.pinned.has(name)).sort((a, b) => a[1].used - b[1].used);
     for (const [name, held] of idle) {
       if (this.bytes <= this.budget) break;
       this.resources.delete(name);
