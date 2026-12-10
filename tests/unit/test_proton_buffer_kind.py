@@ -1698,6 +1698,7 @@ def _fr89_bioenergetic_world(
     *,
     with_bath_schedule=False,
     with_continuum_phase2a=False,
+    with_continuum_phase2b=False,
     swap_cells=False,
     dt=5e-4,
     end=2e-3,
@@ -1706,8 +1707,9 @@ def _fr89_bioenergetic_world(
     all four FR-82/FR-86 membrane cycles, coupled 2-shaft cells.cycle.ion_rotary_serial@1 rotors,
     cells.route.proton_constant_field_leak@2, cells.heat.trapezoid_nonnegative@1, and an FR-89
     passive saturable metabolic network (common_modular + independent, catalyst, Hill & basal-Hill
-    factors, affinity_share=2, unsaturated Water), optionally with FR-83 buffered bath switch or
-    FR-84 Phase 2a 2-cell overlapping continuum field."""
+    factors, affinity_share=2, unsaturated Water), optionally with FR-83 buffered bath switch,
+    FR-84 Phase 2a 2-cell overlapping neutral continuum field, or FR-84 Phase 2b 2-cell overlapping
+    buffered & charged exterior continuum field."""
     from cells.definitions import pump_composite_spec as cs
     from cells.kinds import passive_routes, transporter
     from cells.laws.cycles import (
@@ -1768,8 +1770,10 @@ def _fr89_bioenergetic_world(
             e["forms"] = [{"id": "BH", "counts": {"H": 1}, "standard_mu_RT": mu_bh, "valence": 1}]
         sp_list.append(e)
 
-    n_cells = 2 if with_continuum_phase2a else 1
-    order = [1, 0] if (with_continuum_phase2a and swap_cells) else list(range(n_cells))
+    n_cells = 2 if (with_continuum_phase2a or with_continuum_phase2b) else 1
+    order = (
+        [1, 0] if ((with_continuum_phase2a or with_continuum_phase2b) and swap_cells) else list(range(n_cells))
+    )
     cells_list = [
         {
             "id": f"cell_{i}",
@@ -1780,67 +1784,34 @@ def _fr89_bioenergetic_world(
         }
         for i in order
     ]
-    extracellular = [
-        {
-            "id": "bath_0",
-            "volume_pL": v_bath,
-            "initial_amount_fmol": {s: bath_c[s] * v_bath for s in val},
-            "fixed_charge_equivalent_fmol": fixed_bath,
-            "initial_charge_C": 0.0,
-            "reservoir": True,
-            "boundary_potential_V": 0.0,
-        }
-    ]
     perm_zero = dict.fromkeys(val, 0.0)
-    perm_mem = dict(perm_zero, K=1e-10)
+    perm_mem = dict(perm_zero) if with_continuum_phase2b else dict(perm_zero, K=1e-10)
     membranes = []
     p_routes = []
-    for i in order:
-        membranes.append(
-            {
-                "id": f"mem_{i}",
-                "inside": f"cell_{i}",
-                "outside": "bath_0",
-                "area_m2": area,
-                "capacitance_F": cap,
-                "permeability_m_per_s": dict(perm_mem),
-                "law": "cells.route.constant_field@1",
-                "pump": None,
-                "calcium_pump": None,
-            }
-        )
-        p_routes.append(
-            {
-                "id": f"h_leak_{i}",
-                "patch": f"mem_{i}",
-                "law": "cells.route.proton_constant_field_leak@2",
-                "species": "H",
-                "permeability_m_per_s": 1e-8,
-            }
-        )
-    if with_continuum_phase2a:
+    if with_continuum_phase2b:
         v_port = 1.0
-        fixed_port = -sum(val[s] * bath_c[s] * v_port for s in val)
+        fixed_port = -q_cell_fmol - sum(val[s] * bath_c[s] * v_port for s in val)
+        extracellular = [
+            {
+                "id": f"port_{i}",
+                "volume_pL": v_port,
+                "initial_amount_fmol": {s: bath_c[s] * v_port for s in val},
+                "fixed_charge_equivalent_fmol": fixed_port,
+                "initial_charge_C": -cap * v_m0,
+                "reservoir": False,
+                "boundary_potential_V": 0.0,
+            }
+            for i in order
+        ]
         for i in order:
-            extracellular.append(
-                {
-                    "id": f"port_{i}",
-                    "volume_pL": v_port,
-                    "initial_amount_fmol": {s: bath_c[s] * v_port for s in val},
-                    "fixed_charge_equivalent_fmol": fixed_port,
-                    "initial_charge_C": 0.0,
-                    "reservoir": False,
-                    "boundary_potential_V": 0.0,
-                }
-            )
             membranes.append(
                 {
-                    "id": f"port_mem_{i}",
+                    "id": f"mem_{i}",
                     "inside": f"cell_{i}",
                     "outside": f"port_{i}",
                     "area_m2": area,
-                    "capacitance_F": 1e-15,
-                    "permeability_m_per_s": dict(perm_zero),
+                    "capacitance_F": cap,
+                    "permeability_m_per_s": dict(perm_mem),
                     "law": "cells.route.constant_field@1",
                     "pump": None,
                     "calcium_pump": None,
@@ -1849,29 +1820,125 @@ def _fr89_bioenergetic_world(
             p_routes.extend(
                 [
                     {
+                        "id": f"h_leak_{i}",
+                        "patch": f"mem_{i}",
+                        "law": "cells.route.proton_constant_field_leak@2",
+                        "species": "H",
+                        "permeability_m_per_s": 1e-8,
+                    },
+                    {
                         "id": f"sugar_port_{i}",
-                        "patch": f"port_mem_{i}",
+                        "patch": f"mem_{i}",
                         "law": "cells.route.passive_neutral_permeation@1",
                         "species": "Sugar",
                         "permeability_m_per_s": 1e-7,
                     },
                     {
                         "id": f"o2_port_{i}",
-                        "patch": f"port_mem_{i}",
+                        "patch": f"mem_{i}",
                         "law": "cells.route.passive_neutral_permeation@1",
                         "species": "O2",
                         "permeability_m_per_s": 1e-7,
                     },
                 ]
             )
-
-    buffered_nodes = [f"cell_{i}" for i in order] + ["bath_0"]
+        buffered_nodes = [f"cell_{i}" for i in order] + [f"port_{i}" for i in order]
+        closure_cfg = {
+            "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+            "gauge_references": [f"port_{i}" for i in order],
+        }
+    else:
+        extracellular = [
+            {
+                "id": "bath_0",
+                "volume_pL": v_bath,
+                "initial_amount_fmol": {s: bath_c[s] * v_bath for s in val},
+                "fixed_charge_equivalent_fmol": fixed_bath,
+                "initial_charge_C": 0.0,
+                "reservoir": True,
+                "boundary_potential_V": 0.0,
+            }
+        ]
+        for i in order:
+            membranes.append(
+                {
+                    "id": f"mem_{i}",
+                    "inside": f"cell_{i}",
+                    "outside": "bath_0",
+                    "area_m2": area,
+                    "capacitance_F": cap,
+                    "permeability_m_per_s": dict(perm_mem),
+                    "law": "cells.route.constant_field@1",
+                    "pump": None,
+                    "calcium_pump": None,
+                }
+            )
+            p_routes.append(
+                {
+                    "id": f"h_leak_{i}",
+                    "patch": f"mem_{i}",
+                    "law": "cells.route.proton_constant_field_leak@2",
+                    "species": "H",
+                    "permeability_m_per_s": 1e-8,
+                }
+            )
+        if with_continuum_phase2a:
+            v_port = 1.0
+            fixed_port = -sum(val[s] * bath_c[s] * v_port for s in val)
+            for i in order:
+                extracellular.append(
+                    {
+                        "id": f"port_{i}",
+                        "volume_pL": v_port,
+                        "initial_amount_fmol": {s: bath_c[s] * v_port for s in val},
+                        "fixed_charge_equivalent_fmol": fixed_port,
+                        "initial_charge_C": 0.0,
+                        "reservoir": False,
+                        "boundary_potential_V": 0.0,
+                    }
+                )
+                membranes.append(
+                    {
+                        "id": f"port_mem_{i}",
+                        "inside": f"cell_{i}",
+                        "outside": f"port_{i}",
+                        "area_m2": area,
+                        "capacitance_F": 1e-15,
+                        "permeability_m_per_s": dict(perm_zero),
+                        "law": "cells.route.constant_field@1",
+                        "pump": None,
+                        "calcium_pump": None,
+                    }
+                )
+                p_routes.extend(
+                    [
+                        {
+                            "id": f"sugar_port_{i}",
+                            "patch": f"port_mem_{i}",
+                            "law": "cells.route.passive_neutral_permeation@1",
+                            "species": "Sugar",
+                            "permeability_m_per_s": 1e-7,
+                        },
+                        {
+                            "id": f"o2_port_{i}",
+                            "patch": f"port_mem_{i}",
+                            "law": "cells.route.passive_neutral_permeation@1",
+                            "species": "O2",
+                            "permeability_m_per_s": 1e-7,
+                        },
+                    ]
+                )
+        buffered_nodes = [f"cell_{i}" for i in order] + ["bath_0"]
+        closure_cfg = {
+            "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+            "gauge_reference": None,
+        }
     pb_block = [
         {
             "read_id": "cells.binding.rapid_binding@1",
             "ligand_rows": ["H"],
             "binders": {n: ["B"] for n in buffered_nodes},
-            "k_on_per_mM_s": {"B": {"H": 1e7}},
+            "k_on_per_mM_s": {"B": {"H": 1e9 if with_continuum_phase2b else 1e7}},
             "proton_row": "H",
         }
     ]
@@ -2005,10 +2072,7 @@ def _fr89_bioenergetic_world(
                 "species": sp_list,
                 "cells": cells_list,
                 "extracellular": extracellular,
-                "closure": {
-                    "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
-                    "gauge_reference": None,
-                },
+                "closure": closure_cfg,
                 "membranes": membranes,
                 "channels": [],
                 "junctions": [],
@@ -2176,14 +2240,94 @@ def _fr89_bioenergetic_world(
             ]
             for i in order
         }
+
+    if with_continuum_phase2b:
+        dx = 1e-5
+        positions = {0: [1.5 * dx, 0.5 * dx, 0.5 * dx], 1: [1.5 * dx, 0.5 * dx, 0.5 * dx]}
+        end_pos = {0: [1.8 * dx, 0.5 * dx, 0.5 * dx], 1: [1.2 * dx, 0.5 * dx, 0.5 * dx]}
+        raw["model"]["operators"].append(
+            {
+                "law": continuum_field_exchange.LAW_ID,
+                "overlap_mode": "volume_partitioned",
+                "grid": {
+                    "shape": [4, 1, 1],
+                    "low_m": [0.0, 0.0, 0.0],
+                    "spacing_m": [dx, dx, dx],
+                    "boundaries": dict.fromkeys(
+                        ("x_low", "x_high", "y_low", "y_high", "z_low", "z_high"),
+                        {"kind": "neumann"},
+                    ),
+                },
+                "electrolyte": {
+                    "counter_ion": "Cl",
+                    "background_ionic_strength_mM": 150.0,
+                    "max_liquid_junction_V": 1e-3,
+                },
+                "species": [
+                    {
+                        "id": "H",
+                        "diffusivity_m2_per_s": 1.6e-9,
+                        "initial": {"form": "uniform", "concentration_mM": bath_c["H"]},
+                        "catalogue": None,
+                        "evidence": None,
+                    },
+                    {
+                        "id": "B",
+                        "diffusivity_m2_per_s": 1e-10,
+                        "initial": {"form": "uniform", "concentration_mM": bath_c["B"]},
+                        "catalogue": None,
+                        "evidence": None,
+                    },
+                    {
+                        "id": "Sugar",
+                        "diffusivity_m2_per_s": 5e-10,
+                        "initial": {"form": "uniform", "concentration_mM": bath_c["Sugar"]},
+                        "catalogue": None,
+                        "evidence": None,
+                    },
+                    {
+                        "id": "O2",
+                        "diffusivity_m2_per_s": 1e-9,
+                        "initial": {"form": "uniform", "concentration_mM": bath_c["O2"]},
+                        "catalogue": None,
+                        "evidence": None,
+                    },
+                    {
+                        "id": "Water",
+                        "diffusivity_m2_per_s": 2e-9,
+                        "initial": {"form": "uniform", "concentration_mM": bath_c["Water"]},
+                        "catalogue": None,
+                        "evidence": None,
+                    },
+                ],
+                "ports": [
+                    {
+                        "id": f"p_{i}",
+                        "outside_node": f"port_{i}",
+                        "footprint": {"law": "nearest"},
+                        "exchange_interval_steps": 2,
+                        "initial_position_m": positions[i],
+                    }
+                    for i in order
+                ],
+            }
+        )
+        raw["experiment"]["continuum_field_trajectories"] = {
+            f"p_{i}": [
+                {"time": 0.0, "position_m": positions[i]},
+                {"time": end, "position_m": end_pos[i]},
+            ]
+            for i in order
+        }
     return raw
 
 
 def test_fr89_full_bioenergetic_composition_worlds_a_b_c(tmp_path):
-    """FR-89 Tier-3 end-to-end multi-physics composition verification (D224 landing note: 3
-    compiled bioenergetic composite worlds — World A + offline X2, World B 2-cell overlap, World C
-    LiveMotorSession X2-off; placed in Tier 3 test_proton_buffer_kind.py to stay clear of Tier 2's
-    90 s cap):
+    """FR-89 Tier-3 end-to-end multi-physics composition verification (D224 landing note: 4
+    compiled bioenergetic composite worlds — World A + offline X2, World B Phase 2a 2-cell
+    overlap, World C LiveMotorSession X2-off, and World D FR-84 Phase 2b buffered/charged
+    exterior continuum + FR-89 combined witness; placed in Tier 3 test_proton_buffer_kind.py to
+    stay clear of Tier 2's 90 s cap):
     - World A: all 4 FR-82/FR-86 membrane cycles + coupled 2-shaft rotors + monoprotic
       cells.binding.rapid_binding@1 + FR-89 passive saturable network + FR-83 buffered held-bath
       pH jump, plus FR-68 audit_spec and separate offline X2 energy check;
@@ -2191,7 +2335,13 @@ def test_fr89_full_bioenergetic_composition_worlds_a_b_c(tmp_path):
       FR-89 passive saturable network, verifying closed ledgers and 0-ULP cell-permutation parity;
     - World C: LiveMotorSession (strictly X2-off, Adviser Amendment 5) over World A verifying
       compile_count == 1, row_checks_compile_count == 1, split-checkpoint save/load 0-ULP parity,
-      and export_replay_spec() offline 0-ULP parity."""
+      and export_replay_spec() offline 0-ULP parity;
+    - World D: FR-84 Phase 2b buffered & charged 3D exterior continuum (uniform phi_o == 0,
+      two-plate capacitance, electrolyte, facilitated monoprotic cells.binding.rapid_binding@1)
+      coupled to 2 overlapping cells running FR-89 intracellular metabolism, all 4 FR-82/FR-86
+      electrogenic membrane cycles, and coupled cells.cycle.ion_rotary_serial@1 rotors, verifying
+      reaction-on-port refusal, row_checks='device' bitwise parity, full material/charge/energy/
+      work/heat closure, and 0-ULP split-checkpoint save/load restart."""
     from cells.execution.live_session import LiveMotorSession
     from cells.execution.windows import WindowPolicy, run_windowed
     from cells.registry import thermodynamic_consistency as tc
@@ -2271,4 +2421,86 @@ def test_fr89_full_bioenergetic_composition_worlds_a_b_c(tmp_path):
     # Offline export_replay_spec() 0-ULP bitwise parity:
     off_res = run_windowed(replay_spec, policy=policy)
     for a, b in zip(st_end, off_res.final.state, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+
+    # ---- World D: FR-84 Phase 2b (Buffered & Charged Exterior Continuum) + FR-89 Combined ----
+    from cells.operators import continuum_field_exchange as cfe
+    from cells.operators import species_reactions as sr
+    from cells.records.io import load_snapshot, write_snapshot
+    from tests.window_row_check_fixtures import assert_same_windows, windows
+
+    raw_d = _fr89_bioenergetic_world(with_continuum_phase2b=True, dt=5e-4, end=2e-3)
+    # Fail-closed check: reaction routes directly on buffered continuum ports stay strictly refused.
+    raw_d_port_rxn = copy.deepcopy(raw_d)
+    for op_entry in raw_d_port_rxn["model"]["operators"]:
+        if op_entry["law"] == sr.LAW_ID:
+            op_entry["reactions"][0]["sites"] = {"cells": ["cell_0"], "outside": ["port_0"]}
+    with pytest.raises(ConfigError):
+        parse_spec(raw_d_port_rxn)
+
+    spec_d = parse_spec(raw_d)
+    assert cfe.uses_buffered_staging(spec_d.model)
+    assert sr.uses_extended_passive_kinetics(spec_d.model)
+    model_d = get_model(spec_d.model)
+    n_checks_d = len(model_d.inner.LEDGERS) + sum(len(op.LEDGERS) for op in model_d.operators)
+    assert n_checks_d <= 31
+
+    dev_d = windows(spec_d, 2, "device")
+    host_d = windows(spec_d, 2, "host")
+    assert any(w.row_checks.decided_by == "device" for w in dev_d)
+    assert_same_windows(host_d, dev_d)
+
+    _, p_d = model_d.initial_values(spec_d)
+    z_d = np.asarray(p_d.valence).reshape(-1, 1)
+    cap_d = np.asarray(p_d.membrane_capacitance)
+    for w in dev_d:
+        assert np.all(np.asarray(w.observations.reaction_dissipation_rate_pJ_per_s) >= 0.0)
+        vm_by_t = {
+            round(float(t), 10): v
+            for t, v in zip(
+                w.observations.times, np.asarray(w.observations.membrane_voltage_V), strict=True
+            )
+        }
+        for k in range(len(w.times)):
+            row = model_d.STATE_TYPE(*(np.asarray(v)[k] for v in w.history))
+            bal = model_d.balances(row, p_d)
+            assert abs(float(bal["energy"])) < 1e-5
+            assert abs(float(bal["field_grid_energy"])) < 1e-9
+            assert float(np.max(np.abs(bal["field_debit_sync"]))) <= 1e-14
+            # 1 ULP of 55,000 fmol Water on a continuum voxel/port is 2^-37 ≈ 7.28e-12 fmol.
+            assert float(np.max(np.abs(bal["field_material"]))) <= 1e-11
+            assert float(np.max(np.abs(bal["local"]))) <= 1e-14
+            assert float(np.max(np.abs(bal["outside"]))) <= 1e-11
+            assert float(np.max(np.abs(bal["global_charge"]))) <= 1e-26
+            assert float(np.max(np.abs(row.reaction_work_pJ))) == 0.0
+            assert float(np.max(np.abs(row.electrode_charge_transferred_C))) == 0.0
+            assert float(np.max(np.abs(row.electrode_work_pJ))) == 0.0
+            qc = np.asarray(p_d.initial_cell_charge_C) + CHARGE_PER_FMOL * np.sum(
+                z_d * np.asarray(row.amount_increment), axis=0
+            )
+            qo = np.asarray(p_d.initial_outside_charge_C) + CHARGE_PER_FMOL * np.sum(
+                z_d * np.asarray(row.extracellular_amount_increment), axis=0
+            )
+            assert float(np.max(np.abs(qc + qo))) <= 1e-24
+            tk = round(float(w.times[k]), 10)
+            if tk in vm_by_t:
+                assert float(np.max(np.abs(qo + cap_d * vm_by_t[tk]))) <= 1e-24
+
+    f_d = dev_d[-1].final.state
+    f_row = model_d.STATE_TYPE(*(np.asarray(v) for v in f_d))
+    bal_f = model_d.balances(f_row, p_d)
+    cfe_op_d = next(o for o in model_d.operators if o.LAW_ID == cfe.LAW_ID)
+    _, _, e_mag_f = cfe_op_d.own_magnitudes(f_row, p_d, xp=np)
+    assert abs(float(bal_f["field_grid_energy"])) <= 1e-14 * max(float(e_mag_f), 1.0)
+    assert np.all(np.asarray(f_d.reaction_dissipated_energy_pJ) > 0.0)
+    r_heat_d = np.asarray(f_d.reaction_route_heat_pJ)
+    assert np.all(r_heat_d > 0.0)
+    assert abs((r_heat_d[0] + r_heat_d[2]) - float(f_d.reaction_dissipated_energy_pJ[0])) <= 1e-14
+    assert abs((r_heat_d[1] + r_heat_d[3]) - float(f_d.reaction_dissipated_energy_pJ[1])) <= 1e-14
+
+    # Clean split-checkpoint save/load restart 0-ULP bitwise parity on World D:
+    ckpt_d_dir = write_snapshot(tmp_path / "fr89_world_d_phase2b_ckpt", spec_d, dev_d[0].final)
+    snap_d = load_snapshot(ckpt_d_dir)
+    rest_d = windows(spec_d, 2, "device", snap_d.checkpoint)
+    for a, b in zip(f_d, rest_d[-1].final.state, strict=True):
         assert np.asarray(a).tobytes() == np.asarray(b).tobytes()

@@ -2533,36 +2533,11 @@ class LocalSpeciesReactions(Operator):
 
 def uses_extended_passive_kinetics(model) -> bool:
     """True iff ``cells.operator.local_species_reactions@1`` declares any FR-89 passive saturable
-    reaction (``cells.species_reaction.reversible_saturable_detailed_balance@1``) or composes with
-    a buffered ``cells.operator.continuum_field_exchange@1`` port (routed-node buffer masking).
-    False on every legacy world, guaranteeing 0-diff D148 jaxprs."""
-    rxn_decl = None
-    cfe_ports = set()
+    reaction (``cells.species_reaction.reversible_saturable_detailed_balance@1``). False on every
+    legacy and FR-84 Phase 2b non-FR-89 world, guaranteeing 0-diff D148 jaxprs."""
     for decl in getattr(model, "operators", ()):
-        law = getattr(decl, "law", None)
-        if law == LAW_ID:
-            rxn_decl = decl
-        elif law == "cells.operator.continuum_field_exchange@1":
-            cfe_ports.update(pt.outside_node for pt in getattr(decl, "ports", ()))
-    if rxn_decl is None:
-        return False
-    if any(r.law == PASSIVE_SATURABLE_LAW for r in getattr(rxn_decl, "reactions", ())):
-        return True
-    if cfe_ports:
-        buf_decl = dict(getattr(model, "kinds", ())).get("cells.kind.rapid_proton_buffer@1")
-        if buf_decl is not None:
-            if hasattr(buf_decl, "buffers"):
-                buf_nodes = (
-                    buf_decl.buffers.keys()
-                    if isinstance(buf_decl.buffers, dict)
-                    else (n for n, _ in buf_decl.buffers)
-                )
-            elif hasattr(buf_decl, "closure_rows"):
-                buf_nodes = (n for _, n in buf_decl.closure_rows)
-            else:
-                buf_nodes = ()
-            if cfe_ports & set(buf_nodes):
-                return True
+        if getattr(decl, "law", None) == LAW_ID:
+            return any(r.law == PASSIVE_SATURABLE_LAW for r in getattr(decl, "reactions", ()))
     return False
 
 
@@ -3368,9 +3343,9 @@ def _extended_stage_report(state, control, p, dt, volumes=None):
 
 class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
     """FR-89 static subclass of ``LocalSpeciesReactions`` dispatched ONLY when a model declares
-    ``cells.species_reaction.reversible_saturable_detailed_balance@1`` or composes with a buffered
-    ``continuum_field_exchange@1`` port. Keeps legacy ``LocalSpeciesReactions`` (``OPERATORS[LAW_ID]``)
-    bit-for-bit untouched for D148 static-absence."""
+    ``cells.species_reaction.reversible_saturable_detailed_balance@1``. Keeps legacy
+    ``LocalSpeciesReactions`` (``OPERATORS[LAW_ID]``) bit-for-bit untouched for D148
+    static-absence across all legacy and non-FR-89 FR-84 Phase 2b worlds."""
 
     STATE_AXES = EXTENDED_STATE_AXES
     LAYOUT_FIELDS = EXTENDED_LAYOUT_FIELDS
