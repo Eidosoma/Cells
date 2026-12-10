@@ -1544,7 +1544,7 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     const values = Array.from({ length: size }, (_, k) => Math.sin(k * 0.37) * 10 ** (k % 5));
     return [cells, per, factor, dtype, dtype === "float32" ? values.map(Math.fround) : values];
   });
-  const made = spawnSync("python3", ["-I", "-c", LEVEL_ROWS, path.join(ROOT, "..", "src")], { input: JSON.stringify(given), encoding: "utf8", timeout: 20_000, maxBuffer: 64 << 20 });
+  const made = spawnSync("python3", ["-I", "-B", "-c", LEVEL_ROWS, path.join(ROOT, "..", "src")], { input: JSON.stringify(given), encoding: "utf8", timeout: 20_000, maxBuffer: 64 << 20 });
   assert.equal(made.signal, null, "the tools' level_row ran past 20 s");
   assert.equal(made.status, 0, made.stderr);
   started = performance.now();
