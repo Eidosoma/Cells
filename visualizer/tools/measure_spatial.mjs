@@ -21,7 +21,10 @@
 // asks; the rig holds it at its least distance, which the result's camera_distance says), so that the seeks and the
 // plays are measured near one body, each body at the level of detail its own size asks for; --far FACTOR: after the
 // openings, the camera FACTOR times as far from where the opening put it (the check's row 9 of the bodies takes 4), so
-// that they are measured far from every body. Wherever a model is
+// that they are measured far from every body; --motor BODY[:PART]: after the openings, once the machine at a turning
+// part's foot is drawn (src/bodies/rod_bacterium.js, the level `motor`), the camera brought to the machine at that part's
+// foot of that body (by their numbers in the model; part 0 unless given) as the check's own rows bring it
+// (tools/lib/spatial_bodies_rows.mjs, bringToMotor), so that they are measured with the camera at a machine. Wherever a model is
 // drawn (asked for, or as the package opens), what it draws is read at the opening and near; and each play with its
 // cost also counts each frame's draw calls and triangles as the renderer counts them, and the bodies drawn whole. --compare: the comparison the package states that is shown (`compare=` in the address; revision 2.0,
 // step 2, docs/spatial_replay_v2/COMPARISONS.md), and --space one its two arms drawn in one space (`space=one`), so
@@ -92,6 +95,8 @@ import { acquireBrowser, places } from "./lib/browser_lock.mjs";
 import { launchPage } from "./lib/browser_page.mjs";
 import { changedLines } from "./lib/git_state.mjs";
 import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
+import { bringToMotor } from "./lib/spatial_bodies_rows.mjs";
+import { MOTOR_LEVEL } from "../src/bodies/rod_bacterium.js";
 import { createServer } from "./serve.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -108,7 +113,10 @@ const OWN = option("--own");
 const FIXTURE = option("--fixture") ?? OWN, RUNS_KEPT = option("--runs") ? Math.max(1, Math.round(Number(option("--runs")))) : null;
 const BODY = option("--body"), FINEST = args.includes("--finest"), NEAR = option("--near"), FAR = option("--far") ? Number(option("--far")) : null;
 if (FAR !== null && !(FAR > 0)) throw new Error(`--far takes a factor above naught, not ${option("--far")}`);
-if (FAR !== null && NEAR) throw new Error("--far and --near: one view at a time");
+// --motor BODY[:PART]: the camera at the machine at that part's foot of that body (their numbers in the model).
+const MOTOR = option("--motor") ? (([body, part = "0"]) => ({ body: Number(body), part: Number(part) }))(option("--motor").split(":")) : null;
+if (MOTOR && !(Number.isInteger(MOTOR.body) && Number.isInteger(MOTOR.part) && MOTOR.body >= 0 && MOTOR.part >= 0)) throw new Error(`--motor takes a body's number and a part's (BODY[:PART]), not ${option("--motor")}`);
+if ([FAR !== null, Boolean(NEAR), Boolean(MOTOR)].filter(Boolean).length > 1) throw new Error("--far, --near and --motor: one view at a time");
 // The model the page should show once it opens: the one asked for, none for the word for the runs' own shapes.
 const BODY_SHOWN = BODY === "shapes" ? null : BODY;
 const COMPARE = option("--compare"), SPACE = option("--space") === "one" ? "one" : null;
@@ -253,7 +261,7 @@ const SEEK = (list) => `(async () => {
 // else. With its cost: also the stage's whole frame (every tick and the draw) and its draw alone, finished.
 const PLAY = (cost) => `(async () => {
   const v = ${VIEWER}, lens = v.current, stage = v.stage, gl = stage.renderer.getContext();
-  const drawnAt = [], frameMs = [], drawMs = [], shownAt = [], calls = [], triangles = [], whole = [], info = stage.renderer.info;
+  const drawnAt = [], frameMs = [], drawMs = [], shownAt = [], calls = [], triangles = [], whole = [], machines = [], info = stage.renderer.info;
   lens.seek(0);
   await new Promise((resolve) => requestAnimationFrame(resolve));
   // Each frame drawn while it plays, and each that showed a new state (the view placed at another time): a frame drawn
@@ -282,6 +290,7 @@ const PLAY = (cost) => `(async () => {
       triangles.push(info.render.triangles);
       const models = lens.arms.map((arm) => arm.scene?.body?.model).filter(Boolean);
       if (models.length) whole.push(models.reduce((sum, model) => sum + model.bodyLevel.reduce((n, level) => n + (level > 0 ? 1 : 0), 0), 0));
+      if (models.length) machines.push(models.reduce((sum, model) => sum + (model.motorsDrawn ?? 0), 0));
     };
     stage.frame = function (time) { const playing = lens.player.playing, t = performance.now(); frame0.call(this, time); if (playing) frameMs.push(performance.now() - t); };
   }
@@ -296,7 +305,7 @@ const PLAY = (cost) => `(async () => {
   if (!done) lens.player.pause();
   stage.afterRender.delete(watch);
   if (${cost}) (delete stage.draw, delete stage.frame, (info.autoReset = true));
-  return { done, seconds, reached, speed: lens.player.speed, intervals: drawnAt.slice(1).map((at, k) => at - drawnAt[k]), frames: drawnAt.length, states: shownAt.length, stateIntervals: shownAt.slice(1).map((at, k) => at - shownAt[k]), frameMs, drawMs, calls, triangles, whole };
+  return { done, seconds, reached, speed: lens.player.speed, intervals: drawnAt.slice(1).map((at, k) => at - drawnAt[k]), frames: drawnAt.length, states: shownAt.length, stateIntervals: shownAt.slice(1).map((at, k) => at - shownAt[k]), frameMs, drawMs, calls, triangles, whole, machines };
 })()`;
 // The stage's look as it stands: it gives up some of its effects, for good, where frames are slow while the picture
 // moves (src/core/look.js), so the picture measured can change during a measurement; each reading says when it did.
@@ -616,7 +625,7 @@ try {
     : null;
   // A body model drawn: which, at which level of detail, and how much the stage then draws. With --near the camera is
   // first brought to where the first arm's model shows its finest level, that arm's body in the middle of the picture.
-  const MODELS = `(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { body: lens.bodies.id, refusal: lens.bodies.refusal, address: lens.bodies.address(), kept_in_the_middle: lens.follow, picture_units_per_run_unit: lens.scale, camera_distance: v.stage.rig.distance, levels: lens.arms.map((arm) => arm.scene.body?.model.levelId ?? null), bodies: lens.arms.map((arm) => arm.scene.body?.model.bodies ?? null), bodies_drawn_whole: lens.arms.map((arm) => (arm.scene.body ? [...arm.scene.body.model.bodyLevel].filter((level) => level > 0).length : null)), turning_parts: lens.arms.map((arm) => arm.scene.body?.model.count ?? null), drawn: { calls: info.calls, triangles: info.triangles } }; })()`;
+  const MODELS = `(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { body: lens.bodies.id, refusal: lens.bodies.refusal, address: lens.bodies.address(), kept_in_the_middle: lens.follow, picture_units_per_run_unit: lens.scale, camera_distance: v.stage.rig.distance, levels: lens.arms.map((arm) => arm.scene.body?.model.levelId ?? null), bodies: lens.arms.map((arm) => arm.scene.body?.model.bodies ?? null), bodies_drawn_whole: lens.arms.map((arm) => (arm.scene.body ? [...arm.scene.body.model.bodyLevel].filter((level) => level > 0).length : null)), machines_drawn: lens.arms.map((arm) => arm.scene.body?.model.motorsDrawn ?? null), machine: lens.arms[0]?.scene.body?.model.machine ?? null, turning_parts: lens.arms.map((arm) => arm.scene.body?.model.count ?? null), drawn: { calls: info.calls, triangles: info.triangles } }; })()`;
   const opening = await evaluate(MODELS);
   let models = BODY || opening.body ? { at_opening: opening } : null;
   if (BODY && opening.body !== BODY_SHOWN) throw new Error(BODY_SHOWN ? `the body model ${BODY} is not drawn: ${opening.refusal ?? "the page did not take it up"}` : `the runs' own shapes were asked for (body=shapes), and the page draws ${opening.body}`);
@@ -642,6 +651,20 @@ try {
     await evaluate(`(() => { const lens = ${VIEWER}.current, rig = lens.stage.rig; rig.setView({ target: rig.target.clone(), distance: rig.distance * ${FAR}, azimuth: rig.azimuth, polar: rig.polar }); lens.stage.invalidate(); return true; })()`);
     await settled();
     if (models) models.far = await evaluate(MODELS);
+  }
+  if (MOTOR) {
+    // At a machine: once the model draws one (its file read), the camera brought to the machine at that part's foot as the
+    // check's rows bring it (bringToMotor), and the model waited for until that body is at the machine's level.
+    const MODEL_ = `${VIEWER}.current.arms[0]?.scene?.body?.model`;
+    if (!(await until(`Boolean(${MODEL_}?.machine?.drawn)`, 60000))) throw new Error(`--motor: no machine is drawn at a turning part's foot: ${JSON.stringify(await evaluate(`${MODEL_}?.machine ?? null`))}`);
+    // The body kept in the middle, so that the plays that follow keep it near (as --near does): the machine itself stays
+    // in view only as far as the body's turn leaves its foot where it was; the counts of each frame say how many are drawn.
+    await evaluate(`(() => { const lens = ${VIEWER}.current, model = ${MODEL_}; lens.setFollow(model.bindings[${MOTOR.body}].body.entity); lens.show(true); return true; })()`);
+    await settled();
+    const view = await bringToMotor({ evaluate, atRest: settled, VIEWER }, MOTOR);
+    if (!view || !(await until(`${MODEL_}.bodyLevel[${MOTOR.body}] === ${MOTOR_LEVEL} && ${MODEL_}.motorsDrawn > 0`, 60000))) throw new Error(`--motor ${MOTOR.body}:${MOTOR.part}: the machine's level was not reached (${JSON.stringify(view)})`);
+    await settled();
+    models.motor = { ...(await evaluate(MODELS)), brought: view };
   }
   if (BODY && FINEST) {
     // Held there by this tool alone: the page itself would show a coarser level at this size. Each scene made later
@@ -732,7 +755,7 @@ try {
     measured: PACKED ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the play package ${NAME}, packed already and served as it is, on this machine` : OWN ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the view's own bench package ${OWN} (tools/lib/spatial_test_packages.py), whose numbers are invented, on this machine` : FIXTURE ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the conformance fixture ${FIXTURE}, whose numbers are invented, on this machine` : "docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: Milestone 0's package on this machine",
     package: NAME,
     fixture: FIXTURE ? { name: FIXTURE, runs_kept: RUNS_KEPT ?? "all" } : null,
-    body_model: models ? { how: "The runs' bodies drawn with a body model (`body=` in the address, or as the package opens): which, the address's word for it, the level of detail each arm's model shows, its bodies and how many of them it draws whole, and what the stage draws in a frame, as the package opens; with --finest, with every model held at its finest level by this tool for the seeks and the plays; with --near, near that body (near), and with --far, that many times as far as the opening's view (far), for the seeks and the plays.", held_at_finest: FINEST, near_entity: NEAR, far_factor: FAR, ...models } : null,
+    body_model: models ? { how: "The runs' bodies drawn with a body model (`body=` in the address, or as the package opens): which, the address's word for it, the level of detail each arm's model shows, its bodies and how many of them it draws whole, and what the stage draws in a frame, as the package opens; with --finest, with every model held at its finest level by this tool for the seeks and the plays; with --near, near that body (near), and with --far, that many times as far as the opening's view (far), and with --motor, at the machine at that part's foot (motor, with how the camera was brought), for the seeks and the plays; machines_drawn, the machines drawn at turning parts' feet.", held_at_finest: FINEST, near_entity: NEAR, far_factor: FAR, motor: MOTOR, ...models } : null,
     field: fieldShown ? { how: "The field shown (`field=` in the address, revision 2.0, step 3): what each arm draws of it at the opening's time (its epoch, the places of its slice's polygon, the kind of its level surface), the scale's ends, and what the stage drew in a frame then.", ...fieldShown } : null,
     population: populationShown
       ? {
@@ -827,9 +850,9 @@ try {
           },
     },
     frame_while_playing: {
-      how: `The run played from 0 s at the player's speed (${facts.speed} s of the run a second), ${REPEATS} times plain, then ${REPEATS} times with each frame's cost read; only frames drawn while it played count. A play not at its end after ${PLAY_CUT_S} s is cut there (ended, reached_s): a frame longer than 2 s moves the playhead 0.1 s only. plain: when each frame was drawn. with_cost: the same, and the stage's whole frame (every view's tick and the draw, finished with gl.finish), frame_ms, and the draw alone, finished, draw_ms; draw_calls and triangles, each such frame's as the renderer counts them over every pass of its draw; bodies_drawn_whole, the bodies a model drew whole in it. The two kinds can draw two pictures: the stage gives up effects of its look where frames are slow while the picture moves, so look says what it drew after each kind.`,
+      how: `The run played from 0 s at the player's speed (${facts.speed} s of the run a second), ${REPEATS} times plain, then ${REPEATS} times with each frame's cost read; only frames drawn while it played count. A play not at its end after ${PLAY_CUT_S} s is cut there (ended, reached_s): a frame longer than 2 s moves the playhead 0.1 s only. plain: when each frame was drawn. with_cost: the same, and the stage's whole frame (every view's tick and the draw, finished with gl.finish), frame_ms, and the draw alone, finished, draw_ms; draw_calls and triangles, each such frame's as the renderer counts them over every pass of its draw; bodies_drawn_whole, the bodies a model drew whole in it; machines_drawn, the machines it drew at turning parts' feet. The two kinds can draw two pictures: the stage gives up effects of its look where frames are slow while the picture moves, so look says what it drew after each kind.`,
       plain: plays(plain),
-      with_cost: { ...plays(costed), frame_ms: spread(costed.flatMap((item) => item.frameMs)), draw_ms: spread(costed.flatMap((item) => item.drawMs)), draw_calls: spread(costed.flatMap((item) => item.calls)), triangles: spread(costed.flatMap((item) => item.triangles)), bodies_drawn_whole: spread(costed.flatMap((item) => item.whole)) },
+      with_cost: { ...plays(costed), frame_ms: spread(costed.flatMap((item) => item.frameMs)), draw_ms: spread(costed.flatMap((item) => item.drawMs)), draw_calls: spread(costed.flatMap((item) => item.calls)), triangles: spread(costed.flatMap((item) => item.triangles)), bodies_drawn_whole: spread(costed.flatMap((item) => item.whole)), machines_drawn: spread(costed.flatMap((item) => item.machines)) },
     },
     look: { how: "The stage's look (src/core/look.js): its step down from the rich look (0: none), the effects it draws, and what the page says of it.", ...looks },
     memory_after_seeks: {

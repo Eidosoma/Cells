@@ -914,10 +914,11 @@ with a model, the silhouette is drawn first and the whole cell follows. For the 
 | `far` | the start | A silhouette: the envelope's outside as one form in the membrane's tone, each thread a line one pixel wide |
 | `whole` | the rod 36 pixels long | The whole cell as the Scope view draws it to scale, uncut; each thread still a line |
 | `near` | the rod 125 pixels long, where a thread is about a pixel and a half wide | The whole cell, each thread a tube to scale |
+| `motor` | the machine's widest part 24 pixels across, at the body's nearest foot, for a body drawn whole whose entry names its organism (section 17.6) | The whole cell, each thread a tube to scale beginning where the machine ends, and at each foot the machine its species' file names, drawn from the machine's own file in place of the drum |
 
 A level holds its place until the size is clearly another's, by a tenth either way, so that a body at the edge of
 one does not flicker between two. A level for a machine at a turning part's foot is the parent's to give
-(`from: { machine }`); no model has one yet.
+(`from: { machine }`): the first model's fourth, `motor`, judged at the body's foot nearest the camera (section 17.6).
 
 **The first model: a rod-shaped bacterium with flagella.** It is the Scope view's cell drawn whole, by the Scope
 view's own builders, with no size of its own.
@@ -988,8 +989,9 @@ view's own builders, with no size of its own.
   illustration's finish, with the look of no value where it has none. A quantity of the turning parts tints the
   threads. What records none is faint glass, as for any shape.
 - **Following, a press, measuring, the chart.** A press on the rod chooses the run's own body, and a press on a
-  thread its turning part, each by its instance, at every level of detail; a press on a hair or a foot's drum says
-  it is the picture's own. Where a thread is a line one pixel wide the press is taken
+  thread its turning part, each by its instance, at every level of detail; a press on a hair, a foot's drum or a
+  part of a foot's machine that stands says it is the picture's own, and a press on a part of the machine that turns
+  chooses its turning part (section 17.6). Where a thread is a line one pixel wide the press is taken
   by the room the thread turns in, a form that draws nothing. Places are read from the reader, never from the
   picture, so measuring and following are unchanged, for a part whose foot the model placed too.
 
@@ -999,22 +1001,14 @@ model draws one object per kind of part, whatever b is. Without a browser
 (`tests/body_models.test.mjs`): a body with 96 turning parts, 48 of them on schematic mounts, is placed in about
 0.2 to 0.3 ms a frame, of which the model's own matrices take about 0.01 ms.
 
-**Not built: the motor at a thread's foot.** The Machines side's flagellar motor can be turned by any angle
-(`buildMachine`, `src/lenses/machine_parts.js`), and at a thread's foot it would be turned by the same recorded
-phase. It did not come cleanly from what is there. It needs:
-
-1. **The turn swept in a drawn frame, for each turning frame.** The lens keeps only how sharply one mark is
-   drawn. A ring of like copies (34 blocks round a ring) has its own limit, a share of the copies' spacing, so it
-   needs the turns themselves.
-2. **A motion that is given its angle.** `MachineMotion` turns by a rate and its own clock. Here the angle and
-   the step in a frame would be given from the run.
-3. **One thread, not two.** The machine draws its own hook, which keeps its bend, and the start of its own
-   filament, which leaves off the motor's axis. The model's thread stands on the turning axis. One of the two
-   has to give, which is the first choice above made again at another zoom.
-4. **One envelope, not two.** The machine draws its own patch of the membranes and the wall, opened by a wedge.
-   The model has those shells already.
-5. **The machine's materials.** What each role of a part wears is kept inside the Scope view's machine view
-   (`src/lenses/machine_view.js`), and would move to where both can use it, as the cell's did.
+**Built: the motor at a thread's foot** (section 17.6). Of the five needs: (1) the turn swept is not needed, since the
+machine draws no blur of its own: its marks show as much of themselves as their thread does, and where the thread is
+wholly its swept form they are not drawn; (2) its parts that turn are given the run's angle by standing in the thread's
+own frame, and `MachineMotion` is not used; (3) one thread: the hook is drawn straight along the turning axis and the
+machine file's start of the filament is not drawn, the thread beginning where the file's junction ends; (4) one
+envelope: the file's own patch of the membranes and the wall is not drawn, and how far its rings stand from the model's
+shells is said, never fitted; (5) the materials: what each role wears (`ROLES`) is exported from
+`src/lenses/machine_view.js` and worn by both.
 
 ## 10. The path a body has taken
 
@@ -2409,7 +2403,9 @@ whole picture as one address (17.4). Nothing changes in the contract, the reader
 promoted: a package opens drawn by the model it names where the viewer holds its organism's file, each body at its own
 level of detail, every display a place takes drawn, the picture's own parts outlined, and a member placed by its pose
 track alone (17.5); the card follows the playhead whole, and a row of a model with no piece of its own is said as what
-it is (17.3).
+it is (17.3). Then, on the branch `spatial-replay-20-motor`, made from `spatial-replay-20` at `fb25a452f`, and not
+promoted: the machine at a turning part's foot drawn from the viewer's own file and pressed (17.6), and the turning
+part's card with what is drawn at its foot and the door to the Machines side (17.7): the owner's sentence whole.
 
 ### 17.1 Bodies drawn by the models their packages name; a population turned by its poses
 
@@ -2443,8 +2439,8 @@ A package whose entries name a model of a kind the viewer has and an organism (`
 - The forms the model's turning parts sweep are drawn in the scene's batches of swept forms (`SweptBatch`), as the run's own shapes' are: the bodies of revolution of one outline in two draws (solid and clear) for every body's parts.
 
 **A press, by instance.**
-- What a press finds is instanced on the processor, one matrix per instance: a body by the outside of its envelope, a thread by the room it turns in (from the top of its drum to its tip). The outline draws the instance pressed.
-- A press on a part the model draws that no port binds (a body's hairs, the drum at a thread's foot) is answered with `spatial-model:<run>:<what>:<entity>`. Its panel says it is the picture's own and that no port of the run binds it. It never opens a card of the run.
+- What a press finds is instanced on the processor, one matrix per instance: a body by the outside of its envelope, a thread by the room it turns in (from the top of its drum, or where the thread begins above a machine drawn, to its tip). The outline draws the instance pressed.
+- A press on a part the model draws that no port binds (a body's hairs, the drum at a thread's foot, the parts that stand of the machine at a foot) is answered with `spatial-model:<run>:<what>:<entity>`. Its panel says it is the picture's own and that no port of the run binds it. It never opens a card of the run.
 
 **What is the run's.**
 - The legend says which sizes are the run's (each body's declared capsule, and the surface the entry says it stands for). The rest are the species file's.
@@ -2491,10 +2487,10 @@ Built on 9 December 2026 on the branch `spatial-replay-20-many-bodies-2`, made f
 
 | What | Where |
 | --- | --- |
-| The run's entries on the reader's calls (`entriesOf`, `entryOf`, `applying`); the viewer's own Laws library and Engine map from the page's scene (`libraryOf`) and a piece resolved there (`pieceOf`); the numbers as it ran (`numbersOf`); what a component reads and sets (`readsSetsOf`); a card's words and what step 8 gives (`partOf`); two runs paired (`pairingOf`, `sidesOf`, `listOf`); the source in words (`sourceWords`); the card's elements (`leadOf`, `entryLead`) | `src/lenses/spatial_modelled.js` |
-| Each card's pieces, numbers and picture (`modelledPart`, `PickedEntry`); what follows the playhead on the card drawn now, its picture's values and its facts (`liveFor`, `drawnLead`, `readoutLive`, `followFacts`); the reader's pairing, asked once (`pairingFor`); the list of parts by label | `src/lenses/spatial_inspector.js` |
+| The run's entries on the reader's calls (`entriesOf`, `entryOf`, `applying`); the viewer's own Laws library and Engine map from the page's scene (`libraryOf`) and a piece resolved there (`pieceOf`); the numbers as it ran (`numbersOf`); what a component reads and sets (`readsSetsOf`); a card's words and what step 8 gives (`partOf`); two runs paired (`pairingOf`, `sidesOf`, `listOf`); the source in words (`sourceWords`); the card's elements (`leadOf`, `entryLead`); a turning part's state at the time shown (`turningStateOf`), what the picture draws at its foot (`motorOf`) and the door to the Machines side (`machineDoor`) | `src/lenses/spatial_modelled.js` |
+| Each card's pieces, numbers and picture (`modelledPart`, `PickedEntry`); what follows the playhead on the card drawn now, its picture's values and its facts (`liveFor`, `drawnLead`, `readoutLive`, `followFacts`); the reader's pairing, asked once (`pairingFor`); the list of parts by label; a turning part's card's state and foot (`turningOf`) | `src/lenses/spatial_inspector.js` |
 | The list of what the runs model by label, paired; the source by `pkg.source()`; the readout that says the card's values and facts again | `src/lenses/spatial_card.js` (`modelledControl`, `readoutRest`) |
-| The page's scene handed to a package's view (`pageScene`); a visit kept as an entry of the browser's history (`select`'s `visit`, `keepAddress`) and the way back (`followAddress`, on `popstate`) | `src/ui/viewer.js` |
+| The page's scene handed to a package's view (`pageScene`); a visit kept as an entry of the browser's history (`select`'s `visit`, and its `entry` for a visit to a species' bench; `keepAddress`, with the entry of the switch shown, `entryShown`) and the way back (`followAddress`, on `popstate`, which sets that entry first, or the one the page opened on, `openingEntry`) | `src/ui/viewer.js` |
 | The rows of the browser check and the packages they read | `tools/lib/spatial_modelled_rows.mjs`, `tools/lib/spatial_modelled_packages.mjs` |
 | Its Node test | `tests/spatial_part_card.test.mjs` |
 
@@ -2512,13 +2508,13 @@ Built on 9 December 2026 on the branch `spatial-replay-20-many-bodies-2`, made f
 
 **Two runs of a comparison of the kind `models`.** Where the comparison chosen is of that kind and the arms shown are the two runs the reader pairs (`pkg.modelPairs`, which opens each case's first run), an entry's card sets the two runs' entries as the reader pairs them and says so ("as the reader pairs them for the comparison “two-models”"); an entry only one run has is that run's alone; the run's card's list follows the pairing. Where an arm shows another repeat of its case, and until the reader has answered, each run's entries stand by their ids.
 
-**The way back.** A press on a piece's card in the Laws library, or on one of its places on the Engine map, keeps the page's address as an entry of the browser's history before anything is written, with the part chosen, the playhead's time and its side (`keepAddress`); the browser's back returns to the same package, comparison, run, time and part, its card open, the view as it was (`followAddress`). The time kept is the playhead's own, which a run played before the visit has not written to the address. A package from a folder of this machine, which has no address, comes back the same way. The page follows an entry only once it has kept one: a change of the fragment alone is the hash's, as before.
+**The way back.** A press on a piece's card in the Laws library, on one of its places on the Engine map, or on a turning part's door to the Machines side (17.7), keeps the page's address as an entry of the browser's history before anything is written, with the part chosen, the playhead's time and its side, and the entry of the switch shown (`keepAddress`); the browser's back returns to the same package, comparison, run, time and part, its card open, the switch on the species it showed, the view as it was (`followAddress`). The time kept is the playhead's own, which a run played before the visit has not written to the address. A package from a folder of this machine, which has no address, comes back the same way. The page follows an entry only once it has kept one: a change of the fragment alone is the hash's, as before.
 
 **What the view never draws, held by checks** (`tests/spatial_part_card.test.mjs` and the browser check's rows that begin "modelled:"), each with a fault planted that its check must catch:
 
 | Never drawn | Held by | The fault planted |
 | --- | --- | --- |
-| A link or a name made from words | No anchor; each press opens the run's own entry, the next component the package states, or a piece the run names in `pieces` that the library holds; a piece named in an entry's `model` alone, which the library holds, is no piece | An id read from an entry's `model` and added to its pieces |
+| A link or a name made from words | No anchor; each press opens the run's own entry, the next component the package states, or a piece the run names in `pieces` that the library holds (and, on a turning part's card, the door to the viewer's Machines side, said to be the viewer's own illustration and not the run's: 17.7); a piece named in an entry's `model` alone, which the library holds, is no piece | An id read from an entry's `model` and added to its pieces |
 | The library's text shown as the run's | Each field is the run's words as written; the library's words of each piece stand under the words that they are the library's, at its revision | A held piece's words put in "What it says"; the words that they are the library's taken away |
 | A library number shown as the run's | Each number as it ran is the entry's own value, with the manifest's label and unit and the entry's source | The model's count of rows shown for the drag |
 | A piece the library does not hold shown as if it did | A piece is drawn held exactly where the library holds its id as written (read from the page's own list) | The driven shaft's invented pieces drawn as held; in Node, ids the library's own lookup would hold |
@@ -2604,7 +2600,9 @@ warm play; the browser row "bodies: 9" prints it at 32 bodies, and the same read
 | 256 (the data builder's `bodies-in-medium-256-128`, packed in scratch, opened with `body=`) | 8 draws, 4,462,595 triangles, none whole | 22 draws, 5,505,251 triangles, body 9 alone whole (its neighbours stand further off on that grid) |
 
 "Far" is the opening's view, four times as far; "near" keeps body 9 in the middle with the camera asked to 0.5 of the
-picture from it, which the camera's rig holds at its least distance, 1.5. A whole cell is about a million triangles, most
+picture from it, which the camera's rig then held at its least distance, 1.5 (a package opened drawn by its model kept the
+least distance of one opened with its shapes; mended in section 17.6, where the camera comes to 0.5 and the machines at the
+feet of the bodies drawn whole are drawn). A whole cell is about a million triangles, most
 of them its ribosomes, so the near frame is the cost of `WHOLE_SLOTS`: one constant, which a lower number would bring
 down by a million triangles a slot. The far frame at 256 is the silhouettes' cost, eight times 32's, as the Node count
 says. Against section 16's playing frame (11.3 million triangles, 64 ms between frames for 32 rods on the card), the
@@ -2716,6 +2714,237 @@ turning parts, and now holds them built with the cytoplasm and the motor as plac
 with no body placed, and now places its one body near; and the levels' test gives its scene a camera that sees the body
 (a body off the screen asks for no level).
 
-**Not built:** a foot's motor drawn as the Machines side's flagellar motor (it is still the drum; section 9's needs
-stand), and a place that shows a quantity that lists members (both validators refuse a display of a quantity of more
+**Not built:** a place that shows a quantity that lists members (both validators refuse a display of a quantity of more
 than one number, `src/spatial/check.js`, so no package can carry one; the view's paint already reads the member chosen).
+The motor at a foot, not built here, is built in section 17.6.
+
+### 17.6 The machine at a turning part's foot, drawn and pressed
+
+Built on 10 December 2026 on the branch `spatial-replay-20-motor`, made from `spatial-replay-20` at `fb25a452f`, and not
+promoted. Nothing changes in the contract, the reader or the validators. The owner's request began here: "I'd like to be
+able to be looking at the replay in pause mode then click on different parts like the flagella motor and see how it's
+modelled."
+
+**What is drawn, and from what.** Where a body's entry names its organism (`taxon`) and that organism's species file names
+a machine at a flagellum's foot (`machines[].at.base`, `RodBacterium.preset`'s `machine`), whose own file the viewer has
+read beside the page and which holds by its own rules (`problemsOf`, `src/lenses/machine_parts.js`), a body drawn whole
+and near enough has that machine at each thread's foot in place of the Scope view's plain drum. It is built once, when its
+file is read, by the Machines side's own builder (`buildMachine`, unchanged) at its level "Parts", on a copy of the file
+with no envelope, no start of the filament and no arrow, and its hook straight (`src/bodies/foot_machine.js`):
+
+- every size is the machine file's, in nanometres, turned into the run's length unit and **unscaled**; none is the run's;
+- **not drawn:** the file's own patch of the membranes and the wall (the model's shells are the envelope: one envelope,
+  not two), the swept blurs and the arrow of the Machines side's motion (`MachineMotion` is not used; the arrow's
+  "counter-clockwise" is a paper's direction, not the run's), and the file's start of the filament (the model's thread
+  is the filament);
+- **the hook is drawn straight** along the axis its part turns about, over the 48 nm its file gives it along the motor's
+  axis (`z_nm`): its bend and its 50 nm along its own line are left out, since the model's thread stands on that axis
+  (the picture's own, and the model says so);
+- **its zero** (the middle of the inner membrane, the cell membrane) stands at the foot: on the mount, or where the model
+  places a foot that is its to place. Before this round the thread's first point stood at the foot, so at the machine's
+  zero for a body whose capsule stands for the cell membrane, and 27.345 nm out along the normal (the species file's outer
+  membrane's middle) for one whose capsule stands for the outer surface. The machine's zero now stands where the part's
+  axis crosses the cell membrane as the model draws it: set back along that axis from the foot by the cell membrane's
+  depth inside the declared surface (`membraneOf`'s `inside_um`, never the declared surface) and the foot's own offset
+  from that surface (a stated mount may stand within a tenth of the radius of it), over the cosine of the axis's lean
+  from the surface's normal, its sign kept, since a thread may leave inwards (`motorShift`; an axis leaning past about
+  84 degrees is taken at that, `LEAST_LEAN`, the picture's own bound). For a foot on a capsule that stands for the cell
+  membrane, as on every fixture's, that is the foot itself; the Node test holds it on `rod-contrary`, whose envelope
+  stands for the outer surface, whose feet stand 30 nm inside it and whose threads leave inwards. At the machine's level each thread's row
+  begins where the file's junction ends (86 nm out along the axis at "Parts"), by a translation along the thread's own +y
+  in its row: no new geometry;
+- **the machine stands along the axis its part turns about**, as the thread does. The moving rod's side mounts (and so
+  bodies-in-medium's) turn about an axis that leans an eighth of a turn back from the surface's normal: their machines
+  lean in the envelope as their threads do, and the model says so.
+
+**The envelope's mismatch, said and never fitted.** Along its axis the machine's file puts the P ring's middle 20.75 nm and
+the L ring's 31 nm outside the inner membrane's middle (its envelope measured in hyperosmotic cells, which its own paper
+says widened it); the species' file draws the wall's middle 15.395 nm and the outer membrane's 27.345 nm outside the cell
+membrane. Where the machine stands square to the envelope its P ring stands 5.36 nm outside the drawn wall and its L ring
+3.66 nm outside the drawn outer membrane: the legend and the model's "Its motor" size say so (`envelopeAgainst`), and no
+part is moved or sized to meet a shell.
+
+**One more level of detail** of a body drawn whole and near: `motor`, the fourth of `RodBacterium.levels`, its layers the
+near level's and `motors`, `from: { machine: 24 }`: shown from where the machine's widest part (57.4 nm across, the stator
+units' ring) is 24 pixels across on the screen (the picture's own threshold), judged at the body's foot nearest the camera
+(`BodyScene.nearestFoot`; `levelFor` takes the machine's pixels apart from the body's). Only bodies in the whole-body slots
+(`WHOLE_SLOTS`) reach it, and only a body whose entry names its organism: `assignLevels` holds any other at `near`. Its
+parts are merged at build time by how they are drawn, into five forms: the parts that turn, their marks (a ridge on each
+turning ring, a stripe on the rod, a row of dots on the hook), and the parts that stand by role (the stator units; the
+export gate and its ATPase ring; the P and L rings). Each form is one geometry, however many machines, each machine an
+instance placed by its row (`placed`, as the tubes are), packed first to last for the feet of the bodies at the level;
+each wears its role's colour as the Machines side gives it (`ROLES`, now exported from `src/lenses/machine_view.js`, its
+one change), faint as the threads are while the body's place carries a colour; none casts a shadow. Nothing is made at a
+frame once the machine is first shown.
+
+**Motion.** The parts the file names as the rotor (`motion.rotor.parts`, those drawn: the MS ring, the C ring, the rod,
+the hook and the hook-associated proteins) are placed by each thread's own frame (`turnRow`): they turn rigidly with the
+thread, by the turning part's recorded angle and by nothing else. Every other part (the stator units, the export gate,
+the ATPase ring, the P and L rings) is placed by the foot's frame (`footRow`) and stands still. The marks show as much of
+themselves as their thread does (`partShare`): where a thread is wholly its swept form, they are not drawn; the machine
+has no blur of its own. The model says what stands is still and that which parts turn is its file's word.
+
+**When it is drawn, and why not.** The machine's file is read once for the page, beside it (`loadBeside`, as the
+Machines side reads it), after the frame that first shows a model that wants it and not in it (`BodyChoice.readMachine`),
+so the first picture never waits; the lens is not at rest until it is read. `SpatialLens` takes a `machines` loader (a
+check without a browser reads `data/machines/`). Otherwise the drum stays, and the legend ("At each thread's foot the
+machine is drawn as a plain drum: …") and `model.machine.why` say why, in words: the run names no organism for its bodies
+(the species is the visitor's choice under "Drawn as"); the species' file names no machine at a flagellum's foot; the
+machine's file could not be read (its words); its file does not hold (its problems).
+
+**The camera reaches it.** A package opened drawn by its model kept the least distance of one opened with its shapes
+(1.5 of the picture): the opening's choice did not pass through `setBody`. `SpatialLens.build` now sets the rig's least
+distance from `BodyChoice.closest()` after the opening (0.03), and the machine's level is reached at a distance the rig
+holds (row "bodies: 12").
+
+**A press, and the outline.**
+
+| Pressed | Answered with | Its card |
+| --- | --- | --- |
+| A part that turns (MS ring, C ring, rod, hook, hook-associated proteins) | the turning part's own entity, `spatial:<run>:<part>`, as a press on its thread | the part's card |
+| A part that stands (stator units, export gate, ATPase ring, P ring, L ring) | `spatial-model:<run>:motor:<part>`, the picture's own | "The motor's parts that stand: the picture's own": what they are, by the file's labels; that no port of the run binds them and the run records nothing of them; the turning part they stand at, a press away (`opens`) |
+| The drum, where it stays | `spatial-model:<run>:foot:<part>`, as before | as before |
+
+Each part is met on its own form, in its own frame (`FootMachine.raycast` on the template's parts, bounded first). The
+envelope's form and the thread's room draw nothing and are wider than the machine: where the same ray meets a part of a
+machine drawn of the same body, they give way to it (`pickFilter`, `motorAhead`), so that what is seen through the
+envelope's glass is what a press chooses; at the machine's level the room begins where the thread does. Hovering or
+choosing the turning part outlines the machine's parts that turn (`ownHull("rotor")`) with its thread as it is drawn
+there, a tube to scale (`ownHull("thread")`), in place of the room a press finds it by (`outlineSkip`), which at that
+nearness would cover much of the screen; the parts that stand outline as their own part (`ownHull("motor")`), each one
+merged form placed by its row (`src/lenses/spatial_outline.js` looks for the two forms of a turning part). For the part's card
+(`src/lenses/spatial_inspector.js`): `model.machine` = `{ id, label, called, file, species: { id, label }, taxon, drawn,
+why }` and `model.motorParts(entity)` = `{ turning, still }`, the file's labels drawn at that part's foot.
+
+**Beads stand on the machine as drawn.** At a machine drawn, a flow's beads run along its axis over its drawn span (from
+the C ring's bottom to the junction's top, 105.2 nm), beside it: on the foot's own +x, its widest part's half width and a
+bead's radius off the axis. Each bead is a tenth of that span across (10.5 nm), as a drum's beads are a tenth of their
+path, the rod's width. On the axis every bead would lie inside the machine's solid parts, or hide them: the picture's own
+place, said in the model's words. A bead's size is in its own matrix: one form for every bead. Where the drum stays, as
+before.
+
+**What the view never draws of it, held by checks** (`tests/spatial_body_models.test.mjs`, "the machine at a turning
+part's foot"; the browser rows "bodies: 12"), each with a fault planted:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A machine's part turning that the run did not record | Every machine drawn, by the fixture's own rule at two times: what stands at the foot with the mount's +x, what turns turned about the axis by the part's recorded angle, a nanometre of the file a nanometre of the run; in the page, what turns from what stands by the reader's own sample of the phase, and what stands still on its body | A part that stands placed by the thread's frame; the parts that turn turned 0.4 rad more |
+| A size of the species file or the machine file said as the run's | The legend's and the model's words: "Every size is that file's, none the run's", no size said as the run's, the machine among what the run does not record | The legend's words saying the machine's sizes are the run's |
+| A press on the machine opening the body's card, or a card of the Machines side as if it were the run's | A ray at a stator unit through the envelope's form answers the picture's own, one at the turning C ring the part; in the page a real press on each, the card and its door | The press answering with the body's entity; with a `machine:` id (which the page then opens on the Machines side) |
+| A machine drawn where the viewer holds no machine for the taxon | A species file that names none; a file that cannot be read; a file whose rotor is not its turning parts: no machine at any zoom, the drum kept, the words said | The machine drawn all the same (handed to the model) |
+| A machine drawn for a body whose entry names no taxon | `bodies-in-medium` with the model chosen under "Drawn as": the file not read, and handed to the model, no machine at any zoom | Drawn regardless of the taxon |
+
+**What it costs, by count.** One machine at "Parts": 5 forms and 13,636 triangles (at the Machines side's level 1, 4 forms
+and 7,348). The model's own frame of 32 bodies near body 9, body 9 alone whole (the Node test): 15 draws and 1,379,252
+triangles at the level before, 19 draws and 1,447,152 triangles with its five machines (the machines' five forms in place
+of the drums' one, and their 68,180 triangles in place of the five drums' 280). A playing frame of the whole page near
+body 9 at 32 bodies, by `renderer.info` (autoReset off, read inside `stage.draw` while playing, after a warm play; the
+browser row "bodies: 9", on the card): **63 draws in one run and 64 in another, and 4,932,151 triangles in both (the
+median, and the most), with 15 machines drawn**; the same view with the machines withheld, 58 draws and 4,728,451
+triangles, last round's reading to the triangle. So the machines add five or six draws and 203,700 triangles (15 machines' 204,540, less 15 drums' 840), about four in
+a hundred of the frame. Last round's reading was taken with the camera held at 1.5 of the picture; the camera now comes
+to the 0.5 asked, where the bodies drawn whole have their machines at the feet nearest it. The renderer holds as many
+geometries, textures and programs after the play as before it (51, 16 and 21). The lane lead's times of last round near
+body 9 (33 ms between frames, 47 ms at 95 in 100) are not taken again here.
+
+**Rows and tests turned**, each with what it held before: the Node levels test held three levels and no fourth, and now
+holds the fourth, `motor`, which a run the convention binds never asks for however near; the browser row "bodies: 9"
+held its near reading at the rig's least distance of 1.5 (no machine), and now reads it where the camera comes, at 0.5,
+with the machines of the bodies drawn whole, and the same view with the machines withheld beside it; "bodies: 4" found
+any part of the picture's own on the screen to press as a hair (any body's, anywhere below the window's top 20 pixels),
+and now finds a hair of the body near the camera where a real press lands on the picture: at 0.5 the neighbours drawn
+whole stand nearer, and the page's own bar covered the first hair found. In Node the "no species" check of `src/bodies/`
+names `foot_machine.js` too. No row held a press on a drum.
+
+**Not built:** the Machines side's level 3 ("Subunits") at a foot; the export apparatus' flow drawn through the machine's
+own channel (the beads stand beside it); a machine for a part whose role is not a flagellum. And while a part turns too
+fast to be followed, the form its thread sweeps still starts at the mount (made once from `sweptOf`, `BodyScene.attach`):
+it stands over the machine's P and L rings, and a press on them then chooses the turning part (probed in Node: the
+stator units still answer as the picture's own). Paused, every part is sharp and nothing stands over them. The mend is
+the view's swept rule's (`src/lenses/spatial_swept.js`): the sheath begun where the thread begins, or giving way as the
+envelope's form does.
+
+**Measuring, by a script the lane's lead runs.** `tools/measure_spatial.mjs` takes `--motor BODY[:PART]`: once the
+machine at a turning part's foot is drawn, the body kept in the middle and the camera brought to the machine at that
+part's foot as the rows bring it (`bringToMotor`); and each play with its cost counts the machines drawn in each frame
+beside its draws, triangles and bodies drawn whole. The lane's scratch holds `motor/measure.sh`: last round's cases at 32
+bodies (`medium-taxon` and `medium-displays`: their own shapes, opened by their models from the opening's view, four
+times as far, near body 9, at the machine at body 9's rear foot, with beads near and at the machine, and the whole
+picture), and prints the tables. The tool's one run made to see that `--motor` runs (its times not taken), 32 bodies
+with beads at the machine at body 9's rear foot, counted a playing frame of 62 draws and 5,000,051 triangles (the median
+of 172 frames), four bodies whole and 20 machines drawn in each: against last round's 58 draws and 4,728,451 triangles
+near body 9, the machines of the four bodies drawn whole add 4 draws and 271,600 triangles (20 machines' 272,720,
+less 20 drums' 1,120).
+
+### 17.7 The turning part's card, with the motor drawn, and the door to the Machines side
+
+Built on 10 December 2026 on the branch `spatial-replay-20-motor`, made from `spatial-replay-20` at `fb25a452f`, and not
+promoted: the card's side of the owner's sentence ("looking at the replay in pause mode then click on different parts like
+the flagella motor and see how it's modelled"). Nothing changes in the contract, the reader or the validators.
+
+**The owner's sentence, whole.** On `medium-taxon`, the run played and then paused, the camera brought to the machine at
+a turning part's foot and a real pointer's press made where the part of it that turns is drawn (the models' hand's
+`motorPress`, 17.6), the card that opens is the turning part's own, not its body's: held by the browser row "modelled:
+motor: the owner's sentence", which reads the card against the reader's own calls in the page (`run.modelledBy`, each
+entry as `run.physical()` keeps it, `pkg.source()`), the playhead's own time, and the part's state then.
+
+**A turning part's card.** A part a body model's `turning` port binds (by its body's entry, or by the viewer's
+convention), drawn by the model, opens on a press on its thread, on the part of its motor that turns, or from the
+picture's own panel of a part of the motor that stands. Its card says, as any part's does, how it is modelled in the
+run's own words, with each piece resolved in the viewer's Laws library and Engine map, its numbers as it ran and what it
+reads and sets (17.3). On `bodies-in-medium`'s variants: the run-wide entry and `turning-parts`, whose piece the library
+does not hold, which gives no numbers, reads the drive (a track of the 32 bodies, which on a part's card says "One value
+for each of its 32 parts": the package states that the entry reads the track, not which body's row a part reads) and
+sets this part's state at its own place. Under them, two blocks of its own (`turningStateOf`, `motorOf`, `machineDoor` in
+`src/lenses/spatial_modelled.js`; `turningOf` in `src/lenses/spatial_inspector.js`):
+
+- **"Its state at the time shown"**: "The run's own values, each read at the time shown, with how it was got from what
+  was saved.", the time ("At <t> s, the time shown:"), and a line for each of: its angle (the phase track its frame hangs
+  by), its state (the state track its entry binds, said by its category's word), and each quantity its body's entry
+  places at `motor` that records this part ("At its motor, drawn as beads": `medium-displays`' `motor-rate`). Each is the
+  reader's value at the time shown with how it was got ("between two saved samples, saved at 0.5 s", "held from the
+  sample before, saved at 0.5 s"), and follows the playhead as the rest of the card does (`readoutLive`).
+- **"What the picture draws at its foot"**: where the motor is drawn, "Where its body is drawn whole and near, the picture
+  draws at this part's foot: the viewer's own illustration of <species>'s <machine>, from its own file: every size is the
+  file's and none the run's; what turns turns by this part's recorded phase and by nothing else; the rest stands still.",
+  then "What turns, by this part's recorded phase" and "What stands still", each part by the label its file gives it, as
+  the model draws them there (`model.motorParts`). Where no motor is drawn: "No motor is drawn at its foot:" and why, in
+  the model's own words (`model.machine.why`: the run names no organism, the species being the visitor's choice; the
+  species' file names none; the file is being read, could not be read, or does not hold), or, where the model draws its
+  machine at other bodies' feet and not at this one's, that it draws it only at the feet of bodies whose entries name the
+  organism of its file. Not one number of the machine's file is said on the card. A card open while the machine's file is
+  read is drawn again once it is (the models' hand's `readMachine` asks for the panel again).
+
+**The door to the Machines side, and the way back.** Where the run's entries name the organism (`model.machine.taxon`)
+and the page's own Machines catalogue (the scene's `catalogue`) has a kind with a machine file whose id is the machine's,
+that lists the machine's species, and a bench of that species, the foot's block offers "Open <species>'s <machine> in
+Machines: the viewer's own illustration, not the run's" (read from the page's scene, once for each catalogue; nothing of
+it is written out). Where the species is the visitor's choice, its machine is no organism's of the run's, and no door is
+offered. The press is a visit, as from the Laws library (`select(id, { visit, entry })` in `src/ui/viewer.js`): the
+page's address is kept as an entry of the browser's history before anything is written, with the part chosen, the
+playhead's own time and side, and now the entry of the switch shown (`keepAddress`, `entryShown`); the switch is set to
+the machine's species, written into the visit's address as the switch writes it (`entry=`), and the Machines tab opens on
+that species' bench with the machine chosen. Its address is the Machines side's own (`#machines`, `entry=<species>`,
+`select=machine:<id>`), and opens the same cold. The browser's back returns to the same package, comparison, run, time
+(the playhead's own) and part, its card open, the switch on the species it showed before the visit, and the address as
+it was; forward goes to the Machines side again, its species with it, and back again returns to the run and its species.
+`followAddress` sets the entry first: from what the history entry kept, else from the address's `entry=`, else the entry
+the page opened on (`openingEntry`: an address of the page that names no entry was written before the switch was ever
+chosen, since the switch writes one; the view shown again writes its own address over what was kept). Where the
+catalogue has no such machine of that species, or no bench of it, there is no door, and nothing is said of one.
+
+**What the view never draws, on the card's side, held by checks** (`tests/spatial_part_card.test.mjs`, "a turning part's
+card", and the browser rows "modelled: motor:"), each with a fault planted that its check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A press on the motor opening the body's card | A real press on the part of the motor that turns opens its turning part's card: its heading the part's label, its state's lines that part's, its entries those `run.modelledBy` names for it; a press on a part that stands opens the picture's own panel, from which the turning part's card is a press away | The body's card shown for a press on its motor |
+| A card of the Machines side shown as the run's | The door says the machine is the viewer's own illustration, not the run's; pressed, it opens the Machines tab, and the run's view has no card of the machine's id; no door where the run names no organism | The door labelled as the run's motor; the machine's id answered by a card in the run's panel |
+| The machine file's sizes said as the run's | The numbers as it ran are exactly the run's entries' own; the foot's words say every size is the file's and none the run's | A part's size from the machine's file put among the turning parts' numbers as it ran |
+| A turning part's state left at the time the card was drawn | Each line is the reader's sample at the time shown, with how it was got: just before its body's drive is set to reverse (the run's own event of it), at it, and later | The card's readout of what follows the playhead stopped |
+
+**Rows turned:** "modelled: on a phone's window in the dark theme, an entry's card ... stand in the window" now holds
+inside the window, beside the pieces, pictures, numbers and columns it held, a turning part's state and its foot's block
+with its door (the two cards it opens have none of them: it holds what it held before). No other earlier "modelled:" row
+is turned; the 59 earlier rows of `tools/lib/spatial_modelled_rows.mjs` pass beside the 18 new ones (77 in all, on the
+card).
