@@ -600,9 +600,15 @@ and is told which of the two asks, since they differ:
 - **What is wrong only against a run** (a rate of a category or of a track kept at its samples only, a series
   spread over a population) is said where the chart would stand, for an address as for a hint.
 
-Nothing reads a package's hints yet. The reader's side is built, and a test holds it; the workbench and the view
-take who asks (`setCharts`) and hand the breaches back, for the document's reader when there is one. The provisional
-limit of 8 charts opened first, of 8 series each (`PRESENTATION.md`), is the opening's, and is not built.
+**A package's hints are read** (section 18.1). Where a package's document of hints names charts, the view opens those the
+reader opens (the first 8, of at most 8 series each: `pkg.hint()`'s `opened`), in their order, on the workbench, each
+in the one form read with a hint asking (`readCharts`): its id, its label, its kind where the table has it (a word it
+has not is the viewer's default, and the card says which word), and its series as named. It never gives one a scale, a
+stretch of time or a lineup. The rest are listed on the card and not opened, with the reader's words why. What a run
+shown cannot give of a series is left out for that run and said, on the card in the reader's words (`seriesLeft`) and
+under the chart as for any chart; a series on a population's track that names no member gives no row. An address's
+`charts` wins over the hint's, whole. On a phone's window the hint's charts wait on the bench, a press away, and the
+card says so: the bench would lie over the picture and the card the hint has just set.
 
 **A quantity that lists members** (`quantity_members@1`) is charted one member at a time, the one its `member_id`
 names, in a row named with the member's label. Such a quantity asked for with no member, a member it does not list,
@@ -651,8 +657,9 @@ window  = "t(" number "," number ")"
 
 ### The workbench on the page
 
-- **It opens from the card** ("Open the charts' workbench"), with the chart the card charts, or by an address that
-  has `charts`. A package opened with neither shows the card's one chart as before.
+- **It opens from the card** ("Open the charts' workbench"), with the chart the card charts; by an address that has
+  `charts`; or with the charts a package's hints name, where the address names none (section 18.1; on a phone's window
+  they wait on the bench, a press away). A package opened with none of these shows the card's one chart as before.
 - **Where it stands.** On a wide window, at the picture's right, and the picture is fitted to the room it leaves;
   "Wide" lays it over the picture. On a phone it lies over the picture. It sets its own foot above the timeline's
   head, wherever the page has put the timeline, so it never covers it.
@@ -1155,7 +1162,7 @@ never draw"). It reads what step 2 of revision 2.0 holds (the manifest's `parame
 **What the card shows.**
 
 - **The comparisons,** under "Comparison", each by its label with its kind ("The setting held, and the setting
-  changed · a control"). The package opens on its first. One chosen sets the arms by the rule the opening is: of a
+  changed · a control"). The package opens on its first, unless the address names another (`compare=`) or its document of hints names runs or a comparison to open on (section 18.1). One chosen sets the arms by the rule the opening is: of a
   control, the control and the first other case; of a sweep or two models, the first two cases; of a case, its first
   run in the manifest. Its runs are lined up at its `aligned_at` (the lineup the card already offers, its offset said),
   and a control's changed tracks are charted first. The visitor may still put any run beside any other under "Run" and
@@ -1301,7 +1308,7 @@ draws `field_rule@1` (it is in the lens's `DRAWS`): before, it refused a package
 | The timeline's marks of the epochs, and the address's `field` | `src/ui/timeline.js` (`marks`), `src/ui/viewer.js` |
 | The packages its checks read, made from the fixture `field-rule`; its rows of the browser check; its bench package of 2,000 bodies | `tools/lib/spatial_field_packages.mjs`, `tools/lib/spatial_field_rows.mjs`, `tools/lib/spatial_test_packages.py` (`field-many`) |
 
-**What the card shows.** Under "Field", beside "Colour by": "None", as every package opens, and each field any run
+**What the card shows.** Under "Field", beside "Colour by": "None", as a package opens unless the address or its hints name a field (section 18.1), and each field any run
 shown states, by its label with its unit ("The level of the medium (no unit)"). Chosen:
 
 - **Each run's epoch at the playhead,** its rule's form and numbers with their units, its region and its origin, in the
@@ -1431,7 +1438,8 @@ own value. What changed, as this subsection said it would:
 - **The ends** of a grid are the chunks' least and most at level 0 (`run.fieldRange`), read and not worked out, joined by
   a rule's epochs' own (`ruleEnds`); the scale's words say which.
 - **Reading:** a guest says what a time needs and asks for it (`FieldGuest.waits`, `GridSource.request`), and the lens
-  waits for it (`waiting`, `pending`), as for shapes; the slice has the look of loading where its rows are not read.
+  waits for it (`waiting`, `pending`), as for shapes; the slice has the look of loading where its rows are not read, or
+  not yet held by the run's whole check (section 18.2: then nothing is read and nothing waits for them).
 - **The probe's words** give the cell or node, the saved time or the blend, and the level read (`PickedField.gridPanel`),
   and the coarser level's value while level 0 is read.
 - **An epoch on a grid** is drawn from its values; `boxOf`, `levelOf`, `ruleEnds` and the legend (`gridLegend`) read a
@@ -1813,7 +1821,7 @@ before, it refused a package that requires them, in words. No row of the checks 
 
 | What | Where |
 | --- | --- |
-| One arm's grid at the playhead (`GridSource`): the epoch, the level read and why, the box of cells, the saved rows by the track's policy and the weight between them (`want`), what the reader holds (`held`, `keeps`), one read in flight and the latest want after it (`request`), the rows on the card as two 3D textures of 32-bit values keyed by what they hold (`draw`, `readRow`), no rows where there is no value (`forget`), the shader's rule on the processor (`valueAt`, `fetch`, `gridRule`) | `src/lenses/spatial_field_grid.js` |
+| One arm's grid at the playhead (`GridSource`): the epoch, the level read and why, the box of cells, the saved rows by the track's policy and the weight between them (`want`), what the reader holds (`held`, `keeps`), one read in flight and the latest want after it (`request`), the rows on the card as two 3D textures of 32-bit values keyed by what they hold (`draw`, `readRow`), no rows where there is no value (`forget`), a row its run's whole check has not held never drawn (`draw`, through `RunChecks.held`), the shader's rule on the processor (`valueAt`, `fetch`, `gridRule`) | `src/lenses/spatial_field_grid.js` |
 | The shader's one rule for a value at a place (`GRID_COMMON`: `spGridAt`, `spGrid`), the march through the grid's box (`MARCH_COMMON`), the volume's and the level surface's fragments (`VOLUME_FRAGMENT`, `LEVEL_FRAGMENT`), the level surface's march for a probe (`marchLevel`), a level's words (`levelWords`, `levelNote`) | `src/lenses/spatial_field_grid.js` |
 | The drawings: the slice's grid mode and its look while loading (`FieldSlice.setGrid`), the box a march is drawn in (`MarchedBox`), the volume (`FieldVolume`, a third entry of `DRAWINGS`), the level surface marched on a grid (`FieldLevel`) | `src/lenses/spatial_field.js` |
 | The guest's side: what a time needs and the lens's wait (`waits`), the picture's size (`fit`), the slab or the whole box (`shape`), the level surface's probe (`probeLevel`), what is drawn for a check (`drawn`, with `grid` and `volume`) | `src/lenses/spatial_field.js` (`FieldGuest`) |
@@ -1850,7 +1858,9 @@ viewer", a chart of the card's own under the field.
   is kept, now the earlier). A frame between the same two saved times changes one number, the weight. What is drawn
   carries the key of the pair; a key that is not the playhead's is never drawn: the
   slice has the look of loading (hatched in the tones of no value) and the volume and the level surface draw nothing
-  until the playhead's rows are read; the legend keys "Being read".
+  until the playhead's rows are read; the legend keys "Being read". A saved row its run's whole check has not held is
+  never drawn either (section 18.2): the same look of loading, said "being checked" on the card and in the legend,
+  nothing of the row read for the card and nothing waited for.
 - **One rule for a value at a place** (`spGrid`), in the shader and on the processor (`gridRule`, for the probe's march
   and the checks): every value is read by its index (`texelFetch`), never through the card's filter, so that the
   texture's filter blends nothing whatever it is set to. A `cell` value is its cell's (the cell that holds the place);
@@ -1904,8 +1914,8 @@ viewer", a chart of the card's own under the field.
 - **A probe** on a slice or a level surface gives what `run.field` answers at level 0, whichever level is drawn: the
   value with its unit and in full, the place in the field's frame, the cell (or the node, or the eight nodes blended),
   the saved time, the time it is held from or the two it is blended between, the level read, the origin; or no value
-  and the reader's reason. While level 0's brick is on its way, the coarsest level the reader holds that has a value
-  there is given, said to be the packager's mean, and the brick is asked for; the panel is said again once it is read.
+  and the reader's reason. While level 0's brick is on its way, the coarsest level the reader holds that has a value there is given, said to be the packager's mean, and the brick is asked for; the panel is said again once it is read. A row its run's whole check has not held gives no
+  value at any level: the panel says "Being checked", and is said again as the check holds more.
 - **An epoch on a grid among epochs by rules:** `boxOf`, `levelOf`, `ruleEnds` and the legend serve both; in the run that
   changes from a rule to a grid each is drawn in its time, the timeline marks the change, and the card and the legend
   say which is drawn.
@@ -1916,7 +1926,8 @@ viewer", a chart of the card's own under the field.
   as recorded. Where it does not, the viewer works it out: at each of the field's saved times, the field's value at
   level 0 at the body's recorded place then (`run.field`), nothing between saved times; charted on the card under the
   field, apart from every recorded series, said to be "Worked out by the viewer, not recorded", and reading no more than
-  the reader's budget: where the bricks its places need would pass it, it stops there and says from which time.
+  the reader's budget: where the bricks its places need would pass it, it stops there and says from which time. It
+  waits for the run's whole check to hold each saved time's row, and charts nothing of a run the check refused.
 
 **The address's words** (after `field=<id>`, each only where it is not the view's own): `drawn=` takes `volume` beside
 `slice` and `level` (`drawn=slice+volume`); `opacity=<number>` (with a volume: the picture's own opacity for each length
@@ -1939,6 +1950,9 @@ check's rows that begin "grids:"), each with a fault planted that the check must
 | A late read painted | The playhead sent to a time whose rows are not held and at once back: once every read has ended, the picture is the playhead's, each pixel the reader's | A read painted when it ends, at the time it was asked for |
 | The scale's ends taken from the level drawn | With level 1 drawn, the ends are level 0's least and most, which differ from level 1's | `fieldRange` read at the level drawn |
 | Rows held that are no longer needed | Played three times through, the reader keeps one want's rows, and the store holds no more on the third time than the first | Nothing let go |
+| A field's row drawn before its run's whole check has held it | The rows 15.1 to 15.5: the look of loading, said "being checked", until the check holds the row; the probe and the path likewise | The check's `held` said true |
+| A run said sound while its check runs | The row 15.1: the card's line "being checked", never "no problem was said" | The card's words those of a check that ended |
+| A late check painting | The row 15.6: a check let go stops without making the card or placing the picture again, and its rows count for nothing | Its rows drawn; every check taken as the arms' |
 
 **What it costs: measured, 9 December 2026**
 
@@ -2175,7 +2189,7 @@ exchange, and no Node test opened one in the view), so none was turned.
 | The exchanges a run declares that its reader reads; the stretch, whose, the member; the scale both arms share; a body's total and its rows; the card's and the legend's words (`ExchangeChoice`); one arm's marks (`ExchangeGuest`): the rows of the stretch, the reader's sums, one draw of the marks, its reads in one queue | `src/lenses/spatial_exchange.js` |
 | Every body's trail (`TrailsChoice`, `CrowdTrails`): the bodies of the chosen body's kind, their places read by the reader's rule, one line buffer, the rows drawn by the shader | `src/lenses/spatial_trails.js` |
 | The lens's side: `DRAWS`, the wait for an exchange's rows, `setExchange`, `setExchangeWay`, `setTrails`, the address's `exchange` and `trails`; a body's card's total, rows and member charts (`partTools`); a frame's sharpness read at saved samples (`sweptTurns`) | `src/lenses/spatial.js` |
-| A guest lent to the scene by name (`setGuest`); a turning part's frame composed from its parent as placed (`composed`) | `src/lenses/spatial_scene.js` |
+| A guest lent to the scene by name (`setGuest`); every frame read at once, typed, into the scene's own buffers (`frameOf`, `readFrames`; section 18.3) | `src/lenses/spatial_scene.js` |
 | "What moved", "Over", "Its length, s", "Whose", "Member" and what the marks show now; "Trails of its kind"; a table of many values written four times a second while playing | `src/lenses/spatial_card.js` |
 | The marks' scale beside the field's (a second scale) | `src/lenses/spatial_legend.js`, `src/ui/legend.js` |
 | Like swept forms made once, shared | `src/lenses/spatial_swept.js` |
@@ -2206,7 +2220,10 @@ s: 506 cells marked") or why nothing is.
   `prepareExchange` within the budget, its `signal` cancelling a read a newer want replaced), and the lens waits for it
   as for shapes. Every read of one exchange in one run goes through one queue (`serial`): the marks', the scale's and a
   body's rows', so that none lets go of what another is reading. A read that ends after the playhead moved on paints
-  nothing: the playhead's own stretch is placed again.
+  nothing: the playhead's own stretch is placed again. An exchange's rows are not held back for the run's whole check:
+  the reader says which rows of a field its check holds (`fieldRowsHeld`) and nothing of an exchange's, whose rows are
+  held to their digest and finiteness as they are read, as every array's; a run the check refuses takes its marks and
+  its trails down with the rest of its picture (section 18.2).
 - **A stretch over two of the field's grids** has no answer from the reader (`epochs`), and the card says so: "The
   stretch holds saved rows of two of the field's grids, whose cells are numbered apart: no mark is drawn over it."
 - **In a comparison's arms** each arm's marks are drawn in its own room, the scale shared; in one space they share the
@@ -2216,8 +2233,8 @@ s: 506 cells marked") or why nothing is.
   the whole run so far: 0.12 amol taken from the field (its own share, the reader's total of 7 saved rows: 0.12 amol,
   positive taken from the field)", said again in place where the stretch's rows change; and a chart of each saved row's
   own amount at its saved time (the reader's total over the stretch from the row before), as marks, never joined and
-  never spread between rows, none at a segment's first row or outside the body's life. A row whose total is 0 is drawn
-  at 0: the reader's totals do not tell a masked row from one that moved nothing (below).
+  never spread between rows, none at a segment's first row or outside the body's life. A row that moved nothing is a mark at 0; a row the body's mask leaves out has no mark (the reader's `rows_read`,
+  section 18.3).
 
 **Every body's trail at once.** With a body chosen, "Trails of its kind" draws the paths of every body of its type (or
 every member of its population) together, in one draw: "The last 0.25 s" (the exchange's stretch's length), "So far" or
@@ -2242,13 +2259,13 @@ cause the view's). Counted, not timed, in Node and in the page's own profile at 
 
 - **Each part's frame composed from the world down again.** The reader's `frame` reads a frame's parent again for each
   frame it carries: a body's pose was read once for itself and once for each of its five parts, 192 poses and 544 frames
-  a frame. The scene now composes a turning part's frame from its parent as the same placing found it (`composed`: the
-  phase about its mount by the contract's own rule, `phaseAttachment`): 32 poses and 64 frames a frame.
+  a frame. The scene then composed a turning part's frame from its parent as the same placing found it (`composed`: the
+  phase about its mount by the contract's own rule, `phaseAttachment`): 32 poses and 64 frames a frame. Since section
+  18 it reads every frame at once (`framesAt`): one read a frame, and no pose or frame asked alone.
 - **Each turning frame's sharpness read at eight even steps** of every drawn frame's stretch (`sharpen`), 9 readings of
   each of 160 angles a frame: 1,440, and the part then read once more to be placed. Now its angle is read at the saved
   samples inside the stretch and its end (`sweptTurns`, the reader's `nextTime`; exact for a phase blended between its
-  samples, and a reversal at a saved sample is never lost), the stretch's start kept from the frame before, and the part
-  placed by that reading: at most 2 readings of each angle a frame (320 at 32 rods, 1,600 before; the reader's `valuesAt`
+  samples, and a reversal at a saved sample is never lost), the stretch's start kept from the frame before, and the part placed by that reading (since section 18 by the reader's one read of every frame): at most 2 readings of each angle a frame (320 at 32 rods, 1,600 before; the reader's `valuesAt`
   352 a frame, 1,792 before). The readings of one frame are a fixed few (at most four), and the stretch's end is read
   at once once the angle swept reaches what draws the part as its swept form alone: else a slow frame, whose stretch
   holds many saved samples, read more, and made the next slower still.
@@ -2277,10 +2294,9 @@ objects), the draw about a third (866,307 triangles in a still frame: the rods' 
 the page's own style and layout the rest. Mended since (section 17.2): the swept forms, drawn in a few draws (`SweptBatch`). Not mended here: the reader's per-call objects (below).
 
 **What the reader still makes at every call:** `RunView.sample`, `frame`, `pose` and `valuesAt` each make several
-objects for one entity's value (an array of its numbers, the rows' objects, the answer); at 32 bodies of five parts a
-frame still asks for 32 poses, 64 frames and up to 320 samples. A call that gives every turning frame of a run at a time
-(the phase of each, typed, as `entitiesAt` gives a track's), or `frame` keeping its parents' within one time, would make
-nothing for each part; asked of the data's builder.
+objects for one entity's value (an array of its numbers, the rows' objects, the answer); at 32 bodies of five parts a frame asked for 32 poses, 64 frames and up to 320 samples. The reader now gives every
+frame of a run at a time, typed (`framesAt`, and every phase, `phasesAt`), and the scene reads the first (section 18.3): a
+frame of 32 bodies by their models asks for one read of every frame and up to 320 samples, the lens's sharpness.
 
 **The address's words.** `exchange=<track id>`, with `;last=<seconds>` (the last stretch before the playhead, of that
 length; none: the whole run so far), `;whose=<entity or member id>` (one body's own share; none: every body together)
@@ -2334,11 +2350,12 @@ the trail rows. 32 rods with five turning parts each, from 815 ms between frames
 - **An exchange's saved times:** `run.exchangeTimes(trackId)` giving `{ times: Float64Array, segments: [{ segment, rows,
   leftLimit }] }`, as `fieldTimes` gives a field's. Now the view reads the stream's segments and the charts' times
   (`exchangeTimes` in `spatial_exchange.js`).
-- **A body's own amount at each saved row, with its mask:** `run.exchangeRows(trackId, entity, { member })` giving `{
-  times, amounts: Float64Array, given: Uint8Array }`, so that a masked row is no mark and a row that moved nothing is a
-  mark at 0. Now the view asks `exchangeTotals` over each row's own stretch and cannot tell them apart.
+- **A body's own amount at each saved row, with its mask:** given as `exchangeTotals`' `read` and `rows_read`
+  (`FIELDS.md`, the scale round's "Built"); the view still asks it over each row's own stretch, and a masked row is no
+  mark and a row that moved nothing a mark at 0 (section 18.3). One call giving every row at once would read the
+  stretch once.
 - **Keep one stretch:** the reader gives `run.releaseExchange(trackId, { budget })`, which lets go of what an exchange's reads asked to keep, back to the store's own budget, with no `keep`; the view calls it before each read, never while one is in flight (`src/lenses/spatial_exchange.js`).
-- **Every turning frame at a time, typed,** or `frame` keeping its parents' within one time (above).
+- **Every turning frame at a time, typed:** given (`framesAt`) and read by the scene (section 18.3).
 - **`pkg.source()`, `run.modelledBy`, `run.modelledEntry`, `run.entitiesOfType`** (section 15): given by the reader and read by the view (section 17.3); every body's trail alone still walks `run.entities` for the bodies of a type (`bodiesLike`, `src/lenses/spatial_trails.js`).
 
 ## 17. Many bodies in a medium: each drawn by its model, at the run's speed, and a part's laws
@@ -2385,7 +2402,7 @@ A package whose entries name a model of a kind the viewer has and an organism (`
   - each frame writes one matrix per body and one per turning part.
 - Every thread is one instance of one line (or of one tube), with its own colour and share of opacity. Each foot's drum is one instance of one form.
 - At 32 bodies with five parts each, the model draws as many objects as for one body, besides a whole cell for each of the few bodies drawn whole (`WHOLE_SLOTS`, four a form at most).
-- A frame reads, through the scene's own slots, each body's pose once and each part's angle at most twice, and the state and the colouring quantity once each for every entity at once. Nothing is made at a frame.
+- A frame reads every frame of the run once, typed, into the scene's own buffers (`framesAt`; section 18.3), each part's angle at most twice more for its sharpness (the lens's), and the state and the colouring quantity once each for every entity at once. Nothing is made at a frame by the view.
 - The forms the model's turning parts sweep are drawn in the scene's batches of swept forms (`SweptBatch`), as the run's own shapes' are: the bodies of revolution of one outline in two draws (solid and clear) for every body's parts.
 
 **A press, by instance.**
@@ -2495,6 +2512,11 @@ choice of what colours the picture now enters the address, and is taken up as th
 browser check ("whole: 6.") opens it and reads it against the reader: the model drawn and named, with no guess; the field
 a volume; the colour the level met on the field's scale; the marks of (0.75, 1] the reader's cells, each pixel the
 colour of the reader's sum; 32 trails; body-0 chosen, its card on how it is modelled; and the address keeps every word.
+
+Since section 18 the fixture carries a document of hints, and every word of this address keeps the hint's own from
+being applied, word by word: the time, the colour and the field are the address's. Where it names nothing, the hint
+still gives the camera from above the medium, body-0 kept in the middle and the two charts of body-0 on the
+workbench. `opening=viewer` asks for none of it. The row "whole: 6." holds what it held either way (section 18.5).
 
 **What it costs.** Not measured here: the lane's scratch holds `many-bodies-2/measure.sh` (not run by its builder), which
 packs `bodies-in-medium` as committed and at 256 bodies on a grid of 128 an axis (from the data builder's copy) and
@@ -2807,12 +2829,9 @@ whole stand nearer, and the page's own bar covered the first hair found. In Node
 names `foot_machine.js` too. No row held a press on a drum.
 
 **Not built:** the Machines side's level 3 ("Subunits") at a foot; the export apparatus' flow drawn through the machine's
-own channel (the beads stand beside it); a machine for a part whose role is not a flagellum. And while a part turns too
-fast to be followed, the form its thread sweeps still starts at the mount (made once from `sweptOf`, `BodyScene.attach`):
-it stands over the machine's P and L rings, and a press on them then chooses the turning part (probed in Node: the
-stator units still answer as the picture's own). Paused, every part is sharp and nothing stands over them. The mend is
-the view's swept rule's (`src/lenses/spatial_swept.js`): the sheath begun where the thread begins, or giving way as the
-envelope's form does.
+own channel (the beads stand beside it); a machine for a part whose role is not a flagellum. While a part turns too fast to be followed, what its thread sweeps begins where the thread does, above the machine
+where it is drawn, and a press on the machine's rings meets the machine (section 18.3; before, it began at the mount and
+stood over the P and L rings).
 
 **Measuring, by a script the lane's lead runs.** `tools/measure_spatial.mjs` takes `--motor BODY[:PART]`: once the
 machine at a turning part's foot is drawn, the body kept in the middle and the camera brought to the machine at that
@@ -2933,3 +2952,380 @@ inside the window, beside the pieces, pictures, numbers and columns it held, a t
 with its door (the two cards it opens have none of them: it holds what it held before). No other earlier "modelled:" row
 is turned; the 59 earlier rows of `tools/lib/spatial_modelled_rows.mjs` pass beside the 18 new ones (77 in all, on the
 card).
+
+## 18. A package's hints, each run's whole check, and many bodies read typed: the view's last round of revision 2.0
+
+Built on 10 December 2026 on the branch `spatial-replay-20-last-view`, from `spatial-replay-20` at `6b8aa6a8b`. It reads
+what the reader gives this round: a package's hints (`pkg.hint()`; `PRESENTATION.md`, "Built, 10 December 2026"), each
+run's whole check (`run.verify` with its `slice`, `pause`, `signal` and `onProgress`, `run.check`, `run.fieldRowsHeld`;
+`FIELDS.md`, the scale round's "Built"), every frame of a run at once (`run.framesAt`) and an exchange's rows read
+(`exchangeTotals`' `rows_read`). It changes nothing in the contract, the reader, the validators, the schema or the
+fixtures. **The four additions of 9 December** (a `fields` entry's `drawn`, `opening.exchange`, `opening.trails_of`,
+`opening.select`) are open with the engine's lead, and none of their view's side is built.
+
+### 18.1 A package's hints, read
+
+The view opens a hinted package as its document asks, once, and says that it did. The page asks for a package's hints;
+a lens made by other code (the Node tests of other parts of the view) asks for none and opens every package as the
+viewer's own opening.
+
+| What | Where |
+| --- | --- |
+| The hint read, the arms it asks for, what it applies once to the arms built, what it left and why, the address's word, the card's section | `src/lenses/spatial_hints.js` (`HintChoice`: `read`, `arms`, `settle`, `ask`, `ownOpening`, `words`, `section`; `chartForms`) |
+| The camera's presets: what the card offers, where a preset puts the camera, the camera held there until the visitor moves it | `src/lenses/spatial_presets.js` (`presetsOf`, `presetPose`, `pictureOf`, `PresetCamera`) |
+| The lens's side: the hint read before any arm is shown, its arms, the address's word, the address's camera taken up by the first fit | `src/lenses/spatial.js` (`open`, `setOpening`, `address`, `fit`, and the constructor's `hints`) |
+| The card's section, in its place under the opening's words, and on the card of no run open | `src/lenses/spatial_card.js` (`own`) |
+| The page: hints asked for, the address's word and the camera's words told before the package is read, the word written and taken away | `src/ui/viewer.js` |
+| The packages its checks read, made from the fixtures; its rows; its Node test | `tools/lib/spatial_hints_packages.mjs`, `tools/lib/spatial_hints_rows.mjs`, `tests/spatial_hints.test.mjs` |
+
+**What it opens.** The runs or the comparison (a comparison chosen as the view chooses one, lined up at its
+`aligned_at` and its changed tracks charted first), the time and its side (paused there, as an address's time is), the
+camera's preset, the part kept in the middle, what colours the picture, the field shown and the charts on the
+workbench, each through the view's own choices, so that every run, track, chart and colour stays offered as it is and
+no honest mark is touched. The view shows one field at a time: of the fields a hint names (with a `colour_by` field
+first) it shows the first a run shown gives, and lists the rest, offered under "Field". A field shown gives the
+picture its one scale, so a hint's colour not sampled from it is not applied, and the card says why. The fixture
+`comparisons`, whose hint is wrong against one of its runs, says so for that run.
+
+**The seven rules, as the view holds them.**
+
+- **A hint is the producer's wish and never the record.** Nothing of it is drawn as the run's. The producer's `says`
+  stands on the card as the package's words, in quotes, under "The package's own words on its opening", never as a
+  finding.
+- **The address wins, word by word.** Each word the address gives keeps the hint's own from being applied: `compare`
+  (the runs), `time` with `side`, the camera (`azimuth`, `polar`, `distance`), `colour`, `field` and `charts`. A part
+  kept in the middle has no word of the address, and the hint's always applies where a run shown has it. The lens
+  knows what the address gave from what the page asked of it as it was made, before the package was read (each
+  setter parks what it asks), and the page tells it the camera's words and the opening's word. A time kept from a
+  visit elsewhere (the browser's back) wins too. With a comparison named by the address, the hint's time is applied
+  only where its run is the first shown; else it is left out and said. The card says which words the address chose
+  itself ("The address chose the time and the colour itself: the package's are not applied."). The camera's words
+  stand where the address gives them: the first fit of the opening view takes them up (`setOpening`, `fit`). Before
+  this round that fit put the opening view in their place, for every package, hinted or not; a row now holds the
+  address's azimuth.
+- **Applied once.** At the first build of the arms the package opens on, and never again: not after the arms change,
+  a comparison chosen, a change of the visitor's, nor the way back from the Laws library or the Machines side, where
+  the lens is kept (it is made anew only for another package) and its hint spent. Where the opening shows no run, the
+  hint is spent with none settled, so runs the visitor chooses later are the visitor's alone.
+- **What a run cannot give** is left out for that run and said where it would stand: "Left out for “Another model:
+  with inertia”: the run records no track 'speed' to colour by; …", in the reader's own words (`openingLeft`,
+  `seriesLeft`), asked of each run actually shown, which with an address's `compare` are not the hint's own.
+- **A dropped document** is said with its note (`presentation.dropped` and the reader's words), and one that could
+  not be read with its problem (its code and words), and the package opens as the viewer opens any.
+- **Nothing is hidden.** Every choice the hint makes is the view's own, and a press undoes it.
+- **One press to the viewer's own opening.** "The viewer's own opening", on the card: the runs the viewer opens any
+  package on, from their start, the opening view, nothing kept in the middle or colouring the picture, no field, the
+  card's one chart. The address's word for it is `opening=viewer` (as `body=shapes` is for the run's own shapes): a
+  link asks for it, the press writes it, and a reload keeps it. A word of `opening` the view does not read is said on
+  the card, and the package opens as it suggests.
+
+**Camera presets.** The card offers each preset by its label under "Look from", in each run shown that declares its
+frame (named by its run where two are shown). The hint's preset is placed at the first frame drawn; a press flies the
+camera there over 0.7 s (at once where the page asks for reduced motion, or for still pictures). With a part kept in
+the middle, the camera looks at the picture's middle, where that part is drawn, from the preset's own direction,
+distance and up; with none, it stands at the preset's place and looks at its target. A preset in a frame that moves
+goes with it. The rig's limits hold: past them, the camera stands at the limit on the preset's line, and the card says
+so. Any move of the camera by the visitor leaves the preset; the card says which one was left and why, and the
+camera's up turns back to the page's over 0.4 s. Leaving the view leaves it too, and gives the other views the page's
+up at once. The camera is driven from a tick of the presets' own on the stage, not through the lens's frame.
+
+**What the view never draws, held by checks** (`tests/spatial_hints.test.mjs`, and the browser check's rows that begin
+"hints:"), each with a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A hint applied over the visitor's address | Each word the address gave holds the address's own (`compare`, `time`, `colour`, `field`, `charts`, the camera) | A hint that ignores what the address gave: its time, colour, charts and preset put over the address's |
+| A hint's chart with a scale or a stretch of time | Every chart the hint put on the bench has no scale, and the bench no window; the form a hint's chart opens in has no place for one | A scale on a hinted chart; a stretch of time on the bench |
+| A series spread over a population's members | Each hinted chart charts the hint's series as named and no more; a series on a population's track that names no member gives no row, and is said for the run | The series spread over the population's members; a row drawn of the series that names none |
+| A dropped document applied | A package whose document is dropped, or could not be read, holds what a lens with no hints holds; on the page, its run from its start, nothing kept in the middle or colouring, no field, no chart, no preset | The dropped document's reading applied (Node); its centre and colour applied (on the page) |
+| A hint applied twice | A settle asked again changes nothing; the visitor's change stands through a comparison chosen, a rebuild and the way back | Its once spent anew: the colour the visitor let go given back |
+| The camera's up as the page's while a preset is held | The camera stands where the preset puts it, its up the preset's | The preset's up turned to the page's |
+
+**The choices of the view,** each the lane's and open to the lead: a lens applies hints only where its maker asks (the
+page does); with a part kept in the middle, a preset is a direction, a distance and an up about the middle; the rig's
+limits hold over a preset's distance; one field at a time; a hinted time applied only where its run is the first
+shown; on a phone's window the hint's charts wait on the bench; a field shown keeps a hint's colour not sampled from
+it, and an address's colour keeps a hint's field not sampling it, off the picture; the address's word is
+`opening=viewer`, and there is no press back to the package's opening (a link without the word opens it); a hinted
+time opens paused there, as an address's time does; and the hint writes nothing into the address by itself, but once
+the visitor's first change writes the address, what the hint chose (its comparison, its colour, its field, its charts)
+stands in it as the view holds it, so that a link opens the same picture with those words the address's.
+
+### 18.2 Each run's whole check, paced on the page
+
+It reads what the reader gives (`run.verify` with its `slice`, `pause`, `signal` and `onProgress`; `run.check`;
+`run.fieldRowsHeld`; the contract's text, "When a field's rows are held") and changes nothing in the contract, the
+reader or the validators.
+
+| What | Where |
+| --- | --- |
+| The checks of the runs shown: each begun after the first picture, stopped where the arms change or the visitor leaves, never two on one run, a row held or not, pending, the store's budget held while a check runs, a refused run's picture kept down, the card's lines and a part's card's fact, what a measuring tool reads | `src/lenses/spatial_checks.js` (`RunChecks`: `start`, `begin`, `pause`, `look`, `refuse`, `ended`, `failed`, `stop`, `held`, `until`, `keepDown`, `said`, `cardLines`, `fact`, `measures`) |
+| A saved row drawn only once held: the look of loading, said "being checked", nothing of the row read for the card and nothing waited for meanwhile; a refused run's field drawn not at all | `src/lenses/spatial_field_grid.js` (`GridSource.draw`), `src/lenses/spatial_field.js` (`FieldGuest.waits`, `place`; `FieldChoice.prepare`, `busy`, `gridWords`; `gridLegend`) |
+| A probe given only of a held row, at every level; every part's card saying a check under way or a refusal | `src/lenses/spatial_inspector.js` (`PickedField.gridPanel`, `Picked.head`) |
+| The field along a body's path, waiting for the check | `src/lenses/spatial_field_path.js` (`workedAlong`) |
+| The card's lines | `src/lenses/spatial_card.js` (`own`, `CARD_STYLES`) |
+| The lens's seam | `src/lenses/spatial.js` (`build`, `setArms`, `activate`, `deactivate`, `pending`, `dispose`) |
+| The planted fault's package, and the rows | `tools/lib/spatial_grid_packages.mjs` (`level-wrong`, `WRONG_ROW`), `tools/lib/spatial_grid_rows.mjs` (rows 15.1 to 15.8) |
+
+**When a check begins.** Once the runs are open and their arms built, the page begins each run's whole check after the
+first picture is drawn (after that frame, in a task of its own), with a slice of 8 ms: the reader gives the thread back
+between its steps. `start` is idempotent: a check under way for the arms shown, or one that has ended, is left as it
+is, and a run whose check has ended (sound or refused) is not checked again when it is shown again. A check is never
+begun on a run whose last check has not stopped yet (a stopped check stops only at its next step). A lens with no stage
+(Node's tests and tools) draws on no screen: it begins no check and holds nothing back.
+
+**What the card says.** Under the experiment's standing, one line for each run shown (its label first where there are
+two): while the check runs, "Being checked whole by the reader: 3 of the 10 saved rows of its fields held so far. It is
+not said to be sound until the check ends, and a field's saved row is drawn only once the check has held it." (a run
+with no field: "its data files and arrays are being read"), written again in place as the check holds more, at the
+reader's `onProgress` and pauses, never by making the card again; once it ends, "Checked whole by the reader: every data
+file and array of the run was read and held to the contract, and no problem was said.", below the values (as what the
+runs model is), so that the card's controls and the head of its values stay in sight above the legend; a run refused,
+below. Every
+part's card says, while the check runs or once it refused the run, "The run's check" with the same words. A run is never
+said to be sound before its check has ended: the words come from the reader's own state, and "sound" only from a check
+that ended.
+
+**What stands where a row is not held.** A field's saved row is drawn, probed or charted along a path only where the
+reader's `fieldRowsHeld` is true (the rows the time needs: one at a saved time, both about a blend). Meanwhile the
+slice has the look of loading (its fine bands in the two neutral tones, never the look of no value's broad bands), the
+volume and the level surface draw nothing, the legend keys "Being checked: drawn once the run's check holds it" with a
+note, and the card's words of the epoch say "being checked". Nothing of the row is read for the card and nothing waits
+for it: the arms are placed, the shapes drawn; the check shows the playhead again as it holds more. A probe gives no
+value at any level ("Being checked: the reader's whole check of this run has not yet held the saved row this time
+needs..."), the coarser levels' neither, and is said again as the check holds more. The field along a body's path,
+worked out by the viewer, waits for the check to hold each saved time's row before it reads it, and charts nothing of a
+run the check refuses. Once a run's check ends sound, every row is held.
+
+**A run refused.** From the moment its check finds a field's row failing or says a problem (at the reader's next pause,
+before the reader has said its words), the run is refused: its picture is taken down (its arm's scene hidden, before
+every frame the stage draws, so that a scene made again by a colour, a theme or a body model is never drawn, and nothing
+hidden is pressed; a part of it chosen before is no longer outlined, the outline standing apart from the arms' scenes),
+its field draws nothing, and the card says "Refused by the reader's whole check: a field's saved row
+failed its own checks; what is wrong is said once that field's rows are all read. Its picture is taken down, and nothing
+of it is drawn."; as the reader says its problems, "it says a problem so far, each below with its code", and once the
+check ends the list in full (code and words, as the failed package's list). The other arm goes on, and is drawn. A
+refusal is never taken back: a run refused is not checked again.
+
+**Leaving, changing the arms, a late check.** A visitor who leaves the view stops each check under way (the reader's
+`signal`); coming back begins it again, a new check of the reader's (so the rows drawn before go back to the look of
+loading until the new check holds them). The arms changing stops the checks of the arms before. A late check never
+paints: what a check of arms let go says as it goes, ends or stops changes nothing on the page (the card is not made
+again, the picture not placed again), and the rows it held count for nothing until the check under way holds them. A
+check that stops with an error is said so ("the reader's whole check stopped short (...): the run is not said to be
+sound..."), never sound and never left pending.
+
+**At rest.** A check under way is pending for the lens (`RunChecks.pending`, in the lens's `pending`), as a machine's
+file being read is: the page is at rest once every run's check has ended. So every row of the browser check that waits
+for the page to rest after opening a package reads it checked; no earlier row of "grids:", "fields:" or "exchanges:"
+was turned. A row holds a check part way with a gate it releases (`RunChecks.gate`, set by the browser check's rows
+alone, with `RunChecks.slice` 0 so that the check gives the thread back at every step): a check waiting at the gate is
+not pending, so that the page is read at rest meanwhile.
+
+**The store's budget while a check runs.** The reader's check sets its run's budget to no limit, so that every data file
+it read stays held while it reads on, and it takes an array it finds not held for one it could not read. The page
+lowering the budget meanwhile (a field or an exchange let go) would let the store evict what the check still reads, and
+the check would hold less without saying so. So while a check of a run is under way its store's budget stands at no
+limit, whatever the page asks, and once the check stops it is the budget the page asked for meanwhile (or the one before
+the check). The reader alone leaves it at no limit after its check.
+
+**What a check reads.** Each run's every data file, once, and a field's rows again one at a time (it lets go of a data
+file that holds only fields' rows once it has its digest, and of each row once it is done): the fixture `field-grid`'s
+run `solved`, 28 data files of 17,771 bytes, makes 68 fetches of 56,561 bytes in its check, and holds 3 files of 1,361
+bytes after it; the fixture `bodies-in-medium`'s run, 12 files of 241,472 bytes, 30 fetches of 278,336 bytes. The view
+reads a held row again once the check has let it go. A published page offers no package (section 5), so
+`tools/check_fetches.mjs`, which loads the published page's addresses, is unchanged; the browser check's rows that hold
+what a package fetches ("thirty seeks over the engine's run fetch nothing more once it is open"; the grid's "what the
+reader keeps stays flat over a long play") read the page at rest, after the check, and hold as before.
+
+**What the view never draws, held by checks** (the browser check's rows 15.1 to 15.8 that begin "grids: 15."), each with
+a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A run said sound while its check runs | With the check held at its first pause: the card's line says "being checked", with the reader's own count of rows held, and nothing of "no problem was said"; the reader's state "checking" | The card's words those of a check that ended while it runs |
+| A field's row drawn before it is held | With the check held before any row (and again part way, the rows of 0 and 0.25 s held): the slice at 0.25 s (and at 0.375 and 0.5 s part way) in the look of loading, said "being checked", nothing on the card's textures; the probe gives no value; the field along a path charts nothing; a planted fault in the level of the saved row at 0.75 s (`level-wrong`): the rows before it drawn, that row never | The check's `held` said true |
+| A late check painting | A check held part way when the arms change: as it stops, the card is not made again and the picture not placed again, and 0.25 s (drawn before) stands in the look of loading until the check under way holds it | The rows a check let go held, drawn; and every check taken as the arms' (its stop makes the card again) |
+| A refused run's picture | At the first pause after the planted row fails, before the reader's words: the arm hidden, nothing of its field at its cells' middles (each pixel what stands there without it), the outline of its body chosen before taken down, the card's refusal; after a recolour (the scenes made anew) all still so | A refused run's picture put up again when its scene is made anew |
+
+**For the lead.** The check's progress is the saved rows its check has held, not the reader's `onProgress`: the reader
+says that `done` counts "cells of fields read", but it counts the check's steps' work (on `field-grid`'s run `solved`,
+22,850 against a `total` of 2,050), so the card shows no number from it. A run shown again after the visitor left is
+checked again from its start (the reader has no resume): the rows drawn before go back to the look of loading
+meanwhile. A data file the browser fails to fetch while a check runs (a fault of the network, not of the package) is
+the reader's `path.missing`, and the page refuses the run for it and never takes the refusal back: on the card, in two
+of the builder's runs of the measuring tool on a field of 128 an axis, the last of three or four openings refused a sound
+run so ("could not be fetched (Failed to fetch)"), and nine later openings did not; the tool now records each failed
+request with the browser's own reason (`fetches_failed`).
+
+### 18.3 Many bodies read typed; what a part sweeps; an exchange's rows
+
+**Many bodies, read typed.** The scene places every body and every turning part of a run from one read of every frame,
+once a placing: `RunView.framesAt(time, side, { positions, orientations, valid })`, into the scene's own buffers, made
+with it (`ArmScene.frameRead`), read the first time a placing asks for a frame (`readFrames`). A frame's slot
+(`ArmScene.frameOf`) is made the first time it is asked for, and its place and turn are views of those buffers, written
+anew at each placing: nothing is made at a frame. The reader reads each pose track and each phase track once for that
+one read, and composes each frame once, along its parents, in the same 64 bits as its `frame()`. The scene's own
+composing of a turning part's frame from its parent and the lens's reading of its phase (`composed`, section 16) is gone:
+the scene reads no phase of its own. Held bit for bit: every buffer the scene and the model place into (each form's
+instances, each shape's place, each body's and each part's place and turn, the model's matrices, the machine's rows, each
+swept form's place and turn) is byte for byte what it was before the change, on bodies-in-medium at 32 and at 256 bodies,
+as their own shapes and by their models, and on the 256 bodies naming the viewer's organism with the machine at the feet
+of four of them, at twelve placings (nine times, three of them on both sides; 10,524 parts of buffers; the twelve that
+differ are the swept forms of the 20 parts at a machine, moved on purpose, below). The scene reading every frame typed
+for the shapes as well (before the choice below) left the same buffers byte for byte too.
+
+The typed read reads every phase track of the run. It is taken where the scene places a frame a recorded phase turns: a
+body model's turning parts, or a shape on such a frame or below one. A picture of a run's own shapes on its bodies alone
+(bodies-in-medium as its own shapes) still reads each body's frame alone (`frame()`), once a placing: there the typed read
+would read 1,280 phase rows a frame at 256 bodies for frames no shape stands on. Counted both ways, the evidence is mixed:
+the typed read makes fewer of the reader's answers (a mean of 191 a frame against 256 at 32 bodies; 1,498 against 2,048
+at 256) but asks more of the reader (one `framesAt`, with 160 and 1,280 `entitiesAt` and 256 and 2,048 `lives` inside
+it, against 32 and 256 `frame`, each with its `pose`), and allocated more (about 0.44 MB a placing against 0.29 MB at 32
+bodies; 2.8 MB against 1.6 to 2.0 MB at 256, the heap's sampling varying by about a quarter from run to run). *For the
+lead:* which to keep is a choice (`ArmScene`'s `typedFrames`: `Boolean(body) || …` dropped reads typed always; the Node
+test's count "as their own shapes" then turns to one `framesAt`); and a `framesAt` given the frames wanted (a list or a
+mask made once), reading only the tracks they need, would settle it.
+
+What one placing asks of the reader and makes, counted over 30 frames of play, the scene placed alone (bytes by the
+heap's sampling profiler at an interval of 1 byte, within about a quarter from run to run):
+
+| | Asked by the view, a frame | Asked by the reader of itself | The reader's answers made (mean) | Bytes allocated, one placing |
+| --- | --- | --- | --- | --- |
+| 32 by their models, before | 32 `frame`, 160 `sample`, 1 `entitiesAt`, 224 `alive` | 64 `frame`, 32 `pose`, 192 `evaluate` and `valuesAt`, 576 `lives` | 578 | 1.34 MB |
+| 32 by their models, after | 1 `framesAt`, 1 `entitiesAt`, 224 `alive` | 1 `posesAt`, 160 `entitiesAt`, 163 `entityRows`, 608 `lives` | 193 | 0.43 MB |
+| 256 by their models, before | 256 `frame`, 1,280 `sample`, 1 `entitiesAt`, 1,792 `alive` | 512 `frame`, 256 `pose`, 1,536 `evaluate` and `valuesAt`, 4,608 `lives` | 4,610 | 9.8 MB |
+| 256 by their models, after | 1 `framesAt`, 1 `entitiesAt`, 1,792 `alive` | 1 `posesAt`, 1,280 `entitiesAt`, 1,283 `entityRows`, 4,864 `lives` | 1,500 | 2.8 MB |
+| 32 and 256 as their own shapes, before and after | 32 and 256 `frame` | 32 and 256 `pose` | 256 and 2,048 | 0.29 MB and 1.6 to 2.0 MB |
+
+Playing in the lens, the lens's sharpness of each turning part still reads its angle at the saved sample inside the drawn
+frame's stretch and at its end (`sweptTurns`, `spatial.js`): up to 320 samples a frame at 32 bodies and 2,560 at 256 (a
+mean of 197 and 1,579), now the most the reader is asked at a frame. `phasesAt` cannot take their place as it stands: the
+sharpness needs each reading's segment and next saved time, which it does not give, so the view reads no `phasesAt`.
+*For the lead:* `phasesAt` giving them (each track's, or its stream's once) would let the sharpness read every part once
+a frame. And `alive` is still asked of each shape, each body and each part (224 at 32 bodies, 1,792 at 256): cheap,
+nothing made, and not the frame's.
+
+Held by the Node test "many bodies placed from one read of every frame" (`tests/spatial_body_models.test.mjs`): every
+frame of bodies-in-medium the scene places, and every body and part the model is given, is the reader's `frame()` bit for
+bit (`Object.is` on each of its numbers) at nine placings (seven times, two of them on both sides, the first and the
+last time of the run among them); planted, the frames read one saved step (1/16 s) off, and every orientation's sign
+turned (the same turn, other bits): each caught. Its counts at 32 bodies, and at 256 where a package of them is given
+(`CELLS_MEDIUM_256`, a packed bodies-in-medium of 256 bodies; it says it is skipped where none is): by their models one
+`framesAt`, no `frame`, `pose` or `sample`, one `entitiesAt` (the reader's own: 5 a body), the scene's buffers and slots
+the same objects after 30 frames; as their own shapes each body's `frame` once. And by the browser check's row "bodies:
+13" on the card: 30 frames played by their models at 32 bodies and, where the check serves a package of them, at 256,
+after a short play in which each part's swept form is first made; each placing reads every frame once and, while it
+places, asks for no body's or part's frame, no pose and no phase alone; every frame placed is the reader's `frame()` bit
+for bit; no geometry made; planted, the frames read one step off.
+
+**What a part sweeps, begun where its thread begins.** While a part turns too fast to be followed, what its thread sweeps
+now begins where its thread begins (`BodyModel.sweptFrom`; `RodBacterium.sweptFrom`): at a foot where the machine is
+drawn, where the machine's turning line ends (`threadStart`, along the package's axis the way the thread leaves), and at
+the foot where the drum stands, as before. The sweep's form is the same, made once; only where it stands changes, at each
+placing, once each body's level is known (`BodyScene.place` places the swept forms after the model is fitted to the
+screen). It no longer stands over the machine's P and L rings, and a press there meets the machine: the picture's own.
+The swept forms' batches are tested by a press where their instances are now (`SweptBatch.update` lets each batch's
+bounding sphere go, as the scene's forms do). Held by the Node test of the machine (every sweep at a machine where its
+thread's tube begins, every other at its foot, within a hundredth of a nanometre; a press at the ring that stands in the
+wall, across the axis, is the picture's own; planted, the sweep begun at the mount, where the press chooses the turning
+part) and by the browser check's row "bodies: 12" on the card (each sweep at body 9's rear foot and the others at a
+machine where the thread begins; a press by the page's own pick on each ring that stands outside the cell membrane, on
+its face towards the camera, is the picture's own; planted, the sweep begun at the mount).
+
+**An exchange's rows, a masked one told from one that moved nothing.** A body's chart of its rows of an exchange now reads
+the reader's count of the rows it read of the body's own (`exchangeTotals`' `rows_read`): a row the body's mask leaves out
+while it lives has no mark (no value, never a mark at 0), and a row that moved nothing is a mark at 0. The chart says so in
+its words. Held by the Node test of an exchange drawn (`tests/spatial_view.test.mjs`: field-exchange's body-3, born at
+0.375 s, whose row there is masked, has no mark there and a mark at each row the reader read; a row that moved nothing, the
+reader's answer for body-0's row at 0.5 s given as one, is a mark at 0, no fixture having one; planted, a masked row drawn
+as nought) and by the browser check's row "exchanges: 1" on the card, on a phone in the dark theme (exchange-many's body-5,
+whose row at 0.375 s is masked: one mark for each row the reader read, none there, the words inside the window; planted,
+a masked row drawn as nought).
+
+**What the view never draws, held by checks:** a frame placed from `framesAt` that differs from the reader's `frame()`
+(the Node test above and the row "bodies: 13", each at every frame placed; planted, the frames read one saved step off,
+and every orientation's sign turned); a part's sweep standing over the machine at its foot (planted, the sweep begun at
+the mount); a masked row of an exchange drawn as nought (planted, the reader's count of rows read not looked at).
+
+### 18.4 A press on an event's mark, and how an event is modelled
+
+**A press on an event's mark on the timeline stays the time's.** It goes to the event's time, as a press on any mark of
+the timeline does on every replay's timeline, a stop's among them. The timeline is the page's one strip of times, every
+view's: a press on its marks that opened a card would make it a strip of stages, and one mark at a time can stand for
+several events (its title names them all). So nothing of the timeline changes.
+
+**How an event is modelled is offered from the event's own line on the run's card.** Where an entry models what an event
+names, the event's line offers "How it is modelled" by a press of its own beside the line: one for each entry that models
+one of the event's entities (`entity_ids`: the entries `run.modelledBy` names for that entity) or the tracks the event
+breaks or keeps (its continuity's tracks: the entries naming those tracks), and never an entry of the whole run, which
+models everything and so says nothing of the event (`eventEntries`, `src/lenses/spatial_modelled.js`; `eventModelled`,
+`src/lenses/spatial_card.js`). The press opens the entry's card, as a press on an entry does elsewhere; a press on the
+line itself still goes to the event's time. With two arms, each arm's events offer that arm's own entries. Held by the
+browser check's rows "modelled: an event's line on the run's card offers how it is modelled..." and "modelled: a press
+on how an event is modelled opens that entry's card; a press on the event's line still goes to its time", on the
+fixture driven-shaft's variant `apart` (two arms); planted, an entry of the whole run offered on every event's line.
+
+### 18.5 The whole picture by itself
+
+`medium-taxon` (the fixture `bodies-in-medium` with each body's entry naming the organism of the viewer's own file)
+opens with no word in the address as far as the hints reach: its run at 1 s, the camera above the medium, body-0 kept
+in the middle (and so the picture fitted to its model), every body drawn by its model, coloured by the level it met,
+the level shown, and two charts of body-0 on the workbench. While the four additions of 9 December are open, the
+address must still add, for the whole picture of section 17.4: the volume (`field=level;drawn=volume`), what moved over
+the last stretch (`exchange=uptake;last=0.25`), every body's trail (`trails=last@body-0`) and the body's card
+(`select=spatial:swimming:body-0`):
+
+`?lens=experiments&package=medium-taxon&field=level%3Bdrawn%3Dvolume&exchange=uptake%3Blast%3D0.25&trails=last%40body-0&select=spatial%3Aswimming%3Abody-0`
+
+The field is then the address's (drawn as a volume), and the run, the time, the camera, the centre, the colour and the
+charts the hint's. Two rows hold both openings ("whole: medium-taxon opens by itself..." and "whole: the whole picture's
+address adds only...").
+
+### 18.6 What earlier rounds flagged
+
+- **The swept sheath over the machine** (17.6): mended, 18.3.
+- **Two sentences** brought level with the lead's words of 9 December: the frame of a seam's places is the surface's
+  own (13.1), and the limit of members an epoch stays provisional (13.1).
+- **The checks that would pass holding less.** The fuel row of the part card's browser rows
+  (`tools/lib/spatial_modelled_rows.mjs`) fails where the library lists no such row, where it passed holding nothing.
+  The part card's Node test (`tests/spatial_part_card.test.mjs`) no longer skips its fuel row where it is missing (its
+  `if (row)`) nor filters out the moved and design-note ids it does not find (its `.filter(Boolean)`): it holds that
+  each is in the library, and its plant puts the moved id itself on the card.
+- **A press on an event's mark:** decided, 18.4.
+- **A large sheet's seams** (13.1) are drawn in the finish their population's `seam_origin` states, as a shape's origin
+  chooses: illustrated where the seams are illustrative, recorded otherwise (`seamsOf`, `src/lenses/spatial_surface.js`),
+  held by a row of the large sheet's Node test.
+
+### 18.7 Rows turned
+
+Each held, before this round, what it holds now; the hints made the package open otherwise, so each now asks for the
+viewer's own opening.
+
+- **"bodies:"** (`tools/lib/spatial_bodies_rows.mjs`): five opens begin `opening=viewer` (bodies 1, the organism named;
+  bodies 2, 3 and 4 and their planted faults; the 12. rows after "...distance the rig holds."; the 12. legend on a
+  phone; the 12. drum on a phone). They held the viewer's own opening; opened as hinted, 11 of their checks failed.
+  The open of the row "bodies: 13" (new this round) asks for it too: the hint's field would make the play wait on its
+  rows. The other 9 opens there are left as they were: their rows pass hinted and hold nothing of the opening.
+- **"comparisons:"** (`tools/check_spatial.mjs`, `openCompared`): the 28 rows open with `opening=viewer`. They held the
+  opening on the first comparison, the `-neither` and `-unread` idle states and the rest; opened as hinted, the first 6
+  failed.
+- **The Node test** "a press on a part of the picture that no port binds ..." (`tests/spatial_body_models.test.mjs`):
+  its count of 32 poses and 64 frames a frame is now one `framesAt`, no pose or frame asked by the scene (18.3).
+- No row of "grids:", "fields:", "exchanges:", "modelled:" or "whole:" was turned.
+
+### 18.8 What it costs: to be measured
+
+Not measured by the builder: the lane's scratch holds `last-view/measure.sh`, for the lead to run in a window when no
+builder is working, with `last-view/measure-table.mjs` for its tables. Its cases, each opening named in the address:
+`medium-taxon` at 32 bodies at 1 s, as its own shapes and by its models with the viewer's own opening (`opening=viewer`),
+and by its models opened as its hints ask; 256 bodies at 1 s (the many-bodies-3 round's packed copy, which carries no
+hints), as their own shapes and by their models; and a field given on a grid of 128 and of 256 cells an axis, each of 12
+saved times, opened at 0 s with its level shown, each run's check measured as the page runs it. The 128 field is the
+fixture maker's (`--grid 128 --saved 12`), packed by the packager; the 256 one the scale round's; each is copied with
+one sphere for context (a run that records no shape offers no field on the page). `tools/measure_spatial.mjs` takes
+`--opening WORD` (the address's word) and `--check`: at each opening it waits for every run's check to end and reads
+when the first picture was drawn, when each check began, when its first held row was drawn and when it ended, the
+reader's own longest hold of the thread between two yields (its `Pacer`), the page's longest task while a check ran
+(the browser's long tasks, 50 ms or more), the rows held and the runs' problems; and every request of the package's
+that the browser let fail, with its reason.
