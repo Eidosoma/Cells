@@ -2604,9 +2604,21 @@ def test_a_path_or_a_member_that_cannot_be_read_is_said_and_nothing_throws(tmp_p
         "            V.member_bytes(archive, archive.getinfo('m.npy'), claim)\n"
         "        except ValueError as error:\n"
         "            print(error)\n"
+        # A member of bzip2 is refused before it is read (B3 of this round's search: zipfile
+        # decompresses its reads whole, past any limit).
+        "stream = io.BytesIO()\n"
+        "with zipfile.ZipFile(stream, 'w', compression=zipfile.ZIP_BZIP2) as archive:\n"
+        "    archive.writestr('m.npy', bytes(100))\n"
+        "with zipfile.ZipFile(io.BytesIO(stream.getvalue())) as archive:\n"
+        "    try:\n"
+        "        V.member_bytes(archive, archive.getinfo('m.npy'), 10**9)\n"
+        "    except ValueError as error:\n"
+        "        print(error)\n"
     )
     said = "the member is 8,192 bytes, more than a data file's 4,096\n"
-    assert bounded(code) == said + "the member is larger than its descriptor says\n"
+    said += "the member is larger than its descriptor says\n"
+    said += "the member is compressed by method 12, not stored or deflated as NumPy writes a .npz\n"
+    assert bounded(code) == said
     write(tmp_path / "toy")
     manifest_path = tmp_path / "toy" / C.MANIFEST_FILE
     manifest = json.loads(manifest_path.read_bytes())

@@ -96,6 +96,12 @@ def member_bytes(archive, info, claim):
     MemoryError went out of the validator). ValueError past it: npz.member."""
     if info.file_size > claim:
         raise ValueError("the member is larger than its descriptor says")  # as it was said
+    # Stored or deflated, as NumPy writes a .npz: zipfile decompresses each read of a bzip2 or
+    # LZMA member whole, so no limit holds it while it is decompressed (B3 of this round's
+    # search: a .npz of 1,728 bytes whose directory said 1,000 ran past 4 GiB).
+    if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+        said = f"the member is compressed by method {info.compress_type}"
+        raise ValueError(f"{said}, not stored or deflated as NumPy writes a .npz")
     limit = min(claim, C.RESOURCE_LIMIT)
     if info.file_size > limit:
         said = f"the member is {info.file_size:,} bytes, more than a data file's {limit:,}"
