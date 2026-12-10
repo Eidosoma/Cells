@@ -2,6 +2,7 @@
 // "what is the state at this time?" (specification, sections 5, 7, 9 and 11).
 //
 //   const pkg = await openPackage(resolver);          // the manifest: words, runs, what blocks playback
+//   await pkg.hint()                                  // how it is first shown, as its document of hints says (step 7)
 //   const run = await pkg.openRun("run-id");          // the run's view and its array index; no array is read yet
 //   await run.prepare(time);                          // read what the state at `time` needs
 //   run.sample("track-id", time)                      // { status, value, label?, ... } of a phase or a quantity of one number
