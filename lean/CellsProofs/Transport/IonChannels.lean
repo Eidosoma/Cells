@@ -17,9 +17,10 @@ inductive Law where
   | kv1p1_mh2 | kv1p2_mh | kv1p3_mh | kv1p4_mh | kv1p5_mh | kv1p6_mh
   | kir2p1_mh2 | nav1p2_m3h_regularized | kleak_always_open | naleak_always_open
   | clleak_always_open
+  | cav1p2_m2h
 
 inductive Ion where
-  | potassium | sodium | chloride | other
+  | potassium | sodium | chloride | calcium | other
   deriving DecidableEq
 
 def boltz (v mid slope : ℝ) : ℝ := 1 / (1 + Real.exp ((v - mid) / slope))
@@ -57,6 +58,8 @@ def targets (law : Law) (v : ℝ) : ℝ × ℝ :=
   | .kv1p5_mh => (boltz v (-0.006) (-0.0064), boltz v (-0.0253) 0.0035)
   | .kv1p6_mh => (boltz v (-0.0208) (-0.0081), boltz v (-0.022) 0.01139)
   | .kir2p1_mh2 => (boltz v (-0.09648) 0.02326, boltz v (-0.16828) (-0.04413))
+  | .cav1p2_m2h =>
+    (boltz (v - 0.010) (-0.030) (-0.006), boltz (v - 0.010) (-0.080) 0.0064)
   | .nav1p2_m3h_regularized =>
     (naActivation v / (naActivation v + naDeactivation v), boltz v (-0.055) 0.0062)
   | .kleak_always_open | .naleak_always_open | .clleak_always_open => (0, 0)
@@ -71,6 +74,9 @@ def times (law : Law) (v : ℝ) : ℝ × ℝ :=
   | .kv1p6_mh => (0.03 * boltz v (-0.04656) 0.04414, 5 * boltz v (-0.04656) (-0.04414))
   | .kir2p1_mh2 =>
     (0.0037 - 0.00337 * boltz v (-0.0329) 0.02793, 0.00085 + 0.3063 * boltz v (-0.11829) (-0.02723))
+  | .cav1p2_m2h =>
+    (0.005 + 0.020 * boltz (v - 0.010) (-0.025) 0.005,
+     0.020 + 0.050 * boltz (v - 0.010) (-0.040) 0.007)
   | .nav1p2_m3h_regularized =>
     (0.001 / (naActivation v + naDeactivation v), 0.001 / (naRecovery v + naInactivation v))
   | .kleak_always_open | .naleak_always_open | .clleak_always_open => (1, 1)
@@ -97,6 +103,7 @@ theorem times_positive (law : Law) {v : ℝ} (hv : v ∈ Set.Icc (-0.120) 0.060)
   cases law <;> simp only [times] <;> constructor
   all_goals first
     | exact mul_pos (by norm_num) (boltz_pos ..)
+    | exact add_pos (by norm_num) (mul_pos (by norm_num) (boltz_pos ..))
     | exact div_pos (by norm_num) (add_pos ha hd)
     | exact div_pos (by norm_num) (add_pos hr hi)
     | linarith only [upper, (boltz_bounds v (-0.0329) 0.02793).2,
@@ -106,16 +113,19 @@ def opening (law : Law) (m h : ℝ) : ℝ :=
   match law with
   | .kv1p1_mh2 | .kir2p1_mh2 => m * h * h
   | .nav1p2_m3h_regularized => m ^ 3 * h
+  | .cav1p2_m2h => m ^ 2 * h
   | .kleak_always_open | .naleak_always_open | .clleak_always_open => 1
   | _ => m * h
 
 def permeant : Law → Ion
   | .nav1p2_m3h_regularized | .naleak_always_open => .sodium
   | .clleak_always_open => .chloride
+  | .cav1p2_m2h => .calcium
   | _ => .potassium
 
 def valence : Law → ℤ
   | .clleak_always_open => -1
+  | .cav1p2_m2h => 2
   | _ => 1
 
 private theorem product_bounds {x y : ℝ} (hx : x ∈ Set.Icc 0 1) (hy : y ∈ Set.Icc 0 1) :
@@ -124,10 +134,12 @@ private theorem product_bounds {x y : ℝ} (hx : x ∈ Set.Icc 0 1) (hy : y ∈ 
 theorem opening_bounded (law : Law) {m h : ℝ} (hm : m ∈ Set.Icc 0 1) (hh : h ∈ Set.Icc 0 1) :
     opening law m h ∈ Set.Icc 0 1 := by
   have cubic : m ^ 3 ∈ Set.Icc 0 1 := ⟨pow_nonneg hm.1 _, pow_le_one₀ hm.1 hm.2⟩
+  have square : m ^ 2 ∈ Set.Icc 0 1 := ⟨pow_nonneg hm.1 _, pow_le_one₀ hm.1 hm.2⟩
   cases law <;> simp only [opening] <;> first
     | exact product_bounds (product_bounds hm hh) hh
     | exact product_bounds hm hh
     | exact product_bounds cubic hh
+    | exact product_bounds square hh
     | norm_num [Set.mem_Icc]
 
 def flux (law : Law) (ion : Ion) (m h availability scale vf inside outside voltage : ℝ) : ℝ :=
@@ -154,6 +166,31 @@ theorem stage_opening_bounded (law : Law) {v w dt m h : ℝ}
 
 theorem leak_opening (m h : ℝ) :
     opening .kleak_always_open m h = 1 ∧ opening .naleak_always_open m h = 1 := ⟨rfl, rfl⟩
+
+/-- External clamp voltages at each gate's own half target, in volts. -/
+theorem cav_midpoints :
+    (targets .cav1p2_m2h (-0.020)).1 = 1/2 ∧ (targets .cav1p2_m2h (-0.070)).2 = 1/2 := by
+  norm_num [targets, boltz, Real.exp_zero]
+
+theorem cav_target_order : StrictMono (fun v => (targets .cav1p2_m2h v).1) ∧
+    StrictAnti (fun v => (targets .cav1p2_m2h v).2) := by
+  constructor <;> intro u v huv <;> unfold targets boltz <;>
+    apply one_div_lt_one_div_of_lt (by positivity) <;>
+    apply add_lt_add_left <;> apply Real.exp_lt_exp.mpr
+  · exact (div_lt_div_right_of_neg (by norm_num)).mpr (by linarith)
+  · exact (div_lt_div_iff_of_pos_right (by norm_num)).mpr (by linarith)
+
+/-- The time constants in seconds remain within their declared intervals. -/
+theorem cav_times (v : ℝ) :
+    (times .cav1p2_m2h v).1 ∈ Set.Icc 0.005 0.025 ∧
+    (times .cav1p2_m2h v).2 ∈ Set.Icc 0.020 0.070 := by
+  obtain ⟨am, bm⟩ := boltz_bounds (v - 0.010) (-0.025) 0.005
+  obtain ⟨ah, bh⟩ := boltz_bounds (v - 0.010) (-0.040) 0.007
+  dsimp only [times, Set.mem_Icc]
+  constructor <;> constructor <;> linarith
+
+theorem cav_open_calcium (m h : ℝ) : opening .cav1p2_m2h m h = m^2 * h ∧
+    permeant .cav1p2_m2h = .calcium ∧ valence .cav1p2_m2h = 2 := ⟨rfl, rfl, rfl⟩
 
 /-- With valence −1 the chloride flux outward has the same algebra as a positive
 ion flowing inward with the concentrations exchanged. This holds on both branches. -/

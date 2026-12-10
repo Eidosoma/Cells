@@ -42,6 +42,114 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "root-assembly-cycle-readout": {
+      "kind": "engine",
+      "models": [
+        "cells.model.finite_bond_assembly@1"
+      ],
+      "engine_revision": "f8d84c32ea94dfa1e3b969fc342a221cb7998c3a",
+      "record_revision": "f4024db9f204c852fce946d48ebac8f3f5502b8f",
+      "laws": [
+        "cells.assembly_observable.root_component_has_cycle@1"
+      ],
+      "sources": {
+        "Registered population-count comparison": "src/cells/assembly_pool/observables.py#L83",
+        "Connectivity and mask admission": "src/cells/assembly_pool/engine.py#L46",
+        "Dodecahedron endpoints": "src/cells/assembly/graph.py",
+        "Union-find traversal and connected examples": "tests/unit/test_assembly_pool.py#L285"
+      },
+      "record_inputs": {
+        "Set bond bits and graph cycles": "lean/CellsProofs/Assembly/RootCycle.lean"
+      },
+      "driver": "lean/checks/assembly_root_cycle.py",
+      "record": "lean/PROGRESS.md#root-assembly-cycle"
+    },
+    "cav12-conditioned-test-currents": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "engine_revision": "f8d84c32ea94dfa1e3b969fc342a221cb7998c3a",
+      "record_revision": "f4024db9f204c852fce946d48ebac8f3f5502b8f",
+      "laws": [
+        "cells.channel.cav1p2_m2h@1"
+      ],
+      "sources": {
+        "Calcium gates, opening and charge": "src/cells/laws/channels/cav1p2_m2h.py#L42",
+        "Tissue channel dispatch": "src/cells/models/surface_pump_v3.py#L897",
+        "Clamped population current": "src/cells/models/surface_pump_v3.py#L1394",
+        "Exponential gate advance": "src/cells/numerics/exponential_gates.py#L44",
+        "Independent kinetics in millivolts": "validation/tissue/cav_reference.py",
+        "Finite tissue host fixture": "tests/unit/test_kv1_channel_laws.py#L318"
+      },
+      "record_inputs": {
+        "Gate and current proofs": "lean/CellsProofs/Transport/IonChannels.lean",
+        "Three peak-current experiments": "lean/checks/data/cav12_availability.json"
+      },
+      "driver": "lean/checks/cav12_availability.py",
+      "record": "lean/PROGRESS.md#cav12-test-current"
+    },
+    "landed-shared-voxel-return": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "f8d84c32ea94dfa1e3b969fc342a221cb7998c3a",
+      "record_revision": "f4024db9f204c852fce946d48ebac8f3f5502b8f",
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Simultaneous allocation": "src/cells/numerics/continuum_grid.py#L1154",
+        "Canonical grid return": "src/cells/numerics/continuum_grid.py#L1190",
+        "Public overlap operator and rollback": "src/cells/operators/continuum_field_exchange.py#L2441",
+        "Moving field host fixture": "tests/unit/test_species_exchange.py#L300"
+      },
+      "record_inputs": {
+        "Exact shared-voxel return and positivity": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean"
+      },
+      "driver": "lean/checks/overlapping_field_exchange.py",
+      "record": "lean/PROGRESS.md#fr84-landed-multiport"
+    },
+    "landed-shared-field-mixing-heat": {
+      "kind": "engine",
+      "models": [],
+      "engine_revision": "f8d84c32ea94dfa1e3b969fc342a221cb7998c3a",
+      "record_revision": "f4024db9f204c852fce946d48ebac8f3f5502b8f",
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Native multi-port return and heat kernel": "src/cells/numerics/continuum_grid.py#L1190"
+      },
+      "record_inputs": {
+        "Finite energy identity": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+        "Rational stock and volume reference": "lean/checks/overlapping_field_exchange.py"
+      },
+      "driver": "lean/checks/overlapping_field_heat.py",
+      "record": "lean/PROGRESS.md#fr84-landed-multiport"
+    },
+    "landed-shared-field-trace-heat": {
+      "kind": "engine",
+      "models": [],
+      "engine_revision": "f8d84c32ea94dfa1e3b969fc342a221cb7998c3a",
+      "record_revision": "f4024db9f204c852fce946d48ebac8f3f5502b8f",
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Native multi-port return and heat kernel": "src/cells/numerics/continuum_grid.py#L1190"
+      },
+      "record_inputs": {
+        "Free-energy reference and compiled adapter": "lean/checks/overlapping_field_heat.py",
+        "Rational allocations": "lean/checks/overlapping_field_exchange.py"
+      },
+      "driver": "lean/checks/overlapping_field_trace_heat.py",
+      "record": "lean/PROGRESS.md#fr84-landed-multiport"
+    },
     "sugar-phosphotransfer-stall": {
       "kind": "engine",
       "models": [
@@ -5437,6 +5545,163 @@
   },
   "claims": [
     {
+      "id": "root-assembly-cycle",
+      "category": "molecular-assembly",
+      "title": "Detecting a cycle in a connected assembly",
+      "statement": "The registered readout tests whether the number of set bond bits is at least the number of set occupied-site bits. For an admitted connected assembly, it returns true exactly when the occupied graph contains a cycle.",
+      "assumptions": [
+        "Each active bond names a distinct unordered pair of different occupied sites in the two 32-bit masks.",
+        "All occupied sites belong to the component containing the root. Unused mask slots are clear."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.assembly_observable.root_component_has_cycle@1"
+        ],
+        "theorems": {
+          "CellsProofs.Assembly.RootCycle.edge_count": "lean/CellsProofs/Assembly/RootCycle.lean",
+          "CellsProofs.Assembly.RootCycle.index_iff_cycle": "lean/CellsProofs/Assembly/RootCycle.lean"
+        },
+        "sources": {
+          "Mathlib’s finite tree characterization and connected edge bound, imported and specialized to marked site and bond words": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Combinatorics/SimpleGraph/Acyclic.lean#L215-L230"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "root-assembly-cycle-readout"
+        ],
+        "result": "All 3,963 admitted examples matched an independent traversal on NumPy and compiled CPU JAX, including 107 graphs with cycles. Changing ≥ to > missed 105. A pentagon plus an isolated site contains a cycle despite five edges and six sites. The host rejects this disconnected example."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Connectivity and cycles of an occupied graph. A biological effect of triggering a channel on cycle formation is a separate hypothesis.",
+        "unit": "Boolean topology readout",
+        "evidence": []
+      }
+    },
+    {
+      "id": "cav12-test-current",
+      "category": "channels-and-junctions",
+      "title": "CaV1.2 gates and peak test current after conditioning",
+      "statement": "The activation target rises through one half at −20 mV and the inactivation target falls through one half at −70 mV. The gate step keeps m²h in [0,1]. At the same test voltage with fixed calcium drive and population scale, the ratio of peak inward currents equals the ratio of peak openings.",
+      "assumptions": [
+        "Voltage is inside minus outside. The gates read voltage minus 10 mV. The host runs within −120 to +60 mV with a nonnegative elapsed time and initial gates in [0,1].",
+        "The time constants belong to a voltage-only model. Calcium has valence +2. Both tests have the same inward drive and population scale, and the reference peak is positive. The fixed-voltage current identity is applied at the two peak times.",
+        "The biological readout is the peak during the test pulse following conditioning. Calcium handling, ancillary subunits and a barium-specific current are outside the replay."
+      ],
+      "uses": [
+        "channel-gate-bounds"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.channel.cav1p2_m2h@1"
+        ],
+        "theorems": {
+          "CellsProofs.Transport.IonChannels.cav_midpoints": "lean/CellsProofs/Transport/IonChannels.lean",
+          "CellsProofs.Transport.IonChannels.cav_target_order": "lean/CellsProofs/Transport/IonChannels.lean",
+          "CellsProofs.Transport.IonChannels.cav_times": "lean/CellsProofs/Transport/IonChannels.lean",
+          "CellsProofs.Transport.IonChannels.cav_open_calcium": "lean/CellsProofs/Transport/IonChannels.lean",
+          "CellsProofs.Transport.IonChannels.stage_opening_bounded": "lean/CellsProofs/Transport/IonChannels.lean",
+          "CellsProofs.Transport.IonChannels.clamp_ratio_from_openings": "lean/CellsProofs/Transport/IonChannels.lean"
+        },
+        "sources": {
+          "Mathlib Real.exp_lt_exp, imported for the two voltage orderings": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L304",
+          "Cells gate-stage interval proof specialized to the two calcium gates": "lean/CellsProofs/Transport/ChannelStep.lean"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "cav12-conditioned-test-currents"
+        ],
+        "result": "Compiled gate targets and time constants matched the independent 80-digit equations at 181 voltages. Each pulse uses the tissue current and 4,001 samples. Normalized peaks agreed with a separate continuous pulse maximum to relative tolerance 8 × 10⁻⁶ and absolute tolerance 2 × 10⁻¹⁴."
+      },
+      "biology": {
+        "status": "mixed",
+        "observable": "Peak test current following −20 mV conditioning divided by the peak following −40 mV conditioning in the same preparation.",
+        "unit": "Dimensionless peak-current ratio",
+        "finding": "All three groups observed a lower test current after stronger conditioning. The two calcium arms gave about 0.63 and 0.75. In the experiment with a specified recovery interval Cells gives 0.992–0.993. The other two laboratories leave the recovery interval unspecified. Their voltage-only predictions are sensitive to this interval.",
+        "evidence": [
+          {
+            "dataset_id": "li2010_cav12_availability",
+            "manifest": "lean/checks/data/cav12_availability.json",
+            "citation": "Li et al. (2010)",
+            "doi": "10.1007/s00232-009-9221-1",
+            "locator": "Fig. 5D, filled barium and open calcium markers",
+            "context": "Expressed CaV1.2 with β2a and modified calmodulin. Same-sweep post/pre peak at 0 mV for 50 ms after 10 s conditioning, 10 mM carrier.",
+            "role": "descriptive",
+            "observed": 0.6307692307692307,
+            "predicted": 0.0551699066793927,
+            "uncertainty": "Approximate figure markers. The fitted midpoint errors are SEM across six calcium and seven barium cells. The covariance of the marker ratio and recovery timing are unavailable.",
+            "assessment": "Measured −20/−40 ratios are about 0.63 for calcium and 0.39 for barium. Cells gives 0.055 for an immediate test. A 5 or 20 ms recovery gives 1.018–1.046 across the tested holds.",
+            "report": "lean/PROGRESS.md#cav12-test-current"
+          },
+          {
+            "dataset_id": "shin2021_cav12_availability",
+            "manifest": "lean/checks/data/cav12_availability.json",
+            "citation": "Shin et al. (2021)",
+            "doi": "10.1007/s10571-021-01095-2",
+            "locator": "Fig. 2B WT open circles, Table 1 and supplement",
+            "context": "WT neuronal CaV1.2 with β3 and α2δ1, 10 mM barium. A 100 ms test at +10 mV follows 10 s of conditioning. The −60 mV condition sets the scale.",
+            "role": "descriptive",
+            "observed": 0.7346938775510204,
+            "predicted": 0.052702552541258586,
+            "uncertainty": "Approximate markers from ten cells. The timing between conditioning and test and the uncertainty on the marker ratio are unavailable.",
+            "assessment": "The measured ratio is about 0.73. The immediate-test calcium proxy gives 0.053. With a 5 or 20 ms recovery it gives 0.996–1.036 across the tested holds.",
+            "report": "lean/PROGRESS.md#cav12-test-current"
+          },
+          {
+            "dataset_id": "lacinova2005_cav12_availability",
+            "manifest": "lean/checks/data/cav12_availability.json",
+            "citation": "Lacinová and Hofmann (2005)",
+            "doi": "10.1016/j.abb.2005.02.025",
+            "locator": "Figs. 1A and 5A, filled circles, and Table 3",
+            "context": "Expressed rabbit CaV1.2-b with β2a and α2δ1, 20 mM calcium, buffered intracellular calcium. After 5 s of conditioning the voltage returned to −80 mV for 5 ms before the 40 ms I–V peak test.",
+            "role": "descriptive",
+            "observed": 0.75,
+            "predicted": 0.992626333768762,
+            "uncertainty": "Eleven cells. The −20 mV marker is about 0.70–0.71 with a visible bar of about ±0.05. The −40 mV bar is obscured. The group I–V peak spans roughly +20 to +30 mV. Cell-specific test commands and marker covariance are unavailable.",
+            "assessment": "The measured ratio is about 0.75. Cells gives 0.993 at +20 mV and 0.992 at +30 mV. The fixed voltage-only kinetics account for little of the observed decline.",
+            "report": "lean/PROGRESS.md#cav12-test-current"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "cav12-calcium-conditioned-peak",
+            "assumption": "Conditioning at −20 mV reduces the next peak calcium test current compared with conditioning at −40 mV.",
+            "datasets": [
+              "li2010_cav12_availability",
+              "lacinova2005_cav12_availability"
+            ],
+            "outcome": "both_support",
+            "independence": "Separate laboratories and expression preparations. Li suppresses calcium-dependent inactivation using modified calmodulin. Lacinová and Hofmann use intracellular calcium buffering.",
+            "comparison": "The measured peak ratios are about 0.63 and 0.75. Both compare peaks at a common test voltage within their own preparation.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The immediate-test Li replay gives 0.055 and depends strongly on an unreported recovery interval. With Lacinová and Hofmann’s 5 ms recovery, Cells gives 0.992–0.993 across the reported population peak region. The central measurements decline appreciably more in that preparation."
+            }
+          },
+          {
+            "id": "cav12-barium-conditioned-peak",
+            "assumption": "Conditioning at −20 mV reduces the next peak barium test current through CaV1.2 compared with conditioning at −40 mV.",
+            "datasets": [
+              "li2010_cav12_availability",
+              "shin2021_cav12_availability"
+            ],
+            "outcome": "both_support",
+            "independence": "Disjoint author groups using different auxiliary subunits and peak-current normalization. The Li barium arm shares a publication with its calcium comparison.",
+            "comparison": "With 10 mM barium and 10 s conditioning both studies show a decrease, to roughly 0.39 and 0.73 of the peak after −40 mV.",
+            "replay": {
+              "status": "partial",
+              "assessment": "At each paper’s test voltage the immediate-test calcium proxy gives about 0.055 and 0.053. Both experiments lack a panel-specific recovery interval. The compiled law has no barium-specific kinetics or permeability."
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "sugar-phosphotransfer",
       "category": "pumps-and-cotransport",
       "title": "Chemical stall and material balance of PEP-dependent sugar transport",
@@ -5672,12 +5937,14 @@
         }
       },
       "numerical": {
-        "status": "open",
+        "status": "checked",
         "comparisons": [
+          "landed-shared-field-mixing-heat",
+          "landed-shared-field-trace-heat",
           "shared-field-mixing-heat",
           "shared-field-trace-secretion"
         ],
-        "result": "On the revised Phase 2a candidate, all 32 ordinary controls matched the per-port energies, with a maximum absolute residual of 8.33 × 10⁻¹⁷ pJ. All 12 trace-stock observations also passed. Their largest scaled port-heat error was 1.03 × 10⁻¹⁵ against a 440-digit reference. The earlier candidate underbooked one port’s heat by up to 19.94%. At 310 K the ordinary counterflow case restored exactly 1 fmol and released 0.337166 pJ. Replay on a landed multi-port engine is open."
+        "result": "On the published multi-port engine all 32 ordinary observations passed, with maximum absolute energy residual 8.33 × 10⁻¹⁷ pJ. All 12 trace-stock observations passed, with maximum scaled per-port heat error 1.03 × 10⁻¹⁵ against a 440-digit reference. At 310 K an opposing transfer restored 1 fmol and released 0.337166 pJ. An earlier candidate underbooked one port’s heat by up to 19.94%."
       },
       "biology": {
         "status": "open",
@@ -6199,11 +6466,12 @@
         }
       },
       "numerical": {
-        "status": "open",
+        "status": "failed",
         "comparisons": [
+          "landed-shared-voxel-return",
           "shared-voxel-rational-return"
         ],
-        "result": "Six exact-rational controls pass across 16 orderings. The initial Phase 2a candidate gave two different three-port allocations and an order-dependent refusal. On the subsequent candidate the allocation matched in all six orders, and both two-port orders refused and rolled back at the deep-depletion boundary. The positive exact endpoint of 3 × 2⁻⁵⁵ fmol was therefore unrecovered. A replay on a landed multi-port engine remains open."
+        "result": "On the published engine NumPy and compiled CPU JAX agreed in all port orders. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails."
       },
       "biology": {
         "status": "not_assessable",

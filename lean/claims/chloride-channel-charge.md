@@ -13,11 +13,11 @@ For the gate-free Cl⁻ population, outward material flux J produces outward ele
 
 **Proved**
 
-- [CellsProofs.Transport.IonChannels.chloride_flux](../CellsProofs/Transport/IonChannels.lean#L160)
-- [CellsProofs.Transport.IonChannels.chloride_reversal_iff](../CellsProofs/Transport/IonChannels.lean#L168)
-- [CellsProofs.Transport.IonChannels.chloride_current_positive_iff](../CellsProofs/Transport/IonChannels.lean#L183)
-- [CellsProofs.Transport.IonChannels.other_flux](../CellsProofs/Transport/IonChannels.lean#L202)
-- [CellsProofs.Transport.IonChannels.patch_booking](../CellsProofs/Transport/IonChannels.lean#L211)
+- [CellsProofs.Transport.IonChannels.chloride_flux](../CellsProofs/Transport/IonChannels.lean#L197)
+- [CellsProofs.Transport.IonChannels.chloride_reversal_iff](../CellsProofs/Transport/IonChannels.lean#L205)
+- [CellsProofs.Transport.IonChannels.chloride_current_positive_iff](../CellsProofs/Transport/IonChannels.lean#L220)
+- [CellsProofs.Transport.IonChannels.other_flux](../CellsProofs/Transport/IonChannels.lean#L239)
+- [CellsProofs.Transport.IonChannels.patch_booking](../CellsProofs/Transport/IonChannels.lean#L248)
 
 Direct proof subject `cells.channel.clleak_always_open@1`
 
