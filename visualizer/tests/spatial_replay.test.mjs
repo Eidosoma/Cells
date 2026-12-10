@@ -1418,8 +1418,6 @@ const BREACHES = [
   // B4: a path with a part of 300 characters, which the system cannot reach (ENAMETOOLONG, out of the tools' validator):
   // a file that is not there, as the reader says it.
   { ...TURNS, name: "a view's path with a part of 300 characters (B4)", code: "path.missing", also: ["document.missing", "index.field"], make: (b) => b.manifest((m) => (m.runs[0].view = `runs/${"a".repeat(300)}/view.json`)) },
-  // F9 of the search the review asked for: a view this user may not read (EACCES, thrown out of the reader's folder
-  // resolver before), a file that is not there in both.
   // F2 of the search, the lane's proposal: an array has at most NAMES.limits.axes (8) axes, said before any product of its
   // shape is taken.
   { ...TURNS, name: "an array of 9 axes (F2 of the search)", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays.nine = { array_id: "nine", dtype: "uint8", byte_order: "little", order: "C", shape: Array(9).fill(1), axes: Array.from({ length: 9 }, (_, k) => `a${k}`), index_maps: {}, chunks: [{ resource: "data/segment-0000-0000.bin", row_start: 0, row_count: 1, byte_offset: 0, byte_length: 1 }] })) },
@@ -1428,7 +1426,6 @@ const BREACHES = [
   // descriptors alone (size.cap), before any mask or row of them is read.
   { ...TURNS, name: "an array over the bytes of another (F3 of the search)", code: "chunk.bounds", make: (b) => b.index((i) => (i.arrays.twin = { ...i.arrays["shaft-phase-values"], array_id: "twin" })) },
   { ...TAKEN, name: "a field's samples declared past the limit of a run's fields (F3 of the search)", code: "size.cap", also: ["chunk.length"], make: (b) => b.index((i) => { const d = i.arrays["level-s0"]; d.shape = [d.shape[0], ...d.shape.slice(1).map(() => 4096)]; }) },
-  { ...TURNS, name: "a view that may not be read (F9 of the search)", code: "path.missing", stamp: false, make: (b) => chmodSync(b.viewFile(), 0) },
   // NB1: a pair's member whose number a uint32 does not hold, taken by its form before. NB2: an integer of 4,301 digits,
   // more than Python's int() reads (json.invalid in the tools' validator before, value.finite in the reader).
   { of: "field-exchange-paired", run: "taken", name: "a pair's member whose number a uint32 does not hold (NB1)", code: "comparison.pair", make: (b) => b.manifest((m) => (m.comparisons.at(-1).pairs.entities[0].crowd = "swarm:4294967296")) },
@@ -1612,6 +1609,19 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     assert.ok(performance.now() - started < 10_000, `the reader's validator ran past 10 s on ${name}`);
     assert.deepEqual(codesOf(ours), codesOf([JSON.parse(theirs.stdout)].flat()[0]), name);
   }
+});
+
+// F9 of the search the review asked for: a view this user may not read (EACCES, thrown out of the reader's folder resolver
+// before), a file that is not there in both validators. A process that is root reads a file of mode 000, so there the row
+// cannot hold, and it says it is skipped.
+const ROOT_PROCESS = typeof process.getuid === "function" && process.getuid() === 0;
+test("a view that may not be read is a file that is not there, in both validators (F9 of the search)", { skip: ROOT_PROCESS ? "skipped: this process is root, which reads a file of mode 000, so a view that may not be read cannot be made" : false }, async () => {
+  const at = path.join(scratch, "unreadable", "view");
+  cpSync(path.join(play, TURNS.of), at, { recursive: true });
+  chmodSync(breaker(at, TURNS.run).viewFile(), 0);
+  const theirs = codesOf([JSON.parse(tool("check_replay_package.py", "--json", at).stdout)].flat()[0]);
+  assert.deepEqual(theirs, ["path.missing"]);
+  assert.deepEqual(codesOf(await checkPackage(folderResolver(at))), theirs);
 });
 
 // ---------------------------------------------------------------- how a package is first shown (revision 2.0, step 7)
