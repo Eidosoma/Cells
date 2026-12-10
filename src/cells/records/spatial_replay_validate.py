@@ -2681,22 +2681,46 @@ def read_events(package, view, file, run_id):
 HELD = ("hold", "sample_only")  # the policies under which a sample at a time breaks a track there
 
 
-def held_at(track, time, segments):
-    """Whether a track has a sample at `time`, as the same 64-bit number, in an entry whose every array is held or read
-    at its samples only (each policy of the track's kind is hold or sample_only): such a sample breaks it there.
-    `segments` is the track's stream: {segment id: its times}. A track of a kind the contract does not have has none."""
-    kind = track.get("kind")
-    if not (isinstance(kind, str) and kind in TRACKS):
+class HeldSamples:
+    """Where a track has a sample at a time, as the same 64-bit number, in an entry whose every
+    array is held or read at its samples only (each policy of the track's kind is hold or
+    sample_only): such a sample breaks it there. Made once for each track an event breaks (B6
+    of the bounds round's search: each break walked every entry of the track, 16,000 entries by
+    16,000 breaks past 60 s): each segment of such an entry once, its times as they are kept,
+    ordered by their first time beside the furthest last time so far, so that a time is searched
+    only in the segments that can hold it (in a stream whose segments follow one another, one,
+    or two where one ends where the next starts). `segments` is the track's stream: {segment id:
+    its times}. A track of a kind the contract does not have has none."""
+
+    def __init__(self, track, segments):
+        held, seen, kind = [], set(), track.get("kind")
+        known = isinstance(kind, str) and kind in TRACKS
+        policies = TRACKS[kind]["arrays"](track)[1] if known else None
+        entries = track.get("segments") if isinstance(track.get("segments"), list) else []
+        for entry in entries if policies is not None else []:
+            named = isinstance(entry, dict) and isinstance(entry.get("segment_id"), str)
+            if not (named and isinstance(entry.get("interpolation"), dict)):
+                continue
+            times = segments.get(entry["segment_id"])  # increasing where it is kept (held_in)
+            if times is None or not len(times) or entry["segment_id"] in seen:
+                continue
+            if all(entry["interpolation"].get(role) in HELD for role in policies):
+                seen.add(entry["segment_id"])
+                held.append(times)
+        held.sort(key=lambda times: times[0])
+        self.held, self.firsts = held, [times[0] for times in held]
+        self.reach = list(itertools.accumulate((times[-1] for times in held), max))
+
+    def at(self, time):
+        if not C.number(time):
+            return False
+        time = float(time)
+        j = bisect.bisect_right(self.firsts, time) - 1
+        while j >= 0 and self.reach[j] >= time:  # no segment before j reaches the time
+            if held_in(self.held[j], time):
+                return True
+            j -= 1
         return False
-    _, policies = TRACKS[kind]["arrays"](track)
-    for entry in track.get("segments") if isinstance(track.get("segments"), list) else []:
-        if not (isinstance(entry, dict) and isinstance(entry.get("segment_id"), str) and isinstance(entry.get("interpolation"), dict)):
-            continue
-        times = segments.get(entry["segment_id"])  # strictly increasing where it is kept (held_in)
-        held = all(entry["interpolation"].get(role) in HELD for role in policies)
-        if times is not None and held and C.number(time) and held_in(times, float(time)):
-            return True
-    return False
 
 
 def held_in(times, time):
@@ -2773,7 +2797,7 @@ def check_events(report, events, file, view, tracks, entities, streams, start, e
     """Each event: its identity, its kind (held to the engine's own names where it is sound), its timing, and that a
     track it breaks is broken at its time, as the same number."""
     ids, taken = set(), set()
-    read_once = {}  # stream id -> its Starts
+    read_once, held = {}, {}  # stream id -> its Starts; track id -> its HeldSamples
     supports = {}  # stream id -> the supports of its segments
     for stream in view.get("streams") if isinstance(view.get("streams"), list) else []:
         if isinstance(stream, dict) and is_id(stream.get("stream_id")) and isinstance(stream.get("segments"), list):
@@ -2817,7 +2841,9 @@ def check_events(report, events, file, view, tracks, entities, streams, start, e
                 starts = Starts([support.get("start_s") for support in supports.get(stream, [])])
                 read_once[stream] = starts
             starts = read_once[stream]
-            if not held_at(track, time, streams.get(stream) or {}) and not starts.has(time):
+            if item["track_id"] not in held:  # its held entries made once (B6)
+                held[item["track_id"]] = HeldSamples(track, streams.get(stream) or {})
+            if not held[item["track_id"]].at(time) and not starts.has(time):
                 nearest = starts.nearest(time)
                 report.add("event.boundary", f"{file}: the event {event['event_id']!r} breaks the track {item['track_id']!r} at {float(time)!r}, and its stream has no segment that starts there (the nearest starts at {nearest!r}) and no held sample there: one boundary is one number.", file, here)
 

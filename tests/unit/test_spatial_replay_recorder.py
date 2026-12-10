@@ -2340,6 +2340,21 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
         "print(sorted({item['code'] for item in report['problems']}), len(report['problems']))\n"
     )
     assert bounded(code, memory=384 << 20) == "[] 0\n"
+    # And a track's held entries are found once for the track (B6 of this round's search; about
+    # 0.5 s, one child): 16,000 more entries of `setting` naming no segment, and an event that
+    # breaks it 16,000 times where it has no sample (each break walked every entry: 42 s).
+    write(tmp_path / "entries")
+    view_path = next((tmp_path / "entries" / "runs").glob("*/view.json"))
+    view = json.loads(view_path.read_bytes())
+    setting = next(track for track in view["tracks"] if track["track_id"] == "setting")
+    setting["segments"] += [{"segment_id": "zz"}] * 16_000
+    view_path.write_text(json.dumps(view) + "\n")
+    events_path = next((tmp_path / "entries" / "runs").glob("*/events.json"))
+    said = json.loads(events_path.read_bytes())
+    said["events"][0]["continuity"] = [{"track_id": "setting", "continuous": False}] * 16_000
+    said["events"][0]["timing"] = {"kind": "exact", "time_s": 0.123456789, "sequence": 0}
+    events_path.write_text(json.dumps(said) + "\n")
+    assert checked_in_child(tmp_path / "entries") == "['event.boundary', 'track.segment'] 32000\n"
     # F13 (about 1 s): an index of 10,000 arrays that are no descriptors and, under another key,
     # 10,000 numbers too large for 64 bits; each problem is held against the places not finite of
     # its document by a bisect in their sorted list (each against each place: 21 s).
