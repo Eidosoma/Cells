@@ -1485,3 +1485,73 @@ building.
 
 The lead also noted that main had moved on (D495, FR-87; the logging of FR-88 and FR-89), and that the scale
 round's table of what passes end to end is what the plan for promoting revision 2.0 waits for.
+
+### Revision 2.0 read, and every open choice answered: the lead, 10 December 2026
+
+The lane sent the lead one note of everything open: `spatial-replay-20` at `8654ae820` with its checks, the engine
+commits with no reading on the lane's record, the four mends of the final pass for a second reading, the reader's
+changes since, the two lines main's gate lacks, the four additions to an opening, the limit as measured, a cap on how
+deep a document may nest, and the thirty choices of the building still marked open (O1 to O30, gathered in the final
+pass). The lead answered all of it, with main at `398e54c07` (D496).
+
+**Read, and clean.** The engine's commits `95bac11f1..02392d392` (the scale round `78b1359c1`, `f7eb891bc`,
+`3723169ea`; the polish of `body_model_wrong`, `c750d5a8b`; the hints `323b70436`, `689e17928`; the final pass
+`8237d4a13`, `17334696a`, `ef623d030`, `02392d392`). The final pass's four mends, read a second time and approved
+(`8237d4a13`, `ef623d030`; the reader's `c96cc3284`, `eaeca7d4b`): a `directed` rate held to the contract's words of
+direction, a member's id in `pairs.entities` held by an id's form, an absent `parent_frame_id` and an absent
+population's `entity_id` read as `null`. The reader since the final pass (`0d5ed74ac..8654ae820` over the contract's
+text, `arrays.js`, `grid_reader.js` and `package.js`), approved: the store's `pin` and `unpin`, `fieldRowsFirst`, a
+grid checked a row at a time from one fetch with its problems in the same order, the pacer's `wait` and `account`,
+and the plan of the frames a caller wants. **Not read line by line:** the 21 engine commits from the cut through the
+first half of step 6 (`ccd7edcf0..f4e496df6` over the engine's paths). The lead will have a reviewer who built none of
+it cover the engine's whole diff beside the promotion gate, before revision 2.0 lands.
+
+**The gate and the promotion.** The lead adds `visualizer/tools/pack_fields.py` to the gate's two lists for the
+landing. Milestone 0 is recorded again by the lead straight into `visualizer/tests/engine-packages/m0-free-rotor/` at
+promotion, from a frozen snapshot, so that the lane's recording folder never lands on main; the lane's branch is not
+gated before promotion with that folder added to the lists. The recorder's promoted version is `0.4.0`, agreed. The
+lead renames the constant and writes the status line of the contract's text at promotion, as the lane's note for the
+promotion lists them. The lane folds in main at `398e54c07`, the refreshed Engine map, and the rulings below, checks
+the whole, and pushes one head as the viewer's branch; the lead then runs the independent review of the engine's side
+and the combined promotion gate. One gate, not two: the viewer's branch as pushed before (`8c7597caf`) is not gated
+alone.
+
+**The rulings.**
+
+| What the lane asked | The lead |
+| --- | --- |
+| The four additions to an opening (`PRESENTATION.md`, "Added on 9 December 2026") | **Approved as specified, all four:** a `fields` entry as a field's id or `{field_id, drawn}`, `drawn` over `slice`, `level` and `volume`, an unknown or unsupported way falling back to the viewer's default with a note, and the recorder refusing a word that is not one of the three; `opening.exchange` as `{track_id}` with an optional `entity_id`; `opening.trails_of`; `opening.select`. A stretch of time, a trail's length, a scale's range, an opacity, a level of detail and a slice's place stay out of the hints. Before promotion or straight after it, as the lane chooses, said before the promotion gate. **The lane's choice: before promotion.** |
+| The limit of a run's fields, and the two holds of the page's thread near it | **Approved: 4 GiB is the promoted limit.** With 3.86 to 4.28 GB passing end to end under 8 GiB, the paced check's holds within a frame, and the two holds that happen once (opening a run, a whole `present` mask: 72 to 114 ms; in a browser no more than 74 ms at 256 cells an axis and 12 saved times, the first row drawn in 5 to 5.6 s), it meets the bar. Neither hold need go below a frame, and no worker is needed, before promotion. |
+| A cap on how deep a document may nest (O28) | **64, the same in both validators, said as `json.invalid`:** eight times the deepest document the contract makes, and far below where either validator stopped. |
+| O1 | Yes: `"1"`, any other refused. |
+| O2 | Yes: the opening exactly as the contract's text has it. |
+| O3 | Yes: `run.parameters`, `comparison.sweep`, `comparison.field`, `comparison.change`. |
+| O4 to O7 | Confirmed as built. |
+| O8 | Yes: `value.finite` alone takes the place of the field's own code, and nothing more is said of that place or above it. |
+| O9 | Yes: those arrays give neither `value_min` nor `value_max`. |
+| O10 | Confirmed as built. |
+| O11 | Yes: a partial coarse cell at a grid's high edge is the mean of the fine cells that remain, and is not masked. |
+| O12 | Yes: `track.field`, `population.track`. |
+| O13 | Confirmed as built; the version becomes `0.4.0` at promotion. |
+| O14 to O17 | Confirmed as built. |
+| O18 | Yes: both are left as the run's own statement. |
+| O19 | Yes: `from_entity_id`, `to_entity_id`. |
+| O20 | Yes: `population.table`, `surface.entities`, `quantity.summary`, `entity.id`. |
+| O21 to O24 | Yes. |
+| O25 | Its choices 1 to 8 and 10 confirmed as built. Its ninth, yes: a JSON number too large for a 64-bit float inside the document of hints drops the document (`presentation.dropped`): a stated exception to `value.finite`, so that a bad hint never refuses a package that is otherwise sound. |
+| O26 | Yes. |
+| O27 | Keep the id's form (an id, or `<population>:<number>`), the same for `centre_on`, a series' `entity_id`, `pairs.entities`, `trails_of` and `select`. |
+| O29 | **Refuse** a map of a `sample` axis, as `array.descriptor`, in both validators, so that the code holds rule 14 with no exception. |
+| O30 | Keep main's behaviour for the promotion, as the contract's text says it; a later tidying is optional. |
+| A third word of `worked` | `worked` stays closed to `rate` and `turns` for revision 2.0; answer 22 is not opened again before promotion. |
+
+**The engine's documents the lane had listed as reading against the record** were corrected on main in D496 (D486
+and `PROGRESS.md`, FR-81's status, the declarations' format, the second design note of the moving field exchange,
+the pump composite's row); the exchange operator's own docstrings, the manifest's export of its later phases and a
+library page for it are queued by the lead for a gated landing.
+
+**The lane, after these answers:** the four additions are built as data and then by the view; the cap of 64 and the
+refusal of a `sample` axis's map are built in both validators, each in its own commits; every mark "open to the
+lead" is turned to its answer; main at `398e54c07` and the refreshed Engine map are merged; the whole is checked and
+pushed as one head. The promotion's own steps (the version, Milestone 0's recording, the renames, the status line)
+stay the lead's.
