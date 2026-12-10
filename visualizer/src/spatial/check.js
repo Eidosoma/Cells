@@ -2711,6 +2711,39 @@ function checkOnExchanges({ add, index, file }, view, tracks, exchanges, declare
  *   lives: entity id -> its lifetime { birth_s, death_s }, for each entity that is sound
  *   fields: field id -> its declaration, for each field given by a rule with nothing wrong (revision 2.0, step 3)
  */
+/**
+ * Where the walk from the frame `name` up its declared parents stops: null where it reaches world, else [the parent it
+ * stops at]: one not declared, or one it met before (a loop). One walk settles every frame on its path in `reach`, and a
+ * walk that meets a settled frame takes its result, which is the walk's own (the tools' validator's reach_of): F5 of the
+ * search, 10 December 2026 (each frame walked the whole chain, a chain's length squared).
+ */
+function reachOf(name, frames, reach) {
+  const path = [], place = new Map();
+  let here = name;
+  while (!reach.has(here)) {
+    place.set(here, path.length);
+    path.push(here);
+    const parent = frames.get(here).frame.parent_frame_id;
+    if (parent === "world") {
+      reach.set(here, null);
+      break;
+    }
+    if (!frames.has(parent)) {
+      reach.set(here, [parent]);
+      break;
+    }
+    if (place.has(parent)) {
+      const entry = place.get(parent);
+      path.forEach((member, k) => reach.set(member, k >= entry ? [member] : [parent]));
+      return reach.get(name);
+    }
+    here = parent;
+  }
+  const result = reach.get(here);
+  for (const member of path) if (!reach.has(member)) reach.set(member, result);
+  return reach.get(name);
+}
+
 export function checkView(add, view, index, file, runId, { example = false, asked = null, parameterIds = new Set(), given = null } = {}) {
   if (!isObject(view)) return add("view.field", `${file} is not a JSON object.`, file), null;
   if (view.format !== FORMATS.view) return add("view.format", `${file} gives the format ${JSON.stringify(view.format)}, not ${FORMATS.view}.${namedFormat(view.format)}`, file, "format"), null;
@@ -2955,7 +2988,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
 
   // ---- frames
   const frames = new Map();
-  const listed = Array.isArray(view.frames) ? view.frames : [];
+  const listed = Array.isArray(view.frames) ? view.frames : [], reach = new Map();
   for (const [f, frame] of listed.entries()) {
     if (!(isObject(frame) && isId(frame.frame_id) && frame.frame_id !== "world" && !frames.has(frame.frame_id))) {
       add("frame.id", `${file}: the frame at frames[${f}] has no id of its own (\`world\` is the root and is never declared).`, file, `frames[${f}]`);
@@ -2967,17 +3000,10 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     const at = `frames[${f}]`;
     const read = isObject(frame) ? frames.get(frame.frame_id) : null;
     if (!read || read.frame !== frame) continue;
-    const name = frame.frame_id, seen = new Set([name]);
-    for (let here = frame; ; ) {
-      const parent = here.parent_frame_id;
-      if (parent === "world") break;
-      if (!frames.has(parent) || seen.has(parent)) {
-        add("frame.parent", `${file}: the frame ${JSON.stringify(name)} does not reach \`world\` through declared parents (at ${JSON.stringify(parent)}).`, file, `${at}.parent_frame_id`);
-        read.sound = false;
-        break;
-      }
-      seen.add(parent);
-      here = frames.get(parent).frame;
+    const name = frame.frame_id, stop = reachOf(name, frames, reach);
+    if (stop !== null) {
+      add("frame.parent", `${file}: the frame ${JSON.stringify(name)} does not reach \`world\` through declared parents (at ${JSON.stringify(stop[0])}).`, file, `${at}.parent_frame_id`);
+      read.sound = false;
     }
     // Every frame states where it comes from (section 5.4).
     origin(add, frame.origin, file, `${at}.origin`);
