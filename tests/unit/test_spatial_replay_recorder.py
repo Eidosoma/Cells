@@ -2272,6 +2272,39 @@ def test_the_bricks_of_an_array_of_no_rows_are_not_all_made(tmp_path):
     assert bounded(code) == "None\n"
 
 
+def checked_in_child(folder):
+    """V.check of `folder` in a bounded child: its codes, or None where it ran past the bound."""
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        f"report = V.check({str(folder)!r})\n"
+        "print(sorted({item['code'] for item in report['problems']}), len(report['problems']))\n"
+    )
+    return bounded(code)
+
+
+def test_walks_cost_their_counts_not_their_products(tmp_path):
+    # The search the lead's review asked for, 10 December 2026: walks that cost the product of two
+    # counts a document sets, within its caps. Each part is one child under 10 s that runs past it
+    # before its mend, and says what it said before.
+    # F14 (about 1 s): a sweep over 6,000 cases, each its own run whose documents are not there;
+    # each case's point is held once in a set (each against every earlier point: 25 s).
+    write(tmp_path / "sweep")
+    path = tmp_path / "sweep" / C.MANIFEST_FILE
+    manifest = json.loads(path.read_bytes())
+    first = manifest["runs"][0]
+    manifest["parameters"] = [{"parameter_id": "p", "label": "p", "unit": "1"}]
+    manifest["runs"] = [
+        dict(first, run_id=f"r{k}", case_id=f"c{k}", parameters={"p": k},
+             view=f"runs/r{k}/view.json", source_arrays=f"runs/r{k}/source_arrays.json")
+        for k in range(6000)
+    ]
+    cases = [f"c{k}" for k in range(6000)]
+    sweep = {"comparison_id": "s", "kind": "sweep", "label": "s", "says": "s", "cases": cases}
+    manifest["comparisons"] = [{**sweep, "parameter_ids": ["p"]}]
+    path.write_text(json.dumps(manifest, separators=(",", ":")) + "\n")
+    assert checked_in_child(tmp_path / "sweep") == "['path.missing'] 12000\n"
+
+
 def test_many_maps_over_many_axes_cost_their_maps(tmp_path):
     # F12 of the search the lead's review asked for, 10 December 2026 (about 0.8 s: one toy written
     # and checked in a child): an array of 30,000 axes of one place, each but the first mapped to

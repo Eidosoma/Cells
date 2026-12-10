@@ -6461,6 +6461,14 @@ def same_value(a, b):
     return a == b
 
 
+def point_key(value):
+    """A number of a sweep's point as same_value compares it: a finite number by its 64-bit
+    value (+0 and -0 one key), one that is not finite by its sign."""
+    if value_kind(value) == "number":
+        return ("number", float(value))
+    return ("infinite", value > 0)
+
+
 def numeric(value):
     """A number, finite or not (whether it is finite is value.finite's): never true or false."""
     return value_kind(value) in ("number", "infinite")
@@ -6601,7 +6609,9 @@ def check_comparisons(report, manifest, runs, picks):
                 for parameter_id in ids:
                     if parameter_id not in declared:
                         report.add("comparison.sweep", f"{file}: the sweep at {at} is over {parameter_id!r}, which the manifest does not declare.", file, f"{at}.parameter_ids")
-                points = []
+                # Each point once in a set, keyed as same_value compares them (F14 of the
+                # search, 10 December 2026: each against every earlier point cost its square).
+                points = set()
                 for case_id in held:
                     for member in cases[case_id]:
                         for parameter_id in ids:
@@ -6610,9 +6620,12 @@ def check_comparisons(report, manifest, runs, picks):
                     given = cases[case_id][0]["parameters"] or {}
                     point = [given.get(parameter_id) for parameter_id in ids]
                     if all(numeric(value) for value in point):
-                        if any(all(same_value(a, b) for a, b in zip(point, other)) for other in points):
-                            report.add("comparison.sweep", f"{file}: the sweep at {at}: the case {case_id!r} gives the same point as another of its cases.", file, f"{at}.cases")
-                        points.append(point)
+                        key = tuple(point_key(value) for value in point)
+                        if key in points:
+                            said = f"the case {case_id!r} gives the same point as another"
+                            said = f"{file}: the sweep at {at}: {said} of its cases."
+                            report.add("comparison.sweep", said, file, f"{at}.cases")
+                        points.add(key)
         if kind == "models" and not is_text(item.get("same")):
             report.add("comparison.field", f"{file}: the models at {at} do not say in words what they were given alike (same).", file, f"{at}.same")
         if "pairs" in item:
