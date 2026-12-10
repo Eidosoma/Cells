@@ -70,11 +70,12 @@ validator's ``axis_length``) and not mapped; a mask stays ``[T, entity]``. A qua
 ``see_through``, the six forms of ``shape_forms@1``, and a segment and a surface drawn pass as
 declared.
 
-**Only revision 1.7.** Its validator passes over a field it does not know, so the recorder refuses
-by name, before anything is written, what revision 1.7 does not have: a domain of another kind, a
-track that lies on anything but its entities, a curve's points or a surface's faces or vertices, a
-view section the contract has not, and the fields in ``UNREAD``, which a reader would pass over in
-silence (a curve said to be flat).
+**Only revision 2.0.** Its validator passes over a field it does not know, so the recorder refuses
+by name, before anything is written, what revision 2.0 does not have: a domain of another kind, a
+track that lies on anything but its entities, a curve's points, a surface's faces or vertices or
+a population's members, a view section the contract has not, and the fields in
+``UNREAD``, which a reader would pass over in silence (a curve said to be flat). It writes revision
+2.0's formats (@3) only: a package of revision 1.7 (@2) is not written.
 
 **Files** (sections 5.2, 5.5 and 11), for each run: ``runs/<run_id>/view.json``,
 ``source_arrays.json``, ``evidence.json``, ``events.json`` where there are events, and one raw
@@ -111,7 +112,7 @@ engine's source, and those modules' identities in ``provenance``, in the produce
 ``producer_source`` is for a run in which no Cells engine ran. The evidence document is the
 recorder's: identities only, no path, no argv.
 
-**Parameters and comparisons** (revision 2.0, step 2, on the viewer lane's branch; visualizer/
+**Parameters and comparisons** (revision 2.0, step 2; visualizer/
 docs/spatial_replay_v2/COMPARISONS.md). The package declares the parameters its runs may give
 (``write(parameters=[{parameter_id, label, unit}, ...])``) and states how its runs' cases relate
 (``write(comparisons=[...])``, the contract's own dictionaries: a control, a sweep, or models).
@@ -121,7 +122,7 @@ given, empty where there are none: the recorder finds no sweep and names no cont
 validator would refuse of them (an undeclared parameter, a case that is no run's, a sweep over a
 value that is no number, a change its runs do not hold) is refused before anything is written.
 
-**A field given by a rule** (revision 2.0, step 3, on the viewer lane's branch; visualizer/docs/
+**A field given by a rule** (revision 2.0, step 3; visualizer/docs/
 spatial_replay_v2/FIELDS.md). A run gives its fields as Field carriers (``Run(..., fields=
 (Field(...),))``): each its declaration, its epochs and each epoch's rule, written in the view's
 ``fields`` as given (an empty list where a run has none), with field_rule@1 among the run's
@@ -130,7 +131,7 @@ What a validator would refuse of them is refused before anything is written. The
 evaluation of a rule is ``field_value`` (the name table's), which a producer may ask for its rule's
 value at a body's place; the recorder holds no recorded value to the rule.
 
-**A field given on a grid** (revision 2.0, step 6, on the viewer lane's branch; FIELDS.md, "What a
+**A field given on a grid** (revision 2.0, step 6; FIELDS.md, "What a
 producer would write"). A Field gives an epoch's grid in place of its rule (``Field.grid``, by the
 epoch's id), with its samples: their stream, their values as the run saved them (float64 or
 float32, never narrowed), their mask and the grid's present mask where given, their policy in time
@@ -150,7 +151,7 @@ body. An exchange of a population's members gives its arrays by the pair (grid e
 epoch). The recorder writes a track of kind ``exchange`` with each chunk's least and most of the
 amounts read, works out field_exchange@1, and refuses with words what a validator would refuse.
 
-**A population** (revision 2.0, step 5, on the viewer lane's branch; visualizer/docs/
+**A population** (revision 2.0, step 5; visualizer/docs/
 spatial_replay_v2/POPULATIONS.md). Many like bodies are one ``Domain`` of the kind ``population``:
 its declaration (``entity_id``, the bodies as a whole, of the instance kind context; ``of``, what
 each member is; its epochs, each with its ``member_count``) and each epoch's table beside it by
@@ -249,7 +250,7 @@ RECORDED = ("domains", "fields", "streams", "tracks", "events")
 VIEW_OPTIONAL = ("laws", "constants", "unstated")  # Shown by a reader, drawn from by none.
 # A view's optional sections the contract reads (revision 2.0, step 8): its body models.
 VIEW_READ = ("body_models",)
-# Fields revision 1.7 does not have, which its reader would pass over in silence, by the kind of
+# Fields revision 2.0 does not have, which its reader would pass over in silence, by the kind of
 # domain that gives them: a curve said to be flat (a surface may say it). Refused by name. A
 # quantity's members and directed, a shape's see_through and a junction's two kinds of relationship
 # are revision 1.7's, and are written; so are a large sheet's (revision 2.0, step 5).
@@ -706,12 +707,12 @@ def document(data):
 
 
 def unread(fields, what, name):
-    """Refuse, by name, any field of UNREAD[what] that `fields` gives: revision 1.7 does not have
+    """Refuse, by name, any field of UNREAD[what] that `fields` gives: revision 2.0 does not have
     it, and its reader would pass it over in silence."""
     given = [key for key in UNREAD[what] if isinstance(fields, dict) and key in fields]
     if given:
         raise RecordingRefused(
-            f"{name} gives {', '.join(given)}, which revision 1.7 of the contract does not have "
+            f"{name} gives {', '.join(given)}, which revision 2.0 of the contract does not have "
             "and its reader would pass over in silence: it is not written"
         )
 
@@ -1026,7 +1027,7 @@ def domain_written(domain, view, arrays, populations=()):
     name, said, epochs = fields.get("domain_id"), fields.get("kind"), fields.get("epochs")
     if not (isinstance(said, str) and said in C.DOMAIN_KINDS):
         raise RecordingRefused(
-            f"the domain {name!r} is of the kind {said!r}, which revision 1.7 of the contract does "
+            f"the domain {name!r} is of the kind {said!r}, which revision 2.0 of the contract does "
             f"not read: a domain is of the kind {', '.join(C.DOMAIN_KINDS)}"
         )
     good = isinstance(name, str) and re.fullmatch(C.ID_PATTERN, name) and isinstance(epochs, list)
@@ -1607,14 +1608,14 @@ def lies_on(fields):
     elements, with the field that says where (``by``): a curve its domain, its material frames and
     a quantity on its points the curve whose points they share (``follows``), and a surface that
     moves and a quantity on its faces or vertices their domain. A quantity that says it lies on
-    anything else is refused: revision 1.7 has no other place. A track of a population (revision
+    anything else is refused: revision 2.0 has no other place. A track of a population (revision
     2.0, step 5) lies on the members of each of its entries' epochs, on its entity axis."""
     if "population_id" in fields:
         return {"axis": "entity", "by": "population_id"}
     said = fields.get("association", "entity") if fields.get("kind") == "quantity" else "entity"
     if not (isinstance(said, str) and said in C.QUANTITY_ASSOCIATIONS):
         raise RecordingRefused(
-            f"the quantity track {fields.get('track_id')!r} lies on {said!r}, which revision 1.7 "
+            f"the quantity track {fields.get('track_id')!r} lies on {said!r}, which revision 2.0 "
             "of the contract does not have: a track lies on its entities, a curve's points or a "
             f"surface's faces or vertices (association {' or '.join(C.QUANTITY_ASSOCIATIONS)})"
         )

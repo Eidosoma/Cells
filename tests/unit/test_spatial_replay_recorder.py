@@ -1057,20 +1057,20 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=filament(line_at=None)), "'f0-line' has values beside a change of epoch .* 0.5"),
         # An epoch that starts inside a segment: the stream is not cut where it changes.
         (dict(run=filament(cuts=())), "the stream 'shape' is not cut at 0.5, where an epoch of"),
-        # By name, what revision 1.7 does not have: another kind of domain, a quantity on edges, a
+        # By name, what revision 2.0 does not have: another kind of domain, a quantity on edges, a
         # section the contract has not, a curve said to be flat (a surface may say it).
         (
             dict(run=amended(filament(), domain={"kind": "volume"})),
-            "the domain 'f0-domain' is of the kind 'volume', which revision 1.7",
+            "the domain 'f0-domain' is of the kind 'volume', which revision 2.0",
         ),
         (
             dict(run=amended(toy(), track=(1, {"association": "edge"}))),
-            "the quantity track 'speed' lies on 'edge', which revision 1.7",
+            "the quantity track 'speed' lies on 'edge', which revision 2.0",
         ),
         (dict(run=amended(toy(), camera_presets=[])), r"gives \['camera_presets'\]: the recorder"),
         (
             dict(run=amended(filament(), domain={"flat": True})),
-            "the domain 'f0-domain' gives flat, which revision 1.7",
+            "the domain 'f0-domain' gives flat, which revision 2.0",
         ),
         # On a surface's faces, in a domain the run does not have.
         (

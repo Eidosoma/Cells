@@ -18,8 +18,10 @@ What it keeps to:
   * Times are compared as 64-bit numbers with no tolerance (section 9.1), and where two differ both places are named.
   * It judges no science: it says whether a package can be read, never whether a run is right.
 
-Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.7: revision 1.6, agreed
-1 December 2026, with the rows promoted on 7 December 2026); canonical validator under ``src/cells/records/``. This
+Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md and the contract's
+text, visualizer/schema/SPATIAL_REPLAY.md (revision 2.0, over revision 1.7: revision 1.6, agreed 1
+December 2026, with the rows promoted on 7 December 2026); canonical validator under
+``src/cells/records/``. This
 reader holds the documents and the tracks built so far: the manifest, a run's view (time, frames, entities and their
 lifetimes, relationships and the junctions they make, shapes of fifteen kinds, streams, phase tracks, quantities on
 entities with their masks (numbers, numbers over named members, vectors and categories, and how a quantity of
@@ -29,20 +31,20 @@ vertices, and events), its array index and its data. A track of a kind it does n
 in silence. Each kind of domain is a class (Domain, and one class for each kind, named in DOMAINS); each kind of shape
 is an entry of a table (SHAPES, its dimensions by their rules). Standard library only. Revision 1.7 added to revision
 1.6: surfaces (sheet_geometry@1, surface_quantity@1), the six forms and see_through of shape_forms@1, a quantity's
-members (quantity_members@1) and junctions (junctions@1). The breaking cut of revision 2.0, drafted on the viewer
-lane's branch and not promoted, writes the formats as @3 and the schema version as 3.0.0: a document of revision 1.6
-or 1.7 (@2) is refused by its format, and named as of an earlier revision. Its step 2 is drafted too: the manifest's
-parameters and comparisons, and a run's parameters and replicate (visualizer/docs/spatial_replay_v2/COMPARISONS.md),
-held from the manifest alone (check_comparisons) and across the views of the runs they name (check_comparison_runs),
-under six codes of their own. So is its step 3: a field given by a rule, a view's `fields`
-(visualizer/docs/spatial_replay_v2/FIELDS.md), held by check_fields under three codes of its own
-(field.field, field.epoch, field.rule) and value.finite, unit.norm, origin.kind, quantity.field and
-capability.undeclared; and a quantity's sampled_from, by check_sampled. So is its step 4, storage:
-each chunk's least and most of an array a scale is read from (chunk.range: check_ranges where an
-array is named, check_range where its rows are read), the end of an entity axis's map (an index
-that still gives index_maps.entity is array.descriptor), and the layout of an array cut into
-bricks (bricks_wrong, unbricked), which no array of this step gives: `bricks` and `brick` are
-refused by name as step 6's (chunk.brick), and array_bricks@1 is required by their presence.
+members (quantity_members@1) and junctions (junctions@1). Revision 2.0 writes the formats as @3
+and the schema version as 3.0.0: a document of revision 1.6 or 1.7 (@2) is refused by its
+format, and named as of an earlier revision. It adds the manifest's parameters and comparisons,
+and a run's parameters and replicate (visualizer/docs/spatial_replay_v2/COMPARISONS.md), held
+from the manifest alone (check_comparisons) and across the views of the runs they name
+(check_comparison_runs); a field given by a rule or on a grid, a view's `fields`, a quantity's
+sampled_from and an exchange between bodies and a field (FIELDS.md: check_fields,
+check_sampled); storage: each chunk's least and most of an array a scale is read from
+(chunk.range), no map of an entity axis or of a sample axis (array.descriptor), and arrays cut
+into bricks (array_bricks@1, bricks_wrong); populations, a large sheet stated through them, and
+summaries (POPULATIONS.md); body models and what models a part (BODY_MODELS.md,
+MODELLED_PARTS.md); a document of hints on how a package is first shown (PRESENTATION.md:
+presentation_held, the note presentation.dropped); and a document nests at most 64 deep
+(json.invalid past it).
 """
 
 from __future__ import annotations

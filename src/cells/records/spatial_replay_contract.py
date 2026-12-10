@@ -1,21 +1,22 @@
 """The names, limits and small shared rules of the spatial replay contract, v2.
 
-Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.7: revision
-1.6, agreed 1 December 2026, with the rows promoted on 7 December 2026: surfaces and quantities
-on their faces and vertices, six more forms and a see-through shape, a quantity's members, and
-junctions), with the breaking cut of revision 2.0 drafted on the viewer lane's branch and not
-promoted: the formats are @3 and the schema version 3.0.0 (the lead's ruling on versions,
+Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md and the contract's
+text, visualizer/schema/SPATIAL_REPLAY.md: revision 2.0, over revision 1.7 (revision 1.6, agreed
+1 December 2026, with the rows promoted on 7 December 2026: surfaces and quantities on their faces
+and vertices, six more forms and a see-through shape, a quantity's members, and junctions).
+Revision 2.0 makes the formats @3 and the schema version 3.0.0 (the lead's ruling on versions,
 7 December 2026), and a document of revision 1.6 or 1.7 (@2) is refused by its format, in words.
-Revision 2.0's step 2 is drafted too: a package's parameters and its comparisons, in the manifest
-(visualizer/docs/spatial_replay_v2/COMPARISONS.md); and its step 3: a field given by a rule, a
-view's `fields` (visualizer/docs/spatial_replay_v2/FIELDS.md), with the one evaluation of a rule
-in Python, field_value, which the reader's src/spatial/fields.js gives to the same 64 bits; and its
-step 4, storage: each chunk's least and most (RANGE_KEYS), no map of an entity axis, and the
-layout of bricks (array_bricks@1, brick_counts, brick_extent), which no array of this step gives;
-and its step 5: populations (populations@1, POPULATION_COLUMNS, a member's derived id: member_id,
-member_parts, member_number) and a large sheet stated through them (JUNCTION_FIELDS,
-JUNCTION_COLUMNS, FACE_POPULATION_KEYS) and a summary over one (SUMMARY_STATISTICS); and its step 7:
-a document of hints on how a package is first shown (cells.presentation@3,
+It adds a package's parameters and its comparisons, in the manifest
+(visualizer/docs/spatial_replay_v2/COMPARISONS.md); a field given by a rule, a view's `fields`
+(visualizer/docs/spatial_replay_v2/FIELDS.md), with the one evaluation of a rule in Python,
+field_value, which the reader's src/spatial/fields.js gives to the same 64 bits, a field given on
+a grid and an exchange between bodies and a field; storage: each chunk's least and most
+(RANGE_KEYS), no map of an entity axis or of a sample axis, the layout of bricks (array_bricks@1,
+brick_counts, brick_extent), and a document nested at most DEPTH_LIMIT deep (nests_past);
+populations (populations@1, POPULATION_COLUMNS, a member's derived id: member_id, member_parts,
+member_number), a large sheet stated through them (JUNCTION_FIELDS, JUNCTION_COLUMNS,
+FACE_POPULATION_KEYS) and a summary over one (SUMMARY_STATISTICS); body models and what models a
+part; and a document of hints on how a package is first shown (cells.presentation@3,
 visualizer/docs/spatial_replay_v2/PRESENTATION.md), with the opening worked out from the manifest
 alone as the reader works it out (opening_of, opening_wrong; src/spatial/comparisons.js and
 src/spatial/presentation.js) and one verdict on a document's meaning (presentation_held).
