@@ -9,7 +9,7 @@ the lane's branch of revision 2.0, step 8, not promoted: "Built", below.)
 viewer's species models (`DECISIONS.md`, decision 15). The viewer's side of that is built on the lane's branch
 (`VIEWER_AND_PACKAGER.md`, section 9): a library of body models, a first model, and a binding made by a stated
 convention, with the viewer's user choosing the model. This document proposes what a package would declare, so that
-it names its model and binds its tracks itself, and the convention is deleted.
+it names its model and binds its tracks itself, and the convention stays only for a run that names none.
 
 **Answered, 7 December 2026.** The engine's lead answered its six questions: each is agreed, and the answers tighten
 the proposal. Each answer stands under its question ("Questions, with the answers"), what they add is listed ("What
@@ -21,7 +21,8 @@ package would declare was not built then, and it stays outside the frozen contra
 
 **Built as data, 9 December 2026** (step 8 of revision 2.0, on the lane's branch, not promoted): what a package
 declares, both validators, the registry of kinds, the recorder, the packager and the reader ("Built", below). The view
-still binds by its convention.
+binds by the entries, the convention only for runs that list none, and opens a package drawn by its model where it
+holds the organism's file ("Built", below).
 
 ## Why
 
@@ -241,7 +242,7 @@ Found while building the first model on the convention (`src/bodies/binding.js`)
 
 ## Further displays
 
-The built display is `tint`: a place takes the colour of a quantity's value on the scale the view already makes.
+The built displays are `tint` (a place takes the colour of a quantity's value on the scale the view already makes), `level` and `beads` ("Built", below).
 The library holds the displays in one table (`PLACE_DISPLAYS`, `src/bodies/body_model.js`), and a model's place
 names its display, so each of these is one entry there and one method of the model that has the place:
 
@@ -385,7 +386,8 @@ None of those is changed here.
 **Built as data, 9 December 2026, on the branch `spatial-replay-20-body-models` made from the lane's integration branch
 `spatial-replay-20` at `090400216`, and not promoted: step 8 of revision 2.0.** What a package declares is in the
 contract's text (`visualizer/schema/SPATIAL_REPLAY.md`, "Body models"), in the specification (sections 4, 6.1, 8.1 and
-12.6) and in the name table; the view's drawing from it is not built yet, and the convention still binds.
+12.6) and in the name table; the view's drawing from it is built (the view's paragraphs in this section), and the convention binds only a run
+that lists no `body_models`.
 
 - **The contract.** A view's `body_models`, optional; a view that lists any requires `body_model@1`
   (`capability.undeclared`); every other breach is `body.model`, but an origin of no kind (`origin.kind`) and a number
@@ -431,11 +433,17 @@ contract's text (`visualizer/schema/SPATIAL_REPLAY.md`, "Body models"), in the s
   above, and in the contract's text.
 - **What the merge must do on the view's side.** The page refuses a run that requires a capability its own list
   (`DRAWS`, `src/lenses/spatial.js`) does not hold, so until the view adds `body_model@1` there it refuses
-  `moving-rod`, `schematic-mounts`, `bodies-in-medium` and the view's own `rods-many`, all of which now require it.
-  The reader's list (`SUPPORTED`) holds it (approved by the lead on 9 December 2026). Adding it is honest once the binding reads the declared model
-  (`run.bodyModel`) before the convention, which can then go. `bodies-in-medium` requires `field_exchange@1` too,
+  `moving-rod`, `schematic-mounts` and `bodies-in-medium`, all of which now require it, and the view's own `rods-many`,
+  which gives a model to its first rod alone.
+  The reader's list (`SUPPORTED`) holds it (approved by the lead on 9 December 2026). It was added to the view's list at the merge of step 8, and the binding reads the declared model
+  (`run.bodyModel`) before the convention since `spatial-replay-20-many-bodies-2`; the convention stays only for runs
+  that list no entries. `bodies-in-medium` requires `field_exchange@1` too,
   which `DRAWS` does not hold yet (the view draws no exchange): the page opens it only once the view draws an
   exchange, or lists the capability as one it shows in words.
+
+**The view's drawing from it, built 9 December 2026 (`spatial-replay-20-many-bodies-2`).** The binding reads each entry before anything else (`bindRun`, `src/bodies/binding.js`); the convention binds only a run that lists none, and the page says it guessed. One model draws every body of an arm, with one drawing per kind of part, each body and each turning part an instance. A part the model draws that no port binds answers a press with an id of its own, which says it is the picture's own. `body_model@1` in `DRAWS` is held by a row that fails if the binding goes back to guessing.
+
+**Built in the view, 10 December 2026, on the branch `spatial-replay-20-many-bodies-3`** (not promoted). A package whose entries name a kind the viewer has a model of and a taxon it holds a species file for opens drawn by that model, the legend saying which sizes are the run's and which the file's; one whose entries name no taxon, or one the viewer holds no file for, opens with its declared shapes and the card says why (answer 1), and `body=shapes` in the address asks for the declared shapes. The displays `level` and `beads` are drawn (`PLACE_DISPLAYS`, `src/bodies/body_model.js`): a level fills the cytoplasm along the cell's length to the value's share of its scale, inside an envelope left glass, and a value past the scale's ends is drawn as no level; beads cross the envelope at each motor, as many as the value's share of the scale's largest magnitude (eight at most), moving out where it is positive and in where it is negative as the playhead moves, which the legend says is the picture's own way of showing the sign, quoting the run's words for it; a quantity that states no sign is drawn with no beads. What the model draws that no port binds is outlined as it is pressed and says that it is the picture's own (answer 7). Not built: the motor drawn as the Machines side draws it (it is still the drum), and a place showing a quantity that lists members, which both validators refuse.
 
 ## Not in this proposal
 
