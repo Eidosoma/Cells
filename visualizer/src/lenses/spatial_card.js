@@ -85,15 +85,17 @@ export class SpatialCard {
     const judged = experiment.judgement?.judged ? `Judged: ${experiment.judgement.answer}` : "Not judged";
     this.sideNote = h("p", { class: "sp-side", role: "status", hidden: view.player.side !== "before" }, "Shown just before the event: the state the run had up to that time.");
     queueMicrotask(() => this.readout()); // its cells are filled once it stands
+    // Each run's whole check (spatial_checks.js): being checked, with its progress written in place, or a run it refused
+    // with the reader's codes, under the standing; a check ended sound below the values. Never said to be sound before
+    // its check has ended.
+    const checked = view.checks?.cardLines?.() ?? { top: [], foot: [] };
     return h(
       "div",
       { class: "sp-controls" },
       h("p", { class: "sp-question" }, experiment.question),
       h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
       ...this.completionRows(),
-      // Each run's whole check (spatial_checks.js): being checked, with its progress written in place; what it found once
-      // it ends; a run it refused, with the reader's codes. Never said to be sound before its check has ended.
-      ...(view.checks?.cardLines?.() ?? []),
+      ...checked.top,
       ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
       ...view.openingWords().map((words) => h("p", { class: "sp-standing sp-opening", role: "status" }, words)),
       // How the package asked to be first shown, and what of it was applied, left or kept by the address (spatial_hints.js).
@@ -116,6 +118,7 @@ export class SpatialCard {
       this.measureSection(),
       this.charting(),
       this.events(),
+      ...checked.foot,
       // What the runs model and what made the package: below the values, which stay in sight above the legend.
       this.modelledControl(),
       this.followChoice()

@@ -406,19 +406,25 @@ export class RunChecks {
     return say("checking", `being checked whole by the reader: ${far}. It is not said to be sound until the check ends${rows > 0 ? ", and a field's saved row is drawn only once the check has held it" : ""}.`);
   }
 
-  /** The card's lines of each run shown's check (spatial_card.js), the progress written in place as the check goes. */
+  /**
+   * The card's lines of each run shown's check (spatial_card.js), the progress written in place as the check goes:
+   * `top`, a check under way, a refusal or an error, under the experiment's standing; `foot`, a check ended sound, said
+   * below the values, so that the card's controls and the head of its values stay in sight above the legend (as what the
+   * runs model does). A check that ends makes the card again, and its line moves.
+   */
   cardLines() {
     this.lines.clear();
-    const out = [];
+    const top = [], foot = [];
     for (const arm of this.view.arms) {
       const found = this.said(arm.run);
       if (!found) continue;
       const line = h("p", { class: `sp-check sp-check-${found.state}`, role: "status", dataset: { run: arm.run.id, state: found.state } }, found.words);
+      const into = found.state === "sound" ? foot : top;
       this.lines.set(arm.run, line);
-      out.push(line);
-      if (found.problems.length) out.push(h("ul", { class: "sp-problems sp-check-problems", dataset: { run: arm.run.id } }, ...found.problems.slice(0, 12).map((problem) => h("li", {}, h("code", {}, problem.code), ` ${problem.says}`))));
+      into.push(line);
+      if (found.problems.length) into.push(h("ul", { class: "sp-problems sp-check-problems", dataset: { run: arm.run.id } }, ...found.problems.slice(0, 12).map((problem) => h("li", {}, h("code", {}, problem.code), ` ${problem.says}`))));
     }
-    return out;
+    return { top, foot };
   }
 
   /** The progress of a check under way, written in place on the card's line where its words changed. */
