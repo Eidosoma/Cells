@@ -958,6 +958,10 @@ const BREACHES = [
   // array is declared, as a map that is not the contract's is, and the array is not read on.
   { ...TURNS, name: "an array that still maps its entity axis", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays["shaft-phase-values"].index_maps.entity = ["shaft-0"])) },
   { ...JOINED, name: "an array of members that still maps its entity axis", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays["cell-amount-values"].index_maps = { entity: ["cell-0", "cell-1", "cell-2", "cell-3"] })) },
+  // O29 (the lead, 10 December 2026): a map of a sample axis, one id for each of its places, passed over before, is
+  // refused as one of an entity axis is, so that rule 14 holds with no exception.
+  { ...TURNS, name: "a segment's times that map their sample axis", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays["shaft-time"].index_maps.sample = Array.from({ length: i.arrays["shaft-time"].shape[0] }, (_, k) => `t${k}`))) },
+  { ...TURNS, name: "a phase's values that map their sample axis", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays["shaft-phase-values"].index_maps.sample = Array.from({ length: i.arrays["shaft-phase-values"].shape[0] }, (_, k) => `t${k}`))) },
   // Bricks are a field's on a grid (step 6): no array of step 4 gives them, so both validators refuse them by name wherever
   // they stand, and require array_bricks@1 by their presence. What of their layout is held now is held by the test below.
   { ...TURNS, name: "an array that gives bricks, its run requiring array_bricks@1", code: "chunk.brick", make: (b) => (b.manifest((m) => m.required_capabilities.push("array_bricks@1")), b.view((v) => v.required_capabilities.push("array_bricks@1")), b.index((i) => (i.arrays["sparse-angle-values"].bricks = [1]))) },
@@ -1394,6 +1398,7 @@ const SOURCE_BREACHES = [
   { of: "driven-shaft", name: "an .npz member that is not there", code: "npz.member", make: (folder) => edit(path.join(folder, "runs", "drag-2", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0].source.member = "another")) },
   { of: "driven-shaft", name: "a source chunk located as a play chunk is", code: "chunk.source", make: (folder) => edit(path.join(folder, "runs", "drag-1", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0] = { resource: "data/native-0000.bin", byte_offset: 0, byte_length: 1032, row_start: 0, row_count: 129, time_min_s: 0, time_max_s: 2 })) },
   { of: "gaps", name: "a run with both a source index and a play index", code: "run.entry", make: (folder) => edit(path.join(folder, NAMES.manifest_file), (m) => (m.runs[0].replay = "runs/masked/replay.json")) },
+  { of: "driven-shaft", name: "a source array that maps its sample axis (O29)", code: "array.descriptor", make: (folder) => edit(path.join(folder, "runs", "drag-1", "source_arrays.json"), (i) => (i.arrays["phase-s0"].index_maps.sample = Array.from({ length: i.arrays["phase-s0"].shape[0] }, (_, k) => `t${k}`))) },
   { of: "gaps", name: "a refused pick whose source document gives no reason", code: "refused.file", make: (folder) => edit(path.join(folder, "runs", "refused", "REFUSED.json"), (d) => (d.reason = "")) },
   // A source package states no reduction of the packaging: no packager has made one yet.
   { of: "driven-shaft", name: "a recording reduction of the packaging in a source package", code: "detail.field", make: (folder) => edit(path.join(folder, "runs", "drag-1", "view.json"), (v) => (v.detail.recording_reduction[0].stage = "packaging")) },
@@ -1711,6 +1716,51 @@ test("a chart of a hint: its rules are one in both validators", () => {
     if (ours !== theirs[k]) wrong.push(`${JSON.stringify(chart)}: the reader ${ours}, the tools ${theirs[k]}`);
   }
   assert.deepEqual(wrong, []);
+});
+
+test("a document nests at most 64 deep: 64 is read, 65 and far past it are json.invalid in both validators, and neither stops", async () => {
+  // Its seconds: about 2 (65 copies of comparisons and driven-shaft, each read by the tools' validator and the packed ones
+  // by the reader's). Its reason: O28, the lead's cap of 10 December 2026. Every JSON document a validator reads, at the
+  // source level and packed, is given a list as its first field, so that the document nests 2, 64, 65, 3,000 and 20,000
+  // deep (its own object counted: {} 1 deep, [[1]] 2). At 64 each validator says what it says at 2; from 65, json.invalid
+  // of that document. The tools' validator stopped at 497 before (a walk that recursed) and the reader at about 2,022: the
+  // depth is now found on the text before it is parsed (nests_past, nestsPast).
+  const DEPTHS = [2, 64, 65, 3000, 20000], compared = ["comparisons", "runs/as-set-0"], events = ["driven-shaft", "runs/drag-1"];
+  const levels = {
+    source: [fixtures, [[compared, NAMES.manifest_file], [compared, NAMES.presentation.file], [compared, "view.json"], [compared, "source_arrays.json"], [compared, "evidence.json"], [events, "events.json"]]],
+    play: [play, [[compared, NAMES.manifest_file], [compared, NAMES.presentation.file], [compared, NAMES.report_file], [compared, "view.json"], [compared, "replay.json"], [compared, "evidence.json"], [events, "events.json"]]],
+  };
+  const made = [];
+  for (const [level, [root, documents]] of Object.entries(levels)) {
+    for (const [[name, run], file] of documents) {
+      const document = file.endsWith(".json") && !file.includes("/") && [NAMES.manifest_file, NAMES.presentation.file, NAMES.report_file].includes(file) ? file : `${run}/${file}`;
+      for (const depth of DEPTHS) {
+        const folder = path.join(scratch, "deep", `${made.length}`.padStart(3, "0")), base = path.join(root, name);
+        cpSync(base, folder, { recursive: true });
+        const file = path.join(folder, document), text = readFileSync(file, "utf8");
+        assert.ok(text.startsWith("{"), document);
+        writeFileSync(file, `{"deep": ${"[".repeat(depth - 1)}${"]".repeat(depth - 1)}, ${text.slice(1)}`);
+        if (level === "play" && document !== NAMES.manifest_file) restamp(folder); // the manifest gives no digest of its own
+        made.push({ level, document, depth, folder });
+      }
+    }
+  }
+  const said = tool("check_replay_package.py", "--json", ...made.map((item) => item.folder));
+  assert.equal(said.status, 1, said.stderr);
+  const theirs = JSON.parse(said.stdout), codes = (report) => [...new Set(report.problems.map((item) => item.code))].sort();
+  const found = new Map(), wrong = [];
+  for (const [k, item] of made.entries()) {
+    const tools = codes(theirs[k]), reader = item.level === "play" ? codes(await checkPackage(folderResolver(item.folder))) : tools;
+    found.set(`${item.level} ${item.document} ${item.depth}`, tools);
+    if (JSON.stringify(tools) !== JSON.stringify(reader)) wrong.push(`${item.level} ${item.document} ${item.depth}: the tools ${tools}, the reader ${reader}`);
+    const named = theirs[k].problems.some((problem) => problem.code === "json.invalid" && problem.file === item.document && /nests deeper than 64/.test(problem.says));
+    if ((item.depth > 64) !== named) wrong.push(`${item.level} ${item.document} ${item.depth}: json.invalid of it ${named}`);
+  }
+  for (const { level, document } of made.filter((item) => item.depth === 2)) if (JSON.stringify(found.get(`${level} ${document} 64`)) !== JSON.stringify(found.get(`${level} ${document} 2`))) wrong.push(`${level} ${document}: 64 deep is not read as 2 deep is`);
+  assert.deepEqual(wrong, []);
+  // The tools' validator on one document 20,000 deep alone answers as for any problem: exit 1 and its report.
+  const alone = tool("check_replay_package.py", "--json", made.find((item) => item.depth === 20000).folder);
+  assert.deepEqual([alone.status, JSON.parse(alone.stdout).readable], [1, false]);
 });
 
 test("the four additions to an opening: one rule in both languages, in the document and against each run of every fixture", () => {
