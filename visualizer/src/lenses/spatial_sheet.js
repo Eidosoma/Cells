@@ -11,8 +11,9 @@
 //     edge (spatial_junctions.js, EdgeJunctions, from the rows here: TableJoins), its two cells found by `from` and `to`
 //     among the faces' numbers;
 //   - a junction that states a seam is drawn as a seam a shape of kind `segment` states is (spatial_segment.js): a rod
-//     from one place to the other (SeamRods), in the frame of the sheet whose cells it joins, in the finish of what the
-//     run records (a table states no illustration);
+//     from one place to the other (SeamRods), in the frame of the sheet whose cells it joins (the surface's own frame),
+//     in the finish its population's `seam_origin` states (an illustration's where its kind is `illustrative`, else what
+//     the run records: spatial_surface.js, seamsOf);
 //   - a junction with an end that is a declared entity (a bath, a node) and no seam is drawn as an explicit junction with
 //     an end that has no shape is: not at all; it is listed and chosen, and its panel names that entity, a press away.
 //

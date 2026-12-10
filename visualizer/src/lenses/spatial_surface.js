@@ -869,7 +869,8 @@ export class SurfaceDrawing {
 
   /**
    * The seams of a large sheet's junctions (SeamRods): one mesh for each population of them that states any, added to the
-   * scene; in the finish of what the run records where nothing colours the picture or a quantity of that population
+   * scene; in the finish its population's `seam_origin` states (an illustration's where its kind is `illustrative`, as a
+   * shape's origin chooses, else what the run records) where nothing colours the picture or a quantity of that population
    * does, faint glass where another quantity does.
    */
   seamsOf(junctions) {
@@ -878,7 +879,9 @@ export class SurfaceDrawing {
       const rods = new SeamRods(junctions, p);
       if (!rods.count) return;
       const coloured = this.junctionTrack?.population === population;
-      rods.make(this.scene, this.scene.colouring && !coloured ? "faded" : "recorded", coloured ? this.way : 0, junctionPick(this.run, junctions));
+      const declared = (Array.isArray(this.run.view?.domains) ? this.run.view.domains : []).find((domain) => domain?.domain_id === (population?.id ?? population));
+      const own = declared?.seam_origin?.kind === "illustrative" ? "illustrated" : "recorded";
+      rods.make(this.scene, this.scene.colouring && !coloured ? "faded" : own, coloured ? this.way : 0, junctionPick(this.run, junctions));
       rods.tint(this.seamTone, this.wayTone);
       if (this.pixels) rods.setView(this.pixels);
       out.push(rods);
