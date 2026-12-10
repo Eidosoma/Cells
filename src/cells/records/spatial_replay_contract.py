@@ -14,7 +14,11 @@ step 4, storage: each chunk's least and most (RANGE_KEYS), no map of an entity a
 layout of bricks (array_bricks@1, brick_counts, brick_extent), which no array of this step gives;
 and its step 5: populations (populations@1, POPULATION_COLUMNS, a member's derived id: member_id,
 member_parts, member_number) and a large sheet stated through them (JUNCTION_FIELDS,
-JUNCTION_COLUMNS, FACE_POPULATION_KEYS) and a summary over one (SUMMARY_STATISTICS).
+JUNCTION_COLUMNS, FACE_POPULATION_KEYS) and a summary over one (SUMMARY_STATISTICS); and its step 7:
+a document of hints on how a package is first shown (cells.presentation@3,
+visualizer/docs/spatial_replay_v2/PRESENTATION.md), with the opening worked out from the manifest
+alone as the reader works it out (opening_of, opening_wrong; src/spatial/comparisons.js and
+src/spatial/presentation.js) and one verdict on a document's meaning (presentation_held).
 Canonical Python definitions live here under ``src/cells/records/`` so that
 every format, capability and field name is defined once (visualizer/src/spatial/contract.js is
 the reader's copy, held equal by tests).
