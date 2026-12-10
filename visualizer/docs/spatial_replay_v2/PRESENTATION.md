@@ -1,16 +1,16 @@
 # Spatial replay v2: how a package is first shown, a proposal
 
-From the visualizer lane, 7 December 2026. **A proposal, not part of the frozen contract.**
+From the visualizer lane, 7 December 2026. **A proposal then; part of the contract at revision 2.0.**
 
 **Where it stands.** The engine's lead answered its four questions on 7 December 2026, each as proposed or with a
 yes, and two of the answers add to it. Each answer stands under its question ("Questions for the lead, with the
 answers"), what they add is listed ("What the answers add"), and each addition is written into the text where it
 belongs, so that this document reads as what is agreed. The lead also gave the number: this proposal is for revision
-2.0 of the contract, which takes its breaking changes in one cut. It is built as data on the lane's branch (step 7,
-"Built, 10 December 2026", near the end), and it stays outside the frozen contract until it is promoted. The owner said on 7 December 2026 that no backward compatibility is owed at
-this stage, so this proposal changes revision 1.6 where that is cleaner, and says where. It also moves one thing the
-lead had agreed as built, camera presets (`SHAPES.md`, answer 4): the lead revised that answer and agreed to the move
-(answer 20). So camera presets are in no revision before 2.0: they are not part of revision 1.7.
+2.0 of the contract, which takes its breaking changes in one cut. It is built as data (step 7, "Built, 10 December
+2026", near the end), and is part of revision 2.0. The owner said on 7 December 2026 that no backward compatibility
+is owed at this stage, so this proposal changes revision 1.6 where that is cleaner, and says where. It also moves
+one thing the lead had agreed as built, camera presets (`SHAPES.md`, answer 4): the lead revised that answer and
+agreed to the move (answer 20). So camera presets are in no revision before 2.0: they are not part of revision 1.7.
 `NEXT_REVISION.md` places this proposal among the others.
 
 **A second set of answers, 7 December 2026.** After the viewer's charts were built, the lead finalized answer 22 in
@@ -149,8 +149,9 @@ One JSON object, at most 256 KiB.
 - **An absent `entity_id`** means every entity of the track, where the track lists its entities (`entity_ids`)
   (item 4). On a population's track (`population_id`, `POPULATIONS.md`) a series gives `entity_id`, a member's id.
   A series is never spread over the members of a population, of which there may be twenty thousand and more. *The
-  lane's choice, open to the lead:* the answer names three ways, to require the `entity_id`, to refuse, or to cap.
-  Here the recorder requires it and a reader refuses the series that lacks it (below). Nothing is capped.
+  lane's choice, agreed by the lead on 10 December 2026 (O21):* the answer names three ways, to require the
+  `entity_id`, to refuse, or to cap. Here the recorder requires it and a reader refuses the series that lacks it
+  (below). Nothing is capped.
 - **`worked` is one of two words, and no other** (item 1): `rate`, the rate of change of a cumulative quantity or
   of an unwrapped angle, and `turns`, the turns a second of an unwrapped angle. Each is a difference between two
   saved samples that follow one another, over the time between them (`VIEWER_AND_PACKAGER.md`, section 8).
@@ -159,8 +160,8 @@ One JSON object, at most 256 KiB.
   - **Never across a gap.** Where either sample is missing, or a boundary between two segments lies between them,
     there is no value.
   - **Never of a track kept at its samples only** (`sample_only`), **and never of a category.** A track is such
-    where any of its entries gives `sample_only` for its values: *the lane's choice, open to the lead,* for a track
-    whose entries differ.
+    where any of its entries gives `sample_only` for its values: *the lane's choice, agreed by the lead on
+    10 December 2026 (O22),* for a track whose entries differ.
 - **No scale's range, as a hard rule** (item 5). The shared form has a chart's `scale`, two numbers a visitor sets.
   It is the address's and the visitor's, and a chart of this document never gives one.
 - **No window of time and no lineup, for now** (item 6). The stretch of time shown and the lining up of two runs
@@ -168,10 +169,10 @@ One JSON object, at most 256 KiB.
 
 An id is looked up in each run shown. A run that does not declare it shows nothing for it, and that is no breach.
 
-**Wrong in the document, or wrong against a run.** *The lane's choice, open to the lead:* no answer states this
-split. It is of a chart, its kind and its series, and is written once, here, for each such case alike. A hinted time
-is not under it: `opening.time_s` is held against a run's valid intervals and drops the document, as answer 19 has
-it (below).
+**Wrong in the document, or wrong against a run.** *The lane's choice, agreed by the lead on 10 December 2026 (O23):*
+no answer had stated this split. It is of a chart, its kind and its series, and is written once, here, for each
+such case alike. A hinted time is not under it: `opening.time_s` is held against a run's valid intervals and drops
+the document, as answer 19 has it (below).
 
 - **Wrong in the document itself,** seen with no run opened: a `worked` that is not one of the two words; a `pair`
   with a number of series other than two; a `scale` on a chart; a field of the wrong type. That is a breach of the
@@ -197,7 +198,8 @@ manifest alone:
 Where the opening shows no run that is not refused, there is no run to hold the time against, and the document is
 dropped (answer 19). The answer says so of an opening that gives neither `run_ids` nor `comparison_id`. That a
 `comparison_id` whose first two cases are both refused picks alone is treated the same way is *the lane's choice,
-open to the lead,* as is the statement of the default opening itself.
+agreed by the lead on 10 December 2026 (O24),* as is the statement of the default opening itself (O2, confirmed the
+same day).
 
 **A camera preset's tests,** kept from `SHAPES.md` with their tolerances (answer 20):
 
@@ -277,12 +279,15 @@ about a hint's meaning:
 
 - the manifest's `presentation` is an object with a path inside the package (`manifest.field`, `path.form`), and the
   file is there, a plain file and no link (`path.missing`, `path.kind`, `path.link`);
-- it is no larger than its cap (`size.cap`) and is JSON (`json.invalid`);
+- it is no larger than its cap (`size.cap`) and is JSON (`json.invalid`), nested at most 64 deep: a document of
+  hints nested deeper is `json.invalid`, a problem of its file as one that cannot be parsed is, and not the note
+  `presentation.dropped` (O28, the lead, 10 December 2026: 64, the same in both validators, each measuring the depth
+  on the text before it parses it);
 - it holds no path of a machine (`machine.path`, rule 11);
 - at the play level the manifest gives its length and digest, and the file is those bytes (`document.missing`,
   `document.digest`, rule 8).
 
-These stay problems, and fatal (answer 19): the file, its digest, its cap and a path of a machine.
+These stay problems, and fatal (answer 19): the file, its digest, its cap, its depth and a path of a machine.
 
 **As a note,** under one new code, `presentation.dropped`: anything wrong in what the document says (answer 19). Its
 format or version is not the contract's. A field is of the wrong type. An id is used twice. `opening` gives both
@@ -310,7 +315,7 @@ tracks charted together belong together.
 
 ## What a producer would write
 
-A sketch. No recorder writes this yet.
+A sketch, written before any recorder wrote this; the recorder now does ("Built, 10 December 2026", near the end).
 
 ```python
 rec.write(
@@ -492,8 +497,9 @@ written into the text above, in the place named.
 - **The run a hinted time is held against** (answer 19): where `opening` gives neither `run_ids` nor
   `comparison_id`, `time_s` is held against the default opening run, and the document is dropped where no run that
   is not refused is open. In "The run a hinted time is held against" and in the note's list. What the default
-  opening run is, is stated in `COMPARISONS.md` ("The opening, exactly"), and is the lane's choice, open to the
-  lead. So is treating a `comparison_id` that opens on no run the same way.
+  opening run is, is stated in `COMPARISONS.md` ("The opening, exactly"), and is the lane's choice, agreed by the
+  lead on 10 December 2026 (O2). So is treating a `comparison_id` that opens on no run the same way (O24, agreed the
+  same day).
 - **Camera presets are this document's** (answer 20). The lead revised `SHAPES.md`, answer 4. `camera_presets@1` and
   `camera.preset` are retired. In "Where it stands", in the document's table and in "What it changes or removes in
   revision 1.6".
@@ -530,15 +536,16 @@ written into the text above, in the place named.
 - **The format is `cells.presentation@3` and `schema_version` is `3.0.0`** (the ruling on versions). In "The
   document", in the worked example, in "What it changes or removes in revision 1.6" and in "Names proposed".
 
-**The lane's choices, open to the lead,** gathered:
+**The lane's choices, each agreed by the lead on 10 December 2026,** gathered:
 
-- what the default opening run is (with `COMPARISONS.md`);
-- that a `comparison_id` which opens on no run that is not refused drops the document, as the default opening does;
+- what the default opening run is (with `COMPARISONS.md`; O2);
+- that a `comparison_id` which opens on no run that is not refused drops the document, as the default opening does
+  (O24);
 - that on a population's track the recorder requires the `entity_id` and a reader refuses the series that lacks it,
-  of the three ways item 4 names;
-- that a track is kept at its samples only where any of its entries says `sample_only`;
+  of the three ways item 4 names (O21);
+- that a track is kept at its samples only where any of its entries says `sample_only` (O22);
 - the split, for a chart, between what is wrong in the document (the note, and the document dropped) and what is
-  wrong only against a run (left out for that run, and said), with a chart's `scale` on the first side.
+  wrong only against a run (left out for that run, and said), with a chart's `scale` on the first side (O23).
 
 **The worked example.** Its opening names a comparison, so its time is held against that comparison's first run.
 Its one preset passes its tests: the two places are 40 apart, and `up` is at a right angle to the line of sight.
@@ -556,7 +563,7 @@ The second set changed its charts and its format, as said under it.
   never spread over a population, and a scale's range, a stretch of time and a lineup that are the address's and
   the visitor's and never a hint's, with one reader that is told who asks.
 - What a package of revision 2.0 writes as its version was put to the lead in `NEXT_REVISION.md` ("Still open with
-  the lead"), and is answered there: `@3` and `3.0.0`.
+  the lead, now answered"), and is answered there: `@3` and `3.0.0`.
 
 ## Added on 9 December 2026: four more things an opening may name
 
@@ -565,7 +572,7 @@ Proposed by the lane on 9 December 2026, and **approved by the lead as specified
 `{field_id, drawn}`, `drawn` over `slice`, `level` and `volume`, an unknown or unsupported way falling back to the
 viewer's default with a note, and the recorder refusing a word that is not one of the three; `opening.exchange` as
 `{track_id}` with an optional `entity_id`; `opening.trails_of`; `opening.select`. A stretch of time, a trail's length, a
-scale's range, an opacity, a level of detail and a slice's place stay out of the hints." The lane builds them before
+scale's range, an opacity, a level of detail and a slice's place stay out of the hints." The lane built them before
 promotion. Step 7 was built without them, each refused then as a field the document does not name; they are built since
 ("Built, the four additions", at this section's end).
 
@@ -607,7 +614,7 @@ where it is wrong in the document itself.
 4. `opening.select`, an entity's or a member's id, opening that part's card?
 
 **Built, the four additions, 10 December 2026** (on the lane's branch `spatial-replay-20-opening-data`, from
-`spatial-replay-20` at `69bc979b2`; not promoted).
+`spatial-replay-20` at `69bc979b2`).
 
 - **The names,** in the engine's table and the reader's copy, held equal: the opening's fields `exchange`,
   `trails_of` and `select`; the ways to draw a field, `slice`, `level`, `volume`; a field entry's fields `field_id`
@@ -625,6 +632,9 @@ where it is wrong in the document itself.
   that form (the lead's O27, as `centre_on`). That the exchange's `entity_id` is held to the same form is the lane's
   choice, by the same rule (the lead's list names `centre_on`, a series' `entity_id`, `pairs.entities`, `trails_of`
   and `select`), and the lead agreed to it (`FOR_THE_LEAD.md`, "The promotion prepared by the lane", 10 December 2026).
+- **No breach of the document** (the lane's choice, kept as built: the lane's lead, 10 December 2026): `drawn`
+  absent or empty, which is the viewer's default; a word of `drawn` given twice, which is taken once; and
+  `{field_id}` alone, a valid entry, the same as the field's id.
 - **Wrong against a run** (no breach: the reader says it for that run, and the recorder refuses it): a field the run
   does not give (as before); a volume of a field the run gives that it cannot take; an exchange's track the run does
   not record, or not of kind `exchange`, or one that records nothing of the entity named (not among its `entity_ids`,
@@ -666,8 +676,8 @@ where it is wrong in the document itself.
 ## Built, 10 December 2026
 
 **Built on the lane's branch `spatial-replay-20-hints`, made from the scale round's head `7bcd10453` with the
-integration branch `spatial-replay-20` at `fb25a452f` merged into it, and not promoted: the document as data** (step 7
-of revision 2.0). The view reads it since the view's last round of revision 2.0 (below, "The view's side").
+integration branch `spatial-replay-20` at `fb25a452f` merged into it: the document as data** (step 7 of revision
+2.0). The view reads it since the view's last round of revision 2.0 (below, "The view's side").
 
 - **The names,** in the engine's table (`src/cells/records/spatial_replay_contract.py`) and the reader's copy
   (`src/spatial/contract.js`, `presentation`), held equal by a test: the format `cells.presentation@3`, the file
@@ -677,7 +687,8 @@ of revision 2.0). The view reads it since the view's last round of revision 2.0 
 - **The manifest's `presentation` and the document's file,** in both validators, as every document is held
   (`manifest.field`, `path.form`, `path.missing`, `path.kind`, `size.cap`, `json.invalid`, `machine.path`, and at the
   play level `document.missing` and `document.digest`): problems, fatal (answer 19). No hint is read from a file any
-  of them is said of.
+  of them is said of. Since the lead's answer of 10 December 2026 (O28), a document nested more than 64 deep is
+  `json.invalid` too, a problem of its file.
 - **A breach of the document's meaning is the note `presentation.dropped`,** a code of its own (111 codes in all, two
   of them notes): the document is dropped whole and the package stays sound. One function in each language decides it
   (`presentation_wrong` and `presentation_held`; `presentationWrong` and `presentationHeld` in
@@ -735,7 +746,8 @@ of revision 2.0). The view reads it since the view's last round of revision 2.0 
   field the document does not name. The lead approved them on 10 December 2026, and they are built since ("Built, the
   four additions", above).
 
-**The lane's choices, each open to the lead:**
+**The lane's choices, each answered by the lead on 10 December 2026** (O25: 1 to 8 and 10 confirmed as built; the
+ninth, yes, in the lead's words under it; the eleventh, O27, kept):
 
 1. **A field the document does not name drops it,** at every level of it: the document is closed. So were the four
    additions while they were open (approved and built since). The viewer's `readCharts` passes over a chart's field it
@@ -755,13 +767,19 @@ of revision 2.0). The view reads it since the view's last round of revision 2.0 
    it fails closed (answer 19), where a validator lets runs differ.
 8. **One note for a dropped document,** naming its first breach.
 9. **A number of JSON too large for 64 bits in the document** is a breach of its meaning, a note, and not `value.finite`:
-   the document is never fatal by what it says.
+   the document is never fatal by what it says. The lead, 10 December 2026: a JSON number too large for a 64-bit
+   float inside the document of hints drops the document (`presentation.dropped`): a stated exception to
+   `value.finite`, so that a bad hint never refuses a package that is otherwise sound. The code already did so; the
+   parity file's row "a hinted time too large for a 64-bit float (O25's ninth choice)" holds it in both validators,
+   and the row "a hinted time of 4,301 digits (NB2)" holds it of an integer longer than Python reads as one, which the
+   tools' validator had said `json.invalid` of, refusing the package (NB2 of the lead's review).
 10. **The document's path** may be any path inside the package; the recorder and the fixtures write `presentation.json`
     at the top.
 11. **An entity a hint names** (`centre_on`, a series' `entity_id`) is held to an id's form or a member's
     (`<population>:<number>`), as the viewer's charts read an entity: an entity whose id is words but not of an id's
     form cannot be named by a hint, and a document that names one is dropped. (Gathered in the final pass,
-    10 December 2026.)
+    10 December 2026.) The lead, the same day (O27): keep the id's form (an id, or `<population>:<number>`), the same
+    for `centre_on`, a series' `entity_id`, `pairs.entities`, `trails_of` and `select`.
 
 **The view's side, built on the lane's branch `spatial-replay-20-last-view`** (`VIEWER_AND_PACKAGER.md`, section 18.1). The page reads `pkg.hint()` before any arm is shown and opens a hinted package as it asks, once: the runs or the comparison, the time and its side, the camera's preset, the part kept in the middle, what colours the picture, the field shown (one at a time, the first a run shown gives) and the charts in their order on the workbench (those the reader opens), each in the viewer's one form and through the view's own choices. The card says "Opened as the package suggests", with what it applied, the producer's `says` as the package's words, what each run shown cannot give in the reader's own words (`openingLeft`, `seriesLeft`, asked of the runs actually shown), the charts listed and not opened, and one press to the viewer's own opening, which the address also asks for by `opening=viewer`. The address wins word by word: `compare`, `time` (with `side`), the camera's words, `colour`, `field` and `charts` each keep the hint's own from being applied; `centre_on` has no word of the address. The browser's back or forward to an entry of another package gives the view that entry's own words too. A dropped document is said with its note, one that could not be read with its problem, and either opens the package as the viewer opens any. Camera presets are offered on the card under "Look from", in each run shown that declares the preset's frame; a move of the camera by the visitor leaves the preset, and the card says so. The fixture `comparisons`, wrong against one of its runs, says so for that run. The four additions of 9 December are not built in the view either.
 

@@ -242,8 +242,8 @@ branch before the removal; commit `fc8b46b2d` is the removal, whole, and `git sh
 | The view's test, by hand from the fixture's numbers | "a camera preset stands where its frame puts it at the playhead, rides with a frame that moves, and is left by a move of the camera" in `visualizer/tests/spatial_view.test.mjs` |
 | The browser check's two rows | "the card offers the presets by their labels..." and "a drag leaves the preset..." in `visualizer/tools/check_spatial.mjs` |
 
-**Where they are since 10 December 2026** (revision 2.0, step 7, on the lane's branch `spatial-replay-20-hints`, not
-promoted; `PRESENTATION.md`, "Built, 10 December 2026"). A camera preset is the document of hints' and no view's: the
+**Where they are since 10 December 2026** (revision 2.0, step 7, on the lane's branch `spatial-replay-20-hints`;
+`PRESENTATION.md`, "Built, 10 December 2026"). A camera preset is the document of hints' and no view's: the
 document's `camera_presets`, each `{preset_id, label, frame_id, position, target, up}`, held to the tests above in the
 same order and with the same tolerances, its frame looked up in each run shown. A preset that fails one is no
 problem: the validators and the reader give the note `presentation.dropped` and drop the document whole, and the
