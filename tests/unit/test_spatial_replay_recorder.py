@@ -2263,11 +2263,13 @@ def test_a_level_far_past_its_grid_costs_its_cells_and_makes_the_same_means(tmp_
     for per, (letter, dtype), factor in itertools.product(
         (1, 3), (("d", "float64"), ("f", "float32")), (2, 4, 8, 16)
     ):
-        values = typed(letter, [math.sin(k * 0.37) * 10 ** (k % 5) for k in range(nz * ny * nx * per)])
+        size = nz * ny * nx * per
+        values = typed(letter, [math.sin(k * 0.37) * 10 ** (k % 5) for k in range(size)])
         made, valid = V.level_row(values, None, [nz, ny, nx], per, factor, "cell", dtype)
         want = []
         for big in itertools.product(*(range(-(-n // factor)) for n in (nz, ny, nx))):
-            spans = [range(b * factor, min((b + 1) * factor, n)) for b, n in zip(big, (nz, ny, nx))]
+            sides = zip(big, (nz, ny, nx))
+            spans = [range(b * factor, min((b + 1) * factor, n)) for b, n in sides]
             fine = [(z * ny + y) * nx + x for z, y, x in itertools.product(*spans)]
             for m in range(per):
                 total = 0.0
