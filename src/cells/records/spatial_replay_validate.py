@@ -1348,6 +1348,10 @@ class Index:
             report.add("size.cap", f"{self.file} gives {path} the length {entry['byte_length']:,}, over this reader's cap of {C.RESOURCE_LIMIT:,} bytes for a data file: it is not read.", path, f"resources.{name}")
             self.state[name] = False
             return None
+        # What the file to be read would put over DATA_HELD is let go first, the least lately
+        # used first, so that a large file is never held beside the one it replaces.
+        while self.held and self.held_bytes + entry["byte_length"] > DATA_HELD:
+            self.held_bytes -= len(self.held.pop(next(iter(self.held))))
         raw = self.package.file_bytes(
             path, entry["byte_length"], field=f"resources.{name}", cap="resource.length",
             cap_words=f"the {entry['byte_length']:,} bytes {self.file} gives", keep=False,
