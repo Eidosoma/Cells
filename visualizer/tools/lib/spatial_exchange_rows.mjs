@@ -224,4 +224,32 @@ export async function exchangeRows(t) {
     return { writes, reads, seconds, made: info.geometries - geometries, playing: true };
   })()`);
   check("rods: 32 bodies with five turning parts played for 30 frames: no geometry made after the first frames, the card's table of many values written in at most four frames a second, the page's layout read at most once a frame", played.made === 0 && played.writes <= Math.ceil(4 * played.seconds) + 1 && played.reads <= 31, JSON.stringify(played));
+
+  // ---- 6. The whole picture, as one address (section 17): the fixture bodies-in-medium (served as `t.MEDIUM`) opened with
+  // its field as a see-through volume, every body drawn by its model and coloured by the level it met on the field's
+  // scale, what moved marked over the last stretch, every body's trail, body-0 chosen with its card open on how it is
+  // modelled. Read against the reader's own numbers.
+  if (t.MEDIUM) {
+    const WHOLE = `package=${t.MEDIUM}&body=rod-bacterium.ecoli&field=level%3Bdrawn%3Dvolume&colour=level-met&exchange=uptake%3Blast%3D0.25&trails=last%40body-0&select=spatial%3Aswimming%3Abody-0&time=1`;
+    await open(WHOLE);
+    await until(`Boolean(${LENS}.trails.held.get(${LENS}.arms[0].run)?.trails) && ${LENS}.exchanges.guests.get(${LENS}.arms[0].run)?.state.status === "drawn"`, 30000).catch(() => {});
+    await atRest();
+    const whole = await evaluate(`(() => {
+      const lens = ${LENS}, v = ${VIEWER}, arm = lens.arms[0], run = arm.run, guest = lens.exchanges.guests.get(run), trails = lens.trails.held.get(run)?.trails;
+      const shown = lens.fields.of(arm)?.drawn?.() ?? null, reader = run.exchangeCells("uptake", 0.75, 1);
+      const met = run.sample("level-met", lens.timeOf(arm), "at", { entity: "body-0" });
+      return {
+        body: lens.bodies?.id ?? null, guessed: Boolean(lens.bodies?.guessed),
+        field: lens.fields.id, volume: shown?.volume ?? null,
+        colour: lens.colouring?.trackId ?? null, shared: Boolean(lens.colouring && lens.fields.scale && lens.colouring.scale === lens.fields.scale), met: met.value ?? null,
+        marks: guest ? [guest.state.status, guest.cells?.cells.length ?? 0, reader.cells?.length ?? -1] : null,
+        trails: trails ? [trails.bodies.length, trails.drawn(0).length] : null,
+        selected: v.state.selected, card: v.shadowRoot.querySelector("cells-panel")?.textContent.includes("How it is modelled") ?? false,
+        address: Object.fromEntries(["package", "body", "field", "colour", "exchange", "trails", "select", "time"].map((key) => [key, new URL(location.href).searchParams.get(key)])),
+      };
+    })()`);
+    const marked = whole.marks && whole.marks[1] > 0 ? await markPixels(0, (await readerCells(0, 0.75, 1)).cells.slice(0, 4)) : null;
+    check("whole: 6. the whole picture, one address: the field a see-through volume, every body drawn by its model (no guess), coloured by the level it met on the field's scale, what moved marked over the last stretch (each mark the reader's sum), every body's trail, body-0 chosen with its card on how it is modelled; the address keeps every word", whole.body === "rod-bacterium.ecoli" && !whole.guessed && whole.field === "level" && whole.volume === true && whole.colour === "level-met" && whole.shared && whole.marks?.[0] === "drawn" && whole.marks[1] === whole.marks[2] && whole.marks[1] > 0 && marksHold(marked) && whole.trails?.[0] === 32 && whole.trails[1] > 0 && whole.selected === "spatial:swimming:body-0" && whole.card && whole.address.exchange === "uptake;last=0.25" && whole.address.trails === "last@body-0" && whole.address.colour === "level-met" && whole.address.body === "rod-bacterium.ecoli", JSON.stringify({ whole, marked: marked?.slice(0, 2) }));
+    await picture("whole-picture");
+  }
 }

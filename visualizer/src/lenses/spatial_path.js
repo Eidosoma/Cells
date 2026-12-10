@@ -59,7 +59,8 @@ export const partLabel = (run, id) => run.entities.get(id)?.label ?? memberLabel
 /**
  * Which track records where a part is in the world: an entity's by its own rule (placeSource), or a member's: its own
  * pose, where one of the followed few has one that moves its frame in the world; else its population's position track
- * in the world's frame. { entity, track, role, place, label, member? } or { none } with the reason.
+ * in the world's frame, or the positions of its pose track where it has none. { entity, track, role, place, label,
+ * member? } or { none } with the reason.
  */
 export function sourceOf(run, id) {
   const parts = typeof id === "string" ? id.split(":") : [], population = parts.length === 2 ? run.populations?.get(parts[0]) : null;
@@ -72,11 +73,11 @@ export function sourceOf(run, id) {
     if (!frame || frame.parent_frame_id !== "world" || frame.origin?.kind === "illustrative" || track.declared.origin?.kind === "illustrative") continue;
     return { entity: id, track, role: "position", place: track.frames.indexOf(frameId), label: track.label };
   }
-  const position = [...run.tracks.values()].find((track) => track.kind === "position" && track.population === population);
-  if (!position) return { none: `the run records no place of ${said}: its population has no position track` };
+  const position = [...run.tracks.values()].find((track) => track.kind === "position" && track.population === population) ?? [...run.tracks.values()].find((track) => track.kind === "rigid_pose" && track.population === population);
+  if (!position) return { none: `the run records no place of ${said}: its population has no position track and no pose track` };
   if (position.declared.origin?.kind === "illustrative") return { none: `the position of ${said}, “${position.label}”, is an illustration` };
   if (position.frame && position.frame !== "world") return { none: `the position of ${said} is given in the frame “${position.frame}”, not in the world: its places in the world are not saved as they stand` };
-  return { entity: id, track: position, role: "value", place: -1, member: numberOf(id), label: position.label };
+  return { entity: id, track: position, role: position.kind === "rigid_pose" ? "position" : "value", place: -1, member: numberOf(id), label: position.label };
 }
 
 /** A part's saved places, read whole: an entity's (src/spatial/places.js), or a member's. */

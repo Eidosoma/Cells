@@ -7870,15 +7870,22 @@ def row_unblocked_fraction(read, membrane_voltage, p, structure=None):
     return channel_block(ci, co, voltage, p, xp=np, structure=structure).u
 
 
-def observe_history(times, history, layout, requested, spec, *, structure=None):
+def observe_history(times, history, layout, requested, spec, *, structure=None, controls=None):
     from cells.definitions.surface_pump_v3_spec import control_values
 
     p = type(layout)(*(np.asarray(v) for v in layout))
     requested = np.asarray(requested, dtype=float)
     if any(t not in times for t in requested):
         raise ConfigError("Resolved kinetic observations require accepted times")
-    controls, records = control_values(spec, requested), []
     types = kind_types(structure) if structure is not None else TODAYS_TYPES
+    if controls is None:
+        controls = control_values(spec, requested)
+    elif len(requested) > 0 and (
+        len(controls) != len(types.Control._fields)
+        or any(np.asarray(v).shape[0] != len(requested) for v in controls)
+    ):
+        raise ConfigError("Resolved kinetic observation controls must match requested times")
+    records = []
     kinds = _kinds(structure)
     for j, t in enumerate(requested):
         i = int(np.flatnonzero(times == t)[0])

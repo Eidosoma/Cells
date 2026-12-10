@@ -316,7 +316,7 @@ class SurfacePumpChannelModel:
     membranes: tuple[second.Membrane, ...]
     junctions: tuple[kinetic.Junction, ...]
     faces: tuple
-    gauge_reference: str | None
+    gauge_reference: str | tuple[str, ...] | None
     channels: tuple[kinetic.ChannelPopulation, ...]
     junction_heat_booking: str = DEFAULT_JUNCTION_HEAT
     # The species registry the model declares (core/species_registry.Declared), or None: then
@@ -1007,6 +1007,12 @@ def to_dict(spec):
         raise ConfigError("Resolved pump tissue @3 requires its own model and experiment")
     raw = second.to_dict(projection(spec))
     raw["model"]["id"] = MODEL_ID
+    if isinstance(m.gauge_reference, tuple):
+        raw["model"]["closure"] = {
+            "law": tissue.LAW_ID,
+            "gauge_reference": None,
+            "gauge_references": list(m.gauge_reference),
+        }
     if m.forms_faces:  # Their own entity set, written after today's faces with their law.
         for face in m.forms_faces:
             row = asdict(face)
@@ -1269,14 +1275,77 @@ def parse(data):
         solver not in SPARSE_FIELD_SOLVERS or forms_count
     ):
         raise ConfigError(SPARSE_FIELD_REFUSAL)
+    # FR-84 Phase 2a: optional multi-component finite outside gauge_references on closure
+    # (mutually exclusive with non-None gauge_reference and reservoirs; host-only D148 0-diff).
+    multi_gauges = ()
+    raw_closure = m.get("closure")
+    if isinstance(raw_closure, dict) and "gauge_references" in raw_closure:
+        allowed_closure = {"law", "gauge_reference", "gauge_references"}
+        unknown_closure = set(raw_closure) - allowed_closure
+        if unknown_closure or "law" not in raw_closure:
+            raise ConfigError(
+                f"closure: unknown={sorted(unknown_closure)}"
+                if unknown_closure
+                else "closure requires 'law'"
+            )
+        if raw_closure.get("gauge_reference") is not None:
+            raise ConfigError(
+                "multi_gauge_coupled_components: closure.gauge_references is mutually exclusive "
+                "with non-null closure.gauge_reference"
+            )
+        raw_refs = raw_closure.pop("gauge_references")
+        if (
+            type(raw_refs) is not list
+            or len(raw_refs) < 2
+            or any(type(g) is not str for g in raw_refs)
+        ):
+            raise ConfigError(
+                "multi_gauge_coupled_components: closure.gauge_references must be a list of at "
+                "least two outside node IDs"
+            )
+        multi_gauges = tuple(identifier(g) for g in raw_refs)
+        if len(set(multi_gauges)) != len(multi_gauges):
+            raise ConfigError(
+                "multi_gauge_coupled_components: closure.gauge_references contains duplicate node IDs"
+            )
+        raw_ext = m.get("extracellular")
+        if type(raw_ext) is list:
+            ext_by_id = {
+                entry["id"]: entry
+                for entry in raw_ext
+                if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+            }
+            if any(entry.get("reservoir") is True for entry in ext_by_id.values()):
+                raise ConfigError(
+                    "multi_gauge_coupled_components: closure.gauge_references cannot be combined "
+                    "with reservoir outside nodes"
+                )
+            for ref in multi_gauges:
+                if ref not in ext_by_id:
+                    raise ConfigError(
+                        f"multi_gauge_coupled_components: gauge_references names unknown outside "
+                        f"node {ref!r}"
+                    )
+                if ext_by_id[ref].get("boundary_potential_V", 0.0) != 0.0:
+                    raise ConfigError(
+                        f"multi_gauge_coupled_components: gauge_references node {ref!r} must have "
+                        "boundary_potential_V == 0.0"
+                    )
+        raw_closure["gauge_reference"] = multi_gauges[0]
     # FR-30 (D262): @3 alone admits cells.junction.junction_series_gates@1; @1's and @2's parses refuse it.
     # FR-59 landing 2: @3 alone admits initially_empty rows and cells.cycle.nak_atp_mass_action_nonnegative@1.
+    from cells.models import surface_tissue as tissue_model
+
     with first.admitting({SERIES_GATE_LAW_ID: parse_series_gate}):
         with tissue.admitting_faces({forms_law.LAW_ID: FormsFace}):
             with first.admitting_field_solvers((SPARSE_SOLVER_ID,)):
                 with tissue.admitting_empty_rows(empty_rows):
                     with kinetic_pump_spec.admitting_pump_laws((NONNEGATIVE_NAK_LAW_ID,)):
-                        base = second.parse(raw)
+                        if multi_gauges:
+                            with tissue_model.admitting_gauge_references(multi_gauges):
+                                base = second.parse(raw)
+                        else:
+                            base = second.parse(raw)
     series_junction_errors(base.model)
     nak_laws = {p.pump.law for p in base.model.membranes if p.pump is not None}
     if len(nak_laws) > 1:
@@ -1354,7 +1423,7 @@ def parse(data):
         )
     model = SurfacePumpChannelModel(
         **{
-            k: getattr(model, k)
+            k: (multi_gauges if (k == "gauge_reference" and multi_gauges) else getattr(model, k))
             for k in SurfacePumpChannelModel.__dataclass_fields__
             if k not in OWN_FIELDS
         },

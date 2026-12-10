@@ -5,7 +5,9 @@ stage. Reservoir concentrations/voltages are held; observations use accepted
 boundaries. No hidden field cache or charge projection enters a checkpoint.
 """
 
+import contextvars
 import math
+from contextlib import contextmanager
 from dataclasses import make_dataclass, replace
 from fractions import Fraction
 from typing import NamedTuple
@@ -90,6 +92,19 @@ SPARSE_LAYOUT_TYPE = NamedTuple(
         )
     ],
 )
+
+
+_ADMITTED_GAUGE_REFERENCES = contextvars.ContextVar("admitted_gauge_references", default=())
+
+
+@contextmanager
+def admitting_gauge_references(refs):
+    """Host-only scope during @3 parse carrying multi-component gauge_references."""
+    token = _ADMITTED_GAUGE_REFERENCES.set(tuple(refs))
+    try:
+        yield
+    finally:
+        _ADMITTED_GAUGE_REFERENCES.reset(token)
 
 
 def batch_signature(model):
@@ -192,14 +207,24 @@ def initial_values(spec):
         v["face_factor"][:, i] = np.asarray(p.diffusivity_m2_per_s) * p.area_m2 / p.length_m
     v["reservoir"][: len(m.extracellular)] = [p.reservoir for p in m.extracellular]
     gauge = np.zeros(o, dtype=bool)
-    if m.gauge_reference is not None:
+    multi_gauge = False
+    scoped_refs = _ADMITTED_GAUGE_REFERENCES.get()
+    if isinstance(m.gauge_reference, tuple):
+        multi_gauge = True
+        for ref in m.gauge_reference:
+            gauge[oids.index(ref)] = True
+    elif scoped_refs:
+        multi_gauge = True
+        for ref in scoped_refs:
+            gauge[oids.index(ref)] = True
+    elif m.gauge_reference is not None:
         gauge[oids.index(m.gauge_reference)] = True
     # Only an exact factored (version 2 or 3) or sparse declaration changes the binding;
     # all others are version 1.
     solver = getattr(x, "field_solver", None)
     if solver not in (field.FACTORED_SOLVER_ID, field.FLOOR_SOLVER_ID, field.SPARSE_SOLVER_ID):
         solver = field.SOLVER_ID
-    bound = field.bind(surface.Layout(**v), gauge, solver=solver)
+    bound = field.bind(surface.Layout(**v), gauge, solver=solver, multi_gauge=multi_gauge)
     v.update({"field_" + k: value for k, value in bound._asdict().items() if k != "surface"})
     v.update(
         active=v["cell_active"],

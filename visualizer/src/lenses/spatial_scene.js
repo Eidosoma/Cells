@@ -61,7 +61,7 @@ import { entityId, pointId } from "./spatial_ids.js";
 import { colourRead } from "./spatial_colour.js";
 import { CurveSweep, MARKER_SIZE, StoodFor, kindOf, markPixels } from "./spatial_kinds.js";
 import { wayOf } from "./spatial_junctions.js";
-import { SweptBody, SweptMark } from "./spatial_swept.js";
+import { SweptBatch, SweptBody, SweptMark } from "./spatial_swept.js";
 
 export { MARKER_PIXELS, MARK_FLOOR, markPixels } from "./spatial_kinds.js";
 const ORIGIN = Object.freeze([0, 0, 0]);
@@ -168,7 +168,7 @@ export class ArmScene {
     this.zoom = 1; // how much larger than its scale the lens draws the arm's group just now (an eased change of scale): a size on the screen counts it
     // Each shape's kind (spatial_kinds.js), found once: everything the scene asks of a shape, it asks of its kind. A
     // shape of an entity the body model draws is of the kind that stands for nothing drawn: its place is still read.
-    this.kinds = this.shapes.map((shape) => (body?.draws(shape.entity_id) ? new StoodFor(shape) : kindOf(shape)));
+    this.kinds = this.shapes.map((shape) => (body?.draws(shape.entity_id, shape) ? new StoodFor(shape) : kindOf(shape)));
     this.modelled = Uint8Array.from(this.kinds, (kind) => (kind instanceof StoodFor ? 1 : 0));
     // Which shapes the quantity that colours the picture covers: a shape of an entity its track records, or a curve
     // its values lie on (its kind says). A mark keeps its finish, a mark's look, whether it is coloured or not.
@@ -328,6 +328,8 @@ export class ArmScene {
       }
       this.group.add(form.mesh);
     });
+    // Drawn in a few draws: the rings of one size and the bodies of one outline each instanced (spatial_swept.js).
+    this.swept = new SweptBatch(this.rings, this.bodies, this.group, (form) => this.idOf(form.shape));
     this.sharp = new Map(); // frame id -> how sharply its marks are drawn, 0 to 1
     // What is read once a shape at each time, and the scratch every placing writes into: made here, once.
     const n = this.shapes.length;
@@ -901,6 +903,7 @@ export class ArmScene {
   placeSwept(time, side, origin) {
     for (let k = 0; k < this.rings.length; k += 1) this.placeForm(this.rings[k], time, side, origin);
     for (let k = 0; k < this.bodies.length; k += 1) this.placeForm(this.bodies[k], time, side, origin);
+    this.swept.update();
   }
 
   /** One swept form at the time: shown by its frame's sharpness where its part is drawn, about the mount in its parent frame. */
@@ -940,6 +943,7 @@ export class ArmScene {
     this.ghost?.dispose();
     for (const material of this.materials.values()) material.dispose();
     for (const drawing of this.drawings) drawing.dispose();
+    this.swept?.dispose();
     for (const form of [...this.rings, ...this.bodies]) form.dispose();
   }
 }

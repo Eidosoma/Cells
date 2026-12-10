@@ -1453,3 +1453,35 @@ package of 384 MB, 52 s at 1.20 GB) and that the packager holds an entry whole, 
 
 So the limit that is promoted is one that was measured, end to end. The lane builds the packager's and the reader's
 rework in the data round after step 8, and measures it.
+
+### Step 8 as built: the lead, 9 December 2026
+
+The lane sent the lead step 8's engine commits (`d63ac6815..95bac11f1`, four commits of engine files only), the
+choices its building made, and the name and commit of the package the lead had asked for: `bodies-in-medium`
+(`075f9a71a`), one run of 32 bodies in one shared field on a grid, in invented numbers. The lead read the commits,
+the registry, `BODY_MODELS.md` and the package, with main at `ccd7edcf0`, and approved step 8.
+
+| What the lane built | The lead |
+| --- | --- |
+| Milestone 0's driver (`validation/spatial_replay/m0_rotor.py`, the lead's file, drafted by the lane): the rotor's physical approximation names `cells.model.resolved_pump_tissue@3` as its model and `cells.kind.transporter@1` as its kind, gives the drag as a parameter with its source, and names no law. | Approved as drafted: leaving out the route and solver laws, which are the tissue's, "is accurate and clean". |
+| The mend of a crash the sweeps found (entity ids that are not a list; a model's kind that is a list). | Verified and approved. |
+| The registry's first kind, `rod_bacterium`: `pose` and `shape` required; the shape a capsule that stands for `cell_membrane` or `outer_surface`; the role `flagellum`; the places and the display each takes (`envelope` a tint, `cytoplasm` a level, `filament` a tint, `motor` beads). | Approved as built. |
+| What each display takes: `tint` a state or a category, `level` a state, `beads` a rate. | Approved as built. |
+| "Signed", for `beads`, read from the quantity's `sign` in words, or `directed`. | Approved as built. |
+| A taxon held by its whole-number value in both validators, on a body model, an entity and a subject, while the recorder keeps requiring an exact `int`. | Approved as built. |
+| `label`, `pieces`, `parameters`, `reads` and `sets` refused by name on the other two lists of `detail`. | Approved as built: the four roles of a piece match the engine's declarations word for word. |
+| `body_model@1` in the reader's supported list. | Approved, "staying out of the page's `DRAWS` until the view reads `run.bodyModel`". |
+
+**On the last row.** On the lane's branch the capability stands in the view's list since the merge of step 8
+(`6065e8575`), so that the branch's own checks play the fixtures that now require it. The lead's condition is the
+lane's too: it is honest only once the view's binding reads each body's entry in place of its convention. That is
+the view's round now building, with a row that fails where the binding guesses against an entry. Nothing is
+promoted with the capability in the list and the convention behind it; if that round does not land, the lane takes
+the capability out of the list again.
+
+**One polish, not blocking:** the message for a display that needs a signed quantity names `beads` outright; the
+lead asks that it name the display the entry gives. The lane mends it in both validators in the data round now
+building.
+
+The lead also noted that main had moved on (D495, FR-87; the logging of FR-88 and FR-89), and that the scale
+round's table of what passes end to end is what the plan for promoting revision 2.0 waits for.

@@ -1,0 +1,85 @@
+{
+  "oxidase": [
+    {
+      "id": "verkhovskaya1997_ecbo3_oxygen_pulse@1",
+      "doi": "10.1073/pnas.94.19.10128",
+      "locator": "Fig. 1 and Table 1, wild-type enzyme",
+      "preparation": "Purified E. coli cytochrome bo3 in oriented proteoliposomes",
+      "readout": "External acidification normalized to an oxygen pulse and four electron equivalents per O2.",
+      "oxygen_pulse_nmol": 2.58,
+      "energized": [
+        {
+          "medium": "KCl",
+          "outward_H_per_electron": 1.75,
+          "spread": 0.08,
+          "statistic": "SD",
+          "n": 11,
+          "n_unit": "experiments"
+        }
+      ],
+      "uncoupler": "The uncoupled control showed no net acidification."
+    },
+    {
+      "id": "graf2019_ecbo3_oxygen_pulse@1",
+      "doi": "10.1038/s41598-019-40723-2",
+      "locator": "Fig. 4 and Table 1, ecbo3 rows",
+      "preparation": "A separate team reconstituted E. coli cytochrome bo3 using a protocol adapted from the earlier study.",
+      "readout": "Calibrated external acidification after a known oxygen pulse. Fig. 2B uses a separate turnover assay.",
+      "oxygen_pulse_nmol": 2.5,
+      "energized": [
+        {
+          "medium": "KCl",
+          "outward_H_per_electron": 1.72,
+          "spread": 0.24,
+          "statistic": "unspecified",
+          "n": 2,
+          "n_unit": "reconstitutions"
+        },
+        {
+          "medium": "NaCl/KCl",
+          "outward_H_per_electron": 1.83,
+          "spread": 0.04,
+          "statistic": "unspecified",
+          "n": 2,
+          "n_unit": "reconstitutions"
+        }
+      ],
+      "uncoupled": {
+        "outward_H_per_electron": 0.002,
+        "spread": 0.0005,
+        "statistic": "unspecified",
+        "n": 4,
+        "n_unit": "reconstitutions"
+      }
+    }
+  ],
+  "ndh": [
+    {
+      "id": "matsushita1987_ndh_gradient@1",
+      "doi": "10.1021/bi00398a029",
+      "locator": "Abstract, inside-out vesicle substrate and enzyme controls",
+      "observation": "The NDH-II-enriched preparation had approximately 100 times the NADH:Q1 activity and about 1/20 of the deamino-NADH:Q1 activity of the comparison preparation. The sustained deamino-NADH-dependent gradient was absent from the enriched preparation.",
+      "limit": "Two dehydrogenases and different substrate specificities. No upper bound for H+ translocated per NDH-II turnover."
+    },
+    {
+      "id": "elguindy2015_ndi1_quinone@1",
+      "doi": "10.1074/jbc.M115.641498",
+      "locator": "Fig. 4A, Ndi1 control",
+      "readout": "NADH:Q1 specific activity",
+      "value": 23.4,
+      "unit": "µmol/min/mg",
+      "n": 3,
+      "uncertainty": "Absolute control activity has no reported error here.",
+      "limit": "The separate gradient readouts in Fig. 7 include downstream respiratory enzymes."
+    },
+    {
+      "id": "martinez_reyes2016_ndi1_aox@1",
+      "doi": "10.1016/j.molcel.2015.12.002",
+      "locator": "Fig. 3E and G, day 9",
+      "readout": "Oxygen consumption and relative membrane-potential dye signal in parallel cell assays",
+      "n": 3,
+      "uncertainty": "Mean and SEM in each panel.",
+      "limit": "The two-enzyme bypass restores respiration while the membrane-potential signal stays low. It does not isolate charge per Ndi1 turnover."
+    }
+  ]
+}

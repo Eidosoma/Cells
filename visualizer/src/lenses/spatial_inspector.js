@@ -3,9 +3,12 @@
 // parts the page's index gives.
 //
 // Each part's card leads with how it is modelled, as the run says it (spatial_modelled.js: every field of each physical
-// approximation that applies to it, or that the package states nothing of it), an illustration said before anything
-// else; then how it was recorded and how it is drawn, its state at the time shown, and what of it is drawn for context.
-// An entry of the run's physical approximations has a card of its own (PickedEntry), side by side in two runs.
+// approximation that applies to it, with the pieces that compute it resolved in the viewer's own Laws library, its
+// numbers as it ran and what it reads and sets; or that the package states nothing of it), an illustration said before
+// anything else; then how it was recorded and how it is drawn, its state at the time shown, and what of it is drawn for
+// context. An entry of the run's physical approximations has a card of its own (PickedEntry), side by side in two runs,
+// as the reader pairs them where the two are a comparison of the kind `models`. The values on the picture of what an
+// entry reads and sets follow the playhead (`readoutLive`, from the card's readout).
 //
 // What can be chosen is a Picked: an entity of a run (PickedEntity), one point of a curve, by its own id (PickedPoint),
 // one face of a surface that is no entity, by its epoch and its place (PickedFace), or a place of a field given by a rule,
@@ -23,7 +26,7 @@ import { ordinal } from "./spatial_field_grid.js";
 import { aliveCount, isMemberOf, lifeOf, livingAt, memberName, numberOf, rowOf } from "./spatial_population.js";
 import { faceIdOf, junctionsOf, shareEdge, sheetsOfPopulation } from "./spatial_sheet.js";
 import { sourceOf } from "./spatial_path.js";
-import { appliesWords, entriesOf as entriesOfRun, entryCardId, entryLead, fieldsOf, markedBy, modelledOf, leadOf, parseEntryId, sidesOf } from "./spatial_modelled.js";
+import { appliesWords, entryCardId, entryLead, fieldsOf, libraryOf, markedBy, leadOf, nameOf, pairingOf, parseEntryId, partOf, sidesOf, sourceWords, statedOf } from "./spatial_modelled.js";
 
 const COUNTED = { individual: "One individual", aggregate: "An aggregate of many", context: "Context" };
 const POINTS_LISTED = 60; // the points of a curve, or the faces of a surface, its panel lists at most; the rest are counted
@@ -233,15 +236,18 @@ class Picked {
   }
 
   /**
-   * How a part is modelled (spatial_modelled.js), for its card: { modelled, lead } where `modelled` is what it says (each
-   * entry that applies, or that the package states nothing) and `lead` makes the card's own element where the page draws
-   * it. `illustration`, where the part is drawn as one, is said before anything else; `more` adds the caller's own
-   * elements (a body's charts and its neighbours) under it.
+   * How a part is modelled (spatial_modelled.js, partOf), for its card: { modelled, stated, lead } where `modelled` is what
+   * the run says in its own words (each entry that applies, or that the package states nothing), `stated` what each
+   * entry's fields of step 8 give (its pieces resolved in the viewer's own library, its numbers as it ran and what it reads
+   * and sets), and `lead` makes the card's own element where the page draws it. `illustration`, where the part is drawn as
+   * one, is said before anything else; `more` adds the caller's own elements (a body's charts and its neighbours) under it;
+   * `who` is the part as the picture of reads and sets reads its tracks ({ entity } or { member, population }).
    */
-  modelledPart(entityId, tracks, shapes, label, illustration, more = () => []) {
-    const modelled = modelledOf(this.run, { entityId, trackIds: tracks.map((track) => track.id), shapeIds: shapes.map((shape) => shape.representation_id) }, { label, illustration });
-    const run = this.run, id = this.id;
-    return { modelled, lead: (said) => leadOf(run, id.startsWith("spatial:") ? entityId : null, said ? { ...modelled, illustration: null } : modelled, more()) };
+  modelledPart(entityId, tracks, shapes, label, illustration, more = () => [], who = { entity: entityId }) {
+    const view = this.view, library = libraryOf(view.pageScene), run = this.run, id = this.id, arm = this.arm;
+    const { modelled, stated } = partOf(run, { entityId, trackIds: tracks.map((track) => track.id), shapeIds: shapes.map((shape) => shape.representation_id) }, { label, illustration, library, who });
+    const made = sourceWords(view.pkg?.source?.() ?? null);
+    return { modelled, stated, lead: (said) => view.inspector.drawnLead(leadOf(run, id.startsWith("spatial:") ? entityId : null, said ? { ...modelled, illustration: null } : modelled, more(), { stated, library, made, live: view.inspector.liveFor(id), arm, at: view.readAt(arm) })) };
   }
 
   /** The member chosen of a quantity that lists members (the lens's, its id), or null. */
@@ -790,7 +796,7 @@ class PickedMember extends Picked {
     if (entity) opens.push({ title: "Its population", items: [{ id: entityId(run.id, entity.id), label: entity.label }], count: null });
     const illustration = drawnBy.some(isDrawn) ? `Its shape is an illustration: the run records ${this.label}'s place and its quantities, not its form.` : null;
     // A member's own entries are its population's entity's and its population's tracks' (the member has no entity of its own).
-    const said = this.modelledPart(entity?.id ?? member, tracks, drawnBy, this.label, illustration);
+    const said = this.modelledPart(entity?.id ?? member, tracks, drawnBy, this.label, illustration, () => [], { member, population: population.id });
     return this.panel(this.label, facts, "A member of a population, by its number: its life, its parent and its values are its population's tables' and tracks', read at its row.", { opens, ...said });
   }
 
@@ -815,18 +821,21 @@ class PickedMember extends Picked {
 /**
  * An entry of a run's physical approximations, by its id (`spatial-entry:<run>:<entry>`, and `@<entity>` where it was
  * opened from a part's card): in each arm shown, that arm's entry of this id under the arm's name, side by side where two
- * runs are shown (an arm with none says so); what it applies to, each part a press away, marked in the scene by the view
- * (an entry of the whole run marks nothing, and says so).
+ * runs are shown (an arm with none says so), as the reader pairs them where the two are a comparison of the kind
+ * `models`; each with its pieces, its numbers as it ran and what it reads and sets (read for the part it was opened from,
+ * and for the part of the same id in the other run); what it applies to, each part a press away, marked in the scene by
+ * the view (an entry of the whole run marks nothing, and says so). `kept` is the entry as the reader keeps it.
  */
 class PickedEntry extends Picked {
-  constructor(view, arm, id, entry, from) {
+  constructor(view, arm, id, kept, from) {
     super(view, arm, id);
-    this.entry = entry;
+    this.kept = kept;
+    this.entry = kept.entry; // as the run wrote it
     this.from = from; // the entity whose card it was opened from, or null
   }
 
   get label() {
-    return this.entry.id;
+    return nameOf(this.kept);
   }
 
   /** An entry is no thing with a place. */
@@ -835,22 +844,33 @@ class PickedEntry extends Picked {
   }
 
   describe() {
-    const { run, entry, from } = this, { time, side } = this.view.readAt(this.arm), arms = this.view.arms;
-    const sides = sidesOf(arms, entry.id).map(({ arm, entry: one }) => ({
+    const { run, entry, from, view } = this, { time, side } = view.readAt(this.arm), arms = view.arms;
+    const library = libraryOf(view.pageScene), pairing = view.inspector.pairingFor();
+    // The part the values are read for: the one it was opened from, and in another run the part of the same id there.
+    const whoIn = (other) => (from && other.entities.has(from) ? { entity: from } : null);
+    const sides = sidesOf(arms, entry.id, pairing).map(({ arm, kept }) => ({
+      arm,
       runId: arm.run.id,
       label: arm.label,
-      entry: one ? { id: one.id, fields: fieldsOf(one) } : null,
-      applies: one ? appliesWords(arm.run, one) : null,
-      none: one ? null : `${arm.label} states no entry “${entry.id}” of how it is modelled: nothing of the other run's stands in its place.`,
+      entry: kept ? { id: kept.id, name: nameOf(kept), fields: fieldsOf(kept.entry), ...statedOf(arm.run, kept, { library, part: whoIn(arm.run) }) } : null,
+      applies: kept ? appliesWords(arm.run, kept.entry) : null,
+      none: kept ? null : `${arm.label} states no entry “${entry.id}” of how it is modelled: nothing of the other run's stands in its place.`,
+      from: from && arm.run.entities.has(from) ? from : null,
     }));
     const marked = markedBy(run, entry);
     const markedWords = marked === null ? "It speaks of the whole run: nothing in the scene is marked for it." : marked.size ? `What it applies to is marked in the scene (${marked.size} ${marked.size > 1 ? "parts" : "part"}).` : "Nothing it applies to has a shape in the scene.";
-    const facts = [...this.head(time, side), ["An entry of", "How the run is modelled: one of its physical approximations (section 10.3)"], ["It applies to", appliesWords(run, entry)]];
+    const facts = [...this.head(time, side), ["An entry of", "How the run is modelled: one of its physical approximations (section 10.3)"], ["Its id", entry.id], ["It applies to", appliesWords(run, entry)]];
     if (arms.length > 1) facts.push(["In the runs shown", sides.map((one) => `${one.label}: ${one.entry ? "states it" : "states none of this id"}`).join("; ")]);
     const opens = [];
     if (marked?.size) opens.push({ title: "What it applies to", items: [...marked].slice(0, POINTS_LISTED).map((id) => ({ id: entityId(run.id, id), label: run.entities.get(id)?.label ?? id })), count: marked.size });
     if (from && run.entities.has(from)) opens.push({ title: "Opened from", items: [{ id: entityId(run.id, from), label: run.entities.get(from).label }], count: null });
-    return this.panel(entry.id, facts, "How the run says this is modelled, in its own words: each field under its own name.", { opens, modelled: { sides, marked: marked ? [...marked] : null }, lead: () => entryLead(sides, { marked: markedWords }) });
+    const made = sourceWords(view.pkg?.source?.() ?? null);
+    const lead = () => {
+      const live = view.inspector.liveFor(this.id);
+      for (const one of sides) one.at = view.readAt(one.arm);
+      return view.inspector.drawnLead(entryLead(sides, { marked: markedWords, library, made, live, pairedBy: pairing?.comparison ?? null }));
+    };
+    return this.panel(nameOf(this.kept), facts, "How the run says this is modelled, in its own words: each field under its own name.", { opens, modelled: { sides, marked: marked ? [...marked] : null, paired: pairing?.comparison ?? null }, lead });
   }
 }
 
@@ -865,11 +885,14 @@ export class SpatialInspector {
    * by its surface, its epoch and its place, at any time.
    */
   find(id) {
+    // A part a body model draws that no port binds (spatial_body.js, `pictured`): it says that it is the picture's own.
+    const pictured = this.view.bodies?.pictured?.(id);
+    if (pictured) return pictured;
     // An entry of how a run is modelled, by its id: an entry its run states.
     const asked = parseEntryId(id);
     if (asked) {
-      const arm = this.view.arms.find((item) => item.run.id === asked.runId), entry = arm ? entriesOfRun(arm.run).find((item) => item.id === asked.entryId) : null;
-      return entry ? new PickedEntry(this.view, arm, id, entry, asked.from) : null;
+      const arm = this.view.arms.find((item) => item.run.id === asked.runId), kept = arm ? arm.run.modelledEntry(asked.entryId) : null;
+      return kept ? new PickedEntry(this.view, arm, id, kept, asked.from) : null;
     }
     const named = parseId(id);
     const arm = named ? this.view.arms.find((item) => item.run.id === named.runId) : null;
@@ -920,12 +943,96 @@ export class SpatialInspector {
     }).concat(this.modelledSections());
   }
 
-  /** What each run shown models, for the list of parts: each entry by its id, with what it applies to, a press away. */
+  /** What each run shown models, for the list of parts: each entry by its label (else its id), with what it applies to, a press away. */
   modelledSections() {
     return this.view.arms.flatMap((arm) => {
-      const entries = entriesOfRun(arm.run).map((entry) => ({ id: entryCardId(arm.run.id, entry.id), label: `${entry.id}: ${appliesWords(arm.run, entry)}`, kind: "part" }));
+      const entries = arm.run.physical().map((kept) => ({ id: entryCardId(arm.run.id, kept.id), label: `${nameOf(kept)}: ${appliesWords(arm.run, kept.entry)}`, kind: "part", keywords: kept.id }));
       return entries.length ? [{ label: `What ${this.view.arms.length > 1 ? `${arm.label} models` : "the run models"}`, limit: LISTED, entities: entries }] : [];
     });
+  }
+
+  /**
+   * What follows the playhead on the card drawn now, of the part or entry `id`: the values of the picture of what an entry
+   * reads and sets (each { element, read, arm }), and the card's facts (followFacts). Begun anew with each card the panel
+   * draws; `drawnLead` keeps the card's lead, by which its panel is found.
+   */
+  liveFor(id) {
+    this.live = { id, lead: null, items: [], written: -Infinity };
+    return this.live.items;
+  }
+
+  drawnLead(element) {
+    if (this.live) this.live.lead = element;
+    return element;
+  }
+
+  /**
+   * Say the card's values and facts again at the playhead (the card's readout, at each drawn frame): at most four times a
+   * second while the run plays, and only what changed is written, in place.
+   */
+  readoutLive() {
+    const live = this.live, view = this.view;
+    if (!live?.lead?.isConnected) return; // no card, or it was drawn again, or closed
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (view.player.playing && now - live.written < 250) return;
+    live.written = now;
+    const at = new Map();
+    for (const item of live.items) {
+      if (!at.has(item.arm)) at.set(item.arm, view.readAt(item.arm));
+      const { time, side } = at.get(item.arm), said = item.read(time, side), value = said.value === undefined || said.value === null ? "" : String(said.value);
+      if (item.element.textContent !== said.text) item.element.textContent = said.text;
+      if (item.how && item.how.textContent !== (said.title ?? "")) item.how.textContent = said.title ?? "";
+      if (item.element.dataset.value !== undefined && item.element.dataset.value !== value) item.element.dataset.value = value;
+    }
+    this.followFacts(live);
+  }
+
+  /**
+   * The card's facts at the playhead (its run time, its values, its state, its life): the part described again at the time
+   * shown, and each fact's words written in place where they changed. Where the facts are others than those drawn (one
+   * came or went), the panel is drawn again, its scroll kept.
+   */
+  followFacts(live) {
+    const body = live.lead.closest(".panel-body"), list = body?.querySelector(":scope > .facts"), facts = this.find(live.id)?.describe()?.facts;
+    if (!list || !facts) return;
+    const terms = [...list.querySelectorAll(":scope > dt")];
+    if (terms.length !== facts.length || facts.some(([label], k) => terms[k].textContent !== label)) {
+      const panel = body.parentElement, top = body.scrollTop;
+      this.view.onPanel?.();
+      const again = panel?.querySelector(":scope > .panel-body");
+      if (again) again.scrollTop = top;
+      return;
+    }
+    facts.forEach(([, value], k) => {
+      const dd = terms[k].nextElementSibling;
+      if (dd.textContent !== String(value)) dd.textContent = value;
+    });
+  }
+
+  /**
+   * The two runs shown, as the reader pairs their entries where they are the two cases of a comparison of the kind
+   * `models` that is chosen (ReplayPackage.modelPairs; spatial_modelled.js, pairingOf), or null. The reader's answer is
+   * asked once for each comparison and pair of cases; until it comes, each run's entries stand by their ids, and the card
+   * and the panel are drawn again once it is there.
+   */
+  pairingFor() {
+    const view = this.view, shown = view.comparing?.shown?.();
+    if (!shown || shown.comparison.kind !== "models" || view.arms.length !== 2 || !view.pkg?.modelPairs) return null;
+    const cases = view.arms.map((arm) => view.comparing.caseOf(arm.run)), key = [shown.id, ...cases].join("\n");
+    this.pairs ??= new Map();
+    let held = this.pairs.get(key);
+    if (!held) {
+      this.pairs.set(key, (held = { pairs: undefined }));
+      view.pkg.modelPairs(shown.id, cases).then(
+        (pairs) => {
+          held.pairs = pairs;
+          view.onChrome?.();
+          if (view.selected) view.onPanel?.();
+        },
+        () => (held.pairs = null)
+      );
+    }
+    return held.pairs ? pairingOf(held.pairs, view.arms) : null;
   }
 
   /** A part's line in the list: its label, and for a population's own entity, its members alive at the time (the viewer's count). */

@@ -297,6 +297,17 @@ def capacitor_components(model):
     return {name: root(name) for name in parent}
 
 
+def _gauge_ids(model):
+    """Set of fixed gauge outside node IDs declared on `model` (scalar string, multi-component
+    tuple from ``closure.gauge_references``, or None)."""
+    gauge = model.gauge_reference
+    if gauge is None:
+        return frozenset()
+    if isinstance(gauge, tuple):
+        return frozenset(gauge)
+    return frozenset((gauge,))
+
+
 def representatives(model):
     """The outside nodes that the capacitor solve fixes as representatives, their IDs: one per
     capacitor component without a held bath. surface_field.representative, the rule that bind
@@ -304,7 +315,8 @@ def representatives(model):
     nodes = [c.id for c in (*model.cells, *model.extracellular)]
     first = len(model.cells)
     reservoirs = {first + k for k, o in enumerate(model.extracellular) if o.reservoir}
-    gauge = {first + k for k, o in enumerate(model.extracellular) if o.id == model.gauge_reference}
+    gauges = _gauge_ids(model)
+    gauge = {first + k for k, o in enumerate(model.extracellular) if o.id in gauges}
     components, members = capacitor_components(model), {}
     for k, name in enumerate(nodes):
         members.setdefault(components[name], []).append(k)
@@ -524,7 +536,7 @@ def parse_declaration(raw, base):
             raise ConfigError(
                 f"{LAW_ID}: compartment {node!r} is a held bath; a compartment is a finite node"
             )
-        if node == m.gauge_reference:
+        if node in _gauge_ids(m):
             raise ConfigError(f"{LAW_ID}: compartment {node!r} is the gauge")
         faces = [f.id for f in m.faces if node in (f.sender, f.receiver)]
         if faces:
