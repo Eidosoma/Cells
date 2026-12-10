@@ -9,7 +9,7 @@
 //     turn about +z takes +x to +y; a speed is a torque over a drag), never to a round trip through this code.
 //
 // Every number is invented and every package says so, but one: the engine's real run of Milestone 0, committed as the
-// source package its recorder wrote (tests/engine-packages/m0-free-rotor-lane-5), held to numbers derived by hand from its own
+// source package its recorder wrote (tests/engine-packages/m0-free-rotor), held to numbers derived by hand from its own
 // parameters. No world is compiled, no engine is run and no browser is started. The packages are written under out/, in
 // this test's own scratch folder.
 //
@@ -3957,7 +3957,7 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 // (tests/engine-packages/README.md).
 // Its seconds: under one (0.7 to 1 s here: two packs and three validations of 74 KB; no world, no browser). Its reason: the
 // first package of a real run, where every other package of this file holds invented numbers.
-const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-5"); // the latest recording (its README)
+const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor"); // the recording that stands there (its README)
 
 test("the engine's real run of Milestone 0: both validators pass it, it packs to the same bytes twice and to its own bytes, and it reads by hand", async () => {
   // The engine's validator (through the tools' command: standard library only) passes the source as it is committed.

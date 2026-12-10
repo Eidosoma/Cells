@@ -6,18 +6,19 @@ fixture with invented numbers (`tools/make_replay_fixtures.py`). These hold the 
 
 | Folder | The run | Recorded | Size |
 | --- | --- | --- | --- |
-| `m0-free-rotor-lane-5` | Milestone 0's, as `m0-free-rotor-lane-4` below, its rotor's physical approximation now naming the pieces that compute it and its drag as it ran (`docs/spatial_replay_v2/MODELLED_PARTS.md`). For development only, not judged | **The lane's development recording of revision 2.0 with step 8**, on its branch `spatial-replay-20-body-models`, 9 December 2026: by `validation/spatial_replay/m0_rotor.py` with recorder 0.3.0+lane.1, from a checkout of that branch at `e510b5816` (the engine's files as committed there: steps 2 to 6 and step 8, with the driver's change drafted by the lane for the lead's review), run out of process under the lane's memory cap. Its manifest says that no frozen snapshot was used and that the run is for development only. The lead's own recording, made from a frozen snapshot at the landing of revision 2.0, takes its place | 11 files, 74,713 bytes |
-| `m0-free-rotor-lane-4` | Milestone 0's (`docs/spatial_replay_v2/MILESTONE_0.md`): one free overdamped rotor under an outside torque that is set, reversed and taken away, in two arms that differ in their drag, which the package states as a sweep over the drag. For development only, not judged | **The lane's development recording of revision 2.0 with step 4**, on its branch `spatial-replay-20-storage`, 9 December 2026: by `validation/spatial_replay/m0_rotor.py` with recorder 0.3.0+lane.1, from a checkout of that branch at `09dc8024a` (the engine's files as committed there: the cut, steps 2 and 3, and step 4, storage), run out of process under the lane's memory cap. Its manifest says that no frozen snapshot was used and that the run is for development only. The lead's own recording, made from a frozen snapshot at the landing of revision 2.0, takes its place | 11 files, 73,862 bytes |
+| `m0-free-rotor` | Milestone 0's (`docs/spatial_replay_v2/MILESTONE_0.md`): one free overdamped rotor under an outside torque that is set, reversed and taken away, in two arms that differ in their drag, which the package states as a sweep over the drag; its rotor's physical approximation names the pieces that compute it and its drag as it ran (`docs/spatial_replay_v2/MODELLED_PARTS.md`). For development only, not judged | **A stand-in, recorded by the lane on 10 December 2026**, on its branch `spatial-replay-20-rulings-data`: by `validation/spatial_replay/m0_rotor.py` as it stands, with recorder 0.4.0, from a checkout of that branch at `e7f783d52` (the engine's files as committed there), run out of process under the lane's memory cap. Its manifest says that no frozen snapshot was used and that the run is for development only. **The lead's own recording replaces it at promotion:** Milestone 0 recorded again from a frozen snapshot of the landing head, into this folder and under this name, its manifest naming the snapshot | 11 files, 74,692 bytes |
 
 ## What reads them
 
 - `tests/spatial_replay.test.mjs`: both validators, the packager and the reader, held to numbers derived by hand from
-  the run's own parameters (`m0-free-rotor-lane-5`, its one constant `M0`).
-- `tests/spatial_replay_view_parity.test.mjs`: the source the recording names (a checkout), as the reader and the
-  view's card name it (`m0-free-rotor-lane-5`, its one constant `M0`).
-- `tools/check_spatial.mjs`: the view in a browser (`m0-free-rotor-lane-4` until the view's merge with step 8).
+  the run's own parameters (`m0-free-rotor`, its one constant `M0`).
+- `tests/spatial_replay_view_parity.test.mjs`: the source the recording names, one of the two forms a run of the engine
+  is recorded with (a checkout, as the stand-in; a frozen snapshot, as the lead's recording), with that form's own
+  fields in full, as the reader and the view's card name it (`m0-free-rotor`, its one constant `M0`).
+- `tools/check_spatial.mjs`: the view in a browser (its constant `ROTOR_SOURCE`).
 - `tools/measure_spatial.mjs`: the measurements of `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md`, section 6 (the
-  same), and `tests/spatial_view.test.mjs`, which reads its manifest's source (the same).
+  same), `tests/spatial_view.test.mjs`, which reads its manifest's source (either form, in full), and
+  `tests/spatial_part_card.test.mjs`, which packs it.
 
 Each of them packs the source package into a scratch folder under `out/`, under the run's own name, `m0-free-rotor`.
 No play package is committed.
@@ -27,18 +28,41 @@ No play package is committed.
 `docs/spatial_replay_v2/DECISIONS.md`, decision 14.
 
 - **Byte for byte, and never edited.** A package is committed as the recorder wrote it. A later recording is a new
-  folder under a new name.
+  folder under a new name, but for the lead's recording at promotion, which takes this folder's place under the run's
+  own name.
 - **Named by its own identity.** The manifest's `provenance.source` gives the revision and the snapshot the run was
   made from. No file here names a path of any machine. A development recording from a checkout has no snapshot to
   name: its manifest says so in words, and this page names the revision it was made at (the row above).
 - **Public and licensed.** Only a package whose manifest says `visibility: public` and states a licence is committed.
 - **Small.** A package here is read by every run of the tests: tens of kilobytes, not megabytes.
-- **Checked as it stands:** `python3 -I tools/check_replay_package.py tests/engine-packages/m0-free-rotor-lane-5`.
+- **Checked as it stands:** `python3 -I tools/check_replay_package.py tests/engine-packages/m0-free-rotor`.
 
 The repository's top `.gitignore` leaves out every folder named `runs/`, which is a package's own layout. This
 folder's packages are excepted in `visualizer/.gitignore`.
 
-## How `m0-free-rotor-lane-5` was confirmed
+## How the stand-in `m0-free-rotor` was confirmed
+
+The lead said yes on 10 December 2026 to the lane preparing the promotion (`docs/spatial_replay_v2/FOR_THE_LEAD.md`,
+"The promotion prepared by the lane"): the recorder's version is 0.4.0, and Milestone 0 is recorded again into this
+folder, so that the lead's promotion pass records it once more from a frozen snapshot and changes no file that reads
+it. Both validators of the branch pass it. Compared with `m0-free-rotor-lane-5`, the lane's last development
+recording (below), file by file: each run's data file, its events, its array index and its view are the same bytes;
+each run's evidence differs in the recorder's version (`0.3.0+lane.1` to `0.4.0`) and in the digest of the engine's
+own run manifest (`run_manifest_sha256`), whose run was made again; and the manifest in the recorder's version and
+`created_utc` alone. The two documents that differ were read whole before it was committed; the rest are the bytes of
+`m0-free-rotor-lane-5`, read when it was committed.
+
+## The lane's development recordings (removed, and in the history)
+
+`m0-free-rotor-lane-5` and `m0-free-rotor-lane-4` left the tree on 10 December 2026, when the stand-in took their
+place and every file that read them was renamed to `m0-free-rotor`. They stay in the history, as the earlier ones do.
+
+| Folder | The run | Recorded | Size |
+| --- | --- | --- | --- |
+| `m0-free-rotor-lane-5` | Milestone 0's, as `m0-free-rotor-lane-4` below, its rotor's physical approximation naming the pieces that compute it and its drag as it ran | The lane's development recording of revision 2.0 with step 8, on its branch `spatial-replay-20-body-models`, 9 December 2026: by `validation/spatial_replay/m0_rotor.py` with recorder 0.3.0+lane.1, from a checkout of that branch at `e510b5816` | 11 files, 74,713 bytes |
+| `m0-free-rotor-lane-4` | Milestone 0's, its two arms stated as a sweep over the drag | The lane's development recording of revision 2.0 with step 4, on its branch `spatial-replay-20-storage`, 9 December 2026: by `validation/spatial_replay/m0_rotor.py` with recorder 0.3.0+lane.1, from a checkout of that branch at `09dc8024a` | 11 files, 73,862 bytes |
+
+## How `m0-free-rotor-lane-5` was confirmed (removed, and in the history)
 
 Step 8 lets a physical approximation name the pieces of code that compute what it applies to and the numbers they ran
 with (`docs/spatial_replay_v2/MODELLED_PARTS.md`, with the lead's answers of 9 December 2026), and Milestone 0's driver
@@ -51,12 +75,11 @@ rotor's entry's `pieces` and `parameters`, added (13,109 to 13,535 and 13,534 by
 digest of the engine's own run manifest alone (`run_manifest_sha256`), whose run was made again; and the manifest in
 `created_utc` alone. Every JSON document of it was read before it was committed.
 
-`m0-free-rotor-lane-4` is left in place, as `m0-free-rotor-lane-3` was at step 4: `tools/check_spatial.mjs` and
-`tools/measure_spatial.mjs` name it in their constant `ROTOR_SOURCE`, and `tests/spatial_view.test.mjs` reads its
-manifest, all three the view's files. When the view is merged with step 8, they move to `m0-free-rotor-lane-5` and
-`m0-free-rotor-lane-4` can be moved out of the tree; it stays in the history.
+`m0-free-rotor-lane-4` was left in place while `tools/check_spatial.mjs` and `tools/measure_spatial.mjs` named it
+in their constant `ROTOR_SOURCE` and `tests/spatial_view.test.mjs` read its manifest; when the view was merged with
+step 8 they moved to `m0-free-rotor-lane-5`, and on 10 December 2026 to `m0-free-rotor`.
 
-## How `m0-free-rotor-lane-4` was confirmed
+## How `m0-free-rotor-lane-4` was confirmed (removed, and in the history)
 
 Step 4 removes `index_maps.entity` for every track and asks each chunk of a quantity of numbers for its least and its
 most (`docs/spatial_replay_v2/FIELDS.md`, "Storage"; `POPULATIONS.md`, answer 12), so both validators of the branch
