@@ -774,22 +774,40 @@ def finite_said(report):
             item["says"] = f"{item['file']}: {field} {said} where a number is read."
 
 
-def machine_paths(data, at=None):
+def machine_paths(data, at=None, walk=dict.items):
     """Where a JSON value holds a path of a machine: in a string value, or in a key of an object
-    (said at the key). Places as their parts (place_of)."""
+    (said at the key). Places as their parts (place_of); an object's keys as `walk` gives them
+    (as written, or as the reader walks them: walked)."""
     found = []
     if isinstance(data, dict):
-        for key, value in data.items():
+        for key, value in walk(data):
             here = place_of(at, "key", key)
             if MACHINE.search(key):
                 found.append(here)
-            found += machine_paths(value, here)
+            found += machine_paths(value, here, walk)
     elif isinstance(data, list):
         for k, value in enumerate(data):
-            found += machine_paths(value, place_of(at, "index", k))
+            found += machine_paths(value, place_of(at, "index", k), walk)
     elif isinstance(data, str) and MACHINE.search(data):
         found.append(at)
     return found
+
+
+ARRAY_INDEX = re.compile(r"0|[1-9][0-9]{0,9}", re.ASCII)
+
+
+def walked(data):
+    """An object's keys and values in the order the reader's JSON.parse gives them: each key
+    that is an array index (a whole number below 2**32 - 1, written without a sign or a leading
+    zero) first, in its numeric order, then the rest as they are written (A3 of the bounds
+    round's search: the 16 paths of a machine said were each validator's own first 16)."""
+    first = sorted(
+        (int(key), key) for key in data if ARRAY_INDEX.fullmatch(key) and int(key) < (1 << 32) - 1
+    )
+    taken = {key for _, key in first}
+    return [(key, data[key]) for _, key in first] + [
+        (key, value) for key, value in data.items() if key not in taken
+    ]
 
 
 class Package:
@@ -922,6 +940,8 @@ class Package:
         # proposal: a key of a million characters over 7,000 places ran out of memory). Every place
         # of a number that is not finite is kept, as its parts (finite_under).
         found = machine_paths(data)
+        if len(found) > C.PLACES_LIMIT:  # the 16 said are those the reader says (walked)
+            found = machine_paths(data, walk=walked)
         for at in found[: C.PLACES_LIMIT]:
             where = written(at)
             self.report.add("machine.path", f"{path} holds a path of a machine at {where or 'its top'}.", path, where or None)

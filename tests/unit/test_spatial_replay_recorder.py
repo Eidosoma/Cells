@@ -2357,6 +2357,16 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     numbers = ",".join(["1e400"] * 7000)
     view_path.write_text(f'{text[:-1]},"a{long}":[{paths}],"b{long}":[{numbers}]}}\n')
     assert checked_in_child(tmp_path / "places") == f"['machine.path'] {C.PLACES_LIMIT + 1}\n"
+    # The 16 said are those the reader says, an object's array indexes first (A3 of this round's
+    # search): "/home/x" holding a number not finite, written before keys 0 to 15 that each hold
+    # a path, is said in the last line, and so is not value.finite (each validator said its own
+    # first 16, and the tools' value.finite was said by the tools alone).
+    write(tmp_path / "order")
+    view_path = next((tmp_path / "order" / "runs").glob("*/view.json"))
+    text = view_path.read_text().rstrip()
+    paths = ",".join(f'"{k}":"/home/y"' for k in range(16))
+    view_path.write_text(f'{text[:-1]},"z":{{"/home/x":1e400,{paths}}}}}\n')
+    assert checked_in_child(tmp_path / "order") == f"['machine.path'] {C.PLACES_LIMIT + 1}\n"
     # And every place of a number not finite is kept, as its parts, and held against the fields
     # said part by part (finite_under): 20 arrays that are each a list of one such number, and one
     # of 7,000 under a key of a million characters, each value.finite where it is declared (at
