@@ -1,5 +1,34 @@
 # Cells proof comparisons
 
+<a id="fr84-landed-multiport"></a>
+
+## 9 December 2026 · Shared-voxel exchange on the published engine
+
+On published revision `f8d84c32e`, both NumPy and compiled CPU JAX passed all 32 ordinary heat observations and all 12 trace-stock observations. The largest ordinary energy residual was 8.33 × 10⁻¹⁷ pJ. The largest scaled trace-stock heat error was 1.03 × 10⁻¹⁵ against the 440-digit reference (tolerance 10⁻¹³). Both backends returned the same three-port allocation in all six orders. In a separate two-port test, both orders refused and rolled back. Exact arithmetic leaves 3 × 2⁻⁵⁵ fmol in the voxel, while the summed float64 debit rounds to the full initial stock. The order check passes and the exact-endpoint check fails. [Published engine](https://github.com/Eidosoma/Cells/commit/f8d84c32ea94dfa1e3b969fc342a221cb7998c3a) · [Endpoint and order replay](checks/overlapping_field_exchange.py) · [Ordinary heat](checks/overlapping_field_heat.py) · [Trace-stock heat](checks/overlapping_field_trace_heat.py)
+
+<a id="root-assembly-cycle"></a>
+
+## 9 December 2026 · Cycles in a connected assembly
+
+The pool stores occupied sites and active bonds in two 32-bit words. Lean maps marked bonds to distinct unordered pairs of occupied sites and specializes Mathlib’s tree theorem. For a connected graph without self-loops, the number of set bond bits is at least the number of set site bits exactly when the graph contains a cycle. NumPy and the compiled observable agreed with an independent union-find traversal on all 3,963 connected examples (3,856 acyclic, 107 cyclic). Changing the comparison from ≥ to > missed 105 examples. A pentagon plus an isolated site illustrates the connectivity assumption. It has a cycle with five edges and six vertices, and the pool rejects it. The proof covers the topology readout. A biological response to detecting a ring would need its own evidence. [Proof](CellsProofs/Assembly/RootCycle.lean) · [Mathlib tree theorem](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Combinatorics/SimpleGraph/Acyclic.lean#L225) · [Compiled comparison](checks/assembly_root_cycle.py)
+
+<a id="cav12-test-current"></a>
+
+## 9 December 2026 · CaV1.2 availability measured by peak current
+
+The voltage-only law gives a rising activation target with half point −20 mV, a falling inactivation target with half point −70 mV, and an open fraction m²h for divalent calcium. Lean proves the two orders, gate-time bounds (5–25 and 20–70 ms), and preservation of the opening interval under gate advancement. On the tissue host, target and time-constant values at 181 clamps matched the independent 80-digit kinetics. The replay applied each conditioning and test sequence to both gates, sampled 4,001 times during the test and read the inward population current at its peak. Normalized peaks agreed with independently maximized continuous pulse solutions to a relative tolerance of 8 × 10⁻⁶ and absolute tolerance of 2 × 10⁻¹⁴. [Proof](CellsProofs/Transport/IonChannels.lean) · [Native clamp replay](checks/cav12_availability.py) · [Protocols and markers](checks/data/cav12_availability.json)
+
+Each row compares the peak test current after conditioning at −20 mV with the peak after conditioning at −40 mV. This within-preparation ratio cancels the common current scale. The measured ratios use figure markers, independently of the published Boltzmann fits. Bath and cell concentrations are held during each computational pulse. The model carries calcium in every row, so the barium arms test the voltage response only.
+
+| Preparation and carrier | Conditioning, recovery and test | Measured ratio (approx.) | Cells |
+| --- | --- | ---: | ---: |
+| Li et al., 10 mM calcium | 10 s, recovery unspecified, 0 mV for 50 ms | 0.41 / 0.65 = 0.63 | 0.055 with immediate test |
+| Li et al., 10 mM barium | Same paired pulses | 0.18 / 0.46 = 0.39 | 0.055 with immediate test |
+| Shin et al., 10 mM barium | 10 s, recovery unspecified, +10 mV for 100 ms | 0.72 / 0.98 = 0.73 | 0.053 with immediate test |
+| Lacinová and Hofmann, 20 mM calcium | 5 s, then 5 ms at −80 mV, then a 40 ms test at the I–V peak | ≈0.705 / 0.94 = 0.75 | 0.993 at +20 mV, 0.992 at +30 mV |
+
+Li et al. divided by a preceding test in the same sweep. Shin et al. normalized to the peak after −60 mV conditioning. In these two studies the default replay started at equilibrium at −100 mV and assumed immediate testing. Using −80 or −100 mV and a 5 or 20 ms recovery gave 1.018–1.046 for Li and 0.996–1.036 for Shin. Thus the model comparison is sensitive even to a short unreported interval. Lacinová and Hofmann reported the interval and used an I–V peak test. Their population I–V curve brackets that test near +20 to +30 mV, with individual test commands unavailable. The model retained nearly equal peak currents there, while the reported central markers fell about 25%. Marker covariance is unavailable. The calcium preparations differed in regulatory proteins and calcium handling. Absolute peak currents, carrier-specific changes and a common set of biological kinetics remain open. [Li et al., Fig. 5D](https://pmc.ncbi.nlm.nih.gov/articles/PMC3704197/#F5) · [Shin et al., Fig. 2B](https://pmc.ncbi.nlm.nih.gov/articles/PMC11421635/#Fig2) · [Lacinová and Hofmann, Figs. 1A and 5A](https://doi.org/10.1016/j.abb.2005.02.025)
+
 <a id="fr82-sugar-phosphotransfer"></a>
 
 ## 9 December 2026 · PEP-dependent sugar transport

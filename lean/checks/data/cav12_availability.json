@@ -1,0 +1,54 @@
+{
+  "units": "voltages in mV, durations in ms, peak-current ratios dimensionless",
+  "readout": "Selected published wild-type peak-current markers. Fitted midpoints are separate source summaries.",
+  "studies": [
+    {
+      "id": "li2010_cav12_availability",
+      "doi": "10.1007/s00232-009-9221-1",
+      "locator": "Fig. 5D, filled barium and open calcium circles. Fig. 5A is a different tail-current experiment.",
+      "preparation": "Expressed CaV1.2 with β2a and modified calmodulin suppressing calcium-dependent inactivation.",
+      "conditioning_ms": 10000, "test_voltages_mV": [0], "test_ms": 50, "normalize_to": "pre",
+      "reference": "Same-sweep peak in a 50 ms test before conditioning, at the same test voltage.",
+      "conditioning_grid_mV": [-110, -100, -90, -80, -70, -60, -50, -40, -30, -20, -10, 0],
+      "gap_ms": null, "hold_mV": null,
+      "marker_mV": [-100, -60, -40, -20, 0],
+      "arms": [
+        {"carrier": "Ca", "bath_mM": 10, "markers": [0.99, 0.85, 0.65, 0.41, 0.33],
+         "fitted_midpoint_mV": -35.2, "midpoint_sem_mV": 3.7, "cells": 6},
+        {"carrier": "Ba", "bath_mM": 10, "markers": [0.97, 0.76, 0.46, 0.18, 0.17],
+         "fitted_midpoint_mV": -47.3, "midpoint_sem_mV": 0.9, "cells": 7}
+      ],
+      "uncertainty": "Approximate figure readings. The midpoint uncertainties apply to fitted values. A gap, hold and sweep spacing specific to this panel were unavailable."
+    },
+    {
+      "id": "shin2021_cav12_availability",
+      "doi": "10.1007/s10571-021-01095-2",
+      "locator": "Fig. 2B WT open circles, Table 1 and Supplement 1",
+      "preparation": "Neuronal CaV1.2 accession AY728090 with β3 and α2δ1.",
+      "conditioning_ms": 10000, "test_voltages_mV": [10], "test_ms": 100, "normalize_to": "first",
+      "reference": "Peak after the −60 mV conditioning step.",
+      "conditioning_grid_mV": [-60, -50, -40, -30, -20, -10, 0, 10, 20, 30, 40],
+      "gap_ms": null, "hold_mV": null, "marker_mV": [-60, -40, -20, -10, 0],
+      "arms": [
+        {"carrier": "Ba", "bath_mM": 10, "markers": [1.0, 0.98, 0.72, 0.44, 0.18],
+         "fitted_midpoint_mV": -11.97, "midpoint_sem_mV": 1.51, "cells": 10}
+      ],
+      "uncertainty": "The first entry is one by normalization. Remaining values are graph readings. Fig. 2B does not give a recovery interval."
+    },
+    {
+      "id": "lacinova2005_cav12_availability",
+      "doi": "10.1016/j.abb.2005.02.025",
+      "locator": "Fig. 5A, filled circles and Table 3, 20 mM calcium with internal EGTA. Fig. 1A gives the I–V peak region.",
+      "preparation": "Rabbit CaV1.2-b with β2a and α2δ1, buffered intracellular calcium.",
+      "conditioning_ms": 5000, "test_voltages_mV": [20, 30], "test_ms": 40, "normalize_to": "max",
+      "reference": "Maximum test current. Test voltage chosen at the preparation's I–V peak.",
+      "conditioning_grid_mV": [-100, -90, -80, -70, -60, -50, -40, -30, -20, -10, 0, 10, 20, 30],
+      "gap_ms": 5, "hold_mV": -80, "marker_mV": [-40, -20],
+      "arms": [
+        {"carrier": "Ca", "bath_mM": 20, "markers": [0.94, 0.705],
+         "fitted_midpoint_mV": -13.7, "midpoint_spread_mV": 1.7, "cells": 11}
+      ],
+      "uncertainty": "At −20 mV the marker reads about 0.70–0.71 and its bar about ±0.05. At −40 mV the bar is obscured. Table 3 leaves the spread convention unstated. Fig. 1A used 40 ms steps at 10 mV spacing and shows a broad population I–V peak near +20 to +30 mV. These two tested voltages bracket that graphical peak. Individual Fig. 5A test commands are unavailable."
+    }
+  ]
+}

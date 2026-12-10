@@ -14,8 +14,8 @@ With common nonzero ionic drive, the treated/control current ratio is the produc
 
 **Proved**
 
-- [CellsProofs.Transport.IonChannels.clamp_ratio_from_openings](../CellsProofs/Transport/IonChannels.lean#L298)
-- [CellsProofs.Transport.IonChannels.right_shift_ratio_strictMono](../CellsProofs/Transport/IonChannels.lean#L311)
+- [CellsProofs.Transport.IonChannels.clamp_ratio_from_openings](../CellsProofs/Transport/IonChannels.lean#L335)
+- [CellsProofs.Transport.IonChannels.right_shift_ratio_strictMono](../CellsProofs/Transport/IonChannels.lean#L348)
 
 Proof sources [Mathlib cancellation of the common nonzero drive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Units/Basic.lean#L317-L325) · [Mathlib strict monotonicity of the real exponential](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L288-L295)
 

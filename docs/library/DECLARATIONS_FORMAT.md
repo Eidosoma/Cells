@@ -217,7 +217,8 @@ repeat them.
 `cells.cycle_law@1`: a membrane cycle, such as a pump.
 - `moves`: the rows moved per forward cycle, by role, inward-positive, also given as `changes`. A
   count is an integer, the name of the population's parameter that holds it (negated by a leading
-  `-`), or an integer affine expression `{parameter, scale, offset}` (FR-82);
+  `-`), an integer affine expression `{parameter, scale, offset}` (FR-82), or an exact multi-parameter
+  integer linear combination `{terms, offset}` (`forms.Linear`, FR-86);
 - `fuel_kinds`: the fuel kinds it can run on;
 - `stage_term`, its charge slope in the step's stage rule; `material_term`, its material slope
   per stage; `charge_bound` and `material_bound`, its definition-time bounds on a charged and on
@@ -226,7 +227,10 @@ repeat them.
   binding closure's totals stay exact (CORE_SEAMS §5.2), or null;
 - `cycle`: its general form (seam A's cycle form), or null. Where it is set, the form carries the
   law: the form's own checks apply, `moves` may be empty and the kernels null, and `changes` holds
-  the form's rows, one for each row a mode changes, with that `mode`. The form's `rotation` is null
+  the form's rows, one for each row a mode changes, with that `mode` (a mode count may be an
+  integer, a parameter name, `{parameter, scale, offset}`, or `{terms, offset}`, and a
+  `MonomialRate`'s affinity `share` may be an exact integer in `[1, MAX_SHARE]` or the name of a
+  declared bounded integer parameter, FR-86). The form's `rotation` is null
   but on a law whose modes turn a rotor (FR-62, 29 November 2026; laws/cycles/forms.Rotation): its
   steps per mode, and the names of the parameters that hold the steps per turn and each turning
   mode's load and voltage shares, which the cycle kind's rotor axis reads;

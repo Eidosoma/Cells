@@ -65,7 +65,7 @@ OVERLAP_DISJOINT = "disjoint_only"
 OVERLAP_PARTITIONED = "volume_partitioned"
 OVERLAP_MODES = (OVERLAP_DISJOINT, OVERLAP_PARTITIONED)
 
-# Named fail-closed refusal prefixes (§4.2 & Phase 2a §5.4)
+# Named fail-closed refusal prefixes (§4.2 & Phase 2a/2b §5.4)
 CHARGED_SPECIES = "charged_species_phase1"
 STAGE_READ_SPECIES = "stage_read_species_phase1"
 PORT_MUST_BE_FINITE = "port_must_be_finite"
@@ -82,6 +82,15 @@ OVERLAPPING_PORTS = "overlapping_port_footprints_phase1"
 PORT_NONGRID_MOVER = "port_nongrid_mover_on_overlapping_port"
 INVALID_OVERLAP_MODE = "invalid_overlap_mode"
 VOLUME_PARTITION_INVARIANT = "volume_partition_invariant"
+MISSING_ELECTROLYTE = "missing_electrolyte_spec"
+INVALID_COUNTER_ION = "invalid_counter_ion"
+BUFFERED_PORT_CLOSURE_MISMATCH = "buffered_port_closure_mismatch"
+MULTI_CHARGED_PORTS_SAME_CELL = "multi_charged_ports_same_cell_phase2"
+UNSUPPORTED_BUFFERED_DIFFUSIVITY = "unsupported_buffered_diffusivity_phase2"
+BUFFERED_VOXEL_CLOSURE = "buffered_voxel_closure"
+LIQUID_JUNCTION_ENVELOPE = "liquid_junction_envelope"
+
+DEFAULT_MAX_LIQUID_JUNCTION_V = 1e-4
 
 STATE_AXES = {
     "field_amount_fmol": ["field_species", "field_z", "field_y", "field_x"],
@@ -259,6 +268,52 @@ OVERLAP_ORIENTATION = MappingProxyType(
     }
 )
 
+BUFFERED_STATE_AXES = OVERLAP_STATE_AXES | {
+    "field_counter_ion_restage_delta_fmol": ["field_port"],
+    "field_max_lj_potential_V": ["field_clock"],
+}
+
+BUFFERED_LAYOUT_FIELDS = (
+    *OVERLAP_LAYOUT_FIELDS,
+    "field_enforce_disjoint",
+    "field_species_valence",
+    "field_counter_ion_row",
+    "field_counter_ion_valence",
+    "field_background_ionic_strength_mM",
+    "field_max_liquid_junction_V",
+    "field_buf_ligand_grid_idx",
+    "field_buf_binder_grid_idx",
+    "field_unheld_grid_idx",
+    "field_initial_free_u",
+    "field_bc_free_u",
+    "field_bc_forms_mM",
+    "field_buf_k_mM",
+    "field_buf_k_on",
+    "field_buf_mu_base_prime",
+    "field_buf_equal_d_xyz",
+    "field_buf_immobile_binders_xyz",
+    "field_buf_is_b4",
+    "field_buf_counts",
+    "field_buf_present",
+    "field_buf_log_beta",
+    "field_buf_comp_l",
+    "field_buf_comp_b",
+    "field_buf_margin_vertices",
+    "field_buf_step_matrix",
+    "field_buf_step_from",
+    "field_buf_step_ligand",
+    "field_buf_step_kon",
+    "field_buf_conservation",
+)
+
+BUFFERED_RECORD_KINDS = MappingProxyType(
+    dict(OVERLAP_RECORD_KINDS)
+    | {
+        "field_counter_ion_restage_delta_fmol": "cumulative",
+        "field_max_lj_potential_V": "level",
+    }
+)
+
 
 def refusal(name: str, detail: str) -> ConfigError:
     return ConfigError(f"{LAW_ID}: {name}: {detail}")
@@ -334,6 +389,14 @@ class PortSpec:
 
 
 @dataclass(frozen=True)
+class ElectrolyteSpec:
+    counter_ion: str
+    background_ionic_strength_mM: float
+    max_liquid_junction_V: float = DEFAULT_MAX_LIQUID_JUNCTION_V
+    explicit_max_lj: bool = False
+
+
+@dataclass(frozen=True)
 class ContinuumFieldDeclaration:
     law: str
     grid: GridSpec
@@ -341,6 +404,7 @@ class ContinuumFieldDeclaration:
     ports: tuple  # (PortSpec, ...)
     overlap_mode: str = OVERLAP_DISJOINT
     explicit_overlap_mode: bool = False
+    electrolyte: ElectrolyteSpec | None = None
 
 
 @dataclass(frozen=True)
@@ -582,7 +646,7 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
         raw,
         {"law", "grid", "species", "ports"},
         f"{LAW_ID} declaration",
-        optional={"overlap_mode"},
+        optional={"overlap_mode", "electrolyte"},
     )
     if raw["law"] != LAW_ID:
         raise refusal(INVALID_GRID, f"requires law {LAW_ID}")
@@ -622,6 +686,7 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
     # -------------------- species --------------------
     m = base.model
     valence = dict(zip(m.species_ids, m.valence, strict=True))
+    held_stage = _stage_read_species(base)
     raw_species = raw["species"]
     if type(raw_species) is not list or not raw_species:
         raise refusal(INVALID_GRID, "species must be a non-empty list")
@@ -641,11 +706,6 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
             raise refusal(INVALID_GRID, f"species {sid!r} declared twice")
         if sid not in valence:
             raise refusal(INVALID_GRID, f"species {sid!r} is not declared by the inner model")
-        if valence[sid] != 0:
-            raise refusal(
-                CHARGED_SPECIES,
-                f"species {sid!r} has valence {valence[sid]}; Phase 1 admits neutral grid species only",
-            )
         seen_species.add(sid)
         raw_d = entry["diffusivity_m2_per_s"]
         if type(raw_d) is list:
@@ -672,6 +732,101 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
         )
     species_tuple = tuple(species_list)
     species_order = tuple(s.identity.id for s in species_tuple)
+
+    # -------------------- electrolyte (Phase 2b) --------------------
+    has_charged_grid = any(valence[sid] != 0 for sid in species_order)
+    has_stage_read_grid = any(sid in held_stage for sid in species_order)
+    needs_electrolyte = has_charged_grid or has_stage_read_grid
+
+    electrolyte = None
+    if "electrolyte" in raw:
+        raw_el = raw["electrolyte"]
+        if not isinstance(raw_el, dict):
+            raise refusal(
+                MISSING_ELECTROLYTE,
+                "electrolyte must be an object declaring counter_ion and background_ionic_strength_mM",
+            )
+        missing_el = {"counter_ion", "background_ionic_strength_mM"} - set(raw_el)
+        unknown_el = set(raw_el) - {
+            "counter_ion",
+            "background_ionic_strength_mM",
+            "max_liquid_junction_V",
+        }
+        if missing_el:
+            raise refusal(
+                MISSING_ELECTROLYTE,
+                f"electrolyte missing required keys {sorted(missing_el)}",
+            )
+        if unknown_el:
+            raise refusal(
+                INVALID_GRID,
+                f"electrolyte has unknown keys {sorted(unknown_el)}",
+            )
+        if not needs_electrolyte:
+            raise refusal(
+                INVALID_GRID,
+                "electrolyte block is refused on a purely neutral unbuffered continuum grid",
+            )
+        bg_ion = identifier(raw_el["counter_ion"])
+        if bg_ion not in valence:
+            raise refusal(
+                INVALID_COUNTER_ION,
+                f"counter_ion {bg_ion!r} is not declared by the inner model",
+            )
+        if abs(valence[bg_ion]) != 1:
+            raise refusal(
+                INVALID_COUNTER_ION,
+                f"counter_ion {bg_ion!r} has valence {valence[bg_ion]}; must be monovalent (|z| == 1)",
+            )
+        if bg_ion in seen_species:
+            raise refusal(
+                INVALID_COUNTER_ION,
+                f"counter_ion {bg_ion!r} cannot also be listed in continuum grid species",
+            )
+        if bg_ion in held_stage:
+            raise refusal(
+                INVALID_COUNTER_ION,
+                f"counter_ion {bg_ion!r} cannot be held by a stage_read closure",
+            )
+        reg = species_registry.declared(base)
+        if reg is not None:
+            bg_entry = reg.entry(bg_ion)
+            if bg_entry is not None and (
+                bg_entry.protonated_standard_mu_RT is not None or bg_entry.forms
+            ):
+                raise refusal(
+                    INVALID_COUNTER_ION,
+                    f"counter_ion {bg_ion!r} cannot be a buffered/multi-form species",
+                )
+        bg_ionic_strength = _pos_float(
+            raw_el["background_ionic_strength_mM"],
+            "electrolyte.background_ionic_strength_mM",
+            name=MISSING_ELECTROLYTE,
+        )
+        if "max_liquid_junction_V" in raw_el:
+            max_lj = _pos_float(
+                raw_el["max_liquid_junction_V"],
+                "electrolyte.max_liquid_junction_V",
+                name=LIQUID_JUNCTION_ENVELOPE,
+            )
+            explicit_max_lj = True
+        else:
+            max_lj = DEFAULT_MAX_LIQUID_JUNCTION_V
+            explicit_max_lj = False
+        electrolyte = ElectrolyteSpec(
+            counter_ion=bg_ion,
+            background_ionic_strength_mM=bg_ionic_strength,
+            max_liquid_junction_V=max_lj,
+            explicit_max_lj=explicit_max_lj,
+        )
+    elif needs_electrolyte:
+        charged_list = [sid for sid in species_order if valence[sid] != 0]
+        stage_list = [sid for sid in species_order if sid in held_stage]
+        raise refusal(
+            MISSING_ELECTROLYTE,
+            f"charged ({charged_list}) or stage_read ({stage_list}) grid species require an "
+            "electrolyte block declaring counter_ion and background_ionic_strength_mM",
+        )
 
     # -------------------- boundaries --------------------
     raw_bcs = raw_grid["boundaries"]
@@ -808,6 +963,7 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
         tuple(ports),
         overlap_mode=overlap_mode,
         explicit_overlap_mode=explicit_overlap_mode,
+        electrolyte=electrolyte,
     )
 
 
@@ -869,6 +1025,15 @@ def declaration_to_dict(declaration: ContinuumFieldDeclaration) -> dict:
     }
     if declaration.explicit_overlap_mode or declaration.overlap_mode != OVERLAP_DISJOINT:
         out["overlap_mode"] = declaration.overlap_mode
+    if declaration.electrolyte is not None:
+        el = declaration.electrolyte
+        el_dict = {
+            "counter_ion": el.counter_ion,
+            "background_ionic_strength_mM": el.background_ionic_strength_mM,
+        }
+        if el.explicit_max_lj or el.max_liquid_junction_V != DEFAULT_MAX_LIQUID_JUNCTION_V:
+            el_dict["max_liquid_junction_V"] = el.max_liquid_junction_V
+        out["electrolyte"] = el_dict
     return out
 
 
@@ -981,6 +1146,16 @@ def uses_overlapping_staging(spec_model) -> bool:
     return False
 
 
+def uses_buffered_staging(spec_model) -> bool:
+    """True iff spec_model declares continuum_field_exchange@1 with an electrolyte block
+    (Phase 2b buffered and/or charged exterior voxels). Returns False on every non-field,
+    Phase 1, and Phase 2a neutral world to preserve exact D148 static-absence."""
+    for decl in getattr(spec_model, "operators", ()):
+        if getattr(decl, "law", None) == LAW_ID:
+            return getattr(decl, "electrolyte", None) is not None
+    return False
+
+
 # ------------------------------------------------------------------ definition & rotor checks
 
 
@@ -1012,6 +1187,312 @@ def _stage_read_species(spec) -> set[str]:
                 if isinstance(row, (tuple, list)) and len(row) >= 2:
                     held.add(row[0])
     return held
+
+
+def _resolve_grid_closure(spec, declaration: ContinuumFieldDeclaration):
+    """Resolve and validate the Phase 2b rapid-binding closure on continuum ports.
+
+    Returns ``None`` for an unbuffered charged continuum grid (Mode 0), or
+    ``(is_general, lig_names, binder_names, closure_decl)`` when the continuum grid is governed by
+    ``cells.kind.rapid_proton_buffer@1`` (v1 monoprotic or ``cells.binding.rapid_binding@1``).
+    Fails closed with ``buffered_port_closure_mismatch`` on any mismatch between the grid's
+    species, the declared closure, and the continuum ports.
+    """
+    from cells.kinds import proton_buffer
+    from cells.registry import kind_registry
+
+    registry = kind_registry.active()
+    grid_species = {sp.identity.id for sp in declaration.species}
+    port_nodes = [pt.outside_node for pt in declaration.ports]
+    port_set = set(port_nodes)
+
+    closure = None
+    for raw_kind_id, decl in getattr(spec.model, "kinds", ()):
+        q_id = kind_registry.qualified(raw_kind_id)
+        kind = registry.lookup(raw_kind_id)
+        if kind.stage_read is None or kind.stage_rows is None:
+            continue
+        if q_id == proton_buffer.KIND_ID:
+            closure = decl
+            continue
+        for row in kind.stage_rows(decl):
+            if isinstance(row, (tuple, list)) and len(row) >= 2:
+                sp_id, node_id = row[0], row[1]
+                if sp_id in grid_species or node_id in port_set:
+                    raise refusal(
+                        BUFFERED_PORT_CLOSURE_MISMATCH,
+                        f"unsupported stage_read kind {q_id} holds ({sp_id!r}, {node_id!r}); "
+                        f"Phase 2b admits only {proton_buffer.KIND_ID}",
+                    )
+
+    if closure is None:
+        return None
+
+    is_general = isinstance(closure, proton_buffer.GeneralDeclaration)
+    by_node = {}
+    held_all = set()
+    if is_general:
+        binds = {row: tuple(lig for lig, _ in rates) for row, rates in closure.k_on}
+        for node, rows in closure.binders:
+            b_sorted = tuple(sorted(rows))
+            l_sorted = tuple(sorted({lig for row in b_sorted for lig in binds[row]}))
+            by_node[node] = (l_sorted, b_sorted)
+            held_all.update(l_sorted)
+            held_all.update(b_sorted)
+    else:
+        for node, rows in closure.buffers:
+            b_sorted = tuple(sorted(rows))
+            by_node[node] = ((closure.proton,), b_sorted)
+            held_all.add(closure.proton)
+            held_all.update(b_sorted)
+
+    grid_held = grid_species & held_all
+    ports_in = [n for n in port_nodes if n in by_node]
+    if not grid_held and not ports_in:
+        return None
+
+    missing_ports = [n for n in port_nodes if n not in by_node]
+    if missing_ports:
+        raise refusal(
+            BUFFERED_PORT_CLOSURE_MISMATCH,
+            f"continuum grid species {sorted(grid_held)} are held by {proton_buffer.KIND_ID}, "
+            f"but continuum port(s) {missing_ports} are not declared in that closure",
+        )
+
+    first_ligs, first_binders = by_node[port_nodes[0]]
+    for node in port_nodes[1:]:
+        if by_node[node] != (first_ligs, first_binders):
+            raise refusal(
+                BUFFERED_PORT_CLOSURE_MISMATCH,
+                f"continuum port {node!r} declares closure {by_node[node]}, which differs from "
+                f"port {port_nodes[0]!r} closure {(first_ligs, first_binders)}",
+            )
+
+    expected_held = set(first_ligs) | set(first_binders)
+    if grid_held != expected_held:
+        missing_sp = sorted(expected_held - grid_held)
+        extra_sp = sorted(grid_held - expected_held)
+        raise refusal(
+            BUFFERED_PORT_CLOSURE_MISMATCH,
+            f"continuum grid held species {sorted(grid_held)} do not match continuum port "
+            f"closure species {sorted(expected_held)} (missing={missing_sp}, extra={extra_sp})",
+        )
+
+    return is_general, first_ligs, first_binders, closure
+
+
+def admits_buffered_grid_species(spec, declaration: ContinuumFieldDeclaration, species_id: str) -> bool:
+    """Guarded admission for species_registry.check_two_form_rows / check_stage_read_rows when
+    Phase 2b buffered continuum field exchange declares species held by
+    cells.kind.rapid_proton_buffer@1."""
+    if type(declaration) is not ContinuumFieldDeclaration or declaration.electrolyte is None:
+        return False
+    info = _resolve_grid_closure(spec, declaration)
+    if info is None:
+        return False
+    _, lig_names, binder_names, _ = info
+    return species_id in set(lig_names) or species_id in set(binder_names)
+
+
+def _check_phase2b_diffusivity(spec, declaration: ContinuumFieldDeclaration, closure_info):
+    """Refuse general multi-ligand / polyprotic cells.binding.rapid_binding@1 with unequal mobile
+    binder diffusivities (`unsupported_buffered_diffusivity_phase2`); admit v1 monoprotic, general
+    monoprotic b4, equal-D, and immobile-binder (D_B = 0) facilitated diffusion."""
+    if closure_info is None:
+        return
+    is_general, lig_names, binder_names, closure = closure_info
+    if not is_general:
+        return
+    from cells.kinds import proton_buffer
+
+    sub_k_on = tuple((row, rates) for row, rates in closure.k_on if row in binder_names)
+    sub_decl = proton_buffer.GeneralDeclaration(
+        lig_names,
+        tuple((pt.outside_node, binder_names) for pt in declaration.ports),
+        sub_k_on,
+        closure.proton if closure.proton in lig_names else None,
+    )
+    net = proton_buffer._general_network(spec, sub_decl)
+    if net["path"] == "b4":
+        return
+
+    diff_map = {sp.identity.id: sp.diffusivity_m2_per_s for sp in declaration.species}
+    buf_ids = (*lig_names, *binder_names)
+    for dim, axis_name in enumerate(("x", "y", "z")):
+        d_buf = [diff_map[sid][dim] for sid in buf_ids]
+        d_bind = [diff_map[sid][dim] for sid in binder_names]
+        all_equal = all(d == d_buf[0] for d in d_buf)
+        all_immobile = all(d == 0.0 for d in d_bind)
+        if not (all_equal or all_immobile):
+            raise refusal(
+                UNSUPPORTED_BUFFERED_DIFFUSIVITY,
+                f"general cells.binding.rapid_binding@1 continuum on axis {axis_name} declares "
+                f"unequal mobile diffusivities (buf={dict(zip(buf_ids, d_buf, strict=True))}); "
+                "Phase 2b admits equal-D or immobile-binder (D_B = 0) general "
+                "cells.binding.rapid_binding@1, or monoprotic facilitated diffusion",
+            )
+
+
+def _check_phase2b_definition(spec, declaration: ContinuumFieldDeclaration):
+    """Phase 2b definition checks when ``declaration.electrolyte is not None``."""
+    m = spec.model
+    el = declaration.electrolyte
+    bg_ion = el.counter_ion
+    overlapping = declaration.overlap_mode == OVERLAP_PARTITIONED
+    grid_species = {sp.identity.id for sp in declaration.species}
+    port_nodes = {pt.outside_node for pt in declaration.ports}
+
+    closure_info = _resolve_grid_closure(spec, declaration)
+    _check_phase2b_diffusivity(spec, declaration, closure_info)
+
+    # Check single charged continuum port per cell and multi-cell vs overlap_mode.
+    cells_touching = set()
+    cell_ports = {}
+    for patch in m.membranes:
+        if patch.outside not in port_nodes:
+            continue
+        cells_touching.add(patch.inside)
+        cell_ports.setdefault(patch.inside, set()).add(patch.outside)
+
+    for cell_id, nodes_set in sorted(cell_ports.items()):
+        if len(nodes_set) > 1:
+            raise refusal(
+                MULTI_CHARGED_PORTS_SAME_CELL,
+                f"cell {cell_id!r} attaches membrane patches to multiple charged/buffered "
+                f"continuum ports {sorted(nodes_set)}; Phase 2b admits at most one charged/"
+                "buffered continuum port per cell",
+            )
+
+    # Phase 2b uniform exterior electrostatic gauge (phi_o == 0 V across the continuum):
+    # every charged/buffered continuum port must be a declared closure gauge reference with
+    # boundary_potential_V == 0.0, and no cell component attached to a charged/buffered
+    # continuum port may also attach to a reservoir bath or another grounded outside node.
+    raw_gauge = getattr(m, "gauge_reference", None)
+    if isinstance(raw_gauge, str):
+        declared_gauges = {raw_gauge}
+    elif isinstance(raw_gauge, tuple):
+        declared_gauges = set(raw_gauge)
+    else:
+        declared_gauges = set()
+    ungrounded_ports = sorted(port_nodes - declared_gauges)
+    if ungrounded_ports:
+        raise refusal(
+            UNSUPPORTED_COMP,
+            f"charged/buffered continuum ports {ungrounded_ports} must be declared as "
+            "closure gauge references (phi_o == 0 V) to enforce the Phase 2b uniform "
+            "exterior gauge; floating or reservoir-only clamping is refused",
+        )
+    outside_by_id = {ex.id: ex for ex in m.extracellular}
+    for p_node in sorted(port_nodes):
+        ex = outside_by_id.get(p_node)
+        if ex is not None and float(getattr(ex, "boundary_potential_V", 0.0)) != 0.0:
+            raise refusal(
+                UNSUPPORTED_COMP,
+                f"charged/buffered continuum port {p_node!r} has non-zero "
+                f"boundary_potential_V={ex.boundary_potential_V}; Phase 2b requires uniform "
+                "exterior gauge phi_o == 0 V",
+            )
+    reservoirs = {ex.id for ex in m.extracellular if getattr(ex, "reservoir", False)}
+    grounded_outside = declared_gauges | reservoirs
+    cell_adj = {c.id: set() for c in m.cells}
+    for junc in getattr(m, "junctions", ()):
+        cell_adj.setdefault(junc.sender, set()).add(junc.receiver)
+        cell_adj.setdefault(junc.receiver, set()).add(junc.sender)
+    cell_outside = {c.id: set() for c in m.cells}
+    for patch in m.membranes:
+        cell_outside.setdefault(patch.inside, set()).add(patch.outside)
+    visited_cells = set()
+    for start_cell in sorted(cells_touching):
+        if start_cell in visited_cells:
+            continue
+        comp_cells = set()
+        stack = [start_cell]
+        while stack:
+            cid = stack.pop()
+            if cid in comp_cells:
+                continue
+            comp_cells.add(cid)
+            stack.extend(cell_adj.get(cid, ()) - comp_cells)
+        visited_cells.update(comp_cells)
+        comp_outs = set()
+        for cid in comp_cells:
+            comp_outs.update(cell_outside.get(cid, ()))
+        comp_ports = sorted(comp_outs & port_nodes)
+        extra_grounded = sorted((comp_outs & grounded_outside) - set(comp_ports))
+        if len(comp_ports) > 1 or extra_grounded:
+            raise refusal(
+                MULTI_CHARGED_PORTS_SAME_CELL if len(comp_ports) > 1 else UNSUPPORTED_COMP,
+                f"cell component {sorted(comp_cells)} attaches charged/buffered continuum "
+                f"ports {comp_ports} alongside other grounded/reservoir outside nodes "
+                f"{extra_grounded}; Phase 2b requires each charged continuum port to be the "
+                "sole grounded outside reference of its cell component",
+            )
+
+    if not overlapping and len(cells_touching) > 1:
+        if declaration.explicit_overlap_mode:
+            raise refusal(
+                INVALID_OVERLAP_MODE,
+                f"cells {sorted(cells_touching)} attach to continuum ports with "
+                "overlap_mode='disjoint_only'; declare overlap_mode='volume_partitioned' for "
+                "multi-cell continuum exchange",
+            )
+        raise refusal(
+            MULTI_CELL,
+            f"cells {sorted(cells_touching)} attach to continuum ports; declare "
+            "overlap_mode='volume_partitioned' for multi-cell continuum exchange",
+        )
+
+    # Refuse extracellular faces touching continuum ports.
+    for face in (*getattr(m, "faces", ()), *getattr(m, "forms_faces", ())):
+        if face.sender in port_nodes or face.receiver in port_nodes:
+            touching = face.sender if face.sender in port_nodes else face.receiver
+            raise refusal(
+                UNSUPPORTED_COMP,
+                f"extracellular face {face.id!r} ({face.sender!r} -> {face.receiver!r}) touches "
+                f"continuum port {touching!r}; extracellular faces on continuum ports are refused",
+            )
+
+    # Refuse cells.operator.local_species_reactions@1 outside routes sitting on continuum port nodes.
+    for decl in getattr(m, "operators", ()):
+        if getattr(decl, "law", None) == "cells.operator.local_species_reactions@1":
+            for route in getattr(decl, "routes", ()):
+                if getattr(route, "kind", None) == "outside" and route.node in port_nodes:
+                    raise refusal(
+                        UNSUPPORTED_COMP,
+                        f"reaction route {route.reaction!r} on continuum port {route.node!r} "
+                        "is refused",
+                    )
+
+    # Check every inner mover actually touching a continuum port node:
+    # - counter_ion must never be moved on any continuum port;
+    # - under volume_partitioned overlap, non-grid species cannot be moved on continuum ports
+    #   (cytosolic-only fuel rows on cell_i are unaffected and admitted).
+    m_inner, movers = species_registry.inner_movers(spec)
+    ends = species_registry._entity_ends(m_inner)
+    for species, entries in movers.items():
+        for kind, law, entities in entries:
+            for entity in entities:
+                nodes = (
+                    ends.get(entity, (entity,))
+                    if kind in species_registry.INNER_MOVERS
+                    else (entity,)
+                )
+                for node in nodes:
+                    if node not in port_nodes:
+                        continue
+                    if species == bg_ion:
+                        raise refusal(
+                            INVALID_COUNTER_ION,
+                            f"counter_ion {bg_ion!r} is moved on continuum port {node!r} by "
+                            f"{kind} ({law}) on {entity!r}; counter_ion must be unmoved on "
+                            "continuum ports",
+                        )
+                    if overlapping and species not in grid_species:
+                        raise refusal(
+                            PORT_NONGRID_MOVER,
+                            f"species {species!r} moved on overlapping continuum port {node!r} "
+                            f"by {kind} ({law}) on {entity!r} is not in continuum grid species",
+                        )
 
 
 def _check_port_membranes_and_multi_cell(spec, declaration: ContinuumFieldDeclaration):
@@ -1214,6 +1695,11 @@ def check_definition(spec, declaration: ContinuumFieldDeclaration, schedule: Tra
     refuse_attached(spec)
     _check_composition_partners(spec, declaration, model)
 
+    if declaration.electrolyte is not None:
+        _check_phase2b_definition(spec, declaration)
+        species_registry.check_row_writers(spec, LAW_ID)
+        return
+
     held_stage = _stage_read_species(spec)
     for sp in declaration.species:
         if sp.identity.id in held_stage:
@@ -1246,20 +1732,23 @@ def check_definition(spec, declaration: ContinuumFieldDeclaration, schedule: Tra
 
 
 def admitted_beside_rotors(spec, declaration: ContinuumFieldDeclaration) -> tuple[bool, str | None]:
-    """Guarded Phase 1 predicate called by pump_composite.rotor_errors."""
+    """Guarded Phase 1 / Phase 2a / Phase 2b predicate called by pump_composite.rotor_errors."""
     if type(declaration) is not ContinuumFieldDeclaration or declaration.law != LAW_ID:
         return False, f"requires a parsed {LAW_ID} declaration"
     try:
         refuse_attached(spec)
-        held_stage = _stage_read_species(spec)
         m = spec.model
-        valence = dict(zip(m.species_ids, m.valence, strict=True))
-        for sp in declaration.species:
-            if valence.get(sp.identity.id, 0) != 0:
-                return False, f"charged grid species {sp.identity.id!r} is refused in Phase 1"
-            if sp.identity.id in held_stage:
-                return False, f"stage-read grid species {sp.identity.id!r} is refused in Phase 1"
-        _check_port_membranes_and_multi_cell(spec, declaration)
+        if declaration.electrolyte is not None:
+            _check_phase2b_definition(spec, declaration)
+        else:
+            held_stage = _stage_read_species(spec)
+            valence = dict(zip(m.species_ids, m.valence, strict=True))
+            for sp in declaration.species:
+                if valence.get(sp.identity.id, 0) != 0:
+                    return False, f"charged grid species {sp.identity.id!r} is refused without electrolyte"
+                if sp.identity.id in held_stage:
+                    return False, f"stage-read grid species {sp.identity.id!r} is refused without electrolyte"
+            _check_port_membranes_and_multi_cell(spec, declaration)
         from cells.operators import OPERATORS
 
         volume_fields = frozenset({"volume", "extracellular_volume"})
@@ -1490,6 +1979,16 @@ def _scatter_species_port(values_sg_p, s_total: int, o_cap: int, species_rows, p
         return out
     out = xp.zeros((s_total, o_cap), dtype=xp.float64)
     return out.at[species_rows[:, None], port_slots[None, :]].set(values_sg_p)
+
+
+def _scatter_row_port(values_p, s_total: int, o_cap: int, row_idx, port_slots, *, xp):
+    """Place [P] values at unique (row_idx, port_slots[p]) slots of [S_total, O]."""
+    if xp is np:
+        out = np.zeros((s_total, o_cap), dtype=np.float64)
+        out[int(row_idx), port_slots] = values_p
+        return out
+    out = xp.zeros((s_total, o_cap), dtype=xp.float64)
+    return out.at[row_idx, port_slots].set(values_p)
 
 
 def _gather_species_port(arr_s_o, species_rows, port_slots, *, xp):
@@ -2548,3 +3047,915 @@ class OverlappingContinuumFieldExchange(ContinuumFieldExchange):
 
 
 OVERLAP_OPERATOR = check_declarations(OverlappingContinuumFieldExchange)()
+
+
+# ------------------------------------------------------------------ Phase 2b buffered & charged continuum
+
+
+def _closure_params_from_layout(p) -> cg.BufferedClosureParams:
+    """Reconstruct static + bound BufferedClosureParams from layout `p` (static Mode 0/1/2 dispatch)."""
+    is_general = "binding_rows" in type(p)._fields
+    return cg.BufferedClosureParams(
+        is_general=is_general,
+        is_b4=p.field_buf_is_b4,
+        lig_idx=p.field_buf_ligand_grid_idx,
+        bind_idx=p.field_buf_binder_grid_idx,
+        unheld_idx=p.field_unheld_grid_idx,
+        k_mM=p.field_buf_k_mM,
+        k_on=p.field_buf_k_on,
+        mu_base_prime=p.field_buf_mu_base_prime,
+        counts=p.field_buf_counts,
+        present=p.field_buf_present,
+        log_beta=p.field_buf_log_beta,
+        comp_l=p.field_buf_comp_l,
+        comp_b=p.field_buf_comp_b,
+        margin_vertices=p.field_buf_margin_vertices,
+        step_matrix=p.field_buf_step_matrix,
+        step_from=p.field_buf_step_from,
+        step_ligand=p.field_buf_step_ligand,
+        step_kon=p.field_buf_step_kon,
+        conservation=p.field_buf_conservation,
+    )
+
+
+def bind_buffered(
+    spec, declaration: ContinuumFieldDeclaration, schedule: TrajectorySchedule, inner_layout
+):
+    """Phase 2b binding for buffered and/or charged exterior voxels."""
+    from cells.kinds import proton_buffer
+    from cells.laws.reactions import rapid_binding as rb
+
+    if declaration.electrolyte is None:
+        raise refusal(MISSING_ELECTROLYTE, "Phase 2b buffered binding requires an electrolyte block")
+
+    closure_info = _resolve_grid_closure(spec, declaration)
+    _check_phase2b_diffusivity(spec, declaration, closure_info)
+
+    state, layout = _bind_base(
+        spec,
+        declaration,
+        schedule,
+        inner_layout,
+        check_initial_overlap=(declaration.overlap_mode == OVERLAP_DISJOINT),
+    )
+    g = declaration.grid
+    nx, ny, nz = g.shape
+    n_vox = nx * ny * nz
+    s_g = len(declaration.species)
+    p_cnt = len(declaration.ports)
+    k_st = _max_stencil_size(declaration)
+    v_vox = g.voxel_volume_pL
+
+    state["field_stage_volume_scale"] = np.ones(p_cnt, dtype=np.float64)
+    state["field_volume_gauge_energy_pJ"] = np.zeros(p_cnt, dtype=np.float64)
+    state["field_last_interval_slot_debit_fmol"] = np.zeros((s_g, p_cnt, k_st), dtype=np.float64)
+    port_mask = np.zeros(spec.execution.extracellular_capacity, dtype=bool)
+    port_mask[layout["field_port_outside_slots"]] = True
+    layout["field_port_outside_mask"] = port_mask
+    layout["field_enforce_disjoint"] = np.asarray(
+        declaration.overlap_mode == OVERLAP_DISJOINT, dtype=bool
+    )
+
+    m = spec.model
+    el = declaration.electrolyte
+    species_ids = list(m.species_ids)
+    valence_all = np.asarray(m.valence, dtype=np.float64)
+    species_valence = np.asarray(
+        [valence_all[species_ids.index(sp.identity.id)] for sp in declaration.species],
+        dtype=np.float64,
+    )
+    bg_row = species_ids.index(el.counter_ion)
+    bg_valence = float(valence_all[bg_row])
+    ext_ref = np.asarray(inner_layout.extracellular_amount_reference, dtype=np.float64)
+    bg_init = ext_ref[bg_row, layout["field_port_outside_slots"]]
+    if not (np.all(np.isfinite(bg_init)) and np.all(bg_init > 0.0)):
+        raise refusal(
+            INVALID_COUNTER_ION,
+            f"counter_ion {el.counter_ion!r} initial amount on continuum ports must be strictly "
+            "positive and finite",
+        )
+
+    state["field_counter_ion_restage_delta_fmol"] = np.zeros(p_cnt, dtype=np.float64)
+    state["field_max_lj_potential_V"] = np.zeros(1, dtype=np.float64)
+
+    layout["field_species_valence"] = species_valence
+    layout["field_counter_ion_row"] = np.asarray(bg_row, dtype=np.int64)
+    layout["field_counter_ion_valence"] = np.asarray(bg_valence, dtype=np.float64)
+    layout["field_background_ionic_strength_mM"] = np.asarray(
+        el.background_ionic_strength_mM, dtype=np.float64
+    )
+    layout["field_max_liquid_junction_V"] = np.asarray(el.max_liquid_junction_V, dtype=np.float64)
+
+    grid_ids = [sp.identity.id for sp in declaration.species]
+    if closure_info is None:
+        layout["field_buf_ligand_grid_idx"] = np.zeros((0,), dtype=np.int64)
+        layout["field_buf_binder_grid_idx"] = np.zeros((0,), dtype=np.int64)
+        layout["field_unheld_grid_idx"] = np.arange(s_g, dtype=np.int64)
+        layout["field_initial_free_u"] = np.zeros((0, n_vox), dtype=np.float64)
+        layout["field_bc_free_u"] = np.zeros((0, 3, 2), dtype=np.float64)
+        layout["field_bc_forms_mM"] = np.zeros((0, 2, 3, 2), dtype=np.float64)
+        layout["field_buf_k_mM"] = np.zeros((0,), dtype=np.float64)
+        layout["field_buf_k_on"] = np.zeros((0,), dtype=np.float64)
+        layout["field_buf_mu_base_prime"] = np.zeros((0,), dtype=np.float64)
+        layout["field_buf_equal_d_xyz"] = np.ones((3,), dtype=bool)
+        layout["field_buf_immobile_binders_xyz"] = np.ones((3,), dtype=bool)
+        layout["field_buf_is_b4"] = np.asarray(False, dtype=bool)
+        layout["field_buf_counts"] = np.zeros((0, 2, 0), dtype=np.float64)
+        layout["field_buf_present"] = np.zeros((0, 2), dtype=bool)
+        layout["field_buf_log_beta"] = np.zeros((0, 2), dtype=np.float64)
+        layout["field_buf_comp_l"] = np.zeros((0, 0), dtype=np.float64)
+        layout["field_buf_comp_b"] = np.zeros((0, 0), dtype=np.float64)
+        layout["field_buf_margin_vertices"] = np.zeros((0, 0), dtype=np.float64)
+        layout["field_buf_step_matrix"] = np.zeros((0, 0), dtype=np.float64)
+        layout["field_buf_step_from"] = np.zeros((0,), dtype=np.int64)
+        layout["field_buf_step_ligand"] = np.zeros((0,), dtype=np.int64)
+        layout["field_buf_step_kon"] = np.zeros((0,), dtype=np.float64)
+        layout["field_buf_conservation"] = np.zeros((0, 0), dtype=np.float64)
+        return state, layout
+
+    is_general, lig_names, binder_names, closure = closure_info
+    lig_idx = np.asarray([grid_ids.index(s) for s in lig_names], dtype=np.int64)
+    bind_idx = np.asarray([grid_ids.index(s) for s in binder_names], dtype=np.int64)
+    held_set = set(lig_names) | set(binder_names)
+    unheld_idx = np.asarray([i for i, s in enumerate(grid_ids) if s not in held_set], dtype=np.int64)
+    l_g = len(lig_names)
+    b_g = len(binder_names)
+
+    if not is_general:
+        k_mM = np.asarray(
+            [species_registry.dissociation_constant_mM(spec, r, closure.proton) for r in binder_names],
+            dtype=np.float64,
+        )
+        k_on_map = dict(closure.k_on)
+        k_on = np.asarray([k_on_map[r] for r in binder_names], dtype=np.float64)
+        _, c0_mM = species_registry.standard_potential(spec, closure.proton)
+        mu_base_prime = np.asarray(
+            [species_registry.standard_potential(spec, r)[0] - math.log(c0_mM) for r in binder_names],
+            dtype=np.float64,
+        )
+        is_b4 = True
+        f_g = 2
+        counts = np.zeros((b_g, 2, 1), dtype=np.float64)
+        present = np.ones((b_g, 2), dtype=bool)
+        log_beta = np.zeros((b_g, 2), dtype=np.float64)
+        comp_l = np.ones((1, 1), dtype=np.float64)
+        comp_b = np.ones((1, b_g), dtype=np.float64)
+        margin_vertices = np.zeros((0, 1), dtype=np.float64)
+        step_matrix = np.zeros((0, 0), dtype=np.float64)
+        step_from = np.zeros((0,), dtype=np.int64)
+        step_ligand = np.zeros((0,), dtype=np.int64)
+        step_kon = np.zeros((0,), dtype=np.float64)
+        conservation = np.zeros((1 + b_g, 0), dtype=np.float64)
+    else:
+        sub_k_on = tuple((row, rates) for row, rates in closure.k_on if row in binder_names)
+        sub_decl = proton_buffer.GeneralDeclaration(
+            lig_names,
+            tuple((pt.outside_node, binder_names) for pt in declaration.ports),
+            sub_k_on,
+            closure.proton if closure.proton in lig_names else None,
+        )
+        net = proton_buffer._general_network(spec, sub_decl)
+        is_b4 = net["path"] == "b4"
+        k_mM = (
+            np.exp(-net["log_beta"][:, 1]).astype(np.float64)
+            if is_b4
+            else np.ones((b_g,), dtype=np.float64)
+        )
+        k_on = np.ones((b_g,), dtype=np.float64)
+        mu_base_prime = np.zeros((b_g,), dtype=np.float64)
+        counts = np.asarray(net["counts"], dtype=np.float64)
+        present = np.asarray(net["present"], dtype=bool)
+        log_beta = np.asarray(net["log_beta"], dtype=np.float64)
+        f_g = present.shape[1]
+        member_1 = np.ones((b_g, 1), dtype=bool)
+        _, comp_l_1, comp_b_1 = rb.connected_sets(member_1, counts)
+        comp_l = np.asarray(comp_l_1[:, :, 0], dtype=np.float64)
+        comp_b = np.asarray(comp_b_1[:, :, 0], dtype=np.float64)
+        margin_vertices = np.asarray(net["margin_vertices"], dtype=np.float64)
+        step_matrix = np.asarray(net["step_matrix"], dtype=np.float64)
+        step_from = np.asarray(net["step_from"], dtype=np.int64)
+        step_ligand = np.asarray(net["step_ligand"], dtype=np.int64)
+        step_kon = np.asarray(net["step_kon"], dtype=np.float64)
+        conservation = np.asarray(net["conservation"], dtype=np.float64)
+
+    diffs_xyz = np.array([sp.diffusivity_m2_per_s for sp in declaration.species], dtype=np.float64)
+    buf_idx = np.concatenate((lig_idx, bind_idx), axis=0)
+    equal_d_xyz = np.ones((3,), dtype=bool)
+    immobile_binders_xyz = np.ones((3,), dtype=bool)
+    for dim in range(3):
+        r_buf = layout["field_r_xyz"][buf_idx, dim]
+        if np.all(r_buf == 0.0):
+            equal_d_xyz[dim] = True
+            immobile_binders_xyz[dim] = True
+        else:
+            d_buf = diffs_xyz[buf_idx, dim]
+            d_bind = diffs_xyz[bind_idx, dim]
+            equal_d_xyz[dim] = bool(np.all(d_buf == d_buf[0]))
+            immobile_binders_xyz[dim] = bool(np.all(d_bind == 0.0))
+
+    bp = cg.BufferedClosureParams(
+        is_general=is_general,
+        is_b4=np.asarray(is_b4, dtype=bool),
+        lig_idx=lig_idx,
+        bind_idx=bind_idx,
+        unheld_idx=unheld_idx,
+        k_mM=k_mM,
+        k_on=k_on,
+        mu_base_prime=mu_base_prime,
+        counts=counts,
+        present=present,
+        log_beta=log_beta,
+        comp_l=comp_l,
+        comp_b=comp_b,
+        margin_vertices=margin_vertices,
+        step_matrix=step_matrix,
+        step_from=step_from,
+        step_ligand=step_ligand,
+        step_kon=step_kon,
+        conservation=conservation,
+    )
+
+    n0_flat = state["field_amount_fmol"].reshape((s_g, n_vox))
+    u0_flat, _, _, ok_vox0 = cg.solve_buffered_equilibrium(
+        n0_flat[lig_idx] / v_vox, n0_flat[bind_idx] / v_vox, bp, xp=np
+    )
+    if not bool(np.all(ok_vox0)):
+        raise refusal(
+            BUFFERED_VOXEL_CLOSURE,
+            "initial continuum voxel grid fails rapid-binding equilibrium / joint-margin t* > 0",
+        )
+
+    bc_kind = layout["field_bc_kind"]
+    bc_dir_mM = layout["field_bc_dirichlet_mM"]
+    bc_free_u = np.zeros((l_g, 3, 2), dtype=np.float64)
+    bc_forms_mM = np.ones((b_g, f_g, 3, 2), dtype=np.float64)
+    for dim in range(3):
+        for end in range(2):
+            if int(bc_kind[dim, end]) == cg.BC_DIRICHLET:
+                u_bc, _, forms_bc, ok_bc = cg.solve_buffered_equilibrium(
+                    bc_dir_mM[lig_idx, dim, end : end + 1],
+                    bc_dir_mM[bind_idx, dim, end : end + 1],
+                    bp,
+                    xp=np,
+                )
+                if not (
+                    bool(np.all(ok_bc))
+                    and bool(np.all(np.isfinite(forms_bc)))
+                    and bool(np.all(forms_bc[:, 0, 0] > 0.0))
+                ):
+                    raise refusal(
+                        BUFFERED_VOXEL_CLOSURE,
+                        f"dirichlet boundary ({FACE_KEYS[2 * dim + end]}) fails rapid-binding "
+                        "equilibrium / joint-margin t* > 0",
+                    )
+                bc_free_u[:, dim, end] = u_bc[:, 0]
+                bc_forms_mM[:, :, dim, end] = forms_bc[:, :, 0]
+
+    # Report equilibrium free concentrations on ligand and binder rows at t = 0
+    c_sample_tot_0 = state["field_stage_in_amount_fmol"] / v_vox
+    _, x_s0, forms_s0, ok_s0 = cg.solve_buffered_equilibrium(
+        c_sample_tot_0[lig_idx], c_sample_tot_0[bind_idx], bp, xp=np
+    )
+    c_sample_free_0 = c_sample_tot_0.copy()
+    c_sample_free_0[lig_idx] = x_s0
+    c_sample_free_0[bind_idx] = forms_s0[:, 0, :]
+    if not (
+        bool(np.all(ok_s0))
+        and bool(np.all(np.isfinite(c_sample_free_0)))
+        and bool(np.all(c_sample_free_0 > 0.0))
+    ):
+        raise refusal(
+            BUFFERED_VOXEL_CLOSURE,
+            "initial sampled continuum port composition fails rapid-binding equilibrium",
+        )
+    state["field_sampled_concentration_mM"] = c_sample_free_0
+    state["field_post_exchange_concentration_mM"] = c_sample_free_0.copy()
+
+    layout["field_buf_ligand_grid_idx"] = lig_idx
+    layout["field_buf_binder_grid_idx"] = bind_idx
+    layout["field_unheld_grid_idx"] = unheld_idx
+    layout["field_initial_free_u"] = u0_flat.astype(np.float64)
+    layout["field_bc_free_u"] = bc_free_u
+    layout["field_bc_forms_mM"] = bc_forms_mM
+    layout["field_buf_k_mM"] = k_mM
+    layout["field_buf_k_on"] = k_on
+    layout["field_buf_mu_base_prime"] = mu_base_prime
+    layout["field_buf_equal_d_xyz"] = equal_d_xyz
+    layout["field_buf_immobile_binders_xyz"] = immobile_binders_xyz
+    layout["field_buf_is_b4"] = np.asarray(is_b4, dtype=bool)
+    layout["field_buf_counts"] = counts
+    layout["field_buf_present"] = present
+    layout["field_buf_log_beta"] = log_beta
+    layout["field_buf_comp_l"] = comp_l
+    layout["field_buf_comp_b"] = comp_b
+    layout["field_buf_margin_vertices"] = margin_vertices
+    layout["field_buf_step_matrix"] = step_matrix
+    layout["field_buf_step_from"] = step_from
+    layout["field_buf_step_ligand"] = step_ligand
+    layout["field_buf_step_kon"] = step_kon
+    layout["field_buf_conservation"] = conservation
+    return state, layout
+
+
+def apply_event_buffered(state, control, p, *, xp):
+    """Phase 2b start-of-step event: sample partitioned stocks, perform electroneutral bulk
+    re-staging via declared unmoved monovalent counter_ion (0.0 C charge shift), book exact
+    declared-V_0 restage free energy (ideal + speciation + v1 base standard part + counter-ion),
+    and report equilibrium free concentrations on field_sampled_concentration_mM."""
+    bp = _closure_params_from_layout(p)
+    b_g = bp.bind_idx.shape[0]
+    _, nz, ny, nx = state.field_amount_fmol.shape
+    n_vox = nz * ny * nx
+    shape_xyz = (nx, ny, nz)
+    p_cnt, k_st = state.field_anchored_voxels.shape
+    s_total, o_cap = state.extracellular_amount_increment.shape
+
+    step_count = state.field_step_count[0]
+    clock_ok = (state.field_half_phase[0] == 0) & (step_count >= 0)
+    t_k = step_count.astype(xp.float64) * p.field_dt_s
+    pos_m = (
+        control.field_port_anchor_position_m
+        + (t_k - control.field_port_anchor_time_s)[:, None] * control.field_port_velocity_m_per_s
+    )
+    pos_ok = xp.all(
+        xp.isfinite(pos_m)
+        & (pos_m >= p.field_low_m[None, :])
+        & (pos_m <= p.field_high_m[None, :])
+    )
+    at_start = (step_count % p.field_exchange_interval_steps) == 0
+
+    safe_pos = xp.where(
+        xp.isfinite(pos_m),
+        xp.clip(pos_m, p.field_low_m[None, :], p.field_high_m[None, :]),
+        p.field_low_m[None, :],
+    )
+    idx, w = cg.compute_stencils(
+        safe_pos,
+        p.field_low_m,
+        p.field_spacing_m,
+        shape_xyz,
+        p.field_periodic_xyz,
+        p.field_port_footprint_kind,
+        p.field_port_gaussian_sigma_m,
+        k_st,
+        xp=xp,
+    )
+    disjoint_ok = xp.where(p.field_enforce_disjoint, ~cg.footprints_overlap(idx, w, xp=xp), True)
+    sigma, _ = cg.compute_overlap_partitions(idx, w, n_vox, xp=xp)
+    sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
+    safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+
+    n_in = cg.sample_ports_partitioned(state.field_amount_fmol, idx, w, safe_sigma, xp=xp)
+    c_tot_in = n_in / (safe_sigma[None, :] * p.field_voxel_volume_pL)
+    sample_ok = xp.all(xp.isfinite(n_in) & (n_in > 0.0)) & xp.all(
+        xp.isfinite(c_tot_in) & (c_tot_in > 0.0)
+    )
+    safe_in = xp.where(xp.isfinite(n_in) & (n_in > 0.0), n_in, 1.0)
+    safe_c_tot_in = safe_in / (safe_sigma[None, :] * p.field_voxel_volume_pL)
+
+    if b_g > 0:
+        _, x_in_free, forms_in_free, ok_samp_eq = cg.solve_buffered_equilibrium(
+            cg._gather_rows(safe_c_tot_in, bp.lig_idx, xp=xp),
+            cg._gather_rows(safe_c_tot_in, bp.bind_idx, xp=xp),
+            bp,
+            xp=xp,
+        )
+        c_sample = cg._place_rows(safe_c_tot_in, bp.lig_idx, x_in_free, xp=xp)
+        c_sample = cg._place_rows(c_sample, bp.bind_idx, forms_in_free[:, 0, :], xp=xp)
+        sample_ok = sample_ok & xp.all(ok_samp_eq) & xp.all(xp.isfinite(c_sample) & (c_sample > 0.0))
+    else:
+        c_sample = safe_c_tot_in
+
+    ref_sp = _gather_species_port(
+        p.extracellular_amount_reference, p.field_species_rows, p.field_port_outside_slots, xp=xp
+    )
+    inc_sp = _gather_species_port(
+        state.extracellular_amount_increment, p.field_species_rows, p.field_port_outside_slots, xp=xp
+    )
+    n_prev = ref_sp + inc_sp
+    prev_ok = xp.all(xp.isfinite(n_prev) & (n_prev > 0.0))
+    safe_prev = xp.where(xp.isfinite(n_prev) & (n_prev > 0.0), n_prev, 1.0)
+
+    dn = safe_in - safe_prev
+    restage_nonzero = dn != 0.0
+
+    # Electroneutral bulk counter-ion restaging (0.0 C net charge shift)
+    z_dn_p = species_sum(p.field_species_valence[:, None] * dn, xp=xp)
+    dn_bg = xp.where(z_dn_p != 0.0, -z_dn_p / p.field_counter_ion_valence, 0.0)
+    ref_bg = p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
+    inc_bg = state.extracellular_amount_increment[
+        p.field_counter_ion_row, p.field_port_outside_slots
+    ]
+    n_bg_prev = ref_bg + inc_bg
+    n_bg_after = ref_bg + (inc_bg + dn_bg)
+    bg_ok = (
+        xp.all(xp.isfinite(n_bg_prev) & (n_bg_prev > 0.0))
+        & xp.all(xp.isfinite(dn_bg))
+        & xp.all(xp.isfinite(n_bg_after) & (n_bg_after > 0.0))
+    )
+    safe_bg_prev = xp.where(xp.isfinite(n_bg_prev) & (n_bg_prev > 0.0), n_bg_prev, 1.0)
+    safe_bg_after = xp.where(xp.isfinite(n_bg_after) & (n_bg_after > 0.0), n_bg_after, 1.0)
+
+    v_vox = p.field_voxel_volume_pL
+    df_restage_sp = xp.where(
+        restage_nonzero,
+        cg.ideal_dF_endpoints_pJ(safe_prev, safe_in, v_vox, p.temperature, xp=xp),
+        0.0,
+    )
+    mag_restage_sp = xp.where(
+        restage_nonzero,
+        cg.ideal_dF_endpoints_magnitude_pJ(safe_prev, safe_in, v_vox, p.temperature, xp=xp),
+        0.0,
+    )
+    bg_nz = dn_bg != 0.0
+    df_restage_bg = xp.where(
+        bg_nz,
+        cg.ideal_dF_endpoints_pJ(safe_bg_prev, safe_bg_after, v_vox, p.temperature, xp=xp),
+        0.0,
+    )
+    mag_restage_bg = xp.where(
+        bg_nz,
+        cg.ideal_dF_endpoints_magnitude_pJ(safe_bg_prev, safe_bg_after, v_vox, p.temperature, xp=xp),
+        0.0,
+    )
+
+    if b_g > 0:
+        buf_idx = xp.concatenate((bp.lig_idx, bp.bind_idx), axis=0)
+        buf_changed = xp.any(cg._gather_rows(dn, buf_idx, xp=xp) != 0.0, axis=0)
+        n_l_prev = cg._gather_rows(safe_prev, bp.lig_idx, xp=xp)
+        n_l_in = cg._gather_rows(safe_in, bp.lig_idx, xp=xp)
+        n_b_prev = cg._gather_rows(safe_prev, bp.bind_idx, xp=xp)
+        n_b_in = cg._gather_rows(safe_in, bp.bind_idx, xp=xp)
+        u_p0, _, _, ok_p0 = cg.solve_buffered_equilibrium(
+            n_l_prev / v_vox, n_b_prev / v_vox, bp, xp=xp
+        )
+        u_i0, _, _, ok_i0 = cg.solve_buffered_equilibrium(
+            n_l_in / v_vox, n_b_in / v_vox, bp, xp=xp
+        )
+        d_sc_p, ok_sc_r = cg.buffered_speciation_change_pJ(
+            u_p0, u_i0, n_l_prev, n_l_in, n_b_prev, n_b_in, v_vox, p.temperature, bp, xp=xp
+        )
+        dn_b = n_b_in - n_b_prev
+        df_v1_base_p = (1e-3 * R * p.temperature) * species_sum(
+            dn_b * bp.mu_base_prime[:, None], xp=xp
+        )
+        df_sc_tot_p = xp.where(buf_changed, d_sc_p + df_v1_base_p, 0.0)
+        mag_sc_tot_p = xp.where(buf_changed, xp.abs(d_sc_p) + xp.abs(df_v1_base_p), 0.0)
+        buf_restage_ok = xp.all(
+            xp.where(buf_changed, ok_p0 & ok_i0 & ok_sc_r & xp.isfinite(df_sc_tot_p), True)
+        )
+    else:
+        df_sc_tot_p = xp.zeros((p_cnt,), dtype=xp.float64)
+        mag_sc_tot_p = xp.zeros((p_cnt,), dtype=xp.float64)
+        buf_restage_ok = xp.asarray(True)
+
+    restage_ok = (
+        xp.all(xp.isfinite(df_restage_sp) & xp.isfinite(mag_restage_sp))
+        & xp.all(xp.isfinite(df_restage_bg) & xp.isfinite(mag_restage_bg))
+        & buf_restage_ok
+    )
+    staged_after = ref_sp + (inc_sp + dn)
+    staged_pos_ok = xp.all(xp.isfinite(staged_after) & (staged_after > 0.0))
+
+    df_restage_p = species_sum(df_restage_sp, xp=xp) + df_restage_bg + df_sc_tot_p
+    mag_restage_s = entity_sum(mag_restage_sp, axis=1, xp=xp)
+    extra_mag = entity_sum(mag_restage_bg + mag_sc_tot_p, axis=None, xp=xp)
+    if xp is np:
+        mag_restage_s = mag_restage_s.copy()
+        mag_restage_s[0] = mag_restage_s[0] + extra_mag
+    else:
+        mag_restage_s = mag_restage_s.at[0].add(extra_mag)
+
+    delta_ext = _scatter_species_port(
+        dn, s_total, o_cap, p.field_species_rows, p.field_port_outside_slots, xp=xp
+    ) + _scatter_row_port(
+        dn_bg, s_total, o_cap, p.field_counter_ion_row, p.field_port_outside_slots, xp=xp
+    )
+
+    staged = state._replace(
+        extracellular_amount_increment=state.extracellular_amount_increment + delta_ext,
+        field_restage_delta_fmol=state.field_restage_delta_fmol + dn,
+        field_counter_ion_restage_delta_fmol=state.field_counter_ion_restage_delta_fmol + dn_bg,
+        field_restage_free_energy_pJ=state.field_restage_free_energy_pJ + df_restage_p,
+        field_stage_in_amount_fmol=safe_in,
+        field_sampled_concentration_mM=c_sample,
+        field_interval_sample_time_s=xp.full((p_cnt,), t_k, dtype=xp.float64),
+        field_anchored_voxels=idx,
+        field_anchored_weights=w,
+        field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_restage_s,
+        field_stage_volume_scale=safe_sigma,
+    )
+
+    start_ok = disjoint_ok & sigma_ok & sample_ok & prev_ok & bg_ok & restage_ok & staged_pos_ok
+    valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
+    apply_mask = at_start & valid
+    out_state = type(state)(
+        *(xp.where(apply_mask, new, old) for new, old in zip(staged, state, strict=True))
+    )
+    return out_state, xp.asarray(valid, dtype=bool)
+
+
+def _second_half_boundary_buffered(state, n_now, pending, base_valid, p, *, xp):
+    bp = _closure_params_from_layout(p)
+    b_g = bp.bind_idx.shape[0]
+    v_vox = p.field_voxel_volume_pL
+    sigma = state.field_stage_volume_scale
+    sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
+    safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+    ds = pending
+    safe_now = xp.where(xp.isfinite(n_now) & (n_now > 0.0), n_now, 1.0)
+    c_tot_post = safe_now / (safe_sigma[None, :] * v_vox)
+
+    if b_g > 0:
+        _, x_post, forms_post, ok_post_eq = cg.solve_buffered_equilibrium(
+            cg._gather_rows(c_tot_post, bp.lig_idx, xp=xp),
+            cg._gather_rows(c_tot_post, bp.bind_idx, xp=xp),
+            bp,
+            xp=xp,
+        )
+        c_post = cg._place_rows(c_tot_post, bp.lig_idx, x_post, xp=xp)
+        c_post = cg._place_rows(c_post, bp.bind_idx, forms_post[:, 0, :], xp=xp)
+        c_post_ok = xp.all(ok_post_eq) & xp.all(xp.isfinite(c_post) & (c_post > 0.0))
+    else:
+        c_post = c_tot_post
+        c_post_ok = xp.all(xp.isfinite(c_post) & (c_post > 0.0))
+
+    grid_exch, q_stencil_p, df_stage_p, mag_stage_s, slot_debit, ok_exch = (
+        cg.unstage_ports_buffered(
+            state.field_amount_fmol,
+            state.field_anchored_voxels,
+            state.field_anchored_weights,
+            safe_sigma,
+            state.field_stage_in_amount_fmol,
+            safe_now,
+            v_vox,
+            p.temperature,
+            bp,
+            xp=xp,
+        )
+    )
+    grid_next, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s, ok_diff = (
+        cg.adi_cn_3d_step_buffered(grid_exch, p, p.temperature, bp, xp=xp)
+    )
+
+    dt_exch = p.field_dt_s * p.field_exchange_interval_steps.astype(xp.float64)
+    _, ok_lag_exch = cg.buffered_voxel_lag_check(
+        grid_exch, (grid_exch - state.field_amount_fmol) / dt_exch, v_vox, bp, xp=xp
+    )
+    _, ok_lag_next = cg.buffered_voxel_lag_check(
+        grid_next,
+        (grid_next - grid_exch) / dt_exch,
+        v_vox,
+        bp,
+        extra_rate_amounts_per_s=(grid_next - state.field_amount_fmol) / dt_exch,
+        xp=xp,
+    )
+
+    lj_v = cg.liquid_junction_potential_V(
+        grid_next,
+        p.field_initial_amount_fmol,
+        p.field_species_valence,
+        v_vox,
+        p.temperature,
+        p.field_background_ionic_strength_mM,
+        xp=xp,
+    )
+    lj_ok = xp.isfinite(lj_v) & (lj_v >= 0.0) & (lj_v <= p.field_max_liquid_junction_V)
+    max_lj_next = xp.maximum(
+        state.field_max_lj_potential_V, xp.where(xp.isfinite(lj_v), lj_v, xp.inf)
+    )
+
+    df_vol_gauge_p, _, ok_vol_gauge = cg.volume_gauge_bridge_diff_pJ(
+        state.field_stage_in_amount_fmol,
+        safe_now,
+        safe_sigma,
+        v_vox,
+        p.temperature,
+        bp,
+        xp=xp,
+    )
+    vol_gauge_ok = xp.all(ok_vol_gauge) & xp.all(xp.isfinite(df_vol_gauge_p))
+
+    valid = (
+        base_valid
+        & sigma_ok
+        & c_post_ok
+        & ok_exch
+        & ok_diff
+        & ok_lag_exch
+        & ok_lag_next
+        & lj_ok
+        & vol_gauge_ok
+    )
+    nxt = state._replace(
+        field_amount_fmol=grid_next,
+        field_bc_source_fmol=state.field_bc_source_fmol + bc_src_s,
+        field_bc_sink_fmol=state.field_bc_sink_fmol + bc_sink_s,
+        field_bc_work_pJ=state.field_bc_work_pJ + bc_work_s,
+        field_diff_dissipated_energy_pJ=state.field_diff_dissipated_energy_pJ + q_diff_s,
+        field_stencil_dissipated_energy_pJ=state.field_stencil_dissipated_energy_pJ + q_stencil_p,
+        field_stage_inner_energy_pJ=state.field_stage_inner_energy_pJ + df_stage_p,
+        field_post_exchange_concentration_mM=c_post,
+        field_interval_uptake_fmol=xp.zeros_like(state.field_interval_uptake_fmol),
+        field_last_interval_uptake_fmol=ds,
+        field_debited_fmol=state.field_debited_fmol + ds,
+        field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_stage_s + mag_diff_s,
+        field_step_count=state.field_step_count + 1,
+        field_half_phase=xp.zeros((1,), dtype=xp.int64),
+        field_volume_gauge_energy_pJ=state.field_volume_gauge_energy_pJ + df_vol_gauge_p,
+        field_last_interval_slot_debit_fmol=slot_debit,
+        field_max_lj_potential_V=max_lj_next,
+    )
+    out = type(state)(*(xp.where(valid, a, b) for a, b in zip(nxt, state, strict=True)))
+    return out, xp.asarray(valid, dtype=bool)
+
+
+def _second_half_buffered(state, h, p, *, xp):
+    step_ok = xp.isfinite(h) & (h > 0.0) & (xp.abs(2.0 * h - p.field_dt_s) <= STEP_RTOL * p.field_dt_s)
+    phase_ok = state.field_half_phase[0] == 1
+    ref_sp = _gather_species_port(
+        p.extracellular_amount_reference, p.field_species_rows, p.field_port_outside_slots, xp=xp
+    )
+    inc_sp = _gather_species_port(
+        state.extracellular_amount_increment, p.field_species_rows, p.field_port_outside_slots, xp=xp
+    )
+    n_now = ref_sp + inc_sp
+    now_ok = xp.all(xp.isfinite(n_now) & (n_now > 0.0))
+    n_bg = (
+        p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
+        + state.extracellular_amount_increment[p.field_counter_ion_row, p.field_port_outside_slots]
+    )
+    bg_ok = xp.all(xp.isfinite(n_bg) & (n_bg > 0.0))
+    pending = state.field_stage_in_amount_fmol - n_now
+    base_valid = step_ok & phase_ok & now_ok & bg_ok
+    at_end = ((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0
+
+    if xp is np:
+        if bool(at_end):
+            return _second_half_boundary_buffered(state, n_now, pending, base_valid, p, xp=np)
+        return _second_half_mid(state, pending, base_valid, xp=np)
+
+    import jax
+
+    return jax.lax.cond(
+        at_end,
+        lambda args: _second_half_boundary_buffered(args[0], args[1], args[2], args[3], p, xp=xp),
+        lambda args: _second_half_mid(args[0], args[2], args[3], xp=xp),
+        (state, n_now, pending, base_valid),
+    )
+
+
+def apply_half_step_buffered(state, h, control, p, *, xp):
+    """Phase 2b half-step dispatch: first half-step (phase 0 -> 1) and second half-step (phase 1 -> 0)."""
+    if xp is np:
+        phase = int(state.field_half_phase[0])
+        if phase == 0:
+            return _first_half(state, h, p, xp=np)
+        if phase == 1:
+            return _second_half_buffered(state, h, p, xp=np)
+        return state, np.asarray(False, dtype=bool)
+
+    import jax
+
+    return jax.lax.cond(
+        state.field_half_phase[0] == 0,
+        lambda s: _first_half(s, h, p, xp=xp),
+        lambda s: _second_half_buffered(s, h, p, xp=xp),
+        state,
+    )
+
+
+def own_valid_buffered(state, p, *, check_voxels: bool = True, xp):
+    ok = own_valid_overlapping(state, p, xp=xp)
+    ok &= xp.all(xp.isfinite(state.field_counter_ion_restage_delta_fmol))
+    n_bg = (
+        p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
+        + state.extracellular_amount_increment[p.field_counter_ion_row, p.field_port_outside_slots]
+    )
+    ok &= xp.all(xp.isfinite(n_bg) & (n_bg > 0.0))
+    lj_rec = state.field_max_lj_potential_V
+    ok &= xp.all(xp.isfinite(lj_rec) & (lj_rec >= 0.0) & (lj_rec <= p.field_max_liquid_junction_V))
+    lj_now = cg.liquid_junction_potential_V(
+        state.field_amount_fmol,
+        p.field_initial_amount_fmol,
+        p.field_species_valence,
+        p.field_voxel_volume_pL,
+        p.temperature,
+        p.field_background_ionic_strength_mM,
+        xp=xp,
+    )
+    ok &= xp.isfinite(lj_now) & (lj_now >= 0.0) & (lj_now <= p.field_max_liquid_junction_V)
+    if check_voxels:
+        bp = _closure_params_from_layout(p)
+        if bp.bind_idx.shape[0] > 0:
+            s_g = state.field_amount_fmol.shape[0]
+            flat = state.field_amount_fmol.reshape((s_g, -1))
+            _, _, _, ok_vox = cg.solve_buffered_equilibrium(
+                cg._gather_rows(flat, bp.lig_idx, xp=xp) / p.field_voxel_volume_pL,
+                cg._gather_rows(flat, bp.bind_idx, xp=xp) / p.field_voxel_volume_pL,
+                bp,
+                xp=xp,
+            )
+            ok &= xp.all(ok_vox)
+    return ok
+
+
+def _grid_energy_residual_buffered(row, p, *, xp):
+    bp = _closure_params_from_layout(p)
+    df_grid, _, _ = cg.buffered_grid_free_energy_change_pJ(
+        p.field_initial_amount_fmol,
+        row.field_amount_fmol,
+        p.field_initial_free_u,
+        p.field_voxel_volume_pL,
+        p.temperature,
+        bp,
+        xp=xp,
+    )
+    sum_stage_inner = entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)
+    sum_q_diff = species_sum(row.field_diff_dissipated_energy_pJ, xp=xp)
+    sum_q_stencil = entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)
+    sum_w_bc = species_sum(row.field_bc_work_pJ, xp=xp)
+    return df_grid - sum_stage_inner + sum_q_diff + sum_q_stencil - sum_w_bc
+
+
+def _grid_energy_magnitude_buffered(row, p, *, xp):
+    bp = _closure_params_from_layout(p)
+    _, df_mag, _ = cg.buffered_grid_free_energy_change_pJ(
+        p.field_initial_amount_fmol,
+        row.field_amount_fmol,
+        p.field_initial_free_u,
+        p.field_voxel_volume_pL,
+        p.temperature,
+        bp,
+        xp=xp,
+    )
+    return (
+        df_mag
+        + entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)
+        + species_sum(
+            xp.abs(row.field_diff_dissipated_energy_pJ)
+            + xp.abs(row.field_bc_work_pJ)
+            + row.field_energy_magnitude_pJ,
+            xp=xp,
+        )
+        + entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)
+    )
+
+
+def _live_volume_gauge_bridge_buffered_pJ(row, p, *, xp):
+    bp = _closure_params_from_layout(p)
+    n_in = row.field_stage_in_amount_fmol
+    n_now = n_in - row.field_interval_uptake_fmol
+    d_psi_p, mag_p, _ = cg.volume_gauge_bridge_diff_pJ(
+        n_in,
+        n_now,
+        row.field_stage_volume_scale,
+        p.field_voxel_volume_pL,
+        p.temperature,
+        bp,
+        xp=xp,
+    )
+    return entity_sum(d_psi_p, axis=None, xp=xp), entity_sum(mag_p, axis=None, xp=xp)
+
+
+class BufferedContinuumFieldExchange(OverlappingContinuumFieldExchange):
+    """FR-84 Phase 2b static variant of ``cells.operator.continuum_field_exchange@1`` selected ONLY
+    when an ``electrolyte`` block is declared (charged and/or rapid-binding buffered exterior
+    voxels). Preserves exact D148 static-absence (0-diff jaxprs) on every non-field, Phase 1, and
+    Phase 2a neutral world."""
+
+    STATE_AXES = BUFFERED_STATE_AXES
+    LAYOUT_FIELDS = BUFFERED_LAYOUT_FIELDS
+    ENTITY_WRITES = {
+        "extracellular_amount_increment": (
+            "field_restage_delta_fmol",
+            "field_counter_ion_restage_delta_fmol",
+        ),
+    }
+    RECORD_KINDS = BUFFERED_RECORD_KINDS
+
+    def written_rows(self, spec, declaration):
+        rows = list(super().written_rows(spec, declaration))
+        if declaration.electrolyte is not None:
+            bg = declaration.electrolyte.counter_ion
+            rows.extend((bg, pt.outside_node) for pt in declaration.ports)
+        return tuple(rows)
+
+    def batch_signature(self, declaration):
+        return (
+            *super().batch_signature(declaration),
+            "buffered",
+            tuple(sp.identity.id for sp in declaration.species),
+            declaration.electrolyte.counter_ion if declaration.electrolyte is not None else None,
+        )
+
+    def working_size(self, spec):
+        declaration, _ = _own_entry(spec)
+        return super().working_size(spec) + len(declaration.ports) + 1
+
+    def fixed_working_size(self, spec):
+        declaration, _ = _own_entry(spec)
+        nx, ny, nz = declaration.grid.shape
+        s_g = len(declaration.species)
+        return super().fixed_working_size(spec) + s_g * nx * ny * nz + 128
+
+    def summary(self, spec, declaration, schedule, history):
+        base = super().summary(spec, declaration, schedule, history)
+        p_ids = [pt.id for pt in declaration.ports]
+        last_bg = np.asarray(history.field_counter_ion_restage_delta_fmol)[-1]
+        last_lj = float(np.asarray(history.field_max_lj_potential_V)[-1, 0])
+        if declaration.electrolyte is not None:
+            base["continuum_field_counter_ion"] = declaration.electrolyte.counter_ion
+        base["continuum_field_counter_ion_restage_delta_fmol"] = {
+            pid: float(last_bg[p_i]) for p_i, pid in enumerate(p_ids)
+        }
+        base["continuum_field_max_lj_potential_V"] = last_lj
+        return base
+
+    def initial_values(self, spec, declaration, schedule, inner_state, inner_layout):
+        return bind_buffered(spec, declaration, schedule, inner_layout)
+
+    def event(self, state, control, p, *, xp):
+        return apply_event_buffered(state, control, p, xp=xp)
+
+    def half_step(self, state, h, control, p, *, xp):
+        return apply_half_step_buffered(state, h, control, p, xp=xp)
+
+    def rate_checks(self, state, control, p, valid, *, xp):
+        # field_amount_fmol is frozen across inner IMEX stages (checked at step endpoints in
+        # domain_valid and at every boundary unstage/diffusion step).
+        return valid & own_valid_buffered(state, p, check_voxels=False, xp=xp)
+
+    def domain_valid(self, state, p, valid, *, xp):
+        own = own_valid_buffered(state, p, check_voxels=True, xp=xp)
+        return own if valid is None else valid & own
+
+    def ledger_terms(self, result, row, p, *, xp):
+        s_total, o_cap = row.extracellular_amount_increment.shape
+        out = _scatter_species_port(
+            -row.field_restage_delta_fmol,
+            s_total,
+            o_cap,
+            p.field_species_rows,
+            p.field_port_outside_slots,
+            xp=xp,
+        ) + _scatter_row_port(
+            -row.field_counter_ion_restage_delta_fmol,
+            s_total,
+            o_cap,
+            p.field_counter_ion_row,
+            p.field_port_outside_slots,
+            xp=xp,
+        )
+        result["outside"] = result["outside"] + out
+        add_total_term(result, out, xp=xp)
+        grid_energy = _grid_energy_residual_buffered(row, p, xp=xp)
+        sum_restage_f = entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)
+        sum_vol_gauge = entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)
+        live_bridge, _ = _live_volume_gauge_bridge_buffered_pJ(row, p, xp=xp)
+        result["energy"] = (
+            result["energy"] - sum_restage_f + sum_vol_gauge + live_bridge + grid_energy
+        )
+        return result, self._own_ledgers_with_energy(row, p, grid_energy, xp=xp)
+
+    def own_ledgers(self, row, p, *, xp):
+        grid_energy = _grid_energy_residual_buffered(row, p, xp=xp)
+        return self._own_ledgers_with_energy(row, p, grid_energy, xp=xp)
+
+    def magnitude_terms(self, magnitudes, row, p, *, xp):
+        s_total, o_cap = row.extracellular_amount_increment.shape
+        out_abs = _scatter_species_port(
+            xp.abs(row.field_restage_delta_fmol),
+            s_total,
+            o_cap,
+            p.field_species_rows,
+            p.field_port_outside_slots,
+            xp=xp,
+        ) + _scatter_row_port(
+            xp.abs(row.field_counter_ion_restage_delta_fmol),
+            s_total,
+            o_cap,
+            p.field_counter_ion_row,
+            p.field_port_outside_slots,
+            xp=xp,
+        )
+        magnitudes[1] = magnitudes[1] + out_abs
+        magnitudes[2] = magnitudes[2] + entity_sum(out_abs, axis=1, xp=xp)
+        _, live_bridge_mag = _live_volume_gauge_bridge_buffered_pJ(row, p, xp=xp)
+        vol_gauge_mag = entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)
+        e_mag = (
+            _grid_energy_magnitude_buffered(row, p, xp=xp)
+            + entity_sum(xp.abs(row.field_restage_free_energy_pJ), axis=None, xp=xp)
+            + vol_gauge_mag
+            + live_bridge_mag
+        )
+        magnitudes[6] = e_mag if magnitudes[6] is None else magnitudes[6] + e_mag
+        return magnitudes
+
+    def own_magnitudes(self, row, p, *, xp):
+        mat_mag, sync_mag, _ = super().own_magnitudes(row, p, xp=xp)
+        e_mag = _grid_energy_magnitude_buffered(row, p, xp=xp)
+        return (mat_mag, sync_mag, e_mag)
+
+
+BUFFERED_OPERATOR = check_declarations(BufferedContinuumFieldExchange)()

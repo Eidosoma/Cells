@@ -2,12 +2,12 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main ccd7edcf",
+  "read": "Read from the engine's declarations at main 398e54c0",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "ccd7edcf0deede10b47fc0160ba15d05709e1a85",
-   "short": "ccd7edcf",
+   "revision": "398e54c07e377d8870158b33714415760180dc28",
+   "short": "398e54c0",
    "dirty": false,
    "origin": "git checkout"
   },
@@ -12926,7 +12926,7 @@
      "field_debit_sync",
      "field_grid_energy"
     ],
-    "line": 2044,
+    "line": 2543,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -14381,7 +14381,7 @@
     "kernels": null,
     "laws": null,
     "ledgers": [],
-    "line": 1895,
+    "line": 1902,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -19391,7 +19391,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "ccd7edcf0deede10b47fc0160ba15d05709e1a85",
+  "revision": "398e54c07e377d8870158b33714415760180dc28",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",
