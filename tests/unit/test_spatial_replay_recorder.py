@@ -2345,6 +2345,21 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     ]
     view_path.write_text(json.dumps(view, separators=(",", ":")) + "\n")
     assert checked_in_child(tmp_path / "frames") == "[] 0\n"
+    # And a chain of 4,000 frames whose first names a parent of 3 MB that is not declared: the
+    # stop is quoted once, as far as a sentence is said, in the words each frame's sentence had
+    # (each frame quoted it whole: past 10 s; B7 of this round's search).
+    stop = "p" * 3_000_000
+    view["frames"] = view["frames"][:4000]
+    view["frames"][0]["parent_frame_id"] = stop
+    view_path.write_text(json.dumps(view, separators=(",", ":")) + "\n")
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        f"report = V.check({str(tmp_path / 'frames')!r})\n"
+        "said = [item['says'] for item in report['problems'] if item['code'] == 'frame.parent']\n"
+        "print(len(said), said[-1][-60:])\n"
+    )
+    said = f"the frame 'f3999' does not reach `world` through declared parents (at {stop!r})."
+    assert bounded(code) == f"4000 {(said[:1800] + ' ...')[-60:]}\n"
     # F6, the lane's proposal (about 1 s): a view given a key of a million characters over 7,000
     # paths of a machine, and another over 7,000 numbers too large for 64 bits. Places are carried
     # as their parts, and at most C.PLACES_LIMIT of a code are written: 16 said and one last line
