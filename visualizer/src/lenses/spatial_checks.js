@@ -350,11 +350,14 @@ export class RunChecks {
     }
   }
 
-  /** Whether a check is under way that the lens waits for: due, or running and not waiting at a row's gate. */
+  /**
+   * Whether a check is under way that the lens waits for: due, or running and not waiting at a row's gate, nor for a data
+   * file of its run that waits for the visitor (spatial_fetch.js: the card says it, with its press).
+   */
   get pending() {
     if (this.due) return true;
     for (const entry of this.entries.values()) {
-      if (entry.token !== this.token || entry.atGate) continue;
+      if (entry.token !== this.token || entry.atGate || this.view.fetches?.holds?.(entry.run)) continue;
       if (entry.waiting || entry.state === "due" || ((entry.state === "checking" || entry.state === "refused") && entry.stop && !entry.settled)) return true;
     }
     return false;

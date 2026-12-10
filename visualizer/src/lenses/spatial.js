@@ -749,13 +749,13 @@ export class SpatialLens {
 
   /** For the page's word on what it is busy with (src/core/busy.js): the package is being read; a state is on its way. */
   get loading() {
-    return !this.built && !this.failed && !this.idle;
+    return !this.built && !this.failed && !this.idle && !this.fetches?.held; // a file waiting for the visitor is said on the card
   }
 
   get pending() {
     // A run or a range on its way; a body model's level of detail still to be built; a path's places or its colours
     // being read; or the charts' workbench busy.
-    return Boolean(this.waiting) || Boolean(this.reading) || this.bodies.owing || this.paths.busy || this.workbench.busy || this.fields.busy || this.exchanges.busy || this.trails.busy || this.hints.pending || this.checks.pending;
+    return Boolean(this.waiting && !this.fetches?.held) || Boolean(this.reading) || this.bodies.owing || this.paths.busy || this.workbench.busy || this.fields.busy || this.exchanges.busy || this.trails.busy || this.hints.pending || this.checks.pending;
   }
 
   // ------------------------------------------------------------ the lens's life
@@ -1154,7 +1154,7 @@ export class SpatialLens {
       this.stage?.invalidate?.();
     }
     this.watch();
-    return this.player.playing || Boolean(this.waiting) || Boolean(this.ease);
+    return this.player.playing || Boolean(this.waiting && !this.fetches?.held) || Boolean(this.ease);
   }
 
   /** Go to a time of the run, paused. Asked before the package is read, it is made once the run is there. */
