@@ -415,7 +415,11 @@ export class SpatialCard {
     return [
       choose,
       ...hintNotes(fields.hinted?.id === fields.id ? fields.hinted : null, "sp-hint-field"),
-      ...this.fieldLines.flatMap(({ arm, line }) => (view.arms.length > 1 ? [h("p", { class: `sp-field-now sp-arm-${arm.k}` }, arm.label), line] : [line])),
+      ...this.fieldLines.flatMap(({ arm, line }) => {
+        // An arm whose field cannot take a way chosen draws the viewer's default for it, said here in the reader's words.
+        const fallback = fields.fallbackOf(arm), said = fallback ? h("p", { class: "sp-standing sp-field-fallback", role: "status" }, `${view.arms.length > 1 ? `In “${arm.label}”, t` : "T"}${fallback.slice(1)}.`) : null;
+        return [...(view.arms.length > 1 ? [h("p", { class: `sp-field-now sp-arm-${arm.k}` }, arm.label)] : []), line, said];
+      }),
       h("div", { class: "sp-field-drawn", role: "group", "aria-label": "How the field is drawn" }, pressed("slice", "Slice"), pressed("level", "Level surface"), gridded && fields.volumeOffered() ? pressed("volume", "Volume") : null),
       member,
       ...slice,

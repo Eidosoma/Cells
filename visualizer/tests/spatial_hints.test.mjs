@@ -33,6 +33,7 @@ import { populationOf, specOf } from "../src/charts/sheet.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 import { writeBodyPackages } from "../tools/lib/spatial_body_packages.mjs";
 import { writeHintPackages } from "../tools/lib/spatial_hints_packages.mjs";
+import { writeLevelPair } from "../tools/lib/spatial_grid_packages.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 mkdirSync(path.join(ROOT, "out"), { recursive: true });
@@ -448,6 +449,25 @@ test("the four additions to an opening: each applied once in the viewer's one fo
   assert.deepEqual(pair.trails.hinted, { entity: pOpening.trails_of.entity_id, notes: [`Left out for “${taken.label}”: ${trailsLeft(pOpening.trails_of.entity_id, taken.run.view)}.`] });
   assert.ok(pair.hints.words().left.some((line) => line.startsWith(`Left out for “${taken.label}”: `) && line.includes(selectLeft(pOpening.select.entity_id, taken.run.view))));
   assert.deepEqual(NEVER.fourHonest(pair), []);
+
+  // Two arms and a volume that one alone can take (level-pair: bodies-in-medium's swimming, its level on a grid, beside
+  // field-rule's level, given by a rule; section 18.21): that arm draws the volume, the other its slice, the viewer's
+  // default for a way its field cannot take, and its field's line says so in the reader's words (fallbackOf).
+  const pairFolder = writeLevelPair(path.join(packages, "field-rule"), path.join(packages, "bodies-in-medium"), path.join(scratch, "level-pair"));
+  const two = new SpatialLens(null, null, { resolver: folderResolver(pairFolder), local: true, document: null, autoplay: false, machines: MACHINES });
+  await two.ready;
+  two.setArms(["swimming", "level"]);
+  for (let k = 0; k < 600 && !two.built; k += 1) await pause(5);
+  two.setField("level;drawn=volume");
+  await rest(two);
+  const [gridArm, ruleArm] = two.arms, waysOf = (arm) => [...(two.fields.of(arm)?.drawings.keys() ?? [])];
+  assert.deepEqual([[...two.fields.drawn], [...two.fields.drawnIn(gridArm)], [...two.fields.drawnIn(ruleArm)], waysOf(gridArm), waysOf(ruleArm)], [["volume"], ["volume"], ["slice"], ["volume"], ["slice"]]);
+  assert.deepEqual([two.fields.fallbackOf(gridArm), two.fields.fallbackOf(ruleArm)], [null, drawnLeft({ field_id: "level", drawn: ["volume"] }, ruleArm.run.view).says]);
+  // Planted: the arms given the choice as it is (as before this round): the arm that cannot take a volume draws nothing.
+  two.fields.drawnIn = () => new Set(two.fields.drawn);
+  two.fields.prepare();
+  assert.deepEqual(waysOf(ruleArm), ["volume"], "planted: the rule's arm given a volume, which it draws nothing of");
+  two.dispose();
 
   // The viewer's own opening: by the address's word none of the four is applied, and the card's press lets go of all four.
   const asked = await lensOf("bodies-in-medium", { before: (one) => one.setOpening("viewer") }), pressed = await lensOf("bodies-in-medium");

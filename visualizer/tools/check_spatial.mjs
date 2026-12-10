@@ -214,7 +214,7 @@ import { FIELD_PACKAGE, fieldPackage, fieldRows } from "./lib/spatial_field_rows
 import { POPULATION_VARIANTS, populationPackage, writePopulationPackages } from "./lib/spatial_population_packages.mjs";
 import { POPULATION_MANY, POPULATION_MEDIUM, POPULATION_PACKAGE, populationRows } from "./lib/spatial_population_rows.mjs";
 import { SHEET_RECORDED, SHEET_RENUMBERED, sheetRows } from "./lib/spatial_sheet_rows.mjs";
-import { GRID_PACKAGE, GRID_VARIANTS, gridPackage, writeGridPackages } from "./lib/spatial_grid_packages.mjs";
+import { GRID_PACKAGE, GRID_VARIANTS, gridPackage, writeGridPackages, writeLevelPair } from "./lib/spatial_grid_packages.mjs";
 import { gridRows } from "./lib/spatial_grid_rows.mjs";
 import { MEDIUM_PACKAGE, MODELLED_PACKAGE, MODELLED_VARIANTS, modelledPackage, writeModelledPackages } from "./lib/spatial_modelled_packages.mjs";
 import { modelledRows } from "./lib/spatial_modelled_rows.mjs";
@@ -299,6 +299,9 @@ writeBodyPackages(ROOT, mediumFixture, BODY_WORK, packages, ["medium-mixed", "me
 const HINT_VARIANTS_SHOWN = ["medium-dropped", "medium-unread", "rule-drawn", "exchange-pair"];
 const hinted = writeHintPackages(packages, path.join(scratch, "hinted"), HINT_VARIANTS_SHOWN, { sources: { "bodies-in-medium": path.join(packages, MEDIUM_PACKAGE) } });
 for (const name of HINT_VARIANTS_SHOWN) cpSync(hinted[name], path.join(packages, name), { recursive: true });
+// And field-rule's runs with bodies-in-medium's beside them, both giving a field `level`, one on a grid that a volume takes
+// and one by a rule that it does not (tools/lib/spatial_grid_packages.mjs, writeLevelPair; section 18.21).
+writeLevelPair(path.join(packages, "field-rule"), path.join(packages, MEDIUM_PACKAGE), path.join(packages, "level-pair"));
 // And bodies-in-medium at 256 bodies where the check is given one, packed (CELLS_MEDIUM_256: the fixture tool's
 // --medium-bodies 256, then the packager; about 40 s to pack, so not made here), served as bodies-in-medium-256 for the row
 // "bodies: 13"; the row says it is skipped where none is given.
@@ -348,7 +351,7 @@ for (const name of FETCH_VARIANTS) cpSync(path.join(scratch, "fetch", name), pat
 // forms and in one of none.
 writeModelledPackages(path.join(packages, MODELLED_PACKAGE), path.join(scratch, "modelled"), MODELLED_VARIANTS);
 for (const name of MODELLED_VARIANTS) cpSync(path.join(scratch, "modelled", name), path.join(packages, modelledPackage(name)), { recursive: true });
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...FETCH_VARIANTS.map(fetchPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, ...HINT_VARIANTS_SHOWN, EARLIER, ...(MANY ? [MANY] : [])].sort(); // what the server lists
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...FETCH_VARIANTS.map(fetchPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, ...HINT_VARIANTS_SHOWN, "level-pair", EARLIER, ...(MANY ? [MANY] : [])].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -2687,7 +2690,7 @@ try {
 
   // ---- a package's hints (revision 2.0, step 7; PRESENTATION.md and VIEWER_AND_PACKAGER.md, section 18): their rows, in
   // their own module, on this page; and the whole picture opening by itself, as far as the hints reach.
-  await hintsRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE, COMPARED, TAXON: "medium-taxon", DROPPED: "medium-dropped", UNREAD: "medium-unread", RULE: "rule-drawn", PAIR: "exchange-pair", MANY });
+  await hintsRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE, COMPARED, TAXON: "medium-taxon", DROPPED: "medium-dropped", UNREAD: "medium-unread", RULE: "rule-drawn", PAIR: "exchange-pair", LEVELS: "level-pair", MANY });
 
   // ---- a fetch that did not arrive (VIEWER_AND_PACKAGER.md, section 18.10): its rows, in their own module, on this page,
   // the browser's own requests dropped through the protocol's Fetch domain (heard through `hear`).

@@ -16,6 +16,12 @@
 //             row 0, so that the rows before it are held and drawn first: the reader's whole check refuses the run at
 //             that row, `field.level`. This variant alone touches a data file.
 //
+// And one made from two packed fixtures (writeLevelPair):
+//   level-pair  field-rule's two runs, which give the field `level` by a rule, with bodies-in-medium's run `swimming`,
+//             which gives a field of the same id on a grid of more than one value along each axis, beside them (its run
+//             folder copied whole, its manifest entry, parameters and capabilities added; its document of hints left out):
+//             two arms shown with a volume chosen, one can take it and one cannot (VIEWER_AND_PACKAGER.md, section 18.21)
+//
 // Written for the checks only, and never committed: each is made in a scratch folder.
 
 import { createHash } from "node:crypto";
@@ -84,4 +90,23 @@ function plantLevel(folder, manifest) {
   writeFileSync(file, bytes);
   index.resources[chunk.resource].sha256 = createHash("sha256").update(bytes).digest("hex");
   writeDocument(folder, entry, indexPath, index);
+}
+
+/** The package made of two packed fixtures' runs (`level-pair`, above): `rulePacked` field-rule's, `mediumPacked` bodies-in-medium's, written to `out`. */
+export function writeLevelPair(rulePacked, mediumPacked, out) {
+  rmSync(out, { recursive: true, force: true });
+  cpSync(rulePacked, out, { recursive: true });
+  const manifest = readJson(path.join(out, MANIFEST)), medium = readJson(path.join(mediumPacked, MANIFEST));
+  const entry = medium.runs.find((run) => run.run_id === "swimming");
+  cpSync(path.join(mediumPacked, "runs", "swimming"), path.join(out, "runs", "swimming"), { recursive: true });
+  manifest.runs.push(entry);
+  const known = new Set(manifest.parameters.map((item) => item.parameter_id));
+  for (const item of medium.parameters) if (!known.has(item.parameter_id)) manifest.parameters.push(item);
+  // A package requires only what every run requires: what both require; what one alone requires, or either offers, optional.
+  const required = new Set(manifest.required_capabilities ?? []), both = (medium.required_capabilities ?? []).filter((name) => required.has(name));
+  manifest.optional_capabilities = [...new Set([...(manifest.optional_capabilities ?? []), ...(medium.optional_capabilities ?? []), ...(manifest.required_capabilities ?? []), ...(medium.required_capabilities ?? [])])].filter((name) => !both.includes(name));
+  manifest.required_capabilities = both;
+  manifest.experiment = { ...manifest.experiment, id: `${manifest.experiment.id}-level-pair`, title: `${manifest.experiment.title}: level-pair (a check's own package)` };
+  writeFileSync(path.join(out, MANIFEST), `${JSON.stringify(manifest, null, 1)}\n`);
+  return out;
 }

@@ -55,6 +55,7 @@
 
 import * as T from "../three.js";
 import { epochAt, sampledFrom, sampledName } from "../spatial/fields.js";
+import { drawnLeft, fieldWays } from "../spatial/presentation.js";
 import { BLANK } from "./spatial_finish.js";
 import { scaleOf } from "./spatial_colour.js";
 import { hasEnds } from "../spatial/range.js";
@@ -1028,7 +1029,7 @@ export class FieldChoice {
     for (const arm of view.arms) {
       const field = this.fieldOf(arm), guest = field ? this.guestOf(arm, field) : null;
       if (!guest) continue;
-      guest.draw(this.drawn);
+      guest.draw(this.drawnIn(arm)); // the ways chosen, or the viewer's default for one this arm's field cannot take
       guest.opacity = this.opacity ?? this.opacityFor(field);
       guest.source.asked = this.factor;
       guest.source.member = this.memberOf(field);
@@ -1048,6 +1049,28 @@ export class FieldChoice {
   get busy() {
     for (const guest of this.guests.values()) if (guest.source.reading || ((guest.source.state.status === "loading" || guest.source.state.stale) && guest.source.state.why !== "checking")) return true;
     return false;
+  }
+
+  /**
+   * The ways an arm draws the field shown: the ways chosen that its own field can take (the reader's fieldWays: a volume
+   * only of a field with an epoch on a grid of more than one value along each axis), and in place of each it cannot, the
+   * viewer's default for it, a slice. The choice is one for every arm (`drawn`); an arm that cannot take a way of it falls
+   * back so, and its field's line says why (fallbackOf).
+   */
+  drawnIn(arm) {
+    const ways = this.id ? fieldWays(arm.run.view, this.id) : null, out = new Set();
+    for (const way of this.drawn) out.add(!ways || ways.includes(way) ? way : "slice");
+    return out;
+  }
+
+  /** What an arm shown cannot take of the ways chosen, in the reader's words (drawnLeft), or null: said at its field's line. */
+  fallbackOf(arm) {
+    return this.id && arm.run.fields?.has(this.id) ? (drawnLeft({ field_id: this.id, drawn: [...this.drawn] }, arm.run.view)?.says ?? null) : null;
+  }
+
+  /** Whether any arm shown draws the field in a way (drawnIn): what the legend keys. */
+  drawsAny(way) {
+    return this.view.arms.some((arm) => this.fieldOf(arm) && this.drawnIn(arm).has(way));
   }
 
   /** Whether the field shown can be drawn as a volume: an epoch of it on a grid of values on more than one layer along every axis. */
@@ -1243,7 +1266,7 @@ export function fieldLegend(view) {
   const grids = shown.flatMap((arm) => fields.fieldOf(arm).epochs.filter((epoch) => epoch.grid).map((epoch) => ({ arm, epoch })));
   if (grids.length) return gridLegend(view, shown, first, grids, forms, everywhere);
   const items = [
-    ...(fields.drawn.has("slice") ? [{ label: `${first.label}: a slice, coloured by the rule's value`, swatch: "sp-field-slice", passive: true }] : []),
+    ...(fields.drawsAny("slice") ? [{ label: `${first.label}: a slice, coloured by the rule's value`, swatch: "sp-field-slice", passive: true }] : []),
     ...(level && forms.has("gradient") ? [{ label: `Where it is ${number(fields.value)}${unitWords(first.quantity?.unit)}: a level surface`, swatch: "sp-field-level", passive: true }] : []),
     ...(level && forms.has("step") ? [{ label: "A step's plane: a jump, hatched, not a level", swatch: "sp-field-jump", passive: true }] : []),
     // The look of no value, keyed once: the colour's own key says it where a quantity colours the bodies too.
@@ -1281,7 +1304,7 @@ function gridLegend(view, shown, first, grids, forms, everywhere) {
   const states = shown.map((arm) => ({ arm, guest: fields.of(arm) })).filter((item) => item.guest?.epoch?.grid);
   const cells = grids.some(({ epoch }) => epoch.grid.values_at === "cell"), linear = grids.some(({ epoch }) => epoch.grid.between === "linear"), nearest = grids.some(({ epoch }) => epoch.grid.values_at === "node" && epoch.grid.between !== "linear");
   const items = [
-    ...(fields.drawn.has("slice") ? [{ label: `${first.label}: a slice, coloured by its saved values`, swatch: "sp-field-slice", passive: true }] : []),
+    ...(fields.drawsAny("slice") ? [{ label: `${first.label}: a slice, coloured by its saved values`, swatch: "sp-field-slice", passive: true }] : []),
     ...(fields.drawn.has("volume") ? [{ label: "A see-through volume: how opaque is the picture's own, no amount", swatch: "sp-field-volume", passive: true }] : []),
     ...(fields.drawn.has("level") ? [{ label: `Where it is ${number(fields.value ?? 0)}${unit}: a level surface${cells || nearest ? ", along cell faces" : ""}`, swatch: "sp-field-level", passive: true }] : []),
     ...(view.colouring ? [] : [{ label: "No value here", swatch: "sp-blank", passive: true }]),
