@@ -1334,6 +1334,18 @@ def test_continuum_field_exchange_runtime_refusals():
     with pytest.raises(ConfigError, match=cfe.UNSUPPORTED_COMP):
         cfe._check_port_membranes_and_multi_cell(fake_forms_spec, spec.model.operators[0])
 
+    # 6. refuse_attached refuses GPU, RK4, X2, projective, and fine_windows across all phases
+    for bad_spec in (
+        replace(spec, execution=replace(spec.execution, backend="gpu")),
+        replace(spec, execution=replace(spec.execution, solver="rk4")),
+        replace(spec, energy_check=object()),
+        replace(spec, projective=object()),
+        replace(spec, fine_windows=object()),
+    ):
+        with pytest.raises(ConfigError, match=cfe.UNSUPPORTED_COMP) as exc:
+            cfe.refuse_attached(bad_spec)
+        assert "in Phase 1" not in str(exc.value)
+
 
 def test_continuum_grid_uniform_stencil_return_heat_and_degenerate_limits():
     """FR-84 Theorem 3 degenerate limits: single-voxel (w=1) and zero-transfer (dS=0) give exact

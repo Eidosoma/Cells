@@ -1,10 +1,11 @@
 """Operator cells.operator.continuum_field_exchange@1: conservative moving-cell <-> 3D/nD
 reaction-diffusion continuum field exchange via Coupled Finite-Extracellular-Node Staging (FR-84).
 
-Design specification: docs/MOVING_FIELD_EXCHANGE_DESIGN.md (D142).
+Design specifications: docs/MOVING_FIELD_EXCHANGE_DESIGN.md (Phase 1; D142, D491, D493) and
+docs/MOVING_FIELD_EXCHANGE_PHASE2_DESIGN.md (Phases 2a/2b/2c; D494, D496, D497).
 
 Each declared continuum port p binds 1-to-1 to a live finite @3 extracellular staging node o_p
-(reservoir = False, V_{o_p} = V_vox). Over each exchange interval [t_m, t_{m+1}) of
+(reservoir = False, declared V_{o_p} = V_vox). Over each exchange interval [t_m, t_{m+1}) of
 K_exch * dt seconds (`exchange_then_diffuse` ordering):
 1. Start-of-interval event (step_count % K_exch == 0): evaluates the compact normalized overlap
    footprint (`nearest`, `trilinear`, or `gaussian_3x3x3`) directly on raw voxel inventories
@@ -15,16 +16,45 @@ K_exch * dt seconds (`exchange_then_diffuse` ordering):
 2. Inner @3 steps: live finite staging node o_p depletes or loads self-consistently inside @3's
    IMEX stages (zero holding-work discrepancy), closing both mid-interval and boundary ledgers.
 3. End-of-interval second half-step ((step_count + 1) % K_exch == 0): unstages signed net
-   transfer dS = n_in - n_out onto the anchored stencil voxels using Theorem 3 exact
-   finite-amplitude uptake/secretion thermodynamics (booking manifestly non-negative
+   transfer dS = n_in - n_out onto the anchored stencil voxels using exact finite-amplitude
+   uptake/secretion thermodynamics (booking manifestly non-negative
    `field_stencil_dissipated_energy_pJ >= 0`), then advances 3D Strang-split ADI Crank-Nicolson
    diffusion (booking `field_diff_dissipated_energy_pJ >= 0`, `field_bc_source_fmol`,
    `field_bc_sink_fmol`, and `field_bc_work_pJ`).
 
-Phase 1 scope (CPU FP64, single cell with 1 shared port or P >= 2 disjoint-footprint ports,
-neutral grid species only). GPU, RK4, projective, fine_windows, X2 (energy_check), multi-cell
-continuum coupling, overlapping footprints, charged continuum species, and stage-read continuum
-species are refused fail-closed with named errors.
+Staged static-variant scope (all variants share LAW_ID and dispatch statically in pump_composite
+to preserve D148 0-diff jaxprs on non-field and lower-phase worlds):
+- Phase 1 (`ContinuumFieldExchange`, default `overlap_mode="disjoint_only"`): CPU FP64, single
+  cell with 1 shared port or P >= 2 disjoint-footprint ports, neutral grid species only,
+  `neumann` / `periodic` / `dirichlet` walls, `VIEW_FIELDS = ()`.
+- Phase 2a (`OverlappingContinuumFieldExchange`, `overlap_mode="volume_partitioned"`): multi-cell
+  overlapping footprints via Law A* volume-partitioned simultaneous finite staging
+  (sigma_p in [1/P, 1], Door S scoped `VIEW_FIELDS = ("extracellular_volume",)` on continuum ports
+  only), exact mid-interval and boundary volume-gauge telescoping (`field_stage_volume_scale`,
+  `field_volume_gauge_energy_pJ`), O(S_g(V + PK)) scatter-gather kernels, and per-slot signed
+  debit export (`field_last_interval_slot_debit_fmol`).
+- Phase 2b (`BufferedContinuumFieldExchange`, `electrolyte` block declared): buffered and/or
+  charged exterior voxels coupled to `cells.kind.rapid_proton_buffer@1` /
+  `cells.binding.rapid_binding@1`, exact fractional-volume well-mixed return with speciation heat
+  Phi_spec >= 0, facilitated buffered diffusion (equal-D, immobile-B, and unequal-D 1D tridiagonal
+  M-matrix Newton), two-plate membrane capacitance Q_{o_p} = -C_p V_m under uniform exterior gauge
+  phi_o == 0, electroneutral bulk re-staging via a declared unmoved monovalent `counter_ion`
+  (`field_counter_ion_restage_delta_fmol`), fail-closed swamping-salt liquid-junction envelope
+  (`field_max_lj_potential_V <= max_liquid_junction_V`), and electrogenic/rotary membrane ports
+  (at most one charged/buffered port per cell).
+- Phase 2c (`phase2c_operator`, opt-in): canonical `(x, y, z)` directional signed face-transfer
+  readouts (`grid.face_flux_readout` in `{"none", "axis_totals", "full_faces"}`) across Phases
+  1/2a/2b, and neutral `finite_reservoir` box boundary faces (`field_reservoir_amount_fmol`,
+  `field_reservoir_amount_increment_fmol`, exact EE convex mixing and BE host-precomputed rank-2
+  Schur solve; refused on charged/buffered grids).
+
+Fail-closed refusals retained across all phases: GPU backend, RK4 solver, `projective`,
+`fine_windows`, X2 (`energy_check`), volume-changing / slot-closing / retiring /
+`cells.operator.liquid_routing@1` partners, cell-owned compartment ports, extracellular faces on
+continuum ports, non-uniform `exchange_interval_steps`, multiple charged/buffered continuum ports
+on one cell, `finite_reservoir` on charged/buffered grids, multi-ligand unequal-mobile-D
+`cells.binding.rapid_binding@1`, and spatially varying exterior electrostatic potential
+phi_o(x, t) (full 3D PNP).
 """
 
 from __future__ import annotations
@@ -1076,7 +1106,7 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
         elif k_exch != interval_steps_seen:
             raise refusal(
                 INVALID_INTERVAL,
-                f"Phase 1 requires uniform exchange_interval_steps across ports "
+                f"uniform exchange_interval_steps across ports is required "
                 f"({k_exch} != {interval_steps_seen})",
             )
 
@@ -1813,12 +1843,12 @@ def refuse_attached(spec):
     if x.backend != "cpu":
         raise refusal(
             UNSUPPORTED_COMP,
-            f"backend {x.backend!r} is refused in Phase 1 (CPU FP64 only)",
+            f"backend {x.backend!r} is refused (CPU FP64 only)",
         )
     if x.solver == "rk4":
         raise refusal(
             UNSUPPORTED_COMP,
-            "solver 'rk4' is refused in Phase 1 (IMEX solvers only)",
+            "solver 'rk4' is refused (IMEX solvers only)",
         )
     attached = (
         (getattr(spec, "energy_check", None), "execution.energy_check (X2)"),
@@ -1827,7 +1857,7 @@ def refuse_attached(spec):
     )
     for value, what in attached:
         if value is not None:
-            raise refusal(UNSUPPORTED_COMP, f"{what} is refused in Phase 1")
+            raise refusal(UNSUPPORTED_COMP, f"{what} is refused")
 
 
 def _check_composition_partners(spec, declaration: ContinuumFieldDeclaration, model):
@@ -4901,3 +4931,14 @@ def phase2c_operator(base_mode: str, face_flux_readout: str, has_finite_reservoi
         f"Phase2c{base_mode.title()}{readout_tag}{res_tag}ContinuumFieldExchange"
     )
     return check_declarations(Phase2cContinuumFieldExchange)()
+
+
+# Static subclass variants surfaced ONLY by cells.registry.declarations (cells.declarations@3);
+# runtime OPERATOR / OVERLAP_OPERATOR / BUFFERED_OPERATOR / phase2c_operator declarations stay
+# minimal per world for exact D148 static-absence (0-diff jaxprs).
+ContinuumFieldExchange.MANIFEST_VARIANTS = (
+    OverlappingContinuumFieldExchange,
+    BufferedContinuumFieldExchange,
+    type(phase2c_operator("overlapping", FACE_FLUX_AXIS_TOTALS, False)),
+    type(phase2c_operator("overlapping", FACE_FLUX_FULL_FACES, True)),
+)

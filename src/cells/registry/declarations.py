@@ -445,22 +445,90 @@ def kind_entry(kind, context):
     )
 
 
+def _operator_variants(cls):
+    """Static subclass variants declared on `cls` for manifest aggregation only (never alters
+    runtime operator declarations or jaxprs)."""
+    raw = cls.__dict__.get("MANIFEST_VARIANTS", ())
+    if isinstance(raw, staticmethod):
+        raw = raw.__func__
+    if callable(raw):
+        raw = raw()
+    out = []
+    for item in raw:
+        vcls = item if isinstance(item, type) else type(item)
+        if not issubclass(vcls, cls) or vcls.LAW_ID != cls.LAW_ID:
+            raise ValueError(
+                f"{cls.LAW_ID}: manifest variant {vcls!r} must subclass {cls.__qualname__} "
+                "with the same LAW_ID"
+            )
+        if vcls is not cls and vcls not in out:
+            out.append(vcls)
+    return tuple(out)
+
+
+def _merge_mapping(law_id, name, classes, attr):
+    """Merge a declared mapping across a base operator class and its MANIFEST_VARIANTS, refusing
+    conflicting definitions for the same key."""
+    merged = {}
+    for c in classes:
+        for key, value in getattr(c, attr).items():
+            encoded = _json(value)
+            if key in merged and merged[key] != encoded:
+                raise ValueError(f"{law_id}: variant {c.__qualname__} redefines {name}[{key!r}]")
+            merged[key] = encoded
+    return merged
+
+
 def operator_entry(operator, context):
     """A composite operator's entry: its contract declarations (operators/contract.py) by
-    role, each read with its mode (door S's Read: current, fixed or reference)."""
+    role, each read with its mode (door S's Read: current, fixed or reference). Where a class
+    declares static subclass variants under MANIFEST_VARIANTS, their declared fields, reads,
+    writes, views, readouts, controls, units, signs and record kinds are unioned into the entry
+    without altering runtime class attributes."""
     cls = type(operator)
+    classes = (cls, *_operator_variants(cls))
     parts = (("event", "EVENT"), ("split", "SPLIT"), ("process", "PROCESS"))
-    read_fields = [*dict.fromkeys((*cls.VIEW_READS, *cls.CONFLICTS_VIEW, *cls.SCOPED_READS))]
     # Every Read of each field, one per stage (door S's reads_of; composition's M2 reads one field
     # at two stages).
     from cells.operators.contract import reads_of
 
-    reads = [dict(name=f, **_json(read)) for f in read_fields for read in reads_of(cls, f)]
-    writes = _json(cls.ENTITY_WRITES)
+    read_fields, read_pairs, seen_reads = [], [], set()
+    for c in classes:
+        for f in dict.fromkeys((*c.VIEW_READS, *c.CONFLICTS_VIEW, *c.SCOPED_READS)):
+            if f not in read_fields:
+                read_fields.append(f)
+            for read in reads_of(c, f):
+                pair = (f, read)
+                if pair not in seen_reads:
+                    seen_reads.add(pair)
+                    read_pairs.append(pair)
+    reads = [dict(name=f, **_json(read)) for f, read in read_pairs]
+    owns = _merge_mapping(cls.LAW_ID, "STATE_AXES", classes, "STATE_AXES")
+    writes_map = {}
+    for c in classes:
+        for target, booked in c.ENTITY_WRITES.items():
+            merged = writes_map.setdefault(target, [])
+            for acc in booked:
+                if acc not in merged:
+                    merged.append(acc)
+    writes = _json(writes_map)
     accumulators = [a for booked in writes.values() for a in booked]
-    provides = [*cls.VIEW_FIELDS, *cls.READOUT_COLUMNS]
-    controls = [*cls.CONTROL_FIELDS, *cls.CONTROL_FACTORS]
-    role_fields = [*read_fields, *cls.STATE_AXES, *writes, *accumulators, *provides, *controls]
+    provides = [
+        *dict.fromkeys(f for c in classes for f in c.VIEW_FIELDS),
+        *dict.fromkeys(f for c in classes for f in c.READOUT_COLUMNS),
+    ]
+    controls = [
+        *dict.fromkeys(f for c in classes for f in c.CONTROL_FIELDS),
+        *dict.fromkeys(f for c in classes for f in c.CONTROL_FACTORS),
+    ]
+    ledgers = [*dict.fromkeys(x for c in classes for x in c.LEDGERS)]
+    heat = [*dict.fromkeys(x for c in classes for x in c.HEAT_FIELDS)]
+    work = [*dict.fromkeys(x for c in classes for x in c.WORK_FIELDS)]
+    declared_units = _merge_mapping(cls.LAW_ID, "UNITS", classes, "UNITS")
+    signs = _merge_mapping(cls.LAW_ID, "ORIENTATION", classes, "ORIENTATION")
+    record_kinds = _merge_mapping(cls.LAW_ID, "RECORD_KINDS", classes, "RECORD_KINDS")
+    record_layers = _merge_mapping(cls.LAW_ID, "RECORD_LAYERS", classes, "RECORD_LAYERS")
+    role_fields = [*read_fields, *owns, *writes, *accumulators, *provides, *controls]
     return _entry(
         **context.identity(
             cls.LAW_ID,
@@ -471,24 +539,27 @@ def operator_entry(operator, context):
             cls.__firstlineno__ if in_tree(cls.__module__) else None,
         ),
         reads=reads,
-        owns=_json(cls.STATE_AXES),
+        owns=owns,
         writes=writes,
         provides=_json(provides),
         controls=_json(controls),
-        ledgers=_json(cls.LEDGERS),
-        energy=dict(heat=_json(cls.HEAT_FIELDS), work=_json(cls.WORK_FIELDS)),
-        units=_units(role_fields, cls.UNITS),
-        signs=_json(cls.ORIENTATION),
-        requires=dict(laws=_json(cls.REQUIRES), kinds=_json(cls.REQUIRES_KINDS)),
+        ledgers=_json(ledgers),
+        energy=dict(heat=_json(heat), work=_json(work)),
+        units=_units(role_fields, declared_units),
+        signs=signs,
+        requires=dict(
+            laws=_json([*dict.fromkeys(x for c in classes for x in c.REQUIRES)]),
+            kinds=_json([*dict.fromkeys(x for c in classes for x in c.REQUIRES_KINDS)]),
+        ),
         fields=dict(
-            parts=[word for word, flag in parts if getattr(cls, flag)],
-            declaration_only=cls.DECLARATION_ONLY,
+            parts=[word for word, flag in parts if any(getattr(c, flag) for c in classes)],
+            declaration_only=cls.DECLARATION_ONLY and all(c.DECLARATION_ONLY for c in classes),
             step_method=cls.STEP_ID,
-            closes=_json(cls.CLOSES),
-            retires=cls.RETIRES,
-            experiment_keys=_json(cls.EXPERIMENT_KEYS),
-            record_kinds=_json(cls.RECORD_KINDS),
-            record_layers=_json(cls.RECORD_LAYERS),
+            closes=_json([*dict.fromkeys(x for c in classes for x in c.CLOSES)]),
+            retires=any(c.RETIRES for c in classes),
+            experiment_keys=_json([*dict.fromkeys(x for c in classes for x in c.EXPERIMENT_KEYS)]),
+            record_kinds=record_kinds,
+            record_layers=record_layers,
             class_name=cls.__qualname__,
         ),
     )

@@ -83,7 +83,7 @@ instantaneous.
 
 <!-- generated: used-by buffer -->
 
-- **Used by:** no page yet.
+- **Used by:** [`cells.operator.continuum_field_exchange@1`](cells/operators/operator.continuum_field_exchange@1.md).
 
 <!-- /generated -->
 
@@ -280,7 +280,7 @@ or out. A held bath is not one.
 
 <!-- generated: used-by finite-node -->
 
-- **Used by:** [`cells.operator.neutral_arrival_labels@1`](cells/operators/operator.neutral_arrival_labels@1.md).
+- **Used by:** [`cells.operator.continuum_field_exchange@1`](cells/operators/operator.continuum_field_exchange@1.md) and [`cells.operator.neutral_arrival_labels@1`](cells/operators/operator.neutral_arrival_labels@1.md).
 
 <!-- /generated -->
 
@@ -339,7 +339,7 @@ piece's heat, so that the energy ledger closes.
 
 <!-- generated: used-by heat -->
 
-- **Used by:** [`cells.kind.transporter@1`](cells/kinds/kind.transporter@1.md), [`cells.cycle.atp_driven_transporter_mass_action_positive@2`](cells/laws/cycle.atp_driven_transporter_mass_action_positive@2.md), [`cells.cycle.electroneutral_symport_reversible_tanh@1`](cells/laws/cycle.electroneutral_symport_reversible_tanh@1.md), [`cells.cycle.ion_rotary_serial@1`](cells/laws/cycle.ion_rotary_serial@1.md), [`cells.cycle.ion_rotary_step@1`](cells/laws/cycle.ion_rotary_step@1.md), [`cells.cycle.na_k_2anion_symport_reversible_tanh@1`](cells/laws/cycle.na_k_2anion_symport_reversible_tanh@1.md), [`cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1`](cells/laws/cycle.nadh_quinone_oxidoreductase_nonpumping@1.md), [`cells.cycle.pep_sugar_phosphotransferase@1`](cells/laws/cycle.pep_sugar_phosphotransferase@1.md), [`cells.cycle.proton_coupled_atp_synthase_stoichiometric@1`](cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md), [`cells.cycle.proton_coupled_multi_atp_synthase@1`](cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md), [`cells.cycle.quinol_oxygen_proton_cycle@1`](cells/laws/cycle.quinol_oxygen_proton_cycle@1.md) and [`cells.cycle.sodium_calcium_exchange_symmetric_barrier@1`](cells/laws/cycle.sodium_calcium_exchange_symmetric_barrier@1.md).
+- **Used by:** [`cells.kind.transporter@1`](cells/kinds/kind.transporter@1.md), [`cells.cycle.atp_driven_transporter_mass_action_positive@2`](cells/laws/cycle.atp_driven_transporter_mass_action_positive@2.md), [`cells.cycle.electroneutral_symport_reversible_tanh@1`](cells/laws/cycle.electroneutral_symport_reversible_tanh@1.md), [`cells.cycle.ion_rotary_serial@1`](cells/laws/cycle.ion_rotary_serial@1.md), [`cells.cycle.ion_rotary_step@1`](cells/laws/cycle.ion_rotary_step@1.md), [`cells.cycle.na_k_2anion_symport_reversible_tanh@1`](cells/laws/cycle.na_k_2anion_symport_reversible_tanh@1.md), [`cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1`](cells/laws/cycle.nadh_quinone_oxidoreductase_nonpumping@1.md), [`cells.cycle.pep_sugar_phosphotransferase@1`](cells/laws/cycle.pep_sugar_phosphotransferase@1.md), [`cells.cycle.proton_coupled_atp_synthase_stoichiometric@1`](cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md), [`cells.cycle.proton_coupled_multi_atp_synthase@1`](cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md), [`cells.cycle.quinol_oxygen_proton_cycle@1`](cells/laws/cycle.quinol_oxygen_proton_cycle@1.md), [`cells.cycle.sodium_calcium_exchange_symmetric_barrier@1`](cells/laws/cycle.sodium_calcium_exchange_symmetric_barrier@1.md) and [`cells.operator.continuum_field_exchange@1`](cells/operators/operator.continuum_field_exchange@1.md).
 
 <!-- /generated -->
 
@@ -543,7 +543,7 @@ from the bookings at every step and held to a rounding bound.
 
 <!-- generated: used-by ledger -->
 
-- **Used by:** [`cells.kind.transporter@1`](cells/kinds/kind.transporter@1.md), [`cells.cycle.atp_driven_transporter_mass_action_positive@2`](cells/laws/cycle.atp_driven_transporter_mass_action_positive@2.md), [`cells.cycle.electroneutral_symport_reversible_tanh@1`](cells/laws/cycle.electroneutral_symport_reversible_tanh@1.md), [`cells.cycle.ion_rotary_serial@1`](cells/laws/cycle.ion_rotary_serial@1.md), [`cells.cycle.ion_rotary_step@1`](cells/laws/cycle.ion_rotary_step@1.md), [`cells.cycle.na_k_2anion_symport_reversible_tanh@1`](cells/laws/cycle.na_k_2anion_symport_reversible_tanh@1.md), [`cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1`](cells/laws/cycle.nadh_quinone_oxidoreductase_nonpumping@1.md), [`cells.cycle.pep_sugar_phosphotransferase@1`](cells/laws/cycle.pep_sugar_phosphotransferase@1.md), [`cells.cycle.proton_coupled_atp_synthase_stoichiometric@1`](cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md), [`cells.cycle.proton_coupled_multi_atp_synthase@1`](cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md), [`cells.cycle.quinol_oxygen_proton_cycle@1`](cells/laws/cycle.quinol_oxygen_proton_cycle@1.md) and [`cells.cycle.sodium_calcium_exchange_symmetric_barrier@1`](cells/laws/cycle.sodium_calcium_exchange_symmetric_barrier@1.md).
+- **Used by:** [`cells.kind.transporter@1`](cells/kinds/kind.transporter@1.md), [`cells.cycle.atp_driven_transporter_mass_action_positive@2`](cells/laws/cycle.atp_driven_transporter_mass_action_positive@2.md), [`cells.cycle.electroneutral_symport_reversible_tanh@1`](cells/laws/cycle.electroneutral_symport_reversible_tanh@1.md), [`cells.cycle.ion_rotary_serial@1`](cells/laws/cycle.ion_rotary_serial@1.md), [`cells.cycle.ion_rotary_step@1`](cells/laws/cycle.ion_rotary_step@1.md), [`cells.cycle.na_k_2anion_symport_reversible_tanh@1`](cells/laws/cycle.na_k_2anion_symport_reversible_tanh@1.md), [`cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1`](cells/laws/cycle.nadh_quinone_oxidoreductase_nonpumping@1.md), [`cells.cycle.pep_sugar_phosphotransferase@1`](cells/laws/cycle.pep_sugar_phosphotransferase@1.md), [`cells.cycle.proton_coupled_atp_synthase_stoichiometric@1`](cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md), [`cells.cycle.proton_coupled_multi_atp_synthase@1`](cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md), [`cells.cycle.quinol_oxygen_proton_cycle@1`](cells/laws/cycle.quinol_oxygen_proton_cycle@1.md), [`cells.cycle.sodium_calcium_exchange_symmetric_barrier@1`](cells/laws/cycle.sodium_calcium_exchange_symmetric_barrier@1.md) and [`cells.operator.continuum_field_exchange@1`](cells/operators/operator.continuum_field_exchange@1.md).
 
 <!-- /generated -->
 
@@ -639,7 +639,7 @@ as osmotic water flow. A definition lists the operators it uses, in order.
 
 <!-- generated: used-by operator -->
 
-- **Used by:** [`cells.operator.ideal_osmosis_linear_compliance_water@1`](cells/operators/operator.ideal_osmosis_linear_compliance_water@1.md), [`cells.operator.integer_unit_population@1`](cells/operators/operator.integer_unit_population@1.md) and [`cells.operator.neutral_arrival_labels@1`](cells/operators/operator.neutral_arrival_labels@1.md).
+- **Used by:** [`cells.operator.continuum_field_exchange@1`](cells/operators/operator.continuum_field_exchange@1.md), [`cells.operator.ideal_osmosis_linear_compliance_water@1`](cells/operators/operator.ideal_osmosis_linear_compliance_water@1.md), [`cells.operator.integer_unit_population@1`](cells/operators/operator.integer_unit_population@1.md) and [`cells.operator.neutral_arrival_labels@1`](cells/operators/operator.neutral_arrival_labels@1.md).
 
 <!-- /generated -->
 
@@ -839,7 +839,7 @@ rather than clipping a value or repairing a state. A refused step returns its st
 
 <!-- generated: used-by refusal -->
 
-- **Used by:** [`cells.kind.species_condition@1`](cells/kinds/kind.species_condition@1.md).
+- **Used by:** [`cells.kind.species_condition@1`](cells/kinds/kind.species_condition@1.md) and [`cells.operator.continuum_field_exchange@1`](cells/operators/operator.continuum_field_exchange@1.md).
 
 <!-- /generated -->
 
@@ -980,7 +980,7 @@ provides. Cells books it apart from heat.
 
 <!-- generated: used-by work -->
 
-- **Used by:** [`cells.kind.transporter@1`](cells/kinds/kind.transporter@1.md) and [`cells.cycle.atp_driven_transporter_mass_action_positive@2`](cells/laws/cycle.atp_driven_transporter_mass_action_positive@2.md).
+- **Used by:** [`cells.kind.transporter@1`](cells/kinds/kind.transporter@1.md), [`cells.cycle.atp_driven_transporter_mass_action_positive@2`](cells/laws/cycle.atp_driven_transporter_mass_action_positive@2.md) and [`cells.operator.continuum_field_exchange@1`](cells/operators/operator.continuum_field_exchange@1.md).
 
 <!-- /generated -->
 
