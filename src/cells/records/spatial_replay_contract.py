@@ -1344,11 +1344,11 @@ DEPTH_LIMIT = 64
 # product of its shape is taken, so that a shape of very many axes costs no bigint product. Another
 # number is this one line, and the reader's copy (names()' limits) is held equal to it.
 AXES_LIMIT = 8
-# How many places of one code are kept of one document (F6 of the search, 10 December 2026, the
-# lane's proposal): a path of a machine and a number that is not finite are found as their parts,
-# and at most this many of each are written, a path of a machine past them said in one last line;
-# places of numbers not finite past them are not kept (they are said nowhere). One line, and
-# names()' limits.
+# How many places of one code are said of one document (F6 of the search, 10 December 2026, the
+# lane's proposal): a path of a machine is found as its parts, at most this many are written and
+# said, and those past them in one last line. Every place of a number that is not finite is kept,
+# as its parts, and is never written whole (the validator's finite_under). One line, and names()'
+# limits.
 PLACES_LIMIT = 16
 # The characters that shape a JSON text's nesting, a string's quote and its escape among them.
 NESTING = re.compile(r'[\\"\[\]{}]')

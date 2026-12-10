@@ -693,17 +693,58 @@ def long_integer(text):
         return -math.inf if text.startswith("-") else math.inf
 
 
-def under(ordered, field):
-    """Whether a place of `ordered` (sorted) is `field` or lies under it (field. or field[): the
-    places that begin with one string lie together in sorted order, so one bisect for each answers
-    what any() over them all answered (F13 of the search: each problem against each place cost
-    their product)."""
-    for begun in (field, f"{field}.", f"{field}["):
-        at = bisect.bisect_left(ordered, begun)
-        found = at < len(ordered) and ordered[at].startswith(begun)
-        if found and (begun != field or ordered[at] == field):
-            return True
-    return False
+SEPARATOR = re.compile(r"[.\[]")
+
+
+def finite_under(places, fields):
+    """The fields of `fields` (sorted, each once) where a place of `places` (as its parts) stands
+    or that hold one: a place's words are the field, or begin with it and a dot or a bracket. The
+    fields that begin with one string lie together in sorted order, so each part of a place's
+    words narrows them by a bisect, once however many places share the part, and a field is found
+    where it is the shortest left at a dot, a bracket or a place's end. A place's words are never
+    written whole: a long key over many places costs its length, not their product (F6 of the
+    search), and each problem's field is not held against each place (F13)."""
+    held, narrowed = set(), {}  # id(part) -> (low, high, length of its words)
+    for place in places:
+        chain, at = [], place
+        while at is not None and id(at) not in narrowed:
+            chain.append(at)
+            at = at[0]
+        low, high, length = (0, len(fields), 0) if at is None else narrowed[id(at)]
+        for at in reversed(chain):
+            parent, kind, key, _ = at
+            first = parent is None or parent[3]
+            words = f"[{key}]" if kind == "index" else str(key) if first else f".{key}"
+            begun = 0
+            for cut in SEPARATOR.finditer(words):
+                if low >= high:
+                    break
+                part = words[begun : cut.start()]
+                low, high = narrowed_by(fields, low, high, length + begun, part)
+                begun = cut.start()
+                if low < high and len(fields[low]) == length + begun:
+                    held.add(fields[low])
+            if low < high:
+                low, high = narrowed_by(fields, low, high, length + begun, words[begun:])
+            length += len(words)
+            narrowed[id(at)] = (low, high, length)
+        if low < high and len(fields[low]) == length:
+            held.add(fields[low])
+    return held
+
+
+def narrowed_by(fields, low, high, start, part):
+    """Of fields[low:high], which agree before `start`, those whose characters from it begin with
+    `part`, as (low, high)."""
+    if not part:
+        return low, high
+    end = start + len(part)
+
+    def cut(field):
+        return field[start:end]
+
+    return (bisect.bisect_left(fields, part, low, high, key=cut),
+            bisect.bisect_right(fields, part, low, high, key=cut))
 
 
 def finite_said(report):
@@ -712,14 +753,15 @@ def finite_said(report):
     more is said of that field. Each problem said of a field of a document (or of an object that
     holds it) where such a number stands is said as value.finite in its place; what is said of
     another field stands. The reader's validator holds the same (package.js, finiteSaid)."""
-    ordered = {}  # file -> its places, sorted once (F13 of the search, 10 December 2026)
+    asked = {}  # file -> the fields said of it (finite_under finds those over its places)
     for item in report.problems:
         places, field = report.infinite.get(item["file"]), item["field"]
-        if item["code"] == "value.finite" or not places or not isinstance(field, str):
-            continue
-        if item["file"] not in ordered:
-            ordered[item["file"]] = sorted(places)
-        if under(ordered[item["file"]], field):
+        if item["code"] != "value.finite" and places and isinstance(field, str):
+            asked.setdefault(item["file"], set()).add(field)
+    held = {file: finite_under(report.infinite[file], sorted(them)) for file, them in asked.items()}
+    for item in report.problems:
+        field, over = item["field"], held.get(item["file"], ())
+        if item["code"] != "value.finite" and isinstance(field, str) and field in over:
             said = "holds a number of JSON that is not finite (too large for a 64-bit number),"
             item["code"] = "value.finite"
             item["says"] = f"{item['file']}: {field} {said} where a number is read."
@@ -868,10 +910,10 @@ class Package:
             return None
         self.parsed[path] = data
         self.unparsed.discard(path)
-        # At most C.PLACES_LIMIT places of one code are kept of a document, each written where it
-        # is said, and a last line says how many more paths of a machine there are (F6 of the
-        # search, the lane's proposal: a key of a million characters over 7,000 places ran out of
-        # memory).
+        # At most C.PLACES_LIMIT paths of a machine are said of a document, each written where it
+        # is said, and a last line says how many more there are (F6 of the search, the lane's
+        # proposal: a key of a million characters over 7,000 places ran out of memory). Every place
+        # of a number that is not finite is kept, as its parts (finite_under).
         found = machine_paths(data)
         for at in found[: C.PLACES_LIMIT]:
             where = written(at)
@@ -880,7 +922,7 @@ class Package:
             more = len(found) - C.PLACES_LIMIT
             said = f"{path} holds {more:,} more paths of a machine, not said each"
             self.report.add("machine.path", f"{said} (at most {C.PLACES_LIMIT} are).", path, None)
-        self.report.infinite[path] = [written(at) for at in infinite_paths(data)[: C.PLACES_LIMIT]]
+        self.report.infinite[path] = infinite_paths(data)
         return data
 
 

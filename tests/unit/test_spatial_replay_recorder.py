@@ -2357,6 +2357,17 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     numbers = ",".join(["1e400"] * 7000)
     view_path.write_text(f'{text[:-1]},"a{long}":[{paths}],"b{long}":[{numbers}]}}\n')
     assert checked_in_child(tmp_path / "places") == f"['machine.path'] {C.PLACES_LIMIT + 1}\n"
+    # And every place of a number not finite is kept, as its parts, and held against the fields
+    # said part by part (finite_under): 20 arrays that are each a list of one such number, and one
+    # of 7,000 under a key of a million characters, each value.finite where it is declared (at
+    # most C.PLACES_LIMIT kept left the rest their own code; each written whole, past 2 GiB).
+    write(tmp_path / "over")
+    index_path = next((tmp_path / "over" / "runs").glob("*/source_arrays.json"))
+    index = json.loads(index_path.read_bytes())
+    index["arrays"].update({f"j{k}": "@" for k in range(20)}, **{f"k{long}": "@@"})
+    text = json.dumps(index, separators=(",", ":")).replace('"@@"', f"[{numbers}]")
+    index_path.write_text(text.replace('"@"', "[1e400]") + "\n")
+    assert checked_in_child(tmp_path / "over") == "['value.finite'] 21\n"
 
 
 def test_chunks_that_share_bytes_are_refused_before_any_is_read(tmp_path):
