@@ -284,10 +284,10 @@ each before anything is written (`RecordingRefused`), and a note of its own chec
 | `charts` | list of objects | Optional. The charts shown first, in order (below). |
 | `camera_presets` | list of objects | Optional. Places to look from (below). |
 
-A field the document does not name, at any depth, drops it (the lane's choice, open to the lead): among them the four
-additions to an opening that are open with the lead (`fields` entries as `{field_id, drawn}`, `exchange`, `trails_of`,
-`select`). A field of the wrong type drops it, `null` among them (but in a chart, below), and so does a number too
-large for 64 bits.
+A field the document does not name, at any depth, drops it (the lane's choice, open to the lead): among them a stretch
+of time, a trail's length, a scale's range, an opacity, a level of detail and a slice's place, which stay out of the
+hints (the lead, 10 December 2026). A field of the wrong type drops it, `null` among them (but in a chart and in the
+four additions to an opening, below), and so does a number too large for 64 bits.
 
 **The opening**, every field optional, each id held in the manifest or the document where it names a run, a comparison
 or a preset; a track, an entity, a field and a frame are looked up in each run shown, and one a run does not declare
@@ -301,7 +301,18 @@ is no breach:
 | `camera_preset_id` | A preset of the document's `camera_presets`. |
 | `centre_on` | An entity's id of the id form, or a member's id of a population (`<population>:<number>`): an entity whose id is words but not an id cannot be named here (the lane's choice, open to the lead). |
 | `colour_by` | `{track_id}`, with `member_id` where given, or `{field_id}`: one of the two, of ids. |
-| `fields` | A list of field ids, each once. |
+| `fields` | A list of the fields shown first, each once, each a field's id or `{field_id, drawn}`: `field_id` an id, `drawn` (optional; `null` is not given) a list of words, the ways it is drawn. How a field is drawn is the viewer's default but where `drawn` names its ways. |
+| `exchange` | `{track_id}`, with `entity_id` where given (`null` is not given): what moved between bodies and a field, shown first, for every body or for the one named. `track_id` an id; `entity_id` an entity's id of the id form or a member's, as `centre_on` (the lane's choice, by the same rule as the lead's O27). |
+| `trails_of` | An entity's id of the id form, or a member's: the trails shown first, of every body of that entity's type or every member of that member's population, its own standing out. |
+| `select` | An entity's id of the id form, or a member's: the part whose card is open first. |
+
+The last three, and `fields` as objects, are the four additions to an opening (`docs/spatial_replay_v2/PRESENTATION.md`,
+"Added on 9 December 2026"), approved by the lead as specified on 10 December 2026. **The ways a field is drawn** are
+words of the viewer's table, `slice`, `level`, `volume`: the view draws a slice and a level surface of every field, and
+a volume only of a field with an epoch on a grid of more than one value along each axis (a rule is never drawn as a
+volume). A word a reader does not know, and a way a field cannot take in a run, falls back to the viewer's default and
+is said, as a chart's unknown kind is: no breach. The recorder refuses both. `centre_on`, `select` and `trails_of` may
+name three parts.
 
 **The run a hinted time is held against** is found from the manifest alone, as the reader opens: with `run_ids`, the
 first named that is a run, or the second where the first is a refused pick; with `comparison_id`, that comparison's
@@ -333,9 +344,15 @@ entities with no components); a member its quantity does not list, a series that
 lists them, or one of a quantity that lists none; a part its track does not record; a series on a population's track
 that names no member of it; something worked out of what is neither a cumulative quantity nor an unwrapped angle
 (`turns` of an angle alone), or of a track kept at its samples only; and a kind that cannot draw what it is given (a
-line or a pair a category, a strip a number, a pair a track of several parts that names none). The reader says each
-for that run (`ReplayPackage.hint`). The recorder, which holds every run, refuses each where a run that records the
-track cannot give it, and each id that no run declares.
+line or a pair a category, a strip a number, a pair a track of several parts that names none). Of the four additions:
+a volume of a field the run gives that it cannot take; an exchange's track that is not of kind `exchange`, or that
+records nothing of the entity named (not among its `entity_ids`, nor a member of its population); trails of a part with
+no place in the world recorded for a trail (a position track in the world, or a pose that moves its frame in the world;
+for a member, its own pose, or its population's position track, else its pose track; none of it an illustration, as
+the view's trails find one); and a part to open the card of that the run does not declare (every part a run declares
+has one). The reader says each for that run (`ReplayPackage.hint`). The recorder, which holds every run, refuses each
+where a run that records the track, gives the field or declares the part cannot give it, and each id that no run
+declares.
 
 **What a reader checks, and when.** The reader reads the document after the manifest and before any run's view
 (`openPackage`, which keeps it as `presentation`), and holds its file and its meaning but for its hinted time.
@@ -2063,7 +2080,8 @@ the three equal. Its entries:
 - **`presentation`**: the document of hints ("How a package is first shown"): its `format` `cells.presentation@3`,
   its `file` `presentation.json`, its `limit` 262,144 bytes, its `keys`, and the keys and words of its opening, charts
   and camera presets (`opening_keys`, `opening_runs`, `sides`, `colour_keys`, `chart_keys`, `series_keys`,
-  `chart_kinds`, `worked`, `pair_series`, `opened_charts`, `opened_series`, `preset_keys`).
+  `chart_kinds`, `worked`, `pair_series`, `opened_charts`, `opened_series`, `preset_keys`), and of the four additions
+  to an opening (`drawn`: `slice`, `level`, `volume`; `field_entry_keys`; `exchange_keys`).
 
 ### Capabilities
 

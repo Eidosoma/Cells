@@ -119,7 +119,7 @@ One JSON object, at most 256 KiB.
 | `camera_preset_id` | id | One of `camera_presets`. |
 | `centre_on` | entity id | What is kept in the middle: an entity that has a frame, or a member of a population (`POPULATIONS.md`). |
 | `colour_by` | object | `{track_id}`, with `member_id` for a quantity with members; or `{field_id}` (`FIELDS.md`). |
-| `fields` | list of field ids | The fields shown first. How each is drawn is the viewer's default. |
+| `fields` | list of field ids, or of `{field_id, drawn}` | The fields shown first. How each is drawn is the viewer's default, but where an entry names its ways (`drawn`: "Added on 9 December 2026", below, approved by the lead on 10 December 2026, with `exchange`, `trails_of` and `select`). |
 
 **A chart** (`charts[]`), in the one form the viewer's charts are asked for in, by an address as by a hint
 (`VIEWER_AND_PACKAGER.md`, section 8; answer 22, as finalized in eight items):
@@ -560,9 +560,14 @@ The second set changed its charts and its format, as said under it.
 
 ## Added on 9 December 2026: four more things an opening may name
 
-Proposed by the lane on 9 December 2026, and open: the four questions at this section's end are not answered. Step 7
-is built without them ("Built, 10 December 2026", below): each is refused as a field the document does not name, and
-can be built once it is answered.
+Proposed by the lane on 9 December 2026, and **approved by the lead as specified, all four, on 10 December 2026**
+(`FOR_THE_LEAD.md`, "Revision 2.0 read, and every open choice answered"): "a `fields` entry as a field's id or
+`{field_id, drawn}`, `drawn` over `slice`, `level` and `volume`, an unknown or unsupported way falling back to the
+viewer's default with a note, and the recorder refusing a word that is not one of the three; `opening.exchange` as
+`{track_id}` with an optional `entity_id`; `opening.trails_of`; `opening.select`. A stretch of time, a trail's length, a
+scale's range, an opacity, a level of detail and a slice's place stay out of the hints." The lane builds them before
+promotion. Step 7 was built without them, each refused then as a field the document does not name; they are built since
+("Built, the four additions", at this section's end).
 
 Since the answers above, revision 2.0's view gained four things a visitor can turn on, and an opening can name none
 of them: the way a field is drawn (a slice, a see-through volume, a level surface), what moved between bodies and a
@@ -592,7 +597,7 @@ where it is wrong in the document itself.
 - **`centre_on`, `select` and `trails_of` are three things** and may name three parts: the one kept in the
   middle, the one whose card is open, and the one whose kind's trails are drawn.
 
-**The four questions, for the lead:**
+**The four questions, for the lead** (each answered yes, as asked, on 10 December 2026, above):
 
 1. `fields` entries as `{field_id, drawn}`, with `drawn` a list of the words `slice`, `level` and `volume`, an
    unknown word or a way the field cannot take falling back to the viewer's default? This adds to the sentence
@@ -600,6 +605,61 @@ where it is wrong in the document itself.
 2. `opening.exchange`, `{track_id}` with an optional `entity_id`?
 3. `opening.trails_of`, an entity's or a member's id?
 4. `opening.select`, an entity's or a member's id, opening that part's card?
+
+**Built, the four additions, 10 December 2026** (on the lane's branch `spatial-replay-20-opening-data`, from
+`spatial-replay-20` at `69bc979b2`; not promoted).
+
+- **The names,** in the engine's table and the reader's copy, held equal: the opening's fields `exchange`,
+  `trails_of` and `select`; the ways to draw a field, `slice`, `level`, `volume`; a field entry's fields `field_id`
+  and `drawn`; an exchange's `track_id` and `entity_id`. Nothing else enters: a stretch of time, a trail's length, a
+  scale's range, an opacity, a level of detail or a slice's place is a field the document does not name, as before.
+- **The ways the view offers, as the contract's table:** a slice and a level surface of every field (a level surface
+  of a uniform epoch is none, and the view says why), and a volume only of a field with an epoch on a grid of more than
+  one value along each axis. So a way a field cannot take is a volume: of a field given by a rule alone, or on a grid
+  of one layer along an axis.
+- **Wrong in the document** (both validators, `opening_wrong` and `openingWrong`, one function each; the note
+  `presentation.dropped`, the document dropped whole and the package sound): a field entry that is neither an id nor an
+  object of `field_id` and `drawn`, a `field_id` that is not an id, a `drawn` that is not a list of words (null is not
+  given); a field given twice, by its id or in an object; an `exchange` that is not an object of `track_id` and
+  `entity_id`, its track not an id, its entity not of an id's form or a member's; a `trails_of` or a `select` not of
+  that form (the lead's O27, as `centre_on`). That the exchange's `entity_id` is held to the same form is *the lane's
+  choice, by the same rule*: the lead's list names `centre_on`, a series' `entity_id`, `pairs.entities`, `trails_of`
+  and `select`.
+- **Wrong against a run** (no breach: the reader says it for that run, and the recorder refuses it): a field the run
+  does not give (as before); a volume of a field the run gives that it cannot take; an exchange's track the run does
+  not record, or not of kind `exchange`, or one that records nothing of the entity named (not among its `entity_ids`,
+  nor a member of its population by its form); trails of an entity or a member the run does not declare, or with no
+  place in the world recorded for a trail, found as the view's trails find one (a position track in the world, or a
+  pose moving its frame in the world; a member's own pose, or its population's position track, else its pose track;
+  none of it an illustration); and a part to open the card of that the run does not declare. A part with nothing to
+  open a card on is none other: the view opens a card on every entity a run declares and on every member of a
+  population it declares.
+- **A word of `drawn` no reader knows** falls back to the viewer's default and is said, as a chart's unknown kind is;
+  it drops nothing, and the recorder refuses it.
+- **The recorder** takes the four in `presentation=` and refuses (`RecordingRefused`, before anything is written) a
+  word of `drawn` not one of the three, and what is wrong against any run that gives the field, records the track or
+  declares the part, and a track or a part no run records or declares: it fails closed.
+- **The reader:** `pkg.hint()` gives, beside the opening's keys of before (its `fields` the ids of the fields shown
+  first, of either form), where the document uses one of the four: `fields_drawn`, `[{field_id, drawn, said, left}]`
+  for each field shown first (`drawn` the ways it names that the reader knows, in the table's order, or null where the
+  default stands; `said` a sentence for each word it does not know; `left` each run shown that cannot take a way it
+  names, `[{run_id, ways, says}]`); `exchange`, `{track_id, entity_id, left}` or null; `trails_of` and `select`, each
+  `{entity_id, left}` or null; each `left` `[{run_id, says}]`, said in the opening's `left` too. A document that uses
+  none of the four answers as before, key for key. Its functions, `addedLeft`, `drawnLeft`, `exchangeLeft`,
+  `trailsLeft`, `selectLeft`, `fieldWays` and `hasPlace` (`src/spatial/presentation.js`), take a run's view, so that a
+  page asks them of the runs it shows.
+- **The fixtures:** `bodies-in-medium` (and its many bodies, `--medium-bodies`) opens on its own whole picture: its
+  level seen through as a volume, what every body took, every body's trail with body-0's standing out, and body-0's card
+  open (body-0 is the body the hint keeps in the middle). `comparisons` is wrong against its runs in each of the four: a
+  field no run gives, seen through; the speed as an exchange (as-set's is a quantity, with-inertia has none); the trails
+  of the body, whose place no run records; the card of a part no run declares. The producer's guide's example of bodies
+  that take from a level on a grid gives the four, and records its bodies' places for their trails.
+- **Held by tests:** the parity file's rows of what drops the document and what does not, in both validators; one
+  rule in both languages, in the document and against every run of every fixture (the ways of every field, a place of
+  every entity and of members 0 and 1 of every population, and an opening of each addition of each id); the reader's
+  shape on the fixtures and on planted copies; a place for a trail held to the view's own rule
+  (`tests/spatial_replay_view_parity.test.mjs`); and the recorder's refusals and its writing of the four, by test ids in
+  the engine's test file.
 
 ## Built, 10 December 2026
 
@@ -669,13 +729,15 @@ of revision 2.0). The view reads it since the view's last round of revision 2.0 
 - **The folder `views/`** is gone from the specification's layout (section 5.2); nothing read it.
 - **Milestone 0's driver** gives no hint: neither `MILESTONE_0.md` nor the driver says how its package is best opened.
   Its package is not recorded again.
-- **The four additions of 9 December 2026** (above) are open with the lead and are not built: each is refused as a field
-  the document does not name.
+- **The four additions of 9 December 2026** (above) were open with the lead then, and not built: each was refused as a
+  field the document does not name. The lead approved them on 10 December 2026, and they are built since ("Built, the
+  four additions", above).
 
 **The lane's choices, each open to the lead:**
 
-1. **A field the document does not name drops it,** at every level of it: the document is closed. So are the four
-   additions while they are open. The viewer's `readCharts` passes over a chart's field it does not name.
+1. **A field the document does not name drops it,** at every level of it: the document is closed. So were the four
+   additions while they were open (approved and built since). The viewer's `readCharts` passes over a chart's field it
+   does not name.
 2. **`run_ids` may name a refused pick,** whose arm shows its case refused, as a comparison's arm does; and the run a
    time is held against is the first named that is a run, or the second where the first is a refused pick, as the
    default opening run is found. The text above says "the first of them".
