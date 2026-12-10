@@ -4061,7 +4061,10 @@ at 256. The Node test "a dropped document is said with its note…": its planted
 of the dropped document) now applies the four too, and the list of what differs gains "the four". The row "bodies: a planted fault is caught: a part of the machine that stands answering with a card of
 the Machines side" opened its package again with no word in the address, where the row began with the viewer's own
 opening; the hint's four then drew over the press (in the first whole check of this round its fault was caught and the
-row did not hold again), and it opens again as at its start (`opening=viewer`), its claim unchanged. The rows the data
+row did not hold again). It opens again hinted, as before, with what the four add let go as a visitor would (its level
+the address's slice, as the hint drew it before; no exchange, no trails, no part chosen), its claim unchanged: opened as
+the viewer's own instead, the sweep's row after it lost the hinted camera's framing of body 9's rings (18.7) and did not
+hold, in the second whole check. The rows the data
 builder expected to turn with the fixture's new hint (the card of `comparisons` with a line for each run, the
 `says` of `bodies-in-medium`, the package of 256 bodies opening hinted) passed at `fdc327cad` as they stood.
 
