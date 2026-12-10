@@ -3,13 +3,14 @@
 How to record a finished run so that it plays in three dimensions. A producer is whoever writes a source
 package: one of the engine's own drivers, or a lane with models of its own.
 
-This is a guide, not the contract. The contract is `visualizer/schema/SPATIAL_REPLAY.md`, at revision 1.7, and
-where the two differ the contract is right. Section 17 of `SPECIFICATION.md` says what a producer is asked to
-capture from a run. This guide says how to hand it over.
+This is a guide, not the contract. The contract is `visualizer/schema/SPATIAL_REPLAY.md`. On main it is at
+revision 1.7. On the lane's branch `spatial-replay-20` it holds a draft of revision 2.0, not promoted, and this
+guide's examples are written for that draft. Where the two differ the contract is right. Section 17 of
+`SPECIFICATION.md` says what a producer is asked to capture from a run. This guide says how to hand it over.
 
 ## Where each part stands
 
-9 December 2026.
+10 December 2026.
 
 | What you record | The contract | The recorder that writes it |
 | --- | --- | --- |
@@ -17,31 +18,36 @@ capture from a run. This guide says how to hand it over.
 | A curve, its material frames, a quantity at a curve's points | Since revision 1.6 | Since version 0.2.0 |
 | A surface (a sheet of cells, one body's skin), a quantity on its faces or vertices, a quantity's members, junctions, six more forms, a see-through shape | Since revision 1.7, which promoted them on 7 December 2026 (`SURFACES.md`, `SHAPES.md`) | Since version 0.3.0. Version 0.2.0 refuses each of them by name |
 | The formats `@3` and `schema_version` `3.0.0`; the parameters a run gives, declared in the package, a run's repeat number, and how the runs relate (comparisons) | In the draft of revision 2.0 on the lane's branch `spatial-replay-20`, not promoted (`COMPARISONS.md`; `NEXT_REVISION.md`) | Version 0.3.0+lane.1 on that branch. On main, version 0.3.0 writes `@2` and `2.0.0`, and writes a run's parameters unread |
-| A field given by a rule: a level of a medium stated as a uniform value, a gradient or a step, in a region, changing at stated times; and a quantity of a body `sampled_from` it | In the same draft, its step 3, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 3. A field given on a grid is a later step's, and the recorder refuses it by name |
+| A field given by a rule: a level of a medium stated as a uniform value, a gradient or a step, in a region, changing at stated times; and a quantity of a body `sampled_from` it | In the same draft, its step 3, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 3. A field given on a grid is the ninth row's |
 | Nothing new to hand in. Each chunk of a quantity of numbers states its least and its most, and no array lists a track's entities again (step 4, storage) | In the same draft, its step 4, not promoted (`FIELDS.md`, "Storage") | Version 0.3.0+lane.1 on that branch, since step 4: it works both out itself. It refuses a value that is not finite, masked or not |
 | Many like bodies as a population: a table of members for each epoch, a track and a shape of the population, a member named `<population>:<number>` wherever an entity is | In the same draft, the first half of its step 5, not promoted (`POPULATIONS.md`) | Version 0.3.0+lane.1 on that branch, since step 5 |
 | A large sheet stated as tables (its cells a population the surface names for its faces, its junctions a population that joins them), and a summary recorded over a population | In the same draft, the second half of its step 5, not promoted (`POPULATIONS.md`) | Version 0.3.0+lane.1 on that branch, since step 5's second half |
 | A field given on a grid: a level a model solved, a value for each cell or at each node, saved on a stream, with a mask of where the medium is (the packager makes its coarser levels and bricks) | In the same draft, the first half of its step 6, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 6's first half |
 | An exchange between bodies and a field given on a grid: for each body and row, the cells it met since the row before and what moved with each | In the same draft, the second half of its step 6, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 6's second half |
 | A body drawn by a viewer's model, its frames and tracks bound to the model's ports; what models a part: the pieces that compute it, its numbers as it ran, a short name, what it reads and what it sets; a taxon | In the same draft, its step 8, not promoted (`BODY_MODELS.md`, `MODELLED_PARTS.md`) | Version 0.3.0+lane.1 on that branch, since step 8 |
+| How a package is best first shown: the runs or the comparison it opens on, the time and its side, a camera preset, what is kept in the middle, what is coloured by, the fields and the charts shown first, in a document of hints beside the manifest (`presentation.json`) | In the same draft, its step 7, not promoted (`PRESENTATION.md`). Camera presets are here, and in no run's view | Version 0.3.0+lane.1 on that branch, since step 7: `presentation=` on `rec.write`. Main's 0.3.0 does not take it |
+| A run past 1 GiB: its arrays in more than one data file (`data/arrays.bin`, then `data/arrays-0001.bin` and on), each array whole in one and at most 1 GiB | In the same draft, the scale round, not promoted; more than one data file is the lane's choice, open to the lead (`FIELDS.md`, "Built", the scale round) | Version 0.3.0+lane.1 on that branch, since the scale round |
 
-Each section below says which row it needs. On the lane's branch the examples are printed as that branch's recorder
-writes them: the shared part passes `parameters` and `comparisons` to `rec.write`, which main's 0.3.0 does not take. The recorder states its version in every package it writes
+Each section below says which row it needs. The examples are printed as the lane's branch's recorder writes them:
+the shared part passes `parameters`, `comparisons` and `presentation` to `rec.write`, which main's 0.3.0 does not
+take, so each example as printed needs that branch. The recorder states its version in every package it writes
 (`provenance.recorder`), and `rec.RECORDER` gives it.
 
-**Camera presets are not in the contract.** They left the run's view on 7 December 2026 and come back in a later
-revision, in a document of hints (`SHAPES.md` says where they went). The recorder refuses a view that gives
-`camera_presets`.
+**Camera presets are not in a run's view.** They left it on 7 December 2026. On the lane's branch they are in the
+document of hints (the twelfth row): a package gives them in `presentation=`, and `PRESENTATION.md` says how
+(`SHAPES.md` says why they moved). The recorder refuses a view that gives `camera_presets`.
 
 Where the tools are:
 
 - **The recorder** (`src/cells/records/spatial_replay.py`) and the Python validator beside it are the engine's.
   Version 0.3.0 is on main since 8 December 2026 (D484 in `docs/DECISIONS.md`; tag
-  `spatial-replay-recorder-0.3.0-landed-2026-12-08`). Version 0.2.0 was there from 2 December.
-- **The packager, the reader and the view** (`visualizer/`) are on main since 3 December 2026, as of the lead's
-  last merge of the branch `visualizer`. That branch is where they are built and has their newest state; it has
-  main merged in. The viewer's side of revision 1.7 is with this guide since 8 December 2026, so a checkout that
-  has the guide as it stands here has everything all three rows need.
+  `spatial-replay-recorder-0.3.0-landed-2026-12-08`), and writes `@2`. Version 0.2.0 was there from 2 December. On
+  the lane's branch `spatial-replay-20` the recorder is version 0.3.0+lane.1, and writes `@3`.
+- **The packager, the reader and the view** (`visualizer/`) are on main since 3 December 2026, at revision 1.7, as
+  of the lead's last merge of the branch `visualizer`. Their side of revision 2.0 is built on the lane's branch
+  `spatial-replay-20`, with the recorder's, so a checkout of that branch has everything every row of the table
+  needs. The view reads no document of hints yet; the reader answers it (`pkg.hint()`; `PRESENTATION.md`, "Built,
+  10 December 2026").
 
 ## What the recorder does
 
@@ -52,27 +58,35 @@ pieces of Cells can call it too, with the checkout's `src` on its path.
 - **You give** the arrays as the run saved them, and the contract's own declarations as plain dictionaries:
   entities, frames, shapes, the fields of each track, events.
 - **It adds what is mechanical.** It cuts each array into segments, writes the files, lists every array with its
-  place and its digest, works out which capabilities the run needs, and records its own version.
+  place, gives each data file its length and its digest, gives each chunk a scale is read from its least and its
+  most, works out which capabilities the run needs, and records its own version.
 - **It never converts a number, fills in a missing one or guesses a field.** What it cannot write as given, it
   refuses.
 - **It checks before it leaves anything.** The package is built beside its destination and checked by the
   contract's validator. One that fails is removed.
 
-Four classes carry your arrays, a fifth a field's rule, and one function writes the package:
+Six classes carry what you hand in, and one function writes the package:
 
 | | What it carries |
 | --- | --- |
 | `Stream` | One list of saved times, and the times it is cut at |
 | `Track` | One thing recorded over a stream: its declared fields, its arrays, what holds between samples, and which row a cut's saved value is |
-| `Run` | One run: its view, its streams, tracks and events, and its evidence |
+| `Run` | One run: its case, its view, its streams, tracks and events, its evidence, its parameters and its domains; on the lane's branch also its repeat's number and its fields |
 | `Domain` | A curve's points, where their number can change; and, since version 0.3.0, a surface's faces and vertices, with the arrays that say what joins what; and, on the lane's branch since step 5, a population of like bodies with its tables of members |
-| `Field` | On the lane's branch of revision 2.0: a field given by a rule, its declaration, its epochs and each epoch's rule. `rec.field_value` gives its value at a place and a time |
+| `Field` | On the lane's branch of revision 2.0: a field, its declaration and its epochs, each given by a rule (since step 3) or on a grid with its samples: their stream, values, masks, policy and origin (since step 6). `rec.field_value` gives a rule's value at a place and a time; an epoch on a grid gives none |
+| `Exchange` | On the lane's branch, since step 6's second half: what moved between bodies and a field given on a grid. Its declaration and, for each epoch on the grid, the cells each body met, the amounts and the mask. It goes among the run's tracks |
 | `write(...)` | Writes one package of one or several runs, and returns the validator's report |
+
+`rec.physical_approximation(...)` makes one entry of a view's `detail` that says what models a part: the pieces that
+compute it, its numbers as it ran, a short name, and what it reads and sets (on the lane's branch, step 8: "A body
+drawn by a model, and what models its parts").
 
 ## What every package states
 
 The examples in this guide share one part, below. Each example is this part followed by its own block. To run
-one, put the two in one file. A test runs them as they are printed here (`tests/spatial_replay.test.mjs`).
+one, put the two in one file. A test runs them as they are printed here (`visualizer/tests/spatial_replay.test.mjs`),
+and another runs the two commands of "Chart it, with no browser" (`visualizer/tests/spatial_charts.test.mjs`). Both
+run only where `CELLS_ENGINE_PYTHON` names the engine's Python.
 
 ```python
 """What every example shares: the things any package states, whatever it records."""
@@ -189,9 +203,83 @@ What is yours to state here:
 - **`created_utc`** is yours to give. The recorder reads no clock, so the same input gives the same bytes.
 - **`example`** is only for invented numbers, as here. A real run leaves it out.
 
-## A first package: a turning part
+## The choices that are yours
+
+### Where a stream is cut
+
+A stream is one list of saved times: 64-bit floats, in seconds, strictly increasing, never converted. Tracks
+saved together share a stream.
+
+Cut a stream wherever something on it jumps: a control changes, a part switches, a curve gains a point. A cut is
+one of the stream's own times, as the same 64-bit number, and never its first or its last. The stretch between
+two cuts is a segment. The view never interpolates across a cut.
+
+### Which row the run saved at a cut
+
+At a cut the package holds two rows at one time: the last of the earlier segment, and the first of the later.
+Your run saved one. `at_boundary` says which:
+
+| `at_boundary` | The saved row is | The other row |
+| --- | --- | --- |
+| `same` | Both: the value is continuous there | The same value |
+| `after` | The later segment's first: the value just after the change | Marked missing. The view shows no value just before the change |
+| `before` | The earlier segment's last: the value just before the change | Marked missing |
+
+The engine saves the value of the step that starts at a change, so a quantity that jumps there is `after`. Left
+out, `at_boundary` is `same`. Do not use `same` for a value that jumps: the view would show the new value as if
+it had held just before the change.
+
+### What is missing
+
+A value the run does not have is marked missing and never filled in. Give a mask beside the values,
+`"validity"`, of 0 and 1, one place for each time and entity. The number stored under a 0 means nothing, but it is
+a finite number, such as 0, never NaN or an infinity, which the recorder refuses wherever they stand. The view draws a
+missing value as missing and never draws through it, and no colour scale counts it.
+
+### What holds between two samples
+
+Each track says what a reader may do between two saved samples:
+
+| Policy | Between two samples |
+| --- | --- |
+| `sample_only` | Nothing: the value is known only at the saved times |
+| `hold` | The earlier sample's value |
+| `linear` | A straight line |
+| `slerp` | The shortest turn, for an orientation or a heading |
+| `phase_linear` | A straight line in the unwrapped angle |
+
+A policy that interpolates (`linear`, `slerp`, `phase_linear`) also gives `max_gap_s`, the longest gap it holds
+over, and `basis`, why it holds. Past that gap the view shows no value.
+
+### What is recorded and what is drawn
+
+A shape is placed in a frame. A frame is fixed (`static`), follows a recorded pose (`pose_track_id`) or turns by a
+recorded angle (`phase_attachment`). So a part moves only as a track says it does. Sizes and places the model does
+not have are stated as `illustrative`. Do not infer a roll from an axis, a twist from a curve's tangent, or whole
+turns from sparse wrapped angles: section 17.3 of the specification lists what must not be inferred.
+
+## Tracks on entities
 
 *Needs the first row.*
+
+Each track has `track_id`, `kind`, `entity_ids`, `stream_id` and `origin`, and may have a `label`. Its arrays have
+one row for each time of its stream and one column for each of its entities.
+
+| `kind` | Other fields | Arrays | Policies |
+| --- | --- | --- | --- |
+| `phase` | `unit` (`rad`), `unwrapped`, `zero_definition` | `value`: float64 `[time, entity]` | `phase_linear`, `hold`, `sample_only` |
+| `quantity` | `quantity`: `meaning`, `unit`, `role` (`state`, `rate`, `cumulative`, `categorical`, `diagnostic`) | `value`: float64 or float32 `[time, entity]` | `linear`, `hold`, `sample_only` |
+| `quantity`, a vector | `quantity.components` (`x`, `y`, `z`) and `quantity.basis_frame_id` | `value`: float64 `[time, entity, 3]` | `linear`, `hold`, `sample_only` |
+| `quantity`, a category | `quantity.role` `categorical`, and `quantity.categories`, a word for each number | `value`: uint8, int32 or uint32 `[time, entity]` | `hold`, `sample_only` |
+| `rigid_pose` | `frame_ids`, `parent_frame_id` | `position`: float64 `[time, entity, 3]`; `orientation`: float64 `[time, entity, 4]`, unit quaternions, x y z w | `linear` and `slerp`, `hold`, `sample_only` |
+| `position` | `frame_id` | `value`: float64 `[time, entity, 3]` | `linear`, `hold`, `sample_only` |
+| `direction` | `frame_id` | `value`: float64 `[time, entity, 3]`, unit vectors | `slerp`, `hold`, `sample_only` |
+
+An array of another type or shape is refused. Nothing is converted, so a 32-bit time or angle is refused too.
+
+## A first package: a turning part
+
+*Needs the first row; its parameters and its comparison need the fourth, and its document of hints the twelfth.*
 
 A part turns as a drive pushes it. Half way through, the drive's setting changes, and the speed jumps. The run is
 recorded twice, as set up and with twice the drag, so that the view shows the two side by side.
@@ -344,16 +432,22 @@ What this shows:
   say which runs it opens on (or which comparison), the time and its side, a camera preset, what is kept in the
   middle, what is coloured by, the fields shown and the charts shown first, in `presentation=`. The recorder writes it
   as `presentation.json` beside the manifest, with its format, and names it there. A hint only points: it gives no
-  value, unit, label of a quantity or range of a scale, and the recorder refuses, before anything is written, one that
-  names what no run declares, a time outside its run's valid intervals, a preset whose position is its target or whose
-  up is no unit vector or lies along its line of sight, a chart's `scale`, a `pair` of other than two series, and a
-  `worked` other than `rate` or `turns` or of what is neither a total nor an angle. A reader that meets such a document
-  drops it whole, with a note, and plays the package as if it had none (`PRESENTATION.md` holds every field and rule).
+  value, unit, label of a quantity or range of a scale. The recorder refuses, before anything is written, what a
+  reader would drop the document for: among them a time outside its run's valid intervals, a preset whose position
+  is its target or whose up is no unit vector or lies along its line of sight, a chart's `scale`, a `pair` of other
+  than two series, and a `worked` other than `rate` or `turns`. A reader that meets such a document drops it whole,
+  with a note, and plays the package as if it had none. The recorder also refuses what a run cannot give, which a
+  reader only says for that run and keeps the document: an id no run declares, a rate of what is neither a
+  cumulative quantity nor a phase, turns of what is not a phase, and anything worked out of a track kept at its
+  samples only. The reader answers the document (`pkg.hint()`); the view reads no hint yet, and opens as the
+  comparison says, above (`PRESENTATION.md` holds every field and rule).
 
 ### Record it, check it, pack it, play it
 
-From the top of a checkout of main (or of the branch `visualizer`), with the shared part and this example saved as
-`turning_part.py`. `python` is the engine's Python, the one with NumPy.
+From the top of a checkout of the lane's branch `spatial-replay-20`, with the shared part and this example saved as
+`turning_part.py`. `python` is the engine's Python, the one with NumPy. A checkout of main, or of the branch
+`visualizer`, has recorder 0.3.0, whose `write` takes no `parameters`, `comparisons` or `presentation`: the example
+stops there.
 
 ```sh
 PYTHONPATH=src python turning_part.py out/source/turning-part
@@ -379,10 +473,11 @@ The first three lines need nothing but the checkout. The fourth needs one thing 
      other experiment.
 
 What a source package holds, for each run: `view.json` (what the run is), `source_arrays.json` (where each array
-lies, and for a quantity of numbers the least and the most of its values that are not missing, which the viewer's
-colour scale of a quantity of one number is read from), `data/arrays.bin` (the numbers; a run past 1 GiB has more, `data/arrays-0001.bin` and on, each array whole in one),
-`events.json` and `evidence.json`. The manifest,
-`experiment_package.json`, is at the top.
+lies, and for a quantity of numbers, a field's values on a grid and an exchange's amounts the least and the most of
+each chunk's values that are read, which the viewer's colour scales are read from), `data/arrays.bin` (the numbers;
+a run past 1 GiB has more, `data/arrays-0001.bin` and on, each array whole in one), `events.json` where the run has
+events, and `evidence.json`. The manifest, `experiment_package.json`, is at the top, with `presentation.json` beside
+it where you gave `presentation=`.
 
 ### Chart it, with no browser
 
@@ -418,80 +513,6 @@ node tools/chart_replay.mjs out/packages/turning-part --charts 'line(speed);line
      read.
    - `--runs`, `--lineup`, `--size` and `--theme` choose the runs, line two up at an event, and set the sheet's
      width, a plot's height and the page's light or dark theme. The tool's first lines say how.
-
-## The choices that are yours
-
-### Where a stream is cut
-
-A stream is one list of saved times: 64-bit floats, in seconds, strictly increasing, never converted. Tracks
-saved together share a stream.
-
-Cut a stream wherever something on it jumps: a control changes, a part switches, a curve gains a point. A cut is
-one of the stream's own times, as the same 64-bit number, and never its first or its last. The stretch between
-two cuts is a segment. The view never interpolates across a cut.
-
-### Which row the run saved at a cut
-
-At a cut the package holds two rows at one time: the last of the earlier segment, and the first of the later.
-Your run saved one. `at_boundary` says which:
-
-| `at_boundary` | The saved row is | The other row |
-| --- | --- | --- |
-| `same` | Both: the value is continuous there | The same value |
-| `after` | The later segment's first: the value just after the change | Marked missing. The view shows no value just before the change |
-| `before` | The earlier segment's last: the value just before the change | Marked missing |
-
-The engine saves the value of the step that starts at a change, so a quantity that jumps there is `after`. Left
-out, `at_boundary` is `same`. Do not use `same` for a value that jumps: the view would show the new value as if
-it had held just before the change.
-
-### What is missing
-
-A value the run does not have is marked missing and never filled in. Give a mask beside the values,
-`"validity"`, of 0 and 1, one place for each time and entity. The number stored under a 0 means nothing, but it is
-a finite number, such as 0, never NaN or an infinity, which the recorder refuses wherever they stand. The view draws a
-missing value as missing and never draws through it, and no colour scale counts it.
-
-### What holds between two samples
-
-Each track says what a reader may do between two saved samples:
-
-| Policy | Between two samples |
-| --- | --- |
-| `sample_only` | Nothing: the value is known only at the saved times |
-| `hold` | The earlier sample's value |
-| `linear` | A straight line |
-| `slerp` | The shortest turn, for an orientation or a heading |
-| `phase_linear` | A straight line in the unwrapped angle |
-
-A policy that interpolates (`linear`, `slerp`, `phase_linear`) also gives `max_gap_s`, the longest gap it holds
-over, and `basis`, why it holds. Past that gap the view shows no value.
-
-### What is recorded and what is drawn
-
-A shape is placed in a frame. A frame is fixed (`static`), follows a recorded pose (`pose_track_id`) or turns by a
-recorded angle (`phase_attachment`). So a part moves only as a track says it does. Sizes and places the model does
-not have are stated as `illustrative`. Do not infer a roll from an axis, a twist from a curve's tangent, or whole
-turns from sparse wrapped angles: section 17.3 of the specification lists what must not be inferred.
-
-## Tracks on entities
-
-*Needs the first row.*
-
-Each track has `track_id`, `kind`, `label`, `entity_ids`, `stream_id` and `origin`. Its arrays have one row for
-each time of its stream and one column for each of its entities.
-
-| `kind` | Other fields | Arrays | Policies |
-| --- | --- | --- | --- |
-| `phase` | `unit` (`rad`), `unwrapped`, `zero_definition` | `value`: float64 `[time, entity]` | `phase_linear`, `hold`, `sample_only` |
-| `quantity` | `quantity`: `meaning`, `unit`, `role` (`state`, `rate`, `cumulative`, `categorical`, `diagnostic`) | `value`: float64 or float32 `[time, entity]` | `linear`, `hold`, `sample_only` |
-| `quantity`, a vector | `quantity.components` (`x`, `y`, `z`) and `quantity.basis_frame_id` | `value`: float64 `[time, entity, 3]` | `linear`, `hold`, `sample_only` |
-| `quantity`, a category | `quantity.role` `categorical`, and `quantity.categories`, a word for each number | `value`: uint8, int32 or uint32 `[time, entity]` | `hold`, `sample_only` |
-| `rigid_pose` | `frame_ids`, `parent_frame_id` | `position`: float64 `[time, entity, 3]`; `orientation`: float64 `[time, entity, 4]`, unit quaternions, x y z w | `linear` and `slerp`, `hold`, `sample_only` |
-| `position` | `frame_id` | `value`: float64 `[time, entity, 3]` | `linear`, `hold`, `sample_only` |
-| `direction` | `frame_id` | `value`: float64 `[time, entity, 3]`, unit vectors | `slerp`, `hold`, `sample_only` |
-
-An array of another type or shape is refused. Nothing is converted, so a 32-bit time or angle is refused too.
 
 ## A body that moves, and a heading
 
@@ -806,14 +827,34 @@ package(sys.argv[1], "joined-cells-example", "Two joined cells",
   `segment`, two places in a frame.
 - **A bath and a sheet's totals** need nothing new. The bath is a `context` entity whose level is `prescribed`.
   The total is a quantity of the sheet's own entity.
-- **How large.** Each cell and junction is declared in the view's JSON, which is capped at 8 MiB. That is reached
-  at about 8,000 cells with a junction on every shared edge. Larger sheets wait for a compact form (`SURFACES.md`,
-  answer 11).
+- **How large.** Each cell and junction declared one by one is in the view's JSON, which is capped at 8 MiB. That
+  is reached at about 8,000 cells with a junction on every shared edge. A larger sheet is stated as tables, its cells
+  a population and its junctions another ("A sheet stated as tables, and a summary", below).
+
+## More shapes, and seeing inside
+
+Since revision 1.6 a shape is a `capsule`, a `sphere`, a `marker`, `axes`, a `heading_glyph`, a `polyline` or a
+`tube`.
+
+*The rest needs the third row.* The contract's table of shape kinds has each form's fields
+(`visualizer/schema/SPATIAL_REPLAY.md`, "Shapes"), and `SHAPES.md` the reasons.
+
+| What | How it is declared |
+| --- | --- |
+| Six more forms | A shape of kind `ellipsoid`, `cylinder`, `ring`, `cone`, `box` or `helix`, each with its dimensions in its frame |
+| Seeing inside | `see_through: true` on a shape that has an inside. The view draws it as glass; it does not yet draw a population's shape see-through, and says so |
+| A body of any shape | A `surface` of its own, as the sheet above, without `face_entity_ids` |
+
+A helix is a declared form. It is never a recorded curve, and it carries no quantity along it.
+
+A view that uses any of the six forms, or says `see_through` at all, requires `shape_forms@1`; the recorder works
+that out where the view gives no capabilities, as it does for a surface (`sheet_geometry@1`), a quantity on its
+faces or vertices (`surface_quantity@1`), members (`quantity_members@1`) and junctions (`junctions@1`).
 
 ## A level of a medium, given by a rule
 
-*Needs the fifth row: revision 2.0's step 3, on the lane's branch, and its recorder. A recorder of the other rows has
-no `Field`.*
+*Needs the fifth row: revision 2.0's step 3, on the lane's branch, and its recorder. Main's recorder, 0.3.0, has no
+`Field`.*
 
 A field is a quantity in space: a level of a medium, known at every place and not only where a body is. Here the
 run states it by a rule, in a few numbers: a level that rises along x inside a box, then, half way through, a step
@@ -883,7 +924,8 @@ package(sys.argv[1], "medium-by-rule-example", "A level a rule states",
 ```
 
 - **A field** names its entity, the medium it is a level of, and the frame its places are in. Its `quantity` is a
-  quantity's own object, one number at a place in its unit: no components, no members, no sign, no category.
+  quantity's own object, one number at a place in its unit: no components, no sign, no category, and no members
+  while any epoch is given by a rule (a field given on a grid in every epoch may list members: the next example).
 - **A rule** is one of three forms: `uniform` (a `value`), `gradient` (a `value` at a place `at`, and how much it
   rises along each axis, `gradient`) and `step` (`below` and `above`, either side of the plane through `at` across a
   unit `normal`; on the plane, `above`). Its `region` is `everywhere` or a `box` from `low` to `high`, its faces in
@@ -898,7 +940,7 @@ package(sys.argv[1], "medium-by-rule-example", "A level a rule states",
 
 ## A level of a medium, solved on a grid
 
-*Needs revision 2.0's step 6, on the lane's branch, and its recorder: a `Field` that gives a grid.*
+*Needs the ninth row: revision 2.0's step 6, on the lane's branch, and its recorder: a `Field` that gives a grid.*
 
 Where a model solves a field, the run saves its values on a grid: a value for each cell (or at each node), at each
 saved time, on a stream of its own, usually slower than the bodies'. Here a level is solved on a small grid of cells,
@@ -968,8 +1010,8 @@ Measured at the limit (256 by 256 by 256, 51 saved times in four segments, 3.98 
 
 ## Bodies that take from a level on a grid
 
-*Needs revision 2.0's step 6, its second half, on the lane's branch, and its recorder: an `Exchange` among a run's
-tracks.*
+*Needs the tenth row: revision 2.0's step 6, its second half, on the lane's branch, and its recorder: an `Exchange`
+among a run's tracks.*
 
 Where bodies take from a field or give to it, the run saves what moved: for each body and each saved row, the cells it
 met since the row saved before, and the amount that moved with each. Here two bodies meet the level solved on the grid
@@ -1039,17 +1081,19 @@ package(sys.argv[1], "exchange-example", "Bodies that take from a level on a gri
   is their sum. A slot not used gives the amount exactly 0 and names a cell of the grid (any one), so that
   every cell of every slot is a cell of the grid; a row whose mask is 0 says nothing of that body, whatever its slots
   hold. A run that wants each exchange interval's own bounds saves its exchange on a stream at that interval.
-- **The recorder refuses** a first row that is not masked, a cell that is not one of the grid's, and an amount read
+- **The recorder refuses** a segment's first row that is not masked (it covers no time), a cell that is not one of
+  the grid's, and an amount read
   and not 0 on a cell where the grid's present mask is 0; it writes each chunk's least and most of the amounts read
   and works out `field_exchange@1`. A body that exchanges at more than one place of its own gives each place as an
   entity (a part of the body), and the exchange names those.
-- **A population's members** exchange as entities do: the exchange gives `population_id` in place of `entity_ids`,
+- **A population's members** ("Many like bodies, as a population", below) exchange as entities do: the exchange
+  gives `population_id` in place of `entity_ids`,
   and its arrays by the pair of a grid epoch's id and its population's epoch's, `{("g0", "e0"): ...}`, one place for
   each of that epoch's members in its table's order. The recorder refuses a mask that reads a member outside its life.
 
 ## Many like bodies, as a population
 
-*Needs the seventh row: revision 2.0's step 5, on the lane's branch, and its recorder. A recorder of the other rows
+*Needs the seventh row: revision 2.0's step 5, on the lane's branch, and its recorder. Main's recorder, 0.3.0,
 refuses a domain of the kind `population`.*
 
 Two thousand bodies that are alike are not two thousand entities and two thousand shapes. They are one population:
@@ -1383,32 +1427,62 @@ package(sys.argv[1], "rod-model-example", "A rod drawn by a model",
 - **`foot`** is `mount` where the run states where a part stands, as here, and `placed` where its mounts are drawn
   for the picture: a mount whose frame is an illustration cannot be stood on.
 - **A place takes the quantities its display can show:** a level in the cytoplasm, a state or a level as a tint on
-  the filaments, a signed rate as beads at the motors. `BODY_MODELS.md` has the registry's table.
+  the filaments, a signed rate as beads at the motors. The contract's "Body models" has the registry's table
+  (`visualizer/schema/SPATIAL_REPLAY.md`), and `BODY_MODELS.md` the reasons.
 - **What models a part** names its pieces by id and role (`model`, `kind`, `law` or `operator`), never by a link:
   a viewer looks each up in its own library, and no validator does. Each number it ran with is a parameter the
-  package declares; where the run gives it too, the two are equal, and of one kind (`true` is not 1). `reads` and
-  `sets` name the run's own tracks, fields and kinds of event. An example names no piece under `cells.`.
+  package declares; where the run gives it too, the two are equal, and of one kind (`true` is not 1). `reads` names
+  the run's own tracks and fields, and `sets` its tracks and kinds of event. An example names no piece under
+  `cells.`.
 - **The capability** `body_model@1` is worked out. What models a part needs none.
 
-## More shapes, and seeing inside
+## Many bodies in a medium, in one run: the steps
 
-Since revision 1.6 a shape is a `capsule`, a `sphere`, a `marker`, `axes`, a `heading_glyph`, a `polyline` or a
-`tube`.
+*Needs the ninth to twelfth rows: a field on a grid, an exchange, body models and the hints.*
 
-*The rest needs the third row.* The contract's table of shape kinds has each form's fields
-(`visualizer/schema/SPATIAL_REPLAY.md`, "Shapes"), and `SHAPES.md` the reasons.
+The fixture `bodies-in-medium` (`visualizer/tools/make_replay_fixtures.py`, `bodies_in_medium`) is one run of 32
+bodies in one shared medium, in invented numbers: each body moves, turns five parts, sets its drive, and takes from
+the medium, whose level falls where it is taken. It opens at 1 s, from above, on the first body. A producer's own run
+of that kind is recorded in these steps, each shown by the section named.
 
-| What | How it is declared |
-| --- | --- |
-| Six more forms | A shape of kind `ellipsoid`, `cylinder`, `ring`, `cone`, `box` or `helix`, each with its dimensions in its frame |
-| Seeing inside | `see_through: true` on a shape that has an inside. The view draws it as glass |
-| A body of any shape | A `surface` of its own, as the sheet above, without `face_entity_ids` |
+1. **Streams at their own rates.** One stream for the bodies (every 1/16 s), one for the medium (every 1/4 s) and
+   one for the drives' settings (at each change). A track names its stream. "A first package: a turning part" shows
+   a stream, and "The choices that are yours" where one is cut.
+2. **Entities, and their parts.** The medium is one entity of kind `context`; each body an `individual` with a
+   frame of its own; each turning part an entity whose frame hangs from its body's by a phase
+   (`phase_attachment`), at the part's mount. The view's `relationships` say which body each part is `part_of`.
+   "What every package states" shows entities, "A first package: a turning part" a frame hung by a phase, and "A body
+   drawn by a model, and what models its parts" parts at their mounts on a moving body.
+3. **One track of each kind for all the bodies.** One pose track moves every body's frame; one quantity track holds
+   what each body has; one categorical track holds each drive's setting, and one each part's state; each part's
+   angle is a phase track of its own. "A body that moves, and a heading" shows a pose, and "Tracks on entities" a
+   quantity of several entities.
+4. **A body model for each body.** Each names the kind `rod_bacterium`, binds the body's frame, its declared capsule
+   and its five parts, and shows the level it met on its envelope and its parts' state on their filaments. A
+   `taxon` is given only where the picture takes an organism's sizes; the fixture names none. "A body drawn by a
+   model, and what models its parts".
+5. **The medium as a field on a grid.** The level the run solved, saved on the medium's stream, one value a cell, as
+   the run saved it. "A level of a medium, solved on a grid".
+6. **What each body met.** A quantity track of every body's level at its place, `sampled_from` the field: the
+   run's own samples, never worked out again. "A level of a medium, given by a rule" shows `sampled_from`; it is
+   written the same way of a field given on a grid.
+7. **What each body took: an exchange.** For each body and row, the cells it took from since the row before and the
+   amount with each, on the bodies' stream; the first row masked. "Bodies that take from a level on a grid".
+8. **Events.** Each change of drive is an exact event of the producer's own kind, naming every body that changes
+   then, and breaking the setting's and the parts' state's tracks there. "A first package: a turning part" shows an
+   exact event at a change.
+9. **What models each part.** A physical approximation for each component: how the bodies move, how a body answers
+   the level it met, how the parts turn, and what the bodies take, each with its pieces, its numbers as it ran, a
+   short name, and what it reads and sets. "A body drawn by a model, and what models its parts".
+10. **The hint.** How the run is best first shown: the time, a camera preset from above, the body kept in the
+    middle, what colours the bodies, the field shown, and two charts of the first body. "A first package: a turning
+    part" shows a document of hints, passed to the shared part's `presentation=`.
+11. **Record, check, pack and play** as "Record it, check it, pack it, play it" says. The recorder works out the
+    capabilities a run needs where its view gives none. The fixture's run requires `raw_binary@1`, `rigid_pose@1`,
+    `phase_attachment@1`, `entity_quantity@1`, `events@1`, `field_grid@1`, `field_exchange@1` and `body_model@1`.
 
-A helix is a declared form. It is never a recorded curve, and it carries no quantity along it.
-
-A view that uses any of the six forms, or says `see_through` at all, requires `shape_forms@1`; the recorder works
-that out where the view gives no capabilities, as it does for a surface (`sheet_geometry@1`), a quantity on its
-faces or vertices (`surface_quantity@1`), members (`quantity_members@1`) and junctions (`junctions@1`).
+Thousands of like bodies may be given as a population instead ("Many like bodies, as a population"). The fixture
+states its 32 bodies as entities, each with a body model of its own.
 
 ## When the recorder refuses
 
@@ -1460,5 +1534,10 @@ at row 0 for 'particle' a direction of norm 2.0, further from 1 than 1e-09.
 | The recorder's own account of itself | The head of `src/cells/records/spatial_replay.py` |
 | Fixtures of every kind the contract has, with invented numbers | `visualizer/tools/make_replay_fixtures.py` |
 | Surfaces, members and junctions: how they came to be as they are | `SURFACES.md` |
-| More shapes: the same, and where camera presets went | `SHAPES.md` |
+| More shapes: the same, and why camera presets left the run's view | `SHAPES.md` |
+| How a package is first shown: the document of hints, with its camera presets | `PRESENTATION.md` |
+| Parameters, and how a package's runs relate | `COMPARISONS.md` |
+| A field, by a rule or on a grid, an exchange, and the scale round | `FIELDS.md` |
+| Many like bodies, a large sheet and summaries | `POPULATIONS.md` |
+| What revision 2.0 holds, step by step | `NEXT_REVISION.md` |
 | Body models, and what models a part: the same, with the registry of kinds | `BODY_MODELS.md`, `MODELLED_PARTS.md` |

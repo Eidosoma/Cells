@@ -75,7 +75,7 @@ lead", it is built as the document makes it, and the mark is kept. These are new
   later step's that is not read yet. `field_grid@1` is not reserved: a package that requires it is refused as an
   unknown capability.
 - **What a field given by a rule's quantity does not give:** `components` (a vector field is `field_vector@1`'s, a
-  later step), `members`, `directed`, `sampled_from`, and the role `categorical`: a rule gives one number at a place.
+  later step; refused by that name, agreed by the lead on 9 December 2026), `members`, `directed`, `sampled_from`, and the role `categorical`: a rule gives one number at a place.
   Each is `field.field`; what is wrong with the object itself stays `quantity.field`.
 - **`sampled_from`** is an object whose `field_id` names a field of the view with an id of its own, on a quantity of
   one number for each entity (on entities, not a category, a vector or a quantity of members), in the field's unit
@@ -1279,7 +1279,8 @@ above, in the place named.
 - **The limit of 4 GiB is provisional** until compressed or typed-array chunk storage is designed and benchmarked
   (answer 6). Under the table of limits.
 
-**The lane's choices, open to the lead,** gathered:
+**The lane's choices, open to the lead,** gathered (that several slots of one body on one cell add was agreed by the
+lead on 9 December 2026):
 
 - the policy at a grid's high edge: the mean of the fine cells that remain;
 - that several slots of one body on one cell add (agreed by the lead on 9 December 2026);

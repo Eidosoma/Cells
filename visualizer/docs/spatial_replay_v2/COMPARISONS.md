@@ -56,8 +56,9 @@ text below is as it was agreed, and "Where it stands" above speaks of the day it
   - in the fixtures: the refused pick of `gaps` gives the parameters of its case, invented to fit its reason (a time
     step of 0.5 s); the fixture `comparisons` goes beyond the worked example with a parameter of words (`model`), one
     of `true` or `false` (`setting_held`, the parameter of the control's change) and a third comparison, two models;
-  - Milestone 0's torque schedule, a list, left the run's parameters (see below; agreed by the lead on 9 December
-    2026); and the packager keeps its version, 0.2.0, since the bytes it writes for a given source do not change.
+  - Milestone 0's torque schedule, a list, left the run's parameters (see below): agreed by the lead on 9 December
+    2026, and no longer open; and the packager kept its version, 0.2.0, since the bytes it wrote for a given source
+    did not change (it is 0.3.0 since step 4).
 - **Undecided, by this document's own words, and answered by the lead on 9 December 2026** ("What an answer asks of a
   text this document does not hold"): which code holds a number in JSON that is not finite or too large. It was built as
   answer 14 names it, `value.finite` for a parameter's number, every other such number keeping its field's own code;

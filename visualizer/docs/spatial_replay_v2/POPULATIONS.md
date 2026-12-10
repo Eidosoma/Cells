@@ -206,8 +206,9 @@ shape of its own (`entity_id`), which the view draws from its own tracks and not
 ("The followed few"). The view's list of what it draws (`DRAWS`, in `src/lenses/spatial.js`) gains `populations@1`
 when it draws one.
 
-**For the lead.** Confirmation of the choices above; and whether the limit of 2<sup>19</sup> stays with resources of
-30.9 MB, or waits for rows cut along the entity axis and a static resource for each epoch.
+**For the lead.** Confirmation of the choices above. The limit of 2<sup>19</sup> stays provisional (the lead,
+9 December 2026), with resources of 30.9 MB at it; rows cut along the entity axis and a static resource for each
+epoch are not built.
 
 **Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: the second half of step 5, a large
 sheet and summaries as data, drawing nothing.** On the branch `spatial-replay-20-sheet-summaries`, made from
@@ -315,7 +316,8 @@ the explicit form holds, and nothing where it holds nothing:
   the population states once, `seam_origin`, required where a seam's columns are and only there (agreed by the lead on 9 December 2026).
 - **What is held only where the tables are read:** an end against the population it joins needs both held; a face's
   member's life needs its population held. In the reader's validator these are its whole check's.
-- **A summary's code for a number that is not finite** is `value.finite`, as a rule's and a parameter's are.
+- **A summary's code for a number that is not finite** is `value.finite`, as a rule's and a parameter's are (agreed by
+  the lead on 9 December 2026: `value.finite` wherever a number of JSON is checked for being finite).
 - **A summary's `of_track_id`** names a quantity track of the population of one number; what else is wrong with that
   track is said of it (`population.track`), not of the summary.
 - **A category `where`** gives the stored number its categories name (a whole number), not the category's word.
@@ -503,7 +505,8 @@ ends, an event's `entity_ids`, and what a declaration of detail applies to.
   The lead asked that the colon be forbidden there so that `<domain_id>:<number>` parses unambiguously, and the id
   form does it. An entity's id is held to no such form and may hold a colon, which is why no declared entity may
   have an id of a member's form.
-- **The mark between the two parts is still to be settled** against the viewer's address grammar (answer 7). A
+- **The mark between the two parts is settled: the colon stands** ("Built", "The mark between the two parts,
+  settled"). It was to be settled against the viewer's address grammar (answer 7). A
   member's id will stand in the viewer's addresses, whose grammar is another builder's, and an address keeps some
   marks for itself (`#` is one). Until it is settled the colon stands.
 
@@ -892,8 +895,8 @@ above, in the place named.
   except for `0`. In "A member's id" and in `entity.id`.
 - **No colon in a `domain_id`** (answer 7). Nothing is added: the id form that revision 1.6 holds a `domain_id` to
   has none, and "A member's id" now says so.
-- **The mark between the two parts** stays to be settled against the viewer's address grammar (answer 7). In "A
-  member's id". It is still open.
+- **The mark between the two parts** was to be settled against the viewer's address grammar (answer 7). In "A
+  member's id". It is settled: the colon stands ("Built").
 - **The two senses of "member"** (answer 7): the JSON keys are unambiguous, and the prose writes "population member"
   and "quantity member" where the two meet. In "One mechanism, or three?" and in "Summaries".
 - **Three checks under `population.table`** (answer 8): a birth strictly before its death where a member is both
