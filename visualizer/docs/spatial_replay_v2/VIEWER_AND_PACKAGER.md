@@ -2975,7 +2975,7 @@ viewer's own opening.
 | The camera's presets: what the card offers, where a preset puts the camera, the camera held there until the visitor moves it | `src/lenses/spatial_presets.js` (`presetsOf`, `presetPose`, `pictureOf`, `PresetCamera`) |
 | The lens's side: the hint read before any arm is shown, its arms, the address's word, the address's camera taken up by the first fit | `src/lenses/spatial.js` (`open`, `setOpening`, `address`, `fit`, and the constructor's `hints`) |
 | The card's section, in its place under the opening's words, and on the card of no run open | `src/lenses/spatial_card.js` (`own`) |
-| The page: hints asked for, the address's word and the camera's words told before the package is read, the word written and taken away | `src/ui/viewer.js` |
+| The page: hints asked for, the address's word and the camera's words told before the package is read (at its start, and on the way back to another package), the word written and taken away | `src/ui/viewer.js` (`packageWords`, `followAddress`) |
 | The packages its checks read, made from the fixtures; its rows; its Node test | `tools/lib/spatial_hints_packages.mjs`, `tools/lib/spatial_hints_rows.mjs`, `tests/spatial_hints.test.mjs` |
 
 **What it opens.** The runs or the comparison (a comparison chosen as the view chooses one, lined up at its
@@ -3002,7 +3002,10 @@ picture its one scale, so a hint's colour not sampled from it is not applied, an
   itself ("The address chose the time and the colour itself: the package's are not applied."). The camera's words
   stand where the address gives them: the first fit of the opening view takes them up (`setOpening`, `fit`). Before
   this round that fit put the opening view in their place, for every package, hinted or not; a row now holds the
-  address's azimuth.
+  address's azimuth. Where the browser's back or forward makes the view anew for another package, the page tells it
+  that history entry's own words as at its start (`packageWords`, `followAddress`), so that they keep the hint's own
+  from being applied there too (before, only its time and its part reached the new view, and the hint filled in the
+  rest over the address's words); a row holds it, with a fault planted.
 - **Applied once.** At the first build of the arms the package opens on, and never again: not after the arms change,
   a comparison chosen, a change of the visitor's, nor the way back from the Laws library or the Machines side, where
   the lens is kept (it is made anew only for another package) and its hint spent. Where the opening shows no run, the
@@ -3034,7 +3037,7 @@ up at once. The camera is driven from a tick of the presets' own on the stage, n
 
 | Never drawn | Held by | The fault planted |
 | --- | --- | --- |
-| A hint applied over the visitor's address | Each word the address gave holds the address's own (`compare`, `time`, `colour`, `field`, `charts`, the camera) | A hint that ignores what the address gave: its time, colour, charts and preset put over the address's |
+| A hint applied over the visitor's address | Each word the address gave holds the address's own (`compare`, `time`, `colour`, `field`, `charts`, the camera); the browser's back to an entry of another package that asks for the viewer's own opening shows no field, colour, preset, part kept in the middle or chart | A hint that ignores what the address gave: its time, colour, charts and preset put over the address's; the entry's words not told to the view made anew on the way back |
 | A hint's chart with a scale or a stretch of time | Every chart the hint put on the bench has no scale, and the bench no window; the form a hint's chart opens in has no place for one | A scale on a hinted chart; a stretch of time on the bench |
 | A series spread over a population's members | Each hinted chart charts the hint's series as named and no more; a series on a population's track that names no member gives no row, and is said for the run | The series spread over the population's members; a row drawn of the series that names none |
 | A dropped document applied | A package whose document is dropped, or could not be read, holds what a lens with no hints holds; on the page, its run from its start, nothing kept in the middle or colouring, no field, no chart, no preset | The dropped document's reading applied (Node); its centre and colour applied (on the page) |
@@ -3095,7 +3098,10 @@ for it: the arms are placed, the shapes drawn; the check shows the playhead agai
 value at any level ("Being checked: the reader's whole check of this run has not yet held the saved row this time
 needs..."), the coarser levels' neither, and is said again as the check holds more. The field along a body's path,
 worked out by the viewer, waits for the check to hold each saved time's row before it reads it, and charts nothing of a
-run the check refuses. Once a run's check ends sound, every row is held.
+run the check refuses. Once a run's check ends sound, every row is held. What a field's row marks is the field's own
+(its slice, volume, level surface, probe and path); an exchange's marks are not a field's rows, and the reader says
+nothing of them held (section 16): they are drawn as read, each array held to its digest and finiteness as it is read,
+and a run refused takes them down with the rest of its picture.
 
 **A run refused.** From the moment its check finds a field's row failing or says a problem (at the reader's next pause,
 before the reader has said its words), the run is refused: its picture is taken down (its arm's scene hidden, before
@@ -3152,11 +3158,16 @@ a fault planted that the check must catch:
 says that `done` counts "cells of fields read", but it counts the check's steps' work (on `field-grid`'s run `solved`,
 22,850 against a `total` of 2,050), so the card shows no number from it. A run shown again after the visitor left is
 checked again from its start (the reader has no resume): the rows drawn before go back to the look of loading
-meanwhile. A data file the browser fails to fetch while a check runs (a fault of the network, not of the package) is
-the reader's `path.missing`, and the page refuses the run for it and never takes the refusal back: on the card, in two
-of the builder's runs of the measuring tool on a field of 128 an axis, the last of three or four openings refused a sound
-run so ("could not be fetched (Failed to fetch)"), and nine later openings did not; the tool now records each failed
-request with the browser's own reason (`fetches_failed`).
+meanwhile. A data file the browser fails to fetch while a check runs is the reader's `path.missing`, and the page
+refuses the run for it and never takes the refusal back, whatever made the fetch fail: on the card, in two of the
+builder's runs of the measuring tool on a field of 128 an axis, served from the tool's own server on the same machine,
+the last of three or four openings refused a sound run so ("runs/solved/data/field-0002-0019.bin could not be fetched
+(Failed to fetch)"); what made those fetches fail is not known (the browser's own reason was not recorded then), and
+21 later openings, with the reason recorded, did not fail. The tool now records each failed request with the browser's
+reason (`fetches_failed`), and its table marks such a case void. And a field read holds the arms: while a field's row is
+read the lens places no arm (`FieldGuest.waits`, as for shapes), so a play with a field shown waits on each saved
+time's row (at 256 bodies with the hint's field, no arm was placed in 30 frames of play, in a probe of this round); placing the arms
+while a field's row is read, the field in the look of loading meanwhile, would be the lead's choice.
 
 ### 18.3 Many bodies read typed; what a part sweeps; an exchange's rows
 
@@ -3306,13 +3317,23 @@ viewer's own opening.
   bodies 2, 3 and 4 and their planted faults; the 12. rows after "...distance the rig holds."; the 12. legend on a
   phone; the 12. drum on a phone). They held the viewer's own opening; opened as hinted, 11 of their checks failed.
   The open of the row "bodies: 13" (new this round) asks for it too: the hint's field would make the play wait on its
-  rows. The other 9 opens there are left as they were: their rows pass hinted and hold nothing of the opening.
+  rows. The other 9 opens there are left as they were, and their rows pass hinted. One of them, before the sweep's row
+  ("bodies: 12"), holds its press on body 9's rings by the hinted camera's framing: opened as the viewer's own, that
+  press meets body 18's turning part in front, so the row holds only by where the camera stands (for the lead: its
+  press could pick body 9's own rings wherever the camera is).
 - **"comparisons:"** (`tools/check_spatial.mjs`, `openCompared`): the 28 rows open with `opening=viewer`. They held the
   opening on the first comparison, the `-neither` and `-unread` idle states and the rest; opened as hinted, the first 6
   failed.
 - **The Node test** "a press on a part of the picture that no port binds ..." (`tests/spatial_body_models.test.mjs`):
   its count of 32 poses and 64 frames a frame is now one `framesAt`, no pose or frame asked by the scene (18.3).
-- No row of "grids:", "fields:", "exchanges:", "modelled:" or "whole:" was turned.
+- No row of "grids:", "fields:", "exchanges:", "modelled:" or "whole:" was turned. The row "while the picture is
+  coloured, the card keeps its Colour by and the head of its values in sight above the legend" was not turned: the card
+  was mended (a check ended sound is said below the values, 18.2).
+- **A row's own wait.** The hair's planted row ("bodies: a planted fault is caught: a hair, which no port binds,
+  answering a press with its body's own id") now waits for the page at rest before it looks for a hair: with nothing
+  chosen, the page's first-look line (`src/ui/about.js`) takes its place under the bar a frame later, and a hair found
+  where that line then stood was pressed through it, opening About. It failed to hold again in 4 of 9 runs of this
+  round's bodies rows (never in an earlier round's logs) and in none of 4 after; it holds what it held.
 
 ### 18.8 What it costs: to be measured
 
@@ -3327,5 +3348,8 @@ one sphere for context (a run that records no shape offers no field on the page)
 `--opening WORD` (the address's word) and `--check`: at each opening it waits for every run's check to end and reads
 when the first picture was drawn, when each check began, when its first held row was drawn and when it ended, the
 reader's own longest hold of the thread between two yields (its `Pacer`), the page's longest task while a check ran
-(the browser's long tasks, 50 ms or more), the rows held and the runs' problems; and every request of the package's
-that the browser let fail, with its reason.
+(the browser's long tasks, 50 ms or more), the rows held and the runs' problems; every request of the package's that
+the browser let fail, with its reason; and how each arm's scene reads its frames (`frames_read`: by `framesAt`, or each
+body's alone). The cases of a run's own shapes read each body's frame alone (18.3), not by `framesAt`. The table marks a
+case void where another's process or browser stood beside it, the page logged an error, a request failed, or an
+opening's check did not end sound.
