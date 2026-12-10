@@ -1302,7 +1302,8 @@ def field_written(given, arrays=None):
     if not (isinstance(given, Field) and isinstance(given.fields, dict)):
         raise RecordingRefused("a run's fields are Field carriers of the contract's fields")
     name = given.fields.get("field_id")
-    grids = given.grid or {}
+    # A grid of none is None; any other that is not a dict is refused, an empty list too (NB3).
+    grids = {} if given.grid is None else given.grid
     if not isinstance(grids, dict):
         raise RecordingRefused(f"the field {name!r} gives its grids (Field.grid) by epoch id")
     quantity = given.fields.get("quantity")
@@ -1318,6 +1319,9 @@ def field_written(given, arrays=None):
         )
     if not isinstance(given.rule, dict):
         raise RecordingRefused(f"the field {name!r} gives its rules (Field.rule) by epoch id")
+    loose = [key for key in CARRIER_PARTS["Field"] if not dict_of(given, key)]
+    if loose:
+        raise RecordingRefused(f"the field {name!r} gives Field.{loose[0]} not as a dict (NB3)")
     written = []
     for item in given.epochs:
         if not (isinstance(item, (list, tuple)) and len(item) == 3 and isinstance(item[0], str)):
@@ -1369,6 +1373,14 @@ def field_written(given, arrays=None):
     stray = sorted((set(given.rule) | set(grids) | set(given.present)) - named, key=str)
     if stray:
         said = f"gives rules or grids of no epoch of it: {stray}"
+        raise RecordingRefused(f"the field {name!r} {said}")
+    # Its samples, their mask and its present masks are of its epochs given on a grid only: one of
+    # another epoch, or of none, was passed over in silence (NB3 of the lead's review).
+    on_grid = {epoch["epoch_id"] for epoch in written if "grid" in epoch}
+    loose = (set(given.values) | set(given.validity) | set(given.present)) - on_grid
+    if loose:
+        said = "gives samples (Field.values), their mask (Field.validity) or a present mask"
+        said += f" (Field.present) of no epoch of it given on a grid: {sorted(loose, key=str)}"
         raise RecordingRefused(f"the field {name!r} {said}")
     return plain({**given.fields, "epochs": written}, f"the field {name!r}")
 
@@ -1889,11 +1901,55 @@ def capabilities_of(view, tracks, events, arrays, domains, fields=(), population
     return sorted(needed)
 
 
+def carriers_wrong(run):
+    """What is wrong with the carriers of a run's parts, in words, or None: each of its streams a
+    Stream, each track a Track or an Exchange, each domain a Domain and each field a Field; and
+    each part of one given by epoch id or by role a dict (CARRIER_PARTS), a Field's grid a dict or
+    None, and a Domain's static arrays of each epoch a dict. Refused by name before anything is
+    laid, where a TypeError or an AttributeError came out of the recorder (NB3 of the lead's
+    review, 10 December 2026)."""
+    kinds = {"streams": (Stream,), "tracks": (Track, Exchange), "domains": (Domain,)}
+    kinds["fields"] = (Field,)
+    for part, carriers in kinds.items():
+        items = getattr(run, part)
+        if not isinstance(items, (list, tuple)):
+            return f"gives its {part} as {type(items).__name__}: a tuple of carriers"
+        for k, item in enumerate(items):
+            if not isinstance(item, carriers):
+                named = " or ".join(carrier.__name__ for carrier in carriers)
+                return f"gives {part}[{k}] as {type(item).__name__}, not a {named}"
+            kind = type(item).__name__
+            loose = [key for key in CARRIER_PARTS.get(kind, ()) if not dict_of(item, key)]
+            if kind == "Field" and not (item.grid is None or isinstance(item.grid, dict)):
+                loose.append("grid")
+            if kind == "Domain" and not loose:
+                statics = item.arrays.items()
+                loose = [f"arrays[{eid!r}]" for eid, got in statics if not isinstance(got, dict)]
+            if loose:
+                said = f"{kind}.{loose[0]} of {part}[{k}]"
+                return f"gives {said} not as a dict (by epoch id or by role)"
+    return None
+
+
+# The parts of a carrier given by epoch id or by role: each a dict (carriers_wrong, NB3).
+CARRIER_PARTS = {
+    "Track": ("values",), "Domain": ("arrays", "ids"), "Exchange": ("cell", "amount", "validity"),
+    "Field": ("rule", "values", "validity", "present", "track"),
+}
+
+
+def dict_of(carrier, key):
+    return isinstance(getattr(carrier, key), dict)
+
+
 def run_files(run):
     """{path in the run's folder: bytes} of one run's documents, its arrays to write, and the
     capabilities it requires."""
     if not (isinstance(run.run_id, str) and re.fullmatch(C.ID_PATTERN, run.run_id)):
         raise RecordingRefused(f"the run id {run.run_id!r} is not an id of the contract")
+    wrong = carriers_wrong(run)
+    if wrong:
+        raise RecordingRefused(f"the run {run.run_id!r} {wrong}")
     view = dict(run.view)
     stray = set(view) - (set(VIEW_SECTIONS) - set(RECORDED)) - set(VIEW_OPTIONAL) - set(VIEW_READ)
     if stray:

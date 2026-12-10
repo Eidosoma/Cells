@@ -799,6 +799,13 @@ def exchanged(*, cells=X_CELLS, amounts=X_AMOUNTS, mask=X_MASK, fields=None):
     return replace(run, tracks=(*run.tracks, exchange))
 
 
+def carried(run, part, k, **changes):
+    """The run with its carrier run.<part>[k] changed (NB3's rows of the refusals)."""
+    items = list(getattr(run, part))
+    items[k] = replace(items[k], **changes)
+    return replace(run, **{part: tuple(items)})
+
+
 def crowd_exchanged(*, mask=X_MASK):
     """The medium on a grid with an exchange of a population's members: the population `crowd`,
     one epoch over the run, its members 0 and 1, 1 retired at 0.875 s, with the cells and amounts
@@ -1148,6 +1155,21 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=exchanged(mask=X_MASK * 2)), "holds other than 0 and 1"),
         (dict(run=exchanged(amounts=X_AMOUNTS.astype(np.float16))), "never converted"),
         (dict(run=exchanged(fields={"population_id": "swarm"})), "entity_ids and population_id"),
+        # NB3 of the lead's review of 10 December 2026: a field's grids that are a list (an empty
+        # one was taken as none), samples of no epoch of it on a grid (passed over in silence), and
+        # a carrier's part that is not a dict, a run's part not its carrier (TypeError or
+        # AttributeError out of the recorder before): each refused by name.
+        (dict(run=carried(grid_medium(), "fields", 0, grid=[])), "Field.grid of fields"),
+        (
+            dict(run=carried(grid_medium(), "fields", 0, values={"step": SAMPLES, "x": SAMPLES})),
+            r"of no epoch of it given on a grid: \['x'\]",
+        ),
+        (dict(run=carried(grid_medium(), "fields", 0, present=None)), "Field.present of fields"),
+        (dict(run=carried(grid_medium(), "fields", 0, track=None)), "Field.track of fields"),
+        (dict(run=carried(exchanged(), "tracks", -1, cell=None)), "Exchange.cell of tracks"),
+        (dict(run=carried(crowd_exchanged(), "domains", 0, arrays={"p0": None})), r"\['p0'\]"),
+        (dict(run=replace(toy(), tracks=(*toy().tracks, {}))), r"tracks\[\d\] as dict, not a"),
+        (dict(run=replace(toy(), streams=(None,))), r"streams\[0\] as NoneType, not a Stream"),
         # Revision 2.0, step 8: a body model a validator would refuse (one with no pose and no
         # shape), a body model's taxon written as a number with a fraction part (D487), and a
         # physical approximation whose number as it ran is not its run's, whose piece has no
@@ -2467,6 +2489,10 @@ def test_a_field_given_by_a_rule_is_written_as_given_and_evaluated_to_the_bit(tm
             assert (found["status"], bits(found["value"])) == ("stated", bits(wanted)), t
     with pytest.raises(ValueError, match="float32 \\[3\\]"):
         rec.field_value(carrier, place.astype(np.float32), 0.0)
+    # NB3 of the lead's review: a carrier whose grids are an empty list is refused, not taken as
+    # giving none.
+    with pytest.raises(rec.RecordingRefused, match="gives its grids"):
+        rec.field_value(replace(carrier, grid=[]), place, 0.0)
     before = rec.field_value(field, [0.0, 0.0, 0.0], 0.5, "before")
     assert [before["epoch_id"], before["form"], bits(before["value"])] == [
         "rising",
