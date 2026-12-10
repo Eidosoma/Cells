@@ -29,6 +29,7 @@
 
 import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, brickCounts, brickExtent, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";
+import { isEntityId } from "./presentation.js";
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 // A path of a machine (ASCII classes, as the tools' validator matches them), the form of a schema version and of the
@@ -647,9 +648,11 @@ export function checkComparisons(add, manifest, runs, refused) {
             add("comparison.pair", `${file}: the comparison at ${at} gives pairs.${key} as no list.`, file, `${at}.pairs.${key}`);
             continue;
           }
+          // An entity of a pair is an id, or a member's id of a population, taken by its form.
+          const named = key === "entities" ? isEntityId : isId;
           for (const [j, pair] of given[key].entries()) {
             const here = `${at}.pairs.${key}[${j}]`;
-            if (!(isObject(pair) && Object.keys(pair).length >= 2 && Object.entries(pair).every(([caseId, value]) => held.includes(caseId) && isId(value)))) {
+            if (!(isObject(pair) && Object.keys(pair).length >= 2 && Object.entries(pair).every(([caseId, value]) => held.includes(caseId) && named(value)))) {
               add("comparison.pair", `${file}: the pair at ${here} does not give an id for each of at least two of the comparison's cases.`, file, here);
               continue;
             }
@@ -1279,7 +1282,7 @@ function bodyModelWrong(entry, kind, frames, tracks, entities, shapes, bound) {
       if (!(isObject(track) && track.kind === "quantity" && isObject(quantity) && records)) return [`shows ${show(item.track_id)}, which is not a quantity that records ${place.of === "body" ? "the body" : "a bound turning part"}`, `${where}.track_id`];
       const display = NAMES.body_displays[item.display], single = !own(quantity, "components") && !own(quantity, "members");
       if (!(display.roles.includes(quantity.role) && single)) return [`shows ${show(item.track_id)} as ${show(item.display)}, which takes a quantity of one number of the role ${display.roles.join(" or ")}`, `${where}.display`];
-      if (display.signed && (!(isText(quantity.sign) || quantity.directed === true) || own(quantity, "categories"))) return [`shows ${show(item.track_id)} as ${show(item.display)}, which takes a quantity that is signed (its sign in words) or directed, and no category`, `${where}.display`];
+      if (display.signed && (!(isText(quantity.sign) || NAMES.directions.includes(quantity.directed)) || own(quantity, "categories"))) return [`shows ${show(item.track_id)} as ${show(item.display)}, which takes a quantity that is signed (its sign in words) or directed, and no category`, `${where}.display`];
     }
   }
   return null;
@@ -2058,7 +2061,8 @@ function summaryProblem(track, view, tracks, frames) {
   const declared = new Map(listOf(view, "domains").filter((item) => isObject(item) && item.kind === "population" && isId(item.domain_id)).map((item) => [item.domain_id, item]));
   const name = summary.population_id, population = typeof name === "string" ? declared.get(name) : undefined;
   if (!population) return ["quantity.summary", `summarises ${JSON.stringify(name)}, which is no population the view declares`];
-  const ownEntity = population.entity_id;
+  // An entity not given is null, as the tools' validator reads it (dict.get).
+  const ownEntity = population.entity_id ?? null;
   if (!(Array.isArray(track.entity_ids) && track.entity_ids.length === 1 && track.entity_ids[0] === ownEntity && (own(track, "association") ? track.association : "entity") === "entity")) return ["quantity.summary", `is not a quantity of the population's own entity ${JSON.stringify(ownEntity)} alone`];
   const statistic = summary.statistic, spec = typeof statistic === "string" ? ownValue(NAMES.summary_statistics, statistic) : undefined;
   if (!spec) return ["quantity.summary", `gives the statistic ${JSON.stringify(statistic)}, none of ${Object.keys(NAMES.summary_statistics).join(", ")}`];
@@ -2975,7 +2979,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       // Rule 18's one exception (revision 2.0, step 5; answer 9): a population's pose drives no frame.
       else if (own(track, "population_id")) says = `is driven by ${JSON.stringify(frame.pose_track_id)}, a pose of a population, which drives no frame: a member that others stand on is followed, with a pose track of its own`;
       else if (listed && !listed.includes(name)) says = `is driven by the pose track ${JSON.stringify(track.track_id)}, whose frame_ids ${JSON.stringify(listed)} do not list it`;
-      else if (frame.parent_frame_id !== track.parent_frame_id) [says, field] = [`has the parent ${JSON.stringify(frame.parent_frame_id)}, and the pose track ${JSON.stringify(track.track_id)} that drives it gives its poses in ${JSON.stringify(track.parent_frame_id)}: one parent`, `${at}.parent_frame_id`];
+      // A parent not given is null, as the tools' validator reads it (dict.get): one absent and one null are one parent.
+      else if ((frame.parent_frame_id ?? null) !== (track.parent_frame_id ?? null)) [says, field] = [`has the parent ${JSON.stringify(frame.parent_frame_id ?? null)}, and the pose track ${JSON.stringify(track.track_id)} that drives it gives its poses in ${JSON.stringify(track.parent_frame_id ?? null)}: one parent`, `${at}.parent_frame_id`];
       if (says) add("frame.track", `${file}: the frame ${JSON.stringify(name)} ${says}.`, file, field);
       read.sound = read.sound && !says && Boolean(listed) && found.sound;
     }

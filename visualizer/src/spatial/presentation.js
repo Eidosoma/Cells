@@ -237,7 +237,7 @@ export function seriesLeft(series, view, kind) {
   const worked = ownValue(series, "worked") ?? null;
   if (worked !== null) {
     const works = kindOf === "phase" ? HINTS.worked : quantity.role === "cumulative" ? ["rate"] : [];
-    if (!works.includes(worked)) return `${worked} is worked out of a cumulative quantity or an unwrapped angle (${worked} of an angle alone), and ${quoted(name)} is not one`;
+    if (!works.includes(worked)) return `${worked} is worked out of ${worked === "rate" ? "a cumulative quantity or an unwrapped angle" : "an unwrapped angle alone"}, and ${quoted(name)} is not one`;
     if (keptAtSamples(track)) return `the track ${quoted(name)} is kept at its saved samples only, and nothing is worked out of it`;
     category = false;
   }

@@ -278,6 +278,13 @@ edit(path.join(categorised, "runs", "junctions-a", "view.json"), (v) => {
   bath.quantity = { meaning: "How many junctions between two cells are open", unit: "1", role: "state", summary: { population_id: "joins", statistic: "count", where: { kind: "category", track_id: "joins-state", value: 1 } } };
 });
 restamp(categorised);
+// The exchange's two runs compared as two models (the final pass), a body of one paired with a population's member of
+// the other by its id, `swarm:0`: a pair takes a member's id by its form, and its run declares the population. A sound
+// package (both validators had held a pair's entity to the id form, which has no colon, and refused it).
+const pairedMember = path.join(play, "field-exchange-paired");
+cpSync(path.join(play, "field-exchange"), pairedMember, { recursive: true });
+edit(path.join(pairedMember, "experiment_package.json"), (m) => m.comparisons.push({ comparison_id: "member-paired", kind: "models", label: "A body and a member", says: "The same uptake, by one body and by a member of a crowd.", cases: ["taken", "crowd"], same: "The same field.", pairs: { entities: [{ taken: "body-0", crowd: "swarm:0" }] } }));
+restamp(pairedMember);
 // The forms once more, with what else a package may say: the body seen through says false, the helix is left-handed,
 // and the view carries `camera_presets`, a section the contract does not name (camera presets left the run's view on
 // 7 December 2026: docs/spatial_replay_v2/SHAPES.md). It is passed over as any field the contract does not name is,
@@ -592,6 +599,10 @@ const BREACHES = [
   // Poses, headings and lives.
   { ...BODY, name: "a stored quaternion that is not of norm 1", code: "unit.norm", make: (b) => b.array("body-orientation", (q) => (q[7] *= 1.001)) },
   { ...BODY, name: "a pose track whose frame has another parent", code: "frame.track", make: (b) => b.view((v) => (trackOf(v, "body-pose").parent_frame_id = "part-0-frame")) },
+  // A frame whose parent is null and the pose that drives it with none (the final pass): one parent missing, said as
+  // such by both validators, and no second parent to differ from (the reader said frame.track too until it read an
+  // absent parent as null, as the tools' validator does).
+  { ...BODY, name: "a frame whose parent is null, driven by a pose that gives no parent", code: "frame.parent", also: ["track.field"], make: (b) => b.view((v) => ((v.frames.find((frame) => frame.pose_track_id === "body-pose").parent_frame_id = null), delete trackOf(v, "body-pose").parent_frame_id)) },
   { ...BODY, name: "a pose track that lists a frame it does not drive", code: "frame.track", make: (b) => b.view((v) => (trackOf(v, "body-pose").frame_ids = ["part-0-frame"])) },
   { ...BODY, name: "a pose track that does not list a frame for each of its entities", code: "track.field", make: (b) => b.view((v) => (trackOf(v, "body-pose").frame_ids = [])) },
   { ...BODY, name: "an orientation array whose component axis is not xyzw", code: "track.array", make: (b) => b.index((i) => Object.assign(i.arrays["body-orientation"], { axes: ["sample", "entity", "wxyz"], index_maps: { wxyz: ["w", "x", "y", "z"] } })) },
@@ -1010,6 +1021,13 @@ const BREACHES = [
   { ...BODIES, name: "a summary with a key of no name", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "mean-size").quantity.summary.weight = 1)) },
   { ...BODIES, name: "a summary of a population the view does not declare", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "mean-size").quantity.summary.population_id = "others")) },
   { ...BODIES, name: "a summary on a track of a member, not of the population's own entity", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "mean-size").entity_ids = ["bodies:4"])) },
+  // A population that gives no entity, and every summary over it on [null] (the final pass): the missing entity and the
+  // null are said as such by both validators, and the summaries are not said again (the reader said quantity.summary
+  // too until it read the absent entity as null, as the tools' validator does).
+  { ...BODIES, name: "a population with no entity, its summaries on [null]", code: "domain.field", also: ["track.array", "track.entity"], make: (b) => b.view((v) => {
+    delete v.domains.find((domain) => domain.domain_id === "bodies").entity_id;
+    for (const id of ["count-in-box", "mean-size", "size-bins"]) trackOf(v, id).entity_ids = [null];
+  }) },
   { ...BODIES, name: "a summary of a statistic not in the table", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "mean-size").quantity.summary.statistic = "median")) },
   { ...BODIES, name: "a count that names a quantity it is of", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "count-in-box").quantity.summary.of_track_id = "sizes")) },
   { ...BODIES, name: "a mean that names no quantity it is of", code: "quantity.summary", make: (b) => b.view((v) => delete trackOf(v, "mean-size").quantity.summary.of_track_id) },
@@ -1303,6 +1321,14 @@ const BREACHES = [
     trackOf(v, "rod-speed").entity_ids = ["part-0"];
     modelOf(v).ports.places = [{ track_id: "rod-speed", place: "motor", display: "beads" }];
   }) },
+  // The same rate made directed, one of the three words (the final pass): beads take a rate that is signed or directed
+  // (the lead, 9 December 2026), so the display is not refused; only `directed` on a part that is no junction's end is,
+  // with the junctions@1 it needs. Both validators had read `directed` as `true`, which is never one of its words, so
+  // they refused it as body.model too.
+  { ...ROD, name: "beads of a rate that is directed and has no sign", code: "quantity.field", also: ["capability.undeclared"], make: (b) => b.view((v) => {
+    Object.assign(trackOf(v, "rod-speed"), { entity_ids: ["part-0"] }).quantity.directed = "from_to";
+    modelOf(v).ports.places = [{ track_id: "rod-speed", place: "motor", display: "beads" }];
+  }) },
   { ...ROD, name: "a body model whose origin is not illustrative", code: "body.model", make: (b) => b.view((v) => (modelOf(v).origin.kind = "simulated")) },
   { ...ROD, name: "a body model whose origin is of no kind of the contract", code: "origin.kind", make: (b) => b.view((v) => (modelOf(v).origin.kind = "guessed")) },
   { ...ROD, name: "a body model's taxon that is true", code: "body.model", make: (b) => b.view((v) => (modelOf(v).taxon = true)) },
@@ -1388,7 +1414,7 @@ const SOURCE_BREACHES = [
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
-  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts", "forms-other", "driven-shaft-negative-zero", "driven-shaft-float32", "junctions-compact-reordered", "junctions-compact-category"].map((name) => path.join(play, name));
+  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts", "forms-other", "driven-shaft-negative-zero", "driven-shaft-float32", "junctions-compact-reordered", "junctions-compact-category", "field-exchange-paired"].map((name) => path.join(play, name));
   const sources = FIXTURES.map((name) => path.join(fixtures, name));
   const copy = (from, k, kind) => {
     const folder = path.join(scratch, kind, String(k).padStart(2, "0"));
