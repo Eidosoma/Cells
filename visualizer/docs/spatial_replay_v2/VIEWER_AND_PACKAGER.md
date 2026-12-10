@@ -2576,7 +2576,10 @@ it, a body keeping its place while it still does. Each such slot is a drawing of
 cell, placed by one row; every other body is drawn as its silhouette. A thread is a tube where its body is at the
 nearest level and a line otherwise, the tubes and the drums at the feet packed first to last for the bodies near the
 camera, each with its own colour and share. What a press finds of the picture's own (a body's hairs, the drum at a
-foot) is found only on a body drawn whole, where it is drawn.
+foot) is found only on a body drawn whole, where it is drawn. A level built after the frame that wanted it draws each
+body at the level it asked for in the frame after the build (`BodyChoice.build` assigns the levels again): nothing else
+judges them while the camera and the time stand still, and before this mend the opening's still picture kept every
+body at the first level, though the nearest asked to be drawn whole (the levels' Node test holds it).
 
 **Its costs, by count** (counts, not times: they hold whatever the machine's load). A frame of the model's own objects,
 as the graphics library counts them (instances times triangles, one pass), every level built (the Node test "a level of
