@@ -43,7 +43,7 @@ import { ArrayStore, sha256 } from "./arrays.js";
 import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, entityPlaces, eventPlaces, facesWrong, givesRange, isEarlierRevision, liesOn, memberIdsWrong, membersOf, membersWrong, rangesWrong, standsIn, tableWrong, tablesWrong } from "./check.js";
 import { openingOf } from "./comparisons.js";
 import { HINTS, drawnLeft, exchangeLeft, fieldEntries, openingLeft, presentationHeld, presentationWrong, selectLeft, seriesLeft, trailsLeft } from "./presentation.js";
-import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, own, ownValue, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, nestsPast, own, ownValue, safePath, sameTime } from "./contract.js";
 import { epochAt, valueAt } from "./fields.js";
 import { ExchangeReader, verifyExchanges } from "./exchange_reader.js";
 import { GridField, Pacer, verifyGrids } from "./grid_reader.js";
@@ -93,10 +93,18 @@ export function finiteSaid(problems, infinite) {
  * parsed, and for its numbers that are not finite (`infinite`, document -> places, where given: finiteSaid).
  */
 function parse(buffer, file, add, field = null, infinite = null) {
-  let data;
+  let data, text;
   try {
     // A byte order mark is kept, and is not JSON: a document that begins with one is refused, as the tools' validator does.
-    data = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buffer));
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buffer);
+    // O28 (the lead, 10 December 2026): a document nests at most 64 deep, found on its text before it is parsed, so that
+    // no walk over it (a path of a machine, its numbers, the checks) recurses past it (nestsPast; the tools' validator
+    // holds the same).
+    if (nestsPast(text)) {
+      add("json.invalid", `${file} nests deeper than ${LIMITS.depth}: a document nests at most ${LIMITS.depth} deep, and it is not read.`, file, field);
+      return undefined;
+    }
+    data = JSON.parse(text);
   } catch (error) {
     add("json.invalid", `${file} is not UTF-8 JSON (${String(error?.message || error).split("\n")[0].slice(0, 120)}).`, file, field);
     return undefined;

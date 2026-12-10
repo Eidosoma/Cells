@@ -215,7 +215,8 @@ export const NAMES = Object.freeze({
     "manifest": 1048576,
     "json": 8388608,
     "resource": 1073741824,
-    "whole": 9007199254740991
+    "whole": 9007199254740991,
+    "depth": 64
   },
   "patterns": {
     "id": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",
@@ -607,6 +608,30 @@ export const isDigest = (value) => typeof value === "string" && SHA256.test(valu
 const WORDS = new RegExp(NAMES.patterns.words);
 /** Words: a string with a character other than space, tab, line feed and carriage return. */
 export const isText = (value) => typeof value === "string" && WORDS.test(value);
+const NESTING = /[\\"[\]{}]/g;
+/**
+ * Whether a JSON text nests deeper than `limit` (O28: the lead, 10 December 2026; nests_past): found on its text before
+ * it is parsed, with no recursion and in one pass. Containers are counted, {} and [] 1 deep, [[1]] 2: outside a string,
+ * each [ or { opens one a level deeper and each ] or } closes one; a string runs from a quote to the next quote that no
+ * backslash escapes. A text that is not JSON is read the same way, and the parser says what else is wrong with it.
+ */
+export function nestsPast(text, limit = LIMITS.depth) {
+  let depth = 0, inside = false, skip = -1;
+  for (const found of text.matchAll(NESTING)) {
+    const at = found.index, mark = found[0];
+    if (at === skip) continue;
+    if (inside) {
+      if (mark === "\\") skip = at + 1;
+      else if (mark === '"') inside = false;
+    } else if (mark === '"') inside = true;
+    else if (mark === "[" || mark === "{") {
+      depth += 1;
+      if (depth > limit) return true;
+    } else if (mark === "]" || mark === "}") depth -= 1;
+  }
+  return false;
+}
+
 /** Whether a JSON value is a finite 64-bit number (never true or false). */
 export const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
 /** A whole number, judged by its value: an integer no further from 0 than 2**53 - 1 (1.0 is one). */
