@@ -1302,7 +1302,13 @@ class Index:
                 sound = False
             else:
                 if locator["kind"] == "raw" and locator["byte_length"] != chunk["row_count"] * row:
-                    report.add("chunk.length", f"{file}: chunk {k} of {key!r} is {locator['byte_length']:,} bytes for {chunk['row_count']:,} rows of {row} bytes.", file, at)
+                    # A row past a data file is said so: a shape's product may have more digits
+                    # than str() writes (F2 of the search, 10 December 2026: 300 axes of 2**53-1).
+                    cap = C.RESOURCE_LIMIT
+                    each = f"{row}" if row <= cap else f"more than {cap:,}"
+                    said = f"is {locator['byte_length']:,} bytes for {chunk['row_count']:,} rows"
+                    said = f"{file}: chunk {k} of {key!r} {said} of {each} bytes."
+                    report.add("chunk.length", said, file, at)
                     sound = False
                 if self.level == "play":
                     chunk.update(byte_offset=locator["byte_offset"], byte_length=locator["byte_length"])

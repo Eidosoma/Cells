@@ -2295,6 +2295,20 @@ def test_many_maps_over_many_axes_cost_their_maps(tmp_path):
         "print(report['readable'], sorted({item['code'] for item in report['problems']}))\n"
     )
     assert bounded(code) == "True []\n"
+    # F2 of the search (about 0.05 s more): an array of 300 axes of 2**53 - 1, whose row's bytes
+    # have more digits than str() writes (4,300), is chunk.length, its row said past a data file;
+    # the sentence raised ValueError out of the validator before.
+    del index["arrays"]["wide"]
+    axes = ["s"] + [f"a{k}" for k in range(1, 300)]
+    index["arrays"]["tall"] = {
+        "array_id": "tall", "dtype": "uint8", "byte_order": "little", "order": "C",
+        "shape": [1] + [2**53 - 1] * 299, "axes": axes, "index_maps": {},
+        "chunks": [{"source": source, "row_start": 0, "row_count": 1}],
+    }
+    index_path.write_text(json.dumps(index) + "\n")
+    problems = V.check(tmp_path / "toy")["problems"]
+    assert {item["code"] for item in problems} == {"chunk.length"}, problems
+    assert "rows of more than 1,073,741,824 bytes" in problems[0]["says"]
 
 
 def test_a_level_far_past_its_grid_costs_its_cells_and_makes_the_same_means(tmp_path):
