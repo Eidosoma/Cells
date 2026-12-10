@@ -829,6 +829,12 @@ const NO_SAMPLE_MAP = "maps its sample axis (index_maps.sample): rule 14 maps a 
 function mapsSound(add, file, key, d, axes, shape) {
   let good = true;
   const field = `arrays.${key}`;
+  // Each axis's first place, looked up once (F12 of the search, 10 December 2026: includes and indexOf for each map made
+  // many maps over many axes cost their product), as maps_sound looks it up.
+  const places = new Map();
+  axes.forEach((name, at) => {
+    if (typeof name === "string" && !places.has(name)) places.set(name, at);
+  });
   for (const [axis, ids] of Object.entries(own(d, "index_maps") ? d.index_maps : {})) {
     // Revision 2.0 removed the map of an entity axis (POPULATIONS.md, answer 12): a track names its entities once. The
     // array is not read on, as one whose map is wrong is not.
@@ -844,7 +850,7 @@ function mapsSound(add, file, key, d, axes, shape) {
       continue;
     }
     // One id for each place along the axis, each in words, no two the same.
-    if (!axes.includes(axis) || !Array.isArray(ids) || ids.length !== shape[axes.indexOf(axis)] || !ids.every(isText) || new Set(ids).size !== ids.length) {
+    if (!places.has(axis) || !Array.isArray(ids) || ids.length !== shape[places.get(axis)] || !ids.every(isText) || new Set(ids).size !== ids.length) {
       add("array.descriptor", `${file}: the array ${JSON.stringify(key)} maps its axis ${JSON.stringify(axis)} to a list that is not one id for each place.`, file, `${field}.index_maps.${axis}`);
       good = false;
     }
