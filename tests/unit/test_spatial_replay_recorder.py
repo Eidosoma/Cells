@@ -2322,6 +2322,24 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     )
     write(tmp_path / "events", replace(run, streams=streams, tracks=tracks, events=events))
     assert checked_in_child(tmp_path / "events") == "[] 0\n"
+    # And a segment's times are searched where they are kept, in their increasing order, with no
+    # set made of them (A5 of this round's search; about 3 s, one child of 384 MiB): 4 million
+    # times and one event at one of them, sound (a set of every time: past 384 MiB).
+    times = np.linspace(0.0, 1.0, 4_000_000)
+    streams = (run.streams[0], rec.Stream("set", "The toy's setting", times))
+    setting = {"value": np.ones((4_000_000, 1))}
+    tracks = tuple(
+        replace(t, values=setting) if t.fields["track_id"] == "setting" else t for t in run.tracks
+    )
+    timing = {"kind": "exact", "time_s": float(times[2_000_000]), "sequence": 0}
+    events = (dict(events[0], timing=timing),)
+    write(tmp_path / "many", replace(run, streams=streams, tracks=tracks, events=events))
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        f"report = V.check({str(tmp_path / 'many')!r})\n"
+        "print(sorted({item['code'] for item in report['problems']}), len(report['problems']))\n"
+    )
+    assert bounded(code, memory=384 << 20) == "[] 0\n"
     # F13 (about 1 s): an index of 10,000 arrays that are no descriptors and, under another key,
     # 10,000 numbers too large for 64 bits; each problem is held against the places not finite of
     # its document by a bisect in their sorted list (each against each place: 21 s).

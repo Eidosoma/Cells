@@ -2692,22 +2692,21 @@ def held_at(track, time, segments):
     for entry in track.get("segments") if isinstance(track.get("segments"), list) else []:
         if not (isinstance(entry, dict) and isinstance(entry.get("segment_id"), str) and isinstance(entry.get("interpolation"), dict)):
             continue
-        times = segments.get(entry["segment_id"])  # a set of its finite times (held_sets)
+        times = segments.get(entry["segment_id"])  # strictly increasing where it is kept (held_in)
         held = all(entry["interpolation"].get(role) in HELD for role in policies)
-        if times is not None and held and C.number(time) and float(time) in times:
+        if times is not None and held and C.number(time) and held_in(times, float(time)):
             return True
     return False
 
 
-def held_sets(segments):
-    """A stream's segments' times as sets of their finite 64-bit numbers, made once for every
-    event that breaks a track on it: C.same_time is that number's equality (+0 and -0 one time),
-    so a sample at a time is a member, whatever the times' order (F10 of the search, 10 December
-    2026: each time of each segment was scanned for each event)."""
-    return {
-        key: None if times is None else {float(value) for value in times if C.number(value)}
-        for key, times in segments.items()
-    }
+def held_in(times, time):
+    """Whether a segment's times hold `time`, as C.same_time holds it (+0 and -0 one time): a
+    segment's times are kept only where they increase strictly (read_times), so a bisect in them
+    as they are finds it, and no set is made of them (F10 of the search, 10 December 2026, each
+    time scanned for each event; A5 of the bounds round's search, a set of every time of a
+    stream took six times its data, 1.39 GB for 16 million times)."""
+    at = bisect.bisect_left(times, time)
+    return at < len(times) and times[at] == time
 
 
 class Starts:
@@ -2774,7 +2773,7 @@ def check_events(report, events, file, view, tracks, entities, streams, start, e
     """Each event: its identity, its kind (held to the engine's own names where it is sound), its timing, and that a
     track it breaks is broken at its time, as the same number."""
     ids, taken = set(), set()
-    read_once = {}  # stream id -> (its segments' times as sets, its Starts)
+    read_once = {}  # stream id -> its Starts
     supports = {}  # stream id -> the supports of its segments
     for stream in view.get("streams") if isinstance(view.get("streams"), list) else []:
         if isinstance(stream, dict) and is_id(stream.get("stream_id")) and isinstance(stream.get("segments"), list):
@@ -2816,9 +2815,9 @@ def check_events(report, events, file, view, tracks, entities, streams, start, e
             stream = track.get("stream_id") if isinstance(track.get("stream_id"), str) else None
             if stream not in read_once:  # its times and starts made once (F10 of the search)
                 starts = Starts([support.get("start_s") for support in supports.get(stream, [])])
-                read_once[stream] = (held_sets(streams.get(stream) or {}), starts)
-            sets, starts = read_once[stream]
-            if not held_at(track, time, sets) and not starts.has(time):
+                read_once[stream] = starts
+            starts = read_once[stream]
+            if not held_at(track, time, streams.get(stream) or {}) and not starts.has(time):
                 nearest = starts.nearest(time)
                 report.add("event.boundary", f"{file}: the event {event['event_id']!r} breaks the track {item['track_id']!r} at {float(time)!r}, and its stream has no segment that starts there (the nearest starts at {nearest!r}) and no held sample there: one boundary is one number.", file, here)
 
