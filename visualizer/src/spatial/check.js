@@ -3377,8 +3377,44 @@ function checkJunctions(add, relations, sound, file) {
  * (true or false); where it is not given, an event with no segment start at its time is left to the whole check
  * (RunView.verify), and only that check says `event.boundary`.
  */
+/**
+ * The starts of a stream's segments, read once for every event that breaks a track on it (F10 of the search, 10 December
+ * 2026): whether a time is one of them, as sameTime holds it, and the nearest, the first in their order at the least
+ * distance, as a reduce over them all gave it: grouped by value and sorted, the search widened from the two neighbours
+ * while the distance stays the least (the tools' validator's Starts).
+ */
+function startsOf(values) {
+  const groups = new Map();
+  values.forEach((value, k) => {
+    if (!isNumber(value)) return;
+    if (!groups.has(value)) groups.set(value, []);
+    groups.get(value).push([k, value]);
+  });
+  const keys = [...groups.keys()].sort((a, b) => a - b), lists = keys.map((key) => groups.get(key));
+  const distance = (j, time) => Math.abs(lists[j][0][1] - time); // one value a group (+0 and -0 one key, one distance)
+  return {
+    has: (time) => isNumber(time) && groups.has(time),
+    nearest(time) {
+      if (!keys.length) return null;
+      let low = 0, high = keys.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (keys[middle] < time) low = middle + 1;
+        else high = middle;
+      }
+      const near = [low - 1, low].filter((j) => j >= 0 && j < keys.length), best = Math.min(...near.map((j) => distance(j, time)));
+      let first = Math.min(...near), last = Math.max(...near);
+      while (first > 0 && distance(first - 1, time) === best) first -= 1;
+      while (last + 1 < keys.length && distance(last + 1, time) === best) last += 1;
+      let found = null;
+      for (let j = first; j <= last; j += 1) for (const [k, value] of lists[j]) if (Math.abs(value - time) === best && (found === null || k < found[0])) found = [k, value];
+      return found[1];
+    },
+  };
+}
+
 export function checkEvents(add, events, file, view, read, heldAt = null) {
-  const sound = [], ids = new Set(), taken = new Set();
+  const sound = [], ids = new Set(), taken = new Set(), startsBy = new Map();
   const supports = new Map(); // stream id -> the supports of its segments (the first stream of an id)
   for (const stream of Array.isArray(view.streams) ? view.streams : []) {
     if (isObject(stream) && isId(stream.stream_id) && Array.isArray(stream.segments) && !supports.has(stream.stream_id)) supports.set(stream.stream_id, stream.segments.filter((segment) => isObject(segment) && isObject(segment.support)).map((segment) => segment.support));
@@ -3415,9 +3451,11 @@ export function checkEvents(add, events, file, view, read, heldAt = null) {
         if (heldAt === null) add("event.interval", `${file}: the event ${JSON.stringify(event.event_id)} is known only within an interval, and is said to break the track ${JSON.stringify(item.track_id)}: it cannot drive a switch.`, file, here);
         continue;
       }
-      const track = read.tracks.get(item.track_id).track, starts = (supports.get(track.stream_id) ?? []).map((support) => support.start_s);
-      if (heldAt === null || starts.some((value) => sameTime(value, timing.time_s)) || heldAt(track, timing.time_s)) continue;
-      const nearest = starts.filter(isNumber).reduce((best, value) => (best === null || Math.abs(value - timing.time_s) < Math.abs(best - timing.time_s) ? value : best), null);
+      const track = read.tracks.get(item.track_id).track;
+      if (!startsBy.has(track.stream_id)) startsBy.set(track.stream_id, startsOf((supports.get(track.stream_id) ?? []).map((support) => support.start_s)));
+      const starts = startsBy.get(track.stream_id);
+      if (heldAt === null || starts.has(timing.time_s) || heldAt(track, timing.time_s)) continue;
+      const nearest = starts.nearest(timing.time_s);
       add("event.boundary", `${file}: the event ${JSON.stringify(event.event_id)} breaks the track ${JSON.stringify(item.track_id)} at ${timing.time_s}, and its stream has no segment that starts there (the nearest starts at ${nearest}) and no held sample there: one boundary is one number.`, file, here);
     }
   }

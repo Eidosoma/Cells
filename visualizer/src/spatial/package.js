@@ -2774,13 +2774,24 @@ export class RunView {
     // A track an exact event breaks is broken at the event's time: by a segment that starts there, or a held sample there.
     if (!this.read || !this.view) return;
     // A sample at the event's time breaks a track there in an entry whose every array is held or read at its samples only.
+    // Each segment's times are a set made once for every event (F10 of the search, 10 December 2026: each time scanned
+    // for each event); a set holds a value as includes found it (SameValueZero).
+    const timeSets = new Map();
+    const timeSet = (key) => {
+      if (!timeSets.has(key)) {
+        const parts = timesOf.get(key), values = parts === undefined ? undefined : new Set();
+        for (const part of parts ?? []) for (const value of part) values.add(value);
+        timeSets.set(key, values);
+      }
+      return timeSets.get(key);
+    };
     const heldAt = (track, time) => {
       if (typeof track.kind !== "string" || !own(TRACKS, track.kind) || typeof track.stream_id !== "string") return false;
       const roles = Object.keys(TRACKS[track.kind](track).policies);
       return (Array.isArray(track.segments) ? track.segments : []).some((entry) => {
         if (!(isObject(entry) && typeof entry.segment_id === "string" && isObject(entry.interpolation))) return false;
-        const times = timesOf.get(`${track.stream_id}\n${entry.segment_id}`);
-        return roles.every((role) => HELD.includes(entry.interpolation[role])) && Boolean(times?.some((part) => part.includes(time)));
+        const times = timeSet(`${track.stream_id}\n${entry.segment_id}`);
+        return roles.every((role) => HELD.includes(entry.interpolation[role])) && Boolean(times?.has(time));
       });
     };
     checkEvents((code, says, file, field) => this.note(new ReplayProblem(code, says, file, field)), this.declaredEvents.all, this.declaredEvents.file, this.view, this.read, heldAt);
