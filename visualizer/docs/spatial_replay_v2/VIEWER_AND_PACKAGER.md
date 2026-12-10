@@ -2263,12 +2263,12 @@ cause the view's). Counted, not timed, in Node and in the page's own profile at 
 - **Each part's frame composed from the world down again.** The reader's `frame` reads a frame's parent again for each
   frame it carries: a body's pose was read once for itself and once for each of its five parts, 192 poses and 544 frames
   a frame. The scene then composed a turning part's frame from its parent as the same placing found it (`composed`: the
-  phase about its mount by the contract's own rule, `phaseAttachment`): 32 poses and 64 frames a frame. Since section
-  18 it reads every frame at once (`framesAt`): one read a frame, and no pose or frame asked alone.
+  phase about its mount by the contract's own rule, `phaseAttachment`): 32 poses and 64 frames a frame. Since section 18 it reads every frame at once (`framesAt`), and since 18.16 the frames it places alone (the
+  scene's list, made once): one read a frame, and no pose or frame asked alone.
 - **Each turning frame's sharpness read at eight even steps** of every drawn frame's stretch (`sharpen`), 9 readings of
   each of 160 angles a frame: 1,440, and the part then read once more to be placed. Now its angle is read at the saved
   samples inside the stretch and its end (`sweptTurns`, the reader's `nextTime`; exact for a phase blended between its
-  samples, and a reversal at a saved sample is never lost), the stretch's start kept from the frame before, and the part placed by that reading (since section 18 by the reader's one read of every frame): at most 2 readings of each angle a frame (320 at 32 rods, 1,600 before; the reader's `valuesAt`
+  samples, and a reversal at a saved sample is never lost), the stretch's start kept from the frame before, and the part placed by that reading (since section 18 by the reader's one read of the frames placed, 18.16): at most 2 readings of each angle a frame (320 at 32 rods, 1,600 before; the reader's `valuesAt`
   352 a frame, 1,792 before). The readings of one frame are a fixed few (at most four), and the stretch's end is read
   at once once the angle swept reaches what draws the part as its swept form alone: else a slow frame, whose stretch
   holds many saved samples, read more, and made the next slower still.
@@ -2299,8 +2299,8 @@ the page's own style and layout the rest. Mended since (section 17.2): the swept
 
 **What the reader still makes at every call:** `RunView.sample`, `frame`, `pose` and `valuesAt` each make several
 objects for one entity's value (an array of its numbers, the rows' objects, the answer); at 32 bodies of five parts a frame asked for 32 poses, 64 frames and up to 320 samples. The reader now gives every
-frame of a run at a time, typed (`framesAt`, and every phase, `phasesAt`), and the scene reads the first (section 18.3): a
-frame of 32 bodies by their models asks for one read of every frame and up to 320 samples, the lens's sharpness.
+frame of a run at a time, typed (`framesAt`, and every phase, `phasesAt`), and the scene reads the first (section 18.3): a frame of 32 bodies by their models asks for one read of every frame (since 18.16, of the frames the scene places)
+and up to 320 samples, the lens's sharpness.
 
 **The address's words.** `exchange=<track id>`, with `;last=<seconds>` (the last stretch before the playhead, of that
 length; none: the whole run so far), `;whose=<entity or member id>` (one body's own share; none: every body together)
@@ -2406,7 +2406,7 @@ A package whose entries name a model of a kind the viewer has and an organism (`
   - each frame writes one matrix per body and one per turning part.
 - Every thread is one instance of one line (or of one tube), with its own colour and share of opacity. Each foot's drum is one instance of one form.
 - At 32 bodies with five parts each, the model draws as many objects as for one body, besides a whole cell for each of the few bodies drawn whole (`WHOLE_SLOTS`, four a form at most).
-- A frame reads every frame of the run once, typed, into the scene's own buffers (`framesAt`; section 18.3), each part's angle at most twice more for its sharpness (the lens's), none for a part of a body a few pixels on the screen or wholly off it (18.11), and the state and the colouring quantity once each for every entity at once. Nothing is made at a frame by the view.
+- A frame reads the frames the scene places once, typed, into the scene's own buffers (`framesAt` with the scene's list made once; sections 18.3 and 18.16), each part's angle at most twice more for its sharpness (the lens's), none for a part of a body a few pixels on the screen or wholly off it (18.11), and the state and the colouring quantity once each for every entity at once. Nothing is made at a frame by the view.
 - The forms the model's turning parts sweep are drawn in the scene's batches of swept forms (`SweptBatch`), as the run's own shapes' are: the bodies of revolution of one outline in two draws (solid and clear) for every body's parts.
 
 **A press, by instance.**
@@ -3134,18 +3134,22 @@ was turned. A row holds a check part way with a gate it releases (`RunChecks.gat
 alone, with `RunChecks.slice` 0 so that the check gives the thread back at every step): a check waiting at the gate is
 not pending, so that the page is read at rest meanwhile.
 
-**The store's budget while a check runs.** The reader's check sets its run's budget to no limit, so that every data file
-it read stays held while it reads on, and it takes an array it finds not held for one it could not read. The page
-lowering the budget meanwhile (a field or an exchange let go) would let the store evict what the check still reads, and
-the check would hold less without saying so. So while a check of a run is under way its store's budget stands at no
-limit, whatever the page asks, and once the check stops it is the budget the page asked for meanwhile (or the one before
-the check). The reader alone leaves it at no limit after its check.
+**The store's budget while a check runs** is the page's own. Since the reader's loose ends (`FIELDS.md`, "The reader's loose
+ends, 10 December 2026") the check sets no limit: it holds beyond the budget only the run's data files that are not
+fields' rows and the files of the rows it is reading, each pinned (`ArrayStore.pin`) so that the page's own reads never
+evict them, unpins them when it ends, is stopped or fails, and lets go of what it alone fetched while the store holds
+more than its budget; a data file let go all the same is read again, by its digest, before the arrays in it are read on.
+Before it, the check set the budget to no limit and took an array whose file was let go for one it could not read, and
+the view held the budget at no limit itself while a check ran (`pin` in `spatial_checks.js`). That stand-in is gone
+(18.15): it lifted the budget the reader now keeps.
 
-**What a check reads.** Each run's every data file, once, and a field's rows again one at a time (it lets go of a data
-file that holds only fields' rows once it has its digest, and of each row once it is done): the fixture `field-grid`'s
-run `solved`, 28 data files of 17,771 bytes, makes 68 fetches of 56,561 bytes in its check, and holds 3 files of 1,361
-bytes after it; the fixture `bodies-in-medium`'s run, 12 files of 241,472 bytes, 30 fetches of 278,336 bytes. The view
-reads a held row again once the check has let it go. A published page offers no package (section 5), so
+**What a check reads.** Since the reader's loose ends, each data file once: those that hold no field's rows first, then
+each file of fields' rows with its rows (its digest and every check of its rows at once), those the page asks for first
+first (18.15); a row asked for first is read once for the check and the picture together. The data builder's counts, by
+the resolver's own calls after one read of the field's saved times: `field-grid`'s run `solved`, 28 data files, 27 fetches
+in its check and none for the picture (before: 67, of which 15 files twice and 10 three or four times, and 1 for the
+picture); the field of 128 cells an axis, 39 data files, 38 fetches of 118.5 MB and none for the picture (before: 98 of
+335.5 MB, and 2 of 8.4 MB). The view reads a held row again only where the check let it go. A published page offers no package (section 5), so
 `tools/check_fetches.mjs`, which loads the published page's addresses, is unchanged; the browser check's rows that hold
 what a package fetches ("thirty seeks over the engine's run fetch nothing more once it is open"; the grid's "what the
 reader keeps stays flat over a long play") read the page at rest, after the check, and hold as before.
@@ -3160,9 +3164,9 @@ a fault planted that the check must catch:
 | A late check painting | A check held part way when the arms change: as it stops, the card is not made again and the picture not placed again, and 0.25 s (drawn before) stands in the look of loading until the check under way holds it | The rows a check let go held, drawn; and every check taken as the arms' (its stop makes the card again) |
 | A refused run's picture | At the first pause after the planted row fails, before the reader's words: the arm hidden, nothing of its field at its cells' middles (each pixel what stands there without it), the outline of its body chosen before taken down, the card's refusal; after a recolour (the scenes made anew) all still so | A refused run's picture put up again when its scene is made anew |
 
-**For the lead.** The check's progress is the saved rows its check has held, not the reader's `onProgress`: the reader
-says that `done` counts "cells of fields read", but it counts the check's steps' work (on `field-grid`'s run `solved`,
-22,850 against a `total` of 2,050), so the card shows no number from it. A run shown again after the visitor left is
+**For the lead.** The check's progress is the saved rows its check has held, not the reader's `onProgress`: `done` is the
+check's own work, in its own units, not cells (the reader says so since its loose ends; on `field-grid`'s run `solved`,
+22,850 against a `total` of 2,050 before them), so the card shows no number from it. A run shown again after the visitor left is
 checked again from its start (the reader has no resume): the rows drawn before go back to the look of loading
 meanwhile. Before the polish round, a data file the browser failed to fetch while a check ran was the
 reader's `path.missing`, and the page refused the run for it and never took the refusal back, whatever made the fetch
@@ -3179,8 +3183,8 @@ play); since then it never does (18.9).
 
 ### 18.3 Many bodies read typed; what a part sweeps; an exchange's rows
 
-**Many bodies, read typed.** The scene places every body and every turning part of a run from one read of every frame,
-once a placing: `RunView.framesAt(time, side, { positions, orientations, valid })`, into the scene's own buffers, made
+**Many bodies, read typed.** The scene places every body and every turning part of a run from one read of every frame
+(since 18.16, of the frames it places: the reader's `frames`, a list made once), once a placing: `RunView.framesAt(time, side, { positions, orientations, valid })`, into the scene's own buffers, made
 with it (`ArmScene.frameRead`), read the first time a placing asks for a frame (`readFrames`). A frame's slot
 (`ArmScene.frameOf`) is made the first time it is asked for, and its place and turn are views of those buffers, written
 anew at each placing: nothing is made at a frame. The reader reads each pose track and each phase track once for that
@@ -3194,17 +3198,17 @@ of four of them, at twelve placings (nine times, three of them on both sides; 10
 differ are the swept forms of the 20 parts at a machine, moved on purpose, below). The scene reading every frame typed
 for the shapes as well (before the choice below) left the same buffers byte for byte too.
 
-The typed read reads every phase track of the run. It is taken where the scene places a frame a recorded phase turns: a
-body model's turning parts, or a shape on such a frame or below one. A picture of a run's own shapes on its bodies alone
-(bodies-in-medium as its own shapes) still reads each body's frame alone (`frame()`), once a placing: there the typed read
+*As this round built it (until 18.16):* the typed read read every phase track of the run, and was taken where the scene
+placed a frame a recorded phase turns: a body model's turning parts, or a shape on such a frame or below one. A picture of
+a run's own shapes on its bodies alone (bodies-in-medium as its own shapes) still read each body's frame alone (`frame()`),
+once a placing: there the typed read
 would read 1,280 phase rows a frame at 256 bodies for frames no shape stands on. Counted both ways, the evidence is mixed:
 the typed read makes fewer of the reader's answers (a mean of 191 a frame against 256 at 32 bodies; 1,498 against 2,048
 at 256) but asks more of the reader (one `framesAt`, with 160 and 1,280 `entitiesAt` and 256 and 2,048 `lives` inside
 it, against 32 and 256 `frame`, each with its `pose`), and allocated more (about 0.44 MB a placing against 0.29 MB at 32
-bodies; 2.8 MB against 1.6 to 2.0 MB at 256, the heap's sampling varying by about a quarter from run to run). *For the
-lead:* which to keep is a choice (`ArmScene`'s `typedFrames`: `Boolean(body) || …` dropped reads typed always; the Node
-test's count "as their own shapes" then turns to one `framesAt`); and a `framesAt` given the frames wanted (a list or a
-mask made once), reading only the tracks they need, would settle it.
+bodies; 2.8 MB against 1.6 to 2.0 MB at 256, the heap's sampling varying by about a quarter from run to run). The reader's `framesAt` for the frames a caller wants settled it (18.16): the scene now reads typed wherever the reader
+has the call, the frames it places given as a list made once, so that a run's own shapes on its bodies alone read the
+pose track and no phase track.
 
 What one placing asks of the reader and makes, counted over 30 frames of play, the scene placed alone (bytes by the
 heap's sampling profiler at an interval of 1 byte, within about a quarter from run to run):
@@ -3233,10 +3237,11 @@ last time of the run among them); planted, the frames read one saved step (1/16 
 turned (the same turn, other bits): each caught. Its counts at 32 bodies, and at 256 where a package of them is given
 (`CELLS_MEDIUM_256`, a packed bodies-in-medium of 256 bodies; it says it is skipped where none is): by their models one
 `framesAt`, no `frame`, `pose` or `sample`, one `entitiesAt` (the reader's own: 5 a body), the scene's buffers and slots
-the same objects after 30 frames; as their own shapes each body's `frame` once. And by the browser check's row "bodies:
+the same objects after 30 frames; as their own shapes each body's `frame` once (since 18.16, one `framesAt`
+given the scene's list, and no `frame`). And by the browser check's row "bodies:
 13" on the card: 30 frames played by their models at 32 bodies and, where the check serves a package of them, at 256,
-after a short play in which each part's swept form is first made; each placing reads every frame once and, while it
-places, asks for no body's or part's frame, no pose and no phase alone; every frame placed is the reader's `frame()` bit
+after a short play in which each part's swept form is first made; each placing reads every frame once (since 18.16, the
+frames the scene places) and, while it places, asks for no body's or part's frame, no pose and no phase alone; every frame placed is the reader's `frame()` bit
 for bit; no geometry made; planted, the frames read one step off.
 
 **What a part sweeps, begun where its thread begins.** While a part turns too fast to be followed, what its thread sweeps
@@ -3578,7 +3583,7 @@ shapes, the angles read at a playing frame fall from a mean of 1,579 (2,560 at m
 at 32. By their models the counts are as before where there is no screen to judge on.
 
 **A body a few pixels on the screen, or wholly off it.** Such a body is placed whole by the frames read (its body and each
-turning part where the scene's one read of every frame puts them, bit for bit, as before) and drawn as itself at its level:
+turning part where the scene's one read of its frames puts them, bit for bit, as before) and drawn as itself at its level:
 its silhouette and each thread a line one pixel wide at its recorded angle, at its whole share. But no turn of its parts
 can be seen there, sharp or blurred, so the lens reads no angle of them for their sharpness, and what they sweep is
 neither shown nor placed (`BodyScene.judge`, `UNSEEN_PIXELS`, `src/lenses/spatial_body.js`). The view judges it at each
@@ -3666,7 +3671,7 @@ otherwise), each with its faults planted:
 
 | Never drawn | Held by | The fault planted |
 | --- | --- | --- |
-| A body placed from a row that is not read | At each of 30 playing frames, at the opening's view, far and near: every body shown exactly where the scene's one read of every frame holds its frame (`valid`), at the place that read gives, bit for bit; in Node, every body's and part's turn the reader's `frame()`, bit for bit | One body's frame not held by the read (its `valid` naught), and the scene taking every frame as held |
+| A body placed from a row that is not read | At each of 30 playing frames, at the opening's view, far and near: every body shown exactly where the scene's one read of its frames holds its frame (`valid`), at the place that read gives, bit for bit; in Node, every body's and part's turn the reader's `frame()`, bit for bit | One body's frame not held by the read (its `valid` naught), and the scene taking every frame as held |
 | A part's sweep, or its sharpness, from an angle not read at the frame drawn | Every sweep shown or placed is of a part whose phase track the lens read for that frame; each body under the bound (its room worked out by the check from the model's thread and the camera's own numbers), not whole and not held, has no angle read, nothing swept, and its threads at their whole share; each body over it and in view is read | A far body's sweep drawn from an unread phase (the lens leaving its angle unread, the model drawing its sweep as if swept to the full); in Node, the view judging every body seen, as before: every far body's parts read and swept again |
 | A body held, near or whole left unread | Body 5 chosen, far: its parts read and swept at every frame, no other under the bound; near body 9: its parts read and swept | (each held at every frame) |
 | A value on the screen not written while the run plays | The card's table at 256 bodies over 30 frames of play: only rows on the screen written, some of them; paused, every row written at the playhead, those off the screen among them | No row written while the run plays |
@@ -3714,13 +3719,15 @@ each frame (three.js's `updateMatrixWorld`, about 2 to 3 per cent).
 
 The reader's whole check reads every data file of the run first, each once, then each saved row of its fields; a field
 is drawn at a time only once the check has held that time's rows (18.2). On a field of 256 cells an axis the first held
-row was drawn 27.5 s after the first picture (18.8). Until the reader can be told which rows to hold first (the other
-builder's work, 18.14), the card says how far the check is, in the reader's own counts, and the bodies play meanwhile
+row was drawn 27.5 s after the first picture (18.8). Until the reader could be told which rows to hold first (the other builder's work, 18.14; told since
+18.15), the card says how far the check is, in the reader's own counts, and the bodies play meanwhile
 (18.9):
 
 - While no row of its fields is held yet: "Being checked whole by the reader: 0 of the 12 saved rows of its fields held
-  so far (the check reads each of the run's data files first, and its store has fetched 37 of the 120 since the check
-  began). It is not said to be sound until the check ends. A field is drawn at a time once the check has held that
+  so far, those of the time shown first (the check reads the run's other data files before its fields' rows, and its
+  store has fetched 37 of the run's 120 data files since the check began)." ("…, those of the time shown first" and the
+  other data files read before the rows since 18.15; this round wrote "(the check reads each of the run's data files
+  first, and its store has fetched 37 of the 120 since the check began)".) It is not said to be sound until the check ends. A field is drawn at a time once the check has held that
   time's saved rows: until then the field drawn last stands, said with the time it is of, or the look of loading, and
   the bodies play meanwhile." The count of data files is the run's store's own (`store.held().fetched`, since the check
   began; a file the page fetched to draw counts too, and none is counted past the run's data files), of the run's data
@@ -3732,8 +3739,8 @@ builder's work, 18.14), the card says how far the check is, in the reader's own 
 
 Where a field's rows are held as the check goes, the field shows each time's picture once held, and the picture drawn
 last, with its time, at a time not yet held (18.9). Held by the browser check's row "grids: 15.9" (the run's check held
-at its first pause, before any row: 30 frames of play place its bodies at the playhead, none held; the card's line says
-that the check reads the run's data files first, with the store's count of them since it began, of all of them, and that
+at its first pause, before any row: 30 frames of play place its bodies at the playhead, none held; the card's line says that the check reads the run's data files first, with the store's count of them since it began, of all of them (since
+18.15: the rows of the time shown first, the run's other data files before its fields' rows), and that
 a field is drawn once held, the bodies playing meanwhile; the field stands in the look of loading), and by "grids: 15.2"
 as turned (18.9).
 
@@ -3764,7 +3771,7 @@ check began (18.12); the fetch's pauses and its rest rule (18.10); `UNSEEN_PIXEL
 ### 18.14 With the reader's two new calls; what it costs: to be measured
 
 **What the view would change to use the reader's two new calls** (the other builder's, not merged while this round was
-built):
+built; both are used since the view's round that followed: 18.15, 18.16):
 
 - *`framesAt` for the frames a caller wants*: the lines of 18.11, "With the reader's `framesAt` for the frames a caller
   wants" (the scene's `typedFrames`, a list of the frames it places made once, `readFrames` passing it).
@@ -3796,3 +3803,88 @@ when it ended, the reader's longest hold and the page's longest task. `tools/mea
 `--check`, `--play-open` and `--read-field`, records every failed request with the browser's reason and how each arm
 reads its frames (`frames_read`); the table marks a case void where another's process or browser stood beside it, the
 page logged an error, a request failed, or an opening's check did not end sound.
+
+### 18.15 The rows a check holds first
+
+The view's last round of revision 2.0, built on 10 December 2026 on the branch `spatial-replay-20-two-calls`, from
+`spatial-replay-20` at `5cdd840a5`: the view on the reader's two new calls (`FIELDS.md`, "The reader's loose ends, 10
+December 2026"). It changes nothing in the contract, the reader or the validators.
+
+**What is built** (`src/lenses/spatial_checks.js`). Before a run's check begins, and again wherever the playhead moves or
+the field shown changes while it runs (the lens's `show` calls `RunChecks.asks`), the check is asked to hold first the
+saved rows of the field the page shows, where the run gives it: at the playhead (the arm's own time, on its side), then at
+the field's saved time just after it and the one just before it (`RunChecks.shownAt`, `firstWants`, `ask`; the reader's
+`run.fieldRowsFirst`). It is asked again only where what it asks changed: the field shown, or the playhead's saved rows
+(the reader's `fieldRows`; its time and side while the field's saved times are not read yet), so that a play between two
+saved times asks nothing. The check's own pauses (one after each row it holds, at least) and the card's line, written
+again twice a second while the check runs, ask too, so that the times either side are added once the field's saved times
+are read, though the page stands still. The card says it: "…saved rows of
+its fields held so far, those of the time shown first…". A row is still drawn only where `fieldRowsHeld` is true (18.2),
+and the picture drawn last stands meanwhile (18.9). **The view's budget wrapper is gone** (`pin` and its letting go): it held the store's budget
+at no limit while a check ran, which lifted the budget the reader now keeps itself (18.2).
+
+**Held by** the browser check's row "grids: 15.10" (on `field-grid`, its check held after each step, `solved-level`
+shown at 0.75 s): asked before the check begins, the first row the check holds is 0.75 s's, and the card says the time
+shown is held first; held there (one row of the field held), the playhead sent to 0.25 s, the next row the check holds is
+0.25 s's; the check then ends sound. Planted, each caught and held again: the rows shown not asked for (the check's own
+order: its first row another); the ask not moved with the playhead (the next row another than 0.25 s's).
+
+**Rows turned:** "grids: 15.1" (the store's budget while the check runs: it held the budget at no limit, the view's
+wrapper's; it holds now that the budget is the page's own, no limit set, and that the page letting the field go evicts
+nothing the check reads on in, the reader keeping it pinned); "grids: 15.9" (the card's words: it held "the check reads
+each of the run's data files first, and its store has fetched N of the M since the check began"; it holds "…held so far,
+those of the time shown first (the check reads the run's other data files before its fields' rows, and its store has
+fetched N of the run's M data files since the check began)"). And three rows' set-up, their claims unchanged: "grids:
+15.2" (the rows of 0 and 0.25 s held and not 0.5 s's: the check now holds the time shown, 0.25 s, first, then 0.5 s, so
+the time shown is 0 s while the check goes on to them, and 0.25 s again once it is held there); "grids: 15.5" (the rows
+before the planted one held: its gate held the check once 0.5 s's row was held, which was its third; it holds it now once
+0 s's is held too, the check taking 0.25, 0.5 and 0 s first, in that order); and "grids: 9." (the probe while level 0's brick is
+on its way: the check now holds the time shown's rows first, at every level, and reads them with the picture, so level 0
+was held before the press, and the coarsest level held was factor 4's; the row now lets go of every level's files of the
+time shown but the drawn level's, factor 2's, before it presses, as the page alone left them).
+
+### 18.16 The frames the scene places, read by `framesAt`
+
+**What is built** (`src/lenses/spatial_scene.js`). The scene reads typed wherever the reader has the call
+(`typedFrames`), a run's own shapes on its bodies alone among them: the frames it places, given as a list made once as the
+scene is made (`frameWant`: each shape's frame, each body's frame and each turning part's frame of the body model, each
+field's frame), and every frame they hang from (`frameWanted`), the options given to `framesAt` made once too (`frameAsk`,
+so that the reader works out what the list needs once). The reader composes only those frames and reads only the pose and
+phase tracks that place them: a run's own shapes on its bodies alone read the pose track, and no phase track. A frame
+asked for that is not on the list (a guest's own) is read alone, once a placing (`frame()`), as every frame is where the
+reader has no typed read.
+
+**Counted** (the Node test "many bodies placed from one read of every frame", `tests/spatial_body_models.test.mjs`, 30
+playing frames of the scene placed alone, the most a frame asks of the reader; "before" counted on the same code with
+the old path taken, `typedFrames` false for the shapes and the list not given for the models, by a script in the lane's
+scratch, `two-calls/me/count_frames.mjs`):
+
+| A frame of | Before | After |
+| --- | --- | --- |
+| 32 bodies as their own shapes (192 frames in the run, 32 on the list) | 32 `frame`, with 32 `frame` and 32 `pose` inside them and 64 `lives` in all; 32 `alive` | 1 `framesAt`, with the pose track once (`posesAt`), no phase track, and 96 `lives` in all; 32 `alive` |
+| 256 bodies as their own shapes (1,536 frames, 256 on the list) | 256 `frame`, with 256 `frame` and 256 `pose` inside them and 512 `lives`; 256 `alive` | 1 `framesAt`, the pose track once, no phase track, 768 `lives`; 256 `alive` |
+| 32 bodies by their models (192 frames, all 192 on the list) | 1 `framesAt`: the pose track once, 160 phase tracks (`entitiesAt`), 608 `lives`; 1 `entitiesAt` and 224 `alive` | the same |
+| 256 bodies by their models (1,536 frames, all on the list) | 1 `framesAt`: the pose track once, 1,280 phase tracks, 4,864 `lives`; 1 `entitiesAt` and 1,792 `alive` | the same |
+
+As their own shapes a frame now asks one call of the reader in place of n, and no `frame`, `pose` or `sample`; the reader
+answers from one read of the pose track, in which it asks `lives` twice a body where `frame()` asked it once. By their
+models every frame of the run is on the list (each body's and each of its five turning parts'), so nothing changes there.
+Each shape is placed where the reader's `frame()` puts it, bit for bit, at three times on both sides, and every body and
+part by their models as before (at the test's nine times, on both sides). On the
+card, the row "bodies: 13." as their own shapes (at 32 bodies, and at 256 where the check serves them): each of 20
+placings reads the frames the scene places at once, asks for no frame alone and no phase track, and places each shape
+where the reader's `frame()` puts it, bit for bit; planted, the scene's list given up (every frame and phase track read).
+
+**Rows turned:** the Node test's count "as their own shapes" (it held each body's frame asked alone, n a placing, and no
+read of every frame; it holds one `framesAt` with no phase track read, the pose track once).
+
+### 18.17 What it costs: to be measured
+
+Not measured by the builder: the lane's scratch holds `two-calls/measure.sh`, for the lead to run in a window when no
+builder is working, with `two-calls/measure-table.mjs` for its tables. Its cases: a field of 128 and of 256 cells an axis
+(the polish round's packages, 12 saved times from 0 to 1 s and one moving body) opened paused at 0.5 s, in the run's
+middle (between its sixth and seventh saved times, which the check's own order takes sixth and seventh), with its level
+shown, each run's check measured as the page runs it (when the first held row was drawn, whether the first row the check
+held was the time shown's, as the measuring tool now records it: `checks.first_held_the_time_shown`, from
+`RunChecks.measures`; when the check ended, the reader's longest hold and the page's longest task); and 256 bodies at
+1 s, as their own shapes and by their models.
