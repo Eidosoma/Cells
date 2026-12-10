@@ -266,6 +266,11 @@ if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), mediumFixture, "
 const BODY_WORK = path.join(scratch, "body-variants"), BODY_VARIANTS_SHOWN = ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only", "medium-mixed", "medium-taxon", "medium-displays"];
 writeBodyPackages(ROOT, fixtures, BODY_WORK, packages, ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only"]);
 writeBodyPackages(ROOT, mediumFixture, BODY_WORK, packages, ["medium-mixed", "medium-taxon", "medium-displays"]);
+// And bodies-in-medium at 256 bodies where the check is given one, packed (CELLS_MEDIUM_256: the fixture tool's
+// --medium-bodies 256, then the packager; about 40 s to pack, so not made here), served as bodies-in-medium-256 for the row
+// "bodies: 13"; the row says it is skipped where none is given.
+const MANY = process.env.CELLS_MEDIUM_256 && existsSync(path.join(process.env.CELLS_MEDIUM_256, "experiment_package.json")) ? "bodies-in-medium-256" : null;
+if (MANY) cpSync(process.env.CELLS_MEDIUM_256, path.join(packages, MANY), { recursive: true });
 // The charts' own package (tools/make_chart_fixture.py): two runs of a wheel, a level with one sample that leaps, a
 // total, five parts with states and a gate that opens, 2,049 fast samples a run. Invented numbers, and it says so.
 const BUSY = "busy-parts";
@@ -305,7 +310,7 @@ for (const name of GRID_VARIANTS) cpSync(path.join(scratch, "grids", name), path
 // forms and in one of none.
 writeModelledPackages(path.join(packages, MODELLED_PACKAGE), path.join(scratch, "modelled"), MODELLED_VARIANTS);
 for (const name of MODELLED_VARIANTS) cpSync(path.join(scratch, "modelled", name), path.join(packages, modelledPackage(name)), { recursive: true });
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, EARLIER].sort(); // what the server lists
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, EARLIER, ...(MANY ? [MANY] : [])].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -2627,7 +2632,7 @@ try {
   await modelledRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, ROTOR, MEDIUM: MEDIUM_PACKAGE, COMPARED });
 
   // ---- each body drawn by the model its package names; a population turned by its poses (section 17): their rows.
-  await bodiesRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT }, { medium: MEDIUM_PACKAGE });
+  await bodiesRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT }, { medium: MEDIUM_PACKAGE, many: MANY });
 
   // ---- an exchange's marks, every body's trail, a body's card among many, 32 bodies played (revision 2.0, section 16):
   // their rows, in their own module, on this page.

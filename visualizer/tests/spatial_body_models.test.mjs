@@ -3,27 +3,31 @@
 // entry and never guessed where one is given, every body of a run drawn by one drawing of each kind of part, a press
 // answered with the entity a port binds or with the picture's own, and a population's shape placed by a pose track;
 // a package opened by its model where it names an organism this viewer holds, each body at its own level of detail,
-// every display a place takes with its never-draws, a member placed by its pose track alone, and the machine at a
-// turning part's foot with its never-draws and its counts.
+// every display a place takes with its never-draws, a member placed by its pose track alone, the machine at a turning
+// part's foot with its never-draws and its counts, every body and turning part placed from one read of every frame (bit
+// for bit the reader's `frame()`, its faults planted, what a frame asks of the reader counted), and what a fast part
+// sweeps begun where its thread begins, above the machine.
 //
 // What the picture must be is worked out here from each fixture's own rule (tools/make_replay_fixtures.py,
 // bodies-in-medium and moving-rod), each variant's (tools/lib/spatial_body_packages.mjs) and the machine's own file
 // (data/machines/): never from the view's own answer. The packages are written and packed here, under out/. No engine is
-// run and no browser is started. About 15 seconds (15.1 s by the test runner's own report, 10 December 2026, beside
-// other jobs; 8.7 s before the machine's test, which takes about 2 to 4 s of it): it packs three fixtures and ten
+// run and no browser is started. About 13 to 15 seconds (12.9 s by the test runner's own report, 10 December 2026, the
+// frames' round, beside other jobs; 15.1 s before it; 8.7 s before the machine's test, which takes about 2 to 4 s of it;
+// the read of every frame about 0.5 s, and about 2 s more where 256 bodies are given): it packs three fixtures and ten
 // variants of them (the packager's validators each time), builds the whole cell for 32 bodies about a dozen times and
-// for 32 and 256 bodies once each, opens eleven lenses and plays 32 bodies with five turning parts each for 30 frames in two;
-// it compiles and runs no world. Its reason: the binding read from the entries, the opening, the many bodies' drawing
-// and its levels, the displays, a press on the picture's own, a population turned by its poses and the machine at a
+// for 32 and 256 bodies once each, opens eleven lenses and plays 32 bodies with five turning parts each for 30 frames in
+// four; it compiles and runs no world. Its reason: the binding read from the entries, the opening, the many bodies'
+// drawing and its levels, the displays, a press on the picture's own, a population turned by its poses, the machine at a
 // foot (read once from its file, turned by the recorded angle alone, pressed and outlined, and never drawn without a
-// taxon or a file that holds) are reached by no other test.
+// taxon or a file that holds), every frame placed from one read of them all and what a fast part sweeps at a foot are
+// reached by no other test.
 //
 //   node --test tests/spatial_body_models.test.mjs
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
@@ -234,7 +238,7 @@ test("32 bodies with five turning parts each, drawn by their models: one drawing
   body.dispose();
 });
 
-test("a press on a part of the picture that no port binds says that it is the picture's own, and opens no card of the run; 32 bodies played with their models cost the reader one pose a body and at most two readings a part", async () => {
+test("a press on a part of the picture that no port binds says that it is the picture's own, and opens no card of the run; 32 bodies played with their models ask the reader for every frame at once, once a frame, and for each part's angle at most twice", async () => {
   const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "bodies-in-medium")), document: null, species: SCENE.species, autoplay: false }));
   // Opened as every package opens: the run's own shapes; "Drawn as" offers the model the run names.
   assert.deepEqual([lens.bodies.id, lens.bodies.choices().map((item) => [item.id, item.offered])], [null, [[ID, true]]]);
@@ -275,31 +279,172 @@ test("a press on a part of the picture that no port binds says that it is the pi
   assert.ok(!saysOwn(), "a part of the picture that no port binds, opening a card of the run, is caught");
   model.own = own;
   assert.ok(saysOwn());
-  // Played: what one drawn frame asks of the reader, counted.
+  // Played: what one drawn frame asks of the reader, counted: what the view asks (`top`), and what the reader asks of
+  // itself to answer it (`inner`).
   model.setLevel(0);
-  const run = lens.arms[0].run, counts = new Map();
-  for (const name of ["pose", "frame", "sample", "entitiesAt"]) {
-    const real = run[name];
-    run[name] = function (...args) {
-      counts.set(name, (counts.get(name) ?? 0) + 1);
-      return real.apply(this, args);
-    };
-  }
+  const run = lens.arms[0].run, counted = countCalls(run, ["pose", "frame", "sample", "entitiesAt", "framesAt", "phasesAt"], [[scene, "frameOf"], [scene.body, "place"]]);
   lens.player.playing = true;
   const seen = [];
   for (let k = 1; k <= 30; k += 1) {
     lens.player.time = 0.25 + k / 60;
     await run.prepare(lens.player.time);
-    counts.clear();
+    counted.clear();
     lens.show();
-    seen.push(Object.fromEntries(counts));
+    seen.push(counted.now());
   }
   lens.player.playing = false;
+  counted.undo();
   const most = (name) => Math.max(...seen.map((one) => one[name] ?? 0));
-  // Each body's pose once, each part's angle at most twice, and each row the picture shows read once for every entity
-  // at once (the parts' state among them), however many bodies.
-  assert.ok(most("pose") <= 32 && most("sample") <= 2 * 160 && most("entitiesAt") <= 8, JSON.stringify(seen.slice(0, 3)));
+  // Every frame of the run read at once, once a frame; while the scene and its model place, no frame, pose or angle asked
+  // at all (`scene.`, the reader's own calls among them); each part's angle at most twice in all (the lens's sharpness:
+  // the saved sample inside the frame's stretch and its end, spatial.js, sweptTurns); each row the picture shows read once
+  // for every entity at once (the parts' state among them), however many bodies. The reader reads each of the 160 phase
+  // tracks once for that one read (`inner`). What the lens asks for its own ends, outside the scene, is not this row's.
+  // Before the typed read: 32 poses and 32 frames a frame, the same angles (row turned, 10 December 2026: `pose` at most
+  // 32, `sample` at most 320, `entitiesAt` at most 8, each counted with the reader's own calls among them).
+  assert.ok(most("framesAt") === 1 && most("scene.frame") === 0 && most("scene.pose") === 0 && most("scene.sample") === 0 && most("sample") + most("inner.sample") <= 2 * 160 && most("entitiesAt") <= 8 && most("inner.entitiesAt") === 160, JSON.stringify(seen.slice(0, 3)));
   lens.dispose();
+});
+
+/**
+ * Count the calls of a run's reader by name, in place: `now()` gives { name: calls the view made, "inner.name": calls
+ * the reader made of itself to answer them, "scene.name": every call, either way, made while the scene or its body model
+ * placed (inside the methods `within` lists, [object, name] each) } since `clear()`; `undo()` gives the run and those
+ * objects their own calls back.
+ */
+function countCalls(run, names, within = []) {
+  const counts = new Map(), real = new Map(), own = new Set(names.filter((name) => Object.hasOwn(run, name)));
+  let depth = 0, inScene = 0;
+  const add = (key) => counts.set(key, (counts.get(key) ?? 0) + 1);
+  for (const name of names) {
+    real.set(name, run[name]);
+    run[name] = function (...args) {
+      add(depth ? `inner.${name}` : name);
+      if (inScene) add(`scene.${name}`);
+      depth += 1;
+      try {
+        return real.get(name).apply(this, args);
+      } finally {
+        depth -= 1;
+      }
+    };
+  }
+  for (const [object, name] of within) {
+    const call = object[name];
+    object[name] = function (...args) {
+      inScene += 1;
+      try {
+        return call.apply(this, args);
+      } finally {
+        inScene -= 1;
+      }
+    };
+  }
+  const undo = () => {
+    real.forEach((call, name) => (own.has(name) ? (run[name] = call) : delete run[name]));
+    for (const [object, name] of within) delete object[name];
+  };
+  return { now: () => Object.fromEntries(counts), clear: () => counts.clear(), undo };
+}
+
+// Many bodies placed from one read of every frame (RunView.framesAt; VIEWER_AND_PACKAGER.md, section 18): what the
+// scene places is held to the reader's own `frame()`, bit for bit, never to the view's answer. The counts before the
+// typed read, by the lane's script of 10 December 2026 (the scene placed alone, over 30 frames): by their models, at 32
+// bodies 32 frames, 32 poses and 160 phases asked a frame, 224 lives; at 256, 256, 256, 1,280 and 1,792. As their own
+// shapes the scene still asks each body's frame alone (its typed read would read every phase for nothing): 32 and 256.
+// At 256 bodies where a package of them is given (CELLS_MEDIUM_256: a packed bodies-in-medium of 256 bodies, the fixture
+// tool's --medium-bodies 256), and said to be skipped where none is: packing one takes about 40 s.
+test("many bodies placed from one read of every frame: each body and turning part placed bit for bit where the reader's frame() puts it, at several times on both sides (never a frame that differs, each fault planted); what a frame asks of the reader counted at 32 bodies, and at 256 where a package of them is given", async (t) => {
+  const scale = 0.001, origin = [0, 0, 0];
+  const bits = (a, b) => a.length === b.length && Array.prototype.every.call(a, (value, k) => Object.is(value, b[k]));
+  /** Every frame the scene placed at a time, and every body and part the model was given, against the reader's frame(). */
+  const placedAsRead = (run, scene, model, time, side) => {
+    for (const id of run.frames.keys()) {
+      const slot = scene.frameOf(id, time, side), frame = run.frame(id, time, side);
+      if (slot.available !== frame.available || (frame.available && !(bits(slot.position, frame.position) && bits(slot.orientation, frame.orientation)))) return false;
+    }
+    for (let b = 0; b < model.bodies; b += 1) {
+      const binding = model.bindings[b], frame = run.frame(binding.body.frame, time, side), shown = run.alive(binding.body.entity, time, side) && frame.available;
+      if (model.bodyShown[b] !== (shown ? 1 : 0)) return false;
+      if (shown && !(bits(model.bodyAt.subarray(3 * b, 3 * b + 3), frame.position.map((value, n) => (value - origin[n]) * scale)) && bits(model.bodyTurn.subarray(4 * b, 4 * b + 4), frame.orientation))) return false;
+    }
+    for (let k = 0; k < model.count; k += 1) {
+      const part = model.turning[k], frame = run.frame(part.frame, time, side), shown = model.bodyShown[model.partBody[k]] === 1 && run.alive(part.entity, time, side) && frame.available;
+      if (model.partShown[k] !== (shown ? 1 : 0)) return false;
+      if (shown && !(bits(model.partAt.subarray(3 * k, 3 * k + 3), frame.position.map((value, n) => (value - origin[n]) * scale)) && bits(model.partTurn.subarray(4 * k, 4 * k + 4), frame.orientation))) return false;
+    }
+    return model.bodies > 0 && model.count > 0;
+  };
+  const TIMES = [[0, "at"], [0.25, "at"], [0.3, "at"], [0.5, "before"], [0.5, "at"], [1.03125, "at"], [1.75, "before"], [2, "before"], [2, "at"]];
+  const run = await open("bodies-in-medium", "swimming"), body = new BodyScene(run, CHOICE, bindRun(run).bodies), scene = new ArmScene(run, { scale, colours: COLOURS, body }), model = body.model;
+  assert.ok(scene.typedFrames, "a scene with a body model reads every frame at once");
+  const heldEverywhere = async () => {
+    for (const [time, side] of TIMES) {
+      await run.prepare(time, { side });
+      scene.place(time, side, origin);
+      if (!placedAsRead(run, scene, model, time, side)) return false;
+    }
+    return true;
+  };
+  assert.ok(await heldEverywhere(), "every frame placed as the reader's frame() gives it, bit for bit");
+  // Planted: the frames read one saved step (1/16 s) off; and every orientation's sign turned (the same turn, other bits).
+  const real = run.framesAt;
+  run.framesAt = function (time, side, options) {
+    return real.call(this, Math.min(this.end, time + 1 / 16), side, options);
+  };
+  assert.ok(!(await heldEverywhere()), "planted: a frame read one step off is caught");
+  run.framesAt = function (time, side, options) {
+    const found = real.call(this, time, side, options);
+    for (let n = 0; n < found.orientations.length; n += 1) found.orientations[n] = -found.orientations[n];
+    return found;
+  };
+  assert.ok(!(await heldEverywhere()), "planted: an orientation's sign turned is caught");
+  delete run.framesAt;
+  assert.ok(await heldEverywhere());
+
+  /** What one frame asks of the reader, over 30 frames of play from 0.25 s, the scene placed alone: the most of each count, and whether the view made anything. */
+  const framesOf = async (on, scene) => {
+    const counted = countCalls(on, ["frame", "framesAt", "phasesAt", "pose", "sample", "entitiesAt", "alive"]), seen = [];
+    await on.prepare(0.25);
+    scene.place(0.25, "at", origin);
+    const held = () => [scene.frameRead.positions, scene.frameRead.orientations, scene.frameRead.valid, ...scene.frameSlots.values()];
+    const before = held();
+    for (let k = 1; k <= 30; k += 1) {
+      await on.prepare(0.25 + k / 60);
+      counted.clear();
+      scene.place(0.25 + k / 60, "at", origin);
+      seen.push(counted.now());
+    }
+    counted.undo();
+    const after = held(), most = {};
+    for (const one of seen) for (const [name, count] of Object.entries(one)) most[name] = Math.max(most[name] ?? 0, count);
+    return { most, kept: after.length === before.length && after.every((item, k) => item === before[k]) };
+  };
+  const countedAt = async (on, n) => {
+    const bound = bindRun(on), modelled = new BodyScene(on, CHOICE, bound.bodies), drawn = new ArmScene(on, { scale, colours: COLOURS, body: modelled });
+    modelled.model.setLevel(0);
+    const models = await framesOf(on, drawn);
+    assert.ok(placedAsRead(on, drawn, modelled.model, 0.75, "at"), `${n} bodies placed as the reader's frame() gives them, bit for bit`);
+    drawn.dispose();
+    modelled.dispose();
+    const plain = new ArmScene(on, { scale, colours: COLOURS }), shapes = await framesOf(on, plain);
+    plain.dispose();
+    console.log(`# a frame of ${n} bodies, what it asks of the reader: by their models ${JSON.stringify(models.most)}; as their own shapes ${JSON.stringify(shapes.most)}`);
+    // By their models: one read of every frame (the reader reading each phase track once for it, 5 a body), no frame, pose
+    // or phase asked alone, the parts' state row once; nothing made by the view: its buffers and slots the same objects.
+    assert.deepEqual([models.most.framesAt, models.most.frame ?? 0, models.most.pose ?? 0, models.most.sample ?? 0, models.most["inner.frame"] ?? 0, models.most["inner.pose"] ?? 0, models.most["inner.sample"] ?? 0, models.most.entitiesAt, models.most["inner.entitiesAt"], models.kept], [1, 0, 0, 0, 0, 0, 0, 1, 5 * n, true], JSON.stringify(models.most));
+    // As their own shapes: each body's frame once, and no read of every frame.
+    assert.deepEqual([shapes.most.framesAt ?? 0, shapes.most.frame, shapes.most.pose ?? 0, shapes.most.sample ?? 0], [0, n, 0, 0], JSON.stringify(shapes.most));
+  };
+  await countedAt(run, 32);
+  const many = process.env.CELLS_MEDIUM_256;
+  if (many && existsSync(path.join(many, "experiment_package.json"))) {
+    const pkg = await openPackage(folderResolver(many)), big = await pkg.openRun(pkg.runs[0].run_id);
+    assert.equal(bindRun(big).bodies.length, 256);
+    await countedAt(big, 256);
+  } else t.diagnostic("256 bodies: skipped, no package of them given (CELLS_MEDIUM_256)");
+  scene.dispose();
+  body.dispose();
 });
 
 test("a population's shape placed by a pose track: each member turned by its recorded pose in the one draw, a turn whose w is below naught kept as written, and its outline's hull from the same row", async () => {
@@ -786,6 +931,39 @@ test("the machine at a turning part's foot: drawn from the viewer's own machine 
   model.ownHull = () => null;
   assert.deepEqual([outlined(entityId(run.id, part0)).own, outlined(ownPartId(run.id, "motor", part0)).own], [[], []], "planted: no hull where the model says it draws no such part");
   model.ownHull = hull;
+
+  // ---- While a part turns too fast to be followed (its frame's sharpness 0: its thread wholly what it sweeps), what its
+  // thread sweeps begins where the thread does: where the machine's turning line ends at a foot where the machine is drawn
+  // (the thread's tube's row), at the foot where the drum stands. A press at the ring that stands in the wall, across the
+  // machine's axis, then meets the machine and not the sweep: the picture's own. Planted: the sweep begun at the mount,
+  // over the machine's rings, where a press chooses the turning part.
+  for (const part of model.turning) scene.setSharpness(part.frame, 0);
+  const wall = at.get(shells[0].id), toWall = rayTo(still0, [0, wall.mid, (wall.radius + wall.bore) / 2]);
+  const sweptHeld = async () => {
+    await placeAt(0.3);
+    scene.group.updateMatrixWorld(true);
+    let worst = 0, atMachine = 0, shown = 0;
+    for (let p = 0; p < model.count; p += 1) {
+      const swept = body.swept[p];
+      if (!swept?.mesh.visible) continue;
+      shown += 1;
+      const k = [...model.motorRowPart.subarray(0, model.motorsDrawn)].indexOf(p);
+      const from = k >= 0 ? new T.Vector3().fromArray(model.tubeRows.data, 16 * k + 12) : new T.Vector3().setFromMatrixPosition(model.threadMatrix(p));
+      worst = Math.max(worst, swept.mesh.position.distanceTo(from) / nm);
+      if (k >= 0) atMachine += 1;
+    }
+    sweptSeen = { shown, atMachine, motors: model.motorsDrawn, worst, pressed: pick(...toWall) };
+    // (Within a hundredth of a nanometre: the rows are drawn in 32-bit numbers, and the turning line ends tens of nanometres out.)
+    return shown === model.count && atMachine === model.motorsDrawn && atMachine > 0 && worst < 1e-2 && pick(...toWall) === ownPartId(run.id, "motor", part0);
+  };
+  let sweptSeen = null;
+  assert.ok(await sweptHeld(), JSON.stringify(sweptSeen));
+  model.sweptFrom = () => 0;
+  assert.ok(!(await sweptHeld()) && sweptSeen.pressed === entityId(run.id, part0), `planted: the sweep begun at the mount, over the machine's rings, where a press chooses the turning part, is caught: ${JSON.stringify(sweptSeen)}`);
+  delete model.sweptFrom;
+  assert.ok(await sweptHeld());
+  for (const part of model.turning) scene.setSharpness(part.frame, 1);
+  await placeAt(0.3);
   // Its card, the picture's own (BodyChoice.pictured), on the lens: what stands, by the file's labels; that no port binds
   // it and the run records nothing of it; the turning part it stands at, a press away.
   lensModel.setLevel(MOTOR_LEVEL);

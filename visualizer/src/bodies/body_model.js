@@ -440,6 +440,15 @@ export class BodyModel {
     return null;
   }
 
+  /**
+   * Where what turning part p sweeps begins at the frame last placed, along the package's axis from the mount, in the
+   * run's length unit (its loops, sweptOf, then stand that much further along the axis): 0 where the part's drawing begins
+   * at its foot; further out where the model draws something else of its own there, which the sweep must not stand over.
+   */
+  sweptFrom() {
+    return 0;
+  }
+
   /** How much of turning part p's own drawing shows: 1 as it is, 0 not drawn (the view then draws what it sweeps in its place). */
   showPart() {}
 

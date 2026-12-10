@@ -16,7 +16,9 @@ import { MOTOR_LEVEL } from "../../src/bodies/rod_bacterium.js";
 import { posedTurn } from "./spatial_body_packages.mjs";
 import { placeOf } from "./spatial_population_rows.mjs";
 
-export const BODY_ROW_PACKAGES = Object.freeze({ medium: "bodies-in-medium", rod: "moving-rod", schematic: "schematic-mounts", contrary: "rod-contrary", unheld: "rod-taxon-none", mixed: "medium-mixed", posed: "populations-posed", taxon: "medium-taxon", displays: "medium-displays", poseOnly: "populations-pose-only", plain: "populations" });
+// `many`, a package of bodies-in-medium at 256 bodies (the fixture tool's --medium-bodies 256: packing it takes about 40
+// s), is served only where the check is given one; its row says it is skipped where it is not.
+export const BODY_ROW_PACKAGES = Object.freeze({ medium: "bodies-in-medium", rod: "moving-rod", schematic: "schematic-mounts", contrary: "rod-contrary", unheld: "rod-taxon-none", mixed: "medium-mixed", posed: "populations-posed", taxon: "medium-taxon", displays: "medium-displays", poseOnly: "populations-pose-only", plain: "populations", many: null });
 const MODEL = "rod-bacterium.ecoli";
 
 /**
@@ -160,7 +162,7 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES) {
   await open(`package=${P.medium}&time=0.25`);
   const opened = await evaluate(`({ body: ${LENS}.bodies.id, modelled: Boolean(${LENS}.arms[0].scene.body), shapes: ${LENS}.arms[0].scene.forms.size, offered: [...${ROOT_}.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.disabled]), why: ${ROOT_}.querySelector(".sp-refused")?.textContent ?? "" })`);
   check("bodies: 1. a package whose entries name no organism opens with its own recorded shapes, the card says why, and “Drawn as” offers the model it names", opened.body === null && !opened.modelled && opened.shapes > 0 && same(opened.offered, [["", false], [MODEL, false]]) && opened.why.includes("The run names a model of the kind “rod_bacterium” for its bodies, and no organism whose sizes the picture could take: it opens with its own recorded shapes. “Drawn as” offers the model."), JSON.stringify(opened));
-  await open(`package=${P.taxon}&time=0.25`);
+  await open(`opening=viewer&package=${P.taxon}&time=0.25`); // the viewer's own opening: the package's hints are another row's (spatial_hints_rows.mjs)
   const taxonOpened = await evaluate(`({ body: ${LENS}.bodies.id, bodies: ${LENS}.arms[0].scene.body?.model.bodies ?? 0, address: ${LENS}.address().body, why: ${ROOT_}.querySelector(".sp-refused")?.textContent ?? null, legend: JSON.stringify(${LENS}.chrome().legend) })`);
   check("bodies: 1. a package whose entries name an organism this viewer holds a file for opens drawn by its model, the address naming it, and the legend says which sizes are the run's and which the file's", taxonOpened.body === MODEL && taxonOpened.bodies === 32 && taxonOpened.address === MODEL && taxonOpened.why === null && taxonOpened.legend.includes("The rods' length and width are the run's too") && taxonOpened.legend.includes("its other sizes are the species' file's"), JSON.stringify({ ...taxonOpened, legend: taxonOpened.legend.length }));
   await open(`package=${P.taxon}&body=shapes&time=0.25`);
@@ -170,7 +172,7 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES) {
   // ---- 2. 32 bodies drawn by their models, by the address: one drawing for each kind of part, each body and each turning
   // part an instance at the place its reader gives (each body's frame from run.frame, at the picture's scale about the
   // arm's origin); the stage's draw calls a frame no more than with one body.
-  await open(`package=${P.medium}&body=${MODEL}&time=0.25`);
+  await open(`opening=viewer&package=${P.medium}&body=${MODEL}&time=0.25`);
   await until(`${LENS}.arms[0].scene.body?.model.root.visible === true`, 20000);
   await atRest();
   const placedRight = () =>
@@ -523,6 +525,76 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES) {
   const [poseLineage, plainLineage] = [await lineageOf(P.poseOnly, "body-boxes"), await lineageOf(P.plain, "body-arrows")];
   check("bodies: 11. lineage drawn from the pose's places: a line from the parent's last place to each daughter, as from the position track", poseLineage.drawn === 2 && poseLineage.visible && same(poseLineage, plainLineage), JSON.stringify({ poseLineage, plainLineage }));
 
+  // ---- 13. Every body and turning part placed from one read of every frame (RunView.framesAt; VIEWER_AND_PACKAGER.md,
+  // section 18), bit for bit where the reader's frame() puts it: 30 frames played by their models, counted (not timed),
+  // stepped a sixtieth of a second of the run apart as a playing page places them (each drawn on the card), after ten
+  // that make each part's swept form the first time it is shown. The package's field and its body kept in the middle let
+  // go first (the bodies and parts alone are held here; a field waits for its rows to be held). Each placing reads every
+  // frame once; the scene and its body model ask the reader for no frame of a body or part, no pose and no phase alone
+  // (the lens's sharpness still reads the parts' angles, at most twice a part); every frame placed then is the reader's
+  // frame(), bit for bit, every one; nothing is made on the card. At 32 bodies (the fixture), and at 256 where the check
+  // serves a package of them (`many`), said to be skipped where it does not.
+  const framesPlayed = () =>
+    evaluate(`(async () => {
+      const lens = ${LENS}, arm = lens.arms[0], run = arm.run, info = lens.stage.renderer.info, frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      lens.player.pause();
+      await lens.setField?.(null);
+      lens.setFollow?.(null);
+      for (let k = 0; k < 5; k += 1) await frame();
+      const scene = arm.scene, body = scene.body, model = body.model;
+      // What the view asks (not what the reader asks of itself); and a frame of a body or a turning part asked alone by the
+      // scene or its body model (the lens and its guests may ask other frames for their own ends).
+      const names = ["frame", "framesAt", "phasesAt", "pose", "sample"], counts = new Map(), own = new Set(names.filter((name) => Object.hasOwn(run, name))), real = new Map(names.map((name) => [name, run[name]]));
+      const bound = new Set([...model.bindings.map((binding) => binding.body.frame), ...model.turning.map((part) => part.frame)]);
+      let depth = 0, places = 0, inScene = 0;
+      for (const name of names) run[name] = function (...args) { if (!depth) { counts.set(name, (counts.get(name) ?? 0) + 1); if (inScene && name === "frame" && bound.has(args[0])) counts.set("frame of a body or part", (counts.get("frame of a body or part") ?? 0) + 1); } depth += 1; try { return real.get(name).apply(this, args); } finally { depth -= 1; } };
+      const within = (object, name) => { const call = object[name]; object[name] = function (...args) { inScene += 1; try { return call.apply(this, args); } finally { inScene -= 1; } }; };
+      within(scene, "frameOf");
+      within(body, "place");
+      const place = scene.place;
+      scene.place = function (...args) { places += 1; return place.apply(this, args); };
+      const step = async (k) => {
+        const time = 0.25 + k / 60;
+        await run.prepare(time);
+        lens.player.playing = true;
+        lens.player.time = time;
+        lens.show();
+        lens.player.playing = false;
+        await frame();
+      };
+      for (let k = 1; k <= 10; k += 1) await step(k);
+      const geometries = info.memory.geometries;
+      counts.clear();
+      places = 0;
+      for (let k = 11; k <= 40; k += 1) await step(k);
+      const asked = Object.fromEntries(counts), placed = places;
+      for (const name of names) own.has(name) ? (run[name] = real.get(name)) : delete run[name];
+      delete scene.place;
+      delete scene.frameOf;
+      delete body.place;
+      // Every frame placed at the time shown, against the reader's own frame(): bit for bit.
+      lens.show(true);
+      const time = lens.timeOf(arm), side = lens.player.side, same = (a, b) => a.length === b.length && Array.prototype.every.call(a, (value, n) => Object.is(value, b[n]));
+      let differ = 0;
+      for (const id of run.frames.keys()) {
+        const slot = scene.frameOf(id, time, side), read = run.frame(id, time, side);
+        if (slot.available !== read.available || (read.available && !(same(slot.position, read.position) && same(slot.orientation, read.orientation)))) differ += 1;
+      }
+      return { bodies: scene.body?.model.bodies ?? 0, frames: run.frames.size, typed: scene.typedFrames, placed, asked, differ, made: info.memory.geometries - geometries };
+    })()`);
+  const framesHeld = (found, n) => Boolean(found) && found.bodies === n && found.typed && found.placed >= 30 && found.asked.framesAt === found.placed && !found.asked["frame of a body or part"] && !found.asked.pose && !found.asked.phasesAt && (found.asked.sample ?? 0) <= 2 * 5 * n * found.placed && found.differ === 0 && found.made === 0;
+  for (const [name, n] of [[P.medium, 32], [P.many, 256]]) {
+    if (!name) {
+      console.log(`  skipped: bodies: 13. at ${n} bodies, the check serves no package of ${n} bodies (it is given one by CELLS_MEDIUM_256)`);
+      continue;
+    }
+    await open(`package=${name}&body=${MODEL}&time=0.25`);
+    const found = await framesPlayed();
+    check(`bodies: 13. ${n} bodies with five turning parts each, played by their models: each placing reads every frame once and asks for no body's or part's frame, no pose and no phase alone; every frame placed is the reader's frame(), bit for bit; nothing made after the first frames`, framesHeld(found, n), JSON.stringify(found));
+    console.log(`  counts, ${n} bodies by their models, 30 playing frames: ${found.placed} placings; asked of the reader ${JSON.stringify(found.asked)}; ${found.frames} frames, ${found.differ} unlike the reader's frame()`);
+    if (n === 32) await caught("every frame read one saved step (1/16 s) off the time placed", async () => framesHeld(await framesPlayed(), n), `(() => { const run = ${LENS}.arms[0].run, real = Object.getPrototypeOf(run).framesAt; run.framesAt = function (time, side, options) { return real.call(this, Math.min(this.end, time + 1 / 16), side, options); }; return true; })()`, `(() => { delete ${LENS}.arms[0].run.framesAt; ${LENS}.show(true); return true; })()`);
+  }
+
   await motorRows(t, P);
 }
 
@@ -581,7 +653,7 @@ export async function motorRows(t, P = BODY_ROW_PACKAGES) {
   // ---- 12. (point 5) A package opened drawn by its model lets the camera come as near as the model asks (last round it
   // kept the least distance of a package opened with its shapes, 1.5 of the picture: the opening's choice did not pass
   // through setBody), and the machine's level is reached at a distance the rig holds.
-  await open(`package=${P.taxon}&time=0.25`);
+  await open(`opening=viewer&package=${P.taxon}&time=0.25`);
   await evaluate(`${LENS}.player.pause()`);
   const least = await evaluate(`({ least: ${LENS}.stage.rig.limits.minDistance, closest: ${LENS}.bodies.closest(), body: ${LENS}.bodies.id })`);
   check("bodies: 12. a package opened drawn by its model lets the camera come as near as the model asks, as “Drawn as” does", least.body === MODEL && least.closest !== null && least.least === least.closest, JSON.stringify(least));
@@ -692,6 +764,46 @@ export async function motorRows(t, P = BODY_ROW_PACKAGES) {
   check("bodies: a planted fault is caught: a part of the machine that stands answering with a card of the Machines side", machinesSide && heldAgain, JSON.stringify({ failedWithTheFault: machinesSide, heldAgain }));
   await evaluate(`${VIEWER}.select(null)`);
 
+  // ---- 12. (point 4 of the last round) While a part turns too fast to be followed, what its thread sweeps begins where
+  // its thread begins: at a foot where the machine is drawn, where the machine's turning line ends (its tube's row), so
+  // that it never stands over the machine's rings. Each part's frame held at the sharpness 0 (its thread wholly what it
+  // sweeps), the camera at body 9's rear foot as above: every sweep at a machine where its thread begins, and a press by
+  // the page's own pick on each ring that stands outside the cell membrane (its span above the machine's zero), on its
+  // face towards the camera, is the picture's own (the machine), never the turning part. Planted: the sweep begun at the
+  // mount, over the rings.
+  await evaluate(`(() => { const lens = ${LENS}; lens.sharpen = function (arm) { for (const [id, found] of arm.run.frames) if (found.frame.phase_attachment) arm.scene.setSharpness(id, 0); }; lens.show(true); return true; })()`);
+  await atRest();
+  const sweptRead = () =>
+    evaluate(`(() => {
+      const lens = ${LENS}, v = ${VIEWER}, arm = lens.arms[0], scene = arm.scene, body = scene.body, model = body.model, runId = arm.run.id, V3 = lens.root.position.constructor, M4 = lens.root.matrix.constructor;
+      lens.stage.scene.updateMatrixWorld(true);
+      const nm = (model.perMicron / 1000) * scene.scale;
+      let worst = 0, atMachine = 0;
+      for (let k = 0; k < model.motorsDrawn; k += 1) {
+        const swept = body.swept[model.motorRowPart[k]];
+        if (!swept?.mesh.visible) continue;
+        atMachine += 1;
+        worst = Math.max(worst, swept.mesh.position.distanceTo(new V3().fromArray(model.tubeRows.data, 16 * k + 12)) / nm);
+      }
+      const p = model.partOf(9, 0), entity = model.turning[p].entity, frame = new M4().fromArray(model.scratch, model.footRow(p)).premultiply(arm.scene.group.matrixWorld);
+      const eye = lens.stage.camera.position.clone().applyMatrix4(frame.clone().invert()), way = new V3(eye.x, 0, eye.z).normalize(), presses = [];
+      for (const part of model.motor.parts) {
+        const span = model.motor.spans.get(part.id);
+        if (part.turns || !span || span.lo < 0) continue;
+        const at = v.stage.project(new V3(way.x * span.radius * 0.97, span.mid, way.z * span.radius * 0.97).applyMatrix4(frame), new V3());
+        const hit = v.shadowRoot.elementFromPoint(at.x, at.y) === v.canvas ? v.stage.pick(at.x, at.y, lens.pickRoots) : null;
+        presses.push({ label: part.label, id: hit?.id ?? null, own: hit?.id === "spatial-model:" + runId + ":motor:" + entity && model.motorMet.found && !model.motorMet.turns });
+      }
+      return { motors: model.motorsDrawn, atMachine, worst, presses };
+    })()`);
+  const sweptHeld = (found) => found.motors > 0 && found.atMachine === found.motors && found.worst < 1e-2 && found.presses.length > 0 && found.presses.every((one) => one.own);
+  const swept = await sweptRead();
+  check("bodies: 12. while a part turns too fast to be followed, what its thread sweeps begins where its thread begins, above the machine at its foot; a press on each ring that stands outside the cell membrane is the picture's own, never the turning part", sweptHeld(swept), JSON.stringify(swept));
+  await t.picture("spatial-bodies-motor-sweep");
+  await caught("what a part sweeps begun at the mount, over the machine's rings", async () => sweptHeld(await sweptRead()), `(() => { ${MODEL_}.sweptFrom = () => 0; ${LENS}.show(true); return true; })()`, `(() => { delete ${MODEL_}.sweptFrom; ${LENS}.show(true); return true; })()`);
+  await evaluate(`(() => { delete ${LENS}.sharpen; ${LENS}.show(true); return true; })()`);
+  await atRest();
+
   // ---- 12. (point 7) Beads stand on the machine as drawn: medium-displays' rate of each motor, at body 9's rear foot near
   // enough for its machine, on a path along the machine's axis over its drawn span, beside it, each a tenth of that span
   // across (the model's own sizes of the machine, read from the model), and seen on the card.
@@ -740,13 +852,13 @@ export async function motorRows(t, P = BODY_ROW_PACKAGES) {
     await atRest();
     return evaluate(`(() => { const legend = ${ROOT_}.querySelector("cells-legend"), rest = [...(legend?.querySelectorAll(".legend-note-rest, .legend-key-note") ?? [])].find((one) => one.textContent.includes("At each thread's foot")); rest?.scrollIntoView({ block: "nearest" }); const box = rest?.getBoundingClientRect(); return { text: rest?.textContent ?? "", inside: Boolean(box) && box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top < innerHeight && box.bottom > 0, wide: document.documentElement.scrollWidth <= innerWidth, dark: matchMedia("(prefers-color-scheme: dark)").matches, machine: ${MODEL_}?.machine ?? null, against: (${MODEL_}?.envelopeAgainst?.() ?? []).map((one) => one.part + " " + Number(Math.abs(one.apart).toPrecision(3)).toLocaleString("en-US") + " nm " + (one.apart >= 0 ? "outside" : "inside") + " the drawn " + one.shell) }; })()`);
   };
-  await open(`package=${P.taxon}&time=0.25`);
+  await open(`opening=viewer&package=${P.taxon}&time=0.25`);
   await until(`Boolean(${MODEL_}?.machine?.drawn)`, 30000);
   await atRest();
   const drawnWords = await legendSays();
   check("bodies: 12. on a phone in the dark theme: the legend says, inside the window, that the machine at each foot is drawn from its own file, every size that file's and none the run's, what turns with the thread and what stands, and how far its rings stand from the drawn shells", drawnWords.machine?.drawn && drawnWords.text.includes("Every size is that file's, none the run's") && drawnWords.text.includes("turn with the thread by the part's recorded angle, and the rest stand still") && drawnWords.against.length > 0 && drawnWords.against.every((words) => drawnWords.text.includes(words)) && drawnWords.inside && drawnWords.wide && drawnWords.dark, JSON.stringify({ ...drawnWords, text: drawnWords.text.slice(0, 200) }));
   await t.picture("spatial-bodies-motor-phone-legend");
-  await open(`package=${P.medium}&body=${MODEL}&time=0.25`);
+  await open(`opening=viewer&package=${P.medium}&body=${MODEL}&time=0.25`);
   const drumWords = await legendSays();
   check("bodies: 12. on a phone in the dark theme: with the model chosen for runs that name no organism, the legend says, inside the window, why the drum stays", drumWords.machine && !drumWords.machine.drawn && drumWords.text.includes(`At each thread's foot the machine is drawn as a plain drum: ${drumWords.machine.why}.`) && drumWords.inside && drumWords.wide, JSON.stringify({ machine: drumWords.machine, inside: drumWords.inside, wide: drumWords.wide }));
   await page("Emulation.setEmulatedMedia", { features: [] });

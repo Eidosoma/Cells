@@ -1004,6 +1004,18 @@ export class RodBacterium extends BodyModel {
     return { loops: [way > 0 ? [...far, ...near.reverse()] : [...far.reverse(), ...near]], thick: radius };
   }
 
+  /**
+   * Where what thread p sweeps begins, along the package's axis from the mount: where its thread begins. At the machine's
+   * level that is where the machine's turning line ends (threadStart, out along the thread's way, signed along the axis
+   * as sweptOf's heights are), so that what it sweeps never stands over the machine's rings, which a press there then
+   * meets; where the drum stands, at the foot.
+   */
+  sweptFrom(p) {
+    if (!this.atMotor(this.partBody[p])) return 0;
+    const about = this.turning[p].attachment.axis_in_mount, out = this.out[p];
+    return (out.x * about[0] + out.y * about[1] + out.z * about[2] < 0 ? -1 : 1) * this.threadStart(p);
+  }
+
   showPart(p, share) {
     this.partShare[p] = share;
   }
