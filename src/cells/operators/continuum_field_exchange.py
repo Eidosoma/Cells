@@ -1998,6 +1998,31 @@ def _gather_species_port(arr_s_o, species_rows, port_slots, *, xp):
     return arr_s_o[species_rows[:, None], port_slots[None, :]]
 
 
+def _evaluate_port_positions_m(step_count, control, p, *, xp):
+    """Evaluate exact step time and piecewise-linear port positions at `step_count`.
+
+    Under JAX (`xp is not np`), insert optimization barriers on `t_k` and
+    `dt_rel` so XLA CPU LLVM cannot FMA-contract
+    `step_count * field_dt_s - field_port_anchor_time_s` into
+    `fma(step_count, field_dt_s, -anchor_time_s)` (which is nonzero by ~1e-18 s
+    at non-dyadic step times, causing multi-ULP replay drift or shifting an
+    exact box-wall anchor outside `[field_low_m, field_high_m]`).
+    """
+    t_k = step_count.astype(xp.float64) * p.field_dt_s
+    if xp is not np:
+        import jax
+
+        t_k = jax.lax.optimization_barrier(t_k)
+    dt_rel = t_k - control.field_port_anchor_time_s
+    if xp is not np:
+        dt_rel = jax.lax.optimization_barrier(dt_rel)
+    pos_m = (
+        control.field_port_anchor_position_m
+        + dt_rel[:, None] * control.field_port_velocity_m_per_s
+    )
+    return t_k, pos_m
+
+
 def apply_event(state, control, p, *, xp):
     """Start-of-step event: at interval start (step_count % K_exch == 0), sample raw grid
     N(t_m) at current port positions, re-stage finite staging nodes o_p via ENTITY_WRITES,
@@ -2010,11 +2035,7 @@ def apply_event(state, control, p, *, xp):
 
     step_count = state.field_step_count[0]
     clock_ok = (state.field_half_phase[0] == 0) & (step_count >= 0)
-    t_k = step_count.astype(xp.float64) * p.field_dt_s
-    pos_m = (
-        control.field_port_anchor_position_m
-        + (t_k - control.field_port_anchor_time_s)[:, None] * control.field_port_velocity_m_per_s
-    )
+    t_k, pos_m = _evaluate_port_positions_m(step_count, control, p, xp=xp)
     pos_ok = xp.all(
         xp.isfinite(pos_m)
         & (pos_m >= p.field_low_m[None, :])
@@ -2224,11 +2245,7 @@ def apply_event_overlapping(state, control, p, *, xp):
 
     step_count = state.field_step_count[0]
     clock_ok = (state.field_half_phase[0] == 0) & (step_count >= 0)
-    t_k = step_count.astype(xp.float64) * p.field_dt_s
-    pos_m = (
-        control.field_port_anchor_position_m
-        + (t_k - control.field_port_anchor_time_s)[:, None] * control.field_port_velocity_m_per_s
-    )
+    t_k, pos_m = _evaluate_port_positions_m(step_count, control, p, xp=xp)
     pos_ok = xp.all(
         xp.isfinite(pos_m)
         & (pos_m >= p.field_low_m[None, :])
@@ -3372,11 +3389,7 @@ def apply_event_buffered(state, control, p, *, xp):
 
     step_count = state.field_step_count[0]
     clock_ok = (state.field_half_phase[0] == 0) & (step_count >= 0)
-    t_k = step_count.astype(xp.float64) * p.field_dt_s
-    pos_m = (
-        control.field_port_anchor_position_m
-        + (t_k - control.field_port_anchor_time_s)[:, None] * control.field_port_velocity_m_per_s
-    )
+    t_k, pos_m = _evaluate_port_positions_m(step_count, control, p, xp=xp)
     pos_ok = xp.all(
         xp.isfinite(pos_m)
         & (pos_m >= p.field_low_m[None, :])

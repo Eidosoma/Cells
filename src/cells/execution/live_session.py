@@ -1,20 +1,29 @@
-"""Live / event-time public motor control and stateful segment continuation (FR-87).
+"""Live / event-time public motor control, moving-port field coupling, and propulsion readouts
+(FR-87 + FR-88).
 
-See docs/LIVE_MOTOR_CONTROL_DESIGN.md. Provides `LiveMotorSession`, `LiveRotorControlSnapshot`,
-and `LiveSegmentResult` for online, closed-loop, or event-driven control of `cells.kind.transporter@1`
-rotors on `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1` (CPU FP64):
+See docs/LIVE_MOTOR_CONTROL_DESIGN.md (FR-87) and docs/LIVE_MOVING_FIELD_SESSION_DESIGN.md (FR-88).
+Provides `LiveMotorSession` and immutable readout/coupling types for online, closed-loop, or
+event-driven control of `cells.kind.transporter@1` rotors and `cells.operator.continuum_field_exchange@1`
+moving ports on `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1`
+(CPU FP64):
 
 - Compiles the fixed-width masked rollout (`runner._compiled_window_rollout`) and optional
-  `row_checks.DeviceRowChecks` executable **once** (`compile_count == 1`), executing arbitrary
-  sequences of on-grid and off-grid live switches with zero JAX re-tracing or XLA recompilation.
+  `row_checks.DeviceRowChecks` executable **once** (`compile_count == 1`,
+  `row_checks_compile_count == 1`), executing arbitrary sequences of live rotor and moving-port
+  updates with zero JAX re-tracing or XLA recompilation.
 - Uses the exact zero-anchored event-split lattice matching `cells.execution.grid.EventGrid` and
-  D283 same-instant / near-miss rules so online trajectories agree bit-for-bit with offline FR-85
-  replay (`export_replay_spec()`).
-- Validates every live control update atomically (strong exception guarantee) through the single
-  source of truth in `cells.kinds.transporter` (`validate_live_spd_matrix`,
-  `assemble_coupled_resistance_step`, and `control_domain`).
+  D283 same-instant / near-miss rules so online trajectories agree bit-for-bit with offline FR-84 +
+  FR-85 replay (`export_replay_spec()`), preserving any prescribed piecewise-linear trajectory
+  prefix verbatim and appending exact hold-waypoint live suffixes.
+- Enforces atomic validation (strong exception guarantee) across `set_rotor_controls`,
+  `set_port_positions`, `set_controls`, and `set_propulsion_couplings`, including complete-block
+  `GrandResistanceCoupling` Schur-complement mechanical consistency across every load-changing API.
 - Persists and restores complete checkpoints through untouched `cells.records.io.write_snapshot`
-  and `load_snapshot` (`cells_complete_numerical_checkpoint`, schema v1).
+  and `load_snapshot` (`cells_complete_numerical_checkpoint`, schema v1; zero D239 `continuity=`
+  bypass). Standard schema-v1 snapshots guarantee bitwise-identical numerical continuation under
+  identical subsequent control/position inputs; autonomous closed-loop restart additionally
+  requires the caller to persist and restore external pose/orientation, controller memory/RNG, and
+  runtime propulsion bindings / host boundary counters (`load_snapshot(..., propulsion=...)`).
 """
 
 from __future__ import annotations
@@ -23,7 +32,7 @@ import copy
 import math
 from bisect import bisect_left, bisect_right
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from time import perf_counter
 from types import MappingProxyType
@@ -43,15 +52,229 @@ from cells.execution.errors import NumericalError
 from cells.execution.resources import fixed_bytes, row_bytes
 from cells.execution.state import Checkpoint, initialise
 from cells.execution.windows import DEFAULT_POLICY, WindowPolicy
-from cells.kinds import transporter
+from cells.kinds import proton_buffer, transporter
 from cells.laws.mechanics import overdamped_rotor as rotor_law
+from cells.laws.reactions import rapid_proton_buffer as proton_closure
+from cells.models import surface_pump_v3
 from cells.numerics import clock_instants, surface_imex
+from cells.numerics import continuum_grid as cg
+from cells.operators import continuum_field_exchange as cfe
+from cells.operators import species_reactions as rxn_op_mod
 from cells.records import io as records_io
 from cells.registry.models import get_model
 
 SUPPORTED_MODELS = frozenset((pump_v3_spec.MODEL_ID, composite_spec.MODEL_ID))
-_FIXED_DT_ALWAYS = frozenset(("cells.operator.continuum_field_exchange@1",))
+_FIXED_DT_ALWAYS = frozenset((cfe.LAW_ID,))
 _LIQUID_ROUTING_ID = "cells.operator.liquid_routing@1"
+_PN_NM_PER_N_M = 1e21
+_AXIS_BOUNDARY_RULES = ("strict", "periodic", "reflect", "clamp")
+_EQUIL_SYM_RTOL = 1e-12
+_EQUIL_MIN_EIG = 1e-12
+_ORIENTATION_TOL = 1e-10
+
+
+def _norm_zero(x: float) -> float:
+    return 0.0 if x == 0.0 else float(x)
+
+
+def _readonly_copy(arr: Any, *, dtype: Any = np.float64) -> np.ndarray:
+    out = np.array(arr, dtype=dtype, copy=True)
+    out.setflags(write=False)
+    return out
+
+
+def _solve_lower(L: np.ndarray, B: np.ndarray) -> np.ndarray:
+    """Exact forward substitution L @ Y = B for lower-triangular L [n, n] and RHS B [n, m]."""
+    n = L.shape[0]
+    Y = np.zeros_like(B, dtype=np.float64)
+    for i in range(n):
+        s = L[i, :i] @ Y[:i, :] if i > 0 else 0.0
+        Y[i, :] = (B[i, :] - s) / L[i, i]
+    return Y
+
+
+def _solve_upper_from_lower_T(L: np.ndarray, B: np.ndarray) -> np.ndarray:
+    """Exact back substitution L.T @ X = B for lower-triangular L [n, n] and RHS B [n, m]."""
+    n = L.shape[0]
+    X = np.zeros_like(B, dtype=np.float64)
+    for i in range(n - 1, -1, -1):
+        s = L[i + 1 :, i] @ X[i + 1 :, :] if i + 1 < n else 0.0
+        X[i, :] = (B[i, :] - s) / L[i, i]
+    return X
+
+
+def _parse_rotor_ids_tuple(rotor_ids: Any, where: str) -> tuple[str, ...]:
+    if isinstance(rotor_ids, (str, bytes, bytearray)) or not isinstance(rotor_ids, Sequence):
+        raise ConfigError(f"live_session_invalid_propulsion: {where} must be a non-empty sequence of rotor IDs")
+    out = tuple(rotor_ids)
+    if not out:
+        raise ConfigError(f"live_session_invalid_propulsion: {where} must be non-empty")
+    seen: set[str] = set()
+    for rid in out:
+        if type(rid) is not str or not rid:
+            raise ConfigError(
+                f"live_session_invalid_propulsion: {where} entries must be non-empty strings (got {rid!r})"
+            )
+        if rid in seen:
+            raise ConfigError(
+                f"live_session_invalid_propulsion: duplicate rotor ID {rid!r} in {where}"
+            )
+        seen.add(rid)
+    return out
+
+
+def _parse_real_matrix_2d(
+    mat: Any, rows: int, cols: int, where: str, prefix: str = "live_session_invalid_propulsion"
+) -> np.ndarray:
+    if isinstance(mat, np.ndarray):
+        if mat.ndim != 2 or mat.shape != (rows, cols):
+            raise ConfigError(f"{prefix}: {where} must have shape ({rows}, {cols}), got {mat.shape}")
+        if mat.dtype.kind not in ("f", "i", "u"):
+            raise ConfigError(f"{prefix}: {where} requires real numeric dtype, got {mat.dtype}")
+        arr = np.array(mat, dtype=np.float64, copy=True)
+        if not bool(np.all(np.isfinite(arr))):
+            raise ConfigError(f"{prefix}: {where} contains non-finite values")
+        return arr
+    if isinstance(mat, Sequence) and not isinstance(mat, (str, bytes, bytearray)):
+        if len(mat) != rows:
+            raise ConfigError(f"{prefix}: {where} must have {rows} rows, got {len(mat)}")
+        parsed_rows: list[list[float]] = []
+        for i, row in enumerate(mat):
+            if isinstance(row, np.ndarray):
+                if row.ndim != 1 or row.shape != (cols,):
+                    raise ConfigError(f"{prefix}: {where}[{i}] must have length {cols}")
+                if row.dtype.kind not in ("f", "i", "u"):
+                    raise ConfigError(f"{prefix}: {where}[{i}] requires real numeric dtype, got {row.dtype}")
+                vals = [_finite_real(v.item(), f"{where}[{i}][{j}]", prefix=prefix) for j, v in enumerate(row)]
+            elif isinstance(row, Sequence) and not isinstance(row, (str, bytes, bytearray)):
+                if len(row) != cols:
+                    raise ConfigError(f"{prefix}: {where}[{i}] must have length {cols}, got {len(row)}")
+                vals = [_finite_real(v, f"{where}[{i}][{j}]", prefix=prefix) for j, v in enumerate(row)]
+            else:
+                raise ConfigError(f"{prefix}: {where}[{i}] must be a length-{cols} numeric sequence")
+            parsed_rows.append(vals)
+        return np.asarray(parsed_rows, dtype=np.float64)
+    raise ConfigError(f"{prefix}: {where} must be a {rows}x{cols} numeric 2D array or sequence")
+
+
+def _parse_vec3(val: Any, where: str, prefix: str = "live_session_invalid_port_position") -> tuple[float, float, float]:
+    if isinstance(val, np.ndarray):
+        if val.ndim != 1 or val.shape != (3,):
+            raise ConfigError(f"{prefix}: {where} must have shape (3,), got {val.shape}")
+        if val.dtype.kind not in ("f", "i", "u"):
+            raise ConfigError(f"{prefix}: {where} requires real numeric dtype, got {val.dtype}")
+        raw_vals = [val[0].item(), val[1].item(), val[2].item()]
+    elif isinstance(val, Sequence) and not isinstance(val, (str, bytes, bytearray)):
+        if len(val) != 3:
+            raise ConfigError(f"{prefix}: {where} must have length 3, got {len(val)}")
+        raw_vals = list(val)
+    else:
+        raise ConfigError(f"{prefix}: {where} must be a length-3 numeric vector")
+    return (
+        _finite_real(raw_vals[0], f"{where}[0]", prefix=prefix),
+        _finite_real(raw_vals[1], f"{where}[1]", prefix=prefix),
+        _finite_real(raw_vals[2], f"{where}[2]", prefix=prefix),
+    )
+
+
+def _validate_orientation_matrix(val: Any, where: str) -> np.ndarray:
+    q = _parse_real_matrix_2d(val, 3, 3, where, prefix="live_session_invalid_orientation")
+    orth_err = float(np.max(np.abs(q.T @ q - np.eye(3, dtype=np.float64))))
+    det_val = float(np.linalg.det(q))
+    if not (math.isfinite(orth_err) and math.isfinite(det_val)):
+        raise ConfigError(f"live_session_invalid_orientation: {where} is not a valid rotation matrix")
+    if orth_err > _ORIENTATION_TOL or abs(det_val - 1.0) > _ORIENTATION_TOL:
+        raise ConfigError(
+            f"live_session_invalid_orientation: {where} must be in SO(3) "
+            f"(||Q^T Q - I||_inf={orth_err:.3e}, det={det_val:.6f})"
+        )
+    q.setflags(write=False)
+    return q
+
+
+def _equilibrated_grand_resistance_solve(
+    mat: np.ndarray, g: int
+) -> tuple[tuple[tuple[float, ...], ...], np.ndarray, np.ndarray, np.ndarray]:
+    """Validate and factor a mixed-unit SI (6+G)x(6+G) SPD grand resistance matrix strictly in
+    symmetrically Jacobi-equilibrated coordinates, returning (sym_tuple, M_v, M_Omega, R_eff_pN_nm)."""
+    n = 6 + g
+    diag = np.diag(mat)
+    if not bool(np.all(np.isfinite(diag) & (diag > 0.0))):
+        raise ConfigError(
+            "live_session_invalid_propulsion: GrandResistanceCoupling diagonal entries must be strictly positive"
+        )
+    for i in range(n):
+        for j in range(i + 1, n):
+            scale_ij = math.sqrt(float(diag[i]) * float(diag[j]))
+            if abs(float(mat[i, j] - mat[j, i])) > _EQUIL_SYM_RTOL * scale_ij:
+                raise ConfigError(
+                    "live_session_invalid_propulsion: GrandResistanceCoupling matrix_si is not "
+                    f"symmetric at ({i},{j}): {mat[i, j]!r} vs {mat[j, i]!r}"
+                )
+    r_sym = 0.5 * (mat + mat.T)
+    diag_sym = np.diag(r_sym)
+    inv_sqrt_d = 1.0 / np.sqrt(diag_sym)
+    r_hat = r_sym * inv_sqrt_d[:, None] * inv_sqrt_d[None, :]
+    r_hat = 0.5 * (r_hat + r_hat.T)
+
+    eigvals = np.linalg.eigvalsh(r_hat)
+    if not bool(np.all(np.isfinite(eigvals))) or float(eigvals[0]) <= _EQUIL_MIN_EIG:
+        raise ConfigError(
+            "live_session_invalid_propulsion: GrandResistanceCoupling matrix_si is not symmetric "
+            f"positive definite in equilibrated coordinates (lambda_min={float(eigvals[0]):.3e})"
+        )
+    try:
+        l_hat_full = np.linalg.cholesky(r_hat)
+    except np.linalg.LinAlgError:
+        raise ConfigError(
+            "live_session_invalid_propulsion: GrandResistanceCoupling equilibrated Cholesky failed"
+        ) from None
+    if not bool(np.all(np.isfinite(l_hat_full) & (np.diag(l_hat_full) > 0.0))):
+        raise ConfigError(
+            "live_session_invalid_propulsion: GrandResistanceCoupling equilibrated Cholesky has non-positive pivot"
+        )
+
+    r_bb = r_sym[:6, :6]
+    r_bs = r_sym[:6, 6:]
+    r_ss = r_sym[6:, 6:]
+    inv_sqrt_db = inv_sqrt_d[:6]
+    r_hat_bb = r_bb * inv_sqrt_db[:, None] * inv_sqrt_db[None, :]
+    r_hat_bb = 0.5 * (r_hat_bb + r_hat_bb.T)
+    try:
+        l_hat_bb = np.linalg.cholesky(r_hat_bb)
+    except np.linalg.LinAlgError:
+        raise ConfigError(
+            "live_session_invalid_propulsion: GrandResistanceCoupling body block R_BB Cholesky failed"
+        ) from None
+
+    rhs_scaled = inv_sqrt_db[:, None] * r_bs  # [6, G]
+    Y = _solve_lower(l_hat_bb, rhs_scaled)
+    Z = _solve_upper_from_lower_T(l_hat_bb, Y)
+    m_uw = -inv_sqrt_db[:, None] * Z  # [6, G]
+    r_eff_si = r_ss - Y.T @ Y
+    r_eff_si = 0.5 * (r_eff_si + r_eff_si.T)
+    r_eff_pn_nm = _PN_NM_PER_N_M * r_eff_si
+
+    if not bool(np.all(np.isfinite(m_uw))) or not bool(np.all(np.isfinite(r_eff_pn_nm))):
+        raise ConfigError(
+            "live_session_invalid_propulsion: GrandResistanceCoupling Schur complement produced non-finite values"
+        )
+    try:
+        l_eff = np.linalg.cholesky(r_eff_pn_nm)
+    except np.linalg.LinAlgError:
+        raise ConfigError(
+            "live_session_invalid_propulsion: GrandResistanceCoupling Schur complement R_eff is not SPD"
+        ) from None
+    if not bool(np.all(np.isfinite(l_eff) & (np.diag(l_eff) > 0.0))):
+        raise ConfigError(
+            "live_session_invalid_propulsion: GrandResistanceCoupling Schur complement R_eff Cholesky failed"
+        )
+
+    m_v = _readonly_copy(m_uw[:3, :])
+    m_omega = _readonly_copy(m_uw[3:, :])
+    r_eff_ro = _readonly_copy(r_eff_pn_nm)
+    sym_tuple = tuple(tuple(_norm_zero(float(r_sym[i, j])) for j in range(n)) for i in range(n))
+    return sym_tuple, m_v, m_omega, r_eff_ro
 
 
 @dataclass(frozen=True)
@@ -85,6 +308,253 @@ class LiveRotorControlSnapshot:
 
 
 @dataclass(frozen=True)
+class LivePortPositionSnapshot:
+    """Immutable record of staged canonical port positions effective from `time` onward."""
+
+    time: float
+    step_index: int
+    positions_m: Mapping[str, tuple[float, float, float]]
+    wrap_increments: Mapping[str, tuple[int, int, int]]
+    reflection_increments: Mapping[str, tuple[int, int, int]]
+    clamped_axes: Mapping[str, tuple[bool, bool, bool]]
+    is_position_change: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "time": float(self.time),
+            "step_index": int(self.step_index),
+            "positions_m": {k: [float(c) for c in v] for k, v in self.positions_m.items()},
+            "wrap_increments": {k: [int(c) for c in v] for k, v in self.wrap_increments.items()},
+            "reflection_increments": {
+                k: [int(c) for c in v] for k, v in self.reflection_increments.items()
+            },
+            "clamped_axes": {k: [bool(c) for c in v] for k, v in self.clamped_axes.items()},
+            "is_position_change": bool(self.is_position_change),
+        }
+
+
+@dataclass(frozen=True)
+class PortBoundaryMapping:
+    """Pure, side-effect-free result of `LiveMotorSession.map_port_positions`."""
+
+    positions_m: Mapping[str, tuple[float, float, float]]
+    positions_array_m: np.ndarray
+    velocities_m_per_s: Mapping[str, tuple[float, float, float]] | None
+    velocities_array_m_per_s: np.ndarray | None
+    wrap_counts: Mapping[str, tuple[int, int, int]]
+    reflection_counts: Mapping[str, tuple[int, int, int]]
+    velocity_signs: Mapping[str, tuple[int, int, int]]
+    clamped: Mapping[str, tuple[bool, bool, bool]]
+
+
+@dataclass(frozen=True)
+class LiveControlUpdateResult:
+    """Result of an atomic combined `LiveMotorSession.set_controls(...)` transaction."""
+
+    rotors: LiveRotorControlSnapshot | None
+    ports: LivePortPositionSnapshot | None
+
+
+@dataclass(frozen=True)
+class LiveFieldReadout:
+    """Read-only, alias-free snapshot of continuum-port and local extracellular concentrations."""
+
+    time: float
+    species_ids: tuple[str, ...]
+    outside_node_ids: tuple[str, ...]
+    field_species_ids: tuple[str, ...]
+    port_ids: tuple[str, ...]
+    port_outside_nodes: tuple[str, ...]
+    port_cell_ids: tuple[tuple[str, ...], ...]
+    sample_time_s: np.ndarray
+    sampled_concentration_mM: np.ndarray
+    post_exchange_concentration_mM: np.ndarray
+    stage_volume_scale: np.ndarray
+    anchored_voxels: np.ndarray
+    anchored_weights: np.ndarray
+    sampled_pH: np.ndarray | None
+    max_liquid_junction_V: float | None
+    live_outside_concentration_mM: np.ndarray
+    live_port_concentration_mM: np.ndarray
+    live_outside_pH: np.ndarray | None
+    live_cell_pH: np.ndarray | None
+
+
+@dataclass(frozen=True)
+class LiveFieldSample:
+    """Read-only raw-voxel (and optional buffered-equilibrium) field preview at candidate positions."""
+
+    time: float
+    field_species_ids: tuple[str, ...]
+    port_ids: tuple[str, ...]
+    positions_m: Mapping[str, tuple[float, float, float]]
+    staged_amount_fmol: np.ndarray
+    sampled_concentration_mM: np.ndarray
+    stage_volume_scale: np.ndarray
+    anchored_voxels: np.ndarray
+    anchored_weights: np.ndarray
+    sampled_pH: np.ndarray | None
+    mapping: PortBoundaryMapping | None = None
+
+
+@dataclass(frozen=True)
+class LiveExtentsReadout:
+    """Cumulative signed transport, reaction, rotary, and field-exchange extents at `time`."""
+
+    time: float
+    cycle_population_ids: tuple[str, ...]
+    rotor_ids: tuple[str, ...]
+    cycle_extent_fmol: np.ndarray
+    rotor_angle_rad: np.ndarray
+    rotor_geared_turn_rad: np.ndarray | None
+    reaction_route_ids: tuple[tuple[str, str], ...]
+    reaction_extent_fmol: np.ndarray | None
+    field_species_ids: tuple[str, ...]
+    port_ids: tuple[str, ...]
+    field_debited_fmol: np.ndarray | None
+    field_interval_uptake_fmol: np.ndarray | None
+    field_last_interval_uptake_fmol: np.ndarray | None
+    field_last_interval_slot_debit_fmol: np.ndarray | None
+
+
+@dataclass(frozen=True)
+class LiveSegmentExtents:
+    """End-of-segment cumulative extents paired with exact signed per-segment increments."""
+
+    start_time: float
+    end_time: float
+    end: LiveExtentsReadout
+    delta_cycle_extent_fmol: np.ndarray
+    delta_rotor_angle_rad: np.ndarray
+    delta_reaction_extent_fmol: np.ndarray | None
+    delta_field_uptake_fmol: np.ndarray | None
+
+
+@dataclass(frozen=True)
+class GrandResistanceCoupling:
+    """General linear low-Reynolds rigid-body + G-shaft SPD grand resistance matrix (SI units).
+
+    `matrix_si` has shape (6 + G, 6 + G) in basis (v_x, v_y, v_z [m/s], Omega_x, Omega_y,
+    Omega_z [rad/s], omega_0, ..., omega_{G-1} [rad/s]) with conjugate wrench/torque
+    (F [N], T [N*m], tau_shaft [N*m]).
+
+    In FR-88 v1, must match a complete supported physical rotor-load block in the session's
+    `RotorDeclaration` (either a complete declared `RotorCoupling` group or a single uncoupled
+    rotor); Schur-complement consistency against active/candidate physical resistance is enforced
+    across every load-changing API (`__init__`, `load_snapshot`, `set_propulsion_couplings`,
+    `set_controls`, and inherited `set_rotor_controls`).
+    """
+
+    rotor_ids: tuple[str, ...]
+    matrix_si: tuple[tuple[float, ...], ...]
+    coupling_id: str | None = None
+    tolerance_rtol: float = 1e-10
+    _m_v: np.ndarray = field(init=False, repr=False, compare=False)
+    _m_omega: np.ndarray = field(init=False, repr=False, compare=False)
+    _r_eff_pn_nm: np.ndarray = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        rids = _parse_rotor_ids_tuple(self.rotor_ids, "GrandResistanceCoupling.rotor_ids")
+        if self.coupling_id is not None and (type(self.coupling_id) is not str or not self.coupling_id):
+            raise ConfigError(
+                "live_session_invalid_propulsion: GrandResistanceCoupling.coupling_id must be None or a non-empty string"
+            )
+        rtol = _positive_real(
+            self.tolerance_rtol,
+            "GrandResistanceCoupling.tolerance_rtol",
+            prefix="live_session_invalid_propulsion",
+        )
+        g = len(rids)
+        arr = _parse_real_matrix_2d(
+            self.matrix_si, 6 + g, 6 + g, "GrandResistanceCoupling.matrix_si"
+        )
+        sym_tuple, m_v, m_omega, r_eff_pn_nm = _equilibrated_grand_resistance_solve(arr, g)
+        object.__setattr__(self, "rotor_ids", rids)
+        object.__setattr__(self, "matrix_si", sym_tuple)
+        object.__setattr__(self, "tolerance_rtol", rtol)
+        object.__setattr__(self, "_m_v", m_v)
+        object.__setattr__(self, "_m_omega", m_omega)
+        object.__setattr__(self, "_r_eff_pn_nm", r_eff_pn_nm)
+
+    def effective_shaft_resistance_pN_nm_s_per_rad(self) -> np.ndarray:
+        """Return a read-only copy of the equilibrated Schur complement 1e21 * R_eff [G, G]."""
+        return _readonly_copy(self._r_eff_pn_nm)
+
+    def propulsion_mobility(self) -> tuple[np.ndarray, np.ndarray]:
+        """Return read-only copies of (M_v [3, G] in m/rad, M_Omega [3, G] dimensionless)."""
+        return _readonly_copy(self._m_v), _readonly_copy(self._m_omega)
+
+
+@dataclass(frozen=True)
+class PropulsionMobilityCoupling:
+    """Direct general linear kinematic propulsion map: v_body = M_v @ omega, Omega_body = M_Omega @ omega.
+
+    Declared purely as a kinematic velocity projection carrying no resistance blocks; validation
+    checks rotor-ID membership, matrix shape/finiteness, and optional `coupling_id` rotor-set
+    match, and explicitly does NOT cross-check against `coupling_resistance` or `drag`.
+    """
+
+    rotor_ids: tuple[str, ...]
+    linear_m_per_rad: tuple[tuple[float, ...], ...]
+    angular_per_rad: tuple[tuple[float, ...], ...]
+    coupling_id: str | None = None
+    _m_v: np.ndarray = field(init=False, repr=False, compare=False)
+    _m_omega: np.ndarray = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        rids = _parse_rotor_ids_tuple(self.rotor_ids, "PropulsionMobilityCoupling.rotor_ids")
+        if self.coupling_id is not None and (type(self.coupling_id) is not str or not self.coupling_id):
+            raise ConfigError(
+                "live_session_invalid_propulsion: PropulsionMobilityCoupling.coupling_id must be None or a non-empty string"
+            )
+        g = len(rids)
+        m_v = _parse_real_matrix_2d(
+            self.linear_m_per_rad, 3, g, "PropulsionMobilityCoupling.linear_m_per_rad"
+        )
+        m_omega = _parse_real_matrix_2d(
+            self.angular_per_rad, 3, g, "PropulsionMobilityCoupling.angular_per_rad"
+        )
+        lin_tuple = tuple(tuple(_norm_zero(float(m_v[i, j])) for j in range(g)) for i in range(3))
+        ang_tuple = tuple(tuple(_norm_zero(float(m_omega[i, j])) for j in range(g)) for i in range(3))
+        object.__setattr__(self, "rotor_ids", rids)
+        object.__setattr__(self, "linear_m_per_rad", lin_tuple)
+        object.__setattr__(self, "angular_per_rad", ang_tuple)
+        object.__setattr__(self, "_m_v", _readonly_copy(m_v))
+        object.__setattr__(self, "_m_omega", _readonly_copy(m_omega))
+
+    def propulsion_mobility(self) -> tuple[np.ndarray, np.ndarray]:
+        """Return read-only copies of (M_v [3, G] in m/rad, M_Omega [3, G] dimensionless)."""
+        return _readonly_copy(self._m_v), _readonly_copy(self._m_omega)
+
+
+PropulsionCoupling = GrandResistanceCoupling | PropulsionMobilityCoupling
+
+
+@dataclass(frozen=True)
+class BodyPropulsionState:
+    """Instantaneous (and optional exact angle-integrated body-frame) rigid-body propulsion state.
+
+    `body_frame_integrated_displacement_m = M_v @ delta_theta_phys` is the exact integral of
+    body-frame linear velocity under a constant coupling map; it equals fixed-lab displacement ONLY
+    when body orientation is constant (Omega == 0). For a turning body, lab-frame displacement
+    requires integrating evolving orientation in the outer caller:
+    Delta_x_lab = integral Q(t) M_v omega_phys(t) dt with dQ/dt = Q [Omega_body]_x.
+    """
+
+    body_id: str
+    rotor_ids: tuple[str, ...]
+    frame: Literal["body", "lab"]
+    rotor_speed_rad_s: np.ndarray
+    linear_velocity_m_per_s: np.ndarray
+    angular_velocity_rad_per_s: np.ndarray
+    body_frame_integrated_displacement_m: np.ndarray | None = None
+    body_frame_integrated_rotation_rad: np.ndarray | None = None
+    body_frame_mean_linear_velocity_m_per_s: np.ndarray | None = None
+    body_frame_mean_angular_velocity_rad_per_s: np.ndarray | None = None
+    total_viscous_power_pJ_s: float | None = None
+
+
+@dataclass(frozen=True)
 class LiveSegmentResult:
     """Checked result of one `LiveMotorSession.advance_to` / `advance_by` call."""
 
@@ -101,6 +571,10 @@ class LiveSegmentResult:
     timings: dict[str, float]
     snapped_events: tuple[tuple[float, float], ...] = ()
     row_checks: dict[str, Any] | None = None
+    port_positions: LivePortPositionSnapshot | None = None
+    field_readout: LiveFieldReadout | None = None
+    extents: LiveSegmentExtents | None = None
+    propulsion: Mapping[str, BodyPropulsionState] | None = None
 
 
 def _strict_int(value: Any, where: str) -> int:
@@ -377,8 +851,252 @@ def _reconstruct_history_from_spec(
     return history
 
 
+def _extract_continuum_field(
+    spec: SimulationSpec,
+) -> tuple[Any, cfe.ContinuumFieldDeclaration, cfe.TrajectorySchedule] | None:
+    if not isinstance(spec.model, composite_spec.CompositeModel):
+        return None
+    for op, decl, sched in composite_spec.entries(spec):
+        if op.LAW_ID == cfe.LAW_ID:
+            return op, decl, sched
+    return None
+
+
+def _extract_reactions(spec: SimulationSpec) -> tuple[Any, rxn_op_mod.Reactions] | None:
+    if not isinstance(spec.model, composite_spec.CompositeModel):
+        return None
+    for op, decl, _ in composite_spec.entries(spec):
+        if op.LAW_ID == rxn_op_mod.LAW_ID:
+            return op, decl
+    return None
+
+
+def _extract_proton_buffer(
+    spec: SimulationSpec,
+) -> proton_buffer.Declaration | proton_buffer.GeneralDeclaration | None:
+    kinds = dict(getattr(spec.model, "kinds", ()))
+    decl = kinds.get(proton_buffer.KIND_ID)
+    if isinstance(decl, (proton_buffer.Declaration, proton_buffer.GeneralDeclaration)):
+        return decl
+    return None
+
+
+def _eval_waypoints_at_step(
+    waypoints: tuple[cfe.Waypoint, ...], step_index: int, dt: float
+) -> tuple[float, float, float]:
+    """Evaluate piecewise-linear `waypoints` at exact integer step `step_index` using the exact
+    FP64 arithmetic of `continuum_field_exchange.apply_event`."""
+    t_k = float(step_index) * dt
+    t0, p0, vel = cfe._segment_at(waypoints, t_k)
+    return tuple(_norm_zero(float(p0[d]) + (t_k - float(t0)) * float(vel[d])) for d in range(3))
+
+
+def _resolve_boundary_rules(
+    boundary_mode: Any,
+    wall_margin_m: Any,
+    low_m: tuple[float, float, float],
+    high_m: tuple[float, float, float],
+    periodic_xyz: tuple[bool, bool, bool],
+) -> tuple[tuple[str, str, str], tuple[float, float, float]]:
+    """Validate and resolve per-axis kinematic boundary rules and wall margins fail-closed against
+    the grid's PDE boundary topology (`grid.boundaries`)."""
+    margins = _parse_vec3(
+        wall_margin_m, "wall_margin_m", prefix="live_session_boundary_rule_mismatch"
+    )
+    if isinstance(boundary_mode, str):
+        if boundary_mode == "strict":
+            rules: tuple[str, str, str] = ("strict", "strict", "strict")
+        elif boundary_mode == "grid_reflect":
+            rules = tuple("periodic" if periodic_xyz[d] else "reflect" for d in range(3))  # type: ignore[assignment]
+        else:
+            raise ConfigError(
+                "live_session_boundary_rule_mismatch: unknown boundary_mode "
+                f"{boundary_mode!r}; expected 'strict', 'grid_reflect', or a 3-tuple of axis rules"
+            )
+    elif isinstance(boundary_mode, Sequence) and not isinstance(boundary_mode, (bytes, bytearray)):
+        if len(boundary_mode) != 3:
+            raise ConfigError(
+                "live_session_boundary_rule_mismatch: per-axis boundary_mode must have length 3, "
+                f"got {len(boundary_mode)}"
+            )
+        parsed_rules: list[str] = []
+        for d, rule in enumerate(boundary_mode):
+            if type(rule) is not str or rule not in _AXIS_BOUNDARY_RULES:
+                raise ConfigError(
+                    f"live_session_boundary_rule_mismatch: axis {d} rule {rule!r} must be one of "
+                    f"{_AXIS_BOUNDARY_RULES}"
+                )
+            parsed_rules.append(rule)
+        rules = (parsed_rules[0], parsed_rules[1], parsed_rules[2])
+    else:
+        raise ConfigError(
+            "live_session_boundary_rule_mismatch: boundary_mode must be 'strict', 'grid_reflect', "
+            f"or a 3-tuple of axis rules (got {boundary_mode!r})"
+        )
+
+    for d in range(3):
+        axis_name = ("x", "y", "z")[d]
+        span = float(high_m[d]) - float(low_m[d])
+        m_d = margins[d]
+        if m_d < 0.0:
+            raise ConfigError(
+                f"live_session_boundary_rule_mismatch: wall_margin_m[{axis_name}]={m_d!r} must be >= 0"
+            )
+        if periodic_xyz[d] and m_d != 0.0:
+            raise ConfigError(
+                f"live_session_boundary_rule_mismatch: periodic axis {axis_name!r} requires "
+                f"wall_margin_m=0.0 (got {m_d!r})"
+            )
+        if 2.0 * m_d >= span:
+            raise ConfigError(
+                f"live_session_boundary_rule_mismatch: 2 * wall_margin_m[{axis_name}]={2.0 * m_d!r} "
+                f"must be strictly less than axis length {span!r}"
+            )
+        r_d = rules[d]
+        if r_d == "periodic" and not periodic_xyz[d]:
+            raise ConfigError(
+                f"live_session_boundary_rule_mismatch: rule 'periodic' refused on non-periodic "
+                f"PDE axis {axis_name!r}"
+            )
+        if r_d in ("reflect", "clamp") and periodic_xyz[d]:
+            raise ConfigError(
+                f"live_session_boundary_rule_mismatch: rule {r_d!r} refused on periodic PDE axis "
+                f"{axis_name!r}"
+            )
+    return rules, tuple(_norm_zero(m) for m in margins)  # type: ignore[return-value]
+
+
+def _map_axis_coord(
+    x: float, low: float, high: float, rule: str, margin: float, where: str
+) -> tuple[float, int, int, int, bool]:
+    """Map one 1D coordinate into [low + margin, high - margin] (or half-open [low, high) for
+    periodic) using exact cancellation-free wall-distance reflection and IEEE-754 wrap guards.
+    Returns (mapped_x, wrap_count, reflection_count, velocity_sign, clamped)."""
+    lo_eff = low + margin
+    hi_eff = high - margin
+    span = hi_eff - lo_eff
+    if rule == "strict":
+        if not (lo_eff <= x <= hi_eff):
+            raise ConfigError(
+                f"live_session_port_out_of_bounds: {where}={x!r} m lies outside "
+                f"[{lo_eff!r}, {hi_eff!r}] m under boundary_mode='strict'"
+            )
+        return _norm_zero(x), 0, 0, 1, False
+    if rule == "periodic":
+        length = high - low
+        ratio = (x - low) / length
+        if not math.isfinite(ratio):
+            raise ConfigError(
+                f"live_session_invalid_port_position: {where}={x!r} m overflows periodic "
+                f"reduction over domain length {length!r} m"
+            )
+        wrap = math.floor(ratio)
+        u = (x - low) - wrap * length
+        if u < 0.0:
+            u += length
+            wrap -= 1
+        mapped = low + u
+        if mapped >= high:
+            mapped = low
+            wrap += 1
+        elif mapped < low:
+            mapped = low
+        return _norm_zero(mapped), int(wrap), 0, 1, False
+    if rule == "reflect":
+        if lo_eff <= x <= hi_eff:
+            return _norm_zero(x), 0, 0, 1, False
+        if x < lo_eff:
+            d_wall = lo_eff - x
+            ratio = d_wall / span
+            if not math.isfinite(ratio):
+                raise ConfigError(
+                    f"live_session_invalid_port_position: {where}={x!r} m overflows reflection "
+                    f"reduction over span {span!r} m"
+                )
+            q = math.floor(ratio)
+            r = max(0.0, min(span, d_wall - q * span))
+            mapped = (lo_eff + r) if (q % 2 == 0) else (hi_eff - r)
+        else:
+            d_wall = x - hi_eff
+            ratio = d_wall / span
+            if not math.isfinite(ratio):
+                raise ConfigError(
+                    f"live_session_invalid_port_position: {where}={x!r} m overflows reflection "
+                    f"reduction over span {span!r} m"
+                )
+            q = math.floor(ratio)
+            r = max(0.0, min(span, d_wall - q * span))
+            mapped = (hi_eff - r) if (q % 2 == 0) else (lo_eff + r)
+        count = int(q) + 1
+        vel_sign = -1 if (count % 2 == 1) else 1
+        mapped = min(hi_eff, max(lo_eff, mapped))
+        return _norm_zero(mapped), 0, count, vel_sign, False
+    if rule == "clamp":
+        if x < lo_eff:
+            return _norm_zero(lo_eff), 0, 0, 0, True
+        if x > hi_eff:
+            return _norm_zero(hi_eff), 0, 0, 0, True
+        return _norm_zero(x), 0, 0, 1, False
+    raise ConfigError(f"live_session_boundary_rule_mismatch: unknown axis rule {rule!r}")
+
+
+def _reconstruct_prefix_and_port_history(
+    field_decl: cfe.ContinuumFieldDeclaration,
+    field_sched: cfe.TrajectorySchedule,
+    dt: float,
+) -> tuple[
+    dict[str, tuple[tuple[int, float, tuple[float, float, float]], ...]],
+    dict[str, tuple[cfe.Waypoint, ...]],
+    list[LivePortPositionSnapshot],
+]:
+    """Preserve every port's original parsed waypoints verbatim (never reinterpreting a
+    piecewise-linear prescribed trajectory as a piecewise-constant hold history), and build the
+    canonical `LivePortPositionSnapshot` history marking pure synthetic hold points with
+    `is_position_change=False`."""
+    port_ids = tuple(pt.id for pt in field_decl.ports)
+    prefix_waypoints: dict[str, tuple[tuple[int, float, tuple[float, float, float]], ...]] = {}
+    orig_waypoints: dict[str, tuple[cfe.Waypoint, ...]] = {}
+    all_steps: set[int] = {0}
+
+    for pt, wps in zip(field_decl.ports, field_sched.resolved, strict=True):
+        orig_waypoints[pt.id] = tuple(wps)
+        entries: list[tuple[int, float, tuple[float, float, float]]] = []
+        for wp in wps:
+            snapped = clock_instants.on_grid(wp.time, dt)
+            step_i = 0 if wp.time == 0.0 else int(round((wp.time if snapped is None else snapped) / dt))
+            pos_clean = tuple(_norm_zero(float(c)) for c in wp.position_m)
+            entries.append((step_i, float(wp.time), pos_clean))  # type: ignore[arg-type]
+            all_steps.add(step_i)
+        prefix_waypoints[pt.id] = tuple(entries)
+
+    zero_i3 = MappingProxyType({pid: (0, 0, 0) for pid in port_ids})
+    false_b3 = MappingProxyType({pid: (False, False, False) for pid in port_ids})
+
+    history: list[LivePortPositionSnapshot] = []
+    for idx_s, step_i in enumerate(sorted(all_steps)):
+        pos_map: dict[str, tuple[float, float, float]] = {}
+        for pid in port_ids:
+            pos_map[pid] = _eval_waypoints_at_step(orig_waypoints[pid], step_i, dt)
+        is_change = True
+        if idx_s > 0 and dict(history[-1].positions_m) == pos_map:
+            is_change = False
+        history.append(
+            LivePortPositionSnapshot(
+                time=float(step_i) * dt,
+                step_index=int(step_i),
+                positions_m=MappingProxyType(pos_map),
+                wrap_increments=zero_i3,
+                reflection_increments=zero_i3,
+                clamped_axes=false_b3,
+                is_position_change=is_change,
+            )
+        )
+    return prefix_waypoints, orig_waypoints, history
+
+
 class LiveMotorSession:
-    """Compile-once stateful session for online / event-driven rotor control (FR-87)."""
+    """Compile-once stateful session for online / event-driven rotor control, live moving-port
+    continuum field exchange, and hydrodynamic propulsion readouts (FR-87 + FR-88)."""
 
     def __init__(
         self,
@@ -388,6 +1106,8 @@ class LiveMotorSession:
         live_direction: bool | Literal["auto"] = "auto",
         live_resistance: bool | Literal["auto"] = "auto",
         live_drag: bool | Literal["auto"] = "auto",
+        live_ports: bool | Literal["auto"] = "auto",
+        propulsion: Mapping[str, PropulsionCoupling] | None = None,
         checkpoint: Checkpoint | None = None,
     ) -> None:
         if type(policy) is not WindowPolicy:
@@ -397,6 +1117,7 @@ class LiveMotorSession:
         req_dir = _capability_flag(live_direction, "live_direction")
         req_res = _capability_flag(live_resistance, "live_resistance")
         req_drag = _capability_flag(live_drag, "live_drag")
+        req_ports = _capability_flag(live_ports, "live_ports")
 
         validated = windows._validate_simulation_spec(spec)
         declaration = _extract_rotor_declaration(validated)
@@ -487,6 +1208,35 @@ class LiveMotorSession:
         else:
             enable_drag = False
 
+        # Resolve FR-88 live_ports capability against continuum_field_exchange@1 (backwards-compatible).
+        field_entry_init = _extract_continuum_field(validated)
+        if field_entry_init is None:
+            if req_ports is True:
+                raise ConfigError(
+                    "live_session_capability_unavailable: live_ports=True requires "
+                    f"{cfe.LAW_ID}"
+                )
+            enable_ports = False
+        else:
+            _, _, field_sched_init = field_entry_init
+            has_future_waypoints = any(
+                wp.time > start_time and not clock_instants.same_instant(wp.time, start_time)
+                for wps in field_sched_init.resolved
+                for wp in wps
+            )
+            if req_ports is False:
+                enable_ports = False
+            elif req_ports is True:
+                if has_future_waypoints:
+                    raise ConfigError(
+                        "live_session_future_port_trajectory: input spec declares offline "
+                        f"{cfe.TRAJECTORIES_KEY} waypoints strictly after start_time={start_time!r} s; "
+                        "pass live_ports=False for prescribed trajectories or omit future waypoints"
+                    )
+                enable_ports = True
+            else:  # "auto"
+                enable_ports = not has_future_waypoints
+
         base_spec = _normalize_spec_capabilities(
             validated,
             declaration,
@@ -541,13 +1291,86 @@ class LiveMotorSession:
         self._is_composite: bool = isinstance(base_spec.model, composite_spec.CompositeModel)
         self._declaration: transporter.RotorDeclaration = base_declaration
         self._rotors_by_id = {r.id: r for r in base_declaration.rotors}
+        self._rotor_index_by_id = {r.id: idx for idx, r in enumerate(base_declaration.rotors)}
         self._couplings_by_id = {c.id: c for c in base_declaration.couplings}
         self._coupled_ids: frozenset[str] = coupled_ids
         self._live_drag_ids: frozenset[str] = live_drag_ids
         self._live_direction: bool = enable_dir
         self._live_resistance: bool = enable_res
         self._live_drag: bool = enable_drag
+        self._live_ports: bool = enable_ports
         self._fixed_dt_operators: tuple[str, ...] = _fixed_dt_operators(base_spec)
+
+        # FR-88 continuum field, reactions, and proton-buffer metadata.
+        field_entry = _extract_continuum_field(base_spec)
+        self._has_continuum_field: bool = field_entry is not None
+        self._field_op: Any = field_entry[0] if field_entry is not None else None
+        self._field_decl: cfe.ContinuumFieldDeclaration | None = (
+            field_entry[1] if field_entry is not None else None
+        )
+        self._field_schedule: cfe.TrajectorySchedule | None = (
+            field_entry[2] if field_entry is not None else None
+        )
+        rxn_entry = _extract_reactions(base_spec)
+        self._reaction_decl: rxn_op_mod.Reactions | None = (
+            rxn_entry[1] if rxn_entry is not None else None
+        )
+        self._reaction_route_ids: tuple[tuple[str, str], ...] = (
+            tuple((rt.reaction, rt.node) for rt in self._reaction_decl.routes)
+            if self._reaction_decl is not None
+            else ()
+        )
+        self._proton_buffer_decl: (
+            proton_buffer.Declaration | proton_buffer.GeneralDeclaration | None
+        ) = _extract_proton_buffer(base_spec)
+
+        self._species_ids: tuple[str, ...] = tuple(base_spec.model.species_ids)
+        self._cell_ids: tuple[str, ...] = tuple(c.id for c in base_spec.model.cells)
+        self._outside_node_ids: tuple[str, ...] = tuple(c.id for c in base_spec.model.extracellular)
+        self._cycle_population_ids: tuple[str, ...] = tuple(pop.id for pop in base_declaration)
+
+        if self._field_decl is not None:
+            g_spec = self._field_decl.grid
+            self._port_ids: tuple[str, ...] = tuple(pt.id for pt in self._field_decl.ports)
+            self._port_index_by_id: dict[str, int] = {
+                pid: idx for idx, pid in enumerate(self._port_ids)
+            }
+            self._field_species_ids: tuple[str, ...] = tuple(
+                sp.identity.id for sp in self._field_decl.species
+            )
+            self._port_outside_nodes: tuple[str, ...] = tuple(
+                pt.outside_node for pt in self._field_decl.ports
+            )
+            self._port_outside_slots: tuple[int, ...] = tuple(
+                self._outside_node_ids.index(pt.outside_node) for pt in self._field_decl.ports
+            )
+            cells_by_out: dict[str, list[str]] = {}
+            for patch in base_spec.model.membranes:
+                bucket = cells_by_out.setdefault(patch.outside, [])
+                if patch.inside not in bucket:
+                    bucket.append(patch.inside)
+            self._port_cell_ids: tuple[tuple[str, ...], ...] = tuple(
+                tuple(cells_by_out.get(pt.outside_node, ())) for pt in self._field_decl.ports
+            )
+            self._exchange_interval_steps: int | None = int(
+                self._field_decl.ports[0].exchange_interval_steps
+            )
+            self._field_low_m: tuple[float, float, float] = tuple(float(v) for v in g_spec.low_m)  # type: ignore[assignment]
+            self._field_high_m: tuple[float, float, float] = tuple(float(v) for v in g_spec.high_m)  # type: ignore[assignment]
+            self._field_periodic_xyz: tuple[bool, bool, bool] = tuple(
+                g_spec.boundaries[2 * d].kind == "periodic" for d in range(3)
+            )  # type: ignore[assignment]
+        else:
+            self._port_ids = ()
+            self._port_index_by_id = {}
+            self._field_species_ids = ()
+            self._port_outside_nodes = ()
+            self._port_outside_slots = ()
+            self._port_cell_ids = ()
+            self._exchange_interval_steps = None
+            self._field_low_m = (0.0, 0.0, 0.0)
+            self._field_high_m = (0.0, 0.0, 0.0)
+            self._field_periodic_xyz = (False, False, False)
 
         self._device: Any = device
         self._window_width: int = window_width
@@ -598,7 +1421,44 @@ class LiveMotorSession:
             torque=self._current_torque,
             locked=self._current_locked,
         )
-        self._verify_control_domain(self._rotor_overlay, ckpt.time)
+
+        # Reconstruct FR-88 port trajectory prefix & live port overlay (Adviser Amendment 1).
+        self._prefix_waypoints: dict[str, tuple[tuple[int, float, tuple[float, float, float]], ...]] = {}
+        self._orig_port_waypoints: dict[str, tuple[cfe.Waypoint, ...]] = {}
+        self._port_history: list[LivePortPositionSnapshot] = []
+        self._live_port_updates: list[LivePortPositionSnapshot] = []
+        self._current_port_pos: dict[str, tuple[float, float, float]] = {}
+        self._cumulative_wraps: dict[str, tuple[int, int, int]] = {
+            pid: (0, 0, 0) for pid in self._port_ids
+        }
+        self._cumulative_reflections: dict[str, tuple[int, int, int]] = {
+            pid: (0, 0, 0) for pid in self._port_ids
+        }
+        self._port_overlay: dict[str, np.ndarray] = {}
+
+        if self._field_decl is not None and self._field_schedule is not None:
+            pref_wps, orig_wps, port_hist = _reconstruct_prefix_and_port_history(
+                self._field_decl, self._field_schedule, self.dt
+            )
+            self._prefix_waypoints = pref_wps
+            self._orig_port_waypoints = orig_wps
+            if self._live_ports:
+                self._port_history = port_hist
+                self._current_port_pos = {
+                    pid: pref_wps[pid][-1][2] for pid in self._port_ids
+                }
+                self._port_overlay = self._assemble_port_overlay(
+                    self._current_port_pos, ckpt.time
+                )
+
+        # Validate optional propulsion couplings against initial active physical loads.
+        self._propulsion: Mapping[str, PropulsionCoupling] = MappingProxyType({})
+        if propulsion is not None:
+            self._propulsion = self._validate_propulsion_map(
+                propulsion, self._current_resistance, self._current_drag
+            )
+
+        self._verify_control_domain(self._rotor_overlay | self._port_overlay, ckpt.time)
 
     # ------------------------------------------------------------------ lifecycle & properties
 
@@ -617,6 +1477,12 @@ class LiveMotorSession:
     def _require_open(self) -> None:
         if self._closed:
             raise ConfigError("live_session_closed: LiveMotorSession has been closed")
+
+    def _require_continuum_field(self) -> None:
+        if not self._has_continuum_field or self._field_decl is None:
+            raise ConfigError(
+                f"live_session_no_continuum_field: session does not declare {cfe.LAW_ID}"
+            )
 
     @property
     def closed(self) -> bool:
@@ -700,6 +1566,58 @@ class LiveMotorSession:
         return tuple(c.id for c in self._declaration.couplings)
 
     @property
+    def has_continuum_field(self) -> bool:
+        return self._has_continuum_field
+
+    @property
+    def port_ids(self) -> tuple[str, ...]:
+        return self._port_ids
+
+    @property
+    def exchange_interval_steps(self) -> int | None:
+        return self._exchange_interval_steps
+
+    @property
+    def current_port_positions(self) -> LivePortPositionSnapshot | None:
+        if not self._has_continuum_field:
+            return None
+        if self._live_ports:
+            return self._port_history[-1]
+        pos_map = {
+            pid: _eval_waypoints_at_step(self._orig_port_waypoints[pid], self.step_index, self.dt)
+            for pid in self._port_ids
+        }
+        zero_i3 = MappingProxyType({pid: (0, 0, 0) for pid in self._port_ids})
+        false_b3 = MappingProxyType({pid: (False, False, False) for pid in self._port_ids})
+        return LivePortPositionSnapshot(
+            time=self.time,
+            step_index=self.step_index,
+            positions_m=MappingProxyType(pos_map),
+            wrap_increments=zero_i3,
+            reflection_increments=zero_i3,
+            clamped_axes=false_b3,
+            is_position_change=False,
+        )
+
+    @property
+    def port_position_history(self) -> tuple[LivePortPositionSnapshot, ...]:
+        if not self._has_continuum_field:
+            return ()
+        return tuple(self._port_history)
+
+    @property
+    def cumulative_port_wraps(self) -> Mapping[str, tuple[int, int, int]]:
+        return MappingProxyType({pid: self._cumulative_wraps[pid] for pid in self._port_ids})
+
+    @property
+    def cumulative_port_reflections(self) -> Mapping[str, tuple[int, int, int]]:
+        return MappingProxyType({pid: self._cumulative_reflections[pid] for pid in self._port_ids})
+
+    @property
+    def propulsion_couplings(self) -> Mapping[str, PropulsionCoupling]:
+        return self._propulsion
+
+    @property
     def capabilities(self) -> Mapping[str, bool]:
         return MappingProxyType(
             {
@@ -708,10 +1626,28 @@ class LiveMotorSession:
                 "drag": self._live_drag,
                 "torque": any(r.external_source is not None for r in self._declaration.rotors),
                 "locked": True,
+                "ports": self._live_ports,
             }
         )
 
     # ------------------------------------------------------------------ control assembly helpers
+
+    def _assemble_port_overlay(
+        self, positions_m: Mapping[str, tuple[float, float, float]], at_time: float
+    ) -> dict[str, np.ndarray]:
+        p_cnt = len(self._port_ids)
+        pos_arr = np.asarray(
+            [[_norm_zero(c) for c in positions_m[pid]] for pid in self._port_ids],
+            dtype=np.float64,
+        )
+        overlay: dict[str, np.ndarray] = {
+            "field_port_anchor_time_s": np.full((p_cnt,), float(at_time), dtype=np.float64),
+            "field_port_anchor_position_m": pos_arr,
+            "field_port_velocity_m_per_s": np.zeros((p_cnt, 3), dtype=np.float64),
+        }
+        for arr in overlay.values():
+            arr.setflags(write=False)
+        return overlay
 
     def _assemble_rotor_overlay(
         self,
@@ -765,7 +1701,7 @@ class LiveMotorSession:
     def _build_control_row(
         self, at_time: float, *, overlay: Mapping[str, np.ndarray] | None = None
     ) -> Any:
-        ov = self._rotor_overlay if overlay is None else overlay
+        ov = (self._rotor_overlay | self._port_overlay) if overlay is None else overlay
         idx = int(np.searchsorted(self._base_clock, at_time, side="right") - 1)
         idx = max(0, min(idx, len(self._base_clock) - 1))
         fields = [
@@ -777,7 +1713,7 @@ class LiveMotorSession:
     def _build_controls_batch(
         self, times: np.ndarray, *, overlay: Mapping[str, np.ndarray] | None = None
     ) -> Any:
-        ov = self._rotor_overlay if overlay is None else overlay
+        ov = (self._rotor_overlay | self._port_overlay) if overlay is None else overlay
         t_arr = np.asarray(times, dtype=np.float64)
         n = len(t_arr)
         idx = np.searchsorted(self._base_clock, t_arr, side="right") - 1
@@ -806,6 +1742,123 @@ class LiveMotorSession:
                 "live_session_control_domain_invalid: staged live rotor control row failed "
                 "transporter.control_domain validation"
             )
+        if self._field_op is not None:
+            with np.errstate(all="ignore"):
+                field_ok = bool(self._field_op.control_valid(ctrl_row, self._host_layout, xp=np))
+            if not field_ok:
+                raise ConfigError(
+                    "live_session_control_domain_invalid: staged live continuum field control row "
+                    "failed continuum_field_exchange.control_valid validation"
+                )
+
+    def _validate_propulsion_against_loads(
+        self,
+        propulsion: Mapping[str, PropulsionCoupling],
+        resistance: Mapping[str, tuple[tuple[float, ...], ...]],
+        drag: Mapping[str, float],
+    ) -> None:
+        """Enforce complete-block matching and equilibrated Schur-complement consistency for every
+        attached `GrandResistanceCoupling` against candidate `(resistance, drag)` before committing.
+        `PropulsionMobilityCoupling` is a kinematic-only map whose validation checks rotor-ID
+        membership and optional `coupling_id` rotor-set match without cross-checking loads."""
+        for body_id, coupling in propulsion.items():
+            for rid in coupling.rotor_ids:
+                if rid not in self._rotors_by_id:
+                    raise ConfigError(
+                        f"live_session_invalid_propulsion: body {body_id!r} references unknown "
+                        f"rotor {rid!r}"
+                    )
+            if coupling.coupling_id is not None:
+                if coupling.coupling_id not in self._couplings_by_id:
+                    raise ConfigError(
+                        f"live_session_invalid_propulsion: body {body_id!r} references unknown "
+                        f"coupling_id {coupling.coupling_id!r}"
+                    )
+                c_decl = self._couplings_by_id[coupling.coupling_id]
+                if frozenset(coupling.rotor_ids) != frozenset(c_decl.rotors):
+                    raise ConfigError(
+                        f"live_session_invalid_propulsion: body {body_id!r} rotor_ids "
+                        f"{coupling.rotor_ids!r} do not match declared coupling "
+                        f"{coupling.coupling_id!r} rotors {c_decl.rotors!r}"
+                    )
+            if isinstance(coupling, GrandResistanceCoupling):
+                r_set = frozenset(coupling.rotor_ids)
+                matched_coupling = None
+                for c in self._declaration.couplings:
+                    if frozenset(c.rotors) == r_set:
+                        matched_coupling = c
+                        break
+                if matched_coupling is not None:
+                    if coupling.coupling_id is not None and coupling.coupling_id != matched_coupling.id:
+                        raise ConfigError(
+                            f"live_session_invalid_propulsion: body {body_id!r} coupling_id "
+                            f"{coupling.coupling_id!r} does not match matched coupling "
+                            f"{matched_coupling.id!r}"
+                        )
+                    raw_mat = np.asarray(resistance[matched_coupling.id], dtype=np.float64)
+                    r_rad = (
+                        raw_mat / (2.0 * math.pi)
+                        if matched_coupling.resistance_per == "Hz"
+                        else raw_mat
+                    )
+                    perm = [matched_coupling.rotors.index(rid) for rid in coupling.rotor_ids]
+                    r_expected = r_rad[np.ix_(perm, perm)]
+                elif len(coupling.rotor_ids) == 1 and coupling.rotor_ids[0] not in self._coupled_ids:
+                    rid = coupling.rotor_ids[0]
+                    r_obj = self._rotors_by_id[rid]
+                    if rid in drag:
+                        val = float(drag[rid])
+                        gamma = val / (2.0 * math.pi) if r_obj.drag_per == "Hz" else val
+                    else:
+                        gamma = float(r_obj.gamma)
+                    r_expected = np.asarray([[gamma]], dtype=np.float64)
+                else:
+                    raise ConfigError(
+                        f"live_session_invalid_propulsion: body {body_id!r} "
+                        f"GrandResistanceCoupling rotor_ids={coupling.rotor_ids!r} must match a "
+                        "complete declared rotor_coupling group or a single uncoupled rotor in v1"
+                    )
+                r_eff = coupling.effective_shaft_resistance_pN_nm_s_per_rad()
+                scale = max(
+                    float(np.max(np.abs(r_expected))),
+                    float(np.max(np.abs(r_eff))),
+                    1e-30,
+                )
+                err = float(np.max(np.abs(r_eff - r_expected)))
+                if not math.isfinite(err) or err > coupling.tolerance_rtol * scale:
+                    raise ConfigError(
+                        f"live_session_propulsion_resistance_mismatch: body {body_id!r} "
+                        f"GrandResistanceCoupling Schur complement R_eff disagrees with active "
+                        f"physical resistance (max_abs_err={err:.3e}, rel_err={err / scale:.3e} > "
+                        f"tolerance_rtol={coupling.tolerance_rtol:.3e})"
+                    )
+
+    def _validate_propulsion_map(
+        self,
+        propulsion: Any,
+        resistance: Mapping[str, tuple[tuple[float, ...], ...]],
+        drag: Mapping[str, float],
+    ) -> Mapping[str, PropulsionCoupling]:
+        if not isinstance(propulsion, Mapping):
+            raise ConfigError(
+                "live_session_invalid_propulsion: propulsion must be a mapping "
+                "{body_id: GrandResistanceCoupling | PropulsionMobilityCoupling}"
+            )
+        checked: dict[str, PropulsionCoupling] = {}
+        for body_id, coupling in propulsion.items():
+            if type(body_id) is not str or not body_id:
+                raise ConfigError(
+                    "live_session_invalid_propulsion: propulsion body_id must be a non-empty "
+                    f"string (got {body_id!r})"
+                )
+            if not isinstance(coupling, (GrandResistanceCoupling, PropulsionMobilityCoupling)):
+                raise ConfigError(
+                    f"live_session_invalid_propulsion: propulsion[{body_id!r}] must be a "
+                    "GrandResistanceCoupling or PropulsionMobilityCoupling"
+                )
+            checked[body_id] = coupling
+        self._validate_propulsion_against_loads(checked, resistance, drag)
+        return MappingProxyType(checked)
 
     def _make_control_snapshot(
         self, at_time: float, *, is_control_change: bool
@@ -835,7 +1888,7 @@ class LiveMotorSession:
 
     # ------------------------------------------------------------------ atomic live control update
 
-    def set_rotor_controls(
+    def _prepare_rotor_update(
         self,
         *,
         directions: Mapping[str, int] | Sequence[int] | np.ndarray | None = None,
@@ -844,24 +1897,14 @@ class LiveMotorSession:
         torque: Mapping[str, float] | Sequence[float] | np.ndarray | None = None,
         locked: Mapping[str, int] | Sequence[int] | np.ndarray | None = None,
         coupling_per: Mapping[str, str] | str | None = None,
-    ) -> LiveRotorControlSnapshot:
-        """Atomically validate and stage updated physical rotor controls from `self.time` onward.
-
-        Strong exception guarantee: any validation failure raises `ConfigError` without mutating
-        staged controls or control history.
-        """
-        self._require_open()
-        if (
-            directions is None
-            and coupling_resistance is None
-            and drag is None
-            and torque is None
-            and locked is None
-        ):
-            raise ConfigError(
-                "live_session_empty_control_update: supply at least one of directions, "
-                "coupling_resistance, drag, torque, or locked"
-            )
+    ) -> tuple[
+        dict[str, int],
+        dict[str, tuple[tuple[float, ...], ...]],
+        dict[str, float],
+        dict[str, float],
+        dict[str, int],
+        dict[str, np.ndarray],
+    ]:
         if coupling_per is not None and coupling_resistance is None:
             raise ConfigError(
                 "live_session_invalid_control: coupling_per may only be supplied alongside "
@@ -1186,7 +2229,6 @@ class LiveMotorSession:
                     "of strict integers in {0, 1}"
                 )
 
-        # Assemble candidate overlay & verify defense-in-depth control_domain BEFORE mutating self.
         new_overlay = self._assemble_rotor_overlay(
             directions=new_dirs,
             resistance=new_res,
@@ -1194,9 +2236,17 @@ class LiveMotorSession:
             torque=new_torque,
             locked=new_locked,
         )
-        self._verify_control_domain(new_overlay, self.time)
+        return new_dirs, new_res, new_drag, new_torque, new_locked, new_overlay
 
-        # Atomic commit.
+    def _commit_rotor_update(
+        self,
+        new_dirs: dict[str, int],
+        new_res: dict[str, tuple[tuple[float, ...], ...]],
+        new_drag: dict[str, float],
+        new_torque: dict[str, float],
+        new_locked: dict[str, int],
+        new_overlay: dict[str, np.ndarray],
+    ) -> LiveRotorControlSnapshot:
         self._current_directions = new_dirs
         self._current_resistance = new_res
         self._current_drag = new_drag
@@ -1210,6 +2260,511 @@ class LiveMotorSession:
         else:
             self._control_history.append(snap)
         return snap
+
+    def set_rotor_controls(
+        self,
+        *,
+        directions: Mapping[str, int] | Sequence[int] | np.ndarray | None = None,
+        coupling_resistance: Mapping[str, Any] | np.ndarray | Sequence[Sequence[float]] | None = None,
+        drag: Mapping[str, float] | Sequence[float] | np.ndarray | None = None,
+        torque: Mapping[str, float] | Sequence[float] | np.ndarray | None = None,
+        locked: Mapping[str, int] | Sequence[int] | np.ndarray | None = None,
+        coupling_per: Mapping[str, str] | str | None = None,
+    ) -> LiveRotorControlSnapshot:
+        """Atomically validate and stage updated physical rotor controls from `self.time` onward.
+
+        Strong exception guarantee: any validation failure (including `GrandResistanceCoupling`
+        Schur-complement mismatch against updated `coupling_resistance` or `drag`) raises
+        `ConfigError` without mutating staged controls, propulsion couplings, or control history.
+        """
+        self._require_open()
+        if (
+            directions is None
+            and coupling_resistance is None
+            and drag is None
+            and torque is None
+            and locked is None
+        ):
+            raise ConfigError(
+                "live_session_empty_control_update: supply at least one of directions, "
+                "coupling_resistance, drag, torque, or locked"
+            )
+        new_dirs, new_res, new_drag, new_torque, new_locked, new_overlay = (
+            self._prepare_rotor_update(
+                directions=directions,
+                coupling_resistance=coupling_resistance,
+                drag=drag,
+                torque=torque,
+                locked=locked,
+                coupling_per=coupling_per,
+            )
+        )
+        # Adviser Amendment 2: enforce GrandResistanceCoupling consistency on EVERY load setter.
+        if self._propulsion:
+            self._validate_propulsion_against_loads(self._propulsion, new_res, new_drag)
+        self._verify_control_domain(new_overlay | self._port_overlay, self.time)
+        return self._commit_rotor_update(
+            new_dirs, new_res, new_drag, new_torque, new_locked, new_overlay
+        )
+
+    def _parse_port_positions_input(
+        self, positions: Any, *, base_positions: Mapping[str, tuple[float, float, float]]
+    ) -> dict[str, tuple[float, float, float]]:
+        p_cnt = len(self._port_ids)
+        out = dict(base_positions)
+        if isinstance(positions, Mapping):
+            if not positions:
+                raise ConfigError(
+                    "live_session_invalid_port_position: positions mapping cannot be empty"
+                )
+            for pid, vec in positions.items():
+                if pid not in self._port_index_by_id:
+                    raise ConfigError(
+                        f"live_session_invalid_port_position: unknown port {pid!r}"
+                    )
+                out[pid] = _parse_vec3(vec, f"positions[{pid!r}]")
+            return out
+        if isinstance(positions, np.ndarray):
+            arr = _parse_real_matrix_2d(
+                positions,
+                p_cnt,
+                3,
+                "positions",
+                prefix="live_session_invalid_port_position",
+            )
+            for idx, pid in enumerate(self._port_ids):
+                out[pid] = (float(arr[idx, 0]), float(arr[idx, 1]), float(arr[idx, 2]))
+            return out
+        if isinstance(positions, Sequence) and not isinstance(positions, (str, bytes, bytearray)):
+            if len(positions) != p_cnt:
+                raise ConfigError(
+                    f"live_session_invalid_port_position: positions sequence length "
+                    f"{len(positions)} does not match port count {p_cnt}"
+                )
+            for pid, vec in zip(self._port_ids, positions, strict=True):
+                out[pid] = _parse_vec3(vec, f"positions[{pid!r}]")
+            return out
+        raise ConfigError(
+            "live_session_invalid_port_position: positions must be a non-empty mapping "
+            "{port_id: (x, y, z)} or a [P, 3] numeric array/sequence"
+        )
+
+    def _parse_port_velocities_input(
+        self, velocities: Any
+    ) -> dict[str, tuple[float, float, float]]:
+        p_cnt = len(self._port_ids)
+        out = {pid: (0.0, 0.0, 0.0) for pid in self._port_ids}
+        if isinstance(velocities, Mapping):
+            if not velocities:
+                raise ConfigError(
+                    "live_session_invalid_port_position: velocities mapping cannot be empty"
+                )
+            for pid, vec in velocities.items():
+                if pid not in self._port_index_by_id:
+                    raise ConfigError(
+                        f"live_session_invalid_port_position: unknown port {pid!r} in velocities"
+                    )
+                out[pid] = _parse_vec3(vec, f"velocities[{pid!r}]")
+            return out
+        if isinstance(velocities, np.ndarray):
+            arr = _parse_real_matrix_2d(
+                velocities,
+                p_cnt,
+                3,
+                "velocities",
+                prefix="live_session_invalid_port_position",
+            )
+            for idx, pid in enumerate(self._port_ids):
+                out[pid] = (float(arr[idx, 0]), float(arr[idx, 1]), float(arr[idx, 2]))
+            return out
+        if isinstance(velocities, Sequence) and not isinstance(velocities, (str, bytes, bytearray)):
+            if len(velocities) != p_cnt:
+                raise ConfigError(
+                    f"live_session_invalid_port_position: velocities sequence length "
+                    f"{len(velocities)} does not match port count {p_cnt}"
+                )
+            for pid, vec in zip(self._port_ids, velocities, strict=True):
+                out[pid] = _parse_vec3(vec, f"velocities[{pid!r}]")
+            return out
+        raise ConfigError(
+            "live_session_invalid_port_position: velocities must be a non-empty mapping "
+            "{port_id: (vx, vy, vz)} or a [P, 3] numeric array/sequence"
+        )
+
+    def map_port_positions(
+        self,
+        positions: Mapping[str, Any] | Sequence[Sequence[float]] | np.ndarray,
+        *,
+        velocities: Mapping[str, Any] | Sequence[Sequence[float]] | np.ndarray | None = None,
+        boundary_mode: str | Sequence[str] = "grid_reflect",
+        wall_margin_m: Sequence[float] | np.ndarray = (0.0, 0.0, 0.0),
+    ) -> PortBoundaryMapping:
+        """Pure, side-effect-free kinematic box-boundary mapper aligned with `grid.boundaries`.
+
+        Validates `boundary_mode` and `wall_margin_m` fail-closed against the grid's PDE boundary
+        topology, maps raw coordinates into the canonical grid domain using half-open `[low, high)`
+        periodic reduction and cancellation-free wall-distance reflection, and returns exact
+        per-axis integer wrap/reflection counts and velocity reflection signs.
+        """
+        self._require_open()
+        self._require_continuum_field()
+        rules, margins = _resolve_boundary_rules(
+            boundary_mode,
+            wall_margin_m,
+            self._field_low_m,
+            self._field_high_m,
+            self._field_periodic_xyz,
+        )
+        cur_snap = self.current_port_positions
+        assert cur_snap is not None
+        raw_pos = self._parse_port_positions_input(positions, base_positions=cur_snap.positions_m)
+        raw_vel = (
+            self._parse_port_velocities_input(velocities) if velocities is not None else None
+        )
+
+        mapped_pos: dict[str, tuple[float, float, float]] = {}
+        wraps: dict[str, tuple[int, int, int]] = {}
+        refs: dict[str, tuple[int, int, int]] = {}
+        vsigns: dict[str, tuple[int, int, int]] = {}
+        clamped_map: dict[str, tuple[bool, bool, bool]] = {}
+        mapped_vel: dict[str, tuple[float, float, float]] | None = {} if raw_vel is not None else None
+
+        pos_rows: list[tuple[float, float, float]] = []
+        vel_rows: list[tuple[float, float, float]] = []
+
+        for pid in self._port_ids:
+            px, py, pz = raw_pos[pid]
+            mx_vals: list[float] = []
+            w_vals: list[int] = []
+            r_vals: list[int] = []
+            s_vals: list[int] = []
+            c_vals: list[bool] = []
+            for d, coord in enumerate((px, py, pz)):
+                axis_name = ("x", "y", "z")[d]
+                m_x, w_c, r_c, v_s, cl = _map_axis_coord(
+                    coord,
+                    self._field_low_m[d],
+                    self._field_high_m[d],
+                    rules[d],
+                    margins[d],
+                    f"positions[{pid!r}][{axis_name}]",
+                )
+                mx_vals.append(m_x)
+                w_vals.append(w_c)
+                r_vals.append(r_c)
+                s_vals.append(v_s)
+                c_vals.append(cl)
+            pos_t = (mx_vals[0], mx_vals[1], mx_vals[2])
+            mapped_pos[pid] = pos_t
+            wraps[pid] = (w_vals[0], w_vals[1], w_vals[2])
+            refs[pid] = (r_vals[0], r_vals[1], r_vals[2])
+            vsigns[pid] = (s_vals[0], s_vals[1], s_vals[2])
+            clamped_map[pid] = (c_vals[0], c_vals[1], c_vals[2])
+            pos_rows.append(pos_t)
+            if raw_vel is not None and mapped_vel is not None:
+                vx, vy, vz = raw_vel[pid]
+                vt = (
+                    _norm_zero(s_vals[0] * vx),
+                    _norm_zero(s_vals[1] * vy),
+                    _norm_zero(s_vals[2] * vz),
+                )
+                mapped_vel[pid] = vt
+                vel_rows.append(vt)
+
+        pos_arr = _readonly_copy(pos_rows, dtype=np.float64)
+        vel_arr = _readonly_copy(vel_rows, dtype=np.float64) if mapped_vel is not None else None
+        return PortBoundaryMapping(
+            positions_m=MappingProxyType(mapped_pos),
+            positions_array_m=pos_arr,
+            velocities_m_per_s=MappingProxyType(mapped_vel) if mapped_vel is not None else None,
+            velocities_array_m_per_s=vel_arr,
+            wrap_counts=MappingProxyType(wraps),
+            reflection_counts=MappingProxyType(refs),
+            velocity_signs=MappingProxyType(vsigns),
+            clamped=MappingProxyType(clamped_map),
+        )
+
+    def _prepare_port_update(
+        self,
+        positions: Mapping[str, Any] | Sequence[Sequence[float]] | np.ndarray,
+        *,
+        boundary_mode: str | Sequence[str] = "strict",
+        wall_margin_m: Sequence[float] | np.ndarray = (0.0, 0.0, 0.0),
+    ) -> tuple[
+        dict[str, tuple[float, float, float]],
+        LivePortPositionSnapshot,
+        dict[str, np.ndarray],
+        dict[str, tuple[int, int, int]],
+        dict[str, tuple[int, int, int]],
+    ]:
+        if not self._live_ports or self._field_decl is None or self._exchange_interval_steps is None:
+            raise ConfigError(
+                "live_session_capability_not_enabled: live_ports is disabled or the session "
+                f"declares no {cfe.LAW_ID}"
+            )
+        step = self.step_index
+        k_exch = self._exchange_interval_steps
+        if step == 0:
+            raise ConfigError(
+                "live_session_initial_port_position_immutable: initial port positions at t=0 "
+                "(step_index=0) are bound into initialise(spec); declare initial_position_m in "
+                "spec and relocate ports at exchange boundaries step_index = m * K_exch (m >= 1)"
+            )
+        if step % k_exch != 0:
+            raise ConfigError(
+                f"live_session_mid_exchange_port_update: port positions may only be updated at "
+                f"exchange-interval boundaries step_index % {k_exch} == 0 (current step_index={step})"
+            )
+
+        mapping = self.map_port_positions(
+            positions, boundary_mode=boundary_mode, wall_margin_m=wall_margin_m
+        )
+
+        # Validate stencils & overlap mode before committing.
+        p = self._host_layout
+        shape_xyz = tuple(int(v) for v in self._field_decl.grid.shape)
+        n_vox = shape_xyz[0] * shape_xyz[1] * shape_xyz[2]
+        k_st = int(self._checkpoint.state.field_anchored_voxels.shape[1])
+        idx, w = cg.compute_stencils(
+            mapping.positions_array_m,
+            p.field_low_m,
+            p.field_spacing_m,
+            shape_xyz,
+            p.field_periodic_xyz,
+            p.field_port_footprint_kind,
+            p.field_port_gaussian_sigma_m,
+            k_st,
+            xp=np,
+        )
+        if self._field_decl.overlap_mode == cfe.OVERLAP_DISJOINT:
+            if bool(cg.footprints_overlap(idx, w, xp=np)):
+                raise ConfigError(
+                    "live_session_overlapping_ports_disjoint_mode: candidate live port positions "
+                    "produce overlapping active stencils in overlap_mode='disjoint_only'"
+                )
+        else:
+            sigma, _ = cg.compute_overlap_partitions(idx, w, n_vox, xp=np)
+            if not bool(np.all(np.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))):
+                raise ConfigError(
+                    "live_session_invalid_port_position: candidate live port positions produced "
+                    "non-finite or out-of-range Law A* overlap partition sigma_p"
+                )
+
+        new_pos_dict = dict(mapping.positions_m)
+        new_port_overlay = self._assemble_port_overlay(new_pos_dict, self.time)
+
+        # Compute updated cumulative wrap/reflection counters (replacing same-step live tail
+        # ONLY for ports explicitly supplied in this update; preserving omitted ports' counters).
+        updated_pids = (
+            frozenset(positions.keys())
+            if isinstance(positions, Mapping)
+            else frozenset(self._port_ids)
+        )
+        prev_same_live = (
+            self._live_port_updates[-1]
+            if self._live_port_updates and self._live_port_updates[-1].step_index == step
+            else None
+        )
+        wrap_inc: dict[str, tuple[int, int, int]] = {}
+        ref_inc: dict[str, tuple[int, int, int]] = {}
+        clamped_ax: dict[str, tuple[bool, bool, bool]] = {}
+        new_wraps: dict[str, tuple[int, int, int]] = {}
+        new_refs: dict[str, tuple[int, int, int]] = {}
+        for pid in self._port_ids:
+            if prev_same_live is not None and pid not in updated_pids:
+                wrap_inc[pid] = prev_same_live.wrap_increments[pid]
+                ref_inc[pid] = prev_same_live.reflection_increments[pid]
+                clamped_ax[pid] = prev_same_live.clamped_axes[pid]
+                new_wraps[pid] = self._cumulative_wraps[pid]
+                new_refs[pid] = self._cumulative_reflections[pid]
+            else:
+                cw = self._cumulative_wraps[pid]
+                cr = self._cumulative_reflections[pid]
+                pw = (
+                    prev_same_live.wrap_increments[pid]
+                    if prev_same_live is not None
+                    else (0, 0, 0)
+                )
+                pr = (
+                    prev_same_live.reflection_increments[pid]
+                    if prev_same_live is not None
+                    else (0, 0, 0)
+                )
+                dw = mapping.wrap_counts[pid]
+                dr = mapping.reflection_counts[pid]
+                wrap_inc[pid] = dw
+                ref_inc[pid] = dr
+                clamped_ax[pid] = mapping.clamped[pid]
+                new_wraps[pid] = (
+                    cw[0] - pw[0] + dw[0],
+                    cw[1] - pw[1] + dw[1],
+                    cw[2] - pw[2] + dw[2],
+                )
+                new_refs[pid] = (
+                    cr[0] - pr[0] + dr[0],
+                    cr[1] - pr[1] + dr[1],
+                    cr[2] - pr[2] + dr[2],
+                )
+        snap = LivePortPositionSnapshot(
+            time=self.time,
+            step_index=step,
+            positions_m=mapping.positions_m,
+            wrap_increments=MappingProxyType(wrap_inc),
+            reflection_increments=MappingProxyType(ref_inc),
+            clamped_axes=MappingProxyType(clamped_ax),
+            is_position_change=True,
+        )
+        return new_pos_dict, snap, new_port_overlay, new_wraps, new_refs
+
+    def _commit_port_update(
+        self,
+        new_pos_dict: dict[str, tuple[float, float, float]],
+        snap: LivePortPositionSnapshot,
+        new_port_overlay: dict[str, np.ndarray],
+        new_wraps: dict[str, tuple[int, int, int]],
+        new_refs: dict[str, tuple[int, int, int]],
+    ) -> LivePortPositionSnapshot:
+        self._current_port_pos = new_pos_dict
+        self._port_overlay = new_port_overlay
+        self._cumulative_wraps = new_wraps
+        self._cumulative_reflections = new_refs
+
+        if self._port_history and self._port_history[-1].step_index == snap.step_index:
+            self._port_history[-1] = snap
+        else:
+            self._port_history.append(snap)
+        if self._live_port_updates and self._live_port_updates[-1].step_index == snap.step_index:
+            self._live_port_updates[-1] = snap
+        else:
+            self._live_port_updates.append(snap)
+        return snap
+
+    def set_port_positions(
+        self,
+        positions: Mapping[str, Any] | Sequence[Sequence[float]] | np.ndarray,
+        *,
+        boundary_mode: str | Sequence[str] = "strict",
+        wall_margin_m: Sequence[float] | np.ndarray = (0.0, 0.0, 0.0),
+    ) -> LivePortPositionSnapshot:
+        """Atomically validate and stage updated continuum port positions at an exchange boundary.
+
+        Admitted strictly at `step_index > 0` with `step_index % exchange_interval_steps == 0`.
+        Default `boundary_mode="strict"` refuses out-of-box coordinates fail-closed (zero silent
+        drift). Strong exception guarantee: any refusal leaves all session state unchanged.
+        """
+        self._require_open()
+        new_pos_dict, snap, new_port_overlay, new_wraps, new_refs = self._prepare_port_update(
+            positions, boundary_mode=boundary_mode, wall_margin_m=wall_margin_m
+        )
+        self._verify_control_domain(self._rotor_overlay | new_port_overlay, self.time)
+        return self._commit_port_update(
+            new_pos_dict, snap, new_port_overlay, new_wraps, new_refs
+        )
+
+    def set_propulsion_couplings(
+        self, propulsion: Mapping[str, PropulsionCoupling]
+    ) -> None:
+        """Atomically replace declared hydrodynamic propulsion couplings after full validation."""
+        self._require_open()
+        cand = self._validate_propulsion_map(
+            propulsion, self._current_resistance, self._current_drag
+        )
+        self._propulsion = cand
+
+    def set_controls(
+        self,
+        *,
+        directions: Mapping[str, int] | Sequence[int] | np.ndarray | None = None,
+        coupling_resistance: Mapping[str, Any] | np.ndarray | Sequence[Sequence[float]] | None = None,
+        drag: Mapping[str, float] | Sequence[float] | np.ndarray | None = None,
+        torque: Mapping[str, float] | Sequence[float] | np.ndarray | None = None,
+        locked: Mapping[str, int] | Sequence[int] | np.ndarray | None = None,
+        coupling_per: Mapping[str, str] | str | None = None,
+        port_positions: Mapping[str, Any] | Sequence[Sequence[float]] | np.ndarray | None = None,
+        boundary_mode: str | Sequence[str] = "strict",
+        wall_margin_m: Sequence[float] | np.ndarray = (0.0, 0.0, 0.0),
+        propulsion: Mapping[str, PropulsionCoupling] | None = None,
+    ) -> LiveControlUpdateResult:
+        """Atomically validate and stage combined rotor controls, continuum port positions, and/or
+        propulsion couplings from `self.time` onward.
+
+        Strong exception guarantee: validates all rotor controls, port positions, `GrandResistanceCoupling`
+        Schur-complement consistency against candidate `(coupling_resistance, drag)`, and combined
+        `control_domain` / `control_valid` checks BEFORE mutating any attribute on `self`.
+        """
+        self._require_open()
+        if coupling_per is not None and coupling_resistance is None:
+            raise ConfigError(
+                "live_session_invalid_control: coupling_per may only be supplied alongside "
+                "coupling_resistance"
+            )
+        has_rotor = any(
+            x is not None for x in (directions, coupling_resistance, drag, torque, locked)
+        )
+        has_ports = port_positions is not None
+        has_propulsion = propulsion is not None
+        if not (has_rotor or has_ports or has_propulsion):
+            raise ConfigError(
+                "live_session_empty_control_update: supply at least one of directions, "
+                "coupling_resistance, drag, torque, locked, port_positions, or propulsion"
+            )
+
+        if has_rotor:
+            new_dirs, new_res, new_drag, new_torque, new_locked, new_rotor_ov = (
+                self._prepare_rotor_update(
+                    directions=directions,
+                    coupling_resistance=coupling_resistance,
+                    drag=drag,
+                    torque=torque,
+                    locked=locked,
+                    coupling_per=coupling_per,
+                )
+            )
+        else:
+            new_dirs = self._current_directions
+            new_res = self._current_resistance
+            new_drag = self._current_drag
+            new_torque = self._current_torque
+            new_locked = self._current_locked
+            new_rotor_ov = self._rotor_overlay
+
+        if has_ports:
+            assert port_positions is not None
+            new_pos_dict, port_snap, new_port_ov, new_wraps, new_refs = self._prepare_port_update(
+                port_positions, boundary_mode=boundary_mode, wall_margin_m=wall_margin_m
+            )
+        else:
+            new_pos_dict = self._current_port_pos
+            port_snap = None
+            new_port_ov = self._port_overlay
+            new_wraps = self._cumulative_wraps
+            new_refs = self._cumulative_reflections
+
+        if has_propulsion:
+            cand_propulsion = self._validate_propulsion_map(propulsion, new_res, new_drag)
+        else:
+            if self._propulsion:
+                self._validate_propulsion_against_loads(self._propulsion, new_res, new_drag)
+            cand_propulsion = self._propulsion
+
+        self._verify_control_domain(new_rotor_ov | new_port_ov, self.time)
+
+        # Atomic commit.
+        rotor_snap = (
+            self._commit_rotor_update(
+                new_dirs, new_res, new_drag, new_torque, new_locked, new_rotor_ov
+            )
+            if has_rotor
+            else None
+        )
+        committed_port_snap = (
+            self._commit_port_update(new_pos_dict, port_snap, new_port_ov, new_wraps, new_refs)
+            if has_ports and port_snap is not None
+            else None
+        )
+        if has_propulsion:
+            self._propulsion = cand_propulsion
+        return LiveControlUpdateResult(rotors=rotor_snap, ports=committed_port_snap)
 
     # ------------------------------------------------------------------ zero-anchored time grid
 
@@ -1441,8 +2996,10 @@ class LiveMotorSession:
         use_jit = bool(self._base_spec.execution.jit)
         use_device_checks = self._policy.row_checks == "device"
         seg_controls_snapshot = self.current_controls
+        seg_port_snapshot = self.current_port_positions
 
         chunk_state = self._checkpoint.state
+        start_ext = self._extents_from_state(chunk_state, start_time)
         chunk_step = start_step
         seg_diagnostics: dict[str, float] = {}
         seg_row_checks = row_checks.new_report() if use_device_checks else None
@@ -1664,6 +3221,52 @@ class LiveMotorSession:
                 val.setflags(write=False)
         else:
             observations = None
+
+        # Assemble lightweight read-only end-of-segment readouts (zero full-window 3D-grid copies).
+        end_ext = self._extents_from_state(chunk_state, float(t_applied))
+        delta_cycle = _readonly_copy(end_ext.cycle_extent_fmol - start_ext.cycle_extent_fmol)
+        delta_rotor = _readonly_copy(end_ext.rotor_angle_rad - start_ext.rotor_angle_rad)
+        delta_rxn = (
+            _readonly_copy(end_ext.reaction_extent_fmol - start_ext.reaction_extent_fmol)
+            if end_ext.reaction_extent_fmol is not None
+            and start_ext.reaction_extent_fmol is not None
+            else None
+        )
+        delta_field = (
+            _readonly_copy(
+                (end_ext.field_debited_fmol + end_ext.field_interval_uptake_fmol)
+                - (start_ext.field_debited_fmol + start_ext.field_interval_uptake_fmol)
+            )
+            if end_ext.field_debited_fmol is not None
+            and end_ext.field_interval_uptake_fmol is not None
+            and start_ext.field_debited_fmol is not None
+            and start_ext.field_interval_uptake_fmol is not None
+            else None
+        )
+        seg_extents = LiveSegmentExtents(
+            start_time=start_time,
+            end_time=float(t_applied),
+            end=end_ext,
+            delta_cycle_extent_fmol=delta_cycle,
+            delta_rotor_angle_rad=delta_rotor,
+            delta_reaction_extent_fmol=delta_rxn,
+            delta_field_uptake_fmol=delta_field,
+        )
+        seg_field_readout = (
+            self._build_field_readout(chunk_state, float(t_applied))
+            if self._has_continuum_field
+            else None
+        )
+        seg_propulsion = (
+            self._build_propulsion_states(
+                self._instantaneous_omega(chunk_state, float(t_applied)),
+                orientations=None,
+                delta_theta_all=delta_rotor,
+                dt_seg=float(t_applied) - start_time,
+            )
+            if self._propulsion
+            else None
+        )
         analysis_seconds = perf_counter() - analysis_started
 
         # Segment-atomic commit.
@@ -1720,6 +3323,10 @@ class LiveMotorSession:
             timings=timings,
             snapped_events=mark_snaps,
             row_checks=seg_row_checks,
+            port_positions=seg_port_snapshot,
+            field_readout=seg_field_readout,
+            extents=seg_extents,
+            propulsion=seg_propulsion,
         )
 
     # ------------------------------------------------------------------ live observation & readouts
@@ -1745,7 +3352,500 @@ class LiveMotorSession:
         ctrl_row = self._build_control_row(self.time)
         return self._model.readouts(host_state, ctrl_row, self._host_layout, xp=np)
 
-    # ------------------------------------------------------------------ FR-85 export & snapshots
+    def _instantaneous_omega(self, state: Any, at_time: float) -> np.ndarray:
+        host_state = self._model.STATE_TYPE(*(np.asarray(v) for v in state))
+        ctrl_row = self._build_control_row(at_time)
+        rd = self._model.readouts(host_state, ctrl_row, self._host_layout, xp=np)
+        return np.asarray(rd.derivative.rotor_angle_rad, dtype=np.float64)
+
+    def _extents_from_state(self, state: Any, at_time: float) -> LiveExtentsReadout:
+        cycle_ext = _readonly_copy(state.cycle_count, dtype=np.float64)
+        rotor_ang = _readonly_copy(state.rotor_angle_rad, dtype=np.float64)
+        rotor_geared = (
+            _readonly_copy(state.rotor_geared_turn_rad, dtype=np.float64)
+            if hasattr(state, "rotor_geared_turn_rad")
+            else None
+        )
+        rxn_ext = (
+            _readonly_copy(state.reaction_extent_fmol, dtype=np.float64)
+            if hasattr(state, "reaction_extent_fmol")
+            else None
+        )
+        if self._has_continuum_field:
+            field_debited = _readonly_copy(state.field_debited_fmol, dtype=np.float64)
+            field_int_up = _readonly_copy(state.field_interval_uptake_fmol, dtype=np.float64)
+            field_last_up = _readonly_copy(state.field_last_interval_uptake_fmol, dtype=np.float64)
+            field_slot_deb = (
+                _readonly_copy(state.field_last_interval_slot_debit_fmol, dtype=np.float64)
+                if hasattr(state, "field_last_interval_slot_debit_fmol")
+                else None
+            )
+        else:
+            field_debited = None
+            field_int_up = None
+            field_last_up = None
+            field_slot_deb = None
+
+        return LiveExtentsReadout(
+            time=float(at_time),
+            cycle_population_ids=self._cycle_population_ids,
+            rotor_ids=self.rotor_ids,
+            cycle_extent_fmol=cycle_ext,
+            rotor_angle_rad=rotor_ang,
+            rotor_geared_turn_rad=rotor_geared,
+            reaction_route_ids=self._reaction_route_ids,
+            reaction_extent_fmol=rxn_ext,
+            field_species_ids=self._field_species_ids,
+            port_ids=self._port_ids,
+            field_debited_fmol=field_debited,
+            field_interval_uptake_fmol=field_int_up,
+            field_last_interval_uptake_fmol=field_last_up,
+            field_last_interval_slot_debit_fmol=field_slot_deb,
+        )
+
+    def extents_readout(self) -> LiveExtentsReadout:
+        """Return read-only, alias-free cumulative signed transport, reaction, rotary, and
+        field-exchange extents at `self.time`."""
+        self._require_open()
+        return self._extents_from_state(self._checkpoint.state, self.time)
+
+    def _declared_proton_row(self) -> str | None:
+        if self._proton_buffer_decl is None:
+            return None
+        return self._proton_buffer_decl.proton
+
+    def _build_field_readout(self, state: Any, at_time: float) -> LiveFieldReadout:
+        host_state = self._model.STATE_TYPE(*(np.asarray(v) for v in state))
+        p_cnt = len(self._port_ids)
+        sample_time = _readonly_copy(host_state.field_interval_sample_time_s, dtype=np.float64)
+        sampled_conc = _readonly_copy(host_state.field_sampled_concentration_mM, dtype=np.float64)
+        post_conc = _readonly_copy(
+            host_state.field_post_exchange_concentration_mM, dtype=np.float64
+        )
+        stage_scale = (
+            _readonly_copy(host_state.field_stage_volume_scale, dtype=np.float64)
+            if hasattr(host_state, "field_stage_volume_scale")
+            else _readonly_copy(np.ones((p_cnt,), dtype=np.float64), dtype=np.float64)
+        )
+        anchored_voxels = _readonly_copy(host_state.field_anchored_voxels, dtype=np.int64)
+        anchored_weights = _readonly_copy(host_state.field_anchored_weights, dtype=np.float64)
+        max_lj_V = (
+            float(np.max(np.asarray(host_state.field_max_lj_potential_V, dtype=np.float64)))
+            if hasattr(host_state, "field_max_lj_potential_V")
+            else None
+        )
+
+        proton_row = self._declared_proton_row()
+        if proton_row is not None and proton_row in self._field_species_ids:
+            h_fidx = self._field_species_ids.index(proton_row)
+            sampled_ph = _readonly_copy(
+                -np.log10(sampled_conc[h_fidx] / proton_closure.PH_REFERENCE_mM),
+                dtype=np.float64,
+            )
+        else:
+            sampled_ph = None
+
+        # Evaluate live instantaneous concentrations at current scoped view (including Law A* sigma_p * V_vox).
+        if self._is_composite:
+            view = self._model.view(self._host_layout, host_state, xp=np)
+            inner_state = self._model.inner.inner_state(host_state)
+            structure = getattr(self._model.inner, "structure", None)
+        else:
+            view = self._host_layout
+            inner_state = host_state
+            structure = getattr(self._model, "structure", None)
+        kinds = surface_pump_v3._kinds(structure)
+        read_state, _ = (
+            surface_pump_v3._stage_read(inner_state, view, kinds, xp=np)
+            if kinds
+            else (inner_state, True)
+        )
+        ci_amt, co_amt = surface_pump_v3.physical_amounts(read_state, view)
+        n_cells = len(self._cell_ids)
+        n_out = len(self._outside_node_ids)
+        n_cap = int(view.active.size)
+        ci = np.array(ci_amt[:, :n_cells] / np.asarray(view.volume)[None, :n_cells], dtype=np.float64)
+        co = np.array(
+            co_amt[:, :n_out] / np.asarray(view.extracellular_volume)[None, :n_out],
+            dtype=np.float64,
+        )
+
+        live_cell_ph: np.ndarray | None = None
+        live_out_ph: np.ndarray | None = None
+        if isinstance(self._proton_buffer_decl, proton_buffer.Declaration):
+            h_all, ph_all = proton_buffer.readouts(inner_state, read_state, None, None, view, xp=np)
+            p_sidx = self._species_ids.index(self._proton_buffer_decl.proton)
+            ci[p_sidx, :] = np.asarray(h_all[:n_cells], dtype=np.float64)
+            co[p_sidx, :] = np.asarray(h_all[n_cap : n_cap + n_out], dtype=np.float64)
+            live_cell_ph = _readonly_copy(ph_all[:n_cells], dtype=np.float64)
+            live_out_ph = _readonly_copy(ph_all[n_cap : n_cap + n_out], dtype=np.float64)
+        elif isinstance(self._proton_buffer_decl, proton_buffer.GeneralDeclaration):
+            (x_all,) = proton_buffer.readouts(inner_state, read_state, None, None, view, xp=np)
+            for l_i, lig in enumerate(self._proton_buffer_decl.ligands):
+                s_i = self._species_ids.index(lig)
+                ci[s_i, :] = np.asarray(x_all[l_i, :n_cells], dtype=np.float64)
+                co[s_i, :] = np.asarray(x_all[l_i, n_cap : n_cap + n_out], dtype=np.float64)
+            if self._proton_buffer_decl.proton is not None:
+                p_sidx = self._species_ids.index(self._proton_buffer_decl.proton)
+                live_cell_ph = _readonly_copy(
+                    -np.log10(ci[p_sidx, :] / proton_closure.PH_REFERENCE_mM), dtype=np.float64
+                )
+                live_out_ph = _readonly_copy(
+                    -np.log10(co[p_sidx, :] / proton_closure.PH_REFERENCE_mM), dtype=np.float64
+                )
+
+        live_port = _readonly_copy(co[:, list(self._port_outside_slots)], dtype=np.float64)
+        co.setflags(write=False)
+
+        return LiveFieldReadout(
+            time=float(at_time),
+            species_ids=self._species_ids,
+            outside_node_ids=self._outside_node_ids,
+            field_species_ids=self._field_species_ids,
+            port_ids=self._port_ids,
+            port_outside_nodes=self._port_outside_nodes,
+            port_cell_ids=self._port_cell_ids,
+            sample_time_s=sample_time,
+            sampled_concentration_mM=sampled_conc,
+            post_exchange_concentration_mM=post_conc,
+            stage_volume_scale=stage_scale,
+            anchored_voxels=anchored_voxels,
+            anchored_weights=anchored_weights,
+            sampled_pH=sampled_ph,
+            max_liquid_junction_V=max_lj_V,
+            live_outside_concentration_mM=co,
+            live_port_concentration_mM=live_port,
+            live_outside_pH=live_out_ph,
+            live_cell_pH=live_cell_ph,
+        )
+
+    def field_readout(self) -> LiveFieldReadout:
+        """Return a read-only, alias-free snapshot of continuum-port and local extracellular
+        concentrations at `self.time`."""
+        self._require_open()
+        self._require_continuum_field()
+        return self._build_field_readout(self._checkpoint.state, self.time)
+
+    def sample_field_at(
+        self,
+        positions: Mapping[str, Any] | Sequence[Sequence[float]] | np.ndarray | None = None,
+        *,
+        boundary_mode: str | Sequence[str] = "strict",
+        wall_margin_m: Sequence[float] | np.ndarray = (0.0, 0.0, 0.0),
+    ) -> LiveFieldSample:
+        """Pure raw-voxel (and Phase 2b buffered-equilibrium) field preview at candidate
+        positions without mutating session state.
+
+        Reproduces `continuum_field_exchange.py`'s exact staging arithmetic on host NumPy
+        (`xp=np`): bit-for-bit (`0 ULP`) vs host `apply_event(..., xp=np)` across Phase 1
+        (`sample_ports / V_vox`), Phase 2a (`compute_overlap_partitions` +
+        `sample_ports_partitioned / (sigma_p * V_vox)`), and Phase 2b (`BufferedContinuumFieldExchange`
+        `solve_buffered_equilibrium` on partitioned conserved totals), and within host-vs-XLA
+        FMA/reciprocal rounding (`<= 16 ULP`) vs compiled XLA `apply_event(..., xp=jnp)`.
+        """
+        self._require_open()
+        self._require_continuum_field()
+        assert self._field_decl is not None
+
+        if positions is None:
+            cur_snap = self.current_port_positions
+            assert cur_snap is not None
+            mapping = self.map_port_positions(
+                dict(cur_snap.positions_m),
+                boundary_mode=boundary_mode,
+                wall_margin_m=wall_margin_m,
+            )
+        else:
+            mapping = self.map_port_positions(
+                positions, boundary_mode=boundary_mode, wall_margin_m=wall_margin_m
+            )
+
+        p = self._host_layout
+        grid = np.asarray(self._checkpoint.state.field_amount_fmol, dtype=np.float64)
+        _, nz, ny, nx = grid.shape
+        shape_xyz = (nx, ny, nz)
+        n_vox = nz * ny * nx
+        k_st = int(self._checkpoint.state.field_anchored_voxels.shape[1])
+
+        idx, w = cg.compute_stencils(
+            mapping.positions_array_m,
+            p.field_low_m,
+            p.field_spacing_m,
+            shape_xyz,
+            p.field_periodic_xyz,
+            p.field_port_footprint_kind,
+            p.field_port_gaussian_sigma_m,
+            k_st,
+            xp=np,
+        )
+        if isinstance(self._field_op, cfe.BufferedContinuumFieldExchange):
+            # Exact arithmetic of continuum_field_exchange.py:apply_event_buffered (L3403-3427).
+            if bool(p.field_enforce_disjoint) and bool(cg.footprints_overlap(idx, w, xp=np)):
+                raise ConfigError(
+                    "live_session_overlapping_ports_disjoint_mode: candidate positions overlap "
+                    "in overlap_mode='disjoint_only'"
+                )
+            sigma_raw, _ = cg.compute_overlap_partitions(idx, w, n_vox, xp=np)
+            if not bool(np.all(np.isfinite(sigma_raw) & (sigma_raw > 0.0) & (sigma_raw <= 1.0))):
+                raise ConfigError(
+                    "live_session_invalid_port_position: candidate positions produced non-finite "
+                    "or out-of-range Law A* overlap partition sigma_p"
+                )
+            sigma = np.asarray(sigma_raw, dtype=np.float64)
+            n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
+            c_tot_in = n_in / (sigma[None, :] * p.field_voxel_volume_pL)
+            if not (
+                bool(np.all(np.isfinite(n_in) & (n_in > 0.0)))
+                and bool(np.all(np.isfinite(c_tot_in) & (c_tot_in > 0.0)))
+            ):
+                raise ConfigError(
+                    "live_session_invalid_port_position: candidate positions sampled non-positive "
+                    "or non-finite continuum inventory"
+                )
+            bp = cfe._closure_params_from_layout(p)
+            if bp.bind_idx.shape[0] > 0:
+                _, x_in_free, forms_in_free, ok_samp_eq = cg.solve_buffered_equilibrium(
+                    cg._gather_rows(c_tot_in, bp.lig_idx, xp=np),
+                    cg._gather_rows(c_tot_in, bp.bind_idx, xp=np),
+                    bp,
+                    xp=np,
+                )
+                c_sample = cg._place_rows(c_tot_in, bp.lig_idx, x_in_free, xp=np)
+                c_sample = cg._place_rows(c_sample, bp.bind_idx, forms_in_free[:, 0, :], xp=np)
+                if not (
+                    bool(np.all(ok_samp_eq))
+                    and bool(np.all(np.isfinite(c_sample) & (c_sample > 0.0)))
+                ):
+                    raise ConfigError(
+                        "live_session_invalid_port_position: candidate positions failed Phase 2b "
+                        "buffered equilibrium speciation"
+                    )
+            else:
+                c_sample = c_tot_in
+        elif self._field_decl.overlap_mode == cfe.OVERLAP_DISJOINT:
+            if bool(cg.footprints_overlap(idx, w, xp=np)):
+                raise ConfigError(
+                    "live_session_overlapping_ports_disjoint_mode: candidate positions overlap "
+                    "in overlap_mode='disjoint_only'"
+                )
+            sigma = np.ones((len(self._port_ids),), dtype=np.float64)
+            n_in = cg.sample_ports(grid, idx, w, xp=np)
+            c_sample = n_in / p.field_voxel_volume_pL
+        else:
+            # Exact arithmetic of continuum_field_exchange.py:1756-1765 (Adviser Amendment 2).
+            sigma_raw, _ = cg.compute_overlap_partitions(idx, w, n_vox, xp=np)
+            if not bool(np.all(np.isfinite(sigma_raw) & (sigma_raw > 0.0) & (sigma_raw <= 1.0))):
+                raise ConfigError(
+                    "live_session_invalid_port_position: candidate positions produced non-finite "
+                    "or out-of-range Law A* overlap partition sigma_p"
+                )
+            sigma = np.asarray(sigma_raw, dtype=np.float64)
+            n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
+            c_sample = n_in / (sigma[None, :] * p.field_voxel_volume_pL)
+
+        proton_row = self._declared_proton_row()
+        if proton_row is not None and proton_row in self._field_species_ids:
+            h_fidx = self._field_species_ids.index(proton_row)
+            sampled_ph = _readonly_copy(
+                -np.log10(c_sample[h_fidx] / proton_closure.PH_REFERENCE_mM),
+                dtype=np.float64,
+            )
+        else:
+            sampled_ph = None
+
+        return LiveFieldSample(
+            time=self.time,
+            field_species_ids=self._field_species_ids,
+            port_ids=self._port_ids,
+            positions_m=mapping.positions_m,
+            staged_amount_fmol=_readonly_copy(n_in, dtype=np.float64),
+            sampled_concentration_mM=_readonly_copy(c_sample, dtype=np.float64),
+            stage_volume_scale=_readonly_copy(sigma, dtype=np.float64),
+            anchored_voxels=_readonly_copy(idx, dtype=np.int64),
+            anchored_weights=_readonly_copy(w, dtype=np.float64),
+            sampled_pH=sampled_ph,
+            mapping=mapping,
+        )
+
+    def _build_propulsion_states(
+        self,
+        omega_all: np.ndarray,
+        *,
+        orientations: Mapping[str, Any] | None = None,
+        delta_theta_all: np.ndarray | None = None,
+        dt_seg: float | None = None,
+    ) -> Mapping[str, BodyPropulsionState]:
+        validated_q: dict[str, np.ndarray] = {}
+        if orientations is not None:
+            if not isinstance(orientations, Mapping):
+                raise ConfigError(
+                    "live_session_invalid_orientation: orientations must be a mapping "
+                    "{body_id: 3x3 SO(3) matrix}"
+                )
+            for bid, q_raw in orientations.items():
+                if bid not in self._propulsion:
+                    raise ConfigError(
+                        f"live_session_invalid_orientation: unknown propulsion body_id {bid!r}"
+                    )
+                validated_q[bid] = _validate_orientation_matrix(q_raw, f"orientations[{bid!r}]")
+
+        out: dict[str, BodyPropulsionState] = {}
+        for body_id, coupling in self._propulsion.items():
+            r_indices = [self._rotor_index_by_id[rid] for rid in coupling.rotor_ids]
+            omega_g = _readonly_copy(omega_all[r_indices], dtype=np.float64)
+            m_v, m_omega = coupling.propulsion_mobility()
+            v_body = m_v @ omega_g
+            w_body = m_omega @ omega_g
+            if body_id in validated_q:
+                q_mat = validated_q[body_id]
+                lin_vel = _readonly_copy(q_mat @ v_body, dtype=np.float64)
+                ang_vel = _readonly_copy(q_mat @ w_body, dtype=np.float64)
+                frame: Literal["body", "lab"] = "lab"
+            else:
+                lin_vel = _readonly_copy(v_body, dtype=np.float64)
+                ang_vel = _readonly_copy(w_body, dtype=np.float64)
+                frame = "body"
+
+            if delta_theta_all is not None and dt_seg is not None and dt_seg > 0.0:
+                dtheta_g = np.asarray(delta_theta_all[r_indices], dtype=np.float64)
+                body_disp = _readonly_copy(m_v @ dtheta_g, dtype=np.float64)
+                body_rot = _readonly_copy(m_omega @ dtheta_g, dtype=np.float64)
+                body_mean_v = _readonly_copy(body_disp / dt_seg, dtype=np.float64)
+                body_mean_w = _readonly_copy(body_rot / dt_seg, dtype=np.float64)
+            else:
+                body_disp = None
+                body_rot = None
+                body_mean_v = None
+                body_mean_w = None
+
+            if isinstance(coupling, GrandResistanceCoupling):
+                r_eff = coupling.effective_shaft_resistance_pN_nm_s_per_rad()
+                n_r = float(self._rotors_by_id[coupling.rotor_ids[0]].count)
+                visc_power: float | None = float(
+                    rotor_law.PJ_PER_PN_NM * n_r * float(omega_g @ r_eff @ omega_g)
+                )
+            else:
+                visc_power = None
+
+            out[body_id] = BodyPropulsionState(
+                body_id=body_id,
+                rotor_ids=coupling.rotor_ids,
+                frame=frame,
+                rotor_speed_rad_s=omega_g,
+                linear_velocity_m_per_s=lin_vel,
+                angular_velocity_rad_per_s=ang_vel,
+                body_frame_integrated_displacement_m=body_disp,
+                body_frame_integrated_rotation_rad=body_rot,
+                body_frame_mean_linear_velocity_m_per_s=body_mean_v,
+                body_frame_mean_angular_velocity_rad_per_s=body_mean_w,
+                total_viscous_power_pJ_s=visc_power,
+            )
+        return MappingProxyType(out)
+
+    def propulsion_readout(
+        self,
+        *,
+        orientations: Mapping[str, Any] | None = None,
+    ) -> Mapping[str, BodyPropulsionState]:
+        """Evaluate instantaneous rigid-body linear & angular velocities from currently staged
+        controls. Returns body-frame velocities (`frame='body'`) by default, or lab-frame
+        velocities (`frame='lab'`) for any body whose validated `Q in SO(3)` is supplied in
+        `orientations`."""
+        self._require_open()
+        if not self._propulsion:
+            if orientations is not None:
+                if not isinstance(orientations, Mapping):
+                    raise ConfigError(
+                        "live_session_invalid_orientation: orientations must be a mapping "
+                        "{body_id: 3x3 SO(3) matrix}"
+                    )
+                for bid in orientations:
+                    raise ConfigError(
+                        f"live_session_invalid_orientation: unknown propulsion body_id {bid!r}"
+                    )
+            return MappingProxyType({})
+        omega_all = self._instantaneous_omega(self._checkpoint.state, self.time)
+        return self._build_propulsion_states(omega_all, orientations=orientations)
+
+    # ------------------------------------------------------------------ FR-84 / FR-85 export & snapshots
+
+    def export_continuum_trajectories(self) -> dict[str, list[dict[str, Any]]]:
+        """Export the realized continuum-field port trajectories in standard FR-84 JSON-serializable
+        schema, preserving any original piecewise-linear prescribed prefix waypoints verbatim and
+        appending an exact integer-step hold-waypoint live suffix (Adviser Amendment 1)."""
+        self._require_continuum_field()
+        assert self._field_decl is not None and self._exchange_interval_steps is not None
+
+        if not self._live_ports:
+            return {
+                pid: [
+                    {"time": float(wp.time), "position_m": [float(c) for c in wp.position_m]}
+                    for wp in self._orig_port_waypoints[pid]
+                ]
+                for pid in self._port_ids
+            }
+
+        k_exch = self._exchange_interval_steps
+        dt = self.dt
+        out: dict[str, list[dict[str, Any]]] = {}
+
+        for pid in self._port_ids:
+            wps: list[tuple[int, float, tuple[float, float, float]]] = list(
+                self._prefix_waypoints[pid]
+            )
+            orig_wps = self._orig_port_waypoints[pid]
+            for snap in self._live_port_updates:
+                step_b = int(snap.step_index)
+                pos_b = snap.positions_m[pid]
+                step_a, _, pos_a = wps[-1]
+                if step_b == step_a:
+                    if pos_b == pos_a:
+                        continue
+                    # Overriding the final prefix waypoint directly at start_step == step_a:
+                    # materialize exact historical exchange samples strictly inside (step_prev, step_b)
+                    # so earlier piecewise-linear samples remain 0-ULP unchanged, with a zero-velocity
+                    # hold at step_b - 1 when K_exch >= 2.
+                    wps.pop()
+                    if wps:
+                        step_prev = wps[-1][0]
+                        first_exch = ((step_prev // k_exch) + 1) * k_exch
+                        for step_s in range(first_exch, step_b, k_exch):
+                            pos_s = _eval_waypoints_at_step(orig_wps, step_s, dt)
+                            wps.append((step_s, float(step_s) * dt, pos_s))
+                            if k_exch >= 2 and step_s + k_exch - 1 < step_b:
+                                hold_s = step_s + k_exch - 1
+                                wps.append((hold_s, float(hold_s) * dt, pos_s))
+                        if step_b - 1 > wps[-1][0]:
+                            wps.append((step_b - 1, float(step_b - 1) * dt, wps[-1][2]))
+                    wps.append((step_b, float(step_b) * dt, pos_b))
+                else:
+                    if pos_b == pos_a:
+                        continue
+                    # Emit a hold waypoint at step_b - 1 whenever step_b - 1 > step_a (always true
+                    # for K_exch >= 2 and for multi-step holds at K_exch == 1) so every live
+                    # exchange boundary runs with field_port_velocity_m_per_s == (0, 0, 0)
+                    # identically—matching LiveMotorSession to 0 ULP with zero XLA FMA drift.
+                    step_hold = step_b - 1
+                    if step_hold > step_a:
+                        wps.append((step_hold, float(step_hold) * dt, pos_a))
+                    elif step_hold == step_a and wps[-1][1] != float(step_a) * dt:
+                        # K_exch == 1 consecutive update where prefix ended on a 1-ULP decimal
+                        # literal: pin step_a to exact float(step_a)*dt so t_k - t0 == 0.0.
+                        wps.pop()
+                        if wps:
+                            step_prev = wps[-1][0]
+                            first_exch = ((step_prev // k_exch) + 1) * k_exch
+                            for step_s in range(first_exch, step_a, k_exch):
+                                pos_s = _eval_waypoints_at_step(orig_wps, step_s, dt)
+                                wps.append((step_s, float(step_s) * dt, pos_s))
+                        wps.append((step_a, float(step_a) * dt, pos_a))
+                    wps.append((step_b, float(step_b) * dt, pos_b))
+
+            out[pid] = [
+                {"time": float(t_val), "position_m": [_norm_zero(c) for c in pos]}
+                for _, t_val, pos in wps
+            ]
+        return out
 
     def export_fr85_controls(self, *, include_inspection_marks: bool = False) -> dict[str, Any]:
         """Export the realized live control history in standard FR-85 JSON-serializable schema."""
@@ -1939,6 +4039,8 @@ class LiveMotorSession:
             ]
         else:
             exp.pop(transporter.ROTOR_COUPLING_SCHEDULE_KEY, None)
+        if self._live_ports:
+            exp[cfe.TRAJECTORIES_KEY] = self.export_continuum_trajectories()
 
         if observation_times is None:
             filtered = [float(t) for t in exp.get("observation_times", ()) if float(t) <= target_end]
@@ -1961,7 +4063,15 @@ class LiveMotorSession:
 
     def save_snapshot(self, directory: str | Path) -> Path:
         """Write a standard `cells_complete_numerical_checkpoint` (schema v1) preserving full
-        horizon, realized off-grid boundaries, and active right-continuous live controls."""
+        horizon, realized off-grid boundaries, active right-continuous live rotor controls, and
+        prescribed-prefix + live-suffix continuum port trajectories.
+
+        Persistence contract: standard schema-v1 `save_snapshot` / `load_snapshot` reproduces
+        bitwise-identical (0-ULP) numerical continuation under identical subsequent inputs;
+        autonomous closed-loop restart additionally requires the caller to persist and restore
+        external rigid-body pose/orientation, controller memory/RNG, and runtime propulsion
+        bindings / host boundary counters (`load_snapshot(..., propulsion=...)`).
+        """
         self._require_open()
         snap_spec = self.export_replay_spec(end_time=self.end_time, exact_grid=True)
         ckpt = replace(
@@ -1976,9 +4086,17 @@ class LiveMotorSession:
         directory: str | Path,
         *,
         policy: WindowPolicy = DEFAULT_POLICY,
+        live_ports: bool | Literal["auto"] = "auto",
+        propulsion: Mapping[str, PropulsionCoupling] | None = None,
     ) -> LiveMotorSession:
-        """Restore a `LiveMotorSession` from a standard snapshot directory for bitwise-identical
-        continuation."""
+        """Restore a `LiveMotorSession` from a standard schema-v1 snapshot directory (no D239
+        `continuity=` bypass).
+
+        Persistence contract: reproduces bitwise-identical (0-ULP) numerical continuation under
+        identical subsequent control/position inputs. Re-pass `propulsion=...` when body-velocity
+        readouts are needed after restart; caller-owned pose/orientation, controller memory/RNG,
+        and host wrap/reflection counters are not persisted in schema-v1 `manifest.json`.
+        """
         saved = records_io.load_snapshot(directory)
         declaration = _extract_rotor_declaration(saved.spec)
         return cls(
@@ -1987,12 +4105,25 @@ class LiveMotorSession:
             live_direction=bool(declaration.scheduled_direction),
             live_resistance=bool(declaration.scheduled_resistance),
             live_drag=bool(declaration.scheduled_drag),
+            live_ports=live_ports,
+            propulsion=propulsion,
             checkpoint=saved.checkpoint,
         )
 
 
 __all__ = [
+    "BodyPropulsionState",
+    "GrandResistanceCoupling",
+    "LiveControlUpdateResult",
+    "LiveExtentsReadout",
+    "LiveFieldReadout",
+    "LiveFieldSample",
     "LiveMotorSession",
+    "LivePortPositionSnapshot",
     "LiveRotorControlSnapshot",
+    "LiveSegmentExtents",
     "LiveSegmentResult",
+    "PortBoundaryMapping",
+    "PropulsionCoupling",
+    "PropulsionMobilityCoupling",
 ]
