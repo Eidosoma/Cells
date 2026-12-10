@@ -65,6 +65,29 @@ function editViews(folder, edit) {
   return manifest;
 }
 
+/**
+ * The array `from` of a run's index (`arrays`, as read) copied as the array `id`, over bytes of its own: each chunk's bytes
+ * written again into a data file of the copy's own beside the fixture's, for no chunk shares bytes of a data file with
+ * another (F3 of the search, agreed by the lead on 10 December 2026: both validators refuse it as chunk.bounds).
+ */
+function ownCopy(folder, run, arrays, from, id) {
+  const base = path.join(folder, path.dirname(run.source_arrays)), resource = `data/${id}-${run.run_id}.bin`, parts = [];
+  let offset = 0;
+  const chunks = arrays.arrays[from].chunks.map((chunk) => {
+    const { source } = chunk;
+    if (source.kind !== "raw") throw new Error(`${from}: only an array of raw bytes is copied`);
+    const bytes = readFileSync(path.join(base, source.resource)).subarray(source.byte_offset, source.byte_offset + source.byte_length);
+    parts.push(bytes);
+    const own = { ...chunk, source: { ...source, resource, byte_offset: offset } };
+    offset += bytes.length;
+    return own;
+  });
+  const data = Buffer.concat(parts);
+  writeFileSync(path.join(base, resource), data);
+  arrays.resources[resource] = { byte_length: data.length, sha256: createHash("sha256").update(data).digest("hex") };
+  arrays.arrays[id] = { ...arrays.arrays[from], array_id: id, chunks };
+}
+
 /** A frame's phase attachment's mount moved `by` along the way out of the rod at it (a rod about the frame's x axis). */
 function moveOut(view, frameId, by) {
   const frame = view.frames.find((item) => item.frame_id === frameId), at = frame.phase_attachment.mount.position, out = Math.hypot(at[1], at[2]);
@@ -77,9 +100,10 @@ const EDITS = {
     view.representations.push({ ...shape, representation_id: "rod-envelope", radius: 530.0, origin: { ...shape.origin, says: "Invented numbers: the rod's outer surface, as a model that has one would state it." } });
     model.ports.shape = { representation_id: "rod-envelope", stands_for: "outer_surface" };
     model.ports.turning = model.ports.turning.slice(0, 4).map((part) => ({ ...part, leaves: "-axis" }));
-    // The mode reads the state's own bytes, as an array of its own (an array is named by one track).
+    // The mode reads the state's numbers, as an array of its own over bytes of its own (an array is named by one track,
+    // and no chunk shares bytes with another).
     const arraysFile = path.join(folder, run.source_arrays), arrays = readJson(arraysFile);
-    arrays.arrays["part-mode-values"] = { ...arrays.arrays["part-state-values"], array_id: "part-mode-values" };
+    ownCopy(folder, run, arrays, "part-state-values", "part-mode-values");
     writeJson(arraysFile, arrays);
     const state = view.tracks.findIndex((track) => track.track_id === "part-state"), named = view.tracks[state];
     view.tracks.splice(state, 0, { ...named, track_id: "part-mode", label: "Mode", quantity: { ...named.quantity, meaning: "An invented mode of each turning part", categories: { 0: "calm", 1: "busy" } }, segments: named.segments.map((segment) => ({ ...segment, arrays: { ...segment.arrays, value: "part-mode-values" } })) });
@@ -147,10 +171,11 @@ function posed(view, run, folder) {
     arrays.arrays[id] = { array_id: id, dtype: "float64", byte_order: "little", order: "C", shape: [samples, members, 4], axes: ["sample", "entity", "xyzw"], index_maps: { xyzw: ["x", "y", "z", "w"] }, chunks: [{ source: { kind: "raw", resource, byte_offset: offset, byte_length: bytes.length }, row_start: 0, row_count: samples, time_min_s: chunk.time_min_s, time_max_s: chunk.time_max_s }] };
     values.push(bytes);
     offset += bytes.length;
-    // The places and their mask, the fixture's own bytes, as arrays of their own (an array is named by one track).
+    // The places and their mask, the fixture's own numbers, as arrays of their own over bytes of their own (an array is
+    // named by one track, and no chunk shares bytes with another).
     const place = `pose-${segment.arrays.value}`, valid = `pose-${segment.arrays.validity}`;
-    arrays.arrays[place] = { ...arrays.arrays[segment.arrays.value], array_id: place };
-    arrays.arrays[valid] = { ...arrays.arrays[segment.arrays.validity], array_id: valid };
+    ownCopy(folder, run, arrays, segment.arrays.value, place);
+    ownCopy(folder, run, arrays, segment.arrays.validity, valid);
     return { segment_id: segment.segment_id, topology_epoch: segment.topology_epoch, arrays: { position: place, orientation: id, validity: valid }, interpolation: { position: "linear", orientation: "slerp", max_gap_s: segment.interpolation.max_gap_s, basis: "Invented: each body moves at a constant velocity and turns at a constant rate between samples" } };
   });
   const data = Buffer.concat(values);

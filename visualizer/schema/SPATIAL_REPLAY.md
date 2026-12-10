@@ -132,7 +132,7 @@ The tables below give each field's type as one of these forms.
 | Form | What it is |
 | --- | --- |
 | words | A string with at least one character other than space, tab, line feed and carriage return (`[^ \t\n\r]`). |
-| id | A string of the form `^(?=.{1,256}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$`: letters and digits, joined by single dots, underscores or hyphens, at most 256 characters (the names' `id`; the lane's proposal to the lead, 10 December 2026). |
+| id | A string of the form `^(?=.{1,256}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$`: letters and digits, joined by single dots, underscores or hyphens, at most 256 characters (the names' `id`; the lane's proposal, put to the lead on 10 December 2026 and not yet answered). |
 | entity id | Words. An entity's id is not held to the id form. |
 | array id | A string: a key of the index's `arrays`. An array's id is not held to the id form. |
 | path | A string of the form `^(?!\.\.?(/\|$))(?!.*/\.\.?(/\|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`: relative, with forward slashes, no empty part, no `.` or `..` part, and only letters, digits, dot, dash and underscore (so no drive letter). It is resolved against the folder of the document that names it. |
@@ -1642,7 +1642,7 @@ One JSON object for each run, at most 8 MiB, at the path its run's entry gives: 
 | Field | Type | Required | What it means | Code |
 | --- | --- | --- | --- | --- |
 | `resource` | path | required | Its data file, from the index's folder. | `chunk.source`, `path.form`, `resource.entry` |
-| `byte_offset`, `byte_length` | whole numbers | required | Where its rows lie in the file. `byte_length` is `row_count` times the bytes of one row (of an array cut into bricks, times its brick's cells: "Bricks"), and the chunk ends inside the file as `resources` gives its length. | `chunk.source`, `chunk.length`, `chunk.bounds` |
+| `byte_offset`, `byte_length` | whole numbers | required | Where its rows lie in the file. `byte_length` is `row_count` times the bytes of one row (of an array cut into bricks, times its brick's cells: "Bricks"), and the chunk ends inside the file as `resources` gives its length, over bytes no other chunk names (rule 8). | `chunk.source`, `chunk.length`, `chunk.bounds` |
 | `source` | | never | A play chunk has no source locator. | `chunk.source` |
 | `row_start`, `row_count` | whole numbers | required | As at the source level. | `chunk.rows` |
 | `time_min_s`, `time_max_s` | times | see rule 1 | As at the source level. | `chunk.time` |
@@ -1846,7 +1846,11 @@ Each rule is held by both validators unless it says otherwise; each names its co
    and the manifest's `presentation` for the document of hints (`document.missing`, `document.digest`).
    At both levels, every entry of an index's `resources` is a path inside the package (`path.form`) with a whole
    length and a digest (`resource.entry`); every data file a chunk names is one of them (`resource.entry`), and a raw
-   or play chunk ends inside its length (`chunk.bounds`; an `.npz` member is held by `npz.member` instead). Every file
+   or play chunk ends inside its length (`chunk.bounds`; an `.npz` member is held by `npz.member` instead). No chunk
+   shares bytes of its data file with another chunk, of its array or another's, and no two chunks name one member of
+   one `.npz`: each chunk of such an overlap is `chunk.bounds`, said from the descriptors before any byte is read, and
+   its array is not read on (F3, agreed by the lead on 10 December 2026; a play chunk's bytes are its span whatever
+   else it gives). Every file
    `resources` lists, named by a chunk or not, is read no further than its length and is that length
    (`resource.length`) and that digest (`resource.digest`).
 9. **Size caps**, held before a file is read: the manifest at most 1 MiB (1,048,576 bytes), the document of hints at
@@ -2033,10 +2037,9 @@ the three equal. Its entries:
   9,007,199,254,740,991, the largest whole number ("Forms"); `depth` 64, how deep a document nests at most ("Forms");
   `axes` 8, how many axes an array has at most (`array.descriptor`, said before any product of its shape is taken);
   `places` 16, how many paths of a machine are said of one document (those past them said in one last line, the 16
-  those the reader walks first; every place of a number that is not finite is kept); `shared` 268,435,456, how many
-  bytes a run's chunks may declare that another of its chunks declares too (`size.cap` past it, said before any byte is
-  read); `id` 256, how many characters an id has at most (the pattern's lookahead); the lane's proposals to the lead,
-  10 December 2026, each one line in the engine's table and the reader's copy.
+  those the reader walks first; every place of a number that is not finite is kept), these two agreed by the lead on 10
+  December 2026; and `id` 256, how many characters an id has at most (the pattern's lookahead), the lane's proposal,
+  put to the lead and not yet answered. Each is one line in the engine's table and the reader's copy.
 - **`patterns`**: `id`, `namespaced`, `capability`, `path`, `sha256` and `words`, as "Forms" gives them; `version`
   (`schema_version`), `created` (`created_utc`), `category` (a category's number, `^(0|[1-9][0-9]*)$`) and `machine`
   (rule 11).
@@ -2409,7 +2412,7 @@ makes a package unreadable; a note does not.
 | `path.link` | problem | A file is a link: a package holds its files itself, and no link is followed. |
 | `path.kind` | problem | What a path names is not a plain file. |
 | `path.form` | problem | A path is not relative, or has a `..` part, an empty part or a character outside letters, digits, dot, dash and underscore. |
-| `size.cap` | problem | A file is larger than this reader's cap for its kind, or its index gives a data file a length over the cap, and is not read; or a run's fields over all their levels, with their masks, are over 4 GiB; or a run's chunks declare more than 256 MiB of bytes that another of its chunks declares too. |
+| `size.cap` | problem | A file is larger than this reader's cap for its kind, or its index gives a data file a length over the cap, and is not read; or a run's fields over all their levels, with their masks, are over 4 GiB. |
 | `json.invalid` | problem | A document is not UTF-8 JSON, holds NaN or Infinity, or nests deeper than 64. |
 | `machine.path` | problem | A package holds a path of a machine. |
 | `manifest.format` | problem | The manifest's format is not cells.experiment_package@3; a file of the first replay path, or of an earlier revision of this contract (@2), is named as such. |
@@ -2509,7 +2512,7 @@ makes a package unreadable; a note does not.
 | `chunk.range` | problem | A chunk of an array a scale is read from (a quantity's values that are numbers, with or without members; a field's values, and each level's; an exchange's amounts) does not give value_min and value_max as the least and the most of its values that are read (where the mask, and for a field the grid's present mask, is 1), compared as numbers, both or neither, and neither where no value of it is read; or a chunk of another array that a place names gives either. |
 | `chunk.brick` | problem | An array gives bricks (or a chunk a brick) in a source package, or over axes that are not a grid's z, y and x, or where it is named as no field's values or mask, no level's and no grid's present mask; or its bricks are not a whole number from 1 for each axis, its chunks do not hold each brick of each run of rows once, in order, or one brick of one row is over 4 MiB. |
 | `chunk.length` | problem | A chunk's bytes are not its rows times the bytes of one row; of an array cut into bricks, its rows times its brick's cells times the bytes of one cell. |
-| `chunk.bounds` | problem | A chunk reaches past the end of its resource. |
+| `chunk.bounds` | problem | A chunk reaches past the end of its resource, or shares bytes of it with another chunk. |
 | `chunk.source` | problem | A chunk's locator is not one of its level: a source chunk gives `source` (raw or npz_member), a play chunk gives resource, byte_offset and byte_length. |
 | `chunk.time` | problem | A chunk's time bounds are not the times of its first and last rows, as the same 64-bit numbers; or a static array's chunk, which no time indexes, gives time bounds. |
 | `resource.entry` | problem | An entry of the index's resources does not give a whole length and a SHA-256, or a data file a chunk names is not among them. |
@@ -2677,11 +2680,11 @@ have it, with a row of the engine's tests and of the parity file that fails befo
   level's offsets stop at its grid (B3); an array has at most 8 axes, `array.descriptor` before any product of its
   shape (F2); a `.npz` member held to its descriptor's claim and a data file's limit before and while it is
   decompressed, and read only where it is stored or deflated, as NumPy writes one (F8, B3); a member's type and shape
-  held to its descriptor's before any value is made (B4 of the second search); the bytes a run's chunks declare that
-  another of its chunks declares too (a span of a data file, whatever a play chunk's kind, or a `.npz` member named
-  twice) held to `shared`, `size.cap` past it, said before any byte is read, and no array that shares read on (F3, B1,
-  B2); and the bytes of a run's fields said from their descriptors (`size.cap`) before any mask or row of them is read
-  (F3).
+  held to its descriptor's before any value is made (B4 of the second search); no chunk shares bytes of a data file
+  with another: every chunk of an overlap is `chunk.bounds`, from the descriptors, before any byte is read, and its
+  array not read on, whatever the order of the arrays, whatever a play chunk's kind, and two chunks that name one
+  member of a `.npz` among them (F3, A2, B1, B2); and the bytes of a run's fields said from their descriptors
+  (`size.cap`) before any mask or row of them is read (F3).
 - **Walks that cost two counts' product:** each map's axis, each sweep's point, each event's sample and start (the
   starts at one least distance found as a run by bisect), a track's held entries, each problem's places not finite,
   each new problem against those before it, and each frame's chain are each looked up once (F12, F14, F10, B5, B6,
@@ -2696,10 +2699,10 @@ have it, with a row of the engine's tests and of the parity file that fails befo
   whole, found only where a problem is said of its document, and only such a document is kept (F6, C1); a segment's
   times are searched where they are kept (A5).
 
-F2, F3, F6 and F8 are the lane's proposals to the lead (the limits `axes` 8, `places` 16 and `shared` 268,435,456; a
-`.npz` member held to its claim and a data file's limit, stored or deflated), and so is the limit `id` 256, each built
-and each one line to change.
-F3 allows a share of bytes, held to `shared`, because the viewer's own packages of bodies give two arrays one span.
+F2, F3, F6 and F8 were agreed by the lead on 10 December 2026, each as built (the limits `axes` 8 and `places` 16;
+chunks that share bytes refused as `chunk.bounds`, and the fields' total held before a read; a `.npz` member held to
+its claim and a data file's limit, stored or deflated). The limit `id` 256 is the lane's proposal, built, put to the
+lead and not yet answered: one line to change.
 Nothing the review or the two searches found is left unbounded. B5 and NB3 of the review are the recorder's (a member
 born or retired at a cut written with its producer's mask; a carrier's part that is not a dict refused by name), and
 NB4 the engine's words.

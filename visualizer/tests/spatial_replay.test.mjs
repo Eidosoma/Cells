@@ -50,6 +50,21 @@ const tool = (name, ...args) => python([path.join(TOOLS, name), ...args]);
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 const writeJson = (file, data) => writeFileSync(file, `${JSON.stringify(data, null, 1)}\n`);
 const digest = (raw) => createHash("sha256").update(raw).digest("hex");
+// A planted array given bytes of its own: a copy of those its chunks name, in a data file of its own, so that no chunk
+// shares bytes with another (F3, agreed by the lead on 10 December 2026) and the row says its own fault alone.
+function ownBytes(b, i, id) {
+  const run = path.dirname(b.viewFile()), parts = [], name = `data/own-${id}.bin`;
+  let at = 0;
+  for (const chunk of i.arrays[id].chunks) {
+    const raw = readFileSync(path.join(run, chunk.resource)).subarray(chunk.byte_offset, chunk.byte_offset + chunk.byte_length);
+    parts.push(raw);
+    Object.assign(chunk, { resource: name, byte_offset: at });
+    at += raw.length;
+  }
+  const data = Buffer.concat(parts);
+  writeFileSync(path.join(run, name), data);
+  i.resources[name] = { byte_length: data.length, sha256: digest(data) };
+}
 const files = (folder, under = "") => readdirSync(path.join(folder, under), { withFileTypes: true }).flatMap((item) => (item.isDirectory() ? files(folder, path.join(under, item.name)) : [path.join(under, item.name)])).sort();
 const sameFolders = (a, b) => assert.deepEqual(files(a).map((file) => [file, digest(readFileSync(path.join(a, file)))]), files(b).map((file) => [file, digest(readFileSync(path.join(b, file)))]));
 const codesOf = (report) => [...new Set(report.problems.map((item) => item.code))].sort();
@@ -733,11 +748,11 @@ const BREACHES = [
   { ...BODY_SURFACE, name: "a quantity on a surface's faces, with a mask, of two entities", code: "track.field", make: (b) => b.view((v) => (v.entities.push({ ...ANOTHER, id: "body-1" }), (trackOf(v, "face-value").entity_ids = ["body-0", "body-1"]))) },
   // A surface that moves (the growing body: its vertices on the track body-0-vertices, [sample, vertex, xyz], linear).
   // Both ways at once: the epoch's own static array as well, declared over the first sample's 7 vertices of the track's bytes.
-  { ...GROWING, name: "an epoch of a surface with static vertices and a track of them", code: "surface.vertices", make: (b) => (b.index((i) => { const chunk = i.arrays["body-vertices-s0"].chunks[0]; i.arrays["e0-rest"] = { array_id: "e0-rest", dtype: "float64", byte_order: "little", order: "C", shape: [7, 3], axes: ["vertex", "xyz"], index_maps: { xyz: ["x", "y", "z"] }, chunks: [{ resource: chunk.resource, row_start: 0, row_count: 7, byte_offset: chunk.byte_offset, byte_length: 168 }] }; }), b.view((v) => (epochOf(v).arrays.vertices = "e0-rest"))) },
+  { ...GROWING, name: "an epoch of a surface with static vertices and a track of them", code: "surface.vertices", make: (b) => (b.index((i) => { const chunk = i.arrays["body-vertices-s0"].chunks[0]; i.arrays["e0-rest"] = { array_id: "e0-rest", dtype: "float64", byte_order: "little", order: "C", shape: [7, 3], axes: ["vertex", "xyz"], index_maps: { xyz: ["x", "y", "z"] }, chunks: [{ resource: chunk.resource, row_start: 0, row_count: 7, byte_offset: chunk.byte_offset, byte_length: 168 }] }; ownBytes(b, i, "e0-rest"); }), b.view((v) => (epochOf(v).arrays.vertices = "e0-rest"))) },
   { ...GROWING, name: "an epoch of a moving surface with no track of its vertices", code: "surface.vertices", make: (b) => b.view(withoutVertices) },
   // A second track of kind surface whose entry names e0 too, its vertices declared again over the first one's bytes (an
   // array of its own, so that nothing else is wrong): two ways of one epoch's vertices.
-  { ...GROWING, name: "two tracks of kind surface whose entries name one epoch", code: "surface.vertices", make: (b) => (b.index((i) => (i.arrays["body-vertices-again"] = { ...structuredClone(i.arrays["body-vertices-s0"]), array_id: "body-vertices-again" })), b.view((v) => v.tracks.push({ ...structuredClone(trackOf(v, "body-0-vertices")), track_id: "body-0-vertices-again", segments: [{ ...structuredClone(trackOf(v, "body-0-vertices").segments[0]), arrays: { vertices: "body-vertices-again" } }] }))) },
+  { ...GROWING, name: "two tracks of kind surface whose entries name one epoch", code: "surface.vertices", make: (b) => (b.index((i) => { i.arrays["body-vertices-again"] = { ...structuredClone(i.arrays["body-vertices-s0"]), array_id: "body-vertices-again" }; ownBytes(b, i, "body-vertices-again"); }), b.view((v) => v.tracks.push({ ...structuredClone(trackOf(v, "body-0-vertices")), track_id: "body-0-vertices-again", segments: [{ ...structuredClone(trackOf(v, "body-0-vertices").segments[0]), arrays: { vertices: "body-vertices-again" } }] }))) },
   { ...GROWING, name: "a surface's vertices interpolated as quaternions", code: "track.interpolation", make: (b) => b.view((v) => (trackOf(v, "body-0-vertices").segments[0].interpolation.vertices = "slerp")) },
   { ...GROWING, name: "a surface's moving vertices whose vertex axis is mapped", code: "track.array", make: (b) => b.index((i) => (i.arrays["body-vertices-s0"].index_maps.vertex = ["v0", "v1", "v2", "v3", "v4", "v5", "v6"])) },
   // A new epoch. The sheet's epochs are e0 to 0.5 s and e1 from it; the growing body's too, its stream cut there.
@@ -1300,7 +1315,12 @@ const BREACHES = [
   { ...COMPACT, name: "seams of junctions between members no surface's faces are", code: "population.table", make: (b) => b.view((v) => delete domainOf(v, "sheet-0-surface").epochs[0].face_population) },
   { ...COMPACT, name: "seams of junctions between members of a population other than the one a sound surface's faces are", code: "population.table", make: (b) => {
     // Another population of four cells, its tables copies of the cells' own under ids of their own, names the sheet's faces.
-    b.index((i) => { for (const id of Object.keys(i.arrays).filter((id) => id.startsWith("cells-c0-"))) i.arrays[`other-${id}`] = { ...structuredClone(i.arrays[id]), array_id: `other-${id}` }; });
+    b.index((i) => {
+      for (const id of Object.keys(i.arrays).filter((id) => id.startsWith("cells-c0-"))) {
+        i.arrays[`other-${id}`] = { ...structuredClone(i.arrays[id]), array_id: `other-${id}` };
+        ownBytes(b, i, `other-${id}`);
+      }
+    });
     b.view((v) => {
       const other = structuredClone(domainOf(v, "cells"));
       other.domain_id = "other-cells";
@@ -1418,21 +1438,20 @@ const BREACHES = [
   // B4: a path with a part of 300 characters, which the system cannot reach (ENAMETOOLONG, out of the tools' validator):
   // a file that is not there, as the reader says it.
   { ...TURNS, name: "a view's path with a part of 300 characters (B4)", code: "path.missing", also: ["document.missing", "index.field"], make: (b) => b.manifest((m) => (m.runs[0].view = `runs/${"a".repeat(300)}/view.json`)) },
-  // F2 of the search, the lane's proposal: an array has at most NAMES.limits.axes (8) axes, said before any product of its
+  // F2 of the search, agreed by the lead: an array has at most NAMES.limits.axes (8) axes, said before any product of its
   // shape is taken.
   { ...TURNS, name: "an array of 9 axes (F2 of the search)", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays.nine = { array_id: "nine", dtype: "uint8", byte_order: "little", order: "C", shape: Array(9).fill(1), axes: Array.from({ length: 9 }, (_, k) => `a${k}`), index_maps: {}, chunks: [{ resource: "data/segment-0000-0000.bin", row_start: 0, row_count: 1, byte_offset: 0, byte_length: 1 }] })) },
-  // F3 of the search, the lane's proposal: a share of bytes is allowed, and the bytes a run's chunks declare that another
-  // chunk declares too are held to NAMES.limits.shared before any byte is read (size.cap, and no array that shares read
-  // on): 300 arrays over one data file of a MiB, 299 MiB shared. Under the limit, an array named "0" over the bytes of
-  // another whose time bound is wrong is read as the other is (A2 of the bounds round's search: the two validators took
-  // different arrays of the tie, and chunk.time was said by the tools alone). And the bytes a run's fields declare said
-  // from their descriptors alone (size.cap), before any mask or row of them is read.
-  { ...TURNS, name: "300 arrays over one data file of a MiB (F3 of the search)", code: "size.cap", make: (b) => b.index((i) => {
-    const raw = Buffer.alloc(1 << 20), file = path.join(path.dirname(b.viewFile()), "data", "shared.bin");
-    writeFileSync(file, raw);
-    i.resources["data/shared.bin"] = { byte_length: raw.length, sha256: digest(raw) };
-    const one = { dtype: "uint8", byte_order: "little", order: "C", shape: [raw.length], axes: ["x"], index_maps: {}, chunks: [{ resource: "data/shared.bin", row_start: 0, row_count: raw.length, byte_offset: 0, byte_length: raw.length }] };
-    for (let k = 0; k < 300; k += 1) i.arrays[`over${k}`] = { ...one, array_id: `over${k}` };
+  // F3 of the search, agreed by the lead on 10 December 2026: no chunk shares bytes of a data file with another, every
+  // chunk of an overlap chunk.bounds, said from the descriptors before any byte is read, and its array not read on: a
+  // twin of an array; a play chunk that says it is a member of a .npz over another's bytes, refused as its bytes are
+  // read (B1 of the bounds round's search: a kind passed around the sweep); and, below, an array named "0" over
+  // another's bytes whose time bound is wrong, both refused in both validators whatever their order (A2: the two took
+  // different arrays of the tie). And the bytes a run's fields declare said from their descriptors alone (size.cap),
+  // before any mask or row of them is read.
+  { ...TURNS, name: "an array over the bytes of another (F3 of the search)", code: "chunk.bounds", make: (b) => b.index((i) => (i.arrays.twin = { ...structuredClone(i.arrays["shaft-phase-values"]), array_id: "twin" })) },
+  { ...TURNS, name: "a play chunk of kind npz_member over the bytes of another (B1 of the bounds round's search)", code: "chunk.bounds", make: (b) => b.index((i) => {
+    i.arrays.twin = { ...structuredClone(i.arrays["shaft-phase-values"]), array_id: "twin" };
+    i.arrays.twin.chunks[0].kind = "npz_member";
   }) },
   // A3 of the bounds round's search: past NAMES.limits.places, the paths of a machine said are those the reader walks
   // first (an array index first): "/home/x" holding a number not finite, written before keys 0 to 15 that each hold a
@@ -1441,7 +1460,7 @@ const BREACHES = [
     const file = b.viewFile(), text = readFileSync(file, "utf8").trimEnd(), paths = Array.from({ length: 16 }, (_, k) => `"${k}":"/home/y"`).join(",");
     writeFileSync(file, `${text.slice(0, -1)},"z":{"/home/x":1e400,${paths}}}\n`);
   } },
-  { ...TURNS, name: "an array named 0 over the bytes of another whose time bound is wrong (A2 of the bounds round's search)", code: "chunk.time", make: (b) => b.index((i) => {
+  { ...TURNS, name: "an array named 0 over the bytes of another whose time bound is wrong (A2 of the bounds round's search)", code: "chunk.bounds", make: (b) => b.index((i) => {
     i.arrays["0"] = { ...structuredClone(i.arrays["shaft-phase-values"]), array_id: "0" };
     i.arrays["shaft-phase-values"].chunks[0].time_max_s += 1;
   }) },
@@ -1602,7 +1621,7 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     const still = { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, origin = v.frames[0].origin;
     v.frames = [...v.frames, ...Array.from({ length: 15000 }, (_, k) => ({ frame_id: `c${k}`, parent_frame_id: k ? `c${k - 1}` : "world", static: still, origin }))];
   });
-  // F6, the lane's proposal: a key of a million characters over 7,000 paths of a machine and another over 7,000 numbers
+  // F6, agreed by the lead: a key of a million characters over 7,000 paths of a machine and another over 7,000 numbers
   // too large for 64 bits; places carried as their parts, at most NAMES.limits.places of a code written (the tools'
   // validator ran out of memory writing each place whole).
   const places = (b) => {
@@ -1661,9 +1680,9 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     const still = { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, origin = v.frames[0].origin, far = "p".repeat(3_000_000);
     v.frames = [...v.frames, ...Array.from({ length: 2000 }, (_, k) => ({ frame_id: `s${k}`, parent_frame_id: k ? `s${k - 1}` : far, static: still, origin }))];
   });
-  // An id is at most NAMES.limits.id characters (the lane's proposal; found by this round's final sweep): a track named
-  // by a million characters with 16,000 entries naming no segment, each of whose sentences quoted the id (the tools 47 s,
-  // the reader out of memory), is that track's id refused once.
+  // An id is at most NAMES.limits.id characters (the lane's proposal, not yet answered; found by the bounds round's final
+  // sweep): a track named by a million characters with 16,000 entries naming no segment, each of whose sentences quoted
+  // the id (the tools 47 s, the reader out of memory), is that track's id refused once.
   const longId = (b) => b.view((v) => {
     v.tracks[0].track_id = "s".repeat(1_000_000);
     v.tracks[0].segments.push(...Array(16000).fill({ segment_id: "zz" }));
