@@ -623,14 +623,18 @@ export function checkComparisons(add, manifest, runs, refused) {
       if (!(Array.isArray(ids) && NAMES.sweep_parameters.includes(ids.length) && ids.every(isId) && new Set(ids).size === ids.length)) add("comparison.field", `${file}: the sweep at ${at} gives no list of one or two parameters, each once.`, file, `${at}.parameter_ids`);
       else {
         for (const parameterId of ids) if (!declared.has(parameterId)) add("comparison.sweep", `${file}: the sweep at ${at} is over ${JSON.stringify(parameterId)}, which the manifest does not declare.`, file, `${at}.parameter_ids`);
-        const points = [];
+        // Each point once in a set, keyed as sameValue compares them (F14 of the search, 10 December 2026: each held
+        // against every earlier point cost its square): a finite number by its value (String(-0) is "0"), one not finite
+        // by its sign.
+        const points = new Set(), keyOf = (value) => (valueKind(value) === "number" ? String(value) : value > 0 ? "+inf" : "-inf");
         for (const caseId of held) {
           for (const member of cases.get(caseId)) for (const parameterId of ids) if (!numeric(ownValue(member.parameters, parameterId))) add("comparison.sweep", `${file}: the sweep at ${at}: ${JSON.stringify(member.entry.run_id)} gives no number for ${JSON.stringify(parameterId)} (true and false are none).`, file, `${member.at}.parameters`);
           const given = cases.get(caseId)[0].parameters;
           const point = ids.map((parameterId) => ownValue(given, parameterId));
           if (point.every(numeric)) {
-            if (points.some((other) => other.every((value, n) => sameValue(value, point[n])))) add("comparison.sweep", `${file}: the sweep at ${at}: the case ${JSON.stringify(caseId)} gives the same point as another of its cases.`, file, `${at}.cases`);
-            points.push(point);
+            const key = point.map(keyOf).join("|");
+            if (points.has(key)) add("comparison.sweep", `${file}: the sweep at ${at}: the case ${JSON.stringify(caseId)} gives the same point as another of its cases.`, file, `${at}.cases`);
+            points.add(key);
           }
         }
       }
