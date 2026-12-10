@@ -636,9 +636,11 @@ export class RodBacterium extends BodyModel {
     const { length: long, radius, wave } = this.thread, bottom = this.drumTop, height = Math.max(long - bottom, long / 2);
     const rooms = pressable(new T.CylinderGeometry(wave.reach + radius, wave.reach + radius, height, 8, 1, true), unseen, this.count);
     rooms.userData.pick = (hit) => (Number.isInteger(hit?.instanceId) && hit.instanceId < this.count ? (this.pick?.(this.turning[hit.instanceId].entity) ?? null) : null);
-    // And so does the room a thread turns in, which is wider than the machine and draws nothing. Where the machine is
-    // drawn, the thread is outlined as it is drawn there, a tube to scale (ownHull "thread"), and not by its room.
-    rooms.userData.pickFilter = (hit) => !(Number.isInteger(hit?.instanceId) && hit.instanceId < this.count && this.motorAhead(hit, this.partBody[hit.instanceId]));
+    // And so does the room a thread turns in, which is wider than the machine and draws nothing: to the machine at its own
+    // body's foot, and to one drawn at another body's foot behind it, unless its own thread as drawn lies before that
+    // machine on the ray (roomGivesWay). Where the machine is drawn, the thread is outlined as it is drawn there, a tube to
+    // scale (ownHull "thread"), and not by its room.
+    rooms.userData.pickFilter = (hit) => !(Number.isInteger(hit?.instanceId) && hit.instanceId < this.count && this.roomGivesWay(hit, hit.instanceId));
     rooms.userData.outlineSkip = (k) => k < this.count && this.atMotor(this.partBody[k]);
     rooms.userData.modelParts = true;
     this.roomLocal = new T.Matrix4().makeTranslation(0, long - height / 2, 0).toArray(new Float64Array(16));
@@ -800,9 +802,47 @@ export class RodBacterium extends BodyModel {
   motorAhead(hit, b) {
     const met = this.motorMet;
     if (!met.found || met.body !== b || !(hit.distance < met.distance) || !hit.point) return false;
-    // The same ray: the hit's point lies on the line the machine was met along.
+    return this.onMetRay(hit);
+  }
+
+  /** Whether a hit's point lies on the line the machine was met along by the same press (`motorMet`'s ray). */
+  onMetRay(hit) {
+    const met = this.motorMet;
+    if (!hit.point) return false;
     const v = (this.onRay ??= new T.Vector3()).copy(hit.point).sub(met.origin), along = v.dot(met.direction);
     return v.lengthSq() - along * along <= (1e-5 * Math.max(1, Math.abs(along))) ** 2;
+  }
+
+  /**
+   * Whether the room of thread p, met by a press in front of the machine the same press meets (`motorMet`), gives way to
+   * it. The room draws nothing: it is how a thread too thin to press is pressed. So it gives way to the machine at its
+   * own body's foot (motorAhead), and to one drawn at another body's foot behind it, unless its own thread, as it is drawn
+   * (threadOnRay), lies on the ray before that machine: what the press then meets first is drawn there.
+   */
+  roomGivesWay(hit, p) {
+    const b = this.partBody[p], met = this.motorMet;
+    if (this.motorAhead(hit, b)) return true;
+    return met.found && met.body !== b && hit.distance < met.distance && this.onMetRay(hit) && !this.threadOnRay(hit.object, p, met.origin, met.direction, met.distance);
+  }
+
+  /**
+   * Whether thread p, as it is drawn (its middle line, `threadLine`, a tube of the thread's own radius, begun above the
+   * machine where one is drawn at its foot), lies on the ray from `origin` along `direction` (in the world) nearer than
+   * `before`. `object` is the room's mesh, whose world the threads are placed in. Nothing is made but the matrices once.
+   */
+  threadOnRay(object, p, origin, direction, before) {
+    const row = (this.threadRow ??= new Float64Array(16));
+    multiplyInto(row, 0, this.partMatrices, 16 * p, this.threadLocal, 16 * p);
+    const start = this.atMotor(this.partBody[p]) ? this.threadStart(p) : 0;
+    const whole = (this.threadWhole ??= new T.Matrix4()).copy(object.matrixWorld).multiply((this.threadPlacing ??= new T.Matrix4()).fromArray(row)).multiply((this.threadShift ??= new T.Matrix4()).makeTranslation(0, start, 0));
+    const inverse = (this.threadInverse ??= new T.Matrix4()).copy(whole).invert(), ray = (this.threadRay ??= new T.Ray()).set(origin, direction).applyMatrix4(inverse);
+    const o = ray.origin, d = ray.direction, points = this.threadLine.points, r = this.thread.radius, at = (this.threadAt ??= new T.Vector3());
+    for (let k = 0; k + 1 < points.length; k += 1) {
+      const a = points[k], c = points[k + 1], t = rayToRod(o.x, o.y, o.z, d.x, d.y, d.z, a.x, a.y, a.z, c.x, c.y, c.z, r);
+      if (t === Infinity) continue;
+      if (origin.distanceTo(ray.at(t, at).applyMatrix4(whole)) < before) return true;
+    }
+    return false;
   }
 
   // ------------------------------------------------------------ placing
