@@ -673,6 +673,25 @@ where it is wrong in the document itself.
   (`tests/spatial_replay_view_parity.test.mjs`); and the recorder's refusals and its writing of the four, by test ids in
   the engine's test file.
 
+**The view's side of the four, built on the lane's branch `spatial-replay-20-opening-view`** (`VIEWER_AND_PACKAGER.md`,
+section 18.19). The page applies the four once, each in the viewer's one form, the form an address and the card's
+controls give it, so that the address it then writes is the picture's own: the field shown first in the ways its
+entry names (`field=<id>;drawn=<ways>`), or as the viewer's default where it names none; what moved, for every body
+or the one named, over the viewer's own stretch (`exchange=<track>;whose=<entity>`); every body's trail of the named
+one's kind, drawn the viewer's own way, the last stretch before the playhead (`trails=last@<entity>`); and the named
+part's card, chosen as the page chooses any part, without a flight. A word of `drawn` no reader knows and a way a run
+shown cannot take fall back to the viewer's default and are said where the field's line stands, in the reader's words
+(`said`, `drawnLeft`); what a run shown cannot give of the exchange, the trails or the part is left out for that run
+and said where it would stand (`exchangeLeft`, `trailsLeft`, `selectLeft`, asked of the runs actually shown). The
+address wins word by word: its `field` (with or without ways), `exchange`, `trails` and `select` each keep the hint's
+own from being applied, and the card says so. A dropped document applies none of the four; `opening=viewer` and the
+card's press for the viewer's own opening show none of them. `centre_on`, `select` and `trails_of` may name three
+parts. Applied once: none comes back after the visitor lets it go, through a seek, the arms built anew or a second arm
+opened. A stretch of time, a trail's length, a scale's range, an opacity, a level of detail and a slice's place are
+never taken from the hint. So `bodies-in-medium` opens with no word in the address on its whole picture (its level
+seen through, what every body took, every body's trail with body-0's standing out, and body-0's card), the same
+picture as the address that spells out the four opens, at 32 bodies and at 256.
+
 ## Built, 10 December 2026
 
 **Built on the lane's branch `spatial-replay-20-hints`, made from the scale round's head `7bcd10453` with the
@@ -781,7 +800,7 @@ ninth, yes, in the lead's words under it; the eleventh, O27, kept):
     10 December 2026.) The lead, the same day (O27): keep the id's form (an id, or `<population>:<number>`), the same
     for `centre_on`, a series' `entity_id`, `pairs.entities`, `trails_of` and `select`.
 
-**The view's side, built on the lane's branch `spatial-replay-20-last-view`** (`VIEWER_AND_PACKAGER.md`, section 18.1). The page reads `pkg.hint()` before any arm is shown and opens a hinted package as it asks, once: the runs or the comparison, the time and its side, the camera's preset, the part kept in the middle, what colours the picture, the field shown (one at a time, the first a run shown gives) and the charts in their order on the workbench (those the reader opens), each in the viewer's one form and through the view's own choices. The card says "Opened as the package suggests", with what it applied, the producer's `says` as the package's words, what each run shown cannot give in the reader's own words (`openingLeft`, `seriesLeft`, asked of the runs actually shown), the charts listed and not opened, and one press to the viewer's own opening, which the address also asks for by `opening=viewer`. The address wins word by word: `compare`, `time` (with `side`), the camera's words, `colour`, `field` and `charts` each keep the hint's own from being applied; `centre_on` has no word of the address. The browser's back or forward to an entry of another package gives the view that entry's own words too. A dropped document is said with its note, one that could not be read with its problem, and either opens the package as the viewer opens any. Camera presets are offered on the card under "Look from", in each run shown that declares the preset's frame; a move of the camera by the visitor leaves the preset, and the card says so. The fixture `comparisons`, wrong against one of its runs, says so for that run. The four additions of 9 December are not built in the view either.
+**The view's side, built on the lane's branch `spatial-replay-20-last-view`** (`VIEWER_AND_PACKAGER.md`, section 18.1). The page reads `pkg.hint()` before any arm is shown and opens a hinted package as it asks, once: the runs or the comparison, the time and its side, the camera's preset, the part kept in the middle, what colours the picture, the field shown (one at a time, the first a run shown gives) and the charts in their order on the workbench (those the reader opens), each in the viewer's one form and through the view's own choices. The card says "Opened as the package suggests", with what it applied, the producer's `says` as the package's words, what each run shown cannot give in the reader's own words (`openingLeft`, `seriesLeft`, asked of the runs actually shown), the charts listed and not opened, and one press to the viewer's own opening, which the address also asks for by `opening=viewer`. The address wins word by word: `compare`, `time` (with `side`), the camera's words, `colour`, `field` and `charts` each keep the hint's own from being applied; `centre_on` has no word of the address. The browser's back or forward to an entry of another package gives the view that entry's own words too. A dropped document is said with its note, one that could not be read with its problem, and either opens the package as the viewer opens any. Camera presets are offered on the card under "Look from", in each run shown that declares the preset's frame; a move of the camera by the visitor leaves the preset, and the card says so. The fixture `comparisons`, wrong against one of its runs, says so for that run. The four additions of 9 December are built in the view since (`VIEWER_AND_PACKAGER.md`, section 18.19; "The view's side of the four", in "Built, the four additions").
 
 ## Not in this proposal
 

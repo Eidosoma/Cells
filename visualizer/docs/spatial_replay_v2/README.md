@@ -28,8 +28,7 @@ folder holds the specification and what has been decided about it.
   still open (`FOR_THE_LEAD.md`, "Revision 2.0 read, and every open choice answered"): among them 4 GiB promoted as
   the limit of a run's fields, as measured; a JSON document nested at most 64 deep, the same in both validators; and
   a map of a `sample` axis refused. The four additions to an opening proposed on 9 December 2026
-  (`PRESENTATION.md`) were approved by the lead as specified on 10 December 2026, and are built as data before
-  promotion (`PRESENTATION.md`, "Built, the four additions"); the view's side follows.
+  (`PRESENTATION.md`) were approved by the lead as specified on 10 December 2026, and are built as data before promotion (`PRESENTATION.md`, "Built, the four additions"), and by the view (`VIEWER_AND_PACKAGER.md`, section 18.19).
 - **The contract was frozen at revision 1.6.** The engine's lead agreed revision 1.6 as written on 1 December
   2026. The lead's status line stands at the head of the contract's text (`visualizer/schema/SPATIAL_REPLAY.md`).
   A change to the frozen core needs a new dated decision and a new revision. Revision 1.7 is that change: the next
