@@ -8279,3 +8279,148 @@ def test_live_moving_field_session_host_math_propulsion_boundaries_and_refusals(
             closed_fn()
 
 
+def test_host_observe_single_evaluate_empty_fastpath_and_coupled_fixed_point(monkeypatch):
+    """Item 5 #1 and #2 (host-only, ~0.2 s):
+    - overdamped_rotor.solve_coupled breaks early only at exact IEEE-754 bitwise fixed point,
+      matching an unbroken 24-iteration loop to 0 ULP on every CoupledRoot field;
+    - surface_pump_v3.observe_history invokes transporter._evaluate once (not twice) per row,
+      reusing it bitwise and never returning stale values if an input array is mutated in place;
+    - empty-window observe_history returns exact (0, *shape)/dtype Observations from the cached
+      schema without invoking transporter._evaluate."""
+    from cells.laws.cycles import ion_rotary_serial
+    from cells.laws.mechanics import overdamped_rotor as rotor_law
+
+    r_diag, r_off = 0.151965111605, -0.005838638395
+    r_mat = [[r_diag if i == j else r_off for j in range(5)] for i in range(5)]
+    pops5 = [
+        dict(
+            id=f"m{i}",
+            host="membrane_0",
+            law=ion_rotary_serial.DECLARED_ID,
+            orientation={"N": "a"},
+            capacity_fmol_s=3.612854493341793e-5,
+            roles={"ion": "X"},
+            parameters={
+                "steps_per_turn": 60,
+                "intermediate_energy_kT": 3.200827785449053,
+                "inhibition_k_mM": 6.705810166865249e-4,
+            },
+            held_rows=[],
+            one_way=True,
+        )
+        for i in range(5)
+    ]
+    rotors5 = [shaft(f"r{i}", f"m{i}", (r_diag, "rad_per_s"), 1) for i in range(5)]
+    raw5 = rotor_world(
+        pops5,
+        rotors5,
+        [torque("r0", (0.0, -308.734553))],
+        end=0.004,
+        x=(3.981069147e-5, 1.0e-4),
+    )
+    raw5["model"]["temperature_K"] = 310.15
+    raw5["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
+        dict(
+            id="coupled_5",
+            rotors=[f"r{i}" for i in range(5)],
+            resistance=dict(per="rad_per_s", matrix=r_mat),
+        )
+    ]
+    spec5 = parse_spec(raw5)
+    _, state5, p5, ctrl5 = start(spec5)
+    impl5 = get_model(spec5.model)
+
+    # 1. Host solve_coupled bitwise parity against forced 24-iteration _loop (both early-break and
+    #    general asymmetric drives).
+    r_tilde = np.asarray(r_mat, dtype=np.float64)
+    active = np.ones(5, dtype=bool)
+    eval_calls = 0
+
+    def motor(w):
+        nonlocal eval_calls
+        eval_calls += 1
+        plus = np.exp(-0.5 * w)
+        minus = np.exp(0.5 * w - 1.2)
+        return plus, minus, plus - minus, 0.5 * (plus + minus)
+
+    def ref_24(w0_vec):
+        w_ref = np.zeros(5, dtype=np.float64)
+        eye = np.eye(5, dtype=np.float64)
+        for _ in range(rotor_law.COUPLED_NEWTON_STEPS):
+            _, _, j_net, d_neg = motor(w_ref)
+            f = w_ref - w0_vec - r_tilde @ j_net
+            jac = eye + r_tilde * d_neg[None, :]
+            dw = -np.linalg.solve(jac, f)
+            max_dw = np.max(np.abs(dw))
+            if max_dw > rotor_law.COUPLED_MAX_STEP:
+                dw = dw * (rotor_law.COUPLED_MAX_STEP / max_dw)
+            f_norm = np.sum(f * f)
+            best_w, best_norm = w_ref, f_norm
+            for alpha in (0.0625, 0.125, 0.25, 0.5, 1.0):
+                cand = w_ref + alpha * dw
+                _, _, jc, _ = motor(cand)
+                fc = cand - w0_vec - r_tilde @ jc
+                cn = np.sum(fc * fc)
+                if np.all(np.isfinite(cand)) and np.isfinite(cn) and cn <= f_norm:
+                    best_w, best_norm = cand, cn
+            w_ref = best_w if best_norm <= f_norm else w_ref
+        p_ref, m_ref, j_ref, d_ref = motor(w_ref)
+        return rotor_law.CoupledRoot(
+            j_ref, w_ref, p_ref, m_ref, d_ref, w_ref - w0_vec - r_tilde @ j_ref, r_tilde
+        )
+
+    saw_early_break = False
+    for w0_vec in (
+        np.zeros(5, dtype=np.float64),
+        np.array([0.5, -0.2, 0.1, -0.3, 0.4], dtype=np.float64),
+    ):
+        eval_calls = 0
+        got_root = rotor_law.solve_coupled(motor, w0_vec, r_tilde, np.zeros(5), active, xp=np)
+        if eval_calls < rotor_law.COUPLED_NEWTON_STEPS * 6 + 1:
+            saw_early_break = True
+        for a, b in zip(got_root, ref_24(w0_vec), strict=True):
+            assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    assert saw_early_break
+
+    # 2. Single transporter._evaluate per observed row + empty-window fast-path.
+    t1 = np.array([0.0], dtype=np.float64)
+    hist1 = impl5.STATE_TYPE(*(np.asarray(v)[None] for v in state5))
+    orig_eval = transporter._evaluate
+    calls = 0
+
+    def counted_eval(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return orig_eval(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(transporter, "_evaluate", counted_eval)
+        obs1 = impl5.observe_history(t1, hist1, p5, t1, spec5)
+        assert calls == 1
+        calls = 0
+        obs0 = impl5.observe_history(t1, hist1, p5, np.array([], dtype=np.float64), spec5)
+        assert calls == 0
+    for k, v1 in vars(obs1).items():
+        v0 = getattr(obs0, k)
+        assert v0.shape == (0, *v1.shape[1:]) and v0.dtype == v1.dtype
+
+    # 3. Direct uncached transporter.readouts matches observe_history bitwise & detects edits.
+    volts = np.array(
+        [float(obs1.cell_potential_V[0, 0]), float(obs1.extracellular_potential_V[0, 0])]
+    )
+    transporter._HOST_EVAL_LOCAL.last = None
+    direct_cols = transporter.readouts(state5, state5, volts, ctrl5, p5, xp=np)
+    assert direct_cols[-2].tobytes() == obs1.rotor_speed_rad_s[0].tobytes()
+    assert direct_cols[-1].tobytes() == obs1.rotor_population_torque_pN_nm[0].tobytes()
+    # Mutating potentials in-place after rates() must miss the host eval cache.
+    volts_mut = volts.copy()
+    transporter.rates(state5, volts_mut, ctrl5, p5, xp=np)
+    volts_mut[0] -= 0.05
+    after_mut = transporter.readouts(state5, state5, volts_mut, ctrl5, p5, xp=np)
+    transporter._HOST_EVAL_LOCAL.last = None
+    fresh_mut = transporter.readouts(state5, state5, volts_mut, ctrl5, p5, xp=np)
+    for a, b in zip(after_mut, fresh_mut, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    assert after_mut[-2].tobytes() != direct_cols[-2].tobytes()
+
+

@@ -52,7 +52,8 @@ process: it must add no membrane conductance the family's bound does not cover
 import re
 import sys
 from contextlib import contextmanager
-from dataclasses import make_dataclass, replace
+from contextvars import ContextVar
+from dataclasses import is_dataclass, make_dataclass, replace
 from functools import cache, cached_property, partial
 from types import MappingProxyType, SimpleNamespace
 from typing import NamedTuple
@@ -2416,6 +2417,12 @@ def readouts(state, control, p, *, xp=jnp, membrane_process=None, structure=None
         outside = outside + xp.where(p.reservoir, 0.0, forms_inflow)
         supplied = supplied - xp.where(p.reservoir, forms_inflow, 0.0)
     gated = presence_gated(p, structure, xp=xp)  # Q2: entities on closed hosts absent (static).
+    if xp is np:
+        observe_ctx = _OBSERVE_HOST_CTX.get()
+        if observe_ctx is not None:
+            observe_ctx["read"] = read
+            observe_ctx["routed"] = control
+            observe_ctx["gated"] = gated
     kind_rates = _kind_rates(kinds, read, v.potential_V, control, gated, xp=xp)
     for kr in kind_rates:  # §7.4 (k), rates: into the shared inventory (rule (c)).
         cell = cell + kr.cell
@@ -7870,35 +7877,101 @@ def row_unblocked_fraction(read, membrane_voltage, p, structure=None):
     return channel_block(ci, co, voltage, p, xp=np, structure=structure).u
 
 
+_OBSERVE_HOST_CTX = ContextVar("cells_surface_pump_v3_observe_ctx", default=None)
+_EMPTY_OBS_SCHEMA_CACHE: dict = {}
+_EMPTY_OBS_SCHEMA_LIMIT = 256
+
+
+def _array_sig(v):
+    if isinstance(v, np.ndarray):
+        return (v.shape, v.dtype)
+    shape = getattr(v, "shape", None)
+    dtype = getattr(v, "dtype", None)
+    if shape is not None and dtype is not None:
+        return (tuple(shape), np.dtype(dtype))
+    arr = np.asarray(v)
+    return (arr.shape, arr.dtype)
+
+
+def _empty_obs_schema_key(obs_cls, history, layout, kinds):
+    try:
+        key = (
+            obs_cls,
+            tuple((shape[1:], dtype) for shape, dtype in (_array_sig(v) for v in history)),
+            tuple(_array_sig(v) for v in layout),
+            tuple(kind.readouts for kind in kinds),
+        )
+        hash(key)
+        return key
+    except TypeError:
+        return None
+
+
 def observe_history(times, history, layout, requested, spec, *, structure=None, controls=None):
     from cells.definitions.surface_pump_v3_spec import control_values
 
-    p = type(layout)(*(np.asarray(v) for v in layout))
     requested = np.asarray(requested, dtype=float)
     if any(t not in times for t in requested):
         raise ConfigError("Resolved kinetic observations require accepted times")
     types = kind_types(structure) if structure is not None else TODAYS_TYPES
+    kinds = _kinds(structure)
+    schema_key = _empty_obs_schema_key(types.Observations, history, layout, kinds)
+    if len(requested) == 0:
+        schema = _EMPTY_OBS_SCHEMA_CACHE.get(schema_key) if schema_key is not None else None
+        if schema is not None:
+            return types.Observations(
+                *(np.empty((0, *shape), dtype=dtype) for shape, dtype in schema)
+            )
+        p = type(layout)(*(np.asarray(v) for v in layout))
+        sample = observe_history(
+            times[:1],
+            types.STATE_TYPE(*(v[:1] for v in history)),
+            p,
+            times[:1],
+            spec,
+            structure=structure,
+        )
+        return types.Observations(
+            *(np.empty((0, *v.shape[1:]), dtype=v.dtype) for v in vars(sample).values())
+        )
+    p = type(layout)(*(np.asarray(v) for v in layout))
     if controls is None:
         controls = control_values(spec, requested)
-    elif len(requested) > 0 and (
-        len(controls) != len(types.Control._fields)
-        or any(np.asarray(v).shape[0] != len(requested) for v in controls)
+    elif len(controls) != len(types.Control._fields) or any(
+        np.asarray(v).shape[0] != len(requested) for v in controls
     ):
         raise ConfigError("Resolved kinetic observation controls must match requested times")
     records = []
-    kinds = _kinds(structure)
     for j, t in enumerate(requested):
         i = int(np.flatnonzero(times == t)[0])
         state, control = (
             types.STATE_TYPE(*(v[i] for v in history)),
             types.Control(*(v[j] for v in controls)),
         )
-        w = readouts(state, control, p, xp=np, structure=structure)
+        observe_ctx = {}
+        token = _OBSERVE_HOST_CTX.set(observe_ctx)
+        try:
+            w = readouts(state, control, p, xp=np, structure=structure)
+        finally:
+            _OBSERVE_HOST_CTX.reset(token)
         if not w.valid:
             raise NumericalError("Resolved kinetic observation domain invalid")
         v, n, r = w.field, p.active.size, w.field.rates
-        read = _stage_read(state, p, kinds, xp=np)[0] if kinds else state  # Kinds' readouts.
-        routed = _route(structure, kinds, read, control, p, xp=np)[0] if kinds else control
+        read = (
+            observe_ctx["read"]
+            if "read" in observe_ctx
+            else (_stage_read(state, p, kinds, xp=np)[0] if kinds else state)
+        )
+        routed = (
+            observe_ctx["routed"]
+            if "routed" in observe_ctx
+            else (_route(structure, kinds, read, control, p, xp=np)[0] if kinds else control)
+        )
+        gated = (
+            observe_ctx["gated"]
+            if "gated" in observe_ctx
+            else presence_gated(p, structure, xp=np)
+        )
         records.append(
             (
                 np.asarray(t),
@@ -7942,7 +8015,7 @@ def observe_history(times, history, layout, requested, spec, *, structure=None, 
                         read,
                         v.potential_V,
                         routed,
-                        presence_gated(p, structure, xp=np),
+                        gated,
                         xp=np,
                     )
                 ),
@@ -7956,19 +8029,14 @@ def observe_history(times, history, layout, requested, spec, *, structure=None, 
                 *((routed.channel,) if routes_into_channels(structure) else ()),
             )
         )
-    if records:
-        return types.Observations(*(np.stack(v) for v in zip(*records, strict=True)))
-    sample = observe_history(
-        times[:1],
-        types.STATE_TYPE(*(v[:1] for v in history)),
-        p,
-        times[:1],
-        spec,
-        structure=structure,
-    )
-    return types.Observations(
-        *(np.empty((0, *v.shape[1:]), dtype=v.dtype) for v in vars(sample).values())
-    )
+    result = types.Observations(*(np.stack(v) for v in zip(*records, strict=True)))
+    if schema_key is not None and schema_key not in _EMPTY_OBS_SCHEMA_CACHE:
+        if len(_EMPTY_OBS_SCHEMA_CACHE) >= _EMPTY_OBS_SCHEMA_LIMIT:
+            del _EMPTY_OBS_SCHEMA_CACHE[next(iter(_EMPTY_OBS_SCHEMA_CACHE))]
+        _EMPTY_OBS_SCHEMA_CACHE[schema_key] = tuple(
+            (v.shape[1:], v.dtype) for v in vars(result).values()
+        )
+    return result
 
 
 def ensemble_voltage(state, layout, spec, time, *, structure=None):
@@ -8029,8 +8097,44 @@ def summarize(history, diagnostics, spec):
 # for callers that have not moved to the object yet (the composite's adapter until it does).
 
 
+_STRUCTURE_CACHE: dict = {}
+_STRUCTURE_CACHE_LIMIT = 128
+
+
+def _structure_cache_key(model):
+    if not (
+        is_dataclass(model)
+        and getattr(model, "__dataclass_params__", None) is not None
+        and model.__dataclass_params__.frozen
+    ):
+        return None
+    ops = getattr(model, "operators", ())
+    if ops:
+        from cells.operators import OPERATORS
+
+        ops_key = tuple((d.law, getattr(OPERATORS.get(d.law), "CLOSES", None)) for d in ops)
+    else:
+        ops_key = ()
+    try:
+        key = (
+            model,
+            kind_registry.active()._state_key(),
+            law_registry.active()._state_key(),
+            ops_key,
+        )
+        hash(key)
+        return key
+    except TypeError:
+        return None
+
+
 def structure(model):
     """The InnerStructure of a parsed @3 (or composite) model block, on the host."""
+    cache_key = _structure_cache_key(model)
+    if cache_key is not None:
+        cached = _STRUCTURE_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
     codes = inner_laws.channel_codes()
     declared = sorted({c.kinetic_law for c in model.channels}, key=codes.__getitem__)
     pump_laws = {m.pump.law for m in model.membranes if m.pump is not None}
@@ -8041,7 +8145,7 @@ def structure(model):
         for p in (m.pump, m.calcium_pump)
         if p is not None
     }
-    return inner_laws.InnerStructure(
+    built = inner_laws.InnerStructure(
         declared_channel_laws=tuple(declared),
         junction_laws=tuple(sorted({j.law for j in model.junctions})),
         pump_laws=tuple(law for law in inner_laws.PUMP_LAWS if law in pump_laws),
@@ -8066,6 +8170,11 @@ def structure(model):
         initially_empty=getattr(model, INITIALLY_EMPTY_KEY, ()),  # FR-59 landing 2: () by default.
         buffered_held_baths=_buffered_held_baths(model),  # FR-80: False by default.
     )
+    if cache_key is not None:
+        if len(_STRUCTURE_CACHE) >= _STRUCTURE_CACHE_LIMIT:
+            del _STRUCTURE_CACHE[next(iter(_STRUCTURE_CACHE))]
+        _STRUCTURE_CACHE[cache_key] = built
+    return built
 
 
 def crossing_junctions(model):

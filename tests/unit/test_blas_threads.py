@@ -11,6 +11,7 @@ record is read, not written from a fixed list.
 """
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -83,3 +84,42 @@ def test_the_run_manifest_records_each_library_as_read(tmp_path, monkeypatch):
     manifest = json.loads((tmp_path / "planted" / "manifest.json").read_text())
     versions = [lib["version"] for lib in manifest["blas"]["libraries"]]
     assert versions[-1] == "0.0.planted" and len(versions) == len(libraries) + 1
+
+
+def test_verify_pinned_caches_handles_detects_unpinned_and_fails_closed(monkeypatch):
+    """Item 5 #6: verify_pinned checks live C thread counts on cached BLAS handles without
+    re-scanning /proc/self/maps, re-pins if thread counts rise, and fails closed on patches."""
+    first = blas_threads.verify_pinned("unit-first")
+    assert first == blas_threads.libraries() and all(lib["num_threads"] == 1 for lib in first)
+    assert blas_threads._CACHED_BLAS_CONTROLLERS
+    # Fast-path verification matches full libraries() identically.
+    second = blas_threads.verify_pinned("unit-second")
+    assert second == first
+    # Live unpinning (when >= 2 CPUs are available) is caught via C get_num_threads() and re-pinned.
+    if len(os.sched_getaffinity(0)) >= 2:
+        threadpoolctl.threadpool_limits(limits=2, user_api="blas")
+        try:
+            assert any(lib["num_threads"] != 1 for lib in blas_threads.libraries())
+            repinned = blas_threads.verify_pinned("unit-repin")
+            assert all(lib["num_threads"] == 1 for lib in repinned)
+            assert all(lib["num_threads"] == 1 for lib in blas_threads.libraries())
+        finally:
+            blas_threads.pin()
+    # Monkeypatching threadpool_info forces full fail-closed verification.
+    real_info = threadpoolctl.threadpool_info
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            threadpoolctl, "threadpool_info", lambda: with_library(real_info(), num_threads=4)
+        )
+        with pytest.raises(ConfigError, match=r"D190.*0\.0\.planted"):
+            blas_threads.verify_pinned("unit-planted")
+    # Monkeypatching blas_threads.require_pinned is respected by verify_pinned.
+    seen = []
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            blas_threads,
+            "require_pinned",
+            lambda where: seen.append(where) or first,
+        )
+        assert blas_threads.verify_pinned("unit-hook") == first
+    assert seen == ["unit-hook"]

@@ -82,6 +82,7 @@ fields. An outside package's interfaces are in its own namespace.
 """
 
 import importlib
+import itertools
 import math
 import sys
 from collections.abc import Callable, Mapping
@@ -704,6 +705,9 @@ INTERFACES = MappingProxyType(
 FAMILY_INTERFACES = frozenset(i for model in MODELS.values() for i in model.interfaces)
 
 
+_NEXT_LAW_REGISTRY_ID = itertools.count(1)
+
+
 class LawRegistry:
     """Registered laws by namespaced ID (module docstring). A registered law that a definition
     does not declare changes nothing."""
@@ -711,6 +715,20 @@ class LawRegistry:
     def __init__(self):
         self._laws = {}
         self._modules = {}  # {namespaced ID: the module that registered it}
+        self._registry_id = next(_NEXT_LAW_REGISTRY_ID)
+        self._version = 0
+        self._snap = {}
+        self._hosted_cache = {}
+
+    def _state_key(self):
+        """Stable cache token for this registry's exact current law mapping."""
+        laws = self._laws
+        snap = self._snap
+        if len(snap) != len(laws) or any(laws.get(k) is not v for k, v in snap.items()):
+            self._version += 1
+            self._snap = laws.copy()
+            self._hosted_cache.clear()
+        return (self._registry_id, self._version)
 
     def register(self, law):
         """The one registration call: `law` checked against the template, then held under its ID,
@@ -753,6 +771,9 @@ class LawRegistry:
                     )
         self._laws[key] = law
         self._modules[key] = module
+        self._version += 1
+        self._snap = self._laws.copy()
+        self._hosted_cache.clear()
         return law
 
     def module(self, law_id):
@@ -772,11 +793,18 @@ class LawRegistry:
         """The laws of `interface` that `host` runs, in canonical (sorted namespaced ID) order:
         how the inner model and each kind find their laws."""
         host = qualified(host)
-        return tuple(
+        self._state_key()
+        cache_key = (interface, host)
+        cached = self._hosted_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        found = tuple(
             law
             for _, law in sorted(self._laws.items())
             if type(law).interface == interface and qualified(law.host) == host
         )
+        self._hosted_cache[cache_key] = found
+        return found
 
     def extended(self, *laws):
         """A new registry holding this one's laws (BUILTIN's with its built-ins loaded), then

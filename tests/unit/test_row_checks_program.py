@@ -85,12 +85,66 @@ def summary(count, **plants):
     return row_checks.Summary(*(np.asarray(v) for v in out))
 
 
-@pytest.mark.parametrize("count", [5, WIDTH])
+@pytest.mark.parametrize("count", [0, 1, 5, WIDTH])
 def test_the_program_reads_row_zero_and_each_real_row_with_its_predecessor_and_steps(count):
     s = summary(count)
     assert s.first.tolist() == [-1, -1, -1]  # The padding fails both checks: never read.
     assert s.maxima.tolist() == [count, FIRST_STEP + count]
     assert s.ratios.tolist() == [pytest.approx(0.1 * count)]
+
+
+def test_window_checks_skips_padding_slots_and_matches_masked_scan_bitwise():
+    """Item 5 #4: _window_checks skips checks() past count and matches a masked scan bitwise."""
+    seen_indices: list[int] = []
+
+    def recording_checks(previous, row, p, constants, steps, *, margins=False):
+        jax.debug.callback(lambda idx: seen_indices.append(int(idx)), steps)
+        return stub_checks(previous, row, p, constants, steps, margins=margins)
+
+    def masked_scan_reference(start, history, count, first_step, parameters, constants):
+        failed, maxima, ratios = stub_checks(
+            start, start, parameters, constants, first_step, margins=True
+        )
+        first = jnp.where(failed, 0, -1).astype(jnp.int64)
+
+        def advance(carry, inputs):
+            previous, cur_first, cur_maxima, cur_ratios = carry
+            row, index = inputs
+            f, vals, rate = stub_checks(
+                previous, row, parameters, constants, first_step + index, margins=True
+            )
+            live = index <= count
+            cur_first = jnp.where(live & (cur_first < 0) & f, index, cur_first)
+            cur_maxima = jnp.where(live, jnp.maximum(cur_maxima, vals), cur_maxima)
+            cur_ratios = jnp.where(live, jnp.maximum(cur_ratios, rate), cur_ratios)
+            return (row, cur_first, cur_maxima, cur_ratios), None
+
+        indices = jnp.arange(1, WIDTH + 1, dtype=jnp.int64)
+        (_, first, maxima, ratios), _ = jax.lax.scan(
+            advance, (start, first, maxima, ratios), (history, indices)
+        )
+        return first, maxima, ratios
+
+    ref_fn = jax.jit(masked_scan_reference)
+    params = Parameters(jnp.asarray(0.1))
+    for count in (0, 1, 5, WIDTH):
+        start, history = window(count, marked=(2,) if count >= 2 else ())
+        seen_indices.clear()
+        got = tuple(
+            np.asarray(v)
+            for v in row_checks._compiled_window_checks(
+                start, history, np.int64(count), np.int64(FIRST_STEP), params, None,
+                checks=recording_checks,
+            )
+        )
+        jax.effects_barrier()
+        assert seen_indices == [FIRST_STEP + k for k in range(count + 1)]
+        expected = tuple(
+            np.asarray(v)
+            for v in ref_fn(start, history, np.int64(count), np.int64(FIRST_STEP), params, None)
+        )
+        for a, b in zip(got, expected, strict=True):
+            assert a.dtype == b.dtype and a.shape == b.shape and a.tobytes() == b.tobytes()
 
 
 @pytest.mark.parametrize(

@@ -1801,6 +1801,7 @@ class Composition:
             [(k, np.ndarray) for k in self.OBSERVATION_FIELDS],
             frozen=True,
         )
+        self._empty_obs_schema_cache = {}
 
         # Plain functions where callers read attributes off them.
         def domain_valid(state, p, active, *, xp=jnp):
@@ -3074,6 +3075,31 @@ class Composition:
 
     # ------------------------------------------------------------ observations
 
+    @staticmethod
+    def _array_sig(v):
+        if isinstance(v, np.ndarray):
+            return (v.shape, v.dtype)
+        shape = getattr(v, "shape", None)
+        dtype = getattr(v, "dtype", None)
+        if shape is not None and dtype is not None:
+            return (tuple(shape), np.dtype(dtype))
+        arr = np.asarray(v)
+        return (arr.shape, arr.dtype)
+
+    def _empty_obs_schema_key(self, history, layout):
+        try:
+            key = (
+                tuple((shape[1:], dtype) for shape, dtype in (self._array_sig(v) for v in history)),
+                tuple(self._array_sig(v) for v in layout),
+                self.inner.observe_history,
+                tuple(op.observe for op in self.operators),
+                kind_registry.active()._state_key(),
+            )
+            hash(key)
+            return key
+        except TypeError:
+            return None
+
     def observe_history(self, times, history, layout, requested, spec, *, controls=None):
         """The inner observations of each row at its view, then each operator's columns.
 
@@ -3087,16 +3113,31 @@ class Composition:
           occupant's; the newcomer appears from the next row on (finding 2: the event row mixed
           the departing cell's substrate with the newcomer's multiplier).
         The inner observations keep the row's own controls."""
-        p = type(layout)(*(np.asarray(v) for v in layout))
         requested = np.asarray(requested, dtype=float)
         if any(t not in times for t in requested):
             raise ConfigError("Composite observations require accepted times")
+        schema_key = self._empty_obs_schema_key(history, layout)
+        if len(requested) == 0:
+            schema = (
+                self._empty_obs_schema_cache.get(schema_key) if schema_key is not None else None
+            )
+            if schema is not None:
+                return self.Observations(
+                    *(np.empty((0, *shape), dtype=dtype) for shape, dtype in schema)
+                )
+            p = type(layout)(*(np.asarray(v) for v in layout))
+            sample = self.observe_history(
+                times[:1], self.STATE_TYPE(*(v[:1] for v in history)), p, times[:1], spec
+            )
+            return self.Observations(
+                *(np.empty((0, *v.shape[1:]), dtype=v.dtype) for v in vars(sample).values())
+            )
+        p = type(layout)(*(np.asarray(v) for v in layout))
         explicit_controls = controls is not None
         if not explicit_controls:
             controls = composite_spec.control_values(spec, requested)
-        elif len(requested) > 0 and (
-            len(controls) != len(self.CONTROL_TYPE._fields)
-            or any(np.asarray(v).shape[0] != len(requested) for v in controls)
+        elif len(controls) != len(self.CONTROL_TYPE._fields) or any(
+            np.asarray(v).shape[0] != len(requested) for v in controls
         ):
             raise ConfigError("Composite observation controls must match requested times")
         events = occupant_event_times(spec)
@@ -3155,16 +3196,16 @@ class Composition:
                     raise ConfigError(f"{op.LAW_ID} observes {undeclared} against its declaration")
                 row.update(columns)
             records.append(row)
-        if records:
-            return self.Observations(
-                *(np.stack([r[k] for r in records]) for k in self.OBSERVATION_FIELDS)
+        result = self.Observations(
+            *(np.stack([r[k] for r in records]) for k in self.OBSERVATION_FIELDS)
+        )
+        if schema_key is not None and schema_key not in self._empty_obs_schema_cache:
+            if len(self._empty_obs_schema_cache) >= 64:
+                del self._empty_obs_schema_cache[next(iter(self._empty_obs_schema_cache))]
+            self._empty_obs_schema_cache[schema_key] = tuple(
+                (v.shape[1:], v.dtype) for v in vars(result).values()
             )
-        sample = self.observe_history(
-            times[:1], self.STATE_TYPE(*(v[:1] for v in history)), p, times[:1], spec
-        )
-        return self.Observations(
-            *(np.empty((0, *v.shape[1:]), dtype=v.dtype) for v in vars(sample).values())
-        )
+        return result
 
     def ensemble_voltage(self, state, layout, spec, time):
         controls = composite_spec.control_values(spec, [time])

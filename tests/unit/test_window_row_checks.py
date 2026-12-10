@@ -130,6 +130,13 @@ def test_device_mode_keeps_every_array_at_any_window(width, runs):
     assert [len(w.times) - 1 for w in host] == ([4, 4, 4, 1] if width == 4 else [7, 6])
     assert_same_windows(host, device)
     assert all(w.row_checks.decided_by == "device" for w in device)
+    # Empty-observation window (width=4) and partial tail windows keep exact shapes/dtypes/bytes.
+    if width == 4:
+        assert any(len(w.observations.times) == 0 for w in device)
+    for hw, dw in zip(host, device, strict=True):
+        for k in vars(hw.observations):
+            ha, da = getattr(hw.observations, k), getattr(dw.observations, k)
+            assert ha.shape == da.shape and ha.dtype == da.dtype and ha.tobytes() == da.tobytes()
 
 
 def test_device_diagnostics_agree_with_the_host_check_of_the_same_rows(runs):

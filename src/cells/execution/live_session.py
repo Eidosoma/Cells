@@ -2979,7 +2979,7 @@ class LiveMotorSession:
         without mutating `self.checkpoint`, `self.diagnostics`, or `self.control_history`.
         """
         self._require_open()
-        blas_threads.require_pinned("LiveMotorSession.advance_to")
+        blas_threads.verify_pinned("LiveMotorSession.advance_to")
         started = perf_counter()
 
         start_time = self.time
@@ -3054,7 +3054,10 @@ class LiveMotorSession:
                 jax.block_until_ready((final_state, window_history, valid))
                 execute_seconds += perf_counter() - t_e0
 
-                failed = np.flatnonzero(~np.asarray(valid[:real_steps]))
+                valid_host = np.asarray(valid)
+                failed = np.flatnonzero(
+                    ~(valid_host if real_steps == width else valid_host[:real_steps])
+                )
                 if len(failed):
                     idx_f = int(failed[0])
                     raise NumericalError(
@@ -3083,7 +3086,13 @@ class LiveMotorSession:
                         t_tr0 = perf_counter()
                         arrays = tuple(
                             np.concatenate(
-                                (np.asarray(s)[None, :], np.asarray(h[:real_steps])), axis=0
+                                (
+                                    np.asarray(s)[None, :],
+                                    np.asarray(h)
+                                    if real_steps == width
+                                    else np.asarray(h)[:real_steps],
+                                ),
+                                axis=0,
                             )
                             for s, h in zip(chunk_state, window_history, strict=True)
                         )
@@ -3102,7 +3111,13 @@ class LiveMotorSession:
                     t_tr0 = perf_counter()
                     arrays = tuple(
                         np.concatenate(
-                            (np.asarray(s)[None, :], np.asarray(h[:real_steps])), axis=0
+                            (
+                                np.asarray(s)[None, :],
+                                np.asarray(h)
+                                if real_steps == width
+                                else np.asarray(h)[:real_steps],
+                            ),
+                            axis=0,
                         )
                         for s, h in zip(chunk_state, window_history, strict=True)
                     )
@@ -3130,7 +3145,12 @@ class LiveMotorSession:
                                     *(v[j].copy() for v in chunk_accepted)
                                 )
                         else:
-                            host_hist = tuple(np.asarray(h[:real_steps]) for h in window_history)
+                            host_hist = tuple(
+                                np.asarray(h)
+                                if real_steps == width
+                                else np.asarray(h)[:real_steps]
+                                for h in window_history
+                            )
                             for j, t_val in wanted_in_chunk:
                                 captured_states[t_val] = self._model.STATE_TYPE(
                                     *(v[j - 1].copy() for v in host_hist)

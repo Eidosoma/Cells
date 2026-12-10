@@ -79,3 +79,70 @@ def require_pinned(where):
             + (f"read back: {wrong}" if found else "no BLAS library was found to pin")
         )
     return found
+
+
+_DEFAULT_PIN = pin
+_DEFAULT_LIBRARIES = libraries
+_DEFAULT_REQUIRE_PINNED = require_pinned
+_CACHED_BLAS_CONTROLLERS = None
+
+
+def _unpatched_threadpoolctl(mod):
+    info = getattr(mod, "threadpool_info", None)
+    limits = getattr(mod, "threadpool_limits", None)
+    return (
+        getattr(info, "__module__", None) == "threadpoolctl"
+        and getattr(info, "__name__", None) == "threadpool_info"
+        and getattr(limits, "__module__", None) == "threadpoolctl"
+        and getattr(limits, "__name__", None) == "threadpool_limits"
+    )
+
+
+def _capture_blas_controllers(mod):
+    controller = mod.ThreadpoolController()
+    return tuple(lc for lc in controller.lib_controllers if lc.user_api == "blas")
+
+
+def verify_pinned(where):
+    """Verify BLAS thread pinning for hot per-segment loops (e.g. LiveMotorSession.advance_to).
+
+    After an initial full pin + read-back caches the loaded BLAS library handles, verifies live
+    thread counts directly via each cached handle's C getter (`get_num_threads`) without re-parsing
+    `/proc/self/maps`. Falls back fail-closed to full `require_pinned(where)` whenever uncached,
+    if any BLAS library reads back != THREADS, if `OPENBLAS_NUM_THREADS` changed, or if
+    `blas_threads` / `threadpoolctl` hooks have been monkeypatched.
+    """
+    global _CACHED_BLAS_CONTROLLERS
+    controllers = _CACHED_BLAS_CONTROLLERS
+    if (
+        controllers
+        and pin is _DEFAULT_PIN
+        and libraries is _DEFAULT_LIBRARIES
+        and require_pinned is _DEFAULT_REQUIRE_PINNED
+        and os.environ.get("OPENBLAS_NUM_THREADS") == str(THREADS)
+    ):
+        import threadpoolctl
+
+        if _unpatched_threadpoolctl(threadpoolctl):
+            try:
+                if all(lc.get_num_threads() == THREADS for lc in controllers):
+                    return [
+                        {key: lc.info().get(key) for key in RECORD_KEYS} for lc in controllers
+                    ]
+            except Exception:
+                _CACHED_BLAS_CONTROLLERS = None
+    found = require_pinned(where)
+    import threadpoolctl
+
+    if (
+        _unpatched_threadpoolctl(threadpoolctl)
+        and pin is _DEFAULT_PIN
+        and libraries is _DEFAULT_LIBRARIES
+        and require_pinned is _DEFAULT_REQUIRE_PINNED
+    ):
+        captured = _capture_blas_controllers(threadpoolctl)
+        if captured and all(lc.get_num_threads() == THREADS for lc in captured):
+            _CACHED_BLAS_CONTROLLERS = captured
+        else:
+            _CACHED_BLAS_CONTROLLERS = None
+    return found
