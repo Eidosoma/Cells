@@ -828,3 +828,787 @@ def test_the_batch_signature_refuses_two_structures_in_one_batch():
         parse_spec(other)  # Each is a valid world on its own.
         with pytest.raises(ConfigError, match="matching model array axes"):
             batch(base, other)
+
+
+# ------------------------------------------------------------------ FR-89 refusals, round-trip & FR-68
+
+
+def _fr89_reaction(
+    rid="rev_sat",
+    sites=None,
+    reactants=None,
+    products=None,
+    *,
+    catalyst=None,
+    rate=0.5,
+    saturation_mM=None,
+    denominator="common_modular",
+    affinity_share=1,
+    factors=None,
+):
+    key = sr.CATALYTIC_RATE if catalyst is not None else sr.MAX_RATE
+    return {
+        "id": rid,
+        "sites": {"cells": ["cell_0"]} if sites is None else sites,
+        "reactants": {"S": 1} if reactants is None else reactants,
+        "products": {"P": 1} if products is None else products,
+        "law": sr.PASSIVE_SATURABLE_LAW,
+        "catalyst": catalyst,
+        key: rate,
+        "saturation_mM": {"S": 0.5, "P": 0.5} if saturation_mM is None else saturation_mM,
+        "denominator": denominator,
+        "affinity_share": affinity_share,
+        "factors": [] if factors is None else factors,
+    }
+
+
+def _fr89_base_world(
+    *,
+    reactions=None,
+    species=None,
+    c0=1.0,
+    extra_species=("P", "E", "R"),
+    moieties=None,
+    registry_mu=None,
+    solver=None,
+    backend="cpu",
+):
+    raw = rfx.species_world(extra_species, faces=False, dt=0.01, end=0.02)
+    if solver is not None:
+        raw["execution"]["solver"] = solver
+    raw["execution"]["backend"] = backend
+    if moieties is not None:
+        raw["model"]["moieties"] = moieties
+    if registry_mu is not None:
+        raw["model"]["standard_concentration_mM"] = c0
+        for entry in raw["model"]["species"]:
+            if entry["id"] in registry_mu:
+                entry["standard_mu_RT"] = registry_mu[entry["id"]]
+    if species is None:
+        species = [
+            rfx.species("S", moieties={"m": 1}, mu=0.5),
+            rfx.species("P", moieties={"m": 1}, mu=-0.5),
+            rfx.species("E", moieties={"e": 1}, mu=0.0),
+            rfx.species("R", moieties={"r": 1}, mu=0.0),
+        ]
+    if reactions is None:
+        reactions = [_fr89_reaction()]
+    sched = [(r["id"], None, [(0.0, 1.0)]) for r in reactions]
+    return rfx.with_reactions(raw, species, reactions, sched, c0=c0)
+
+
+def _fr89_buffered_rotor_world(
+    *,
+    use_rapid_binding=True,
+    multi_ligand=False,
+    with_rotor=True,
+    with_ndh2=False,
+    reactions=None,
+    extra_listed=(),
+    with_templates=False,
+    with_water=False,
+    with_cfe_port_route=False,
+    backend="cpu",
+    solver=None,
+):
+    import math
+
+    from cells.kinds import passive_routes, proton_buffer, transporter
+    from cells.laws.cycles import ion_rotary_serial, nadh_quinone_oxidoreductase_nonpumping
+    from cells.laws.electrochemistry import F
+    from cells.operators import continuum_field_exchange
+
+    charge_per_fmol = F * 1e-15
+    c0 = 1.0
+    v_cell, v_bath = 1.0, 1e6
+    cap, v_m0 = 1e-12, -0.08
+    val = {"Na": 1, "K": 1, "Cl": -1, "H": 1, "B": 0, "S": 0, "P": 0, "E": 0, "R": 0}
+    if multi_ligand:
+        val["Mg"] = 2
+    if with_ndh2:
+        val.update({"NAD": -1, "NADH": -2, "Q": 0, "QH2": 0})
+    mu = {s: 0.0 for s in val}
+    mu["S"], mu["P"] = 0.5, -0.5
+    k_b = 1e-4
+    mu_bh = math.log(k_b / c0)
+    h_in = 1e-4
+    b_in = 20.0
+    h_eq = h_in + b_in * h_in / (h_in + k_b)
+    cell_c = {s: 1.0 for s in val}
+    cell_c.update({"Na": 15.0, "K": 140.0, "Cl": 30.0, "H": h_eq, "B": b_in})
+    bath_c = dict(cell_c)
+    bath_c.update({"Na": 145.0, "K": 5.0, "Cl": 150.0, "H": h_in, "B": 1e-6})
+    fixed_c = cap * v_m0 / charge_per_fmol - sum(val[s] * cell_c[s] * v_cell for s in val)
+    fixed_b = -sum(val[s] * bath_c[s] * v_bath for s in val)
+
+    sp_list = []
+    for s, z in val.items():
+        entry = {"id": s, "valence": z, "standard_mu_RT": mu[s]}
+        if s == "B":
+            if use_rapid_binding:
+                forms = [{"id": "BH", "counts": {"H": 1}, "standard_mu_RT": mu_bh, "valence": 1}]
+                if multi_ligand:
+                    forms.append(
+                        {"id": "BMg", "counts": {"Mg": 1}, "standard_mu_RT": 0.0, "valence": 2}
+                    )
+                entry["forms"] = forms
+            else:
+                entry["protonated_standard_mu_RT"] = mu_bh
+        sp_list.append(entry)
+
+    extracellular = [
+        {
+            "id": "bath_0",
+            "volume_pL": v_bath,
+            "initial_amount_fmol": {s: bath_c[s] * v_bath for s in val},
+            "fixed_charge_equivalent_fmol": fixed_b,
+            "initial_charge_C": 0.0,
+            "reservoir": True,
+            "boundary_potential_V": 0.0,
+        }
+    ]
+    perm_zero = dict.fromkeys(val, 0.0)
+    perm_mem = dict(perm_zero, K=1e-10)
+    membranes = [
+        {
+            "id": "mem_0",
+            "inside": "cell_0",
+            "outside": "bath_0",
+            "area_m2": 1e-10,
+            "capacitance_F": cap,
+            "permeability_m_per_s": perm_mem,
+            "law": "cells.route.constant_field@1",
+            "pump": None,
+            "calcium_pump": None,
+        }
+    ]
+    p_routes = [
+        {
+            "id": "h_leak",
+            "patch": "mem_0",
+            "law": (
+                "cells.route.proton_constant_field_leak@2"
+                if use_rapid_binding
+                else "cells.route.proton_constant_field_leak@1"
+            ),
+            "species": "H",
+            "permeability_m_per_s": 1e-8,
+        }
+    ]
+    if with_cfe_port_route:
+        extracellular.append(
+            {
+                "id": "port_0",
+                "volume_pL": 1.0,
+                "initial_amount_fmol": {s: bath_c[s] * 1.0 for s in val},
+                "fixed_charge_equivalent_fmol": -sum(val[s] * bath_c[s] for s in val),
+                "initial_charge_C": 0.0,
+                "reservoir": False,
+                "boundary_potential_V": 0.0,
+            }
+        )
+        membranes.append(
+            {
+                "id": "port_mem_0",
+                "inside": "cell_0",
+                "outside": "port_0",
+                "area_m2": 1e-10,
+                "capacitance_F": 1e-15,
+                "permeability_m_per_s": dict(perm_zero),
+                "law": "cells.route.constant_field@1",
+                "pump": None,
+                "calcium_pump": None,
+            }
+        )
+        p_routes.append(
+            {
+                "id": "s_port",
+                "patch": "port_mem_0",
+                "law": "cells.route.passive_neutral_permeation@1",
+                "species": "S",
+                "permeability_m_per_s": 1e-7,
+            }
+        )
+
+    if use_rapid_binding:
+        pb = [
+            {
+                "read_id": "cells.binding.rapid_binding@1",
+                "ligand_rows": ["H", "Mg"] if multi_ligand else ["H"],
+                "binders": {"cell_0": ["B"]},
+                "k_on_per_mM_s": {"B": {"H": 1e7, "Mg": 1e7} if multi_ligand else {"H": 1e7}},
+                "proton_row": "H",
+            }
+        ]
+    else:
+        pb = [
+            {
+                "read_id": "cells.kind.rapid_proton_buffer@1",
+                "proton_row": "H",
+                "buffers": {"cell_0": ["B"]},
+                "k_on_per_mM_s": {"B": 1e7},
+            }
+        ]
+
+    pops, rots, t_ctrls, r_ctrls = [], [], [], []
+    if with_rotor:
+        pops.append(
+            {
+                "id": "mot_0",
+                "host": "mem_0",
+                "law": ion_rotary_serial.DECLARED_ID,
+                "orientation": {"N": "a"},
+                "capacity_fmol_s": 1e-7,
+                "roles": {"ion": "H"},
+                "parameters": {
+                    "steps_per_turn": 26,
+                    "intermediate_energy_kT": 1.5,
+                    "inhibition_k_mM": 1e-3,
+                },
+                "held_rows": [],
+                "one_way": True,
+            }
+        )
+        rots.append(
+            {
+                "id": "rot_0",
+                "host": "mem_0",
+                "count": 100,
+                "drag": {"value": 0.05, "per": "rad_per_s"},
+                "turned_by": "mot_0",
+                "external_source": "load",
+            }
+        )
+        t_ctrls.append({"transporter_id": "mot_0", "schedule": [{"time": 0.0, "availability": 1.0}]})
+        r_ctrls.append({"rotor_id": "rot_0", "torque": [{"time": 0.0, "torque_pN_nm": 0.0}]})
+    if with_ndh2:
+        pops.append(
+            {
+                "id": "ndh2_0",
+                "host": "mem_0",
+                "law": nadh_quinone_oxidoreductase_nonpumping.DECLARED_ID,
+                "orientation": {"N": "a"},
+                "capacity_fmol_s": 1e-4,
+                "roles": {"NADH": "NADH", "Q": "Q", "NAD": "NAD", "QH2": "QH2", "H": "H"},
+                "parameters": {"K_NADH_mM": 0.1, "K_Q_mM": 0.2},
+                "held_rows": [],
+            }
+        )
+        t_ctrls.append({"transporter_id": "ndh2_0", "schedule": [{"time": 0.0, "availability": 1.0}]})
+
+    model_dict = {
+        "id": "cells.model.resolved_pump_tissue@3",
+        "temperature_K": 310.15,
+        "standard_concentration_mM": c0,
+        "species": sp_list,
+        "cells": [
+            {
+                "id": "cell_0",
+                "volume_pL": v_cell,
+                "initial_amount_fmol": {s: cell_c[s] * v_cell for s in val},
+                "fixed_charge_equivalent_fmol": fixed_c,
+                "initial_charge_C": cap * v_m0,
+            }
+        ],
+        "extracellular": extracellular,
+        "closure": {
+            "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+            "gauge_reference": None,
+        },
+        "membranes": membranes,
+        "channels": [],
+        "junctions": [],
+        "faces": [],
+        "heat_bookings": {transporter.KIND_ID: transporter.TRAPEZOID_BOOKING} if pops else {},
+        proton_buffer.MODEL_KEY: pb,
+        passive_routes.MODEL_KEY: p_routes,
+    }
+    if pops:
+        model_dict[transporter.MODEL_KEY] = {"populations": pops, "rotors": rots}
+
+    exp = {
+        "end_time": 0.002,
+        "observation_times": [0.0, 0.002],
+        "membrane_controls": [
+            {"membrane_id": m["id"], "schedule": [{"time": 0.0, "availability": 1.0}]}
+            for m in membranes
+        ],
+        "channel_controls": [],
+        "pump_controls": [],
+        "calcium_pump_controls": [],
+        "junction_controls": [],
+    }
+    if pops:
+        exp["transporter_controls"] = t_ctrls
+        if rots:
+            exp[transporter.ROTOR_SCHEDULE_KEY] = r_ctrls
+    raw = {
+        "schema_version": 1,
+        "model": model_dict,
+        "experiment": exp,
+        "execution": {
+            "backend": backend,
+            "solver": fx.IMEX if solver is None else solver,
+            "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+            "precision": "float64",
+            "dt": 0.001,
+            "max_steps": 6,
+            "capacity": 1,
+            "extracellular_capacity": len(extracellular),
+            "membrane_capacity": len(membranes),
+            "edge_capacity": 0,
+            "face_capacity": 0,
+            "channel_capacity": 0,
+            "max_trace_bytes": 1 << 26,
+            "jit": True,
+            "material_balance_atol_fmol": dict.fromkeys(val, 1e-10),
+        },
+    }
+    if with_water:
+        from validation.tissue import pump_water_fixtures as wfx
+
+        raw = wfx.with_water(raw, pf_m_s=5e-4)
+    raw = cs.frozen_definition(raw)
+    listed = [
+        rfx.species("H", moieties={"h": 1}, mu=0.0),
+        rfx.species("S", moieties={"m": 1}, mu=0.5),
+        rfx.species("P", moieties={"m": 1}, mu=-0.5),
+        rfx.species("E", moieties={"e": 1}, mu=0.0),
+        rfx.species("R", moieties={"r": 1}, mu=0.0),
+        *extra_listed,
+    ]
+    if reactions is None:
+        reactions = [
+            _fr89_reaction(
+                catalyst="E",
+                rate=1.0,
+                factors=[
+                    {
+                        "law": "hill_inhibition",
+                        "species": "R",
+                        "half_saturation_mM": 1.0,
+                        "hill_coefficient": 2.0,
+                        "basal_fraction": 0.1,
+                    }
+                ],
+                sites={"outside": ["port_0"]} if with_cfe_port_route else {"cells": ["cell_0"]},
+            )
+        ]
+    sched = [(r["id"], None, [(0.0, 1.0)]) for r in reactions]
+    raw = rfx.with_reactions(raw, listed, reactions, sched, c0=c0)
+    if with_templates:
+        tmpl = fx.template(raw, "cell_0", "T")
+        raw["model"]["operators"][-1]["templates"] = [
+            {"template_id": "T", "multipliers": {reactions[0]["id"]: 0.5}}
+        ]
+        raw = fx.with_replacement(raw, [tmpl], [(0.001, "cell_0", "T", "c0_new")])
+    if with_cfe_port_route:
+        raw["model"]["operators"].append(
+            {
+                "law": continuum_field_exchange.LAW_ID,
+                "grid": {
+                    "shape": [3, 3, 3],
+                    "low_m": [0.0, 0.0, 0.0],
+                    "spacing_m": [1e-5, 1e-5, 1e-5],
+                    "boundaries": dict.fromkeys(
+                        ("x_low", "x_high", "y_low", "y_high", "z_low", "z_high"),
+                        {"kind": "neumann"},
+                    ),
+                },
+                "species": [
+                    {
+                        "id": "S",
+                        "diffusivity_m2_per_s": [1e-10, 1e-10, 1e-10],
+                        "initial": {"form": "uniform", "concentration_mM": 1.0},
+                        "catalogue": None,
+                        "evidence": None,
+                    }
+                ],
+                "ports": [
+                    {
+                        "id": "p_0",
+                        "outside_node": "port_0",
+                        "footprint": {"law": "trilinear"},
+                        "exchange_interval_steps": 1,
+                        "initial_position_m": [1.0e-5, 1.0e-5, 1.0e-5],
+                    }
+                ],
+            }
+        )
+        raw["experiment"]["continuum_field_trajectories"] = {
+            "p_0": [
+                {"time": 0.0, "position_m": [1.0e-5, 1.0e-5, 1.0e-5]},
+                {"time": 0.002, "position_m": [1.0e-5, 1.0e-5, 1.0e-5]},
+            ]
+        }
+    return raw
+
+
+@pytest.mark.parametrize(
+    ("label", "builder", "pattern"),
+    [
+        (
+            "R1_open_source",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(reactants={}, products={"S": 1}, saturation_mM={})]),
+            "must be closed",
+        ),
+        (
+            "R2_no_change",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(reactants={"S": 1}, products={"S": 1}, saturation_mM={})]),
+            "changes no species",
+        ),
+        (
+            "R3_charge_imbalance",
+            lambda: _fr89_base_world(
+                extra_species=("P",),
+                species=[
+                    {**rfx.species("K", moieties={"k": 1}, mu=0.0), "counter_ion": True},
+                    rfx.species("S", moieties={"k": 1}, mu=0.0),
+                ],
+                reactions=[_fr89_reaction(reactants={"K": 1}, products={"S": 1}, saturation_mM={})],
+            ),
+            "changes the net charge",
+        ),
+        (
+            "R4_mol13_refused",
+            lambda: _fr89_base_world(
+                reactions=[_fr89_reaction(reactants={"S": 13}, products={"P": 13}, saturation_mM={})]
+            ),
+            "side molecularity above 12",
+        ),
+        (
+            "R4_legacy_mol4_refused",
+            lambda: _fr89_base_world(
+                reactions=[rfx.passive("p4", {"cells": ["cell_0"]}, {"S": 4}, {"P": 4}, 1.0)]
+            ),
+            "molecularity above 3",
+        ),
+        (
+            "R5_share_bool",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(affinity_share=True)]),
+            "affinity_share must be an integer",
+        ),
+        (
+            "R5_share_zero",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(affinity_share=0)]),
+            "affinity_share must be an integer",
+        ),
+        (
+            "R5_share_nine",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(affinity_share=9)]),
+            "affinity_share must be an integer",
+        ),
+        (
+            "R5_share_float",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(affinity_share=2.0)]),
+            "affinity_share must be an integer",
+        ),
+        (
+            "R6_denom_convenience_refused",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(denominator="convenience")]),
+            "denominator must be one of common_modular, independent",
+        ),
+        (
+            "R6_denom_unknown",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(denominator="hill")]),
+            "denominator must be one of common_modular, independent",
+        ),
+        (
+            "R7_sat_not_dict",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(saturation_mM=0.5)]),
+            "saturation_mM must be a mapping",
+        ),
+        (
+            "R7_sat_non_participant",
+            lambda: _fr89_base_world(
+                reactions=[_fr89_reaction(catalyst="E", saturation_mM={"S": 0.5, "E": 0.5})]
+            ),
+            "does not participate as a reactant or product",
+        ),
+        (
+            "R7_sat_non_positive",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(saturation_mM={"S": 0.0})]),
+            "must be > 0",
+        ),
+        (
+            "R7_sat_nan",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(saturation_mM={"S": float("nan")})]),
+            "finite number",
+        ),
+        (
+            "R8_rate_key_mismatch_with_cat",
+            lambda: _fr89_base_world(
+                reactions=[
+                    {**_fr89_reaction(catalyst=None), "catalyst": "E"}  # max_rate with catalyst
+                ]
+            ),
+            "catalytic_rate_per_s",
+        ),
+        (
+            "R8_rate_key_mismatch_no_cat",
+            lambda: _fr89_base_world(
+                reactions=[
+                    {**_fr89_reaction(catalyst="E"), "catalyst": None}  # k_cat without catalyst
+                ]
+            ),
+            "max_rate_mM_per_s",
+        ),
+        (
+            "R8_rate_zero",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(rate=0.0)]),
+            "must be > 0",
+        ),
+        (
+            "R9_cat_unlisted",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(catalyst="NOPE")]),
+            "not a listed species",
+        ),
+        (
+            "R9_cat_is_reactant",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(catalyst="S")]),
+            "catalyst is read, never written",
+        ),
+        (
+            "R10_basal_one",
+            lambda: _fr89_base_world(
+                reactions=[
+                    _fr89_reaction(
+                        factors=[
+                            {
+                                "law": "hill_activation",
+                                "species": "R",
+                                "half_saturation_mM": 0.5,
+                                "hill_coefficient": 2.0,
+                                "basal_fraction": 1.0,
+                            }
+                        ]
+                    )
+                ]
+            ),
+            r"basal_fraction must lie in \[0, 1\)",
+        ),
+        (
+            "R10_basal_negative",
+            lambda: _fr89_base_world(
+                reactions=[
+                    _fr89_reaction(
+                        factors=[
+                            {
+                                "law": "hill_inhibition",
+                                "species": "R",
+                                "half_saturation_mM": 0.5,
+                                "hill_coefficient": 2.0,
+                                "basal_fraction": -0.1,
+                            }
+                        ]
+                    )
+                ]
+            ),
+            "must be >= 0",
+        ),
+        (
+            "R10_basal_on_driven_refused",
+            lambda: _fr89_base_world(
+                reactions=[
+                    rfx.mass_action(
+                        "ma",
+                        {"cells": ["cell_0"]},
+                        {"S": 1},
+                        {"P": 1},
+                        1.0,
+                        factors=[
+                            {
+                                "law": "hill_activation",
+                                "species": "R",
+                                "half_saturation_mM": 0.5,
+                                "hill_coefficient": 2.0,
+                                "basal_fraction": 0.1,
+                            }
+                        ],
+                    )
+                ]
+            ),
+            "factor",
+        ),
+        (
+            "R11_unknown_key",
+            lambda: _fr89_base_world(reactions=[{**_fr89_reaction(), "extra": 1}]),
+            "unknown=.*extra",
+        ),
+        (
+            "R12_held_bath_site",
+            lambda: _fr89_base_world(reactions=[_fr89_reaction(sites={"outside": ["bath"]})]),
+            "held bath",
+        ),
+        (
+            "R13_model_moiety_violation",
+            lambda: _fr89_base_world(
+                moieties=[{"id": "S_only", "weights": {"S": 1}}],
+                reactions=[_fr89_reaction()],
+            ),
+            "changes moiety S_only by -1 per turnover",
+        ),
+        (
+            "R14_registry_potential_mismatch",
+            lambda: _fr89_base_world(registry_mu={"S": 9.0, "P": -0.5}),
+            "one authority for each standard potential",
+        ),
+        (
+            "R15_inert_buffer_named",
+            lambda: _fr89_buffered_rotor_world(
+                extra_listed=(rfx.species("B", moieties={"b": 1}, mu=0.0),)
+            ),
+            "B",
+        ),
+        (
+            "R16_multi_ligand_buffer",
+            lambda: _fr89_buffered_rotor_world(multi_ligand=True, with_rotor=False),
+            "monoprotic one-site proton buffer",
+        ),
+        (
+            "R17_v1_buffer_with_ndh2",
+            lambda: _fr89_buffered_rotor_world(use_rapid_binding=False, with_ndh2=True),
+            "material term",
+        ),
+        (
+            "R18_driven_beside_rotor",
+            lambda: _fr89_buffered_rotor_world(
+                reactions=[rfx.mass_action("ma", {"cells": ["cell_0"]}, {"S": 1}, {"P": 1}, 1.0)]
+            ),
+            "only passive closed reactions",
+        ),
+        (
+            "R18_templates_beside_rotor",
+            lambda: _fr89_buffered_rotor_world(with_templates=True),
+            "cells.operator.scheduled_cell_replacement@1|cell-replacement templates are refused",
+        ),
+        (
+            "R19_gpu_beside_rotor",
+            lambda: _fr89_buffered_rotor_world(backend="gpu"),
+            "cpu backend only",
+        ),
+        (
+            "R19_rk4",
+            lambda: _fr89_base_world(solver="rk4"),
+            "refuses RK4",
+        ),
+        (
+            "R20_volume_changer_beside_buffer",
+            lambda: _fr89_buffered_rotor_world(with_water=True),
+            "counts bound ligands twice|volume-changing operator",
+        ),
+        (
+            "R20_reaction_on_cfe_port",
+            lambda: _fr89_buffered_rotor_world(with_cfe_port_route=True, with_rotor=False),
+            "continuum_field_exchange@1",
+        ),
+        (
+            "R21_exact_patch_heat",
+            lambda: (
+                lambda r: (
+                    r["model"].update(
+                        heat_bookings={"membranes": "cells.heat.exact_free_energy_heat@1"}
+                    ),
+                    r,
+                )[1]
+            )(_fr89_base_world()),
+            "cells.heat.exact_free_energy_heat@1",
+        ),
+        (
+            "R21_initially_empty_passive",
+            lambda: (
+                lambda r: (
+                    r["model"].update(initially_empty={"ecs_0": ["S"]}),
+                    r["model"]["extracellular"][1]["initial_amount_fmol"].update(S=0.0),
+                    r,
+                )[2]
+            )(_fr89_base_world(reactions=[_fr89_reaction(sites={"outside": ["ecs_0"]})])),
+            "require driven mass action",
+        ),
+    ],
+)
+def test_fr89_refusals_fail_closed(label, builder, pattern):
+    with pytest.raises(ConfigError, match=pattern):
+        parse_spec(builder())
+
+
+def test_fr89_admission_round_trip_parameters_and_fr68_loop_closure():
+    """FR-89 valid admission (mol 12, both denominators, catalyst + basal-Hill beside
+    cells.binding.rapid_binding@1 + rotor), exact to_dict round-trip, parameters() units, and
+    FR-68 thermodynamic loop closure."""
+    from cells.registry import thermodynamic_consistency as tc
+
+    # 1. Admission beside monoprotic cells.binding.rapid_binding@1 + rotor with catalyst & factor.
+    spec_buf = parse_spec(_fr89_buffered_rotor_world())
+    assert parse_spec(cs.to_dict(spec_buf)) == spec_buf
+    rxn_decl = next(d for o, d, _ in cs.entries(spec_buf) if o.LAW_ID == sr.LAW_ID)
+    p_info = sr.parameters(rxn_decl.reactions[0])
+    assert p_info["law"] == sr.PASSIVE_SATURABLE_LAW
+    assert p_info["units"][sr.CATALYTIC_RATE] == "1/s"
+    assert p_info["parameters"]["catalyst"] == "E"
+    assert p_info["parameters"]["denominator"] == "common_modular"
+    assert p_info["factors"][0]["basal_fraction"] == 0.1
+
+    # 2. Maximum side molecularity 12 admitted cleanly + both denominators + empty saturation.
+    raw_12 = _fr89_base_world(
+        reactions=[
+            _fr89_reaction(
+                rid="mol12",
+                reactants={"S": 12},
+                products={"P": 12},
+                saturation_mM={},
+                denominator="independent",
+                affinity_share=8,
+            )
+        ]
+    )
+    spec_12 = parse_spec(raw_12)
+    assert parse_spec(cs.to_dict(spec_12)) == spec_12
+    assert sr.parameters(spec_12.model.operators[0].reactions[0])["units"][sr.MAX_RATE] == "mM/s"
+
+    # Direct template guard check on buffered_proton_composition.passive_reactions_refusal:
+    from dataclasses import replace as dc_replace
+    from cells.registry import buffered_proton_composition as bpc
+
+    reason_tmpl = bpc.passive_reactions_refusal(
+        spec_buf, dc_replace(rxn_decl, templates=(("T", (("rev_sat", 0.5),)),))
+    )
+    assert reason_tmpl is not None and "cell-replacement templates are refused" in reason_tmpl
+
+    # 3. FR-68 thermodynamic_consistency.audit_spec classifies FR-89 passive reactions as passive
+    #    in rational loop closure and catches a planted inconsistent potential.
+    raw_tc = _fr89_base_world(
+        extra_species=("P", "Q"),
+        species=[
+            rfx.species("S", moieties={"m": 1}, mu=1.0),
+            rfx.species("P", moieties={"m": 1}, mu=0.2),
+            rfx.species("Q", moieties={"m": 1}, mu=-0.5),
+        ],
+        registry_mu={"S": 1.0, "P": 0.2, "Q": -0.5},
+        reactions=[
+            _fr89_reaction("r1", reactants={"S": 1}, products={"P": 1}, saturation_mM={"S": 0.5}),
+            _fr89_reaction("r2", reactants={"P": 1}, products={"Q": 1}, saturation_mM={"P": 0.5}),
+            _fr89_reaction("r3", reactants={"Q": 1}, products={"S": 1}, saturation_mM={"Q": 0.5}),
+        ],
+    )
+    spec_tc = parse_spec(raw_tc)
+    report = tc.audit_spec(spec_tc)
+    assert report["ok"] and report["joint_feasible"]
+    rxn_entries = {e["reaction_id"]: e for e in report["reactions"]}
+    assert set(rxn_entries) == {"r1", "r2", "r3"}
+    for entry in rxn_entries.values():
+        assert entry["class"] == "passive" and entry["included_in_loop_closure"] is True
+    # Plant a loop-breaking cited reaction edge on the exact same cycle (S -> P -> Q -> S).
+    planted_bad = tc.audit_spec(
+        spec_tc,
+        cited_reactions=[
+            {
+                "id": "planted_break",
+                "stoichiometry": {"S": -1, "P": 1},
+                "dG_RT": -0.1,  # True dG_RT = 0.2 - 1.0 = -0.8 -> breaks loop closure!
+                "standard_concentration_mM": 1.0,
+                "source": "planted_test",
+            }
+        ],
+    )
+    assert not planted_bad["ok"] and not planted_bad["joint_feasible"]

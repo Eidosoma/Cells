@@ -142,6 +142,7 @@ def implementation(
     buffered_bath_schedule=False,
     overlapping_continuum_field=False,
     buffered_continuum_field=False,
+    extended_species_reactions=False,
 ):
     """The composite for one inner identity, ordered operator law tuple and, from a definition,
     the inner model's declared structure (I2: the composite then takes the inner protocol from
@@ -157,6 +158,8 @@ def implementation(
     uses its buffered-bath variant; when ``overlapping_continuum_field`` is True (FR-84 Phase 2a)
     or ``buffered_continuum_field`` is True (FR-84 Phase 2b),
     ``cells.operator.continuum_field_exchange@1`` uses its overlapping or buffered/charged variant;
+    when ``extended_species_reactions`` is True (FR-89),
+    ``cells.operator.local_species_reactions@1`` uses its extended reversible saturable variant;
     False leaves every other world's composition identical."""
     kinds = structure is not None and bool(structure.kinds)
     registry = kind_registry.active() if kinds else None
@@ -169,6 +172,7 @@ def implementation(
         bool(buffered_bath_schedule),
         bool(overlapping_continuum_field),
         bool(buffered_continuum_field),
+        bool(extended_species_reactions),
     )
 
 
@@ -182,8 +186,9 @@ def _implementation(
     buffered_bath_schedule=False,
     overlapping_continuum_field=False,
     buffered_continuum_field=False,
+    extended_species_reactions=False,
 ):
-    from cells.operators import OPERATORS, bath_schedule, continuum_field_exchange
+    from cells.operators import OPERATORS, bath_schedule, continuum_field_exchange, species_reactions
 
     if inner_model not in INNERS:
         raise ConfigError("Composite inner model must be one of " + ", ".join(INNERS))
@@ -200,6 +205,8 @@ def _implementation(
         if buffered_continuum_field and law == continuum_field_exchange.LAW_ID
         else continuum_field_exchange.OVERLAP_OPERATOR
         if overlapping_continuum_field and law == continuum_field_exchange.LAW_ID
+        else species_reactions.EXTENDED_OPERATOR
+        if extended_species_reactions and law == species_reactions.LAW_ID
         else OPERATORS[law]
         for law in laws
     )
@@ -207,7 +214,7 @@ def _implementation(
 
 
 def model_for(spec_model):
-    from cells.operators import bath_schedule, continuum_field_exchange
+    from cells.operators import bath_schedule, continuum_field_exchange, species_reactions
 
     inner = INNERS[spec_model.inner_model] if spec_model.inner_model in INNERS else None
     structure = None if inner is None else inner.inner_structure(spec_model)
@@ -224,6 +231,7 @@ def model_for(spec_model):
         buffered_bath_schedule=bool(bath_schedule.scheduled_buffered_baths(spec_model)),
         overlapping_continuum_field=overlapping_continuum,
         buffered_continuum_field=buffered_continuum,
+        extended_species_reactions=species_reactions.uses_extended_passive_kinetics(spec_model),
     )
 
 
@@ -1576,7 +1584,7 @@ class Composition:
         self.midpoint = frozenset(midpoint)
         if self.midpoint:
             self.structure_key += (("midpoint", tuple(sorted(self.midpoint))),)
-        from cells.operators import bath_schedule, continuum_field_exchange
+        from cells.operators import bath_schedule, continuum_field_exchange, species_reactions
 
         if any(op is bath_schedule.BUFFERED_OPERATOR for op in operators):
             self.structure_key += (("buffered_bath_schedule", True),)
@@ -1584,6 +1592,8 @@ class Composition:
             self.structure_key += (("buffered_continuum_field", True),)
         elif any(op is continuum_field_exchange.OVERLAP_OPERATOR for op in operators):
             self.structure_key += (("overlapping_continuum_field", True),)
+        if any(op is species_reactions.EXTENDED_OPERATOR for op in operators):
+            self.structure_key += (("extended_species_reactions", True),)
         # Declarations contribute nothing to the step (contract.DECLARATION_ONLY): a composition
         # of declarations alone steps as the empty composition does (FR-1 design §1.6, S5).
         self.stepping = tuple(op for op in operators if not op.DECLARATION_ONLY)
@@ -1812,7 +1822,7 @@ class Composition:
         reps = getattr(model, "representations", ())
         if reps:
             sig = (*sig, ("representations", tuple((r.law, r.populations) for r in reps)))
-        from cells.operators import bath_schedule, continuum_field_exchange
+        from cells.operators import bath_schedule, continuum_field_exchange, species_reactions
 
         sbb = bath_schedule.scheduled_buffered_baths(model)
         if sbb:
@@ -1821,6 +1831,8 @@ class Composition:
             sig = (*sig, ("buffered_continuum_field", True))
         elif continuum_field_exchange.uses_overlapping_staging(model):
             sig = (*sig, ("overlapping_continuum_field", True))
+        if species_reactions.uses_extended_passive_kinetics(model):
+            sig = (*sig, ("extended_species_reactions", True))
         return sig
 
     def working_size(self, spec):
