@@ -12,7 +12,9 @@ fixture with invented numbers (`tools/make_replay_fixtures.py`). These hold the 
 ## What reads them
 
 - `tests/spatial_replay.test.mjs`: both validators, the packager and the reader, held to numbers derived by hand from
-  the run's own parameters (`m0-free-rotor-lane-5`).
+  the run's own parameters (`m0-free-rotor-lane-5`, its one constant `M0`).
+- `tests/spatial_replay_view_parity.test.mjs`: the source the recording names (a checkout), as the reader and the
+  view's card name it (`m0-free-rotor-lane-5`, its one constant `M0`).
 - `tools/check_spatial.mjs`: the view in a browser (`m0-free-rotor-lane-4` until the view's merge with step 8).
 - `tools/measure_spatial.mjs`: the measurements of `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md`, section 6 (the
   same), and `tests/spatial_view.test.mjs`, which reads its manifest's source (the same).
