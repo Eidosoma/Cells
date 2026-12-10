@@ -679,6 +679,13 @@ HINTS = {
 }
 
 
+# The four additions to an opening (approved 10 December 2026), planted against a run: a volume of
+# the level on a grid of one layer along z (exchanged), and an exchange of an entity none of its
+# bodies.
+VOLUME = {"field_id": "level", "drawn": ["volume"]}
+TAKEN_BY_MEDIUM = {"track_id": "uptake", "entity_id": "medium"}
+
+
 def hints(*changes):
     """HINTS with each change made: (place, value), the place a tuple of keys and indices."""
     out = json.loads(json.dumps(HINTS))
@@ -1272,13 +1279,41 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
             dict(presentation=hints((("camera_presets", 0, "frame_id"), "rig"))),
             "is in the frame 'rig', which no run declares",
         ),
+        # The four additions to an opening (approved by the lead on 10 December 2026): wrong in the
+        # document, a word of drawn not one of the three, and what is wrong against a run.
         (
-            dict(presentation=hints((("opening", "fields"), [{"field_id": "f", "drawn": []}]))),
-            "the opening's fields are not a list of field ids",
+            dict(presentation=hints((("opening", "fields"), [VOLUME | {"drawn": "slice"}]))),
+            "the opening's field at 0 is not",
         ),
-        (dict(presentation=hints((("opening", "exchange"), {"track_id": "x"}))), "'exchange'"),
-        (dict(presentation=hints((("opening", "trails_of"), "e0"))), "'trails_of', which"),
-        (dict(presentation=hints((("opening", "select"), "e0"))), "'select', which an opening"),
+        (dict(presentation=hints((("opening", "exchange"), "speed"))), "the opening's exchange is"),
+        (dict(presentation=hints((("opening", "trails_of"), "e 0"))), "trails_of is not an entity"),
+        (dict(presentation=hints((("opening", "select"), 7))), "select is not an entity's id"),
+        (
+            dict(presentation=hints((("opening", "fields"), [{"field_id": "f", "drawn": ["x"]}]))),
+            "as 'x', not one of slice, level, volume",
+        ),
+        (
+            dict(run=exchanged(), presentation={"opening": {"fields": [VOLUME]}}),
+            "the field 'level' cannot be drawn as volume in the run",
+        ),
+        (
+            dict(presentation=hints((("opening", "exchange"), {"track_id": "speed"}))),
+            "the track 'speed' is not an exchange",
+        ),
+        (
+            dict(presentation=hints((("opening", "exchange"), {"track_id": "x"}))),
+            "the opening's exchange 'x' is no run's track",
+        ),
+        (
+            dict(run=exchanged(), presentation={"opening": {"exchange": TAKEN_BY_MEDIUM}}),
+            "the exchange 'uptake' records nothing of 'medium'",
+        ),
+        (
+            dict(presentation=hints((("opening", "trails_of"), "e0"))),
+            "records no place of 'e0' in the world",
+        ),
+        (dict(presentation=hints((("opening", "trails_of"), "e9"))), "names 'e9', which no run"),
+        (dict(presentation=hints((("opening", "select"), "e9"))), "select names 'e9', which no"),
     ],
 )
 def test_a_malformed_declaration_is_refused_with_nothing_written(tmp_path, plant, says):
@@ -2082,6 +2117,29 @@ def test_a_document_of_hints_is_written_beside_the_manifest_that_names_it(tmp_pa
     write(tmp_path / "plain")
     assert not (tmp_path / "plain" / C.PRESENTATION_FILE).exists()
     assert "presentation" not in json.loads((tmp_path / "plain" / C.MANIFEST_FILE).read_bytes())
+
+
+def test_the_four_additions_to_an_opening_are_written_as_given(tmp_path):
+    # The four additions the lead approved on 10 December 2026 (about 0.03 s: two runs written). The
+    # level on its grid (one layer along z) drawn as a slice and a level surface, the exchange of
+    # e0, and e0's card open; and in a population, the trails of member 1, whose population's
+    # places are recorded, with its card. Each is written as given, and the validator passes the
+    # document with no note; what one run cannot give of them is no breach there (added_left).
+    opening = {"fields": [{"field_id": "level", "drawn": ["slice", "level"]}]}
+    opening |= {"exchange": {"track_id": "uptake", "entity_id": "e0"}, "select": "e0"}
+    crowd = {"trails_of": "swarm:1", "select": "swarm:1"}
+    views = {}
+    for run, given in ((exchanged(), opening), (swarm(), crowd)):
+        report = write(tmp_path / run.run_id, run, presentation={"opening": given})
+        assert [report["problems"], report["notes"]] == [[], []], run.run_id
+        written = json.loads((tmp_path / run.run_id / C.PRESENTATION_FILE).read_bytes())
+        assert written["opening"] == given
+        views[run.run_id] = entries(tmp_path / run.run_id, run.run_id)[1]
+        assert C.added_left(given, views[run.run_id]) == []
+    assert [C.field_ways(views["toy"], "level"), C.field_ways(views["swarm"], "level")] == [
+        ["slice", "level"],
+        None,
+    ]
 
 
 # ------------------------------------------------------------------ 13. a field given by a rule

@@ -522,16 +522,26 @@ BODY_KINDS = {
 # names it. What is wrong with its file (its path, its digest, its cap, a path of a machine) is a
 # problem; what is wrong in its meaning is the note presentation.dropped, and the document is
 # dropped whole (presentation_wrong). Every field it may give is named here: a field it does not
-# name drops it as any breach does (the lane's choice; the four fields proposed on 9 December 2026
-# are open with the lead, and are refused so).
+# name drops it as any breach does (the lane's choice). The four additions to an opening of
+# 9 December 2026 (a field's ways of being drawn, an exchange, trails, a part's card) are the
+# lead's, approved as specified on 10 December 2026.
 PRESENTATION_FORMAT = "cells.presentation@3"
 PRESENTATION_FILE = "presentation.json"
 PRESENTATION_LIMIT = 256 << 10
 PRESENTATION_KEYS = ("format", "schema_version", "says", "opening", "charts", "camera_presets")
 OPENING_KEYS = (
     "run_ids", "comparison_id", "time_s", "side", "camera_preset_id", "centre_on", "colour_by",
-    "fields",
+    "fields", "exchange", "trails_of", "select",
 )
+# A field shown first: its id, or {field_id, drawn}, `drawn` words of the viewer's table of ways
+# to draw a field. A word a reader does not know, and a way the field cannot take in a run (a
+# volume, of a field with no epoch on a grid of more than one value along each axis: the view
+# draws a slice and a level surface of every field), fall back to the viewer's default and are
+# said; the recorder refuses both. What moved between bodies and a field: an exchange's track,
+# with one of its bodies where given.
+FIELD_DRAWN = ("slice", "level", "volume")
+FIELD_ENTRY_KEYS = ("field_id", "drawn")
+EXCHANGE_KEYS = ("track_id", "entity_id")
 # An opening names one or two runs, and a hinted time is on a side of section 9.3.
 OPENING_RUNS = (1, 2)
 SIDES = ("at", "before")
@@ -752,6 +762,38 @@ def chart_wrong(chart, seen):
     return None
 
 
+def field_entry_wrong(entry):
+    """Whether a field shown first, given as an object, is wrong in the document: keys of
+    FIELD_ENTRY_KEYS alone, a field's id, and `drawn` where given (null is not given) a list of
+    words. A word is held against the table only by a reader (the default, said) and by the
+    recorder (refused)."""
+    drawn = entry.get("drawn")
+    good = unknown_key(entry, FIELD_ENTRY_KEYS) is None and is_id(entry.get("field_id"))
+    return not (good and (drawn is None or (isinstance(drawn, list) and all(map(words, drawn)))))
+
+
+def exchange_wrong(exchange):
+    """Whether an opening's exchange is wrong in the document: an object of EXCHANGE_KEYS alone, a
+    track's id, and an entity's id or a member's where given (null is not given): O27's form, the
+    lane's choice by the same rule as centre_on, trails_of and select."""
+    if not (isinstance(exchange, dict) and unknown_key(exchange, EXCHANGE_KEYS) is None):
+        return True
+    entity = exchange.get("entity_id")
+    return not (is_id(exchange.get("track_id")) and (entity is None or is_entity_id(entity)))
+
+
+def field_entries(opening):
+    """An opening's fields shown first, each as {"field_id", "drawn"} (drawn None where it gives
+    none), in its order: a field's id is an entry with no drawn."""
+    out = []
+    for entry in opening.get("fields", []):
+        if isinstance(entry, dict):
+            out.append({"field_id": entry.get("field_id"), "drawn": entry.get("drawn")})
+        else:
+            out.append({"field_id": entry, "drawn": None})
+    return out
+
+
 def opening_wrong(opening, manifest, runs, refused, presets):
     """What is wrong with an opening, in words, or None; and what it opens on where it is sound:
     {"comparison_id", "arms", "run_id"}, run_id the run a hinted time is held against (the
@@ -760,7 +802,9 @@ def opening_wrong(opening, manifest, runs, refused, presets):
     arms_of gives a case that is a refused pick alone: the lane's choice); with comparison_id,
     that comparison's arms; with neither, the default opening (opening_of; answer 19). Each run, a
     comparison and a preset is looked up in the manifest or in the document; a track, an entity, a
-    field and a frame in each run shown, which is no breach (opening_left)."""
+    field and a frame in each run shown, which is no breach (opening_left). The four additions of
+    9 December 2026, approved on 10 December 2026: a field shown first by its id or as an object
+    (field_entry_wrong), an exchange (exchange_wrong), and trails_of and select an entity's id."""
     if not isinstance(opening, dict):
         return "the opening is not an object", None
     extra = unknown_key(opening, OPENING_KEYS)
@@ -819,9 +863,20 @@ def opening_wrong(opening, manifest, runs, refused, presets):
             return f"{said}, of ids", None
     if "fields" in opening:
         given = opening["fields"]
-        ids = isinstance(given, list) and all(is_id(v) for v in given)
-        if not (ids and len(set(given)) == len(given)):
+        listed_ = isinstance(given, list) and all(is_id(v) or isinstance(v, dict) for v in given)
+        for k, entry in enumerate(given if listed_ else []):
+            if isinstance(entry, dict) and field_entry_wrong(entry):
+                said = "is not {field_id, drawn}: a field's id, and drawn a list of words"
+                return f"the opening's field at {k} {said}", None
+        ids = [entry["field_id"] for entry in field_entries({"fields": given})] if listed_ else []
+        if not (listed_ and len(set(ids)) == len(ids)):
             return "the opening's fields are not a list of field ids, each once", None
+    if "exchange" in opening and exchange_wrong(opening["exchange"]):
+        said = "is not {track_id}, with an entity_id where given, of ids"
+        return f"the opening's exchange {said}", None
+    for key in ("trails_of", "select"):
+        if key in opening and not is_entity_id(opening[key]):
+            return f"the opening's {key} is not an entity's id", None
     held = next((arm["run_id"] for arm in arms[:2] if arm["run_id"] is not None), None)
     return None, {"comparison_id": comparison_id, "arms": arms, "run_id": held}
 
@@ -910,6 +965,137 @@ def view_declares(view, entity_id):
     return member_number(parts[1]) is not None
 
 
+def field_ways(view, field_id):
+    """The ways a run's field can be drawn, in the table's order, or None where the run gives no
+    such field: a slice and a level surface of every field (a uniform epoch has no level surface,
+    and the view says why), and a volume of one with an epoch on a grid of more than one value
+    along each axis (the view's volumeOffered: a rule is never drawn as a volume)."""
+    field = listed(view, "fields", "field_id").get(field_id)
+    if field is None:
+        return None
+    epochs = field.get("epochs") if isinstance(field.get("epochs"), list) else []
+    grids = [e.get("grid") for e in epochs if isinstance(e, dict)]
+    shapes = [g.get("shape") for g in grids if isinstance(g, dict)]
+    shapes = [shape for shape in shapes if isinstance(shape, list)]
+    deep = any(shape and all(number(n) and n > 1 for n in shape) for shape in shapes)
+    return [way for way in FIELD_DRAWN if way != "volume" or deep]
+
+
+def drawn_left(entry, view):
+    """What one run cannot give of a field shown first in the ways it names, in words, or None: a
+    way of the table the run's field cannot take, which falls back to the viewer's default (a word
+    no reader knows is said by the reader whatever the run, and is not this). None where the run
+    gives no such field (opening_left says that) or the entry names no way."""
+    ways = field_ways(view, entry["field_id"])
+    drawn = entry["drawn"] if isinstance(entry["drawn"], list) else []
+    cannot = [way for way in FIELD_DRAWN if way in drawn and ways is not None and way not in ways]
+    if not cannot:
+        return None
+    name = entry["field_id"]
+    said = f"the field {name!r} cannot be drawn as {' or '.join(cannot)} in the run"
+    return f"{said}: it is drawn as the viewer's default"
+
+
+def exchange_left(exchange, view):
+    """What one run cannot give of an opening's exchange, in words, or None: a track it does not
+    record, a track that is not an exchange, and an entity or a member that is not one of the
+    exchange's bodies (its entity_ids, or a member of its population by its form)."""
+    name, entity = exchange["track_id"], exchange.get("entity_id")
+    track = listed(view, "tracks", "track_id").get(name)
+    if track is None:
+        return f"the run records no track {name!r} to show what moved"
+    if track.get("kind") != "exchange":
+        return f"the track {name!r} is not an exchange"
+    if entity is None:
+        return None
+    bodies = track.get("entity_ids") if isinstance(track.get("entity_ids"), list) else []
+    parts = member_parts(entity)
+    member = parts and parts[0] == track.get("population_id")
+    if entity in bodies or (member and member_number(parts[1]) is not None):
+        return None
+    return f"the exchange {name!r} records nothing of {entity!r}"
+
+
+def illustrative(item):
+    """Whether a declaration states that it is an illustration (origin.kind illustrative)."""
+    return isinstance(item, dict) and isinstance(item.get("origin"), dict) and (
+        item["origin"].get("kind") == "illustrative"
+    )
+
+
+def track_frame(track):
+    """The frame a track's places are in, as the reader reads it: a position's own frame_id, a
+    vector quantity's basis, and a population's pose's parent frame; None where it names none."""
+    quantity = track.get("quantity") if isinstance(track.get("quantity"), dict) else {}
+    frame = track.get("frame_id") or quantity.get("basis_frame_id")
+    if frame is None and track.get("kind") == "rigid_pose" and "population_id" in track:
+        frame = track.get("parent_frame_id")
+    return frame
+
+
+def has_place(view, entity_id):
+    """Whether a run records a place in the world of an entity or a member for its trail, as the
+    view's trails find one (spatial_path.js, sourceOf; places.js, placeSource): a member's own pose
+    moving its frame in the world, or its population's position track (else its pose track) in the
+    world; an entity's position track in the world, or a pose moving its frame in the world. None
+    of it an illustration."""
+    tracks = list(listed(view, "tracks", "track_id").values())
+    frames = listed(view, "frames", "frame_id")
+    parts = member_parts(entity_id)
+    domains = listed(view, "domains", "domain_id")
+    if parts and domains.get(parts[0], {}).get("kind") == "population":
+        if member_number(parts[1]) is None:
+            return False
+        for track in tracks:
+            ids, framed = track.get("entity_ids"), track.get("frame_ids")
+            pose = track.get("kind") == "rigid_pose" and "population_id" not in track
+            pose = pose and isinstance(framed, list) and isinstance(ids, list)
+            if not (pose and entity_id in ids):
+                continue
+            k = ids.index(entity_id)
+            frame = frames.get(framed[k]) if k < len(framed) else None
+            if frame and frame.get("parent_frame_id") == "world":
+                if not (illustrative(frame) or illustrative(track)):
+                    return True
+        mine = [t for t in tracks if t.get("population_id") == parts[0]]
+        found = next((t for t in mine if t.get("kind") == "position"), None) or next(
+            (t for t in mine if t.get("kind") == "rigid_pose"), None
+        )
+        return bool(found) and not illustrative(found) and track_frame(found) in (None, "world")
+    entity = listed(view, "entities", "id").get(entity_id)
+    if entity is None:
+        return False
+    for track in tracks:
+        ids = track.get("entity_ids") if isinstance(track.get("entity_ids"), list) else []
+        if track.get("kind") == "position" and "population_id" not in track and entity_id in ids:
+            return not illustrative(track) and track_frame(track) in (None, "world")
+    frame = frames.get(entity.get("frame_id"))
+    pose = listed(view, "tracks", "track_id").get(frame.get("pose_track_id")) if frame else None
+    if not (frame and pose and pose.get("kind") == "rigid_pose"):
+        return False
+    drawn_in_world = frame.get("parent_frame_id") == "world"
+    return drawn_in_world and not (illustrative(frame) or illustrative(pose))
+
+
+def trails_left(entity_id, view):
+    """What one run cannot give of the trails an opening names, in words, or None: an entity or a
+    member it does not declare, or one with no place in the world recorded for a trail."""
+    if not view_declares(view, entity_id):
+        return f"the run declares no entity {entity_id!r} to draw the trails of"
+    if not has_place(view, entity_id):
+        return f"the run records no place of {entity_id!r} in the world for a trail"
+    return None
+
+
+def select_left(entity_id, view):
+    """What one run cannot give of the part an opening opens the card of, in words, or None: an
+    entity or a member it does not declare. Every part a run declares has a card (the view's
+    inspector opens one on each entity and each member of a declared population)."""
+    if not view_declares(view, entity_id):
+        return f"the run declares no entity {entity_id!r} to open the card of"
+    return None
+
+
 def members_listed(track):
     """The ids of the members a track's quantity lists, in order; none where it lists none."""
     quantity = track.get("quantity") if isinstance(track, dict) else None
@@ -993,8 +1179,9 @@ def series_left(series, view, kind):
 def opening_left(document, view):
     """What one run cannot give of an opening, in words: a track, a field or an entity it does not
     declare (colour_by, fields, centre_on), a member its track does not list, and the frame of the
-    opening's preset where it is not the world's and the run does not declare it. No breach: each is
-    looked up in each run shown."""
+    opening's preset where it is not the world's and the run does not declare it; then what it
+    cannot give of the four additions (added_left). No breach: each is looked up in each run
+    shown."""
     opening = document.get("opening", {})
     said = []
     colour = opening.get("colour_by", {})
@@ -1007,7 +1194,7 @@ def opening_left(document, view):
             said.append(f"the track {colour['track_id']!r} lists no member {colour['member_id']!r}")
     fields = listed(view, "fields", "field_id")
     named = [colour["field_id"]] if "field_id" in colour else []
-    for field_id in named + list(opening.get("fields", [])):
+    for field_id in named + [entry["field_id"] for entry in field_entries(opening)]:
         if field_id not in fields:
             said.append(f"the run gives no field {field_id!r}")
     if "centre_on" in opening and not view_declares(view, opening["centre_on"]):
@@ -1017,13 +1204,28 @@ def opening_left(document, view):
     frame = preset["frame_id"] if preset else "world"
     if frame != "world" and frame not in listed(view, "frames", "frame_id"):
         said.append(f"the run declares no frame {frame!r} for the preset {preset['preset_id']!r}")
-    return said
+    return said + added_left(opening, view)
+
+
+def added_left(opening, view):
+    """What one run cannot give of the four additions to an opening (10 December 2026), in words,
+    in their order: a way a field shown first cannot take there (drawn_left), the exchange
+    (exchange_left), the trails (trails_left) and the part whose card is open (select_left)."""
+    said = [drawn_left(entry, view) for entry in field_entries(opening)]
+    if "exchange" in opening:
+        said.append(exchange_left(opening["exchange"], view))
+    for key, left in (("trails_of", trails_left), ("select", select_left)):
+        if key in opening:
+            said.append(left(opening[key], view))
+    return [words_ for words_ in said if words_]
 
 
 def presentation_left(document, views):
     """What a sound document asks that the runs cannot give, in words, for a writer that holds them
     all (the recorder, which fails closed: answer 19): each id of the opening and of the charts that
-    no run declares; and what is wrong against a run that records it (series_left, opening_left)."""
+    no run declares; and what is wrong against a run that records it (series_left, opening_left);
+    and of the four additions to an opening, a word of drawn that is not one of the three and what
+    is wrong against a run (added_refused)."""
     said = []
     for chart in document.get("charts", []):
         for k, series in enumerate(chart["series"]):
@@ -1048,9 +1250,11 @@ def presentation_left(document, views):
     ):
         if what is not None and not any(declared(view, what) for view in views.values()):
             said.append(f"the opening names {what!r}, which no run declares")
-    for field_id in opening.get("fields", []):
+    for entry in field_entries(opening):
+        field_id = entry["field_id"]
         if not any(field_id in listed(view, "fields", "field_id") for view in views.values()):
             said.append(f"the opening names the field {field_id!r}, which no run gives")
+    said += added_refused(opening, views)
     for preset in document.get("camera_presets", []):
         frame = preset["frame_id"]
         framed = any(frame in listed(v, "frames", "frame_id") for v in views.values())
@@ -1063,6 +1267,44 @@ def presentation_left(document, views):
             if track is not None and colour["member_id"] not in members_listed(track):
                 where = f"the opening colours by {colour['member_id']!r} of {colour['track_id']!r}"
                 said.append(f"{where}, which the run {run_id!r} does not list")
+    return said
+
+
+def added_refused(opening, views):
+    """What the recorder refuses of the four additions to an opening (it has every run before it,
+    and fails closed): a word of drawn that is not one of FIELD_DRAWN; what is wrong against any
+    run that gives the field, records the exchange's track or declares the entity named
+    (added_left's words); and a track or an entity that no run records or declares."""
+    said = []
+    for entry in field_entries(opening):
+        for word in entry["drawn"] or []:
+            if word not in FIELD_DRAWN:
+                way = f"draws the field {entry['field_id']!r} as {word!r}"
+                said.append(f"the opening {way}, not one of {', '.join(FIELD_DRAWN)}")
+        for run_id, view in views.items():
+            left = drawn_left(entry, view) if field_ways(view, entry["field_id"]) else None
+            if left:
+                said.append(f"in the run {run_id!r}, {left}")
+    exchange = opening.get("exchange")
+    if exchange is not None:
+        name = exchange["track_id"]
+        has = {r: v for r, v in views.items() if name in listed(v, "tracks", "track_id")}
+        if not has:
+            said.append(f"the opening's exchange {exchange['track_id']!r} is no run's track")
+        for run_id, view in has.items():
+            left = exchange_left(exchange, view)
+            if left:
+                said.append(f"in the run {run_id!r}, {left}")
+    for key, left_of in (("trails_of", trails_left), ("select", select_left)):
+        if key not in opening:
+            continue
+        has = {r: v for r, v in views.items() if view_declares(v, opening[key])}
+        if not has:
+            said.append(f"the opening's {key} names {opening[key]!r}, which no run declares")
+        for run_id, view in has.items():
+            left = left_of(opening[key], view)
+            if left:
+                said.append(f"in the run {run_id!r}, {left}")
     return said
 
 
@@ -1532,6 +1774,9 @@ def names():
             "opening_runs": list(OPENING_RUNS),
             "sides": list(SIDES),
             "colour_keys": {way: list(keys) for way, keys in COLOUR_KEYS.items()},
+            "drawn": list(FIELD_DRAWN),
+            "field_entry_keys": list(FIELD_ENTRY_KEYS),
+            "exchange_keys": list(EXCHANGE_KEYS),
             "chart_keys": list(CHART_KEYS),
             "series_keys": list(SERIES_KEYS),
             "chart_kinds": list(CHART_KINDS),
