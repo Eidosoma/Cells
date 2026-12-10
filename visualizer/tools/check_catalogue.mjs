@@ -74,8 +74,11 @@ try {
   await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
   let nextId = 1;
   const waiting = new Map();
+  // The protocol's events, for the steps that listen for one (the benches case's planted fault).
+  const listeners = new Set();
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
+    if (message.method) for (const listener of listeners) listener(message);
     const entry = waiting.get(message.id);
     if (!entry) return;
     waiting.delete(message.id);
@@ -487,7 +490,17 @@ try {
     // ---------------------------------------------------------- the benches read beside the page: the planarian's, the thale cress's
     check("the page opens on lens=machines with the planarian", await open("lens=machines&entry=planarian", 3500));
     const benchIn = (species) => until(`${L}.catalogue.hasBench(${JSON.stringify(species)}) && ${L}.layout.items.some((item) => !item.item.unit)`, 80);
-    check("its bench is read from beside the page (catalogue/planarian.json), and no other species' bench is", (await benchIn("planarian")) && (await evaluate(`(() => { const read = performance.getEntriesByType("resource").map((entry) => entry.name).filter((name) => /\\/catalogue\\/[a-z0-9]+\\.json$/.test(name)); return read.length === 1 && read[0].endsWith("/catalogue/planarian.json"); })()`)), JSON.stringify(await evaluate(`performance.getEntriesByType("resource").map((entry) => entry.name).filter((name) => /catalogue/.test(name))`)));
+    // What the page asked for under catalogue/, as Resource Timing lists it in order, with each request's answer. A read is a
+    // request that was answered. One with no answer at all (status 0) is not a read: loadBeside then asks once more after each
+    // of its two waits (src/lenses/protein_shelves.js), so at most two such asks may come, and only before the one read.
+    // 10 December 2026: at a page slowed sixfold, the browser held a fetch made while the document was still loading and
+    // dropped it, unsent, as the document finished (a fetch of a probe's own made beside it was dropped with it); the page
+    // asked again and read the bench once, and this row, which counted every ask as a read, failed. The same two entries in
+    // a whole check of 120 browsers are read the same way: loadBeside's ask again is the page's only path to a second one.
+    const benchAsks = () => evaluate(`performance.getEntriesByType("resource").filter((entry) => /\\/catalogue\\/[a-z0-9]+\\.json$/.test(entry.name)).sort((a, b) => a.startTime - b.startTime).map((entry) => ({ file: entry.name.slice(location.origin.length + 1), status: entry.responseStatus }))`);
+    const readOnce = (asks, file) => asks.length > 0 && asks.length <= 3 && asks.every((ask) => ask.file === file) && asks.at(-1).status === 200 && asks.slice(0, -1).every((ask) => ask.status === 0);
+    const asked = (await benchIn("planarian")) ? await benchAsks() : [];
+    check("its bench is read from beside the page (catalogue/planarian.json), and no other species' bench is", readOnce(asked, "catalogue/planarian.json"), JSON.stringify(asked));
     const bench = await evaluate(`(() => { const lens = ${L}, counts = lens.catalogue.counts("planarian"); return { trays: lens.layout.trays.length, groups: counts.groups, machines: counts.machines, cost: lens.cost(), sections: ${V}.sections().length, apart: (lens.catalogue.noneFound("planarian").length ? 1 : 0) + (lens.catalogue.organellesOf("planarian").length ? 1 : 0) }; })()`);
     check("the planarian's bench: a tray for each group, its machines and units, the List by group (and what was looked for and not found, and its organelles, apart), within the ceiling", bench.trays === bench.groups && bench.machines >= 60 && bench.sections === bench.groups + bench.apart && bench.cost.draws <= 40 && bench.cost.triangles <= 40000, JSON.stringify(bench));
     const edges = await evaluate(`(() => { const v = ${V}, lens = v.current, r = v.canvas.getBoundingClientRect(), out = [];
@@ -555,6 +568,29 @@ try {
     const failed = await evaluate(`(() => { const lens = ${L}; return { notice: lens.chrome().card.notice, units: lens.layout.items.filter((item) => item.item.unit).length, others: lens.layout.items.filter((item) => !item.item.unit).length }; })()`);
     check("a bench that cannot be read says so in the card, and the units stand", /^The machines of this species could not be read \(catalogue\/none-such\.json: /.test(failed.notice || "") && failed.units > 0 && failed.others === 0, JSON.stringify(failed));
     await shot(`${NAME}-failed`);
+    // A planted fault: the first ask for the mouse's bench fails in the browser itself, with no answer (the protocol's
+    // Fetch.failRequest, as a request the browser drops), and every later ask goes through. The page asks once more, the bench
+    // is read once and counted once by the rule above, and the card does not say it could not be read.
+    let failedAsks = 0, passedAsks = 0;
+    const failFirst = (message) => {
+      if (message.method !== "Fetch.requestPaused" || message.sessionId !== sessionId) return;
+      const { requestId } = message.params;
+      if (failedAsks === 0) {
+        failedAsks++;
+        page("Fetch.failRequest", { requestId, errorReason: "ConnectionReset" }).catch(() => {});
+      } else {
+        passedAsks++;
+        page("Fetch.continueRequest", { requestId }).catch(() => {});
+      }
+    };
+    listeners.add(failFirst);
+    await page("Fetch.enable", { patterns: [{ urlPattern: "*/catalogue/mouse.json", requestStage: "Request" }] });
+    await open("lens=machines&entry=mouse", 1500);
+    const dropped = (await benchIn("mouse")) ? await benchAsks() : [];
+    const notice = await evaluate(`${L}.chrome().card.notice || ""`).catch(() => null);
+    await page("Fetch.disable");
+    listeners.delete(failFirst);
+    check("a bench whose first ask gets no answer is asked for again and read once, and nothing else is asked for", readOnce(dropped, "catalogue/mouse.json") && dropped.some((ask) => ask.status === 0) && failedAsks === 1 && passedAsks === 1 && !/could not be read/.test(notice ?? "could not be read"), JSON.stringify([dropped, failedAsks, passedAsks, notice]));
     // Cold addresses: what an address names (a machine drawn to scale, a card, a unit, a part, a chain) is chosen once its
     // species' bench is read, drawn at its level, and flown to: it stands in the room the card and the panel leave free,
     // as near as a choice on the bench already read brings it.
