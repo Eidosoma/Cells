@@ -2030,7 +2030,10 @@ the three equal. Its entries:
   **`detail_applies`**: `tracks`, `entities`, `representations`; **`detail_physical_origins`**: `simulated`,
   `reconstructed`.
 - **`limits`**: `manifest` 1,048,576, `json` 8,388,608, `resource` 1,073,741,824 bytes (rule 9); `whole`
-  9,007,199,254,740,991, the largest whole number ("Forms"); `depth` 64, how deep a document nests at most ("Forms").
+  9,007,199,254,740,991, the largest whole number ("Forms"); `depth` 64, how deep a document nests at most ("Forms");
+  `axes` 8, how many axes an array has at most (`array.descriptor`, said before any product of its shape is taken);
+  `places` 16, how many places of one code are kept of one document (a path of a machine past them said in one last
+  line; the lane's proposals to the lead, 10 December 2026, each one line in the engine's table and the reader's copy).
 - **`patterns`**: `id`, `namespaced`, `capability`, `path`, `sha256` and `words`, as "Forms" gives them; `version`
   (`schema_version`), `created` (`created_utc`), `category` (a category's number, `^(0|[1-9][0-9]*)$`) and `machine`
   (rule 11).
@@ -2503,7 +2506,7 @@ makes a package unreadable; a note does not.
 | `chunk.range` | problem | A chunk of an array a scale is read from (a quantity's values that are numbers, with or without members; a field's values, and each level's; an exchange's amounts) does not give value_min and value_max as the least and the most of its values that are read (where the mask, and for a field the grid's present mask, is 1), compared as numbers, both or neither, and neither where no value of it is read; or a chunk of another array that a place names gives either. |
 | `chunk.brick` | problem | An array gives bricks (or a chunk a brick) in a source package, or over axes that are not a grid's z, y and x, or where it is named as no field's values or mask, no level's and no grid's present mask; or its bricks are not a whole number from 1 for each axis, its chunks do not hold each brick of each run of rows once, in order, or one brick of one row is over 4 MiB. |
 | `chunk.length` | problem | A chunk's bytes are not its rows times the bytes of one row; of an array cut into bricks, its rows times its brick's cells times the bytes of one cell. |
-| `chunk.bounds` | problem | A chunk reaches past the end of its resource. |
+| `chunk.bounds` | problem | A chunk reaches past the end of its resource, or shares bytes of it with another chunk. |
 | `chunk.source` | problem | A chunk's locator is not one of its level: a source chunk gives `source` (raw or npz_member), a play chunk gives resource, byte_offset and byte_length. |
 | `chunk.time` | problem | A chunk's time bounds are not the times of its first and last rows, as the same 64-bit numbers; or a static array's chunk, which no time indexes, gives time bounds. |
 | `resource.entry` | problem | An entry of the index's resources does not give a whole length and a SHA-256, or a data file a chunk names is not among them. |
@@ -2655,18 +2658,28 @@ promoted as the limit of a run's fields, approved as measured; a document nested
 both validators (O28); a map of a `sample` axis refused, `array.descriptor`, in both (O29); tracks on entities kept as
 main holds them for the promotion (O30); and `worked` kept to `rate` and `turns`.
 
-**The lead's independent review of 10 December 2026** (five blocking faults and four smaller ones, each mended on the
-lane's branch with a row of the engine's tests and of the parity file that fails before it): none of the review's
-inputs makes either validator throw, hang or run past its bounds. A search for the same kinds of fault beyond the
-review found fifteen more; seven are mended the same way (one, of an array's axes, in part), and nine are put to the
-lead: four that need a limit or a refusal of the lead's (the number of an array's axes, chunks that share bytes, the
-places kept of a document, a `.npz` member's size) and five walks that cost the product of two counts within the
-caps. What the text says because of it: an exchange
-whose `entity_ids` are not its bodies' ids is `track.entity`, once, and its rows are not read (B1; both validators had
-thrown counting them); an array of no rows with bricks, and a level of a factor far past its grid, cost no more than
-their bytes (B2, B3: no rule changed, and every level the same bytes); a path the system cannot reach is a file that
-is not there (rule 10; B4, with a `.npy` or `.npz` member that cannot be read, `npz.member`); a member's number of more
-than ten digits is none, in every place the id's form is taken (NB1, "A member's id" and the hints' `centre_on`); and
-an integer of any length too large for 64 bits is `value.finite`, or drops the document of hints (NB2, "Forms"). B5
-and NB3 are the recorder's (a member born or retired at a cut written with its producer's mask; a carrier's part that
-is not a dict refused by name), and NB4 the engine's words.
+**The lead's independent review of 10 December 2026, and the search beyond it.** Every kind of fault the review and
+the search found is bounded, each mended in both validators where both have it, with a row of the engine's tests and of
+the parity file that fails before it:
+
+- **Throws:** an exchange whose `entity_ids` are not its bodies' ids is `track.entity`, once, its rows not read (B1);
+  a path the system cannot reach, or a file that may not be read, is a file that is not there (rule 10; B4, F9); a
+  `.npy` or `.npz` member that cannot be read, a bad LZMA stream among them, is `npz.member` (B4); a member's number
+  of more than ten digits is none (NB1); an integer of any length too large for 64 bits is `value.finite`, or drops the
+  document of hints (NB2); a sentence of a row past a data file says so (F2); a list of problems is never spread into
+  one call (F4); text of no width is refused (F7); a report as text writes a lone surrogate escaped (F15).
+- **Work that a document's numbers ask for:** a run's bricks made one at a time, each held once in a set (B2, F1); a
+  level's offsets stop at its grid (B3); an array has at most 8 axes, `array.descriptor` before any product of its
+  shape (F2); a `.npz` member held to its descriptor's claim and a data file's limit before and while it is
+  decompressed (F8); no chunk shares bytes of a data file with another, `chunk.bounds`, said before any byte is read,
+  and the bytes of a run's fields said from their descriptors (`size.cap`) before any mask or row of them is read (F3).
+- **Walks that cost two counts' product:** each map's axis, each sweep's point, each event's sample and start, each
+  problem's places not finite, each new problem against those before it, and each frame's chain are each looked up once
+  (F12, F14, F10, F13, F11, F5), every report as it was, sentence for sentence.
+- **Places:** a place in a document is carried as its parts and written only where it is said; at most 16 places of one
+  code are kept of a document, a path of a machine past them said in one last line (F6).
+
+F2, F3, F6 and F8 are the lane's proposals to the lead (the limits `axes` 8 and `places` 16, the refusal of chunks
+that share bytes, the size of a `.npz` member), each built and each one line to change. Nothing the review or the
+search found is left unbounded. B5 and NB3 are the recorder's (a member born or retired at a cut written with its
+producer's mask; a carrier's part that is not a dict refused by name), and NB4 the engine's words.
