@@ -2207,6 +2207,39 @@ def test_an_exchange_whose_entities_are_not_held_is_said_and_not_read(tmp_path):
         assert codes == {"track.entity"}, (given, codes)
 
 
+def bounded(code, seconds=10.0, memory=2 << 30):
+    """Run Python `code` in a child process held to `seconds` and to `memory` bytes of address
+    space: its stdout, or None where it ran past either (a hang, or a list past any bound)."""
+    import resource
+
+    def limit():
+        resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+
+    env = {"PYTHONPATH": str(Path(C.__file__).resolve().parents[2])}
+    try:
+        done = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, timeout=seconds,
+            preexec_fn=limit, env=env,
+        )
+    except subprocess.TimeoutExpired:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def test_the_bricks_of_an_array_of_no_rows_are_not_all_made(tmp_path):
+    # B2 of the lead's review of 10 December 2026 (about 0.1 s: one child process): an array of no
+    # rows cut into bricks of one cell over a grid of 2000 cells an axis. Its layout is held with
+    # no brick made (a run's bricks are made as it is read): sound with no chunk, and with one,
+    # "rows". Before, bricks_wrong built every brick of the grid, eight billion lists, and the
+    # child ran past its 2 GiB or its 10 s.
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        "print(V.bricks_wrong(0, [2000] * 3, [1] * 3, 4, []))\n"
+        "print(V.bricks_wrong(0, [2000] * 3, [1] * 3, 4, [{'row_start': 0}])[0])\n"
+    )
+    assert bounded(code) == "None\nrows\n"
+
+
 def test_a_map_of_a_sample_axis_is_refused(tmp_path):
     # O29, the lead's ruling of 10 December 2026 (about 0.01 s: one toy written and read again):
     # rule 14 maps a component axis and a curve's points, and no other. A map of an array's sample

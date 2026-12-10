@@ -1098,7 +1098,9 @@ def bricks_wrong(rows, grid, bricks, cell_bytes, chunks):
         # are not listed, however many the grid's numbers make).
         said = f"its {len(chunks)} chunks cannot hold the {math.prod(counts)} bricks of a run"
         return "missing", said
-    order = [list(place) for place in itertools.product(*(range(n) for n in counts))]
+    # The bricks of a run in C order, made as each run is read: never all of them at once, which
+    # a grid's numbers could make past any bound (B2 of the lead's review: an array of no rows
+    # built every brick of its grid). With rows, the line above holds a run's bricks to its chunks.
     row, k = 0, 0
     while row < rows:
         if k >= len(chunks):
@@ -1107,7 +1109,8 @@ def bricks_wrong(rows, grid, bricks, cell_bytes, chunks):
         if not (C.whole(start) and C.whole(count) and start == row and 1 <= count <= rows - row):
             return "rows", f"chunk {k} starts at row {start!r} with {count!r} rows, at row {row}"
         seen = []
-        for wanted in order:
+        for place in itertools.product(*(range(n) for n in counts)):
+            wanted = list(place)
             if k >= len(chunks):
                 return "missing", f"the run of rows from {row} ends before its brick {wanted}"
             chunk = chunks[k]
