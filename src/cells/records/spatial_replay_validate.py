@@ -920,6 +920,11 @@ NO_ENTITY_MAP = (
     "maps its entity axis (index_maps.entity), which revision 2.0 removed: a place along an"
     " entity axis is the track's own entity_ids, in order"
 )
+# O29 (the lead, 10 December 2026): a sample axis is not mapped (rule 14), with no exception.
+NO_SAMPLE_MAP = (
+    "maps its sample axis (index_maps.sample): rule 14 maps a component axis and a curve's"
+    " points, and no other axis"
+)
 
 # ---------------------------------------------------------------- each chunk's least and most
 
@@ -1277,6 +1282,13 @@ class Index:
                 # wrong is not.
                 said = f"{file}: the array {key!r} {NO_ENTITY_MAP}."
                 report.add("array.descriptor", said, file, f"{field}.index_maps.entity")
+                sound = False
+                continue
+            if axis == "sample":
+                # O29 (the lead, 10 December 2026): rule 14 maps a component axis and a curve's
+                # points, and no other; a map of a sample axis is refused, where it was passed over.
+                said = f"{file}: the array {key!r} {NO_SAMPLE_MAP}."
+                report.add("array.descriptor", said, file, f"{field}.index_maps.sample")
                 sound = False
                 continue
             # One id for each place along the axis, each in words, no two the same.

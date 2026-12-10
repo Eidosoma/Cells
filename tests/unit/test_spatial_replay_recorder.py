@@ -2178,6 +2178,22 @@ def test_a_document_nests_at_most_64_deep(tmp_path):
             assert "json.invalid" in codes and named, (document, depth, codes)
 
 
+def test_a_map_of_a_sample_axis_is_refused(tmp_path):
+    # O29, the lead's ruling of 10 December 2026 (about 0.01 s: one toy written and read again):
+    # rule 14 maps a component axis and a curve's points, and no other. A map of an array's sample
+    # axis, one id for each of its places, which the validator passed over, is array.descriptor,
+    # said where the array is declared.
+    write(tmp_path / "toy")
+    path = tmp_path / "toy" / "runs" / "toy" / "source_arrays.json"
+    index = json.loads(path.read_bytes())
+    key, d = next((k, d) for k, d in index["arrays"].items() if d["axes"][:1] == ["sample"])
+    d["index_maps"]["sample"] = [f"row-{k}" for k in range(d["shape"][0])]
+    path.write_text(json.dumps(index, indent=1) + "\n")
+    said = [i for i in V.check(tmp_path / "toy")["problems"] if i["code"] == "array.descriptor"]
+    assert [i["field"] for i in said] == [f"arrays.{key}.index_maps.sample"], said
+    assert "maps its sample axis" in said[0]["says"]
+
+
 # ------------------------------------------------------------------ 13. a field given by a rule
 
 
