@@ -86,6 +86,27 @@ UNREADABLE_ZIP = (
     KeyError, ValueError, OSError, EOFError, RuntimeError, NotImplementedError, struct.error,
     zlib.error, zipfile.BadZipFile, LZMAError,
 )
+
+
+def member_bytes(archive, info, claim):
+    """A .npz member's bytes, held to the least of its descriptor's claim and a data file's limit
+    (C.RESOURCE_LIMIT) before and while it is decompressed: by the size the archive's directory
+    states, and by reading no more than one byte past the limit, since a directory can lie (F8 of
+    the search, 10 December 2026, the lane's proposal: a .npz of 4.2 MB held 4 GiB of zeros, and
+    MemoryError went out of the validator). ValueError past it: npz.member."""
+    if info.file_size > claim:
+        raise ValueError("the member is larger than its descriptor says")  # as it was said
+    limit = min(claim, C.RESOURCE_LIMIT)
+    if info.file_size > limit:
+        said = f"the member is {info.file_size:,} bytes, more than a data file's {limit:,}"
+        raise ValueError(said)
+    with archive.open(info) as stream:
+        body = stream.read(limit + 1)
+    if len(body) > limit:
+        raise ValueError(f"the member holds more than {limit:,} bytes")
+    return body
+
+
 SENTENCE_LIMIT = 2_000
 # A path of a machine: a home, a mount or another root folder of one, or a drive letter (ASCII classes: the reader's
 # validator matches the same strings).
@@ -1588,9 +1609,8 @@ class Index:
                     # a zip can say little and hold much.
                     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
                         info = archive.getinfo(f"{where['member']}.npy")
-                        if info.file_size > chunk["row_count"] * C.row_bytes(d["dtype"], d["shape"]) + 65_536:
-                            raise ValueError("the member is larger than its descriptor says")
-                        member = read_npy(archive.read(info), where["member"])
+                        claim = chunk["row_count"] * C.row_bytes(d["dtype"], d["shape"]) + 65_536
+                        member = read_npy(member_bytes(archive, info, claim), where["member"])
                 # What a zip of untrusted bytes may raise beside these (B4 of the lead's review): an
                 # encrypted member, a compression it does not read, a stream that ends or is bad.
                 except UNREADABLE_ZIP as error:

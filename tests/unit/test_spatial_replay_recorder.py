@@ -2488,6 +2488,25 @@ def test_a_path_or_a_member_that_cannot_be_read_is_said_and_nothing_throws(tmp_p
         "    print('refused')\n"
     )
     assert bounded(code) == "refused\n"
+    # F8 of the search, the lane's proposal (about 0.1 s more, one child): a member is held to the
+    # least of its descriptor's claim and a data file's limit (here made 4,096 bytes) by the size
+    # its archive's directory states, before it is decompressed; one over its claim as it was said.
+    code = (
+        "import io, zipfile\n"
+        "from cells.records import spatial_replay_contract as C, spatial_replay_validate as V\n"
+        "C.RESOURCE_LIMIT = 4096\n"
+        "stream = io.BytesIO()\n"
+        "with zipfile.ZipFile(stream, 'w', compression=zipfile.ZIP_DEFLATED) as archive:\n"
+        "    archive.writestr('m.npy', bytes(8192))\n"
+        "with zipfile.ZipFile(io.BytesIO(stream.getvalue())) as archive:\n"
+        "    for claim in (10**9, 100):\n"
+        "        try:\n"
+        "            V.member_bytes(archive, archive.getinfo('m.npy'), claim)\n"
+        "        except ValueError as error:\n"
+        "            print(error)\n"
+    )
+    said = "the member is 8,192 bytes, more than a data file's 4,096\n"
+    assert bounded(code) == said + "the member is larger than its descriptor says\n"
     write(tmp_path / "toy")
     manifest_path = tmp_path / "toy" / C.MANIFEST_FILE
     manifest = json.loads(manifest_path.read_bytes())
