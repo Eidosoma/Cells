@@ -352,7 +352,8 @@ The first three lines need nothing but the checkout. The fourth needs one thing 
 
 What a source package holds, for each run: `view.json` (what the run is), `source_arrays.json` (where each array
 lies, and for a quantity of numbers the least and the most of its values that are not missing, which the viewer's
-colour scale of a quantity of one number is read from), `data/arrays.bin` (the numbers), `events.json` and `evidence.json`. The manifest,
+colour scale of a quantity of one number is read from), `data/arrays.bin` (the numbers; a run past 1 GiB has more, `data/arrays-0001.bin` and on, each array whole in one),
+`events.json` and `evidence.json`. The manifest,
 `experiment_package.json`, is at the top.
 
 ### Chart it, with no browser
@@ -928,6 +929,14 @@ package(sys.argv[1], "medium-on-grid-example", "A level solved on a grid",
 - **It writes no level and cuts no brick.** Coarser copies for a picture at a distance, and bricks a browser can fetch
   one at a time, are the packager's (`pack_replay.py`), which states each level as a reduction of its own.
 - **A vector field** (`components`) is not designed yet: the recorder refuses it by its name, `field_vector@1`.
+
+**How large a field may be** (the scale round, measured 9 December 2026: `FIELDS.md`, "Built", the scale round). A
+run's fields over all the packager's levels, with their present masks, are at most 4 GiB (provisional): the packager
+refuses more, before it writes anything. One array of the source is at most 1 GiB, a data file's cap: cut the stream
+into segments short enough that each segment's array fits (16 saved rows of 256 by 256 by 256 32-bit values are
+1 GiB, so a cut every 15 saved times; at 512 by 512 by 256, 256 MiB a row, a cut every 3), and the recorder writes as
+many data files as the run needs. A cut's saved time stands in both segments, and counts twice towards the limit.
+Measured at the limit (256 by 256 by 256, 51 saved times in four segments, 3.98 GiB of fields): packed in about 36 minutes of processor time and 2.3 GB at most, checked by the tools' validator in about 26 minutes and 0.6 GB, and by the reader's whole check in about a minute and 0.4 GB. A producer that hands the recorder its run whole holds the run (5.9 GB at the limit). The packager writes a grid's present mask whole in one resource (64 MiB at 512 by 512 by 256), which a page reads and digests at once.
 
 ## Bodies that take from a level on a grid
 

@@ -892,9 +892,18 @@ or a track is of the kind `field`, whatever it gives (`capability.undeclared`).
   `FIELDS.md`, "The limits proposed", answer 6, and "Built" for what was measured): a grid has fewer than 2<sup>32</sup>
   values (both validators, `field.grid`); one brick of one row is at most 4 MiB (both validators, `chunk.brick`); a
   run's fields over all levels, with their present masks, are at most 4 GiB (both validators, `size.cap`, and the
-  packager writes no more; provisional: about 1 GiB was measured to pass end to end on 9 December 2026, and the lead's
+  packager writes no more; provisional: measured end to end up to it on 9 December 2026 (`FIELDS.md`, "Built", the scale round): 3.98 GiB passes without running out of memory, with the reader's whole check paced, and the lead's
   condition for promotion to `@3` stands in `FIELDS.md`, "The limits proposed"); the reader holds at most 256 MiB of a run's resources while a field is shown (the reader,
   by its budget). The working volume on the card is the view's, and is not built.
+
+**When a field's rows are held** (the scale round, `FIELDS.md`, "Built"). Both validators read a field's entry one
+saved row at a time, and say what they hold of it once every row is read, so that what they hold does not grow with the
+saved times: a value not finite, a mask over 1, the chunks' times; each chunk's least and most; the rows its medium is
+sampled in; and each level made again from that row of level 0. A reader that plays a run before its whole check has
+ended holds each chunk it draws to its resource's digest, to being finite and to its time bounds as it reads it (as
+every array's), and draws a saved row of a field only once its whole check has held that row (the reader's
+`RunView.fieldRowsHeld`); it never says a run sound before its check has ended, and refuses it from the moment its check
+finds a row failing or says a problem.
 
 **The value at a place and a time** (the reader's `RunView.field`, the engine's `grid_value` and `lerp` in the name
 table: the same 64 bits, held by a test). Along each axis the place's fraction of the spacing from the low corner is
@@ -1567,7 +1576,8 @@ their own marks; these are new):
 
 **A data file** is read whole, no further than the length its entry in `resources` gives, and held to that length
 (`resource.length`) and to its SHA-256 (`resource.digest`); an entry that gives a length over 1 GiB is not read
-(`size.cap`). Every file `resources` lists is read so, whether a chunk names it or not. A `float64` or `float32` array
+(`size.cap`); a source whose arrays pass 1 GiB has more than one data file, each array whole in one (the recorder
+begins a further one where the next array would pass the cap). Every file `resources` lists is read so, whether a chunk names it or not. A `float64` or `float32` array
 that a segment, a track or a domain's epoch names holds only finite values (`value.finite`): a missing value is
 masked, never `NaN`. Neither validator reads the values of an array that nothing names.
 
