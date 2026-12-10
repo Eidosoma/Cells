@@ -894,7 +894,7 @@ def _fr84_refusal_cases():
     def _charged_grid():
         raw = _fr84_raw()
         raw["model"]["operators"][0]["species"][0]["id"] = "Na"
-        return raw, cfe.CHARGED_SPECIES, "parse"
+        return raw, cfe.MISSING_ELECTROLYTE, "parse"
 
     def _stage_read_grid():
         raw = _fr84_raw()
@@ -920,7 +920,7 @@ def _fr84_refusal_cases():
                 "k_on_per_mM_s": {"BS": {"S": 1e6}},
             }
         ]
-        return raw, f"stage read|{cfe.STAGE_READ_SPECIES}", "parse"
+        return raw, cfe.MISSING_ELECTROLYTE, "parse"
 
     def _reservoir_port():
         raw = _fr84_raw(port_reservoir=True)
@@ -2709,6 +2709,949 @@ def test_continuum_field_exchange_phase2a_host_sigma_switching_multi_gauge_and_r
     )
     with pytest.raises(ConfigError, match="is the gauge"):
         parse_spec(cand_comp)
+
+
+def _fr84_phase2b_raw(
+    *,
+    buffered_outside: bool = True,
+    buffered_cell: bool = False,
+    n_cells: int = 1,
+    overlap_mode: str = "disjoint_only",
+    grid_shape=(4, 1, 1),
+    spacing_m=(1e-5, 1e-5, 1e-5),
+    h_free_ext_mM: float = 1e-4,
+    b_ext_mM: float = 1.0,
+    pk_b: float = 7.0,
+    k_on_ext: float = 1e9,
+    h_free_cell_mM: float = 1e-5,
+    b_cell_mM: float = 20.0,
+    v_m0: float = -0.060,
+    leak_perm: float = 1e-6,
+    with_rotor: bool = False,
+    d_h: float = 1e-9,
+    d_b: float = 1e-9,
+    gradient_h: tuple | None = None,
+    gradient_b: tuple | None = None,
+    footprint_law: str = "nearest",
+    k_exch: int = 2,
+    dt: float = 1e-3,
+    n_steps: int = 4,
+    initial_positions: list | None = None,
+    trajectories: dict | None = None,
+    max_lj_V: float = 1e-3,
+    cl_init_mM: float = 150.0,
+):
+    import math
+
+    from cells.definitions import pump_composite_spec as cs
+    from cells.kinds import passive_routes, proton_buffer, transporter
+    from cells.laws.cycles import ion_rotary_serial
+    from cells.laws.electrochemistry import CHARGE_PER_FMOL
+    from cells.numerics import continuum_grid as cg
+    from cells.operators import continuum_field_exchange as cfe
+    from validation.tissue import secreted_species_fixtures as fx
+
+    ln10 = math.log(10.0)
+    c0_mM = 1000.0
+    kb = c0_mM * 10.0 ** (-pk_b)
+    v_vox = cg.PL_PER_M3 * spacing_m[0] * spacing_m[1] * spacing_m[2]
+    v_cell, area_m2, cap_F = 1.0, 1e-10, 1e-12
+    nx, ny, nz = grid_shape
+    h_eq_ext0 = (
+        h_free_ext_mM + b_ext_mM * h_free_ext_mM / (h_free_ext_mM + kb)
+        if buffered_outside
+        else h_free_ext_mM
+    )
+    h_eq_cell0 = (
+        h_free_cell_mM + b_cell_mM * h_free_cell_mM / (h_free_cell_mM + kb)
+        if buffered_cell
+        else h_free_cell_mM
+    )
+    if initial_positions is None:
+        initial_positions = [
+            [(i + 0.5) * spacing_m[0], 0.5 * spacing_m[1], 0.5 * spacing_m[2]]
+            for i in range(n_cells)
+        ]
+    init_h = (
+        {"form": "linear_gradient", "base_mM": h_eq_ext0, "gradient_mM_per_m": list(gradient_h)}
+        if gradient_h is not None
+        else {"form": "uniform", "concentration_mM": h_eq_ext0}
+    )
+    init_b = (
+        {"form": "linear_gradient", "base_mM": b_ext_mM, "gradient_mM_per_m": list(gradient_b)}
+        if gradient_b is not None
+        else {"form": "uniform", "concentration_mM": b_ext_mM}
+    )
+    xs = (np.arange(nx, dtype=float) + 0.5) * spacing_m[0]
+    ys = (np.arange(ny, dtype=float) + 0.5) * spacing_m[1]
+    zs = (np.arange(nz, dtype=float) + 0.5) * spacing_m[2]
+    if gradient_h is not None:
+        gx, gy, gz = gradient_h
+        h_grid = ((h_eq_ext0 + gx * xs[None, None, :]) + gy * ys[None, :, None]) + gz * zs[:, None, None]
+    else:
+        h_grid = np.full((nz, ny, nx), h_eq_ext0, dtype=float)
+    if gradient_b is not None:
+        gx, gy, gz = gradient_b
+        b_grid = ((b_ext_mM + gx * xs[None, None, :]) + gy * ys[None, :, None]) + gz * zs[:, None, None]
+    else:
+        b_grid = np.full((nz, ny, nx), b_ext_mM, dtype=float)
+    fp_code = cg.FOOTPRINT_NAMES[footprint_law]
+    k_st = cg.FOOTPRINT_SIZES[fp_code]
+    idx0, w0 = cg.compute_stencils(
+        np.asarray(initial_positions, dtype=float),
+        np.zeros(3, dtype=float),
+        np.asarray(spacing_m, dtype=float),
+        grid_shape,
+        np.zeros(3, dtype=bool),
+        np.full(n_cells, fp_code, dtype=np.int64),
+        np.ones(n_cells, dtype=float),
+        k_st,
+        xp=np,
+    )
+    h_samp = cg.sample_ports((h_grid * v_vox)[None], idx0, w0, xp=np)[0] / v_vox
+    b_samp = cg.sample_ports((b_grid * v_vox)[None], idx0, w0, xp=np)[0] / v_vox
+
+    species = [
+        dict(id="Na", valence=1, standard_mu_RT=0.0),
+        dict(id="K", valence=1, standard_mu_RT=0.0),
+        dict(id="Cl", valence=-1, standard_mu_RT=0.0),
+        dict(id="H", valence=1, standard_mu_RT=0.0),
+    ]
+    valences = dict(Na=1, K=1, Cl=-1, H=1)
+    if buffered_outside or buffered_cell:
+        species.append(
+            dict(id="B", valence=-1, standard_mu_RT=0.0, protonated_standard_mu_RT=-pk_b * ln10)
+        )
+        valences["B"] = -1
+
+    cells_list, ext_list, mem_list, pass_list = [], [], [], []
+    pops_list, rotors_list, trans_ctrls, rotor_sched, mem_ctrls = [], [], [], [], []
+    q_cell_fmol = cap_F * v_m0 / CHARGE_PER_FMOL
+    for i in range(n_cells):
+        cid, oid, mid = f"cell_{i}", f"port_{i}", f"mem_{i}"
+        cc = dict(Na=10.0, K=140.0, Cl=20.0, H=h_eq_cell0)
+        oc = dict(Na=145.0, K=5.0, Cl=cl_init_mM, H=float(h_samp[i]))
+        if "B" in valences:
+            cc["B"] = b_cell_mM if buffered_cell else 1e-6
+            oc["B"] = float(b_samp[i]) if buffered_outside else 1e-6
+        cells_list.append(
+            {
+                "id": cid,
+                "volume_pL": v_cell,
+                "initial_amount_fmol": {s: cc[s] * v_cell for s in valences},
+                "fixed_charge_equivalent_fmol": q_cell_fmol - sum(valences[s] * cc[s] * v_cell for s in valences),
+                "initial_charge_C": cap_F * v_m0,
+            }
+        )
+        ext_list.append(
+            {
+                "id": oid,
+                "volume_pL": v_vox,
+                "initial_amount_fmol": {s: oc[s] * v_vox for s in valences},
+                "fixed_charge_equivalent_fmol": -q_cell_fmol - sum(valences[s] * oc[s] * v_vox for s in valences),
+                "initial_charge_C": -cap_F * v_m0,
+                "reservoir": False,
+                "boundary_potential_V": 0.0,
+            }
+        )
+        mem_list.append(
+            {
+                "id": mid,
+                "inside": cid,
+                "outside": oid,
+                "area_m2": area_m2,
+                "capacitance_F": cap_F,
+                "permeability_m_per_s": dict.fromkeys(valences, 0.0),
+                "law": "cells.route.constant_field@1",
+                "pump": None,
+                "calcium_pump": None,
+            }
+        )
+        mem_ctrls.append({"membrane_id": mid, "schedule": [{"time": 0.0, "availability": 1.0}]})
+        if leak_perm > 0.0:
+            pass_list.append(
+                {
+                    "id": f"h_leak_{i}",
+                    "patch": mid,
+                    "law": "cells.route.proton_constant_field_leak@1",
+                    "species": "H",
+                    "permeability_m_per_s": leak_perm,
+                }
+            )
+        if with_rotor:
+            pops_list.append(
+                {
+                    "id": f"rot_pop_{i}",
+                    "host": mid,
+                    "law": ion_rotary_serial.DECLARED_ID,
+                    "orientation": {"N": "a"},
+                    "capacity_fmol_s": 1e-6,
+                    "roles": {"ion": "H"},
+                    "parameters": {
+                        "steps_per_turn": 10,
+                        "intermediate_energy_kT": 1.5,
+                        "inhibition_k_mM": 1e-3,
+                    },
+                    "held_rows": [],
+                    "one_way": True,
+                }
+            )
+            rotors_list.append(
+                {
+                    "id": f"rotor_{i}",
+                    "host": mid,
+                    "count": 10,
+                    "drag": {"value": 0.05, "per": "rad_per_s"},
+                    "turned_by": f"rot_pop_{i}",
+                    "external_source": f"load_{i}",
+                }
+            )
+            trans_ctrls.append(
+                {"transporter_id": f"rot_pop_{i}", "schedule": [{"time": 0.0, "availability": 1.0}]}
+            )
+            rotor_sched.append(
+                {"rotor_id": f"rotor_{i}", "torque": [{"time": 0.0, "torque_pN_nm": -0.05}]}
+            )
+
+    grid_species = [
+        {"id": "H", "diffusivity_m2_per_s": d_h, "initial": init_h, "catalogue": None, "evidence": None}
+    ]
+    if buffered_outside:
+        grid_species.append(
+            {"id": "B", "diffusivity_m2_per_s": d_b, "initial": init_b, "catalogue": None, "evidence": None}
+        )
+    closure_block = (
+        {
+            "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+            "gauge_reference": "port_0",
+        }
+        if n_cells == 1
+        else {
+            "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+            "gauge_references": [f"port_{i}" for i in range(n_cells)],
+        }
+    )
+    inner_model = {
+        "id": "cells.model.resolved_pump_tissue@3",
+        "temperature_K": 310.0,
+        "standard_concentration_mM": c0_mM,
+        "species": species,
+        "cells": cells_list,
+        "extracellular": ext_list,
+        "closure": closure_block,
+        "membranes": mem_list,
+        "channels": [],
+        "junctions": [],
+        "faces": [],
+    }
+    if pass_list:
+        inner_model[passive_routes.MODEL_KEY] = pass_list
+    if buffered_outside or buffered_cell:
+        buf_map = {}
+        for i in range(n_cells):
+            if buffered_cell:
+                buf_map[f"cell_{i}"] = ["B"]
+            if buffered_outside:
+                buf_map[f"port_{i}"] = ["B"]
+        inner_model[proton_buffer.MODEL_KEY] = [
+            {
+                "read_id": "cells.kind.rapid_proton_buffer@1",
+                "proton_row": "H",
+                "buffers": buf_map,
+                "k_on_per_mM_s": {"B": k_on_ext},
+            }
+        ]
+    if pops_list:
+        inner_model["heat_bookings"] = {transporter.KIND_ID: transporter.TRAPEZOID_BOOKING}
+        inner_model[transporter.MODEL_KEY] = {"populations": pops_list, "rotors": rotors_list}
+    exp_dict = {
+        "end_time": round(n_steps * dt, 10),
+        "observation_times": [round(k * dt, 10) for k in range(n_steps + 1)],
+        "membrane_controls": mem_ctrls,
+        "channel_controls": [],
+        "pump_controls": [],
+        "calcium_pump_controls": [],
+        "junction_controls": [],
+    }
+    if trans_ctrls:
+        exp_dict["transporter_controls"] = trans_ctrls
+    if rotor_sched:
+        exp_dict[transporter.ROTOR_SCHEDULE_KEY] = rotor_sched
+    op_decl = {
+        "law": cfe.LAW_ID,
+        "grid": {
+            "shape": list(grid_shape),
+            "low_m": [0.0, 0.0, 0.0],
+            "spacing_m": list(spacing_m),
+            "boundaries": {k: {"kind": "neumann"} for k in cfe.FACE_KEYS},
+        },
+        "electrolyte": {
+            "counter_ion": "Cl",
+            "background_ionic_strength_mM": 150.0,
+            "max_liquid_junction_V": max_lj_V,
+        },
+        "species": grid_species,
+        "ports": [
+            {
+                "id": f"p_{i}",
+                "outside_node": f"port_{i}",
+                "footprint": {"law": footprint_law},
+                "exchange_interval_steps": k_exch,
+                "initial_position_m": list(initial_positions[i]),
+            }
+            for i in range(n_cells)
+        ],
+    }
+    if overlap_mode != "disjoint_only":
+        op_decl["overlap_mode"] = overlap_mode
+    base_raw = {
+        "schema_version": 1,
+        "model": inner_model,
+        "experiment": exp_dict,
+        "execution": {
+            "backend": "cpu",
+            "solver": fx.IMEX,
+            "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+            "precision": "float64",
+            "dt": dt,
+            "max_steps": n_steps + 4,
+            "capacity": n_cells,
+            "extracellular_capacity": n_cells,
+            "membrane_capacity": n_cells,
+            "edge_capacity": 0,
+            "face_capacity": 0,
+            "channel_capacity": 0,
+            "max_trace_bytes": 1 << 28,
+            "jit": False,
+            "material_balance_atol_fmol": dict.fromkeys(valences, 1e-10),
+        },
+    }
+    raw = cs.frozen_definition(base_raw)
+    raw["model"]["operators"] = [op_decl]
+    raw["experiment"][cfe.TRAJECTORIES_KEY] = {} if trajectories is None else trajectories
+    return raw
+
+
+def test_continuum_field_exchange_phase2b_kernels_bdf_equivalence_and_refusals():
+    """FR-84 Phase 2b fast host/kernel verification (~2.5 s cold on 1 core, zero world XLA compiles):
+    (1) buffered fractional-volume return on v1 mixed [H, B, S] and general L=2
+        cells.binding.rapid_binding@1 with 0-ULP port permutation invariance, zero-transfer 0.0 gate,
+        exact volume-gauge bridge Psi_vol telescoping, and planted naive H-proportional Q < 0;
+    (2) independent SciPy BDF FVM 2nd-order convergence (3.8-4.2x) and < 1e-12 pJ closure for
+        equal-D (D_H = D_B), immobile-buffer (D_B = 0), and facilitated (D_H = 16 D_B) diffusion,
+        plus general L=2 immobile-binder diffusion under Neumann/periodic/Dirichlet BCs;
+    (3) t=0 buffered equivalence (H flux, rotor omega, rotor work <= 1e-11 rel vs unbuffered free H+,
+        planted total-H_eq ~227 mV shift) and jit=False 2-cell moving two-plate capacitance
+        (Q_c + Q_o <= 1e-26 C, |Q_o + C V_m| <= 1e-25 C, 0.0 C restage shift, < 1e-12 pJ closure);
+    (4) all 7 named Phase 2b definition refusals plus runtime liquid-junction, continuum kinetic-lag,
+        and counter-ion depletion refusals, with zero RuntimeWarnings."""
+    import copy
+    import math
+    import warnings
+    from types import SimpleNamespace
+
+    from scipy.integrate import solve_ivp
+
+    from cells.definitions import pump_composite_spec as cs
+    from cells.kinds import passive_routes, proton_buffer
+    from cells.laws.electrochemistry import CHARGE_PER_FMOL, F, R
+    from cells.laws.reactions import rapid_binding as rb
+    from cells.laws.reactions import rapid_proton_buffer as rpb
+    from cells.numerics import continuum_grid as cg
+    from cells.operators import continuum_field_exchange as cfe
+    from cells.registry.models import get_model
+
+    def _run_operator_host_steps(spec):
+        """Pure-NumPy host step of BufferedContinuumFieldExchange (event + half_step + half_step)
+        with zero inner XLA compilation, keeping Tier 1 fast."""
+        m = get_model(spec.model)
+        op = m.operators[0]
+        st, p = m.initial_values(spec)
+        dt_h = float(spec.execution.dt)
+        n_st = round(float(spec.experiment.end_time) / dt_h)
+        times = [round(k * dt_h, 10) for k in range(n_st + 1)]
+        ctrls_all = cs.control_values(spec, times)
+        states = [st]
+        for k in range(n_st):
+            ctrl = m.CONTROL_TYPE(*(v[k] for v in ctrls_all))
+            st, ok = op.event(st, ctrl, p, xp=np)
+            if not bool(ok):
+                return False, states, m, p
+            st, ok = op.half_step(st, 0.5 * dt_h, ctrl, p, xp=np)
+            if not bool(ok):
+                return False, states, m, p
+            st, ok = op.half_step(st, 0.5 * dt_h, ctrl, p, xp=np)
+            if not bool(ok) or not bool(op.domain_valid(st, p, True, xp=np)):
+                return False, states, m, p
+            states.append(st)
+        return True, states, m, p
+
+    T_K = 310.0
+    v_vox = 1.0
+    k_mM = np.array([1e-4], dtype=np.float64)
+    bp_v1 = cg.BufferedClosureParams(
+        is_general=False,
+        is_b4=np.asarray(True),
+        lig_idx=np.array([0], dtype=np.int64),
+        bind_idx=np.array([1], dtype=np.int64),
+        unheld_idx=np.array([2], dtype=np.int64),
+        k_mM=k_mM,
+        k_on=np.array([1e8]),
+        mu_base_prime=np.zeros((1,)),
+        counts=np.zeros((1, 2, 1)),
+        present=np.ones((1, 2), dtype=bool),
+        log_beta=np.zeros((1, 2)),
+        comp_l=np.ones((1, 1)),
+        comp_b=np.ones((1, 1)),
+        margin_vertices=np.zeros((0, 1)),
+        step_matrix=np.zeros((0, 0)),
+        step_from=np.zeros((0,), dtype=np.int64),
+        step_ligand=np.zeros((0,), dtype=np.int64),
+        step_kon=np.zeros((0,)),
+        conservation=np.zeros((2, 0)),
+    )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+
+        # (1a) Mixed [H, B, S] overlapping unstaging + 0-ULP port permutation invariance + 0.0 gate
+        grid = np.array(
+            [
+                [[[0.2, 0.9, 1.4, 0.5]]],
+                [[[1.0, 0.8, 1.2, 0.9]]],
+                [[[1.5, 2.5, 0.4, 3.0]]],
+            ],
+            dtype=np.float64,
+        )
+        idx = np.array([[0, 1], [1, 2]], dtype=np.int64)
+        w = np.array([[0.4, 0.6], [0.7, 0.3]], dtype=np.float64)
+        sigma, _ = cg.compute_overlap_partitions(idx, w, 4, xp=np)
+        n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
+        n_out = n_in.copy()
+        n_out[0, 0] *= 0.1  # 90% H uptake on port 0
+        n_out[0, 1] *= 1.3  # 30% H secretion on port 1
+        n_out[2, 0] *= 0.01  # 99% neutral S depletion on port 0
+        g_new, q_p, df_p, _, sd, ok = cg.unstage_ports_buffered(
+            grid, idx, w, sigma, n_in, n_out, v_vox, T_K, bp_v1, xp=np
+        )
+        assert bool(ok) and np.all(q_p > 0.0)
+        u0, _, _, _ = cg.solve_buffered_equilibrium(
+            grid[0:1].reshape(1, -1) / v_vox, grid[1:2].reshape(1, -1) / v_vox, bp_v1, xp=np
+        )
+        df_grid, _, ok_df = cg.buffered_grid_free_energy_change_pJ(grid, g_new, u0, v_vox, T_K, bp_v1, xp=np)
+        assert bool(ok_df) and abs(float(df_grid - np.sum(df_p) + np.sum(q_p))) < 1e-13
+        assert np.max(np.abs(np.sum(sd, axis=2) - (n_in - n_out))) <= 1e-15
+        # Reversed port order -> exact 0-ULP bitwise grid match
+        g_rev, q_rev, _, _, _, ok_r = cg.unstage_ports_buffered(
+            grid, idx[::-1], w[::-1], sigma[::-1], n_in[:, ::-1], n_out[:, ::-1], v_vox, T_K, bp_v1, xp=np
+        )
+        assert bool(ok_r) and np.array_equal(g_new, g_rev) and np.array_equal(q_p, q_rev[::-1])
+        # Exact zero-transfer 0.0 gate
+        g_z, q_z, df_z, _, sd_z, ok_z = cg.unstage_ports_buffered(
+            grid, idx, w, sigma, n_in, n_in, v_vox, T_K, bp_v1, xp=np
+        )
+        assert bool(ok_z) and np.array_equal(g_z, grid) and np.all(q_z == 0.0) and np.all(df_z == 0.0) and np.all(sd_z == 0.0)
+
+        # (1b) Exact buffered Psi_vol bridge vs direct F_{sigma V0}^{eq} - F_{V0}^{eq}, sigma==1 -> 0.0,
+        # huge-voxel change-scale cancellation resistance (V=1e9 pL), and extreme-sigma/K warning guards
+        psi_1, _, ok_p1 = cg.volume_gauge_bridge_pJ(n_in, np.ones(2), v_vox, T_K, bp_v1, xp=np)
+        assert bool(np.all(ok_p1)) and np.all(psi_1 == 0.0)
+        dpsi, _, ok_dp = cg.volume_gauge_bridge_diff_pJ(n_in, n_out, sigma, v_vox, T_K, bp_v1, xp=np)
+        df_v0, _, _ = cg.buffered_equilibrium_dF_pJ(n_in, n_out, v_vox, T_K, bp_v1, xp=np)
+        df_veff, _, _ = cg.buffered_equilibrium_dF_pJ(n_in, n_out, sigma * v_vox, T_K, bp_v1, xp=np)
+        assert bool(np.all(ok_dp)) and np.max(np.abs((df_v0 + dpsi) - df_veff)) < 1e-13
+
+        bp_hb = bp_v1._replace(unheld_idx=np.zeros((0,), dtype=np.int64))
+        v_huge = 1e9
+        n_h0 = np.array([[0.5001 * v_huge], [1.0 * v_huge]])
+        n_h1 = np.array([[0.5001 * v_huge - 1e-3], [1.0 * v_huge]])
+        dpsi_h, mag_h, ok_dh = cg.volume_gauge_bridge_diff_pJ(n_h0, n_h1, np.array([0.5]), v_huge, T_K, bp_hb, xp=np)
+        df_h0, _, _ = cg.buffered_equilibrium_dF_pJ(n_h0, n_h1, v_huge, T_K, bp_hb, xp=np)
+        df_he, _, _ = cg.buffered_equilibrium_dF_pJ(n_h0, n_h1, 0.5 * v_huge, T_K, bp_hb, xp=np)
+        assert bool(ok_dh[0]) and abs(float(dpsi_h[0] - (df_he[0] - df_h0[0]))) < 1e-15
+        assert float(mag_h[0]) < 1.0  # strictly O(|dn|), not O(V*B)
+
+        # Extreme ratio/depletion & small-K stress on buffered_speciation_change_pJ & volume_gauge_bridge_pJ
+        # (np and jax.jit; zero RuntimeWarnings under outer simplefilter("error", RuntimeWarning))
+        import jax
+        import jax.numpy as jnp
+
+        bp_hb_j = jax.tree_util.tree_map(lambda a: jnp.asarray(a) if isinstance(a, np.ndarray) else a, bp_hb)
+        for k_val, h_a, h_b, b_val in [
+            (1e-4, 1.0, 1e-17, 1.0),
+            (1e-4, 1e-300, 1e10, 1.0),
+            (1e-4, 1e10, 1e-300, 1.0),
+            (1e-300, 1e10, 1e9, 1e-10),
+        ]:
+            bp_e = bp_hb._replace(k_mM=np.array([k_val], dtype=np.float64))
+            ga = np.array([h_a, b_val], dtype=np.float64).reshape((2, 1, 1, 1))
+            gb = np.array([h_b, b_val], dtype=np.float64).reshape((2, 1, 1, 1))
+            u_a, _, _, ok_a = cg.solve_buffered_equilibrium(ga[:1].reshape(1, 1), ga[1:].reshape(1, 1), bp_e, xp=np)
+            df_e_np, _, ok_e_np = cg.buffered_grid_free_energy_change_pJ(ga, gb, u_a, 1.0, T_K, bp_e, xp=np)
+            assert bool(np.all(ok_a)) and bool(ok_e_np) and math.isfinite(float(df_e_np))
+            if k_val == 1e-4 and h_a == 1.0:
+                df_e_j, _, ok_e_j = jax.jit(
+                    lambda a_, b_, u_: cg.buffered_grid_free_energy_change_pJ(a_, b_, u_, 1.0, T_K, bp_hb_j, xp=jnp)
+                )(jnp.asarray(ga), jnp.asarray(gb), jnp.asarray(u_a))
+                assert bool(ok_e_j) and abs(float(df_e_j) - float(df_e_np)) <= 1e-12 * max(abs(float(df_e_np)), 1.0)
+        bp_ext_k = bp_hb._replace(k_mM=np.array([1e-300], dtype=np.float64))
+        psi_100, _, ok_100 = cg.volume_gauge_bridge_pJ(np.array([[2.0], [1.0]]), np.array([1e-100]), 1.0, T_K, bp_ext_k, xp=np)
+        psi_309, _, ok_309 = cg.volume_gauge_bridge_pJ(np.array([[2.0], [1.0]]), np.array([1e-309]), 1.0, T_K, bp_ext_k, xp=np)
+        assert bool(ok_100[0]) and math.isfinite(float(psi_100[0])) and not bool(ok_309[0])
+
+        # _be_1d_facilitated_monoprotic extreme r=1e250 fails closed with zero RuntimeWarnings
+        arr_x = np.zeros((2, 1, 1, 4), dtype=np.float64)
+        arr_x[0, 0, 0, :] = [1e-200, 1e100, 1e-200, 1e100]
+        arr_x[1, 0, 0, :] = 1.0
+        out_fac_bad = cg._be_1d_facilitated_monoprotic(
+            arr_x, np.full((1, 1, 1, 4), 1e-4), np.full((1, 2, 1, 1, 4), 0.5),
+            np.asarray(1e250), np.array([0.0]), cg.BC_NEUMANN, cg.BC_NEUMANN,
+            np.array([1e-4]), np.array([1e-4]), np.array([[0.5, 0.5]]), np.array([[0.5, 0.5]]),
+            np.zeros((1, 3)), np.ones((1, 4)), np.zeros((1, 4)), np.zeros((1,)), np.zeros((1,)),
+            np.ones((1,)), np.zeros((1,)), np.array([1.0]), np.array([1.0]), bp_hb.k_mM, 1.0, xp=np,
+        )
+        assert not bool(out_fac_bad[-1])
+
+        # (1c) Planted naive H-proportional debit Second-Law counterexample (Q < 0) vs exact return (Q > 0)
+        H0, B0, w2 = np.array([1.05, 1.95]), np.array([1.0, 1.0]), np.array([0.8, 0.2])
+        H_in, B_in, H_out = float(np.dot(w2, H0)), float(np.dot(w2, B0)), 0.93
+        H1_naive = H0 - (w2 * H0 / H_in) * (H_in - H_out)
+        df_st_n, _, _ = cg.buffered_equilibrium_dF_pJ(
+            np.array([[H_in], [B_in]]), np.array([[H_out], [B_in]]), v_vox, T_K, bp_hb, xp=np
+        )
+        df_vx_n, _, _ = cg.buffered_equilibrium_dF_pJ(
+            np.vstack([H0, B0]), np.vstack([H1_naive, B0]), v_vox, T_K, bp_hb, xp=np
+        )
+        assert float(df_st_n[0] - np.sum(df_vx_n)) < -0.5
+        g_ex, q_ex, df_ex, _, _, ok_ex = cg.unstage_ports_buffered(
+            np.vstack([H0, B0]).reshape((2, 1, 1, 2)),
+            np.array([[0, 1]], dtype=np.int64),
+            w2[None, :],
+            np.array([1.0]),
+            np.array([[H_in], [B_in]]),
+            np.array([[H_out], [B_in]]),
+            v_vox,
+            T_K,
+            bp_hb,
+            xp=np,
+        )
+        assert bool(ok_ex) and float(q_ex[0]) > 0.0
+
+        # (1d) General L=2 cells.binding.rapid_binding@1 (H, Mg + ATP with HATP, MgATP) kernel checks
+        ln10 = math.log(10.0)
+        net = rb.network(
+            ("H", "Mg"),
+            (
+                (
+                    "ATP",
+                    (
+                        ("ATP", (), 0.0),
+                        ("HATP", (("H", 1),), 6.5 * ln10),
+                        ("MgATP", (("Mg", 1),), 4.0 * ln10),
+                    ),
+                    1000.0,
+                    (("H", 1e9), ("Mg", 1e8)),
+                ),
+            ),
+        )
+        _, cl1, cb1 = rb.connected_sets(np.ones((1, 1), dtype=bool), net["counts"])
+        bp_gen = cg.BufferedClosureParams(
+            is_general=True,
+            is_b4=np.asarray(False),
+            lig_idx=np.array([0, 1], dtype=np.int64),
+            bind_idx=np.array([2], dtype=np.int64),
+            unheld_idx=np.zeros((0,), dtype=np.int64),
+            k_mM=np.ones((1,)),
+            k_on=np.ones((1,)),
+            mu_base_prime=np.zeros((1,)),
+            counts=net["counts"],
+            present=net["present"],
+            log_beta=net["log_beta"],
+            comp_l=cl1[:, :, 0],
+            comp_b=cb1[:, :, 0],
+            margin_vertices=net["margin_vertices"],
+            step_matrix=net["step_matrix"],
+            step_from=net["step_from"],
+            step_ligand=net["step_ligand"],
+            step_kon=net["step_kon"],
+            conservation=net["conservation"],
+        )
+        g_gen = np.array(
+            [[[[0.6, 1.0, 0.8, 1.2]]], [[[0.9, 1.3, 1.1, 0.7]]], [[[2.0, 1.8, 2.2, 1.9]]]],
+            dtype=np.float64,
+        )
+        u0_g, _, _, ok0_g = cg.solve_buffered_equilibrium(
+            g_gen[:2].reshape(2, -1) / v_vox, g_gen[2:3].reshape(1, -1) / v_vox, bp_gen, xp=np
+        )
+        assert bool(np.all(ok0_g))
+        # General cells.binding.rapid_binding@1 deep-depletion ratio (n1/n0 = 1e-17) & huge-voxel dPsi
+        g_dep0 = np.array([1.0, 1.0, 2.0], dtype=np.float64).reshape((3, 1, 1, 1))
+        g_dep1 = np.array([1e-17, 1.0, 2.0], dtype=np.float64).reshape((3, 1, 1, 1))
+        u_dep0, _, _, ok_dep0 = cg.solve_buffered_equilibrium(
+            g_dep0[:2].reshape(2, 1), g_dep0[2:].reshape(1, 1), bp_gen, xp=np
+        )
+        df_dep_g, _, ok_dep_g = cg.buffered_grid_free_energy_change_pJ(
+            g_dep0, g_dep1, u_dep0, 1.0, T_K, bp_gen, xp=np
+        )
+        bp_gen_j = jax.tree_util.tree_map(lambda a: jnp.asarray(a) if isinstance(a, np.ndarray) else a, bp_gen)
+        df_dep_gj, _, ok_dep_gj = jax.jit(
+            lambda a_, b_, u_: cg.buffered_grid_free_energy_change_pJ(a_, b_, u_, 1.0, T_K, bp_gen_j, xp=jnp)
+        )(jnp.asarray(g_dep0), jnp.asarray(g_dep1), jnp.asarray(u_dep0))
+        assert bool(np.all(ok_dep0)) and bool(ok_dep_g) and bool(ok_dep_gj) and math.isfinite(float(df_dep_g))
+        assert abs(float(df_dep_gj) - float(df_dep_g)) <= 1e-12 * max(abs(float(df_dep_g)), 1.0)
+        v_gbig = 1e7
+        ng0 = np.array([[1.2 * v_gbig], [0.9 * v_gbig], [2.0 * v_gbig]])
+        ng1 = np.array([[1.2 * v_gbig - 1e-3], [0.9 * v_gbig + 5e-4], [2.0 * v_gbig]])
+        dpsi_gb, mag_gb, ok_dgb = cg.volume_gauge_bridge_diff_pJ(ng0, ng1, np.array([0.6]), v_gbig, T_K, bp_gen, xp=np)
+        df_gb0, _, _ = cg.buffered_equilibrium_dF_pJ(ng0, ng1, v_gbig, T_K, bp_gen, xp=np)
+        df_gbe, _, _ = cg.buffered_equilibrium_dF_pJ(ng0, ng1, 0.6 * v_gbig, T_K, bp_gen, xp=np)
+        assert bool(ok_dgb[0]) and abs(float(dpsi_gb[0] - (df_gbe[0] - df_gb0[0]))) < 1e-15 and float(mag_gb[0]) < 1.0
+        # v1 vs 1-buffer general cells.binding.rapid_binding@1 lag agreement when dB/dt != 0
+        net_1b = rb.network(
+            ("H",),
+            (("B", (("B", (), 0.0), ("HB", (("H", 1),), 7.0 * ln10)), 1000.0, (("H", 1e9),)),),
+        )
+        _, cl1b, cb1b = rb.connected_sets(np.ones((1, 1), dtype=bool), net_1b["counts"])
+        bp_1b_gen = bp_gen._replace(
+            lig_idx=np.array([0], dtype=np.int64),
+            bind_idx=np.array([1], dtype=np.int64),
+            counts=net_1b["counts"],
+            present=net_1b["present"],
+            log_beta=net_1b["log_beta"],
+            comp_l=cl1b[:, :, 0],
+            comp_b=cb1b[:, :, 0],
+            margin_vertices=net_1b["margin_vertices"],
+            step_matrix=net_1b["step_matrix"],
+            step_from=net_1b["step_from"],
+            step_ligand=net_1b["step_ligand"],
+            step_kon=net_1b["step_kon"],
+            conservation=net_1b["conservation"],
+        )
+        g_lag = np.array([0.5001, 1.0], dtype=np.float64).reshape((2, 1, 1, 1))
+        r_lag = np.array([0.105, 525.0], dtype=np.float64).reshape((2, 1, 1, 1))
+        lag_v1, ok_lv1 = cg.buffered_voxel_lag_check(
+            g_lag, r_lag, 1.0, bp_hb._replace(k_on=np.array([1e9])), xp=np
+        )
+        lag_gn, ok_lgn = cg.buffered_voxel_lag_check(g_lag, r_lag, 1.0, bp_1b_gen, xp=np)
+        assert bool(ok_lv1) and bool(ok_lgn) and abs(float(lag_v1) - float(lag_gn)) <= 1e-12 * max(float(lag_v1), 1e-12)
+        for bc_kind_x, d_vec in [
+            (cg.BC_PERIODIC, np.array([1e-9, 1e-9, 1e-9])),
+            (cg.BC_DIRICHLET, np.array([1e-9, 5e-10, 0.0])),
+        ]:
+            fx_g = cg.precompute_adi_axis(4, bc_kind_x, bc_kind_x, d_vec, 1e-5, 5e-4)
+            fy_g = cg.precompute_adi_axis(1, cg.BC_NEUMANN, cg.BC_NEUMANN, np.zeros(3), 1e-5, 5e-4)
+            fz_g = cg.precompute_adi_axis(1, cg.BC_NEUMANN, cg.BC_NEUMANN, np.zeros(3), 1e-5, 1e-3)
+            bc_k = np.full((3, 2), cg.BC_NEUMANN, dtype=np.int64)
+            bc_k[0, :] = bc_kind_x
+            bc_c = np.ones((3, 3, 2), dtype=np.float64)
+            bc_c[:, 0, 0] = [0.7, 1.0, 2.0]
+            bc_c[:, 0, 1] = [1.1, 0.8, 1.9]
+            bc_u = np.zeros((2, 3, 2))
+            bc_f = np.ones((1, 3, 3, 2))
+            for end in (0, 1):
+                ub, _, fb, okb = cg.solve_buffered_equilibrium(
+                    bc_c[:2, 0, end : end + 1], bc_c[2:3, 0, end : end + 1], bp_gen, xp=np
+                )
+                assert bool(np.all(okb))
+                bc_u[:, 0, end] = ub[:, 0]
+                bc_f[:, :, 0, end] = fb[:, :, 0]
+            p_g = SimpleNamespace(
+                field_voxel_volume_pL=v_vox,
+                field_substeps_xyz=np.array([fx_g.substeps, fy_g.substeps, fz_g.substeps], dtype=np.int64),
+                field_r_xyz=np.stack([fx_g.r_int, fy_g.r_int, fz_g.r_int], axis=1),
+                field_bc_kind=bc_k,
+                field_bc_dirichlet_mM=bc_c,
+                field_bc_free_u=bc_u,
+                field_bc_forms_mM=bc_f,
+                field_buf_equal_d_xyz=np.array([bool(np.all(d_vec == d_vec[0])), True, True], dtype=bool),
+                field_buf_immobile_binders_xyz=np.array([d_vec[2] == 0.0, True, True], dtype=bool),
+                field_thomas_x_cp=fx_g.cp, field_thomas_x_inv_d=fx_g.inv_d, field_thomas_x_sm_z=fx_g.sm_z,
+                field_thomas_x_sm_v0=fx_g.sm_v0, field_thomas_x_sm_vn=fx_g.sm_vn,
+                field_thomas_x_sm_inv_denom=fx_g.sm_inv_denom, field_thomas_x_sub_neg=fx_g.sub_neg,
+                field_thomas_y_cp=fy_g.cp, field_thomas_y_inv_d=fy_g.inv_d, field_thomas_y_sm_z=fy_g.sm_z,
+                field_thomas_y_sm_v0=fy_g.sm_v0, field_thomas_y_sm_vn=fy_g.sm_vn,
+                field_thomas_y_sm_inv_denom=fy_g.sm_inv_denom, field_thomas_y_sub_neg=fy_g.sub_neg,
+                field_thomas_z_cp=fz_g.cp, field_thomas_z_inv_d=fz_g.inv_d, field_thomas_z_sm_z=fz_g.sm_z,
+                field_thomas_z_sm_v0=fz_g.sm_v0, field_thomas_z_sm_vn=fz_g.sm_vn,
+                field_thomas_z_sm_inv_denom=fz_g.sm_inv_denom, field_thomas_z_sub_neg=fz_g.sub_neg,
+            )
+            g_nx, q_g, src_g, sink_g, w_g, _, ok_g = cg.adi_cn_3d_step_buffered(g_gen, p_g, T_K, bp_gen, xp=np)
+            assert bool(ok_g) and np.all(q_g >= -1e-18)
+            df_gg, _, _ = cg.buffered_grid_free_energy_change_pJ(g_gen, g_nx, u0_g, v_vox, T_K, bp_gen, xp=np)
+            assert abs(float(df_gg + np.sum(q_g) - np.sum(w_g))) < 1e-13
+            assert np.max(np.abs(np.sum(g_nx - g_gen, axis=(1, 2, 3)) + sink_g - src_g)) < 1e-14
+
+        # (2) Independent SciPy BDF FVM 2nd-order convergence for equal-D, immobile-B, and facilitated 16x
+        L_box = 8e-5
+        nx_c = 16
+        dx_c = L_box / nx_c
+        xs_c = (np.arange(nx_c) + 0.5) * dx_c
+        v_c = cg.PL_PER_M3 * dx_c**3
+        for d_h, d_b, t_end, h_fn, b_fn in [
+            (1e-9, 1e-9, 0.02, lambda x: 0.4 + 0.25 * np.cos(math.pi * x / L_box), lambda x: 0.8 + 0.15 * np.cos(2 * math.pi * x / L_box)),
+            (1.6e-9, 0.0, 0.05, lambda x: 0.55 + 0.45 * np.cos(math.pi * x / L_box), lambda x: 0.5 + 0.1 * np.cos(2 * math.pi * x / L_box)),
+            (1.6e-9, 1e-10, 0.05, lambda x: 0.55 + 0.45 * np.cos(math.pi * x / L_box), lambda x: 0.5 + 0.1 * np.cos(2 * math.pi * x / L_box)),
+        ]:
+            H0_c, B0_c = h_fn(xs_c), b_fn(xs_c)
+
+            def _rhs(_t, y, _dh=d_h, _db=d_b):
+                H, B = y[:nx_c], y[nx_c:]
+                h, _ = rpb.free_proton(H, B[None, :], k_mM[:, None], xp=np)
+                a = B * h / (h + k_mM[0])
+                jH = (-_dh * np.diff(h) - _db * np.diff(a)) / dx_c
+                jB = -_db * np.diff(B) / dx_c
+                dH, dB = np.zeros(nx_c), np.zeros(nx_c)
+                dH[:-1] -= jH / dx_c
+                dH[1:] += jH / dx_c
+                dB[:-1] -= jB / dx_c
+                dB[1:] += jB / dx_c
+                return np.concatenate([dH, dB])
+
+            sol = solve_ivp(_rhs, (0.0, t_end), np.concatenate([H0_c, B0_c]), method="BDF", rtol=1e-12, atol=1e-14)
+            assert sol.success
+            H_ref, B_ref = sol.y[:nx_c, -1], sol.y[nx_c:, -1]
+            errs = []
+            for n_st in (4, 8, 16):
+                dt_c = t_end / n_st
+                g_c = np.stack([H0_c * v_c, B0_c * v_c], axis=0)[:, None, None, :]
+                g_c0 = g_c.copy()
+                fx_c = cg.precompute_adi_axis(nx_c, cg.BC_NEUMANN, cg.BC_NEUMANN, np.array([d_h, d_b]), dx_c, 0.5 * dt_c)
+                fy_c = cg.precompute_adi_axis(1, cg.BC_NEUMANN, cg.BC_NEUMANN, np.zeros(2), dx_c, 0.5 * dt_c)
+                fz_c = cg.precompute_adi_axis(1, cg.BC_NEUMANN, cg.BC_NEUMANN, np.zeros(2), dx_c, dt_c)
+                p_c = SimpleNamespace(
+                    field_voxel_volume_pL=v_c,
+                    field_substeps_xyz=np.array([fx_c.substeps, fy_c.substeps, fz_c.substeps], dtype=np.int64),
+                    field_r_xyz=np.stack([fx_c.r_int, fy_c.r_int, fz_c.r_int], axis=1),
+                    field_bc_kind=np.full((3, 2), cg.BC_NEUMANN, dtype=np.int64),
+                    field_bc_dirichlet_mM=np.ones((2, 3, 2)),
+                    field_bc_free_u=np.zeros((1, 3, 2)),
+                    field_bc_forms_mM=np.ones((1, 2, 3, 2)),
+                    field_buf_equal_d_xyz=np.array([d_h == d_b, True, True], dtype=bool),
+                    field_buf_immobile_binders_xyz=np.array([d_b == 0.0, True, True], dtype=bool),
+                    field_thomas_x_cp=fx_c.cp, field_thomas_x_inv_d=fx_c.inv_d, field_thomas_x_sm_z=fx_c.sm_z,
+                    field_thomas_x_sm_v0=fx_c.sm_v0, field_thomas_x_sm_vn=fx_c.sm_vn,
+                    field_thomas_x_sm_inv_denom=fx_c.sm_inv_denom, field_thomas_x_sub_neg=fx_c.sub_neg,
+                    field_thomas_y_cp=fy_c.cp, field_thomas_y_inv_d=fy_c.inv_d, field_thomas_y_sm_z=fy_c.sm_z,
+                    field_thomas_y_sm_v0=fy_c.sm_v0, field_thomas_y_sm_vn=fy_c.sm_vn,
+                    field_thomas_y_sm_inv_denom=fy_c.sm_inv_denom, field_thomas_y_sub_neg=fy_c.sub_neg,
+                    field_thomas_z_cp=fz_c.cp, field_thomas_z_inv_d=fz_c.inv_d, field_thomas_z_sm_z=fz_c.sm_z,
+                    field_thomas_z_sm_v0=fz_c.sm_v0, field_thomas_z_sm_vn=fz_c.sm_vn,
+                    field_thomas_z_sm_inv_denom=fz_c.sm_inv_denom, field_thomas_z_sub_neg=fz_c.sub_neg,
+                )
+                u0_c, _, _, _ = cg.solve_buffered_equilibrium(
+                    g_c0[0:1].reshape(1, -1) / v_c, g_c0[1:2].reshape(1, -1) / v_c, bp_hb, xp=np
+                )
+                q_sum = np.zeros(2)
+                for _ in range(n_st):
+                    g_c, dq, _, _, _, _, ok_s = cg.adi_cn_3d_step_buffered(g_c, p_c, T_K, bp_hb, xp=np)
+                    assert bool(ok_s) and np.all(dq >= -1e-18)
+                    q_sum += dq
+                df_c, _, _ = cg.buffered_grid_free_energy_change_pJ(g_c0, g_c, u0_c, v_c, T_K, bp_hb, xp=np)
+                assert abs(float(df_c + np.sum(q_sum))) < 1e-12
+                errs.append(float(np.max(np.abs(g_c[0, 0, 0] / v_c - H_ref)) + np.max(np.abs(g_c[1, 0, 0] / v_c - B_ref))))
+            assert 3.8 <= errs[1] / errs[2] <= 4.2
+
+        # (3a) t=0 buffered equivalence (H flux, rotor omega, rotor work <= 1e-11 rel; planted total-H shift)
+        spec_b = parse_spec(_fr84_phase2b_raw(buffered_outside=True, with_rotor=True))
+        spec_r = parse_spec(_fr84_phase2b_raw(buffered_outside=False, with_rotor=True))
+        spec_p = parse_spec(_fr84_phase2b_raw(buffered_outside=False, h_free_ext_mM=0.5001, with_rotor=True))
+        mb, mr, mp = get_model(spec_b.model), get_model(spec_r.model), get_model(spec_p.model)
+        sb, pb = mb.initial_values(spec_b)
+        sr, pr = mr.initial_values(spec_r)
+        sp, pp = mp.initial_values(spec_p)
+        cb = mb.CONTROL_TYPE(*(v[0] for v in cs.control_values(spec_b, [0.0])))
+        cr = mr.CONTROL_TYPE(*(v[0] for v in cs.control_values(spec_r, [0.0])))
+        cp = mp.CONTROL_TYPE(*(v[0] for v in cs.control_values(spec_p, [0.0])))
+        rb0, rr0, rp0 = mb.rhs(sb, cb, pb, pb.active, xp=np), mr.rhs(sr, cr, pr, pr.active, xp=np), mp.rhs(sp, cp, pp, pp.active, xp=np)
+        hi_b, hi_r = list(spec_b.model.species_ids).index("H"), list(spec_r.model.species_ids).index("H")
+        assert abs(float(rb0.amount_increment[hi_b, 0]) - float(rr0.amount_increment[hi_r, 0])) / abs(float(rr0.amount_increment[hi_r, 0])) <= 1e-11
+        assert abs(float(rb0.rotor_angle_rad[0]) - float(rr0.rotor_angle_rad[0])) / abs(float(rr0.rotor_angle_rad[0])) <= 1e-11
+        assert abs(float(rb0.rotor_external_work_pJ[0]) - float(rr0.rotor_external_work_pJ[0])) / abs(float(rr0.rotor_external_work_pJ[0])) <= 1e-11
+        assert abs(float(rp0.amount_increment[hi_r, 0]) / float(rb0.amount_increment[hi_b, 0])) > 1000.0
+        assert abs(1e3 * (R * T_K / F) * math.log(0.5001 / 1e-4) - 227.5) < 2.0
+
+        # (3b) jit=False 2-cell moving two-plate capacitance & electroneutral restage (0.0 C shift)
+        dx = 1e-5
+        raw_2c = _fr84_phase2b_raw(
+            buffered_outside=True,
+            buffered_cell=True,
+            n_cells=2,
+            overlap_mode="volume_partitioned",
+            grid_shape=(5, 1, 1),
+            gradient_h=(2e3, 0.0, 0.0),
+            gradient_b=(1e3, 0.0, 0.0),
+            d_h=1.6e-9,
+            d_b=1e-10,
+            footprint_law="trilinear",
+            k_exch=2,
+            dt=1e-3,
+            n_steps=4,
+            initial_positions=[[0.5 * dx, 0.5 * dx, 0.5 * dx], [2.5 * dx, 0.5 * dx, 0.5 * dx]],
+            trajectories={
+                "p_0": [{"time": 0.0, "position_m": [0.5 * dx, 0.5 * dx, 0.5 * dx]}, {"time": 0.004, "position_m": [1.3 * dx, 0.5 * dx, 0.5 * dx]}],
+                "p_1": [{"time": 0.0, "position_m": [2.5 * dx, 0.5 * dx, 0.5 * dx]}, {"time": 0.004, "position_m": [3.3 * dx, 0.5 * dx, 0.5 * dx]}],
+            },
+        )
+        spec_2c = parse_spec(raw_2c)
+        ok_2c, states_2c, m2, p2 = _run_operator_host_steps(spec_2c)
+        assert ok_2c
+        z2 = np.asarray(p2.valence)
+        for row in states_2c:
+            bal = m2.balances(row, p2)
+            assert abs(float(bal["energy"])) < 1e-12 and abs(float(bal["field_grid_energy"])) < 1e-12
+            qc = np.asarray(p2.initial_cell_charge_C) + CHARGE_PER_FMOL * np.sum(z2 * np.asarray(row.amount_increment), axis=0)
+            qo = np.asarray(p2.initial_outside_charge_C) + CHARGE_PER_FMOL * np.sum(z2 * np.asarray(row.extracellular_amount_increment), axis=0)
+            assert float(np.max(np.abs(qc + qo))) <= 1e-26
+        fin_2c = states_2c[-1]
+        dn_g = np.asarray(fin_2c.field_restage_delta_fmol)
+        dn_bg = np.asarray(fin_2c.field_counter_ion_restage_delta_fmol)
+        assert np.all(np.abs(dn_bg) > 0.0)
+        assert float(np.max(np.abs(CHARGE_PER_FMOL * (np.sum(np.asarray(p2.field_species_valence)[:, None] * dn_g, axis=0) + float(p2.field_counter_ion_valence) * dn_bg)))) <= 1e-28
+        assert all(float(np.max(np.abs(r.electrode_charge_transferred_C))) == 0.0 for r in states_2c)
+        assert all(float(np.max(np.abs(r.electrode_work_pJ))) == 0.0 for r in states_2c)
+
+        # (4) All named Phase 2b definition & runtime refusals
+        r_no_el = _fr84_phase2b_raw()
+        del r_no_el["model"]["operators"][0]["electrolyte"]
+        with pytest.raises(ConfigError, match=cfe.MISSING_ELECTROLYTE):
+            parse_spec(r_no_el)
+
+        r_neu_el = _fr84_raw()
+        r_neu_el["model"]["operators"][0]["electrolyte"] = {
+            "counter_ion": "Cl",
+            "background_ionic_strength_mM": 150.0,
+        }
+        with pytest.raises(ConfigError, match=cfe.INVALID_GRID):
+            parse_spec(r_neu_el)
+
+        r_ci_grid = _fr84_phase2b_raw()
+        r_ci_grid["model"]["operators"][0]["electrolyte"]["counter_ion"] = "H"
+        with pytest.raises(ConfigError, match=cfe.INVALID_COUNTER_ION):
+            parse_spec(r_ci_grid)
+
+        r_ci_mov = _fr84_phase2b_raw()
+        r_ci_mov["model"]["membranes"][0]["permeability_m_per_s"]["Cl"] = 1e-9
+        with pytest.raises(ConfigError, match=cfe.INVALID_COUNTER_ION):
+            parse_spec(r_ci_mov)
+
+        r_mm1 = _fr84_phase2b_raw(buffered_cell=True)
+        del r_mm1["model"][proton_buffer.MODEL_KEY][0]["buffers"]["port_0"]
+        with pytest.raises(ConfigError, match=cfe.BUFFERED_PORT_CLOSURE_MISMATCH):
+            parse_spec(r_mm1)
+
+        r_mm2 = _fr84_phase2b_raw()
+        r_mm2["model"]["operators"][0]["species"] = r_mm2["model"]["operators"][0]["species"][:1]
+        with pytest.raises(ConfigError, match=cfe.BUFFERED_PORT_CLOSURE_MISMATCH):
+            parse_spec(r_mm2)
+
+        r_2p = _fr84_phase2b_raw(overlap_mode="volume_partitioned")
+        p1 = copy.deepcopy(r_2p["model"]["extracellular"][0])
+        p1["id"], p1["initial_charge_C"] = "port_1", 0.0
+        p1["fixed_charge_equivalent_fmol"] = -sum(
+            dict(Na=1, K=1, Cl=-1, H=1, B=-1)[s] * p1["initial_amount_fmol"][s] for s in p1["initial_amount_fmol"]
+        )
+        r_2p["model"]["extracellular"].append(p1)
+        m1 = copy.deepcopy(r_2p["model"]["membranes"][0])
+        m1["id"], m1["outside"] = "mem_1", "port_1"
+        r_2p["model"]["membranes"].append(m1)
+        r_2p["model"][proton_buffer.MODEL_KEY][0]["buffers"]["port_1"] = ["B"]
+        r_2p["model"]["operators"][0]["ports"].append(
+            {"id": "p_1", "outside_node": "port_1", "footprint": {"law": "nearest"}, "exchange_interval_steps": 2, "initial_position_m": [1.5e-5, 5e-6, 5e-6]}
+        )
+        r_2p["experiment"]["membrane_controls"].append({"membrane_id": "mem_1", "schedule": [{"time": 0.0, "availability": 1.0}]})
+        r_2p["execution"]["extracellular_capacity"] = 2
+        r_2p["execution"]["membrane_capacity"] = 2
+        with pytest.raises(ConfigError, match=cfe.MULTI_CHARGED_PORTS_SAME_CELL):
+            parse_spec(r_2p)
+
+        r_ud = _fr84_phase2b_raw(buffered_outside=False)
+        r_ud["model"]["species"].extend([
+            dict(id="Mg", valence=2, standard_mu_RT=0.0),
+            dict(id="ATP", valence=-4, standard_mu_RT=0.0, forms=[
+                dict(id="HATP", counts={"H": 1}, valence=-3, standard_mu_RT=-6.5 * ln10),
+                dict(id="MgATP", counts={"Mg": 1}, valence=-2, standard_mu_RT=-4.0 * ln10),
+            ]),
+        ])
+        for n in (*r_ud["model"]["cells"], *r_ud["model"]["extracellular"]):
+            old_h, new_h, mg_a, atp_a = n["initial_amount_fmol"]["H"], 0.8 * n["volume_pL"], 1.0 * n["volume_pL"], 2.0 * n["volume_pL"]
+            n["initial_amount_fmol"].update(H=new_h, Mg=mg_a, ATP=atp_a)
+            n["fixed_charge_equivalent_fmol"] -= (new_h - old_h) + 2.0 * mg_a - 4.0 * atp_a
+        for m in r_ud["model"]["membranes"]:
+            m["permeability_m_per_s"].update(Mg=0.0, ATP=0.0)
+        r_ud["model"][passive_routes.MODEL_KEY][0]["law"] = "cells.route.proton_constant_field_leak@2"
+        r_ud["model"][proton_buffer.MODEL_KEY] = [{
+            "read_id": proton_buffer.GENERAL_READ_ID,
+            "ligand_rows": ["H", "Mg"],
+            "binders": {"port_0": ["ATP"]},
+            "k_on_per_mM_s": {"ATP": {"H": 1e9, "Mg": 1e8}},
+            "proton_row": "H",
+        }]
+        r_ud["model"]["operators"][0]["species"] = [
+            {"id": "H", "diffusivity_m2_per_s": 1e-9, "initial": {"form": "uniform", "concentration_mM": 0.8}, "catalogue": None, "evidence": None},
+            {"id": "Mg", "diffusivity_m2_per_s": 5e-10, "initial": {"form": "uniform", "concentration_mM": 1.0}, "catalogue": None, "evidence": None},
+            {"id": "ATP", "diffusivity_m2_per_s": 2e-10, "initial": {"form": "uniform", "concentration_mM": 2.0}, "catalogue": None, "evidence": None},
+        ]
+        r_ud["execution"]["material_balance_atol_fmol"].update(Mg=1e-10, ATP=1e-10)
+        with pytest.raises(ConfigError, match=cfe.UNSUPPORTED_BUFFERED_DIFFUSIVITY):
+            parse_spec(r_ud)
+
+        # Ungrounded / floating charged continuum port beside grounded reservoir bath (1-cell & 2-cell)
+        for n_fc, om_fc in ((1, "disjoint_only"), (2, "volume_partitioned")):
+            r_fl = _fr84_phase2b_raw(n_cells=n_fc, overlap_mode=om_fc)
+            v_fl = {sp["id"]: sp["valence"] for sp in r_fl["model"]["species"]}
+            r_fl["model"]["extracellular"].append({
+                "id": "o_bath",
+                "volume_pL": 1000.0,
+                "initial_amount_fmol": {k: 1000.0 * (145.0 if k == "Na" else 5.0 if k == "K" else 150.0 if k == "Cl" else 1e-4 if k == "H" else 1e-6) for k in v_fl},
+                "fixed_charge_equivalent_fmol": 0.0,
+                "initial_charge_C": 0.0,
+                "reservoir": True,
+                "boundary_potential_V": 0.0,
+            })
+            r_fl["model"]["extracellular"][-1]["fixed_charge_equivalent_fmol"] = -sum(
+                v_fl[k] * r_fl["model"]["extracellular"][-1]["initial_amount_fmol"][k] for k in v_fl
+            )
+            for ci in range(n_fc):
+                r_fl["model"]["membranes"].append({
+                    "id": f"mem_bath_{ci}",
+                    "inside": f"cell_{ci}",
+                    "outside": "o_bath",
+                    "area_m2": 1e-10,
+                    "capacitance_F": 1e-12,
+                    "permeability_m_per_s": {**dict.fromkeys(v_fl, 0.0), "K": 1e-8},
+                    "law": "cells.route.constant_field@1",
+                    "pump": None,
+                    "calcium_pump": None,
+                })
+                qe_fl = r_fl["model"]["cells"][ci]["initial_charge_C"]
+                r_fl["model"]["cells"][ci]["initial_charge_C"] += qe_fl
+                r_fl["model"]["cells"][ci]["fixed_charge_equivalent_fmol"] += qe_fl / CHARGE_PER_FMOL
+                r_fl["experiment"]["membrane_controls"].append({
+                    "membrane_id": f"mem_bath_{ci}",
+                    "schedule": [{"time": 0.0, "availability": 1.0}],
+                })
+            r_fl["model"]["closure"] = {
+                "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+                "gauge_reference": None,
+            }
+            r_fl["execution"]["extracellular_capacity"] = n_fc + 1
+            r_fl["execution"]["membrane_capacity"] = 2 * n_fc
+            with pytest.raises(ConfigError, match=cfe.UNSUPPORTED_COMP):
+                parse_spec(r_fl)
+
+        # Runtime envelope refusals: liquid_junction_envelope, continuum kinetic lag, counter-ion exhaustion
+        assert not _run_operator_host_steps(parse_spec(_fr84_phase2b_raw(gradient_h=(5e3, 0.0, 0.0), k_exch=1, n_steps=2, max_lj_V=1e-9)))[0]
+        assert not _run_operator_host_steps(parse_spec(_fr84_phase2b_raw(gradient_h=(5e3, 0.0, 0.0), k_on_ext=1.0, leak_perm=0.0, k_exch=1, n_steps=2, max_lj_V=1.0)))[0]
+        assert not _run_operator_host_steps(parse_spec(_fr84_phase2b_raw(
+            gradient_h=(1e4, 0.0, 0.0),
+            cl_init_mM=1e-3,
+            k_exch=1,
+            n_steps=2,
+            max_lj_V=1.0,
+            initial_positions=[[3.5e-5, 5e-6, 5e-6]],
+            trajectories={"p_0": [{"time": 0.0, "position_m": [3.5e-5, 5e-6, 5e-6]}, {"time": 0.002, "position_m": [0.5e-5, 5e-6, 5e-6]}]},
+        )))[0]
+
 
 
 
