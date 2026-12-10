@@ -661,7 +661,14 @@ against new, at no difference). What changed, in the reader alone:
   and what is said of a field is said once its rows are all read, from those facts in the order of the rows, so the
   order rows are taken in changes no word; a chunk's least and most is held once the last of its rows is added. On a
   field of 128 an axis and 12 saved times, in Node, paced: the row looked at was held 3.5 s after the check began, six
-  rows after its first, and is now its first, 0.4 s after; the check took 4.4 s, now 2.7 s.
+  rows after its first, and is now its first, 0.4 s after; the check took 4.4 s, now 2.7 s. Asking never throws: a time
+  whose field's saved times are not as the index says is left out of the rows asked for, and `fieldRowsHeld` gives
+  false there; before, both threw the times' problem (`chunk.time`, `segment.support`) and stopped the check, in 5 of
+  `field-grid`'s play variants, found by the sweep that follows. Swept, problem for problem in order: the reader asking
+  for rows first as a page would (every grid field's rows at the run's end before its check, another time at its
+  pauses) against the plain reader, on `field-grid`'s 4,965 variants (4,930 read by the reader), `field-exchange`'s
+  2,605 (2,576) and `bodies-in-medium`'s 1,438 (1,429); and the tools' validator against the asking reader on the
+  grid's 364 values and the exchange's 3,900: no difference.
 - **Each data file is read once by the check,** and the row asked for first once for the check and the picture
   together: a file of fields' rows is read with its rows (its digest and every check of its rows at once), the others
   first; a row's files are unpinned once no row left needs them, and let go but those of a row asked for first, which
