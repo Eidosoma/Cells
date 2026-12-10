@@ -19,6 +19,12 @@ unrelated operators beside rotors) is present.
 PROTON_BUFFER_KIND_ID = "cells.kind.rapid_proton_buffer@1"
 REACTIONS_LAW_ID = "cells.operator.local_species_reactions@1"
 PASSIVE_REACTION_LAW_ID = "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+PASSIVE_SATURABLE_REACTION_LAW_ID = (
+    "cells.species_reaction.reversible_saturable_detailed_balance@1"
+)
+PASSIVE_REACTION_LAW_IDS = frozenset(
+    (PASSIVE_REACTION_LAW_ID, PASSIVE_SATURABLE_REACTION_LAW_ID)
+)
 VOLUME_FIELDS = frozenset({"volume", "extracellular_volume"})
 
 
@@ -135,17 +141,19 @@ def passive_reactions_refusal(spec, declaration, *, require_buffer=False):
     if changer is not None:
         return f"volume-changing operator {changer} is refused beside buffered or rotor reactions"
     for reaction in declaration.reactions:
-        if reaction.law != PASSIVE_REACTION_LAW_ID:
+        if reaction.law not in PASSIVE_REACTION_LAW_IDS:
+            allowed = ", ".join(sorted(PASSIVE_REACTION_LAW_IDS))
             return (
                 f"reaction {reaction.id!r} uses {reaction.law}; only passive closed reactions "
-                f"({PASSIVE_REACTION_LAW_ID}) are admitted here"
+                f"({allowed}) are admitted here"
             )
         if reaction.kind != "closed":
             return f"reaction {reaction.id!r} is {reaction.kind}, not closed"
-        if reaction.factors:
-            return f"reaction {reaction.id!r} declares rate factors"
-        if reaction.catalyst is not None:
-            return f"reaction {reaction.id!r} declares a catalyst"
+        if reaction.law == PASSIVE_REACTION_LAW_ID:
+            if reaction.factors:
+                return f"reaction {reaction.id!r} declares rate factors"
+            if reaction.catalyst is not None:
+                return f"reaction {reaction.id!r} declares a catalyst"
 
     closure = _proton_buffer_declaration(spec)
     listed = {s.identity.id for s in declaration.species}

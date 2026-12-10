@@ -29,6 +29,10 @@ FREE_ENERGY_DIGITS = species_registry.FREE_ENERGY_DIGITS
 POTENTIAL_ULPS = species_registry.POTENTIAL_ULPS
 EPS = species_registry.EPS
 PASSIVE_REACTION_LAW = "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+PASSIVE_SATURABLE_REACTION_LAW = (
+    "cells.species_reaction.reversible_saturable_detailed_balance@1"
+)
+PASSIVE_REACTION_LAWS = frozenset((PASSIVE_REACTION_LAW, PASSIVE_SATURABLE_REACTION_LAW))
 LOCAL_REACTIONS_LAW = "cells.operator.local_species_reactions@1"
 PROTON_BUFFER_KIND = "cells.kind.rapid_proton_buffer@1"
 DEFAULT_C0_MM = 1000.0
@@ -1422,7 +1426,7 @@ def audit_spec(
                                 {"reaction": rxn.id, "charge_delta": charge_delta},
                             )
                         )
-                if rxn.law != PASSIVE_REACTION_LAW:
+                if rxn.law not in PASSIVE_REACTION_LAWS:
                     reactions_report.append(
                         {
                             "id": f"reaction:{rxn.id}",

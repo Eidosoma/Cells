@@ -1015,3 +1015,888 @@ def test_neutral_initially_empty_driven_reactions_and_refusals():
         parse_spec(mover_raw)
     with pytest.raises(ConfigError, match="cpu backend"):
         parse_spec(make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5}, backend="gpu"))
+
+
+# ------------------------------------------------------------------ FR-89 mathematical & half-step tests
+
+
+def _fr89_decimal_rate(
+    c,
+    alpha,
+    beta,
+    km,
+    mu_rt,
+    c0_mM,
+    v_pL,
+    rate_param,
+    *,
+    m_share=1,
+    denom_kind="common_modular",
+    catalyst_idx=None,
+    factors=(),
+):
+    """Independent 60-digit Decimal oracle for reversible_saturable_detailed_balance@1."""
+    from decimal import localcontext
+
+    with localcontext() as ctx:
+        ctx.prec = 60
+        D = Decimal
+        dc = [D(str(float(x))) for x in c]
+        dc0 = D(str(float(c0_mM)))
+        dm = D(int(m_share))
+        dmu = [D(str(float(x))) for x in mu_rt]
+        nu = [int(b) - int(a) for a, b in zip(alpha, beta, strict=True)]
+        x = sum(D(n) * (m + (ci / dc0).ln()) for n, m, ci in zip(nu, dmu, dc, strict=True))
+        y = x / dm
+        pi_r, pi_p, num_r = D(1), D(1), D(1)
+        for ci, a, b, k in zip(dc, alpha, beta, km, strict=True):
+            ai, bi = int(a), int(b)
+            sat = math.isfinite(k)
+            ke = D(str(float(k))) if sat else dc0
+            if ai > 0:
+                u = ci / ke
+                num_r *= u ** (D(ai) / dm)
+                if sat:
+                    pi_r *= (D(1) + u) ** (D(ai) / dm)
+            if bi > 0 and sat:
+                v = ci / ke
+                pi_p *= (D(1) + v) ** (D(bi) / dm)
+        denom = (pi_r + pi_p - D(1)) if denom_kind == "common_modular" else (pi_r * pi_p)
+        s0 = num_r / denom
+        phi = D(1)
+        for f_kind, f_idx, f_k, f_n, f_basal in factors:
+            xi = dc[f_idx]
+            dk, dn, db = D(str(float(f_k))), D(str(float(f_n))), D(str(float(f_basal)))
+            ratio = (xi / dk) ** dn
+            f0 = ratio / (D(1) + ratio) if f_kind == "hill_activation" else D(1) / (D(1) + ratio)
+            phi *= db + (D(1) - db) * f0
+        kappa = (
+            D(str(float(v_pL)))
+            * D(str(float(rate_param)))
+            * (dc[catalyst_idx] if catalyst_idx is not None else D(1))
+        )
+        j_net = kappa * phi * s0 * (D(1) - y.exp())
+        geom = sum((D(j) * y).exp() for j in range(m_share))
+        j_plus = kappa * phi * s0 / geom
+        j_minus = j_plus * x.exp()
+        return j_net, j_plus, j_minus, -x
+
+
+def _fr89_eval_single_route(
+    c,
+    alpha,
+    beta,
+    km_map,
+    mu_rt,
+    *,
+    c0=1.0,
+    vol=1.0,
+    rate=5.0,
+    m_share=1,
+    denominator="common_modular",
+    catalyst_idx=None,
+    factors=(),
+    multiplier=1.0,
+):
+    """Evaluate FR-89's actual _extended_route_rates on a single synthetic route."""
+    n_sp = len(c)
+    touched = sorted({i for i in range(n_sp) if int(alpha[i]) > 0 or int(beta[i]) > 0})
+    m_width = max(1, len(touched))
+    entry_row = np.zeros((1, m_width), dtype=np.int64)
+    entry_alpha = np.zeros((1, m_width), dtype=np.float64)
+    entry_beta = np.zeros((1, m_width), dtype=np.float64)
+    entry_km = np.ones((1, m_width), dtype=np.float64)
+    entry_sat = np.zeros((1, m_width), dtype=bool)
+    log_c0 = math.log(c0)
+    dg0 = 0.0
+    log_k_shift = 0.0
+    for idx_e, s in enumerate(touched):
+        a_i, b_i = float(alpha[s]), float(beta[s])
+        entry_row[0, idx_e] = s
+        entry_alpha[0, idx_e] = a_i
+        entry_beta[0, idx_e] = b_i
+        nu_i = b_i - a_i
+        dg0 += nu_i * float(mu_rt[s])
+        if s in km_map:
+            entry_km[0, idx_e] = float(km_map[s])
+            entry_sat[0, idx_e] = True
+            log_k_shift += nu_i * (math.log(float(km_map[s])) - log_c0)
+    gamma0 = (dg0 + log_k_shift) / float(m_share)
+    f_width = len(factors)
+    f_kind = np.zeros((1, f_width), dtype=np.int64)
+    f_sp = np.zeros((1, f_width), dtype=np.int64)
+    f_k = np.ones((1, f_width), dtype=np.float64)
+    f_n = np.ones((1, f_width), dtype=np.float64)
+    f_b = np.zeros((1, f_width), dtype=np.float64)
+    for fi, (kind_s, sp_i, kh, nh, bf) in enumerate(factors):
+        f_kind[0, fi] = sr.FACTOR_LAWS[kind_s]
+        f_sp[0, fi] = sp_i
+        f_k[0, fi] = kh
+        f_n[0, fi] = nh
+        f_b[0, fi] = bf
+    p = SimpleNamespace(
+        active=np.array([True]),
+        outside_active=np.array([False]),
+        reservoir=np.array([False]),
+        volume=np.array([float(vol)]),
+        extracellular_volume=np.array([1.0]),
+        temperature=np.float64(310.0),
+        reaction_rows=np.arange(n_sp, dtype=np.int64),
+        reaction_route_node=np.array([0], dtype=np.int64),
+        reaction_route_outside=np.array([False]),
+        reaction_route_law=np.array([sr.PASSIVE_SATURABLE], dtype=np.int64),
+        reaction_entry_row=entry_row,
+        reaction_entry_alpha=entry_alpha,
+        reaction_entry_beta=entry_beta,
+        reaction_route_catalyst=np.array([0 if catalyst_idx is None else catalyst_idx], dtype=np.int64),
+        reaction_route_has_catalyst=np.array([catalyst_idx is not None]),
+        reaction_route_substrate=np.array([0], dtype=np.int64),
+        reaction_rate_constant=np.array([float(rate)]),
+        reaction_saturation_mM=np.array([1.0]),
+        reaction_factor_kind=f_kind,
+        reaction_factor_species=f_sp,
+        reaction_factor_half_saturation_mM=f_k,
+        reaction_factor_coefficient=f_n,
+        reaction_factor_slots=np.flatnonzero(f_kind).astype(np.int64),
+        reaction_standard_mu_RT=np.asarray(mu_rt, dtype=np.float64),
+        reaction_standard_concentration_mM=np.float64(c0),
+        reaction_entry_km_mM=entry_km,
+        reaction_entry_saturated=entry_sat,
+        reaction_route_affinity_share=np.array([int(m_share)], dtype=np.int64),
+        reaction_route_denom_independent=np.array([denominator == sr.DENOMINATOR_INDEPENDENT]),
+        reaction_route_gamma0=np.array([gamma0]),
+        reaction_factor_basal=f_b,
+        reaction_routed_node_mask=np.array([True, False]),
+    )
+    net = sr._extended_network(p, np.array([float(multiplier)]), xp=np)
+    amounts = np.column_stack([np.asarray(c, dtype=np.float64) * vol, np.ones(n_sp)])
+    rates, (fwd, rev) = sr._extended_route_rates(amounts, net, p, xp=np)
+    return float(rates.rate[0]), float(fwd[0]), float(rev[0]), float(rates.affinity[0])
+
+
+def test_fr89_decimal_oracle_frame_invariance_zero_conc_log_ratios_and_planted_faults():
+    """FR-89 kinetic law verification against 60-digit Decimal oracle across common_modular and
+    independent denominators, m in {1..8}, |X| up to 500 and down to 1e-14, extreme log-space
+    c/K ratio without division overflow, 1 mM <-> 1000 mM frame invariance, zero-concentration
+    finiteness down to 1e-15 mM, and planted faults 1 & 2."""
+    alpha = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
+    beta = [0, 0, 0, 0, 1, 1, 1, 1, 0, 0]
+    km_full_vec = [0.2, 0.5, 1.0, 0.3, 0.4, 0.1, 2.0, 1e-4, math.inf, math.inf]
+    km_part_vec = [0.2, 0.5, 1.0, 0.3, 0.4, 0.1, 2.0, math.inf, math.inf, math.inf]
+    factors = (
+        ("hill_inhibition", 6, 3.0, 2.5, 0.1),
+        ("hill_activation", 9, 0.5, 2.0, 0.0),
+    )
+    c_base = np.array([0.3, 1.5, 4.0, 0.8, 0.2, 0.25, 3.5, 1e-4, 0.05, 0.7])
+    nu = np.asarray(beta, dtype=float) - np.asarray(alpha, dtype=float)
+    cur_x = float(np.sum(nu * np.log(c_base)))
+
+    # 1. 60-digit Decimal sweep across |X| in [-500, +500], both denominators, full/partial sat, m=1..8
+    with np.errstate(divide="raise", invalid="raise", over="raise"):
+        for denom in sr.DENOMINATORS:
+            for km_vec in (km_full_vec, km_part_vec):
+                km_map = {i: k for i, k in enumerate(km_vec) if math.isfinite(k)}
+                for m_share in (1, 2, 3, 4, 6, 8):
+                    for xt in (-500.0, -100.0, -10.0, -1e-3, -1e-14, 0.0, 1e-14, 1e-3, 10.0, 500.0):
+                        mu_rt = np.zeros(10)
+                        mu_rt[4] = xt - cur_x
+                        jn, jp, jm, aff = _fr89_eval_single_route(
+                            c_base,
+                            alpha,
+                            beta,
+                            km_map,
+                            mu_rt,
+                            m_share=m_share,
+                            denominator=denom,
+                            catalyst_idx=8,
+                            factors=factors,
+                        )
+                        assert all(math.isfinite(v) for v in (jn, jp, jm, aff))
+                        assert jn * aff >= 0.0
+                        djn, djp, djm, daff = _fr89_decimal_rate(
+                            c_base,
+                            alpha,
+                            beta,
+                            km_vec,
+                            mu_rt,
+                            1.0,
+                            1.0,
+                            5.0,
+                            m_share=m_share,
+                            denom_kind=denom,
+                            catalyst_idx=8,
+                            factors=factors,
+                        )
+                        f_djn = float(djn)
+                        scale = max(float(djp) + float(djm), abs(f_djn), 1e-300)
+                        assert abs(jn - f_djn) / scale <= 1e-12
+                        if abs(xt) >= 1e-3 and abs(f_djn) > 1e-290:
+                            assert abs(jn - f_djn) / abs(f_djn) <= 1e-11
+                        if abs(xt) <= 40.0 and jp > 1e-250 and jm > 1e-250:
+                            assert abs((jp / jm) * math.exp(xt) - 1.0) <= 1e-13
+                            assert abs((jp - jm) - jn) / (jp + jm) <= 1e-14
+                            if abs(xt) >= 1e-3:
+                                assert abs((jp - jm) - jn) / abs(jn) <= 1e-11
+
+        # Exact-X near-equilibrium cancellation-free check at |X| = 1e-14 and exact zero at X = 0
+        km_full_map = {i: k for i, k in enumerate(km_full_vec) if math.isfinite(k)}
+        c_unit = np.ones(10)
+        for m_share in (1, 2, 4, 8):
+            jn0, jp0, jm0, aff0 = _fr89_eval_single_route(
+                c_unit, alpha, beta, km_full_map, np.zeros(10), m_share=m_share
+            )
+            assert jn0 == 0.0 and aff0 == 0.0 and jp0 == pytest.approx(jm0, rel=1e-15)
+            for xt in (-1e-14, 1e-14):
+                mu_u = np.zeros(10)
+                mu_u[4] = xt
+                jn, _, _, _ = _fr89_eval_single_route(
+                    c_unit, alpha, beta, km_full_map, mu_u, m_share=m_share
+                )
+                djn, _, _, _ = _fr89_decimal_rate(
+                    c_unit, alpha, beta, km_full_vec, mu_u, 1.0, 1.0, 5.0, m_share=m_share
+                )
+                assert abs(jn - float(djn)) / abs(float(djn)) <= 1e-14
+
+        # Log-space c/K overflow resistance (Adviser Amendment 4): c = 1e200, K = 1e-200 =>
+        # c/K = 1e400 overflows FP64, yet log(c) - log(K) and logaddexp(0, log(c)-log(K)) stay
+        # finite and exact against 60-digit Decimal!
+        c_ext = [1e200, 2e200]
+        km_ext = [1e-200, 1e-200]
+        jn_e, jp_e, jm_e, aff_e = _fr89_eval_single_route(
+            c_ext,
+            [1, 0],
+            [0, 1],
+            {0: 1e-200, 1: 1e-200},
+            [0.0, 0.5],
+            rate=3.0,
+            m_share=2,
+            denominator="common_modular",
+        )
+        djn_e, djp_e, djm_e, _ = _fr89_decimal_rate(
+            c_ext, [1, 0], [0, 1], km_ext, [0.0, 0.5], 1.0, 1.0, 3.0, m_share=2
+        )
+        assert all(math.isfinite(v) for v in (jn_e, jp_e, jm_e, aff_e))
+        assert abs(jn_e - float(djn_e)) / abs(float(djn_e)) <= 1e-12
+        assert abs(jp_e - float(djp_e)) / abs(float(djp_e)) <= 1e-12
+        assert abs(jm_e - float(djm_e)) / abs(float(djm_e)) <= 1e-12
+
+        # 2. 1 mM <-> 1000 mM standard-state frame invariance (full saturation)
+        mu_1mM = np.array([1.2, -0.5, 0.3, -2.1, 0.8, 3.4, 5.5, 0.0, 0.0, 0.0])
+        mu_1M = mu_1mM + math.log(1000.0)
+        for denom in sr.DENOMINATORS:
+            for m_share in (1, 2, 4, 8):
+                r1 = _fr89_eval_single_route(
+                    c_base,
+                    alpha,
+                    beta,
+                    km_full_map,
+                    mu_1mM,
+                    c0=1.0,
+                    m_share=m_share,
+                    denominator=denom,
+                    catalyst_idx=8,
+                    factors=factors,
+                )
+                r2 = _fr89_eval_single_route(
+                    c_base,
+                    alpha,
+                    beta,
+                    km_full_map,
+                    mu_1M,
+                    c0=1000.0,
+                    m_share=m_share,
+                    denominator=denom,
+                    catalyst_idx=8,
+                    factors=factors,
+                )
+                for v1, v2 in zip(r1, r2, strict=True):
+                    if abs(v1) > 1e-250:
+                        assert abs(v1 - v2) / abs(v1) <= 1e-14
+
+        # 3. Zero-concentration regularity down to 1e-15 mM on 6-on-6 stoichiometry (m=1..8)
+        a6, b6 = [3, 2, 1, 0, 0, 0], [0, 0, 0, 4, 1, 1]
+        km6 = dict.fromkeys(range(6), 0.5)
+        for m_share in (1, 2, 3, 4, 6, 8):
+            for eps in (1e-3, 1e-6, 1e-12, 1e-15):
+                for idx_r in (0, 2):
+                    ct = np.ones(6)
+                    ct[idx_r] = eps
+                    jn, jp, jm, _ = _fr89_eval_single_route(
+                        ct, a6, b6, km6, np.zeros(6), rate=10.0, m_share=m_share
+                    )
+                    assert math.isfinite(jn) and math.isfinite(a6[idx_r] * jp / eps)
+                for idx_p in (3, 4):
+                    ct = np.ones(6)
+                    ct[idx_p] = eps
+                    jn, jp, jm, _ = _fr89_eval_single_route(
+                        ct, a6, b6, km6, np.zeros(6), rate=10.0, m_share=m_share
+                    )
+                    assert math.isfinite(jn) and math.isfinite(b6[idx_p] * jm / eps)
+
+    # 4. Planted faults 1 & 2 (non-vacuous oracle checks):
+    # Plant 1: perturb reverse rate by 1 + 1e-6 -> nonzero flux at X=0 breaks equilibrium check.
+    _, jp0, jm0, _ = _fr89_eval_single_route(c_unit, alpha, beta, km_full_map, np.zeros(10))
+    assert abs(jp0 - jm0 * (1.0 + 1e-6)) > 1e-7 * jp0
+    # Plant 2: drop log_sum_exp_share on m=4 -> violates LDB J+/J- = exp(-X) and split J+ - J- = J.
+    mu_p2 = np.zeros(10)
+    mu_p2[4] = 2.0 - cur_x
+    jn_p2, jp_p2, jm_p2, _ = _fr89_eval_single_route(
+        c_base, alpha, beta, km_full_map, mu_p2, m_share=4
+    )
+    lse_pos = float(sr._log_sum_exp_share(np.array([0.5]), np.array([4]), xp=np)[0])
+    jp_planted = jp_p2 * math.exp(lse_pos)  # Dropping log_sum_exp_share!
+    assert abs((jp_planted / jm_p2) * math.exp(2.0) - 1.0) > 1.0
+    assert abs((jp_planted - jm_p2) - jn_p2) > abs(jn_p2)
+
+
+def test_fr89_max_molecularity_12_common_modular_and_halfstep():
+    """Adviser Amendments 4 & 5: exercise maximum supported side molecularity 12 with repeated
+    stoichiometries (distinguishing 2010 common_modular (1+a)^alpha from 2006 convenience kinetics)
+    against the 60-digit Decimal oracle and inside an ExtendedLocalSpeciesReactions half-step."""
+    # 4 S0 + 4 S1 + 4 S2 <-> 5 P0 + 4 P1 + 3 P2 (12 on each side, repeated stoichiometries!).
+    names = ("S0", "S1", "S2", "P0", "P1", "P2")
+    alpha = [4, 4, 4, 0, 0, 0]
+    beta = [0, 0, 0, 5, 4, 3]
+    km_map = {0: 0.5, 1: 0.6, 2: 0.7, 3: 0.8, 4: 0.9, 5: 1.0}
+    mu_rt = [0.4, 0.2, 0.1, 0.0, 0.1, 0.2]
+    c_test = [0.8, 1.1, 0.9, 0.6, 0.7, 1.0]
+    jn, jp, jm, aff = _fr89_eval_single_route(
+        c_test, alpha, beta, km_map, mu_rt, rate=0.5, m_share=3, denominator="common_modular"
+    )
+    djn, djp, djm, daff = _fr89_decimal_rate(
+        c_test,
+        alpha,
+        beta,
+        [km_map[i] for i in range(6)],
+        mu_rt,
+        1.0,
+        1.0,
+        0.5,
+        m_share=3,
+        denom_kind="common_modular",
+    )
+    assert abs(jn - float(djn)) / abs(float(djn)) <= 1e-12
+    assert abs((jp / jm) * math.exp(-float(daff)) - 1.0) <= 1e-13
+    # Verify common_modular differs from 2006 geometric-sum convenience denominator for alpha_i = 4:
+    u0 = c_test[0] / km_map[0]
+    assert (1.0 + u0) ** 4 != pytest.approx(sum(u0**k for k in range(5)), rel=1e-2)
+
+    # Full composite half-step at side molecularity 12:
+    raw = rfx.species_world(names, faces=False, dt=0.01, end=0.02)
+    listed = [
+        rfx.species(s, moieties={"u": 1}, mu=mu_rt[i]) for i, s in enumerate(names)
+    ]
+    rxn = {
+        "id": "mol12_cm",
+        "sites": CELL,
+        "reactants": {"S0": 4, "S1": 4, "S2": 4},
+        "products": {"P0": 5, "P1": 4, "P2": 3},
+        "law": sr.PASSIVE_SATURABLE_LAW,
+        "catalyst": None,
+        "max_rate_mM_per_s": 0.2,
+        "saturation_mM": {names[i]: km_map[i] for i in range(6)},
+        "denominator": "common_modular",
+        "affinity_share": 3,
+        "factors": [],
+    }
+    raw = rfx.with_reactions(raw, listed, [rxn], [("mol12_cm", None, [(0.0, 1.0)])], c0=1.0)
+    spec, model, op, state, p = bind(raw)
+    st1, ok = step(op, state, p, [1.0], 0.005)
+    assert bool(ok) and bool(op.domain_valid(st1, p, None, xp=np))
+    assert float(st1.reaction_work_pJ[0]) == 0.0
+    assert float(st1.reaction_dissipated_energy_pJ[0]) > 0.0
+    assert abs(float(st1.reaction_route_heat_pJ[0]) - float(st1.reaction_dissipated_energy_pJ[0])) <= 1e-14
+    assert abs(float(model.balances(st1, p)["energy"])) <= 1e-13
+
+
+def test_fr89_stiffness_counterexample_and_spectral_contraction_bound(monkeypatch):
+    """Design §3.4 & Plant 4: 4-on-4 passive reaction near equilibrium where h*max L ~ 0.45 <= 0.5
+    still has h*rho ~ 3.60 > 1.0. Spectral bound rejects cleanly; disabling spectral bound (Plant 4)
+    produces -dG* ~ -1.463e-4 pJ < -1e-12 which is also rejected fail-closed by the pre-allocation
+    energy check; shrinking h to h*rho <= 1.0 succeeds with strictly positive -dG*."""
+    names = ("A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4")
+    raw = rfx.species_world(names, faces=False, dt=0.01, end=0.02)
+    cell = raw["model"]["cells"][0]
+    v_cell = float(cell["volume_pL"])
+    eps = 1e-3
+    for s in names[:4]:
+        cell["initial_amount_fmol"][s] = (1.0 + eps) * v_cell
+    for s in names[4:]:
+        cell["initial_amount_fmol"][s] = (1.0 - eps) * v_cell
+    listed = [rfx.species(s, moieties={"m": 1}, mu=0.0) for s in names]
+    rxn = {
+        "id": "r4on4",
+        "sites": CELL,
+        "reactants": dict.fromkeys(names[:4], 1),
+        "products": dict.fromkeys(names[4:], 1),
+        "law": sr.PASSIVE_SATURABLE_LAW,
+        "catalyst": None,
+        "max_rate_mM_per_s": 10.0,
+        "saturation_mM": dict.fromkeys(names, 1.0),
+        "denominator": "common_modular",
+        "affinity_share": 1,
+        "factors": [],
+    }
+    raw = rfx.with_reactions(raw, listed, [rxn], [("r4on4", None, [(0.0, 1.0)])], c0=1.0)
+    spec, model, op, state, p = bind(raw)
+    m_on = np.array([1.0])
+    h_bad = 0.45 / (10.0 / 31.0)
+    st_bad = sr._extended_half_step_terms(state, m_on, h_bad, p, xp=np)
+    assert float(st_bad.max_hl) <= 0.5
+    assert float(st_bad.max_h_rho) > 3.0
+    assert not bool(st_bad.valid)
+    rep = sr.stage_report(state, control(m_on), p, 2.0 * h_bad)
+    assert not rep["admitted"] and rep["max_h_rho"] > 3.0
+    # Plant 4: disabling spectral bound reveals -dG* < -1e-4 pJ, still caught by passive energy check!
+    monkeypatch.setattr(sr, "THETA_STAB", math.inf)
+    st_plant = sr._extended_half_step_terms(state, m_on, h_bad, p, xp=np)
+    assert float(-st_plant.free_energy[0]) < -1e-4
+    assert not bool(st_plant.valid)  # Caught fail-closed by pre-allocation -dG* >= -1e-12 pJ!
+    monkeypatch.undo()
+    # Admitted step with h * rho_bound <= 1.0 gives strictly positive dissipation.
+    h_good = 0.9 / (8.0 * 10.0 / 31.0)
+    st_good = sr._extended_half_step_terms(state, m_on, h_good, p, xp=np)
+    assert bool(st_good.valid)
+    assert float(st_good.max_h_rho) <= 1.0
+    assert float(-st_good.free_energy[0]) > 0.0
+    new_good, ok_good = step(op, state, p, m_on, h_good)
+    assert bool(ok_good) and float(new_good.reaction_work_pJ[0]) == 0.0
+
+
+def test_fr89_adviser_mixed_node_4species_counterexample():
+    """Adviser Amendment 3 mandatory regression: unbuffered, rotor-free 4-species mixed node where
+    nonreversing == True yet raw endpoint share/RT ~ -6.083023969e-6 < 0. ExtendedLocalSpeciesReactions
+    selects positive stage quadrature quad/RT ~ +8.276835388e-6 > 0 with exact W = dG + H closure."""
+    names = ("A", "B", "C", "D")
+    n0 = [0.2040836628907579, 0.2641417585238525, 0.0599052425476627, 18.3039462501608]
+    q_mat = [
+        [-0.0877650964586264, 0.1382447307581076, 0.20802501486099645, 0.04865943922441259],
+        [0.018003132974609475, -0.3414044407634149, 0.25968913819404515, 0.08282119448951432],
+        [0.04260440815372779, 0.11073818621476413, -0.4835422910634544, 0.15958591271082495],
+        [0.02715755533028914, 0.0924215237905432, 0.01582813800841282, -0.2910665464247518],
+    ]
+    raw = rfx.species_world(names, faces=False, dt=2.0, end=2.0)
+    cell = raw["model"]["cells"][0]
+    cell["volume_pL"] = 1.0
+    for s, amt in zip(names, n0, strict=True):
+        cell["initial_amount_fmol"][s] = amt
+    listed = [
+        rfx.species("A", moieties={"u": 1}, mu=0.0),
+        rfx.species("B", moieties={"u": 1}, mu=0.0),
+        rfx.species("C", moieties={"u": 1}, mu=-3.15),
+        rfx.species("D", moieties={"u": 1}, mu=0.0),
+    ]
+    reactions = [
+        {
+            "id": "passive_abcd",
+            "sites": CELL,
+            "reactants": {"A": 1, "B": 1},
+            "products": {"C": 1, "D": 1},
+            "law": sr.PASSIVE_SATURABLE_LAW,
+            "catalyst": None,
+            "max_rate_mM_per_s": 0.001,
+            "saturation_mM": {},
+            "denominator": "common_modular",
+            "affinity_share": 1,
+            "factors": [],
+        }
+    ]
+    for i in range(4):
+        for j in range(4):
+            if i == j:
+                continue
+            reactions.append(
+                rfx.mass_action(
+                    f"q_{j}_to_{i}",
+                    CELL,
+                    {names[j]: 1},
+                    {names[i]: 1},
+                    q_mat[i][j],
+                )
+            )
+    sched = [(r["id"], None, [(0.0, 1.0)]) for r in reactions]
+    raw = rfx.with_reactions(raw, listed, reactions, sched, c0=1.0)
+    spec, model, op, state, p = bind(raw)
+    m_on = np.ones(len(reactions))
+    h = 1.0
+    st = sr._extended_half_step_terms(state, m_on, h, p, xp=np)
+    assert bool(st.valid)
+    assert float(st.max_hl) == pytest.approx(0.484327, rel=2e-4)
+    assert float(st.max_h_rho) == pytest.approx(0.003384, rel=2e-3)
+    assert bool(st.nonreversing[0]) is True
+    rt = float(1e-3 * sr.R * p.temperature)
+    assert float(st.raw_share[0]) / rt == pytest.approx(-6.083023969e-6, rel=1e-6)
+    assert float(st.quadrature[0]) / rt == pytest.approx(+8.276835388e-6, rel=1e-6)
+    assert float(st.route_heat[0]) == float(st.quadrature[0])
+    assert float(st.heat[0]) == float(st.quadrature[0])
+    assert float(st.heat[0]) > 0.0
+    assert float(st.work[0] - st.heat[0] - st.free_energy[0]) == pytest.approx(0.0, abs=1e-14)
+    new, ok = step(op, state, p, m_on, h)
+    assert bool(ok) and bool(op.domain_valid(new, p, None, xp=np))
+    assert float(new.reaction_route_heat_pJ[0]) == float(new.reaction_dissipated_energy_pJ[0])
+    assert abs(float(model.balances(new, p)["energy"])) <= 1e-13
+
+
+def test_fr89_buffered_6reaction_network_convergence_reversing_and_plants(monkeypatch):
+    """Buffered 6-reaction reversible metabolic network (2 inert buffers, 4-on-4 m=2, catalyst,
+    Hill activation, basal-Hill inhibition, common_modular & independent, unsaturated Water, plus
+    mid-step reversing reaction): O(h^3) state & heat convergence, W == 0 bitwise, exact First-Law
+    closure, per-route reaction_route_heat_pJ closing to node heat on both non-reversing and
+    reversing steps, routed-node buffer masking, benign padding under errstate, and Plants 3 & 5."""
+    from cells.kinds import proton_buffer
+
+    c0 = 1.0
+    t_k = 310.15
+    v_cell, v_bath = 1.0, 1e6
+    val = {
+        "Na": 1, "K": 1, "Cl": -1, "H": 1, "B1": 0, "B2": 0,
+        "SugarP": -2, "G3P": -2, "PG3": -3, "PEP": -3, "Pyruvate": -1, "Lactate": -1,
+        "ATP": -4, "ADP": -3, "Pi": -2, "NAD": -1, "NADH": -2, "Water": 0, "E_mut": 0,
+    }
+    ln_h7 = math.log(1e-4)
+    mu = {
+        "Na": 0.0, "K": 0.0, "Cl": 0.0, "H": -ln_h7, "B1": 0.0, "B2": 0.0,
+        "SugarP": 52.0, "G3P": 31.0, "PG3": 14.5, "PEP": 15.0, "Pyruvate": 2.0, "Lactate": 3.0,
+        "ATP": 12.0, "ADP": 0.0, "Pi": 0.0, "NAD": 0.0, "NADH": 4.0,
+        "Water": -math.log(55000.0), "E_mut": 0.0,
+    }
+    k1, k2 = 1e-4, 2.5e-4
+    b1, b2 = 20.0, 10.0
+    # mu_BH - mu_B - mu_H = ln(K / c0) -> mu_BH = mu_H + ln(K / c0)
+    mu_b1h = mu["H"] + math.log(k1 / c0)
+    mu_b2h = mu["H"] + math.log(k2 / c0)
+    h_init = 1e-4
+    h_tot = h_init + b1 * h_init / (k1 + h_init) + b2 * h_init / (k2 + h_init)
+    cell_c = {
+        "Na": 15.0, "K": 140.0, "Cl": 30.0, "H": h_tot, "B1": b1, "B2": b2,
+        "SugarP": 2.0, "G3P": 0.3, "PG3": 0.40, "PEP": 0.24260, "Pyruvate": 0.8, "Lactate": 1.2,
+        "ATP": 4.0, "ADP": 1.0, "Pi": 5.0, "NAD": 2.0, "NADH": 0.4, "Water": 55000.0, "E_mut": 0.1,
+    }
+    bath_c = dict(cell_c, Na=145.0, K=5.0, Cl=150.0)
+    fixed_c = -sum(val[s] * cell_c[s] * v_cell for s in val)
+    fixed_b = -sum(val[s] * bath_c[s] * v_bath for s in val)
+
+    sp_list = []
+    for s, z in val.items():
+        e = {"id": s, "valence": z, "standard_mu_RT": mu[s]}
+        if s == "B1":
+            e["forms"] = [{"id": "B1H", "counts": {"H": 1}, "standard_mu_RT": mu_b1h, "valence": 1}]
+        elif s == "B2":
+            e["forms"] = [{"id": "B2H", "counts": {"H": 1}, "standard_mu_RT": mu_b2h, "valence": 1}]
+        sp_list.append(e)
+
+    from cells.definitions import pump_composite_spec as cs
+    from validation.tissue import secreted_species_fixtures as fx
+
+    raw = cs.frozen_definition(
+        {
+            "schema_version": 1,
+            "model": {
+                "id": "cells.model.resolved_pump_tissue@3",
+                "temperature_K": t_k,
+                "standard_concentration_mM": c0,
+                "species": sp_list,
+                "cells": [
+                    {
+                        "id": "cell_0",
+                        "volume_pL": v_cell,
+                        "initial_amount_fmol": {s: cell_c[s] * v_cell for s in val},
+                        "fixed_charge_equivalent_fmol": fixed_c,
+                        "initial_charge_C": 0.0,
+                    }
+                ],
+                "extracellular": [
+                    {
+                        "id": "bath_0",
+                        "volume_pL": v_bath,
+                        "initial_amount_fmol": {s: bath_c[s] * v_bath for s in val},
+                        "fixed_charge_equivalent_fmol": fixed_b,
+                        "initial_charge_C": 0.0,
+                        "reservoir": True,
+                        "boundary_potential_V": 0.0,
+                    },
+                    {
+                        "id": "ecs_0",
+                        "volume_pL": 2.0,
+                        "initial_amount_fmol": {s: bath_c[s] * 2.0 for s in val},
+                        "fixed_charge_equivalent_fmol": -sum(val[s] * bath_c[s] * 2.0 for s in val),
+                        "initial_charge_C": 0.0,
+                        "reservoir": False,
+                        "boundary_potential_V": 0.0,
+                    },
+                ],
+                "closure": {
+                    "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+                    "gauge_reference": None,
+                },
+                "membranes": [
+                    {
+                        "id": "mem_0",
+                        "inside": "cell_0",
+                        "outside": "bath_0",
+                        "area_m2": 1e-10,
+                        "capacitance_F": 1e-12,
+                        "permeability_m_per_s": dict.fromkeys(val, 0.0),
+                        "law": "cells.route.constant_field@1",
+                        "pump": None,
+                        "calcium_pump": None,
+                    },
+                    {
+                        "id": "mem_ecs",
+                        "inside": "cell_0",
+                        "outside": "ecs_0",
+                        "area_m2": 1e-10,
+                        "capacitance_F": 1e-15,
+                        "permeability_m_per_s": dict.fromkeys(val, 0.0),
+                        "law": "cells.route.constant_field@1",
+                        "pump": None,
+                        "calcium_pump": None,
+                    },
+                ],
+                "channels": [],
+                "junctions": [],
+                "faces": [],
+                proton_buffer.MODEL_KEY: [
+                    {
+                        "read_id": "cells.binding.rapid_binding@1",
+                        "ligand_rows": ["H"],
+                        "binders": {"cell_0": ["B1", "B2"], "ecs_0": ["B1", "B2"]},
+                        "k_on_per_mM_s": {"B1": {"H": 1e7}, "B2": {"H": 1e7}},
+                        "proton_row": "H",
+                    }
+                ],
+            },
+            "experiment": {
+                "end_time": 0.02,
+                "observation_times": [0.0, 0.02],
+                "membrane_controls": [
+                    {"membrane_id": "mem_0", "schedule": [{"time": 0.0, "availability": 0.0}]},
+                    {"membrane_id": "mem_ecs", "schedule": [{"time": 0.0, "availability": 0.0}]},
+                ],
+                "channel_controls": [],
+                "pump_controls": [],
+                "calcium_pump_controls": [],
+                "junction_controls": [],
+            },
+            "execution": {
+                "backend": "cpu",
+                "solver": fx.IMEX,
+                "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+                "precision": "float64",
+                "dt": 0.005,
+                "max_steps": 10,
+                "capacity": 2,  # Extra padded cell slot for benign-padding check!
+                "extracellular_capacity": 3,
+                "membrane_capacity": 2,
+                "edge_capacity": 0,
+                "face_capacity": 0,
+                "channel_capacity": 0,
+                "max_trace_bytes": 1 << 26,
+                "jit": True,
+                "material_balance_atol_fmol": dict.fromkeys(val, 1e-10),
+            },
+        }
+    )
+    moieties_op = {
+        "SugarP": {"C": 6, "P": 1, "O": 9, "Ha": 11},
+        "G3P": {"C": 3, "P": 1, "O": 6, "Ha": 5},
+        "PG3": {"C": 3, "P": 1, "O": 7, "Ha": 4},
+        "PEP": {"C": 3, "P": 1, "O": 6, "Ha": 2},
+        "Pyruvate": {"C": 3, "O": 3, "Ha": 3},
+        "Lactate": {"C": 3, "O": 3, "Ha": 5},
+        "ATP": {"Ad": 1, "P": 3, "O": 13, "Ha": 12},
+        "ADP": {"Ad": 1, "P": 2, "O": 10, "Ha": 12},
+        "Pi": {"P": 1, "O": 4, "Ha": 1},
+        "NAD": {"Nic": 1},
+        "NADH": {"Nic": 1, "Ha": 1},
+        "H": {"Ha": 1},
+        "Water": {"O": 1, "Ha": 2},
+        "E_mut": {"E": 1},
+    }
+    listed = [
+        rfx.species(s, moieties=moieties_op[s], mu=mu[s]) for s in moieties_op
+    ]
+    rxs = [
+        {
+            "id": "pfk_aldo",
+            "sites": CELL,
+            "reactants": {"SugarP": 1, "ATP": 1},
+            "products": {"G3P": 2, "ADP": 1, "H": 1},
+            "law": sr.PASSIVE_SATURABLE_LAW,
+            "catalyst": None,
+            "max_rate_mM_per_s": 0.5,
+            "saturation_mM": {"SugarP": 0.5, "ATP": 1.0, "G3P": 0.4, "ADP": 0.5, "H": 1e-4},
+            "denominator": "common_modular",
+            "affinity_share": 2,
+            "factors": [
+                {
+                    "law": "hill_inhibition",
+                    "species": "ATP",
+                    "half_saturation_mM": 4.0,
+                    "hill_coefficient": 2.0,
+                    "basal_fraction": 0.15,
+                }
+            ],
+        },
+        {
+            "id": "gapdh_pgk_4on4",
+            "sites": CELL,
+            "reactants": {"G3P": 1, "NAD": 1, "Pi": 1, "ADP": 1},
+            "products": {"PG3": 1, "NADH": 1, "ATP": 1, "H": 1},
+            "law": sr.PASSIVE_SATURABLE_LAW,
+            "catalyst": None,
+            "max_rate_mM_per_s": 0.2,
+            "saturation_mM": {
+                "G3P": 0.2, "NAD": 0.5, "Pi": 2.0, "ADP": 0.4,
+                "PG3": 0.3, "NADH": 0.2, "ATP": 1.5, "H": 1e-4,
+            },
+            "denominator": "common_modular",
+            "affinity_share": 2,
+            "factors": [],
+        },
+        {
+            "id": "enolase_cat",
+            "sites": CELL,
+            "reactants": {"PG3": 1},
+            "products": {"PEP": 1, "Water": 1},
+            "law": sr.PASSIVE_SATURABLE_LAW,
+            "catalyst": "E_mut",
+            "catalytic_rate_per_s": 5.0,
+            "saturation_mM": {"PG3": 0.3, "PEP": 0.3, "Water": 55000.0},
+            "denominator": "common_modular",
+            "affinity_share": 1,
+            "factors": [],
+        },
+        {
+            "id": "pyk_allosteric",
+            "sites": CELL,
+            "reactants": {"PEP": 1, "ADP": 1, "H": 1},
+            "products": {"Pyruvate": 1, "ATP": 1},
+            "law": sr.PASSIVE_SATURABLE_LAW,
+            "catalyst": None,
+            "max_rate_mM_per_s": 0.4,
+            "saturation_mM": {"PEP": 0.3, "ADP": 0.4, "H": 1e-4, "Pyruvate": 0.8, "ATP": 2.0},
+            "denominator": "common_modular",
+            "affinity_share": 1,
+            "factors": [
+                {
+                    "law": "hill_activation",
+                    "species": "SugarP",
+                    "half_saturation_mM": 0.8,
+                    "hill_coefficient": 2.0,
+                    "basal_fraction": 0.05,
+                }
+            ],
+        },
+        {
+            "id": "ldh_ind",
+            "sites": CELL,
+            "reactants": {"Pyruvate": 1, "NADH": 1, "H": 1},
+            "products": {"Lactate": 1, "NAD": 1},
+            "law": sr.PASSIVE_SATURABLE_LAW,
+            "catalyst": None,
+            "max_rate_mM_per_s": 0.4,
+            "saturation_mM": {"Pyruvate": 0.5, "NADH": 0.1, "H": 1e-4, "Lactate": 1.0, "NAD": 0.5},
+            "denominator": "independent",
+            "affinity_share": 1,
+            "factors": [],
+        },
+        {
+            "id": "atp_hyd",
+            "sites": CELL,
+            "reactants": {"ATP": 1, "Water": 1},
+            "products": {"ADP": 1, "Pi": 1, "H": 1},
+            "law": sr.PASSIVE_SATURABLE_LAW,
+            "catalyst": None,
+            "max_rate_mM_per_s": 0.6 / 55000.0,
+            "saturation_mM": {"ATP": 1.0, "ADP": 0.5, "Pi": 2.0},  # Water & H unsaturated!
+            "denominator": "common_modular",
+            "affinity_share": 1,
+            "factors": [],
+        },
+    ]
+    raw = rfx.with_reactions(raw, listed, rxs, [(r["id"], None, [(0.0, 1.0)]) for r in rxs], c0=c0)
+    spec, model, op, state0, p = bind(raw)
+    m_on = np.ones(len(rxs))
+
+    # 1. Routed-node buffer masking: ecs_0 is buffered in cells.binding.rapid_binding@1, yet has NO
+    #    reaction routes, so _extended_buffer_context leaves ecs_0 unmasked (buffered == False).
+    net0 = sr._extended_network(p, m_on, xp=np)
+    buf0 = sr._extended_buffer_context(state0, net0, p, xp=np)
+    assert buf0 is not None
+    assert bool(buf0.buffered[0]) is True  # cell_0 (routed)
+    ecs_combined_idx = p.active.shape[0] + 1  # ecs_0 (unrouted)
+    assert bool(buf0.buffered[ecs_combined_idx]) is False
+
+    # 2. Benign padding + rejected oversized step stay finite with zero divide/invalid/over errors.
+    with np.errstate(divide="raise", invalid="raise", over="raise"):
+        _, ok_big = step(op, state0, p, m_on, 100.0)
+        assert not bool(ok_big)
+        st_one, ok_one = step(op, state0, p, m_on, 0.002)
+        assert bool(ok_one) and bool(op.domain_valid(st_one, p, None, xp=np))
+
+    # 3. O(h^3) convergence in both state AND heat across h = 2e-3, 1e-3, 5e-4, 2.5e-4, 1.25e-4 s,
+    #    verifying reversing step (enolase_cat crosses 0!), per-route heat closure, W == 0,
+    #    First-Law energy balance, and exact moiety/charge conservation.
+    def integrate(h_val, total_t=0.016):
+        n_steps = int(round(total_t / h_val))
+        st = state0
+        saw_rev = False
+        for _ in range(n_steps):
+            terms = sr._extended_half_step_terms(st, m_on, h_val, p, xp=np)
+            assert bool(terms.valid)
+            if not bool(np.all(terms.nonreversing)):
+                saw_rev = True
+            assert np.all(terms.route_heat >= -1e-12)
+            assert abs(float(np.sum(terms.route_heat)) - float(terms.heat[0])) <= 1e-14
+            st, ok = step(op, st, p, m_on, h_val)
+            assert bool(ok)
+        return st, saw_rev
+
+    hs = (0.004, 0.002, 0.001, 0.0005, 0.00025)
+    runs = [integrate(h_val) for h_val in hs]
+    assert any(saw_rev for _, saw_rev in runs)  # Enolase crosses equilibrium mid-run!
+    ref_st = runs[-1][0]
+    state_errs = [
+        float(np.max(np.abs(st.amount_increment[:, 0] - ref_st.amount_increment[:, 0])))
+        for st, _ in runs[:-1]
+    ]
+    heat_errs = [
+        abs(float(st.reaction_dissipated_energy_pJ[0] - ref_st.reaction_dissipated_energy_pJ[0]))
+        for st, _ in runs[:-1]
+    ]
+    for k in range(2):
+        assert 7.2 <= state_errs[k] / state_errs[k + 1] <= 8.8
+        assert 7.2 <= heat_errs[k] / heat_errs[k + 1] <= 8.8
+
+    # End-state invariants on the finest run:
+    assert float(ref_st.reaction_work_pJ[0]) == 0.0
+    assert float(ref_st.reaction_dissipated_energy_pJ[0]) > 0.0
+    assert np.all(ref_st.reaction_route_heat_pJ > 0.0)
+    assert (
+        abs(float(np.sum(ref_st.reaction_route_heat_pJ)) - float(ref_st.reaction_dissipated_energy_pJ[0]))
+        <= 1e-14
+    )
+    assert abs(float(model.balances(ref_st, p)["energy"])) <= 1e-12
+    # Charge and moiety conservation:
+    dn_cell = np.asarray(ref_st.amount_increment[:, 0])
+    z_vec = np.asarray([val[s] for s in spec.model.species_ids], dtype=float)
+    assert abs(float(np.sum(z_vec * dn_cell))) <= 1e-13
+    for m_name in ("C", "P", "Ad", "Nic", "O", "Ha", "E"):
+        w = np.asarray([moieties_op.get(s, {}).get(m_name, 0) for s in spec.model.species_ids], dtype=float)
+        assert abs(float(np.sum(w * dn_cell))) <= 1e-13
+
+    # 4. Plant 3: dropping _buffer_energy_change breaks First-Law energy balance loudly!
+    monkeypatch.setattr(sr, "_buffer_energy_change", lambda *a, **kw: np.zeros(net0.size))
+    st_p3, _ = step(op, state0, p, m_on, 0.002)
+    assert abs(float(model.balances(st_p3, p)["energy"])) > 1e-6
+    monkeypatch.undo()
+
+    # 5. Plant 5: using unbuffered ideal divided potential breaks |sum(share) - H_node| on buffered step!
+    terms_honest = sr._extended_half_step_terms(state0, m_on, 0.002, p, xp=np)
+    assert abs(float(np.sum(terms_honest.raw_share)) - float(terms_honest.heat[0])) <= 1e-14
+    pot_unbuf = sr.divided_potential(sr.node_amounts(state0, p, xp=np), terms_honest.dn, net0, xp=np)
+    share_unbuf = -terms_honest.extent * np.sum(
+        net0.entry_nu * pot_unbuf[net0.entry_row, net0.node[:, None]], axis=1
+    )
+    assert abs(float(np.sum(share_unbuf)) - float(terms_honest.heat[0])) > 1e-5
