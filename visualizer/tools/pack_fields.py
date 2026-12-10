@@ -120,7 +120,9 @@ def level_row(values, keep, cells, per, factor, at, typecode):
         return out, bytes(valid)
     sums = [array("d", bytes(8 * count)) for _ in range(per)]
     reads = array("I", bytes(4 * count)) if keep is not None else None
-    for dz, dy, dx in itertools.product(range(factor), repeat=3):
+    # Each axis's offsets stop at the grid's cells: an offset past them adds no fine cell, so the sums add the same
+    # numbers in the same order (the validator's level_row, B3 of the lead's review).
+    for dz, dy, dx in itertools.product(*(range(min(factor, n)) for n in (nz, ny, nx))):
         many = len(range(dx, nx, factor))  # the coarse cells along x with a fine cell at dx
         if not many:
             continue
