@@ -1,4 +1,4 @@
-# Spatial replay v2: what revision 1.1 changed in the specification
+# Spatial replay v2: what each revision changed in the specification
 
 The review of 30 November 2026 found thirteen gaps in revision 1.0 of `SPECIFICATION.md`. The owner asked for
 their fixes to be written into the specification's own text (`DECISIONS.md`, decision 6). Revision 1.1 has them.
@@ -7,7 +7,7 @@ This file is the record of what changed: for each fix, the gap, what the text no
 **The specification is the text that holds.** Where this record and it differ, the specification is right.
 
 **The engine lead agreed the ten that touch the source contract** on 1 December 2026 (`FOR_THE_LEAD.md`,
-question 1), with the changes of revision 1.5, listed at the end of this file. The other three are the viewer's
+question 1), with the changes of revision 1.5, listed below under "Revision 1.5". The other three are the viewer's
 own and awaited nobody.
 
 | | Fix | Now in the specification | Awaits |
@@ -26,7 +26,7 @@ own and awaited nobody.
 | A12 | Sheets of cells: the first capability after Milestone 1 | §1.1, §4.2, §12.6 | The lead agreed, 1 December 2026 |
 | A13 | Where a package may be opened | §13.1, §14 | Nobody |
 
-The diff of this commit against the one before it shows every changed line of the specification.
+The commit that wrote revision 1.1 shows every changed line of the specification in its diff.
 
 ## A1. A stream owns its segments
 
@@ -324,7 +324,7 @@ material coordinates. The contract's text has the table (`visualizer/schema/SPAT
 holds that revision 1.6 passed over"). The recorder wrote none of the five unasked: version 0.2.0 refused each of
 the four names, and it writes every array in one chunk.
 
-## Revision 2.0, drafted on the lane's branch: the cut, 8 December 2026
+## Revision 2.0, drafted on the lane's branch, 8 to 10 December 2026
 
 **A draft, not promoted.** The lead numbered the next steps on 7 December 2026: revision 2.0 is steps 2 to 7 of the
 order in `NEXT_REVISION.md`, with body models, and takes its breaking changes in one cut. Its steps land on main only
@@ -332,8 +332,8 @@ when the whole revision is ready, so that `@3` names one format; until then they
 `spatial-replay-20`, ahead of the contract, and this section grows with them. Main and the branch `visualizer` stay at
 revision 1.7.
 
-**The cut.** The lead's ruling on versions (7 December 2026, `NEXT_REVISION.md`) moves the four formats and the
-schema version, and nothing else moves with them:
+**The cut** (8 December 2026). The lead's ruling on versions (7 December 2026, `NEXT_REVISION.md`) moves the four
+formats and the schema version, and nothing else moves with them:
 
 | Settled | Where |
 | --- | --- |
@@ -365,12 +365,12 @@ fixture, `comparisons`, is the worked example. Milestone 0's package was recorde
 two arms as a sweep over the drag.
 
 **Step 3, a field given by a rule** (`FIELDS.md`, with the lead's answers 1 to 3), drafted on the branch
-`spatial-replay-20-field-rule`, 9 December 2026, to be merged into `spatial-replay-20`:
+`spatial-replay-20-field-rule`, 9 December 2026, now in `spatial-replay-20`:
 
 | Settled | Where |
 | --- | --- |
-| A view's `fields`, required and possibly empty: each field's id, label, entity (its medium), frame and `quantity`, held by the code that holds a quantity track's, one number at a place (no components, members, sign, `sampled_from` or category) | §8.4 |
-| A field's epochs, held as a domain's are (§8.5), each giving exactly one of `rule` and `grid`; a `grid` is a later step's and is refused as not read yet | §8.4 |
+| A view's `fields`, required and possibly empty: each field's id, label, entity (its medium), frame and `quantity`, held by the code that holds a quantity track's, one number at a place (no components, members, sign, `sampled_from` or category; members since step 6's first half, where every epoch is a grid) | §5.4, §8.4 |
+| A field's epochs, held as a domain's are (§8.3), each giving exactly one of `rule` and `grid`; a `grid` was a later step's, refused as not read yet until step 6's first half | §8.4 |
 | A rule: `form` of the name table's three, `uniform`, `gradient` and `step`, with its fields and no other form's; `region`, `everywhere` or a closed `box` with `low` below `high`; `origin`; every number finite (`value.finite`), a step's `normal` a unit vector (`unit.norm`) | §8.4 |
 | Each form's arithmetic: scalar 64-bit numbers, strictly from the left as the brackets show, nothing fused; a step's sum compared with `>= 0.0`. The engine's `field_value` and the reader's `valueAt` give the same 64 bits | §8.4 |
 | `field_rule@1`, required where any epoch gives the key `rule` | §5.6, §12.6 |
@@ -385,15 +385,15 @@ it. Every view of every fixture writes `fields`, empty but for that one, and Mil
 its views with `fields` (`m0-free-rotor-lane-3`).
 
 **Step 4, storage, once** (`FIELDS.md`, "Storage", with the lead's answers 1, 4 and 6; `POPULATIONS.md`, answer 12),
-drafted on the branch `spatial-replay-20-storage`, 9 December 2026, to be merged into `spatial-replay-20`:
+drafted on the branch `spatial-replay-20-storage`, 9 December 2026, now in `spatial-replay-20`:
 
 | Settled | Where |
 | --- | --- |
-| Each chunk of an array a scale is read from (a quantity's values that are numbers, with or without members, on entities, a curve's points or a surface's faces or vertices) gives `value_min` and `value_max`, the least and the most of its values read (its entry's mask at 1); both or neither, neither where none is read; compared as numbers, `-0.0` and `0.0` equal; with members, over the whole chunk. No other chunk a place names gives either. An array nothing names is not held | §11.2 |
-| The recorder writes them at the source level and the packager at the play level (version 0.3.0), each from the values it writes; the recorder refuses a value that is not finite, masked or not | §3.2, §3.3, §11.2 |
-| The colour scale of a quantity of one number is read from them and from no resource, however large the run (`src/spatial/range.js`). A member's scale stays its own, read from the arrays as at revision 1.7, at most 32 MiB of resources, since the pair is the whole chunk's; past that it is its quantity's pair, which holds the member's values, and the legend says so | §11.2, §13.2 |
+| Each chunk of an array a scale is read from (a quantity's values that are numbers, with or without members, on entities, a curve's points or a surface's faces or vertices) gives `value_min` and `value_max`, the least and the most of its values read (its entry's mask at 1); both or neither, neither where none is read; compared as numbers, `-0.0` and `0.0` equal; with members, over the whole chunk. No other chunk a place names gives either (step 6 adds a field's values and each level's, and an exchange's amounts). An array nothing names is not held | §11.2 |
+| The recorder writes them at the source level and the packager at the play level (version 0.3.0), each from the values it writes; the recorder refuses a value that is not finite, masked or not | §11.2 |
+| The colour scale of a quantity of one number is read from them and from no resource, however large the run (`src/spatial/range.js`). A member's scale stays its own, read from the arrays as at revision 1.7, at most 32 MiB of resources, since the pair is the whole chunk's; past that it is its quantity's pair, which holds the member's values, and the legend says so | §11.2 |
 | `index_maps.entity` is removed for every track: a place along an entity axis is the track's own `entity_ids`, in order. An index that still gives it is refused, said where the array is declared, which is then not read on. The maps of a component axis and of a curve's points stay | §11.2, §12.4 |
-| Bricks (`bricks` on a descriptor, `brick` on a chunk, `array_bricks@1` required by presence) are built as a layout, its check, its reading and the packager's cut, for step 6's grid; no array of step 4 may give them, and both validators refuse them by name as step 6's | §11.2, §12.6 |
+| Bricks (`bricks` on a descriptor, `brick` on a chunk, `array_bricks@1` required by presence) are built as a layout, its check, its reading and the packager's cut, for step 6's grid; no array of step 4 may give them, and both validators refuse them by name as step 6's (wired in step 6's first half: below) | §11.2, §12.6 |
 
 Two codes are new: `chunk.range` and `chunk.brick`. `array.descriptor` says more than it said (a map of an entity
 axis), `track.entity` less (no array lists the track's entities any more), and `capability.undeclared` names an array
@@ -403,7 +403,7 @@ but for the map of an entity axis, gone, and each chunk's least and most, added.
 again, the same but for those (`m0-free-rotor-lane-4`).
 
 **Step 5, populations, its first half** (`POPULATIONS.md`, with the lead's answers 7 to 9 and 12), drafted on the
-branch `spatial-replay-20-populations`, 9 December 2026, to be merged into `spatial-replay-20`:
+branch `spatial-replay-20-populations`, 9 December 2026, now in `spatial-replay-20`:
 
 | Settled | Where |
 | --- | --- |
@@ -413,7 +413,7 @@ branch `spatial-replay-20-populations`, 9 December 2026, to be merged into `spat
 | A track of a population: `population_id` in place of `entity_ids`, of the kinds `position`, `direction`, `rigid_pose`, `phase` and `quantity` on entities; each entry an epoch of the population, its arrays the epoch's `member_count` places along `entity`; a member's samples held to its life | §6.2, §8.3 |
 | Rule 18's one exception: a population's pose gives `parent_frame_id` and no `frame_ids`, and drives no frame (answer 9) | §7.2 |
 | A shape of a population, drawn once for each member alive: a mark, a sphere, a capsule, a heading glyph or one of the six forms, placed by exactly one track of the population, a heading glyph turned by a direction track of it | §8.3 |
-| `populations@1`, required by a domain of the kind, or a track or a shape that names one; `lifetimes@1` where a member is born or retired within the run | §12.6 |
+| `populations@1`, required by a domain of the kind, or a track or a shape that names one; `lifetimes@1` where a member is born or retired within the run | §5.6, §12.6 |
 | A large sheet's cells and junctions as populations (`face_population`, `joins`, `from_entity_id`, `to_entity_id`, the columns `from`, `to`, `seam`, `has_seam`) and a summary over a population (`summary`) are a later round's, refused by name (built since: below) | §8.3 |
 
 Three codes are new: `population.table`, `population.track` and `population.shape`. `entity.id` says more than it
@@ -427,7 +427,7 @@ two of them followed at a finer step. No other fixture changes, and Milestone 0'
 section it writes is new or required.
 
 **Step 5, its second half: a large sheet and summaries** (`POPULATIONS.md`, with the lead's answers 10 and 11), drafted on
-the branch `spatial-replay-20-sheet-summaries`, 9 December 2026, to be merged into `spatial-replay-20`:
+the branch `spatial-replay-20-sheet-summaries`, 9 December 2026, now in `spatial-replay-20`:
 
 | Settled | Where |
 | --- | --- |
@@ -445,18 +445,18 @@ gains `junction_fields`, `junction_ends`, `junction_columns`, `seam_pair`, `seam
 three summaries, appended. No other fixture changes, and Milestone 0's package is not recorded again.
 
 **Step 6, its first half: a field given on a grid, as data** (`FIELDS.md`, with the lead's answers 1, 4 and 6), drafted
-on the branch `spatial-replay-20-field-grid`, 9 December 2026, to be merged into `spatial-replay-20`:
+on the branch `spatial-replay-20-field-grid`, 9 December 2026, merged into `spatial-replay-20` on 9 December 2026:
 
 | Settled | Where |
 | --- | --- |
 | An epoch of a field may give `grid` in place of `rule`, exactly one: its `shape` along x, y and z (fewer than 2<sup>32</sup> values), `low`, `spacing` above 0, `values_at` (`cell` or `node`), `between` on nodes (`sample_only`, or `linear` with its `basis`), and `arrays.present`, a static `uint8` mask over `[z, y, x]` of 0 and 1 that may be cut into bricks (answer 1). `field_grid@1` by presence of a grid or of a track of kind `field` | §5.6, §8.4 |
-| A track of kind `field`: its field, one track a field; its one entity the field's medium, never a population (answer 1); each entry names a grid epoch it lies in; its values `[sample, z, y, x]`, float64 or float32, members last where its field lists them; its mask over `[sample, z, y, x]`; a value read where the mask and `present` are both 1 | §7, §8.4 |
+| A track of kind `field`: its field, one track a field; its one entity the field's medium, never a population (answer 1); each entry names a grid epoch it lies in; its values `[sample, z, y, x]`, float64 or float32, members last where its field lists them; its mask over `[sample, z, y, x]`; a value read where the mask and `present` are both 1 | §8.4, §9.5 |
 | A field's quantity may list members where every epoch is a grid; `components` is refused by the name `field_vector@1`, which is not designed (answer 2) | §8.4 |
 | Bricks wired (answer 4): only a field track's values and mask, each level's and a grid's `present` give them, at the play level; `chunk.rows` holds that a bricked array's runs of rows follow on, every chunk of a run giving its rows, and `chunk.length` that a chunk's bytes are its rows times its brick's cells; one brick of one row at most 4 MiB (`chunk.brick`); the reader plays `array_bricks@1` | §11.2 |
-| Levels are the packager's (answer 4): `levels` of an entry at the play level, `{factor, value, validity}` with the factors 2, 4, 8 and so on, a level's cells each axis's divided by the factor and rounded up; of cells the mean of the fine cells, given where all are read, the partial cell at the high edge the mean of those that remain (the lane's choice, open to the lead); of nodes every factor-th node; each stated in `detail.recording_reduction` with `stage: "packaging"`. Both validators make each level again from level 0 and hold it (`field.level`, new) | §11.2, §10.3 |
+| Levels are the packager's (answer 4): `levels` of an entry at the play level, `{factor, value, validity}` with the factors 2, 4, 8 and so on, a level's cells each axis's divided by the factor and rounded up; of cells the mean of the fine cells, given where all are read, the partial cell at the high edge the mean of those that remain (the lane's choice, open to the lead); of nodes every factor-th node; each stated in `detail.recording_reduction` with `stage: "packaging"`. Both validators make each level again from level 0 and hold it (`field.level`, new) | §5.6, §8.4, §10.3 |
 | Each chunk's least and most on a field's values and each level's, over the values read where the mask and `present` are both 1 (answer 4) | §11.2 |
-| The limits, provisional (answer 6): fewer than 2<sup>32</sup> values a grid, 4 MiB a brick, 4 GiB a run's fields over all levels with their masks (`size.cap`), 256 MiB held by the reader while a field is shown | §11.2 |
-| The value at a place and a time: the cell that holds the place, a grid of cells closed at its high face; a node's own value, or the blend `a + f * (b - a)` along x, then y, then z between nodes; the track's policy between saved times; none where `present` or the mask is 0. The engine's `grid_value` and the reader's `gridValue` give the same 64 bits | §13 |
+| The limits, provisional (answer 6): fewer than 2<sup>32</sup> values a grid, 4 MiB a brick, 4 GiB a run's fields over all levels with their masks (`size.cap`), 256 MiB held by the reader while a field is shown | §8.4, §11.2 |
+| The value at a place and a time: the cell that holds the place, a grid of cells closed at its high face; a node's own value, or the blend `a + f * (b - a)` along x, then y, then z between nodes; the track's policy between saved times; none where `present` or the mask is 0. The engine's `grid_value` and the reader's `gridValue` give the same 64 bits | §8.4 |
 
 Two codes are new: `field.grid` and `field.level`. `field.field` (a vector field by its name; members beside a rule),
 `field.epoch` (a grid is read, no longer refused), `track.field`, `track.epoch`, `track.array`, `chunk.rows`,
@@ -468,19 +468,19 @@ Two codes are new: `field.grid` and `field.level`. `field.field` (a vector field
 recorded again: nothing it writes is new or required.
 
 **Step 6, its second half: an exchange between bodies and a field, as data** (`FIELDS.md`, with the lead's answer 5 and
-the answers of 9 December 2026), drafted on the branch `spatial-replay-20-exchange`, 9 December 2026, to be merged into
-`spatial-replay-20`:
+the answers of 9 December 2026), drafted on the branch `spatial-replay-20-exchange`, 9 December 2026, merged into
+`spatial-replay-20` on 9 December 2026:
 
 | Settled | Where |
 | --- | --- |
-| A track of kind `exchange` (`field_exchange@1` by presence): its `field_id`, a declared field given on a grid in each epoch it has rows in, a rule having no cells; its `amount`, `{meaning, unit, positive}`, `positive` always given, `from_field` or `to_field`; its arrays `cell` (`uint32`) and `amount` (`float64` or `float32`) over `[sample, entity, slot]`, and a mask over `[sample, entity]`, always given; both `sample_only`; each entry's `topology_epoch` a grid epoch it lies in | §7, §8.4 |
+| A track of kind `exchange` (`field_exchange@1` by presence): its `field_id`, a declared field given on a grid in each epoch it has rows in, a rule having no cells; its `amount`, `{meaning, unit, positive}`, `positive` always given, `from_field` or `to_field`; its arrays `cell` (`uint32`) and `amount` (`float64` or `float32`) over `[sample, entity, slot]`, and a mask over `[sample, entity]`, always given; both `sample_only`; each entry's `topology_epoch` a grid epoch it lies in | §8.4, §9.5 |
 | What a row's slots hold (agreed by the lead on 9 December 2026): the number of slots is the track's own, one or more; a row's slots name every cell the body exchanged with since the row saved before; slots on one cell add, signed; two bodies on one cell in one row each give their own share, the cell's total their sum; a slot not used gives the amount exactly 0 and names a cell of the grid, so that every cell of every slot is in range; the mask is the body's row's, and a row whose mask is 0 says nothing of that body; a segment's first row is masked; no amount read and not 0 on a cell where `present` is 0 | §8.4 |
 | A field with members: the amount's last axis `member`, in the field's order, and none on `cell` (agreed by the lead on 9 December 2026) | §8.4 |
 | A body that exchanges at more than one place gives each place as an entity, a part of it (agreed by the lead on 9 December 2026); a run that wants each interval's bounds saves its exchange on a stream at that interval | §8.4 |
 | An exchange of a population's members: `population_id` in place of `entity_ids`, each entry naming its population's epoch in `population_epoch` (the lane's choice, agreed by the lead on 9 December 2026) | §8.4 |
 | Each chunk's least and most of an exchange's amounts, over every slot and member of the bodies whose rows are read (agreed by the lead on 9 December 2026) | §11.2 |
 | A large sheet's seams in the frame of the surface whose faces are the members joined (agreed by the lead on 9 December 2026), carrying the origin `seam_origin` their population states where its tables give `seam`, and only there | §8.3 |
-| `value.finite` wherever a number of JSON is checked for being finite (agreed by the lead on 9 December 2026): a problem said of a place where such a number stands, or of a field that holds one, takes that code | §5.6 |
+| `value.finite` wherever a number of JSON is checked for being finite (agreed by the lead on 9 December 2026): a problem said of a place where such a number stands, or of a field that holds one, takes that code | §5.7 |
 
 One code is new: `field.exchange`. `track.array`, `track.epoch`, `chunk.range`, `mask.values`, `lifetime.sample`,
 `population.track`, `population.table` and `value.finite` say more than they said. The name table gains
@@ -490,15 +490,29 @@ and `junction_fields` `seam_origin`. One more fixture, `field-exchange`, and the
 fixture `junctions-compact` states its seams' origin; no other fixture changes, and Milestone 0's package is not
 recorded again: nothing it writes is new or required.
 
-**Step 8, body models and what models a part** (`BODY_MODELS.md`, with the lead's answers 1 to 6 and the ruling on a
-taxon; `MODELLED_PARTS.md`, with the lead's answers 1 to 10), drafted on the branch `spatial-replay-20-body-models`,
-9 December 2026, to be merged into `spatial-replay-20`:
+**The scale round: large fields end to end** (`FIELDS.md`, "Built", the scale round), on the branch
+`spatial-replay-20-scale`, 9 December 2026, merged into `spatial-replay-20` on 10 December 2026:
 
 | Settled | Where |
 | --- | --- |
-| A view's `body_models`, optional: each `{body_model_id, entity_id, kind, origin, ports}` and an optional `taxon`, an entity once, a kind of the registry, an origin of the kind `illustrative`, the ports `pose`, `shape`, `turning` and `places` held against the kind; `body_model@1` required by presence | §8.1, §12.6 |
+| A data file is at most 1 GiB, as its index gives its length (`size.cap`, as before); a source whose arrays pass that has more than one data file (`data/arrays.bin`, then `data/arrays-0001.bin` and so on), each array whole in one; the recorder refuses an array over 1 GiB, and its producer cuts that array's stream into shorter segments | §5.7, §11.3 |
+| Both validators read a field's entry one saved row at a time, so that what they hold does not grow with its saved times, and say what they said before | None in the specification (the contract's text, "When a field's rows are held") |
+| The reader's whole check is paced for a page; a reader that plays a run before its check has ended holds each chunk it draws to its resource's digest, draws a field's saved row only once its check has held that row (`RunView.fieldRowsHeld`), and never says a run sound before its check has ended | §11.3; the contract's text, "When a field's rows are held" |
+| The packager streams a field's rows and writes the same bytes | None in the specification (`tools/pack_fields.py`) |
+
+No code is new and none says more; no format or name moves; and no fixture or schema changes. The limit of 4 GiB on a
+run's fields stays provisional: measured end to end up to it, 3.98 GiB passes without running out of memory
+(`FIELDS.md`, "Built").
+
+**Step 8, body models and what models a part** (`BODY_MODELS.md`, with the lead's answers 1 to 6 and the ruling on a
+taxon; `MODELLED_PARTS.md`, with the lead's answers 1 to 10), drafted on the branch `spatial-replay-20-body-models`,
+9 December 2026, merged into `spatial-replay-20` on 9 December 2026:
+
+| Settled | Where |
+| --- | --- |
+| A view's `body_models`, optional: each `{body_model_id, entity_id, kind, origin, ports}` and an optional `taxon`, an entity once, a kind of the registry, an origin of the kind `illustrative`, the ports `pose`, `shape`, `turning` and `places` held against the kind; `body_model@1` required by presence | §5.4, §5.6, §8.1, §12.6 |
 | The registry of kinds of body (`body_kinds`, with `body_displays`) in the contract's one name table, read by the engine's table, the registry file and the reader's copy; the first kind `rod_bacterium` | §12.6 |
-| A taxon, on a body model, an entity or a subject: a whole number from 1, judged by its value (`83333.0` is 83333), never `true` or `false`; looked up by no validator; the recorder takes an exact `int` alone | §4, §6.1 |
+| A taxon, on a body model, an entity or a subject: a whole number from 1, judged by its value (`83333.0` is 83333), never `true` or `false`; looked up by no validator; the recorder takes an exact `int` alone | §5.3, §6.1, §8.1 |
 | A press on a part a viewer draws by a body model answers with the entity its port binds; what no port binds is the picture's own, and says so | §8.1 |
 | A physical approximation's `label`, `pieces` (`{id, role}`, the id of the name table's `piece_pattern`, the role one of `model`, `kind`, `law`, `operator`), `parameters` (`{parameter_id, value, source}`, declared, of a run's parameter's kinds, equal to the run's where it gives one, the kind judged first), `reads` and `sets`; each refused on the other two lists | §10.2, §10.3 |
 | No piece is looked up, by a validator or by the recorder; in a package that carries `example`, no piece in `cells` (rule 12) | §10.3 |
@@ -515,15 +529,27 @@ physical approximations that apply to all of them. Milestone 0's package was rec
 pieces and its drag (`m0-free-rotor-lane-5`).
 
 **Step 7, how a package is first shown** (`PRESENTATION.md`, with the lead's answers 19 to 22), drafted on the branch
-`spatial-replay-20-hints`, 10 December 2026, to be merged into `spatial-replay-20`:
+`spatial-replay-20-hints`, 10 December 2026, merged into `spatial-replay-20` on 10 December 2026:
 
 | Settled | Where |
 | --- | --- |
-| The manifest's optional `presentation`, `{file}` and at the play level `documents`, naming one document of hints, `cells.presentation@3`, at most 256 KiB; the layout's folder `views/` gone | §5.2, §5.3 |
+| The manifest's optional `presentation`, `{file}` and at the play level `documents`, naming one document of hints, `cells.presentation@3`, at most 256 KiB; the layout's folder `views/` gone | §5.1, §5.2, §5.3, §5.7 |
 | What is wrong with its file a problem, fatal; what is wrong in its meaning the note `presentation.dropped`, the document dropped whole and the package sound | §5.3 |
 | How a package is first shown, as its document says: the runs or the comparison, the time and its side, a camera preset, the centre, the colour, the fields and the charts, each pointing at what the package declares, applied once and marked | §13.1 |
 | Camera presets are the document's, with the tests and the tolerances `SHAPES.md` built | §13.1, §13.2 |
+| The run a hinted time is held against, found from the manifest alone, worked out in the engine's table as in the reader (`opening_of`, `opening_wrong`, `hinted_time_wrong`; `openingOf`, `openingWrong`, `hintedTimeWrong`) | §13.1 (the opening); the contract's text, "How a package is first shown" (the time held against it) |
 
 One code is new, a note: `presentation.dropped` (111 codes, two of them notes). The name table gains the document's
-names (`presentation`). A fifth schema, `presentation.schema.json`, states the document. Two fixtures gain a document:
-`bodies-in-medium` and `comparisons`. Milestone 0's package is not recorded again: it gives no hint.
+names (`presentation`). One more schema, `presentation.schema.json`, for the fifth format, states the document. Two
+fixtures gain a document: `bodies-in-medium` and `comparisons`. Milestone 0's package is not recorded again: it gives
+no hint.
+
+**The final pass** (10 December 2026, on the branch `spatial-replay-20-final-pass`):
+
+| Settled | Where |
+| --- | --- |
+| Beads take a rate that is signed (its `sign` in words) or `directed` (one of its three words): both validators had read `directed` as `true`, which is never one of its words, and now read it as one of them | §8.1 |
+| A frame's parent, or a population's entity, that is absent is read as null by both validators, as the tools' validator always read it, so that one absent and one null say one thing | None in the specification (the contract's text) |
+| A comparison's pair of entities takes a member's id by its form: both validators had held every value of `pairs` to the id form, which has no colon, and refused a member's id | §6.1 |
+| The specification and the contract's text gathered to read as revision 2.0, the dated notes of each step moved to this record | All |
+| The specification states what was built that it had left out: the fifth format; the manifest's `parameters` and `comparisons`, in its table and its example, and a run's `parameters` and `replicate`; a view's `fields` and `body_models`; what requires each capability of revision 2.0; the caps of the document of hints and of a data file; the limits of a field on a grid; which chunks give their least and most; the masks of revision 2.0; a population of junctions in place of a junction's two relationships; a case's run as the first of its runs in the manifest; and a representation's `requires_capabilities`, reserved and read by nothing yet | §4.2, §5.1, §5.3, §5.4, §5.6, §5.7, §6.3, §8.3, §8.4, §9.5, §11.2, §11.3, §12.1, §12.6, §13.1 |

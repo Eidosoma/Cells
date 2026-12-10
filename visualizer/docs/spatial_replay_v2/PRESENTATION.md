@@ -696,6 +696,10 @@ of revision 2.0). The view reads no hint yet: its builder does, in the view's ne
    the document is never fatal by what it says.
 10. **The document's path** may be any path inside the package; the recorder and the fixtures write `presentation.json`
     at the top.
+11. **An entity a hint names** (`centre_on`, a series' `entity_id`) is held to an id's form or a member's
+    (`<population>:<number>`), as the viewer's charts read an entity: an entity whose id is words but not of an id's
+    form cannot be named by a hint, and a document that names one is dropped. (Gathered in the final pass,
+    10 December 2026.)
 
 ## Not in this proposal
 

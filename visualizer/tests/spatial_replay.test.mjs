@@ -3882,10 +3882,11 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 // The producer's guide (docs/spatial_replay_v2/PRODUCER_GUIDE.md) prints one shared part and an example for each kind
 // of run. Each example is run here as the guide prints it: the guide's first Python block, then the example's own, as
 // one file, with the engine's recorder. The package it writes is packed, passes the reader's own validator and opens.
-// Each example needs one of four things of the recorder, read from its own text: nothing beyond tracks on entities
+// Each example needs one of eight things of the recorder, read from its own text: nothing beyond tracks on entities
 // (version 0.1.0); curves (it gives a domain: version 0.2.0); what revision 1.7 added (it gives a surface: version
-// 0.3.0); or a field given by a rule (it gives a Field: revision 2.0's step 3, on the lane's branch). What this tree's
-// recorder has is read from its source: curves where it has the class `Domain`, surfaces where the contract's module
+// 0.3.0); or, of revision 2.0 on the lane's branch, a field given by a rule (it gives a Field), a field on a grid, an
+// exchange, a population, or a body model. What this tree's recorder has is read from its source (`needs` and `has`
+// below): curves where it has the class `Domain`, surfaces where the contract's module
 // lists `surface` among its kinds of domain, fields where it has the class `Field`; and a body model (it gives
 // body_models: revision 2.0's step 8) where the recorder reads a view's body_models. Which ran is held, by name, and on
 // this branch that is every one: none is left out. Three things the guide tells a producer to look at are read by hand:
