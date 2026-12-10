@@ -733,11 +733,11 @@ const BREACHES = [
   { ...BODY_SURFACE, name: "a quantity on a surface's faces, with a mask, of two entities", code: "track.field", make: (b) => b.view((v) => (v.entities.push({ ...ANOTHER, id: "body-1" }), (trackOf(v, "face-value").entity_ids = ["body-0", "body-1"]))) },
   // A surface that moves (the growing body: its vertices on the track body-0-vertices, [sample, vertex, xyz], linear).
   // Both ways at once: the epoch's own static array as well, declared over the first sample's 7 vertices of the track's bytes.
-  { ...GROWING, name: "an epoch of a surface with static vertices and a track of them", code: "surface.vertices", make: (b) => (b.index((i) => { const chunk = i.arrays["body-vertices-s0"].chunks[0]; i.arrays["e0-rest"] = { array_id: "e0-rest", dtype: "float64", byte_order: "little", order: "C", shape: [7, 3], axes: ["vertex", "xyz"], index_maps: { xyz: ["x", "y", "z"] }, chunks: [{ resource: chunk.resource, row_start: 0, row_count: 7, byte_offset: chunk.byte_offset, byte_length: 168 }] }; }), b.view((v) => (epochOf(v).arrays.vertices = "e0-rest"))) },
+  { ...GROWING, name: "an epoch of a surface with static vertices and a track of them", code: "surface.vertices", also: ["chunk.bounds"], make: (b) => (b.index((i) => { const chunk = i.arrays["body-vertices-s0"].chunks[0]; i.arrays["e0-rest"] = { array_id: "e0-rest", dtype: "float64", byte_order: "little", order: "C", shape: [7, 3], axes: ["vertex", "xyz"], index_maps: { xyz: ["x", "y", "z"] }, chunks: [{ resource: chunk.resource, row_start: 0, row_count: 7, byte_offset: chunk.byte_offset, byte_length: 168 }] }; }), b.view((v) => (epochOf(v).arrays.vertices = "e0-rest"))) },
   { ...GROWING, name: "an epoch of a moving surface with no track of its vertices", code: "surface.vertices", make: (b) => b.view(withoutVertices) },
   // A second track of kind surface whose entry names e0 too, its vertices declared again over the first one's bytes (an
   // array of its own, so that nothing else is wrong): two ways of one epoch's vertices.
-  { ...GROWING, name: "two tracks of kind surface whose entries name one epoch", code: "surface.vertices", make: (b) => (b.index((i) => (i.arrays["body-vertices-again"] = { ...structuredClone(i.arrays["body-vertices-s0"]), array_id: "body-vertices-again" })), b.view((v) => v.tracks.push({ ...structuredClone(trackOf(v, "body-0-vertices")), track_id: "body-0-vertices-again", segments: [{ ...structuredClone(trackOf(v, "body-0-vertices").segments[0]), arrays: { vertices: "body-vertices-again" } }] }))) },
+  { ...GROWING, name: "two tracks of kind surface whose entries name one epoch", code: "surface.vertices", also: ["chunk.bounds"], make: (b) => (b.index((i) => (i.arrays["body-vertices-again"] = { ...structuredClone(i.arrays["body-vertices-s0"]), array_id: "body-vertices-again" })), b.view((v) => v.tracks.push({ ...structuredClone(trackOf(v, "body-0-vertices")), track_id: "body-0-vertices-again", segments: [{ ...structuredClone(trackOf(v, "body-0-vertices").segments[0]), arrays: { vertices: "body-vertices-again" } }] }))) },
   { ...GROWING, name: "a surface's vertices interpolated as quaternions", code: "track.interpolation", make: (b) => b.view((v) => (trackOf(v, "body-0-vertices").segments[0].interpolation.vertices = "slerp")) },
   { ...GROWING, name: "a surface's moving vertices whose vertex axis is mapped", code: "track.array", make: (b) => b.index((i) => (i.arrays["body-vertices-s0"].index_maps.vertex = ["v0", "v1", "v2", "v3", "v4", "v5", "v6"])) },
   // A new epoch. The sheet's epochs are e0 to 0.5 s and e1 from it; the growing body's too, its stream cut there.
@@ -1298,7 +1298,7 @@ const BREACHES = [
   { ...COMPACT, name: "a seam's origin on a population that gives no seam", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "bath-joins").seam_origin = { kind: "simulated", says: "Invented." })) },
   { ...COMPACT, name: "a seam's origin of no kind of the contract", code: "origin.kind", make: (b) => b.view((v) => (domainOf(v, "joins").seam_origin = { kind: "guessed", says: "Invented." })) },
   { ...COMPACT, name: "seams of junctions between members no surface's faces are", code: "population.table", make: (b) => b.view((v) => delete domainOf(v, "sheet-0-surface").epochs[0].face_population) },
-  { ...COMPACT, name: "seams of junctions between members of a population other than the one a sound surface's faces are", code: "population.table", make: (b) => {
+  { ...COMPACT, name: "seams of junctions between members of a population other than the one a sound surface's faces are", code: "population.table", also: ["chunk.bounds"], make: (b) => {
     // Another population of four cells, its tables copies of the cells' own under ids of their own, names the sheet's faces.
     b.index((i) => { for (const id of Object.keys(i.arrays).filter((id) => id.startsWith("cells-c0-"))) i.arrays[`other-${id}`] = { ...structuredClone(i.arrays[id]), array_id: `other-${id}` }; });
     b.view((v) => {
@@ -1423,6 +1423,11 @@ const BREACHES = [
   // F2 of the search, the lane's proposal: an array has at most NAMES.limits.axes (8) axes, said before any product of its
   // shape is taken.
   { ...TURNS, name: "an array of 9 axes (F2 of the search)", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays.nine = { array_id: "nine", dtype: "uint8", byte_order: "little", order: "C", shape: Array(9).fill(1), axes: Array.from({ length: 9 }, (_, k) => `a${k}`), index_maps: {}, chunks: [{ resource: "data/segment-0000-0000.bin", row_start: 0, row_count: 1, byte_offset: 0, byte_length: 1 }] })) },
+  // F3 of the search, the lane's proposal: no chunk shares bytes of a data file with another, said before any byte is read
+  // (chunk.bounds, and the later chunk's array not read on); and the bytes a run's fields declare said from their
+  // descriptors alone (size.cap), before any mask or row of them is read.
+  { ...TURNS, name: "an array over the bytes of another (F3 of the search)", code: "chunk.bounds", make: (b) => b.index((i) => (i.arrays.twin = { ...i.arrays["shaft-phase-values"], array_id: "twin" })) },
+  { ...TAKEN, name: "a field's samples declared past the limit of a run's fields (F3 of the search)", code: "size.cap", also: ["chunk.length"], make: (b) => b.index((i) => { const d = i.arrays["level-s0"]; d.shape = [d.shape[0], ...d.shape.slice(1).map(() => 4096)]; }) },
   { ...TURNS, name: "a view that may not be read (F9 of the search)", code: "path.missing", stamp: false, make: (b) => chmodSync(b.viewFile(), 0) },
   // NB1: a pair's member whose number a uint32 does not hold, taken by its form before. NB2: an integer of 4,301 digits,
   // more than Python's int() reads (json.invalid in the tools' validator before, value.finite in the reader).
