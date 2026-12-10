@@ -3,17 +3,20 @@
 // entry and never guessed where one is given, every body of a run drawn by one drawing of each kind of part, a press
 // answered with the entity a port binds or with the picture's own, and a population's shape placed by a pose track;
 // a package opened by its model where it names an organism this viewer holds, each body at its own level of detail,
-// every display a place takes with its never-draws, and a member placed by its pose track alone.
+// every display a place takes with its never-draws, a member placed by its pose track alone, and the machine at a
+// turning part's foot with its never-draws and its counts.
 //
 // What the picture must be is worked out here from each fixture's own rule (tools/make_replay_fixtures.py,
-// bodies-in-medium and moving-rod) and each variant's (tools/lib/spatial_body_packages.mjs): never from the view's own
-// answer. The packages are written and packed here, under out/. No engine is run and no browser is started. About 9
-// seconds (8.7 s by the test runner's own report, 9 December 2026, beside other jobs): it packs three fixtures and ten
-// variants of them (the packager's validators each time), builds the whole cell for 32 bodies three times and for 32
-// and 256 bodies once each, opens six lenses and plays 32 bodies with five turning parts each for 30 frames in one; it
-// compiles and runs no world. Its reason: the binding read from the entries, the opening, the many bodies' drawing and
-// its levels, the displays, a press on the picture's own and a population turned by its poses are reached by no other
-// test.
+// bodies-in-medium and moving-rod), each variant's (tools/lib/spatial_body_packages.mjs) and the machine's own file
+// (data/machines/): never from the view's own answer. The packages are written and packed here, under out/. No engine is
+// run and no browser is started. About 15 seconds (15.1 s by the test runner's own report, 10 December 2026, beside
+// other jobs; 8.7 s before the machine's test, which takes about 2 to 4 s of it): it packs three fixtures and ten
+// variants of them (the packager's validators each time), builds the whole cell for 32 bodies about a dozen times and
+// for 32 and 256 bodies once each, opens eleven lenses and plays 32 bodies with five turning parts each for 30 frames in two;
+// it compiles and runs no world. Its reason: the binding read from the entries, the opening, the many bodies' drawing
+// and its levels, the displays, a press on the picture's own, a population turned by its poses and the machine at a
+// foot (read once from its file, turned by the recorded angle alone, pressed and outlined, and never drawn without a
+// taxon or a file that holds) are reached by no other test.
 //
 //   node --test tests/spatial_body_models.test.mjs
 
@@ -40,6 +43,10 @@ import { readPlaces } from "../src/spatial/places.js";
 import { sourceOf } from "../src/lenses/spatial_path.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 import { BODY_FIXTURES, posedTurn, writeBodyPackages } from "../tools/lib/spatial_body_packages.mjs";
+import { FootMachine } from "../src/bodies/foot_machine.js";
+import { MOTOR_LEVEL, byRod } from "../src/bodies/rod_bacterium.js";
+import { ownPartId } from "../src/lenses/spatial_body.js";
+import { spans } from "../src/lenses/machine_parts.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 mkdirSync(path.join(ROOT, "out"), { recursive: true });
@@ -561,5 +568,348 @@ test("every display a place may take is drawn: a level fills each cell to its sh
   body.signOf = () => "planted";
   assert.ok(!unsignedHeld(), "planted: beads drawn with no sign stated are caught");
   delete body.signOf;
+  lens.dispose();
+});
+
+test("the machine at a turning part's foot: drawn from the viewer's own machine file where the run names its organism, its parts that turn turned by the recorded angle and nothing else and its other parts still, in the file's sizes; pressed as the turning part or as the picture's own and outlined as pressed; never drawn without a taxon or a file that holds (each never-draw with its fault planted); its counts", async () => {
+  // The machine's file, as committed, and what it draws at the level the model draws it at ("Parts"), by its own words:
+  // the parts its motion names as the rotor turn, less the start of the filament (the rotor's part furthest out, which
+  // the model's thread stands for); every other part stands. Every size below is read from this file and the model.
+  const MACHINE = JSON.parse(readFileSync(path.join(ROOT, "data", CHOICE.params.machine.file), "utf8")), at = spans(MACHINE);
+  const rotor = new Set(MACHINE.motion.rotor.parts), drawnAt = (part) => (part.levels ?? [1, 2, 3]).includes(2);
+  const thread = MACHINE.parts.filter((part) => rotor.has(part.id)).sort((a, b) => at.get(b.id).hi - at.get(a.id).hi)[0];
+  const turningLabels = MACHINE.parts.filter((part) => rotor.has(part.id) && part !== thread && drawnAt(part)).map((part) => part.label);
+  const stillLabels = MACHINE.parts.filter((part) => !rotor.has(part.id) && drawnAt(part)).map((part) => part.label);
+  const top = Math.max(...MACHINE.parts.filter((part) => rotor.has(part.id) && part !== thread && drawnAt(part)).map((part) => at.get(part.id).hi));
+  let asked = 0;
+  const machines = async (file) => ((asked += 1), JSON.parse(readFileSync(path.join(ROOT, "data", file), "utf8")));
+  const lensOf = async (name, load = machines) => {
+    const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, name)), document: null, species: SCENE.species, autoplay: false, machines: load }));
+    for (let n = 0; n < 400 && lens.pending; n += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    return lens;
+  };
+  /** The machines a model draws with a camera as near as can be: every body asks for the nearest level there is, as far as the slots go. */
+  const motorsAt = (model) => {
+    const level = model.levelFor(1e9);
+    model.setLevel(level);
+    model.bodyShown.fill(1);
+    model.partShown.fill(1);
+    model.wantedLevel.fill(level);
+    model.assignLevels(level);
+    model.apply(0.001);
+    return model.motorsDrawn;
+  };
+
+  // ---- Read once, after the model is shown, and said: the machine its species' file names, the run's taxon, drawn.
+  const lens = await lensOf("medium-taxon");
+  const lensModel = lens.arms[0].scene.body.model, run = lens.arms[0].run, entry = CHOICE.params.machine;
+  assert.deepEqual(lensModel.machine, { id: entry.id, label: entry.label, called: entry.called, file: entry.file, species: { id: CHOICE.params.species.id, label: CHOICE.params.species.label }, taxon: CHOICE.taxon, drawn: true, why: null });
+  assert.equal(asked, 1, "the file is read once");
+  assert.deepEqual(lensModel.motorParts("body-0-part-0"), { turning: turningLabels, still: stillLabels });
+  assert.ok(RodBacterium.levels[MOTOR_LEVEL].id === "motor" && RodBacterium.levels[MOTOR_LEVEL].layers.includes("motors") && lensModel.levelFor(1e9) === MOTOR_LEVEL, "a level more, near enough");
+
+  // ---- Drawn: 32 bodies at the machine's level, four of them whole (WHOLE_SLOTS), so 20 feet with a machine.
+  const scale = 0.001, nm = (bindRun(run).bodies[0].perMicron / 1000) * scale; // a nanometre of the file in the picture's units
+  const body = new BodyScene(run, CHOICE, bindRun(run).bodies), scene = new ArmScene(run, { scale, colours: COLOURS, body }), model = body.model;
+  model.takeMachine({ data: MACHINE });
+  model.setLevel(MOTOR_LEVEL);
+  const placeAt = async (t) => {
+    await run.prepare(t);
+    scene.place(t, "at", [0, 0, 0]);
+  };
+  await placeAt(0.25);
+  assert.equal(model.motorsDrawn, WHOLE_SLOTS * 5);
+  /**
+   * Every machine drawn, by the fixture's own rule: its rows of what stands and of what turns each stand at the foot
+   * (the mount, turned with the body, about the origin), their +y along the part's axis, a nanometre of the file a
+   * nanometre of the run (unscaled), the parts that stand with the mount's +x (no angle), and the parts that turn with it
+   * turned about the axis by the recorded angle, 4 + k turns a second (bodies-in-medium, before any drive reverses).
+   */
+  const rowsHeld = (t) => {
+    let worst = 0;
+    for (let k = 0; k < model.motorsDrawn; k += 1) {
+      const p = model.motorRowPart[k], b = model.partBody[p], j = p - model.firstPart[b], { position, turn } = bodyAt(b, t), mount = mountOf(j), q = new T.Quaternion(...mount.orientation);
+      const foot = new T.Vector3(...mount.position).applyQuaternion(turn).add(new T.Vector3(...position)).multiplyScalar(scale);
+      const axis = new T.Vector3(0, 0, 1).applyQuaternion(q).applyQuaternion(turn);
+      const still = new T.Vector3(1, 0, 0).applyQuaternion(q).applyQuaternion(turn), turned = new T.Vector3(1, 0, 0).applyAxisAngle(new T.Vector3(0, 0, 1), 2 * Math.PI * (4 + j) * t).applyQuaternion(q).applyQuaternion(turn);
+      for (const [data, x] of [[model.motorFeet.data, still], [model.motorTurns.data, turned]]) {
+        const e = data.subarray(16 * k, 16 * k + 16), cx = new T.Vector3(e[0], e[1], e[2]), cy = new T.Vector3(e[4], e[5], e[6]);
+        worst = Math.max(worst, new T.Vector3(e[12], e[13], e[14]).distanceTo(foot) / nm / 100, Math.abs(cy.length() / nm - 1), cy.normalize().distanceTo(axis), cx.normalize().distanceTo(x));
+      }
+    }
+    return model.motorsDrawn > 0 && worst < 1e-4;
+  };
+  assert.ok(rowsHeld(0.25), "at 0.25 s");
+  await placeAt(0.3);
+  assert.ok(rowsHeld(0.3), "at 0.3 s: what turns has turned by the recorded angle, what stands has not");
+  // Planted: a part that stands turned by the recorded angle; and the parts that turn turned by more than it.
+  model.footRow = model.turnRow;
+  await placeAt(0.3);
+  assert.ok(!rowsHeld(0.3), "planted: a part that stands turned by the phase is caught");
+  delete model.footRow;
+  const twist = new T.Matrix4().makeRotationY(0.4), held = new T.Matrix4();
+  model.turnRow = function (p) {
+    const o = RodBacterium.prototype.turnRow.call(this, p);
+    held.fromArray(this.scratch, o).multiply(twist).toArray(this.scratch, o);
+    return o;
+  };
+  await placeAt(0.3);
+  assert.ok(!rowsHeld(0.3), "planted: the parts that turn turned by more than the recorded angle are caught");
+  delete model.turnRow;
+  await placeAt(0.3);
+  assert.ok(rowsHeld(0.3));
+  // Which parts turn is the file's word: each form drawn is placed by the rows of what turns exactly where its parts are
+  // the rotor's, one form for each way a part is drawn however many machines, an instance for each machine.
+  assert.deepEqual([model.motor.labels.turning, model.motor.labels.still], [turningLabels, stillLabels]);
+  assert.ok(model.motorMeshes.length === model.motor.groups.length && model.motorMeshes.every((mesh, n) => mesh.userData.motor.rows === (model.motor.groups[n].turns ? model.motorTurns : model.motorFeet) && mesh.count === model.motorsDrawn));
+  assert.ok(model.motor.parts.every((part) => part.turns === rotor.has(part.id)) && !model.motor.parts.some((part) => part.id === thread.id) && !model.motor.parts.some((part) => (MACHINE.layers ?? []).some((layer) => layer.id === part.id)), "no start of the filament and no envelope of the file's");
+  // The file's sizes, unscaled: each ring as wide and as long along the axis as its span in the file; the bent part straight, as wide as its span says.
+  for (const part of model.motor.parts) {
+    const spec = MACHINE.parts.find((one) => one.id === part.id), span = at.get(part.id);
+    if (spec.kind !== "ring" && !spec.bend) continue;
+    const form = part.objects.find((object) => object.material.userData.role !== "mark").geometry, position = form.attributes.position;
+    let round = 0, low = Infinity, high = -Infinity;
+    for (let v = 0; v < position.count; v += 1) (round = Math.max(round, Math.hypot(position.getX(v), position.getZ(v)))), (low = Math.min(low, position.getY(v))), (high = Math.max(high, position.getY(v)));
+    near([round, low, high], [span.radius, span.lo, span.hi], 1e-3);
+  }
+  // The thread begins where the machine's turning line ends: its tube's row moved along its +y by that much of the file.
+  for (let k = 0; k < model.motorsDrawn; k += 1) {
+    const e = model.motorTurns.data.subarray(16 * k, 16 * k + 16), tube = model.tubeRows.data.subarray(16 * k, 16 * k + 16);
+    near([0, 1, 2].map((n) => (tube[12 + n] - e[12 + n]) / nm), [0, 1, 2].map((n) => (top * e[4 + n]) / nm), 1e-2);
+  }
+  // The envelope's mismatch, said and never fitted: where the machine's file puts each part that stands in a shell,
+  // against where the species' file draws that shell (its envelope's own formulas, schema/SPECIES_SHAPES.md).
+  const e = CHOICE.params.parts.envelope, shell = { wall: e.membrane_nm / 2 + e.between_nm - e.wall_to_outer_nm - e.wall_nm / 2, "outer membrane": e.membrane_nm / 2 + e.between_nm + e.outer_nm / 2 };
+  const layerOf = (part) => MACHINE.layers.find((layer) => layer.id === part.in), shells = MACHINE.parts.filter((part) => !rotor.has(part.id) && drawnAt(part) && layerOf(part) && layerOf(part) !== MACHINE.layers[0]);
+  const against = model.envelopeAgainst();
+  assert.deepEqual(against.map((one) => one.part), shells.map((part) => part.label));
+  against.forEach((one, n) => near([one.at, one.drawn, one.apart], [at.get(shells[n].id).mid, shell[one.shell], at.get(shells[n].id).mid - shell[one.shell]], 1e-9));
+  console.log(`# the envelope, square to it: ${against.map((one) => `${one.part} ${one.apart.toFixed(3)} nm outside the drawn ${one.shell}`).join("; ")}`);
+  // The machine's zero on the cell membrane as the model draws it, where the declared capsule stands for the outer surface:
+  // rod-contrary (its envelope, the shape its entry names, 530 nm round; its mounts the moving rod's, 500 nm round, so each
+  // foot 30 nm inside that surface; its threads leave along -axis, inwards, its side axes leaning an eighth of a turn from
+  // the surface's normal), its entry given the organism here. Each zero lies on its part's axis through the foot, as far
+  // inside the declared surface as the species' file puts the cell membrane (its outer membrane's middle). Planted: the
+  // zero left at the foot; and set back the wrong way along the axis.
+  const contrary = bindRun(await open("rod-contrary", "rates-1")).bodies.map((binding) => ({ ...binding, taxon: CHOICE.taxon })), envelope = contrary[0].body.capsule;
+  const zeroes = (made) => {
+    made.takeMachine({ data: MACHINE });
+    made.bodyShown.fill(1);
+    made.apply(1); // the body's frame the picture's, unscaled
+    let worst = 0;
+    for (let p = 0; p < made.count; p += 1) {
+      const row = new T.Matrix4().fromArray(made.scratch, made.footRow(p)), zero = new T.Vector3().setFromMatrixPosition(row), up = new T.Vector3().setFromMatrixColumn(row, 1).normalize(), foot = new T.Vector3(...made.feet.subarray(3 * p, 3 * p + 3));
+      const round = Math.hypot(...byRod(zero.toArray(), envelope.position ?? [0, 0, 0], new T.Vector3(...envelope.axis).normalize(), envelope.length / 2, envelope.radius).away);
+      worst = Math.max(worst, Math.abs(round - (envelope.radius - shell["outer membrane"])), zero.clone().sub(foot).cross(up).length());
+    }
+    made.dispose();
+    return worst;
+  };
+  assert.ok(zeroes(new RodBacterium({ params: CHOICE.params, bindings: contrary })) < 1e-6, "each zero on its axis, on the cell membrane as drawn");
+  for (const plant of [(made) => made.motorShift.fill(0), (made) => made.motorShift.forEach((value, p) => (made.motorShift[p] = -value))]) {
+    const made = new RodBacterium({ params: CHOICE.params, bindings: contrary });
+    plant(made);
+    assert.ok(zeroes(made) > 1, "planted: a zero left at the foot, or set back the wrong way, is caught");
+  }
+
+  // ---- Never said as the run's: a size of the machine's file or the species' file. Planted: the legend's words saying
+  // the machine's sizes are the run's.
+  const sizesTheFiles = () => {
+    const says = model.says(), size = says.sizes.find(([label]) => label === `Its ${entry.called}`)?.[1] ?? "", words = [says.machine, size, ...says.choices].join(" ");
+    return /Every size is that file's, none the run's/.test(says.machine) && /Every size is that file's, in nanometres, none the run's/.test(size) && !/(sizes?|nanometres|across|long)[^.;:]*\b(is|are) the run's/.test(words.replaceAll("none the run's", "")) && says.unrecorded.some((item) => item.startsWith(`the ${entry.called} at each thread's foot`));
+  };
+  assert.ok(sizesTheFiles());
+  const told = model.motorSays;
+  model.motorSays = function () {
+    const said = told.call(this);
+    return { ...said, legend: said.legend.replace("Every size is that file's, none the run's", "Every size is the run's") };
+  };
+  assert.ok(!sizesTheFiles(), "planted: the legend saying the machine's sizes are the run's is caught");
+  model.motorSays = told;
+
+  // ---- A press, as the page's own press picks (src/core/stage.js, pick): the nearest hit that is shown, by its pick,
+  // past a form that gives way (pickFilter). At body 0's rear foot (part 0), from outside its rod: a ray at the middle of
+  // the first stator unit, along the way round to it, meets the envelope's form first and gives way to the machine
+  // there; a ray at the middle of the turning ring below the membrane meets that ring.
+  scene.group.updateMatrixWorld(true);
+  const pickHits = (origin, direction) => new T.Raycaster(origin, direction.clone().normalize()).intersectObject(scene.group, true);
+  const pick = (origin, direction) => {
+    for (const hit of pickHits(origin, direction)) {
+      if (hit.object.userData.pickFilter && !hit.object.userData.pickFilter(hit)) continue;
+      let id = null, shown = true, through = false;
+      for (let node = hit.object; node; node = node.parent) {
+        if (!node.visible) shown = false;
+        if (node.userData.unpickable) through = true;
+        if (id === null && node.userData.pick) id = typeof node.userData.pick === "function" ? node.userData.pick(hit) : node.userData.pick;
+      }
+      if (shown && !through && id) return id;
+    }
+    return null;
+  };
+  const stator = MACHINE.parts.find((part) => part.kind === "units" && !rotor.has(part.id)), unitAt = at.get(stator.id).mid, centre = stator.radius_nm.nm + stator.body.across_nm.nm / 2, round = Math.PI / stator.count.n;
+  const ring = MACHINE.parts.find((part) => part.kind === "ring" && rotor.has(part.id) && at.get(part.id).hi < 0);
+  const k0 = [...model.motorRowPart.subarray(0, model.motorsDrawn)].indexOf(0), still0 = new T.Matrix4().fromArray(model.motorFeet.data, 16 * k0), turn0 = new T.Matrix4().fromArray(model.motorTurns.data, 16 * k0);
+  /** A ray from 300 nm off the machine's axis towards a point of it, in a frame of the machine (a row), in the picture. */
+  const rayTo = (frame, [x, y, z]) => {
+    const to = new T.Vector3(x, y, z).applyMatrix4(frame), from = new T.Vector3(x, 0, z).setLength(300).setY(y).applyMatrix4(frame);
+    return [from, to.sub(from)];
+  };
+  const toStator = rayTo(still0, [Math.sin(round) * centre, unitAt, Math.cos(round) * centre]), toRing = rayTo(turn0, [0, at.get(ring.id).mid, at.get(ring.id).radius]);
+  assert.ok(pickHits(...toStator)[0]?.object === model.forms[0].proxy, "the envelope's form is met first on the way to the stator unit");
+  const part0 = model.turning[0].entity, body0 = model.bindings[0].body.entity;
+  const pressHeld = () => pick(...toStator) === ownPartId(run.id, "motor", part0) && pick(...toRing) === entityId(run.id, part0);
+  assert.ok(pressHeld(), JSON.stringify([pick(...toStator), pick(...toRing)]));
+  assert.ok(model.motorMet.found && model.motorMet.turns && model.motorMet.label === ring.label, "the ring met is the file's turning ring below the membrane");
+  // Planted: the machine's parts answering with the body's entity; and with an id of the Machines side.
+  const [own, chosen] = [model.own, model.pick];
+  model.own = () => entityId(run.id, body0);
+  assert.ok(!pressHeld(), "planted: a part that stands answering with the body's card is caught");
+  model.own = () => `machine:${MACHINE.id}:${stator.id}`;
+  assert.ok(!pressHeld(), "planted: a part that stands answering with a card of the Machines side is caught");
+  model.own = own;
+  model.pick = (entity) => entityId(run.id, entity === part0 ? body0 : entity);
+  assert.ok(!pressHeld(), "planted: a part that turns answering with the body's card is caught");
+  model.pick = chosen;
+  assert.ok(pressHeld());
+  // Outlined as it is pressed: the turning part with the machine's parts that turn, its parts that stand as their own.
+  const outlined = (id) => {
+    const outline = new Outline({ palette: {} }, new T.Group());
+    outline.set([{ run, scene }], { hover: id, chosen: null, marked: null });
+    const state = outline.state(), counts = [...outline.hulls.values()].filter((hull) => hull.own).map((hull) => [hull.own.what, hull.mesh.count]);
+    outline.dispose();
+    return { own: state.shown.filter((one) => one.own && one.drawn).map((one) => one.own), counts, instances: state.shown.filter((one) => one.instances > 0).length };
+  };
+  // (The thread is outlined as it is drawn there, a tube to scale, and not by an instance of the room a press finds it by, which is far wider.)
+  assert.deepEqual(outlined(entityId(run.id, part0)), { own: ["rotor", "thread"], counts: [["rotor", 1], ["thread", 1]], instances: 0 });
+  assert.deepEqual(outlined(ownPartId(run.id, "motor", part0)), { own: ["motor"], counts: [["motor", 1]], instances: 0 });
+  const hull = model.ownHull;
+  model.ownHull = () => null;
+  assert.deepEqual([outlined(entityId(run.id, part0)).own, outlined(ownPartId(run.id, "motor", part0)).own], [[], []], "planted: no hull where the model says it draws no such part");
+  model.ownHull = hull;
+  // Its card, the picture's own (BodyChoice.pictured), on the lens: what stands, by the file's labels; that no port binds
+  // it and the run records nothing of it; the turning part it stands at, a press away.
+  lensModel.setLevel(MOTOR_LEVEL);
+  lens.show(true);
+  const card = lens.bodies.pictured(ownPartId(run.id, "motor", part0))?.describe(), words = card?.sections[0].items.map((item) => item.lines[0]).join(" ") ?? "";
+  assert.equal(card?.label, `The ${entry.called}'s parts that stand: the picture's own`);
+  assert.ok(stillLabels.every((label) => words.includes(label)) && words.includes("No port of the run binds them") && words.includes(`foot of ${run.entities.get(part0).label}`), words);
+  assert.deepEqual(card.opens, [{ title: "The turning part it stands at", items: [{ id: entityId(run.id, part0), label: run.entities.get(part0).label }], count: null }]);
+
+  // ---- Beads at a machine drawn (medium-displays): on a path along the machine's axis over its drawn span, beside it,
+  // each a tenth of that span across: sizes of the machine's own, read from the model, not the rod's width.
+  const shown = await lensOf("medium-displays");
+  await shown.setColour("motor-rate");
+  const showing = shown.arms[0].scene.body.model;
+  showing.setLevel(MOTOR_LEVEL);
+  shown.show(true);
+  const { lo, hi, widest } = showing.motor, r = (hi - lo) / 20;
+  let beads = 0, worstBead = 0;
+  for (let p = 0, k = 0; p < showing.count; k += Math.abs(showing.beadCount[p]), p += 1) {
+    if (!showing.beadCount[p] || !showing.atMotor(showing.partBody[p])) continue;
+    const frame = new T.Matrix4().fromArray(showing.scratch, showing.footRow(p)).invert();
+    for (let n = 0; n < Math.abs(showing.beadCount[p]); n += 1) {
+      const bead = new T.Matrix4().fromArray(showing.beads.instanceMatrix.array, 16 * (k + n)).premultiply(frame), place = new T.Vector3().setFromMatrixPosition(bead), size = new T.Vector3().setFromMatrixScale(bead);
+      worstBead = Math.max(worstBead, Math.abs(place.x - (widest / 2 + r)), Math.abs(place.z), Math.max(0, lo - place.y, place.y - hi), Math.abs(size.x - r), Math.abs(size.y - r));
+      beads += 1;
+    }
+  }
+  assert.ok(beads > 0 && worstBead < 1e-3 && Math.abs(r * (showing.perMicron / 1000) - showing.beadPath / 20) > 1, `${beads} beads at machines, ${worstBead}`);
+  shown.dispose();
+
+  // ---- Never drawn where the viewer holds no machine for the taxon: a species' file that names none, a file that
+  // cannot be read, a file that does not hold. Each said in words, the drum kept. Planted: drawn all the same.
+  const bodies = bindRun(run).bodies, noMachine = new RodBacterium({ params: { ...CHOICE.params, machine: null }, bindings: bodies });
+  assert.deepEqual([noMachine.machine.drawn, noMachine.machineFile(), motorsAt(noMachine)], [false, null, 0]);
+  assert.match(noMachine.machine.why, /^the species' file of .+ names no machine at a flagellum's foot$/);
+  noMachine.takeMachine({ data: MACHINE });
+  assert.ok(motorsAt(noMachine) > 0, "planted: a machine handed to a model whose species names none is drawn, and caught");
+  noMachine.dispose();
+  const unread = await lensOf("medium-taxon", () => Promise.reject(new Error("the server answered 404")));
+  const lost = unread.arms[0].scene.body.model;
+  assert.deepEqual([lost.machine.drawn, lost.machine.why, motorsAt(lost)], [false, `its file (${entry.file}) could not be read: the server answered 404`, 0]);
+  assert.match(JSON.stringify(unread.chrome().legend), /At each thread's foot the machine is drawn as a plain drum: its file \([^)]+\) could not be read: the server answered 404\./);
+  lost.machineRead = null;
+  RodBacterium.prototype.takeMachine.call(lost, { data: MACHINE });
+  assert.ok(motorsAt(lost) > 0, "planted: drawn all the same where its file could not be read, and caught");
+  unread.dispose();
+  const broken = await lensOf("medium-taxon", async () => ({ ...MACHINE, motion: { ...MACHINE.motion, rotor: { ...MACHINE.motion.rotor, parts: [...MACHINE.motion.rotor.parts, stator.id] } } }));
+  const faulty = broken.arms[0].scene.body.model;
+  assert.deepEqual([faulty.machine.drawn, motorsAt(faulty)], [false, 0]);
+  assert.match(faulty.machine.why, /does not hold: the parts that turn \(.+\) are not the rotor's/);
+  broken.dispose();
+  // Never drawn for a body whose entry names no organism: bodies-in-medium, the model chosen under "Drawn as". Its file is
+  // not read, and handed to the model it is still not drawn. Planted: drawn regardless of the taxon.
+  asked = 0;
+  const untaxed = await lensOf("bodies-in-medium");
+  untaxed.setBody(ID);
+  for (let n = 0; n < 100 && untaxed.pending; n += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  const chosenModel = untaxed.arms[0].scene.body.model;
+  assert.deepEqual([asked, chosenModel.machine.drawn, chosenModel.machine.taxon, chosenModel.machineFile()], [0, false, null, null]);
+  assert.match(chosenModel.machine.why, /^the run names no organism for its bodies, and the species is the visitor's choice under “Drawn as”/);
+  chosenModel.takeMachine({ data: MACHINE });
+  assert.equal(motorsAt(chosenModel), 0, "handed the file, a body that names no organism has no machine drawn");
+  chosenModel.motorOf.fill(1);
+  assert.ok(motorsAt(chosenModel) > 0, "planted: drawn regardless of the taxon, and caught");
+  untaxed.dispose();
+
+  // ---- Its counts: one machine's forms and triangles at the Machines side's levels 1 and 2 (the model draws 2), and a
+  // frame of 32 bodies near one (body 9 alone whole) at the machine's level against the level before it: what the
+  // machines add is their forms' draws for all of them and their triangles, less the drums'. Nothing is made at a frame
+  // once the machine is first shown: the geometries and the materials are the same after 30 frames and a colour chosen.
+  const formsOf = (level) => {
+    const made = new FootMachine(entry, MACHINE, { level }), out = { draws: made.groups.length, triangles: made.groups.reduce((sum, group) => sum + group.geometry.index.count / 3, 0) };
+    made.dispose();
+    return out;
+  };
+  const [one1, one2] = [formsOf(1), formsOf(2)];
+  const counted = (root) => {
+    let draws = 0, triangles = 0;
+    root.traverse((object) => {
+      for (let node = object; node; node = node.parent) if (!node.visible) return;
+      const geometry = object.geometry, instances = object.isInstancedMesh ? object.count : geometry?.isInstancedBufferGeometry ? geometry.instanceCount : 1;
+      if (!(object.isMesh || object.isLine || object.isPoints) || instances <= 0) return;
+      const per = object.isMesh ? (geometry.index ? geometry.index.count : (geometry.attributes.position?.count ?? 0)) / 3 : 0;
+      if (object.isMesh && per === 0) return;
+      draws += 1;
+      triangles += instances * per;
+    });
+    return { draws, triangles };
+  };
+  const nearFrame = (level) => {
+    const made = new RodBacterium({ params: CHOICE.params, bindings: bodies });
+    made.takeMachine({ data: MACHINE });
+    made.setLevel(level);
+    made.bodyShown.fill(1);
+    made.partShown.fill(1);
+    for (let b = 0; b < made.bodies; b += 1) made.bodyAt.set([(b % 16) * 3, Math.floor(b / 16) * 3, 0], 3 * b);
+    made.wantedLevel.fill(0);
+    (made.wantedLevel[9] = level), (made.bodyPixels[9] = 1);
+    made.assignLevels(level);
+    made.apply(0.001);
+    return { ...counted(made.root), made };
+  };
+  const [before, withMotors] = [nearFrame(MOTOR_LEVEL - 1), nearFrame(MOTOR_LEVEL)];
+  const drum = before.made.drums.geometry.index.count / 3, drums = before.made.drums.count;
+  assert.deepEqual([withMotors.made.motorsDrawn, drums], [5, 5]);
+  assert.deepEqual([withMotors.draws - before.draws, withMotors.triangles - before.triangles], [one2.draws - 1, 5 * one2.triangles - drums * drum]);
+  console.log(`# a machine at a foot, drawn: ${one1.draws} forms and ${one1.triangles} triangles at the Machines side's level 1, ${one2.draws} forms and ${one2.triangles} at its level 2 (drawn); 32 bodies near body 9: ${before.draws} draws and ${before.triangles} triangles at the level before, ${withMotors.draws} and ${withMotors.triangles} with its five machines`);
+  for (const one of [before, withMotors]) one.made.dispose();
+  const madeNow = () => {
+    const geometries = new Set(), materials = new Set();
+    model.root.traverse((object) => {
+      if (object.geometry) geometries.add(object.geometry);
+      for (const material of [].concat(object.material ?? [])) materials.add(material);
+    });
+    return [geometries, materials];
+  };
+  await placeAt(0.25);
+  const [geometries, materials] = madeNow();
+  for (let n = 1; n <= 30; n += 1) await placeAt(0.25 + n / 240);
+  model.carry("body");
+  model.carry(null);
+  const [after, afterMaterials] = madeNow();
+  assert.ok(after.size === geometries.size && [...after].every((geometry) => geometries.has(geometry)) && afterMaterials.size === materials.size && [...afterMaterials].every((material) => materials.has(material)), "no geometry and no material made after the machine is first shown");
+  scene.dispose();
+  body.dispose();
   lens.dispose();
 });

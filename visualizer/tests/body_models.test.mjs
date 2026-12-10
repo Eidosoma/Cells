@@ -85,7 +85,7 @@ test("the registry: one table of models, each a kind of body that names no speci
   assert.equal(bodyChoice("no-such-model.ecoli", SCENE.species), null);
   assert.deepEqual(bodyChoices([]), [], "a scene with no species offers no model");
   // The model's code names no species: its choices come from the scene alone.
-  for (const file of ["body_model.js", "binding.js", "registry.js", "rod_bacterium.js"]) assert.ok(!/coli|ecoli|Escherichia/i.test(readFileSync(path.join(ROOT, "src", "bodies", file), "utf8")), `${file} names a species`);
+  for (const file of ["body_model.js", "binding.js", "registry.js", "rod_bacterium.js", "foot_machine.js"]) assert.ok(!/coli|ecoli|Escherichia/i.test(readFileSync(path.join(ROOT, "src", "bodies", file), "utf8")), `${file} names a species`);
   // Its ports: a pose, turning parts with a phase and a state where one is recorded, and places for quantities, each display built.
   assert.equal(RodBacterium.ports.pose, true);
   assert.deepEqual({ ...RodBacterium.ports.turning }, { least: 1, most: Infinity, phase: true, state: "optional" });
@@ -381,10 +381,12 @@ test("a part turns by its recorded phase and no more: each thread stands in its 
 
 test("the levels of detail follow the body's size on the screen: a silhouette, the whole cell with its threads as lines, then as tubes; a model with a machine to show has one level more", async () => {
   const rod = await open("moving-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species), bindings = [bindByConvention(rod)], model = new RodBacterium({ params: choice.params, bindings });
-  assert.deepEqual(RodBacterium.levels.map((level) => [level.id, [...level.layers]]), [["far", ["silhouette", "lines"]], ["whole", ["whole", "lines"]], ["near", ["whole", "tubes"]]]);
+  // The fourth, the machine at each foot, is shown only where a body has one to show (tests/spatial_body_models.test.mjs):
+  // a run bound by the convention names no organism, so it never asks for it, however near.
+  assert.deepEqual(RodBacterium.levels.map((level) => [level.id, [...level.layers]]), [["far", ["silhouette", "lines"]], ["whole", ["whole", "lines"]], ["near", ["whole", "tubes"]], ["motor", ["whole", "tubes", "motors"]]]);
   // `pixels` is how many pixels one nanometre covers: the rod is 2,500 nm long.
   const at = (bodyPixels) => model.levelFor(bodyPixels / 2500);
-  assert.deepEqual([20, 30, 45, 120, 150, 9000].map(at), [0, 0, 1, 1, 2, 2]);
+  assert.deepEqual([20, 30, 45, 120, 150, 9000, 9e9].map(at), [0, 0, 1, 1, 2, 2, 2]);
   // The next model, or this one's next level, is a class and its table: a kind of body with a machine 60 nm across at a
   // part's foot is shown closer from where that machine covers 30 pixels, by the parent's own rule and no new branch.
   class WithMachine extends BodyModel {

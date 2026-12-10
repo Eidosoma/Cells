@@ -476,8 +476,21 @@ export class BodyModel {
     return null;
   }
 
-  /** The words a press on a part of the picture that no port binds is answered with, by what it is: { label, lines }. */
+  /**
+   * The words a press on a part of the picture that no port binds is answered with, by what it is and, where it stands at
+   * a part, that part's entity and its label in the run: { label, lines }.
+   */
   ownSays() {
+    return null;
+  }
+
+  /** A machine at a turning part's foot, where the model draws one: { id, label, called, file, species, taxon, drawn, why }; null where the kind has none. */
+  get machine() {
+    return null;
+  }
+
+  /** The labels of the parts of the machine drawn at a turning part's foot: { turning, still }; null where none is drawn there. */
+  motorParts() {
     return null;
   }
 
@@ -518,8 +531,12 @@ export class BodyModel {
     return layer.groups[0];
   }
 
-  /** The level that fits the screen: `pixels` is how many pixels one of the run's length units covers at a body, `held` the level it has (kept until the size is clearly another's). */
-  levelFor(pixels, held = this.level) {
+  /**
+   * The level that fits the screen: `pixels` is how many pixels one of the run's length units covers at a body, `held`
+   * the level it has (kept until the size is clearly another's), and `machinePixels` how many it covers where a machine
+   * stands (a part's foot nearest the camera), by which a level `from` a machine's width is judged.
+   */
+  levelFor(pixels, held = this.level, machinePixels = pixels) {
     const levels = this.constructor.levels;
     let found = 0;
     for (let k = 1; k < levels.length; k += 1) {
@@ -527,7 +544,7 @@ export class BodyModel {
       if (span === null || least === undefined) continue;
       // The level shown keeps its place until the size is clearly another's.
       const kept = held !== null && held >= k;
-      if (span * pixels >= least * (kept ? 1 - GIVE : 1 + GIVE)) found = k;
+      if (span * (from.machine !== undefined ? machinePixels : pixels) >= least * (kept ? 1 - GIVE : 1 + GIVE)) found = k;
     }
     return found;
   }

@@ -162,9 +162,10 @@ export class SpatialLens {
    * `resolver` gives the package's files (src/spatial/resolver.js); `name` is what the page calls the package until
    * its own title is read. `back` is called by nobody here: the page's own control leaves the view. `species` are the
    * scene's species (schema/SPECIES.md), from whose entries the viewer's body models read their sizes (none: no model
-   * is offered).
+   * is offered). `machines` reads a machine's file by the path a species' entry gives it (none: beside the page, as the
+   * Machines side reads it; spatial_body.js, loadMachineFile).
    */
-  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, local = false, root = null, document = globalThis.document, species = [] } = {}) {
+  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, local = false, root = null, document = globalThis.document, species = [], machines = null } = {}) {
     this.stage = stage;
     /** Whether the page is its own server's (tools/serve.mjs). On any other page a package marked private is refused. */
     this.local = local;
@@ -181,7 +182,7 @@ export class SpatialLens {
     this.lining = new Lineup(); // how each arm's own time is read from the playhead's (src/spatial/lineup.js)
     this.stretch = { from: 0, to: 0 }; // the stretch of an arm's run a drawn frame covers, written in place at each frame
     this.follow = null; // an entity id whose frame the picture is centred on, or null
-    this.bodies = new BodyChoice(this, species); // what the runs' bodies are drawn as: their own recorded shapes, or one of the viewer's body models (spatial_body.js)
+    this.bodies = new BodyChoice(this, species, { load: machines }); // what the runs' bodies are drawn as: their own recorded shapes, or one of the viewer's body models (spatial_body.js)
     this.paths = new PathChoice(this); // the path a part has taken, where one is drawn: so far, or whole (spatial_path.js)
     this.close = false; // whether a press of a path's brought the picture to the body (`seePath`)
     this.ease = null; // an eased change of the picture's scale under way: { from: { scale, follow }, elapsed }
@@ -382,6 +383,9 @@ export class SpatialLens {
     this.moment = Math.max(0, ...surveyed.flat().map((item) => item.radius));
     this.ease = null;
     this.bodies.settle(); // a body model asked for while the runs were read, or drawn before these runs were shown
+    // How near the camera may come follows what the runs open drawn as: a package opened by its model (BodyChoice.opening)
+    // chooses it here, not through setBody, and the machine at a part's foot is to be reached.
+    if (this.active && this.stage?.rig?.limits) this.stage.rig.limits.minDistance = this.bodies.closest() ?? CLOSEST;
     this.paths.settle(); // and a path asked for meanwhile
     this.fields.settle(); // and a field
     this.exchanges.settle(); // and an exchange

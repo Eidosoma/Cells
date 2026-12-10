@@ -4,7 +4,8 @@
 //
 //   Outline      the lens's one: what is outlined now ({ hover, chosen, marked }), found among the arms' meshes by the
 //                page's id, each by the meshes that draw it: an entity's instances of the scene's forms (and of a junction's
-//                bands), a body model's parts, a population's member (or all of its members) by its own place and heading
+//                bands), a body model's parts (a turning part with the parts of the machine at its foot that turn with
+//                it), a population's member (or all of its members) by its own place and heading
 //   a hull       one for each mesh outlined, made once for that mesh and kept: the mesh's own geometry, drawn by its back
 //                faces in the page's ink, pushed out along its normals by a few pixels on the screen. A hull of instances
 //                holds their matrices, copied from the mesh's own after each placing; a member's, its one row
@@ -173,6 +174,11 @@ export class Outline {
     const [, runId, part] = /^spatial:([^:]+):(.+)$/.exec(id) || [];
     const arm = runId ? arms.find((one) => one.run.id === runId) : null;
     if (!arm?.scene?.group) return;
+    // A turning part with a machine drawn at its foot: the machine's parts that turn with it are outlined with its thread,
+    // as a press on them chooses it, and the thread as it is drawn there (rod_bacterium.js, ownHull "rotor" and
+    // "thread"); a form a press finds it by may then say it is not what is outlined (`outlineSkip`: the thread's room).
+    const model = arm.scene.body?.model;
+    for (const what of ["rotor", "thread"]) if (model?.ownHull?.(what, part)) wanted.set(`own|${model.root.uuid}|${what}|${part}`, { own: { model, what, entity: part } });
     arm.scene.group.traverse((node) => {
       const pick = node.userData?.pick;
       if (!node.isMesh || !pick || node.userData.unpickable || node.userData.field) return;
@@ -188,10 +194,10 @@ export class Outline {
       // needs more than that (a field's slice, a sheet's face) is not looked through: nothing of it is outlined by id.
       try {
         if (node.isInstancedMesh) {
-          const rows = wanted.get(node)?.rows ?? new Set(), hit = { object: node, instanceId: 0 };
+          const rows = wanted.get(node)?.rows ?? new Set(), hit = { object: node, instanceId: 0 }, skip = node.userData.outlineSkip;
           for (let k = 0; k < node.count; k += 1) {
             hit.instanceId = k;
-            if (pick(hit) === id) rows.add(k);
+            if (pick(hit) === id && !skip?.(k)) rows.add(k);
           }
           if (rows.size) wanted.set(node, { rows });
         } else if (pick({ object: node }) === id) wanted.set(node, { rows: null });
