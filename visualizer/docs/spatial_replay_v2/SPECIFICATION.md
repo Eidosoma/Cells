@@ -209,7 +209,7 @@ The canonical package is a directory. Relative paths are resolved from the JSON 
 | `runs/<run-id>/events.json` | Event records, if any: `{run_id, events}`. A view gives its events as a list of its own or names this file | The same |
 | `runs/<run-id>/evidence.json` | Source and validation references | Portable subset or references |
 | `assets/` | Optional geometry/context assets | Optional supported assets |
-| `views/` | Optional presentation presets | Optional presentation presets |
+| `presentation.json` | Optional: how the package is first shown, `cells.presentation@3`, where the manifest names it (revision 2.0, step 7) | The same, its length and digest in the manifest |
 | `packaging_report.json` | Absent | What the packager did: each array's source and size, what it converted, and what it left out |
 
 The metadata may be split into referenced JSON documents when large. References MUST have the same defined semantics as inline values.
@@ -248,6 +248,8 @@ A `subjects` entry can describe an organism, a cell preparation, or a synthetic 
 *Revision 2.0, step 8, drafted on the lane's branch `spatial-replay-20-body-models` and not promoted* (`BODY_MODELS.md`, answer 1, and the lead's ruling of 8 December 2026). A subject, an entity and a body model (section 8.1) may give `taxon`, the organism it is of as an identifier of the NCBI Taxonomy: a whole number from 1, judged by its value as every whole number of a document is (`83333.0` is 83333), never `true` or `false`. No validator looks it up. A producer's recorder takes an exact integer alone.
 
 Each run has `run_id`, `case_id`, `label`, `view`, and exactly one of `source_arrays` or `replay`, according to package level. Case parameters and replicate/seed identity must be discoverable. At play level a run entry also has `documents`, the lengths and digests of its JSON documents (section 5.7).
+
+*Revision 2.0, step 7, drafted on the lane's branch `spatial-replay-20-hints` and not promoted* (`PRESENTATION.md`, with the lead's answers 19 to 22). The manifest may name a document of hints on how the package is first shown, `presentation`: `{file}`, its path, and at the play level `documents`, its exact bytes' length and digest, as a refused pick's entry gives its file's. The document, `cells.presentation@3` (at most 256 KiB), only points at what the package declares: what is wrong with its file is a problem, and what is wrong in its meaning is the note `presentation.dropped`, the document dropped whole and the package sound (the contract's text, "How a package is first shown"). The layout's folder `views/`, which nothing read, is gone: this one file takes its place.
 
 *Revision 2.0, step 2, drafted on the lane's branch `spatial-replay-20` and not promoted* (`COMPARISONS.md`, with the lead's answers 13 to 18). The manifest also has `parameters`, the parameters a run may give, each `{parameter_id, label, unit}` once, and `comparisons`, how its runs relate: both required, and empty where there are none, with no capability (answer 17). A run's entry, and a refused pick's, gives `parameters`, flat and keyed by declared parameters (a number, which is finite, words, or `true` or `false`), the same for every run and pick of one case, and `replicate`, a whole number from 0, where its case has more than one: so case parameters and replicate identity are discoverable and held. A comparison names cases, of a kind from a table (`control`, `sweep`, `models`), and is the producer's statement; a case that is a refused pick alone keeps its place in it. The view opens on the first comparison (section 13.1). The contract's text has every field and rule (`visualizer/schema/SPATIAL_REPLAY.md`, "Parameters and comparisons").
 
@@ -1208,9 +1210,11 @@ Load the manifest and capability requirements first. Show the experiment questio
 
 If required capabilities are missing, identify them by name and explain which view is unavailable. Optional omissions remain inspectable. Do not replace unsupported spatial motion with an invented sheet layout.
 
-The package supplies the experiment description, case names, units, quantity labels, and citations. The viewer supplies interaction and generic rendering, and its opening view is its own: a package declares no camera preset at this revision. Presets are how a package is first shown and not what a run recorded, so they come in a later revision, in a document of hints that a reader may ignore (`SHAPES.md`, "Camera presets: where they went"). It shows a package's text as text and offers only the links section 5.7 allows.
+The package supplies the experiment description, case names, units, quantity labels, and citations. The viewer supplies interaction and generic rendering, and its opening view is its own unless the package's document of hints says otherwise. A package declares no camera preset in revision 1.7: presets are how a package is first shown and not what a run recorded (`SHAPES.md`, "Camera presets: where they went"), and revision 2.0 gives them to that document. It shows a package's text as text and offers only the links section 5.7 allows.
 
 *Revision 2.0, step 2, drafted on the lane's branch and not promoted:* the runs a package opens on are read from its manifest alone. A package that states comparisons opens on its first: a control's control and the first other case, or the first two cases of a sweep or of two models; a case's run is its first repeat, and a case that is a refused pick alone opens as refused and shows no run. A package that states none opens on its first two runs. The opening and the default opening run are stated exactly in the contract's text (`visualizer/schema/SPATIAL_REPLAY.md`, "Parameters and comparisons"; the lane's choice, open to the lead).
+
+*Revision 2.0, step 7, drafted on the lane's branch `spatial-replay-20-hints` and not promoted* (`PRESENTATION.md`, with the lead's answers 19 to 22). A package may say how it is best first shown, in its document of hints: the runs or the comparison it opens on, the time and its side, a camera preset, what is kept in the middle, what is coloured by, the fields shown, and the charts shown first, in the one form the viewer's charts are asked for in. Each points at what the package declares; a run that does not declare what a hint names shows nothing for it, and says why. The view opens as hinted once and says so, with one press to its own opening; an address that states the view comes first; and nothing hinted hides, moves or rewords an honest mark (`PRESENTATION.md`, "How the line is kept"). A document whose meaning is wrong is dropped whole with a note, and the package opens as the viewer opens any. The camera presets a package declares are that document's (13.2).
 
 ### 13.2 Shared controls
 
@@ -1224,7 +1228,7 @@ Support:
 - Physical scale bar.
 - Quantity selection, legend, picking, and linked plot cursor.
 - Recorded-sample inspection.
-- Reset to the opening view. (A declared camera preset comes with the document of hints, in a later revision.)
+- Reset to the opening view, and the camera presets the package's document of hints declares (revision 2.0, step 7).
 
 The displayed physical time must remain visible during slow motion. Camera movement and display magnification must not alter simulation coordinates.
 

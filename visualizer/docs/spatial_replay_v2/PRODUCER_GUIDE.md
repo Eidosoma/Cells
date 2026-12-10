@@ -124,7 +124,7 @@ def view_of(entities, *, frames=(), shapes=(), unavailable=(), **more):
     }
 
 
-def package(directory, name, title, question, runs, parameters=(), comparisons=()):
+def package(directory, name, title, question, runs, parameters=(), comparisons=(), presentation=None):
     """Write the package at `directory`, which must not be there yet, and say how it went."""
     report = rec.write(
         directory,
@@ -151,6 +151,8 @@ def package(directory, name, title, question, runs, parameters=(), comparisons=(
         # written as given, and empty where there are none.
         parameters=parameters,
         comparisons=comparisons,
+        # How the package is best first shown, where you say so (revision 2.0, step 7).
+        presentation=presentation,
     )
     print(report["folder"], "passes:", report["problems"] == [], "· level", report["level"])
 ```
@@ -300,6 +302,23 @@ package(
          "says": "The same schedule at two values of the drag.",
          "cases": ["as-set", "drag-doubled"], "parameter_ids": ["drag"]},
     ],
+    # How it is best first shown: just before the change, from the side, with the speed beside
+    # the setting that drives it and the part's turns a second. Each hint points at what the
+    # package declares, and the recorder refuses one that does not.
+    presentation={
+        "says": "Opens just before the setting changes, with the speed beside its setting.",
+        "opening": {"run_ids": ["as-set"], "time_s": 0.5, "side": "before",
+                    "camera_preset_id": "from-the-side", "centre_on": "part"},
+        "charts": [
+            {"chart_id": "speed-and-setting", "kind": "rows",
+             "series": [{"track_id": "speed"}, {"track_id": "setting"}]},
+            {"chart_id": "turns", "series": [{"track_id": "angle", "worked": "turns"}]},
+        ],
+        "camera_presets": [
+            {"preset_id": "from-the-side", "label": "From the side", "frame_id": "world",
+             "position": [40.0, 0.0, 6.0], "target": [0.0, 0.0, 6.0], "up": [0.0, 0.0, 1.0]},
+        ],
+    },
 )
 ```
 
@@ -321,6 +340,15 @@ What this shows:
   (each case a point of one or two parameters), or `models` (the cases are models of one thing, and `same` says
   what they were given alike). The view opens on the package's first comparison. A package that states none gives
   both lists empty (`COMPARISONS.md` holds every field and rule).
+- **How it is best first shown** (on the lane's branch of revision 2.0, step 7, a draft not promoted). A package may
+  say which runs it opens on (or which comparison), the time and its side, a camera preset, what is kept in the
+  middle, what is coloured by, the fields shown and the charts shown first, in `presentation=`. The recorder writes it
+  as `presentation.json` beside the manifest, with its format, and names it there. A hint only points: it gives no
+  value, unit, label of a quantity or range of a scale, and the recorder refuses, before anything is written, one that
+  names what no run declares, a time outside its run's valid intervals, a preset whose position is its target or whose
+  up is no unit vector or lies along its line of sight, a chart's `scale`, a `pair` of other than two series, and a
+  `worked` other than `rate` or `turns` or of what is neither a total nor an angle. A reader that meets such a document
+  drops it whole, with a note, and plays the package as if it had none (`PRESENTATION.md` holds every field and rule).
 
 ### Record it, check it, pack it, play it
 

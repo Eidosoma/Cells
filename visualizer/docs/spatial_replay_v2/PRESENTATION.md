@@ -6,8 +6,8 @@ From the visualizer lane, 7 December 2026. **A proposal, not part of the frozen 
 yes, and two of the answers add to it. Each answer stands under its question ("Questions for the lead, with the
 answers"), what they add is listed ("What the answers add"), and each addition is written into the text where it
 belongs, so that this document reads as what is agreed. The lead also gave the number: this proposal is for revision
-2.0 of the contract, which takes its breaking changes in one cut. Nothing of it is built, and it stays outside the
-frozen contract until it is promoted. The owner said on 7 December 2026 that no backward compatibility is owed at
+2.0 of the contract, which takes its breaking changes in one cut. It is built as data on the lane's branch (step 7,
+"Built, 10 December 2026", near the end), and it stays outside the frozen contract until it is promoted. The owner said on 7 December 2026 that no backward compatibility is owed at
 this stage, so this proposal changes revision 1.6 where that is cleaner, and says where. It also moves one thing the
 lead had agreed as built, camera presets (`SHAPES.md`, answer 4): the lead revised that answer and agreed to the move
 (answer 20). So camera presets are in no revision before 2.0: they are not part of revision 1.7.
@@ -562,8 +562,9 @@ The second set changed its charts and its format, as said under it.
 
 ## Added on 9 December 2026: four more things an opening may name
 
-Proposed by the lane on 9 December 2026, and open: the four questions at this section's end are not answered.
-Nothing of this proposal is built yet (step 7), so they can be built with it.
+Proposed by the lane on 9 December 2026, and open: the four questions at this section's end are not answered. Step 7
+is built without them ("Built, 10 December 2026", below): each is refused as a field the document does not name, and
+can be built once it is answered.
 
 Since the answers above, revision 2.0's view gained four things a visitor can turn on, and an opening can name none
 of them: the way a field is drawn (a slice, a see-through volume, a level surface), what moved between bodies and a
@@ -601,6 +602,100 @@ where it is wrong in the document itself.
 2. `opening.exchange`, `{track_id}` with an optional `entity_id`?
 3. `opening.trails_of`, an entity's or a member's id?
 4. `opening.select`, an entity's or a member's id, opening that part's card?
+
+## Built, 10 December 2026
+
+**Built on the lane's branch `spatial-replay-20-hints`, made from the scale round's head `7bcd10453` with the
+integration branch `spatial-replay-20` at `fb25a452f` merged into it, and not promoted: the document as data** (step 7
+of revision 2.0). The view reads no hint yet: its builder does, in the view's next round.
+
+- **The names,** in the engine's table (`src/cells/records/spatial_replay_contract.py`) and the reader's copy
+  (`src/spatial/contract.js`, `presentation`), held equal by a test: the format `cells.presentation@3`, the file
+  `presentation.json`, the cap of 256 KiB, the fields of the document, of an opening, of a chart, of a series and of a
+  preset, the four kinds of chart, the two words of `worked`, the two sides, and the caps of 8 charts opened first and
+  8 series each.
+- **The manifest's `presentation` and the document's file,** in both validators, as every document is held
+  (`manifest.field`, `path.form`, `path.missing`, `path.kind`, `size.cap`, `json.invalid`, `machine.path`, and at the
+  play level `document.missing` and `document.digest`): problems, fatal (answer 19). No hint is read from a file any
+  of them is said of.
+- **A breach of the document's meaning is the note `presentation.dropped`,** a code of its own (111 codes in all, two
+  of them notes): the document is dropped whole and the package stays sound. One function in each language decides it
+  (`presentation_wrong` and `presentation_held`; `presentationWrong` and `presentationHeld` in
+  `src/spatial/presentation.js`), used by the tools' validator, the recorder, the reader's open, its hint and its
+  whole check, and one note is said for a document, naming its first breach in this order: the format, the version,
+  the fields it gives, `says`, the camera presets, the opening, the charts.
+- **The opening, worked out in Python as the reader works it out:** "The opening, exactly" (`COMPARISONS.md`) as
+  `cases_of`, `arms_of` and `opening_of`, beside `comparisons.js`, and an opening's runs as `opening_wrong`, beside
+  `openingWrong`, standard library only, importing nothing of NumPy or JAX. A test holds the two equal on every fixture
+  and on a sweep of manifests: runs, refused picks and comparisons taken away and reordered; a first comparison that is
+  no object, a control missing or not among its cases, a case named twice; a refused pick alone in the first arm, the
+  second and both; nought to three runs with no comparison; and the opening each run and each comparison names.
+- **The run a hinted time is held against** is found from the manifest alone, and the time is held against that run's
+  valid intervals, judged from its view alone (`hinted_time_wrong`), so that both validators judge it where each reads
+  the view: on the side `at` a time in `[start_s, end_s]`, on the side `before` in `(start_s, end_s]`, as the reader
+  holds an entity's life (`RunView.alive`).
+- **A chart of a hint** is in the viewer's one form (`src/charts/request.js`, `readCharts` with a hint asking): an id of
+  its own, no scale, at least one series of a track's id with an entity's, a member's and `worked` where given (null is
+  not given), a label and a kind that are words where given, and a pair of exactly two series. A test holds both
+  validators to `readCharts` on a table of chart forms, but for a field the form does not name, which `readCharts`
+  passes over and the document refuses (below).
+- **Camera presets** are the document's, with the tests and the tolerances `SHAPES.md` built: an id of its own, a label
+  and a frame, a position, a target and an up of three numbers; the two places not one; the up a unit vector, not
+  along the line of sight within 1e-9. A preset's frame is looked up in each run shown.
+- **What one run cannot give** of the opening and of a chart is said by the reader for that run, and refused by the
+  recorder (`series_left`, `opening_left`, `presentation_left`; `seriesLeft` and `openingLeft`): a track, a field or an
+  entity it does not declare, a member its track does not list, a preset's frame it does not declare; something worked
+  out of what is neither a cumulative quantity nor an unwrapped angle, or of a track kept at its samples only; a series
+  on a population's track that names no member; and a kind that cannot draw what it is given.
+- **The recorder** takes `presentation=`, a dictionary of `says`, `opening`, `charts` and `camera_presets`, writes
+  `presentation.json` at the package's top with its format and version and names it in the manifest, and refuses,
+  before anything is written (`RecordingRefused`), what a validator would drop and what the runs cannot give. A note
+  `presentation.dropped` of its own check of what it wrote fails it too. A package with no hints is the bytes it was.
+- **The packager** carries the document as its own bytes and gives its length and digest in the manifest's
+  `presentation` (`documents`), as a refused pick's entry does. A source with no hints packs to the bytes it did.
+- **The reader** (`src/spatial/package.js`): `openPackage` reads the document after the manifest and before any run's
+  view, where the manifest names one, and keeps it as `pkg.presentation`. `await pkg.hint()` answers how the package is
+  first shown: `{status: "none"}` where the manifest names no document (and the package opens as before:
+  `pkg.opening` is unchanged); `{status: "unread"}` where its file had a problem; `{status: "dropped", note}`; or
+  `{status: "read", says, opening, charts, presets}`. Its `opening` gives the arms, the run its time is held against,
+  the time and its side, the preset and its object, what is centred, what is coloured by and the fields shown, with
+  what each run shown cannot give of it (`left`). Each chart is in the document's order, in the one form, with
+  whether its kind is known (a word it does not know is drawn as the viewer's default, and said), whether it is opened
+  (past the first 8, or of more than 8 series, it is listed and not opened), and what each run shown cannot give of
+  each series (`left`). It opens the run a time is held against, holds the time, and drops the document with its note
+  where the time lies outside.
+- **The fixtures:** `bodies-in-medium` opens at 1 s from above the medium, its first body in the middle and coloured
+  by the level it met, the level shown, with two charts of the first body (the level it met, and what it holds);
+  `comparisons` opens on its comparison `two-models` just before the setting changes, with a chart of the speed that
+  only one of the two runs records, so that the reader has something to say of the other.
+- **The folder `views/`** is gone from the specification's layout (section 5.2); nothing read it.
+- **Milestone 0's driver** gives no hint: neither `MILESTONE_0.md` nor the driver says how its package is best opened.
+  Its package is not recorded again.
+- **The four additions of 9 December 2026** (above) are open with the lead and are not built: each is refused as a field
+  the document does not name.
+
+**The lane's choices, each open to the lead:**
+
+1. **A field the document does not name drops it,** at every level of it: the document is closed. So are the four
+   additions while they are open. The viewer's `readCharts` passes over a chart's field it does not name.
+2. **`run_ids` may name a refused pick,** whose arm shows its case refused, as a comparison's arm does; and the run a
+   time is held against is the first named that is a run, or the second where the first is a refused pick, as the
+   default opening run is found. The text above says "the first of them".
+3. **An opening that shows no run that is not refused drops the document only where it gives a time,** since what the
+   sentence holds is a time.
+4. **The document's schema** (`schema/spatial_replay/presentation.schema.json`) states what a validator notes, not what
+   it refuses: a document it refuses is dropped with the note, and its package stays sound.
+5. **A chart of more than 8 series is listed and not opened,** as a chart past the first 8 is.
+6. **What one run cannot give** adds to the list above what the charts' kinds refuse: a track that is not one number
+   for each part, a member asked of a quantity that lists none, not listed or not named, a strip of a number, and a
+   pair of every part of a track of several.
+7. **The recorder refuses an id no run of the package declares, and what is wrong against any run that records it**:
+   it fails closed (answer 19), where a validator lets runs differ.
+8. **One note for a dropped document,** naming its first breach.
+9. **A number of JSON too large for 64 bits in the document** is a breach of its meaning, a note, and not `value.finite`:
+   the document is never fatal by what it says.
+10. **The document's path** may be any path inside the package; the recorder and the fixtures write `presentation.json`
+    at the top.
 
 ## Not in this proposal
 

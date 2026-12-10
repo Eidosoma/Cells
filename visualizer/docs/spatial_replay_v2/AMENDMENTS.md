@@ -513,3 +513,17 @@ parameter, of `reads` and of `sets`. One more fixture, `bodies-in-medium`, is th
 that share one field on a grid, each with a model and five turning parts, what each met, held and exchanged, and four
 physical approximations that apply to all of them. Milestone 0's package was recorded again, its rotor naming its
 pieces and its drag (`m0-free-rotor-lane-5`).
+
+**Step 7, how a package is first shown** (`PRESENTATION.md`, with the lead's answers 19 to 22), drafted on the branch
+`spatial-replay-20-hints`, 10 December 2026, to be merged into `spatial-replay-20`:
+
+| Settled | Where |
+| --- | --- |
+| The manifest's optional `presentation`, `{file}` and at the play level `documents`, naming one document of hints, `cells.presentation@3`, at most 256 KiB; the layout's folder `views/` gone | §5.2, §5.3 |
+| What is wrong with its file a problem, fatal; what is wrong in its meaning the note `presentation.dropped`, the document dropped whole and the package sound | §5.3 |
+| How a package is first shown, as its document says: the runs or the comparison, the time and its side, a camera preset, the centre, the colour, the fields and the charts, each pointing at what the package declares, applied once and marked | §13.1 |
+| Camera presets are the document's, with the tests and the tolerances `SHAPES.md` built | §13.1, §13.2 |
+
+One code is new, a note: `presentation.dropped` (111 codes, two of them notes). The name table gains the document's
+names (`presentation`). A fifth schema, `presentation.schema.json`, states the document. Two fixtures gain a document:
+`bodies-in-medium` and `comparisons`. Milestone 0's package is not recorded again: it gives no hint.

@@ -3926,6 +3926,9 @@ test("the producer's guide's examples run as printed: each records, packs, passe
   assert.deepEqual([await told(set, "speed", 0.25, "at"), await told(set, "speed", 0.5, "before"), await told(set, "speed", 0.5, "at"), await told(doubled, "speed", 0.25, "at")], [["saved", 32], ["unavailable", null], ["saved", -16], ["saved", 16]]);
   assert.deepEqual([await told(set, "angle", 0.5, "before"), await told(set, "angle", 0.5, "at")], [["saved", 16], ["saved", 16]]);
   assert.deepEqual(set.events.map((event) => [event.event_id, event.time]), [["setting-changed", 0.5]]);
+  // Its document of hints (revision 2.0, step 7): it opens on as-set just before the change, from the side.
+  const hinted = await (await openPackage(folderResolver(path.join(folder, "packages", "turning-part-example")))).hint();
+  assert.deepEqual([hinted.status, hinted.opening.run_id, hinted.opening.time_s, hinted.opening.side, hinted.opening.preset.preset_id, hinted.charts.map((chart) => chart.chart_id)], ["read", "as-set", 0.5, "before", "from-the-side", ["speed-and-setting", "turns"]]);
   // The particle's heading, by hand.
   const moving = opened.get("moving-body-example").get("moving");
   const heading = async (time) => {

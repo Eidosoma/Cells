@@ -105,6 +105,7 @@ runs/<run-id>/data/...              the data files the index names
 runs/<run-id>/events.json           the run's events, where its view names a file for them
 runs/<run-id>/evidence.json         the document the view's provenance names
 runs/<pick>/REFUSED.json            a refused pick's file, outside the folder of every run's view
+presentation.json                   how the package is first shown, cells.presentation@3, where the manifest names it
 ```
 
 The validators do not hold this layout. They read what a document names, wherever its path leads inside the package:
@@ -155,6 +156,7 @@ one of the contract's, or where it gives no run.
 | `runs` | list of objects | required | The runs, at least one (below). | `manifest.field` |
 | `comparisons` | list of objects | required, may be empty | How the package's runs relate: each a comparison of cases, of a kind of the table ("Parameters and comparisons", below). | `manifest.field`, `comparison.field`, `comparison.case`, `comparison.change`, `comparison.sweep`, `comparison.pair` |
 | `refused` | list of objects | optional | The picks an engine check refused (below). | `manifest.field` |
+| `presentation` | object | optional | *Revision 2.0, step 7, drafted on the lane's branch and not promoted.* The document of hints on how the package is first shown: `file`, its path inside the package, and at the play level `documents`, that path with its exact bytes' length and SHA-256 ("How a package is first shown", below). | `manifest.field`, `path.form`, `document.missing`, `document.digest` |
 | `provenance` | object | required | Who and what made the package. Its fields are not read. The packager adds `packager` (`tool`, `version`) and `source_package` (`manifest_sha256`) at the play level. | `manifest.field` |
 | `visibility` | `public` or `private` | required | Who may see the package. | `manifest.visibility` |
 | `licence` | words | required | The licence the package is given under. | `manifest.licence` |
@@ -234,6 +236,86 @@ Invented numbers (the fixture `gaps`):
 ```json
 {"run_id": "refused", "status": "refused", "reason": "An invented check refused this pick: its invented time step is longer than the check allows."}
 ```
+
+## How a package is first shown (`cells.presentation@3`)
+
+*Revision 2.0, step 7, drafted on the lane's branch `spatial-replay-20-hints` and not promoted*
+(`docs/spatial_replay_v2/PRESENTATION.md`, with the lead's answers 19 to 22). A package may say how it is best looked
+at first, in one document of hints that the manifest's `presentation` names: `presentation.json` at the top, as the
+recorder writes it. The document only points at what the package declares. No capability names it, and a reader that
+leaves it unread misreads nothing recorded.
+
+**What is wrong with its file is a problem, and fatal** (answer 19), as it is of every document: the manifest's
+`presentation` that is no object naming its file (`manifest.field`), a path that leaves the package (`path.form`), a
+file that is not there, not a plain file or reached through a link (`path.missing`, `path.kind`, `path.link`), over its
+cap of 256 KiB (`size.cap`, provisional: answer 21), not JSON (`json.invalid`), holding a path of a machine
+(`machine.path`), and at the play level a length and a SHA-256 the manifest does not give or that its bytes do not have
+(`document.missing`, `document.digest`). No hint is read from such a file.
+
+**What is wrong in its meaning is the note `presentation.dropped`,** and the document is dropped whole: the package
+plays as if it had none, and stays sound. The two validators give the note for the same documents, one note for a
+document, naming the first breach (in the order of the table below, the camera presets before the opening, which names
+them, and the charts last). The recorder refuses each before anything is written (`RecordingRefused`), and a note of
+its own check fails it.
+
+| Field | Type | What it means, and what drops the document |
+| --- | --- | --- |
+| `format` | `cells.presentation@3` | Required. Another format drops it. |
+| `schema_version` | `3.x.y` | Required. Another major drops it. |
+| `says` | words | Optional. The producer's sentence on why it opens so. |
+| `opening` | object | Optional. What is shown first (below). |
+| `charts` | list of objects | Optional. The charts shown first, in order (below). |
+| `camera_presets` | list of objects | Optional. Places to look from (below). |
+
+A field the document does not name, at any depth, drops it (the lane's choice, open to the lead): among them the four
+additions of 9 December 2026 to an opening (`fields` entries as `{field_id, drawn}`, `exchange`, `trails_of`,
+`select`), which are open with the lead. A field of the wrong type drops it, and so does a number too large for 64 bits.
+
+**The opening**, every field optional, each id held in the manifest or the document where it names a run, a comparison
+or a preset; a track, an entity, a field and a frame are looked up in each run shown, and one a run does not declare
+is no breach:
+
+| Field | What it means, and what drops the document |
+| --- | --- |
+| `run_ids` | One or two run ids, each once, each of a run or of a refused pick of the manifest. Not with `comparison_id`. |
+| `comparison_id` | A comparison of the manifest, opened as the view opens one ("The opening, exactly"). |
+| `time_s`, `side` | A finite number, and `at` or `before` (absent, `at`): where the playhead starts. It lies in a valid interval of the run it is held against, on the side `at` in `[start_s, end_s]` and on the side `before` in `(start_s, end_s]`; outside, or where the opening shows no run that is not refused, the document is dropped. |
+| `camera_preset_id` | A preset of the document's `camera_presets`. |
+| `centre_on` | An entity's id, or a member's id of a population. |
+| `colour_by` | `{track_id}`, with `member_id` where given, or `{field_id}`: one of the two, of ids. |
+| `fields` | A list of field ids, each once. |
+
+**The run a hinted time is held against** is found from the manifest alone, as the reader opens: with `run_ids`, the
+first named that is a run, or the second where the first is a refused pick; with `comparison_id`, that comparison's
+arms; with neither, the default opening ("The opening, exactly", in `COMPARISONS.md`). The opening is worked out in
+the engine's table as in the reader (`spatial_replay_contract.opening_of`, `opening_wrong`; `comparisons.js`,
+`openingOf`; `presentation.js`, `openingWrong`), and the time is held against that run's view alone
+(`hinted_time_wrong`, `hintedTimeWrong`).
+
+**A chart** is in the one form the viewer's charts are asked for in (`docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md`,
+section 8; answer 22): `chart_id`, an id once among the charts; `label`, words; `kind`, a word (`line`, `strip`,
+`rows`, `pair`; another word is drawn as the viewer's default and is no breach, and the recorder refuses it); and
+`series`, at least one, each `{track_id, entity_id, member_id, worked}`, `worked` `rate` or `turns` and no other. A
+`pair` has exactly two series. A chart that gives a `scale` drops the document (item 5). Null is a field not given. A
+reader opens the first 8 charts, of at most 8 series each, and lists the others (item 8, provisional).
+
+**A camera preset** (`SHAPES.md`, answer 4, moved here by answer 20): `{preset_id, label, frame_id, position, target,
+up}`, each required, its id once among the presets, a label in words, the id of a frame (`world` or one a run shown
+declares; one it does not declare is no breach there), and three numbers each for the position, the target and the up.
+Its position and its target are not one place (`0.5 * target[k] - 0.5 * position[k] == 0` for every k); its up is a
+unit vector (its norm within 1e-9 of 1); and its up does not lie along its line of sight (the sine of the angle between
+them at most 1e-9, worked as `SHAPES.md` writes it). Each failure drops the document.
+
+**What a run cannot give** is no breach: runs differ, and a hint is looked up in each. A track, a field, an entity or a
+frame it does not declare; a member its quantity does not list; something worked out of what is neither a cumulative
+quantity nor an unwrapped angle, or of a track kept at its samples only; a series on a population's track that names
+no member; and a kind that cannot draw what it is given. The reader says each for that run (`ReplayPackage.hint`), and
+the recorder refuses each.
+
+**What a reader checks, and when.** The reader reads the document after the manifest and before any run's view
+(`openPackage`, which keeps it as `presentation`), holds its file and its meaning, and answers how the package is first
+shown by `hint()`, which opens the run a hinted time is held against and holds the time. A package whose manifest names
+no document opens as before.
 
 ## Parameters and comparisons
 
@@ -2033,8 +2115,9 @@ A package that breaks it passes both.
 
 - The canonical layout: where each document lies (`runs/<run-id>/...`), that a source package has no packaging
   report, and that a play package has no source index. A file that nothing names is not read.
-- Any field the validators do not know, anywhere: it is passed over, with no note. A view's `camera_presets` is such a
-  field. Four names are not passed over since revision 1.7, and need a capability where they stand: a shape's
+- Any field the validators do not know, anywhere but in the document of hints (which names every field it may give,
+  "How a package is first shown"): it is passed over, with no note. A view's `camera_presets` is such a field: a
+  camera preset is the document of hints' since revision 2.0, step 7. Four names are not passed over since revision 1.7, and need a capability where they stand: a shape's
   `see_through`, a quantity's `members` and `directed`, and a relationship's kind `junction_from` or `junction_to`
   ("What revision 1.7 holds that revision 1.6 passed over", below).
 - That a package whose numbers are invented carries `example`.
