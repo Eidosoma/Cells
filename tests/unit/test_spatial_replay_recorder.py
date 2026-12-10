@@ -2619,6 +2619,24 @@ def test_a_path_or_a_member_that_cannot_be_read_is_said_and_nothing_throws(tmp_p
     said += "the member is larger than its descriptor says\n"
     said += "the member is compressed by method 12, not stored or deflated as NumPy writes a .npz\n"
     assert bounded(code) == said
+    # A member's type and shape are held to its descriptor's before any value is made (B4 of this
+    # round's search; about 1 s, one child): 16 million elements of text, where the descriptor
+    # asks for 64-bit numbers (the toy's first time array, of half as many rows), npz.member at
+    # once (each element made first: 25 s).
+    write(tmp_path / "text")
+    index_path = next((tmp_path / "text" / "runs").glob("*/source_arrays.json"))
+    np.savez_compressed(index_path.parent / "data" / "t.npz", t=np.zeros(1 << 24, dtype="<U1"))
+    data = (index_path.parent / "data" / "t.npz").read_bytes()
+    index = json.loads(index_path.read_bytes())
+    index["resources"]["data/t.npz"] = {
+        "byte_length": len(data), "sha256": hashlib.sha256(data).hexdigest()
+    }
+    rows, member = (1 << 23) + 16, {"kind": "npz_member", "resource": "data/t.npz", "member": "t"}
+    time = index["arrays"]["mech-time-s0"]
+    time["shape"] = [rows]
+    time["chunks"] = [{**time["chunks"][0], "source": member, "row_count": rows}]
+    index_path.write_text(json.dumps(index) + "\n")
+    assert "npz.member" in checked_in_child(tmp_path / "text")
     write(tmp_path / "toy")
     manifest_path = tmp_path / "toy" / C.MANIFEST_FILE
     manifest = json.loads(manifest_path.read_bytes())

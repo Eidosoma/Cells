@@ -1749,7 +1749,13 @@ class Index:
                     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
                         info = archive.getinfo(f"{where['member']}.npy")
                         claim = chunk["row_count"] * C.row_bytes(d["dtype"], d["shape"]) + 65_536
-                        member = read_npy(member_bytes(archive, info, claim), where["member"])
+                        body = member_bytes(archive, info, claim)
+                    # Its type and shape held to the descriptor's before any value is made (B4
+                    # of this round's search: 16 million elements of text were made first, 25 s).
+                    member = read_npy(body, where["member"], values=False)
+                    held = member.descr == C.NPY_DESCR[d["dtype"]]
+                    if held and list(member.shape) == [chunk["row_count"], *d["shape"][1:]]:
+                        member = read_npy(body, where["member"])
                 # What a zip of untrusted bytes may raise beside these (B4 of the lead's review): an
                 # encrypted member, a compression it does not read, a stream that ends or is bad.
                 except UNREADABLE_ZIP as error:
