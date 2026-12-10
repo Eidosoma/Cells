@@ -1589,6 +1589,14 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     const file = b.viewFile(), text = readFileSync(file, "utf8").trimEnd(), long = "x".repeat(1000000);
     writeFileSync(file, `${text.slice(0, -1)},"a${long}":[${Array(7000).fill('"/home/u"').join(",")}],"b${long}":[${Array(7000).fill("1e400").join(",")}]}\n`);
   };
+  // And every place of a number not finite is kept, as its parts, and held against the fields said part by part: 20 arrays
+  // of the index that are each a list of one such number, and one of 7,000 under a key of a million characters, each
+  // value.finite where it is declared (at most NAMES.limits.places kept left the rest their own code, alike in both).
+  const over = (b) => {
+    b.index((i) => Object.assign(i.arrays, Object.fromEntries(Array.from({ length: 20 }, (_, k) => [`j${k}`, "@"])), { [`k${"x".repeat(1000000)}`]: "@@" }));
+    const file = path.join(b.viewFile(), "..", "replay.json"), text = readFileSync(file, "utf8");
+    writeFileSync(file, text.replace('"@@"', `[${Array(7000).fill("1e400").join(",")}]`).replaceAll('"@"', "[1e400]"));
+  };
   const noted = (b) => {
     // Each as small as an event is (an id, its kind, its time, its origin, one break), so that 40,000 fit the cap of 8 MiB.
     const file = path.join(b.viewFile(), "..", "events.json"), events = readJson(file);
@@ -1596,8 +1604,8 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     events.events = Array.from({ length: 40000 }, (_, k) => small(k));
     writeFileSync(file, JSON.stringify(events));
   };
-  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places]];
-  for (const [name, row, change] of planted) {
+  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]]];
+  for (const [name, row, change, expected] of planted) {
     const at = path.join(scratch, "bounded", name);
     cpSync(path.join(play, row.of), at, { recursive: true });
     change(breaker(at, row.run));
@@ -1608,6 +1616,7 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     const ours = await checkPackage(folderResolver(at));
     assert.ok(performance.now() - started < 10_000, `the reader's validator ran past 10 s on ${name}`);
     assert.deepEqual(codesOf(ours), codesOf([JSON.parse(theirs.stdout)].flat()[0]), name);
+    if (expected) assert.deepEqual(codesOf(ours), expected, name);
   }
 });
 
