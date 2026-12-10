@@ -3082,7 +3082,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
 
   // ---- frames
   const frames = new Map();
-  const listed = Array.isArray(view.frames) ? view.frames : [], reach = new Map();
+  const listed = Array.isArray(view.frames) ? view.frames : [], reach = new Map(), quoted = new Map();
   for (const [f, frame] of listed.entries()) {
     if (!(isObject(frame) && isId(frame.frame_id) && frame.frame_id !== "world" && !frames.has(frame.frame_id))) {
       add("frame.id", `${file}: the frame at frames[${f}] has no id of its own (\`world\` is the root and is never declared).`, file, `frames[${f}]`);
@@ -3096,7 +3096,10 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     if (!read || read.frame !== frame) continue;
     const name = frame.frame_id, stop = reachOf(name, frames, reach);
     if (stop !== null) {
-      add("frame.parent", `${file}: the frame ${JSON.stringify(name)} does not reach \`world\` through declared parents (at ${JSON.stringify(stop[0])}).`, file, `${at}.parent_frame_id`);
+      // Each stop's words written once and shared by every sentence that quotes it (B7 of the bounds round's search: a
+      // stop of 3 MB met by 1,000 frames was written 1,000 times, and the reader ran out of memory); the words as they were.
+      if (!quoted.has(stop[0])) quoted.set(stop[0], JSON.stringify(stop[0]));
+      add("frame.parent", `${file}: the frame ${JSON.stringify(name)} does not reach \`world\` through declared parents (at ${quoted.get(stop[0])}).`, file, `${at}.parent_frame_id`);
       read.sound = false;
     }
     // Every frame states where it comes from (section 5.4).
