@@ -1879,12 +1879,12 @@
   [
    "operators/continuum_field_exchange.py",
    "_reservoir_material_delta",
-   "entity_sum(row.field_reservoir_amount_fmol - p.field_reservoir_initial_amount_fmol, axis=1, xp=xp)"
+   "entity_sum(row.field_reservoir_amount_increment_fmol, axis=1, xp=xp)"
   ],
   [
    "operators/continuum_field_exchange.py",
    "_reservoir_material_magnitude",
-   "entity_sum(xp.abs(row.field_reservoir_amount_fmol) + xp.abs(p.field_reservoir_initial_amount_fmol), axis=1, xp=xp)"
+   "entity_sum(xp.abs(row.field_reservoir_amount_increment_fmol), axis=1, xp=xp)"
   ],
   [
    "operators/continuum_field_exchange.py",

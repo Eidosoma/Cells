@@ -3658,7 +3658,7 @@ def test_continuum_field_exchange_phase2c_face_flux_reservoirs_bdf_and_refusals(
     (1) Exact slab divergence (`axis_totals`) and voxel-by-voxel 3D divergence (`full_faces`) to
         < 1e-13 across periodic, neumann, dirichlet, single/two-face/multi-axis finite_reservoir,
         n=1 single-voxel chamber, mixed finite_reservoir+dirichlet, and buffered Phase 2b diffusion
-        (equal-D, immobile-B, facilitated 16x, and general L=2 rapid_binding@1 + unheld neutral);
+        (equal-D, immobile-B, facilitated 16x, and general L=2 cells.binding.rapid_binding@1 + unheld neutral);
     (2) Independent SciPy BDF FVM reference for a 2-face finite-reservoir gradient chamber
         (`x_low` high, `x_high` low) & 3D multi-axis reservoirs: O(dx^2 + dt^2) 2nd-order
         convergence (3.8-4.2x), W_bc == 0.0, exact mass & < 1e-12 pJ energy closure, Q_diff >= 0,
@@ -3790,17 +3790,18 @@ def test_continuum_field_exchange_phase2c_face_flux_reservoirs_bdf_and_refusals(
                 if has_res
                 else None
             )
-            g_ax, r_ax, q_ax, src_ax, sink_ax, w_ax, _, flx_ax, ok_ax = cg.adi_cn_3d_step_phase2c(
-                grid0, res0, p_n, T_K, has_reservoirs=has_res, face_flux_readout=cg.FACE_FLUX_AXIS_TOTALS, xp=np
+            res_inc0 = np.zeros_like(res0) if has_res else None
+            g_ax, dr_ax, q_ax, src_ax, sink_ax, w_ax, _, flx_ax, ok_ax = cg.adi_cn_3d_step_phase2c(
+                grid0, res_inc0, p_n, T_K, has_reservoirs=has_res, face_flux_readout=cg.FACE_FLUX_AXIS_TOTALS, res_ref=res0, xp=np
             )
-            g_ff, r_ff, q_ff, src_ff, sink_ff, w_ff, _, flx_ff, ok_ff = cg.adi_cn_3d_step_phase2c(
-                grid0, res0, p_n, T_K, has_reservoirs=has_res, face_flux_readout=cg.FACE_FLUX_FULL_FACES, xp=np
+            g_ff, dr_ff, q_ff, src_ff, sink_ff, w_ff, _, flx_ff, ok_ff = cg.adi_cn_3d_step_phase2c(
+                grid0, res_inc0, p_n, T_K, has_reservoirs=has_res, face_flux_readout=cg.FACE_FLUX_FULL_FACES, res_ref=res0, xp=np
             )
             assert bool(ok_ax) and bool(ok_ff)
             assert np.array_equal(g_ax, g_ff) and np.array_equal(q_ax, q_ff) and np.array_equal(w_ax, w_ff)
             assert np.all(q_ff >= -1e-18)
             if has_res:
-                assert np.array_equal(r_ax, r_ff)
+                assert np.array_equal(dr_ax, dr_ff)
             if not np.any(bc_k == cg.BC_DIRICHLET):
                 assert np.all(w_ff == 0.0) and np.all(src_ff == 0.0) and np.all(sink_ff == 0.0)
 
@@ -3838,18 +3839,18 @@ def test_continuum_field_exchange_phase2c_face_flux_reservoirs_bdf_and_refusals(
             dm_tot = np.sum(g_ff - grid0, axis=(1, 2, 3))
             if has_res:
                 res_vols = np.array([float(bc_res_v[divmod(f, 2)]) for f in res_idx], dtype=np.float64)
-                df_tot += float(np.sum(cg.ideal_dF_endpoints_pJ(res0, r_ff, res_vols[None, :], T_K, xp=np)))
-                dm_tot = dm_tot + np.sum(r_ff - res0, axis=1)
+                df_tot += float(np.sum(cg.ideal_dF_anchor_change_pJ(res0, dr_ff, res_vols[None, :], T_K, xp=np)))
+                dm_tot = dm_tot + np.sum(dr_ff, axis=1)
                 planes = (px, py, pz)
                 for k, f_idx in enumerate(res_idx):
                     dim_f, end_f = divmod(f_idx, 2)
                     expected_dr = -planes[dim_f][:, 0] if end_f == 0 else planes[dim_f][:, -1]
-                    assert float(np.max(np.abs((r_ff[:, k] - res0[:, k]) - expected_dr))) < 1e-13
+                    assert float(np.max(np.abs(dr_ff[:, k] - expected_dr))) < 1e-13
             assert float(np.max(np.abs(dm_tot + sink_ff - src_ff))) < 1e-13
             assert abs(df_tot + float(np.sum(q_ff)) - float(np.sum(w_ff))) < 1e-12
 
         # (1b) Buffered Phase 2b face_flux_readout ("axis_totals" & "full_faces") across equal-D,
-        # immobile-B, facilitated 16x, and general L=2 rapid_binding@1 + unheld neutral species
+        # immobile-B, facilitated 16x, and general L=2 cells.binding.rapid_binding@1 + unheld neutral species
         k_mM = np.array([1e-4], dtype=np.float64)
         bp_v1 = cg.BufferedClosureParams(
             is_general=False, is_b4=np.asarray(True),
@@ -3910,7 +3911,7 @@ def test_continuum_field_exchange_phase2c_face_flux_reservoirs_bdf_and_refusals(
             assert float(np.max(np.abs(flx_b_ax[0] - np.sum(fx_b, axis=(1, 2))))) < 1e-13
             assert float(np.max(np.abs((flx_b_ax[0][:, :-1] - flx_b_ax[0][:, 1:]) - np.sum(g_b_ax - g_b0, axis=(1, 2))))) < 1e-13
 
-        # General L=2 rapid_binding@1 (immobile binder) full_faces divergence check
+        # General L=2 cells.binding.rapid_binding@1 (immobile binder) full_faces divergence check
         ln10 = math.log(10.0)
         net = rb.network(("H", "Mg"), (("ATP", (("ATP", (), 0.0), ("HATP", (("H", 1),), 6.5 * ln10), ("MgATP", (("Mg", 1),), 4.0 * ln10)), 1000.0, (("H", 1e9), ("Mg", 1e8))),))
         _, cl1, cb1 = rb.connected_sets(np.ones((1, 1), dtype=bool), net["counts"])
@@ -3981,21 +3982,22 @@ def test_continuum_field_exchange_phase2c_face_flux_reservoirs_bdf_and_refusals(
             p_r, _ = _build_neutral_p((16, 2, 1), (L_x / 16, 1e-5, 1e-5), bc_2f, np.ones((1, 3, 2)), bc_rv, np.array([[D_s, 0.0, 0.0]]), dt_r, [0, 1])
             g_r = np.broadcast_to((c0_16 * v_16)[None, None, None, :], (1, 1, 2, 16)).copy()
             g_r0 = g_r.copy()
-            r_r = np.array([[C_l0 * V_l, C_h0 * V_h]], dtype=np.float64)
-            r_r0 = r_r.copy()
+            r_r0 = np.array([[C_l0 * V_l, C_h0 * V_h]], dtype=np.float64)
+            dr_r = np.zeros_like(r_r0)
             q_acc = 0.0
             for _ in range(n_st):
-                g_r, r_r, dq, src, sink, w, _, _, ok_s = cg.adi_cn_3d_step_phase2c(
-                    g_r, r_r, p_r, T_K, has_reservoirs=True, face_flux_readout=cg.FACE_FLUX_NONE, xp=np
+                g_r, dr_r, dq, src, sink, w, _, _, ok_s = cg.adi_cn_3d_step_phase2c(
+                    g_r, dr_r, p_r, T_K, has_reservoirs=True, face_flux_readout=cg.FACE_FLUX_NONE, res_ref=r_r0, xp=np
                 )
                 assert bool(ok_s) and float(dq[0]) >= -1e-18 and float(w[0]) == 0.0 and float(src[0]) == 0.0 and float(sink[0]) == 0.0
                 q_acc += float(dq[0])
+            r_r = r_r0 + dr_r
             # Energy and mass closure
             df_r = float(np.sum(cg.ideal_dF_endpoints_pJ(g_r0, g_r, v_16, T_K, xp=np))) + float(
-                np.sum(cg.ideal_dF_endpoints_pJ(r_r0, r_r, np.array([[V_l, V_h]]), T_K, xp=np))
+                np.sum(cg.ideal_dF_anchor_change_pJ(r_r0, dr_r, np.array([[V_l, V_h]]), T_K, xp=np))
             )
             assert abs(df_r + q_acc) < 1e-12
-            assert abs(float(np.sum(g_r - g_r0) + np.sum(r_r - r_r0))) < 1e-13
+            assert abs(float(np.sum(g_r - g_r0) + np.sum(dr_r))) < 1e-13
             t_errs.append(
                 max(
                     float(np.max(np.abs(g_r[0, 0, 0] / v_16 - c_ref_16))),
@@ -4043,12 +4045,14 @@ def test_continuum_field_exchange_phase2c_face_flux_reservoirs_bdf_and_refusals(
             c0_s = _c0_smooth(xs_s)
             p_s, _ = _build_neutral_p((nx_s, 2, 1), (dx_s, 1e-5, 1e-5), bc_2f, np.ones((1, 3, 2)), bc_rv, np.array([[D_s, 0.0, 0.0]]), t_end / n_st, [0, 1])
             g_s = np.broadcast_to((c0_s * v_s)[None, None, None, :], (1, 1, 2, nx_s)).copy()
-            r_s = np.array([[C_l0_sm * V_l, C_h0_sm * V_h]], dtype=np.float64)
+            r_s0 = np.array([[C_l0_sm * V_l, C_h0_sm * V_h]], dtype=np.float64)
+            dr_s = np.zeros_like(r_s0)
             for _ in range(n_st):
-                g_s, r_s, _, _, _, _, _, _, ok_s = cg.adi_cn_3d_step_phase2c(
-                    g_s, r_s, p_s, T_K, has_reservoirs=True, face_flux_readout=cg.FACE_FLUX_NONE, xp=np
+                g_s, dr_s, _, _, _, _, _, _, ok_s = cg.adi_cn_3d_step_phase2c(
+                    g_s, dr_s, p_s, T_K, has_reservoirs=True, face_flux_readout=cg.FACE_FLUX_NONE, res_ref=r_s0, xp=np
                 )
                 assert bool(ok_s)
+            r_s = r_s0 + dr_s
             c_fine_avg = c_fine.reshape((nx_s, 128 // nx_s)).mean(axis=1)
             st_errs.append(
                 max(
@@ -4066,12 +4070,14 @@ def test_continuum_field_exchange_phase2c_face_flux_reservoirs_bdf_and_refusals(
         lam_1 = (D_s / (dx_1 * dx_1)) * (2.0 * v_1 / v_eq)
         p_1, _ = _build_neutral_p((1, 1, 1), (dx_1, dx_1, dx_1), bc_2f, np.ones((1, 3, 2)), np.array([[v_eq, v_eq], [1.0, 1.0], [1.0, 1.0]]), np.array([[D_s, 0.0, 0.0]]), 0.01, [0, 1])
         g_1 = np.full((1, 1, 1, 1), 2.2 * v_1)
-        r_1 = np.array([[4.0 * v_eq, 0.4 * v_eq]])
+        r_10 = np.array([[4.0 * v_eq, 0.4 * v_eq]])
+        dr_1 = np.zeros_like(r_10)
         for _ in range(20):
-            g_1, r_1, _, _, _, _, _, _, ok_1 = cg.adi_cn_3d_step_phase2c(
-                g_1, r_1, p_1, T_K, has_reservoirs=True, face_flux_readout=cg.FACE_FLUX_NONE, xp=np
+            g_1, dr_1, _, _, _, _, _, _, ok_1 = cg.adi_cn_3d_step_phase2c(
+                g_1, dr_1, p_1, T_K, has_reservoirs=True, face_flux_readout=cg.FACE_FLUX_NONE, res_ref=r_10, xp=np
             )
             assert bool(ok_1)
+        r_1 = r_10 + dr_1
         dc_exact = (4.0 - 0.4) * math.exp(-lam_1 * 0.2)
         assert abs((float(r_1[0, 0] - r_1[0, 1]) / v_eq) - dc_exact) < 1e-7
 
@@ -4131,18 +4137,85 @@ def test_continuum_field_exchange_phase2c_face_flux_reservoirs_bdf_and_refusals(
                 assert float(np.max(np.abs(bal_c["field_debit_sync"]))) < 1e-14
                 assert float(np.max(np.abs(st_c.field_bc_work_pJ))) == 0.0
 
+        # (3b) Macroscopic (V_b = 1e9 & 1e12 pL) and microscopic (V_b = 1e-6 pL) finite_reservoir
+        # cancellation-free increment closure through full-model balances & check_values (< 1e-12 pJ, < 1e-13 fmol)
+        for v_ext, dt_ext, d_ext in ((1e9, 0.01, 1e-10), (1e12, 0.01, 1e-10), (1e-6, 1e-4, 1e-15)):
+            raw_v = _fr84_raw(
+                grid_shape=(4, 2, 1),
+                spacing_m=(1e-5, 1e-5, 1e-5),
+                bc_x={"kind": "finite_reservoir", "volume_pL": v_ext, "initial_concentration_mM": {"S": 4.0}},
+                bc_y="neumann",
+                bc_z="neumann",
+                diffusivity=d_ext,
+                footprint="nearest",
+                k_exch=1,
+                dt=dt_ext,
+                end=round(5 * dt_ext, 10),
+                init_pos=(1.5e-5, 0.5e-5, 0.5e-5),
+                permeability=1e-7,
+            )
+            raw_v["model"]["operators"][0]["grid"]["boundaries"]["x_high"] = {
+                "kind": "finite_reservoir",
+                "volume_pL": v_ext,
+                "initial_concentration_mM": {"S": 0.2},
+            }
+            raw_v["execution"]["jit"] = False
+            spec_v = parse_spec(raw_v)
+            m_v = get_model(spec_v.model)
+            op_v = m_v.operators[0]
+            st_v, p_v = m_v.initial_values(spec_v)
+            times_v = [round(k * dt_ext, 10) for k in range(6)]
+            ctrls_v = cs.control_values(spec_v, times_v)
+            rows_v = [st_v]
+            for k in range(5):
+                ctrl_v = m_v.CONTROL_TYPE(*(v[k] for v in ctrls_v))
+                st_v, ok_e = op_v.event(st_v, ctrl_v, p_v, xp=np)
+                assert bool(ok_e)
+                st_v, ok_h1 = op_v.half_step(st_v, 0.5 * dt_ext, ctrl_v, p_v, xp=np)
+                assert bool(ok_h1)
+                st_v, ok_h2 = op_v.half_step(st_v, 0.5 * dt_ext, ctrl_v, p_v, xp=np)
+                assert bool(ok_h2) and bool(op_v.domain_valid(st_v, p_v, True, xp=np))
+                rows_v.append(st_v)
+                bal_v = m_v.balances(st_v, p_v)
+                assert abs(float(bal_v["field_grid_energy"])) < 1e-12
+                assert abs(float(bal_v["energy"])) < 1e-12
+                assert float(np.max(np.abs(bal_v["field_material"]))) < 1e-13
+                assert float(np.max(np.abs(st_v.field_bc_work_pJ))) == 0.0
+            hist_v = m_v.STATE_TYPE(*(np.stack([np.asarray(r[i]) for r in rows_v], axis=0) for i in range(len(st_v))))
+            m_v.check_values(hist_v, spec_v)
+            assert np.all(st_v.field_reservoir_amount_increment_fmol[:, 0] < 0.0)
+            assert np.all(st_v.field_reservoir_amount_increment_fmol[:, 1] > 0.0)
+
         # working_size / row_bytes check: full_faces accounts for all 3 face grids (3x larger than none)
         r_ws_none = _fr84_raw(grid_shape=(16, 16, 8), spacing_m=(1e-5, 1e-5, 1e-5), init_pos=(5e-5, 5e-5, 2e-5))
         r_ws_ax = copy.deepcopy(r_ws_none)
         r_ws_ax["model"]["operators"][0]["grid"]["face_flux_readout"] = "axis_totals"
         r_ws_ff = copy.deepcopy(r_ws_none)
         r_ws_ff["model"]["operators"][0]["grid"]["face_flux_readout"] = "full_faces"
-        s_none, s_ax, s_ff = parse_spec(r_ws_none), parse_spec(r_ws_ax), parse_spec(r_ws_ff)
+        r_ws_res = copy.deepcopy(r_ws_none)
+        r_ws_res["model"]["operators"][0]["grid"]["boundaries"]["x_low"] = {
+            "kind": "finite_reservoir",
+            "volume_pL": 100.0,
+            "initial_concentration_mM": {"S": 2.0},
+        }
+        r_ws_res["model"]["operators"][0]["grid"]["boundaries"]["x_high"] = {
+            "kind": "finite_reservoir",
+            "volume_pL": 100.0,
+            "initial_concentration_mM": {"S": 1.0},
+        }
+        s_none, s_ax, s_ff, s_res = (
+            parse_spec(r_ws_none),
+            parse_spec(r_ws_ax),
+            parse_spec(r_ws_ff),
+            parse_spec(r_ws_res),
+        )
         ws_none = get_model(s_none.model).working_size(s_none)
         ws_ax = get_model(s_ax.model).working_size(s_ax)
         ws_ff = get_model(s_ff.model).working_size(s_ff)
+        ws_res = get_model(s_res.model).working_size(s_res)
         assert ws_ax - ws_none == (17 + 17 + 9)
         assert ws_ff - ws_none == (8 * 16 * 17 + 8 * 17 * 16 + 9 * 16 * 16)
+        assert ws_res - ws_none == 2 * 1 * 2  # amount_fmol + amount_increment_fmol for 2 reservoirs
         assert row_bytes(s_ff, 10) > 2 * row_bytes(s_ax, 10)
 
         # (4) Exhaustive Phase 2c fail-closed refusals
@@ -4213,11 +4286,12 @@ def test_continuum_field_exchange_phase2c_face_flux_reservoirs_bdf_and_refusals(
         p_bad.field_bc_reservoir_volume_pL = np.array([[1e-6, 50.0], [1.0, 1.0], [1.0, 1.0]])  # triggers r_res_l >> 1
         out_bad = cg.adi_cn_3d_step_phase2c(
             np.full((1, 1, 2, 4), v_bad),
-            np.array([[1e-6, 50.0]]),
+            np.zeros((1, 2), dtype=np.float64),
             p_bad,
             T_K,
             has_reservoirs=True,
             face_flux_readout=cg.FACE_FLUX_NONE,
+            res_ref=np.array([[1e-6, 50.0]]),
             xp=np,
         )
         assert not bool(out_bad[-1])

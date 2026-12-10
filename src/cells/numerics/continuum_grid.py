@@ -196,6 +196,72 @@ def ideal_dF_endpoints_magnitude_pJ(n_start, n_end, volume, temperature_K, *, xp
     return xp.where(pos, scale * (xp.abs(t1) + xp.abs(t2)), xp.nan)
 
 
+def _ideal_dF_anchor_change_terms(n_start, change, volume, temperature_K, *, xp):
+    """Exact cancellation-free decomposition of F(n_start + change) - F(n_start) where `change`
+    is known directly without bulk `n_end - n_start` cancellation:
+        F(n0 + dn) - F(n0) = RT * [dn * ln(n0 / V) + n0 * phi((n0 + dn) / n0)],
+    with exact overflow-free log-difference endpoint fallback in extreme ratio tails (< 2^-40
+    or > 2^40)."""
+    s1_raw = n_start + change
+    pos = (
+        xp.isfinite(n_start)
+        & xp.isfinite(change)
+        & xp.isfinite(s1_raw)
+        & xp.isfinite(volume)
+        & (n_start > 0.0)
+        & (s1_raw > 0.0)
+        & (volume > 0.0)
+    )
+    s0 = xp.where(pos, n_start, 1.0)
+    dn = xp.where(pos, change, 0.0)
+    s1 = xp.where(pos, s1_raw, 1.0)
+    vol = xp.where(pos, volume, 1.0)
+
+    s0_tiny = xp.where(s0 < 1e-290, s0, 0.0)
+    s1_tiny = xp.where(s1 < 1e-290, s1, 0.0)
+    inv_ratio_below = 1.0 / ideal_mixing.RATIO_BELOW  # exact 2^40
+    tiny = (s1 < s0 * ideal_mixing.RATIO_BELOW) | (
+        (s0 < 1e-290) & (s1 < 1e-290) & (s1_tiny * inv_ratio_below < s0)
+    )
+    huge = (s0 < s1 * ideal_mixing.RATIO_BELOW) | (
+        (s0 < 1e-290) & (s1 < 1e-290) & (s0_tiny * inv_ratio_below < s1)
+    )
+    extreme = tiny | huge
+
+    safe_s0 = xp.where(extreme, 1.0, s0)
+    safe_s1 = xp.where(extreme, 1.0, s1)
+    safe_dn = xp.where(extreme, 0.0, dn)
+    log_c0 = _safe_log_ratio(s0, vol, xp=xp)
+    log_c1 = _safe_log_ratio(s1, vol, xp=xp)
+
+    t1 = xp.where(extreme, s1 * (log_c1 - 1.0), dn * log_c0)
+    t2 = xp.where(
+        extreme,
+        -s0 * (log_c0 - 1.0),
+        safe_s0 * ideal_mixing.phi(safe_dn / safe_s0, safe_s1 / safe_s0, xp=xp),
+    )
+    scale = 1e-3 * R * temperature_K
+    return pos, scale, t1, t2
+
+
+def ideal_dF_anchor_change_pJ(n_start, change, volume, temperature_K, *, xp):
+    """Exact cancellation-free ideal chemical free-energy change F(n_start + change) - F(n_start)
+    (pJ), eliminating O(V_b * eps) bulk cancellation for macroscopic finite reservoirs while staying
+    finite and warning-free across the full FP64 dynamic range."""
+    pos, scale, t1, t2 = _ideal_dF_anchor_change_terms(
+        n_start, change, volume, temperature_K, xp=xp
+    )
+    return xp.where(pos, scale * (t1 + t2), xp.nan)
+
+
+def ideal_dF_anchor_change_magnitude_pJ(n_start, change, volume, temperature_K, *, xp):
+    """Absolute term scale of ideal_dF_anchor_change_pJ for ledger rounding bounds."""
+    pos, scale, t1, t2 = _ideal_dF_anchor_change_terms(
+        n_start, change, volume, temperature_K, xp=xp
+    )
+    return xp.where(pos, scale * (xp.abs(t1) + xp.abs(t2)), xp.nan)
+
+
 def phi_ratio(c_src, c_dst, *, xp):
     """Cancellation-free ideal-mixing phi(c_src / c_dst) >= 0 with guarded positive arguments."""
     valid = xp.isfinite(c_src) & xp.isfinite(c_dst) & (c_src > 0.0) & (c_dst > 0.0)
@@ -963,8 +1029,10 @@ def _assemble_face_flux_1d(m_int, m_wrap, m_low, m_high, n: int, *, xp):
 
 def _diffusion_1d_cn_substep_phase2c(
     arr,
-    n_res_low,
-    n_res_high,
+    n_res_ref_low,
+    dn_res_low,
+    n_res_ref_high,
+    dn_res_high,
     v_res_low,
     v_res_high,
     r_int,
@@ -993,11 +1061,12 @@ def _diffusion_1d_cn_substep_phase2c(
     xp,
 ):
     """One exact 1D Crank-Nicolson substep BE(sigma) o EE(sigma) along axis -1 of
-    `arr [S_g, B1, B2, n]`, supporting opt-in `finite_reservoir` boundary faces (exact EE convex
-    mixing + host-precomputed Rank-2 Schur BE solve) and opt-in signed face-transfer readouts
-    (`"none"`, `"axis_totals"`, or `"full_faces"`).
+    `arr [S_g, B1, B2, n]`, supporting opt-in `finite_reservoir` boundary faces (increment-form
+    conserved inventory `dn_res = N_res - N_res_ref`, exact EE convex mixing + host-precomputed
+    Rank-2 Schur BE solve) and opt-in signed face-transfer readouts (`"none"`, `"axis_totals"`,
+    or `"full_faces"`).
 
-    Returns `(arr_new, n_res_low_new, n_res_high_new, q_tot_s, bc_src_s, bc_sink_s, bc_work_s,
+    Returns `(arr_new, dn_res_low_new, dn_res_high_new, q_tot_s, bc_src_s, bc_sink_s, bc_work_s,
     mag_diff_s, face_flux_or_none, ok_scalar_bool)`.
     """
     n = arr.shape[-1]
@@ -1015,15 +1084,29 @@ def _diffusion_1d_cn_substep_phase2c(
         has_res_high = bc_high == BC_FINITE_RESERVOIR
         has_ext_low = has_dir_low | has_res_low
         has_ext_high = has_dir_high | has_res_high
+        n_res_l0 = n_res_ref_low + dn_res_low
+        n_res_h0 = n_res_ref_high + dn_res_high
         res_in_ok = xp.where(
             has_res_low,
-            xp.all(xp.isfinite(n_res_low) & (n_res_low > 0.0))
+            xp.all(
+                xp.isfinite(n_res_ref_low)
+                & (n_res_ref_low > 0.0)
+                & xp.isfinite(dn_res_low)
+                & xp.isfinite(n_res_l0)
+                & (n_res_l0 > 0.0)
+            )
             & xp.isfinite(v_res_low)
             & (v_res_low > 0.0),
             True,
         ) & xp.where(
             has_res_high,
-            xp.all(xp.isfinite(n_res_high) & (n_res_high > 0.0))
+            xp.all(
+                xp.isfinite(n_res_ref_high)
+                & (n_res_ref_high > 0.0)
+                & xp.isfinite(dn_res_high)
+                & xp.isfinite(n_res_h0)
+                & (n_res_h0 > 0.0)
+            )
             & xp.isfinite(v_res_high)
             & (v_res_high > 0.0),
             True,
@@ -1031,10 +1114,10 @@ def _diffusion_1d_cn_substep_phase2c(
         safe_v_res_l = xp.where(has_res_low & xp.isfinite(v_res_low) & (v_res_low > 0.0), v_res_low, 1.0)
         safe_v_res_h = xp.where(has_res_high & xp.isfinite(v_res_high) & (v_res_high > 0.0), v_res_high, 1.0)
         safe_n_res_l0 = xp.where(
-            has_res_low & xp.isfinite(n_res_low) & (n_res_low > 0.0), n_res_low, 1.0
+            has_res_low & xp.isfinite(n_res_l0) & (n_res_l0 > 0.0), n_res_l0, 1.0
         )
         safe_n_res_h0 = xp.where(
-            has_res_high & xp.isfinite(n_res_high) & (n_res_high > 0.0), n_res_high, 1.0
+            has_res_high & xp.isfinite(n_res_h0) & (n_res_h0 > 0.0), n_res_h0, 1.0
         )
         c_res_l0 = safe_n_res_l0 / safe_v_res_l
         c_res_h0 = safe_n_res_h0 / safe_v_res_h
@@ -1062,11 +1145,26 @@ def _diffusion_1d_cn_substep_phase2c(
         arr_star = arr + m_low_ee + m_high_ee
         c_star = arr_star / v_vox
         w_self = 1.0 - r_bc_l - r_bc_h
-        q_ee_vox = (
-            xp.maximum(0.0, w_self) * _n_dst_phi_ratio(c0, c_star, xp=xp)
-            + r_bc_l * _n_dst_phi_ratio(c_ext_l0, c_star, xp=xp)
-            + r_bc_h * _n_dst_phi_ratio(c_ext_h0, c_star, xp=xp)
-        )
+        if has_reservoirs:
+            huge_q = (c_star < c0 * 1e-50) | (c_star < c_ext_l0 * 1e-50) | (c_star < c_ext_h0 * 1e-50)
+            cs_std = xp.where(huge_q, 1.0, c_star)
+            q_ee_vox_std = cs_std * (
+                xp.maximum(0.0, w_self) * phi_ratio(xp.where(huge_q, 1.0, c0), cs_std, xp=xp)
+                + r_bc_l * phi_ratio(xp.where(huge_q, 1.0, c_ext_l0), cs_std, xp=xp)
+                + r_bc_h * phi_ratio(xp.where(huge_q, 1.0, c_ext_h0), cs_std, xp=xp)
+            )
+            q_ee_vox_huge = (
+                xp.maximum(0.0, w_self) * _n_dst_phi_ratio(c0, c_star, xp=xp)
+                + r_bc_l * _n_dst_phi_ratio(c_ext_l0, c_star, xp=xp)
+                + r_bc_h * _n_dst_phi_ratio(c_ext_h0, c_star, xp=xp)
+            )
+            q_ee_vox = xp.where(huge_q, q_ee_vox_huge, q_ee_vox_std)
+        else:
+            q_ee_vox = c_star * (
+                w_self * phi_ratio(c0, c_star, xp=xp)
+                + r_bc_l * phi_ratio(c_l, c_star, xp=xp)
+                + r_bc_h * phi_ratio(c_h, c_star, xp=xp)
+            )
         m_int_ee = None
         m_wrap_ee = xp.zeros_like(m_low_ee)
     else:
@@ -1091,16 +1189,36 @@ def _diffusion_1d_cn_substep_phase2c(
         w_left = xp.where(idx_line == 0, xp.where(is_periodic, r, r_bc_l), r)
         w_right = xp.where(idx_line == (n - 1), xp.where(is_periodic, r, r_bc_h), r)
         w_self = 1.0 - w_left - w_right
-        q_ee_vox = (
-            xp.maximum(0.0, w_self) * _n_dst_phi_ratio(c0, c_star, xp=xp)
-            + w_left * _n_dst_phi_ratio(c_left, c_star, xp=xp)
-            + w_right * _n_dst_phi_ratio(c_right, c_star, xp=xp)
-        )
+        if has_reservoirs:
+            huge_q = (c_star < c0 * 1e-50) | (c_star < c_left * 1e-50) | (c_star < c_right * 1e-50)
+            cs_std = xp.where(huge_q, 1.0, c_star)
+            q_ee_vox_std = cs_std * (
+                xp.maximum(0.0, w_self) * phi_ratio(xp.where(huge_q, 1.0, c0), cs_std, xp=xp)
+                + w_left * phi_ratio(xp.where(huge_q, 1.0, c_left), cs_std, xp=xp)
+                + w_right * phi_ratio(xp.where(huge_q, 1.0, c_right), cs_std, xp=xp)
+            )
+            q_ee_vox_huge = (
+                xp.maximum(0.0, w_self) * _n_dst_phi_ratio(c0, c_star, xp=xp)
+                + w_left * _n_dst_phi_ratio(c_left, c_star, xp=xp)
+                + w_right * _n_dst_phi_ratio(c_right, c_star, xp=xp)
+            )
+            q_ee_vox = xp.where(huge_q, q_ee_vox_huge, q_ee_vox_std)
+        else:
+            q_ee_vox = c_star * (
+                w_self * phi_ratio(c0, c_star, xp=xp)
+                + w_left * phi_ratio(c_left, c_star, xp=xp)
+                + w_right * phi_ratio(c_right, c_star, xp=xp)
+            )
 
     w_self_ok = xp.all(xp.isfinite(w_self) & (w_self >= 0.0))
-    q_ee_bc = xp.where(has_dir_low, r_bc_l * _n_dst_phi_ratio(c0[..., :1], c_l, xp=xp), 0.0) + xp.where(
-        has_dir_high, r_bc_h * _n_dst_phi_ratio(c0[..., -1:], c_h, xp=xp), 0.0
-    )
+    if has_reservoirs:
+        q_ee_bc = xp.where(has_dir_low, r_bc_l * _n_dst_phi_ratio(c0[..., :1], c_l, xp=xp), 0.0) + xp.where(
+            has_dir_high, r_bc_h * _n_dst_phi_ratio(c0[..., -1:], c_h, xp=xp), 0.0
+        )
+    else:
+        q_ee_bc = xp.where(has_dir_low, r_bc_l * c_l * phi_ratio(c0[..., :1], c_l, xp=xp), 0.0) + xp.where(
+            has_dir_high, r_bc_h * c_h * phi_ratio(c0[..., -1:], c_h, xp=xp), 0.0
+        )
     q_ee_s = rt * v_vox * (xp.sum(q_ee_vox, axis=(1, 2, 3)) + xp.sum(q_ee_bc, axis=(1, 2, 3)))
 
     if has_reservoirs:
@@ -1112,12 +1230,20 @@ def _diffusion_1d_cn_substep_phase2c(
         ) & xp.all(
             xp.where(has_res_high, xp.isfinite(r_res_h) & (r_res_h >= 0.0) & (r_res_h <= 1.0), True)
         )
-        n_res_l_star = xp.where(has_res_low, safe_n_res_l0 - xp.sum(m_low_ee, axis=(1, 2, 3)), safe_n_res_l0)
-        n_res_h_star = xp.where(has_res_high, safe_n_res_h0 - xp.sum(m_high_ee, axis=(1, 2, 3)), safe_n_res_h0)
+        dm_l_ee = xp.sum(m_low_ee, axis=(1, 2, 3))
+        dm_h_ee = xp.sum(m_high_ee, axis=(1, 2, 3))
+        dn_res_l_star = xp.where(has_res_low, dn_res_low - dm_l_ee, dn_res_low)
+        dn_res_h_star = xp.where(has_res_high, dn_res_high - dm_h_ee, dn_res_high)
+        n_res_l_star = n_res_ref_low + dn_res_l_star
+        n_res_h_star = n_res_ref_high + dn_res_h_star
         res_star_ok = xp.where(
-            has_res_low, xp.all(xp.isfinite(n_res_l_star) & (n_res_l_star > 0.0)), True
+            has_res_low,
+            xp.all(xp.isfinite(dn_res_l_star) & xp.isfinite(n_res_l_star) & (n_res_l_star > 0.0)),
+            True,
         ) & xp.where(
-            has_res_high, xp.all(xp.isfinite(n_res_h_star) & (n_res_h_star > 0.0)), True
+            has_res_high,
+            xp.all(xp.isfinite(dn_res_h_star) & xp.isfinite(n_res_h_star) & (n_res_h_star > 0.0)),
+            True,
         )
         safe_n_res_l_star = xp.where(
             has_res_low & xp.isfinite(n_res_l_star) & (n_res_l_star > 0.0), n_res_l_star, 1.0
@@ -1133,7 +1259,7 @@ def _diffusion_1d_cn_substep_phase2c(
             has_res_low,
             rt
             * (
-                w_res_self_l * _n_dst_phi_ratio(safe_n_res_l0, safe_n_res_l_star, xp=xp)
+                w_res_self_l * _n_dst_phi_delta(safe_n_res_l0, safe_n_res_l_star, dm_l_ee, xp=xp)
                 + 2.0
                 * r_int
                 * v_vox
@@ -1145,7 +1271,7 @@ def _diffusion_1d_cn_substep_phase2c(
             has_res_high,
             rt
             * (
-                w_res_self_h * _n_dst_phi_ratio(safe_n_res_h0, safe_n_res_h_star, xp=xp)
+                w_res_self_h * _n_dst_phi_delta(safe_n_res_h0, safe_n_res_h_star, dm_h_ee, xp=xp)
                 + 2.0
                 * r_int
                 * v_vox
@@ -1218,39 +1344,60 @@ def _diffusion_1d_cn_substep_phase2c(
             d_mid_be = m_int_be[..., :-1] - m_int_be[..., 1:]
             delta_be = xp.concatenate((d0_be, d_mid_be, dn_be), axis=-1)
         arr_new = arr_star + delta_be
+        _pair = _rate_heat_pair_guarded if has_reservoirs else rate_heat_pair
         q_rate_int = rt * v_vox * (
-            r_int * xp.sum(_rate_heat_pair_guarded(c1[..., :-1], c1[..., 1:], xp=xp), axis=(1, 2, 3))
+            r_int * xp.sum(_pair(c1[..., :-1], c1[..., 1:], xp=xp), axis=(1, 2, 3))
             + xp.where(
                 is_periodic,
-                r_int * xp.sum(_rate_heat_pair_guarded(c1[..., -1:], c1[..., :1], xp=xp), axis=(1, 2, 3)),
+                r_int * xp.sum(_pair(c1[..., -1:], c1[..., :1], xp=xp), axis=(1, 2, 3)),
                 0.0,
             )
         )
 
+    _pair_bc = _rate_heat_pair_guarded if has_reservoirs else rate_heat_pair
     q_rate_bc = rt * v_vox * (
         xp.where(
             has_ext_low,
-            2.0 * r_int * xp.sum(_rate_heat_pair_guarded(c_ext_l1, c1[..., :1], xp=xp), axis=(1, 2, 3)),
+            2.0 * r_int * xp.sum(_pair_bc(c_ext_l1, c1[..., :1], xp=xp), axis=(1, 2, 3)),
             0.0,
         )
         + xp.where(
             has_ext_high,
-            2.0 * r_int * xp.sum(_rate_heat_pair_guarded(c_ext_h1, c1[..., -1:], xp=xp), axis=(1, 2, 3)),
+            2.0 * r_int * xp.sum(_pair_bc(c_ext_h1, c1[..., -1:], xp=xp), axis=(1, 2, 3)),
             0.0,
         )
     )
-    q_breg = rt * v_vox * xp.sum(_n_dst_phi_ratio(c_star, c1, xp=xp), axis=(1, 2, 3))
+    if has_reservoirs:
+        q_breg = rt * v_vox * xp.sum(_n_dst_phi_ratio(c_star, c1, xp=xp), axis=(1, 2, 3))
+    else:
+        q_breg = rt * v_vox * xp.sum(c1 * phi_ratio(c_star, c1, xp=xp), axis=(1, 2, 3))
 
     if has_reservoirs:
-        n_res_l_new = xp.where(has_res_low, safe_n_res_l_star - xp.sum(m_low_be, axis=(1, 2, 3)), n_res_low)
-        n_res_h_new = xp.where(has_res_high, safe_n_res_h_star - xp.sum(m_high_be, axis=(1, 2, 3)), n_res_high)
+        dm_l_be = xp.sum(m_low_be, axis=(1, 2, 3))
+        dm_h_be = xp.sum(m_high_be, axis=(1, 2, 3))
+        dn_res_l_new = xp.where(has_res_low, dn_res_l_star - dm_l_be, dn_res_low)
+        dn_res_h_new = xp.where(has_res_high, dn_res_h_star - dm_h_be, dn_res_high)
+        n_res_l_new = n_res_ref_low + dn_res_l_new
+        n_res_h_new = n_res_ref_high + dn_res_h_new
         n_res_l1 = safe_v_res_l * c_res_l1
         n_res_h1 = safe_v_res_h * c_res_h1
-        safe_n_res_l1 = xp.where(has_res_low & xp.isfinite(n_res_l1) & (n_res_l1 > 0.0), n_res_l1, 1.0)
-        safe_n_res_h1 = xp.where(has_res_high & xp.isfinite(n_res_h1) & (n_res_h1 > 0.0), n_res_h1, 1.0)
+        safe_n_res_l_new = xp.where(
+            has_res_low & xp.isfinite(n_res_l_new) & (n_res_l_new > 0.0), n_res_l_new, 1.0
+        )
+        safe_n_res_h_new = xp.where(
+            has_res_high & xp.isfinite(n_res_h_new) & (n_res_h_new > 0.0), n_res_h_new, 1.0
+        )
         q_breg_res = rt * (
-            xp.where(has_res_low, _n_dst_phi_ratio(safe_n_res_l_star, safe_n_res_l1, xp=xp), 0.0)
-            + xp.where(has_res_high, _n_dst_phi_ratio(safe_n_res_h_star, safe_n_res_h1, xp=xp), 0.0)
+            xp.where(
+                has_res_low,
+                _n_dst_phi_delta(safe_n_res_l_star, safe_n_res_l_new, dm_l_be, xp=xp),
+                0.0,
+            )
+            + xp.where(
+                has_res_high,
+                _n_dst_phi_delta(safe_n_res_h_star, safe_n_res_h_new, dm_h_be, xp=xp),
+                0.0,
+            )
         )
         q_breg = q_breg + q_breg_res
         recon_res_ok = xp.where(
@@ -1270,16 +1417,28 @@ def _diffusion_1d_cn_substep_phase2c(
         )
         res_pos_ok = xp.where(
             has_res_low,
-            xp.all(xp.isfinite(n_res_l1) & (n_res_l1 > 0.0) & xp.isfinite(n_res_l_new) & (n_res_l_new > 0.0)),
+            xp.all(
+                xp.isfinite(dn_res_l_new)
+                & xp.isfinite(n_res_l1)
+                & (n_res_l1 > 0.0)
+                & xp.isfinite(n_res_l_new)
+                & (n_res_l_new > 0.0)
+            ),
             True,
         ) & xp.where(
             has_res_high,
-            xp.all(xp.isfinite(n_res_h1) & (n_res_h1 > 0.0) & xp.isfinite(n_res_h_new) & (n_res_h_new > 0.0)),
+            xp.all(
+                xp.isfinite(dn_res_h_new)
+                & xp.isfinite(n_res_h1)
+                & (n_res_h1 > 0.0)
+                & xp.isfinite(n_res_h_new)
+                & (n_res_h_new > 0.0)
+            ),
             True,
         )
     else:
-        n_res_l_new = n_res_low
-        n_res_h_new = n_res_high
+        dn_res_l_new = dn_res_low
+        dn_res_h_new = dn_res_high
         recon_res_ok = xp.asarray(True)
         res_pos_ok = xp.asarray(True)
 
@@ -1344,8 +1503,8 @@ def _diffusion_1d_cn_substep_phase2c(
     )
     return (
         arr_new,
-        n_res_l_new,
-        n_res_h_new,
+        dn_res_l_new,
+        dn_res_h_new,
         q_tot_s,
         bc_src_s,
         bc_sink_s,
@@ -1358,8 +1517,10 @@ def _diffusion_1d_cn_substep_phase2c(
 
 def _run_axis_sweep_phase2c(
     grid,
-    n_res_low,
-    n_res_high,
+    n_res_ref_low,
+    dn_res_low,
+    n_res_ref_high,
+    dn_res_high,
     v_res_low,
     v_res_high,
     axis: int,
@@ -1402,11 +1563,13 @@ def _run_axis_sweep_phase2c(
         flux_init = xp.zeros((0,), dtype=xp.float64)
 
     def one(carry):
-        cur, rl, rh, q, src, sink, work, mag, flx, ok = carry
-        nxt, rl_n, rh_n, dq, dsrc, dsink, dwork, dmag, dflx, step_ok = _diffusion_1d_cn_substep_phase2c(
+        cur, drl, drh, q, src, sink, work, mag, flx, ok = carry
+        nxt, drl_n, drh_n, dq, dsrc, dsink, dwork, dmag, dflx, step_ok = _diffusion_1d_cn_substep_phase2c(
             cur,
-            rl,
-            rh,
+            n_res_ref_low,
+            drl,
+            n_res_ref_high,
+            drh,
             v_res_low,
             v_res_high,
             r_int,
@@ -1434,9 +1597,9 @@ def _run_axis_sweep_phase2c(
             xp=xp,
         )
         flx_n = flx if face_flux_readout == FACE_FLUX_NONE else (flx + dflx)
-        return (nxt, rl_n, rh_n, q + dq, src + dsrc, sink + dsink, work + dwork, mag + dmag, flx_n, ok & step_ok)
+        return (nxt, drl_n, drh_n, q + dq, src + dsrc, sink + dsink, work + dwork, mag + dmag, flx_n, ok & step_ok)
 
-    init = (arr, n_res_low, n_res_high, z_s, z_s, z_s, z_s, z_s, flux_init, xp.asarray(True))
+    init = (arr, dn_res_low, dn_res_high, z_s, z_s, z_s, z_s, z_s, flux_init, xp.asarray(True))
     if xp is np:
         carry = init
         for _ in range(int(substeps)):
@@ -1446,29 +1609,32 @@ def _run_axis_sweep_phase2c(
 
         carry = jax.lax.fori_loop(0, substeps, lambda _, c: one(c), init)
 
-    arr_out, rl_out, rh_out, q_s, src_s, sink_s, work_s, mag_s, flx_out, ok = carry
+    arr_out, drl_out, drh_out, q_s, src_s, sink_s, work_s, mag_s, flx_out, ok = carry
     grid_out = arr_out if axis == 3 else xp.moveaxis(arr_out, -1, axis)
     if face_flux_readout == FACE_FLUX_FULL_FACES and axis != 3:
         flx_out = xp.moveaxis(flx_out, -1, axis)
-    return grid_out, rl_out, rh_out, q_s, src_s, sink_s, work_s, mag_s, flx_out, ok
+    return grid_out, drl_out, drh_out, q_s, src_s, sink_s, work_s, mag_s, flx_out, ok
 
 
 def adi_cn_3d_step_phase2c(
     grid,
-    res_amounts,
+    res_increments,
     p,
     temperature_K,
     *,
     has_reservoirs: bool,
     face_flux_readout: str,
+    res_ref=None,
     xp,
 ):
     """Phase 2c Strang-split 3D ADI Crank-Nicolson diffusion step over dt_exch:
         X(h/2) o Y(h/2) o Z(h) o Y(h/2) o X(h/2),
-    supporting opt-in `finite_reservoir` boundary faces and opt-in directional signed face-transfer
-    readouts (`"none"`, `"axis_totals"`, `"full_faces"` in canonical (x, y, z) order).
+    supporting opt-in `finite_reservoir` boundary faces (stepped in increment form
+    `res_increments = N_res - res_ref` to eliminate O(V_b * eps) bulk cancellation) and opt-in
+    directional signed face-transfer readouts (`"none"`, `"axis_totals"`, `"full_faces"` in
+    canonical (x, y, z) order).
 
-    Returns `(grid_new, res_amounts_new, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s,
+    Returns `(grid_new, res_increments_new, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s,
     (flux_x, flux_y, flux_z), ok_scalar_bool)`.
     """
     s_g, nz, ny, nx = grid.shape
@@ -1482,19 +1648,30 @@ def adi_cn_3d_step_phase2c(
     cur = grid
 
     if has_reservoirs:
-        res_6 = xp.ones((s_g, 6), dtype=xp.float64)
+        res_ref_use = p.field_reservoir_initial_amount_fmol if res_ref is None else res_ref
+        ref_6 = xp.ones((s_g, 6), dtype=xp.float64)
+        inc_6 = xp.zeros((s_g, 6), dtype=xp.float64)
         if xp is np:
-            res_6[:, p.field_reservoir_face_indices] = res_amounts
+            ref_6[:, p.field_reservoir_face_indices] = res_ref_use
+            inc_6[:, p.field_reservoir_face_indices] = res_increments
         else:
-            res_6 = res_6.at[:, p.field_reservoir_face_indices].set(res_amounts)
-        res_pairs = [
-            (res_6[:, 0], res_6[:, 1]),
-            (res_6[:, 2], res_6[:, 3]),
-            (res_6[:, 4], res_6[:, 5]),
+            ref_6 = ref_6.at[:, p.field_reservoir_face_indices].set(res_ref_use)
+            inc_6 = inc_6.at[:, p.field_reservoir_face_indices].set(res_increments)
+        res_ref_pairs = (
+            (ref_6[:, 0], ref_6[:, 1]),
+            (ref_6[:, 2], ref_6[:, 3]),
+            (ref_6[:, 4], ref_6[:, 5]),
+        )
+        res_inc_pairs = [
+            (inc_6[:, 0], inc_6[:, 1]),
+            (inc_6[:, 2], inc_6[:, 3]),
+            (inc_6[:, 4], inc_6[:, 5]),
         ]
     else:
-        dummy_res = xp.ones((s_g,), dtype=xp.float64)
-        res_pairs = [(dummy_res, dummy_res)] * 3
+        dummy_ref = xp.ones((s_g,), dtype=xp.float64)
+        dummy_inc = xp.zeros((s_g,), dtype=xp.float64)
+        res_ref_pairs = ((dummy_ref, dummy_ref),) * 3
+        res_inc_pairs = [(dummy_inc, dummy_inc)] * 3
 
     if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
         fluxes = [
@@ -1519,7 +1696,8 @@ def adi_cn_3d_step_phase2c(
         (3, 0, "x"),
     )
     for grid_ax, dim_idx, tag in sweeps:
-        rl_in, rh_in = res_pairs[dim_idx]
+        rl_ref, rh_ref = res_ref_pairs[dim_idx]
+        drl_in, drh_in = res_inc_pairs[dim_idx]
         if has_reservoirs:
             v_rl = p.field_bc_reservoir_volume_pL[dim_idx, 0]
             v_rh = p.field_bc_reservoir_volume_pL[dim_idx, 1]
@@ -1533,10 +1711,12 @@ def adi_cn_3d_step_phase2c(
             v_rl = 1.0
             v_rh = 1.0
             rz_l = rz_h = is00 = is01 = is10 = is11 = None
-        cur, rl_out, rh_out, dq, dsrc, dsink, dwork, dmag, dflx, ok = _run_axis_sweep_phase2c(
+        cur, drl_out, drh_out, dq, dsrc, dsink, dwork, dmag, dflx, ok = _run_axis_sweep_phase2c(
             cur,
-            rl_in,
-            rh_in,
+            rl_ref,
+            drl_in,
+            rh_ref,
+            drh_in,
             v_rl,
             v_rh,
             grid_ax,
@@ -1566,7 +1746,7 @@ def adi_cn_3d_step_phase2c(
             xp=xp,
         )
         if has_reservoirs:
-            res_pairs[dim_idx] = (rl_out, rh_out)
+            res_inc_pairs[dim_idx] = (drl_out, drh_out)
         if face_flux_readout != FACE_FLUX_NONE:
             fluxes[dim_idx] = fluxes[dim_idx] + dflx
         q_tot = q_tot + dq
@@ -1577,22 +1757,22 @@ def adi_cn_3d_step_phase2c(
         ok_tot = ok_tot & ok
 
     if has_reservoirs:
-        res_all = xp.stack(
+        inc_all = xp.stack(
             (
-                res_pairs[0][0],
-                res_pairs[0][1],
-                res_pairs[1][0],
-                res_pairs[1][1],
-                res_pairs[2][0],
-                res_pairs[2][1],
+                res_inc_pairs[0][0],
+                res_inc_pairs[0][1],
+                res_inc_pairs[1][0],
+                res_inc_pairs[1][1],
+                res_inc_pairs[2][0],
+                res_inc_pairs[2][1],
             ),
             axis=1,
         )
-        res_out = res_all[:, p.field_reservoir_face_indices]
+        res_inc_out = inc_all[:, p.field_reservoir_face_indices]
     else:
-        res_out = res_amounts
+        res_inc_out = res_increments
 
-    return cur, res_out, q_tot, src_tot, sink_tot, work_tot, mag_tot, tuple(fluxes), ok_tot
+    return cur, res_inc_out, q_tot, src_tot, sink_tot, work_tot, mag_tot, tuple(fluxes), ok_tot
 
 
 # ------------------------------------------------------------------ compact physical footprints
@@ -1990,6 +2170,35 @@ def _n_dst_phi_ratio(n_src, n_dst, *, xp):
     mid_s = xp.where(huge, 1.0, s)
     mid_d = xp.where(huge, 1.0, d)
     val_mid = mid_d * phi_ratio(mid_s, mid_d, xp=xp)
+    val_huge = s * (xp.log(s) - xp.log(d) - 1.0) + d
+    return xp.where(valid, xp.where(huge, val_huge, val_mid), 0.0)
+
+
+def _n_dst_phi_delta(n_src, n_dst, dm, *, xp):
+    """Cancellation-free, overflow-free n_dst * phi(n_src / n_dst) >= 0 where `dm = n_src - n_dst`
+    is known directly without bulk cancellation.
+
+    Eliminates O(V_b * eps) rounding in macroscopic finite_reservoir mixing and Bregman heat while
+    falling back to the exact log-difference form in extreme ratio tails (> 1e50) with zero
+    warnings in both NumPy and JAX.
+    """
+    valid = (
+        xp.isfinite(n_src)
+        & xp.isfinite(n_dst)
+        & xp.isfinite(dm)
+        & (n_src > 0.0)
+        & (n_dst > 0.0)
+    )
+    s = xp.where(valid, n_src, 1.0)
+    d = xp.where(valid, n_dst, 1.0)
+    delta = xp.where(valid, dm, 0.0)
+    huge = (d < s * 1e-50) | (xp.abs(delta) > d * 1e50)
+    mid_s = xp.where(huge, 1.0, s)
+    mid_d = xp.where(huge, 1.0, d)
+    mid_delta = xp.where(huge, 0.0, delta)
+    e = mid_delta / mid_d
+    ratio = mid_s / mid_d
+    val_mid = mid_d * ideal_mixing.phi(e, ratio, xp=xp)
     val_huge = s * (xp.log(s) - xp.log(d) - 1.0) + d
     return xp.where(valid, xp.where(huge, val_huge, val_mid), 0.0)
 
@@ -5030,7 +5239,8 @@ def adi_cn_3d_step_buffered_readout(
         sinku = xp.zeros((u_g,), dtype=xp.float64)
         worku = xp.zeros((u_g,), dtype=xp.float64)
         magu = xp.zeros((u_g,), dtype=xp.float64)
-        dummy_res = xp.ones((u_g,), dtype=xp.float64)
+        dummy_ref = xp.ones((u_g,), dtype=xp.float64)
+        dummy_inc = xp.zeros((u_g,), dtype=xp.float64)
         if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
             fluxes_u = [
                 xp.zeros((u_g, nx + 1), dtype=xp.float64),
@@ -5046,8 +5256,10 @@ def adi_cn_3d_step_buffered_readout(
         for grid_ax, dim_idx, tag in sweeps:
             cur_u, _, _, dq, dsrc, dsink, dwork, dmag, dflx, ok_u = _run_axis_sweep_phase2c(
                 cur_u,
-                dummy_res,
-                dummy_res,
+                dummy_ref,
+                dummy_inc,
+                dummy_ref,
+                dummy_inc,
                 1.0,
                 1.0,
                 grid_ax,

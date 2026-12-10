@@ -1650,7 +1650,7 @@ def test_continuum_field_exchange_phase2c_gradient_chamber_full_faces_device_res
                         },
                         "x_high": {
                             "kind": "finite_reservoir",
-                            "volume_pL": 50.0,
+                            "volume_pL": 1e9,
                             "initial_concentration_mM": {"S": 0.2},
                         },
                         "y_low": {"kind": "neumann"},
@@ -1703,7 +1703,7 @@ def test_continuum_field_exchange_phase2c_gradient_chamber_full_faces_device_res
 
     _, p_ff = model_ff.initial_values(spec_ff)
     prev_grid = None
-    prev_res = None
+    prev_res_inc = None
     prev_boundary_step = -1
     boundaries_checked = 0
     for w in dev_ff:
@@ -1732,20 +1732,22 @@ def test_continuum_field_exchange_phase2c_gradient_chamber_full_faces_device_res
                     + (fz_3d[:, :-1, :, :] - fz_3d[:, 1:, :, :])
                 )
                 assert float(np.max(np.abs((np.asarray(row.field_amount_fmol) - grid_exch) - div_3d))) < 1e-13
-                dr = np.asarray(row.field_reservoir_amount_fmol) - prev_res
+                dr = np.asarray(row.field_reservoir_amount_increment_fmol) - prev_res_inc
                 assert float(np.max(np.abs(dr[:, 0] + np.sum(fx_3d[..., 0], axis=(1, 2))))) < 1e-13
                 assert float(np.max(np.abs(dr[:, 1] - np.sum(fx_3d[..., -1], axis=(1, 2))))) < 1e-13
                 boundaries_checked += 1
             if step_c % 2 == 0 and step_c > prev_boundary_step:
                 prev_grid = np.asarray(row.field_amount_fmol).copy()
-                prev_res = np.asarray(row.field_reservoir_amount_fmol).copy()
+                prev_res_inc = np.asarray(row.field_reservoir_amount_increment_fmol).copy()
                 prev_boundary_step = step_c
     assert boundaries_checked == 4
 
     f_ff = dev_ff[-1].final.state
     assert float(f_ff.field_diff_dissipated_energy_pJ[0]) > 0.0
-    assert float(f_ff.field_reservoir_amount_fmol[0, 0]) < 30.0 * 4.0  # high reservoir drained
-    assert float(f_ff.field_reservoir_amount_fmol[0, 1]) > 50.0 * 0.2  # low reservoir filled
+    assert float(f_ff.field_reservoir_amount_increment_fmol[0, 0]) < 0.0  # high reservoir drained
+    assert float(f_ff.field_reservoir_amount_increment_fmol[0, 1]) > 0.0  # macroscopic 1e9 pL low reservoir filled
+    assert float(f_ff.field_reservoir_amount_fmol[0, 0]) < 30.0 * 4.0
+    assert float(f_ff.field_reservoir_amount_fmol[0, 1]) > 1e9 * 0.2
 
     # Bitwise checkpoint restart from mid-interval (0.003 s) and boundary (0.006 s)
     for w in dev_ff:
@@ -1761,6 +1763,10 @@ def test_continuum_field_exchange_phase2c_gradient_chamber_full_faces_device_res
     assert np.array_equal(
         np.asarray(f_ax.field_reservoir_amount_fmol), np.asarray(f_ff.field_reservoir_amount_fmol)
     )
+    assert np.array_equal(
+        np.asarray(f_ax.field_reservoir_amount_increment_fmol),
+        np.asarray(f_ff.field_reservoir_amount_increment_fmol),
+    )
     assert float(np.max(np.abs(np.asarray(f_ax.field_last_interval_plane_transfer_x_fmol) - np.sum(np.asarray(f_ff.field_last_interval_face_transfer_x_fmol), axis=(1, 2))))) < 1e-13
     assert float(np.max(np.abs(np.asarray(f_ax.field_last_interval_plane_transfer_y_fmol) - np.sum(np.asarray(f_ff.field_last_interval_face_transfer_y_fmol), axis=(1, 3))))) < 1e-13
     assert float(np.max(np.abs(np.asarray(f_ax.field_last_interval_plane_transfer_z_fmol) - np.sum(np.asarray(f_ff.field_last_interval_face_transfer_z_fmol), axis=(2, 3))))) < 1e-13
@@ -1769,6 +1775,7 @@ def test_continuum_field_exchange_phase2c_gradient_chamber_full_faces_device_res
     write_run(tmp_path / "fr84_phase2c_ff", dev_ff[0], view=run_view.Request({"label": "fr84-2c-ff"}))
     view_ff = (tmp_path / "fr84_phase2c_ff" / "view.json").read_text()
     assert "field_reservoir_amount_fmol" in view_ff
+    assert "field_reservoir_amount_increment_fmol" in view_ff
     assert "field_last_interval_face_transfer_x_fmol" in view_ff
     write_run(tmp_path / "fr84_phase2c_ax", dev_ax[0], view=run_view.Request({"label": "fr84-2c-ax"}))
     view_ax = (tmp_path / "fr84_phase2c_ax" / "view.json").read_text()

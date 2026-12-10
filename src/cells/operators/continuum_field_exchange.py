@@ -332,6 +332,7 @@ FULL_FACES_STATE_AXES = {
 }
 RESERVOIR_STATE_AXES = {
     "field_reservoir_amount_fmol": ["field_species", "field_reservoir"],
+    "field_reservoir_amount_increment_fmol": ["field_species", "field_reservoir"],
 }
 RESERVOIR_LAYOUT_FIELDS = (
     "field_reservoir_face_indices",
@@ -359,7 +360,15 @@ RESERVOIR_LAYOUT_FIELDS = (
 )
 AXIS_TOTALS_RECORD_KINDS = MappingProxyType(dict.fromkeys(AXIS_TOTALS_STATE_AXES, "level"))
 FULL_FACES_RECORD_KINDS = MappingProxyType(dict.fromkeys(FULL_FACES_STATE_AXES, "level"))
-RESERVOIR_RECORD_KINDS = MappingProxyType({"field_reservoir_amount_fmol": "amount"})
+RESERVOIR_RECORD_KINDS = MappingProxyType(
+    {
+        "field_reservoir_amount_fmol": "amount",
+        "field_reservoir_amount_increment_fmol": "amount",
+    }
+)
+RESERVOIR_RECORD_REFERENCES = MappingProxyType(
+    {"field_reservoir_amount_increment_fmol": "field_reservoir_initial_amount_fmol"}
+)
 AXIS_TOTALS_ORIENTATION = MappingProxyType(
     {
         "field_last_interval_plane_transfer_x_fmol": {
@@ -4128,26 +4137,26 @@ BUFFERED_OPERATOR = check_declarations(BufferedContinuumFieldExchange)()
 def _reservoir_material_delta(row, p, *, xp):
     """Per-species conserved inventory change across all declared finite_reservoir faces [S_g]."""
     return entity_sum(
-        row.field_reservoir_amount_fmol - p.field_reservoir_initial_amount_fmol,
+        row.field_reservoir_amount_increment_fmol,
         axis=1,
         xp=xp,
     )
 
 
 def _reservoir_material_magnitude(row, p, *, xp):
-    """Per-species absolute scale of finite_reservoir inventories for material ledger bounds [S_g]."""
+    """Per-species absolute change-scale of finite_reservoir inventories for material ledger bounds [S_g]."""
     return entity_sum(
-        xp.abs(row.field_reservoir_amount_fmol) + xp.abs(p.field_reservoir_initial_amount_fmol),
+        xp.abs(row.field_reservoir_amount_increment_fmol),
         axis=1,
         xp=xp,
     )
 
 
 def _reservoir_energy_delta_pJ(row, p, *, xp):
-    """Exact change-scale free-energy change across all declared finite_reservoir faces (pJ)."""
-    df_res_sr = cg.ideal_dF_endpoints_pJ(
+    """Exact cancellation-free change-scale free-energy change across all declared finite_reservoir faces (pJ)."""
+    df_res_sr = cg.ideal_dF_anchor_change_pJ(
         p.field_reservoir_initial_amount_fmol,
-        row.field_reservoir_amount_fmol,
+        row.field_reservoir_amount_increment_fmol,
         p.field_reservoir_volume_pL[None, :],
         p.temperature,
         xp=xp,
@@ -4157,9 +4166,9 @@ def _reservoir_energy_delta_pJ(row, p, *, xp):
 
 def _reservoir_energy_magnitude_pJ(row, p, *, xp):
     """Absolute term scale of finite_reservoir free-energy change for ledger rounding bounds (pJ)."""
-    df_res_mag_sr = cg.ideal_dF_endpoints_magnitude_pJ(
+    df_res_mag_sr = cg.ideal_dF_anchor_change_magnitude_pJ(
         p.field_reservoir_initial_amount_fmol,
-        row.field_reservoir_amount_fmol,
+        row.field_reservoir_amount_increment_fmol,
         p.field_reservoir_volume_pL[None, :],
         p.temperature,
         xp=xp,
@@ -4269,6 +4278,7 @@ def bind_phase2c(
         fx, fy, fz = rx.axis, ry.axis, rz.axis
 
         state["field_reservoir_amount_fmol"] = res_init_fmol.copy()
+        state["field_reservoir_amount_increment_fmol"] = np.zeros_like(res_init_fmol)
         layout["field_substeps_xyz"] = np.array([fx.substeps, fy.substeps, fz.substeps], dtype=np.int64)
         layout["field_r_xyz"] = np.stack([fx.r_int, fy.r_int, fz.r_int], axis=1).astype(np.float64)
         for tag, rfac in (("x", rx), ("y", ry), ("z", rz)):
@@ -4424,15 +4434,17 @@ def _second_half_boundary_phase2c(
                 xp=xp,
             )
         )
-        res_in = state.field_reservoir_amount_fmol if has_finite_reservoir else None
-        grid_next, res_next, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s, fluxes, ok_diff = (
+        res_inc_in = state.field_reservoir_amount_increment_fmol if has_finite_reservoir else None
+        res_ref_in = p.field_reservoir_initial_amount_fmol if has_finite_reservoir else None
+        grid_next, res_inc_next, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s, fluxes, ok_diff = (
             cg.adi_cn_3d_step_phase2c(
                 grid_exch,
-                res_in,
+                res_inc_in,
                 p,
                 p.temperature,
                 has_reservoirs=has_finite_reservoir,
                 face_flux_readout=face_flux_readout,
+                res_ref=res_ref_in,
                 xp=xp,
             )
         )
@@ -4445,7 +4457,8 @@ def _second_half_boundary_phase2c(
         updates["field_volume_gauge_energy_pJ"] = state.field_volume_gauge_energy_pJ + df_vol_gauge_p
         updates["field_last_interval_slot_debit_fmol"] = slot_debit
         if has_finite_reservoir:
-            updates["field_reservoir_amount_fmol"] = res_next
+            updates["field_reservoir_amount_increment_fmol"] = res_inc_next
+            updates["field_reservoir_amount_fmol"] = p.field_reservoir_initial_amount_fmol + res_inc_next
     else:  # disjoint
         c_post = n_now / v_vox
         grid_exch, q_stencil_p, df_stage_p, mag_stage_s, ok_exch = cg.unstage_ports(
@@ -4458,21 +4471,24 @@ def _second_half_boundary_phase2c(
             p.temperature,
             xp=xp,
         )
-        res_in = state.field_reservoir_amount_fmol if has_finite_reservoir else None
-        grid_next, res_next, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s, fluxes, ok_diff = (
+        res_inc_in = state.field_reservoir_amount_increment_fmol if has_finite_reservoir else None
+        res_ref_in = p.field_reservoir_initial_amount_fmol if has_finite_reservoir else None
+        grid_next, res_inc_next, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s, fluxes, ok_diff = (
             cg.adi_cn_3d_step_phase2c(
                 grid_exch,
-                res_in,
+                res_inc_in,
                 p,
                 p.temperature,
                 has_reservoirs=has_finite_reservoir,
                 face_flux_readout=face_flux_readout,
+                res_ref=res_ref_in,
                 xp=xp,
             )
         )
         valid = base_valid & ok_exch & ok_diff
         if has_finite_reservoir:
-            updates["field_reservoir_amount_fmol"] = res_next
+            updates["field_reservoir_amount_increment_fmol"] = res_inc_next
+            updates["field_reservoir_amount_fmol"] = p.field_reservoir_initial_amount_fmol + res_inc_next
 
     if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
         updates["field_last_interval_plane_transfer_x_fmol"] = fluxes[0]
@@ -4625,8 +4641,19 @@ def apply_half_step_phase2c(
 def own_valid_phase2c(state, p, *, face_flux_readout: str, has_finite_reservoir: bool, xp):
     ok = xp.asarray(True)
     if has_finite_reservoir:
-        ok = ok & xp.all(
-            xp.isfinite(state.field_reservoir_amount_fmol) & (state.field_reservoir_amount_fmol > 0.0)
+        n_res = p.field_reservoir_initial_amount_fmol + state.field_reservoir_amount_increment_fmol
+        ok = (
+            ok
+            & xp.all(xp.isfinite(state.field_reservoir_amount_increment_fmol))
+            & xp.all(xp.isfinite(n_res) & (n_res > 0.0))
+            & xp.all(
+                xp.isfinite(state.field_reservoir_amount_fmol)
+                & (state.field_reservoir_amount_fmol > 0.0)
+            )
+            & xp.all(
+                xp.abs(state.field_reservoir_amount_fmol - n_res)
+                <= 4.0 * np.finfo(float).eps * xp.maximum(xp.abs(n_res), 1e-300)
+            )
         )
     if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
         ok = (
@@ -4672,6 +4699,7 @@ def phase2c_operator(base_mode: str, face_flux_readout: str, has_finite_reservoi
 
     state_axes = dict(base_cls.STATE_AXES)
     record_kinds = dict(base_cls.RECORD_KINDS)
+    record_references = dict(base_cls.RECORD_REFERENCES)
     orientation = dict(base_cls.ORIENTATION)
     layout_fields = list(base_cls.LAYOUT_FIELDS)
 
@@ -4686,6 +4714,7 @@ def phase2c_operator(base_mode: str, face_flux_readout: str, has_finite_reservoi
     if has_finite_reservoir:
         state_axes.update(RESERVOIR_STATE_AXES)
         record_kinds.update(RESERVOIR_RECORD_KINDS)
+        record_references.update(RESERVOIR_RECORD_REFERENCES)
         layout_fields.extend(RESERVOIR_LAYOUT_FIELDS)
 
     class Phase2cContinuumFieldExchange(base_cls):
@@ -4697,6 +4726,7 @@ def phase2c_operator(base_mode: str, face_flux_readout: str, has_finite_reservoi
         STATE_AXES = state_axes
         LAYOUT_FIELDS = tuple(layout_fields)
         RECORD_KINDS = MappingProxyType(record_kinds)
+        RECORD_REFERENCES = MappingProxyType(record_references)
         ORIENTATION = MappingProxyType(orientation)
 
         def view_sets(self, spec, declaration):
@@ -4743,7 +4773,7 @@ def phase2c_operator(base_mode: str, face_flux_readout: str, has_finite_reservoi
                 extra += s_g * (nz * ny * (nx + 1) + nz * (ny + 1) * nx + (nz + 1) * ny * nx)
             if has_finite_reservoir:
                 n_res = sum(1 for bc in declaration.grid.boundaries if bc.kind == "finite_reservoir")
-                extra += s_g * n_res
+                extra += 2 * s_g * n_res
             return super().working_size(spec) + extra
 
         def fixed_working_size(self, spec):
