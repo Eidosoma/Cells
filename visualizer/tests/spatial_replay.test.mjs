@@ -1520,6 +1520,10 @@ const DROPPED = [
   { ...COMPARED, name: "trails of a member written with a leading zero", make: (b) => b.hints((d) => (d.opening.trails_of = "bodies:07")) },
   { ...COMPARED, name: "a trail's length in the opening", make: (b) => b.hints((d) => (d.opening.trail_s = 2)) },
   { ...COMPARED, name: "a part selected by a number", make: (b) => b.hints((d) => (d.opening.select = 7)) },
+  // O25's ninth choice, in the lead's words (10 December 2026): a JSON number too large for a 64-bit float inside the
+  // document of hints drops the document (presentation.dropped), a stated exception to value.finite, so that a bad hint
+  // never refuses a package that is otherwise sound.
+  { ...COMPARED, name: "a hinted time too large for a 64-bit float (O25's ninth choice)", make: (b) => (b.hints((d) => (d.opening.time_s = "BIG")), asText(b.hintsFile(), "1e400")) },
 ];
 // No breach: what is wrong only against a run, a kind of chart no reader knows yet, and charts past the ones opened
 // first. Both validators pass these with nothing said; the reader says each where it stands (hint).
