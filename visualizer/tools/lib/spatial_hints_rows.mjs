@@ -18,9 +18,9 @@
 
 export const SECTIONS = Object.freeze(["opens", "camera", "address", "own", "once", "back", "dropped", "four", "whole", "phone"]);
 
-/** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED, UNREAD, RULE, PAIR, MANY }. */
+/** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED, UNREAD, RULE, PAIR, LEVELS, MANY }. */
 export async function hintsRows(t) {
-  const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED = "medium-dropped", UNREAD = "medium-unread", RULE = "rule-drawn", PAIR = "exchange-pair", MANY = null } = t;
+  const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED = "medium-dropped", UNREAD = "medium-unread", RULE = "rule-drawn", PAIR = "exchange-pair", LEVELS = "level-pair", MANY = null } = t;
   const runs = (name) => !t.only || t.only.includes(name);
   const LENS = `${VIEWER}.current`, ROOT_ = `${VIEWER}.shadowRoot`;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -351,6 +351,33 @@ export async function hintsRows(t) {
     check("four: two runs shown, each giving alone what the document names: what moved, the trails and the part's card are each applied where a run gives them, and left out for the other run, said where the exchange's and the trails' lines stand and in the card's section, in the reader's words", pairOk, JSON.stringify({ p2: { ...p2, card: undefined }, left: pSaid.left }));
     await picture("spatial-four-pair");
 
+    // Two arms and a volume one alone can take (LEVELS, level-pair: bodies-in-medium's swimming, its level on a grid, beside
+    // field-rule's level, given by a rule; section 18.21): the volume chosen, the first arm draws it and the second its
+    // slice, the viewer's default for a way its field cannot take, said at its field's line in the reader's words. Planted:
+    // the arms given the choice as it is (as before this round): the second draws none of the field.
+    const levelPair = async () => {
+      await open(`package=${LEVELS}&opening=viewer`);
+      await evaluate(`(${LENS}.setArms(["swimming", "level"]), true)`);
+      await until(`${LENS}.built && ${LENS}.arms.length === 2 && ${LENS}.arms[1].run.id === "level"`, 30000);
+      await evaluate(`(${LENS}.setField("level;drawn=volume"), true)`);
+      await atRest();
+    };
+    const twoArms = () =>
+      evaluate(`(() => {
+        const lens = ${LENS}, root = ${ROOT_}, [a, b] = lens.arms, da = lens.fields.of(a)?.drawn?.() ?? null, db = lens.fields.of(b)?.drawn?.() ?? null;
+        return { chosen: [...lens.fields.drawn], first: { volume: da?.volume ?? null, slice: Boolean(da?.slice) }, second: { slice: Boolean(db?.slice), volume: db?.volume ?? null }, lines: [...root.querySelectorAll(".sp-field-fallback")].map((line) => line.textContent), label: b.label };
+      })()`);
+    await levelPair();
+    const pairState = await twoArms(), pairSays = await evaluate(`(() => { const lens = ${LENS}; return lens.fields.fallbackOf(lens.arms[1]); })()`);
+    const levelsOk = (s) => same(s.chosen, ["volume"]) && s.first.volume === true && !s.first.slice && s.second.slice && !s.second.volume;
+    check("four: two arms and a volume chosen that one alone can take: the first draws the volume, the second its slice (the viewer's default for a way its field cannot take), and its field's line says so in the reader's words", levelsOk(pairState) && Boolean(pairSays) && same(pairState.lines, [`In “${pairState.label}”, t${pairSays.slice(1)}.`]), JSON.stringify({ pairState, pairSays }));
+    await picture("spatial-four-level-pair");
+    await evaluate(`(() => { const fields = ${LENS}.fields; fields.drawnIn = () => new Set(fields.drawn); fields.prepare(); ${LENS}.show(true); return true; })()`);
+    const pairPlanted = await twoArms();
+    await levelPair();
+    const pairAgain = await twoArms();
+    check("four: a planted fault is caught: an arm whose field cannot take the way chosen draws none of it (no default in its place)", !levelsOk(pairPlanted) && levelsOk(pairAgain), JSON.stringify({ failedWithTheFault: !levelsOk(pairPlanted), heldAgain: levelsOk(pairAgain), planted: pairPlanted }));
+
     // A dropped document: none of its four applied (its field, what moved, the trails, a card).
     await open(`package=${DROPPED}`);
     const noFour = async () => {
@@ -399,8 +426,11 @@ export async function hintsRows(t) {
     await open(`package=${RULE}`);
     const phoneLines = await standing(".sp-hint-field");
     await picture("spatial-four-phone-dark-rule");
+    await levelPair();
+    const phoneFallback = await standing(".sp-field-fallback");
+    await picture("spatial-four-phone-dark-level-pair");
     const all = (list) => list.length > 0 && list.every(Boolean);
-    check("four: on a phone's window in the dark look, the card's head with the four, and the lines of a field's ways that fell back, each stand in the window with nothing over them", dark && all(phoneHead) && all(phoneLines), JSON.stringify({ dark, phoneHead, phoneLines }));
+    check("four: on a phone's window in the dark look, the card's head with the four, the lines of a field's ways that fell back, and an arm's line of the default it draws, each stand in the window with nothing over them", dark && all(phoneHead) && all(phoneLines) && all(phoneFallback), JSON.stringify({ dark, phoneHead, phoneLines, phoneFallback }));
     await page("Emulation.setEmulatedMedia", { features: [] });
     await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
   }

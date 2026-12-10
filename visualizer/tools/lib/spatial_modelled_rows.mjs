@@ -17,6 +17,7 @@
 // placed at the motor. The packages are served under those names by the check (TAXON, DISPLAYS).
 //
 // `t.only`, where given, is a list of the sections to run (SECTIONS), for a run of some rows alone; the check runs all.
+// `t.throttle`, where given, is the protocol's CPU throttle a run of these rows set on the page throughout (none: 1).
 
 import { MEDIUM_PACKAGE, MODELLED_PACKAGE, WORDED_PIECE, modelledPackage } from "./spatial_modelled_packages.mjs";
 import { STATUS, seconds } from "../../src/lenses/spatial_words.js";
@@ -624,12 +625,35 @@ export async function modelledRows(t) {
       await seek(3.25);
       return follows(await moved(1.75), 1.75, 64);
     },`(() => { const inspector = ${LENS}.inspector; inspector.realFollow = inspector.followFacts; inspector.followFacts = () => {}; return true; })()`, `(() => { const inspector = ${LENS}.inspector; inspector.followFacts = inspector.realFollow; return true; })()`);
-    // While the run plays, the run time is written at most four times a second, and the scroll stays where it was.
-    await seek(0.25);
-    await watch(60);
-    const playing = await evaluate(`(async () => { const lens = ${LENS}; lens.player.play(); await new Promise((resolve) => setTimeout(resolve, 1500)); lens.player.pause(); const times = window.cellsFactsSeen.times, gaps = times.slice(1).map((t, k) => t - times[k]); return { writes: times.length, least: gaps.length ? Math.min(...gaps) : null, top: ${ROOT_}.querySelector("cells-panel > .panel-body").scrollTop }; })()`);
-    await seen();
-    check("modelled: while the run plays, the card's run time follows it, written at most four times a second, the panel's scroll kept", playing.writes >= 3 && playing.least >= 240 && playing.top === 60, JSON.stringify(playing));
+    // While the run plays, the run time is written at most four times a second, and the scroll stays where it was. Each
+    // write is timed where it is made (the run time's words given a setter of their own that notes the time and writes
+    // through), not where the observer hears of it after the rest of the frame's work; every write the observer hears went
+    // through it. (Turned on 10 December 2026: timed by the observer, it read 230 ms between two writes, with the machine's
+    // processors busy, where the page timed its quarter second from the start of its writing: section 18.21.)
+    const playOnce = async () => {
+      await seek(0.25);
+      await watch(60);
+      const said = await evaluate(`(async () => {
+        const lens = ${LENS}, body = ${ROOT_}.querySelector("cells-panel > .panel-body"), dd = [...body.querySelectorAll(":scope > .facts > dt")].find((dt) => dt.textContent === "Run time")?.nextElementSibling;
+        if (!dd) return { writes: 0, heard: 0, least: null, top: body.scrollTop };
+        const made = [], words = Object.getOwnPropertyDescriptor(Node.prototype, "textContent");
+        Object.defineProperty(dd, "textContent", { configurable: true, get() { return words.get.call(this); }, set(value) { made.push(performance.now()); words.set.call(this, value); } });
+        lens.player.play();
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        // The writes made while it played, taken before the pause (whose own write, made at once, the observer hears later).
+        const played = made.slice(), heard = window.cellsFactsSeen.times.length;
+        lens.player.pause();
+        delete dd.textContent;
+        const gaps = played.slice(1).map((t, k) => t - played[k]);
+        return { writes: played.length, heard, least: gaps.length ? Math.min(...gaps) : null, top: body.scrollTop };
+      })()`);
+      await seen();
+      return said;
+    };
+    const playingOk = (said) => said.writes >= 3 && said.heard === said.writes && said.least >= 240 && said.top === 60;
+    const playing = await playOnce();
+    check("modelled: while the run plays, the card's run time follows it, written at most four times a second (each write timed where it is made), the panel's scroll kept", playingOk(playing), JSON.stringify(playing));
+    await caught("the card's run time written at every drawn frame while the run plays (no quarter second kept)", async () => playingOk(await playOnce()), `(() => { const inspector = ${LENS}.inspector; inspector.realReadout = inspector.readoutLive; inspector.readoutLive = function () { if (this.live) this.live.written = -Infinity; return this.realReadout(); }; return true; })()`, `(() => { const inspector = ${LENS}.inspector; inspector.readoutLive = inspector.realReadout; return true; })()`);
     // An entry's own card follows too; and a member's life where it changes: member 6 retired at 0.5 s.
     await open(`package=${MODELLED_PACKAGE}&time=1.25&select=spatial-entry:drag-1:speed-rule@shaft-0`);
     const entry = await moved(2.5);
@@ -773,7 +797,8 @@ export async function modelledRows(t) {
     };
     // Hinted, as before the four additions to an opening (the hint's camera frames the press on body 9's machine), with what
     // the hint's four now add let go as a visitor would: its level the address's slice, as the hint drew it before; no
-    // exchange, no trails, no part chosen (their marks, trails and volume would lie over the press: section 18.19).
+    // exchange, no trails, no part chosen, so that the press is on the picture it was on before them (section 18.19). Where
+    // the run pauses (later on a slower page) another body's thread may stand before the machine: the row below holds it.
     await open(`package=${TAXON}&time=0.5&field=level`);
     await evaluate(`(() => { const lens = ${LENS}; lens.setExchange(null); lens.setTrails(null); ${VIEWER}.select(null); return true; })()`);
     await atRest();
@@ -912,6 +937,53 @@ export async function modelledRows(t) {
     check("modelled: motor: where the run names no organism (the species the visitor's choice), the turning part's card says that no motor is drawn at its foot and why, in the model's own words, offers no door to the Machines side, and says its state as the reader gives it", unnamed.machine?.drawn === false && unnamed.machine.taxon === null && footBad(unnamed).length === 0 && Boolean(unnamed.motor?.none?.includes(String(unnamed.machine.why).slice(1))) && !unnamed.door && stateBad(unnamed).length === 0 && entriesBad(unnamed).length === 0, JSON.stringify({ machine: unnamed.machine, motor: unnamed.motor, door: unnamed.door, bad: [footBad(unnamed), stateBad(unnamed), entriesBad(unnamed)] }));
     await evaluate(`(${ROOT_}.querySelector("cells-panel .sp-motor")?.scrollIntoView({ block: "center" }), true)`);
     await picture("spatial-modelled-motor-none");
+
+    // ---- The owner's press where another body's thread stands before the machine (VIEWER_AND_PACKAGER.md, section 18.21),
+    // under a slowed page (the protocol's CPU throttle, four times): paused at 0.64 s, where body 8's thread's room, which
+    // draws nothing, lies between the camera and body 9's machine (as a slower page's play overshoots its pause). The press
+    // on the machine as drawn meets its parts (motorPress: a place on what turns and one on what stands); and at every place
+    // of the machine's box on the screen whose ray meets the machine, a press that chooses another body's thread does so
+    // only where that thread, as it is drawn, lies before the machine on the ray (the model's threadOnRay): the room alone,
+    // which draws nothing, never takes a press from the machine drawn behind it. Planted: the room giving way to the
+    // machine at its own body's foot alone (as before this round): no place of the machine answers.
+    const CROSSED = 0.64;
+    const crossed = async (planted) => {
+      await page("Emulation.setCPUThrottlingRate", { rate: Math.max(4, t.throttle ?? 1) });
+      try {
+        await open(`package=${TAXON}&time=${CROSSED}&field=level`);
+        await evaluate(`(() => { const lens = ${LENS}; lens.setExchange(null); lens.setTrails(null); ${VIEWER}.select(null); return true; })()`);
+        await atRest();
+        if (planted) await evaluate(`(() => { const model = ${LENS}.arms[0].scene.body.model; model.roomGivesWay = function (hit, p) { return this.motorAhead(hit, this.partBody[p]); }; return true; })()`);
+        const at = await reach();
+        const others = await evaluate(`(() => {
+          const v = ${VIEWER}, lens = v.current, arm = lens.arms[0], model = arm.scene.body.model, p = model.partOf(9, 0), V3 = lens.root.position.constructor, M4 = lens.root.matrix.constructor;
+          lens.stage.scene.updateMatrixWorld(true);
+          const frame = new M4().fromArray(model.scratch, model.footRow(p)).premultiply(arm.scene.group.matrixWorld), { lo, hi, widest } = model.motor, corners = [];
+          for (const x of [-widest / 2, widest / 2]) for (const y of [lo, hi]) for (const z of [-widest / 2, widest / 2]) corners.push(v.stage.project(new V3(x, y, z).applyMatrix4(frame), new V3()));
+          const left = Math.min(...corners.map((c) => c.x)), right = Math.max(...corners.map((c) => c.x)), up = Math.min(...corners.map((c) => c.y)), down = Math.max(...corners.map((c) => c.y));
+          let thread = 0, onIt = 0, machine = 0;
+          for (let i = 0; i < 19; i += 1) for (let j = 0; j < 19; j += 1) {
+            const x = Math.round(left + ((i + 0.5) / 19) * (right - left)), y = Math.round(up + ((j + 0.5) / 19) * (down - up));
+            const hit = v.stage.pick(x, y, lens.pickRoots), met = model.motorMet;
+            if (!(met.found && met.part === p)) continue; // the ray meets no part of body 9's machine here
+            machine += 1;
+            if (!hit || hit.object !== model.rooms) continue;
+            const q = model.turning.findIndex((part) => hit.id === "spatial:" + arm.run.id + ":" + part.entity);
+            if (q < 0 || model.partBody[q] === 9) continue;
+            thread += 1;
+            if (model.threadOnRay(model.rooms, q, met.origin, met.direction, met.distance)) onIt += 1;
+          }
+          return { machine, thread, onIt, time: lens.player.time };
+        })()`);
+        return { ok: Boolean(at?.turning) && Boolean(at?.still) && others.thread === others.onIt, met: at?.met ?? null, others };
+      } finally {
+        await page("Emulation.setCPUThrottlingRate", { rate: t.throttle ?? 1 }); // as the page was (a run of these rows slowed throughout gives its rate)
+      }
+    };
+    const crossedNow = await crossed(false);
+    check("modelled: motor: under a slowed page, paused where another body's thread's room (which draws nothing) lies between the camera and body 9's machine, the press on the machine as drawn meets its parts, what turns and what stands; where the press meets the other body's thread, it lies on that thread as drawn", crossedNow.ok, JSON.stringify(crossedNow));
+    const crossedPlanted = await crossed(true), crossedAgain = await crossed(false);
+    check("modelled: a planted fault is caught: a thread's room giving way to the machine at its own body's foot alone (the press on another body's machine behind it meets nothing)", !crossedPlanted.ok && crossedAgain.ok, JSON.stringify({ failedWithTheFault: !crossedPlanted.ok, heldAgain: crossedAgain.ok, planted: crossedPlanted }));
 
     // On a phone's window in the dark theme: the card's new lines stand in the window.
     await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });

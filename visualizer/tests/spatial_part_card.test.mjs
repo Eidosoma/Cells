@@ -27,6 +27,7 @@ import { libraryOf, listOf, machineDoor, motorWords, partOf, pieceOf, readsSetsO
 import { STATUS, seconds } from "../src/lenses/spatial_words.js";
 import { pageId as machinePageId } from "../src/lenses/machines_data.js";
 import { owns as machinesOwn } from "../src/lenses/machines_card.js";
+import { sourceOf as packageSourceOf } from "../src/spatial/modelled.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 import { WORDED_PIECE, writeModelledPackages } from "../tools/lib/spatial_modelled_packages.mjs";
 import { writeBodyPackages } from "../tools/lib/spatial_body_packages.mjs";
@@ -184,7 +185,29 @@ test("the part's card from step 8's data: pieces resolved only from pieces by th
   // (The piece said held is an old id the library's own lookup would turn into a declared one.)
   assert.deepEqual([NEVER.numberNotTheRuns(rotor.arms[0].run, rotor.pkg.manifest, planted), NEVER.heldWrongly(raw, planted), NEVER.pieceFromWords(rotor.arms[0].run, planted)], [["overdamped-rotor"], [moved], ["overdamped-rotor"]]);
   // What made the package, by the reader (pkg.source()), in words; and the same through the kept name the tests use.
-  assert.deepEqual([rotor.pkg.source().form, sourceWords(rotor.pkg.source()).words, sourceOf(rotor.pkg.manifest).words], ["checkout", "Made from a checkout, with no frozen snapshot: the engine's source is not named. The package says: Made from a checkout, not from a frozen snapshot: the engine's source is not named by a snapshot's identity, and the run is for development only.", sourceWords(rotor.pkg.source()).words]);
+  // Milestone 0's recording is a checkout's while the lane's stand-in stands, and a frozen snapshot's once the lead records
+  // it at promotion: either form, held in full. A checkout's words are those of now; a snapshot's give its revision (twelve
+  // of its figures), its name, and whether it was clean, as sourceWords says them; neither form's fields missing. (Turned on
+  // 10 December 2026: it held the checkout's form alone.)
+  const heldInFull = (source, words) => {
+    if (source?.form === "checkout") return typeof source.says === "string" && source.says.trim() !== "" && words === "Made from a checkout, with no frozen snapshot: the engine's source is not named. The package says: Made from a checkout, not from a frozen snapshot: the engine's source is not named by a snapshot's identity, and the run is for development only.";
+    if (source?.form === "snapshot") return /^[0-9a-f]{40}$/.test(source.git_revision ?? "") && typeof source.snapshot_name === "string" && source.snapshot_name !== "" && typeof source.clean === "boolean" && words === `Made from a frozen snapshot of revision ${source.git_revision.slice(0, 12)}, “${source.snapshot_name}”, ${source.clean ? "with no change of its own" : "with changes of its own, named by their digest"}.`;
+    return false;
+  };
+  const made = rotor.pkg.source();
+  assert.ok(heldInFull(made, sourceWords(made)?.words ?? null), JSON.stringify(made));
+  assert.equal(sourceOf(rotor.pkg.manifest).words, sourceWords(made).words);
+  // Planted, each failing: a source that names neither form; a checkout's with no words; a snapshot's with no revision,
+  // with no name, and with no word of whether it was clean (each read by the reader from a manifest, as the package's is).
+  const snapshot = { frozen_snapshot: true, git_revision: "0123456789abcdef0123456789abcdef01234567", clean: true, patch_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", snapshot_manifest_sha256: "a".repeat(64), snapshot_name: "an-invented-snapshot" };
+  const read = (source) => packageSourceOf({ provenance: { source } });
+  const without = (key) => Object.fromEntries(Object.entries(snapshot).filter(([name]) => name !== key));
+  assert.ok(heldInFull(read(snapshot), sourceWords(read(snapshot))?.words ?? null), "a snapshot's source, in full, is held");
+  for (const source of [{ frozen_snapshot: "maybe" }, { frozen_snapshot: false }, without("git_revision"), without("snapshot_name"), without("clean")]) assert.equal(heldInFull(read(source), sourceWords(read(source))?.words ?? null), false, JSON.stringify(source));
+  // And the forms as read with a field taken away, the words left whole: the check itself holds each field.
+  const whole = read(snapshot), wholeWords = sourceWords(whole).words;
+  for (const key of ["git_revision", "snapshot_name", "clean"]) assert.equal(heldInFull(Object.fromEntries(Object.entries(whole).filter(([name]) => name !== key)), wholeWords), false, key);
+  assert.equal(heldInFull({ form: "checkout" }, sourceWords(made)?.words ?? null), false, "a checkout's form with no words");
   rotor.dispose();
 
   // A piece named in an entry's words alone is no piece, though the library holds it (apart's one-only names one in its model).

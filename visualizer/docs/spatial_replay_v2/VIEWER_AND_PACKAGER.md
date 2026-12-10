@@ -2788,7 +2788,8 @@ holds (row "bodies: 12").
 Each part is met on its own form, in its own frame (`FootMachine.raycast` on the template's parts, bounded first). The
 envelope's form and the thread's room draw nothing and are wider than the machine: where the same ray meets a part of a
 machine drawn of the same body, they give way to it (`pickFilter`, `motorAhead`), so that what is seen through the
-envelope's glass is what a press chooses; at the machine's level the room begins where the thread does. Hovering or
+envelope's glass is what a press chooses (and since 18.21 a thread's room gives way to a machine drawn at another body's
+foot behind it too, unless its own thread as drawn lies before it: `roomGivesWay`); at the machine's level the room begins where the thread does. Hovering or
 choosing the turning part outlines the machine's parts that turn (`ownHull("rotor")`) with its thread as it is drawn
 there, a tube to scale (`ownHull("thread")`), in place of the room a press finds it by (`outlineSkip`), which at that
 nearness would cover much of the screen; the parts that stand outline as their own part (`ownHull("motor")`), each one
@@ -4037,11 +4038,10 @@ parts, the card's part stands out); of the ways a hint names, those a run can ta
 the address's `drawn` does (a volume and a level surface of a rule: its level surface); the part is the first run's
 shown that declares it; the hint's card opens without a flight; the words of what fell back are said at a line until the
 visitor's next choice there; an unknown word is said at the field's line and also listed in the section; the press for
-the viewer's own opening lets go of any part chosen, not only the hint's, as it lets go of any field or colour. **Not met
-by a fixture, and open:** with two arms of which one cannot take a way the hint names (a volume of one run's field given
-on a grid, of the other's by a rule), the view's one choice of ways keeps that way, and the second arm draws none of the
-field while it is the only way chosen, though the reader's words say that run draws the viewer's default (a slice): a
-guest that falls back to the slice where its own field cannot take the way would make the two agree. And the lead's yes to
+the viewer's own opening lets go of any part chosen, not only the hint's, as it lets go of any field or colour. *As this round left it (mended in 18.21):* with two arms of which one cannot take a way the hint names (a volume of one
+run's field given on a grid, of the other's by a rule), the view's one choice of ways kept that way, and the second arm
+drew none of the field while it was the only way chosen, though the reader's words said that run draws the viewer's
+default (a slice). And the lead's yes to
 a sheet of four-cornered faces cut without ear cutting (O26) is not built yet.
 
 **The address the hint leaves.** A part a visitor chooses writes the address at each time the playhead settles at
@@ -4070,7 +4070,7 @@ owner's sentence and the machine at the foot, with their three planted faults) o
 picture they pressed on before this round, their claims unchanged. Their press met nothing (no place of 361 on the
 machine answered) in the third and the fourth whole checks of this round, the fourth with that set-up, while the machine
 was busy with others' work; it held in the first, the second and the fifth (on a quiet machine), and in the rows run
-alone twice. What makes the press find nothing on a busy machine was not found: for the lead. The rows the data
+alone twice. What made the press find nothing on a busy machine was found in the round that followed (18.21): a fault of the page. The rows the data
 builder expected to turn with the fixture's new hint (the card of `comparisons` with a line for each run, the
 `says` of `bodies-in-medium`, the package of 256 bodies opening hinted) passed at `fdc327cad` as they stood.
 
@@ -4084,3 +4084,98 @@ the first picture; with the models, when every model stood at its level; and the
 the trails drawn and the card open, between frames and with each frame's cost. The measuring tool now records what the
 hint opened (`hinted`: the card's head, the field and its ways, what moved, the trails, the part chosen, and what each
 arm drew of them), and the table marks a case void where the hint did not open the whole picture.
+
+### 18.21 A press on a machine behind another body's thread; an arm that cannot take a way chosen; Milestone 0's source
+
+Built on 10 December 2026 on the branch `spatial-replay-20-motor-rows`, from `spatial-replay-20` at `92ac5d4c6`. It
+changes nothing in the contract, the reader or the validators.
+
+**The owner's press that found nothing: the cause.** Found by slowing the page and then sweeping what the slowing moved.
+Under the protocol's CPU throttle (six times, and twenty times with the card kept busy by a second page playing 256 bodies
+by their models) the press still met body 9's machine in seven tries out of seven, but at fewer places (17 to 154 of
+361): what moved was the time the run paused at, since a slower page's play goes past 0.55 s further before the pause
+(the failing whole checks had paused at 0.6688 and 0.6812 s). Paused by hand at each time from 0.55 s, the press met the
+machine at 0.55, 0.58, 0.61, 0.70 and 0.73 s and nowhere at 0.64 and 0.67 s, every time. There the machine was drawn
+(body 9 at the machine's level, 20 machines drawn) and in what a press is tested against (the model's own raycast met its
+hook, part 45), and nothing covered the picture; but along every ray the first thing met was body 8's part 3's room, the
+cylinder about a thread's axis by which a thread too thin to press is pressed, which draws nothing, between the camera and
+body 9's machine. A room gave way to the machine at its own body's foot alone (`src/bodies/rod_bacterium.js`,
+`rooms.userData.pickFilter = (hit) => !(… && this.motorAhead(hit, this.partBody[hit.instanceId]))`, whose `motorAhead`
+returns false where `met.body !== b`), so the press chose body 8's thread, which is not drawn there. So a visitor on any
+machine who paused there and pressed the motor drawn before them would have opened another body's thread's card: the
+page's fault, not the row's. The row pressed at the right place; it held on a quiet machine because its pause landed
+before 0.64 s.
+
+**The mend** (`src/bodies/rod_bacterium.js`, `roomGivesWay`, `threadOnRay`, `onMetRay`): a thread's room gives way to the
+machine at its own body's foot, as before, and to one drawn at another body's foot behind it on the same ray, unless its
+own thread, as it is drawn (its middle line, a tube of its own radius, begun above a machine at its foot), lies on that
+ray before the machine: what is drawn first along the ray is what the press chooses. The envelope's form is unchanged: it
+is drawn (glass), and gives way to its own body's machine alone, as before.
+
+**Held by** the browser check's row "modelled: motor: under a slowed page, paused where another body's thread's room
+(which draws nothing) lies between the camera and body 9's machine, …" (`tools/lib/spatial_modelled_rows.mjs`): under the
+CPU throttle (four times, or the run's own where it is slower), paused at 0.64 s, the press on the machine as drawn meets
+what turns and what stands, and at every place of the machine's box whose ray meets the machine, a press that chooses
+another body's thread does so only where that thread, as drawn, lies before the machine. Planted: the room giving way to
+its own body's machine alone (the code as it was): no place of the machine answers. The modelled motor rows, the new one
+among them, were run eight times on one page under the CPU throttle (four times), from 19:21:45 to 20:14:43 UTC: 160
+of 160 checks held (20 a run). (The field's fallback of the next paragraph was written into the source while they ran;
+those rows draw one arm, its field a slice, which it does not touch.)
+
+**Two arms, and a way one cannot take** (`src/lenses/spatial_field.js`, `FieldChoice.drawnIn`, `fallbackOf`, `drawsAny`;
+`src/lenses/spatial_card.js`, the field's line). The ways chosen are one choice for every arm; each arm draws those its
+own field can take (the reader's `fieldWays`), and in place of each it cannot, the viewer's default for it, a slice; its
+field's line says so in the reader's words (`drawnLeft`): "In “…”, the field 'level' cannot be drawn as volume in the
+run: it is drawn as the viewer's default." The legend keys a slice where any arm draws one. A hint's note of the same is
+said once: at the field's line where the choice keeps the way for another arm, in the hint's section where it is left out
+for every arm (18.19). Held by a package made for it (`tools/lib/spatial_grid_packages.mjs`, `writeLevelPair`: field-rule's
+two runs, which give `level` by a rule, with bodies-in-medium's `swimming`, which gives `level` on a grid, beside them;
+both validators read it), by the Node test of the four (`tests/spatial_hints.test.mjs`) and by the browser rows "four:
+two arms and a volume chosen that one alone can take…" and its planted fault (the arms given the choice as it is: the
+second draws none of the field), and on a phone's window in the dark look.
+
+**Milestone 0's source** (`tests/spatial_part_card.test.mjs`). The recording is a checkout's while the lane's stand-in
+stands and a frozen snapshot's once the lead records it at promotion: the test holds either form in full, a checkout with
+its words as now, a snapshot with the words `sourceWords` gives for one (its revision's first twelve figures, its name,
+and whether it was clean), neither form's fields missing; planted sources that name neither, and each form with a field
+taken away, fail.
+
+**The card's run time while the run plays** (found by the round's second whole check). The row "modelled: while the run
+plays, the card's run time follows it, written at most four times a second, …" read 230.2 ms between two writes in the
+second whole check, run while the data builder's validator was on the lane's processors (the load about 7; the graphics
+card held this check's browser alone). Probed with the page's own clock beside the row's, in 40 plays (8 quiet, 8 under
+the CPU throttle at four times, 12 with the card kept busy by a second page playing 256 bodies, 12 with both): the page
+never decided to write nearer than 250 ms apart, but its writes, timed where the words change, came as near as 243.3 ms
+(the work before a write, the values read and the part described again, differs from frame to frame, and the quarter
+second was timed from the start of the writing), and the row's observer, which hears of a write only after the rest of
+the frame's work, as near as 226.6 ms (three plays of twelve under the throttle with the card busy). Two mends: the page
+keeps its quarter second from the end of its writing (`src/lenses/spatial_inspector.js`, `readoutLive`), so that two
+writes are never nearer than a quarter second where they are made; and the row times each write where it is made (the run
+time's words given a setter of their own that notes the time and writes through), every write the observer hears having
+gone through it, the writes taken before the pause (whose own write, made at once, the observer hears later), its bound
+kept at 240 ms; planted, the quarter second not kept (written at every drawn frame). Still a row timed by the clock, as it
+was. Held so by the round's last whole check (below), and by the
+follow rows run eight times on one page under the throttle (four times) with the card kept busy, the machine's load
+about 20: 71 of 72 checks, the one failure the row's own count of writes in a play (two, 1,730 ms apart, in a play timed at
+1.5 s; its cause not examined), not its quarter second. The card's table of many values and its
+lists (`src/lenses/spatial_card.js`, `readout`, `valueRow`) still keep their quarter second from the start of their
+writing, and are not mended here; no row times a gap between two of their writes (the row of the table of many values,
+in `tools/lib/spatial_exchange_rows.mjs`, counts the frames written against four a second over thirty frames).
+
+**Rows turned:** the part card test's line of what made Milestone 0's package (it held the checkout's form alone); the
+row "four: on a phone's window in the dark look, …" (it now holds an arm's line of the default it draws too); the comment
+of the modelled motor rows' set-up (the four let go so that the press is on the picture it was on before them; the reason
+given in 18.19 was not the cause); the row of the card's run time while the run plays (timed where each write is made,
+not by the observer, with a planted fault of its own).
+
+**Counts** (10 December 2026, UTC). `npm test`: 1,142 tests, 1,136 passed, 6 skipped, none failed, at `e56edbf39` and
+again at `2c48f9965`. The whole spatial browser check, with a package of 256 bodies made at the head
+(`bodies-in-medium-256-128`), its browser on the graphics card (Vulkan): at `e56edbf39`, 656 of 656 (20:15:58 to
+20:38:36, the processors quiet), and 655 of 656 (20:38:52 to 21:09:46, the data builder's validator on the lane's
+processors from 20:43:57, the load about 7; the card held this check's browser alone), its one failure the run time row
+above; at `2c48f9965`, 657 of 657 (21:40:27 to 22:12:18, the machine's load between 14 and 29). The four rows with the
+pair package: 19 of 19. The modelled motor rows eight times on one page under the throttle (four times): at `2c48f9965`,
+160 of 160 (22:12:43 to 22:56:33), as in the first such run (160 of 160, begun at `6fa7449f0` with the next commit's
+source written under it, as said above). `check_fetches`: 29 of 30, the page 6,218,876 bytes against the bound of
+6,210,000 set at the last merge (8,876 over; this round adds 4,920 bytes net to the page's source, and the page's size at the round's base was not
+measured; the bound is the merge's, and is left as it is).

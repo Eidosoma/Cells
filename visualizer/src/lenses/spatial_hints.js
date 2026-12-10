@@ -235,8 +235,10 @@ export class HintChoice {
         if (view.fields.id === first) {
           applied.field = `the field “${label}” shown${entry?.drawn ? ` as ${listWords([...view.fields.drawn].map((way) => WAY_WORDS[way] ?? way))}` : ""}`;
           // What of its ways falls back to the viewer's default, said where the field's line stands, in the reader's words:
-          // a word no reader knows (`said`), and a way a run shown cannot take (drawnLeft, asked of the runs shown).
-          const notes = entry ? [...entry.said, ...arms.flatMap((arm) => { const found = drawnLeft(entry, arm.run.view); return found ? [`Left out for “${arm.label}”: ${found.says}.`] : []; })] : [];
+          // a word no reader knows (`said`), and a way a run shown cannot take (drawnLeft, asked of the runs shown) where the
+          // view's choice left it out for every arm; where the choice keeps it for another arm, that arm's own field line
+          // says its fallback (FieldChoice.fallbackOf), and the note is not said twice.
+          const notes = entry ? [...entry.said, ...arms.flatMap((arm) => { const found = drawnLeft(entry, arm.run.view); return found && !view.fields.fallbackOf(arm) ? [`Left out for “${arm.label}”: ${found.says}.`] : []; })] : [];
           view.fields.hinted = notes.length ? { id: first, notes } : null;
           for (const said of entry?.said ?? []) listed.push(`The package's field “${label}”: ${said}`);
         }
