@@ -3152,7 +3152,8 @@ def test_continuum_field_exchange_phase2b_kernels_bdf_equivalence_and_refusals()
         )
         assert bool(ok_z) and np.array_equal(g_z, grid) and np.all(q_z == 0.0) and np.all(df_z == 0.0) and np.all(sd_z == 0.0)
 
-        # (1b) Exact buffered Psi_vol bridge vs direct F_{sigma V0}^{eq} - F_{V0}^{eq} & sigma==1 -> 0.0
+        # (1b) Exact buffered Psi_vol bridge vs direct F_{sigma V0}^{eq} - F_{V0}^{eq}, sigma==1 -> 0.0,
+        # huge-voxel change-scale cancellation resistance (V=1e9 pL), and extreme-sigma/K warning guards
         psi_1, _, ok_p1 = cg.volume_gauge_bridge_pJ(n_in, np.ones(2), v_vox, T_K, bp_v1, xp=np)
         assert bool(np.all(ok_p1)) and np.all(psi_1 == 0.0)
         dpsi, _, ok_dp = cg.volume_gauge_bridge_diff_pJ(n_in, n_out, sigma, v_vox, T_K, bp_v1, xp=np)
@@ -3160,8 +3161,58 @@ def test_continuum_field_exchange_phase2b_kernels_bdf_equivalence_and_refusals()
         df_veff, _, _ = cg.buffered_equilibrium_dF_pJ(n_in, n_out, sigma * v_vox, T_K, bp_v1, xp=np)
         assert bool(np.all(ok_dp)) and np.max(np.abs((df_v0 + dpsi) - df_veff)) < 1e-13
 
-        # (1c) Planted naive H-proportional debit Second-Law counterexample (Q < 0) vs exact return (Q > 0)
         bp_hb = bp_v1._replace(unheld_idx=np.zeros((0,), dtype=np.int64))
+        v_huge = 1e9
+        n_h0 = np.array([[0.5001 * v_huge], [1.0 * v_huge]])
+        n_h1 = np.array([[0.5001 * v_huge - 1e-3], [1.0 * v_huge]])
+        dpsi_h, mag_h, ok_dh = cg.volume_gauge_bridge_diff_pJ(n_h0, n_h1, np.array([0.5]), v_huge, T_K, bp_hb, xp=np)
+        df_h0, _, _ = cg.buffered_equilibrium_dF_pJ(n_h0, n_h1, v_huge, T_K, bp_hb, xp=np)
+        df_he, _, _ = cg.buffered_equilibrium_dF_pJ(n_h0, n_h1, 0.5 * v_huge, T_K, bp_hb, xp=np)
+        assert bool(ok_dh[0]) and abs(float(dpsi_h[0] - (df_he[0] - df_h0[0]))) < 1e-15
+        assert float(mag_h[0]) < 1.0  # strictly O(|dn|), not O(V*B)
+
+        # Extreme ratio/depletion & small-K stress on buffered_speciation_change_pJ & volume_gauge_bridge_pJ
+        # (np and jax.jit; zero RuntimeWarnings under outer simplefilter("error", RuntimeWarning))
+        import jax
+        import jax.numpy as jnp
+
+        bp_hb_j = jax.tree_util.tree_map(lambda a: jnp.asarray(a) if isinstance(a, np.ndarray) else a, bp_hb)
+        for k_val, h_a, h_b, b_val in [
+            (1e-4, 1.0, 1e-17, 1.0),
+            (1e-4, 1e-300, 1e10, 1.0),
+            (1e-4, 1e10, 1e-300, 1.0),
+            (1e-300, 1e10, 1e9, 1e-10),
+        ]:
+            bp_e = bp_hb._replace(k_mM=np.array([k_val], dtype=np.float64))
+            ga = np.array([h_a, b_val], dtype=np.float64).reshape((2, 1, 1, 1))
+            gb = np.array([h_b, b_val], dtype=np.float64).reshape((2, 1, 1, 1))
+            u_a, _, _, ok_a = cg.solve_buffered_equilibrium(ga[:1].reshape(1, 1), ga[1:].reshape(1, 1), bp_e, xp=np)
+            df_e_np, _, ok_e_np = cg.buffered_grid_free_energy_change_pJ(ga, gb, u_a, 1.0, T_K, bp_e, xp=np)
+            assert bool(np.all(ok_a)) and bool(ok_e_np) and math.isfinite(float(df_e_np))
+            if k_val == 1e-4 and h_a == 1.0:
+                df_e_j, _, ok_e_j = jax.jit(
+                    lambda a_, b_, u_: cg.buffered_grid_free_energy_change_pJ(a_, b_, u_, 1.0, T_K, bp_hb_j, xp=jnp)
+                )(jnp.asarray(ga), jnp.asarray(gb), jnp.asarray(u_a))
+                assert bool(ok_e_j) and abs(float(df_e_j) - float(df_e_np)) <= 1e-12 * max(abs(float(df_e_np)), 1.0)
+        bp_ext_k = bp_hb._replace(k_mM=np.array([1e-300], dtype=np.float64))
+        psi_100, _, ok_100 = cg.volume_gauge_bridge_pJ(np.array([[2.0], [1.0]]), np.array([1e-100]), 1.0, T_K, bp_ext_k, xp=np)
+        psi_309, _, ok_309 = cg.volume_gauge_bridge_pJ(np.array([[2.0], [1.0]]), np.array([1e-309]), 1.0, T_K, bp_ext_k, xp=np)
+        assert bool(ok_100[0]) and math.isfinite(float(psi_100[0])) and not bool(ok_309[0])
+
+        # _be_1d_facilitated_monoprotic extreme r=1e250 fails closed with zero RuntimeWarnings
+        arr_x = np.zeros((2, 1, 1, 4), dtype=np.float64)
+        arr_x[0, 0, 0, :] = [1e-200, 1e100, 1e-200, 1e100]
+        arr_x[1, 0, 0, :] = 1.0
+        out_fac_bad = cg._be_1d_facilitated_monoprotic(
+            arr_x, np.full((1, 1, 1, 4), 1e-4), np.full((1, 2, 1, 1, 4), 0.5),
+            np.asarray(1e250), np.array([0.0]), cg.BC_NEUMANN, cg.BC_NEUMANN,
+            np.array([1e-4]), np.array([1e-4]), np.array([[0.5, 0.5]]), np.array([[0.5, 0.5]]),
+            np.zeros((1, 3)), np.ones((1, 4)), np.zeros((1, 4)), np.zeros((1,)), np.zeros((1,)),
+            np.ones((1,)), np.zeros((1,)), np.array([1.0]), np.array([1.0]), bp_hb.k_mM, 1.0, xp=np,
+        )
+        assert not bool(out_fac_bad[-1])
+
+        # (1c) Planted naive H-proportional debit Second-Law counterexample (Q < 0) vs exact return (Q > 0)
         H0, B0, w2 = np.array([1.05, 1.95]), np.array([1.0, 1.0]), np.array([0.8, 0.2])
         H_in, B_in, H_out = float(np.dot(w2, H0)), float(np.dot(w2, B0)), 0.93
         H1_naive = H0 - (w2 * H0 / H_in) * (H_in - H_out)
@@ -3233,6 +3284,56 @@ def test_continuum_field_exchange_phase2b_kernels_bdf_equivalence_and_refusals()
             g_gen[:2].reshape(2, -1) / v_vox, g_gen[2:3].reshape(1, -1) / v_vox, bp_gen, xp=np
         )
         assert bool(np.all(ok0_g))
+        # General cells.binding.rapid_binding@1 deep-depletion ratio (n1/n0 = 1e-17) & huge-voxel dPsi
+        g_dep0 = np.array([1.0, 1.0, 2.0], dtype=np.float64).reshape((3, 1, 1, 1))
+        g_dep1 = np.array([1e-17, 1.0, 2.0], dtype=np.float64).reshape((3, 1, 1, 1))
+        u_dep0, _, _, ok_dep0 = cg.solve_buffered_equilibrium(
+            g_dep0[:2].reshape(2, 1), g_dep0[2:].reshape(1, 1), bp_gen, xp=np
+        )
+        df_dep_g, _, ok_dep_g = cg.buffered_grid_free_energy_change_pJ(
+            g_dep0, g_dep1, u_dep0, 1.0, T_K, bp_gen, xp=np
+        )
+        bp_gen_j = jax.tree_util.tree_map(lambda a: jnp.asarray(a) if isinstance(a, np.ndarray) else a, bp_gen)
+        df_dep_gj, _, ok_dep_gj = jax.jit(
+            lambda a_, b_, u_: cg.buffered_grid_free_energy_change_pJ(a_, b_, u_, 1.0, T_K, bp_gen_j, xp=jnp)
+        )(jnp.asarray(g_dep0), jnp.asarray(g_dep1), jnp.asarray(u_dep0))
+        assert bool(np.all(ok_dep0)) and bool(ok_dep_g) and bool(ok_dep_gj) and math.isfinite(float(df_dep_g))
+        assert abs(float(df_dep_gj) - float(df_dep_g)) <= 1e-12 * max(abs(float(df_dep_g)), 1.0)
+        v_gbig = 1e7
+        ng0 = np.array([[1.2 * v_gbig], [0.9 * v_gbig], [2.0 * v_gbig]])
+        ng1 = np.array([[1.2 * v_gbig - 1e-3], [0.9 * v_gbig + 5e-4], [2.0 * v_gbig]])
+        dpsi_gb, mag_gb, ok_dgb = cg.volume_gauge_bridge_diff_pJ(ng0, ng1, np.array([0.6]), v_gbig, T_K, bp_gen, xp=np)
+        df_gb0, _, _ = cg.buffered_equilibrium_dF_pJ(ng0, ng1, v_gbig, T_K, bp_gen, xp=np)
+        df_gbe, _, _ = cg.buffered_equilibrium_dF_pJ(ng0, ng1, 0.6 * v_gbig, T_K, bp_gen, xp=np)
+        assert bool(ok_dgb[0]) and abs(float(dpsi_gb[0] - (df_gbe[0] - df_gb0[0]))) < 1e-15 and float(mag_gb[0]) < 1.0
+        # v1 vs 1-buffer general cells.binding.rapid_binding@1 lag agreement when dB/dt != 0
+        net_1b = rb.network(
+            ("H",),
+            (("B", (("B", (), 0.0), ("HB", (("H", 1),), 7.0 * ln10)), 1000.0, (("H", 1e9),)),),
+        )
+        _, cl1b, cb1b = rb.connected_sets(np.ones((1, 1), dtype=bool), net_1b["counts"])
+        bp_1b_gen = bp_gen._replace(
+            lig_idx=np.array([0], dtype=np.int64),
+            bind_idx=np.array([1], dtype=np.int64),
+            counts=net_1b["counts"],
+            present=net_1b["present"],
+            log_beta=net_1b["log_beta"],
+            comp_l=cl1b[:, :, 0],
+            comp_b=cb1b[:, :, 0],
+            margin_vertices=net_1b["margin_vertices"],
+            step_matrix=net_1b["step_matrix"],
+            step_from=net_1b["step_from"],
+            step_ligand=net_1b["step_ligand"],
+            step_kon=net_1b["step_kon"],
+            conservation=net_1b["conservation"],
+        )
+        g_lag = np.array([0.5001, 1.0], dtype=np.float64).reshape((2, 1, 1, 1))
+        r_lag = np.array([0.105, 525.0], dtype=np.float64).reshape((2, 1, 1, 1))
+        lag_v1, ok_lv1 = cg.buffered_voxel_lag_check(
+            g_lag, r_lag, 1.0, bp_hb._replace(k_on=np.array([1e9])), xp=np
+        )
+        lag_gn, ok_lgn = cg.buffered_voxel_lag_check(g_lag, r_lag, 1.0, bp_1b_gen, xp=np)
+        assert bool(ok_lv1) and bool(ok_lgn) and abs(float(lag_v1) - float(lag_gn)) <= 1e-12 * max(float(lag_v1), 1e-12)
         for bc_kind_x, d_vec in [
             (cg.BC_PERIODIC, np.array([1e-9, 1e-9, 1e-9])),
             (cg.BC_DIRICHLET, np.array([1e-9, 5e-10, 0.0])),
@@ -3493,6 +3594,50 @@ def test_continuum_field_exchange_phase2b_kernels_bdf_equivalence_and_refusals()
         r_ud["execution"]["material_balance_atol_fmol"].update(Mg=1e-10, ATP=1e-10)
         with pytest.raises(ConfigError, match=cfe.UNSUPPORTED_BUFFERED_DIFFUSIVITY):
             parse_spec(r_ud)
+
+        # Ungrounded / floating charged continuum port beside grounded reservoir bath (1-cell & 2-cell)
+        for n_fc, om_fc in ((1, "disjoint_only"), (2, "volume_partitioned")):
+            r_fl = _fr84_phase2b_raw(n_cells=n_fc, overlap_mode=om_fc)
+            v_fl = {sp["id"]: sp["valence"] for sp in r_fl["model"]["species"]}
+            r_fl["model"]["extracellular"].append({
+                "id": "o_bath",
+                "volume_pL": 1000.0,
+                "initial_amount_fmol": {k: 1000.0 * (145.0 if k == "Na" else 5.0 if k == "K" else 150.0 if k == "Cl" else 1e-4 if k == "H" else 1e-6) for k in v_fl},
+                "fixed_charge_equivalent_fmol": 0.0,
+                "initial_charge_C": 0.0,
+                "reservoir": True,
+                "boundary_potential_V": 0.0,
+            })
+            r_fl["model"]["extracellular"][-1]["fixed_charge_equivalent_fmol"] = -sum(
+                v_fl[k] * r_fl["model"]["extracellular"][-1]["initial_amount_fmol"][k] for k in v_fl
+            )
+            for ci in range(n_fc):
+                r_fl["model"]["membranes"].append({
+                    "id": f"mem_bath_{ci}",
+                    "inside": f"cell_{ci}",
+                    "outside": "o_bath",
+                    "area_m2": 1e-10,
+                    "capacitance_F": 1e-12,
+                    "permeability_m_per_s": {**dict.fromkeys(v_fl, 0.0), "K": 1e-8},
+                    "law": "cells.route.constant_field@1",
+                    "pump": None,
+                    "calcium_pump": None,
+                })
+                qe_fl = r_fl["model"]["cells"][ci]["initial_charge_C"]
+                r_fl["model"]["cells"][ci]["initial_charge_C"] += qe_fl
+                r_fl["model"]["cells"][ci]["fixed_charge_equivalent_fmol"] += qe_fl / CHARGE_PER_FMOL
+                r_fl["experiment"]["membrane_controls"].append({
+                    "membrane_id": f"mem_bath_{ci}",
+                    "schedule": [{"time": 0.0, "availability": 1.0}],
+                })
+            r_fl["model"]["closure"] = {
+                "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+                "gauge_reference": None,
+            }
+            r_fl["execution"]["extracellular_capacity"] = n_fc + 1
+            r_fl["execution"]["membrane_capacity"] = 2 * n_fc
+            with pytest.raises(ConfigError, match=cfe.UNSUPPORTED_COMP):
+                parse_spec(r_fl)
 
         # Runtime envelope refusals: liquid_junction_envelope, continuum kinetic lag, counter-ion exhaustion
         assert not _run_operator_host_steps(parse_spec(_fr84_phase2b_raw(gradient_h=(5e3, 0.0, 0.0), k_exch=1, n_steps=2, max_lj_V=1e-9)))[0]

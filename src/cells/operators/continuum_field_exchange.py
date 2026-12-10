@@ -1363,6 +1363,71 @@ def _check_phase2b_definition(spec, declaration: ContinuumFieldDeclaration):
                 "buffered continuum port per cell",
             )
 
+    # Phase 2b uniform exterior electrostatic gauge (phi_o == 0 V across the continuum):
+    # every charged/buffered continuum port must be a declared closure gauge reference with
+    # boundary_potential_V == 0.0, and no cell component attached to a charged/buffered
+    # continuum port may also attach to a reservoir bath or another grounded outside node.
+    raw_gauge = getattr(m, "gauge_reference", None)
+    if isinstance(raw_gauge, str):
+        declared_gauges = {raw_gauge}
+    elif isinstance(raw_gauge, tuple):
+        declared_gauges = set(raw_gauge)
+    else:
+        declared_gauges = set()
+    ungrounded_ports = sorted(port_nodes - declared_gauges)
+    if ungrounded_ports:
+        raise refusal(
+            UNSUPPORTED_COMP,
+            f"charged/buffered continuum ports {ungrounded_ports} must be declared as "
+            "closure gauge references (phi_o == 0 V) to enforce the Phase 2b uniform "
+            "exterior gauge; floating or reservoir-only clamping is refused",
+        )
+    outside_by_id = {ex.id: ex for ex in m.extracellular}
+    for p_node in sorted(port_nodes):
+        ex = outside_by_id.get(p_node)
+        if ex is not None and float(getattr(ex, "boundary_potential_V", 0.0)) != 0.0:
+            raise refusal(
+                UNSUPPORTED_COMP,
+                f"charged/buffered continuum port {p_node!r} has non-zero "
+                f"boundary_potential_V={ex.boundary_potential_V}; Phase 2b requires uniform "
+                "exterior gauge phi_o == 0 V",
+            )
+    reservoirs = {ex.id for ex in m.extracellular if getattr(ex, "reservoir", False)}
+    grounded_outside = declared_gauges | reservoirs
+    cell_adj = {c.id: set() for c in m.cells}
+    for junc in getattr(m, "junctions", ()):
+        cell_adj.setdefault(junc.sender, set()).add(junc.receiver)
+        cell_adj.setdefault(junc.receiver, set()).add(junc.sender)
+    cell_outside = {c.id: set() for c in m.cells}
+    for patch in m.membranes:
+        cell_outside.setdefault(patch.inside, set()).add(patch.outside)
+    visited_cells = set()
+    for start_cell in sorted(cells_touching):
+        if start_cell in visited_cells:
+            continue
+        comp_cells = set()
+        stack = [start_cell]
+        while stack:
+            cid = stack.pop()
+            if cid in comp_cells:
+                continue
+            comp_cells.add(cid)
+            stack.extend(cell_adj.get(cid, ()) - comp_cells)
+        visited_cells.update(comp_cells)
+        comp_outs = set()
+        for cid in comp_cells:
+            comp_outs.update(cell_outside.get(cid, ()))
+        comp_ports = sorted(comp_outs & port_nodes)
+        extra_grounded = sorted((comp_outs & grounded_outside) - set(comp_ports))
+        if len(comp_ports) > 1 or extra_grounded:
+            raise refusal(
+                MULTI_CHARGED_PORTS_SAME_CELL if len(comp_ports) > 1 else UNSUPPORTED_COMP,
+                f"cell component {sorted(comp_cells)} attaches charged/buffered continuum "
+                f"ports {comp_ports} alongside other grounded/reservoir outside nodes "
+                f"{extra_grounded}; Phase 2b requires each charged continuum port to be the "
+                "sole grounded outside reference of its cell component",
+            )
+
     if not overlapping and len(cells_touching) > 1:
         if declaration.explicit_overlap_mode:
             raise refusal(

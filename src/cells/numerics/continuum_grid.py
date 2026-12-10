@@ -1664,6 +1664,36 @@ def _safe_expm1_shift(d, *, xp):
     return xp.where(ok, xp.expm1(xp.where(ok, d, 0.0)), xp.nan), ok
 
 
+def _sc_lig_term_rt(u, nl, bound_l, vol, *, xp):
+    """Overflow- and cancellation-free ligand speciation term [M] in units of RT:
+        -sum_l [N_l * (ln(N_l / V) - u_l - 1) + V * x_l].
+    """
+    log_c = _safe_log_ratio(nl, vol[None, :], xp=xp)
+    log_v = xp.log(vol)
+    u_fin = xp.clip(u, -_LOG_EXP_CLIP, _LOG_EXP_CLIP)
+    vx_in_range = (u > -_LOG_EXP_CLIP) & (u + log_v[None, :] < _LOG_EXP_CLIP)
+    vx = xp.where(vx_in_range, vol[None, :] * xp.exp(xp.where(vx_in_range, u_fin, 0.0)), 0.0)
+    # Near unbuffered limit (bound_l << V * x_l), use cancellation-free -V*x_l * phi(1 + bound_l/(V*x_l)).
+    small_b = vx_in_range & (vx > 0.0) & (bound_l >= 0.0) & (bound_l < 0.25 * vx)
+    safe_vx = xp.where(small_b, vx, 1.0)
+    safe_e = xp.where(small_b, bound_l / safe_vx, 0.0)
+    lig_small = -safe_vx * ideal_mixing.phi(safe_e, 1.0 + safe_e, xp=xp)
+    lig_gen = -(nl * (log_c - u - 1.0) + vx)
+    return xp.sum(xp.where(small_b, lig_small, lig_gen), axis=0)
+
+
+def _sigmoid_overflow_free(z, *, xp):
+    """Overflow- and warning-free 1 / (1 + exp(-z)) across the full FP64 range."""
+    z_neg = xp.clip(-z, -_LOG_EXP_CLIP, 0.0)
+    z_pos = xp.clip(z, -_LOG_EXP_CLIP, 0.0)
+    ez_pos = xp.exp(z_pos)
+    return xp.where(
+        z >= 0.0,
+        1.0 / (1.0 + xp.exp(z_neg)),
+        xp.where(z > -_LOG_EXP_CLIP, ez_pos / (1.0 + ez_pos), 0.0),
+    )
+
+
 def buffered_speciation_change_pJ(
     u0,
     u1,
@@ -1678,7 +1708,8 @@ def buffered_speciation_change_pJ(
     xp,
 ):
     """Exact change-scale ΔS_c(state 0 -> state 1; V) (pJ) per entity `[M]`, reusing
-    rapid_proton_buffer.speciation_change_pJ (v1) and rapid_binding.booked_change_pJ (general).
+    rapid_proton_buffer.speciation_change_pJ (v1) and rapid_binding.booked_change_pJ (general),
+    with guarded overflow- and log1p(-1)-free fallback for extreme ratios or shifts.
 
     Returns `(d_sc [M], ok [M])`.
     """
@@ -1703,68 +1734,111 @@ def buffered_speciation_change_pJ(
     safe_nb0 = xp.where(active[None, :], n_b0, 0.0)
     safe_nb1 = xp.where(active[None, :], n_b1, 0.0)
 
+    rt = 1e-3 * R * temperature_K
+    log_v = xp.log(safe_v)
+    ratio_ok = xp.all((safe_nl1 > safe_nl0 * 1e-12) & (safe_nl0 > safe_nl1 * 1e-12), axis=0)
+    d_u = safe_u1 - safe_u0
+    d_max = xp.max(xp.abs(d_u), axis=0)
+    u_abs_max = xp.maximum(xp.max(xp.abs(safe_u0), axis=0), xp.max(xp.abs(safe_u1), axis=0))
+    v_x_ok = xp.all((safe_u0 + log_v[None, :] < 300.0) & (safe_u1 + log_v[None, :] < 300.0), axis=0)
+
     if not bp.is_general:
-        h0 = xp.exp(xp.clip(safe_u0[0], -_LOG_EXP_CLIP, _LOG_EXP_CLIP))
-        h1 = xp.exp(xp.clip(safe_u1[0], -_LOG_EXP_CLIP, _LOG_EXP_CLIP))
-        member = xp.broadcast_to(active[None, :], (b_g, m_cnt))
+        k_in = xp.where(bp.k_mM >= 1e-300, bp.k_mM, 1.0)
+        k_ok = xp.all(bp.k_mM >= 1e-300)
+        log_k = xp.log(bp.k_mM)[:, None]
+        z0 = safe_u0[0:1, :] - log_k
+        z1 = safe_u1[0:1, :] - log_k
+        k_ratio_ok = xp.all((z0 < 300.0) & (z1 < 300.0), axis=0)
+        safe_for_booked = active & k_ok & ratio_ok & (d_max < 300.0) & (u_abs_max < 300.0) & v_x_ok & k_ratio_ok
+
+        h0_in = xp.where(safe_for_booked, xp.exp(xp.where(safe_for_booked, safe_u0[0], 0.0)), 1.0)
+        h1_in = xp.where(safe_for_booked, xp.exp(xp.where(safe_for_booked, safe_u1[0], 0.0)), 1.0)
+        nl0_in = xp.where(safe_for_booked, safe_nl0[0], 1.0)
+        nl1_in = xp.where(safe_for_booked, safe_nl1[0], 1.0)
+        nb0_in = xp.where(safe_for_booked[None, :], safe_nb0, 0.0)
+        nb1_in = xp.where(safe_for_booked[None, :], safe_nb1, 0.0)
+        v_in = xp.where(safe_for_booked, safe_v, 1.0)
+        member_in = xp.broadcast_to(safe_for_booked[None, :], (b_g, m_cnt))
         d_sc = rpb.speciation_change_pJ(
-            h0,
-            h1,
-            safe_nl0[0],
-            safe_nl1[0],
-            safe_nb0,
-            safe_nb1,
-            bp.k_mM,
-            safe_v,
+            h0_in,
+            h1_in,
+            nl0_in,
+            nl1_in,
+            nb0_in,
+            nb1_in,
+            k_in,
+            v_in,
             temperature_K,
-            member,
-            active,
+            member_in,
+            safe_for_booked,
             xp=xp,
         )
-        ok = pos & xp.isfinite(d_sc)
-        return xp.where(active, d_sc, 0.0), ok
 
-    held = xp.broadcast_to(active[None, :], (l_g, m_cnt))
-    member = xp.broadcast_to(active[None, :], (b_g, m_cnt))
-    # Guard extreme shift for general expm1 inside booked_change_pJ: fall back to log_p1 - log_p0
-    # directly when any |counts . d| >= 300 so expm1 never overflows.
-    d_u = safe_u1 - safe_u0
+        # Overflow- and log1p(-1)-free fallback for extreme ratios/shifts/K values
+        need_fb = active & (~safe_for_booked)
+        log_p0 = xp.logaddexp(0.0, z0)
+        log_p1 = xp.logaddexp(0.0, z1)
+        both_large_pos = (z0 > 40.0) & (z1 > 40.0)
+        d_log_p_fb = xp.where(both_large_pos, safe_u1[0:1, :] - safe_u0[0:1, :], log_p1 - log_p0)
+        p0_fb = _sigmoid_overflow_free(z0, xp=xp)
+        p1_fb = _sigmoid_overflow_free(z1, xp=xp)
+        bound0 = xp.sum(xp.where(safe_nb0 > 0.0, safe_nb0 * p0_fb, 0.0), axis=0, keepdims=True)
+        bound1 = xp.sum(xp.where(safe_nb1 > 0.0, safe_nb1 * p1_fb, 0.0), axis=0, keepdims=True)
+        lig0 = _sc_lig_term_rt(safe_u0, safe_nl0, bound0, safe_v, xp=xp)
+        lig1 = _sc_lig_term_rt(safe_u1, safe_nl1, bound1, safe_v, xp=xp)
+        bind_diff = -xp.sum(
+            xp.where(safe_nb1 > 0.0, safe_nb1 * d_log_p_fb, 0.0)
+            + xp.where(safe_nb1 != safe_nb0, (safe_nb1 - safe_nb0) * log_p0, 0.0),
+            axis=0,
+        )
+        d_sc_fb = rt * ((lig1 - lig0) + bind_diff)
+        d_sc_out = xp.where(need_fb, d_sc_fb, xp.where(active, d_sc, 0.0))
+        ok = pos & xp.isfinite(d_sc_out)
+        return d_sc_out, ok
+
+    # Guard extreme shifts and ligand depletion ratios before calling rb.booked_change_pJ so
+    # expm1 never overflows and log1p((n1 - n0)/n0) never hits log1p(-1.0) = -inf.
     shift_max = xp.max(xp.abs(xp.einsum("bfl,lm->bfm", bp.counts, d_u)), axis=(0, 1))
-    d_max = xp.max(xp.abs(d_u), axis=0)
-    safe_for_booked = active & (shift_max < 300.0) & (d_max < 300.0)
+    safe_for_booked = active & ratio_ok & (shift_max < 300.0) & (d_max < 300.0) & (u_abs_max < 300.0) & v_x_ok
+    held_in = xp.broadcast_to(safe_for_booked[None, :], (l_g, m_cnt))
+    member_in = xp.broadcast_to(safe_for_booked[None, :], (b_g, m_cnt))
+    u0_in = xp.where(safe_for_booked[None, :], safe_u0, 0.0)
+    u1_in = xp.where(safe_for_booked[None, :], safe_u1, 0.0)
+    nl0_in = xp.where(safe_for_booked[None, :], safe_nl0, 1.0)
+    dnl_in = xp.where(safe_for_booked[None, :], safe_nl1 - safe_nl0, 0.0)
+    nb0_in = xp.where(safe_for_booked[None, :], safe_nb0, 0.0)
+    dnb_in = xp.where(safe_for_booked[None, :], safe_nb1 - safe_nb0, 0.0)
+    v_in = xp.where(safe_for_booked, safe_v, 1.0)
     d_sc, defined = rb.booked_change_pJ(
-        xp.where(safe_for_booked[None, :], safe_u1, safe_u0),
-        safe_u0,
-        safe_nl0,
-        xp.where(safe_for_booked[None, :], safe_nl1 - safe_nl0, 0.0),
-        safe_nb0,
-        xp.where(safe_for_booked[None, :], safe_nb1 - safe_nb0, 0.0),
+        u1_in,
+        u0_in,
+        nl0_in,
+        dnl_in,
+        nb0_in,
+        dnb_in,
         bp.log_beta,
         bp.counts,
         bp.present,
-        held,
-        member,
-        safe_v,
+        held_in,
+        member_in,
+        v_in,
         temperature_K,
         xp=xp,
     )
-    # Direct exact fallback when active & ~safe_for_booked (huge >300 ln-unit shift)
+    # Exact overflow- and log1p(-1)-free fallback when active & ~safe_for_booked
     need_fb = active & (~safe_for_booked)
-    _, log_p0, _ = rb._forms(safe_u0, bp.log_beta, bp.counts, bp.present, xp=xp)
-    _, log_p1, _ = rb._forms(safe_u1, bp.log_beta, bp.counts, bp.present, xp=xp)
-    rt = 1e-3 * R * temperature_K
-    x0_fb = xp.exp(xp.clip(safe_u0, -_LOG_EXP_CLIP, _LOG_EXP_CLIP))
-    x1_fb = xp.exp(xp.clip(safe_u1, -_LOG_EXP_CLIP, _LOG_EXP_CLIP))
-    dual0 = xp.sum(safe_v[None, :] * x0_fb - safe_nl0 * safe_u0, axis=0) + xp.sum(
-        safe_nb0 * log_p0, axis=0
+    _, log_p0, p0 = rb._forms(safe_u0, bp.log_beta, bp.counts, bp.present, xp=xp)
+    _, log_p1, p1 = rb._forms(safe_u1, bp.log_beta, bp.counts, bp.present, xp=xp)
+    bound0 = xp.einsum("bm,bfm,bfl->lm", safe_nb0, p0, bp.counts)
+    bound1 = xp.einsum("bm,bfm,bfl->lm", safe_nb1, p1, bp.counts)
+    lig0 = _sc_lig_term_rt(safe_u0, safe_nl0, bound0, safe_v, xp=xp)
+    lig1 = _sc_lig_term_rt(safe_u1, safe_nl1, bound1, safe_v, xp=xp)
+    bind_diff = -xp.sum(
+        xp.where(safe_nb1 > 0.0, safe_nb1 * (log_p1 - log_p0), 0.0)
+        + xp.where(safe_nb1 != safe_nb0, (safe_nb1 - safe_nb0) * log_p0, 0.0),
+        axis=0,
     )
-    dual1 = xp.sum(safe_v[None, :] * x1_fb - safe_nl1 * safe_u1, axis=0) + xp.sum(
-        safe_nb1 * log_p1, axis=0
-    )
-    ideal_l_fb = xp.sum(
-        ideal_dF_endpoints_pJ(safe_nl0, safe_nl1, safe_v[None, :], temperature_K, xp=xp), axis=0
-    )
-    d_sc_fb = -rt * (dual1 - dual0) - ideal_l_fb
+    d_sc_fb = rt * ((lig1 - lig0) + bind_diff)
     d_sc_out = xp.where(need_fb, d_sc_fb, xp.where(active, d_sc, 0.0))
     ok = pos & xp.where(active, xp.where(need_fb, True, defined), True) & xp.isfinite(d_sc_out)
     return d_sc_out, ok
@@ -1921,26 +1995,64 @@ def volume_gauge_bridge_pJ(
         n_b = _gather_rows(n_sg_p, bp.bind_idx, xp=xp)
         v0 = xp.broadcast_to(xp.asarray(v_vox, dtype=xp.float64), (p_cnt,))
         v1 = safe_sig * v0
-        u0, x0, _, ok0 = solve_buffered_equilibrium(n_l / v0[None, :], n_b / v0[None, :], bp, xp=xp)
-        u1, x1, _, ok1 = solve_buffered_equilibrium(n_l / v1[None, :], n_b / v1[None, :], bp, xp=xp)
-        d = xp.where(active[None, :], u1 - u0, 0.0)
-        arg_expm1 = xp.where(active[None, :], d + log_sig[None, :], 0.0)
+        nl_pos = xp.all(xp.isfinite(n_l) & (n_l > 0.0), axis=0)
+        nb_pos = xp.all(xp.isfinite(n_b) & (n_b >= 0.0), axis=0)
+        v0_pos = xp.isfinite(v0) & (v0 > 0.0)
+        v1_pos = xp.isfinite(v1) & (v1 > 0.0)
+        safe_v0 = xp.where(v0_pos, v0, 1.0)
+        safe_v1 = xp.where(v1_pos, v1, 1.0)
+        safe_nl_r = xp.where(nl_pos[None, :], n_l, 1.0)
+        safe_nb_r = xp.where(nb_pos[None, :], n_b, 0.0)
+        log_v0 = xp.log(safe_v0)
+        log_v1 = xp.log(safe_v1)
+        c0_in_range = (
+            v0_pos
+            & nl_pos
+            & nb_pos
+            & xp.all(xp.log(safe_nl_r) - log_v0[None, :] < _LOG_EXP_CLIP, axis=0)
+            & xp.all(
+                xp.where(safe_nb_r > 0.0, xp.log(xp.where(safe_nb_r > 0.0, safe_nb_r, 1.0)) - log_v0[None, :], 0.0)
+                < _LOG_EXP_CLIP,
+                axis=0,
+            )
+        )
+        c1_in_range = (
+            v1_pos
+            & nl_pos
+            & nb_pos
+            & xp.all(xp.log(safe_nl_r) - log_v1[None, :] < _LOG_EXP_CLIP, axis=0)
+            & xp.all(
+                xp.where(safe_nb_r > 0.0, xp.log(xp.where(safe_nb_r > 0.0, safe_nb_r, 1.0)) - log_v1[None, :], 0.0)
+                < _LOG_EXP_CLIP,
+                axis=0,
+            )
+        )
+        both_in_range = active & c0_in_range & c1_in_range
+        nl_in = xp.where(both_in_range[None, :], safe_nl_r, 1.0)
+        nb_in = xp.where(both_in_range[None, :], safe_nb_r, 0.0)
+        v0_in = xp.where(both_in_range, safe_v0, 1.0)
+        v1_in = xp.where(both_in_range, safe_v1, 1.0)
+
+        u0, x0, _, ok0 = solve_buffered_equilibrium(nl_in / v0_in[None, :], nb_in / v0_in[None, :], bp, xp=xp)
+        u1, x1, _, ok1 = solve_buffered_equilibrium(nl_in / v1_in[None, :], nb_in / v1_in[None, :], bp, xp=xp)
+        d = xp.where(both_in_range[None, :], u1 - u0, 0.0)
+        arg_expm1 = xp.where(both_in_range[None, :], d + log_sig[None, :], 0.0)
         em1, ok_em1 = _safe_expm1_shift(arg_expm1, xp=xp)
-        t_lig = xp.sum(n_l * d - (v0[None, :] * x0) * xp.where(ok_em1, em1, 0.0), axis=0)
+        t_lig = xp.sum(nl_in * d - (v0_in[None, :] * x0) * xp.where(ok_em1, em1, 0.0), axis=0)
         t_lig_mag = xp.sum(
-            xp.abs(n_l * d) + xp.abs((v0[None, :] * x0) * xp.where(ok_em1, em1, 0.0)), axis=0
+            xp.abs(nl_in * d) + xp.abs((v0_in[None, :] * x0) * xp.where(ok_em1, em1, 0.0)), axis=0
         )
 
         if not bp.is_general:
             k = bp.k_mM[:, None]
+            log_k = xp.log(k)
             h0 = x0[0:1, :]
-            h1 = x1[0:1, :]
             p0 = h0 / (h0 + k)
             small_d = xp.abs(d) < 0.5
             d_log_p = xp.where(
                 small_d,
                 xp.log1p(p0 * xp.expm1(xp.where(small_d, d, 0.0))),
-                xp.log((k + h1) / (k + h0)),
+                xp.logaddexp(log_k, u1[0:1, :]) - xp.logaddexp(log_k, u0[0:1, :]),
             )
         else:
             _, log_p0, p0 = rb._forms(u0, bp.log_beta, bp.counts, bp.present, xp=xp)
@@ -1954,11 +2066,11 @@ def volume_gauge_bridge_pJ(
                 log_p1 - log_p0,
             )
 
-        t_bind = -xp.sum(n_b * (log_sig[None, :] + d_log_p), axis=0)
-        t_bind_mag = xp.sum(xp.abs(n_b) * (xp.abs(log_sig[None, :]) + xp.abs(d_log_p)), axis=0)
+        t_bind = -xp.sum(nb_in * (log_sig[None, :] + d_log_p), axis=0)
+        t_bind_mag = xp.sum(xp.abs(nb_in) * (xp.abs(log_sig[None, :]) + xp.abs(d_log_p)), axis=0)
         psi_b = rt * (t_lig + t_bind)
         mag_b = rt * (t_lig_mag + t_bind_mag)
-        ok_b = ok0 & ok1 & xp.all(ok_em1, axis=0) & xp.isfinite(psi_b) & xp.isfinite(mag_b)
+        ok_b = both_in_range & ok0 & ok1 & xp.all(ok_em1, axis=0) & xp.isfinite(psi_b) & xp.isfinite(mag_b)
         psi = psi + xp.where(active, psi_b, 0.0)
         mag = mag + xp.where(active, mag_b, 0.0)
         ok = ok & xp.where(active, ok_b, True)
@@ -1976,9 +2088,14 @@ def volume_gauge_bridge_diff_pJ(
     *,
     xp,
 ):
-    """Exact volume-gauge bridge change per port `[P]` over an interval or live mid-interval:
-        Delta Psi_vol,p = Psi_vol,p(n_out, sigma_p) - Psi_vol,p(n_in, sigma_p).
+    """Exact change-scale volume-gauge bridge change per port `[P]` over an interval or live
+    mid-interval:
+        Delta Psi_vol,p = [F_{sigma_p V_0}^{eq}(n_out) - F_{sigma_p V_0}^{eq}(n_in)]
+                          - [F_{V_0}^{eq}(n_out) - F_{V_0}^{eq}(n_in)]
+                        = 1e-3 RT sum_s (n_{s,in} - n_{s,out}) ln(sigma_p)
+                          + [Delta S_c(n_in -> n_out; sigma_p V_0) - Delta S_c(n_in -> n_out; V_0)].
 
+    Every term is strictly O(|n_out - n_in|), eliminating O(V_vox * B * eps) bulk subtraction.
     Vanishes bit-for-bit whenever sigma_p == 1.0 or n_out[:, p] == n_in[:, p].
     Returns `(d_psi_p [P], mag_p [P], ok [P])`.
     """
@@ -2003,21 +2120,88 @@ def volume_gauge_bridge_diff_pJ(
         mag = mag + rt * species_sum(xp.abs(ds_u), xp=xp) * xp.abs(log_sig)
 
     if b_g > 0:
-        buf_idx = xp.concatenate((bp.lig_idx, bp.bind_idx), axis=0)
-        n_in_buf = _gather_rows(n_in_sg_p, buf_idx, xp=xp)
-        n_out_buf = _gather_rows(n_out_sg_p, buf_idx, xp=xp)
-        buf_changed = xp.any(n_in_buf != n_out_buf, axis=0) & (sigma_p != 1.0) & sig_ok
-        # Evaluate buffered-only Psi_vol via empty unheld_idx so unheld species are never doubled
-        bp_buf_only = bp._replace(unheld_idx=xp.zeros((0,), dtype=xp.int64))
-        psi_in, mag_in, ok_in = volume_gauge_bridge_pJ(
-            n_in_sg_p, safe_sig, v_vox, temperature_K, bp_buf_only, xp=xp
+        n_l_in = _gather_rows(n_in_sg_p, bp.lig_idx, xp=xp)
+        n_l_out = _gather_rows(n_out_sg_p, bp.lig_idx, xp=xp)
+        n_b_in = _gather_rows(n_in_sg_p, bp.bind_idx, xp=xp)
+        n_b_out = _gather_rows(n_out_sg_p, bp.bind_idx, xp=xp)
+        ds_l = n_l_in - n_l_out
+        ds_b = n_b_in - n_b_out
+        buf_changed = (
+            (xp.any(ds_l != 0.0, axis=0) | xp.any(ds_b != 0.0, axis=0))
+            & (sigma_p != 1.0)
+            & sig_ok
         )
-        psi_out, mag_out, ok_out = volume_gauge_bridge_pJ(
-            n_out_sg_p, safe_sig, v_vox, temperature_K, bp_buf_only, xp=xp
+        pos_in = xp.all(xp.isfinite(n_l_in) & (n_l_in > 0.0), axis=0) & xp.all(
+            xp.isfinite(n_b_in) & (n_b_in >= 0.0), axis=0
         )
-        d_psi = d_psi + xp.where(buf_changed, psi_out - psi_in, 0.0)
-        mag = mag + xp.where(buf_changed, mag_in + mag_out, 0.0)
-        ok = ok & xp.where(buf_changed, ok_in & ok_out, True)
+        pos_out = xp.all(xp.isfinite(n_l_out) & (n_l_out > 0.0), axis=0) & xp.all(
+            xp.isfinite(n_b_out) & (n_b_out >= 0.0), axis=0
+        )
+        v0 = xp.broadcast_to(xp.asarray(v_vox, dtype=xp.float64), (p_cnt,))
+        v_eff = safe_sig * v0
+        vol_ok = xp.isfinite(v0) & (v0 > 0.0) & xp.isfinite(v_eff) & (v_eff > 0.0)
+        safe_v0 = xp.where(vol_ok, v0, 1.0)
+        safe_veff = xp.where(vol_ok, v_eff, 1.0)
+        buf_valid = buf_changed & pos_in & pos_out & vol_ok
+        safe_l_in = xp.where(buf_valid[None, :], n_l_in, 1.0)
+        safe_l_out = xp.where(buf_valid[None, :], n_l_out, 1.0)
+        safe_b_in = xp.where(buf_valid[None, :], n_b_in, 0.0)
+        safe_b_out = xp.where(buf_valid[None, :], n_b_out, 0.0)
+
+        # Guard concentration divisions against subnormal v_eff overflow before equilibrium solves
+        log_veff = xp.log(safe_veff)
+        c_eff_ok = (
+            xp.all(xp.log(safe_l_in) - log_veff[None, :] < _LOG_EXP_CLIP, axis=0)
+            & xp.all(xp.log(safe_l_out) - log_veff[None, :] < _LOG_EXP_CLIP, axis=0)
+            & xp.all(
+                xp.where(safe_b_in > 0.0, xp.log(xp.where(safe_b_in > 0.0, safe_b_in, 1.0)) - log_veff[None, :], 0.0)
+                < _LOG_EXP_CLIP,
+                axis=0,
+            )
+            & xp.all(
+                xp.where(safe_b_out > 0.0, xp.log(xp.where(safe_b_out > 0.0, safe_b_out, 1.0)) - log_veff[None, :], 0.0)
+                < _LOG_EXP_CLIP,
+                axis=0,
+            )
+        )
+        eval_ok = buf_valid & c_eff_ok
+        v0_in = xp.where(eval_ok, safe_v0, 1.0)
+        veff_in = xp.where(eval_ok, safe_veff, 1.0)
+        l_in_e = xp.where(eval_ok[None, :], safe_l_in, 1.0)
+        l_out_e = xp.where(eval_ok[None, :], safe_l_out, 1.0)
+        b_in_e = xp.where(eval_ok[None, :], safe_b_in, 0.0)
+        b_out_e = xp.where(eval_ok[None, :], safe_b_out, 0.0)
+
+        u_in_0, _, _, ok_in0 = solve_buffered_equilibrium(
+            l_in_e / v0_in[None, :], b_in_e / v0_in[None, :], bp, xp=xp
+        )
+        u_out_0, _, _, ok_out0 = solve_buffered_equilibrium(
+            l_out_e / v0_in[None, :], b_out_e / v0_in[None, :], bp, xp=xp
+        )
+        u_in_e, _, _, ok_ine = solve_buffered_equilibrium(
+            l_in_e / veff_in[None, :], b_in_e / veff_in[None, :], bp, xp=xp
+        )
+        u_out_e, _, _, ok_oute = solve_buffered_equilibrium(
+            l_out_e / veff_in[None, :], b_out_e / veff_in[None, :], bp, xp=xp
+        )
+        dsc_0, ok_sc0 = buffered_speciation_change_pJ(
+            u_in_0, u_out_0, l_in_e, l_out_e, b_in_e, b_out_e, v0_in, temperature_K, bp, xp=xp
+        )
+        dsc_e, ok_sce = buffered_speciation_change_pJ(
+            u_in_e, u_out_e, l_in_e, l_out_e, b_in_e, b_out_e, veff_in, temperature_K, bp, xp=xp
+        )
+        ds_buf_sum = species_sum(xp.where(eval_ok[None, :], ds_l, 0.0), xp=xp) + species_sum(
+            xp.where(eval_ok[None, :], ds_b, 0.0), xp=xp
+        )
+        ds_buf_abs = species_sum(xp.abs(xp.where(eval_ok[None, :], ds_l, 0.0)), xp=xp) + species_sum(
+            xp.abs(xp.where(eval_ok[None, :], ds_b, 0.0)), xp=xp
+        )
+        d_psi_b = rt * ds_buf_sum * log_sig + (dsc_e - dsc_0)
+        mag_b = rt * ds_buf_abs * xp.abs(log_sig) + xp.abs(dsc_e) + xp.abs(dsc_0)
+        ok_b = eval_ok & ok_in0 & ok_out0 & ok_ine & ok_oute & ok_sc0 & ok_sce
+        d_psi = d_psi + xp.where(buf_changed, d_psi_b, 0.0)
+        mag = mag + xp.where(buf_changed, mag_b, 0.0)
+        ok = ok & xp.where(buf_changed, ok_b, True)
 
     return d_psi, mag, ok & xp.isfinite(d_psi) & xp.isfinite(mag)
 
@@ -2058,9 +2242,19 @@ def buffered_voxel_lag_check(
             h = x[0]
             k = bp.k_mM[:, None]
             frac_acid = h[None, :] / (h[None, :] + k)
-            eff_rate = rate_l[0] - xp.sum(frac_acid * rate_b, axis=0)
             declared = xp.ones((b_g, n_vox), dtype=bool)
-            lag = rpb.lag_estimate_ph(h, tot_b, k, bp.k_on[:, None], eff_rate, declared, xp=xp)
+            # First-order reaction-flux lag matching rapid_binding.lag_first_order's free-ligand
+            # / base-binder entry convention, reducing identically to rpb.lag_estimate_ph when
+            # rate_b == 0: J_rxn = rate_H - h * (rate_H - sum_k p_k rate_B,k) / (h (1 + bound_slope)).
+            lam = rpb.relaxation_rate(h, tot_b, k, bp.k_on[:, None], declared, xp=xp)
+            bound_slope = xp.sum(tot_b * (k / (h[None, :] + k)) / (h[None, :] + k), axis=0)
+            denom_h = h * (1.0 + bound_slope)
+            j_rxn = (
+                rate_l[0] * (h * bound_slope) + h * xp.sum(frac_acid * rate_b, axis=0)
+            ) / xp.where(denom_h > 0.0, denom_h, 1.0)
+            valid_lag = xp.isfinite(lam) & (lam > 0.0) & xp.isfinite(h) & (h > 0.0) & (denom_h > 0.0)
+            safe_den = xp.where(valid_lag, h * lam * rpb.LN10, 1.0)
+            lag = xp.where(valid_lag, xp.abs(j_rxn) / safe_den, xp.inf)
             ok = xp.all(xp.isfinite(lag) & (lag >= 0.0) & (lag <= rpb.LAG_BUDGET_PH))
             return xp.max(xp.where(xp.isfinite(lag), lag, xp.inf)), ok
 
@@ -2810,26 +3004,54 @@ def _be_1d_facilitated_monoprotic(
     h_bc_h = x_bc_h[0]
     a_bc_l = forms_bc_l[:, 1]  # [B_g]
     a_bc_h = forms_bc_h[:, 1]  # [B_g]
-    r_bc_hl = xp.where(has_dir_low, 2.0 * r_h, 0.0)
-    r_bc_hh = xp.where(has_dir_high, 2.0 * r_h, 0.0)
 
-    b_bc_0 = r_bc_hl * h_bc_l + xp.sum(xp.where(has_dir_low, 2.0 * r_b * a_bc_l, 0.0))
-    b_bc_n = r_bc_hh * h_bc_h + xp.sum(xp.where(has_dir_high, 2.0 * r_b * a_bc_h, 0.0))
+    # Guard unphysical huge diffusivity ratios / state magnitudes before Jacobian assembly so
+    # extreme inputs fail closed with ok=False and zero intermediate FP64 RuntimeWarnings.
+    in_ok = (
+        b1_ok
+        & xp.isfinite(r_h)
+        & (r_h >= 0.0)
+        & (r_h <= 1e150)
+        & xp.all(xp.isfinite(r_b) & (r_b >= 0.0) & (r_b <= 1e150))
+        & xp.all(xp.isfinite(h_star_tot) & (xp.abs(h_star_tot) <= 1e150))
+        & xp.all(safe_b1 <= 1e150)
+        & xp.isfinite(h_bc_l)
+        & xp.isfinite(h_bc_h)
+        & (xp.abs(h_bc_l) <= 1e150)
+        & (xp.abs(h_bc_h) <= 1e150)
+    )
+    safe_r_h = xp.where(in_ok, r_h, 0.0)
+    safe_r_b = xp.where(in_ok, r_b, 0.0)
+    safe_r_b_4 = safe_r_b[:, None, None, None]
+    safe_b1_n = xp.where(in_ok, safe_b1, 0.0)
+    safe_h_star = xp.where(in_ok, h_star_tot, 1.0)
+    safe_r_bc_hl = xp.where(has_dir_low, 2.0 * safe_r_h, 0.0)
+    safe_r_bc_hh = xp.where(has_dir_high, 2.0 * safe_r_h, 0.0)
+    safe_r_bc_bl = xp.where(has_dir_low, 2.0 * safe_r_b, 0.0)
+    safe_r_bc_bh = xp.where(has_dir_high, 2.0 * safe_r_b, 0.0)
+
+    b_bc_0 = safe_r_bc_hl * xp.where(in_ok, h_bc_l, 0.0) + xp.sum(
+        xp.where(has_dir_low & in_ok, 2.0 * safe_r_b * a_bc_l, 0.0)
+    )
+    b_bc_n = safe_r_bc_hh * xp.where(in_ok, h_bc_h, 0.0) + xp.sum(
+        xp.where(has_dir_high & in_ok, 2.0 * safe_r_b * a_bc_h, 0.0)
+    )
     if n == 1:
-        rhs_h = h_star_tot + b_bc_0 + b_bc_n
+        rhs_h = safe_h_star + b_bc_0 + b_bc_n
         deg = xp.broadcast_to(
             (xp.where(has_dir_low, 2.0, 0.0) + xp.where(has_dir_high, 2.0, 0.0))[None, None, None],
             (b1, b2, 1),
         )
     else:
         idx_3 = xp.arange(n)[None, None, :]
-        rhs_h = h_star_tot + xp.where(idx_3 == 0, b_bc_0, 0.0) + xp.where(idx_3 == (n - 1), b_bc_n, 0.0)
+        rhs_h = safe_h_star + xp.where(idx_3 == 0, b_bc_0, 0.0) + xp.where(idx_3 == (n - 1), b_bc_n, 0.0)
         deg_0 = xp.where(is_periodic, 2.0, 1.0 + xp.where(has_dir_low, 2.0, 0.0))
         deg_n = xp.where(is_periodic, 2.0, 1.0 + xp.where(has_dir_high, 2.0, 0.0))
         deg = xp.where(idx_3 == 0, deg_0, xp.where(idx_3 == (n - 1), deg_n, 2.0))
         deg = xp.broadcast_to(deg, (b1, b2, n))
 
     k_4 = k_mM[:, None, None, None]  # [B_g, 1, 1, 1]
+    u_hi_cap = 300.0  # exp(300) ~ 1.94e130 mM so safe_r_h * h <= 2e280 never overflows FP64
 
     def _lap_apply(val, r_val):
         # Computes ((I - r_val * L_d) val) with Dirichlet diagonal 2*r included
@@ -2847,10 +3069,10 @@ def _be_1d_facilitated_monoprotic(
         return val + diff_term
 
     def _residual_and_scale(u_val):
-        u_c = xp.clip(u_val, -_LOG_EXP_CLIP, _LOG_EXP_CLIP)
+        u_c = xp.clip(u_val, -_LOG_EXP_CLIP, u_hi_cap)
         h = xp.exp(u_c)
-        a_k = safe_b1 * h[None, ...] / (h[None, ...] + k_4)
-        lhs = _lap_apply(h, r_h) + xp.sum(_lap_apply(a_k, r_b_4), axis=0)
+        a_k = safe_b1_n * (h[None, ...] / (h[None, ...] + k_4))
+        lhs = _lap_apply(h, safe_r_h) + xp.sum(_lap_apply(a_k, safe_r_b_4), axis=0)
         res = lhs - rhs_h
         scale = xp.maximum(h + xp.sum(a_k, axis=0) + xp.abs(rhs_h), 1e-300)
         return res, scale, h
@@ -2861,9 +3083,9 @@ def _be_1d_facilitated_monoprotic(
         done = rel_norm <= 1e-15
 
         denom_k = h[None, ...] + k_4
-        s_k = safe_b1 * k_4 * h[None, ...] / (denom_k * denom_k)  # [B_g, B1, B2, n]
+        s_k = safe_b1_n * (k_4 / denom_k) * (h[None, ...] / denom_k)  # [B_g, B1, B2, n]
         c_j = h + xp.sum(s_k, axis=0)  # [B1, B2, n]
-        lam_j = r_h * h + xp.sum(r_b_4 * s_k, axis=0)  # [B1, B2, n]
+        lam_j = safe_r_h * h + xp.sum(safe_r_b_4 * s_k, axis=0)  # [B1, B2, n]
         diag = c_j + deg * lam_j
         if n == 1:
             du_raw = -res / xp.where(diag > 0.0, diag, 1.0)
@@ -2888,7 +3110,7 @@ def _be_1d_facilitated_monoprotic(
         found = done
         if xp is np:
             for step_t in FACILITATED_LINE_LADDER:
-                u_try = xp.clip(u_cur + step_t * du, -_LOG_EXP_CLIP, _LOG_EXP_CLIP)
+                u_try = xp.clip(u_cur + step_t * du, -_LOG_EXP_CLIP, u_hi_cap)
                 r_try, sc_try, _ = _residual_and_scale(u_try)
                 norm_try = xp.max(xp.abs(r_try) / sc_try, axis=-1)
                 accept = xp.isfinite(norm_try) & (
@@ -2904,7 +3126,7 @@ def _be_1d_facilitated_monoprotic(
             def _ls_body(j, carry):
                 ch, fd = carry
                 step_t = ladder[j]
-                u_try = xp.clip(u_cur + step_t * du, -_LOG_EXP_CLIP, _LOG_EXP_CLIP)
+                u_try = xp.clip(u_cur + step_t * du, -_LOG_EXP_CLIP, u_hi_cap)
                 r_try, sc_try, _ = _residual_and_scale(u_try)
                 norm_try = xp.max(xp.abs(r_try) / sc_try, axis=-1)
                 accept = xp.isfinite(norm_try) & (
@@ -2914,9 +3136,9 @@ def _be_1d_facilitated_monoprotic(
 
             chosen, found = jax.lax.fori_loop(0, len(FACILITATED_LINE_LADDER), _ls_body, (chosen, found))
         chosen = xp.where(found, chosen, FACILITATED_LINE_LADDER[-1])
-        return xp.where(done[..., None], u_cur, xp.clip(u_cur + chosen[..., None] * du, -_LOG_EXP_CLIP, _LOG_EXP_CLIP))
+        return xp.where(done[..., None], u_cur, xp.clip(u_cur + chosen[..., None] * du, -_LOG_EXP_CLIP, u_hi_cap))
 
-    u0 = xp.log(xp.where(xp.isfinite(x_star[0]) & (x_star[0] > 0.0), x_star[0], 1.0))
+    u0 = xp.clip(xp.log(xp.where(xp.isfinite(x_star[0]) & (x_star[0] > 0.0), x_star[0], 1.0)), -_LOG_EXP_CLIP, u_hi_cap)
     if xp is np:
         u1 = u0
         for i in range(FACILITATED_NEWTON_STEPS):
@@ -2928,25 +3150,26 @@ def _be_1d_facilitated_monoprotic(
 
     res_fin, scale_fin, h1 = _residual_and_scale(u1)
     newton_ok = (
-        xp.all(xp.isfinite(u1) & xp.isfinite(h1) & (h1 > 0.0))
+        in_ok
+        & xp.all(xp.isfinite(u1) & (u1 < (u_hi_cap - 1.0)) & xp.isfinite(h1) & (h1 > 0.0))
         & xp.all(xp.isfinite(res_fin) & (xp.abs(res_fin) <= FACILITATED_RESIDUAL_RTOL * scale_fin))
     )
 
     # 3. Speciation at (h1, B1) and D266 single-expression face-flux reconstruction
     denom1 = h1[None, ...] + k_4
-    a1 = safe_b1 * h1[None, ...] / denom1  # [B_g, B1, B2, n]
-    b1_base = safe_b1 * k_4 / denom1  # [B_g, B1, B2, n]
+    a1 = safe_b1_n * (h1[None, ...] / denom1)  # [B_g, B1, B2, n]
+    b1_base = safe_b1_n * (k_4 / denom1)  # [B_g, B1, B2, n]
     forms1 = xp.stack((b1_base, a1), axis=1)  # [B_g, 2, B1, B2, n]
     x1 = h1[None, ...]  # [1, B1, B2, n]
 
-    m_low_h = xp.where(has_dir_low, r_bc_hl * v_vox * (h_bc_l - h1[..., :1]), 0.0)
-    m_high_h = xp.where(has_dir_high, r_bc_hh * v_vox * (h_bc_h - h1[..., -1:]), 0.0)
-    m_low_a = xp.where(has_dir_low, r_bc_bl * v_vox * (a_bc_l[:, None, None, None] - a1[..., :1]), 0.0)
-    m_high_a = xp.where(has_dir_high, r_bc_bh * v_vox * (a_bc_h[:, None, None, None] - a1[..., -1:]), 0.0)
+    m_low_h = xp.where(has_dir_low, safe_r_bc_hl * v_vox * (h_bc_l - h1[..., :1]), 0.0)
+    m_high_h = xp.where(has_dir_high, safe_r_bc_hh * v_vox * (h_bc_h - h1[..., -1:]), 0.0)
+    m_low_a = xp.where(has_dir_low, safe_r_bc_bl[:, None, None, None] * v_vox * (a_bc_l[:, None, None, None] - a1[..., :1]), 0.0)
+    m_high_a = xp.where(has_dir_high, safe_r_bc_bh[:, None, None, None] * v_vox * (a_bc_h[:, None, None, None] - a1[..., -1:]), 0.0)
     b_bc_l = forms_bc_l[:, 0]
     b_bc_h = forms_bc_h[:, 0]
-    m_low_b = xp.where(has_dir_low, r_bc_bl * v_vox * (b_bc_l[:, None, None, None] - b1_base[..., :1]), 0.0)
-    m_high_b = xp.where(has_dir_high, r_bc_bh * v_vox * (b_bc_h[:, None, None, None] - b1_base[..., -1:]), 0.0)
+    m_low_b = xp.where(has_dir_low, safe_r_bc_bl[:, None, None, None] * v_vox * (b_bc_l[:, None, None, None] - b1_base[..., :1]), 0.0)
+    m_high_b = xp.where(has_dir_high, safe_r_bc_bh[:, None, None, None] * v_vox * (b_bc_h[:, None, None, None] - b1_base[..., -1:]), 0.0)
 
     if n == 1:
         m_int_h = xp.zeros((b1, b2, 1), dtype=xp.float64)
@@ -2956,12 +3179,12 @@ def _be_1d_facilitated_monoprotic(
         m_int_b = xp.zeros((b_g, b1, b2, 1), dtype=xp.float64)
         m_wrap_b = xp.zeros_like(m_low_b)
     else:
-        m_int_h = r_h * v_vox * (h1[..., :-1] - h1[..., 1:])
-        m_wrap_h = xp.where(is_periodic, r_h * v_vox * (h1[..., -1:] - h1[..., :1]), 0.0)
-        m_int_a = r_b_4 * v_vox * (a1[..., :-1] - a1[..., 1:])
-        m_wrap_a = xp.where(is_periodic, r_b_4 * v_vox * (a1[..., -1:] - a1[..., :1]), 0.0)
-        m_int_b = r_b_4 * v_vox * (b1_base[..., :-1] - b1_base[..., 1:])
-        m_wrap_b = xp.where(is_periodic, r_b_4 * v_vox * (b1_base[..., -1:] - b1_base[..., :1]), 0.0)
+        m_int_h = safe_r_h * v_vox * (h1[..., :-1] - h1[..., 1:])
+        m_wrap_h = xp.where(is_periodic, safe_r_h * v_vox * (h1[..., -1:] - h1[..., :1]), 0.0)
+        m_int_a = safe_r_b_4 * v_vox * (a1[..., :-1] - a1[..., 1:])
+        m_wrap_a = xp.where(is_periodic, safe_r_b_4 * v_vox * (a1[..., -1:] - a1[..., :1]), 0.0)
+        m_int_b = safe_r_b_4 * v_vox * (b1_base[..., :-1] - b1_base[..., 1:])
+        m_wrap_b = xp.where(is_periodic, safe_r_b_4 * v_vox * (b1_base[..., -1:] - b1_base[..., :1]), 0.0)
 
     m_int_H = m_int_h + xp.sum(m_int_a, axis=0)
     m_wrap_H = m_wrap_h + xp.sum(m_wrap_a, axis=0)
@@ -2991,10 +3214,10 @@ def _be_1d_facilitated_monoprotic(
 
     # Exact non-negative BE rate heat + Bregman speciation heat (in fmol, before * rt)
     q_rate_l = _species_be_rate_heat_m(
-        x1, xp.asarray([r_h], dtype=xp.float64), bc_low, bc_high, x_bc_l, x_bc_h, v_vox, xp=xp
+        x1, xp.asarray([safe_r_h], dtype=xp.float64), bc_low, bc_high, x_bc_l, x_bc_h, v_vox, xp=xp
     )
-    q_rate_a = _species_be_rate_heat_m(a1, r_b, bc_low, bc_high, a_bc_l, a_bc_h, v_vox, xp=xp)
-    q_rate_b = _species_be_rate_heat_m(b1_base, r_b, bc_low, bc_high, b_bc_l, b_bc_h, v_vox, xp=xp)
+    q_rate_a = _species_be_rate_heat_m(a1, safe_r_b, bc_low, bc_high, a_bc_l, a_bc_h, v_vox, xp=xp)
+    q_rate_b = _species_be_rate_heat_m(b1_base, safe_r_b, bc_low, bc_high, b_bc_l, b_bc_h, v_vox, xp=xp)
     q_breg_l = v_vox * xp.sum(_c_dst_phi_ratio(x_star, x1, xp=xp), axis=(1, 2, 3))
     q_breg_b = v_vox * xp.sum(_c_dst_phi_ratio(forms_star, forms1, xp=xp), axis=(1, 2, 3, 4))
     q_be_l = q_rate_l + q_breg_l
@@ -3003,7 +3226,7 @@ def _be_1d_facilitated_monoprotic(
     pos_ok = xp.all(xp.isfinite(arr_new_H) & (arr_new_H > 0.0)) & xp.all(
         xp.isfinite(arr_new_B) & (arr_new_B >= 0.0)
     )
-    ok = b1_ok & newton_ok & recon_h_ok & recon_b_ok & pos_ok
+    ok = in_ok & b1_ok & newton_ok & recon_h_ok & recon_b_ok & pos_ok
     return arr_new_buf, x1, forms1, q_be_l, q_be_b, m_low_be, m_high_be, ok
 
 
