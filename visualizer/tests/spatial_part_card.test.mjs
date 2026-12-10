@@ -39,7 +39,7 @@ const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "u
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft", "comparisons", "bodies-in-medium").status, 0);
 for (const name of ["driven-shaft", "comparisons", "bodies-in-medium"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
-assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-5"), path.join(packages, "m0-free-rotor")).status, 0);
+assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", "engine-packages", "m0-free-rotor"), path.join(packages, "m0-free-rotor")).status, 0);
 writeModelledPackages(path.join(packages, "driven-shaft"), path.join(scratch, "modelled"), ["apart"]);
 writeBodyPackages(ROOT, fixtures, path.join(scratch, "work"), packages, ["medium-displays"]);
 
