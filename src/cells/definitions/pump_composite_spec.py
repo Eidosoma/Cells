@@ -171,6 +171,9 @@ def operator_for(model, law):
     if law == bath_schedule.LAW_ID and bath_schedule.scheduled_buffered_baths(model):
         return bath_schedule.BUFFERED_OPERATOR
     if law == continuum_field_exchange.LAW_ID:
+        p2c = continuum_field_exchange.phase2c_variant_key(model)
+        if p2c is not None:
+            return continuum_field_exchange.phase2c_operator(*p2c)
         if continuum_field_exchange.uses_buffered_staging(model):
             return continuum_field_exchange.BUFFERED_OPERATOR
         if continuum_field_exchange.uses_overlapping_staging(model):

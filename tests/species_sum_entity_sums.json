@@ -1875,6 +1875,26 @@
    "operators/continuum_field_exchange.py",
    "magnitude_terms",
    "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_reservoir_material_delta",
+   "entity_sum(row.field_reservoir_amount_fmol - p.field_reservoir_initial_amount_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_reservoir_material_magnitude",
+   "entity_sum(xp.abs(row.field_reservoir_amount_fmol) + xp.abs(p.field_reservoir_initial_amount_fmol), axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_reservoir_energy_delta_pJ",
+   "entity_sum(df_res_sr, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_reservoir_energy_magnitude_pJ",
+   "entity_sum(df_res_mag_sr, axis=1, xp=xp)"
   ]
  ]
 }
