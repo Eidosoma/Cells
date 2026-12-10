@@ -1491,6 +1491,10 @@ const NOT_DROPPED = [
   { ...COMPARED, name: "a preset in a frame no run declares", make: (b) => b.hints((d) => (presetOf(d).frame_id = "rig")) },
   { ...COMPARED, name: "nine charts, one past the first eight opened", make: (b) => b.hints((d) => d.charts.push(...Array.from({ length: 7 }, (_, k) => ({ chart_id: `more-${k}`, series: [{ track_id: "angle" }] })))) },
   { ...COMPARED, name: "a time at the end of its run", make: (b) => b.hints((d) => Object.assign(d.opening, { time_s: 1, side: "at" })) },
+  // The lane's choices: a refused pick named first and a run second, its time held against the run; and a refused pick
+  // alone with no time, which drops nothing.
+  { ...COMPARED, name: "a refused pick named first and a run second, with a time", make: (b) => b.hints((d) => (delete d.opening.comparison_id, (d.opening.run_ids = ["drag-quadrupled", "as-set-0"]))) },
+  { ...COMPARED, name: "a refused pick alone, with no time", make: (b) => b.hints((d) => (delete d.opening.comparison_id, delete d.opening.time_s, delete d.opening.side, (d.opening.run_ids = ["drag-quadrupled"]))) },
   { of: "populations", run: "bodies-a", name: "a population's track with no member named", make: (b) => b.hints((d) => (d.charts = [{ chart_id: "sizes", series: [{ track_id: "sizes" }] }])) },
 ];
 
@@ -1512,9 +1516,10 @@ test("a document of hints: what is wrong with its file is a problem, what is wro
     const folder = [...dropped, ...passed][k], ours = await checkPackage(folderResolver(folder));
     if (JSON.stringify(codes(reports[k])) !== JSON.stringify(wanted)) wrong.push(`the tools' validator on ${row.name}: ${JSON.stringify(codes(reports[k]))} ${JSON.stringify(reports[k].problems.map((item) => item.says))}`);
     if (JSON.stringify(codes(ours)) !== JSON.stringify(wanted)) wrong.push(`the reader's validator on ${row.name}: ${JSON.stringify(codes(ours))} ${JSON.stringify(ours.problems.map((item) => item.says))}`);
-    // The reader drops the document it notes, and gives no hint of it.
-    const hint = await (await openPackage(folderResolver(folder))).hint();
-    if (hint.status !== (k < DROPPED.length ? "dropped" : "read")) wrong.push(`the reader's hint on ${row.name}: ${hint.status}`);
+    // The reader drops the document it notes, and gives no hint of it: two calls made at once answer alike.
+    const opened = await openPackage(folderResolver(folder)), both = await Promise.all([opened.hint(), opened.hint()]);
+    if (both.some((hint) => hint.status !== (k < DROPPED.length ? "dropped" : "read"))) wrong.push(`the reader's hint on ${row.name}: ${both.map((hint) => hint.status)}`);
+    if (row.name.startsWith("a refused pick named first") && both[0].opening.run_id !== "as-set-0") wrong.push(`the reader's hint on ${row.name} holds its time against ${both[0].opening.run_id}`);
   }
   assert.deepEqual(wrong, []);
 });
@@ -1573,7 +1578,9 @@ test("the opening is worked out in Python as the reader works it out, on every f
       }
     }
     // A document's opening: each run named (a run, or a refused pick), each comparison, and none.
-    for (const opening of [{}, ...[...runs, ...refused].map((entry) => ({ run_ids: [entry.run_id] })), ...comparisons.filter((c) => typeof c?.comparison_id === "string").map((c) => ({ comparison_id: c.comparison_id }))]) {
+    const named = [...runs.slice(0, 3), ...refused].map((entry) => entry.run_id);
+    const twos = named.flatMap((a) => named.filter((b) => b !== a).map((b) => ({ run_ids: [a, b] })));
+    for (const opening of [{}, ...named.map((id) => ({ run_ids: [id] })), ...twos, ...comparisons.filter((c) => typeof c?.comparison_id === "string").map((c) => ({ comparison_id: c.comparison_id }))]) {
       cases.push({ manifest, runs, refused, document: hintsOf(opening) });
     }
   }

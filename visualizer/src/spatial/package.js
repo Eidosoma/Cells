@@ -212,7 +212,7 @@ export class ReplayPackage {
       return;
     }
     const { wrong, opened } = presentationWrong(data, this.manifest, this.runs, this.refused);
-    this.presentation = { status: "read", file: path, document: data, opened, note: null, held: false };
+    this.presentation = { status: "read", file: path, document: data, opened, note: null, holding: null };
     if (wrong) this.dropPresentation(wrong);
   }
 
@@ -247,11 +247,13 @@ export class ReplayPackage {
     if (!found) return { status: "none" };
     if (found.status === "unread") return { status: "unread", file: found.file };
     const viewOf = async (runId) => (await this.openRun(runId)).view;
-    if (found.status === "read" && !found.held) {
-      found.held = true;
+    // Its time is held once, as a promise every call shares, so that no call answers for a document another drops.
+    found.holding ??= (async () => {
+      if (found.status !== "read") return;
       const wrong = await presentationHeld(found.document, this.manifest, this.runs, this.refused, viewOf);
       if (wrong) this.dropPresentation(wrong);
-    }
+    })();
+    await found.holding;
     if (found.status === "dropped") return { status: "dropped", file: found.file, note: found.note };
     const document = found.document, opened = found.opened, opening = own(document, "opening") ? document.opening : {};
     const shown = [];
