@@ -14,8 +14,8 @@ When two populations share their single-channel drive and stored gates, the rati
 
 **Proved**
 
-- [CellsProofs.Transport.IonChannels.clamped_current_per_channel](../CellsProofs/Transport/IonChannels.lean#L266)
-- [CellsProofs.Transport.IonChannels.relative_availability_from_counts](../CellsProofs/Transport/IonChannels.lean#L279)
+- [CellsProofs.Transport.IonChannels.clamped_current_per_channel](../CellsProofs/Transport/IonChannels.lean#L303)
+- [CellsProofs.Transport.IonChannels.relative_availability_from_counts](../CellsProofs/Transport/IonChannels.lean#L316)
 
 Proof sources [Mathlib cancellation of common nonzero factors, used in the standard proof](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Units/Basic.lean#L317-L325) · [grn-lean Hill response at the pinned revision, specialized in the optional check](https://github.com/marpaia/grn-lean/blob/070ba8da6a09bdc4b0550396c61611668768bc0b/GRN/Dynamics/VectorField.lean#L34-L37) · [Cells reciprocal-availability specialization at exponent one](../checks/hill/Response.lean#L60)
 

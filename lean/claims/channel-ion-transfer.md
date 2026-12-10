@@ -13,13 +13,13 @@ The seven gated K⁺ laws, one gated Na⁺ law and two single-ion leaks multiply
 
 **Proved**
 
-- [CellsProofs.Transport.IonChannels.leak_opening](../CellsProofs/Transport/IonChannels.lean#L155)
-- [CellsProofs.Transport.IonChannels.permeant_flux](../CellsProofs/Transport/IonChannels.lean#L188)
-- [CellsProofs.Transport.IonChannels.flux_bound](../CellsProofs/Transport/IonChannels.lean#L193)
-- [CellsProofs.Transport.IonChannels.other_flux](../CellsProofs/Transport/IonChannels.lean#L202)
-- [CellsProofs.Transport.IonChannels.blocked](../CellsProofs/Transport/IonChannels.lean#L206)
-- [CellsProofs.Transport.IonChannels.patch_booking](../CellsProofs/Transport/IonChannels.lean#L211)
-- [CellsProofs.Transport.IonChannels.relative_block_at_equal_drive](../CellsProofs/Transport/IonChannels.lean#L333)
+- [CellsProofs.Transport.IonChannels.leak_opening](../CellsProofs/Transport/IonChannels.lean#L167)
+- [CellsProofs.Transport.IonChannels.permeant_flux](../CellsProofs/Transport/IonChannels.lean#L225)
+- [CellsProofs.Transport.IonChannels.flux_bound](../CellsProofs/Transport/IonChannels.lean#L230)
+- [CellsProofs.Transport.IonChannels.other_flux](../CellsProofs/Transport/IonChannels.lean#L239)
+- [CellsProofs.Transport.IonChannels.blocked](../CellsProofs/Transport/IonChannels.lean#L243)
+- [CellsProofs.Transport.IonChannels.patch_booking](../CellsProofs/Transport/IonChannels.lean#L248)
+- [CellsProofs.Transport.IonChannels.relative_block_at_equal_drive](../CellsProofs/Transport/IonChannels.lean#L370)
 
 Direct proof subject `cells.channel.kv1p1_mh2@1`, `cells.channel.kv1p2_mh@1`, `cells.channel.kv1p3_mh@1`, `cells.channel.kv1p4_mh@1`, `cells.channel.kv1p5_mh@1`, `cells.channel.kv1p6_mh@1`, `cells.channel.kir2p1_mh2@1`, `cells.channel.nav1p2_m3h_regularized@1`, `cells.channel.kleak_always_open@1`, `cells.channel.naleak_always_open@1`
 

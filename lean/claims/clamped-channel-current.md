@@ -13,9 +13,9 @@ At a declared voltage, the population’s outward electrical current is its outw
 
 **Proved**
 
-- [CellsProofs.Transport.IonChannels.clamped_current_from_species](../CellsProofs/Transport/IonChannels.lean#L226)
-- [CellsProofs.Transport.IonChannels.clamped_current_factors](../CellsProofs/Transport/IonChannels.lean#L238)
-- [CellsProofs.Transport.IonChannels.same_clamped_curve_iff](../CellsProofs/Transport/IonChannels.lean#L249)
+- [CellsProofs.Transport.IonChannels.clamped_current_from_species](../CellsProofs/Transport/IonChannels.lean#L263)
+- [CellsProofs.Transport.IonChannels.clamped_current_factors](../CellsProofs/Transport/IonChannels.lean#L275)
+- [CellsProofs.Transport.IonChannels.same_clamped_curve_iff](../CellsProofs/Transport/IonChannels.lean#L286)
 
 Proof sources [Mathlib Finset.sum_eq_single_of_mem, the additive theorem used in the standard build](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L302-L310) · [ATOMS Lab base current, time and amount, imported in the optional units check](https://github.com/ATOMSLab/LeanDimensionalAnalysis/blob/de263eed945693058ef2b8a1fa56c2ec5642ea7a/DimensionalAnalysis/Dimensions.lean#L12-L17) · [Cells specialization for a Faraday conversion times molar flux](../checks/units/FacePower.lean#L31)
 

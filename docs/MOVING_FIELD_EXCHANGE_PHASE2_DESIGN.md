@@ -1,6 +1,6 @@
 # FR-84 Phase 2: Multi-Cell Overlapping Continuum Field Exchange & Buffered/Charged Exterior Voxels
 
-**Status:** D142 Architectural Design Specification (Phase 2a Landed `d3339c177`, D494; Phase 2b/2c Staged)  
+**Status:** D142 Architectural Design Specification (Phase 2a Landed `d3339c177`, D494; Phase 2b Landed `20f074ad2`, D496; Phase 2c Building)  
 **Date:** 2026-12-09 (UTC)  
 **Baseline grounded:** `main` (`d7788d4c4`) + FR-84 Phase 1 (`2730fb2f3`, D491) + Phase 1 endpoint-hardening (`d8d1a717b`, D493: `ideal_dF_endpoints_pJ`, `ideal_dF_endpoints_magnitude_pJ`, `phi_ratio` huge-ratio guard)  
 **Engine models run:** `cells.model.resolved_pump_composite@1` over `cells.model.resolved_pump_tissue@3` (CPU FP64, `ARS(2,2,2)` and IMEX Euler) with `cells.operator.continuum_field_exchange@1`  
@@ -402,7 +402,7 @@ coupling a well-mixed finite chamber of conserved inventory $N_{s,b}(t) > 0$ (`f
 To guarantee **exact 0-diff jaxprs** (D148) on every non-field world and every Phase 1 world:
 
 1. **`ContinuumFieldExchange` (`OPERATORS[LAW_ID]`, Phase 1 untouched):** Retains `VIEW_FIELDS = ()`, exact Phase 1 `STATE_AXES`, `LAYOUT_FIELDS`, and step kernels when `overlap_mode == "disjoint_only"` (default when omitted on single-cell / disjoint neutral worlds) and no grid species is buffered/charged.
-2. **`OverlappingContinuumFieldExchange(ContinuumFieldExchange)` (`OVERLAP_OPERATOR`, same `LAW_ID`, Phase 2a):** Selected statically in `pump_composite.model_for` when `continuum_field_exchange.uses_overlapping_staging(spec_model)` is `True` (declared `overlap_mode: "volume_partitioned"`, or multi-cell neutral worlds).
+2. **`OverlappingContinuumFieldExchange(ContinuumFieldExchange)` (`OVERLAP_OPERATOR`, same `LAW_ID`, Phase 2a):** Selected statically in `pump_composite.model_for` when `continuum_field_exchange.uses_overlapping_staging(spec_model)` is `True` (declared `overlap_mode: "volume_partitioned"`; multi-cell worlds in the default `"disjoint_only"` mode are refused fail-closed).
    - Adds Door S scoped `VIEW_FIELDS = ("extracellular_volume",)`, `VIEW_CHANGES = {"extracellular_volume": Change("replace", stage="event", scoped=True)}`, `changed_slots` / `view_slots` restricted strictly to `{o_p}`, and removes `"extracellular_volume"` from `CONFLICTS_VIEW`.
    - Adds 3 lightweight state fields: `field_stage_volume_scale` (`["field_port"]`), `field_volume_gauge_energy_pJ` (`["field_port"]`), `field_last_interval_slot_debit_fmol` (`["field_species", "field_port", "field_stencil"]`), plus `field_port_outside_mask` (`[O]` bool) in `LAYOUT_FIELDS`.
    - Still **3 own ledgers** (`field_material`, `field_debit_sync`, `field_grid_energy`) $\implies$ total device checks remain **17 $\le 31$** (`n_ledgers = 15`).
