@@ -114,8 +114,8 @@ export async function hintsRows(t) {
   // ---- 3. The address wins word by word: what it names stands, the hint gives the rest, and the card says which.
   if (runs("address")) {
     await open(`package=${MEDIUM}&time=0.25&colour=stock&azimuth=0.5`);
-    const doc = await documentOf(), s = await state(), said = await section();
-    check("hints: an address with a time, a colour and a camera keeps its own: the time and the colour are the address's, no preset is placed, the field is not shown over the address's colour, and the card says what the address chose itself", s.time === 0.25 && s.colour === "stock" && s.preset === null && s.field === null && s.follow === doc.opening.centre_on && /^The address chose the time, the camera and the colour itself: the package's are not applied\.$/.test(said.kept ?? "") && said.left.some((line) => line.includes("the address's colour")), JSON.stringify({ s, said }));
+    const doc = await documentOf(), s = await state(), said = await section(), rig = await evaluate(`({ azimuth: ${VIEWER}.stage.rig.azimuth, polar: ${VIEWER}.stage.rig.polar })`);
+    check("hints: an address with a time, a colour and a camera keeps its own: the time and the colour are the address's, the camera stands at the address's azimuth (not the opening view's, which the first fit would put in its place), no preset is placed, the field is not shown over the address's colour, and the card says what the address chose itself", s.time === 0.25 && s.colour === "stock" && Math.abs(rig.azimuth - 0.5) < 1e-9 && s.preset === null && s.field === null && s.follow === doc.opening.centre_on && /^The address chose the time, the camera and the colour itself: the package's are not applied\.$/.test(said.kept ?? "") && said.left.some((line) => line.includes("the address's colour")), JSON.stringify({ s, said, rig }));
     await open(`package=${COMPARED}&compare=held-against-changed&time=0.75`);
     const c = await state(), cSaid = await section(), stated = await evaluate(`${LENS}.comparing.list().find((item) => item.comparison.comparison_id === "held-against-changed").arms.map((arm) => arm.run_id)`);
     const cDoc = await documentOf();

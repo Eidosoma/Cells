@@ -410,7 +410,9 @@ class CellsViewer extends HTMLElement {
     if (query.get("space")) this.current?.setSpace?.(query.get("space"));
     // And how it is first shown: `opening=viewer` asks for the viewer's own opening, whatever the package's hints suggest;
     // and whether the address states the camera, which a hint's camera preset then leaves as it is (spatial_hints.js).
-    this.current?.setOpening?.(query.get("opening"), { camera: ["azimuth", "polar", "distance"].some((key) => query.get(key)) });
+    // The camera's words are told as numbers: a view fitted once its runs are built takes them up then (spatial.js, fit).
+    const camera = Object.fromEntries(["azimuth", "polar", "distance"].filter((key) => query.get(key)).map((key) => [key, Number(query.get(key))]));
+    this.current?.setOpening?.(query.get("opening"), { camera: Object.keys(camera).length ? camera : null });
     const navigation = this.navigation;
     const stillOpening = () => !signal.aborted && this.navigation === navigation;
     const settle = () => {

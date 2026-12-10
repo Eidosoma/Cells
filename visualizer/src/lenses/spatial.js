@@ -895,6 +895,11 @@ export class SpatialLens {
     const distance = Math.min(stage.rig.limits?.maxDistance ?? 80, Math.max(RADIUS / (FILL * half), reach / (FILL * half * aspect)));
     stage.rig.setView({ target: new T.Vector3(), distance, azimuth: 0, polar: 1.12 });
     this.fitted = { room: this.room(), distance };
+    // The address's camera words, at the first fit only: they stand as a visitor's move of the camera does.
+    if (this.addressView) {
+      stage.rig.setView(this.addressView);
+      this.addressView = null;
+    }
     // Where the words that the numbers are invented stand on the screen in this view (the page's view offset for its
     // cards taken in), to be kept there under any camera.
     stage.camera.updateMatrixWorld();
@@ -1390,8 +1395,11 @@ export class SpatialLens {
    * whether the address states the camera (`camera`: azimuth, polar or distance), told by the page as the lens is made;
    * or the card's press for the viewer's own opening once the runs are shown (spatial_hints.js, HintChoice.ask).
    */
-  setOpening(word, { camera = false } = {}) {
-    return this.hints.ask(word, { camera });
+  setOpening(word, { camera = null } = {}) {
+    // The address's camera ({ azimuth, polar, distance }, each where it is given), told before the runs are built: taken
+    // up by the first fit of the opening view, which would otherwise put the opening view in its place (fit).
+    if (camera && typeof camera === "object" && !this.built) this.addressView = camera;
+    return this.hints.ask(word, { camera: Boolean(camera) });
   }
 
   /**

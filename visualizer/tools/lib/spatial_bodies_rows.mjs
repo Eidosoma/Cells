@@ -588,7 +588,8 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES) {
       console.log(`  skipped: bodies: 13. at ${n} bodies, the check serves no package of ${n} bodies (it is given one by CELLS_MEDIUM_256)`);
       continue;
     }
-    await open(`package=${name}&body=${MODEL}&time=0.25`);
+    // The viewer's own opening: bodies-in-medium's hints would show its field, whose rows the play waits for (section 18).
+    await open(`opening=viewer&package=${name}&body=${MODEL}&time=0.25`);
     const found = await framesPlayed();
     check(`bodies: 13. ${n} bodies with five turning parts each, played by their models: each placing reads every frame once and asks for no body's or part's frame, no pose and no phase alone; every frame placed is the reader's frame(), bit for bit; nothing made after the first frames`, framesHeld(found, n), JSON.stringify(found));
     console.log(`  counts, ${n} bodies by their models, 30 playing frames: ${found.placed} placings; asked of the reader ${JSON.stringify(found.asked)}; ${found.frames} frames, ${found.differ} unlike the reader's frame()`);
