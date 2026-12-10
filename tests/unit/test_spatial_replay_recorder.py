@@ -2176,6 +2176,37 @@ def test_a_document_nests_at_most_64_deep(tmp_path):
             assert "json.invalid" in codes and named, (document, depth, codes)
 
 
+def test_an_exchange_whose_entities_are_not_held_is_said_and_not_read(tmp_path):
+    # B1 of the lead's review of 10 December 2026 (about 0.1 s: one exchange written, read again
+    # eight times): an exchange track whose entity_ids is missing, null, a number, true, words, an
+    # object, or names no declared entity is track.entity, and its rows are not read; before, the
+    # validator threw (KeyError, TypeError) where it counted the bodies of such a track. Its arrays
+    # are given no place along their entity axis, so that they fit a track of no entities and its
+    # entries reach the reading of its rows, as the review's reproducers have them.
+    write(tmp_path / "taken", exchanged())
+    view_path = tmp_path / "taken" / "runs" / "toy" / "view.json"
+    index_path = view_path.parent / "source_arrays.json"
+    index = json.loads(index_path.read_bytes())
+    tracks = json.loads(view_path.read_bytes())["tracks"]
+    for segment in next(t for t in tracks if t["kind"] == "exchange")["segments"]:
+        for key in segment["arrays"].values():
+            index["arrays"][key]["shape"][1] = 0
+            for chunk in index["arrays"][key]["chunks"]:
+                chunk["source"]["byte_length"] = 0
+    index_path.write_text(json.dumps(index, indent=1) + "\n")
+    text = view_path.read_text()
+    for given in ("missing", None, 5, True, "", "ab", {}, ["nobody"]):
+        view = json.loads(text)
+        track = next(t for t in view["tracks"] if t["kind"] == "exchange")
+        if given == "missing":
+            del track["entity_ids"]
+        else:
+            track["entity_ids"] = given
+        view_path.write_text(json.dumps(view, indent=1) + "\n")
+        codes = {item["code"] for item in V.check(tmp_path / "taken")["problems"]}
+        assert codes == {"track.entity"}, (given, codes)
+
+
 def test_a_map_of_a_sample_axis_is_refused(tmp_path):
     # O29, the lead's ruling of 10 December 2026 (about 0.01 s: one toy written and read again):
     # rule 14 maps a component axis and a curve's points, and no other. A map of an array's sample

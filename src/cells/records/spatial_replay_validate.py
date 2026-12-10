@@ -2223,6 +2223,7 @@ def check_tracks(
                 item = {"track": name, "segment": segment, "entry": entry, "fitted": fitted}
                 item |= {"complete": len(fitted) == len(roles), "at": here, "times": times}
                 item |= {"ruled": ruled and listed, "left_limit": left, "population": populated}
+                item["sound"] = populated or ids is not None  # its entities held (B1, the review)
                 exchanges.append(item)
                 continue
             if kind == "field":
@@ -4789,6 +4790,10 @@ def check_on_exchanges(
             if found is None:
                 continue
             places, columns = found["member_count"], population.table(found["epoch_id"])
+        elif not item["sound"]:
+            # Its entity_ids are not declared entities, each once (said of the track, track.entity):
+            # its bodies cannot be counted, and its rows are not read (B1, the lead's review).
+            continue
         else:
             places = len(track["entity_ids"])
         cells = grid_cells(epoch["grid"])
