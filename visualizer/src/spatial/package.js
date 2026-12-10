@@ -75,11 +75,31 @@ function infinitePaths(data, at = "") {
  * a document (or of an object that holds it) where such a number stands (`infinite`: document -> its places) is said as
  * value.finite in its place; what is said of another field stands. The tools' validator holds the same (finite_said).
  */
+/**
+ * Whether a place of `ordered` (sorted) is `field` or lies under it (field. or field[): the places that begin with one
+ * string lie together in sorted order (code units, as < compares), so one search for each answers what some() over them
+ * all answered (F13 of the search, 10 December 2026: each problem against each place cost their product; under()).
+ */
+function under(ordered, field) {
+  for (const begun of [field, `${field}.`, `${field}[`]) {
+    let low = 0, high = ordered.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (ordered[middle] < begun) low = middle + 1;
+      else high = middle;
+    }
+    if (low < ordered.length && ordered[low].startsWith(begun) && (begun !== field || ordered[low] === field)) return true;
+  }
+  return false;
+}
+
 export function finiteSaid(problems, infinite) {
+  const sorted = new Map(); // file -> its places, sorted once
   for (const item of problems) {
     const places = infinite.get(item.file), field = item.field;
     if (item.code === "value.finite" || !places?.length || typeof field !== "string") continue;
-    if (places.some((place) => place === field || place.startsWith(`${field}.`) || place.startsWith(`${field}[`))) {
+    if (!sorted.has(item.file)) sorted.set(item.file, [...places].sort());
+    if (under(sorted.get(item.file), field)) {
       item.code = "value.finite";
       item.says = `${item.file}: ${field} holds a number of JSON that is not finite (too large for a 64-bit number), where a number is read.`;
     }
