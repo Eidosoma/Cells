@@ -3949,6 +3949,48 @@ rec.write(sys.argv[2], experiment=words, subjects=[{"id": "toy", "label": "A toy
 print("jax" in sys.modules)
 `;
 
+// F10 of the search the lead's review asked for (10 December 2026): 20,000 exact events, each breaking a held track at
+// one of its 1,200,000 samples, written by the engine's recorder and packed (about 14 s in all). Each validator makes a
+// segment's times a set once, where it scanned them for each event (the reader 12 s, past its 10 s, before the mend).
+const EVENTS_RECORD = `
+import sys
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+from cells.records import spatial_replay as rec
+from cells.records import spatial_replay_contract as C
+n, count = 1200000, 20000
+times = np.linspace(0.0, 1.0, n)
+made = {"kind": "simulated", "says": "Invented numbers, as a model's output would be."}
+view = {
+    "time": {"origin": "The first sample", "start_s": 0.0, "end_s": 1.0},
+    "completion": {"status": "complete", "valid_intervals": [{"start_s": 0.0, "end_s": 1.0}]},
+    "coordinates": {"handedness": "right", "length_unit": "nm", "quaternion_order": "xyzw"},
+    "frames": [], "relationships": [], "representations": [], "unavailable": [],
+    "entities": [{"id": "toy", "label": "A toy", "type": "example.toy", "instance_kind": "individual", "lifetime": {"birth_s": None, "death_s": None}}],
+    "detail": {"physical_approximation": [{"id": "invented", "applies_to": "run", "says": "Invented numbers: no model was solved."}], "recording_reduction": [], "rendering_representation": []},
+}
+quantity = {"meaning": "The toy's setting", "unit": "1", "role": "state"}
+setting = rec.Track({"track_id": "setting", "kind": "quantity", "entity_ids": ["toy"], "stream_id": "set", "quantity": quantity, "origin": made}, {"value": np.ones((n, 1))}, {"value": "hold", "basis": "Invented: held between samples"})
+events = tuple({"event_id": f"e{k}", "kind": "example.setting_set", "label": "Set", "timing": {"kind": "exact", "time_s": float(times[50 * k + 7]), "sequence": 0}, "entity_ids": ["toy"], "origin": {"kind": "prescribed"}, "continuity": [{"track_id": "setting", "continuous": False}]} for k in range(count))
+run = rec.Run("toy", "toy", "A toy", view, (rec.Stream("set", "Every sample", times),), (setting,), events)
+words = {"id": "events-toy", "title": "A toy", "question": "Is an event's sample found?", "description": "Invented numbers.", "status": "A test's toy with invented numbers", "judgement": {"judged": False}}
+rec.write(sys.argv[2], experiment=words, subjects=[{"id": "toy", "label": "A toy"}], runs=[run], provenance={"says": "Written by a test of the viewer."}, created_utc="2026-12-01T00:00:00Z", licence="MIT", visibility="public", example={"says": C.EXAMPLE_SAYS, "made_by": "visualizer/tests/spatial_replay.test.mjs"})
+`;
+
+test("an event's held sample is found once for every event, in both validators (F10 of the search)", { skip: engineSkip, timeout: 180_000 }, async () => {
+  const written = path.join(scratch, "events-many", "written"), played = path.join(scratch, "events-many", "played");
+  const wrote = spawnSync(ENGINE_PYTHON, ["-I", "-B", "-c", EVENTS_RECORD, path.join(ROOT, "..", "src"), written], { encoding: "utf8" });
+  assert.equal(wrote.status, 0, wrote.stderr);
+  const pack = tool("pack_replay.py", written, played);
+  assert.equal(pack.status, 0, pack.stdout + pack.stderr);
+  const theirs = python([path.join(TOOLS, "check_replay_package.py"), "--json", played], { timeout: 30_000 });
+  assert.equal(theirs.signal, null, "the tools' validator ran past 30 s");
+  assert.deepEqual([JSON.parse(theirs.stdout)].flat()[0].problems, []);
+  const started = performance.now();
+  assert.deepEqual(await checkPackage(folderResolver(played)), { readable: true, problems: [], notes: [] });
+  assert.ok(performance.now() - started < 10_000, "the reader's validator ran past 10 s");
+});
+
 test("a package the engine's recorder writes packs, passes the reader's validator, and reads by hand at its cuts on both sides, on entities, a curve and a surface", { skip: engineSkip }, async () => {
   const source = path.join(scratch, "recorder", "toy"), packed = path.join(scratch, "recorder", "toy-play");
   const wrote = spawnSync(ENGINE_PYTHON, ["-I", "-B", "-c", RECORD_TOY, path.join(ROOT, "..", "src"), source], { encoding: "utf8" });
