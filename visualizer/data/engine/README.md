@@ -177,6 +177,11 @@ live motor control is an execution module, `src/cells/execution/live_session.py`
 piece; the kind's helpers that it shares are host functions and declare nothing. Its rename map is the
 same as the fourth one's.
 
+The 10 December refresh uses clean main revision `d7c7821c8c7631b278904915ed08d16f2c764616`, the
+merge of the Lean track's tip, which changed files under `lean/` only. Its export is the fifth 9 December
+one's but for the revision it states: 75 laws, six kinds, 37 operators and 14 active models, no
+declaration changed and no line moved. Its rename map is the same as the fifth one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.

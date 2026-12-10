@@ -5,16 +5,16 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-11-22",
-  "generated_at": "2026-12-09T22:43:44Z",
-  "revision": "ccd7edcf0",
-  "revision_date": "2026-12-09",
+  "generated_at": "2026-12-10T13:47:22Z",
+  "revision": "d7c7821c8",
+  "revision_date": "2026-12-10",
   "dirty": false,
   "generator": "visualizer/tools/extract_architecture.py",
-  "source_base_url": "https://github.com/Eidosoma/Cells/blob/ccd7edcf0deede10b47fc0160ba15d05709e1a85/",
+  "source_base_url": "https://github.com/Eidosoma/Cells/blob/d7c7821c8c7631b278904915ed08d16f2c764616/",
   "own_source_base_url": "https://github.com/Eidosoma/Cells/blob/visualizer/",
   "declarations": {
    "kind": "cells.declarations@3",
-   "revision": "ccd7edcf0deede10b47fc0160ba15d05709e1a85",
+   "revision": "d7c7821c8c7631b278904915ed08d16f2c764616",
    "pieces": {
     "kind": 6,
     "law": 75,
@@ -566,7 +566,7 @@
      "covers_all": false
     }
    },
-   "checked_at": "ccd7edcf0"
+   "checked_at": "d7c7821c8"
   },
   "counts": {
    "units": 48,
@@ -23852,7 +23852,7 @@
     ],
     [
      "Read by this map",
-     "cells.declarations@3, written at ccd7edcf"
+     "cells.declarations@3, written at d7c7821c"
     ],
     [
      "Laws, kinds and operators",
@@ -31460,40 +31460,40 @@
    "label": "Lean proofs of the laws' properties",
    "kind": "component",
    "group": "references",
-   "as_of": "2026-12-09",
+   "as_of": "2026-12-10",
    "plain": "Not engine code: the record states none of this map's levels for it. A library of proofs in Lean, in the repository's lean/ folder since 19 November 2026, kept by a project of its own, the Lean proofs project, which commits to main from the same checkout (D227). In its own words, it lets one browse the engine's laws by scientific topic, and each claim links its Lean proofs, tested engine code and biological measurements. Its claims are properties of the laws, such as the direction of a flux and the conservation of what it moves. The counts here are read from its own index at the revision the map reads. On 19 and 20 November 2026 the record credits it with two findings fixed in the engine, the inward rectifier's square-root ratio and the K–anion cotransport's step bound, and two corrected statements of the GARD design note. The map takes none of this as a level of the engine's parts.",
    "facts": [
     [
      "Files",
-     "525"
+     "531"
     ],
     [
      "Lines of Python",
-     "21,938"
+     "22,206"
     ],
     [
      "Read by this map",
-     "lean/claims.json, its index, at ccd7edcf"
+     "lean/claims.json, its index, at d7c7821c"
     ],
     [
      "Claims",
-     "156"
+     "158"
     ],
     [
      "In Lean",
-     "156 proved, 0 open"
+     "158 proved, 0 open"
     ],
     [
      "Numerical checks against the engine",
-     "147 checked, 3 failed, 6 open"
+     "150 checked, 4 failed, 4 open"
     ],
     [
      "Numerical checks that failed",
-     "Finite field exchange conserves stock and releases the ideal mixing heat; Which ligand totals admit a positive binding equilibrium?; Pair-consistent catalysis preserves the heat of a reversible transfer"
+     "Overlapping ports preserve positive stocks and share at most one voxel volume; Finite field exchange conserves stock and releases the ideal mixing heat; Which ligand totals admit a positive binding equilibrium?; Pair-consistent catalysis preserves the heat of a reversible transfer"
     ],
     [
      "Paired wet-lab evidence, in its coverage page's words",
-     "Paired wet-lab evidence covers 60 of 156 claims. Across 87 comparisons, two independent studies support the stated assumption in 45 and challenge it in 11."
+     "Paired wet-lab evidence covers 61 of 158 claims. Across 89 comparisons, two independent studies support the stated assumption in 47 and challenge it in 11."
     ]
    ],
    "sources": [
@@ -31533,7 +31533,7 @@
      "where": "Corrected 19 November 2026 from the Lean proofs project's finding"
     }
    ],
-   "weight": 21938
+   "weight": 22206
   },
   {
    "id": "val.fr_references",
