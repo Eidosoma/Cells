@@ -267,7 +267,7 @@ POPULATION_PAIRS = (("birth_s", "born"), ("death_s", "retired"), ("parent", "has
 # places, with `has_seam`, its flag (SEAM_PAIR), over [entity, end, xyz]: in the frame of the
 # surface whose faces are the members it joins (the surface's own frame, agreed by the lead on 9
 # December 2026), with the origin its population states once (SEAM_ORIGIN, as a declared seam's
-# segment states one: the lane's choice, open to the lead). A population that joins needs
+# segment states one: agreed by the lead on 9 December 2026). A population that joins needs
 # junctions@1 as a junction's relationships do.
 JUNCTION_FIELDS = ("joins", "from_entity_id", "to_entity_id", "seam_origin")
 SEAM_ORIGIN = "seam_origin"
@@ -974,8 +974,9 @@ def series_left(series, view, kind):
         works = ("rate",) if quantity.get("role") == "cumulative" else ()
         works = WORKED if kind_of == "phase" else works
         if worked not in works:
-            said = f"{worked} is worked out of a cumulative quantity or an unwrapped angle"
-            return f"{said} ({worked} of an angle alone), and {name!r} is not one"
+            angle = "an unwrapped angle"
+            of = f"a cumulative quantity or {angle}" if worked == "rate" else f"{angle} alone"
+            return f"{worked} is worked out of {of}, and {name!r} is not one"
         if kept_at_samples(track):
             said = f"the track {name!r} is kept at its saved samples only"
             return f"{said}, and nothing is worked out of it"

@@ -2575,7 +2575,7 @@ def populations(out, most=POPULATION_MEMBERS):
     for g, (times, epoch_id) in enumerate(zip(times_of, ("p0", "p1"))):
         numbers, last = tables[epoch_id], len(times) - 1
         valid = array("B", (1 if alive(n, t, g == 0 and row == last) else 0 for row, t in enumerate(times) for n in numbers))
-        flat = lambda make, width: array("d", (v for row, t in enumerate(times) for k, n in enumerate(numbers) for v in (make(n, t) if valid[row * len(numbers) + k] else [0.0] * width)))  # noqa: E731
+        flat = lambda make, width, times=times, numbers=numbers, valid=valid: array("d", (v for row, t in enumerate(times) for k, n in enumerate(numbers) for v in (make(n, t) if valid[row * len(numbers) + k] else [0.0] * width)))  # noqa: E731
         shape = [len(times), len(numbers)]
         values = {
             "places": arrays.add(f"places-s{g}", "float64", ["sample", "entity", "xyz"], [*shape, 3], flat(place, 3), index_maps=xyz, times=times),
@@ -2708,7 +2708,7 @@ def junctions_compact(out):
     # The three populations of junctions: (its id, its rows: each (first end, second end, the flow of m0 at t, its seam)).
     between = [(0, 1, 0.5, None), (0, 2, 0.5, None), (1, 3, 0.5, None), (2, 3, 0.5, None), (0, 3, 0.25, ((1.0, 1.0, height), (3.0, 3.0, height)))]
     groups = {
-        "joins": [(a, b, (lambda flow: lambda t: flow)(flow), seam) for a, b, flow, seam in between],
+        "joins": [(a, b, lambda t, flow=flow: flow, seam) for a, b, flow, seam in between],
         "bath-joins": [("bath-0", 0, lambda t: 1.0, None)],
         "node-joins": [(3, "node-0", lambda t: 2.0 if t < 0.5 else -2.0, None)],
     }

@@ -163,7 +163,7 @@ CODES = {
         "problem",
         "A file is larger than this reader's cap for its kind, or its index gives a data file a"
         " length over the cap, and is not read; or a run's fields over all their levels, with"
-        " their masks, are over 4 GiB (revision 2.0, step 6).",
+        " their masks, are over 4 GiB.",
     ),
     "json.invalid": ("problem", "A document is not UTF-8 JSON, or holds NaN or Infinity."),
     "machine.path": ("problem", "A package holds a path of a machine."),
@@ -192,7 +192,7 @@ CODES = {
         " run it is held against or with no such run, a camera preset that fails its tests, a"
         " chart with no series, a worked other than rate or turns, a pair of other than two"
         " series, or a scale. The document is dropped whole, and the package plays as if it had"
-        " none (revision 2.0, step 7).",
+        " none.",
     ),
     "capability.undeclared": (
         "problem",
@@ -200,10 +200,12 @@ CODES = {
         " sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of"
         " a junction's kinds, a quantity that says how it is signed (directed) or a segment"
         " (junctions@1), a shape of a form that needs one or a shape that says see_through"
-        " (shape_forms@1), a field with an epoch that gives a rule (field_rule@1), an array whose"
-        " descriptor gives bricks (array_bricks@1), a domain of the kind population or a track or"
-        " a shape that names a population (populations@1), a population that joins another"
-        " (junctions@1), an entity or a member of a population born or retired within it, an"
+        " (shape_forms@1), a field with an epoch that gives a rule (field_rule@1) or a grid, or a"
+        " track of kind field (field_grid@1), a track of kind exchange (field_exchange@1), an"
+        " array whose descriptor gives bricks (array_bricks@1), a domain of the kind population or"
+        " a track or a shape that names a population (populations@1), a population that joins"
+        " another (junctions@1), a view that lists body models (body_model@1), an entity or a"
+        " member of a population born or retired within it, an"
         " event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it.",
     ),
     "capability.scope": ("problem", "The manifest requires a capability that one of its runs does not require: a package requires only what every run requires."),
@@ -211,7 +213,11 @@ CODES = {
     "run.twice": ("problem", "Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused."),
     "refused.field": ("problem", "A refused pick's entry is not a run id, a case id and a path inside the package; or its file lies in the folder of a run's view (a refused pick has no view); or two entries name one file."),
     "refused.file": ("problem", "A refused pick's file is not a JSON object under the cap with the entry's run id, the status refused and its reason in words."),
-    "document.missing": ("problem", "A play manifest does not give the length and digest of one of a run's documents."),
+    "document.missing": (
+        "problem",
+        "A play manifest does not give the length and digest of one of a run's documents, of a"
+        " refused pick's file or of the document of hints.",
+    ),
     "document.digest": ("problem", "A document's bytes are not the length or the SHA-256 the play manifest gives."),
     # parameters and comparisons (revision 2.0, step 2: docs/spatial_replay_v2/COMPARISONS.md)
     "run.parameters": (
@@ -280,7 +286,7 @@ CODES = {
     # a view's three declarations of detail (section 10.3)
     "body.model": (
         "problem",
-        "A view's body models (revision 2.0, step 8) are not a list of entries of body_model_id,"
+        "A view's body models are not a list of entries of body_model_id,"
         " entity_id, kind, ports, origin and taxon, each once; or an entry names an entity the view"
         " does not declare, or one another entry names, a kind the registry does not name, a port"
         " the kind does not have, or leaves out a port the kind requires; or a port binds what the"
@@ -325,7 +331,9 @@ CODES = {
         " long as its quantity's members, and not mapped) does not fit the track and its segment,"
         " or a static array it names (a curve's material coordinates) is not of its form in one"
         " chunk; or a field's array or a level's is not of its grid's cells (each axis of a level"
-        " divided by its factor, rounded up) and its field's members.",
+        " divided by its factor, rounded up) and its field's members; or an exchange's cells,"
+        " amounts and mask are not [rows, bodies, slots] with a slot at least, the same with its"
+        " field's members last, and [rows, bodies].",
     ),
     "track.interpolation": ("problem", "A track's interpolation is not allowed for its kind, or gives no largest gap and basis where it interpolates."),
     "track.field": (
@@ -369,7 +377,8 @@ CODES = {
         " vertices) names no epoch of its domain, lies outside its epoch's time, holds another"
         " number of elements than its epoch, or names another epoch than the track whose elements"
         " it shares does in that segment (or that track has none there); or a segment of a field's"
-        " track names no epoch of its field given on a grid, or lies outside its epoch's time.",
+        " track names no epoch of its field given on a grid, or lies outside its epoch's time; or"
+        " a segment of an exchange lies outside its grid epoch's time.",
     ),
     "curve.material": ("problem", "A curve's material coordinates are missing where its coordinate needs them (or given where it is the point's index), do not increase strictly (a normalized one: from 0 to 1), or an array over its points does not list the same point ids in the same order."),
     "surface.faces": ("problem", "A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, each one chunk, the offsets from 0, up by at least three for each face, to the length of face_vertices; no more vertices than face_vertices has places; each face's vertices the epoch's own, none twice in one face; and every vertex on a face."),
@@ -457,7 +466,7 @@ CODES = {
     ),
     "field.grid": (
         "problem",
-        "An epoch's grid (revision 2.0, step 6) gives a key a grid does not give, or no shape of"
+        "An epoch's grid gives a key a grid does not give, or no shape of"
         " three whole numbers from 1 with fewer than 2**32 values, no low corner of three numbers,"
         " no spacing of three numbers above 0, values at neither cells nor nodes, a between that is"
         " not sample_only or linear on nodes (or one on cells), no basis in words beside linear (or"
@@ -473,7 +482,7 @@ CODES = {
     ),
     "field.exchange": (
         "problem",
-        "An exchange (revision 2.0, step 6) names no field by an id, or one that is not declared;"
+        "An exchange names no field by an id, or one that is not declared;"
         " its amount is not {meaning, unit, positive} with its meaning and its unit in words and"
         " positive one of from_field and to_field; an entry names an epoch of its field that is"
         " not given on a grid (a rule has no cells), or gives no mask; a segment's first row is"
@@ -508,8 +517,8 @@ CODES = {
         "problem",
         "An array's descriptor does not give its own id, a known dtype, little-endian C order, a"
         " shape and as many named axes; or it maps an axis to a list that is not one id for each"
-        " place, or maps an entity axis (index_maps.entity, which revision 2.0 removed: a place"
-        " along an entity axis is the track's own entity_ids, in order).",
+        " place, or maps an entity axis (index_maps.entity: a place along an entity axis is the"
+        " track's own entity_ids, in order).",
     ),
     "chunk.rows": (
         "problem",
@@ -519,7 +528,8 @@ CODES = {
     "chunk.range": (
         "problem",
         "A chunk of an array a scale is read from (a quantity's values that are numbers, with or"
-        " without members; a field's values, and each level's) does not give value_min and"
+        " without members; a field's values, and each level's; an exchange's amounts) does not"
+        " give value_min and"
         " value_max as the least and the most of its values that are read (where the mask, and for"
         " a field the grid's present mask, is 1), compared as numbers, both or neither, and"
         " neither where no value of it is read; or a chunk of another array that a place names"
@@ -3534,9 +3544,9 @@ class PopulationDomain(Domain):
         the members of the population it joins (the lead, 9 December 2026), so some surface's
         epoch names that population as its face_population; and they carry the origin it states
         once, seam_origin (origin.kind for its form), given where an epoch's table gives seam and
-        only there (the lane's choice). population.table. The frame is not judged where the
-        population it joins is not sound (said of it, or of the joins), nor where a surface's
-        face_population is wrong (said of the surface: one fault, one code)."""
+        only there (agreed by the lead, 9 December 2026). population.table. The frame is not
+        judged where the population it joins is not sound (said of it, or of the joins), nor
+        where a surface's face_population is wrong (said of the surface: one fault, one code)."""
         if "joins" not in self.data:
             return  # a seam_origin there is said with the constant ends (check_joins)
         report, file, data, what = self.report, self.file, self.data, f"the population {self.id!r}"
@@ -5329,7 +5339,8 @@ def body_model_wrong(entry, kind, frames, tracks, entities, shapes, bound):
                 said += f" of one number of the role {' or '.join(display['roles'])}"
                 return said, f"{where}.display"
             if display["signed"]:
-                signed = is_text(quantity.get("sign")) or quantity.get("directed") is True
+                directed = quantity.get("directed") in C.DIRECTIONS
+                signed = is_text(quantity.get("sign")) or directed
                 if not signed or "categories" in quantity:
                     said = f"shows {item['track_id']!r} as {item['display']!r}, which takes a"
                     said += " quantity that is signed (its sign in words) or directed, and no"
@@ -6521,9 +6532,14 @@ def check_comparisons(report, manifest, runs, picks):
                     if not isinstance(given[key], list):
                         report.add("comparison.pair", f"{file}: the comparison at {at} gives pairs.{key} as no list.", file, f"{at}.pairs.{key}")
                         continue
+                    # An entity of a pair is an id, or a member's id of a population, by its form.
+                    held_as = C.is_entity_id if key == "entities" else is_id
                     for j, pair in enumerate(given[key]):
                         here = f"{at}.pairs.{key}[{j}]"
-                        if not (isinstance(pair, dict) and len(pair) >= 2 and all(case_id in held and is_id(value) for case_id, value in pair.items())):
+                        each = isinstance(pair, dict) and all(
+                            case_id in held and held_as(value) for case_id, value in pair.items()
+                        )
+                        if not (each and len(pair) >= 2):
                             report.add("comparison.pair", f"{file}: the pair at {here} does not give an id for each of at least two of the comparison's cases.", file, here)
                             continue
                         pairs.append((here, key, pair))
