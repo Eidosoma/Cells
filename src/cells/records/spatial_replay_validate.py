@@ -165,7 +165,10 @@ CODES = {
         " length over the cap, and is not read; or a run's fields over all their levels, with"
         " their masks, are over 4 GiB.",
     ),
-    "json.invalid": ("problem", "A document is not UTF-8 JSON, or holds NaN or Infinity."),
+    "json.invalid": (
+        "problem",
+        "A document is not UTF-8 JSON, holds NaN or Infinity, or nests deeper than 64.",
+    ),
     "machine.path": ("problem", "A package holds a path of a machine."),
     # the manifest
     "manifest.format": ("problem", "The manifest's format is not cells.experiment_package@3; a file of the first replay path, or of an earlier revision of this contract (@2), is named as such."),
@@ -741,13 +744,24 @@ class Package:
         self.parsed[path] = None
         self.unparsed.add(path)  # until it is parsed: a document that is JSON `null` is read, and is not this
         try:
-            # A document that begins with a byte order mark is not JSON (json.loads refuses it). An integer is kept as it
-            # is written, so that the packager carries it over unchanged; one too large for a 64-bit number is no number
-            # where a number is held (C.number), as it is not to the reader.
-            data = json.loads(raw.decode("utf-8"), parse_constant=refuse)
+            text = raw.decode("utf-8")
         except UnicodeDecodeError:
             self.report.add(invalid, f"{path} is not UTF-8 text.", path, field)
             return None
+        # O28 (the lead, 10 December 2026): a document nests at most C.DEPTH_LIMIT deep, found on
+        # its text before it is parsed, so that neither the parser nor a walk over the document
+        # recurses past it (the reader holds the same).
+        if C.nests_past(text):
+            limit = C.DEPTH_LIMIT
+            said = f"{path} nests deeper than {limit}: a document nests at most {limit} deep"
+            self.report.add(invalid, f"{said}, and it is not read.", path, field)
+            return None
+        try:
+            # A document that begins with a byte order mark is not JSON (json.loads refuses it). An
+            # integer is kept as it is written, so that the packager carries it over unchanged; one
+            # too large for a 64-bit number is no number where a number is held (C.number), as it is
+            # not to the reader.
+            data = json.loads(text, parse_constant=refuse)
         except (ValueError, RecursionError) as error:
             self.report.add(invalid, f"{path} is not JSON ({str(error).splitlines()[0][:120]}).", path, field)
             return None
@@ -906,7 +920,6 @@ NO_ENTITY_MAP = (
     "maps its entity axis (index_maps.entity), which revision 2.0 removed: a place along an"
     " entity axis is the track's own entity_ids, in order"
 )
-
 
 # ---------------------------------------------------------------- each chunk's least and most
 

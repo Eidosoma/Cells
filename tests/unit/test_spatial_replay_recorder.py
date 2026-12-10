@@ -2145,6 +2145,39 @@ def test_the_four_additions_to_an_opening_are_written_as_given(tmp_path):
     ]
 
 
+def test_a_document_nests_at_most_64_deep(tmp_path):
+    # O28, the lead's cap of 10 December 2026 (about 0.05 s: one toy written, and its manifest and
+    # its view each given a list nested to five depths, read again). A document 64 deep is read as
+    # one 2 deep is; 65 deep, and far past where the validator stopped before (3,000 and 20,000),
+    # it is json.invalid, said, and nothing throws. Depth counts containers, the document's own
+    # object among them: {} and [] are 1 deep, [[1]] 2. Brackets in a string count for nothing.
+    assert [C.nests_past("[" * n + "]" * n) for n in (64, 65)] == [False, True]
+    assert not C.nests_past('[' * 63 + '"[[\\"[{"' + ']' * 63)
+    assert C.nests_past('{"a": "\\\\", "b": ' + "[" * 64 + "]" * 64 + "}")
+    write(tmp_path / "toy")
+    found = {}
+    for document in (C.MANIFEST_FILE, "runs/toy/view.json"):
+        for depth in (2, 64, 65, 3000, 20000):
+            folder = tmp_path / f"{len(found):02d}"
+            folder.mkdir()
+            for path in (tmp_path / "toy").rglob("*"):
+                if path.is_file():
+                    target = folder / path.relative_to(tmp_path / "toy")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(path.read_bytes())
+            text = (folder / document).read_text()
+            deep = "[" * (depth - 1) + "]" * (depth - 1)
+            (folder / document).write_text(text.replace("{", '{"deep": ' + deep + ", ", 1))
+            report = V.check(folder)
+            codes = {item["code"] for item in report["problems"]}
+            found[(document, depth)] = codes, any(document in i["says"] for i in report["problems"])
+    for document in (C.MANIFEST_FILE, "runs/toy/view.json"):
+        assert found[(document, 64)] == found[(document, 2)], document
+        for depth in (65, 3000, 20000):
+            codes, named = found[(document, depth)]
+            assert "json.invalid" in codes and named, (document, depth, codes)
+
+
 # ------------------------------------------------------------------ 13. a field given by a rule
 
 
