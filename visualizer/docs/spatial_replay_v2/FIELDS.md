@@ -664,12 +664,14 @@ against new, at no difference). What changed, in the reader alone:
   rows after its first, and is now its first, 0.4 s after; the check took 4.4 s, now 2.7 s.
 - **Each data file is read once by the check,** and the row asked for first once for the check and the picture
   together: a file of fields' rows is read with its rows (its digest and every check of its rows at once), the others
-  first; a row's files are let go once no row left needs them, but those of a row asked for first, which the page then
-  reads held. Counted by the resolver's own calls: `field-grid`'s run `solved`, 28 data files, 67 fetches in its check
-  (2 files once, 15 twice, 5 three times, 5 four times) and 1 for the picture, now 27 and none (the 28th, its times, read
-  before by the picture's call); the field of 128 an axis, 39 data files, 98 fetches of 335.5 MB and 2 for the picture
-  (8.4 MB), now 38 of 118.5 MB and none. A data file's problem is said where the check has always said it, among the
-  others in the index's order.
+  first; a row's files are unpinned once no row left needs them, and let go but those of a row asked for first, which
+  the page then reads held (its budget lets go of them in turn). Counted by the resolver's own calls, after one read of
+  the field's saved times made first, the same way for both readers (by the measuring script, not the check):
+  `field-grid`'s run `solved`, 28 data files, 67 fetches in its check (2 files once, 15 twice, 5 three times, 5 four
+  times) and 1 for the picture, now 27 and none; the field of 128 an axis, 39 data files, 98 fetches of 335.5 MB and 2
+  for the picture (8.4 MB), now 38 of 118.5 MB and none. With no such read first, the test's count: each of
+  `field-grid`'s 28 data files fetched once by the check, and none for the picture. A data file's problem is said where
+  the check has always said it, among the others in the index's order.
 - **The store's budget is the page's** throughout: the check no longer sets it to no limit. It holds beyond it only
   the run's data files that are not fields' rows, and the files of the rows it is reading, each pinned
   (`ArrayStore.pin`) so that the page's own reads never evict them; when it ends, is stopped or fails it unpins them,
@@ -682,11 +684,12 @@ against new, at no difference). What changed, in the reader alone:
   outside (an event-loop probe, Node, a slice of 8 ms), `bodies-in-medium` of 32 bodies held 11.1 ms at once where the
   check said 0.7, and of 256 bodies 52.2 ms where it said 13.6. Each track's entry is now a step, a chunk's least and
   most a plane a step, and every stretch is counted: 8.5 ms against 8.3, 16.0 against 15.8, and on the field of 128 an
-  axis 15.0 against 14.5 (a chunk's first view, its values held finite, is now the longest step). So of the 57 and 85 ms
-  the view measured of a page's longest task at 128 and 256 an axis, the reader's own is at most what it now says
-  (about 15 ms in Node); the rest is the page's own work in the same task, at the check's pauses (its card written, and
-  the picture placed again as rows are held: `spatial_checks.js`), which this round did not measure in a browser. `onProgress`'s `done` is the check's own
-  work, in its own units, not cells.
+  axis 15.0 against 14.5 (a chunk's first view, its values held finite, is now the longest step). So of the 57 ms the
+  view measured of a page's longest task at 128 an axis, the reader's own is at most what it now says (about 15 ms in
+  Node); the rest is the page's own work in the same task, at the check's pauses (its card written, and the picture
+  placed again as rows are held: `spatial_checks.js`), which this round did not measure in a browser. The field of 256
+  an axis (the view's 85 ms) was not measured in this round at all. `onProgress`'s `done` is the check's own work, in
+  its own units, not cells.
 - **`framesAt` for the frames a caller wants** (`frames`, a list of ids or a mask, made once): only those and what they
   hang from are read and composed, bit for bit `frame()`. A picture of 32 bodies on their own shapes: every frame typed
   read the pose track once and 160 phase tracks (224 `lives`); the 32 bodies' frames alone, the pose track once and no
