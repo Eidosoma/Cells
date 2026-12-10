@@ -1000,20 +1000,32 @@ function checkRanges(add, index, used, ranged) {
  * edge only the cells there are, nothing padded ("bytes"). No array of revision 2.0's step 4 gives bricks: step 6's
  * validators call this for a field's arrays. The tools' validator gives the same (bricks_wrong).
  */
+/** The places of a grid's bricks in C order, the last axis fastest, one at a time: no list of them is made. */
+function* brickOrder(counts) {
+  if (counts.some((n) => n < 1)) return;
+  const place = counts.map(() => 0);
+  for (;;) {
+    yield [...place];
+    let a = counts.length - 1;
+    while (a >= 0 && (place[a] += 1) === counts[a]) place[a--] = 0;
+    if (a < 0) return;
+  }
+}
+
 export function bricksWrong(rows, grid, bricks, cellBytes, chunks) {
   if (!(Array.isArray(bricks) && bricks.length === grid.length && bricks.every((b) => isWhole(b) && b >= 1))) return ["bricks", `its bricks are not a whole number from 1 for each of ${grid.length} axes`];
-  const counts = brickCounts(grid, bricks), order = [[]], each = counts.reduce((product, n) => product * n, 1);
+  const counts = brickCounts(grid, bricks), each = counts.reduce((product, n) => product * n, 1);
   // A run of rows holds every brick once: more bricks than chunks leaves one out (and they are not listed, however many
-  // the grid's numbers make). The tools' validator holds the same.
+  // the grid's numbers make). The tools' validator holds the same. A run's bricks are made as it is read (brickOrder),
+  // never all of them at once: B2 of the lead's review, an array of no rows built every brick of its grid.
   if (rows >= 1 && each > chunks.length) return ["missing", `its ${chunks.length} chunks cannot hold the ${each} bricks of a run`];
-  for (const n of counts) order.splice(0, order.length, ...order.flatMap((head) => Array.from({ length: n }, (_, k) => [...head, k])));
   let row = 0, k = 0;
   while (row < rows) {
     if (k >= chunks.length) return ["missing", `its chunks end at row ${row}, and it has ${rows} rows`];
     const start = chunks[k].row_start, count = chunks[k].row_count;
     if (!(isWhole(start) && isWhole(count) && start === row && count >= 1 && count <= rows - row)) return ["rows", `chunk ${k} starts at row ${JSON.stringify(start)} with ${JSON.stringify(count)} rows, at row ${row}`];
     const seen = new Set();
-    for (const wanted of order) {
+    for (const wanted of brickOrder(counts)) {
       if (k >= chunks.length) return ["missing", `the run of rows from ${row} ends before its brick ${JSON.stringify(wanted)}`];
       const chunk = chunks[k], brick = chunk.brick;
       if (!(Array.isArray(brick) && brick.length === grid.length && brick.every(isWhole))) return ["outside", `chunk ${k} gives the brick ${JSON.stringify(brick)}, no place of ${JSON.stringify(counts)}`];
