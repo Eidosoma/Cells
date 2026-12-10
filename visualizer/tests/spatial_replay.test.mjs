@@ -1585,6 +1585,13 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     const still = { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, origin = v.frames[0].origin;
     v.frames = [...v.frames, ...Array.from({ length: 15000 }, (_, k) => ({ frame_id: `c${k}`, parent_frame_id: k ? `c${k - 1}` : "world", static: still, origin }))];
   });
+  // F6, the lane's proposal: a key of a million characters over 7,000 paths of a machine and another over 7,000 numbers
+  // too large for 64 bits; places carried as their parts, at most NAMES.limits.places of a code written (the tools'
+  // validator ran out of memory writing each place whole).
+  const places = (b) => {
+    const file = b.viewFile(), text = readFileSync(file, "utf8").trimEnd(), long = "x".repeat(1000000);
+    writeFileSync(file, `${text.slice(0, -1)},"a${long}":[${Array(7000).fill('"/home/u"').join(",")}],"b${long}":[${Array(7000).fill("1e400").join(",")}]}\n`);
+  };
   const noted = (b) => {
     // Each as small as an event is (an id, its kind, its time, its origin, one break), so that 40,000 fit the cap of 8 MiB.
     const file = path.join(b.viewFile(), "..", "events.json"), events = readJson(file);
@@ -1592,7 +1599,7 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     events.events = Array.from({ length: 40000 }, (_, k) => small(k));
     writeFileSync(file, JSON.stringify(events));
   };
-  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain]];
+  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places]];
   for (const [name, row, change] of planted) {
     const at = path.join(scratch, "bounded", name);
     cpSync(path.join(play, row.of), at, { recursive: true });
