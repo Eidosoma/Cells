@@ -1569,3 +1569,27 @@ into `visualizer/tests/engine-packages/m0-free-rotor/`, and the status line of t
 independent review of `ccd7edcf0..f4e496df6`, by a reviewer who built none of it, is under way at `8654ae820`; when
 the combined head is ready the lane sends its SHA, its checks and the engine's commits after `02392d392`, and the
 lead finishes the review of what changed and runs the combined gate.
+
+### The independent review, the search beyond it, and four limits: the lead, 10 December 2026
+
+The lead's independent review of the engine's side (a reviewer who built none of it, on the tree of `8654ae820`)
+asked for changes: five blocking faults (B1 to B5) and four smaller ones (NB1 to NB4), each a throw, a hang or a
+false refusal on input that is malformed or hostile, none a change of what a sound package means. The lane reproduced
+each with the reviewer's own inputs and mended each in an engine commit of its own with a row that fails before it,
+and, as the lead asked, searched for the same class of fault where the review had not looked. That search found
+fifteen more (F1 to F15). Twelve needed no ruling and are mended. Four needed a limit or a refusal, the same in both
+validators, which the lane built as proposals and put to the lead. **The lead agreed to all four as built:**
+
+| The fault | The lead |
+| --- | --- |
+| F2: nothing bounded the number of an array's axes | **Agreed:** `AXES_LIMIT` = 8, more is `array.descriptor`, said before any product of the shape is taken. |
+| F3: an array's chunks could share the same bytes, and the `size.cap` of a run's fields was said only after its rows were read | **Agreed:** chunks whose bytes overlap within a resource are refused as `chunk.bounds` before any byte is read, and the fields' declared total is held to `size.cap` before a read. |
+| F6: a place in a document was kept as a whole string for every problem said of it | **Agreed:** a place is carried as its parts and written only where it is said; at most `PLACES_LIMIT` = 16 places of `machine.path` are kept of one document, with a last line that says how many more; every place of a number that is not finite is still kept, so that its code stays exact. |
+| F8: a `.npz` member was held only to its own descriptor's claim | **Agreed:** held to the least of its claim and `RESOURCE_LIMIT`, by the size the archive's directory states and while it is decompressed, and refused past it as `npz.member`. |
+
+The lead will supply the gate's two parameters for the three test ids whose words were renamed (the rows `plant7`,
+`plant8` and `plant10` of the refusals table) and expects the parity file's new count with the combined head. Main
+moved on to `a890f2577` (D497) while the head was being made, changing nothing of the replay's files or of the viewer:
+**the combined head is sent level with main at `398e54c07`, and the Engine map is brought level with D497 in a small
+commit of the viewer's branch after revision 2.0 lands**, at the lead's word. The engine documents the map's refresh
+had listed as reading against the record are logged by the lead for the engine's side.
