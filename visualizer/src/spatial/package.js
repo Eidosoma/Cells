@@ -35,15 +35,14 @@
 // a 64-bit number with no slack. Each kind of domain is read by a class of its own (DomainReader, and one class for each
 // kind, named in READERS); the values on a domain's elements come from one typed kernel (DomainReader.elementsAt).
 //
-// It reads the tracks and the domains of the contract as it is frozen, revision 1.7 (check.js, TRACKS and DOMAINS), with
-// the cut of revision 2.0 drafted on this branch and not promoted: it reads the formats @3, and names a package of an
-// earlier revision (@2) as one that it no longer reads.
+// It reads the tracks and the domains of the contract at revision 2.0 (check.js, TRACKS and DOMAINS): it reads the
+// formats @3, and names a package of an earlier revision (@2) as one that it no longer reads.
 
 import { ArrayStore, sha256 } from "./arrays.js";
 import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, entityPlaces, eventPlaces, facesWrong, givesRange, isEarlierRevision, liesOn, memberIdsWrong, membersOf, membersWrong, rangesWrong, standsIn, tableWrong, tablesWrong } from "./check.js";
 import { openingOf } from "./comparisons.js";
 import { HINTS, drawnLeft, exchangeLeft, fieldEntries, openingLeft, presentationHeld, presentationWrong, selectLeft, seriesLeft, trailsLeft } from "./presentation.js";
-import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, own, ownValue, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, nestsPast, own, ownValue, safePath, sameTime } from "./contract.js";
 import { epochAt, valueAt } from "./fields.js";
 import { ExchangeReader, verifyExchanges } from "./exchange_reader.js";
 import { GridField, Pacer, verifyGrids } from "./grid_reader.js";
@@ -93,10 +92,18 @@ export function finiteSaid(problems, infinite) {
  * parsed, and for its numbers that are not finite (`infinite`, document -> places, where given: finiteSaid).
  */
 function parse(buffer, file, add, field = null, infinite = null) {
-  let data;
+  let data, text;
   try {
     // A byte order mark is kept, and is not JSON: a document that begins with one is refused, as the tools' validator does.
-    data = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buffer));
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buffer);
+    // O28 (the lead, 10 December 2026): a document nests at most 64 deep, found on its text before it is parsed, so that
+    // no walk over it (a path of a machine, its numbers, the checks) recurses past it (nestsPast; the tools' validator
+    // holds the same).
+    if (nestsPast(text)) {
+      add("json.invalid", `${file} nests deeper than ${LIMITS.depth}: a document nests at most ${LIMITS.depth} deep, and it is not read.`, file, field);
+      return undefined;
+    }
+    data = JSON.parse(text);
   } catch (error) {
     add("json.invalid", `${file} is not UTF-8 JSON (${String(error?.message || error).split("\n")[0].slice(0, 120)}).`, file, field);
     return undefined;
@@ -2584,7 +2591,10 @@ export class RunView {
       const ours = new Set([...first.values(), ...late.values()].flat()), kept = this.problems.filter((problem) => !ours.has(problem));
       const at = kept.filter((problem) => before.has(problem)).length;
       const block = names.flatMap((name) => first.get(name) ?? late.get(name) ?? []);
-      this.problems.splice(0, this.problems.length, ...kept.slice(0, at), ...block, ...kept.slice(at));
+      // Built as a list and put back one at a time, never spread into one call (F4 of the search).
+      const ordered = [...kept.slice(0, at), ...block, ...kept.slice(at)];
+      this.problems.length = 0;
+      for (const item of ordered) this.problems.push(item);
     }
     check.state = this.problems.length ? "refused" : "sound";
   }
@@ -2816,7 +2826,7 @@ function frameLayoutOf(run) {
       state[at] = 1;
       chain.push(at);
     }
-    order.push(...chain.reverse());
+    for (const at of chain.reverse()) order.push(at); // never spread into one call (F4 of the search)
   }
   for (const k of order) if (parent[k] >= 0 && order.indexOf(parent[k]) > order.indexOf(k)) parent[k] = -2; // a loop
   return { ids, place, how, parent, order, poseTracks, phaseTracks, local: new Float64Array(7), scratch: new Float64Array(14) };
@@ -2903,8 +2913,10 @@ export async function checkPackage(resolver, options = {}) {
   for (const entry of pkg.runs) {
     const run = await pkg.openRun(entry.run_id);
     await run.verify(options);
-    problems.push(...run.problems);
-    notes.push(...run.notes);
+    // One at a time, not spread into one call: a run of 300,000 problems passed the stack (F4 of the search, 10
+    // December 2026).
+    for (const item of run.problems) problems.push(item);
+    for (const item of run.notes) notes.push(item);
     if (run.read) seen.set(entry.run_id, { view: run.view, events: run.declaredEvents.all });
   }
   for (const entry of pkg.refused) await pkg.readRefusal(entry, add);

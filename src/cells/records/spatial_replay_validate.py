@@ -18,8 +18,10 @@ What it keeps to:
   * Times are compared as 64-bit numbers with no tolerance (section 9.1), and where two differ both places are named.
   * It judges no science: it says whether a package can be read, never whether a run is right.
 
-Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.7: revision 1.6, agreed
-1 December 2026, with the rows promoted on 7 December 2026); canonical validator under ``src/cells/records/``. This
+Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md and the contract's
+text, visualizer/schema/SPATIAL_REPLAY.md (revision 2.0, over revision 1.7: revision 1.6, agreed 1
+December 2026, with the rows promoted on 7 December 2026); canonical validator under
+``src/cells/records/``. This
 reader holds the documents and the tracks built so far: the manifest, a run's view (time, frames, entities and their
 lifetimes, relationships and the junctions they make, shapes of fifteen kinds, streams, phase tracks, quantities on
 entities with their masks (numbers, numbers over named members, vectors and categories, and how a quantity of
@@ -29,20 +31,20 @@ vertices, and events), its array index and its data. A track of a kind it does n
 in silence. Each kind of domain is a class (Domain, and one class for each kind, named in DOMAINS); each kind of shape
 is an entry of a table (SHAPES, its dimensions by their rules). Standard library only. Revision 1.7 added to revision
 1.6: surfaces (sheet_geometry@1, surface_quantity@1), the six forms and see_through of shape_forms@1, a quantity's
-members (quantity_members@1) and junctions (junctions@1). The breaking cut of revision 2.0, drafted on the viewer
-lane's branch and not promoted, writes the formats as @3 and the schema version as 3.0.0: a document of revision 1.6
-or 1.7 (@2) is refused by its format, and named as of an earlier revision. Its step 2 is drafted too: the manifest's
-parameters and comparisons, and a run's parameters and replicate (visualizer/docs/spatial_replay_v2/COMPARISONS.md),
-held from the manifest alone (check_comparisons) and across the views of the runs they name (check_comparison_runs),
-under six codes of their own. So is its step 3: a field given by a rule, a view's `fields`
-(visualizer/docs/spatial_replay_v2/FIELDS.md), held by check_fields under three codes of its own
-(field.field, field.epoch, field.rule) and value.finite, unit.norm, origin.kind, quantity.field and
-capability.undeclared; and a quantity's sampled_from, by check_sampled. So is its step 4, storage:
-each chunk's least and most of an array a scale is read from (chunk.range: check_ranges where an
-array is named, check_range where its rows are read), the end of an entity axis's map (an index
-that still gives index_maps.entity is array.descriptor), and the layout of an array cut into
-bricks (bricks_wrong, unbricked), which no array of this step gives: `bricks` and `brick` are
-refused by name as step 6's (chunk.brick), and array_bricks@1 is required by their presence.
+members (quantity_members@1) and junctions (junctions@1). Revision 2.0 writes the formats as @3
+and the schema version as 3.0.0: a document of revision 1.6 or 1.7 (@2) is refused by its
+format, and named as of an earlier revision. It adds the manifest's parameters and comparisons,
+and a run's parameters and replicate (visualizer/docs/spatial_replay_v2/COMPARISONS.md), held
+from the manifest alone (check_comparisons) and across the views of the runs they name
+(check_comparison_runs); a field given by a rule or on a grid, a view's `fields`, a quantity's
+sampled_from and an exchange between bodies and a field (FIELDS.md: check_fields,
+check_sampled); storage: each chunk's least and most of an array a scale is read from
+(chunk.range), no map of an entity axis or of a sample axis (array.descriptor), and arrays cut
+into bricks (array_bricks@1, bricks_wrong); populations, a large sheet stated through them, and
+summaries (POPULATIONS.md); body models and what models a part (BODY_MODELS.md,
+MODELLED_PARTS.md); a document of hints on how a package is first shown (PRESENTATION.md:
+presentation_held, the note presentation.dropped); and a document nests at most 64 deep
+(json.invalid past it).
 """
 
 from __future__ import annotations
@@ -56,8 +58,10 @@ import math
 import operator
 import re
 import stat
+import struct
 import sys
 import zipfile
+import zlib
 from array import array
 from pathlib import Path
 
@@ -68,6 +72,20 @@ if not __package__:  # Run as a file, not as cells.records.spatial_replay_valida
 from cells.records import spatial_replay_contract as C  # noqa: E402
 from cells.records.spatial_replay_npy import read_npy  # noqa: E402
 
+try:
+    from lzma import LZMAError
+except ImportError:  # a Python with no lzma reads no LZMA member: zipfile says RuntimeError
+    LZMAError = RuntimeError
+
+# What reading a member of a .npz of untrusted bytes may raise (B4 of the lead's review): a member
+# not there (KeyError), bytes that are not a .npy (ValueError, from read_npy), a zip that is not
+# one, ends or is bad (BadZipFile, EOFError, zlib.error, struct.error, OSError; a bzip2 stream
+# OSError, an LZMA stream LZMAError), an encrypted member (RuntimeError) and a compression zipfile
+# does not read (NotImplementedError).
+UNREADABLE_ZIP = (
+    KeyError, ValueError, OSError, EOFError, RuntimeError, NotImplementedError, struct.error,
+    zlib.error, zipfile.BadZipFile, LZMAError,
+)
 SENTENCE_LIMIT = 2_000
 # A path of a machine: a home, a mount or another root folder of one, or a drive letter (ASCII classes: the reader's
 # validator matches the same strings).
@@ -165,7 +183,10 @@ CODES = {
         " length over the cap, and is not read; or a run's fields over all their levels, with"
         " their masks, are over 4 GiB.",
     ),
-    "json.invalid": ("problem", "A document is not UTF-8 JSON, or holds NaN or Infinity."),
+    "json.invalid": (
+        "problem",
+        "A document is not UTF-8 JSON, holds NaN or Infinity, or nests deeper than 64.",
+    ),
     "machine.path": ("problem", "A package holds a path of a machine."),
     # the manifest
     "manifest.format": ("problem", "The manifest's format is not cells.experiment_package@3; a file of the first replay path, or of an earlier revision of this contract (@2), is named as such."),
@@ -618,6 +639,17 @@ def infinite_paths(data, at=""):
     return []
 
 
+def long_integer(text):
+    """A JSON integer as it is written; one of more digits than int() reads (Python's limit, 4,300
+    digits) is -inf or inf, a number that is not finite, as an integer too large for a 64-bit
+    number is (C.number), and as JSON.parse gives the reader (NB2 of the lead's review, 10 December
+    2026: before, the document was json.invalid here and value.finite there)."""
+    try:
+        return int(text)
+    except ValueError:
+        return -math.inf if text.startswith("-") else math.inf
+
+
 def finite_said(report):
     """The lead's ruling of 9 December 2026: a number of JSON that is not finite (a literal too
     large for a 64-bit number) is value.finite wherever a validator reads a number, and nothing
@@ -709,6 +741,12 @@ class Package:
                 if missing:
                     add(missing, f"{path} is not there.", path, field)
                 return None
+            except OSError as error:
+                # A path the system cannot reach (a name too long for it, a folder it may not read):
+                # it is not there to be read, as the reader says it (B4 of the lead's review).
+                if missing:
+                    add(missing, f"{path} cannot be reached ({error.strerror}).", path, field)
+                return None
             if stat.S_ISLNK(st.st_mode):
                 add("path.link", f"{here.relative_to(full).as_posix()} is a link: a package holds its files itself, and no link is followed.", path, field)
                 return None
@@ -718,8 +756,13 @@ class Package:
         if st.st_size > limit:
             add(cap, f"{path} is {st.st_size:,} bytes, over {over}: it is not read.", path, field)
             return None
-        with open(here, "rb") as stream:
-            raw = stream.read(limit + 1)
+        try:
+            with open(here, "rb") as stream:
+                raw = stream.read(limit + 1)
+        except OSError as error:
+            if missing:
+                add(missing, f"{path} cannot be read ({error.strerror}).", path, field)
+            return None
         if len(raw) > limit:
             add(cap, f"{path} grew past {over} while it was read.", path, field)
             return None
@@ -741,13 +784,25 @@ class Package:
         self.parsed[path] = None
         self.unparsed.add(path)  # until it is parsed: a document that is JSON `null` is read, and is not this
         try:
-            # A document that begins with a byte order mark is not JSON (json.loads refuses it). An integer is kept as it
-            # is written, so that the packager carries it over unchanged; one too large for a 64-bit number is no number
-            # where a number is held (C.number), as it is not to the reader.
-            data = json.loads(raw.decode("utf-8"), parse_constant=refuse)
+            text = raw.decode("utf-8")
         except UnicodeDecodeError:
             self.report.add(invalid, f"{path} is not UTF-8 text.", path, field)
             return None
+        # O28 (the lead, 10 December 2026): a document nests at most C.DEPTH_LIMIT deep, found on
+        # its text before it is parsed, so that neither the parser nor a walk over the document
+        # recurses past it (the reader holds the same).
+        if C.nests_past(text):
+            limit = C.DEPTH_LIMIT
+            said = f"{path} nests deeper than {limit}: a document nests at most {limit} deep"
+            self.report.add(invalid, f"{said}, and it is not read.", path, field)
+            return None
+        try:
+            # A document that begins with a byte order mark is not JSON (json.loads refuses it). An
+            # integer is kept as it is written, so that the packager carries it over unchanged; one
+            # too large for a 64-bit number is no number where a number is held (C.number), as it is
+            # not to the reader. One of more digits than int() reads (4,300) is a number that is not
+            # finite, as JSON.parse gives the reader Infinity (NB2 of the lead's review).
+            data = json.loads(text, parse_constant=refuse, parse_int=long_integer)
         except (ValueError, RecursionError) as error:
             self.report.add(invalid, f"{path} is not JSON ({str(error).splitlines()[0][:120]}).", path, field)
             return None
@@ -906,7 +961,11 @@ NO_ENTITY_MAP = (
     "maps its entity axis (index_maps.entity), which revision 2.0 removed: a place along an"
     " entity axis is the track's own entity_ids, in order"
 )
-
+# O29 (the lead, 10 December 2026): a sample axis is not mapped (rule 14), with no exception.
+NO_SAMPLE_MAP = (
+    "maps its sample axis (index_maps.sample): rule 14 maps a component axis and a curve's"
+    " points, and no other axis"
+)
 
 # ---------------------------------------------------------------- each chunk's least and most
 
@@ -1067,8 +1126,9 @@ def bricks_wrong(rows, grid, bricks, cell_bytes, chunks):
     giving the run's rows; a brick is a whole number within the grid for each axis ("outside"),
     stands once in its run ("twice"), and none is left out ("missing"); a chunk holds row_count
     times its brick's cells times cell_bytes, a brick at the grid's high edge only the cells there
-    are, nothing padded ("bytes"). No array of revision 2.0's step 4 gives bricks: step 6's
-    validators call this for a field's arrays. The reader's bricksWrong gives the same."""
+    are, nothing padded ("bytes"). The arrays of a field given on a grid give bricks (a field's
+    samples and an exchange's arrays, as the packager cuts them). The reader's bricksWrong gives
+    the same."""
     good = isinstance(bricks, list) and len(bricks) == len(grid)
     if not (good and all(C.whole(b) and b >= 1 for b in bricks)):
         return "bricks", f"its bricks are not a whole number from 1 for each of {len(grid)} axes"
@@ -1078,7 +1138,9 @@ def bricks_wrong(rows, grid, bricks, cell_bytes, chunks):
         # are not listed, however many the grid's numbers make).
         said = f"its {len(chunks)} chunks cannot hold the {math.prod(counts)} bricks of a run"
         return "missing", said
-    order = [list(place) for place in itertools.product(*(range(n) for n in counts))]
+    # The bricks of a run in C order, made as each run is read: never all of them at once, which
+    # a grid's numbers could make past any bound (B2 of the lead's review: an array of no rows
+    # built every brick of its grid). With rows, the line above holds a run's bricks to its chunks.
     row, k = 0, 0
     while row < rows:
         if k >= len(chunks):
@@ -1086,8 +1148,9 @@ def bricks_wrong(rows, grid, bricks, cell_bytes, chunks):
         start, count = chunks[k].get("row_start"), chunks[k].get("row_count")
         if not (C.whole(start) and C.whole(count) and start == row and 1 <= count <= rows - row):
             return "rows", f"chunk {k} starts at row {start!r} with {count!r} rows, at row {row}"
-        seen = []
-        for wanted in order:
+        seen = set()  # the run's bricks so far, as tuples (F1 of the search: a list was scanned)
+        for place in itertools.product(*(range(n) for n in counts)):
+            wanted = list(place)
             if k >= len(chunks):
                 return "missing", f"the run of rows from {row} ends before its brick {wanted}"
             chunk = chunks[k]
@@ -1098,7 +1161,7 @@ def bricks_wrong(rows, grid, bricks, cell_bytes, chunks):
             brick = [int(n) for n in brick]
             if any(n < 0 or n >= c for n, c in zip(brick, counts, strict=True)):
                 return "outside", f"chunk {k} gives the brick {brick}, outside the grid's {counts}"
-            if brick in seen:
+            if tuple(brick) in seen:
                 return "twice", f"chunk {k} gives the brick {brick} twice in the run from row {row}"
             if brick != wanted:
                 return "missing", f"chunk {k} gives the brick {brick}, and {wanted} is next"
@@ -1109,7 +1172,7 @@ def bricks_wrong(rows, grid, bricks, cell_bytes, chunks):
             length = chunk.get("byte_length")
             if not (C.whole(length) and length == held):
                 return "bytes", f"chunk {k} is {length!r} bytes, its cells {held}"
-            seen.append(brick)
+            seen.add(tuple(brick))
             k += 1
         row += count
     if k != len(chunks):
@@ -1239,7 +1302,13 @@ class Index:
                 sound = False
             else:
                 if locator["kind"] == "raw" and locator["byte_length"] != chunk["row_count"] * row:
-                    report.add("chunk.length", f"{file}: chunk {k} of {key!r} is {locator['byte_length']:,} bytes for {chunk['row_count']:,} rows of {row} bytes.", file, at)
+                    # A row past a data file is said so: a shape's product may have more digits
+                    # than str() writes (F2 of the search, 10 December 2026: 300 axes of 2**53-1).
+                    cap = C.RESOURCE_LIMIT
+                    each = f"{row}" if row <= cap else f"more than {cap:,}"
+                    said = f"is {locator['byte_length']:,} bytes for {chunk['row_count']:,} rows"
+                    said = f"{file}: chunk {k} of {key!r} {said} of {each} bytes."
+                    report.add("chunk.length", said, file, at)
                     sound = False
                 if self.level == "play":
                     chunk.update(byte_offset=locator["byte_offset"], byte_length=locator["byte_length"])
@@ -1257,6 +1326,12 @@ class Index:
         """Whether an array's maps are the contract's (said where not): no map of an entity axis,
         and one id for each place along an axis it maps, each in words, no two the same."""
         report, file, field, sound = self.package.report, self.file, f"arrays.{key}", True
+        # Each axis's first place, looked up once (F12 of the search of 10 December 2026: a list's
+        # `in` and `index` for each map made many maps over many axes cost their product).
+        places = {}
+        for at, name in enumerate(axes):
+            if isinstance(name, str):
+                places.setdefault(name, at)
         for axis, ids in d.get("index_maps", {}).items():
             if axis == "entity":
                 # Revision 2.0 removed the map of an entity axis (POPULATIONS.md, answer 12): a
@@ -1266,9 +1341,16 @@ class Index:
                 report.add("array.descriptor", said, file, f"{field}.index_maps.entity")
                 sound = False
                 continue
+            if axis == "sample":
+                # O29 (the lead, 10 December 2026): rule 14 maps a component axis and a curve's
+                # points, and no other; a map of a sample axis is refused, where it was passed over.
+                said = f"{file}: the array {key!r} {NO_SAMPLE_MAP}."
+                report.add("array.descriptor", said, file, f"{field}.index_maps.sample")
+                sound = False
+                continue
             # One id for each place along the axis, each in words, no two the same.
-            listed = isinstance(ids, list) and axis in axes
-            listed = listed and len(ids) == shape[axes.index(axis)]
+            listed = isinstance(ids, list) and axis in places
+            listed = listed and len(ids) == shape[places[axis]]
             listed = listed and all(is_text(item) for item in ids) and len(set(ids)) == len(ids)
             if not listed:
                 said = f"maps its axis {axis!r} to a list that is not one id for each place"
@@ -1488,7 +1570,9 @@ class Index:
                         if info.file_size > chunk["row_count"] * C.row_bytes(d["dtype"], d["shape"]) + 65_536:
                             raise ValueError("the member is larger than its descriptor says")
                         member = read_npy(archive.read(info), where["member"])
-                except (KeyError, ValueError, OSError, zipfile.BadZipFile) as error:
+                # What a zip of untrusted bytes may raise beside these (B4 of the lead's review): an
+                # encrypted member, a compression it does not read, a stream that ends or is bad.
+                except UNREADABLE_ZIP as error:
                     report.add("npz.member", f"{self.file}: the member {where['member']!r} of {where['resource']} cannot be read ({str(error)[:120]}).", self.file, f"arrays.{key}")
                     return None
                 if member.descr != C.NPY_DESCR[d["dtype"]] or list(member.shape) != [chunk["row_count"], *d["shape"][1:]]:
@@ -2196,6 +2280,7 @@ def check_tracks(
                 item = {"track": name, "segment": segment, "entry": entry, "fitted": fitted}
                 item |= {"complete": len(fitted) == len(roles), "at": here, "times": times}
                 item |= {"ruled": ruled and listed, "left_limit": left, "population": populated}
+                item["sound"] = populated or ids is not None  # its entities held (B1, the review)
                 exchanges.append(item)
                 continue
             if kind == "field":
@@ -4055,7 +4140,12 @@ def level_row(values, keep, cells, per, factor, at, dtype):
         return out, bytes(valid)
     sums = [array("d", bytes(8 * count)) for _ in range(per)]
     reads = array("I", bytes(4 * count)) if keep is not None else None
-    for dz, dy, dx in itertools.product(range(factor), repeat=3):
+    # An offset at or past the grid along an axis adds no fine cell to any coarse cell, so each
+    # axis's offsets stop at the grid's cells: the sums add the same numbers in the same order,
+    # and a level of a factor far past the grid (a valid 1-cell grid's level of 4096) costs its
+    # cells, not factor**3 (B3 of the lead's review).
+    offsets = (range(min(factor, n)) for n in (nz, ny, nx))
+    for dz, dy, dx in itertools.product(*offsets):
         many = len(range(dx, nx, factor))
         if not many:
             continue
@@ -4762,6 +4852,10 @@ def check_on_exchanges(
             if found is None:
                 continue
             places, columns = found["member_count"], population.table(found["epoch_id"])
+        elif not item["sound"]:
+            # Its entity_ids are not declared entities, each once (said of the track, track.entity):
+            # its bodies cannot be counted, and its rows are not read (B1, the lead's review).
+            continue
         else:
             places = len(track["entity_ids"])
         cells = grid_cells(epoch["grid"])
@@ -6679,6 +6773,10 @@ def main(argv=None):
     parser.add_argument("--json", action="store_true", help="the report as JSON")
     parser.add_argument("--codes", action="store_true", help="every code with its kind and what it means")
     args = parser.parse_args(argv)
+    # A package's words may hold a lone surrogate (JSON's "\ud800"), which a strict UTF-8 stream
+    # cannot write: it is written escaped (F15 of the search, 10 December 2026).
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     if args.codes:
         print(json.dumps({code: {"kind": kind, "means": means} for code, (kind, means) in CODES.items()}, indent=1) if args.json else "\n".join(f"{code}  ({kind})  {means}" for code, (kind, means) in CODES.items()))
         return 0

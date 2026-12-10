@@ -9,7 +9,7 @@
 //     turn about +z takes +x to +y; a speed is a torque over a drag), never to a round trip through this code.
 //
 // Every number is invented and every package says so, but one: the engine's real run of Milestone 0, committed as the
-// source package its recorder wrote (tests/engine-packages/m0-free-rotor-lane-5), held to numbers derived by hand from its own
+// source package its recorder wrote (tests/engine-packages/m0-free-rotor), held to numbers derived by hand from its own
 // parameters. No world is compiled, no engine is run and no browser is started. The packages are written under out/, in
 // this test's own scratch folder.
 //
@@ -23,10 +23,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { NAMES, TYPED } from "../src/spatial/contract.js";
+import { levelMade } from "../src/spatial/grid_reader.js";
 import { apply } from "../src/spatial/math.js";
 import { DIMENSIONS, HANDS, SHAPES, bricksWrong } from "../src/spatial/check.js";
 import { brickPlace } from "../src/spatial/arrays.js";
@@ -470,6 +471,22 @@ const modelOf = (view) => view.body_models[0];
 const entryOf = (view, id) => view.detail.physical_approximation.find((entry) => entry.id === id);
 /** A value written into a document as text where JSON.stringify cannot write it (a number too large for 64 bits). */
 const asText = (file, text) => writeFileSync(file, readFileSync(file, "utf8").replace('"BIG"', text));
+/** B1's rows: the exchange two-levels-exchange of the run taken, its entity_ids `ids` (undefined: left out), and its
+ *  arrays over no places, each chunk of no bytes, so that they fit an exchange of no bodies. */
+const unheldExchange = (ids) => (b) => {
+  b.view((v) => {
+    const track = v.tracks.find((item) => item.track_id === "two-levels-exchange");
+    if (ids === undefined) delete track.entity_ids;
+    else track.entity_ids = ids;
+  });
+  b.index((i) => {
+    for (const [key, d] of Object.entries(i.arrays)) {
+      if (!key.startsWith("two-levels-exchange-")) continue;
+      d.shape[1] = 0;
+      for (const chunk of d.chunks) Object.assign(chunk, { byte_offset: 0, byte_length: 0 }), delete chunk.value_min, delete chunk.value_max;
+    }
+  });
+};
 const BREACHES = [
   { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
   // A package of revision 1.6 or 1.7 of this contract (its formats @2, its schema version 2.0.0), which a reader of
@@ -958,6 +975,10 @@ const BREACHES = [
   // array is declared, as a map that is not the contract's is, and the array is not read on.
   { ...TURNS, name: "an array that still maps its entity axis", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays["shaft-phase-values"].index_maps.entity = ["shaft-0"])) },
   { ...JOINED, name: "an array of members that still maps its entity axis", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays["cell-amount-values"].index_maps = { entity: ["cell-0", "cell-1", "cell-2", "cell-3"] })) },
+  // O29 (the lead, 10 December 2026): a map of a sample axis, one id for each of its places, passed over before, is
+  // refused as one of an entity axis is, so that rule 14 holds with no exception.
+  { ...TURNS, name: "a segment's times that map their sample axis", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays["shaft-time"].index_maps.sample = Array.from({ length: i.arrays["shaft-time"].shape[0] }, (_, k) => `t${k}`))) },
+  { ...TURNS, name: "a phase's values that map their sample axis", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays["shaft-phase-values"].index_maps.sample = Array.from({ length: i.arrays["shaft-phase-values"].shape[0] }, (_, k) => `t${k}`))) },
   // Bricks are a field's on a grid (step 6): no array of step 4 gives them, so both validators refuse them by name wherever
   // they stand, and require array_bricks@1 by their presence. What of their layout is held now is held by the test below.
   { ...TURNS, name: "an array that gives bricks, its run requiring array_bricks@1", code: "chunk.brick", make: (b) => (b.manifest((m) => m.required_capabilities.push("array_bricks@1")), b.view((v) => v.required_capabilities.push("array_bricks@1")), b.index((i) => (i.arrays["sparse-angle-values"].bricks = [1]))) },
@@ -1095,6 +1116,9 @@ const BREACHES = [
   { ...BODIES, name: "a member's id written with a leading zero, on a track", code: "entity.id", make: (b) => b.view((v) => (trackOf(v, "followed-poses").entity_ids[0] = "bodies:04")) },
   { ...BODIES, name: "a member's id written with a sign, where a declaration of detail applies", code: "entity.id", make: (b) => b.view((v) => (v.detail.recording_reduction[0].applies_to.entities[0] = "bodies:+4")) },
   { ...BODIES, name: "a member's id of a number past a uint32, on a shape", code: "entity.id", make: (b) => b.view((v) => (shapeOf(v, "body-4-capsule").entity_id = "bodies:4294967296")) },
+  // Found by the search the lead's review asked for (10 December 2026): a member's number of 5,000 digits, which made the
+  // tools' validator throw (int() past 4,300 digits), entity.id in both, as the reader said it.
+  { ...BODIES, name: "a member's id of 5,000 digits, on a track", code: "entity.id", make: (b) => b.view((v) => (trackOf(v, "followed-poses").entity_ids[1] = `bodies:${"1".repeat(5000)}`)) },
   { ...BODIES, name: "a member's id that stands in no table, at a relationship's end", code: "entity.id", make: (b) => b.view((v) => (v.relationships[0].from = "bodies:99")) },
   { ...BODIES, name: "a member's id that stands in no table, among an event's entities", code: "entity.id", make: (b) => b.view((v) => (v.events[0].entity_ids[1] = "bodies:99")) },
   // No state outside a life (rule 5), read from the table: on the population's tracks and on a followed member's own.
@@ -1387,6 +1411,20 @@ const BREACHES = [
   { ...COMPARED, name: "a path of a machine in a presentation", code: "machine.path", make: (b) => b.hints((d) => (d.says = "Written at /srv/runs/abc.")) },
   { ...COMPARED, name: "a presentation whose length and digest the manifest does not give", code: "document.missing", make: (b) => b.manifest((m) => (m.presentation.documents = {})) },
   { ...COMPARED, name: "a presentation changed under the manifest's digest", code: "document.digest", stamp: false, make: (b) => b.hints((d) => (d.says = "Other words.")) },
+  // The lead's review of 10 December 2026. B1: an exchange's entity_ids that are not its bodies' ids, its arrays over no
+  // places so that they fit; each stopped one validator or both (a KeyError or a TypeError) or the two said different
+  // codes. Now track.entity in both, and its entries not read.
+  ...[["left out", undefined], ["null", null], ["a number", 5], ["true", true], ["an empty string", ""], ["an object", {}]].map(([kind, ids]) => ({ ...TAKEN, name: `an exchange's entity_ids ${kind}, its arrays over no places (B1)`, code: "track.entity", make: unheldExchange(ids) })),
+  // B4: a path with a part of 300 characters, which the system cannot reach (ENAMETOOLONG, out of the tools' validator):
+  // a file that is not there, as the reader says it.
+  { ...TURNS, name: "a view's path with a part of 300 characters (B4)", code: "path.missing", also: ["document.missing", "index.field"], make: (b) => b.manifest((m) => (m.runs[0].view = `runs/${"a".repeat(300)}/view.json`)) },
+  // F9 of the search the review asked for: a view this user may not read (EACCES, thrown out of the reader's folder
+  // resolver before), a file that is not there in both.
+  { ...TURNS, name: "a view that may not be read (F9 of the search)", code: "path.missing", stamp: false, make: (b) => chmodSync(b.viewFile(), 0) },
+  // NB1: a pair's member whose number a uint32 does not hold, taken by its form before. NB2: an integer of 4,301 digits,
+  // more than Python's int() reads (json.invalid in the tools' validator before, value.finite in the reader).
+  { of: "field-exchange-paired", run: "taken", name: "a pair's member whose number a uint32 does not hold (NB1)", code: "comparison.pair", make: (b) => b.manifest((m) => (m.comparisons.at(-1).pairs.entities[0].crowd = "swarm:4294967296")) },
+  { ...GRID, name: "a grid's spacing of 4,301 digits (NB2)", code: "value.finite", make: (b) => (b.view((v) => (gridOf(v).spacing[2] = "BIG")), asText(b.viewFile(), `1${"0".repeat(4300)}`)) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -1394,6 +1432,7 @@ const SOURCE_BREACHES = [
   { of: "driven-shaft", name: "an .npz member that is not there", code: "npz.member", make: (folder) => edit(path.join(folder, "runs", "drag-2", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0].source.member = "another")) },
   { of: "driven-shaft", name: "a source chunk located as a play chunk is", code: "chunk.source", make: (folder) => edit(path.join(folder, "runs", "drag-1", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0] = { resource: "data/native-0000.bin", byte_offset: 0, byte_length: 1032, row_start: 0, row_count: 129, time_min_s: 0, time_max_s: 2 })) },
   { of: "gaps", name: "a run with both a source index and a play index", code: "run.entry", make: (folder) => edit(path.join(folder, NAMES.manifest_file), (m) => (m.runs[0].replay = "runs/masked/replay.json")) },
+  { of: "driven-shaft", name: "a source array that maps its sample axis (O29)", code: "array.descriptor", make: (folder) => edit(path.join(folder, "runs", "drag-1", "source_arrays.json"), (i) => (i.arrays["phase-s0"].index_maps.sample = Array.from({ length: i.arrays["phase-s0"].shape[0] }, (_, k) => `t${k}`))) },
   { of: "gaps", name: "a refused pick whose source document gives no reason", code: "refused.file", make: (folder) => edit(path.join(folder, "runs", "refused", "REFUSED.json"), (d) => (d.reason = "")) },
   // A source package states no reduction of the packaging: no packager has made one yet.
   { of: "driven-shaft", name: "a recording reduction of the packaging in a source package", code: "detail.field", make: (folder) => edit(path.join(folder, "runs", "drag-1", "view.json"), (v) => (v.detail.recording_reduction[0].stage = "packaging")) },
@@ -1471,6 +1510,72 @@ test("the two validators pass the sound packages and give the same code for each
   assert.deepEqual(codesOf(await checkPackage(folderResolver(sources[0]))), ["manifest.level"]);
 });
 
+// The lead's review of 10 December 2026, B2 and B3: work that a package's numbers ask for past its bytes, each validator
+// held to a time limit the old walks run far past. B2: an array of no rows whose bricks are 2000 along each of three axes
+// (a play package otherwise sound), where the tools' validator made each of 8,000,000,000 bricks' places and the
+// reader's ran out of stack. B3: a level of the factor 4096 of a grid of one cell, which a valid package may give and
+// the tools' validator made by walking 4096**3 offsets; and each level the tools' validator makes is the reader's
+// levelMade bit for bit, on a grid whose high edges leave partial coarse cells, at factors 2 to 16 (past the grid), with
+// 1 and 3 members, in 32 and 64 bits.
+const LEVEL_ROWS = `
+import json, sys
+from array import array
+sys.path.insert(0, sys.argv[1])
+from cells.records import spatial_replay_validate as V
+out = []
+for cells, per, factor, dtype, values in json.load(sys.stdin):
+    made, valid = V.level_row(array("d" if dtype == "float64" else "f", values), None, cells, per, factor, "cell", dtype)
+    out.append([list(made), list(valid)])
+json.dump(out, sys.stdout)
+`;
+test("work a package's numbers ask for past its bytes is bounded in both validators (B2, B3 of the lead's review)", { timeout: 120_000 }, async () => {
+  const folder = path.join(scratch, "bounded", "bricks");
+  cpSync(path.join(play, GRID.of), folder, { recursive: true });
+  const unused = { array_id: "no-rows-bricked", dtype: "float32", byte_order: "little", order: "C", shape: [0, 2000, 2000, 2000], axes: ["sample", "z", "y", "x"], index_maps: {}, bricks: [1, 1, 1], chunks: [] };
+  breaker(folder, GRID.run).index((i) => (i.arrays[unused.array_id] = unused));
+  restamp(folder);
+  const said = python([path.join(TOOLS, "check_replay_package.py"), "--json", folder], { timeout: 20_000 });
+  assert.equal(said.signal, null, "the tools' validator ran past 20 s on bricks of no rows");
+  assert.deepEqual([JSON.parse(said.stdout)].flat()[0].problems, []);
+  let started = performance.now();
+  assert.deepEqual(await checkPackage(folderResolver(folder)), { readable: true, problems: [], notes: [] });
+  assert.ok(performance.now() - started < 10_000, "the reader's validator ran past 10 s on bricks of no rows");
+  const rows = [[[1, 1, 1], 1, 4096, "float64"]];
+  for (const per of [1, 3]) for (const dtype of ["float32", "float64"]) for (const factor of [2, 4, 8, 16]) rows.push([[3, 5, 7], per, factor, dtype]);
+  const given = rows.map(([cells, per, factor, dtype]) => {
+    const size = cells[0] * cells[1] * cells[2] * per;
+    const values = Array.from({ length: size }, (_, k) => Math.sin(k * 0.37) * 10 ** (k % 5));
+    return [cells, per, factor, dtype, dtype === "float32" ? values.map(Math.fround) : values];
+  });
+  const made = spawnSync("python3", ["-I", "-B", "-c", LEVEL_ROWS, path.join(ROOT, "..", "src")], { input: JSON.stringify(given), encoding: "utf8", timeout: 20_000, maxBuffer: 64 << 20 });
+  assert.equal(made.signal, null, "the tools' level_row ran past 20 s");
+  assert.equal(made.status, 0, made.stderr);
+  started = performance.now();
+  const ours = given.map(([cells, per, factor, dtype, values]) => {
+    const level = levelMade(TYPED[dtype].from(values), null, cells, per, 1, factor, "cell", dtype);
+    return [Array.from(level.values), Array.from(level.valid)];
+  });
+  assert.ok(performance.now() - started < 10_000, "the reader's levelMade ran past 10 s");
+  assert.deepStrictEqual(JSON.parse(made.stdout), ours);
+  // The search the review asked for. F4: a run of 300,000 problems (an index of 300,000 arrays that are no descriptors)
+  // spread into one call passed the reader's stack. F12: an array of 30,000 axes of one place, each but the first mapped,
+  // cost the axes times the maps in both validators. Each now answers in both within the limits, with the same codes.
+  const widened = ["sample", ...Array.from({ length: 29999 }, (_, k) => `a${k}`)];
+  const wide = { array_id: "wide", dtype: "uint8", byte_order: "little", order: "C", shape: widened.map(() => 1), axes: widened, index_maps: Object.fromEntries(widened.slice(1).map((axis) => [axis, ["x"]])), chunks: [{ resource: "data/segment-0000-0000.bin", row_start: 0, row_count: 1, byte_offset: 0, byte_length: 1 }] };
+  for (const [name, change] of [["many", (i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0))], ["wide", (i) => (i.arrays.wide = wide)]]) {
+    const at = path.join(scratch, "bounded", name);
+    cpSync(path.join(play, TURNS.of), at, { recursive: true });
+    breaker(at, TURNS.run).index(change);
+    restamp(at);
+    const theirs = python([path.join(TOOLS, "check_replay_package.py"), "--json", at], { timeout: 30_000, maxBuffer: 512 << 20 });
+    assert.equal(theirs.signal, null, `the tools' validator ran past 30 s on ${name}`);
+    started = performance.now();
+    const ours = await checkPackage(folderResolver(at));
+    assert.ok(performance.now() - started < 10_000, `the reader's validator ran past 10 s on ${name}`);
+    assert.deepEqual(codesOf(ours), codesOf([JSON.parse(theirs.stdout)].flat()[0]), name);
+  }
+});
+
 // ---------------------------------------------------------------- how a package is first shown (revision 2.0, step 7)
 
 // The fixture comparisons' document of hints opens on its comparison two-models at 0.5 s before, from the side, with the
@@ -1515,6 +1620,16 @@ const DROPPED = [
   { ...COMPARED, name: "trails of a member written with a leading zero", make: (b) => b.hints((d) => (d.opening.trails_of = "bodies:07")) },
   { ...COMPARED, name: "a trail's length in the opening", make: (b) => b.hints((d) => (d.opening.trail_s = 2)) },
   { ...COMPARED, name: "a part selected by a number", make: (b) => b.hints((d) => (d.opening.select = 7)) },
+  // O25's ninth choice, in the lead's words (10 December 2026): a JSON number too large for a 64-bit float inside the
+  // document of hints drops the document (presentation.dropped), a stated exception to value.finite, so that a bad hint
+  // never refuses a package that is otherwise sound.
+  { ...COMPARED, name: "a hinted time too large for a 64-bit float (O25's ninth choice)", make: (b) => (b.hints((d) => (d.opening.time_s = "BIG")), asText(b.hintsFile(), "1e400")) },
+  // The lead's review of 10 December 2026. NB1: a member whose number a uint32 does not hold, taken by its form before.
+  // NB2: an integer of 4,301 digits, more than Python's int() reads, the same (json.invalid in the tools' validator, and
+  // the package refused, before).
+  { ...COMPARED, name: "trails of a member whose number a uint32 does not hold (NB1)", make: (b) => b.hints((d) => (d.opening.trails_of = "bodies:4294967296")) },
+  { ...COMPARED, name: "a series' member of 20 digits (NB1)", make: (b) => b.hints((d) => (d.charts[0].series[0].entity_id = `bodies:${"9".repeat(20)}`)) },
+  { ...COMPARED, name: "a hinted time of 4,301 digits (NB2)", make: (b) => (b.hints((d) => (d.opening.time_s = "BIG")), asText(b.hintsFile(), `1${"0".repeat(4300)}`)) },
 ];
 // No breach: what is wrong only against a run, a kind of chart no reader knows yet, and charts past the ones opened
 // first. Both validators pass these with nothing said; the reader says each where it stands (hint).
@@ -1711,6 +1826,51 @@ test("a chart of a hint: its rules are one in both validators", () => {
     if (ours !== theirs[k]) wrong.push(`${JSON.stringify(chart)}: the reader ${ours}, the tools ${theirs[k]}`);
   }
   assert.deepEqual(wrong, []);
+});
+
+test("a document nests at most 64 deep: 64 is read, 65 and far past it are json.invalid in both validators, and neither stops", async () => {
+  // Its seconds: about 2 (65 copies of comparisons and driven-shaft, each read by the tools' validator and the packed ones
+  // by the reader's). Its reason: O28, the lead's cap of 10 December 2026. Every JSON document a validator reads, at the
+  // source level and packed, is given a list as its first field, so that the document nests 2, 64, 65, 3,000 and 20,000
+  // deep (its own object counted: {} 1 deep, [[1]] 2). At 64 each validator says what it says at 2; from 65, json.invalid
+  // of that document. The tools' validator stopped at 497 before (a walk that recursed) and the reader at about 2,022: the
+  // depth is now found on the text before it is parsed (nests_past, nestsPast).
+  const DEPTHS = [2, 64, 65, 3000, 20000], compared = ["comparisons", "runs/as-set-0"], events = ["driven-shaft", "runs/drag-1"];
+  const levels = {
+    source: [fixtures, [[compared, NAMES.manifest_file], [compared, NAMES.presentation.file], [compared, "view.json"], [compared, "source_arrays.json"], [compared, "evidence.json"], [events, "events.json"]]],
+    play: [play, [[compared, NAMES.manifest_file], [compared, NAMES.presentation.file], [compared, NAMES.report_file], [compared, "view.json"], [compared, "replay.json"], [compared, "evidence.json"], [events, "events.json"]]],
+  };
+  const made = [];
+  for (const [level, [root, documents]] of Object.entries(levels)) {
+    for (const [[name, run], file] of documents) {
+      const document = file.endsWith(".json") && !file.includes("/") && [NAMES.manifest_file, NAMES.presentation.file, NAMES.report_file].includes(file) ? file : `${run}/${file}`;
+      for (const depth of DEPTHS) {
+        const folder = path.join(scratch, "deep", `${made.length}`.padStart(3, "0")), base = path.join(root, name);
+        cpSync(base, folder, { recursive: true });
+        const file = path.join(folder, document), text = readFileSync(file, "utf8");
+        assert.ok(text.startsWith("{"), document);
+        writeFileSync(file, `{"deep": ${"[".repeat(depth - 1)}${"]".repeat(depth - 1)}, ${text.slice(1)}`);
+        if (level === "play" && document !== NAMES.manifest_file) restamp(folder); // the manifest gives no digest of its own
+        made.push({ level, document, depth, folder });
+      }
+    }
+  }
+  const said = tool("check_replay_package.py", "--json", ...made.map((item) => item.folder));
+  assert.equal(said.status, 1, said.stderr);
+  const theirs = JSON.parse(said.stdout), codes = (report) => [...new Set(report.problems.map((item) => item.code))].sort();
+  const found = new Map(), wrong = [];
+  for (const [k, item] of made.entries()) {
+    const tools = codes(theirs[k]), reader = item.level === "play" ? codes(await checkPackage(folderResolver(item.folder))) : tools;
+    found.set(`${item.level} ${item.document} ${item.depth}`, tools);
+    if (JSON.stringify(tools) !== JSON.stringify(reader)) wrong.push(`${item.level} ${item.document} ${item.depth}: the tools ${tools}, the reader ${reader}`);
+    const named = theirs[k].problems.some((problem) => problem.code === "json.invalid" && problem.file === item.document && /nests deeper than 64/.test(problem.says));
+    if ((item.depth > 64) !== named) wrong.push(`${item.level} ${item.document} ${item.depth}: json.invalid of it ${named}`);
+  }
+  for (const { level, document } of made.filter((item) => item.depth === 2)) if (JSON.stringify(found.get(`${level} ${document} 64`)) !== JSON.stringify(found.get(`${level} ${document} 2`))) wrong.push(`${level} ${document}: 64 deep is not read as 2 deep is`);
+  assert.deepEqual(wrong, []);
+  // The tools' validator on one document 20,000 deep alone answers as for any problem: exit 1 and its report.
+  const alone = tool("check_replay_package.py", "--json", made.find((item) => item.depth === 20000).folder);
+  assert.deepEqual([alone.status, JSON.parse(alone.stdout).readable], [1, false]);
 });
 
 test("the four additions to an opening: one rule in both languages, in the document and against each run of every fixture", () => {
@@ -3903,7 +4063,7 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 // (tests/engine-packages/README.md).
 // Its seconds: under one (0.7 to 1 s here: two packs and three validations of 74 KB; no world, no browser). Its reason: the
 // first package of a real run, where every other package of this file holds invented numbers.
-const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-5"); // the latest recording (its README)
+const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor"); // the recording that stands there (its README)
 
 test("the engine's real run of Milestone 0: both validators pass it, it packs to the same bytes twice and to its own bytes, and it reads by hand", async () => {
   // The engine's validator (through the tools' command: standard library only) passes the source as it is committed.

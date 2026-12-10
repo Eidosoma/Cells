@@ -1,21 +1,22 @@
 """The names, limits and small shared rules of the spatial replay contract, v2.
 
-Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.7: revision
-1.6, agreed 1 December 2026, with the rows promoted on 7 December 2026: surfaces and quantities
-on their faces and vertices, six more forms and a see-through shape, a quantity's members, and
-junctions), with the breaking cut of revision 2.0 drafted on the viewer lane's branch and not
-promoted: the formats are @3 and the schema version 3.0.0 (the lead's ruling on versions,
+Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md and the contract's
+text, visualizer/schema/SPATIAL_REPLAY.md: revision 2.0, over revision 1.7 (revision 1.6, agreed
+1 December 2026, with the rows promoted on 7 December 2026: surfaces and quantities on their faces
+and vertices, six more forms and a see-through shape, a quantity's members, and junctions).
+Revision 2.0 makes the formats @3 and the schema version 3.0.0 (the lead's ruling on versions,
 7 December 2026), and a document of revision 1.6 or 1.7 (@2) is refused by its format, in words.
-Revision 2.0's step 2 is drafted too: a package's parameters and its comparisons, in the manifest
-(visualizer/docs/spatial_replay_v2/COMPARISONS.md); and its step 3: a field given by a rule, a
-view's `fields` (visualizer/docs/spatial_replay_v2/FIELDS.md), with the one evaluation of a rule
-in Python, field_value, which the reader's src/spatial/fields.js gives to the same 64 bits; and its
-step 4, storage: each chunk's least and most (RANGE_KEYS), no map of an entity axis, and the
-layout of bricks (array_bricks@1, brick_counts, brick_extent), which no array of this step gives;
-and its step 5: populations (populations@1, POPULATION_COLUMNS, a member's derived id: member_id,
-member_parts, member_number) and a large sheet stated through them (JUNCTION_FIELDS,
-JUNCTION_COLUMNS, FACE_POPULATION_KEYS) and a summary over one (SUMMARY_STATISTICS); and its step 7:
-a document of hints on how a package is first shown (cells.presentation@3,
+It adds a package's parameters and its comparisons, in the manifest
+(visualizer/docs/spatial_replay_v2/COMPARISONS.md); a field given by a rule, a view's `fields`
+(visualizer/docs/spatial_replay_v2/FIELDS.md), with the one evaluation of a rule in Python,
+field_value, which the reader's src/spatial/fields.js gives to the same 64 bits, a field given on
+a grid and an exchange between bodies and a field; storage: each chunk's least and most
+(RANGE_KEYS), no map of an entity axis or of a sample axis, the layout of bricks (array_bricks@1,
+brick_counts, brick_extent), and a document nested at most DEPTH_LIMIT deep (nests_past);
+populations (populations@1, POPULATION_COLUMNS, a member's derived id: member_id, member_parts,
+member_number), a large sheet stated through them (JUNCTION_FIELDS, JUNCTION_COLUMNS,
+FACE_POPULATION_KEYS) and a summary over one (SUMMARY_STATISTICS); body models and what models a
+part; and a document of hints on how a package is first shown (cells.presentation@3,
 visualizer/docs/spatial_replay_v2/PRESENTATION.md), with the opening worked out from the manifest
 alone as the reader works it out (opening_of, opening_wrong; src/spatial/comparisons.js and
 src/spatial/presentation.js) and one verdict on a document's meaning (presentation_held).
@@ -331,8 +332,10 @@ def member_parts(text):
 
 def member_number(rest):
     """The number a member's id writes after its mark, where it writes it the one way (decimal
-    digits, no sign and no leading zero but 0's own) and a uint32 holds it; else None."""
-    if not (isinstance(rest, str) and re.fullmatch(MEMBER_NUMBER_PATTERN, rest)):
+    digits, no sign and no leading zero but 0's own) and a uint32 holds it; else None. No more than
+    a uint32's 10 digits is read as a number, as the reader holds it (memberNumber): int() of more
+    than 4,300 digits raises ValueError, out of the validator (10 December 2026)."""
+    if not (isinstance(rest, str) and re.fullmatch(MEMBER_NUMBER_PATTERN, rest)) or len(rest) > 10:
         return None
     number = int(rest)
     return number if number <= MEMBER_NUMBER_LIMIT else None
@@ -631,13 +634,14 @@ def opening_of(manifest, runs, refused):
 
 def is_entity_id(value):
     """An entity's id as a hint names it: an id, or a member of a population (<id>:<number>, the
-    number's decimal digits written the one way), as the viewer's charts read it (isEntityId)."""
+    number's decimal digits written the one way, and a uint32 holds it: NB1 of the lead's review,
+    10 December 2026), as the viewer's charts read it (isEntityId)."""
     if is_id(value):
         return True
     if not (isinstance(value, str) and MEMBER_MARK in value):
         return False
     domain_id, rest = value.split(MEMBER_MARK, 1)
-    return is_id(domain_id) and re.fullmatch(MEMBER_NUMBER_PATTERN, rest) is not None
+    return is_id(domain_id) and member_number(rest) is not None
 
 
 def is_id(value):
@@ -1330,6 +1334,13 @@ def presentation_held(document, manifest, runs, refused, view_of):
 MANIFEST_LIMIT = 1 << 20  # experiment_package.json
 JSON_LIMIT = 8 << 20  # every other JSON document
 RESOURCE_LIMIT = 1 << 30  # one data file, as its index gives its size
+# How deep a JSON document may nest (O28: the lead, 10 December 2026): containers counted, {}
+# and [] 1 deep, [[1]] 2; the deepest document the contract makes is 8 deep. A document nested
+# deeper is json.invalid in both validators, found on its text before it is parsed (nests_past),
+# so that no walk over it recurses past the limit.
+DEPTH_LIMIT = 64
+# The characters that shape a JSON text's nesting, a string's quote and its escape among them.
+NESTING = re.compile(r'[\\"\[\]{}]')
 ID_PATTERN = r"^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
 NAMESPACED_PATTERN = r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$"  # <namespace>.<word>: one dot, each part from a letter
 CAPABILITY_PATTERN = r"^[a-z][a-z0-9_]*@[1-9][0-9]*$"  # <name>@<major>, the major a whole number from 1
@@ -1399,6 +1410,33 @@ def whole(value):
 def count(value):
     """Whether a JSON value is a whole number from 0."""
     return whole(value) and value >= 0
+
+
+def nests_past(text, limit=DEPTH_LIMIT):
+    """Whether a JSON text nests deeper than `limit`, found on its text before it is parsed, with
+    no recursion and in one pass (the reader's nestsPast is the same): outside a string, each [
+    or { opens a container one deeper and each ] or } closes one; a string runs from a quote to
+    the next quote that no backslash escapes. A text that is not JSON is read the same way, and
+    the parser says what else is wrong with it."""
+    depth, inside, skip = 0, False, -1
+    for found in NESTING.finditer(text):
+        at, mark = found.start(), found.group()
+        if at == skip:
+            continue
+        if inside:
+            if mark == "\\":
+                skip = at + 1
+            elif mark == '"':
+                inside = False
+        elif mark == '"':
+            inside = True
+        elif mark in "[{":
+            depth += 1
+            if depth > limit:
+                return True
+        elif mark in "]}":
+            depth -= 1
+    return False
 
 
 def words(value):
@@ -1497,8 +1535,9 @@ def field_value(field, place, time, side="at"):
     "before" for the limit from the left. Returns {"status": "stated", "value", "epoch_id", "form",
     "origin"}, or {"status": "unavailable", "why", "reason"}, with the "epoch_id" that holds the
     time where one does: why is "outside_epochs" (no epoch holds the time), "outside_region" (the
-    place is outside the epoch's region) or "grid" (the epoch gives its values on a grid, a later
-    step's). A null end of the last epoch is the run's end: a time past the run is the caller's to
+    place is outside the epoch's region) or "grid" (the epoch gives its values on a grid, sampled
+    in its track of kind field and not given by a rule). A null end of the last epoch is the run's
+    end: a time past the run is the caller's to
     refuse. ValueError where the field, the place, the time or the side is not of the contract's
     form."""
     if side not in ("at", "before"):
@@ -1656,7 +1695,10 @@ def names():
         "detail_stages": list(DETAIL_STAGES),
         "detail_applies": list(DETAIL_APPLIES),
         "detail_physical_origins": list(DETAIL_PHYSICAL_ORIGINS),
-        "limits": {"manifest": MANIFEST_LIMIT, "json": JSON_LIMIT, "resource": RESOURCE_LIMIT, "whole": WHOLE_LIMIT},
+        "limits": {
+            "manifest": MANIFEST_LIMIT, "json": JSON_LIMIT, "resource": RESOURCE_LIMIT,
+            "whole": WHOLE_LIMIT, "depth": DEPTH_LIMIT,
+        },
         "patterns": {"id": ID_PATTERN, "namespaced": NAMESPACED_PATTERN, "capability": CAPABILITY_PATTERN, "path": PATH_PATTERN, "sha256": SHA256_PATTERN, "words": WORDS_PATTERN, "version": VERSION_PATTERN, "created": CREATED_PATTERN, "category": CATEGORY_PATTERN, "machine": MACHINE_PATTERN},
         "source_kinds": list(SOURCE_KINDS),
         "byte_order": BYTE_ORDER,

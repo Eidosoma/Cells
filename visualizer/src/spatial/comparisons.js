@@ -1,5 +1,5 @@
-// How a package's runs relate, as its manifest states it (docs/spatial_replay_v2/COMPARISONS.md; revision 2.0, step 2,
-// drafted on the lane's branch and not promoted): the cases and their repeats, the arms of each comparison, and the
+// How a package's runs relate, as its manifest states it (docs/spatial_replay_v2/COMPARISONS.md; revision 2.0, step 2):
+// the cases and their repeats, the arms of each comparison, and the
 // opening the view shows first, read from the manifest alone. It draws nothing, and runs in Node as in a browser, so
 // that the page, the command line and the tests read one rule.
 //

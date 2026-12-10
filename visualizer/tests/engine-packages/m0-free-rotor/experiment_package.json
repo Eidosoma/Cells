@@ -82,7 +82,7 @@
   "kind": "cells.kind.transporter@1",
   "recorder": {
    "module": "cells.records.spatial_replay",
-   "version": "0.3.0+lane.1"
+   "version": "0.4.0"
   },
   "source": {
    "frozen_snapshot": false,
@@ -98,5 +98,5 @@
   "raw_binary@1"
  ],
  "optional_capabilities": [],
- "created_utc": "2026-12-09T02:58:24Z"
+ "created_utc": "2026-12-10T15:48:42Z"
 }

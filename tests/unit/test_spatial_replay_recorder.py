@@ -32,7 +32,7 @@ claim is tested once, with a planted error it must catch (D187):
    by hand, a clean run with a patch, a clean that is not true or false, and a statement of none
    of the three forms.
 5. The same input gives the same bytes; the validator passes what the recorder wrote and refuses
-   a planted breach of it (one byte of its data). The recorder's version, 0.3.0+lane.1, is one
+   a planted breach of it (one byte of its data). The recorder's version, 0.4.0, is one
    word of provenance in the manifest and the evidence and nowhere else: the toy, on entities
    alone, written with 0.3.0 in its place differs from it in that word only.
 6. The recorder imports no model, kind, operator, registry or execution code and no JAX, and the
@@ -69,8 +69,7 @@ What revision 1.7 of the contract added, which the recorder writes since 0.3.0:
    relationships, the sign, the segment) and from none of them, and a member count that does not
    fit is refused with nothing written (a row of claim 2).
 
-What revision 2.0's step 2 adds on the viewer lane's branch (COMPARISONS.md), written since
-0.3.0+lane.1:
+What revision 2.0's step 2 adds (COMPARISONS.md), written since 0.4.0:
 12. A package's parameters and its comparisons are written as given: with no comparison stated,
    both lists are written and each run gives its parameters (an empty object where it gives none);
    two repeats with their numbers and a third case, with a sweep over a declared parameter,
@@ -79,7 +78,7 @@ What revision 2.0's step 2 adds on the viewer lane's branch (COMPARISONS.md), wr
    an undeclared parameter, a replicate that is true, a comparison of a case no run has, and a
    sweep over a parameter a run gives words for.
 
-What revision 2.0's step 3 adds on the viewer lane's branch (FIELDS.md), written since 0.3.0+lane.1:
+What revision 2.0's step 3 adds (FIELDS.md), written since 0.4.0:
 13. A field given by a rule is written as given, its epochs in order, each with its rule, the run
    requiring field_rule@1, and a quantity sampled_from it passes as declared (its row at a change
    of the rule masked as its at_boundary says); a run with no field writes the section, empty. The
@@ -95,8 +94,8 @@ What revision 2.0's step 3 adds on the viewer lane's branch (FIELDS.md), written
    grid of the wrong form, a vector field, a present mask that is not the grid's, values of 16
    bits, a mask that is not 0 and 1, and samples on a segment across the change of epochs.
 
-What revision 2.0's step 4 adds on the viewer lane's branch (FIELDS.md, "Storage"; POPULATIONS.md,
-answer 12), written since 0.3.0+lane.1:
+What revision 2.0's step 4 adds (FIELDS.md, "Storage"; POPULATIONS.md, answer 12), written since
+0.4.0:
 14. Each chunk of an array a scale is read from gives the least and the most of its values read,
    written down by hand: the toy's speed, level and setting, each segment's own, a masked row left
    out; with members, one pair over the whole chunk; no other array gives either, and no array maps
@@ -104,8 +103,7 @@ answer 12), written since 0.3.0+lane.1:
    64-bit number above the true one, and a least and a most on a mask. A row of claim 2 refuses a
    value that is not finite, with nothing written.
 
-What revision 2.0's step 5 adds on the viewer lane's branch (POPULATIONS.md), written since
-0.3.0+lane.1:
+What revision 2.0's step 5 adds (POPULATIONS.md), written since 0.4.0:
 15. A population is one declaration, its tables as handed in and named by the recorder, and one
    shape for every member; each of its tracks one array for each epoch, each entry naming its
    epoch, masked where a member is not alive, read from its table (a segment's last row before a
@@ -801,6 +799,13 @@ def exchanged(*, cells=X_CELLS, amounts=X_AMOUNTS, mask=X_MASK, fields=None):
     return replace(run, tracks=(*run.tracks, exchange))
 
 
+def carried(run, part, k, **changes):
+    """The run with its carrier run.<part>[k] changed (NB3's rows of the refusals)."""
+    items = list(getattr(run, part))
+    items[k] = replace(items[k], **changes)
+    return replace(run, **{part: tuple(items)})
+
+
 def crowd_exchanged(*, mask=X_MASK):
     """The medium on a grid with an exchange of a population's members: the population `crowd`,
     one epoch over the run, its members 0 and 1, 1 retired at 0.875 s, with the cells and amounts
@@ -1059,20 +1064,20 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=filament(line_at=None)), "'f0-line' has values beside a change of epoch .* 0.5"),
         # An epoch that starts inside a segment: the stream is not cut where it changes.
         (dict(run=filament(cuts=())), "the stream 'shape' is not cut at 0.5, where an epoch of"),
-        # By name, what revision 1.7 does not have: another kind of domain, a quantity on edges, a
+        # By name, what revision 2.0 does not have: another kind of domain, a quantity on edges, a
         # section the contract has not, a curve said to be flat (a surface may say it).
         (
             dict(run=amended(filament(), domain={"kind": "volume"})),
-            "the domain 'f0-domain' is of the kind 'volume', which revision 1.7",
+            "the domain 'f0-domain' is of the kind 'volume', which revision 2.0",
         ),
         (
             dict(run=amended(toy(), track=(1, {"association": "edge"}))),
-            "the quantity track 'speed' lies on 'edge', which revision 1.7",
+            "the quantity track 'speed' lies on 'edge', which revision 2.0",
         ),
         (dict(run=amended(toy(), camera_presets=[])), r"gives \['camera_presets'\]: the recorder"),
         (
             dict(run=amended(filament(), domain={"flat": True})),
-            "the domain 'f0-domain' gives flat, which revision 1.7",
+            "the domain 'f0-domain' gives flat, which revision 2.0",
         ),
         # On a surface's faces, in a domain the run does not have.
         (
@@ -1317,6 +1322,22 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         ),
         (dict(presentation=hints((("opening", "trails_of"), "e9"))), "names 'e9', which no run"),
         (dict(presentation=hints((("opening", "select"), "e9"))), "select names 'e9', which no"),
+        # NB3 of the lead's review of 10 December 2026, at the end so that no row before it is
+        # numbered again: a field's grids that are a list (an empty one was taken as none), samples
+        # of no epoch of it on a grid (passed over in silence), and a carrier's part that is not a
+        # dict, a run's part not its carrier (TypeError or AttributeError out of the recorder
+        # before): each refused by name.
+        (dict(run=carried(grid_medium(), "fields", 0, grid=[])), "Field.grid of fields"),
+        (
+            dict(run=carried(grid_medium(), "fields", 0, values={"step": SAMPLES, "x": SAMPLES})),
+            r"of no epoch of it given on a grid: \['x'\]",
+        ),
+        (dict(run=carried(grid_medium(), "fields", 0, present=None)), "Field.present of fields"),
+        (dict(run=carried(grid_medium(), "fields", 0, track=None)), "Field.track of fields"),
+        (dict(run=carried(exchanged(), "tracks", -1, cell=None)), "Exchange.cell of tracks"),
+        (dict(run=carried(crowd_exchanged(), "domains", 0, arrays={"p0": None})), r"\['p0'\]"),
+        (dict(run=replace(toy(), tracks=(*toy().tracks, {}))), r"tracks\[\d\] as dict, not a"),
+        (dict(run=replace(toy(), streams=(None,))), r"streams\[0\] as NoneType, not a Stream"),
     ],
 )
 def test_a_malformed_declaration_is_refused_with_nothing_written(tmp_path, plant, says):
@@ -1488,10 +1509,10 @@ def test_the_same_input_gives_the_same_bytes_and_the_validator_holds_them(tmp_pa
     # The recorder's version is one word of provenance, in the manifest and in the evidence, and
     # in nothing else. 0.3.0 writes what revision 1.7 added; a run on entities alone, as this toy,
     # is written as 0.2.0 wrote it but for that word (held against 0.2.0's own recorder when it was
-    # raised, on runs on entities and on a curve, as 0.2.0 was against 0.1.0's). 0.3.0+lane.1, on
-    # the viewer lane's branch of revision 2.0, writes the formats @3 and the schema version 3.0.0
-    # where 0.3.0 wrote @2 and 2.0.0 (held against 0.3.0's own recorder, as the lane's record says).
-    recorder = {"module": "cells.records.spatial_replay", "version": "0.3.0+lane.1"}
+    # raised, on runs on entities and on a curve, as 0.2.0 was against 0.1.0's). 0.4.0, of
+    # revision 2.0, writes the formats @3 and the schema version 3.0.0 where 0.3.0 wrote @2 and
+    # 2.0.0 (held against 0.3.0's own recorder, as the lane's record says).
+    recorder = {"module": "cells.records.spatial_replay", "version": "0.4.0"}
     manifest = json.loads(made["experiment_package.json"])
     assert manifest["provenance"]["recorder"] == recorder
     assert json.loads(made["runs/toy/evidence.json"])["recorder"] == recorder
@@ -1500,7 +1521,7 @@ def test_the_same_input_gives_the_same_bytes_and_the_validator_holds_them(tmp_pa
     older = files_of(tmp_path / "older")
     changed = sorted(name for name in made if older[name] != made[name])
     assert changed == ["experiment_package.json", "runs/toy/evidence.json"]
-    assert all(older[name] == made[name].replace(b'"0.3.0+lane.1"', b'"0.3.0"') for name in changed)
+    assert all(older[name] == made[name].replace(b'"0.4.0"', b'"0.3.0"') for name in changed)
     data = tmp_path / "a" / "runs" / "toy" / "data" / "arrays.bin"
     raw = bytearray(data.read_bytes())
     raw[-1] ^= 1  # Planted: one bit of the data file.
@@ -2145,6 +2166,387 @@ def test_the_four_additions_to_an_opening_are_written_as_given(tmp_path):
     ]
 
 
+def test_a_document_nests_at_most_64_deep(tmp_path):
+    # O28, the lead's cap of 10 December 2026 (about 0.05 s: one toy written, and its manifest and
+    # its view each given a list nested to five depths, read again). A document 64 deep is read as
+    # one 2 deep is; 65 deep, and far past where the validator stopped before (3,000 and 20,000),
+    # it is json.invalid, said, and nothing throws. Depth counts containers, the document's own
+    # object among them: {} and [] are 1 deep, [[1]] 2. Brackets in a string count for nothing.
+    assert [C.nests_past("[" * n + "]" * n) for n in (64, 65)] == [False, True]
+    assert not C.nests_past('[' * 63 + '"[[\\"[{"' + ']' * 63)
+    assert C.nests_past('{"a": "\\\\", "b": ' + "[" * 64 + "]" * 64 + "}")
+    write(tmp_path / "toy")
+    found = {}
+    for document in (C.MANIFEST_FILE, "runs/toy/view.json"):
+        for depth in (2, 64, 65, 3000, 20000):
+            folder = tmp_path / f"{len(found):02d}"
+            folder.mkdir()
+            for path in (tmp_path / "toy").rglob("*"):
+                if path.is_file():
+                    target = folder / path.relative_to(tmp_path / "toy")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(path.read_bytes())
+            text = (folder / document).read_text()
+            deep = "[" * (depth - 1) + "]" * (depth - 1)
+            (folder / document).write_text(text.replace("{", '{"deep": ' + deep + ", ", 1))
+            report = V.check(folder)
+            codes = {item["code"] for item in report["problems"]}
+            found[(document, depth)] = codes, any(document in i["says"] for i in report["problems"])
+    for document in (C.MANIFEST_FILE, "runs/toy/view.json"):
+        assert found[(document, 64)] == found[(document, 2)], document
+        for depth in (65, 3000, 20000):
+            codes, named = found[(document, depth)]
+            assert "json.invalid" in codes and named, (document, depth, codes)
+
+
+def test_an_exchange_whose_entities_are_not_held_is_said_and_not_read(tmp_path):
+    # B1 of the lead's review of 10 December 2026 (about 0.1 s: one exchange written, read again
+    # eight times): an exchange track whose entity_ids is missing, null, a number, true, words, an
+    # object, or names no declared entity is track.entity, and its rows are not read; before, the
+    # validator threw (KeyError, TypeError) where it counted the bodies of such a track. Its arrays
+    # are given no place along their entity axis, so that they fit a track of no entities and its
+    # entries reach the reading of its rows, as the review's reproducers have them.
+    write(tmp_path / "taken", exchanged())
+    view_path = tmp_path / "taken" / "runs" / "toy" / "view.json"
+    index_path = view_path.parent / "source_arrays.json"
+    index = json.loads(index_path.read_bytes())
+    tracks = json.loads(view_path.read_bytes())["tracks"]
+    for segment in next(t for t in tracks if t["kind"] == "exchange")["segments"]:
+        for key in segment["arrays"].values():
+            index["arrays"][key]["shape"][1] = 0
+            for chunk in index["arrays"][key]["chunks"]:
+                chunk["source"]["byte_length"] = 0
+    index_path.write_text(json.dumps(index, indent=1) + "\n")
+    text = view_path.read_text()
+    for given in ("missing", None, 5, True, "", "ab", {}, ["nobody"]):
+        view = json.loads(text)
+        track = next(t for t in view["tracks"] if t["kind"] == "exchange")
+        if given == "missing":
+            del track["entity_ids"]
+        else:
+            track["entity_ids"] = given
+        view_path.write_text(json.dumps(view, indent=1) + "\n")
+        codes = {item["code"] for item in V.check(tmp_path / "taken")["problems"]}
+        assert codes == {"track.entity"}, (given, codes)
+
+
+def bounded(code, seconds=10.0, memory=2 << 30):
+    """Run Python `code` in a child process held to `seconds` and to `memory` bytes of address
+    space: its stdout, or None where it ran past either (a hang, or a list past any bound)."""
+    import resource
+
+    def limit():
+        resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+
+    env = {"PYTHONPATH": str(Path(C.__file__).resolve().parents[2])}
+    try:
+        done = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, timeout=seconds,
+            preexec_fn=limit, env=env,
+        )
+    except subprocess.TimeoutExpired:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def test_the_bricks_of_an_array_of_no_rows_are_not_all_made(tmp_path):
+    # B2 of the lead's review of 10 December 2026 (about 0.1 s: one child process): an array of no
+    # rows cut into bricks of one cell over a grid of 2000 cells an axis. Its layout is held with
+    # no brick made (a run's bricks are made as it is read): sound with no chunk, and with one,
+    # "rows". Before, bricks_wrong built every brick of the grid, eight billion lists, and the
+    # child ran past its 2 GiB or its 10 s.
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        "print(V.bricks_wrong(0, [2000] * 3, [1] * 3, 4, []))\n"
+        "print(V.bricks_wrong(0, [2000] * 3, [1] * 3, 4, [{'row_start': 0}])[0])\n"
+    )
+    assert bounded(code) == "None\nrows\n"
+    # F1 of the search the review asked for (about 0.7 s more): a sound run of 60,000 bricks, each
+    # held once against the bricks before it in a set (a list scanned for each ran past 30 s).
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        "chunks = [{'row_start': 0, 'row_count': 1, 'brick': [0, 0, i], 'byte_length': 4}\n"
+        "          for i in range(60000)]\n"
+        "print(V.bricks_wrong(1, [1, 1, 60000], [1, 1, 1], 4, chunks))\n"
+    )
+    assert bounded(code) == "None\n"
+
+
+def test_many_maps_over_many_axes_cost_their_maps(tmp_path):
+    # F12 of the search the lead's review asked for, 10 December 2026 (about 0.8 s: one toy written
+    # and checked in a child): an array of 30,000 axes of one place, each but the first mapped to
+    # one id, in an index of about 0.8 MiB. Each map's axis is looked up in a table made once;
+    # a list's `in` and `index` for each map ran past the child's 10 s.
+    write(tmp_path / "toy")
+    index_path = next((tmp_path / "toy" / "runs").glob("*/source_arrays.json"))
+    index = json.loads(index_path.read_bytes())
+    resource = next(iter(index["arrays"].values()))["chunks"][0]["source"]["resource"]
+    axes = ["s"] + [f"a{k}" for k in range(1, 30000)]
+    source = {"kind": "raw", "resource": resource, "byte_offset": 0, "byte_length": 1}
+    index["arrays"]["wide"] = {
+        "array_id": "wide", "dtype": "uint8", "byte_order": "little", "order": "C",
+        "shape": [1] * len(axes), "axes": axes, "index_maps": {a: ["x"] for a in axes[1:]},
+        "chunks": [{"source": source, "row_start": 0, "row_count": 1}],
+    }
+    index_path.write_text(json.dumps(index) + "\n")
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        f"report = V.check({str(tmp_path / 'toy')!r})\n"
+        "print(report['readable'], sorted({item['code'] for item in report['problems']}))\n"
+    )
+    assert bounded(code) == "True []\n"
+    # F2 of the search (about 0.05 s more): an array of 300 axes of 2**53 - 1, whose row's bytes
+    # have more digits than str() writes (4,300), is chunk.length, its row said past a data file;
+    # the sentence raised ValueError out of the validator before.
+    del index["arrays"]["wide"]
+    axes = ["s"] + [f"a{k}" for k in range(1, 300)]
+    index["arrays"]["tall"] = {
+        "array_id": "tall", "dtype": "uint8", "byte_order": "little", "order": "C",
+        "shape": [1] + [2**53 - 1] * 299, "axes": axes, "index_maps": {},
+        "chunks": [{"source": source, "row_start": 0, "row_count": 1}],
+    }
+    index_path.write_text(json.dumps(index) + "\n")
+    problems = V.check(tmp_path / "toy")["problems"]
+    assert {item["code"] for item in problems} == {"chunk.length"}, problems
+    assert "rows of more than 1,073,741,824 bytes" in problems[0]["says"]
+
+
+def test_a_level_far_past_its_grid_costs_its_cells_and_makes_the_same_means(tmp_path):
+    # B3 of the lead's review of 10 December 2026 (about 0.2 s: one child process, and 16 levels of
+    # a small grid): a level of the factor 4096 of a grid of one cell, which a valid package may
+    # give, is made at once (before, level_row walked 4096**3 offsets and the child ran past its
+    # 10 s); and each level is what a reference written here makes, bit for bit: each coarse cell's
+    # own fine cells in C order, in a 64-bit sum, one member at a time, divided by their count and
+    # rounded once to the dtype, on a grid of 3 by 5 by 7 cells whose high edges leave partial
+    # coarse cells, at factors 2 to 16 (past the grid), with 1 and 3 members, in 32 and 64 bits.
+    import itertools
+    import math
+    from array import array as typed
+
+    code = (
+        "from array import array\n"
+        "from cells.records import spatial_replay_validate as V\n"
+        "made, kept = V.level_row(array('d', [2.5]), None, [1, 1, 1], 1, 4096, 'cell', 'float64')\n"
+        "print(list(made), list(kept))\n"
+    )
+    assert bounded(code) == "[2.5] [1]\n"
+    nz, ny, nx = 3, 5, 7
+    for per, (letter, dtype), factor in itertools.product(
+        (1, 3), (("d", "float64"), ("f", "float32")), (2, 4, 8, 16)
+    ):
+        size = nz * ny * nx * per
+        values = typed(letter, [math.sin(k * 0.37) * 10 ** (k % 5) for k in range(size)])
+        made, valid = V.level_row(values, None, [nz, ny, nx], per, factor, "cell", dtype)
+        want = []
+        for big in itertools.product(*(range(-(-n // factor)) for n in (nz, ny, nx))):
+            sides = zip(big, (nz, ny, nx))
+            spans = [range(b * factor, min((b + 1) * factor, n)) for b, n in sides]
+            fine = [(z * ny + y) * nx + x for z, y, x in itertools.product(*spans)]
+            for m in range(per):
+                total = 0.0
+                for cell in fine:
+                    total += float(values[cell * per + m])
+                want.append(total / len(fine))
+        assert (list(made), valid) == (list(typed(letter, want)), b"\x01" * (len(want) // per))
+
+
+def test_a_path_or_a_member_that_cannot_be_read_is_said_and_nothing_throws(tmp_path):
+    # B4 of the lead's review of 10 December 2026 (about 0.05 s: one toy written and read again):
+    # bytes that are not a .npy, each kind the review planted (cut short in four places, a header
+    # that is not a literal, not a dict, a shape that is not whole numbers), raise ValueError and
+    # nothing else (before: IndexError, struct.error, SyntaxError, AttributeError, TypeError); an
+    # encrypted member's RuntimeError is among what the validator catches of a zip; and a path
+    # with a part of 300 characters, which the system cannot reach, is path.missing, as the reader
+    # says it (before: OSError, out of the validator).
+    import io
+    import zipfile
+
+    from cells.records.spatial_replay_npy import read_npy
+
+    def npy(header):
+        text = header.encode("latin1")
+        return b"\x93NUMPY\x01\x00" + struct.pack("<H", len(text)) + text
+
+    planted = [
+        b"\x93NUMPY", b"\x93NUMPY\x01\x00", b"\x93NUMPY\x02\x00\x00", b"\x93NUMPY\x01\x00\x10\x00",
+        npy("{'descr': '<f8', "), npy("123"), npy("{'descr': '<f8', 'shape': 5}"),
+        npy("{'descr': '<f8', 'shape': ('a',)}"), npy("{'descr': '<f8', 'shape': (-1,)}"),
+    ]
+    for raw in planted:
+        with pytest.raises(ValueError):
+            read_npy(raw)
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        header = "{'descr': '<f8', 'fortran_order': False, 'shape': (0,)}"
+        archive.writestr("member.npy", npy(header))
+    raw = bytearray(stream.getvalue())
+    raw[6] |= 1  # the local header's flag: encrypted
+    raw[raw.rindex(b"PK\x01\x02") + 8] |= 1  # and the central directory's
+    with pytest.raises(V.UNREADABLE_ZIP), zipfile.ZipFile(io.BytesIO(bytes(raw))) as archive:
+        archive.read("member.npy")
+    # A member whose LZMA stream is bad: LZMAError, which no catch held (found by the search the
+    # review asked for, 10 December 2026; a bad bzip2 stream is OSError, a bad deflate zlib.error).
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_LZMA) as archive:
+        archive.writestr("member.npy", npy(header) + bytes(512))
+    raw = bytearray(stream.getvalue())
+    raw[48:80] = bytes(byte ^ 0x5A for byte in raw[48:80])  # past the local header (30 + 10)
+    with pytest.raises(V.UNREADABLE_ZIP), zipfile.ZipFile(io.BytesIO(bytes(raw))) as archive:
+        read_npy(archive.read("member.npy"))
+    # Text of no width over 10**12 elements (F7 of the search; about 0.1 s more, one child): no
+    # bytes held its shape, and a list of them was built (past the child's 2 GiB or 10 s); refused.
+    code = (
+        "import struct\n"
+        "from cells.records.spatial_replay_npy import read_npy\n"
+        "text = \"{'descr': '<U0', 'fortran_order': False, 'shape': (1000000000000,)}\".encode()\n"
+        "raw = b'\\x93NUMPY\\x01\\x00' + struct.pack('<H', len(text)) + text\n"
+        "try:\n"
+        "    read_npy(raw)\n"
+        "except ValueError:\n"
+        "    print('refused')\n"
+    )
+    assert bounded(code) == "refused\n"
+    write(tmp_path / "toy")
+    manifest_path = tmp_path / "toy" / C.MANIFEST_FILE
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["runs"][0]["view"] = "runs/" + "a" * 300 + "/view.json"
+    manifest_path.write_text(json.dumps(manifest, indent=1) + "\n")
+    codes = {item["code"] for item in V.check(tmp_path / "toy")["problems"]}
+    assert "path.missing" in codes, codes
+    # Words with a lone surrogate (JSON's "\ud800") in the report as text (F15 of the search; about
+    # 0.3 s more, one child): written escaped, where the print raised UnicodeEncodeError.
+    write(tmp_path / "words")
+    manifest_path = tmp_path / "words" / C.MANIFEST_FILE
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["licence"] = "MIT\ud800"
+    manifest_path.write_text(json.dumps(manifest, indent=1) + "\n")
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        f"V.main([{str(tmp_path / 'words')!r}])\n"
+        "print('written')\n"
+    )
+    assert (bounded(code) or "").endswith("written\n")
+
+
+def test_a_member_born_or_retired_at_a_cut_is_written_with_its_own_mask(tmp_path):
+    # B5 of the lead's review of 10 December 2026 (about 0.1 s: three runs written): a population
+    # of two members, the second born at the cut of 0.5 s (and in the mirror, retired there); its
+    # track saved after the cut (and before it), with the producer's own mask honest at every saved
+    # row. The row at 0.5 s is the later segment's (after), or the earlier's (before), so the other
+    # segment masks it, and the member alive there gives no value outside its life: written, where
+    # the recorder refused it, holding the producer's mask uncut against the earlier segment's life.
+    # The same of a member followed by name (entity_ids, its id).
+    times = np.array([0.0, 0.25, 0.5, 0.75, 1.0])
+    declared = {"domain_id": "pop", "kind": "population", "entity_id": "all"}
+    declared |= {"of": {"type": "example.body", "label": "Body"}}
+    declared["epochs"] = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "member_count": 2}]
+    born = {"numbers": u32(0, 1), "birth_s": np.array([0.0, 0.5]), "born": np.uint8([0, 1])}
+    gone = {"numbers": u32(0, 1), "death_s": np.array([0.0, 0.5]), "retired": np.uint8([0, 1])}
+    values = np.array([[1.0, 0.0], [2.0, 0.0], [3.0, 10.0], [4.0, 11.0], [5.0, 12.0]])
+    after = np.uint8([[1, 0], [1, 0], [1, 1], [1, 1], [1, 1]])
+    before = np.uint8([[1, 1], [1, 1], [1, 1], [1, 0], [1, 0]])
+    everyone = {"id": "all", "label": "All", "type": "example.bodies", "instance_kind": "context"}
+    everyone["lifetime"] = {"birth_s": None, "death_s": None}
+    view = {**toy().view, "entities": [everyone]}
+    speed = {"meaning": "speed", "unit": "1/s", "role": "rate"}
+    for name, table, mask, at, on in (
+        ("born-after", born, after, "after", {"population_id": "pop"}),
+        ("retired-before", gone, before, "before", {"population_id": "pop"}),
+        ("followed-after", born, after[:, 1:], "after", {"entity_ids": ["pop:1"]}),
+    ):
+        given = values if "population_id" in on else values[:, 1:]
+        if "population_id" in on:
+            given, mask = {"e0": given}, {"e0": mask}
+        track = rec.Track(
+            {"track_id": "speed", "kind": "quantity", "stream_id": "s", "quantity": speed}
+            | on | {"origin": INVENTED},
+            {"value": given, "validity": mask}, {"value": "hold"}, at_boundary=at,
+        )
+        stream = rec.Stream("s", "Its times", times, (0.5,))
+        domain = rec.Domain(declared, {"e0": table})
+        made = {"made_by": "t"}
+        run = rec.Run(name, name, name, view, (stream,), (track,), (), made, {}, (domain,))
+        assert write(tmp_path / name, run)["problems"] == [], name
+
+
+def test_a_member_number_is_read_within_a_uint32s_digits(tmp_path):
+    # Found by the search the lead's review of 10 December 2026 asked for (about 0.05 s: one run
+    # written and read again): a member's id of 5,000 digits, whose number int() refuses past 4,300
+    # digits with ValueError (before: out of the validator), is entity.id, as the reader says it
+    # (memberNumber reads no more than a uint32's 10 digits).
+    numbers = ["0", "4294967295", "4294967296", "01", "1" * 11, "1" * 5000]
+    assert [C.member_number(n) for n in numbers] == [0, 4294967295, None, None, None, None]
+    # NB1 of the review: the id form a hint and a comparison's pairs take holds its number so too.
+    assert [C.is_entity_id(f"pop:{n}") for n in numbers] == [True, True] + [False] * 4
+    declared = {"domain_id": "pop", "kind": "population", "entity_id": "all"}
+    declared |= {"of": {"type": "example.body", "label": "Body"}}
+    declared["epochs"] = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "member_count": 2}]
+    everyone = {"id": "all", "label": "All", "type": "example.bodies", "instance_kind": "context"}
+    everyone["lifetime"] = {"birth_s": None, "death_s": None}
+    track = rec.Track(
+        {"track_id": "speed", "kind": "quantity", "stream_id": "s", "entity_ids": ["pop:1"]}
+        | {"quantity": {"meaning": "speed", "unit": "1/s", "role": "rate"}, "origin": INVENTED},
+        {"value": np.array([[1.0], [2.0]])}, {"value": "hold"},
+    )
+    stream = rec.Stream("s", "Its times", np.array([0.0, 1.0]), ())
+    domain = rec.Domain(declared, {"e0": {"numbers": u32(0, 1)}})
+    view = {**toy().view, "entities": [everyone]}
+    run = rec.Run("r", "r", "r", view, (stream,), (track,), (), {"made_by": "t"}, {}, (domain,))
+    assert write(tmp_path / "pop", run)["problems"] == []
+    manifest = json.loads((tmp_path / "pop" / C.MANIFEST_FILE).read_bytes())
+    view_path = tmp_path / "pop" / manifest["runs"][0]["view"]
+    planted = json.loads(view_path.read_bytes())
+    planted["tracks"][0]["entity_ids"] = ["pop:" + "1" * 5000]
+    view_path.write_text(json.dumps(planted, indent=1) + "\n")
+    codes = {item["code"] for item in V.check(tmp_path / "pop")["problems"]}
+    assert codes == {"entity.id"}, codes
+
+
+def test_an_integer_too_long_to_read_is_a_number_that_is_not_finite(tmp_path):
+    # NB2 of the lead's review of 10 December 2026 (about 0.1 s: one toy written, read twice): an
+    # integer of 4,301 digits, more than Python's int() reads, is -inf or inf as JSON.parse gives
+    # the reader Infinity: value.finite where a number is read (before: json.invalid here, and
+    # value.finite in the reader); in the hints, it drops their document, as a number too large for
+    # 64 bits does (before: json.invalid, and the package refused).
+    long = "1" + "0" * 4300
+    read = [V.long_integer("12"), V.long_integer(long), V.long_integer("-" + long)]
+    assert read == [12, float("inf"), float("-inf")]
+    root = tmp_path / "toy"
+    write(root, presentation=HINTS)
+    hints = (root / C.PRESENTATION_FILE).read_text()
+    assert '"time_s": 0.5' in hints
+    (root / C.PRESENTATION_FILE).write_text(hints.replace('"time_s": 0.5', f'"time_s": {long}'))
+    report = V.check(root)
+    notes = [note["code"] for note in report["notes"]]
+    assert [report["problems"], notes] == [[], ["presentation.dropped"]]
+    # Where a number is read, what one of 401 digits (too large for 64 bits, read alike by both
+    # validators) gives: value.finite at its place, and what is said of another field.
+    view_path = root / json.loads((root / C.MANIFEST_FILE).read_bytes())["runs"][0]["view"]
+    view = view_path.read_text()
+    assert '"end_s": 1.0' in view
+    said = []
+    for written in ("1" + "0" * 400, long):
+        view_path.write_text(view.replace('"end_s": 1.0', f'"end_s": {written}', 1))
+        said.append(sorted(item["code"] for item in V.check(root)["problems"]))
+    assert said[0] == said[1] and "value.finite" in said[1], said
+
+
+def test_a_map_of_a_sample_axis_is_refused(tmp_path):
+    # O29, the lead's ruling of 10 December 2026 (about 0.01 s: one toy written and read again):
+    # rule 14 maps a component axis and a curve's points, and no other. A map of an array's sample
+    # axis, one id for each of its places, which the validator passed over, is array.descriptor,
+    # said where the array is declared.
+    write(tmp_path / "toy")
+    path = tmp_path / "toy" / "runs" / "toy" / "source_arrays.json"
+    index = json.loads(path.read_bytes())
+    key, d = next((k, d) for k, d in index["arrays"].items() if d["axes"][:1] == ["sample"])
+    d["index_maps"]["sample"] = [f"row-{k}" for k in range(d["shape"][0])]
+    path.write_text(json.dumps(index, indent=1) + "\n")
+    said = [i for i in V.check(tmp_path / "toy")["problems"] if i["code"] == "array.descriptor"]
+    assert [i["field"] for i in said] == [f"arrays.{key}.index_maps.sample"], said
+    assert "maps its sample axis" in said[0]["says"]
+
+
 # ------------------------------------------------------------------ 13. a field given by a rule
 
 
@@ -2171,6 +2573,10 @@ def test_a_field_given_by_a_rule_is_written_as_given_and_evaluated_to_the_bit(tm
             assert (found["status"], bits(found["value"])) == ("stated", bits(wanted)), t
     with pytest.raises(ValueError, match="float32 \\[3\\]"):
         rec.field_value(carrier, place.astype(np.float32), 0.0)
+    # NB3 of the lead's review: a carrier whose grids are an empty list is refused, not taken as
+    # giving none.
+    with pytest.raises(rec.RecordingRefused, match="gives its grids"):
+        rec.field_value(replace(carrier, grid=[]), place, 0.0)
     before = rec.field_value(field, [0.0, 0.0, 0.0], 0.5, "before")
     assert [before["epoch_id"], before["form"], bits(before["value"])] == [
         "rising",

@@ -1,8 +1,8 @@
 {
- "run_id": "drag-1x",
+ "run_id": "drag-2x",
  "recorder": {
   "module": "cells.records.spatial_replay",
-  "version": "0.3.0+lane.1"
+  "version": "0.4.0"
  },
  "source": {
   "frozen_snapshot": false,
@@ -11,8 +11,8 @@
  "identities": {
   "model": "cells.model.resolved_pump_tissue@3",
   "kind": "cells.kind.transporter@1",
-  "definition_sha256": "4e93cc67b7f92f9fdaa29efbbe6bd46edc4c8912ef78c163f9663de0bf3dd063",
-  "run_manifest_sha256": "00956697a10b0c06576fda4b5a373c69a6830b0725242a9fafb2caf763fdadca",
+  "definition_sha256": "e55c1180c90ca252d50186904588b7b31720042e4261069d2dc89c52d003c560",
+  "run_manifest_sha256": "d5cde2695ca819f4fb8343612faf3b5c1b58ae9f2ae2d89a1b3b1cd348354238",
   "solver": "cells.solver.imex_ars222_face_electromigration@1",
   "precision": "float64",
   "backend": "cpu",

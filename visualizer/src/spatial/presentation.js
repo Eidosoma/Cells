@@ -1,6 +1,6 @@
 // How a package is first shown (revision 2.0, step 7; docs/spatial_replay_v2/PRESENTATION.md, the lead's answers 19 to
-// 22, drafted on the lane's branch and not promoted): the rules a document of hints is held to, as the engine's table
-// holds them (src/cells/records/spatial_replay_contract.py: presentation_wrong, opening_wrong, chart_wrong,
+// 22, and the four additions to an opening of 10 December 2026): the rules a document of hints is held to, as the
+// engine's table holds them (src/cells/records/spatial_replay_contract.py: presentation_wrong, opening_wrong, chart_wrong,
 // preset_wrong, hinted_time_wrong, presentation_held, series_left, opening_left), one function for each, so that both
 // validators and the reader say one verdict of one document. It draws nothing, and runs in Node as in a browser.
 //
@@ -18,16 +18,16 @@ import { NAMES, isId, isNumber, isText, memberNumber, memberParts, own, ownValue
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const VERSION = new RegExp(NAMES.patterns.version);
-const MEMBER_NUMBER = new RegExp(NAMES.member_number_pattern);
 export const HINTS = NAMES.presentation;
 const quoted = (value) => (typeof value === "string" ? `'${value}'` : JSON.stringify(value));
 
-/** An entity's id as a hint names it: an id, or a member of a population (<id>:<number>), as the charts read it (is_entity_id). */
+/** An entity's id as a hint names it: an id, or a member of a population (<id>:<number>, a number a uint32 holds: NB1 of
+ *  the lead's review, 10 December 2026), as the charts read it (is_entity_id). */
 export function isEntityId(value) {
   if (isId(value)) return true;
   if (typeof value !== "string" || !value.includes(NAMES.member_mark)) return false;
   const at = value.indexOf(NAMES.member_mark);
-  return isId(value.slice(0, at)) && MEMBER_NUMBER.test(value.slice(at + NAMES.member_mark.length));
+  return isId(value.slice(0, at)) && memberNumber(value.slice(at + NAMES.member_mark.length)) !== null;
 }
 
 const triple = (value) => Array.isArray(value) && value.length === 3 && value.every(isNumber);

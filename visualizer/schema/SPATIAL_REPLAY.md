@@ -32,8 +32,9 @@ earlier revision. Revision 2.0 adds, each stated where its field stands:
   faces are the members joined, with their origin (`seam_origin`); and `value.finite` wherever a number of JSON is
   checked for being finite;
 - large fields end to end: both validators hold a field's rows one saved row at a time, the reader's whole check is
-  paced for a page, and the limit of a run's fields (4 GiB, provisional) was measured up to it; a source whose arrays
-  pass 1 GiB has more than one data file, each array whole in one ("Fields given on a grid", "The array indexes");
+  paced for a page, and the limit of a run's fields (4 GiB, promoted as measured: the lead, 10 December 2026) was
+  measured up to it; a source whose arrays pass 1 GiB has more than one data file, each array whole in one ("Fields
+  given on a grid", "The array indexes");
 - how a package is first shown (`docs/spatial_replay_v2/PRESENTATION.md`, answers 19 to 22): a document of hints,
   `cells.presentation@3`, that the manifest's `presentation` names, dropped whole with the note
   `presentation.dropped` where its meaning is wrong ("How a package is first shown");
@@ -137,7 +138,7 @@ The tables below give each field's type as one of these forms.
 | path | A string of the form `^(?!\.\.?(/\|$))(?!.*/\.\.?(/\|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`: relative, with forward slashes, no empty part, no `.` or `..` part, and only letters, digits, dot, dash and underscore (so no drive letter). It is resolved against the folder of the document that names it. |
 | namespaced | A string of the form `^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$`: `<namespace>.<word>`. |
 | capability | A string of the form `^[a-z][a-z0-9_]*@[1-9][0-9]*$`: `<name>@<major>`. |
-| number | A JSON number that is a finite 64-bit number; never `true` or `false`. A number too large for 64 bits (`1e400`, a 400-digit integer) is no number. Wherever a number is checked, it is refused as `value.finite`: a problem said of its place, or of a field that holds it, takes that code in place of its own ("The codes"). |
+| number | A JSON number that is a finite 64-bit number; never `true` or `false`. A number too large for 64 bits (`1e400`, a 400-digit integer) is no number, however many digits it is written with (an integer of more than 4,300 digits, more than Python reads as an integer, among them: NB2 of the lead's review, 10 December 2026). Wherever a number is checked, it is refused as `value.finite`: a problem said of its place, or of a field that holds it, takes that code in place of its own ("The codes"). The one stated exception is the document of hints, which such a number drops (`presentation.dropped`: "How a package is first shown"). |
 | time | A number, in seconds. |
 | whole number | A number whose value is an integer no further from 0 than 2<sup>53</sup> − 1 (9,007,199,254,740,991), from 0 unless the table says otherwise. It is judged by its value: `1.0` and `1e0` are the whole number 1. |
 | digest | A SHA-256 as 64 lower-case hexadecimal digits (`^[0-9a-f]{64}$`). |
@@ -149,7 +150,11 @@ path of a machine (`machine.path`): see "Rules that cross fields", rules 9 and 1
 cap of 256 KiB ("How a package is first shown"). A refused pick's file over its cap, or not JSON, is `refused.file`. A
 document that is JSON but not of the kind its place wants (`null`, a list, a number) is said by that place's own code;
 for the document of hints, that is the note `presentation.dropped`. Where a key appears twice in an object, the last
-value is read.
+value is read. A document nests at most 64 deep (the name table's `limits.depth`; O28, the lead, 10 December 2026),
+counting containers, an object or a list one deep and each inside another one deeper (`{}` and `[]` are 1 deep,
+`[[1]]` 2, `{"a": [{}]}` 3; the deepest document the contract makes is 8 deep): one nested deeper is `json.invalid`
+in both validators, each measuring the depth on the document's text, outside its strings, before it parses it, so that
+no document, however deep, makes either stop without a report.
 
 ## The manifest (`experiment_package.json`)
 
@@ -265,9 +270,10 @@ leaves it unread misreads nothing recorded.
 **What is wrong with its file is a problem, and fatal** (answer 19), as it is of every document: the manifest's
 `presentation` that is no object naming its file by a string (`manifest.field`), a file that is not of the path form
 (`path.form`), a file that is not there, not a plain file or reached through a link (`path.missing`, `path.kind`,
-`path.link`), over its cap of 256 KiB (`size.cap`, provisional: answer 21), not JSON (`json.invalid`), holding a path
-of a machine (`machine.path`), and at the play level a length and a SHA-256 the manifest does not give or that its
-bytes do not have (`document.missing`, `document.digest`). No hint is read from such a file.
+`path.link`), over its cap of 256 KiB (`size.cap`, provisional: answer 21), not JSON or nested more than 64 deep
+(`json.invalid`, O28: a document nested too deep is a problem of its file, as one that cannot be parsed is, and not
+the note), holding a path of a machine (`machine.path`), and at the play level a length and a SHA-256 the manifest
+does not give or that its bytes do not have (`document.missing`, `document.digest`). No hint is read from such a file.
 
 **What is wrong in its meaning is the note `presentation.dropped`,** and the document is dropped whole: the package
 plays as if it had none, and stays sound. The two validators give the note for the same documents, one note for a
@@ -284,10 +290,12 @@ each before anything is written (`RecordingRefused`), and a note of its own chec
 | `charts` | list of objects | Optional. The charts shown first, in order (below). |
 | `camera_presets` | list of objects | Optional. Places to look from (below). |
 
-A field the document does not name, at any depth, drops it (the lane's choice, open to the lead): among them a stretch
-of time, a trail's length, a scale's range, an opacity, a level of detail and a slice's place, which stay out of the
-hints (the lead, 10 December 2026). A field of the wrong type drops it, `null` among them (but in a chart and in the
-four additions to an opening, below), and so does a number too large for 64 bits.
+A field the document does not name, at any depth, drops it (the lane's choice; confirmed by the lead on 10 December
+2026): among them a stretch of time, a trail's length, a scale's range, an opacity, a level of detail and a slice's
+place, which stay out of the hints (the lead, 10 December 2026). A field of the wrong type drops it, `null` among them
+(but in a chart and in the four additions to an opening, below), and so does a number too large for 64 bits: a stated
+exception to `value.finite`, so that a bad hint never refuses a package that is otherwise sound (agreed by the lead,
+10 December 2026).
 
 **The opening**, every field optional, each id held in the manifest or the document where it names a run, a comparison
 or a preset; a track, an entity, a field and a frame are looked up in each run shown, and one a run does not declare
@@ -299,9 +307,9 @@ is no breach:
 | `comparison_id` | A comparison of the manifest, opened as the view opens one ("The opening, exactly"). |
 | `time_s`, `side` | A finite number, and `at` or `before` (absent, `at`): where the playhead starts. It lies in a valid interval of the run it is held against, on the side `at` in `[start_s, end_s]` and on the side `before` in `(start_s, end_s]`; outside, or where the opening shows no run that is not refused, the document is dropped. Where that run's view, or its valid intervals, cannot be read, the time is not held: the view's own problems are said. |
 | `camera_preset_id` | A preset of the document's `camera_presets`. |
-| `centre_on` | An entity's id of the id form, or a member's id of a population (`<population>:<number>`): an entity whose id is words but not an id cannot be named here (the lane's choice, open to the lead). |
+| `centre_on` | An entity's id of the id form, or a member's id of a population (`<population>:<number>`, its number a `uint32`'s as a member's id writes it: NB1 of the lead's review, 10 December 2026): an entity whose id is words but not an id cannot be named here (the lane's choice; kept by the lead on 10 December 2026, O27: the id's form, the same for `centre_on`, a series' `entity_id`, `pairs.entities`, `trails_of` and `select`). |
 | `colour_by` | `{track_id}`, with `member_id` where given, or `{field_id}`: one of the two, of ids. |
-| `fields` | A list of the fields shown first, each once, each a field's id or `{field_id, drawn}`: `field_id` an id, `drawn` (optional; `null` is not given) a list of words, the ways it is drawn. How a field is drawn is the viewer's default but where `drawn` names its ways. |
+| `fields` | A list of the fields shown first, each once, each a field's id or `{field_id, drawn}`: `field_id` an id, `drawn` (optional; `null` is not given) a list of words, the ways it is drawn. How a field is drawn is the viewer's default but where `drawn` names its ways: `drawn` absent or empty is the viewer's default, a word given twice is taken once, and `{field_id}` alone is an entry (the lane's choice, kept as built: the lane's lead, 10 December 2026). |
 | `exchange` | `{track_id}`, with `entity_id` where given (`null` is not given): what moved between bodies and a field, shown first, for every body or for the one named. `track_id` an id; `entity_id` an entity's id of the id form or a member's, as `centre_on` (the lane's choice, by the same rule as the lead's O27, agreed by the lead on 10 December 2026). |
 | `trails_of` | An entity's id of the id form, or a member's: the trails shown first, of every body of that entity's type or every member of that member's population, its own standing out. |
 | `select` | An entity's id of the id form, or a member's: the part whose card is open first. |
@@ -375,7 +383,7 @@ reader shows it as that.
 | --- | --- | --- | --- | --- |
 | `parameter_id` | id | required | Once among the manifest's parameters. | `run.parameters` |
 | `label` | words | required | Its name. | `run.parameters` |
-| `unit` | words | required | The unit of its values, as a quantity's is. A parameter that any run or refused pick gives words, or `true` or `false`, for has the unit `"1"`, as a quantity with no dimension does (*the lane's choice, open to the lead*: answer 14 named `""` and `"1"`). | `run.parameters` |
+| `unit` | words | required | The unit of its values, as a quantity's is. A parameter that any run or refused pick gives words, or `true` or `false`, for has the unit `"1"`, as a quantity with no dimension does (answer 14 named `""` and `"1"`; the lane's choice, confirmed by the lead on 10 December 2026: `"1"`, any other refused). | `run.parameters` |
 
 A run's and a refused pick's `parameters` are keyed by declared parameters, each value a number, words, or `true` or
 `false`. A number is finite: a number of JSON too large for a 64-bit number is `value.finite`, as answer 14 names it
@@ -420,7 +428,8 @@ read held to them: its own problems are said. What is held from the manifest alo
 package; what needs a run's view, its events or its tracks, the whole check holds (`checkPackage`), as the tools'
 validator does.
 
-**The opening, exactly** (*the lane's choice, open to the lead*; `src/spatial/comparisons.js`), read from the
+**The opening, exactly** (the lane's choice; confirmed by the lead on 10 December 2026, O2: the opening exactly as
+this text has it; `src/spatial/comparisons.js`), read from the
 manifest alone; a document of hints may open the package otherwise ("How a package is first shown"). A package opens
 on its first comparison: of a control, the control and then the first of `cases` that is not the control; of a sweep
 or of two models, the first two of its `cases`, each once and each a case of the package. Of a package with no
@@ -783,7 +792,7 @@ the population is held).
 | `of` | object | required | What each member is: `type`, written `<namespace>.<word>` (a name of the engine's own only where it has registered it, as an entity's type: `name.reserved`), and `label`, words. A member is shown as the label and its number, "Body 17". | `domain.field`, `name.reserved` |
 | `epochs` | list of objects | required | Held as any domain's (above). Each gives `member_count`, a whole number from 1 to 524,288 (2<sup>19</sup>, provisional: answer 12), and `arrays`, the epoch's table. | `domain.field` |
 | `joins` | id | optional | A population of junctions: the population, another the view declares, whose members its junctions join ("A large sheet", below). It needs `junctions@1`. | `population.table`, `capability.undeclared` |
-| `from_entity_id`, `to_entity_id` | entity id | optional, only with `joins` | One declared entity, not a member, that is the first end, or the second, of every junction of the population, in place of that end's column. *The names are the lane's choice, open to the lead* (answer 10). | `population.table` |
+| `from_entity_id`, `to_entity_id` | entity id | optional, only with `joins` | One declared entity, not a member, that is the first end, or the second, of every junction of the population, in place of that end's column. The names are the lane's choice (answer 10), confirmed by the lead on 10 December 2026. | `population.table` |
 | `seam_origin` | object | required where an epoch's table gives `seam`, and only there | The origin of the seams' places, an origin as a shape's is. | `population.table`, `origin.kind` |
 
 **An epoch's table** (`arrays`): static arrays, each one chunk with `member_count` rows, no time bounds, no least and
@@ -816,7 +825,8 @@ and sound is **held**; only a held population gives its members' lives and numbe
 
 **A member's id** is `<domain_id>:<number>`: the population's id, a colon, and the member's number written one way,
 the decimal digits of its `uint32` value with no sign and no leading zero but the number zero's own (`bodies:17`,
-never `bodies:017` or `bodies:+17`). It is taken wherever an entity's id is: a track's `entity_ids`, a shape's
+never `bodies:017` or `bodies:+17`); more digits than a `uint32` has (ten) are no member's number, and are not read as
+one (the lead's review, 10 December 2026). It is taken wherever an entity's id is: a track's `entity_ids`, a shape's
 `entity_id`, a curve's or a surface's `entity_id`, a field's `entity_id`, a relationship's `from` and `to`, an event's
 `entity_ids`, what a declaration of detail applies to, and the entities a comparison pairs. Held (`entity.id`): no
 declared entity has an id of a member's form for a population the view declares; and an id of that form, wherever an
@@ -861,7 +871,8 @@ gives its faces' entities one way at most.
   *f* is the member of row *f* of that epoch's table. Held (`surface.entities`): an object of those two ids and nothing
   more, never beside `face_entity_ids`; a population the view declares and one of its epochs; that epoch's
   `member_count` equal to the surface epoch's `face_count`, and its time holding the surface epoch's (the lead's check);
-  each of its members alive throughout the surface's epoch, as a face's declared entity is (the lane's choice); and a face
+  each of its members alive throughout the surface's epoch, as a face's declared entity is (the lane's choice;
+  confirmed by the lead on 10 December 2026); and a face
   id that two epochs both list names the same entity, a member where an epoch names a population.
 - **Its junctions.** A population that says `joins` is of junctions between members of the population it names, another
   that the view declares. Each end of every junction is given exactly one way: by its column (`from`, `to`) in every
@@ -899,7 +910,8 @@ population's own entity whose `quantity` gives `summary`, what it summarises. It
 - **A distribution's bins** are its quantity's members (`quantity_members@1`), each giving `low` and `high`, two numbers:
   the bin `[low, high)`, half open (answer 11), each low below its high, in order and not overlapping (no low below the
   high of the bin before it). A member that gives a bin's edge on a quantity that is no distribution is refused, so that
-  no edge is passed over in silence (the lane's choice). Any other statistic is one number.
+  no edge is passed over in silence (the lane's choice; confirmed by the lead on 10 December 2026). Any other
+  statistic is one number.
 - **Held** (`quantity.summary`): the declaration, as above. A number of a summary that is not finite (a `q`, a box's
   corner, a bin's edge) is `value.finite`, and nothing more is said of it.
 - **Not held: the numbers.** A recorded summary is the run's statement (answer 11; "What the validators would hold"):
@@ -1034,14 +1046,16 @@ Invented numbers (the fixture `field-rule`, its run `rising`):
   to it (`field.level`): of cells, a coarse cell's value is the mean of its fine cells, given only where every one of
   them is read: their numbers added in a 64-bit sum in C order (z, then y, then x), one member at a time, divided by
   their count, and rounded once to the dtype; at the grid's high edge a coarse cell holds only the fine cells that
-  remain and is not masked for being partial (the lane's choice, open to the lead: answer 4 names it and masking the
-  partial cell). Of nodes, a coarse node is the fine node at the factor times its place. Remaking a level costs one
-  pass over level 0's values for each level. The packager makes levels until the coarsest fits one brick, and states
+  remain and is not masked for being partial (answer 4 names it and masking the partial cell; the lane's choice,
+  agreed by the lead on 10 December 2026: the mean of the fine cells that remain, not masked). Of nodes, a coarse
+  node is the fine node at the factor times its place. Remaking a level costs one pass over level 0's values for each
+  level. The packager makes levels until the coarsest fits one brick, and states
   each in `detail.recording_reduction` with `stage: "packaging"` (neither validator holds either).
-- **The limits** (provisional until the case at the limit is measured; `FIELDS.md`, "The limits proposed", answer 6,
-  and "Built" for what was measured): a grid has fewer than 2<sup>32</sup> values (both validators, `field.grid`); one
-  brick of one row is at most 4 MiB (both validators, `chunk.brick`); a run's fields over all levels, with their
-  present masks, are at most 4 GiB (both validators, `size.cap`; the packager writes no more); the reader holds at most
+- **The limits** (`FIELDS.md`, "The limits proposed", answer 6, and "Built" for what was measured; provisional but for
+  the limit of a run's fields, which the lead promoted at 4 GiB, approved as measured, on 10 December 2026): a grid
+  has fewer than 2<sup>32</sup> values (both validators, `field.grid`); one brick of one row is at most 4 MiB (both
+  validators, `chunk.brick`); a run's fields over all levels, with their present masks, are at most 4 GiB (both
+  validators, `size.cap`; the packager writes no more); the reader holds at most
   256 MiB of a run's resources while a field is shown (the reader, by its budget). The working volume on the card is
   the view's, and is not built.
 
@@ -1608,7 +1622,7 @@ One JSON object for each run, at most 8 MiB, at the path its run's entry gives: 
 | `order` | `C` | required | | `array.descriptor` |
 | `shape` | list of whole numbers | required | At least one. | `array.descriptor` |
 | `axes` | list of words | required | One name for each place of `shape`, each once. A sampled array's first axis is `sample`. | `array.descriptor`, `track.array` |
-| `index_maps` | object | optional | For an axis of `axes`: a list of one id for each place along it, each in words, no two the same. A component axis is mapped to its components and a curve's points to their ids (rule 14). Never an entity axis: a place along it is the track's own `entity_ids`, in order. An array whose map is not so is not read on. A map of a `sample` axis is passed over. | `array.descriptor`, `track.array` |
+| `index_maps` | object | optional | For an axis of `axes`: a list of one id for each place along it, each in words, no two the same. A component axis is mapped to its components and a curve's points to their ids (rule 14). Never an entity axis: a place along it is the track's own `entity_ids`, in order. Never a `sample` axis (refused, `array.descriptor`: O29, the lead, 10 December 2026). An array whose map is not so is not read on. | `array.descriptor`, `track.array` |
 | `chunks` | list of objects | required | The array's rows: they start at row 0 and follow on, each with at least one row, and hold the rows of `shape[0]` once each (below); an array cut into bricks takes them in runs ("Bricks", below). | `array.descriptor`, `chunk.rows` |
 | `bricks` | three whole numbers | at the play level, only on an array of a field on a grid ("Bricks", below) | The cells of one brick along z, y and x, each from 1. Its presence needs `array_bricks@1` (rule 17), whatever it gives. | `chunk.brick`, `capability.undeclared` |
 
@@ -1687,7 +1701,8 @@ its grid's `present` mask is 1 too.
   entry's, a level's or a grid's `present` mask), a phase, a quantity that is a category or a vector, a pose's
   position and orientation, a position, a direction, a curve's points and material coordinates, a material frame, a
   surface's vertices and its static arrays, a population's tables and an exchange's cells (`chunk.range`). The table
-  "Which arrays give them" of `FIELDS.md` lists every one, with the lane's choices marked open to the lead.
+  "Which arrays give them" of `FIELDS.md` lists every one, with the lane's choices, which the lead confirmed on
+  10 December 2026 (O9: those arrays give neither `value_min` nor `value_max`).
 - **Where they are held.** That a chunk gives both or neither, as numbers, and none on an array that gives neither,
   wherever a place names the array; that they are the least and the most of its values read, where its rows are read
   (as a quantity's categories are held, rule 23). An array that nothing names is not held to them, as it is not to
@@ -1730,7 +1745,8 @@ none: the packager cuts them (`chunk.brick`). A run whose index has an array tha
   bricks in C order, each value brick followed by its mask's, a new resource begun where the next would pass the
   target of about 4 MiB. A slice across z at one time fetches the resources that hold one layer of bricks.
 
-**Choices of storage, each the lane's, open to the lead** (`FIELDS.md` and `POPULATIONS.md` keep their own marks):
+**Choices of storage, each the lane's, confirmed as built by the lead on 10 December 2026** (O10; `FIELDS.md` and
+`POPULATIONS.md` give their own answers):
 
 - A map of an entity axis (`index_maps.entity`) is `array.descriptor`, the code of a descriptor's map, said once where
   the array is declared, whatever names it, and the array is not read on, as one whose map is wrong is not
@@ -1838,11 +1854,14 @@ Each rule is held by both validators unless it says otherwise; each names its co
    pick's file, `refused.file`). A data file is read no further than the length its index gives (a longer file is
    `resource.length`), and an index that gives a data file a length over 1 GiB (1,073,741,824 bytes) is refused before
    the file is read (`size.cap`). A run's fields over all their levels, with their masks and their grids' `present`
-   masks, are at most 4 GiB (4,294,967,296 bytes, the name table's `grid_limits.fields`, provisional: `size.cap`), and
+   masks, are at most 4 GiB (4,294,967,296 bytes, the name table's `grid_limits.fields`, promoted as measured by the
+   lead on 10 December 2026: `size.cap`), and
    one brick of one row at most 4 MiB (`chunk.brick`).
 10. **Safe paths.** Every path a document names has the path form and stays inside the package (`path.form`). No file
     a document names, and no folder on the way to it, is a link (`path.link`); what it names is a plain file
-    (`path.kind`); and it is there (`path.missing`).
+    (`path.kind`); and it is there (`path.missing`): a path the system cannot reach (a part too long for it among
+    them) and a file that cannot be read are files that are not there, in both validators (B4 of the lead's review,
+    10 December 2026).
 11. **No path of a machine** at either level, in any JSON document a validator reads: the manifest, each view, each
     index, each events file, each provenance document, each refused pick's file, the document of hints and the
     packaging report. Every string
@@ -1870,8 +1889,10 @@ Each rule is held by both validators unless it says otherwise; each names its co
     and a curve's points to their ids, and no other axis: never an entity axis (`array.descriptor`, said where the
     array is declared, which is then not read on), nor a vertex, face, member, slot or grid axis (`track.array`); a
     level's arrays and a grid's `present` mask have no map (`track.array`, `field.grid`). A map of a `sample` axis is
-    passed over ("What a validator does not hold"). Each chunk of an array a scale is read from gives its least and
-    most, and no chunk of another array a place names gives either ("Each chunk's least and most"; `chunk.range`).
+    refused (`array.descriptor`, said where the array is declared, which is then not read on, as of an entity axis),
+    so that this rule holds with no exception (O29, the lead, 10 December 2026). Each chunk of an array a scale is
+    read from gives its least and most, and no chunk of another array a place names gives either ("Each chunk's
+    least and most"; `chunk.range`).
     Only a field's arrays give `bricks`, and only at the play level ("Bricks"; `chunk.brick`).
 15. **Times of a segment.** A segment's time array is declared, `float64`, of one axis with at least one row
     (`segment.time`) and finite (`value.finite`). It is read chunk by chunk, in order, and no further than the first
@@ -2009,7 +2030,7 @@ the three equal. Its entries:
   **`detail_applies`**: `tracks`, `entities`, `representations`; **`detail_physical_origins`**: `simulated`,
   `reconstructed`.
 - **`limits`**: `manifest` 1,048,576, `json` 8,388,608, `resource` 1,073,741,824 bytes (rule 9); `whole`
-  9,007,199,254,740,991, the largest whole number ("Forms").
+  9,007,199,254,740,991, the largest whole number ("Forms"); `depth` 64, how deep a document nests at most ("Forms").
 - **`patterns`**: `id`, `namespaced`, `capability`, `path`, `sha256` and `words`, as "Forms" gives them; `version`
   (`schema_version`), `created` (`created_utc`), `category` (a category's number, `^(0|[1-9][0-9]*)$`) and `machine`
   (rule 11).
@@ -2042,8 +2063,8 @@ the three equal. Its entries:
   `level value`, `level validity`, `present`, the roles whose arrays may give bricks ("Bricks"). **`level_factor`**:
   `2`, the first level's factor, each after it twice the one before. **`grid_limits`**: `values` 4,294,967,296 (a grid
   has fewer values), `brick` 4,194,304 bytes (one brick of one row), `fields` 4,294,967,296 bytes (a run's fields over
-  all their levels, with their masks), `held` 268,435,456 bytes (what the reader holds of a run's resources while a
-  field is shown), each provisional.
+  all their levels, with their masks; promoted as measured, the lead, 10 December 2026), `held` 268,435,456 bytes
+  (what the reader holds of a run's resources while a field is shown); `values`, `brick` and `held` provisional.
 - **An exchange:** **`field_exchange_capability`**: `field_exchange@1`. **`exchange_amount_keys`**: `meaning`,
   `unit`, `positive`. **`exchange_positive`**: `from_field`, `to_field`. **`slot_axis`**: `slot`, the axis of an
   exchange's slots.
@@ -2167,10 +2188,13 @@ These are written in each validator's own code and are not in `registry.json`:
   (`value.finite`) are held even where another array of the entry does not fit, its policy is not the contract's, or
   its quantity's members cannot be had. The reader's validator reads an entry's rows only where every array fits, its
   policy is sound and its members can be had. Both refuse such a package; the tools' validator may say a code beside
-  the reader's. This is main's behaviour for tracks on entities, which the lead kept; an entry of a population's
-  track, of a field's track, of an exchange or on a domain's elements is read by both only once it is whole and held
-  (rule 20).
-- **A document nested deeply.** Neither validator caps a document's depth. Measured on a play package of the fixture
+  the reader's. This is main's behaviour for tracks on entities, which the lead kept, and kept for the promotion
+  (O30, the lead, 10 December 2026: a later tidying is optional); an entry of a population's track, of a field's
+  track, of an exchange or on a domain's elements is read by both only once it is whole and held (rule 20).
+- **A document nested deeply** no longer divides them: both refuse a document nested more than 64 deep as
+  `json.invalid`, measured on its text before it is parsed ("Forms"; O28, the lead, 10 December 2026: 64, the same
+  in both, eight times the deepest document the contract makes and far below where either validator stopped). Before
+  the cap neither capped a document's depth. Measured then on a play package of the fixture
   `gaps` with a list nested in a field no validator reads, in its manifest or in a view (Python 3.13.5, its limit on
   recursion 1,000; Node 24.17.0): the tools' validator reads a document nested 496 deep and stops from 497 deep, with
   Python's `RecursionError` and no report, as it searches the document for a path of a machine and for numbers that
@@ -2178,7 +2202,6 @@ These are written in each validator's own code and are not in `registry.json`:
   validator answers again. The reader's validator reads a manifest nested 2,022 deep and a view 2,021 deep, and throws
   (`RangeError`, its stack) one level deeper. The deepest document of every fixture, source and packed, and of
   Milestone 0's two recordings is 8 deep (a view, and a packaging report). The mutation test makes no such document.
-  A cap on depth, the same in both, is the lead's to set.
 
 Otherwise the two give one verdict and one set of codes: on the table of breaches, and on every package of the test
 that makes the values of nine sound packages wrong one by one (`tests/spatial_replay.test.mjs`). Their sentences may
@@ -2313,7 +2336,6 @@ A package that breaks it passes both.
 - That a chunk's least and most are written as the shortest text of their 64-bit numbers, or that a play chunk's pair
   lies within its source chunk's: each is held against its own values read.
 - The size of a play resource, beyond the cap of a data file.
-- A map of a `sample` axis (`index_maps.sample`): it is passed over (rule 14).
 
 ## Where the validators hold otherwise than the specification
 
@@ -2335,6 +2357,8 @@ one chunk) is held at revision 2.0 as it was.
 | A view's `fields`; a quantity's `sampled_from` | Not read | `fields` required (`view.field`); a field given by a rule needs `field_rule@1`, one given on a grid `field_grid@1` ("Fields given by a rule", "Fields given on a grid": `field.field`, `field.epoch`, `field.rule`, `field.grid`, `field.level`); `sampled_from` names a declared field (`field.field`) |
 | A chunk's `value_min` and `value_max` | Not read | Required on each chunk of an array a scale is read from where any of its values is read; refused on any other ("Each chunk's least and most": `chunk.range`) |
 | An array's `index_maps.entity` | Held equal to its track's `entity_ids` (`track.entity`) | Refused (`array.descriptor`): a place along an entity axis is the track's own `entity_ids`, in order |
+| An array's `index_maps.sample` | Held to its form, one id for each place, and passed over | Refused (`array.descriptor`, rule 14; O29) |
+| A JSON document nested more than 64 deep | No cap | `json.invalid` ("Forms"; O28) |
 | An array's `bricks` and its chunks' `brick` | Not read | Needs `array_bricks@1`; only a field's arrays, at the play level ("Bricks": `chunk.brick`, `chunk.rows`, `chunk.length`) |
 | A domain of the kind `population`; a track's or a shape's `population_id`; a member's id | The domain refused (`domain.field`); the rest not read | Needs `populations@1` ("Populations": `population.table`, `population.track`, `population.shape`, `entity.id`) |
 | A large sheet: a surface epoch's `face_population`, a population that `joins` | Not read | Held (`surface.entities`, `population.table`); one that joins needs `junctions@1` |
@@ -2343,7 +2367,7 @@ one chunk) is held at revision 2.0 as it was.
 | A view's `body_models` | Not read | Needs `body_model@1` ("Body models": `body.model`) |
 | A physical approximation's `label`, `pieces`, `parameters`, `reads`, `sets`; a taxon | Not read | Held ("What models a part": `detail.field`, `name.reserved`); a taxon, where given, a whole number from 1 (`manifest.field`, `entity.field`, `body.model`) |
 | The manifest's `presentation` | Not read; a view's `camera_presets` passed over | The document of hints, read and held ("How a package is first shown": `document.missing`, `document.digest`, `presentation.dropped`); a view's `camera_presets` still passed over |
-| A number of JSON too large for a 64-bit number | Said by its field's own code | `value.finite`, wherever a validator reads a number |
+| A number of JSON too large for a 64-bit number | Said by its field's own code | `value.finite`, wherever a validator reads a number; in the document of hints, the note `presentation.dropped` |
 
 Large fields change no rule of the contract: the tools' validator reads a field's rows one at a time and keeps its
 data files under a budget, and the reader's whole check reads them a row at a time, in steps, and draws a field's row
@@ -2380,7 +2404,7 @@ makes a package unreadable; a note does not.
 | `path.kind` | problem | What a path names is not a plain file. |
 | `path.form` | problem | A path is not relative, or has a `..` part, an empty part or a character outside letters, digits, dot, dash and underscore. |
 | `size.cap` | problem | A file is larger than this reader's cap for its kind, or its index gives a data file a length over the cap, and is not read; or a run's fields over all their levels, with their masks, are over 4 GiB. |
-| `json.invalid` | problem | A document is not UTF-8 JSON, or holds NaN or Infinity. |
+| `json.invalid` | problem | A document is not UTF-8 JSON, holds NaN or Infinity, or nests deeper than 64. |
 | `machine.path` | problem | A package holds a path of a machine. |
 | `manifest.format` | problem | The manifest's format is not cells.experiment_package@3; a file of the first replay path, or of an earlier revision of this contract (@2), is named as such. |
 | `manifest.version` | problem | A document's schema_version is not 3.x.y. |
@@ -2549,7 +2573,7 @@ with their dates, and how the two validators were held together outside the suit
   9,020 packages (6,806 unreadable); every third value of the eighteen fixtures', 65,212 of 195,620 (48,118); arrays of
   other lengths, masks and entities, 122; whole numbers written `n.0` and made 10<sup>12</sup>, 238. No difference.
 - **Step 4, storage** (each chunk's least and most, no map of an entity axis, the layout of bricks, built for step 6
-  to wire; the packager's version 0.3.0, the recorder's kept at 0.3.0+lane.1): `spatial-replay-20-storage`,
+  to wire; the packager's version 0.3.0, the recorder's kept, promoted as 0.4.0): `spatial-replay-20-storage`,
   9 December 2026. Sweeps: every value of the junctions' play documents, 16,328 (12,365 unreadable), and on the tree
   before, of the driven shaft and the gaps, 22,001 and 10,020; every third value of the eighteen fixtures', 64,352 of
   193,038 (47,275); keys of every play index added and taken away, 1,854 (1,788); arrays of other shapes, 2,175, of
@@ -2623,3 +2647,26 @@ place, the roles each display takes, "signed" for `beads` read from `sign` in wo
 whole-number value in both validators on a body model, an entity and a subject (the recorder keeping an exact `int`),
 the five fields of what models a part refused by name on the other two lists, and `body_model@1` in the reader's
 list.
+
+**The lead's answers of 10 December 2026** (`FOR_THE_LEAD.md`, "Revision 2.0 read, and every open choice
+answered"), each now stated in the text where it stands: every choice the building had left marked open to the lead
+(O1 to O30) answered, confirmed as built or as asked; the four additions to an opening approved as specified; 4 GiB
+promoted as the limit of a run's fields, approved as measured; a document nested at most 64 deep, `json.invalid` in
+both validators (O28); a map of a `sample` axis refused, `array.descriptor`, in both (O29); tracks on entities kept as
+main holds them for the promotion (O30); and `worked` kept to `rate` and `turns`.
+
+**The lead's independent review of 10 December 2026** (five blocking faults and four smaller ones, each mended on the
+lane's branch with a row of the engine's tests and of the parity file that fails before it): none of the review's
+inputs makes either validator throw, hang or run past its bounds. A search for the same kinds of fault beyond the
+review found fifteen more; seven are mended the same way (one, of an array's axes, in part), and nine are put to the
+lead: four that need a limit or a refusal of the lead's (the number of an array's axes, chunks that share bytes, the
+places kept of a document, a `.npz` member's size) and five walks that cost the product of two counts within the
+caps. What the text says because of it: an exchange
+whose `entity_ids` are not its bodies' ids is `track.entity`, once, and its rows are not read (B1; both validators had
+thrown counting them); an array of no rows with bricks, and a level of a factor far past its grid, cost no more than
+their bytes (B2, B3: no rule changed, and every level the same bytes); a path the system cannot reach is a file that
+is not there (rule 10; B4, with a `.npy` or `.npz` member that cannot be read, `npz.member`); a member's number of more
+than ten digits is none, in every place the id's form is taken (NB1, "A member's id" and the hints' `centre_on`); and
+an integer of any length too large for 64 bits is `value.finite`, or drops the document of hints (NB2, "Forms"). B5
+and NB3 are the recorder's (a member born or retired at a cut written with its producer's mask; a carrier's part that
+is not a dict refused by name), and NB4 the engine's words.

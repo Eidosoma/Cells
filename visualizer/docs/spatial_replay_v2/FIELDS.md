@@ -1,6 +1,6 @@
 # Spatial replay v2: a quantity in space, a proposal
 
-From the visualizer lane, 7 December 2026. **A proposal, not part of the frozen contract.**
+From the visualizer lane, 7 December 2026. **A proposal then; part of the contract at revision 2.0.**
 
 **Where it stands.** The engine's lead answered its six questions on 7 December 2026, each as proposed, and four of
 the answers add to it. Each answer stands under its question ("Questions for the lead, with the answers"), what they
@@ -8,15 +8,15 @@ add is listed ("What the answers add"), and each addition is written into the te
 document reads as what is agreed. The lead also gave the number: this proposal is for revision 2.0 of the contract,
 which takes its breaking changes in one cut. A package of revision 2.0 writes its formats as `@3` and its
 `schema_version` as `3.0.0` (the lead's ruling on versions, 7 December 2026; `NEXT_REVISION.md` has it in full).
-Nothing of it is built, and it stays outside the frozen contract until it is promoted. The owner said on 7 December
+Nothing of it was built then; it is built ("Built", below) and is part of revision 2.0. The owner said on 7 December
 2026 that the revision is to make replays rich in what they show, and that no backward compatibility is owed at
 this stage. So this proposal changes revision 1.6 where that is cleaner, and says where ("What it changes or
 removes in revision 1.6"). `NEXT_REVISION.md` places it among the others.
 
-**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: step 3, a field given by a rule.**
+**Built, 9 December 2026, on the lane's branch of revision 2.0: step 3, a field given by a rule.**
 Step 3 of `NEXT_REVISION.md` is built as this document holds it, with answers 1 to 3 and what they add, on the branch
-`spatial-replay-20-field-rule`, made from the lane's local integration branch `spatial-replay-20` and to be merged into
-it (it lands on main with the rest of revision 2.0). This document stays the proposal's record: its text below is as it
+`spatial-replay-20-field-rule`, made from the lane's local integration branch `spatial-replay-20` and merged into
+it (promoted with the rest of revision 2.0). This document stays the proposal's record: its text below is as it
 was agreed, and "Where it stands" above speaks of the day it was written. What is built:
 
 - **The contract's data and both validators** (`src/cells/records/spatial_replay_validate.py`, `src/spatial/check.js`
@@ -45,7 +45,7 @@ was agreed, and "Where it stands" above speaks of the day it was written. What i
   400 rules made of awkward numbers. Four faults planted in the modules' own source are each caught by the plant named
   for it: the gradient's sums in another order, the step's sums in another order, and `>` for `>=`, in the reader's;
   `>` for `>=` in the engine's.
-- **The recorder** (version 0.3.0+lane.1) takes a field as "What a producer would write" shows (`Field`, with
+- **The recorder** (version 0.4.0) takes a field as "What a producer would write" shows (`Field`, with
   `Run(..., fields=...)`), writes it as given and `fields` empty in every view that has none, works out `field_rule@1`,
   refuses by name a field given on a grid and a time of 32 bits, and refuses what a validator would refuse of a field
   before anything is written. `rec.field_value` is the engine's evaluation, asked with the `Field` a producer built
@@ -64,8 +64,9 @@ was agreed, and "Where it stands" above speaks of the day it was written. What i
   the registry, the specification (sections 5.6, 8.3, 8.4 and 12.6), `AMENDMENTS.md`, `NEXT_REVISION.md`'s row, and a
   fifth example of the producer's guide, run as printed by its test.
 
-**The choices the building made, each the lane's, open to the lead.** Where the document marks a choice "open to the
-lead", it is built as the document makes it, and the mark is kept. These are new:
+**The choices the building made, each the lane's, confirmed as built by the lead on 10 December 2026 (O6).** Where
+the document marked a choice "open to the lead", it is built as the document makes it, and the mark is turned to the
+lead's answer. These are new:
 
 - **A box is closed:** a place on its faces is in it.
 - **In time:** at a time where one epoch ends and the next begins the later epoch's rule holds, and on the side
@@ -91,8 +92,8 @@ lead", it is built as the document makes it, and the mark is kept. These are new
   as the integer 0, so a Python reader that evaluates a package's rules reads its numbers as floats
   (`parse_int=float`); the recorder and the fixtures write `-0.0` as `-0.0`. The test of the 64 bits holds both
   readings.
-- **The recorder's version stays 0.3.0+lane.1,** though every view it writes gains `fields`, as step 2 kept it when
-  every manifest gained two lists.
+- **The recorder's version was kept,** though every view it writes gains `fields`, as step 2 kept it when every
+  manifest gained two lists; it is promoted as 0.4.0 (agreed by the lead, 10 December 2026).
 - **The new fixture is swept outside the suite** (every value of its play documents), as step 2's was, and is not
   among the nine packages the suite itself sweeps.
 - **`m0-free-rotor-lane-2` was left in place** beside the new recording while two tools of the view's builder still
@@ -106,14 +107,15 @@ and draws no field. (Superseded below, "Built, 9 December 2026 ... the drawing o
 of a rule is built. And the last sentence was wrong when it was written: the view did not open such a package, but
 refused it by name, since `field_rule@1` was not among the capabilities it draws.)
 
-**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: step 4, storage.** Step 4 of
+**Built, 9 December 2026, on the lane's branch of revision 2.0: step 4, storage.** Step 4 of
 `NEXT_REVISION.md` is built as "Storage" holds it, with answers 1, 4 and 6 (and answer 12 of `POPULATIONS.md`), on the
-branch `spatial-replay-20-storage`, made from `spatial-replay-20` and to be merged into it. Each chunk of an array a
+branch `spatial-replay-20-storage`, made from `spatial-replay-20` and merged into it. Each chunk of an array a
 scale is read from gives `value_min` and `value_max`, the least and the most of its values read: the recorder writes
-them (its version stays 0.3.0+lane.1), the packager writes them for each play chunk (version 0.3.0), and both
+them (its version kept, promoted as 0.4.0), the packager writes them for each play chunk (version 0.3.0), and both
 validators hold them (`chunk.range`). Of "Which arrays give them", a quantity's values that are numbers, with or
 without members, give them, and every other array of this revision gives neither; the rows marked as the lane's choice
-stay so, open to the lead, and a field's values, a level's and an exchange's amounts wait for step 6. The reader's
+are confirmed by the lead (O9, 10 December 2026), and a field's values, a level's and an exchange's amounts waited
+for step 6. The reader's
 colour scale of a quantity of one number (`src/spatial/range.js`) is read from them and from no resource, however
 large the run. A member's scale stays its own: with members the pair is the whole chunk's (answer 4), and members may
 differ by orders of magnitude, so that a small one on its quantity's range would be one flat colour. The reader reads
@@ -122,7 +124,8 @@ member is coloured on its quantity's pair, which holds the member's values, and 
 most for the whole chunk, and a member's own scale read from the arrays up to 32 MiB, were agreed by the lead on 9
 December 2026.
 `index_maps.entity` is removed for every track, and an index that still gives it is refused (`array.descriptor`);
-Milestone 0 was recorded again without it (`visualizer/tests/engine-packages/m0-free-rotor-lane-4`), and
+Milestone 0 was recorded again without it (`visualizer/tests/engine-packages/m0-free-rotor-lane-4`; Milestone 0's
+folder is now `m0-free-rotor`), and
 `m0-free-rotor-lane-3` was removed when the view was merged with step 4. Bricks are built as a layout for step 6 to
 call: its check in both validators (`bricks_wrong`, `bricksWrong`), its reading (`unbricked`, and the reader's
 `brickPlace`) and the packager's cut (`cut_bricks`), held by calling them directly with planted faults. No array of
@@ -142,8 +145,8 @@ legend says so ("What the view must never draw"). The colour scale of a rule is 
 "The colour scale" are a grid's chunks', and a rule has none; its own numbers (a uniform's value, a step's two, a
 gradient's over its box) are what a scale could be read from.
 
-**Built, 9 December 2026, on the branch `spatial-replay-20-field-view` made from the lane's integration branch, and not
-promoted: the drawing of a field given by a rule.** "How the view would draw it" and "What the view must never draw"
+**Built, 9 December 2026, on the branch `spatial-replay-20-field-view` made from the lane's integration branch: the
+drawing of a field given by a rule.** "How the view would draw it" and "What the view must never draw"
 are built for a field whose every epoch is a rule (`VIEWER_AND_PACKAGER.md`, section 12, has what is built, the
 address's words and the costs measured). The field is offered on the card beside "Colour by" with its unit, and each
 run's epoch at the playhead with its form, its numbers and its origin; it is drawn as a slice the visitor moves and
@@ -154,7 +157,8 @@ space one arm's field is drawn at a time. The view's capability list now holds `
 refused a package that requires it, by name (the brief of this step said that the view opened such a package and drew
 no field; the page did not open it). A field given on a grid was not drawn then: an epoch on a grid had the look of no value (superseded below, "Built, 9 December 2026 ... the drawing of a field given on a grid").
 
-**The scale's ends for a rule, the lane's choice, open to the lead.** "The colour scale" takes a grid's ends from its
+**The scale's ends for a rule, the lane's choice, confirmed as built by the lead on 10 December 2026 (O7).** "The
+colour scale" takes a grid's ends from its
 chunks' least and most; a rule has no chunks. A rule's ends are the least and the most it gives over the region in
 sight, in every epoch of every run shown that states the field (in one space too, where one run's field is drawn), read
 exactly by the reader's own call at the eight corners of each box: a box region's own box, drawn whole, and for a rule
@@ -166,7 +170,7 @@ field colours the bodies, its recorded range joins them, and the two share the o
 the slice beside it agree where the run recorded what the rule gives. The visitor may set the ends by hand, as a chart's
 scale is set; a value past an end takes that end's colour, as on every scale of the view.
 
-**The other choices the drawing made, each the lane's, open to the lead:**
+**The other choices the drawing made, each the lane's, confirmed as built by the lead on 10 December 2026 (O7):**
 
 - **The scene in sight,** over which a rule that holds everywhere is drawn and its ends are read: the box of what the
   run's shapes pass through at the times the opening view looks at, with a quarter of the fitted extent about it on
@@ -198,9 +202,9 @@ scale is set; a value past an end takes that end's colour, as on every scale of 
   of the step's brief, a "may"), and any volume; both are built for a field given on a grid (below, "Built ... the drawing of a field given on a
   grid"), and a rule is still never drawn as a volume.
 
-**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: the first half of step 6, a field
+**Built, 9 December 2026, on the lane's branch of revision 2.0: the first half of step 6, a field
 given on a grid, as data.** Built as this document holds it, with answers 1, 4 and 6 and what they add, on the branch
-`spatial-replay-20-field-grid`, made from the lane's integration branch `spatial-replay-20` at `a9270950a` and to be
+`spatial-replay-20-field-grid`, made from the lane's integration branch `spatial-replay-20` at `a9270950a` and
 merged into it. An exchange between bodies and a field (`field_exchange@1`) is the second half's; a vector field
 (`field_vector@1`) is refused by its name; nothing was drawn by this half (the drawing is built below, "Built ... the drawing of a field given on a grid"). What is built:
 
@@ -226,14 +230,14 @@ merged into it. An exchange between bodies and a field (`field_exchange@1`) is t
 - **Levels are the packager's** (`tools/pack_fields.py`, beside `tools/pack_replay.py`): coarser copies of each entry
   until the coarsest fits one brick, the factors 2, 4, 8 and so on, each made from level 0, each stated in the play
   view's `detail.recording_reduction` with `stage: "packaging"`. A level of cells gives each coarse cell the mean of its
-  fine cells where all are read, the partial cell at the high edge the mean of those that remain (the mark of the
-  lane's choice is kept); a level of nodes keeps every factor-th node. Both validators make each level again and hold
-  it: one pass over level 0's values for each level.
+  fine cells where all are read, the partial cell at the high edge the mean of those that remain (the lane's choice,
+  agreed by the lead on 10 December 2026, O11); a level of nodes keeps every factor-th node. Both validators make
+  each level again and hold it: one pass over level 0's values for each level.
 - **The recorder** (`Field` with `grid`, its samples' stream, values, mask, present mask, policy and origin) writes the
   grid, its present mask and its samples as one track of kind `field`, each chunk with its least and most; it narrows
-  nothing, and refuses with words before anything is written what a validator would refuse. Its version stays
-  0.3.0+lane.1. Six new rows of its tests' refusals, the row that refused a grid by name re-aimed at an epoch that
-  gives both a rule and a grid, and one test of its own.
+  nothing, and refuses with words before anything is written what a validator would refuse. Its version was kept
+  (promoted as 0.4.0). Six new rows of its tests' refusals, the row that refused a grid by name re-aimed at an epoch
+  that gives both a rule and a grid, and one test of its own.
 - **The reader's one call** `run.field(id, place, time, side)` answers a grid as a rule: the same form for a rule as
   before, and for a grid `{status: "saved" | "held" | "interpolated", value, unit, epoch_id, form: "grid", origin,
   values_at, cells, level, member_id, sampleTime, nextTime}`, `{status: "loading"}`, or no value and why (`unsaved`,
@@ -287,8 +291,8 @@ grid through lists of Python numbers, and the tools' validator would need some m
 sizes" stay counted, not measured (measured since, with the recorder: "Built", the second half of step 6, below). Measured by a script of the lane's scratch, not committed, since the measuring tools
 are the view's builder's.
 
-**The choices the building made, each the lane's** (the document's own marks are kept). **Answered by the lead on 9
-December 2026** (`FOR_THE_LEAD.md`, "The lead on the building of revision 2.0"):
+**The choices the building made, each the lane's** (the document's own marks give the lead's answers).
+**Answered by the lead on 9 December 2026** (`FOR_THE_LEAD.md`, "The lead on the building of revision 2.0"):
 
 - `between` is required on a grid of nodes and refused on cells; a field's samples are on one track (`track.field` for
   a second); a vector field is refused by the name `field_vector@1`: agreed.
@@ -300,9 +304,11 @@ December 2026** (`FOR_THE_LEAD.md`, "The lead on the building of revision 2.0"):
 - Levels and bricks are a play package's alone: a source that gives them is refused (`field.level`, `chunk.brick`);
   a source package writes level 0, unbricked: agreed.
 - The limits (a grid under 2<sup>32</sup> values, a brick of at most 4 MiB, a run's fields of at most 4 GiB counting
-  values, masks, levels and present masks): agreed as provisional until the case at the limit is measured.
+  values, masks, levels and present masks): agreed as provisional until the case at the limit is measured. (The
+  limit of a run's fields was promoted at 4 GiB, approved as measured, by the lead on 10 December 2026.)
 
-**Still the lane's, open to the lead:**
+**The lane's, confirmed as built by the lead on 10 December 2026** (O13: "Confirmed as built; the version becomes
+`0.4.0` at promotion"):
 
 - `basis` stands with `linear` alone.
 - A field's quantity lists members only where every epoch is a grid.
@@ -327,11 +333,11 @@ lead on 9 December 2026). Given by no row:
 both were exercised once outside it with the limit lowered (`schema/SPATIAL_REPLAY.md`, "Where the two validators
 differ").
 
-**Built, 9 December 2026, on the branch `spatial-replay-20-grid-view` made from the lane's integration branch at `1be16510b`, and not promoted: the drawing of a field given on a grid.** "How the view would draw it" and "What the view must never draw" are built for a field with epochs on a grid, but a vector field (an exchange's marks since, section 16) (`VIEWER_AND_PACKAGER.md`, section 14, has what is built, the address's words and the costs measured). An epoch on a grid is drawn as a slice, a see-through volume (offered where its values lie on more than one layer along every axis) and a level surface marched to the first crossing, from its saved rows on the graphics card as 32-bit textures, each value read by its index: a `cell` value in its cell, a `sample_only` node's about its node, `linear` nodes blended by hand; between saved times by the track's policy within `max_gap_s`, a `sample_only` field kept on the screen with its saved time in the legend, and no value past the largest gap. The level read is chosen by the picture's size and the reader's budget, or by the visitor, and a coarser one is said to be the packager's mean, never the recording; the scale's ends are level 0's, from the chunks. The view asks the reader what a time needs, reads it and waits, as for shapes; a read that ends late is never painted; rows no longer needed are let go. A probe reads level 0, giving the coarser level's value, said so, while level 0 is read. A run whose field changes from a rule to a grid draws each in its time. The field along a body's path is charted as recorded where the run recorded it, and otherwise worked out by the viewer, said to be, within the budget. The view's capability list now holds `field_grid@1` and `array_bricks@1`. Each "never draw" is held by a check with a fault planted.
+**Built, 9 December 2026, on the branch `spatial-replay-20-grid-view` made from the lane's integration branch at `1be16510b`: the drawing of a field given on a grid.** "How the view would draw it" and "What the view must never draw" are built for a field with epochs on a grid, but a vector field (an exchange's marks since, section 16) (`VIEWER_AND_PACKAGER.md`, section 14, has what is built, the address's words and the costs measured). An epoch on a grid is drawn as a slice, a see-through volume (offered where its values lie on more than one layer along every axis) and a level surface marched to the first crossing, from its saved rows on the graphics card as 32-bit textures, each value read by its index: a `cell` value in its cell, a `sample_only` node's about its node, `linear` nodes blended by hand; between saved times by the track's policy within `max_gap_s`, a `sample_only` field kept on the screen with its saved time in the legend, and no value past the largest gap. The level read is chosen by the picture's size and the reader's budget, or by the visitor, and a coarser one is said to be the packager's mean, never the recording; the scale's ends are level 0's, from the chunks. The view asks the reader what a time needs, reads it and waits, as for shapes; a read that ends late is never painted; rows no longer needed are let go. A probe reads level 0, giving the coarser level's value, said so, while level 0 is read. A run whose field changes from a rule to a grid draws each in its time. The field along a body's path is charted as recorded where the run recorded it, and otherwise worked out by the viewer, said to be, within the budget. The view's capability list now holds `field_grid@1` and `array_bricks@1`. Each "never draw" is held by a check with a fault planted.
 
-**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: the second half of step 6, an exchange
+**Built, 9 December 2026, on the lane's branch of revision 2.0: the second half of step 6, an exchange
 between bodies and a field, as data.** Built as this document holds it, with answer 5 and the lead's answers of 9
-December 2026, on the branch `spatial-replay-20-exchange`, made from `spatial-replay-20` at `71496a519` and to be merged
+December 2026, on the branch `spatial-replay-20-exchange`, made from `spatial-replay-20` at `71496a519` and merged
 into it. It is drawn on the branch `spatial-replay-20-many-bodies-1` (`VIEWER_AND_PACKAGER.md`, section 16). What is built:
 
 - **The track of kind `exchange`, in both validators** (`src/cells/records/spatial_replay_validate.py`,
@@ -371,7 +377,7 @@ into it. It is drawn on the branch `spatial-replay-20-many-bodies-1` (`VIEWER_AN
   entry names its population's epoch (`population_epoch`) beside its grid epoch, its arrays `[sample, member, slot]`,
   one place for each of that epoch's members in the table's order; a member's life and the mask are held as a
   population's track's are (`population.track`, `lifetime.sample`).
-- **The recorder** (version kept, 0.3.0+lane.1) takes an exchange among a run's tracks, `rec.Exchange(fields, cell,
+- **The recorder** (version kept, promoted as 0.4.0) takes an exchange among a run's tracks, `rec.Exchange(fields, cell,
   amount, validity)`, its arrays by grid epoch, and refuses with words, before anything is written, what a validator
   would refuse: an amount not `{meaning, unit, positive}`, a field not given or given by a rule, a segment across two
   epochs, arrays not of the shapes and dtypes above, a mask not of 0 and 1, a first row not masked, a cell out of range,
@@ -485,6 +491,9 @@ validators, and a first slice across z opened by the reader; 32-bit values; on t
 - **The lead's answer, 9 December 2026:** the limit stays at 4 GiB, marked provisional, with the ceiling measured here
   documented: about 1 GiB passes end to end today ("The limits proposed", below). The lead's condition, as given:
   "Before promotion to @3, either complete and measure the post-step-8 streaming packager + off-thread per-row reader check up to 4 GiB, or set the promoted @3 limit to the largest size that actually passes end-to-end without OOM or UI lockup (no unverified 4 GiB ceiling at promotion)." No limit in the code changed.
+- **The lead's ruling, 10 December 2026:** 4 GiB is the promoted limit, approved as measured end to end ("Measured,
+  end to end", below); neither of the two holds of the page's thread near it need go below a frame, and no worker is
+  needed, before promotion.
 - **The timings' conditions:** the machine was shared with others' work throughout (a load of 17 to 24), so the
   seconds are indications; what stands is the share of the check the page waits through and what it holds. The
   quarter of the limit was packed, checked and opened with this round's sweeps running on three of the lane's four
@@ -518,15 +527,16 @@ the key of a seam's origin, required where a seam's columns are and only there; 
 node; a stretch `(from, to]` of the saved rows whose times lie in it, with no answer across two grid epochs; and a
 chunk's least and most of an exchange's amounts over every slot and member of the bodies whose rows are read.
 
-**Still the lane's, open to the lead:** the recorder's arrays of a population's exchange by the pair (grid epoch,
-population epoch); a body's life held on its rows read; a seam's frame said only where every surface's faces are held;
-and the generic substitution of `value.finite` for any problem said of a place, or an ancestor of a place, where a
-number of JSON that is not finite stands.
+**The lane's, answered by the lead on 10 December 2026:** the recorder's arrays of a population's exchange by the
+pair (grid epoch, population epoch); a body's life held on its rows read; a seam's frame said only where every
+surface's faces are held (O14: confirmed as built); and the generic substitution of `value.finite` for any problem
+said of a place, or an ancestor of a place, where a number of JSON that is not finite stands (O8: yes, `value.finite`
+alone takes the place of the field's own code, and nothing more is said of that place or above it).
 
-**Built, 9 December 2026, on the branch `spatial-replay-20-many-bodies-1` made from the lane's integration branch at `090400216`, and not promoted: an exchange drawn, and every body's trail.** `VIEWER_AND_PACKAGER.md`, section 16, has what is built, the address's words and what is owed. "What moved" on the run's card draws an exchange as marks on the cells (or nodes) the reader names for a stretch of time the visitor chooses (the whole run so far, or the last stretch before the playhead, of a length set on the card): each mark the reader's sum of the saved rows in the stretch on its cell, signed as the track's `positive` says, on a scale of the amount's own unit centred on zero whose ends say which way is taking and which is giving, as far each way as the largest sum of one cell over the whole run; for every body together or for one body, its own share, the card saying which; for a member of a field that lists members, the one chosen; one draw however many cells, and nothing asked of the reader or made where the stretch holds the same rows. Nothing is drawn between two saved rows or spread over the time between them, no mark stands on a cell the reader does not name, and nothing is taken from the field's values. It is drawn with the field under it or without, in a comparison's arms and in one space, read and awaited as a grid's rows are, a late read never painted. A body's card says what it took over the stretch (the reader's total, its unit and its way) and charts each saved row's own amount as marks. Every body of the chosen body's type, or every member of its population, has its trail drawn at once in one draw, by the rules of a part's path, of the last stretch (as long as the exchange's), so far or the whole run, coloured where one path can be, the chosen body's standing out. The view's capability list now holds `field_exchange@1`. Each "never draw" is held by a check with a fault planted. Not drawn yet: a population's shape placed by a pose track.
+**Built, 9 December 2026, on the branch `spatial-replay-20-many-bodies-1` made from the lane's integration branch at `090400216`: an exchange drawn, and every body's trail.** `VIEWER_AND_PACKAGER.md`, section 16, has what is built, the address's words and what is owed. "What moved" on the run's card draws an exchange as marks on the cells (or nodes) the reader names for a stretch of time the visitor chooses (the whole run so far, or the last stretch before the playhead, of a length set on the card): each mark the reader's sum of the saved rows in the stretch on its cell, signed as the track's `positive` says, on a scale of the amount's own unit centred on zero whose ends say which way is taking and which is giving, as far each way as the largest sum of one cell over the whole run; for every body together or for one body, its own share, the card saying which; for a member of a field that lists members, the one chosen; one draw however many cells, and nothing asked of the reader or made where the stretch holds the same rows. Nothing is drawn between two saved rows or spread over the time between them, no mark stands on a cell the reader does not name, and nothing is taken from the field's values. It is drawn with the field under it or without, in a comparison's arms and in one space, read and awaited as a grid's rows are, a late read never painted. A body's card says what it took over the stretch (the reader's total, its unit and its way) and charts each saved row's own amount as marks. Every body of the chosen body's type, or every member of its population, has its trail drawn at once in one draw, by the rules of a part's path, of the last stretch (as long as the exchange's), so far or the whole run, coloured where one path can be, the chosen body's standing out. The view's capability list now holds `field_exchange@1`. Each "never draw" is held by a check with a fault planted. Not drawn yet: a population's shape placed by a pose track.
 
 **Built, 9 December 2026, on the branch `spatial-replay-20-scale` made from the lane's integration branch at
-`24a89781c`, and not promoted: a field end to end, measured up to the limit; and many bodies read without waste.** The
+`24a89781c`: a field end to end, measured up to the limit; and many bodies read without waste.** The
 lead's condition for promotion ("The ceiling measured", below) asked for a streaming packager and a reader's check a row
 at a time and off the page's thread, measured up to 4 GiB, or the limit set to what passes.
 
@@ -554,13 +564,14 @@ at a time and off the page's thread, measured up to 4 GiB, or the limit set to w
   value of a mask, a `sum()` over a generator for each line of a brick, a list of numbers for each level); what remains
   is pure Python's arithmetic. Measured before those mends (the largest of them, a level made again by offsets, took
   62.5 s to 58 s at 256 an axis and 3 saved times): about 21 s a saved row at 256 an axis where it had a processor to itself (259 s for 12 rows) and 30 s where it shared one (1,509 s for 51 rows), and 105 to 230 s a row at the Large case: about half an hour at the limit.
-- **The recorder writes a run past 1 GiB into more than one data file** (*the lane's choice, open to the lead*: not in
-  the brief, and needed to write the measured cases with the recorder itself). Each array stands whole in one file,
-  `data/arrays.bin` first and `data/arrays-0001.bin` and on after, a further one begun where the next array would pass
-  the cap of a data file (1 GiB, which both validators hold); an array over the cap is refused in words, and a producer
-  cuts its stream so that each segment's array fits. A cut's row is saved in both segments, and counts twice towards the
-  limit. Below the cap it writes the bytes it wrote (Milestone 0 recorded again: the same bytes but the engine's own run
-  manifest's digest). It writes each array from its own buffer, with no copy.
+- **The recorder writes a run past 1 GiB into more than one data file** (*the lane's choice, confirmed as built by the
+  lead on 10 December 2026, O15*: not in the brief, and needed to write the measured cases with the recorder
+  itself). Each array stands whole in one file, `data/arrays.bin` first and `data/arrays-0001.bin` and on after, a
+  further one begun where the next array would pass the cap of a data file (1 GiB, which both validators hold); an
+  array over the cap is refused in words, and a producer cuts its stream so that each segment's array fits. A cut's
+  row is saved in both segments, and counts twice towards the limit. Below the cap it writes the bytes it wrote
+  (Milestone 0 recorded again: the same bytes but the engine's own run manifest's digest). It writes each array from
+  its own buffer, with no copy.
 - **The reader's whole check reads a field a saved row at a time, paced** (`src/spatial/grid_reader.js`,
   `RunView.verify`). A data file that holds only the rows of fields' tracks is let go once it is held to its length
   and digest, and its rows are read again one at a time; each row's buffers are made once and used again; a level is
@@ -570,18 +581,19 @@ at a time and off the page's thread, measured up to 4 GiB, or the limit set to w
   reader at `24a89781c`, held problem for problem on 9,953 play packages, twice, and on the field fixtures again at
   `f39da8c4f` (8,591 packages old against new, the reader's 8,526 among them, with no difference) and at the round's
   last code commit, `35f4fcc41` (8,591 packages old against new, the reader's 8,526 among them, 364 variants of field-grid's values and 3,900 of field-exchange's, the two validators agreeing: no difference).
-- **What a page shows while a check runs** (*the lane's choice, open to the lead*: the plainest that claims nothing
-  unsound). A run is "being checked", never said sound, until its check ends (`run.check.state`: checking, sound or
-  refused). A field's saved row is drawn only once the check has held it (`run.fieldRowsHeld(field, time, side)`): its
-  chunks read and finite, its mask 0 and 1, its chunks' least and most, its levels made again and equal. Where a
-  chunk holds several saved rows (this packager writes one a chunk), its least and most is judged at its last row, and
-  its earlier rows are held before that; a wrong one refuses the run there. A run is
-  refused from the moment its check finds a field's row failing, or says a problem elsewhere, whichever is first; from
-  then no row of it is held. What is wrong is said in its words once that field's rows are all read (in the tools'
-  validator's order) and in full once the check ends. A data file the check let go and reads again that is no longer as
-  its index says is said where it is read again, as the tools' validator says it, and refuses the run. The reader's
-  side is built and tested (a level's value planted wrong: refused at the row, before its words; each data file given
-  changed from its second read on: refused, `resource.digest` said, no row held); the page's is the view's, built on 10 December 2026 (below, "The page's side").
+- **What a page shows while a check runs** (*the lane's choice, confirmed as built by the lead on 10 December 2026,
+  O15*: the plainest that claims nothing unsound). A run is "being checked", never said sound, until its check ends
+  (`run.check.state`: checking, sound or refused). A field's saved row is drawn only once the check has held it
+  (`run.fieldRowsHeld(field, time, side)`): its chunks read and finite, its mask 0 and 1, its chunks' least and
+  most, its levels made again and equal. Where a chunk holds several saved rows (this packager writes one a chunk),
+  its least and most is judged at its last row, and its earlier rows are held before that; a wrong one refuses the
+  run there. A run is refused from the moment its check finds a field's row failing, or says a problem elsewhere,
+  whichever is first; from then no row of it is held. What is wrong is said in its words once that field's rows are
+  all read (in the tools' validator's order) and in full once the check ends. A data file the check let go and reads
+  again that is no longer as its index says is said where it is read again, as the tools' validator says it, and
+  refuses the run. The reader's side is built and tested (a level's value planted wrong: refused at the row, before
+  its words; each data file given changed from its second read on: refused, `resource.digest` said, no row held); the
+  page's is the view's, built on 10 December 2026 (below, "The page's side").
 - **The page's side, built on 10 December 2026** (the view's builder's last round, `VIEWER_AND_PACKAGER.md`, section 18.2). After the runs open, the page begins each run's whole check once the first picture is drawn, with a slice of 8 ms. A run is said "being checked", with the saved rows of its fields held so far, and never sound until its check has ended; then "checked whole by the reader... no problem was said". A field's saved row is drawn, probed or charted along a path only where `fieldRowsHeld` is true: meanwhile the field drawn last of rows the check held stands, said with the time it is of, or, where none was drawn, the slice has the look of loading, said "being checked", and the volume and the level surface draw nothing; nothing of the row is read for the card, and the bodies play meanwhile (`VIEWER_AND_PACKAGER.md`, section 18.9). A run is refused from the moment its check finds a row failing or says a problem: its picture is taken down and kept down, and the card says so, with the reader's codes and words as the reader says them. A visitor who leaves stops the checks (`signal`), and coming back begins them again; the arms changing stops the checks of the arms before; a check of arms let go paints nothing, and its rows count for nothing. While a check runs its store's budget is the page's: the reader pins what its check reads on in and lets go of it after (until the view's round on the reader's two new calls, `VIEWER_AND_PACKAGER.md`, section 18.15, the view held the budget at no limit itself while a check ran). Held by the browser check's rows on `field-grid` and on a variant with a level made wrong by the reader test's recipe at the saved row of 0.75 s, each "never draw" with a fault planted.
 - **Read by the view** (the view's last round of revision 2.0, 10 December 2026, `VIEWER_AND_PACKAGER.md`, section 18.3): the scene places every body and every turning part from one `framesAt` a placing, into its own buffers, where it asked for each body's frame and each part's phase: at 32 bodies by their models a frame asks one read in place of 32 frames and 160 phases (the reader's answers made, 193 a frame in place of 578; about 0.43 MB allocated a placing in place of 1.34 MB), at 256 one in place of 256 and 1,280 (1,500 answers in place of 4,610; about 2.8 MB in place of 9.8 MB). What it places is byte for byte what it placed before, held at twelve placings (nine times, three on both sides) at 32 and 256 bodies, and every frame it places is the reader's `frame()` bit for bit, held with faults planted. A picture of a run's own shapes on its bodies alone reads them typed too since the view's round on the reader's two new calls (`VIEWER_AND_PACKAGER.md`, section 18.16): one `framesAt` a placing, given the frames the scene places as a list made once, which reads the pose track and no phase track. `phasesAt` is not read by the view yet: the lens's sharpness, which reads each turning part's angle at most twice a frame (none for a part of a body a few pixels on the screen or wholly off it, since the view's polish round: `VIEWER_AND_PACKAGER.md`, section 18.11), needs each reading's segment and next saved time. A body's chart of its rows of an exchange reads `rows_read`: a masked row is no mark, and a row that moved nothing a mark at 0.
 - **What holds the thread** (measured in Node, below; a browser was not measured). The check's holds between its
@@ -603,10 +615,11 @@ at a time and off the page's thread, measured up to 4 GiB, or the limit set to w
   resource copies it on the thread that asks (WebCrypto copies what it digests; in Node the folder resolver copies it
   once more): up to 25 ms at 256 an axis, and 111 to 114 ms at the Large case, about 50 ms of it the folder resolver's
   copy, which a page's fetch does not make, and 64 to 74 ms the digest's (measured alone). A page's first slice reads
-  the same resource, check or no check. *Not mended this round, the lane's proposals, open to the lead:* the packager
+  the same resource, check or no check. *Not mended this round, the lane's proposals:* the packager
   writing a present mask in resources of the target size (4 MiB), which changes a play package's bytes; a run's index
   read in steps when it is opened; or the check, and the opening, run in a worker, which would take every hold here
-  off the page.
+  off the page. *The lead, 10 December 2026:* neither hold need go below a frame, and no worker is needed, before
+  promotion.
 - **Many bodies read without waste** (`RunView.framesAt`, `RunView.phasesAt`): every frame of a run in the world at one
   time, each composed once and each parent's world used by its children, written into the caller's own typed arrays
   (or the run's, used again at every call), the same 64 bits as `frame()` gives (held bit for bit on every fixture
@@ -649,6 +662,7 @@ it, which changed only the check (`reader_scale.mjs`); a reader's wall times are
 | 256×256×256, 54 rows | 56 s (97 s) | 6.6, 10, 13.9 ms (0 of 3823) | 75 ms (79 ms) | 25 ms (26 ms) | 405 MB | 5, 34 MB; 98 ms, 31 ms | level 2: 1, 1 MB; 8 ms, 3 ms | 51 in 2.7 s; 64 ms, 40 ms | cpu14 37% cpu15 22% cpu30 25% cpu31 22% |
 
 **The largest that passes end to end.** **Without running out of memory: every size up to the limit.** The largest measured, 256 an axis at 51 saved times (54 rows; a play package of 4.28 GB whose fields are 4,277,666,224 bytes, 3.98 GiB of the 4 GiB), was recorded, packed in 2.26 GB at most, and checked whole by the tools' validator in 621 MB and by the reader's whole check in 405 MB; the recorder held 5.90 GB, the producer's arrays handed in whole, all under a cap of 8 GiB. The Large case at 12 saved times (15 rows, 4,811,259,904 bytes of fields) is over the limit, and the packager refused it, writing nothing. **Without the page held more than a frame: none, as measured.** The reader's whole check, paced, held the thread no longer than a frame between its yields at any size (at most 12 to 17 ms of its own time); at the Large case, with the reading of its data files, it was held 17 to 40 ms a few times a run. Opening a run, before any check, held it 22 to 34 ms at the smallest cases and 72 to 76 ms near the limit, and a present mask read whole held it up to 25 ms at 256 an axis and 111 to 114 ms at the Large case; both are the reader's as it stood before this round, and both grow with the size. Nothing locks the page: no stall measured passed 114 ms of the thread's own time. These are Node's figures, one run a case at `bde02a304`; a browser was not measured. In the lead's words, without out-of-memory or the page locked up, the ceiling measured is the limit itself.
+The lead approved it on 10 December 2026: 4 GiB is the promoted limit.
 
 **The reader's loose ends, 10 December 2026** (on the branch `spatial-replay-20-polish-data`, after the view's round
 that runs each run's check paced on the page: `VIEWER_AND_PACKAGER.md`, section 18). Nothing of the contract changed: no
@@ -838,8 +852,9 @@ It carries values only; what they mean is the field's `quantity`, as a `surface`
   `factor`, rounded up. Where the factor does not divide the number of cells along an axis, the last coarse cell on
   that axis holds only the fine cells that remain. Its value is the mean of those, given only where all of those are
   given. It is not masked for being partial, and it reaches to the grid's high edge and no further, so it is smaller
-  than its neighbours, as a brick at the high edge is. *The lane's choice, open to the lead:* answer 4 asks that the
-  policy be stated and names two, this one and masking the partial edge cell.
+  than its neighbours, as a brick at the high edge is. *The lane's choice, agreed by the lead on 10 December 2026
+  (O11: the mean of the fine cells that remain, not masked):* answer 4 asks that the policy be stated and names two,
+  this one and masking the partial edge cell.
 - **Precision.** `float32` is enough to look at a field: seven digits, more than a colour scale shows. It is not
   enough, and `float64` is kept, where:
   - a difference that matters is under one part in ten million of the value it rides on, as a faint wake on a high
@@ -883,9 +898,9 @@ It carries values only; what they mean is the field's `quantity`, as a `surface`
 | A mask: `validity` of any track, a level's `validity`, a grid's `present` | omits | Answer 4: masks |
 | A table of ids or of indices: an exchange's `cell`; a population table's `numbers`, `parent`, `from` and `to` (`POPULATIONS.md`) | omits | Answer 4 |
 | A pose's `position` and `orientation` | omits | Answer 4: geometric arrays that are no scale |
-| The other arrays of geometry: a `value` of a position or of a direction, a curve's `points` and `material`, a material frame's `orientation`, a surface's `vertices`, `face_offsets` and `face_vertices`, a junction's `seam` | omits | The lane's choice, open to the lead: read from the answer's "etc." |
-| A population table's flags (`born`, `retired`, `has_parent`, `has_seam`) and its times (`birth_s`, `death_s`) | omits | The lane's choice, open to the lead: the flags are masks, and no scale is read from a life |
-| A quantity's `value` that is a vector or a category; a phase's `value`; a segment's `time`, which has `time_min_s` and `time_max_s` | omits | The lane's choice, open to the lead: the answer names none of them. The view offers no scale of three numbers, and a category's scale is its named numbers |
+| The other arrays of geometry: a `value` of a position or of a direction, a curve's `points` and `material`, a material frame's `orientation`, a surface's `vertices`, `face_offsets` and `face_vertices`, a junction's `seam` | omits | The lane's choice, read from the answer's "etc.", agreed by the lead on 10 December 2026 (O9) |
+| A population table's flags (`born`, `retired`, `has_parent`, `has_seam`) and its times (`birth_s`, `death_s`) | omits | The lane's choice, agreed by the lead on 10 December 2026 (O9): the flags are masks, and no scale is read from a life |
+| A quantity's `value` that is a vector or a category; a phase's `value`; a segment's `time`, which has `time_min_s` and `time_max_s` | omits | The lane's choice, agreed by the lead on 10 December 2026 (O9): the answer names none of them. The view offers no scale of three numbers, and a category's scale is its named numbers |
 | A vector field's `value` | settled with `field_vector@1`, when it is designed | |
 
 ### An exchange between bodies and a field (`field_exchange@1`)
@@ -1023,8 +1038,9 @@ Both validators, each rule under a code. Seven codes are new.
   (answer 2).
 
 **The codes of the added checks.** Where an answer adds a check and names no code, the code written above is the
-lane's choice, open to the lead: `track.field` for a field track's one entity, and `population.track` for a
-`population_id` on it. Answers 3, 4 and 5 name their own (`value.finite`, `chunk.range`, `field.exchange`).
+lane's choice, agreed by the lead on 10 December 2026 (O12): `track.field` for a field track's one entity, and
+`population.track` for a `population_id` on it. Answers 3, 4 and 5 name their own (`value.finite`, `chunk.range`,
+`field.exchange`).
 
 **Neither validator would hold:** that a rule's numbers are in the quantity's unit; that a level's values are the
 means of the level below it (the packager's own test holds that, and the policy at a high edge with it); that an
@@ -1038,7 +1054,8 @@ stay small, as they are today, and the limit below is set with that in mind.
 
 ## What a producer would write
 
-A sketch of the recorder's interface. No recorder writes this yet.
+A sketch of the recorder's interface, written before any recorder wrote this; the recorder now does ("Built",
+above).
 
 ```python
 level_set = rec.Field(
@@ -1129,20 +1146,21 @@ Revision 1.6's own example of a play chunk is 142 to 155. Measured since (the sc
   `SURFACES.md` moves a large sheet's tables out of JSON; a chunked, compressed store, which section 4.2 reserves
   ("Alternate storage"); and reads by range, which section 11.3 reserves.
 
-### The limits proposed, all provisional
+### The limits proposed, provisional but for the 4 GiB of a run's fields, promoted
 
 | Limit | Why | The measurement it waits for |
 | --- | --- | --- |
 | A grid has fewer than 2<sup>32</sup> values | A cell's number fits the 32-bit whole numbers of an exchange and of the card | None: it is a matter of form |
 | A brick is at most 4 MiB | A brick is fetched whole and checked whole; 4 MiB is the size a play resource aims at | A seek that needs a fetch has never been timed (`VIEWER_AND_PACKAGER.md`, section 6): time one of 1 MiB and one of 4 MiB, with its digest |
-| All levels of a run's fields are at most 4 GiB together (provisional; measured end to end up to it on 9 December 2026: 3.98 GiB passes without running out of memory, the page's thread held at most 114 ms at once, below) | About 4,100 bricks: their descriptors are a tenth of the index's cap, and a validator reads them all | Measured on 9 December 2026 (the scale round): the tools' validator about half an hour at the limit, in 0.6 GB |
+| All levels of a run's fields are at most 4 GiB together (promoted, approved as measured, by the lead on 10 December 2026; measured end to end up to it on 9 December 2026: 3.98 GiB passes without running out of memory, the page's thread held at most 114 ms at once, below) | About 4,100 bricks: their descriptors are a tenth of the index's cap, and a validator reads them all | Measured on 9 December 2026 (the scale round): the tools' validator about half an hour at the limit, in 0.6 GB |
 | The reader holds at most 256 MiB of a run's bricks while a field is shown | Four times today's budget: two saved times at the larger working volume are 128 MiB, and as much again is read ahead while playing | The page's memory on a device that is not the lane's own |
 | The working volume on the card is 128 values an axis, and 256 where the device takes it | 8 MiB, or 64 MiB, for each saved time shown. 256 an axis is the least every WebGL2 device must take | The frame's time for a slice and for a volume at both sizes, on the lane's card and on a laptop's |
 
 The middling case passes every limit. The large case does not, by design: it waits for the storage named above.
 
 The lead took the limit of 4 GiB across all levels of a run's fields as proposed (answer 6): provisional, until
-compressed or typed-array chunk storage is designed and benchmarked.
+compressed or typed-array chunk storage is designed and benchmarked. On 10 December 2026 the lead approved 4 GiB as
+the promoted limit, as measured end to end ("The ceiling measured again", below).
 
 **The ceiling measured, 9 December 2026** ("Built", the second half of step 6, "Measured: a quarter of the limit and the
 Large case"). Two play packages were recorded, packed, checked whole by both validators and opened: 384 MB (the Large
@@ -1153,7 +1171,9 @@ case passed the cap and was stopped. So about 1 GiB passes end to end today, wit
 the 4 GiB limit itself was not run. The lead's ruling the same day: keep 4 GiB, marked provisional, with this ceiling
 documented here; and "Before promotion to @3, either complete and measure the post-step-8 streaming packager + off-thread per-row reader check up to 4 GiB, or set the promoted @3 limit to the largest size that actually passes end-to-end without OOM or UI lockup (no unverified 4 GiB ceiling at promotion)." No limit in the code changed.
 
-**The ceiling measured again, 9 December 2026, the scale round** ("Built", the scale round, "Measured, end to end"). Recorded, packed, checked whole by both validators and opened: 256 an axis at 12, 48 and 51 saved times (play packages of 964 MB, 4.04 GB and 4.28 GB) and the Large case at 1, 3 and 10 (384 MB, 1.02 GB and 3.86 GB); the Large case at 12 is over the limit, and the packager refused it. Nothing ran out of memory under a cap of 8 GiB: at the limit the packager held 2.26 GB, the tools' validator 621 MB, the reader's whole check 405 MB, and the recorder 5.90 GB with the producer's arrays. The reader's whole check, paced, held the thread no longer than a frame between its yields at any size, and 17 to 40 ms a few times a run at the Large case with the reading of its data files; opening a run held it 22 to 76 ms, growing with its index, and reading a present mask whole, one resource of 16 or 64 MiB, up to 25 and 114 ms (in Node, one run a case). So by the lead's words ("without OOM or UI lockup") the measured ceiling is the limit itself, 3.98 GiB measured; by a frame never missed, no size passes, because of the opening at every size, and the present mask and the reading of data files at the Large case. The limit in the code is unchanged; whether it is promoted is the lead's.
+**The ceiling measured again, 9 December 2026, the scale round** ("Built", the scale round, "Measured, end to end"). Recorded, packed, checked whole by both validators and opened: 256 an axis at 12, 48 and 51 saved times (play packages of 964 MB, 4.04 GB and 4.28 GB) and the Large case at 1, 3 and 10 (384 MB, 1.02 GB and 3.86 GB); the Large case at 12 is over the limit, and the packager refused it. Nothing ran out of memory under a cap of 8 GiB: at the limit the packager held 2.26 GB, the tools' validator 621 MB, the reader's whole check 405 MB, and the recorder 5.90 GB with the producer's arrays. The reader's whole check, paced, held the thread no longer than a frame between its yields at any size, and 17 to 40 ms a few times a run at the Large case with the reading of its data files; opening a run held it 22 to 76 ms, growing with its index, and reading a present mask whole, one resource of 16 or 64 MiB, up to 25 and 114 ms (in Node, one run a case). So by the lead's words ("without OOM or UI lockup") the measured ceiling is the limit itself, 3.98 GiB measured; by a frame never missed, no size passes, because of the opening at every size, and the present mask and the reading of data files at the Large case.
+The limit in the code is unchanged; the lead promoted it, approved as measured, on 10 December 2026: neither hold
+need go below a frame, and no worker is needed, before promotion.
 
 ## How the view would draw it
 
@@ -1318,30 +1338,32 @@ above, in the place named.
 - **The least and the most on every array a scale is read from,** and on no other (answer 4): one table of every
   array, "Which arrays give them". The answer names a field's values, a quantity's numbers with or without members,
   and an exchange's amounts as giving them; masks, tables of ids and of indices, and a pose's arrays as omitting
-  them. The rows it does not name are the lane's choices and are marked.
+  them. The rows it does not name are the lane's choices, marked so, and agreed by the lead on 10 December 2026 (O9).
 - **`chunk.range` compares as numbers** (`-0.0` equals `0.0`), **both keys are left out** where a chunk has no read
   value, and **with members** the pair is over the whole chunk's read entries (answer 4). In "Storage" and in
   `chunk.range`.
 - **The packager's policy at a grid's high edge** (answer 4): where the factor does not divide an axis, the last
   coarse cell is the mean of the fine cells that remain. In "A grid that the factor does not divide". The lane's
-  choice, open to the lead.
+  choice, agreed by the lead on 10 December 2026 (O11).
 - **The amount stays signed, with `positive` stated** (answer 5). In the exchange's section.
 - **Several slots of one body on one cell add,** and the view shows their sum (answer 5 asks that it be stated). In
   the exchange's section and in "How the view would draw it". Agreed by the lead on 9 December 2026.
 - **No amount that is read and is not 0 on a cell where `present` is 0,** under `field.exchange` (answer 5). In the
   exchange's section and in `field.exchange`.
 - **The limit of 4 GiB is provisional** until compressed or typed-array chunk storage is designed and benchmarked
-  (answer 6). Under the table of limits.
+  (answer 6). Under the table of limits. (Promoted, approved as measured end to end, by the lead on 10 December
+  2026.)
 
-**The lane's choices, open to the lead,** gathered (that several slots of one body on one cell add was agreed by the
-lead on 9 December 2026):
+**The lane's choices, each answered by the lead,** gathered (that several slots of one body on one cell add was
+agreed by the lead on 9 December 2026; the rest on 10 December 2026):
 
-- the policy at a grid's high edge: the mean of the fine cells that remain;
+- the policy at a grid's high edge: the mean of the fine cells that remain (O11: yes, not masked);
 - that several slots of one body on one cell add (agreed by the lead on 9 December 2026);
 - which of the arrays answer 4 does not name give a least and a most. None does: the other arrays of geometry, a
   population table's flags and times, a quantity's values that are a vector or a category, a phase's values, and a
-  segment's times. A vector field's values are settled when `field_vector@1` is designed;
-- the codes of the two checks answer 1 adds: `track.field` and `population.track`.
+  segment's times. A vector field's values are settled when `field_vector@1` is designed (O9: yes, those arrays give
+  neither `value_min` nor `value_max`);
+- the codes of the two checks answer 1 adds: `track.field` and `population.track` (O12: yes).
 
 **From the lead's ruling on versions,** later on 7 December 2026: a package of revision 2.0 writes its formats as
 `@3` and `schema_version` as `3.0.0`, and a reader of one major version refuses a package of the other by its

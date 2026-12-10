@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import { NAMES, TYPED } from "../src/spatial/contract.js";
 import { openPackage } from "../src/spatial/package.js";
 import { chartWrong, hasPlace } from "../src/spatial/presentation.js";
+import { sourceOf as readerSource } from "../src/spatial/modelled.js";
 import { sourceOf as placeOf } from "../src/lenses/spatial_path.js";
 import { BOUNDED, rangeOf } from "../src/spatial/range.js";
 import { readCharts } from "../src/charts/request.js";
@@ -55,8 +56,8 @@ for (const name of FIXTURES) {
   assert.equal(packed.status, 0, packed.stdout + packed.stderr);
 }
 const open = async (name, run, options) => (await openPackage(folderResolver(path.join(play, name), options))).openRun(run);
-// Milestone 0's committed recording (tests/engine-packages/README.md names the latest), as the parity file's M0.
-const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-5");
+// Milestone 0's committed recording (tests/engine-packages/README.md says what stands there), as the parity file's M0.
+const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor");
 
 /** Give each run's documents their own lengths and digests again, after an edit (as the parity file's restamp). */
 function restamp(folder) {
@@ -149,14 +150,27 @@ test("a body's model and what models a part, as the view works them out: the con
       assert.deepEqual(run.modelledBy(entity).map((item) => [item.entry.id, item.run, item.entity, item.tracks, item.shapes]), theirs, `${run.id}: ${entity}`);
     }
   }
-  // The source: Milestone 0's recording names a checkout, to the reader and to the card alike; a snapshot's, a
-  // checkout's and a producer's, set in a copy of the fixtures' package, are named alike by both.
+  // The source: Milestone 0's recording names one of the two forms the recorder writes of a run of the engine, a checkout
+  // (the lane's stand-in) or a frozen snapshot (the lead's recording at promotion), with that form's own fields in full
+  // (a checkout: frozen_snapshot false and its words; a snapshot: git_revision, clean, patch_sha256,
+  // snapshot_manifest_sha256 and snapshot_name), to the reader and to the card alike. Planted, each failing it: a source
+  // of neither form, a producer's (no run of the engine), a snapshot without its revision, a checkout without its words.
+  // A snapshot's, a checkout's and a producer's, set in a copy of the fixtures' package, are named alike by both.
   const pkg = await openPackage(folderResolver(path.join(play, "driven-shaft")));
   const sourced = (source) => Object.assign(Object.create(Object.getPrototypeOf(pkg)), pkg, { manifest: { ...pkg.manifest, provenance: { source } } }).source();
-  const lane5Play = path.join(scratch, "reader-m0", "m0-free-rotor"), lane5Pack = tool("pack_replay.py", M0, lane5Play);
-  assert.equal(lane5Pack.status, 0, lane5Pack.stdout + lane5Pack.stderr);
-  const lane5 = await openPackage(folderResolver(lane5Play));
-  assert.deepEqual([lane5.source()?.form, sourceOf(lane5.manifest)?.form], ["checkout", "checkout"]);
+  const FIELDS = { checkout: ["frozen_snapshot", "says"], snapshot: ["frozen_snapshot", "git_revision", "clean", "patch_sha256", "snapshot_manifest_sha256", "snapshot_name"] };
+  const engineSource = (manifest) => {
+    const raw = manifest?.provenance?.source, ours = readerSource(manifest), fields = FIELDS[ours?.form];
+    if (!fields || sourceOf(manifest)?.form !== ours.form || JSON.stringify(Object.keys(raw).sort()) !== JSON.stringify([...fields].sort())) return null;
+    return fields.every((key) => key === "frozen_snapshot" || ours[key] === raw[key]) ? ours.form : null;
+  };
+  const m0Play = path.join(scratch, "reader-m0", "m0-free-rotor"), m0Pack = tool("pack_replay.py", M0, m0Play);
+  assert.equal(m0Pack.status, 0, m0Pack.stdout + m0Pack.stderr);
+  const m0 = await openPackage(folderResolver(m0Play));
+  assert.ok(["checkout", "snapshot"].includes(engineSource(m0.manifest)), JSON.stringify(m0.manifest.provenance.source));
+  const snapshot = { frozen_snapshot: true, git_revision: "0123456789abcdef0123456789abcdef01234567", clean: true, patch_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", snapshot_manifest_sha256: "a".repeat(64), snapshot_name: "an-invented-snapshot" };
+  const { git_revision: _, ...unnamed } = snapshot;
+  assert.deepEqual([{ frozen_snapshot: false, says: "Made from a checkout." }, snapshot, { frozen_snapshot: "maybe" }, { engine: false, name: "a tool", revision: "1", clean: true }, unnamed, { frozen_snapshot: false }].map((source) => engineSource({ provenance: { source } })), ["checkout", "snapshot", null, null, null, null]);
   for (const source of [{ frozen_snapshot: false, says: "A checkout." }, { engine: false, name: "a tool", revision: "1", clean: true }, { frozen_snapshot: true }]) assert.equal(sourced(source)?.form ?? null, sourceOf({ provenance: { source } })?.form ?? null);
 });
 

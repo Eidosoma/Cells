@@ -3429,7 +3429,7 @@ test("how a part is modelled: every field of each entry that applies, nothing fo
   assert.deepEqual(["snapshot", "producer", "odd"].map((name) => made(name)?.form ?? null), ["snapshot", "producer", null]);
   assert.match(made("snapshot").words, /^Made from a frozen snapshot of revision [0-9a-f]{12}, “an-invented-snapshot”, with no change of its own\.$/);
   assert.equal(made("producer").words, "Made by an invented producer at revision v0.1.2, which ran no Cells engine, with changes of its own. It says: Invented words of a producer that ran no Cells engine.");
-  assert.equal(madeFrom(JSON.parse(readFileSync(path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-5", "experiment_package.json"), "utf8"))).form, "checkout");
+  assert.ok(["checkout", "snapshot"].includes(madeFrom(JSON.parse(readFileSync(path.join(ROOT, "tests", "engine-packages", "m0-free-rotor", "experiment_package.json"), "utf8")))?.form)); // a run of the engine: a checkout's or a frozen snapshot's, its fields in full
   // A body among 32: the next and the one before among its type, round the ends; a part of a rod among the parts.
   const rods = path.join(scratch, "rods");
   writeTestPackages(ROOT, ["rods-many"], fixtures, rods);

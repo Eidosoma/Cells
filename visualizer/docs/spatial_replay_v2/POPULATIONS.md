@@ -1,6 +1,6 @@
 # Spatial replay v2: many bodies in compact form, a proposal
 
-From the visualizer lane, 7 December 2026. **A proposal, not part of the frozen contract.**
+From the visualizer lane, 7 December 2026. **A proposal then; part of the contract at revision 2.0.**
 
 **Where it stands.** The engine's lead answered its six questions on 7 December 2026, each as proposed, and four of
 the answers add to it. Each answer stands under its question ("Questions for the lead, with the answers"), what they
@@ -8,23 +8,23 @@ add is listed ("What the answers add"), and each addition is written into the te
 document reads as what is agreed. The lead also gave the number: this proposal is for revision 2.0 of the contract,
 which takes its breaking changes in one cut. A package of revision 2.0 writes its formats as `@3` and its
 `schema_version` as `3.0.0` (the lead's ruling on versions, 7 December 2026; `NEXT_REVISION.md` has it in full).
-Nothing of it is built, and it stays outside the frozen contract until it is promoted. The owner said on 7 December
+Nothing of it was built then; it is built ("Built", below) and is part of revision 2.0. The owner said on 7 December
 2026 that no backward compatibility is owed at this stage, so this proposal changes revision 1.6 where that is
 cleaner, and says where. It also designs what the lead's answer 11 on surfaces left for later: the cells and
 junctions of a large sheet as typed arrays (`SURFACES.md`, "The lead's answers"). The lead answered that this is the
 compact form that answer meant (answer 10). `NEXT_REVISION.md` places it among the others.
 
-**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: the end of `index_maps.entity`**
+**Built, 9 December 2026, on the lane's branch of revision 2.0: the end of `index_maps.entity`**
 (answer 12, with step 4 of `NEXT_REVISION.md`, on the branch `spatial-replay-20-storage`, for `spatial-replay-20`). No
 array of any track maps its entity axis: a place along it is the track's own `entity_ids`, in order. Both validators
 refuse an index that still gives the map (`array.descriptor`), and the recorder, the packager and the fixtures' tool
 write none. The rest of this proposal, populations themselves, is step 5's and is not built. (Its first half is built
 since, below: "Built, 9 December 2026 ... populations as data".)
 
-**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: the first half of step 5, populations
+**Built, 9 December 2026, on the lane's branch of revision 2.0: the first half of step 5, populations
 as data, drawing nothing.** Built as this document holds it, with answers 7 to 9 and 12 and what they add, on the
 branch `spatial-replay-20-populations`, made from the lane's local integration branch `spatial-replay-20` at
-`5711f4a2d` and to be merged into it. This document stays the proposal's record: its text below is as it was agreed,
+`5711f4a2d` and merged into it. This document stays the proposal's record: its text below is as it was agreed,
 and "Where it stands" above speaks of the day it was written. A large sheet as populations ("A large sheet", answer
 10), summaries ("Summaries", answer 11) and all of "How the view would draw it" are the next rounds'. What is built:
 
@@ -44,18 +44,20 @@ and "Where it stands" above speaks of the day it was written. A large sheet as p
   the tools' validator alone reads; 21 rows of the schemas' breaches; 18 plants of a member's id where the fixture puts
   none, or puts a sound one (below); and the sweeps (`schema/SPATIAL_REPLAY.md`, "Where the two validators differ"),
   among them every value of the fixture's tables made wrong in turn, which the sweeps of documents never reach.
-- **The recorder** (version 0.3.0+lane.1, kept, as steps 2 to 4 kept it) takes a population as "What a producer would
-  write" shows: a `Domain` of the kind `population` with each epoch's table by its id, and a `Track` that names
-  `population_id`, its arrays one for each epoch by its id. It masks each member outside its life, from the table;
-  works out `populations@1` and `lifetimes@1`; and refuses with words (`RecordingRefused`), before anything is
-  written, a mask of the producer's that gives a member a value outside its life, a table the validator's own rules
-  refuse (`table_wrong`, `tables_wrong`: numbers out of order or used twice, a flag other than 0 and 1, a birth not
-  before its death, a member its own parent, a member alive at no time of its epoch, two lives for one member), a pair
-  of columns given half, a track of a population that the validator would refuse, a member named on a track that no
-  table lists, and each name of a later round. Two thousand bodies are one declaration and one shape: the producer's
-  guide's sixth example records them so, and its test runs it as printed, holds that the view the recorder wrote gives
-  one entity, one domain and one shape, and reads the bodies back by hand. That view is 5.3 KB. A view does not grow
-  with the members: the fixture's is 9.7 KB at 2,000 and 9.8 KB at 524,288.
+- **The recorder** (version kept, as steps 2 to 4 kept it; promoted as 0.4.0) takes a population as "What a
+  producer would write" shows: a `Domain` of the kind `population` with each epoch's table by its id, and a `Track`
+  that names `population_id`, its arrays one for each epoch by its id. It masks each member outside its life, from
+  the table; works out `populations@1` and `lifetimes@1`; and refuses with words (`RecordingRefused`), before
+  anything is written, a mask of the producer's that gives a member a value outside its life (its rows as the
+  stream's cuts give them: a row at a cut that `at_boundary` gives to the segment on the other side is masked in
+  this one, so a member born or retired at the cut is written; B5 of the lead's review, 10 December 2026), a table the
+  validator's own rules refuse (`table_wrong`, `tables_wrong`: numbers out of order or used twice, a flag other than
+  0 and 1, a birth not before its death, a member its own parent, a member alive at no time of its epoch, two lives
+  for one member), a pair of columns given half, a track of a population that the validator would refuse, a member
+  named on a track that no table lists, and each name of a later round. Two thousand bodies are one declaration and
+  one shape: the producer's guide's sixth example records them so, and its test runs it as printed, holds that the
+  view the recorder wrote gives one entity, one domain and one shape, and reads the bodies back by hand. That view is
+  5.3 KB. A view does not grow with the members: the fixture's is 9.7 KB at 2,000 and 9.8 KB at 524,288.
 - **The packager** carries a population's tables as static arrays and cuts its tracks' arrays at the rows of any
   track's. Nothing it writes for a source without a population changes, so its version stays 0.3.0 and its code is
   not changed.
@@ -161,8 +163,9 @@ and a category in a byte), 11.8 MB at 200,000 against its 10.9 MiB.
 - **Not measured here:** the draw on a graphics card and a pick, measured since by the view's side ("Built, 9 December
   2026 ... a population drawn", below); and a fetch over a network.
 
-**The choices the building made, each the lane's, open to the lead.** Where this document marks a choice "open to
-the lead", it is built as the document makes it, and the mark is kept. These are new:
+**The choices the building made, each the lane's, confirmed as built by the lead on 10 December 2026 (O16).** Where
+this document marked a choice "open to the lead", it is built as the document makes it, and the mark is turned to the
+lead's answer. These are new:
 
 - **The completeness of a table** ("Who is in an epoch's table": every member alive at some time in it): a member
   that one epoch's table gives a life that reaches into another epoch is refused where that epoch's table does not
@@ -191,7 +194,7 @@ the lead", it is built as the document makes it, and the mark is kept. These are
 - **A member in a comparison's pair** is taken by its form alone: a manifest is held before any table is read.
 - **The last epoch, ending at `null`,** holds the run's end, so that a member born at the run's last time is alive in
   it.
-- **The recorder's version stays 0.3.0+lane.1** and the packager's 0.3.0, as earlier steps kept them.
+- **The recorder's version was kept** (promoted as 0.4.0), and the packager's 0.3.0, as earlier steps kept them.
 - **The new fixture is swept outside the suite** (every value of its play documents, and every value of its tables),
   as steps 2 and 3's were, and is not among the nine packages the suite itself sweeps.
 
@@ -206,13 +209,13 @@ shape of its own (`entity_id`), which the view draws from its own tracks and not
 ("The followed few"). The view's list of what it draws (`DRAWS`, in `src/lenses/spatial.js`) gains `populations@1`
 when it draws one.
 
-**For the lead.** Confirmation of the choices above. The limit of 2<sup>19</sup> stays provisional (the lead,
-9 December 2026), with resources of 30.9 MB at it; rows cut along the entity axis and a static resource for each
-epoch are not built.
+**For the lead, answered on 10 December 2026.** Confirmation of the choices above: confirmed as built (O16). The
+limit of 2<sup>19</sup> stays provisional (the lead, 9 December 2026), with resources of 30.9 MB at it; rows cut
+along the entity axis and a static resource for each epoch are not built.
 
-**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: the second half of step 5, a large
+**Built, 9 December 2026, on the lane's branch of revision 2.0: the second half of step 5, a large
 sheet and summaries as data, drawing nothing.** On the branch `spatial-replay-20-sheet-summaries`, made from
-`spatial-replay-20` at `34d229972` and to be merged into it, with answers 10 and 11 and what they add. What the first
+`spatial-replay-20` at `34d229972` and merged into it, with answers 10 and 11 and what they add. What the first
 round refused by name as a later round's is now read: each of those refusals, its rows of the table of breaches and of
 the schemas' breaches, and the recorder's row, is replaced by the rules below and rows for each, not dropped.
 
@@ -250,15 +253,15 @@ the schemas' breaches, and the recorder's row, is replaced by the rules below an
   minutes in the tools' validator, where its whole check of the fixture today takes 14 s. That is the cost of the choice
   not taken; a validator that worked summaries out again would also have to say which rows a run that saved every tenth
   member summarised, which it cannot.
-- **The recorder** (version kept, 0.3.0+lane.1) takes both as "What a producer would write" shows: a surface's epoch with
-  `face_population`, a population `Domain` that joins another with its end columns, constants and seam, and a quantity
-  whose `quantity` gives `summary`. It works out `junctions@1` where a population joins another, and refuses with words,
-  before anything is written, what a validator would refuse: an end given no way or both ways, two ends at one member,
-  an end no number of the population joined, a constant end that is no declared entity, a surface's epoch of another
-  number of faces than its population's epoch has members, outside it, or with a member not alive throughout it, faces
-  named both ways, and a summary that is not the contract's. Its test gains a sheet whose cells are a population and
-  three summaries, each written, six new rows of refusals, and its two rows that refused a large sheet and a summary by
-  name rewritten to what they now find wrong.
+- **The recorder** (version kept, promoted as 0.4.0) takes both as "What a producer would write" shows: a surface's
+  epoch with `face_population`, a population `Domain` that joins another with its end columns, constants and seam,
+  and a quantity whose `quantity` gives `summary`. It works out `junctions@1` where a population joins another, and
+  refuses with words, before anything is written, what a validator would refuse: an end given no way or both ways,
+  two ends at one member, an end no number of the population joined, a constant end that is no declared entity, a
+  surface's epoch of another number of faces than its population's epoch has members, outside it, or with a member
+  not alive throughout it, faces named both ways, and a summary that is not the contract's. Its test gains a sheet
+  whose cells are a population and three summaries, each written, six new rows of refusals, and its two rows that
+  refused a large sheet and a summary by name rewritten to what they now find wrong.
 - **The packager** carries both as it is: a seam is a static array of the run, and a summary a quantity. Its code is not
   changed and its version stays 0.3.0.
 - **The reader** keeps them with nothing made for a face or a junction: `run.surface(id, time)` gives a large sheet's
@@ -297,9 +300,10 @@ the schemas' breaches, and the recorder's row, is replaced by the rules below an
 that two epochs list read through members. No fixture has a sheet stated as tables over two epochs, and no row makes one;
 both are built in both validators, alike.
 
-**The choices this round made, each the lane's, open to the lead.** The document's own marks stay ("open to the lead",
-the names `from_entity_id` and `to_entity_id` among them). These are new, each made by holding of the compact form what
-the explicit form holds, and nothing where it holds nothing:
+**The choices this round made, each the lane's, confirmed as built by the lead on 10 December 2026 (O17).** The
+document's own marks are turned to the lead's answers (the names `from_entity_id` and `to_entity_id`, O19, among
+them). These are new, each made by holding of the compact form what the explicit form holds, and nothing where it
+holds nothing:
 
 - **A face's member alive throughout its surface's epoch**, as a face's declared entity is (`surface.entities`); and a
   face id that two epochs list names one entity, a member where an epoch names a population.
@@ -324,7 +328,8 @@ the explicit form holds, and nothing where it holds nothing:
 - **A bin's edge on a quantity that is no distribution is refused** (`quantity.summary`), so that no edge is passed over
   in silence; any statistic but a distribution is one number.
 - **No unit and no whole count are held** of a summary: a count's unit, a mean's against its quantity's, and a count's
-  being a whole number from 0 are the run's statement, and open to the lead.
+  being a whole number from 0 are the run's statement (O18, the lead, 10 December 2026: yes, both are left as the
+  run's own statement).
 - **A summary on a field's quantity** is `field.field`, as the other keys a field's quantity cannot give.
 
 **For the builder who draws a large sheet and a recorded summary.** The calls above. A face of a large sheet is coloured
@@ -341,7 +346,7 @@ a population with `joins`) until the view drew it, and showed a summary as a qua
 are drawn since, a summary said as what it is ("Built, 9 December 2026 ... a large sheet and a recorded summary, drawn",
 below).
 
-**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: a population drawn, the view's side of
+**Built, 9 December 2026, on the lane's branch of revision 2.0: a population drawn, the view's side of
 step 5.** Built as "How the view would draw it" and "What the view must never draw" hold it, but a large sheet and a
 recorded summary (the next paragraph), on the branch `spatial-replay-20-population-view`, made from the lane's local
 integration branch `spatial-replay-20` at `34d229972` and merged into it. `VIEWER_AND_PACKAGER.md`, section 13, says
@@ -368,7 +373,7 @@ that opens, steps and seeks, and about 2<sup>15</sup> is where playing at the ru
 a row of the tracks passes half the 4 MiB a resource aims at (from 35,546 members), between the sizes measured; rows cut
 along the entity axis would move it.
 
-**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: a large sheet and a recorded summary,
+**Built, 9 December 2026, on the lane's branch of revision 2.0: a large sheet and a recorded summary,
 drawn.** On the branch `spatial-replay-20-sheet-view`, made from `spatial-replay-20` at `5a206c60a`
 (`VIEWER_AND_PACKAGER.md`, section 13.1). A large sheet is drawn as surfaces are, its cells the faces the surface names,
 coloured by row *f* with nothing looked up and each drawn only while its member is alive, its junctions found in their
@@ -572,7 +577,8 @@ The lead answered that this is exactly the compact form meant, and added two che
 - **A constant end has a field of its own.** `from_entity_id` on the junctions' domain names one declared entity as
   the first end of every junction, and `to_entity_id` as the second. Each end is given exactly one way: by its
   column in every epoch's table, or by its field on the domain, never by both. *The names are the lane's choice,
-  open to the lead:* answer 10 asks that the exact name be fixed, and gives these two as its example.
+  agreed by the lead on 10 December 2026 (O19):* answer 10 asks that the exact name be fixed, and gives these two as
+  its example.
 - **Two ends in one population are two members.** Where both ends are columns, so that both are members of the
   population the junctions join, a row's `from` and `to` are different numbers.
 
@@ -661,9 +667,9 @@ Both validators, each rule under a code. Four codes are new.
   `lifetimes@1` where any member is born or retired within the run.
 
 **The codes of the added checks.** Answer 8 names `population.table` for its three. Where answers 7, 10 and 11 add
-a check and name no code, the code written above is the lane's choice, open to the lead: `population.table` for a
-junction's ends, `surface.entities` for a surface's epoch against its population's, `quantity.summary` for the bins,
-and `entity.id` for the way a member's number is written.
+a check and name no code, the code written above is the lane's choice, agreed by the lead on 10 December 2026 (O20):
+`population.table` for a junction's ends, `surface.entities` for a surface's epoch against its population's,
+`quantity.summary` for the bins, and `entity.id` for the way a member's number is written.
 
 **Neither validator would hold:** that a followed member's own track agrees with its row of the population's; that a
 recorded summary is what the members give (a run may summarise at every step and save its members at every tenth);
@@ -671,7 +677,8 @@ that a parent was alive when its daughter was born; that a table of junctions na
 
 ## What a producer would write
 
-A sketch of the recorder's interface. No recorder writes this yet.
+A sketch of the recorder's interface, written before any recorder wrote this; the recorder now does ("Built",
+above).
 
 ```python
 bodies = rec.Domain(
@@ -825,7 +832,8 @@ of 5 to 12 MiB.
 ## Names proposed
 
 - The capability `populations@1`; the domain kind `population`; `population_id` on a track and on a shape; `of`,
-  `joins` and `member_count`; `from_entity_id` and `to_entity_id` (the lane's choice, open to the lead); the arrays
+  `joins` and `member_count`; `from_entity_id` and `to_entity_id` (the lane's choice, agreed by the lead on
+  10 December 2026, O19); the arrays
   `numbers`, `birth_s`, `born`, `death_s`, `retired`, `parent`, `has_parent`, `from`, `to`, `seam` and `has_seam`;
   `face_population`; a quantity's `summary`.
 - Codes: `population.table`, `population.track`, `population.shape`, `quantity.summary`.
@@ -909,7 +917,8 @@ above, in the place named.
   In "A large sheet" and in `surface.entities`.
 - **A constant end's field,** `from_entity_id` or `to_entity_id`, never beside its column; and two different members
   where both ends are columns (answer 10). In the population's fields, in "A large sheet", in `population.table` and
-  in "Names proposed". The two names are the lane's choice, open to the lead: they are the answer's own example.
+  in "Names proposed". The two names are the lane's choice, agreed by the lead on 10 December 2026 (O19): they are
+  the answer's own example.
 - **A distribution's bins are half open,** `[low, high)`, in order and without overlap (answer 11). In "Summaries"
   and in `quantity.summary`.
 - **The viewer's own counts and histograms** are visibly labelled as worked out from the saved rows only
@@ -923,16 +932,17 @@ above, in the place named.
 - **From the lead's second set, later on 7 December 2026:**
   - **A chart's series on a population's track names its `entity_id`** (answer 22 on `PRESENTATION.md`, item 4).
     In "What the reader keeps, and what it fetches" and in "How the view would draw it". Which of the three ways
-    the item names is taken, and how a series that lacks it is met, is the lane's choice in `PRESENTATION.md`.
+    the item names is taken, and how a series that lacks it is met, is the lane's choice in `PRESENTATION.md`,
+    agreed by the lead on 10 December 2026 (O21).
   - **A package of revision 2.0 writes its formats as `@3` and `schema_version` as `3.0.0`** (the ruling on
     versions). In "Where it stands". The index that loses `index_maps.entity` is then a `cells.source_arrays@3` or
     a `cells.visualizer.replay@3`, and a reader of revision 1.6 or 1.7 refuses it by its format. No name of this
     proposal changes.
 
-**The lane's choices, open to the lead,** gathered: the names `from_entity_id` and `to_entity_id`; and the codes of
-the checks for which an answer names none (`population.table` for a junction's ends, `surface.entities` for a
-surface's epoch against its population's, `quantity.summary` for the bins, `entity.id` for the way a member's number
-is written).
+**The lane's choices, each agreed by the lead on 10 December 2026,** gathered: the names `from_entity_id` and
+`to_entity_id` (O19); and the codes of the checks for which an answer names none (`population.table` for a
+junction's ends, `surface.entities` for a surface's epoch against its population's, `quantity.summary` for the bins,
+`entity.id` for the way a member's number is written; O20).
 
 **The worked example is not changed.** Its one population has no junction and its one summary is a count, so no
 answer reaches it. Its followed member's id, `bodies:17`, is written the one way answer 7 fixes.

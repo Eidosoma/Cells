@@ -12,20 +12,18 @@
 // read (rule 15 of schema/SPATIAL_REPLAY.md: no track's rows are held to such times), as the tools' validator, which
 // reads the times first, never says it there.
 //
-// It holds the documents and the tracks of the contract as it is frozen (revision 1.7), with the cut of revision 2.0
-// drafted on this branch and not promoted (the formats @3, the schema version 3.0.0, and a document of an earlier revision
-// named as such) and the steps built so far: comparisons (step 2), a field given by a rule with a quantity's
-// sampled_from (step 3: checkFields, checkSampled), and storage (step 4): each chunk's least and most of an array a scale
-// is read from (chunk.range: checkRanges where an array is named, rangesWrong where its rows are read, by the whole
-// check), no map of an entity axis (array.descriptor), and the layout of bricks (bricksWrong), which no array of this
-// step gives: `bricks` and `brick` are refused by name as step 6's (chunk.brick); and the first half of step 5, populations
-// (PopulationDomain, Known, Lives): a domain of the kind population and its epochs' tables (population.table: their form
-// here, their values by the whole check, tableWrong and tablesWrong), a track and a shape of a population
-// (population.track, population.shape), a member's derived id taken where an entity's is (entity.id: its form here, its
-// number against the tables by the whole check, memberIdsWrong), a pose of a population that drives no frame, and
-// populations@1 by presence; and its second half, a large sheet (SurfaceDomain.checkFaces, PopulationDomain.checkJoins)
-// and a summary over a population (summaryProblem, quantity.summary). It names a track of a
-// kind it does not read as a problem, and an epoch of a field given on a grid as a later step's.
+// It holds the documents and the tracks of the contract at revision 2.0 (schema/SPATIAL_REPLAY.md): the formats @3, the
+// schema version 3.0.0, and a document of an earlier revision named as such; comparisons; a field given by a rule or on a
+// grid, with a quantity's sampled_from (checkFields, checkSampled) and an exchange between bodies and a field; storage:
+// each chunk's least and most of an array a scale is read from (chunk.range: checkRanges where an array is named,
+// rangesWrong where its rows are read, by the whole check), no map of an entity axis or of a sample axis
+// (array.descriptor), and the layout of bricks (bricksWrong, array_bricks@1); populations (PopulationDomain, Known,
+// Lives): a domain of the kind population and its epochs' tables (population.table: their form here, their values by the
+// whole check, tableWrong and tablesWrong), a track and a shape of a population (population.track, population.shape), a
+// member's derived id taken where an entity's is (entity.id: its form here, its number against the tables by the whole
+// check, memberIdsWrong), a pose of a population that drives no frame, and populations@1 by presence; a large sheet
+// (SurfaceDomain.checkFaces, PopulationDomain.checkJoins) and a summary over a population (summaryProblem,
+// quantity.summary); and body models and what models a part. It names a track of a kind it does not read as a problem.
 
 import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, brickCounts, brickExtent, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";
@@ -824,11 +822,19 @@ export function checkIndex(add, data, file, runId, view = null) {
 // What is said of an array that gives bricks where none may (revision 2.0, step 6), or of a map of its entity axis (step 4).
 const BRICKS_NOT_GRID = "gives bricks (or a chunk of it a brick), and its axes are not the z, y and x of a grid, after its samples where it has them and before its members where it has them: only a field's values and masks, each level's and a grid's present mask give bricks";
 const NO_ENTITY_MAP = "maps its entity axis (index_maps.entity), which revision 2.0 removed: a place along an entity axis is the track's own entity_ids, in order";
+// O29 (the lead, 10 December 2026): a sample axis is not mapped (rule 14), with no exception (NO_SAMPLE_MAP).
+const NO_SAMPLE_MAP = "maps its sample axis (index_maps.sample): rule 14 maps a component axis and a curve's points, and no other axis";
 
 /** Whether an array's maps are the contract's (said where not): no map of an entity axis, and one id for each place along an axis it maps, each in words, no two the same. */
 function mapsSound(add, file, key, d, axes, shape) {
   let good = true;
   const field = `arrays.${key}`;
+  // Each axis's first place, looked up once (F12 of the search, 10 December 2026: includes and indexOf for each map made
+  // many maps over many axes cost their product), as maps_sound looks it up.
+  const places = new Map();
+  axes.forEach((name, at) => {
+    if (typeof name === "string" && !places.has(name)) places.set(name, at);
+  });
   for (const [axis, ids] of Object.entries(own(d, "index_maps") ? d.index_maps : {})) {
     // Revision 2.0 removed the map of an entity axis (POPULATIONS.md, answer 12): a track names its entities once. The
     // array is not read on, as one whose map is wrong is not.
@@ -837,8 +843,14 @@ function mapsSound(add, file, key, d, axes, shape) {
       good = false;
       continue;
     }
+    // O29 (the lead, 10 December 2026): a map of a sample axis is refused, where it was passed over.
+    if (axis === "sample") {
+      add("array.descriptor", `${file}: the array ${JSON.stringify(key)} ${NO_SAMPLE_MAP}.`, file, `${field}.index_maps.sample`);
+      good = false;
+      continue;
+    }
     // One id for each place along the axis, each in words, no two the same.
-    if (!axes.includes(axis) || !Array.isArray(ids) || ids.length !== shape[axes.indexOf(axis)] || !ids.every(isText) || new Set(ids).size !== ids.length) {
+    if (!places.has(axis) || !Array.isArray(ids) || ids.length !== shape[places.get(axis)] || !ids.every(isText) || new Set(ids).size !== ids.length) {
       add("array.descriptor", `${file}: the array ${JSON.stringify(key)} maps its axis ${JSON.stringify(axis)} to a list that is not one id for each place.`, file, `${field}.index_maps.${axis}`);
       good = false;
     }
@@ -994,20 +1006,32 @@ function checkRanges(add, index, used, ranged) {
  * edge only the cells there are, nothing padded ("bytes"). No array of revision 2.0's step 4 gives bricks: step 6's
  * validators call this for a field's arrays. The tools' validator gives the same (bricks_wrong).
  */
+/** The places of a grid's bricks in C order, the last axis fastest, one at a time: no list of them is made. */
+function* brickOrder(counts) {
+  if (counts.some((n) => n < 1)) return;
+  const place = counts.map(() => 0);
+  for (;;) {
+    yield [...place];
+    let a = counts.length - 1;
+    while (a >= 0 && (place[a] += 1) === counts[a]) place[a--] = 0;
+    if (a < 0) return;
+  }
+}
+
 export function bricksWrong(rows, grid, bricks, cellBytes, chunks) {
   if (!(Array.isArray(bricks) && bricks.length === grid.length && bricks.every((b) => isWhole(b) && b >= 1))) return ["bricks", `its bricks are not a whole number from 1 for each of ${grid.length} axes`];
-  const counts = brickCounts(grid, bricks), order = [[]], each = counts.reduce((product, n) => product * n, 1);
+  const counts = brickCounts(grid, bricks), each = counts.reduce((product, n) => product * n, 1);
   // A run of rows holds every brick once: more bricks than chunks leaves one out (and they are not listed, however many
-  // the grid's numbers make). The tools' validator holds the same.
+  // the grid's numbers make). The tools' validator holds the same. A run's bricks are made as it is read (brickOrder),
+  // never all of them at once: B2 of the lead's review, an array of no rows built every brick of its grid.
   if (rows >= 1 && each > chunks.length) return ["missing", `its ${chunks.length} chunks cannot hold the ${each} bricks of a run`];
-  for (const n of counts) order.splice(0, order.length, ...order.flatMap((head) => Array.from({ length: n }, (_, k) => [...head, k])));
   let row = 0, k = 0;
   while (row < rows) {
     if (k >= chunks.length) return ["missing", `its chunks end at row ${row}, and it has ${rows} rows`];
     const start = chunks[k].row_start, count = chunks[k].row_count;
     if (!(isWhole(start) && isWhole(count) && start === row && count >= 1 && count <= rows - row)) return ["rows", `chunk ${k} starts at row ${JSON.stringify(start)} with ${JSON.stringify(count)} rows, at row ${row}`];
     const seen = new Set();
-    for (const wanted of order) {
+    for (const wanted of brickOrder(counts)) {
       if (k >= chunks.length) return ["missing", `the run of rows from ${row} ends before its brick ${JSON.stringify(wanted)}`];
       const chunk = chunks[k], brick = chunk.brick;
       if (!(Array.isArray(brick) && brick.length === grid.length && brick.every(isWhole))) return ["outside", `chunk ${k} gives the brick ${JSON.stringify(brick)}, no place of ${JSON.stringify(counts)}`];
@@ -2658,7 +2682,8 @@ function checkOnExchanges({ add, index, file }, view, tracks, exchanges, declare
       }
       places = count;
       populationEpoch = found.epoch_id;
-    } else places = track.entity_ids.length;
+    } else if (!item.sound) continue; // its entity_ids are not declared entities, each once (track.entity): B1, the review
+    else places = track.entity_ids.length;
     const cells = gridCells(epoch.grid), count = product(cells), members = listedMembers(field.quantity), per = members ? members.length : 1;
     const rows = index.arrays[arrays.cell].shape[0], slots = index.arrays[arrays.cell].shape[2];
     const wants = { cell: [rows, places, slots], validity: [rows, places], amount: [rows, places, slots, ...(members ? [per] : [])] };
@@ -2917,7 +2942,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
         fits = false;
       }
       if (kind === "field") grids.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here, timed: Boolean(timed), sound: ids !== null });
-      if (kind === "exchange") exchanges.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here, readable: fits && listed && Boolean(timed), population: populated });
+      if (kind === "exchange") exchanges.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here, readable: fits && listed && Boolean(timed), population: populated, sound: populated || ids !== null });
       else if (populated) members.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
       else if (base !== "entity") points.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
       if (fits && listed && timed) read.entries.set(segment, { arrays, policy, at: here });

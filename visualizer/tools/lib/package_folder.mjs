@@ -24,7 +24,14 @@ export function folderResolver(folder, { delay = 0, log = null } = {}) {
       const wait = typeof delay === "function" ? delay(file) : delay;
       if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
       if (signal?.aborted) throw signal.reason ?? new DOMException("aborted", "AbortError");
-      const raw = await readFile(here);
+      // A file that cannot be read (no permission to it) is one that is not there, as the tools' validator says it (F9
+      // of the search, 10 December 2026: EACCES was thrown out of the reader's check).
+      let raw;
+      try {
+        raw = await readFile(here);
+      } catch (error) {
+        throw new ReplayProblem("path.missing", `${file} cannot be read (${error.code ?? error.message}).`, file);
+      }
       return raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
     },
   };
