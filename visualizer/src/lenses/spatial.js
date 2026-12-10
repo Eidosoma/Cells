@@ -1024,9 +1024,11 @@ export class SpatialLens {
   }
 
   /**
-   * Place every arm at the playhead. Where an arm has not read what the time needs, it is asked for, and no arm is
-   * placed until every arm has it: two arms are never shown at two times. What comes for a time the playhead has left
-   * is not shown.
+   * Place every arm at the playhead. Where an arm has not read what its run's own rows need at the time (its tracks and
+   * its domains' arrays: what places its bodies, its parts and its members), they are asked for, and no arm is placed
+   * until every arm has them: two arms are never shown at two times. What comes for a time the playhead has left is not
+   * shown. A field's bricks and an exchange's stretch are asked for by their guests and never hold the bodies (section
+   * 18.9): each draws what it holds meanwhile, said so, and the playhead is shown again once its read is done.
    */
   show(jumped = false) {
     if (!this.built || this.arms.some((arm) => !arm.scene)) return;
@@ -1037,16 +1039,16 @@ export class SpatialLens {
       for (const id of arm.run.tracks.keys()) arm.run.touch(id, at, side, needs, keep);
       // And the static arrays of each domain's epoch then (a surface's: what joins what, its vertices where they stand still).
       for (const domain of arm.run.domains.values()) domain.touch(at, side, needs, keep);
-      // And a field on a grid's bricks (spatial_field.js, FieldGuest.waits): asked for there, its resources kept.
-      const field = this.fields.of(arm)?.waits(at, side, keep) ?? false;
-      // And an exchange's stretch's rows (spatial_exchange.js, ExchangeGuest.waits), asked for there and kept.
-      const marks = this.exchanges.of(arm)?.waits(at, side, keep) ?? false;
-      return { arm, at, waits: needs.size > 0 || field || marks, needs: needs.size > 0, keep };
+      // And a field on a grid's bricks (spatial_field.js, FieldGuest.asks) and an exchange's stretch's rows
+      // (spatial_exchange.js, ExchangeGuest.asks): asked for there, their resources kept, and never waited for here.
+      this.fields.of(arm)?.asks(at, side, keep);
+      this.exchanges.of(arm)?.asks(at, side, keep);
+      return { arm, at, waits: needs.size > 0, needs: needs.size > 0, keep };
     });
     this.waiting = ready.some((item) => item.waits);
     if (this.waiting) {
       for (const { arm, at, needs } of ready) {
-        if (!needs) continue; // a field's read is asked for by its guest, which shows the playhead again once it is done
+        if (!needs) continue;
         arm.run.prepare(at, { side }).then((found) => {
           if (found.current && this.active && this.player.time === time && this.player.side === side) this.show(true);
         });
@@ -1473,9 +1475,18 @@ export class SpatialLens {
   /** An exchange's times, rows or scale are read: the playhead's own stretch is placed again (never the read's). */
   exchangeRead() {
     if (!this.built) return;
-    if (this.active) this.show(true);
-    this.stage?.invalidate?.();
+    this.guestRead();
     this.onChrome?.();
+  }
+
+  /**
+   * A guest's read has ended (a field's bricks, an exchange's rows): the playhead shown again, now, where nothing plays;
+   * while the run plays its next frame shows it (a placing now would be read as no motion, and its parts drawn sharp).
+   */
+  guestRead() {
+    if (!this.built) return;
+    if (this.active && !this.player.playing) this.show(true);
+    this.stage?.invalidate?.();
   }
 
   // ------------------------------------------------------------ a field given by a rule (spatial_field.js)

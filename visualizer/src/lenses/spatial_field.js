@@ -708,17 +708,17 @@ export class FieldGuest {
   }
 
   /**
-   * Whether the field waits for a read at a time, on a side (the lens's `show`: no arm is placed until every arm has
-   * what the time needs). Where it does, the read is asked for (GridSource.request) and, once done, `onRead`. The
-   * resources the time needs are put in `keep`, so that the lens's store keeps them.
+   * Ask for what the field needs at a time, on a side (the lens's `show`), and put the resources it needs in `keep`, so
+   * that the lens's store keeps them. Nothing waits for it: the bodies are placed at every frame, and the field draws
+   * what it holds meanwhile (GridSource.draw: the picture drawn last, said with the time it is of, or the look of
+   * loading); once the read is done, `onRead`. Returns whether a read was asked for.
    */
-  waits(time, side, keep) {
+  asks(time, side, keep) {
     const epoch = epochOf(this.run, this.field, time, side);
     if (!epoch?.grid || !this.drawings.size) return false;
     const wanted = this.source.want(epoch, time, side);
-    // A saved row the run's whole check has not held is not read for the card, and nothing waits for it: the arms are
-    // placed with the look of loading there (GridSource.draw), and the check shows the playhead again once it holds it.
-    // A run the check refused waits for nothing: its picture is taken down.
+    // A saved row the run's whole check has not held is not read for the card: the check shows the playhead again once
+    // it holds it. A run the check refused asks for nothing: its picture is taken down.
     const checks = this.checks;
     if (wanted.status === "grid" && checks && !checks.held(this.run, this.field.field_id, wanted.time, wanted.side)) return false;
     this.source.keeps(wanted, keep);
@@ -738,20 +738,24 @@ export class FieldGuest {
       for (const drawing of this.drawings.values()) drawing.setEpoch(epoch);
       if (!epoch?.grid) for (const drawing of this.drawings.values()) drawing.setGrid?.(null);
     }
-    // An epoch on a grid: its values at the playhead, or the look of loading while they are read, never another time's.
+    // An epoch on a grid: its values at the playhead; while they are read (or not yet held by the run's whole check), the
+    // picture drawn last, said with the time it is of, or the look of loading; never another time's as the playhead's.
     if (epoch?.grid) {
       const wanted = (this.wanted = this.source.want(epoch, time, side)), state = this.source.draw(wanted);
       // Being read: asked for. Being checked (or refused): nothing is read; the check shows the playhead again as it holds more.
-      if (state.status === "loading" && state.why !== "checking") this.source.request(wanted).then(() => this.onRead?.());
+      if ((state.status === "loading" || state.stale) && state.why !== "checking") this.source.request(wanted).then(() => this.onRead?.());
       for (const drawing of this.drawings.values()) drawing.setGrid?.(state);
-      // The legend and the card say the level read, a time a value was saved at, being read or being checked: told where that changed.
-      const said = this.said ?? (this.said = { status: null, why: null, factor: 0, shownAs: undefined, over: null });
-      if (said.status !== state.status || said.why !== (state.why ?? null) || said.factor !== this.source.factor || said.shownAs !== state.shownAs || said.over !== this.source.over) {
+      // The legend and the card say the level read, a time a value was saved at, the time a picture drawn last is of, being
+      // read or being checked: told where that changed.
+      const said = this.said ?? (this.said = { status: null, why: null, factor: 0, shownAs: undefined, over: null, heldAt: undefined });
+      const heldAt = state.stale ? state.heldAt : undefined;
+      if (said.status !== state.status || said.why !== (state.why ?? null) || said.factor !== this.source.factor || said.shownAs !== state.shownAs || said.over !== this.source.over || said.heldAt !== heldAt) {
         said.status = state.status;
         said.why = state.why ?? null;
         said.factor = this.source.factor;
         said.shownAs = state.shownAs;
         said.over = this.source.over;
+        said.heldAt = heldAt;
         queueMicrotask(() => this.onSaid?.());
       }
     }
@@ -794,7 +798,7 @@ export class FieldGuest {
     const found = { epoch: this.epoch?.epoch_id ?? null, slice: slice?.shown ? slice.polygon.drawn : null, level: level ? { kind: level.found.kind, why: level.found.why ?? null, polygon: level.mesh.visible ? level.polygon.drawn : null } : null };
     // A field with an epoch on a grid: its volume and what its source shows now (a rule's field says what it said).
     if (!this.source.readable) return found;
-    return { ...found, volume: this.drawings.has("volume") ? Boolean(this.drawings.get("volume").mesh.visible) : null, grid: this.epoch?.grid ? { status: state.status, factor: this.source.factor, how: state.how ?? null, sampleTime: state.sampleTime ?? null, nextTime: state.nextTime ?? null, shownAs: state.shownAs ?? null, u: state.u ?? null, key: this.source.key, why: state.why ?? null } : null };
+    return { ...found, volume: this.drawings.has("volume") ? Boolean(this.drawings.get("volume").mesh.visible) : null, grid: this.epoch?.grid ? { status: state.status, factor: this.source.factor, how: state.how ?? null, sampleTime: state.sampleTime ?? null, nextTime: state.nextTime ?? null, shownAs: state.shownAs ?? null, u: state.u ?? null, key: this.source.key, why: state.why ?? null, stale: Boolean(state.stale), heldAt: state.stale ? state.heldAt : null, heldSide: state.stale ? state.heldSide : null } : null };
   }
 
   dispose() {
@@ -1024,7 +1028,7 @@ export class FieldChoice {
       guest.opacity = this.opacity ?? this.opacityFor(field);
       guest.source.asked = this.factor;
       guest.source.member = this.memberOf(field);
-      guest.onRead = () => view.built && view.show(true);
+      guest.onRead = () => view.guestRead?.(); // the playhead shown again once a read is done (never waited for)
       guest.onSaid = () => view.onChrome?.();
       guest.checks = view.checks ?? null; // a saved row is drawn only once its run's whole check holds it (spatial_checks.js)
       guest.set({ room: this.rooms.get(arm.run), point: this.pointFor(arm), normal: sliceNormal(this.axis, this.turn), value: this.value });
@@ -1034,11 +1038,11 @@ export class FieldChoice {
   }
 
   /**
-   * Whether a field on a grid is being read in some arm (a read in flight, or the look of loading drawn while it is read):
-   * the lens is not at rest. A row its run's check has not held yet is the check's to wait for (spatial_checks.js, `pending`).
+   * Whether a field on a grid is being read in some arm (a read in flight, or the look of loading or the picture drawn
+   * last standing while it is read): the lens is not at rest, though nothing waits for it (section 18.9). A row its run's check has not held yet is the check's to wait for (spatial_checks.js, `pending`).
    */
   get busy() {
-    for (const guest of this.guests.values()) if (guest.source.reading || (guest.source.state.status === "loading" && guest.source.state.why !== "checking")) return true;
+    for (const guest of this.guests.values()) if (guest.source.reading || ((guest.source.state.status === "loading" || guest.source.state.stale) && guest.source.state.why !== "checking")) return true;
     return false;
   }
 
@@ -1190,12 +1194,12 @@ export class FieldChoice {
    */
   gridWords(arm, field, epoch) {
     const guest = this.of(arm), state = guest?.source.state ?? { status: "none" }, grid = epoch.grid, length = arm.run.view.coordinates.length_unit;
-    const key = `${epoch.epoch_id}|${state.status}|${guest?.source.key}|${state.how}|${state.sampleTime}|${state.nextTime}|${state.shownAs}|${state.why}|${guest?.source.factor}`;
+    const key = `${epoch.epoch_id}|${state.status}|${guest?.source.key}|${state.how}|${state.sampleTime}|${state.nextTime}|${state.shownAs}|${state.why}|${guest?.source.factor}|${state.stale ? `${state.heldAt}|${state.heldSide}` : ""}`;
     const held = (this.gridSaid ??= new WeakMap()).get(arm.run);
     if (held?.key === key) return held.words;
     const cells = `${grid.shape.join(" by ")} ${grid.values_at === "cell" ? "cells" : "nodes"} of ${grid.spacing.map(number).join(" by ")} ${length} from ${three(grid.low)} ${length}`;
     const between = grid.values_at === "cell" ? "each cell's value its own, nothing blended between cells" : grid.between === "linear" ? "blended between its nodes, as the run states (linear)" : "known at its nodes only (sample_only): each node's value drawn about it, nothing blended";
-    const when = state.why === "checking" ? "being checked: its saved row is drawn once the reader's whole check of the run has held it" : state.why === "refused" ? "not drawn: the reader's whole check refused the run" : state.status === "loading" ? "being read" : state.status === "none" ? `no value now: ${stopped(state.reason ?? state.why ?? "none")}` : state.shownAs !== undefined ? `as saved at ${number(state.shownAs)} s, shown until its next saved time: kept at its saved samples only, it has no value between them` : state.how === "interpolated" ? `blended between its saved times ${number(state.sampleTime)} s and ${number(state.nextTime)} s by the track's policy` : state.how === "held" ? `held from its saved time ${number(state.sampleTime)} s by the track's policy` : `as saved at ${number(state.sampleTime)} s`;
+    const when = state.stale ? staleWords(state) : state.why === "checking" ? "being checked: its saved row is drawn once the reader's whole check of the run has held it" : state.why === "refused" ? "not drawn: the reader's whole check refused the run" : state.status === "loading" ? "being read" : state.status === "none" ? `no value now: ${stopped(state.reason ?? state.why ?? "none")}` : state.shownAs !== undefined ? `as saved at ${number(state.shownAs)} s, shown until its next saved time: kept at its saved samples only, it has no value between them` : state.how === "interpolated" ? `blended between its saved times ${number(state.sampleTime)} s and ${number(state.nextTime)} s by the track's policy` : state.how === "held" ? `held from its saved time ${number(state.sampleTime)} s by the track's policy` : `as saved at ${number(state.sampleTime)} s`;
     const level = guest ? levelWords(grid, guest.source.factor) : "";
     // The origin the package declares on the track that saves the field.
     const origin = (arm.run.view?.tracks ?? []).find((track) => track.kind === "field" && track.field_id === field.field_id)?.origin;
@@ -1258,6 +1262,16 @@ export function fieldLegend(view) {
  * volume's opacity said to be the picture's own and no amount, and the rule's notes for its epochs by rules. Built when a
  * choice changes or what the picture shows changes (its level, a time it was saved at): not at a frame.
  */
+/**
+ * A field's picture drawn last, standing while the saved rows of the time shown are read or not yet held by the run's
+ * whole check (GridSource.stale): said with the time it is of, never as the time shown's. `whole`: the legend's sentence.
+ */
+export function staleWords(state, { whole = false } = {}) {
+  const at = `${number(state.heldAt)} s${state.heldSide === "before" ? ", just before" : ""}`;
+  const why = state.why === "checking" ? "not yet held by the reader's whole check" : "being read";
+  return whole ? `The field shown is as at ${at}: the saved rows of the time shown are ${why}, and it is drawn at that time once they are held. The bodies are placed at the time shown meanwhile.` : `shown as at ${at}, while the saved rows of the time shown are ${why}`;
+}
+
 function gridLegend(view, shown, first, grids, forms, everywhere) {
   const fields = view.fields, unit = unitWords(first.quantity?.unit), rules = shown.some((arm) => fields.fieldOf(arm).epochs.some((epoch) => epoch.rule));
   const states = shown.map((arm) => ({ arm, guest: fields.of(arm) })).filter((item) => item.guest?.epoch?.grid);
@@ -1269,7 +1283,9 @@ function gridLegend(view, shown, first, grids, forms, everywhere) {
     ...(view.colouring ? [] : [{ label: "No value here", swatch: "sp-blank", passive: true }]),
     ...(states.some((item) => item.guest.source.state.status === "loading" && item.guest.source.state.why !== "checking") ? [{ label: "Being read", swatch: "sp-field-loading", passive: true }] : []),
     // A saved row its run's whole check has not held yet (spatial_checks.js): the same look of loading, said so.
-    ...(states.some((item) => item.guest.source.state.why === "checking") ? [{ label: "Being checked: drawn once the run's check holds it", swatch: "sp-field-loading", passive: true }] : []),
+    ...(states.some((item) => item.guest.source.state.why === "checking" && !item.guest.source.state.stale) ? [{ label: "Being checked: drawn once the run's check holds it", swatch: "sp-field-loading", passive: true }] : []),
+    // The picture drawn last, standing while the time shown is read or checked (GridSource.stale): said with its time.
+    ...(states.some((item) => item.guest.source.state.stale) ? [{ label: "Shown as at an earlier time, said below, until the time shown is held", swatch: "sp-field-slice", passive: true }] : []),
   ];
   const notes = [
     `${first.label} is drawn from its saved values${rules ? ", and from its rule in an epoch given by one" : ""}: nothing is drawn where the grid gives no value, outside it, or where the run masks a value or leaves the medium out.`,
@@ -1277,9 +1293,10 @@ function gridLegend(view, shown, first, grids, forms, everywhere) {
     ...(linear ? ["Between nodes the run says the field is linear: the picture blends the eight nodes about each place, on the graphics card."] : []),
     ...(nearest ? ["A value kept at its nodes only is known at its node and nowhere else: each node's value is drawn about it, nothing blended, and a probe between nodes gives none."] : []),
     ...states.map(({ arm, guest }) => `${view.arms.length > 1 ? `${arm.label}: ` : ""}${levelNote(guest.epoch.grid, guest.source.factor, guest.source.over, guest.source.asked)}`),
+    ...states.filter((item) => item.guest.source.state.stale).map(({ arm, guest }) => `${view.arms.length > 1 ? `${arm.label}: ` : ""}${staleWords(guest.source.state, { whole: true })}`),
     ...states.filter((item) => item.guest.source.state.shownAs !== undefined).map(({ arm, guest }) => `${view.arms.length > 1 ? `${arm.label}: ` : ""}Kept at its saved samples only, the field has no value between them: what is shown is as saved at ${number(guest.source.state.shownAs)} s.`),
     "Between two saved times the picture follows the track's policy: blended where the run says it is linear and the times are no further apart than it allows, held where it says held, and no value past its largest gap.",
-    ...(states.some((item) => item.guest.source.state.why === "checking") ? ["A saved row is drawn only once the reader's whole check of its run has held it (its chunks read and finite, its mask, its least and most, its levels made again): until then the look of loading stands there, never the look of no value, and the volume and the level surface draw nothing."] : []),
+    ...(states.some((item) => item.guest.source.state.why === "checking") ? ["A saved row is drawn only once the reader's whole check of its run has held it (its chunks read and finite, its mask, its least and most, its levels made again): until then the picture drawn last of rows it held stands there, said with the time it is of, or, where none was drawn, the look of loading (the volume and the level surface then draw nothing), never the look of no value; the bodies are placed meanwhile."] : []),
     ...(fields.drawn.has("volume") ? [`How opaque each value is drawn in the volume is the picture's own, ${number(fields.opacity ?? fields.opacityFor(first))} for each ${view.arms[0].run.view.coordinates.length_unit} of the line of sight, the visitor's to change: it is no amount, and no fog the run recorded. Nothing is probed in a volume.`] : []),
     ...(everywhere ? ["A rule that holds everywhere has no edge: it is drawn over the scene in sight, which is all the picture shows of it."] : []),
     ...(view.comparing?.overlaid ? [`In one space one run's field is drawn at a time: this is ${view.arms.find((arm) => arm.run.id === fields.ofRun())?.label}'s.`] : view.arms.length > 1 ? ["Both runs' fields are drawn on one scale."] : []),

@@ -163,7 +163,11 @@
 //     theme; and each run's whole check, paced on the page: being checked with its rows held, a saved row drawn, probed and
 //     charted along a path only once held, a run refused at a level made wrong and its picture kept down, a late check
 //     painting nothing, the visitor leaving and coming back, the store's budget held, and the card's lines on a phone's
-//     window in the dark theme. With a planted fault after each "never draw" row;
+//     window in the dark theme; the picture drawn last standing, said with its time, where a time's rows are not held
+//     yet; how far a check is, said while the bodies play; and a field's read never holding the bodies (section 18.9:
+//     its rows slowed, every frame of play places every body). With a planted fault after each "never draw" row;
+//   - reads that never hold the bodies (section 18.9), its rows in tools/lib/spatial_reads_rows.mjs: bodies-in-medium by
+//     their models with the medium's level shown and its rows slowed, at 32 bodies and at 256 where a package is given;
 //   - how a part is modelled (MODELLED_PARTS.md, the view's side), on the fixture driven-shaft and five packages made from
 //     it (tools/lib/spatial_modelled_packages.mjs), a run of 32 rods (rods-many) and the engine's own run, its rows in
 //   - an exchange between bodies and a field, drawn, and every body's trail at once (section 16; their rows in
@@ -208,6 +212,7 @@ import { MEDIUM_PACKAGE, MODELLED_PACKAGE, MODELLED_VARIANTS, modelledPackage, w
 import { modelledRows } from "./lib/spatial_modelled_rows.mjs";
 import { exchangeRows } from "./lib/spatial_exchange_rows.mjs";
 import { bodiesRows } from "./lib/spatial_bodies_rows.mjs";
+import { readsRows } from "./lib/spatial_reads_rows.mjs";
 import { writeBodyPackages } from "./lib/spatial_body_packages.mjs";
 import { hintsRows } from "./lib/spatial_hints_rows.mjs";
 import { writeHintPackages } from "./lib/spatial_hints_packages.mjs";
@@ -2653,6 +2658,10 @@ try {
 
   // ---- each body drawn by the model its package names; a population turned by its poses (section 17): their rows.
   await bodiesRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT }, { medium: MEDIUM_PACKAGE, many: MANY });
+
+  // ---- reads that never hold the bodies (VIEWER_AND_PACKAGER.md, section 18.9): bodies in a medium by their models with
+  // the medium's level shown and its rows made slow, at 32 bodies and at 256 where a package of them is served.
+  await readsRows({ page, evaluate, check, until, atRest, picture, base, VIEWER }, { medium: MEDIUM_PACKAGE, many: MANY });
 
   // ---- an exchange's marks, every body's trail, a body's card among many, 32 bodies played (revision 2.0, section 16):
   // their rows, in their own module, on this page.

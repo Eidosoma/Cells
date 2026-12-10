@@ -399,6 +399,69 @@ export async function gridRows(t) {
   await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 
+  // ---- 16. A field's read never holds the bodies (VIEWER_AND_PACKAGER.md, section 18.9). Its check ended, 0.25 s drawn,
+  // the field's own row files slowed (the store's hook holds each 1.5 s once read) and let go, so that each saved row is
+  // read again: the run plays 40 frames. Every frame places the bodies at the playhead from their own rows (never a frame
+  // held for the field); the field, while its rows are read, shows the picture drawn last, said on the card and in the
+  // legend with the time it is of, never as the playhead's (its textures still that picture's), or the look of loading.
+  await open(`${SOLVED}&time=0.25`);
+  const slowPlay = () =>
+    evaluate(`(async () => {
+      const lens = ${LENS}, arm = lens.arms[0], run = arm.run, guest = arm.scene.field, source = guest.source, frame = () => new Promise((done) => requestAnimationFrame(done));
+      // The field's own row files (none a body's rows are in), let go: each is read again, slowly, as play needs it.
+      const files = new Set(), bodies_ = new Set();
+      for (const time of [0, 0.25, 0.5, 0.75, 1]) {
+        const need = run.fieldNeeds("solved-level", time, { side: "at", level: 0, box: null });
+        if (need.status === "grid") for (const name of need.resources) files.add(name);
+        for (const id of run.tracks.keys()) run.touch(id, time, "at", bodies_, bodies_);
+      }
+      for (const name of bodies_) files.delete(name);
+      for (const name of files) run.store.release(name);
+      run.store.delay = (name) => (files.has(name) ? new Promise((done) => setTimeout(done, 1500)) : null);
+      const bodies = ["body-0", "body-1", "body-2"].map((id) => lens.inspector.find("spatial:solved:" + id)).filter(Boolean);
+      const frames = [], read = (state) => (state.stale ? "stale" : state.status), scene = arm.scene, place = scene.place;
+      let placings = 0;
+      scene.place = function (...args) { placings += 1; return place.apply(this, args); };
+      lens.player.speed = 0.25;
+      lens.player.play();
+      for (let k = 0; k < 40; k += 1) {
+        await frame();
+        const state = source.state, at = lens.shown.time, words = lens.chrome().legend.note;
+        // Each body's place at the time placed is the reader's own, read (never a row not read): every body, each frame.
+        const placed = bodies.filter((body) => Boolean(body.place(at, "at")?.at)).length;
+        frames.push({ shown: at, placings, waiting: Boolean(lens.waiting), reading: Boolean(source.reading), field: read(state), heldAt: state.stale ? state.heldAt : null, key: source.key, said: state.stale ? [lens.fields.gridWords(arm, guest.field, guest.epoch).includes("shown as at " + state.heldAt + " s"), [words?.text, words?.more].flat().filter(Boolean).join(" ").includes("The field shown is as at " + state.heldAt + " s")] : null, placed });
+      }
+      lens.player.pause();
+      scene.place = place;
+      run.store.delay = null;
+      return { bodies: bodies.length, placings, frames };
+    })()`);
+  const heldNot = (found) => {
+    const reading = found.frames.filter((one) => one.reading), shown = new Set(found.frames.map((one) => one.shown));
+    return found.bodies === 3 && found.placings >= 30 && reading.length >= 10 && shown.size >= 30 && found.frames.every((one) => !one.waiting && one.placed === found.bodies) && reading.every((one) => one.field === "stale" || one.field === "loading") && found.frames.some((one) => one.field === "stale");
+  };
+  const unheld = await slowPlay();
+  await atRest();
+  check("grids: 16. a field's read never holds the bodies: with the field's rows slowed, 40 frames of play place every body at the playhead from its own rows at each (at least 30 times apart), none held for the field, while the field shows the picture drawn last or the look of loading", heldNot(unheld), JSON.stringify({ bodies: unheld.bodies, frames: unheld.frames.filter((_, k) => k % 8 === 0) }));
+  const timeSaid = (found) => found.frames.filter((one) => one.field === "stale").every((one) => one.said?.[0] && one.said?.[1]) && found.frames.some((one) => one.field === "stale");
+  check("grids: 16. while the field's rows are read, the picture drawn last is said with the time it is of, on the card and in the legend", timeSaid(unheld), JSON.stringify(unheld.frames.filter((one) => one.field === "stale").slice(0, 3)));
+  // Planted: the bodies held while the field reads (the rule before section 18.9); the picture drawn last said as the
+  // playhead's (its stale mark dropped).
+  const replay = async () => {
+    await open(`${SOLVED}&time=0.25`);
+    return slowPlay();
+  };
+  const heldPlant = `(() => { const lens = ${LENS}; lens.realShow = lens.show; lens.show = function (jumped) { if (this.arms.some((arm) => arm.scene?.field?.source.reading)) { this.waiting = true; return; } return this.realShow.call(this, jumped); }; return true; })()`;
+  const unsaidPlant = `(() => { const source = ${LENS}.arms[0].scene.field.source, real = Object.getPrototypeOf(source).stale; source.stale = function (wanted, why) { const ok = real.call(this, wanted, why); if (ok) this.state.stale = false; return ok; }; return true; })()`;
+  for (const [name, plant, reading] of [["the bodies held while the field's rows are read", heldPlant, heldNot], ["the field's picture drawn last said as the time shown's (its time not said)", unsaidPlant, timeSaid]]) {
+    await open(`${SOLVED}&time=0.25`);
+    await evaluate(plant);
+    const failed = !reading(await slowPlay());
+    const again = reading(await replay());
+    check(`grids: a planted fault is caught: ${name}`, failed && again, JSON.stringify({ failedWithTheFault: failed, heldAgain: again }));
+  }
+  await atRest();
+
   await checkRows({ ...t, gridPixel, valued, blanked, near, drawn, legend, nowAt, panelFacts, cardText, seek, caught, middles, LENS, ROOT_ });
 }
 
@@ -460,6 +523,23 @@ async function checkRows(t) {
     const state = (await drawn())[k].grid, on = await evaluate(`${LENS}.arms[${k}].scene.field.drawings.get("slice").uniforms.uSpLoading.value`);
     return { ok: state?.status === "loading" && state.why === "checking" && state.key === null && on === 1 && found.every((one) => one.blank.some((tone) => near(one.pixel, tone, 4)) && !(one.wanted && near(one.pixel, one.wanted))), state, on, found: found.slice(0, 2).map((one) => ({ pixel: one.pixel, wanted: one.wanted })) };
   };
+  /**
+   * The slice of arm k showing the picture drawn last, of `heldAt`, while the playhead's saved rows are not held by the
+   * run's check (section 18.9): its state stale, "checking", said with that time on the card and in the legend; its
+   * textures still that picture's (`key`); each pixel the one `pixels` held when that time was drawn; never the look of loading.
+   */
+  const staleAt = async (k, heldAt, key, pixels) => {
+    const found = [];
+    for (const place of middles.slice(0, 8)) found.push(await gridPixel(k, place));
+    const state = (await drawn())[k].grid, words = (await nowAt())[k] ?? "", notes = (await legend()).note, on = await evaluate(`${LENS}.arms[${k}].scene.field.drawings.get("slice").uniforms.uSpLoading.value`);
+    const same = pixels.length === found.length && found.every((one, n) => near(one.pixel, pixels[n], 3));
+    return { ok: state?.status === "drawn" && state.stale && state.heldAt === heldAt && state.why === "checking" && state.key === key && on === 0 && same && words.includes(`shown as at ${heldAt} s`) && notes.includes(`The field shown is as at ${heldAt} s`), state, words, same };
+  };
+  const pixelsAt = async (k) => {
+    const found = [];
+    for (const place of middles.slice(0, 8)) found.push((await gridPixel(k, place)).pixel);
+    return found;
+  };
   /** The slice of arm k drawn at its cells' middles: each pixel the scale's colour of the reader's own value, or the look of no value where it gives none. */
   const drawnAt = async (k = 0) => {
     const found = [];
@@ -505,17 +585,40 @@ async function checkRows(t) {
   const kept = await evaluate(`(() => { const run = ${LENS}.arms[0].run, before = run.store.held().resources; run.releaseField("solved-level"); run.store.evict(); return { before, after: run.store.held().resources, unlimited: run.store.budget === Infinity }; })()`);
   check("grids: 15.1 while the check runs the store's budget stands at no limit: the page letting the field go (the reader's own budget asked again) evicts nothing the check reads", kept.unlimited && kept.after === kept.before && kept.before > 0, JSON.stringify(kept));
 
+  // ---- 15.9 (section 18.12) While the run's check is held before any of its rows, the run plays: every frame places its
+  // bodies at the playhead, never held for the check or the field; the card says how far the check is (the run's data
+  // files its store has fetched since the check began, of all of them, while no row is held) and that a field is drawn at
+  // a time once the check has held that time's rows, the bodies playing meanwhile; the field stands in the look of loading.
+  const meanwhile = await evaluate(`(async () => {
+    const lens = ${LENS}, arm = lens.arms[0], scene = arm.scene, place = scene.place, frame = () => new Promise((done) => requestAnimationFrame(done)), shown = new Set();
+    let placings = 0, waiting = 0;
+    scene.place = function (...args) { placings += 1; return place.apply(this, args); };
+    lens.player.speed = 0.25;
+    lens.player.play();
+    for (let k = 0; k < 30; k += 1) { await frame(); shown.add(lens.shown.time); waiting += lens.waiting ? 1 : 0; }
+    lens.player.pause();
+    scene.place = place;
+    return { placings, shown: shown.size, waiting, held: lens.arms[0].run.check?.held.size ?? null };
+  })()`);
+  const meanLine = await lineOf("solved");
+  await seek(0.25);
+  const meanLoading = await loadingAt(0);
+  check("grids: 15.9 while a run's check is held before any of its rows, the run plays: 30 frames place its bodies at the playhead (at least 20 times apart, none held); the card says the check reads each of the run's data files first, with its store's own count of those fetched since the check began, of all of them, and that a field is drawn at a time once its rows are held, the bodies playing meanwhile; the field stands in the look of loading", meanwhile.placings >= 20 && meanwhile.shown >= 20 && meanwhile.waiting === 0 && meanwhile.held === 0 && /the check reads each of the run's data files first, and its store has fetched \d+ of the \d+ since the check began/.test(meanLine?.text ?? "") && (meanLine?.text ?? "").includes("the bodies play meanwhile") && meanLoading.ok, JSON.stringify({ meanwhile, line: meanLine?.text, loading: meanLoading.ok }));
+
   // ---- 15.2 Part way (the rows of 0 and 0.25 s held, not that of 0.5 s): 0.25 s is drawn, each pixel the reader's own;
-  // 0.5 s, and the blend between 0.25 and 0.5 s, stand in the look of loading; the probe at 0.25 s gives the reader's value.
+  // at 0.5 s, and at the blend between 0.25 and 0.5 s, the picture of 0.25 s stands, said as 0.25 s's (section 18.9:
+  // before it, the look of loading stood there), nothing of 0.5 s's row on the card; the probe at 0.25 s gives the
+  // reader's value.
   await holdAt(TWO);
   const two = { reader: await reader(), line: await lineOf("solved"), at025: await drawnAt(0) };
+  const key025 = (await drawn())[0].grid?.key, pixels025 = await pixelsAt(0);
   await seek(0.375);
-  two.between = await loadingAt(0);
+  two.between = await staleAt(0, 0.25, key025, pixels025);
   await seek(0.5);
-  two.later = await loadingAt(0);
+  two.later = await staleAt(0, 0.25, key025, pixels025);
   await seek(0.25);
   const probeTwo = await probe(), exact = await evaluate(`${LENS}.arms[0].run.field("solved-level", [-25, -10, 0], 0.25, "at", { level: 0 })`);
-  check("grids: 15.2 part way (the reader holds the rows of 0 and 0.25 s, not that of 0.5 s): 0.25 s is drawn, each pixel the scale's colour of the reader's own value; 0.5 s and the blend between 0.25 and 0.5 s stand in the look of loading; the card's progress is the reader's count of rows held now; the probe at 0.25 s gives the reader's value in full", two.reader?.state === "checking" && two.at025.ok && two.between.ok && two.later.ok && JSON.stringify(progress(two.line)) === JSON.stringify([two.reader.held, two.reader.rows]) && two.reader.held >= 2 && probeTwo["Its value"]?.endsWith(` uM (as read, in full: ${exact.value})`) && /^Being checked whole/.test(probeTwo["The run's check"] ?? ""), JSON.stringify({ two, probeTwo, exact: exact.value }));
+  check("grids: 15.2 part way (the reader holds the rows of 0 and 0.25 s, not that of 0.5 s): 0.25 s is drawn, each pixel the scale's colour of the reader's own value; at 0.5 s and at the blend between 0.25 and 0.5 s the picture of 0.25 s stands, said with its time on the card and in the legend, nothing of 0.5 s's row on the card; the card's progress is the reader's count of rows held now; the probe at 0.25 s gives the reader's value in full", two.reader?.state === "checking" && two.at025.ok && two.between.ok && two.later.ok && JSON.stringify(progress(two.line)) === JSON.stringify([two.reader.held, two.reader.rows]) && two.reader.held >= 2 && probeTwo["Its value"]?.endsWith(` uM (as read, in full: ${exact.value})`) && /^Being checked whole/.test(probeTwo["The run's check"] ?? ""), JSON.stringify({ two, probeTwo, exact: exact.value }));
 
   // ---- 15.3 Once the check ends: the run said checked in the reader's own words, every saved row drawn, the probe's card
   // no longer speaking of a check, and the store's budget finite again.
@@ -543,9 +646,10 @@ async function checkRows(t) {
   // down when its scene is made again), the other run's still drawn; once the check ends, the reader's words and code.
   await heldOpen(gridPackage("level-wrong"), SOLVED_FIELD, 0.25, BEFORE_WRONG);
   const wrong = { reader: await reader(), at025: await drawnAt(0) };
+  const keyWrong = (await drawn())[0].grid?.key, pixelsWrong = await pixelsAt(0);
   await seek(WRONG_ROW.time);
-  wrong.atWrong = await loadingAt(0);
-  check("grids: 15.5 a planted fault in the level of the saved row at 0.75 s: before the check reaches that row, the rows before it are drawn (0.25 s, each pixel the reader's own) and that row stands in the look of loading, nothing of it drawn", wrong.reader?.state === "checking" && wrong.reader.held >= 3 && wrong.at025.ok && wrong.atWrong.ok, JSON.stringify(wrong));
+  wrong.atWrong = await staleAt(0, 0.25, keyWrong, pixelsWrong);
+  check("grids: 15.5 a planted fault in the level of the saved row at 0.75 s: before the check reaches that row, the rows before it are drawn (0.25 s, each pixel the reader's own), and at 0.75 s the picture of 0.25 s stands, said with its time, nothing of that row drawn", wrong.reader?.state === "checking" && wrong.reader.held >= 3 && wrong.at025.ok && wrong.atWrong.ok, JSON.stringify(wrong));
   // A body of the run chosen before the refusal: outlined (the outline stands apart from the arm's scene).
   const outlined = () => evaluate(`(${LENS}.outline?.state().shown ?? []).filter((hull) => hull.drawn).length`);
   await evaluate(`${VIEWER}.select("spatial:solved:body-0")`);

@@ -10,11 +10,14 @@
 //                64-bit box made) where its bricks are held, and kept while play moves between the same two saved times
 //                (only the weight changes), each row under its own key, so that a new pair of saved times reads only the
 //                row the card lacks. What a time needs is asked of the reader (fieldNeeds, prepareField: one read in
-//                flight, cancelled by its signal when a newer want comes, which is read once it has stopped), and the lens
-//                waits for it as it waits for shapes. A texture carries the key of what it holds; a key that is not the
-//                playhead's own is never drawn: the look of loading is. Nor is a saved row its run's whole check has not
-//                held (spatial_checks.js, `held`): the look of loading stands there, said "being checked", and nothing of
-//                the row is read for the card until it is held; a run the check refused draws nothing of its field.
+//                flight, cancelled by its signal when a newer want comes, which is read once it has stopped); nothing
+//                waits for it: the bodies are placed at every frame (VIEWER_AND_PACKAGER.md, section 18.9). A texture
+//                carries the key of what it holds; a key that is not the playhead's own is never drawn as the
+//                playhead's: until the playhead's rows are held, the picture drawn last stands, said with the time it is
+//                of (`stale`, `heldAt`), or, where none of this epoch was drawn, the look of loading. Nor is a saved row
+//                its run's whole check has not held (spatial_checks.js, `held`) ever drawn: the last held picture, or
+//                the look of loading, stands there, said "being checked", and nothing of the row is read for the card
+//                until it is held; a run the check refused draws nothing of its field.
 //   GRID_COMMON  the shader's one rule for a value at a place (spGrid): a cell's own value in the cell, nothing blended;
 //                a `sample_only` node's value in the region nearest it, nothing blended (the legend says it is known at
 //                its node only); `linear` nodes blended in the cell between eight nodes; and between two saved times the
@@ -207,7 +210,7 @@ export class GridSource {
   want(epoch, time, side) {
     if (!epoch?.grid || !this.readable) return { status: "none", why: epoch?.grid ? "its samples cannot be read" : "rule" };
     const grid = epoch.grid, found = this.run.fieldRows(this.field.field_id, time, side);
-    if (found.status === "loading") return { status: "times", needs: new Set(found.resources ?? []) };
+    if (found.status === "loading") return { status: "times", epoch, member: this.member, time, side, needs: new Set(found.resources ?? []) };
     if (found.status !== "grid") {
       // A field kept at its saved samples only stays on the screen between them with the time it was saved at.
       if (found.why === "between_samples" && Number.isFinite(found.sampleTime)) return this.wantAt(epoch, found.sampleTime, "at", { shownAs: found.sampleTime });
@@ -308,6 +311,8 @@ export class GridSource {
   draw(wanted) {
     const u = this.uniforms;
     if (wanted.status !== "grid") {
+      // The stream's saved times being read: the picture drawn last of this epoch stands, said with its time (stale).
+      if (wanted.status === "times" && this.stale(wanted, "reading")) return this.state;
       // No value now (past the largest gap, outside every saved time, an epoch by a rule): the rows held are not the
       // playhead's, and the card is given none, so that the one rule draws the look of no value everywhere.
       if (wanted.status === "none") this.forget();
@@ -319,8 +324,10 @@ export class GridSource {
     // draws nothing of its field (its picture is taken down).
     const checks = this.guest.checks;
     if (checks && !checks.held(this.run, this.field.field_id, wanted.time, wanted.side)) {
-      this.forget();
       const refused = checks.refused(this.run);
+      // Not held yet: the picture drawn last (of rows the check held), said with the time it is of; never of a run refused.
+      if (!refused && this.stale(wanted, "checking")) return this.state;
+      this.forget();
       const state = (this.unchecked ??= { status: "loading", why: "checking", reason: null });
       state.status = refused ? "none" : "loading";
       state.why = refused ? "refused" : "checking";
@@ -340,6 +347,8 @@ export class GridSource {
         return this.state;
       }
       if (!this.held(wanted)) {
+        // Being read: the picture drawn last, said with the time it is of; else the look of loading. Nothing waits for it.
+        if (this.stale(wanted, "reading")) return this.state;
         this.state = { status: "loading", wanted };
         return this.state;
       }
@@ -392,8 +401,36 @@ export class GridSource {
     state.nextTime = wanted.nextTime;
     state.shownAs = wanted.shownAs;
     state.u = uniformsU(wanted);
+    // The time this picture is of: what a later frame says where its own rows are not held yet (`stale`).
+    const at = this.drawnAt ?? (this.drawnAt = { epoch: null, member: 0, time: 0, side: "at", how: null, shownAs: undefined });
+    Object.assign(at, { epoch: wanted.epoch, member: wanted.member, time: wanted.shownAs ?? wanted.time, side: wanted.shownAs !== undefined ? "at" : wanted.side, how: wanted.how });
     this.state = state;
     return state;
+  }
+
+  /**
+   * Where the playhead's rows are not held yet (being read, or not yet held by the run's whole check): the picture drawn
+   * last of this epoch and member stands, its textures and weight as they were, said with the time it is of (`heldAt`,
+   * `heldSide`), never as the playhead's; `why` is "reading" or "checking". Returns false where none of this epoch was
+   * drawn (the look of loading then).
+   */
+  stale(wanted, why) {
+    const at = this.drawnAt, checks = this.guest.checks;
+    if (this.key === null || !at || at.epoch !== wanted.epoch || at.member !== wanted.member) return false;
+    // Only a picture whose rows the run's check under way holds: rows a check let go held count for nothing (section 18.2).
+    if (checks && !checks.held(this.run, this.field.field_id, at.time, at.side)) return false;
+    const state = this.staleState ?? (this.staleState = { status: "drawn", stale: true });
+    state.why = why;
+    state.wanted = wanted;
+    state.heldAt = at.time;
+    state.heldSide = at.side;
+    state.how = at.how;
+    state.factor = this.factor;
+    state.sampleTime = wanted.sampleTime;
+    state.nextTime = wanted.nextTime;
+    state.shownAs = undefined;
+    this.state = state;
+    return true;
   }
 
   /** The card given no rows: every place out of the box, so that nothing is drawn as a value; the textures kept for the next rows. */
@@ -403,6 +440,7 @@ export class GridSource {
     u.uSpGridTwo.value = 0;
     u.uSpGridSize.value.set(0, 0, 0);
     this.key = null;
+    this.drawnAt = null;
   }
 
   /** The box's cells along x, y and z at a level: the whole level's (the reader's `fieldLevels`), or the box's own. */
