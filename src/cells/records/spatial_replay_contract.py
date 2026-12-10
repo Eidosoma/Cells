@@ -1358,7 +1358,13 @@ SHARED_LIMIT = 1 << 28
 PLACES_LIMIT = 16
 # The characters that shape a JSON text's nesting, a string's quote and its escape among them.
 NESTING = re.compile(r'[\\"\[\]{}]')
-ID_PATTERN = r"^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+# An id is at most ID_LIMIT characters (the lane's proposal to the lead, 10 December 2026: an id
+# of a million characters, quoted in a sentence said for each of 16,000 entries of its track, cost
+# both validators their product; the longest id of every fixture is 64). A lookahead of the
+# pattern, which both validators', the recorder's and the schemas' patterns read alike. One line,
+# and names()' limits.
+ID_LIMIT = 256
+ID_PATTERN = rf"^(?=.{{1,{ID_LIMIT}}}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
 NAMESPACED_PATTERN = r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$"  # <namespace>.<word>: one dot, each part from a letter
 CAPABILITY_PATTERN = r"^[a-z][a-z0-9_]*@[1-9][0-9]*$"  # <name>@<major>, the major a whole number from 1
 PATH_PATTERN = r"^(?!\.\.?(/|$))(?!.*/\.\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
@@ -1715,7 +1721,7 @@ def names():
         "limits": {
             "manifest": MANIFEST_LIMIT, "json": JSON_LIMIT, "resource": RESOURCE_LIMIT,
             "whole": WHOLE_LIMIT, "depth": DEPTH_LIMIT, "axes": AXES_LIMIT, "places": PLACES_LIMIT,
-            "shared": SHARED_LIMIT,
+            "shared": SHARED_LIMIT, "id": ID_LIMIT,
         },
         "patterns": {"id": ID_PATTERN, "namespaced": NAMESPACED_PATTERN, "capability": CAPABILITY_PATTERN, "path": PATH_PATTERN, "sha256": SHA256_PATTERN, "words": WORDS_PATTERN, "version": VERSION_PATTERN, "created": CREATED_PATTERN, "category": CATEGORY_PATTERN, "machine": MACHINE_PATTERN},
         "source_kinds": list(SOURCE_KINDS),

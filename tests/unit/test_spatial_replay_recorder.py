@@ -2355,6 +2355,15 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     said["events"][0]["timing"] = {"kind": "exact", "time_s": 0.123456789, "sequence": 0}
     events_path.write_text(json.dumps(said) + "\n")
     assert checked_in_child(tmp_path / "entries") == "['event.boundary', 'track.segment'] 32000\n"
+    # And an id is at most C.ID_LIMIT characters (the lane's proposal, found in this round's own
+    # search: an id quoted in a sentence said for each of many items that do not hold it cost
+    # their product; about 0.2 s, one child): `setting` named by a million characters, with those
+    # 16,000 entries, is track.id once (each entry quoted the id: 47 s).
+    long = "s" * 1_000_000
+    setting["track_id"] = long
+    view_path.write_text(json.dumps(view) + "\n")
+    events_path.write_text(json.dumps({**said, "events": []}) + "\n")
+    assert checked_in_child(tmp_path / "entries") == "['track.id'] 1\n"
     # And the starts at the least distance, which rounding can make many, are found as one run on
     # each side by bisect, the first in their order by a table made once (B5 of this round's
     # search; about 0.4 s, one child): 6,000 more segments of the first stream, each only a
@@ -2415,9 +2424,10 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     )
     said = f"the frame 'f3999' does not reach `world` through declared parents (at {stop!r})."
     assert bounded(code) == f"4000 {(said[:1800] + ' ...')[-60:]}\n"
-    # So too where a chain of 20,000 frames, walked whole from its first, meets a loop whose frame
-    # has an id of 1.2 MB: each frame before the loop stops there, each with a stop of its own
-    # holding the one id (quoted for each stop: past 10 s).
+    # So too where a chain of 20,000 frames, walked whole from its first, meets a frame named by
+    # 1.2 MB in a loop of its own: past C.ID_LIMIT, that frame is frame.id and not declared, and
+    # the 20,000 stop at its words, quoted once (with no limit on an id, each frame before the
+    # loop had a stop of its own holding them: past 10 s at 803bba37d).
     stop, chained = "q" * 1_200_000, view["frames"][1]
     view["frames"] = [
         {**chained, "frame_id": f"f{k}", "parent_frame_id": f"f{k + 1}" if k < 19_999 else stop}
@@ -2425,7 +2435,7 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     ]
     view["frames"].append({**chained, "frame_id": stop, "parent_frame_id": stop})
     view_path.write_text(json.dumps(view, separators=(",", ":")) + "\n")
-    assert bounded(code) == f"20001 {'q' * 56} ...\n"
+    assert bounded(code) == f"20000 {'q' * 56} ...\n"
     # F6, the lane's proposal (about 1 s): a view given a key of a million characters over 7,000
     # paths of a machine, and another over 7,000 numbers too large for 64 bits. Places are carried
     # as their parts, and at most C.PLACES_LIMIT of a code are written: 16 said and one last line
