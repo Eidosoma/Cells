@@ -221,9 +221,12 @@ class Picked {
   /** What every panel says first: the run, and the time it is read at. Its disclosures are begun anew with it. */
   head(time, side) {
     this.lists = [];
+    // While the run's whole check runs, or once it refused the run (spatial_checks.js): never said sound before it ends.
+    const check = this.view.checks?.fact?.(this.run) ?? null;
     return [
       ["Run", this.arm.label],
       ["Run time", `${seconds(time)}${side === "before" ? ", just before the event" : ""}`],
+      ...(check ? [check] : []),
     ];
   }
 
@@ -633,12 +636,22 @@ class PickedField extends Picked {
     const { run, field, at } = this, { time, side } = this.view.readAt(this.arm), length = run.view.coordinates.length_unit, unit = field.quantity?.unit ?? "1", grid = epoch.grid;
     const facts = [...this.head(time, side), ["The field", `${field.label} (${field.field_id})${field.quantity?.members ? `, its member ${field.quantity.members[member]?.label ?? member}` : ""}`]];
     const units = unit !== "1" ? ` ${unit}` : "";
+    // Probed only where the run's whole check has held the saved rows of the time shown (spatial_checks.js, `held`), at
+    // every level: until then no value is given, the coarser levels' neither, and the card is said again as it holds more.
+    const checks = this.view.checks;
+    if (checks && !checks.held(run, field.field_id, time, side)) {
+      facts.push(["Its value", checks.refused(run) ? "Not given: the reader's whole check refused this run, and nothing of it is drawn or probed." : "Being checked: the reader's whole check of this run has not yet held the saved row this time needs. Its value is given once it has; the picture shows the look of loading there meanwhile."]);
+      facts.push(["The place", `${placeWords(at)} ${length}, in the field's frame (${field.frame_id === "world" ? "the world's" : `“${field.frame_id}”`})`]);
+      facts.push(["Its epoch", `${epoch.epoch_id}, given on a grid of ${grid.shape.join(" by ")} ${grid.values_at === "cell" ? "cells" : "nodes"}${grid.values_at === "node" ? `, ${grid.between === "linear" ? "linear between them" : "known at its nodes only"}` : ""}`]);
+      return this.panel(field.label, facts, "A place of a field the run gives on a grid: its value is the grid's own there, at the time shown, by the grid's and the track's rules.");
+    }
     let shown = found, note = null;
-    if (found.status === "loading" && this.asked !== `${time}|${side}`) {
-      // Level 0's bricks about the place asked for once at each time (two cells or nodes each way): the panel is said
-      // again once read.
+    const asked = `${time}|${side}|${checks?.heldCount?.(run) ?? ""}`;
+    if (found.status === "loading" && this.asked !== asked) {
+      // Level 0's bricks about the place asked for once at each time (two cells or nodes each way), and again where the
+      // run's check has let them go meanwhile: the panel is said again once read.
       const cell = [0, 1, 2].map((a) => Math.floor((at[a] - grid.low[a]) / grid.spacing[a]));
-      this.asked = `${time}|${side}`;
+      this.asked = asked;
       run.prepareField(field.field_id, time, { side, level: 0, box: { low: cell.map((c) => c - 1), high: cell.map((c) => c + 2) } }).then(() => this.view.onPanel?.(), () => {});
     }
     if (found.status === "loading") {

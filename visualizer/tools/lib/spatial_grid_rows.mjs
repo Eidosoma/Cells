@@ -8,7 +8,7 @@
 // Its own module, beside the check, so that the rows are read in one place: the check gives it its page, its waits and
 // its `check`, and they run in its order, under its one browser.
 
-import { GRID_PACKAGE, gridPackage } from "./spatial_grid_packages.mjs";
+import { GRID_PACKAGE, WRONG_ROW, gridPackage } from "./spatial_grid_packages.mjs";
 
 /** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT }. */
 export async function gridRows(t) {
@@ -396,6 +396,253 @@ export async function gridRows(t) {
   const narrow = await evaluate(`(() => { const seen = ${seen}; return { drawn: seen(".sp-field-drawn"), volume: seen(".sp-field-volume"), opacity: seen(".sp-field-opacity"), level: seen(".sp-field-factor"), dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
   check("grids: on a phone's window in the dark theme, the grid's controls stand in the window, and each cell of the slice is the scale's colour in that theme", Object.values(narrow).every(Boolean) && darkCells.every((found) => (found.value !== null ? valued(found) : blanked(found))), JSON.stringify({ narrow, wrong: darkCells.filter((found) => !(found.value !== null ? valued(found) : blanked(found))).slice(0, 2) }));
   await picture("spatial-grid-phone-card");
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+
+  await checkRows({ ...t, gridPixel, valued, blanked, near, drawn, legend, nowAt, panelFacts, cardText, seek, caught, middles, LENS, ROOT_ });
+}
+
+/**
+ * 15. Each run's whole check, paced on the page (src/lenses/spatial_checks.js; FIELDS.md, "Built" of the scale round; the
+ * contract's text, "When a field's rows are held"). A row holds a check part way at a gate it releases (RunChecks.gate,
+ * the browser check's alone: a check waiting there is not pending, so that the page is read at rest), with a slice of 0
+ * so that the check gives the thread back at every step. Each package is opened in the page (the viewer's showPackage),
+ * the gate set on the class before the package's lens is made, so that its check is held from before its first step.
+ * Every number held is the reader's own: its `run.check` (state, total, held rows), `fieldRowsHeld`, `run.field` and its
+ * problems' codes. `t` is the grid rows' own, with their helpers.
+ */
+async function checkRows(t) {
+  const { page, evaluate, check, until, atRest, picture, VIEWER, WIDTH, HEIGHT, gridPixel, valued, blanked, near, drawn, legend, nowAt, panelFacts, seek, caught, middles, LENS, ROOT_ } = t;
+  const open = async (query) => {
+    await page("Page.navigate", { url: `${t.base}?lens=experiments&still=1&${query}` });
+    await until(`Boolean(${VIEWER} && ${VIEWER}.current)`, 60000);
+    await until(`${LENS}.id === "spatial" && (${LENS}.built || ${LENS}.failed)`, 60000);
+    await atRest();
+  };
+  const ROW = "window.cellsCheckRow";
+  /** Open a package in the page with a gate on its checks (`hold`: a function (run, check) of the page's, true where a check waits), its field and its time. */
+  const heldOpen = async (pkg, field, time, hold) => {
+    await open(`package=${gridPackage("sampled")}&time=0`); // a package's lens: the class its checks are made of
+    await evaluate(`(() => {
+      const v = ${VIEWER};
+      ${ROW} = { hold: null, waiting: [], gate(run, check) { if (!this.hold?.(run, check)) return null; return new Promise((resolve) => this.waiting.push(resolve)); }, release() { const waiting = this.waiting; this.waiting = []; for (const resolve of waiting) resolve(); return waiting.length; } };
+      ${ROW}.hold = ${hold};
+      const C = v.current.checks.constructor;
+      C.slice = 0;
+      C.gate = (run, check) => ${ROW}.gate(run, check);
+      v.showPackage(v.localPackage(${JSON.stringify(pkg)}));
+      v.current.setField(${JSON.stringify(field)});
+      v.current.seek(${time});
+      return true;
+    })()`);
+    await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+    await atRest();
+  };
+  /** Release what waits at the gate, now held where `hold` says. */
+  const holdAt = async (hold) => {
+    await evaluate(`(${ROW}.hold = ${hold}, ${ROW}.release(), true)`);
+    await atRest();
+  };
+  const unhold = () => holdAt("null");
+  const ungate = `(() => { const C = ${LENS}.checks.constructor; C.gate = null; C.slice = 8; ${ROW}.hold = null; ${ROW}.release(); return true; })()`;
+  /** The reader's own record of an arm's run's check. */
+  // The reader's own record of an arm's run's check: its state, the saved rows of its fields (each entry's, as the reader's
+  // test counts them) and those its check has held, its problems' codes, and the store's budget.
+  const reader = (k = 0) => evaluate(`(() => { const run = ${LENS}.arms[${k}].run, c = run.check; return c ? { state: c.state, rows: run.read.grids.entries.reduce((sum, item) => sum + run.store.descriptor(item.arrays.value).shape[0], 0), held: [...c.held.values()].reduce((n, rows) => n + rows.size, 0), problems: run.problems.map((p) => p.code), budget: run.store.budget } : null; })()`);
+  const lines = () => evaluate(`[...${ROOT_}.querySelectorAll(".sp-check")].map((line) => ({ run: line.dataset.run, state: line.dataset.state, text: line.textContent }))`);
+  const lineOf = async (runId) => (await lines()).find((line) => line.run === runId) ?? null;
+  /** The card's progress, in its words: [held, rows]. */
+  const progress = (line) => (/([\d,]+) of the ([\d,]+) saved rows of its fields held so far/.exec(line?.text ?? "") ?? [null, NaN, NaN]).slice(1).map((n) => Number(String(n).replace(/,/g, "")));
+  /** The slice of arm k in the look of loading at its cells' middles: its state "being checked", nothing on the card, and each pixel one of the two neutral tones, never the colour of the reader's value there. */
+  const loadingAt = async (k = 0) => {
+    const found = [];
+    for (const place of middles.slice(0, 8)) found.push(await gridPixel(k, place));
+    const state = (await drawn())[k].grid, on = await evaluate(`${LENS}.arms[${k}].scene.field.drawings.get("slice").uniforms.uSpLoading.value`);
+    return { ok: state?.status === "loading" && state.why === "checking" && state.key === null && on === 1 && found.every((one) => one.blank.some((tone) => near(one.pixel, tone, 4)) && !(one.wanted && near(one.pixel, one.wanted))), state, on, found: found.slice(0, 2).map((one) => ({ pixel: one.pixel, wanted: one.wanted })) };
+  };
+  /** The slice of arm k drawn at its cells' middles: each pixel the scale's colour of the reader's own value, or the look of no value where it gives none. */
+  const drawnAt = async (k = 0) => {
+    const found = [];
+    for (const place of middles.slice(0, 8)) found.push(await gridPixel(k, place));
+    const state = (await drawn())[k].grid;
+    return { ok: state?.status === "drawn" && found.some((one) => one.value !== null) && found.every((one) => (one.value !== null ? valued(one) : blanked(one))), state, wrong: found.filter((one) => !(one.value !== null ? valued(one) : blanked(one))).slice(0, 2) };
+  };
+  const visible = () => evaluate(`${LENS}.arms.map((arm) => ({ run: arm.run.id, visible: arm.scene.group.visible }))`);
+  const PROBE = "spatial-field:solved:solved-level:-25,-10,0";
+  const probe = async () => {
+    await evaluate(`${VIEWER}.select(${JSON.stringify(PROBE)})`);
+    await atRest();
+    const found = await panelFacts();
+    await evaluate(`${VIEWER}.select(null)`);
+    return found.facts;
+  };
+  const SOLVED_FIELD = "solved-level;across=z;at=0";
+  // Holds of the run `solved` (the other run, `switching`, is checked on, unheld): at its first pause, nothing of its
+  // fields held; with the rows of 0 and 0.25 s held and not that of 0.5 s; the variant's rows before 0.75 s held, its check
+  // still on; and the first pause after the variant's check refused the run, before the reader says its words.
+  const FIRST = `(run, check) => run.id === "solved" && Boolean(check) && check.held.size === 0`;
+  const TWO = `(run, check) => run.id === "solved" && Boolean(check) && run.fieldRowsHeld("solved-level", 0.25) && !run.fieldRowsHeld("solved-level", 0.5)`;
+  const BEFORE_WRONG = `(run, check) => run.id === "solved" && Boolean(check) && check.state === "checking" && run.fieldRowsHeld("solved-level", ${WRONG_ROW.time - 0.25})`;
+  const REFUSED = `(run, check) => run.id === "solved" && Boolean(check) && check.state === "refused" && run.problems.length === 0`;
+
+  // ---- 15.1 While the check runs (held at its first pause): the card says that the run is being checked, with the
+  // reader's own count of its fields' values, and never that it is sound; the saved row at 0.25 s stands in the look of
+  // loading, said "being checked" on the card and in the legend; a probe there gives no value at any level.
+  await heldOpen(GRID_PACKAGE, SOLVED_FIELD, 0.25, FIRST);
+  const first = { reader: await reader(), line: await lineOf("solved"), loading: await loadingAt(0), legend: (await legend()).items, words: (await nowAt())[0] ?? "" };
+  check("grids: 15.1 while a run's check runs (held at its first pause, nothing of its fields held), the card says it is being checked, with its progress in the reader's own count of its fields' saved rows held, and never that it is sound; the saved row at 0.25 s stands in the look of loading (the slice's fine bands, nothing on the card's textures), said \"being checked\" on the card and in the legend", first.reader?.state === "checking" && first.reader.held === 0 && first.line?.state === "checking" && first.line.text.includes("being checked whole by the reader") && JSON.stringify(progress(first.line)) === JSON.stringify([first.reader.held, first.reader.rows]) && first.reader.rows > 0 && !/no problem was said/.test(first.line.text) && first.loading.ok && first.legend.some((label) => label.startsWith("Being checked")) && first.words.includes("being checked"), JSON.stringify(first));
+  await picture("spatial-check-meanwhile");
+  const probeFirst = await probe();
+  check("grids: 15.1 a probe of that row while the check has not held it gives no value at any level, says \"being checked\", and its card says the run is being checked", /^Being checked: /.test(probeFirst["Its value"] ?? "") && /^Being checked whole by the reader/.test(probeFirst["The run's check"] ?? "") && !/uM/.test(probeFirst["Its value"] ?? ""), JSON.stringify(probeFirst));
+  await caught("a field's saved row drawn before its run's check has held it (the check's `held` said true)", async () => (await loadingAt(0)).ok, `(() => { const checks = ${LENS}.checks; checks.held = () => true; ${LENS}.show(true); return true; })()`, `(() => { delete ${LENS}.checks.held; ${LENS}.show(true); return true; })()`);
+  const notSound = async () => {
+    const line = await lineOf("solved");
+    return line?.state === "checking" && !/no problem was said/.test(line.text) && (await reader()).state === "checking";
+  };
+  await caught("a run said sound while its check runs (its words those of a check that ended)", notSound, `(() => { const checks = ${LENS}.checks; checks.realSaid = checks.said; checks.said = function (run, more) { const found = checks.realSaid.call(this, run, more); return found?.state === "checking" ? { state: "sound", words: "Checked whole by the reader: every data file and array of the run was read and held to the contract, and no problem was said.", problems: [] } : found; }; ${LENS}.onChrome?.(); return true; })()`, `(() => { const checks = ${LENS}.checks; checks.said = checks.realSaid; ${LENS}.onChrome?.(); return true; })()`);
+  // The store's budget while the check runs: the page letting its field go (the reader's default budget asked again, and
+  // what is over it evicted) takes nothing the check still reads; the budget it asked is the store's once the check ends.
+  const kept = await evaluate(`(() => { const run = ${LENS}.arms[0].run, before = run.store.held().resources; run.releaseField("solved-level"); run.store.evict(); return { before, after: run.store.held().resources, unlimited: run.store.budget === Infinity }; })()`);
+  check("grids: 15.1 while the check runs the store's budget stands at no limit: the page letting the field go (the reader's own budget asked again) evicts nothing the check reads", kept.unlimited && kept.after === kept.before && kept.before > 0, JSON.stringify(kept));
+
+  // ---- 15.2 Part way (the rows of 0 and 0.25 s held, not that of 0.5 s): 0.25 s is drawn, each pixel the reader's own;
+  // 0.5 s, and the blend between 0.25 and 0.5 s, stand in the look of loading; the probe at 0.25 s gives the reader's value.
+  await holdAt(TWO);
+  const two = { reader: await reader(), line: await lineOf("solved"), at025: await drawnAt(0) };
+  await seek(0.375);
+  two.between = await loadingAt(0);
+  await seek(0.5);
+  two.later = await loadingAt(0);
+  await seek(0.25);
+  const probeTwo = await probe(), exact = await evaluate(`${LENS}.arms[0].run.field("solved-level", [-25, -10, 0], 0.25, "at", { level: 0 })`);
+  check("grids: 15.2 part way (the reader holds the rows of 0 and 0.25 s, not that of 0.5 s): 0.25 s is drawn, each pixel the scale's colour of the reader's own value; 0.5 s and the blend between 0.25 and 0.5 s stand in the look of loading; the card's progress is the reader's count of rows held now; the probe at 0.25 s gives the reader's value in full", two.reader?.state === "checking" && two.at025.ok && two.between.ok && two.later.ok && JSON.stringify(progress(two.line)) === JSON.stringify([two.reader.held, two.reader.rows]) && two.reader.held >= 2 && probeTwo["Its value"]?.endsWith(` uM (as read, in full: ${exact.value})`) && /^Being checked whole/.test(probeTwo["The run's check"] ?? ""), JSON.stringify({ two, probeTwo, exact: exact.value }));
+
+  // ---- 15.3 Once the check ends: the run said checked in the reader's own words, every saved row drawn, the probe's card
+  // no longer speaking of a check, and the store's budget finite again.
+  await unhold();
+  const ended = { reader: await reader(), line: await lineOf("solved") };
+  await seek(0.5);
+  ended.at05 = await drawnAt(0);
+  const probeEnd = await probe();
+  check("grids: 15.3 once its check ends the run is said checked whole by the reader, with no problem said (the reader's state \"sound\"); every saved row is drawn (0.5 s, each pixel the reader's own); the probe's card no longer speaks of a check; the store's budget is finite again", ended.reader?.state === "sound" && ended.reader.held === ended.reader.rows && ended.reader.problems.length === 0 && ended.line?.state === "sound" && ended.line.text.includes("no problem was said") && ended.at05.ok && !("The run's check" in probeEnd) && Number.isFinite(ended.reader.budget), JSON.stringify({ ended, probeEnd: probeEnd["The run's check"] ?? null }));
+
+  // ---- 15.4 The field along a body's path, worked out by the viewer, waits for the check: while it is held nothing is
+  // charted (the working out still waits, in a window of 400 ms the row watches); once it ends, each saved time's value is
+  // the reader's own.
+  await heldOpen(GRID_PACKAGE, "node-level;along=body-0", 0.25, FIRST);
+  const alongNow = () => evaluate(`(() => { const read = ${LENS}.fields.alongRead; const p = read && [...read.values()][0]; if (!p) return "none"; return Promise.race([p.then((found) => (found.series ? "charted" : "why: " + found.why)), new Promise((done) => setTimeout(() => done("waiting"), 400))]); })()`);
+  const alongHeld = await alongNow();
+  await unhold();
+  await until(`(() => { const read = ${LENS}.fields.alongRead; return Boolean(read && read.size); })()`, 10000);
+  const alongEnded = await evaluate(`(async () => { const lens = ${LENS}, found = await [...lens.fields.alongRead.values()][0], run = lens.arms[0].run, body = lens.inspector.find("spatial:solved:body-0"); if (!found.series) return { why: found.why }; let compared = 0, same = true; for (let k = 0; k < found.series.n; k += 1) { if (!found.series.ok[k]) continue; const time = found.series.t[k], value = run.field("node-level", body.place(time, "at").at, time, "at", { level: 0 }).value; if (value === undefined) continue; compared += 1; if (value !== found.series.v[k]) same = false; } return { n: found.series.n, compared, same }; })()`);
+  check("grids: 15.4 the field along a body's path, worked out by the viewer, waits for the run's check: nothing is charted while the check is held before any row; once it ends, each saved time's value charted is the reader's own", alongHeld === "waiting" && alongEnded.same === true && alongEnded.compared >= 3, JSON.stringify({ alongHeld, alongEnded }));
+
+  // ---- 15.5 The planted fault (spatial_grid_packages.mjs, level-wrong: a level of the saved row at 0.75 s made wrong, by
+  // the reader test's recipe). Before the check reaches that row, the rows before it are drawn and that row is not; at the
+  // first pause after it fails, before the reader says its words, the run is refused and its picture taken down (and kept
+  // down when its scene is made again), the other run's still drawn; once the check ends, the reader's words and code.
+  await heldOpen(gridPackage("level-wrong"), SOLVED_FIELD, 0.25, BEFORE_WRONG);
+  const wrong = { reader: await reader(), at025: await drawnAt(0) };
+  await seek(WRONG_ROW.time);
+  wrong.atWrong = await loadingAt(0);
+  check("grids: 15.5 a planted fault in the level of the saved row at 0.75 s: before the check reaches that row, the rows before it are drawn (0.25 s, each pixel the reader's own) and that row stands in the look of loading, nothing of it drawn", wrong.reader?.state === "checking" && wrong.reader.held >= 3 && wrong.at025.ok && wrong.atWrong.ok, JSON.stringify(wrong));
+  // A body of the run chosen before the refusal: outlined (the outline stands apart from the arm's scene).
+  const outlined = () => evaluate(`(${LENS}.outline?.state().shown ?? []).filter((hull) => hull.drawn).length`);
+  await evaluate(`${VIEWER}.select("spatial:solved:body-0")`);
+  await atRest();
+  const outlinedBefore = await outlined();
+  /** Nothing of the refused arm's field on the picture: at its cells' middles the pixel is what stands there without it. */
+  const fieldGone = async () => {
+    const found = [];
+    for (const place of middles.slice(0, 6)) found.push(await gridPixel(0, place));
+    return found.every((one) => near(one.pixel, one.bare, 1));
+  };
+  await holdAt(REFUSED);
+  const refusedNow = { reader: await reader(), line: await lineOf("solved"), visible: await visible(), grid: (await drawn())[0].grid, outlinedBefore, outlined: await outlined(), fieldGone: await fieldGone() };
+  check("grids: 15.5 from the moment the check finds that row failing (before the reader says its words) the run is refused: the card says so, that what is wrong is said once the field's rows are all read, and its picture is taken down (its arm hidden, nothing of its field on the picture, the outline of its body chosen before taken down too); the other run is still drawn", refusedNow.reader?.state === "refused" && refusedNow.reader.problems.length === 0 && refusedNow.line?.state === "refused" && refusedNow.line.text.includes("what is wrong is said once that field's rows are all read") && refusedNow.visible[0].visible === false && refusedNow.visible[1].visible === true && refusedNow.grid?.status !== "drawn" && refusedNow.fieldGone && refusedNow.outlinedBefore > 0 && refusedNow.outlined === 0, JSON.stringify(refusedNow));
+  const keptDown = async () => {
+    await evaluate(`(${LENS}.recolour(), true)`);
+    await atRest();
+    return (await visible())[0].visible === false && (await fieldGone()) && (await outlined()) === 0;
+  };
+  check("grids: 15.5 its picture stays down when its scene is made again (a recolour makes the scenes anew)", await keptDown(), JSON.stringify(await visible()));
+  await caught("a refused run's picture put up again when its scene is made anew", keptDown, `(() => { const checks = ${LENS}.checks; checks.refused = () => false; return true; })()`, `(() => { delete ${LENS}.checks.refused; ${LENS}.checks.keepDown(); ${LENS}.stage.invalidate?.(); return true; })()`);
+  await picture("spatial-check-refused");
+  await unhold();
+  const refusedEnd = { reader: await reader(), line: await lineOf("solved"), codes: await evaluate(`[...${ROOT_}.querySelectorAll('.sp-check-problems[data-run="solved"] code')].map((code) => code.textContent)`), visible: await visible(), other: await lineOf("switching") };
+  check("grids: 15.5 once the check ends, the card gives the reader's words with their code (field.level, the planted fault's), the picture still down; the other run is checked whole and drawn", refusedEnd.reader?.state === "refused" && refusedEnd.reader.problems.includes("field.level") && refusedEnd.codes.includes("field.level") && refusedEnd.line?.text.includes("each below with its code") && refusedEnd.visible[0].visible === false && refusedEnd.visible[1].visible === true && refusedEnd.other?.state === "sound", JSON.stringify(refusedEnd));
+
+  // ---- 15.6 A late check never paints. The check of `solved` held part way (the rows of 0 and 0.25 s held, 0.25 s
+  // drawn), the arms change (the two runs side by side the other way about): that check is let go (its signal), and the
+  // next is begun only once it has stopped, held before it begins. Released, the check let go stops and says nothing: the
+  // card is not made again and the picture not placed again; and the rows it held count for nothing (0.25 s in the look of
+  // loading until the check under way holds it).
+  await heldOpen(GRID_PACKAGE, SOLVED_FIELD, 0.25, TWO);
+  const drawnBefore = await drawnAt(0);
+  await evaluate(`(() => { ${ROW}.hold = (run, check) => run.id === "solved" && !check; ${LENS}.setArms(["switching", "solved"]); return true; })()`);
+  await until(`${LENS}.built && ${LENS}.arms[1]?.run.id === "solved" && Boolean(${LENS}.checks.of(${LENS}.arms[1].run)?.waiting)`, 20000);
+  const counted = `(() => { const lens = ${LENS}; ${ROW}.chromes = 0; ${ROW}.shows = 0; lens.realChrome ??= lens.onChrome; lens.onChrome = () => ((${ROW}.chromes += 1), lens.realChrome?.()); lens.realShow ??= lens.show; lens.show = function (...args) { ${ROW}.shows += 1; return lens.realShow.apply(this, args); }; return true; })()`;
+  const uncounted = `(() => { const lens = ${LENS}; lens.onChrome = lens.realChrome; lens.show = lens.realShow; return true; })()`;
+  await evaluate(counted);
+  await evaluate(`(${ROW}.waiting.splice(0).forEach((resolve) => resolve()), true)`); // the check let go goes on, and stops at its next step
+  await until(`Boolean(${LENS}.checks.of(${LENS}.arms[1].run)?.atGate)`, 20000);
+  await atRest();
+  const late = { said: await evaluate(`({ chromes: ${ROW}.chromes, shows: ${ROW}.shows })`), at025: await loadingAt(1), line: await lineOf("solved") };
+  await evaluate(uncounted);
+  check("grids: 15.6 a late check never paints: a check let go when the arms changed stops without making the card or placing the picture again, and the rows it held count for nothing (0.25 s, drawn before, now in the look of loading until the check under way holds it)", drawnBefore.ok && late.said.chromes === 0 && late.said.shows === 0 && late.at025.ok && late.line?.state === "checking", JSON.stringify({ drawnBefore: drawnBefore.ok, late }));
+  await caught("the rows a check let go held, drawn", async () => (await loadingAt(1)).ok, `(() => { const checks = ${LENS}.checks; checks.held = (run, field, time, side) => run.check?.state === "sound" || run.fieldRowsHeld(field, time, side); ${LENS}.show(true); return true; })()`, `(() => { delete ${LENS}.checks.held; ${LENS}.show(true); return true; })()`);
+  await unhold();
+  const after = { reader: await reader(1), at025: await drawnAt(1) };
+  check("grids: 15.6 the check under way then holds the run whole, and 0.25 s is drawn again", after.reader?.state === "sound" && after.at025.ok, JSON.stringify(after));
+  // The same with the check's own test of a late check broken (every check taken as the arms'): the check let go, stopping,
+  // is said and paints (the card is made again), which the row above must catch.
+  await heldOpen(GRID_PACKAGE, SOLVED_FIELD, 0.25, TWO);
+  await evaluate(`(() => { ${ROW}.hold = (run, check) => run.id === "solved" && !check; const checks = ${LENS}.checks; checks.current = () => !checks.disposed; ${LENS}.setArms(["switching", "solved"]); return true; })()`);
+  await until(`${LENS}.built && ${LENS}.arms[1]?.run.id === "solved" && Boolean(${LENS}.checks.of(${LENS}.arms[1].run)?.waiting)`, 20000);
+  await evaluate(counted);
+  await evaluate(`(${ROW}.waiting.splice(0).forEach((resolve) => resolve()), true)`);
+  await until(`Boolean(${LENS}.checks.of(${LENS}.arms[1].run)?.atGate)`, 20000);
+  await atRest();
+  const planted = await evaluate(`({ chromes: ${ROW}.chromes, shows: ${ROW}.shows })`);
+  await evaluate(uncounted);
+  await evaluate(`(() => { delete ${LENS}.checks.current; return true; })()`);
+  check("grids: a planted fault is caught: a check let go taken as the arms' (its stop makes the card again)", planted.chromes > 0, JSON.stringify(planted));
+  await unhold();
+
+  // ---- 15.7 The visitor leaves while a check runs: the check is stopped (its signal); coming back begins it again (a new
+  // check of the reader's), which holds the run whole.
+  await heldOpen(GRID_PACKAGE, SOLVED_FIELD, 0.25, FIRST);
+  const firstCheck = await evaluate(`(() => { const lens = ${LENS}, entry = lens.checks.of(lens.arms[0].run); ${ROW}.first = { entry, check: entry.check }; return entry.state; })()`);
+  await evaluate(`(${VIEWER}.setLens("engine"), true)`);
+  const left = await evaluate(`(() => { const lens = ${VIEWER}.lenses.get("package:${GRID_PACKAGE}"); return { aborted: Boolean(${ROW}.first.entry.stop?.signal.aborted), pending: lens.checks.pending, active: lens.active }; })()`);
+  await evaluate(`(${ROW}.hold = null, ${ROW}.release(), true)`);
+  await evaluate(`(${VIEWER}.setLens("experiments"), true)`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await atRest();
+  const back = await evaluate(`(() => { const run = ${LENS}.arms[0].run; return { state: run.check?.state, anew: run.check !== ${ROW}.first.check, entry: ${LENS}.checks.of(run)?.state }; })()`);
+  check("grids: 15.7 a visitor who leaves while a check runs stops it (the reader's signal), and nothing of it is pending; coming back begins it again, and the new check holds the run whole", firstCheck === "checking" && left.aborted && !left.pending && !left.active && back.state === "sound" && back.anew && back.entry === "sound", JSON.stringify({ firstCheck, left, back }));
+
+  // ---- 15.8 On a phone's window in the dark theme: the card's line of a check under way, and of a run refused with its
+  // reader's codes, stand whole in the window.
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  const whole = `(selector) => { const found = ${ROOT_}.querySelector(selector); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }`;
+  const cardOpen = async () => {
+    await evaluate(`${ROOT_}.querySelector(".view-toggle").click()`);
+    await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
+    await atRest();
+  };
+  await heldOpen(GRID_PACKAGE, SOLVED_FIELD, 0.25, FIRST);
+  await cardOpen();
+  const narrowChecking = await evaluate(`(() => { const whole = ${whole}; return { line: whole('.sp-check[data-run="solved"][data-state="checking"]'), dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
+  await picture("spatial-check-phone-checking");
+  await unhold();
+  await heldOpen(gridPackage("level-wrong"), SOLVED_FIELD, 0.25, "null");
+  await cardOpen();
+  const narrowRefused = await evaluate(`(() => { const whole = ${whole}; return { line: whole('.sp-check[data-run="solved"][data-state="refused"]'), codes: whole('.sp-check-problems[data-run="solved"]'), wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
+  await picture("spatial-check-phone-refused");
+  check("grids: 15.8 on a phone's window in the dark theme, the card's line of a check under way, and of a run refused with the reader's codes, each stand whole in the window", Object.values(narrowChecking).every(Boolean) && Object.values(narrowRefused).every(Boolean), JSON.stringify({ narrowChecking, narrowRefused }));
+  await evaluate(ungate);
   await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 }

@@ -12,7 +12,9 @@
 //                row the card lacks. What a time needs is asked of the reader (fieldNeeds, prepareField: one read in
 //                flight, cancelled by its signal when a newer want comes, which is read once it has stopped), and the lens
 //                waits for it as it waits for shapes. A texture carries the key of what it holds; a key that is not the
-//                playhead's own is never drawn: the look of loading is.
+//                playhead's own is never drawn: the look of loading is. Nor is a saved row its run's whole check has not
+//                held (spatial_checks.js, `held`): the look of loading stands there, said "being checked", and nothing of
+//                the row is read for the card until it is held; a run the check refused draws nothing of its field.
 //   GRID_COMMON  the shader's one rule for a value at a place (spGrid): a cell's own value in the cell, nothing blended;
 //                a `sample_only` node's value in the region nearest it, nothing blended (the legend says it is known at
 //                its node only); `linear` nodes blended in the cell between eight nodes; and between two saved times the
@@ -312,6 +314,23 @@ export class GridSource {
       this.state = { status: wanted.status === "times" ? "loading" : "none", why: wanted.why ?? null, reason: wanted.reason ?? null, sampleTime: wanted.sampleTime, nextTime: wanted.nextTime };
       return this.state;
     }
+    // Only a saved row its run's whole check has held is drawn (spatial_checks.js, `held`: the reader's fieldRowsHeld).
+    // Until then the look of loading, "being checked", and nothing of those rows on the card; a run the check refused
+    // draws nothing of its field (its picture is taken down).
+    const checks = this.guest.checks;
+    if (checks && !checks.held(this.run, this.field.field_id, wanted.time, wanted.side)) {
+      this.forget();
+      const refused = checks.refused(this.run);
+      const state = (this.unchecked ??= { status: "loading", why: "checking", reason: null });
+      state.status = refused ? "none" : "loading";
+      state.why = refused ? "refused" : "checking";
+      state.reason = refused ? "The reader's whole check refused this run: nothing of it is drawn." : "Its saved row is drawn once the reader's whole check of the run has held it.";
+      state.wanted = wanted;
+      state.sampleTime = wanted.sampleTime;
+      state.nextTime = wanted.nextTime;
+      this.state = state;
+      return state;
+    }
     if (wanted.key !== this.key) {
       // A read that ended without the rows (over the budget, failed): no value, and why; never the look of loading for ever.
       const refused = this.lastRead?.key === wanted.key && this.lastRead.result?.status !== "read" ? this.lastRead.result : null;
@@ -336,7 +355,11 @@ export class GridSource {
       const read = rows.map((row, k) => (this.textures[slots[k]]?.rowKey === rowKeys[k] ? null : this.readRow(slots[k], wanted, row, rowKeys[k])));
       if (read.some((one) => one && one.status !== "read")) {
         // Still loading once its read has ended: said as no value, so that the view never waits for it again and again.
-        const loading = read.some((one) => one?.status === "loading"), readAlready = loading && this.lastRead?.key === wanted.key, missing = read.find((one) => one && one.status !== "read");
+        // Not while the run's whole check runs: it lets go of the rows it has read (the reader's scale round), and so of
+        // ours; they are read again (the last read forgotten), never said to have no value.
+        const checking = Boolean(this.guest.checks?.running(this.run));
+        if (checking && this.lastRead?.key === wanted.key) this.lastRead = null;
+        const loading = read.some((one) => one?.status === "loading"), readAlready = loading && !checking && this.lastRead?.key === wanted.key, missing = read.find((one) => one && one.status !== "read");
         if (readAlready) this.forget();
         this.state = { status: loading && !readAlready ? "loading" : "none", why: readAlready ? "unread" : (missing?.why ?? null), reason: readAlready ? "The reader read what this time needs and still gives no values." : (missing?.reason ?? null), wanted };
         if (readAlready) this.lastRead = { key: wanted.key, result: { status: "unread", reason: this.state.reason } };
@@ -356,6 +379,7 @@ export class GridSource {
       this.key = wanted.key;
       this.factor = wanted.factor;
       this.box = { size: first.size, low: first.low };
+      this.guest.checks?.rowDrawn?.(this.run); // for a measuring tool: when a held row was first drawn
     }
     u.uSpGridU.value = uniformsU(wanted);
     this.factor = wanted.factor;
