@@ -32,7 +32,7 @@ claim is tested once, with a planted error it must catch (D187):
    by hand, a clean run with a patch, a clean that is not true or false, and a statement of none
    of the three forms.
 5. The same input gives the same bytes; the validator passes what the recorder wrote and refuses
-   a planted breach of it (one byte of its data). The recorder's version, 0.3.0+lane.1, is one
+   a planted breach of it (one byte of its data). The recorder's version, 0.4.0, is one
    word of provenance in the manifest and the evidence and nowhere else: the toy, on entities
    alone, written with 0.3.0 in its place differs from it in that word only.
 6. The recorder imports no model, kind, operator, registry or execution code and no JAX, and the
@@ -69,8 +69,7 @@ What revision 1.7 of the contract added, which the recorder writes since 0.3.0:
    relationships, the sign, the segment) and from none of them, and a member count that does not
    fit is refused with nothing written (a row of claim 2).
 
-What revision 2.0's step 2 adds on the viewer lane's branch (COMPARISONS.md), written since
-0.3.0+lane.1:
+What revision 2.0's step 2 adds (COMPARISONS.md), written since 0.4.0:
 12. A package's parameters and its comparisons are written as given: with no comparison stated,
    both lists are written and each run gives its parameters (an empty object where it gives none);
    two repeats with their numbers and a third case, with a sweep over a declared parameter,
@@ -79,7 +78,7 @@ What revision 2.0's step 2 adds on the viewer lane's branch (COMPARISONS.md), wr
    an undeclared parameter, a replicate that is true, a comparison of a case no run has, and a
    sweep over a parameter a run gives words for.
 
-What revision 2.0's step 3 adds on the viewer lane's branch (FIELDS.md), written since 0.3.0+lane.1:
+What revision 2.0's step 3 adds (FIELDS.md), written since 0.4.0:
 13. A field given by a rule is written as given, its epochs in order, each with its rule, the run
    requiring field_rule@1, and a quantity sampled_from it passes as declared (its row at a change
    of the rule masked as its at_boundary says); a run with no field writes the section, empty. The
@@ -95,8 +94,8 @@ What revision 2.0's step 3 adds on the viewer lane's branch (FIELDS.md), written
    grid of the wrong form, a vector field, a present mask that is not the grid's, values of 16
    bits, a mask that is not 0 and 1, and samples on a segment across the change of epochs.
 
-What revision 2.0's step 4 adds on the viewer lane's branch (FIELDS.md, "Storage"; POPULATIONS.md,
-answer 12), written since 0.3.0+lane.1:
+What revision 2.0's step 4 adds (FIELDS.md, "Storage"; POPULATIONS.md, answer 12), written since
+0.4.0:
 14. Each chunk of an array a scale is read from gives the least and the most of its values read,
    written down by hand: the toy's speed, level and setting, each segment's own, a masked row left
    out; with members, one pair over the whole chunk; no other array gives either, and no array maps
@@ -104,8 +103,7 @@ answer 12), written since 0.3.0+lane.1:
    64-bit number above the true one, and a least and a most on a mask. A row of claim 2 refuses a
    value that is not finite, with nothing written.
 
-What revision 2.0's step 5 adds on the viewer lane's branch (POPULATIONS.md), written since
-0.3.0+lane.1:
+What revision 2.0's step 5 adds (POPULATIONS.md), written since 0.4.0:
 15. A population is one declaration, its tables as handed in and named by the recorder, and one
    shape for every member; each of its tracks one array for each epoch, each entry naming its
    epoch, masked where a member is not alive, read from its table (a segment's last row before a
@@ -1488,10 +1486,10 @@ def test_the_same_input_gives_the_same_bytes_and_the_validator_holds_them(tmp_pa
     # The recorder's version is one word of provenance, in the manifest and in the evidence, and
     # in nothing else. 0.3.0 writes what revision 1.7 added; a run on entities alone, as this toy,
     # is written as 0.2.0 wrote it but for that word (held against 0.2.0's own recorder when it was
-    # raised, on runs on entities and on a curve, as 0.2.0 was against 0.1.0's). 0.3.0+lane.1, on
-    # the viewer lane's branch of revision 2.0, writes the formats @3 and the schema version 3.0.0
-    # where 0.3.0 wrote @2 and 2.0.0 (held against 0.3.0's own recorder, as the lane's record says).
-    recorder = {"module": "cells.records.spatial_replay", "version": "0.3.0+lane.1"}
+    # raised, on runs on entities and on a curve, as 0.2.0 was against 0.1.0's). 0.4.0, of
+    # revision 2.0, writes the formats @3 and the schema version 3.0.0 where 0.3.0 wrote @2 and
+    # 2.0.0 (held against 0.3.0's own recorder, as the lane's record says).
+    recorder = {"module": "cells.records.spatial_replay", "version": "0.4.0"}
     manifest = json.loads(made["experiment_package.json"])
     assert manifest["provenance"]["recorder"] == recorder
     assert json.loads(made["runs/toy/evidence.json"])["recorder"] == recorder
@@ -1500,7 +1498,7 @@ def test_the_same_input_gives_the_same_bytes_and_the_validator_holds_them(tmp_pa
     older = files_of(tmp_path / "older")
     changed = sorted(name for name in made if older[name] != made[name])
     assert changed == ["experiment_package.json", "runs/toy/evidence.json"]
-    assert all(older[name] == made[name].replace(b'"0.3.0+lane.1"', b'"0.3.0"') for name in changed)
+    assert all(older[name] == made[name].replace(b'"0.4.0"', b'"0.3.0"') for name in changed)
     data = tmp_path / "a" / "runs" / "toy" / "data" / "arrays.bin"
     raw = bytearray(data.read_bytes())
     raw[-1] ^= 1  # Planted: one bit of the data file.

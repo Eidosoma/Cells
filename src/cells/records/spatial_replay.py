@@ -201,14 +201,13 @@ from cells.records import spatial_replay_validate as V
 # 0.3.0: what revision 1.7 of the contract promoted: surfaces and quantities on their faces and
 # vertices, a quantity's members and how it is signed, junctions, the six forms and a see-through
 # shape. A run on entities or curves is written as 0.2.0 wrote it, but for this version.
-# 0.3.0+lane.1: main's 0.3.0 on the viewer lane's branch of revision 2.0, not promoted: the breaking
-# cut, the formats @3 and the schema version 3.0.0, and step 2: a package's parameters and its
-# comparisons, and a run's replicate; and step 3: a field given by a rule, in the view's `fields`
-# (written, empty, in every view); and step 4: each chunk's least and most of an array a scale is
-# read from, and no map of an entity axis, in every index it writes; and the first half of step 5:
-# a population, which no run written before held, so that what it writes of any other run does
-# not change. A later merge of main's next version makes it <that version>+lane.N.
-RECORDER = {"module": "cells.records.spatial_replay", "version": "0.3.0+lane.1"}
+# 0.4.0: what revision 2.0 of the contract promoted: the formats @3 and the schema version 3.0.0; a
+# package's parameters and comparisons, and a run's replicate; fields given by a rule and on a
+# grid, and an exchange between bodies and a field; each chunk's least and most, and no map of an
+# entity axis; populations, a large sheet stated through them, and summaries; body models and what
+# models a part; a run past 1 GiB in more than one data file; and a document of hints. A package
+# of revision 1.7 (@2) is not written.
+RECORDER = {"module": "cells.records.spatial_replay", "version": "0.4.0"}
 LEVEL = "source"
 DATA_FILE = "data/arrays.bin"
 
