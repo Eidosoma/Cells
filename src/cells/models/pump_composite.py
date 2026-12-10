@@ -141,6 +141,7 @@ def implementation(
     midpoint=frozenset(),
     buffered_bath_schedule=False,
     overlapping_continuum_field=False,
+    buffered_continuum_field=False,
 ):
     """The composite for one inner identity, ordered operator law tuple and, from a definition,
     the inner model's declared structure (I2: the composite then takes the inner protocol from
@@ -153,9 +154,10 @@ def implementation(
     registries, so a registered but undeclared kind changes nothing. A definition without a
     self-moved route shares the composition it had before the midpoint existed. When
     ``buffered_bath_schedule`` is True (FR-83), ``cells.operator.scheduled_bath_composition@1``
-    uses its buffered-bath variant; when ``overlapping_continuum_field`` is True (FR-84 Phase 2a),
-    ``cells.operator.continuum_field_exchange@1`` uses its overlapping Law A* variant; False
-    leaves every other world's composition identical."""
+    uses its buffered-bath variant; when ``overlapping_continuum_field`` is True (FR-84 Phase 2a)
+    or ``buffered_continuum_field`` is True (FR-84 Phase 2b),
+    ``cells.operator.continuum_field_exchange@1`` uses its overlapping or buffered/charged variant;
+    False leaves every other world's composition identical."""
     kinds = structure is not None and bool(structure.kinds)
     registry = kind_registry.active() if kinds else None
     return _implementation(
@@ -166,6 +168,7 @@ def implementation(
         frozenset(midpoint),
         bool(buffered_bath_schedule),
         bool(overlapping_continuum_field),
+        bool(buffered_continuum_field),
     )
 
 
@@ -178,6 +181,7 @@ def _implementation(
     midpoint,
     buffered_bath_schedule=False,
     overlapping_continuum_field=False,
+    buffered_continuum_field=False,
 ):
     from cells.operators import OPERATORS, bath_schedule, continuum_field_exchange
 
@@ -192,6 +196,8 @@ def _implementation(
     ops = tuple(
         bath_schedule.BUFFERED_OPERATOR
         if buffered_bath_schedule and law == bath_schedule.LAW_ID
+        else continuum_field_exchange.BUFFERED_OPERATOR
+        if buffered_continuum_field and law == continuum_field_exchange.LAW_ID
         else continuum_field_exchange.OVERLAP_OPERATOR
         if overlapping_continuum_field and law == continuum_field_exchange.LAW_ID
         else OPERATORS[law]
@@ -205,13 +211,19 @@ def model_for(spec_model):
 
     inner = INNERS[spec_model.inner_model] if spec_model.inner_model in INNERS else None
     structure = None if inner is None else inner.inner_structure(spec_model)
+    buffered_continuum = continuum_field_exchange.uses_buffered_staging(spec_model)
+    overlapping_continuum = (
+        not buffered_continuum
+        and continuum_field_exchange.uses_overlapping_staging(spec_model)
+    )
     return implementation(
         spec_model.inner_model,
         composite_spec.operator_laws(spec_model),
         structure,
         midpoint=self_moved_targets(spec_model),
         buffered_bath_schedule=bool(bath_schedule.scheduled_buffered_baths(spec_model)),
-        overlapping_continuum_field=continuum_field_exchange.uses_overlapping_staging(spec_model),
+        overlapping_continuum_field=overlapping_continuum,
+        buffered_continuum_field=buffered_continuum,
     )
 
 
@@ -1568,7 +1580,9 @@ class Composition:
 
         if any(op is bath_schedule.BUFFERED_OPERATOR for op in operators):
             self.structure_key += (("buffered_bath_schedule", True),)
-        if any(op is continuum_field_exchange.OVERLAP_OPERATOR for op in operators):
+        if any(op is continuum_field_exchange.BUFFERED_OPERATOR for op in operators):
+            self.structure_key += (("buffered_continuum_field", True),)
+        elif any(op is continuum_field_exchange.OVERLAP_OPERATOR for op in operators):
             self.structure_key += (("overlapping_continuum_field", True),)
         # Declarations contribute nothing to the step (contract.DECLARATION_ONLY): a composition
         # of declarations alone steps as the empty composition does (FR-1 design §1.6, S5).
@@ -1803,7 +1817,9 @@ class Composition:
         sbb = bath_schedule.scheduled_buffered_baths(model)
         if sbb:
             sig = (*sig, ("scheduled_buffered_baths", sbb))
-        if continuum_field_exchange.uses_overlapping_staging(model):
+        if continuum_field_exchange.uses_buffered_staging(model):
+            sig = (*sig, ("buffered_continuum_field", True))
+        elif continuum_field_exchange.uses_overlapping_staging(model):
             sig = (*sig, ("overlapping_continuum_field", True))
         return sig
 
