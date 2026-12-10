@@ -181,8 +181,10 @@ export async function fetchRows(t) {
       await io.answer(first, "fail");
       const held = await until(lineIs("held"), 30000); // past its pauses, 1, 2 and 4 s
       const said = await line(), before = await reader(), w = await waits(), asked = io.count.n;
-      // What the page says it is busy with while the file waits for the visitor: said, not held (the rest is the lead's choice).
-      const busy = await evaluate(`${VIEWER}.busy?.() ?? null`);
+      // While the file waits for the visitor the page is at rest, the card saying the wait (VIEWER_AND_PACKAGER.md, 18.10:
+      // the lens's `pending` and the checks' let go of what waits for the visitor): what the page says it is busy with, and
+      // the lens's own `pending`.
+      const busy = await evaluate(`${VIEWER}.busy?.() ?? null`), rest = await evaluate(`!${VIEWER}.current.pending`);
       let whole = null;
       if (phone) {
         // On a phone the card is folded until its head is pressed.
@@ -210,6 +212,7 @@ export async function fetchRows(t) {
           said?.state === "held" &&
           said.words === `A file of the package could not be fetched (${FILE}: ${reason}): tried 4 times; it waits to be tried again: press “Try again”, or it is tried again when the browser is online again. Nothing is refused for it while it is waited for.` &&
           said.press === "Try again" &&
+          rest &&
           before.page === "checking" &&
           before.check === "checking" &&
           before.problems.length === 0 &&
@@ -224,7 +227,7 @@ export async function fetchRows(t) {
           w2.made === 1 &&
           (!phone || (whole && Object.entries(whole).every(([key, value]) => (key === "wide" ? value === 390 : value === true))))
       );
-      return { ok, said, before, waits: w, asked, busy, after, lineAfter, ended: w2.ended.at(-1), requests: io.count.n, whole };
+      return { ok, said, before, waits: w, asked, busy, rest, after, lineAfter, ended: w2.ended.at(-1), requests: io.count.n, whole };
     } finally {
       await io.close();
     }

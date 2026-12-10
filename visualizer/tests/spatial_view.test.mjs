@@ -3575,7 +3575,7 @@ test("32 bodies with five turning parts each, played: a frame reads each body's 
   }
   // What the view asks, and apart from it what the reader asks of itself to answer it (`inner.`).
   let depth = 0;
-  for (const name of ["pose", "frame", "sample", "framesAt"]) {
+  for (const name of ["pose", "frame", "sample", "framesAt", "touch"]) {
     const real = run[name];
     run[name] = function (...args) {
       const key = depth ? `inner.${name}` : name;
@@ -3602,6 +3602,10 @@ test("32 bodies with five turning parts each, played: a frame reads each body's 
   // pose or frame asked alone, by the view or by the reader for it; the parts' angles at most twice, for their sharpness.
   // (Turned on 10 December 2026, the frames' round: it held 32 poses and 64 frames a frame, counted with the reader's own
   // calls among them, each body's frame read once by its pose and each part's composed in the view.)
+  // The run's tracks touched once a frame by the placing, and again by the read ahead only once the time ahead has moved on
+  // a quarter of a second of play (VIEWER_AND_PACKAGER.md, section 18.11): over 30 frames a sixtieth of a second apart,
+  // at most three frames touch them twice (every frame did before).
+  assert.ok(seen.every((one) => one.touch >= run.tracks.size) && seen.filter((one) => one.touch > run.tracks.size).length <= 3, JSON.stringify(seen.map((one) => one.touch)));
   assert.deepEqual([most("framesAt"), most("pose") + most("inner.pose"), most("frame") + most("inner.frame"), most("sample") + most("inner.sample") <= 2 * 160], [1, 0, 0, true], JSON.stringify(seen.slice(0, 3)));
   // The swept forms shown in a few draws: the rings of one size and the bodies of one outline each instanced, not one draw
   // each (640 at 32 rods in two arms before; spatial_swept.js, SweptBatch).

@@ -120,8 +120,8 @@ if (MOTOR && !(Number.isInteger(MOTOR.body) && Number.isInteger(MOTOR.part) && M
 // hints would steer it: spatial_hints.js); absent, it opens as a visitor's address with no such word opens it. --check:
 // each run's whole check measured as the page runs it (spatial_checks.js), at each opening (below).
 const OPENING = option("--opening"), CHECK = args.includes("--check");
-// --play-open: the address asks the page to play once the package is read (`play=1`), so that with --check the time
-// the bodies first moved is read (while the check runs). --read-field: before each play the shown field's rows are let go,
+// --play-open: the run is played as soon as its arms are built, so that with --check the time the bodies first moved is
+// read (while the check runs). --read-field: before each play the shown field's rows are let go,
 // so that the play reads them as it goes (the bodies' frames measured while a field's rows are read).
 const PLAY_OPEN = args.includes("--play-open"), READ_FIELD = args.includes("--read-field");
 if ([FAR !== null, Boolean(NEAR), Boolean(MOTOR)].filter(Boolean).length > 1) throw new Error("--far, --near and --motor: one view at a time");
@@ -219,6 +219,8 @@ const WATCH = `(() => {
       stage.__measured = true;
       stage.afterRender.add(() => {
         const lens = v.current;
+        // --play-open: played as soon as its arms are built (an address's time is taken up paused at the build).
+        if (${PLAY_OPEN} && marks.played == null && lens?.id === "spatial" && lens.built && lens.shown?.time != null) (marks.played = performance.now()), lens.player.play();
         // When the bodies first moved: the first frame drawn with the view placed at another time than the first it showed.
         if (lens?.id === "spatial" && lens.built && lens.shown?.time != null) {
           if (marks.shownFirst === null) marks.shownFirst = lens.shown.time;
@@ -282,7 +284,18 @@ const PLAY = (cost) => `(async () => {
   const drawnAt = [], frameMs = [], drawMs = [], shownAt = [], calls = [], triangles = [], whole = [], machines = [], info = stage.renderer.info;
   lens.seek(0);
   // --read-field: the shown field's rows let go, so that this play reads them as it goes.
-  if (${READ_FIELD}) for (const arm of lens.arms) { const id = lens.fields?.id; if (id && arm.run.fields?.has(id)) { const budget = arm.run.store.budget; arm.run.releaseField(id, { budget: 0 }); arm.run.releaseField(id, { budget }); } }
+  // Only the field's own row files are let go, at every level (never a file the bodies' rows are in: those stay held).
+  if (${READ_FIELD}) for (const arm of lens.arms) {
+    const id = lens.fields?.id, run = arm.run;
+    if (!id || !run.fields?.has(id)) continue;
+    const files = new Set(), bodies = new Set(), levels = run.fieldLevels?.(id)?.length ?? 1;
+    for (const time of run.fieldTimes?.(id)?.times ?? []) {
+      for (let level = 0; level < levels; level += 1) { const need = run.fieldNeeds(id, time, { side: "at", level, box: null }); if (need.status === "grid") for (const name of need.resources) files.add(name); }
+      for (const track of run.tracks.keys()) run.touch(track, time, "at", bodies, bodies);
+    }
+    for (const name of bodies) files.delete(name);
+    for (const name of files) run.store.release(name);
+  }
   await new Promise((resolve) => requestAnimationFrame(resolve));
   // Each frame drawn while it plays, and each that showed a new state (the view placed at another time): a frame drawn
   // while what a time needs is still read (the view waiting) shows the state before.
@@ -333,7 +346,7 @@ const LOOK = `(() => { const look = ${VIEWER}.stage.look; return { step: look.st
 
 // ---------------------------------------------------------------- the server, the browser
 // The address the package is opened by: with the body model its runs' bodies are drawn with, where one is asked for.
-const ADDRESS = `?lens=experiments&package=${NAME}${PLAY_OPEN ? "&play=1" : ""}${OPENING ? `&opening=${encodeURIComponent(OPENING)}` : ""}${BODY ? `&body=${BODY}` : ""}${COMPARE ? `&compare=${COMPARE}` : ""}${SPACE ? `&space=${SPACE}` : ""}${FIELD ? `&field=${encodeURIComponent(FIELD)}` : ""}${EXCHANGE ? `&exchange=${encodeURIComponent(EXCHANGE)}` : ""}${TRAILS ? `&trails=${encodeURIComponent(TRAILS)}` : ""}${AT ? `&time=${encodeURIComponent(AT)}` : ""}${COLOUR ? `&colour=${encodeURIComponent(COLOUR)}` : ""}${SELECT ? `&select=${encodeURIComponent(SELECT)}` : ""}&still=1`;
+const ADDRESS = `?lens=experiments&package=${NAME}${OPENING ? `&opening=${encodeURIComponent(OPENING)}` : ""}${BODY ? `&body=${BODY}` : ""}${COMPARE ? `&compare=${COMPARE}` : ""}${SPACE ? `&space=${SPACE}` : ""}${FIELD ? `&field=${encodeURIComponent(FIELD)}` : ""}${EXCHANGE ? `&exchange=${encodeURIComponent(EXCHANGE)}` : ""}${TRAILS ? `&trails=${encodeURIComponent(TRAILS)}` : ""}${AT ? `&time=${encodeURIComponent(AT)}` : ""}${COLOUR ? `&colour=${encodeURIComponent(COLOUR)}` : ""}${SELECT ? `&select=${encodeURIComponent(SELECT)}` : ""}&still=1`;
 const pageLog = [], requested = new Map(), fetchesFailed = [];
 const server = createServer({ offline: true, packages, runs: path.join(scratch, "no-runs"), log: (line) => pageLog.push(line) });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

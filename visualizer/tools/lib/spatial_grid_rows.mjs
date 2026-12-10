@@ -445,6 +445,38 @@ export async function gridRows(t) {
   check("grids: 16. a field's read never holds the bodies: with the field's rows slowed, 40 frames of play place every body at the playhead from its own rows at each (at least 30 times apart), none held for the field, while the field shows the picture drawn last or the look of loading", heldNot(unheld), JSON.stringify({ bodies: unheld.bodies, frames: unheld.frames.filter((_, k) => k % 8 === 0) }));
   const timeSaid = (found) => found.frames.filter((one) => one.field === "stale").every((one) => one.said?.[0] && one.said?.[1]) && found.frames.some((one) => one.field === "stale");
   check("grids: 16. while the field's rows are read, the picture drawn last is said with the time it is of, on the card and in the legend", timeSaid(unheld), JSON.stringify(unheld.frames.filter((one) => one.field === "stale").slice(0, 3)));
+  // The picture drawn last stands only where it covers what is drawn now: the slice moved (across z at 10 nm) while the
+  // field's rows are read stands in the look of loading, never the picture of the slice before (whose textures hold no
+  // value of the new one: the rule would draw it as no value, said as a held picture). Planted: the shape not compared.
+  const movedSlice = () =>
+    evaluate(`(async () => {
+      const lens = ${LENS}, arm = lens.arms[0], run = arm.run, guest = arm.scene.field, source = guest.source, frame = () => new Promise((done) => requestAnimationFrame(done));
+      const files = new Set(), bodies_ = new Set();
+      for (const time of [0, 0.25, 0.5, 0.75, 1]) {
+        for (let level = 0; level < source.levels; level += 1) { const need = run.fieldNeeds("solved-level", time, { side: "at", level, box: null }); if (need.status === "grid") for (const name of need.resources) files.add(name); }
+        for (const id of run.tracks.keys()) run.touch(id, time, "at", bodies_, bodies_);
+      }
+      for (const name of bodies_) files.delete(name);
+      for (const name of files) run.store.release(name);
+      run.store.delay = (name) => (files.has(name) ? new Promise((done) => setTimeout(done, 1500)) : null);
+      lens.setField("solved-level;across=z;at=10");
+      for (let k = 0; k < 6; k += 1) await frame();
+      const state = source.state, on = guest.drawings.get("slice").uniforms.uSpLoading.value, reading = Boolean(source.reading);
+      run.store.delay = null;
+      return { status: state.status, stale: Boolean(state.stale), on, reading };
+    })()`);
+  const coveredOnly = (found) => found.reading && !found.stale && found.status === "loading" && found.on === 1;
+  await open(`${SOLVED}&time=0.25`);
+  const moved = await movedSlice();
+  await atRest();
+  check("grids: 16. the picture drawn last stands only where it covers what is drawn now: the slice moved while the field's rows are read stands in the look of loading, never the slice before's picture", coveredOnly(moved), JSON.stringify(moved));
+  await open(`${SOLVED}&time=0.25`);
+  await evaluate(`(${LENS}.arms[0].scene.field.source.sameShape = () => true, true)`);
+  const movedPlanted = coveredOnly(await movedSlice());
+  await open(`${SOLVED}&time=0.25`);
+  const movedAgain = coveredOnly(await movedSlice());
+  check("grids: a planted fault is caught: the picture drawn last standing for a slice moved since (its shape not compared)", !movedPlanted && movedAgain, JSON.stringify({ failedWithTheFault: !movedPlanted, heldAgain: movedAgain }));
+
   // Planted: the bodies held while the field reads (the rule before section 18.9); the picture drawn last said as the
   // playhead's (its stale mark dropped).
   const replay = async () => {

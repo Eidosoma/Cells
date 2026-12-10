@@ -402,8 +402,8 @@ export class GridSource {
     state.shownAs = wanted.shownAs;
     state.u = uniformsU(wanted);
     // The time this picture is of: what a later frame says where its own rows are not held yet (`stale`).
-    const at = this.drawnAt ?? (this.drawnAt = { epoch: null, member: 0, time: 0, side: "at", how: null, shownAs: undefined });
-    Object.assign(at, { epoch: wanted.epoch, member: wanted.member, time: wanted.shownAs ?? wanted.time, side: wanted.shownAs !== undefined ? "at" : wanted.side, how: wanted.how });
+    const at = this.drawnAt ?? (this.drawnAt = { epoch: null, member: 0, time: 0, side: "at", how: null, shownAs: undefined, level: 0, box: null, whole: false, slab: null });
+    Object.assign(at, { epoch: wanted.epoch, member: wanted.member, time: wanted.shownAs ?? wanted.time, side: wanted.shownAs !== undefined ? "at" : wanted.side, how: wanted.how, level: wanted.level, box: wanted.box, whole: wanted.whole, slab: wanted.slab });
     this.state = state;
     return state;
   }
@@ -416,7 +416,7 @@ export class GridSource {
    */
   stale(wanted, why) {
     const at = this.drawnAt, checks = this.guest.checks;
-    if (this.key === null || !at || at.epoch !== wanted.epoch || at.member !== wanted.member) return false;
+    if (this.key === null || !at || at.epoch !== wanted.epoch || at.member !== wanted.member || !this.sameShape(at, wanted)) return false;
     // Only a picture whose rows the run's check under way holds: rows a check let go held count for nothing (section 18.2).
     if (checks && !checks.held(this.run, this.field.field_id, at.time, at.side)) return false;
     const state = this.staleState ?? (this.staleState = { status: "drawn", stale: true });
@@ -431,6 +431,16 @@ export class GridSource {
     state.shownAs = undefined;
     this.state = state;
     return true;
+  }
+
+  /**
+   * Whether the picture drawn last covers what the drawings need now (`stale`): the same level, box and slab, and the
+   * whole grid where a volume or a level surface needs it. A slice moved or turned, a drawing added or a level chosen
+   * since needs places the textures do not hold, which the rule would draw as no value: there the look of loading stands.
+   */
+  sameShape(at, wanted) {
+    if (wanted.status === "grid") return at.level === wanted.level && JSON.stringify(at.box) === JSON.stringify(wanted.box) && at.whole === wanted.whole && at.slab === wanted.slab;
+    return at.whole === this.whole && at.slab === this.slab; // the stream's times being read: the drawings' needs as they are now
   }
 
   /** The card given no rows: every place out of the box, so that nothing is drawn as a value; the textures kept for the next rows. */

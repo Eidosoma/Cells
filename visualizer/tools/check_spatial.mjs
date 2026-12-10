@@ -170,7 +170,7 @@
 //     charted along a path only once held, a run refused at a level made wrong and its picture kept down, a late check
 //     painting nothing, the visitor leaving and coming back, the store's budget held, and the card's lines on a phone's
 //     window in the dark theme; the picture drawn last standing, said with its time, where a time's rows are not held
-//     yet; how far a check is, said while the bodies play; and a field's read never holding the bodies (section 18.9:
+//     yet, and only where it covers what is drawn (a slice moved: the look of loading); how far a check is, said while the bodies play; and a field's read never holding the bodies (section 18.9:
 //     its rows slowed, every frame of play places every body). With a planted fault after each "never draw" row;
 //   - reads that never hold the bodies (section 18.9), its rows in tools/lib/spatial_reads_rows.mjs: bodies-in-medium by
 //     their models with the medium's level shown and its rows slowed, at 32 bodies and at 256 where a package is given;
