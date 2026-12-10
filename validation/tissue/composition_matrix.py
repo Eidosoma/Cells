@@ -2142,7 +2142,7 @@ RULES = (
         solver=(SolverRefusal((ROUTER,), SPARSE_PAIRS),),
     ),
     dict(
-        rule=f"in Phase 1, {CONTINUUM} refuses RK4, non-CPU backends, X2, projective mode, fine "
+        rule=f"{CONTINUUM} refuses RK4, non-CPU backends, X2, projective mode, fine "
         "windows, extracellular faces on continuum ports, volume-changing operators, slot "
         "closers/retirers, and liquid routing",
         laws=(CONTINUUM,),
@@ -2151,10 +2151,10 @@ RULES = (
         test=TESTS
         + "test_species_exchange.py::test_continuum_field_exchange_definition_and_attached_refusals",
         tag=REAL,
-        why="FR-84 Phase 1 (docs/MOVING_FIELD_EXCHANGE_DESIGN.md §4): Coupled Finite-Extracellular-Node "
-        "Staging runs on CPU FP64 IMEX solvers only; RK4, GPU, X2, projective mode, fine windows, "
-        "extracellular faces touching staging ports, and unqualified partner operators are refused "
-        "fail-closed at definition or bind time",
+        why="FR-84 (docs/MOVING_FIELD_EXCHANGE_DESIGN.md §4, docs/MOVING_FIELD_EXCHANGE_PHASE2_DESIGN.md §5.4): "
+        "Coupled Finite-Extracellular-Node Staging runs on CPU FP64 IMEX solvers only; RK4, GPU, X2, "
+        "projective mode, fine windows, extracellular faces touching staging ports, and unqualified "
+        "partner operators are refused fail-closed at definition or bind time",
         solver=(SolverRefusal((CONTINUUM,), under(RK4)),),
     ),
 )

@@ -1,7 +1,7 @@
 # FR-84: Conservative Moving-Cell ↔ 3D Reaction-Diffusion Continuum Field Exchange
 
-**Status:** Phase 1 landed (D491, hardened D493) and Phase 2a landed (D494; see [MOVING_FIELD_EXCHANGE_PHASE2_DESIGN.md](MOVING_FIELD_EXCHANGE_PHASE2_DESIGN.md))  
-**Date:** 2026-12-08 (UTC); updated 2026-12-09 (UTC)  
+**Status:** Phase 1 landed (D491, hardened D493), Phase 2a landed (D494), Phase 2b landed (D496), and Phase 2c landed (D497; see [MOVING_FIELD_EXCHANGE_PHASE2_DESIGN.md](MOVING_FIELD_EXCHANGE_PHASE2_DESIGN.md))  
+**Date:** 2026-12-08 (UTC); updated 2026-12-10 (UTC)  
 **Repository path:** `docs/MOVING_FIELD_EXCHANGE_DESIGN.md`  
 **Engine models run:** `cells.model.resolved_pump_composite@1` over `cells.model.resolved_pump_tissue@3` (CPU FP64 in Phase 1; `ARS(2,2,2)` and IMEX Euler) with new composite operator `cells.operator.continuum_field_exchange@1`  
 **Contracts and references grounded:** `src/cells/operators/contract.py`, `src/cells/operators/liquid_routing.py`, `src/cells/operators/bath_schedule.py`, `src/cells/operators/species_reactions.py`, `src/cells/kinds/proton_buffer.py`, `docs/BUFFERED_HELD_BATH_DESIGN.md` (FR-80), `src/cells/models/pump_composite.py`, `src/cells/models/pump_composite_adapter.py`, `src/cells/models/surface_pump_v3.py`, `src/cells/models/surface_tissue.py`, `src/cells/models/surface_pump.py`, `src/cells/models/surface_pump_checks.py`, `src/cells/numerics/surface_field.py`, `src/cells/numerics/ideal_mixing.py`, `src/cells/laws/routes/passive_permeation.py`, `src/cells/laws/reactions/rapid_proton_buffer.py`, `src/cells/laws/reactions/rapid_binding.py`, `src/cells/registry/species_registry.py`, `src/cells/registry/buffered_proton_composition.py`, `src/cells/execution/vector_windows.py`, `src/cells/records/spatial_replay_contract.py`, `visualizer/docs/spatial_replay_v2/FIELDS.md`.
@@ -594,7 +594,7 @@ Every refusal carries the canonical prefix `"cells.operator.continuum_field_exch
 - `src/cells/numerics/continuum_grid.py` (3D/nD ADI Crank-Nicolson, Thomas/Sherman-Morrison precomputation, $\phi$-form + Bregman dissipation, `nearest`/`trilinear`/`gaussian_3x3x3` stencils, exact finite-amplitude Theorem 3 uptake & secretion unstaging + cancellation-free `secretion_jensen_f`).
 - `src/cells/operators/continuum_field_exchange.py` (`ContinuumFieldExchange(Operator)` implementing full contract, `ENTITY_WRITES`, `ROW_MOVES = "conversion"`, `sole_rows`, ledgers, audit fields, R3 `QUANTITIES`, host/device row checks, bitwise checkpoint restart).
 - Narrow guarded admission in `src/cells/models/pump_composite.py` (`rotor_errors`) for Phase 1 neutral continuum beside rotors.
-- Parametrized unit & integration test suite (`tests/unit/test_species_exchange.py`, `tests/unit/test_exchange_current_area_runs.py`, `tests/unit/test_species_reactions_view.py`, reporting exact runtimes per D224) plus independent analytical verification audits archived under `/mnt/workspaces/Cells/fr84-review-20261208/` and `/mnt/workspaces/Cells/fr84-phase2a-review-20261209/`.
+- Parametrized unit & integration test suite (`tests/unit/test_species_exchange.py` [Tier 1] and relocated compiled runs in `tests/unit/test_secreted_species_runs.py` / `tests/unit/test_species_reactions_composition.py` [Tier 3], reporting exact runtimes per D224) plus independent analytical verification audits archived under `/mnt/workspaces/Cells/fr84-review-20261208/` and `/mnt/workspaces/Cells/fr84-phase2a-review-20261209/`.
 
 **Independent Acceptance Criteria (Phase 1):**
 1. **3D Cosine Eigenmode, Steady Dirichlet Slab & Gaussian Green's Function (Independent Analytical References):**
@@ -635,6 +635,8 @@ Every refusal carries the canonical prefix `"cells.operator.continuum_field_exch
 ---
 
 ### Phase 3: Coupled Self-Propelled Trajectory Feedback & Spatial Replay v2 (`FIELDS.md`) Export
+
+*(Update 2026-12-10: online closed-loop moving-port updates, propulsion mobility readouts, and `GrandResistanceCoupling` landed via **FR-88** in `LiveMotorSession` [D497; see `docs/LIVE_MOVING_FIELD_SESSION_DESIGN.md`]. The Spatial Replay v2 3D continuum exporter tracks Spatial Replay v2 revision `2.0` [`@3`].)*
 
 **Deliverables:**
 - Closed-loop kinematic cell state (`field_cell_position_m`, `field_cell_orientation_xyzw`) advanced from `@3`'s rotary motor angular velocities $\boldsymbol{\omega}$ via a declared linear mobility propulsion tensor ($\mathbf{v}_c = \mathbf{M}_{v\omega}\boldsymbol{\omega}$, $\boldsymbol{\Omega}_c = \mathbf{M}_{\Omega\omega}\boldsymbol{\omega}$, reading `transporter@1`'s `rotor_speed_rad_s`; hydrodynamic work already booked in FR-78's resistance matrix $R$).
