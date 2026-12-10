@@ -2850,24 +2850,46 @@ export class RunView {
     // A track an exact event breaks is broken at the event's time: by a segment that starts there, or a held sample there.
     if (!this.read || !this.view) return;
     // A sample at the event's time breaks a track there in an entry whose every array is held or read at its samples only.
-    // Each segment's times are a set made once for every event (F10 of the search, 10 December 2026: each time scanned
-    // for each event); a set holds a value as includes found it (SameValueZero).
-    const timeSets = new Map();
-    const timeSet = (key) => {
-      if (!timeSets.has(key)) {
-        const parts = timesOf.get(key), values = parts === undefined ? undefined : new Set();
-        for (const part of parts ?? []) for (const value of part) values.add(value);
-        timeSets.set(key, values);
+    // Each segment's times sorted once into a Float64Array and searched, a value found as includes found it (+0 and -0
+    // one), NaN left out as it equals nothing (F10 of the search, 10 December 2026: each time scanned for each event; A4
+    // of the bounds round's search: a Set holds no more than 2**24 values, and threw past them).
+    const sortedTimes = new Map();
+    const timesSorted = (key) => {
+      if (!sortedTimes.has(key)) {
+        const parts = timesOf.get(key);
+        let values;
+        if (parts !== undefined) {
+          values = new Float64Array(parts.reduce((count, part) => count + part.length, 0));
+          let at = 0;
+          for (const part of parts) {
+            values.set(part, at);
+            at += part.length;
+          }
+          values.sort();
+          let end = values.length;
+          while (end > 0 && Number.isNaN(values[end - 1])) end -= 1;
+          values = values.subarray(0, end);
+        }
+        sortedTimes.set(key, values);
       }
-      return timeSets.get(key);
+      return sortedTimes.get(key);
+    };
+    const holds = (values, time) => {
+      let low = 0, high = values.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (values[middle] < time) low = middle + 1;
+        else high = middle;
+      }
+      return low < values.length && values[low] === time;
     };
     const heldAt = (track, time) => {
       if (typeof track.kind !== "string" || !own(TRACKS, track.kind) || typeof track.stream_id !== "string") return false;
       const roles = Object.keys(TRACKS[track.kind](track).policies);
       return (Array.isArray(track.segments) ? track.segments : []).some((entry) => {
         if (!(isObject(entry) && typeof entry.segment_id === "string" && isObject(entry.interpolation))) return false;
-        const times = timeSet(`${track.stream_id}\n${entry.segment_id}`);
-        return roles.every((role) => HELD.includes(entry.interpolation[role])) && Boolean(times?.has(time));
+        const times = timesSorted(`${track.stream_id}\n${entry.segment_id}`);
+        return roles.every((role) => HELD.includes(entry.interpolation[role])) && times !== undefined && holds(times, time);
       });
     };
     checkEvents((code, says, file, field) => this.note(new ReplayProblem(code, says, file, field)), this.declaredEvents.all, this.declaredEvents.file, this.view, this.read, heldAt);
