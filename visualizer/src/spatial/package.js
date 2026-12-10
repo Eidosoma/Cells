@@ -2883,14 +2883,37 @@ export class RunView {
       }
       return low < values.length && values[low] === time;
     };
+    // Each track's held entries found once for the track: each segment once, ordered by their first time beside the
+    // furthest last time so far, so that a time is searched only in the segments that can hold it (B6 of the bounds
+    // round's search: each break walked every entry of the track; the tools' validator's HeldSamples).
+    const heldOf = new Map(); // a track -> its held segments' times, their first times and the furthest last so far
+    const heldSamples = (track) => {
+      const roles = Object.keys(TRACKS[track.kind](track).policies), seen = new Set(), held = [];
+      for (const entry of Array.isArray(track.segments) ? track.segments : []) {
+        if (!(isObject(entry) && typeof entry.segment_id === "string" && isObject(entry.interpolation))) continue;
+        const times = timesSorted(`${track.stream_id}\n${entry.segment_id}`);
+        if (!times?.length || seen.has(entry.segment_id)) continue;
+        if (roles.every((role) => HELD.includes(entry.interpolation[role]))) {
+          seen.add(entry.segment_id);
+          held.push(times);
+        }
+      }
+      held.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+      let furthest = -Infinity;
+      return { held, firsts: held.map((times) => times[0]), reach: held.map((times) => (furthest = Math.max(furthest, times[times.length - 1]))) };
+    };
     const heldAt = (track, time) => {
       if (typeof track.kind !== "string" || !own(TRACKS, track.kind) || typeof track.stream_id !== "string") return false;
-      const roles = Object.keys(TRACKS[track.kind](track).policies);
-      return (Array.isArray(track.segments) ? track.segments : []).some((entry) => {
-        if (!(isObject(entry) && typeof entry.segment_id === "string" && isObject(entry.interpolation))) return false;
-        const times = timesSorted(`${track.stream_id}\n${entry.segment_id}`);
-        return roles.every((role) => HELD.includes(entry.interpolation[role])) && times !== undefined && holds(times, time);
-      });
+      if (!heldOf.has(track)) heldOf.set(track, heldSamples(track));
+      const { held, firsts, reach } = heldOf.get(track);
+      let low = 0, high = firsts.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (firsts[middle] <= time) low = middle + 1;
+        else high = middle;
+      }
+      for (let j = low - 1; j >= 0 && reach[j] >= time; j -= 1) if (holds(held[j], time)) return true;
+      return false;
     };
     checkEvents((code, says, file, field) => this.note(new ReplayProblem(code, says, file, field)), this.declaredEvents.all, this.declaredEvents.file, this.view, this.read, heldAt);
   }
