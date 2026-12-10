@@ -1333,7 +1333,10 @@ try {
   const withoutPath = await pathDrawn();
   await openPath(`&path=backwards&time=${96 * STEP}&still=1`);
   onPage = await pictureWords();
-  check("a link opens the same path; the same address with its path= taken away draws none (the planted fault); and a path the viewer does not draw is refused on the card in words", addressed && same(withoutPath, [null, null]) && same(await pathDrawn(), [null, null]) && same(onPage.refused, ["No path is drawn: this viewer draws a path “so far” or “whole”, not “backwards”."]), JSON.stringify({ addressed, withoutPath, refused: onPage.refused }));
+  // The card's words of refusal: the path's, after the package's own why it opens with its recorded shapes where its
+  // entries name a model and no organism the viewer holds (BodyChoice.opening; section 17.5), read from the page.
+  const openingWhy = await evaluate(`${LENS}.bodies.opening().why`);
+  check("a link opens the same path; the same address with its path= taken away draws none (the planted fault); and a path the viewer does not draw is refused on the card in words", addressed && same(withoutPath, [null, null]) && same(await pathDrawn(), [null, null]) && same(onPage.refused, [...(openingWhy ? [openingWhy] : []), "No path is drawn: this viewer draws a path “so far” or “whole”, not “backwards”."]), JSON.stringify({ addressed, withoutPath, refused: onPage.refused, openingWhy }));
   // The card's two presses, with the run playing no more and the picture free to ease (no still): the whole path, and
   // back to the body. The picture eases from the one to the other, the scale bar follows, and the end is the ordinary state.
   await open(`${base}?lens=experiments&package=${ROD}&path=whole&time=${64 * STEP}`);
