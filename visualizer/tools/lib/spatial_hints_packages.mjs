@@ -14,6 +14,13 @@
 //                      member (left out for the run, and said: never spread over the members) and one of member 4
 //   comparisons-no-run comparisons, opened on its refused pick alone, with no time (no breach): no run is open, and
 //                      what else the hint names is spent with it, never applied to the runs the visitor chooses
+//   rule-drawn         field-rule (which names no document), its level shown first as a volume and as "glow": a way the
+//                      field cannot take (a volume of a rule) and a word no reader knows, each falling back to the
+//                      viewer's default and said where the field's line stands (the four additions of 9 December 2026)
+//   exchange-pair      field-exchange (which names no document), both its runs shown, the swarm's first: what moved
+//                      of body-1 (an exchange of the second run alone), the trails of the swarm's member 0 (placed in
+//                      the first run alone) and the card of its member 1 (declared in the first run alone): each applied
+//                      where a run shown gives it, and left out for the other run and said where its line stands
 //
 // Written for the checks only, and never committed: each is made in a scratch folder from a packed fixture there.
 
@@ -31,6 +38,8 @@ export const HINT_VARIANTS = Object.freeze({
   "medium-listed": "bodies-in-medium",
   "populations-hinted": "populations",
   "comparisons-no-run": "comparisons",
+  "rule-drawn": "field-rule",
+  "exchange-pair": "field-exchange",
 });
 
 const HINTED = {
@@ -58,6 +67,18 @@ const HINTED = {
     schema_version: hints.schema_version,
     says: "Opens on the pick a check refused, with the shaft kept in the middle and coloured by its speed.",
     opening: { run_ids: ["drag-quadrupled"], centre_on: "shaft-0", colour_by: { track_id: "speed" } },
+  }),
+  "rule-drawn": () => ({
+    format: "cells.presentation@3",
+    schema_version: "3.0.0",
+    says: "Opens on the level, seen through and glowing.",
+    opening: { run_ids: ["level"], fields: [{ field_id: "level", drawn: ["volume", "glow"] }] },
+  }),
+  "exchange-pair": () => ({
+    format: "cells.presentation@3",
+    schema_version: "3.0.0",
+    says: "Opens on both runs: what body-1 took, the swarm's trails and a member's card.",
+    opening: { run_ids: ["crowd", "taken"], exchange: { track_id: "level-exchange", entity_id: "body-1" }, trails_of: "swarm:0", select: "swarm:1" },
   }),
 };
 

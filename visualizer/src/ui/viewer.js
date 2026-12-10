@@ -509,6 +509,9 @@ class CellsViewer extends HTMLElement {
           const own = lens.address();
           if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path || own.colour || own.field || own.exchange || own.trails || own.compare || own.space || own.population || own.opening || own.select ? pack.id : undefined } });
         };
+        // A package's hint that opens a part's card (spatial_hints.js, `select`): the part is chosen as the page chooses any,
+        // without a flight (the hint's camera and the part it keeps in the middle stand).
+        if (pack) lens.onSelect = (chosen) => this.current === lens && this.select(chosen);
         // A view whose list of parts says something of the playhead's time (a population's members alive then) asks for the list again.
         lens.onIndex = () => {
           if (this.current === lens) this.renderIndex();
@@ -1024,8 +1027,9 @@ class CellsViewer extends HTMLElement {
     // And how it is first shown: `opening=viewer` asks for the viewer's own opening, whatever the package's hints suggest;
     // and whether the address states the camera, which a hint's camera preset then leaves as it is (spatial_hints.js).
     // The camera's words are told as numbers: a view fitted once its runs are built takes them up then (spatial.js, fit).
+    // And whether it chooses a part (`select`, chosen once the runs are read), which a hint's part then leaves as it is.
     const camera = Object.fromEntries(["azimuth", "polar", "distance"].filter((key) => query.get(key)).map((key) => [key, Number(query.get(key))]));
-    this.current?.setOpening?.(query.get("opening"), { camera: Object.keys(camera).length ? camera : null });
+    this.current?.setOpening?.(query.get("opening"), { camera: Object.keys(camera).length ? camera : null, select: Boolean(query.get("select")) });
   }
 
   /**

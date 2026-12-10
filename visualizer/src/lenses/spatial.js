@@ -216,7 +216,9 @@ export class SpatialLens {
     this.noteDepth = new T.Vector3();
     this.shown = { time: null, side: null, at: 0 };
     // A part chosen while the playhead stands still: the address follows its time (written once a seek settles, never while it plays).
-    this.onTime = () => (this.active && this.show(), this.selected && !this.player.playing && this.built && this.onAddress?.());
+    // The part a package's hint chose writes nothing by itself (spatial_hints.js: a hint writes no address until the visitor's
+    // first change does); a part the visitor chose does.
+    this.onTime = () => (this.active && this.show(), this.selected && this.selected !== this.hints.part && !this.player.playing && this.built && this.onAddress?.());
     this.player.addEventListener("time", this.onTime);
     // Paused, a turning part is drawn sharp at its recorded angle at once (section 13.4): a pause is no motion.
     this.wake = () => {
@@ -1232,6 +1234,7 @@ export class SpatialLens {
   setSelection(id) {
     const before = this.selected;
     this.selected = this.has(id) ? id : null;
+    if (this.selected !== this.hints.part) this.hints.part = null; // another part chosen, or none: the visitor's from now on
     if (before !== this.selected && this.built) (this.onChrome?.(), this.onAddress?.());
     // Every body's trail drawn: the one chosen now stands out among them.
     if (before !== this.selected && this.built && this.trails.mode) for (const arm of this.arms) this.trails.of(arm);
@@ -1453,11 +1456,11 @@ export class SpatialLens {
    * whether the address states the camera (`camera`: azimuth, polar or distance), told by the page as the lens is made;
    * or the card's press for the viewer's own opening once the runs are shown (spatial_hints.js, HintChoice.ask).
    */
-  setOpening(word, { camera = null } = {}) {
+  setOpening(word, { camera = null, select = false } = {}) {
     // The address's camera ({ azimuth, polar, distance }, each where it is given), told before the runs are built: taken
     // up by the first fit of the opening view, which would otherwise put the opening view in its place (fit).
     if (camera && typeof camera === "object" && !this.built) this.addressView = camera;
-    return this.hints.ask(word, { camera: Boolean(camera) });
+    return this.hints.ask(word, { camera: Boolean(camera), select: Boolean(select) });
   }
 
   /**
@@ -1466,6 +1469,8 @@ export class SpatialLens {
    * writes it when the view calls `onAddress`. And `opening=viewer` where the viewer's own opening was asked for.
    */
   address() {
+    // Written once by any change: the part the hint chose writes the address at its time from now on, as any part does (onTime).
+    this.hints.part = null;
     // A package that states comparisons also carries the one shown (`compare`) and the space its arms are drawn in (`space`).
     // The part or the entry chosen (`select`), and the playhead's time (`time`, and `side=before` just before an event).
     const chosen = this.selected ? { select: this.selected, time: String(this.player.time), side: this.player.side === "before" ? "before" : null } : { select: null };

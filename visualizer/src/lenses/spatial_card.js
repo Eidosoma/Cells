@@ -32,6 +32,12 @@ export const MANY_VALUES = 16;
 export const pluralOf = (label) => (/[^aeiou]y$/i.test(label) ? `${label.slice(0, -1)}ies` : /(s|x|ch|sh)$/i.test(label) ? `${label}es` : `${label}s`).toLowerCase();
 
 /**
+ * What of a package's hint fell back to the viewer's default or was left out for a run shown (spatial_hints.js: a field's
+ * ways, what moved, the trails), in the reader's words, where that choice's line stands on the card: a line each, or none.
+ */
+const hintNotes = (hinted, cls) => (hinted?.notes ?? []).map((words) => h("p", { class: `sp-standing sp-hint-line ${cls}`, role: "status" }, `The package's opening: ${words}`));
+
+/**
  * The side on which a run has state at the end of a stretch: "at" where a segment of one of its streams holds that time
  * (it ends there inclusively, or goes on), else "before", where its segments end there with the state just before it.
  */
@@ -295,7 +301,7 @@ export class SpatialCard {
       h("option", { value: "whole", selected: trails.mode === "whole", title: "Every body's saved places over the whole run, joined" }, "The whole run")
     );
     const words = trails.words();
-    return [refused, h("label", { class: "sp-choice sp-trails" }, h("span", {}, `Trails of its kind${label ? ` (${label})` : ""}`), select), words ? h("p", { class: "sp-drawn-says sp-trails-says", role: "status" }, words) : null];
+    return [refused, h("label", { class: "sp-choice sp-trails" }, h("span", {}, `Trails of its kind${label ? ` (${label})` : ""}`), select), ...hintNotes(trails.hinted, "sp-hint-trails"), words ? h("p", { class: "sp-drawn-says sp-trails-says", role: "status" }, words) : null];
   }
 
   /**
@@ -319,6 +325,7 @@ export class SpatialCard {
       ),
     ];
     if (!chosen) return out;
+    out.push(...hintNotes(ex.hinted?.id === ex.id ? ex.hinted : null, "sp-hint-exchange"));
     out.push(h("label", { class: "sp-choice sp-exchange-stretch" }, h("span", {}, "Over"), h("select", { class: "run-select", "aria-label": "Over", onchange: (event) => view.setExchangeWay({ stretch: event.target.value }) }, h("option", { value: "sofar", selected: ex.stretch === "sofar" }, "The whole run so far"), h("option", { value: "last", selected: ex.stretch === "last" }, "The last stretch before the playhead"))));
     if (ex.stretch === "last") out.push(h("label", { class: "sp-choice sp-exchange-last" }, h("span", {}, "Its length, s"), h("input", { class: "sp-exchange-length", type: "number", min: "0", step: "any", value: String(ex.lengthOf()), "aria-label": "The stretch's length in seconds", onchange: (event) => Number(event.target.value) > 0 && view.setExchangeWay({ length: Number(event.target.value) }) })));
     // Whose: every body together, or one body's own share: each body listed where there are few, else the one chosen.
@@ -407,6 +414,7 @@ export class SpatialCard {
     const whose = view.comparing?.overlaid && stating.length > 1 ? h("label", { class: "sp-choice sp-field-of" }, h("span", {}, "Field of"), h("select", { class: "run-select", "aria-label": "Field of", onchange: (event) => view.setFieldOf(event.target.value) }, ...stating.map((arm) => h("option", { value: arm.run.id, selected: fields.ofRun() === arm.run.id }, arm.label)))) : null;
     return [
       choose,
+      ...hintNotes(fields.hinted?.id === fields.id ? fields.hinted : null, "sp-hint-field"),
       ...this.fieldLines.flatMap(({ arm, line }) => (view.arms.length > 1 ? [h("p", { class: `sp-field-now sp-arm-${arm.k}` }, arm.label), line] : [line])),
       h("div", { class: "sp-field-drawn", role: "group", "aria-label": "How the field is drawn" }, pressed("slice", "Slice"), pressed("level", "Level surface"), gridded && fields.volumeOffered() ? pressed("volume", "Volume") : null),
       member,

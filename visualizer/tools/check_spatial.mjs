@@ -113,8 +113,10 @@
 //     hints, medium-taxon, and two packages made from the first (tools/lib/spatial_hints_packages.mjs): the hinted
 //     opening and what the card says of it, the camera's preset placed and left, the address winning word by word, the
 //     viewer's own opening by a press and by `opening=viewer`, applied once, the way back, a dropped document and one not
-//     read, the whole picture by itself, and the card on a phone's window in the dark look; its rows in
-//     tools/lib/spatial_hints_rows.mjs.
+//     read, the whole picture by itself, and the card on a phone's window in the dark look; and the four additions to an
+//     opening (section 18.19: a field's ways, what moved, the trails, a part's card), with field-rule's package of ways it
+//     cannot take, each "never draw" planted, and the whole picture by the hint alone against the address that spells it
+//     out, at 32 bodies and at 256 where a package of them is given; its rows in tools/lib/spatial_hints_rows.mjs.
 //   - a fetch that did not arrive (section 18.10), its rows in tools/lib/spatial_fetch_rows.mjs, on field-grid and two
 //     packages made from it (tools/lib/spatial_fetch_packages.mjs): a field's row file dropped once by the browser
 //     (the protocol's Fetch domain), tried again and said on the card, the run's check ending sound; dropped until
@@ -291,8 +293,10 @@ const BODY_WORK = path.join(scratch, "body-variants"), BODY_VARIANTS_SHOWN = ["r
 writeBodyPackages(ROOT, fixtures, BODY_WORK, packages, ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only"]);
 writeBodyPackages(ROOT, mediumFixture, BODY_WORK, packages, ["medium-mixed", "medium-taxon", "medium-displays"]);
 // A package's hints (tools/lib/spatial_hints_packages.mjs): the fixture bodies-in-medium as served here, its document of
-// hints dropped (its first chart given a scale), and its document's digest given wrong in the manifest (not read).
-const HINT_VARIANTS_SHOWN = ["medium-dropped", "medium-unread"];
+// hints dropped (its first chart given a scale), and its document's digest given wrong in the manifest (not read); and the
+// fixture field-rule with a document whose field is shown first in ways it cannot take (a volume of a rule, a word no
+// reader knows); and field-exchange's two runs, each giving one run alone what the document names.
+const HINT_VARIANTS_SHOWN = ["medium-dropped", "medium-unread", "rule-drawn", "exchange-pair"];
 const hinted = writeHintPackages(packages, path.join(scratch, "hinted"), HINT_VARIANTS_SHOWN, { sources: { "bodies-in-medium": path.join(packages, MEDIUM_PACKAGE) } });
 for (const name of HINT_VARIANTS_SHOWN) cpSync(hinted[name], path.join(packages, name), { recursive: true });
 // And bodies-in-medium at 256 bodies where the check is given one, packed (CELLS_MEDIUM_256: the fixture tool's
@@ -2683,7 +2687,7 @@ try {
 
   // ---- a package's hints (revision 2.0, step 7; PRESENTATION.md and VIEWER_AND_PACKAGER.md, section 18): their rows, in
   // their own module, on this page; and the whole picture opening by itself, as far as the hints reach.
-  await hintsRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE, COMPARED, TAXON: "medium-taxon", DROPPED: "medium-dropped", UNREAD: "medium-unread" });
+  await hintsRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE, COMPARED, TAXON: "medium-taxon", DROPPED: "medium-dropped", UNREAD: "medium-unread", RULE: "rule-drawn", PAIR: "exchange-pair", MANY });
 
   // ---- a fetch that did not arrive (VIEWER_AND_PACKAGER.md, section 18.10): its rows, in their own module, on this page,
   // the browser's own requests dropped through the protocol's Fetch domain (heard through `hear`).

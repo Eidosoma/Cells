@@ -14,24 +14,34 @@
 //       hint spent). The card says "Opened as the package suggests", with one press to the viewer's own opening, which
 //       the address also asks for by `opening=viewer`, so that a link asks for it and a reload keeps it.
 //   6   the address comes first, word by word: its `compare`, `time` (with `side`), camera (`azimuth`, `polar`,
-//       `distance`), `colour`, `field` and `charts` each keep the hint's own from being applied. A part kept in the middle
-//       has no word of the address. What the address asked is read off the lens as the page left it before the package
+//       `distance`), `colour`, `field` (with the ways it is drawn), `exchange`, `trails`, `select` and `charts` each keep
+//       the hint's own from being applied. A part kept in the middle has no word of the address. What the address asked is read off the lens as the page left it before the package
 //       was read (each of its setters parks what it asks), and the camera's words are told by the page (`ask`).
 //   7   nothing is hidden: everything the hint applies is applied through the view's own setters, so every run, track,
 //       chart and colour stays offered as it is, and no honest mark is touched.
 // What one run shown cannot give is left out for that run and said where it would stand: the reader's own functions
-// (presentation.js, openingLeft and seriesLeft) are asked of each run actually shown, which with an address's `compare`
-// are not the hint's. The producer's `says` stands on the card as the package's words, in quotes, never as a finding.
+// (presentation.js, openingLeft and seriesLeft; drawnLeft, exchangeLeft, trailsLeft and selectLeft for the four) are asked
+// of each run actually shown, which with an address's `compare` are not the hint's.
+// The four additions of 9 December 2026 (PRESENTATION.md, "Added on 9 December 2026"; the reader's `fields_drawn`,
+// `exchange`, `trails_of` and `select`), each applied once in the viewer's one form, as the address and the card's
+// controls give it: the field drawn in the ways its entry names (FieldChoice, as `field=<id>;drawn=<ways>`), a word no
+// reader knows and a way a run cannot take falling back to the viewer's default and said where the field's line stands;
+// what moved, for every body or the one named (ExchangeChoice, as `exchange=<track>;whose=<entity>`), over the viewer's
+// own stretch; the trails of every body of the named one's kind (TrailsChoice, as `trails=<mode>@<entity>`), in the
+// viewer's own way of drawing them (TRAIL_MODE); the named part's card open (the page's own choice of a part, `onSelect`).
+// A stretch of time, a trail's length, a scale's range, an opacity, a level of detail and a slice's place are never a
+// hint's. The producer's `says` stands on the card as the package's words, in quotes, never as a finding.
 // The lens applies a package's hints only where its maker asks (`on`): the page does (src/ui/viewer.js); a lens made by
 // other code (the Node tests of other parts of the view) opens every package as the viewer's own opening.
 
 import { h } from "../ui/dom.js";
 import { mountStyles } from "../ui/entry_views.js";
-import { openingLeft, seriesLeft, viewDeclares } from "../spatial/presentation.js";
+import { drawnLeft, exchangeLeft, openingLeft, selectLeft, seriesLeft, trailsLeft, viewDeclares } from "../spatial/presentation.js";
 import { own } from "../spatial/contract.js";
 import { sampledFrom } from "../spatial/fields.js";
 import { colourChoices } from "./spatial_colour.js";
 import { parseField } from "./spatial_field.js";
+import { entityId } from "./spatial_ids.js";
 import { partLabel } from "./spatial_path.js";
 import { seconds } from "./spatial_words.js";
 import { PresetCamera, presetsOf } from "./spatial_presets.js";
@@ -41,10 +51,17 @@ export const OWN_OPENING = "viewer";
 /** The address's words that state the camera (src/ui/viewer.js applies them once the package is read). */
 export const CAMERA_WORDS = Object.freeze(["azimuth", "polar", "distance"]);
 /** What of a hint each of the address's words keeps from being applied, by the hint's item; the centre has none. */
-export const ADDRESS_WORDS = Object.freeze({ runs: ["compare"], time: ["time", "side"], preset: CAMERA_WORDS, colour: ["colour"], field: ["field"], charts: ["charts"], centre: [] });
+export const ADDRESS_WORDS = Object.freeze({ runs: ["compare"], time: ["time", "side"], preset: CAMERA_WORDS, colour: ["colour"], field: ["field"], exchange: ["exchange"], trails: ["trails"], select: ["select"], charts: ["charts"], centre: [] });
+/**
+ * How a hint's trails are drawn (`trails_of`): the viewer's own way, never the hint's (a trail's length is not a hint's):
+ * the last stretch before the playhead, as long as the exchange's stretch (a quarter of the run unless the visitor sets it).
+ */
+export const TRAIL_MODE = "last";
+/** A way of drawing a field, in the card's words. */
+const WAY_WORDS = Object.freeze({ slice: "a slice", level: "a level surface", volume: "a volume" });
 /** The page's width at and under which it lays its cards out for a phone, and the bench lies over the picture (spatial_workbench.js, room). */
 const NARROW = 760;
-const NOUNS = { runs: "the runs", time: "the time", preset: "the camera", colour: "the colour", field: "the field", charts: "the charts" };
+const NOUNS = { runs: "the runs", time: "the time", preset: "the camera", colour: "the colour", field: "the field", exchange: "what moved", trails: "the trails", select: "the part chosen", charts: "the charts" };
 
 /**
  * The charts a hint opens, in the viewer's one form (src/charts/request.js), in the document's order: those it opens
@@ -67,9 +84,11 @@ export class HintChoice {
     this.declined = null; // "address" (opening=viewer) or "press" (the card's): the viewer's own opening was asked for
     this.unknown = null; // a word of the address's `opening` this viewer does not read
     this.cameraAsked = false; // the address states the camera (CAMERA_WORDS)
+    this.selectAsked = false; // the address chooses a part (`select`): the page chooses it once the runs are read
     this.asked = null; // what the address asked of the view before the hint was read: { compare, time, colour, field, charts, camera }
     this.spent = false; // the hint's one chance: the first build of the arms the package opens on
-    this.applied = null; // what was applied: { runs, time, preset, centre, colour, field, charts } (each its words, or null)
+    this.part = null; // the part the hint chose (its card open), by its page id: it writes no address by itself
+    this.applied = null; // what was applied: { runs, time, preset, centre, colour, field, exchange, trails, select, charts } (each its words, or null)
     this.kept = []; // the hint's items the address kept from being applied (ADDRESS_WORDS' keys)
     this.left = []; // what a run shown cannot give: [{ run, says }] (run: its label, or null for the opening as a whole)
     this.listed = []; // what of the charts and the fields is listed and not opened, in words
@@ -86,8 +105,9 @@ export class HintChoice {
    * The address's word for the opening (`opening`: OWN_OPENING asks for the viewer's own), and whether it states the
    * camera; or the card's press for the viewer's own opening, once the runs are shown. Returns whether it changed anything.
    */
-  ask(word, { camera = false } = {}) {
+  ask(word, { camera = false, select = false } = {}) {
     if (camera) this.cameraAsked = true;
+    if (select) this.selectAsked = true;
     if (!this.on || word === null || word === undefined || word === "") return false;
     if (word !== OWN_OPENING) {
       this.unknown = String(word);
@@ -103,7 +123,7 @@ export class HintChoice {
     if (!this.on) return;
     const view = this.view, bench = view.workbench;
     this.found = await view.pkg.hint();
-    this.asked = { compare: view.comparing.asked !== undefined, time: Boolean(view.wanted), colour: view.colourChoice !== null, field: Boolean(view.fields.wanted), charts: Boolean(bench.open || bench.charts.length || bench.problems.length), camera: this.cameraAsked };
+    this.asked = { compare: view.comparing.asked !== undefined, time: Boolean(view.wanted), colour: view.colourChoice !== null, field: Boolean(view.fields.wanted), exchange: Boolean(view.exchanges.wanted), trails: Boolean(view.trails.wanted), select: this.selectAsked || Boolean(view.selected), charts: Boolean(bench.open || bench.charts.length || bench.problems.length), camera: this.cameraAsked };
   }
 
   /**
@@ -135,7 +155,7 @@ export class HintChoice {
   /** What the address asked, word by word, with what the lens holds as the arms are built (a time kept from a visit elsewhere). */
   given() {
     const view = this.view, asked = this.asked ?? {};
-    return { runs: Boolean(asked.compare), time: Boolean(asked.time || view.wanted), preset: Boolean(asked.camera || this.cameraAsked), colour: Boolean(asked.colour || view.colourChoice !== null), field: Boolean(asked.field || view.fields.id || view.fields.refusal), charts: Boolean(asked.charts || view.workbench.open || view.workbench.charts.length) };
+    return { runs: Boolean(asked.compare), time: Boolean(asked.time || view.wanted), preset: Boolean(asked.camera || this.cameraAsked), colour: Boolean(asked.colour || view.colourChoice !== null), field: Boolean(asked.field || view.fields.id || view.fields.refusal), exchange: Boolean(asked.exchange || view.exchanges.id || view.exchanges.refusal), trails: Boolean(asked.trails || view.trails.mode || view.trails.refusal), select: Boolean(asked.select || this.selectAsked || view.selected), charts: Boolean(asked.charts || view.workbench.open || view.workbench.charts.length) };
   }
 
   /**
@@ -149,7 +169,7 @@ export class HintChoice {
     this.spent = true;
     if (!this.applies()) return;
     const view = this.view, hint = this.found, opening = hint.opening, arms = view.arms, document = view.pkg.presentation.document, given = this.given();
-    const applied = { runs: null, time: null, preset: null, centre: null, colour: null, field: null, charts: null }, kept = [], left = [], listed = [];
+    const applied = { runs: null, time: null, preset: null, centre: null, colour: null, field: null, exchange: null, trails: null, select: null, charts: null }, kept = [], left = [], listed = [];
     const say = (arm, says) => left.push({ run: arm ? arm.label : null, says });
     // What each run shown cannot give of the opening, in the reader's words, for the runs actually shown.
     for (const arm of arms) for (const says of openingLeft(document, arm.run.view)) say(arm, says);
@@ -208,8 +228,18 @@ export class HintChoice {
       if (given.field) kept.push("field");
       else if (first && asked && sampledFrom(asked) !== first) say(null, `the field “${offered.find((item) => item.id === first).label}” is not shown: the address's colour, “${asked.label}”, is not sampled from it, and the picture has one scale`);
       else if (first) {
-        view.fields.choose(parseField(first), true);
-        if (view.fields.id === first) applied.field = `the field “${offered.find((item) => item.id === first).label}” shown`;
+        // In the ways its entry names (the reader's `drawn`: the ways it knows, or null for the viewer's default), as the
+        // address names them (`drawn=`): a way no run shown can take falls back as the address's would (FieldChoice.choose).
+        const entry = (opening.fields_drawn ?? []).find((item) => item.field_id === first) ?? null, label = offered.find((item) => item.id === first).label;
+        view.fields.choose(parseField(entry?.drawn ? `${first};drawn=${entry.drawn.join("+")}` : first), true);
+        if (view.fields.id === first) {
+          applied.field = `the field “${label}” shown${entry?.drawn ? ` as ${listWords([...view.fields.drawn].map((way) => WAY_WORDS[way] ?? way))}` : ""}`;
+          // What of its ways falls back to the viewer's default, said where the field's line stands, in the reader's words:
+          // a word no reader knows (`said`), and a way a run shown cannot take (drawnLeft, asked of the runs shown).
+          const notes = entry ? [...entry.said, ...arms.flatMap((arm) => { const found = drawnLeft(entry, arm.run.view); return found ? [`Left out for “${arm.label}”: ${found.says}.`] : []; })] : [];
+          view.fields.hinted = notes.length ? { id: first, notes } : null;
+          for (const said of entry?.said ?? []) listed.push(`The package's field “${label}”: ${said}`);
+        }
         for (const id of fieldIds.filter((one) => one !== first && offered.some((item) => item.id === one))) listed.push(`The package also names the field “${offered.find((item) => item.id === id).label}”: the view shows one field at a time, and it is offered under “Field”.`);
       } else if (!offered.length && fieldIds.some((id) => arms.some((arm) => arm.run.fields?.has(id)))) say(null, "the runs shown record no shape, and the view draws no field over their traces");
     }
@@ -220,6 +250,58 @@ export class HintChoice {
       view.memberChoice.delete(colour.track_id);
       applied.colour = null;
       say(null, `“${track.label}” does not colour the bodies: a field is shown, and the picture has its one scale, which only a quantity sampled from that field shares`);
+    }
+    // What moved between the bodies and a field (the reader's `exchange`): applied where a run shown records it as an exchange
+    // of what it names, over the viewer's own stretch; what a run shown cannot give is left out for it (no marks of a track
+    // it does not record as an exchange) and said where the exchange's line stands.
+    if (opening.exchange) {
+      const asked = opening.exchange, notes = [];
+      for (const arm of arms) {
+        const says = exchangeLeft(asked, arm.run.view);
+        if (says) notes.push(`Left out for “${arm.label}”: ${says}.`);
+      }
+      const takes = arms.some((arm) => exchangeLeft(asked, arm.run.view) === null) && view.exchanges.offered().some((item) => item.id === asked.track_id);
+      if (given.exchange) kept.push("exchange");
+      else if (takes) {
+        view.exchanges.choose({ id: asked.track_id, whose: asked.entity_id }, true);
+        if (view.exchanges.id === asked.track_id) {
+          const home = arms.find((arm) => view.exchanges.trackOf(arm)), track = home ? view.exchanges.trackOf(home) : null;
+          applied.exchange = `what moved, “${track?.label ?? asked.track_id}”, ${asked.entity_id ? `of “${partLabel(home.run, asked.entity_id)}”` : "of every body"}`;
+          view.exchanges.hinted = notes.length ? { id: asked.track_id, notes } : null;
+        }
+      }
+    }
+    // Every body's trail of the named one's kind (the reader's `trails_of`), its own standing out, in the viewer's own way
+    // (TRAIL_MODE): where a run shown declares it with a place in the world; else left out for that run, and said there.
+    if (opening.trails_of) {
+      const asked = opening.trails_of.entity_id, notes = [];
+      for (const arm of arms) {
+        const says = trailsLeft(asked, arm.run.view);
+        if (says) notes.push(`Left out for “${arm.label}”: ${says}.`);
+      }
+      if (given.trails) kept.push("trails");
+      else if (arms.some((arm) => trailsLeft(asked, arm.run.view) === null)) {
+        view.trails.choose(TRAIL_MODE, asked, true);
+        if (view.trails.mode && view.trails.entity === asked) {
+          const home = arms.find((arm) => trailsLeft(asked, arm.run.view) === null);
+          applied.trails = `the trails of every body of the kind of “${partLabel(home.run, asked)}”`;
+          view.trails.hinted = notes.length ? { entity: asked, notes } : null;
+        }
+      }
+    }
+    // The part whose card is open (the reader's `select`): in the first run shown that declares it, chosen as the page
+    // chooses any part (`onSelect`; a lens with no page chooses it itself), never one the run does not have.
+    if (opening.select) {
+      const asked = opening.select.entity_id, arm = arms.find((one) => selectLeft(asked, one.run.view) === null && view.has(entityId(one.run.id, asked)));
+      if (given.select) kept.push("select");
+      else if (arm) {
+        const id = entityId(arm.run.id, asked);
+        this.part = id; // before it is chosen: the time it is chosen at writes no address (spatial.js, onTime)
+        if (view.onSelect) view.onSelect(id);
+        else view.setSelection(id);
+        if (view.selected === id) applied.select = `the card of “${partLabel(arm.run, asked)}” open`;
+        else this.part = null;
+      }
     }
     // The charts: those it opens, on the workbench in their order; those past the limits, or of a kind the table has not, listed.
     if (hint.charts.length) {
@@ -248,19 +330,23 @@ export class HintChoice {
 
   /**
    * The viewer's own opening, at the card's press, once the runs are shown: the runs it opens any package on, from their
-   * start, the opening view, nothing kept in the middle or colouring the picture, no field, and the card's one chart. The
-   * address carries the choice (`opening=viewer`). Returns true.
+   * start, the opening view, nothing kept in the middle or colouring the picture, no field, no exchange, no trails, no part
+   * chosen, and the card's one chart. The address carries the choice (`opening=viewer`). Returns true.
    */
   ownOpening() {
     const view = this.view, pkg = view.pkg;
     this.declined = "press";
     this.spent = true;
+    // The part chosen let go first: while one is chosen the address carries the playhead's time with it (spatial.js, address).
+    if (view.selected) (view.onSelect ?? ((none) => view.setSelection(none)))(null);
     this.camera.leave(null);
     view.opening = pkg.opening;
     view.workbench.setCharts([]);
     view.colourRefusal = null;
     if (view.colourChoice) view.setColour(null);
     if (view.fields.id) view.setField(null);
+    if (view.exchanges.id) view.setExchange(null);
+    if (view.trails.mode) view.setTrails(null);
     const ids = view.comparing.settle(); // the package's own opening: its first comparison's arms, or its first runs
     const same = ids.length === view.arms.length && ids.every((id, k) => view.arms[k].run.id === id);
     view.follow = null;

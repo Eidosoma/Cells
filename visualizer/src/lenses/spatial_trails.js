@@ -226,6 +226,7 @@ export class TrailsChoice {
     this.entity = null; // the body whose kind is drawn
     this.wanted = null;
     this.refusal = null;
+    this.hinted = null; // what of a package's hint for them is left out for a run shown (spatial_hints.js): { entity, notes }, until chosen again
     this.held = new Map(); // a run -> { key, trails (null while read), note, count }
     this.reading = 0;
     this.token = 0;
@@ -248,6 +249,7 @@ export class TrailsChoice {
     }
     const before = `${this.mode}@${this.entity}`, said = this.refusal;
     this.refusal = null;
+    this.hinted = null;
     if (!mode) (this.mode = null), (this.entity = null);
     else {
       const named = entity ?? this.entity ?? this.view.chosenPart?.() ?? null, run = this.view.arms[0]?.run;

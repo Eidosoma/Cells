@@ -851,6 +851,9 @@ export class FieldChoice {
     this.id = null; // the field shown, or null
     this.wanted = null; // asked for before the runs were read (the page's address): parsed
     this.refusal = null; // why the field last asked for is not drawn, in words
+    // What of a package's hint for this field fell back to the viewer's default (spatial_hints.js), said where its line
+    // stands: { id, notes } (the reader's words), until the field or its words are chosen again.
+    this.hinted = null;
     this.drawn = new Set(["slice"]); // how it is drawn: the names of DRAWINGS
     this.axis = 2; // the slice is across z, unless the visitor turns it to another axis
     this.at = null; // where it crosses its axis, in the first arm's length unit; null: the middle of the scene in sight
@@ -909,6 +912,7 @@ export class FieldChoice {
     }
     const before = this.key(), said = this.refusal;
     this.refusal = null;
+    this.hinted = null;
     if (!parsed) this.id = null;
     else {
       const offered = this.offered().find((item) => item.id === parsed.id);

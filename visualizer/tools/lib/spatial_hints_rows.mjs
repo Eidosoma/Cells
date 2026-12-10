@@ -8,13 +8,19 @@
 // here by hand from it, never written out; each "never draw" row has a fault planted in the page, which it must catch,
 // and then hold again with the fault taken away.
 //
+// The four additions to an opening (PRESENTATION.md, "Added on 9 December 2026"; VIEWER_AND_PACKAGER.md, section 18.19):
+// the rows that begin "four:", on bodies-in-medium (its hint names all four), comparisons (wrong against its runs in three
+// of them), rule-drawn (RULE: a field shown first in ways it cannot take), exchange-pair (PAIR: two runs, each giving
+// alone what the document names) and the dropped document; and the whole picture
+// opened by the hint alone against the address that spells it out, at 32 bodies (TAXON) and at 256 (MANY, where served).
+//
 // `t.only`, where given, is a list of the sections to run (SECTIONS), for a run of some rows alone; the check runs all.
 
-export const SECTIONS = Object.freeze(["opens", "camera", "address", "own", "once", "back", "dropped", "whole", "phone"]);
+export const SECTIONS = Object.freeze(["opens", "camera", "address", "own", "once", "back", "dropped", "four", "whole", "phone"]);
 
-/** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED, UNREAD }. */
+/** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED, UNREAD, RULE, PAIR, MANY }. */
 export async function hintsRows(t) {
-  const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED = "medium-dropped", UNREAD = "medium-unread" } = t;
+  const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED = "medium-dropped", UNREAD = "medium-unread", RULE = "rule-drawn", PAIR = "exchange-pair", MANY = null } = t;
   const runs = (name) => !t.only || t.only.includes(name);
   const LENS = `${VIEWER}.current`, ROOT_ = `${VIEWER}.shadowRoot`;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -71,6 +77,28 @@ export async function hintsRows(t) {
     await atRest();
   };
 
+  /**
+   * What the view holds of the four additions to an opening, and their lines on the card: the field's ways (and whether
+   * each arm's guest draws a volume), what moved (its stretch and its length, never a hint's) and each arm's marks, the
+   * trails and each arm's trails, the part chosen (the page's and the lens's) and its card's words.
+   */
+  const four = () =>
+    evaluate(`(() => {
+      const lens = ${LENS}, root = ${ROOT_}, lines = (cls) => [...root.querySelectorAll("." + cls)].map((item) => item.textContent);
+      const arms = lens.arms.map((arm) => {
+        const guest = lens.exchanges.guests.get(arm.run), trails = lens.trails.held.get(arm.run)?.trails;
+        return { run: arm.run.id, label: arm.label, own: trails ? (trails.bodies[trails.chosen]?.id ?? null) : null, volume: lens.fields.of(arm)?.drawn?.()?.volume ?? null, marks: guest?.cells?.cells.length ?? 0, sum: guest?.cells ? Array.from(guest.cells.amounts ?? [], Number).reduce((a, b) => a + b, 0) : 0, trails: trails ? trails.bodies.length : 0 };
+      });
+      return { traced: Boolean(lens.traced), field: lens.fields.id, drawn: [...lens.fields.drawn].sort(), exchange: lens.exchanges.id, whose: lens.exchanges.whose, stretch: lens.exchanges.stretch, length: lens.exchanges.length, trails: lens.trails.mode, trailsOf: lens.trails.entity, selected: ${VIEWER}.state.selected, lensSelected: lens.selected, card: root.querySelector("cells-panel")?.textContent ?? "", arms, fieldLines: lines("sp-hint-field"), exchangeLines: lines("sp-hint-exchange"), trailsLines: lines("sp-hint-trails") };
+    })()`);
+  /** Until the marks and the trails the view chose are read and drawn (each where it chose one), then at rest. */
+  const readied = async () => {
+    await until(`(() => { const lens = ${LENS}; return lens.arms.every((arm) => (!lens.trails.mode || lens.trails.held.get(arm.run)?.trails || lens.trails.held.get(arm.run)?.note) && (!lens.exchanges.trackOf(arm) || lens.exchanges.guests.get(arm.run)?.state.status === "drawn")); })()`, 30000).catch(() => {});
+    await atRest();
+  };
+  /** The reader's own hint in the page (pkg.hint()), as the view read it. */
+  const hintOf = () => evaluate(`JSON.parse(JSON.stringify(${LENS}.hints.found))`);
+
   // ---- 1. A hinted package opens as its hint asks, and says so: the runs or the comparison, the time and its side, the
   // camera, the part kept in the middle, the colour, the field and the charts in their order on the workbench.
   if (runs("opens")) {
@@ -78,7 +106,7 @@ export async function hintsRows(t) {
       await open(`package=${name}`);
       const doc = await documentOf(), opening = doc.opening, s = await state(), said = await section();
       const hint = await evaluate(`JSON.parse(JSON.stringify(${LENS}.hints.found))`);
-      const ok = same(s.arms, hint.opening.arms.map((arm) => arm.run_id).filter(Boolean)) && s.comparison === (opening.comparison_id ?? null) && s.time === opening.time_s && s.side === (opening.side ?? "at") && !s.playing && s.follow === opening.centre_on && s.colour === opening.colour_by.track_id && s.field === ((opening.fields ?? [])[0] ?? null) && same(s.charts, doc.charts.map((chart) => chart.chart_id)) && s.scales.every((scale) => scale === null) && s.window === null && s.bench && s.preset === opening.camera_preset_id;
+      const ok = same(s.arms, hint.opening.arms.map((arm) => arm.run_id).filter(Boolean)) && s.comparison === (opening.comparison_id ?? null) && s.time === opening.time_s && s.side === (opening.side ?? "at") && !s.playing && s.follow === opening.centre_on && s.colour === opening.colour_by.track_id && s.field === (hint.opening.fields[0] ?? null) && same(s.charts, doc.charts.map((chart) => chart.chart_id)) && s.scales.every((scale) => scale === null) && s.window === null && s.bench && s.preset === opening.camera_preset_id;
       const words = Boolean(said) && said.status === "read" && /^Opened as the package suggests: /.test(said.head) && said.says === doc.says && said.own && said.presets.some(([id, , pressed]) => id.endsWith(`/${opening.camera_preset_id}`) && pressed === "true");
       check(`hints: ${name} opens as its hint asks, with no word in the address: its ${opening.comparison_id ? "comparison" : "run"}, its time and side, the part kept in the middle, the colour, the field, the charts in their order (no scale, no stretch of time) and the camera's preset; the card says “Opened as the package suggests” with the package's own words and one press to the viewer's own opening`, ok && words, JSON.stringify({ s, said }));
       if (name === COMPARED) {
@@ -205,6 +233,178 @@ export async function hintsRows(t) {
     await caught("a dropped document applied", opensAsAny, `(() => { const lens = ${LENS}, opening = lens.pkg.presentation.document.opening; lens.setFollow(opening.centre_on); lens.setColour(opening.colour_by.track_id); return true; })()`, `(() => { const lens = ${LENS}; lens.setFollow(null); lens.setColour(null); return true; })()`);
   }
 
+  // ---- 7b. The four additions to an opening (section 18.19): each applied once in the viewer's one form, the address
+  // winning word by word, what a run cannot give left out for it and said where it would stand, and each "never draw"
+  // with its fault planted.
+  if (runs("four")) {
+    // bodies-in-medium, with no word in the address: its level seen through, what every body took over the viewer's own
+    // stretch, every body's trail of its first body's kind in the viewer's own way, and that body's card open.
+    await open(`package=${MEDIUM}`);
+    await readied();
+    const hint = await hintOf(), f = await four(), said = await section(), run = hint.opening.run_id, entry = hint.opening.fields_drawn[0];
+    const label = await evaluate(`${LENS}.arms[0].run.entities.get(${JSON.stringify(hint.opening.select.entity_id)})?.label ?? ${JSON.stringify(hint.opening.select.entity_id)}`), written = await evaluate("location.search");
+    const whole = f.field === entry.field_id && same(f.drawn, [...entry.drawn].sort()) && f.arms[0].volume === true && f.exchange === hint.opening.exchange.track_id && f.whose === hint.opening.exchange.entity_id && f.stretch === "sofar" && f.length === null && f.arms[0].marks > 0 && f.trails === "last" && f.trailsOf === hint.opening.trails_of.entity_id && f.arms[0].trails > 0 && f.arms[0].own === hint.opening.trails_of.entity_id && f.selected === `spatial:${run}:${hint.opening.select.entity_id}` && f.lensSelected === f.selected && f.card.includes(label);
+    const headed = /^Opened as the package suggests: /.test(said.head ?? "") && said.head.includes(`shown as a volume`) && said.head.includes("what moved, “") && said.head.includes("of every body") && said.head.includes("the trails of every body of the kind of “") && said.head.includes(`the card of “`);
+    const unwritten = !/[?&](field|exchange|trails|select|time)=/.test(written);
+    check("four: bodies-in-medium opens with no word in the address on what its hint names of the four: its level seen through (a volume, drawn), what every body took (marks drawn, over the viewer's own stretch: so far, no length of the hint's), every body's trail of its first body's kind (the viewer's own way: the last stretch), and that body's card open, chosen as the page chooses a part; the card says each, and the hint writes nothing into the address by itself", whole && headed && unwritten, JSON.stringify({ f: { ...f, card: f.card.slice(0, 80) }, head: said.head, written }));
+    await picture("spatial-four-by-itself");
+    // The hint's part writes no address by itself; once the visitor's first change writes it, the part's time follows the
+    // playhead as any chosen part's does.
+    await evaluate(`(${LENS}.setTrails("whole@" + ${JSON.stringify(hint.opening.trails_of.entity_id)}), true)`); // the visitor's first change
+    await atRest();
+    await evaluate(`(${LENS}.seek(0.5), true)`);
+    await atRest();
+    const afterChange = await evaluate("location.search");
+    check("four: once the visitor's first change writes the address, the hint's part stands in it and its time follows a seek, as a chosen part's does", /[?&]select=spatial%3A/.test(afterChange) && /[?&]trails=whole/.test(afterChange) && /[?&]time=0\.5(&|$)/.test(afterChange), afterChange);
+
+    // The address wins word by word: a field without ways (the viewer's default), what moved of another body, another way
+    // of drawing the trails of another body's kind, and another part chosen; the card says the address chose them itself.
+    const ADDRESS = `package=${MEDIUM}&field=${entry.field_id}&exchange=${hint.opening.exchange.track_id}%3Bwhose%3Dbody-1&trails=whole%40body-2&select=spatial%3A${run}%3Abody-3`;
+    const byAddress = async () => {
+      const g = await four(), s = await section();
+      return { ok: same(g.drawn, ["slice"]) && g.exchange === hint.opening.exchange.track_id && g.whose === "body-1" && g.trails === "whole" && g.trailsOf === "body-2" && g.arms[0].own === "body-3" && g.selected === `spatial:${run}:body-3` && /The address chose the field, what moved, the trails and the part chosen itself/.test(s.kept ?? ""), g: { ...g, card: undefined }, kept: s.kept };
+    };
+    await open(ADDRESS);
+    await readied();
+    const kept = await byAddress();
+    check("four: an address that names the field (no ways), what moved (another body's), the trails (another way, another body's kind) and the part chosen keeps each of its own: the hint's ways, body, trails and card are not laid over it, and the card says the address chose them itself", kept.ok, JSON.stringify(kept));
+    // Planted: the four applied over the address (the hint's once spent anew, with nothing the address gave).
+    await evaluate(`(() => { const hints = ${LENS}.hints; hints.spent = false; hints.given = () => ({ runs: true, time: true, preset: true, colour: true, field: false, exchange: false, trails: false, select: false, charts: true }); hints.settle(); ${LENS}.onChrome?.(); ${LENS}.show(true); return true; })()`);
+    await readied();
+    const over = await byAddress();
+    await open(ADDRESS);
+    await readied();
+    const keptAgain = await byAddress();
+    check("four: a planted fault is caught: one of the four applied over the visitor's address", !over.ok && keptAgain.ok, JSON.stringify({ failedWithTheFault: !over.ok, heldAgain: keptAgain.ok }));
+
+    // comparisons: wrong against its runs in three of the four. Nothing of them is applied, and each run's words are said
+    // on the card by its name, in the reader's words.
+    await open(`package=${COMPARED}`);
+    const cHint = await hintOf(), c = await four(), cSaid = await section(), names = new Map(c.arms.map((arm) => [arm.run, arm.label]));
+    const saidFor = (left) => left.every((item) => !names.has(item.run_id) || cSaid.left.some((line) => line.startsWith(`Left out for “${names.get(item.run_id)}”: `) && line.includes(item.says)));
+    const comparedOk = c.exchange === null && c.trails === null && c.selected === null && c.arms.every((arm) => arm.marks === 0 && arm.trails === 0) && [cHint.opening.exchange, cHint.opening.trails_of, cHint.opening.select].every((item) => item && item.left.length > 0 && saidFor(item.left));
+    check("four: comparisons, wrong against its runs in three of the four, shows none of them (no exchange chosen nor marks, no trails, no card) and says each run's reason on the card by its name, in the reader's words", comparedOk, JSON.stringify({ c: { ...c, card: undefined }, left: cSaid.left }));
+    // Planted, each on that page: marks of a track no run shown records as an exchange; trails of an entity with no recorded
+    // place; a card opened on a part the run does not declare.
+    const honest = async () => {
+      const g = await four(), offered = await evaluate(`${LENS}.exchanges.offered().map((item) => item.id)`), declared = await evaluate(`(() => { const id = ${VIEWER}.state.selected; return id === null || ${LENS}.has(id); })()`);
+      const noPlace = cHint.opening.trails_of.left.map((item) => item.run_id);
+      return (g.exchange === null || offered.includes(g.exchange)) && !(g.trails && g.trailsOf === cHint.opening.trails_of.entity_id && g.arms.every((arm) => noPlace.includes(arm.run))) && declared;
+    };
+    const plants = [
+      ["marks of a track the run does not declare as an exchange", `(${LENS}.exchanges.id = ${JSON.stringify(cHint.opening.exchange.track_id)}, ${LENS}.show(true), true)`, `(${LENS}.exchanges.id = null, ${LENS}.show(true), true)`],
+      ["a trail of an entity with no recorded place", `(${LENS}.trails.mode = "last", ${LENS}.trails.entity = ${JSON.stringify(cHint.opening.trails_of.entity_id)}, true)`, `(${LENS}.trails.mode = null, ${LENS}.trails.entity = null, true)`],
+      ["a card opened on a part the run does not have", `(() => { const id = "spatial:" + ${LENS}.arms[0].run.id + ":" + ${JSON.stringify(cHint.opening.select.entity_id)}; ${VIEWER}.state.selected = id; ${LENS}.selected = id; ${VIEWER}.renderPanel(); return true; })()`, `(${VIEWER}.select(null), true)`],
+    ];
+    for (const [name, plant, undo] of plants) {
+      await evaluate(plant);
+      const failed = !(await honest());
+      await evaluate(undo);
+      await atRest();
+      check(`four: a planted fault is caught: ${name}`, failed && (await honest()), JSON.stringify({ failedWithTheFault: failed }));
+    }
+
+    // rule-drawn: its level shown first as a volume (a rule takes none) and as "glow" (no word a reader knows): drawn as the
+    // viewer's default, and both said where the field's line stands, in the reader's words, and the word in the card's list.
+    await open(`package=${RULE}`);
+    const rHint = await hintOf(), r = await four(), rSaid = await section(), rEntry = rHint.opening.fields_drawn[0];
+    const fieldLabel = await evaluate(`${LENS}.fields.offered().find((item) => item.id === ${JSON.stringify(rEntry.field_id)})?.label ?? null`);
+    const wantedLines = [...rEntry.said, ...rEntry.left.map((item) => `Left out for “${r.arms.find((arm) => arm.run === item.run_id)?.label}”: ${item.says}.`)].map((words) => `The package's opening: ${words}`);
+    const ruleOk = r.field === rEntry.field_id && same(r.drawn, ["slice"]) && r.arms.every((arm) => arm.volume !== true) && rEntry.said.length === 1 && rEntry.left.length === 1 && same(r.fieldLines, wantedLines) && rSaid.listed.includes(`The package's field “${fieldLabel}”: ${rEntry.said[0]}`);
+    check("four: a field shown first in ways it cannot take (a volume of a rule) and in a word no reader knows is drawn as the viewer's default (a slice), and the page says both where the field's line stands, in the reader's words", ruleOk, JSON.stringify({ r: { ...r, card: undefined }, wantedLines, listed: rSaid.listed }));
+    await picture("spatial-four-rule-drawn");
+    // Planted: a volume the reader left out, drawn all the same (the view's choice made to hold it; read at once).
+    const noVolume = async () => {
+      const g = await four(), cannot = rEntry.left.filter((item) => item.ways.includes("volume")).map((item) => item.run_id);
+      return !(g.drawn.includes("volume") && g.arms.some((arm) => cannot.includes(arm.run)));
+    };
+    await evaluate(`(${LENS}.fields.drawn.add("volume"), true)`);
+    const drawnFailed = !(await noVolume());
+    await evaluate(`(${LENS}.fields.drawn.delete("volume"), true)`);
+    check("four: a planted fault is caught: a way of drawing a field that the reader left out, drawn all the same", drawnFailed && (await noVolume()), JSON.stringify({ failedWithTheFault: drawnFailed }));
+
+    // The viewer's own opening: by the address's word (opening=viewer) none of the four is applied, and by the card's press
+    // all four are let go: the same picture.
+    const noneOf = (g) => g.field === null && g.exchange === null && g.trails === null && g.selected === null;
+    await open(`package=${MEDIUM}&opening=viewer`);
+    const ownAsked = await four();
+    await open(`package=${MEDIUM}`);
+    await readied();
+    await evaluate(`${ROOT_}.querySelector(".sp-hint-own").click()`);
+    await until(`${LENS}.built`, 30000);
+    await atRest();
+    const ownPressed = await four();
+    check("four: the viewer's own opening applies none of the four, by the address's word (opening=viewer) and by the card's press, which lets go of all four: no field, no exchange, no trails, no part chosen", noneOf(ownAsked) && noneOf(ownPressed), JSON.stringify({ ownAsked: { ...ownAsked, card: undefined }, ownPressed: { ...ownPressed, card: undefined } }));
+
+    // exchange-pair: two runs shown, each giving one alone what the document names: what moved of body-1 (the second's), the
+    // trails of the swarm's member 0 and the card of its member 1 (the first's). Each applied where a run gives it, and left
+    // out for the other run, said where its line stands (the exchange's; the trails' where the card shows trails) in the
+    // reader's words, and the part's in the card's section.
+    await open(`package=${PAIR}`);
+    await readied();
+    const pHint = await hintOf(), p2 = await four(), pSaid = await section(), [first, second] = p2.arms;
+    const leftOf = (item, run) => item.left.find((one) => one.run_id === run)?.says;
+    const pairOk = p2.arms.length === 2 && p2.exchange === pHint.opening.exchange.track_id && p2.whose === pHint.opening.exchange.entity_id && p2.trails === "last" && p2.trailsOf === pHint.opening.trails_of.entity_id && p2.selected === `spatial:${first.run}:${pHint.opening.select.entity_id}`
+      && same(p2.exchangeLines, [`The package's opening: Left out for “${first.label}”: ${leftOf(pHint.opening.exchange, first.run)}.`])
+      && (p2.traced || same(p2.trailsLines, [`The package's opening: Left out for “${second.label}”: ${leftOf(pHint.opening.trails_of, second.run)}.`]))
+      && pSaid.left.some((line) => line.startsWith(`Left out for “${second.label}”: `) && line.includes(leftOf(pHint.opening.select, second.run)));
+    check("four: two runs shown, each giving alone what the document names: what moved, the trails and the part's card are each applied where a run gives them, and left out for the other run, said where the exchange's and the trails' lines stand and in the card's section, in the reader's words", pairOk, JSON.stringify({ p2: { ...p2, card: undefined }, left: pSaid.left }));
+    await picture("spatial-four-pair");
+
+    // A dropped document: none of its four applied (its field, what moved, the trails, a card).
+    await open(`package=${DROPPED}`);
+    const noFour = async () => {
+      const g = await four();
+      return g.field === null && g.exchange === null && g.trails === null && g.selected === null;
+    };
+    check("four: a dropped document's four are not applied: no field, no exchange, no trails, no card", await noFour(), JSON.stringify(await four()));
+    await caught("a dropped document's four applied", noFour, `(() => { const lens = ${LENS}, o = lens.pkg.presentation.document.opening, entry = o.fields[0], run = lens.arms[0].run.id; lens.setField(entry.field_id + ";drawn=" + entry.drawn.join("+")); lens.setExchange(o.exchange.track_id); lens.setTrails("last@" + o.trails_of); ${VIEWER}.select("spatial:" + run + ":" + o.select); return true; })()`, `(() => { const lens = ${LENS}; lens.setField(null); lens.setExchange(null); lens.setTrails(null); ${VIEWER}.select(null); return true; })()`);
+
+    // Applied once: the visitor lets go of all four; a seek, the run shown anew, and a second arm opened bring none back.
+    const twice = async (planted) => {
+      await open(`package=${MEDIUM}`);
+      await readied();
+      await evaluate(`(() => { const lens = ${LENS}; lens.setField(null); lens.setExchange(null); lens.setTrails(null); ${VIEWER}.select(null); return true; })()`);
+      await atRest();
+      const none = (g) => g.field === null && g.exchange === null && g.trails === null && g.selected === null;
+      const seen = [];
+      await evaluate(`(${LENS}.seek(0.5), true)`);
+      await atRest();
+      seen.push(none(await four()));
+      if (planted) await evaluate(`(${LENS}.hints.spent = false, true)`);
+      await evaluate(`(${LENS}.setArms(${LENS}.arms.map((arm) => arm.run.id)), true)`);
+      await until(`${LENS}.built`, 30000);
+      await atRest();
+      seen.push(none(await four()));
+      await evaluate(`(${LENS}.setArms([${LENS}.arms[0].run.id, ${LENS}.arms[0].run.id]), true)`);
+      await until(`${LENS}.built && ${LENS}.arms.length === 2`, 30000);
+      await readied();
+      seen.push(none(await four()));
+      return { ok: seen.every(Boolean), seen };
+    };
+    const once = await twice(false);
+    check("four: applied once: the four let go by the visitor stay let go through a seek, the run shown anew and a second arm opened", once.ok, JSON.stringify(once));
+    const onceFault = await twice(true), onceAgain = await twice(false);
+    check("four: a planted fault is caught: the four applied twice (the hint's once spent anew as the arms change)", !onceFault.ok && onceAgain.ok, JSON.stringify({ failedWithTheFault: !onceFault.ok, heldAgain: onceAgain.ok, seen: onceFault.seen }));
+
+    // On a phone's window in the dark look: the card's head with the four, and the field's lines of what fell back.
+    await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+    await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+    const standing = (selector) =>
+      evaluate(`(() => { const root = ${ROOT_}, toggle = root.querySelector(".view-toggle"); if (toggle && toggle.getAttribute("aria-expanded") !== "true") toggle.click(); return [...root.querySelectorAll(${JSON.stringify(selector)})].map((found) => { found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(), top = root.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 8)); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight && Boolean(top) && found.contains(top); }); })()`);
+    await open(`package=${MEDIUM}`);
+    await readied();
+    const phoneHead = await standing(".sp-hint-head"), dark = await evaluate(`matchMedia("(prefers-color-scheme: dark)").matches`);
+    await picture("spatial-four-phone-dark");
+    await open(`package=${RULE}`);
+    const phoneLines = await standing(".sp-hint-field");
+    await picture("spatial-four-phone-dark-rule");
+    const all = (list) => list.length > 0 && list.every(Boolean);
+    check("four: on a phone's window in the dark look, the card's head with the four, and the lines of a field's ways that fell back, each stand in the window with nothing over them", dark && all(phoneHead) && all(phoneLines), JSON.stringify({ dark, phoneHead, phoneLines }));
+    await page("Emulation.setEmulatedMedia", { features: [] });
+    await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+  }
+
   // ---- 8. The whole picture by itself (point 5): medium-taxon with no word, as far as the hints reach, drawn by its
   // models; then the whole picture's address, which adds what the four open additions would: the volume, the marks of
   // what moved, every body's trail, and a body's card.
@@ -213,16 +413,34 @@ export async function hintsRows(t) {
     const doc = await documentOf(), opening = doc.opening, s = await state();
     const drawn = await evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[0]; return { model: lens.bodies.id, bodies: arm.scene.body?.model.bodies ?? 0, scale: lens.scale, whole: lens.whole, volume: lens.fields.of(arm)?.drawn?.()?.volume ?? null }; })()`);
     const held = await cameraHeld(opening.camera_preset_id);
-    check("whole: medium-taxon opens by itself, with no word in the address: its run and time, the camera above the medium, its first body kept in the middle at the model's scale, coloured by the level it met, the level shown, its charts, every body drawn by its model", s.time === opening.time_s && s.follow === opening.centre_on && s.colour === opening.colour_by.track_id && s.field === opening.fields[0] && s.preset === opening.camera_preset_id && held.ok && Boolean(drawn.model) && drawn.bodies > 0 && drawn.scale > drawn.whole, JSON.stringify({ s, drawn, held }));
+    const hinted = await hintOf();
+    check("whole: medium-taxon opens by itself, with no word in the address: its run and time, the camera above the medium, its first body kept in the middle at the model's scale, coloured by the level it met, the level shown, its charts, every body drawn by its model", s.time === opening.time_s && s.follow === opening.centre_on && s.colour === opening.colour_by.track_id && s.field === hinted.opening.fields[0] && s.preset === opening.camera_preset_id && held.ok && Boolean(drawn.model) && drawn.bodies > 0 && drawn.scale > drawn.whole, JSON.stringify({ s, drawn, held }));
     await picture("spatial-hints-whole-by-itself");
-    const WHOLE = `package=${TAXON}&field=level%3Bdrawn%3Dvolume&exchange=uptake%3Blast%3D0.25&trails=last%40body-0&select=spatial%3Aswimming%3Abody-0`;
-    await open(WHOLE);
-    await until(`Boolean(${LENS}.trails.held.get(${LENS}.arms[0].run)?.trails) && ${LENS}.exchanges.guests.get(${LENS}.arms[0].run)?.state.status === "drawn"`, 30000).catch(() => {});
-    await atRest();
-    const w = await state(), more = await evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[0], guest = lens.exchanges.guests.get(arm.run), trails = lens.trails.held.get(arm.run)?.trails; return { model: lens.bodies.id, volume: lens.fields.of(arm)?.drawn?.()?.volume ?? null, marks: guest?.cells?.cells.length ?? 0, trails: trails ? trails.bodies.length : 0, selected: ${VIEWER}.state.selected, card: ${ROOT_}.querySelector("cells-panel")?.textContent.includes("How it is modelled") ?? false }; })()`);
-    const wHeld = await cameraHeld(opening.camera_preset_id), said = await section();
-    check("whole: the whole picture's address adds only what the hints cannot name yet (the volume, the marks, the trails, the card): the hint gives the run, the time, the camera, the centre and the colour, and the card says the address chose the field", w.time === opening.time_s && w.follow === opening.centre_on && w.colour === opening.colour_by.track_id && w.field === "level" && more.volume === true && more.marks > 0 && more.trails > 0 && more.selected === "spatial:swimming:body-0" && more.card && Boolean(more.model) && wHeld.ok && /The address chose the field itself/.test(said.kept ?? ""), JSON.stringify({ w, more, wHeld, kept: said.kept }));
-    await picture("spatial-hints-whole-address");
+    // Nothing is left for the address to add (section 18.19): the hint alone draws the level seen through, the marks of
+    // what moved, every body's trail and a body's card. (Before, the address had to add those four.)
+    await readied();
+    const alone = await four();
+    const nothingLeft = alone.field === hinted.opening.fields_drawn[0].field_id && alone.arms[0].volume === true && alone.exchange === hinted.opening.exchange.track_id && alone.arms[0].marks > 0 && alone.trails !== null && alone.arms[0].trails > 0 && alone.selected === `spatial:${hinted.opening.run_id}:${hinted.opening.select.entity_id}` && alone.card.includes("How it is modelled");
+    check("whole: nothing is left for the address to add: with no word in it, the hint alone draws the level seen through, the marks of what moved, every body's trail and a body's card (by its model), beside the run, the time, the camera, the centre and the colour", nothingLeft, JSON.stringify({ ...alone, card: alone.card.slice(0, 80) }));
+    await picture("spatial-hints-whole-by-itself-four");
+    // The same picture by the hint alone and by the address that spells its four out (the same field drawn the same ways,
+    // the same marks, the same trails, the same card), at 32 bodies and at 256 where the check serves them.
+    const picturesOf = (g) => ({ field: g.field, drawn: g.drawn, exchange: g.exchange, whose: g.whose, stretch: g.stretch, length: g.length, trails: g.trails, trailsOf: g.trailsOf, selected: g.selected, arms: g.arms.map((arm) => ({ volume: arm.volume, marks: arm.marks, sum: arm.sum, trails: arm.trails })) });
+    for (const [name, n] of [[TAXON, 32], [MANY, 256]]) {
+      if (!name) {
+        check(`whole: skipped: at ${n} bodies, the check serves no package of ${n} bodies (it is given one by CELLS_MEDIUM_256)`, true);
+        continue;
+      }
+      await open(`package=${name}`);
+      await readied();
+      const own = await hintOf(), byHint = await four(), entryOf = own.opening.fields_drawn[0];
+      const spelled = `package=${name}&field=${entryOf.field_id}${entryOf.drawn ? `%3Bdrawn%3D${entryOf.drawn.join("%2B")}` : ""}&exchange=${own.opening.exchange.track_id}${own.opening.exchange.entity_id ? `%3Bwhose%3D${own.opening.exchange.entity_id}` : ""}&trails=last%40${own.opening.trails_of.entity_id}&select=spatial%3A${own.opening.run_id}%3A${own.opening.select.entity_id}`;
+      await open(spelled);
+      await readied();
+      const byAddress = await four(), spelledSaid = await section();
+      const alike = same(picturesOf(byHint), picturesOf(byAddress)) && byHint.arms[0].marks > 0 && byHint.arms[0].sum !== 0 && byHint.arms[0].trails > 0 && byHint.selected !== null && /The address chose the field, what moved, the trails and the part chosen itself/.test(spelledSaid.kept ?? "");
+      check(`whole: at ${n} bodies, the picture the hint alone opens is the one the address that spells out its four opens: the same field drawn the same ways, the same marks (their count and sum in each arm), the same trails, the same card`, alike, JSON.stringify({ byHint: picturesOf(byHint), byAddress: picturesOf(byAddress), kept: spelledSaid.kept }));
+    }
   }
 
   // ---- 9. On a phone's window in the dark look: the card's lines of the hints, its press and its presets, each in the window.
