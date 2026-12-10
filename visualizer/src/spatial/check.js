@@ -3504,31 +3504,49 @@ function checkJunctions(add, relations, sound, file) {
  * while the distance stays the least (the tools' validator's Starts).
  */
 function startsOf(values) {
-  const groups = new Map();
+  const firstOf = new Map(); // a value -> its group's first [k, value] in their order (+0 and -0 one key, one distance)
   values.forEach((value, k) => {
-    if (!isNumber(value)) return;
-    if (!groups.has(value)) groups.set(value, []);
-    groups.get(value).push([k, value]);
+    if (isNumber(value) && !firstOf.has(value)) firstOf.set(value, [k, value]);
   });
-  const keys = [...groups.keys()].sort((a, b) => a - b), lists = keys.map((key) => groups.get(key));
-  const distance = (j, time) => Math.abs(lists[j][0][1] - time); // one value a group (+0 and -0 one key, one distance)
+  const keys = [...firstOf.keys()].sort((a, b) => a - b), firsts = keys.map((key) => firstOf.get(key));
+  const distance = (j, time) => Math.abs(firsts[j][1] - time);
+  // The first of a run of groups (B5 of the bounds round's search: a time far from many tiny starts is at one rounded
+  // distance from them all, and each break walked every group): least[j][i], the place of the first in their order of
+  // the groups i to i + 2**j - 1, made once, the first time a run of more than two groups is asked of.
+  const least = [];
+  const firstIn = (low, high) => {
+    const earlier = (a, b) => (firsts[b][0] < firsts[a][0] ? b : a);
+    if (high - low < 2) return firsts.slice(low, high + 1).reduce((a, b) => (b[0] < a[0] ? b : a));
+    if (!least.length) {
+      least.push(firsts.map((_, j) => j));
+      while (2 ** least.length <= firsts.length) {
+        const last = least[least.length - 1], step = 2 ** (least.length - 1);
+        least.push(last.slice(0, last.length - step).map((a, i) => earlier(a, last[i + step])));
+      }
+    }
+    const span = Math.floor(Math.log2(high - low + 1));
+    return firsts[earlier(least[span][low], least[span][high - 2 ** span + 1])];
+  };
+  // The first place in [low, high) where `ask` holds, of a run where it holds from some place on.
+  const firstWhere = (low, high, ask) => {
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (ask(middle)) high = middle;
+      else low = middle + 1;
+    }
+    return low;
+  };
   return {
-    has: (time) => isNumber(time) && groups.has(time),
+    has: (time) => isNumber(time) && firstOf.has(time),
     nearest(time) {
       if (!keys.length) return null;
-      let low = 0, high = keys.length;
-      while (low < high) {
-        const middle = (low + high) >> 1;
-        if (keys[middle] < time) low = middle + 1;
-        else high = middle;
-      }
-      const near = [low - 1, low].filter((j) => j >= 0 && j < keys.length), best = Math.min(...near.map((j) => distance(j, time)));
-      let first = Math.min(...near), last = Math.max(...near);
-      while (first > 0 && distance(first - 1, time) === best) first -= 1;
-      while (last + 1 < keys.length && distance(last + 1, time) === best) last += 1;
-      let found = null;
-      for (let j = first; j <= last; j += 1) for (const [k, value] of lists[j]) if (Math.abs(value - time) === best && (found === null || k < found[0])) found = [k, value];
-      return found[1];
+      const at = firstWhere(0, keys.length, (j) => !(keys[j] < time));
+      const best = Math.min(...[at - 1, at].filter((j) => j >= 0 && j < keys.length).map((j) => distance(j, time)));
+      // The groups at the least distance lie in one run on each side (distances grow, as rounded, away from the time).
+      let low = at, high = at - 1;
+      if (at > 0 && distance(at - 1, time) === best) low = firstWhere(0, at, (j) => distance(j, time) === best);
+      if (at < keys.length && distance(at, time) === best) high = firstWhere(at, keys.length, (j) => distance(j, time) !== best) - 1;
+      return firstIn(low, high)[1];
     },
   };
 }
