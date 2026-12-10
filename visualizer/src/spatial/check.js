@@ -759,6 +759,12 @@ export function checkIndex(add, data, file, runId, view = null) {
       add("array.descriptor", `${file}: the array ${JSON.stringify(key)} does not give its own id, a known dtype, little-endian C order, a shape and as many named axes, with its chunks.`, file, field);
       continue;
     }
+    // F2 of the search (10 December 2026, the lane's proposal): an array has at most NAMES.limits.axes axes, held before
+    // any product of its shape is taken.
+    if (shape.length > NAMES.limits.axes) {
+      add("array.descriptor", `${file}: the array ${JSON.stringify(key)} has ${shape.length} axes: an array has at most ${NAMES.limits.axes}.`, file, `${field}.shape`);
+      continue;
+    }
     // Bricks are a field's on a grid (revision 2.0, step 6), cut by the packager: an array whose axes are not a grid's is
     // said once, here, and not read on; one that may give them is held to their layout (checkBricked).
     if (own(d, "bricks") || d.chunks.some((chunk) => own(chunk, "brick"))) {
