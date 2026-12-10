@@ -2591,7 +2591,10 @@ export class RunView {
       const ours = new Set([...first.values(), ...late.values()].flat()), kept = this.problems.filter((problem) => !ours.has(problem));
       const at = kept.filter((problem) => before.has(problem)).length;
       const block = names.flatMap((name) => first.get(name) ?? late.get(name) ?? []);
-      this.problems.splice(0, this.problems.length, ...kept.slice(0, at), ...block, ...kept.slice(at));
+      // Built as a list and put back one at a time, never spread into one call (F4 of the search).
+      const ordered = [...kept.slice(0, at), ...block, ...kept.slice(at)];
+      this.problems.length = 0;
+      for (const item of ordered) this.problems.push(item);
     }
     check.state = this.problems.length ? "refused" : "sound";
   }
@@ -2823,7 +2826,7 @@ function frameLayoutOf(run) {
       state[at] = 1;
       chain.push(at);
     }
-    order.push(...chain.reverse());
+    for (const at of chain.reverse()) order.push(at); // never spread into one call (F4 of the search)
   }
   for (const k of order) if (parent[k] >= 0 && order.indexOf(parent[k]) > order.indexOf(k)) parent[k] = -2; // a loop
   return { ids, place, how, parent, order, poseTracks, phaseTracks, local: new Float64Array(7), scratch: new Float64Array(14) };
@@ -2910,8 +2913,10 @@ export async function checkPackage(resolver, options = {}) {
   for (const entry of pkg.runs) {
     const run = await pkg.openRun(entry.run_id);
     await run.verify(options);
-    problems.push(...run.problems);
-    notes.push(...run.notes);
+    // One at a time, not spread into one call: a run of 300,000 problems passed the stack (F4 of the search, 10
+    // December 2026).
+    for (const item of run.problems) problems.push(item);
+    for (const item of run.notes) notes.push(item);
     if (run.read) seen.set(entry.run_id, { view: run.view, events: run.declaredEvents.all });
   }
   for (const entry of pkg.refused) await pkg.readRefusal(entry, add);
