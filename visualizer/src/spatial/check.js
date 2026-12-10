@@ -1970,7 +1970,7 @@ export class PopulationDomain extends Domain {
    * A population of junctions that gives seams (revision 2.0, step 6), once every surface's faces are held (checkFaces):
    * their places are in the frame of the surface whose faces are the members of the population it joins (the lead, 9
    * December 2026), so some surface's epoch names that population as its face_population; and they carry the origin it
-   * states once, seam_origin, given where an epoch's table gives seam and only there (the lane's choice).
+   * states once, seam_origin, given where an epoch's table gives seam and only there (agreed by the lead, 9 December 2026).
    * population.table. The frame is not judged where the population it joins is not sound (said of it, or of the joins),
    * nor where a surface's face_population is wrong (said of the surface: one fault, one code). The tools' validator holds
    * the same (check_seams).
