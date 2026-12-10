@@ -1,13 +1,12 @@
 // The names, limits and small shared rules of the spatial replay contract, v2: the reader's copy.
 //
-// The contract is schema/SPATIAL_REPLAY.md, frozen at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md, with the
-// breaking cut of revision 2.0 drafted on this branch and not promoted (the formats @3, the schema version 3.0.0, and a
-// package of revision 1.6 or 1.7, @2, refused by its format, in words), with its steps built so far (comparisons; a field
-// given by a rule, whose forms are a table here, rule_forms, and whose evaluation is src/spatial/fields.js; storage: each
-// chunk's least and most, range_keys, and the layout of bricks, array_bricks@1, brickCounts and brickExtent; and the first
-// half of step 5, populations: populations@1, an epoch's table, population_columns, and a member's derived id, memberId,
-// memberParts and memberNumber; and its second half, a large sheet's names and a summary's; and step 7, a document of
-// hints on how a package is first shown, `presentation`, whose rules are src/spatial/presentation.js): the
+// The contract is schema/SPATIAL_REPLAY.md, revision 2.0 of docs/spatial_replay_v2/SPECIFICATION.md (the formats @3, the
+// schema version 3.0.0, and a package of revision 1.6 or 1.7, @2, refused by its format, in words): comparisons; a field
+// given by a rule, whose forms are a table here, rule_forms, and whose evaluation is src/spatial/fields.js, and on a grid;
+// storage: each chunk's least and most, range_keys, the layout of bricks, array_bricks@1, brickCounts and brickExtent, and
+// how deep a document may nest, nestsPast; populations: populations@1, an epoch's table, population_columns, and a
+// member's derived id, memberId, memberParts and memberNumber; a large sheet's names and a summary's; and a document of
+// hints on how a package is first shown, `presentation`, whose rules are src/spatial/presentation.js: the
 // engine's lead agreed its names, and a name changes in the engine's table first
 // (src/cells/records/spatial_replay_contract.py, which tools/lib/replay_contract.py gives the tools). Every name the
 // reader uses is written here once, so that a renamed format, capability or field is changed in one place, and

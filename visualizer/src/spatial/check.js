@@ -12,20 +12,18 @@
 // read (rule 15 of schema/SPATIAL_REPLAY.md: no track's rows are held to such times), as the tools' validator, which
 // reads the times first, never says it there.
 //
-// It holds the documents and the tracks of the contract as it is frozen (revision 1.7), with the cut of revision 2.0
-// drafted on this branch and not promoted (the formats @3, the schema version 3.0.0, and a document of an earlier revision
-// named as such) and the steps built so far: comparisons (step 2), a field given by a rule with a quantity's
-// sampled_from (step 3: checkFields, checkSampled), and storage (step 4): each chunk's least and most of an array a scale
-// is read from (chunk.range: checkRanges where an array is named, rangesWrong where its rows are read, by the whole
-// check), no map of an entity axis (array.descriptor), and the layout of bricks (bricksWrong), which no array of this
-// step gives: `bricks` and `brick` are refused by name as step 6's (chunk.brick); and the first half of step 5, populations
-// (PopulationDomain, Known, Lives): a domain of the kind population and its epochs' tables (population.table: their form
-// here, their values by the whole check, tableWrong and tablesWrong), a track and a shape of a population
-// (population.track, population.shape), a member's derived id taken where an entity's is (entity.id: its form here, its
-// number against the tables by the whole check, memberIdsWrong), a pose of a population that drives no frame, and
-// populations@1 by presence; and its second half, a large sheet (SurfaceDomain.checkFaces, PopulationDomain.checkJoins)
-// and a summary over a population (summaryProblem, quantity.summary). It names a track of a
-// kind it does not read as a problem, and an epoch of a field given on a grid as a later step's.
+// It holds the documents and the tracks of the contract at revision 2.0 (schema/SPATIAL_REPLAY.md): the formats @3, the
+// schema version 3.0.0, and a document of an earlier revision named as such; comparisons; a field given by a rule or on a
+// grid, with a quantity's sampled_from (checkFields, checkSampled) and an exchange between bodies and a field; storage:
+// each chunk's least and most of an array a scale is read from (chunk.range: checkRanges where an array is named,
+// rangesWrong where its rows are read, by the whole check), no map of an entity axis or of a sample axis
+// (array.descriptor), and the layout of bricks (bricksWrong, array_bricks@1); populations (PopulationDomain, Known,
+// Lives): a domain of the kind population and its epochs' tables (population.table: their form here, their values by the
+// whole check, tableWrong and tablesWrong), a track and a shape of a population (population.track, population.shape), a
+// member's derived id taken where an entity's is (entity.id: its form here, its number against the tables by the whole
+// check, memberIdsWrong), a pose of a population that drives no frame, and populations@1 by presence; a large sheet
+// (SurfaceDomain.checkFaces, PopulationDomain.checkJoins) and a summary over a population (summaryProblem,
+// quantity.summary); and body models and what models a part. It names a track of a kind it does not read as a problem.
 
 import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, brickCounts, brickExtent, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";
