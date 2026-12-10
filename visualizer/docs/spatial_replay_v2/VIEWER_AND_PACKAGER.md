@@ -3396,17 +3396,18 @@ fetches' hand (18.10) and the bodies' hand (18.11).
 bodies: at 256 bodies with the hint's field shown, no arm was placed in 30 frames of play while the field's rows were
 read. Every other read was looked for: a body model's level of detail and a machine's file (`BodyChoice.owing`), every
 body's trail, the workbench's charts and the paths are pending for the page and hold no placing; the run's own rows hold
-the bodies, as they must (a body is never placed from a row that is not read), and are read together at a time (the run's
-tracks and a population's rows share the stream's segments: they are the run's state at one time, and two times are
-never shown at once).
+the bodies, as they must (a body is never placed from a row that is not read). A population's rows are among the run's
+own (its tracks): they still hold the bodies' placing, and the bodies theirs, so that the run's state is shown at one time
+and two times never at once. That one was not taken apart this round (placing the bodies while a population's rows are
+read would draw its members at another time, or not at all), and how its rows and the bodies' lie in the run's data files
+was not counted: for the lead.
 
 **What is built.** `show` (`src/lenses/spatial.js`) waits for the run's own rows only. A field's bricks and an exchange's
 stretch are asked for by their guests (`FieldGuest.asks`, `ExchangeGuest.asks`: what the time needs is asked for and
 kept in the store, never waited for); once a read ends, the playhead is shown again where nothing plays, and by the next
 frame where the run plays (`SpatialLens.guestRead`: a placing between two frames of play would be read as no motion).
 Meanwhile the field shows the picture it drew last, its textures and weight as they were, said with the time it is of,
-or, where none of that epoch and member was drawn, the look of loading (`GridSource.stale`, `heldAt`, `heldSide`); never
-another time's picture as the playhead's. The card's words of the epoch say "shown as at 0.25 s, while the saved rows of
+or, where none of that epoch and member was drawn, the look of loading (`GridSource.stale`, `heldAt`, `heldSide`); never another time's picture as the playhead's. It stands only where it covers what is drawn now (`sameShape`: the same level, box and slab, and the whole grid where a volume or a level surface needs it): a slice moved or turned, a drawing added or a level chosen since needs places its textures do not hold, which the rule would draw as no value, and there the look of loading stands. The card's words of the epoch say "shown as at 0.25 s, while the saved rows of
 the time shown are being read" (or "not yet held by the reader's whole check"), the legend keys "Shown as at an earlier
 time, said below, until the time shown is held" with its sentence ("The field shown is as at 0.25 s: … The bodies are
 placed at the time shown meanwhile."). Only a picture whose rows the run's check under way holds stands so: rows a check
@@ -3417,17 +3418,17 @@ of the field's drawing, its probe (the time shown's value, or "being read") or i
 made slow by the store's hook, 1.5 s each, then 40 frames of play at a quarter of the run's speed): every frame places
 the three bodies at the playhead from their own rows (the scene's placings counted, at least 30 of them at times apart;
 each body's place at the time placed the reader's own, read), none held; while the field's rows are read it shows the
-picture drawn last or the look of loading; the picture drawn last is said with its time on the card and in the legend.
+picture drawn last or the look of loading; the picture drawn last is said with its time on the card and in the legend; the slice moved (across z at 10 nm) while the rows are read stands in the look of loading, never the slice before's picture.
 And "reads:" (bodies-in-medium by their models with the medium's level shown, its rows slowed the same way: 40 frames at
 32 bodies, and 24 at 256 where the check serves a package of them; every body placed from rows read at each frame, by the
-reader's `framesAt`'s own `valid`). Planted: the bodies held while the field's rows are read (the rule before this
-round); the picture drawn last said as the time shown's (its stale mark dropped).
+reader's `framesAt`'s own `valid`). Planted: the bodies held while the field's rows are read (the rule before this round); the picture drawn last said as the time shown's (its stale mark dropped); the picture drawn last standing for a slice moved since (its shape not compared).
 
 | Never drawn | Held by | The fault planted |
 | --- | --- | --- |
 | A body placed from a row that is not read | The run's own rows still hold the placing; every body placed at each frame is placed from rows read (the scene's `valid`, the reader's place) | One body's frame not held by the read (its `valid` naught), the scene taking every frame as held (18.11) |
 | A field's last row shown without the time it is of | While the field's rows are read, the picture drawn last is said "shown as at" its time on the card and in the legend, and its state is stale | The picture drawn last said as the time shown's |
 | Bodies held while a field's rows are read | 40 frames of play place every body, at times apart | The rule before this round put back |
+| The picture drawn last standing for places it does not hold (drawn as no value, said as a held picture) | The slice moved while the rows are read stands in the look of loading | Its shape not compared |
 
 **Rows turned.** "grids: 15.2" and "grids: 15.5": a time whose saved rows the run's check has not held yet, once an
 earlier time of the epoch was drawn, now shows that earlier picture, said with its time (each pixel the one it had then,
@@ -3496,8 +3497,7 @@ it is tried again by itself. Past its pauses, a fetch waits for the visitor, and
 saying the wait with its press, rather than "not at rest" for ever: `RunChecks.pending` lets go of a check whose run has a
 data file waiting for the visitor (`FetchWaits.holds(run)`), as it lets go of one at a row's gate, and the lens's
 `loading` and its seek's `waiting` (in `pending` and in `update`'s return) let go while a fetch waits for the visitor.
-What is left over: while any fetch of the package waits for the visitor, a seek that waits on another file still on its
-way is not pending either (the waits know a file, not who waits on it).
+Held by the row "fetches: a fetch dropped at every try waits past its pauses…": while the file waits for the visitor, the lens is not pending. What is left over: while any fetch of the package waits for the visitor, a seek that waits on another file still on its way is not pending either (the waits know a file, not who waits on it).
 
 **What the view never draws, held by checks** (`tests/spatial_fetch.test.mjs`, and the browser check's rows that begin
 "fetches:"), each with a fault planted that the check must catch:
@@ -3621,6 +3621,12 @@ tools) nothing is judged, and every part is read and swept as before.
   playhead, and every row is written as before once the run stands still; a cell's title is written only where it
   changed (`valueRow`). A row off the screen while the run plays keeps the value it was last written with until it comes
   onto the screen or the run stops (a reader of the page's text that walks off-screen rows meanwhile reads those values).
+- **The read ahead** (`SpatialLens.prefetch`, the builder's) touched every track of the run at every frame of play, beside
+  the placing's own touch (2,570 calls a frame at 256 bodies, 12 to 17 per cent of the frame after the mends above): it
+  now asks again only once the time ahead has moved on a quarter of a second of play at the speed shown. Held by a row of
+  the view's Node test of 32 bodies played (`tests/spatial_view.test.mjs`): over 30 frames a sixtieth of a second apart, at
+  most three frames touch the tracks twice (each did before). The placing's own touch of every track at every frame
+  stays: it is how the placing learns what the time needs; one call of the reader's over every track would take its place.
 
 **Counted** (counts, not times). In Node (`tests/spatial_body_models.test.mjs`, the lens playing 30 frames a sixtieth of a
 second apart, its screen a camera of the test's own): at 32 bodies, far (every body's room under half a pixel) no angle
@@ -3734,7 +3740,8 @@ as turned (18.9).
 ### 18.13 The polish round's rows, never-draws and choices
 
 **Rows turned** (each with what it held before): "grids: 15.2" and "grids: 15.5" (18.9: the picture drawn last, said with
-its time, where the look of loading stood). None other: every earlier row of "grids:", "fields:", "exchanges:",
+its time, where the look of loading stood); the row "fetches: a fetch dropped at every try…" (18.10, the fetches' hand's
+own, new this round) holds the page at rest while the file waits for the visitor, added by the builder with the rule. None other: every earlier row of "grids:", "fields:", "exchanges:",
 "bodies:", "modelled:", "comparisons:", "hints:" and "whole:" passes as it was. "bodies: 13." at 256 bodies holds its
 bound on the angles read with none read at the opening's view (18.11); it still bites at 32 bodies and in Node.
 
@@ -3761,12 +3768,20 @@ built):
 
 - *`framesAt` for the frames a caller wants*: the lines of 18.11, "With the reader's `framesAt` for the frames a caller
   wants" (the scene's `typedFrames`, a list of the frames it places made once, `readFrames` passing it).
-- *A way to say which rows a check holds first*: `RunChecks.begin` (`src/lenses/spatial_checks.js`) would tell the
-  reader's check the saved rows of each field shown at the playhead first (`run.fieldRows(field, time, side)` of the
-  field the page shows, at the playhead and the times about it), and again where the visitor seeks while the check runs
-  (`RunChecks.heldMore`'s neighbour: a seek told to the check under way), so that the field at the playhead is held, and
-  drawn, first; the card's line (`said`) would then say that the time shown is held first. Nothing else of the page would
-  change: a row is still drawn only where `fieldRowsHeld` is true.
+- *A way to say which rows a check holds first* (by the name and form the reader gives; written here as `first`, a list
+  of saved rows as `run.fieldRows` gives them):
+  - `src/lenses/spatial_checks.js`, `RunChecks.begin`: `run.verify({ slice: RunChecks.slice, signal: entry.stop.signal,
+    pause: () => this.pause(entry), onProgress: (step) => this.progress(entry, step) })` becomes the same with `first:
+    this.firstRows(entry.run)`.
+  - A new `RunChecks.firstRows(run)`: for the field the page shows (`this.view.fields.id`) where the run gives it, its
+    saved rows at the playhead and at the saved times either side of it (`run.fieldRows(field, time, side)`), in that
+    order; none where no field is shown.
+  - `RunChecks.place` (or the lens's `seek`, where the visitor moves the playhead while a check runs): the rows of the new
+    time told to the check under way (the reader's call for it, if it gives one), so that they are held next.
+  - `RunChecks.said`, while no row is held: "the rows of the time shown are held first" in place of the count of data
+    files fetched, where the reader holds rows before it has read every data file.
+  - Nothing else: a row is still drawn only where `fieldRowsHeld` is true (18.2), and the picture drawn last still stands
+    meanwhile (18.9).
 - The view's fetch (18.10) changes for neither.
 
 **What it costs: to be measured.** Not measured by the builder: the lane's scratch holds `polish-view/measure.sh`, for the
