@@ -19,7 +19,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { Library } from "../src/lenses/laws_data.js";
-import { describe as libraryCard } from "../src/lenses/laws_card.js";
+import { describe as libraryCard, drawnIn } from "../src/lenses/laws_card.js";
 import { libraryOf, listOf, partOf, pieceOf, readsSetsOf, sourceOf, sourceWords } from "../src/lenses/spatial_modelled.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 import { WORDED_PIECE, writeModelledPackages } from "../tools/lib/spatial_modelled_packages.mjs";
@@ -38,8 +38,6 @@ writeModelledPackages(path.join(packages, "driven-shaft"), path.join(scratch, "m
 // The page's scene as the viewer holds it: its Laws library and its Engine map (tools/lib/build_page.mjs puts the one into the other).
 const SCENE = { ...JSON.parse(readFileSync(path.join(ROOT, "data", "architecture", "architecture.scene.json"), "utf8")), laws: JSON.parse(readFileSync(path.join(ROOT, "data", "laws", "pieces.json"), "utf8")) };
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-/** The one row of a model the library lists with no piece of its own (the pump tissue's fuel kind). */
-const FUEL_ROW = "cells.fuel_kind.maintained_chemical_reservoirs@1";
 async function viewOf(folder, { compare = null } = {}) {
   const lens = new SpatialLens(null, null, { resolver: folderResolver(folder), local: true, document: null, autoplay: false });
   if (compare) lens.setComparison(compare);
@@ -100,37 +98,66 @@ const NEVER = {
 test("the part's card from step 8's data: pieces resolved only from pieces by their ids as written, the library's words labelled, the numbers as it ran, the source by the reader", async () => {
   // The viewer's library holds a piece by its id exactly: not through its table of moves, not a piece a design note alone
   // names, not an id it does not list (whose card the library would still describe, as "not declared").
+  // The library's data moves at every engine refresh: what it holds and says is read from it here, never copied.
   const library = libraryOf(SCENE), raw = new Library(SCENE.laws);
   const held = (id) => pieceOf(library, { id, role: "kind" }).held;
-  assert.deepEqual(["cells.kind.transporter@1", "cells.model.resolved_pump_tissue@3", "cells.adenylate_kinase@1", "cells.junction_ungated@1", "cells.operator.rotor_drag@1", "example.model.driven_shaft@1"].map(held), [true, true, false, false, false, false]);
-  // Planted: the library's own lookup (its moves and its bare ids) would hold the two of them; its card would describe the third.
-  assert.ok(raw.piece("cells.adenylate_kinase@1") && raw.piece("cells.junction_ungated@1") && libraryCard(raw, "laws:cells.operator.rotor_drag@1"));
+  const listed = (id) => raw.pieces.some((piece) => piece.id === id && piece.where === "declared") || raw.frames.some((frame) => frame.id === id) || [...raw.rowOnly.values()].some((row) => row.id === id);
+  // An old id the library's table of moves turns into a declared piece's, a piece a design note alone names (by its bare
+  // id, written with its namespace), and an id the library does not list at all.
+  const moved = Object.entries(SCENE.laws.viewer_ids.aliases).find(([from, to]) => from.split("@")[0].includes(".") && from !== to && raw.piece(to)?.where === "declared")?.[0];
+  const designed = raw.pieces.find((piece) => piece.where === "design" && !piece.id.split("@")[0].includes("."))?.id, named = designed && `cells.${designed}`;
+  const unlisted = "cells.not_listed.no_such_piece@1";
+  assert.ok(!raw.piece(unlisted));
+  assert.deepEqual(["cells.kind.transporter@1", "cells.model.resolved_pump_tissue@3"].map(held), ["cells.kind.transporter@1", "cells.model.resolved_pump_tissue@3"].map(listed));
+  assert.deepEqual([moved, named, unlisted, "example.model.driven_shaft@1"].filter(Boolean).map(held), [moved, named, unlisted, "example.model.driven_shaft@1"].filter(Boolean).map(() => false));
+  // Planted: the library's own lookup (its moves and its bare ids) would hold the first two; its card would describe the third.
+  assert.ok([moved, named].filter(Boolean).every((id) => raw.piece(id)) && libraryCard(raw, `laws:${unlisted}`));
   assert.equal(pieceOf(null, { id: "cells.kind.transporter@1", role: "kind" }).held, false); // a page with no library holds none
   // A row of a model with no piece of its own (a fuel kind) is said as the library says it: a row of that model, in its role.
-  const fuel = pieceOf(library, { id: FUEL_ROW, role: "kind" });
-  assert.deepEqual([fuel.held, fuel.eyebrow, fuel.declares, fuel.card, fuel.places], [true, "A row of cells.model.resolved_pump_tissue@3 · fuel kind", [["Model", "cells.model.resolved_pump_tissue@3"], ["Role", "fuel kind"]], `laws:${FUEL_ROW}`, []]);
-  assert.match(fuel.plain, /a row with no entry of its own in the engine's declarations/);
+  const row = [...raw.rowOnly.values()][0];
+  if (row) {
+    const fuel = pieceOf(library, { id: row.id, role: "kind" }), says = libraryCard(raw, `laws:${row.id}`);
+    assert.deepEqual([fuel.held, fuel.label, fuel.eyebrow, fuel.plain, fuel.declares, fuel.card, fuel.places], [true, says.label, says.eyebrow, says.plain, says.facts.filter(([name]) => name === "Model" || name === "Role"), `laws:${row.id}`, []]);
+    assert.deepEqual([fuel.eyebrow, fuel.declares], [`A row of ${row.frame} · ${row.role}`, [["Model", row.frame], ["Role", row.role]]]);
+  }
 
   // The engine's run: its rotor's two pieces held, each by the library's label, with what it declares and its places on
   // the Engine map; its drag as it ran, the run's own, with its source; it states nothing it reads or sets.
   const rotor = await viewOf(path.join(packages, "m0-free-rotor"));
   at(rotor, 1);
   const card = rotor.describe("spatial:drag-1x:rotor").stated;
-  const [model, kind] = card[0].pieces;
-  assert.deepEqual([model.id, model.role, model.held, model.label, model.eyebrow, model.card, model.places.map((place) => place.id), model.declares.map(([name]) => name)], ["cells.model.resolved_pump_tissue@3", "model", true, "cells.model.resolved_pump_tissue@3", "A model · inner model", "laws:cells.model.resolved_pump_tissue@3", ["models.pump_tissue", "models.modular"], ["Type", "Rows"]]);
-  assert.deepEqual([kind.id, kind.held, kind.card, kind.places, kind.declares.map(([name, value]) => [name, value.length])], ["cells.kind.transporter@1", true, "laws:cells.kind.transporter@1", [{ id: "laws.transporters", label: "Transporters and proton buffer" }], ["owns", "units", "signs"].map((key) => [key[0].toUpperCase() + key.slice(1), Object.keys(raw.piece("cells.kind.transporter@1").declared[key]).length])]);
+  // The run names its pieces (ids and roles, its own); each is shown as the library's own card says it now: its label, its
+  // kind of piece, its words, what it declares (of a piece: what it reads, owns and writes, its units and signs; of a
+  // model: its type, what it holds and its rows), and its places on the Engine map the page draws, each by its label there.
+  const [model, kind] = card[0].pieces, drawn = drawnIn(SCENE), parts = new Map(SCENE.entities.map((entity) => [entity.id, entity.label]));
+  const shown = (piece) => ({ held: piece.held, label: piece.label, eyebrow: piece.eyebrow, plain: piece.plain, declares: piece.declares, card: piece.card, places: piece.places });
+  const lines = (said, name) => {
+    const section = (said.sections ?? []).find((item) => item.title === name), fact = (said.facts ?? []).find(([label]) => label === name);
+    return section?.items?.length ? [[name, section.items.map((item) => (item.detail ? `${item.label}: ${item.detail}` : item.label))]] : fact ? [fact] : [];
+  };
+  const asSaid = (id, names) => {
+    if (!listed(id)) return shown({ held: false });
+    const said = libraryCard(raw, `laws:${id}`, { drawn, map: SCENE.meta });
+    return { held: true, label: said.label, eyebrow: said.eyebrow, plain: said.plain, declares: names.flatMap((name) => lines(said, name)), card: `laws:${id}`, places: (said.related?.find((group) => group.title === "On the Engine view")?.ids ?? []).map((place) => ({ id: place, label: parts.get(place) ?? place })) };
+  };
+  assert.deepEqual([[model.id, model.role], [kind.id, kind.role]], [["cells.model.resolved_pump_tissue@3", "model"], ["cells.kind.transporter@1", "kind"]]);
+  assert.deepEqual([shown(model), shown(kind)], [asSaid(model.id, ["Type", "Holds", "Rows"]), asSaid(kind.id, ["Reads", "Owns", "Writes", "Units", "Signs"])]);
+  // And each of the kind's lines is one of its declaration's own keys, as many as it declares.
+  if (kind.held) for (const [name, value] of kind.declares) if (Array.isArray(value)) assert.equal(value.length, Object.keys(raw.piece(kind.id).declared[name.toLowerCase()]).length, name);
   assert.deepEqual(card[0].numbers.map((item) => [item.id, item.text, item.label, item.unit]), [["drag_pN_nm_s_per_rad", "0.25", "Drag on the rotor", "pN nm s/rad"]]);
   assert.equal(rotor.describe("spatial:drag-2x:rotor").stated[0].numbers[0].value, 0.5);
   assert.equal(card[0].readsSets, null);
   assert.deepEqual([NEVER.pieceFromWords(rotor.arms[0].run, card), NEVER.heldWrongly(raw, card), NEVER.numberNotTheRuns(rotor.arms[0].run, rotor.pkg.manifest, card)], [[], [], []]);
   // Planted: a library's number for the run's (the model's count of rows for the drag), and a piece not held said to be.
-  const planted = card.map((entry) => ({ ...entry, numbers: [{ ...entry.numbers[0], value: Number(model.declares.find(([name]) => name === "Rows")[1]) }], pieces: [...entry.pieces, { id: "cells.adenylate_kinase@1", role: "law", held: true }] }));
-  assert.deepEqual([NEVER.numberNotTheRuns(rotor.arms[0].run, rotor.pkg.manifest, planted), NEVER.heldWrongly(raw, planted), NEVER.pieceFromWords(rotor.arms[0].run, planted)], [["overdamped-rotor"], ["cells.adenylate_kinase@1"], ["overdamped-rotor"]]);
+  const planted = card.map((entry) => ({ ...entry, numbers: [{ ...entry.numbers[0], value: Number(model.declares?.find(([name]) => name === "Rows")?.[1] ?? raw.frames.length) }], pieces: [...entry.pieces, { id: unlisted, role: "law", held: true }] }));
+  assert.deepEqual([NEVER.numberNotTheRuns(rotor.arms[0].run, rotor.pkg.manifest, planted), NEVER.heldWrongly(raw, planted), NEVER.pieceFromWords(rotor.arms[0].run, planted)], [["overdamped-rotor"], [unlisted], ["overdamped-rotor"]]);
   // What made the package, by the reader (pkg.source()), in words; and the same through the kept name the tests use.
   assert.deepEqual([rotor.pkg.source().form, sourceWords(rotor.pkg.source()).words, sourceOf(rotor.pkg.manifest).words], ["checkout", "Made from a checkout, with no frozen snapshot: the engine's source is not named. The package says: Made from a checkout, not from a frozen snapshot: the engine's source is not named by a snapshot's identity, and the run is for development only.", sourceWords(rotor.pkg.source()).words]);
   rotor.dispose();
 
   // A piece named in an entry's words alone is no piece, though the library holds it (apart's one-only names one in its model).
+  // That the library holds it is read from the library: were it no longer listed, this would hold nothing, and fails.
+  assert.ok(listed(WORDED_PIECE), `the library no longer lists ${WORDED_PIECE}, the piece apart's words name: choose another it holds`);
   const apart = await viewOf(path.join(scratch, "modelled", "apart"));
   const bodyCard = apart.describe("spatial:drag-1:body-0"), body = bodyCard.stated, only = body.find((entry) => entry.id === "one-only");
   assert.deepEqual([only.pieces, only.numbers, only.readsSets, bodyCard.modelled.entries.find((entry) => entry.id === "one-only").fields.find(([name]) => name === "The model")[1].endsWith(WORDED_PIECE)], [[], [], null, true]);

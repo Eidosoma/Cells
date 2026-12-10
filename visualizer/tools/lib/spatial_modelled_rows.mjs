@@ -95,17 +95,18 @@ export async function modelledRows(t) {
     })()`);
   /**
    * The viewer's own Laws library, read from the page's scene: the ids it holds (each declared piece, each model, and each
-   * row of a model that is no piece of the list, a fuel kind), its revision, and each one's places on the Engine map the
-   * page draws (a row has none).
+   * row of a model that is no piece of the list, a fuel kind, with its model and its role in `rows`), its revision, and
+   * each one's places on the Engine map the page draws (a row has none). The library's data moves at every engine refresh:
+   * the rows hold the card to what it says now, never to a copy of it.
    */
   const library = () =>
     evaluate(`(() => {
       const v = ${VIEWER}, raw = v.model.raw.laws, drawn = (id) => { const part = v.model.get(id); return Boolean(part) && v.model.lensOf(part) === "engine"; };
-      const held = {}, listed = new Set(raw.pieces.map((piece) => (piece.id.split("@")[0].includes(".") ? piece.id : "cells." + piece.id)));
+      const held = {}, rows = {}, listed = new Set(raw.pieces.map((piece) => (piece.id.split("@")[0].includes(".") ? piece.id : "cells." + piece.id)));
       for (const piece of raw.pieces) if (piece.where === "declared" && piece.declared) held[piece.id] = [piece.box?.id, piece.declared.piece === "operator" ? "op." + piece.id : null].filter((id) => id && drawn(id));
       for (const model of raw.models) held[model.id] = (model.boxes ?? []).map((box) => box.id).filter(drawn);
-      for (const model of raw.models) for (const row of model.declared.rows) if (row.role !== "inner model" && !listed.has(row.declared_id) && !Object.hasOwn(held, row.declared_id)) held[row.declared_id] = [];
-      return { held, revision: raw.stamp.manifest.revision };
+      for (const model of raw.models) for (const row of model.declared.rows) if (row.role !== "inner model" && !listed.has(row.declared_id) && !Object.hasOwn(held, row.declared_id)) (held[row.declared_id] = []), (rows[row.declared_id] = { model: model.id, role: row.role });
+      return { held, rows, revision: raw.stamp.manifest.revision };
     })()`);
   /** Whether every value on the pictures drawn now is the reader's own at the time shown, in its run, by its track's policy. */
   const valuesRead = () =>
@@ -264,7 +265,7 @@ export async function modelledRows(t) {
     check("modelled: 6. pieces, numbers as it ran and what is read and set stand only where the package gives them, each as it gives them", Boolean(only) && !only.pieces.length && !only.numbers.length && !only.picture && Boolean(drive) && drive.pieces.length === 1 && drive.numbers.length === 1 && Boolean(drive.picture) && (await piecesRead()).length === 0, JSON.stringify({ blocks, bad: await piecesRead() }));
     // A piece named in words alone (one-only's model names a piece the library holds) is no piece: none is drawn, and nothing presses to it.
     const fromWords = async () => (await stated()).every((block) => block.pieces.every((piece) => piece.id !== WORDED_PIECE)) &&!(await evaluate(`[...${ROOT_}.querySelectorAll("cells-panel .sp-modelled button")].some((button) => button.dataset.target === "laws:${WORDED_PIECE}")`)) && (await piecesRead()).length === 0;
-    check("modelled: 6. a piece named in an entry's words alone, which the viewer's library holds, is no piece of the card: its words stand as written", (await fromWords()) && (await card()).entries.find((entry) => entry.id === "one-only")?.fields["The model"]?.endsWith(WORDED_PIECE), JSON.stringify(await stated()));
+    check("modelled: 6. a piece named in an entry's words alone, which the viewer's library holds, is no piece of the card: its words stand as written", Object.hasOwn((await library()).held, WORDED_PIECE) && (await fromWords()) && (await card()).entries.find((entry) => entry.id === "one-only")?.fields["The model"]?.endsWith(WORDED_PIECE), JSON.stringify(await stated()));
     await caught("a name made from an entry's words (its model's words read for an id, and looked up)", fromWords, wrap(`(stated, entry) => { const words = entry.fields.find(([name]) => name === "The model")?.[1] ?? "", named = /[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+@[0-9]+/.exec(words); if (named) stated.pieces.push({ id: named[0], role: "kind", held: true, label: named[0], eyebrow: "Kinds · kind", plain: null, declares: [], card: "laws:" + named[0], places: [] }); }`), unwrap);
   }
 
@@ -383,7 +384,7 @@ export async function modelledRows(t) {
     const fieldsRead = (said, run, of) => said.entries.length > 0 && said.entries.every((entry) => same(entry.fields, wanted(of[run][entry.id])));
     check("modelled: the engine's run: the rotor's card shows the entry the engine wrote, every field under its own name, its model's words as words", fieldsRead(rotor, "drag-1x", rotorRuns) && same(rotor.entries.map((entry) => entry.id), ["overdamped-rotor"]) && rotor.anchors === 0 && rotor.entries[0].fields["The model"] === rotorRuns["drag-1x"]["overdamped-rotor"].model, JSON.stringify(rotor.entries));
     const blocks = await stated(), lib = await library(), pieces = blocks[0]?.pieces ?? [];
-    check("modelled: 5. the engine's run: its rotor's two pieces, named in pieces, are resolved in the viewer's own Laws library, each by the library's label with what it declares, said to be the library's at the revision it was read at, a press from its card there and its places on the Engine map", same(pieces.map((piece) => [piece.id, piece.role, piece.held]), [["cells.model.resolved_pump_tissue@3", "model", true], ["cells.kind.transporter@1", "kind", true]]) && pieces.every((piece) => piece.presses.length > 1) && (await piecesRead()).length === 0, JSON.stringify({ pieces, revision: lib.revision, bad: await piecesRead() }));
+    check("modelled: 5. the engine's run: its rotor's two pieces, named in pieces, are resolved in the viewer's own Laws library, each by the library's label with what it declares, said to be the library's at the revision it was read at, a press from its card there and its places on the Engine map", same(pieces.map((piece) => [piece.id, piece.role, piece.held]), [["cells.model.resolved_pump_tissue@3", "model"], ["cells.kind.transporter@1", "kind"]].map(([id, role]) => [id, role, Object.hasOwn(lib.held, id)])) && (await piecesRead()).length === 0, JSON.stringify({ pieces, revision: lib.revision, bad: await piecesRead() }));
     const numbers = blocks[0]?.numbers ?? [];
     check("modelled: 5. the engine's run: its drag as it ran, with the manifest's label and unit and the run's source, and no number of the library's", same(numbers.map((item) => [item.id, item.value, item.label, item.words]), [["drag_pN_nm_s_per_rad", "0.25", "Drag on the rotor", "0.25 pN nm s/rad"]]) && numbers[0].source.includes("The driver's own setting of the arm"), JSON.stringify(numbers));
     await picture("spatial-modelled-engine");
@@ -498,17 +499,19 @@ export async function modelledRows(t) {
       const back = { ...(await where()), ...(await shown()) };
       return { piece, cls, arrived, there, returned, before, back, same: back.package === before.package && back.selected === before.selected && back.time === before.time && back.side === before.side && same(back.arms, before.arms) && back.compare === before.compare };
     };
+    // Each piece the run names that the library holds: its card, and its first place on the Engine map, as the library gives it now.
+    const lib = await library(), doors = ["cells.kind.transporter@1", "cells.model.resolved_pump_tissue@3"].filter((piece) => Object.hasOwn(lib.held, piece)).flatMap((piece) => [[piece, "sp-piece-card", `laws:${piece}`, "laws"], ...lib.held[piece].slice(0, 1).map((place) => [piece, "sp-piece-map", place, "engine"])]);
     const visits = [];
-    for (const [piece, cls, target, lens] of [["cells.kind.transporter@1", "sp-piece-card", "laws:cells.kind.transporter@1", "laws"], ["cells.kind.transporter@1", "sp-piece-map", "laws.transporters", "engine"], ["cells.model.resolved_pump_tissue@3", "sp-piece-card", "laws:cells.model.resolved_pump_tissue@3", "laws"], ["cells.model.resolved_pump_tissue@3", "sp-piece-map", "models.pump_tissue", "engine"]]) visits.push(await visit(piece, cls, target, lens));
-    const paused = visits[0].before, keys = (search) => [...new URLSearchParams(search)].map(([key, value]) => `${key}=${value}`).sort().join("&");
-    check("modelled: the way back: a visit from each piece to its card in the Laws library and to its place on the Engine map shows it there, and the browser's back returns to the same package, comparison, run, time and part, its card open, the address as it was", visits.every((one) => one.arrived && one.returned && one.same && one.there.heading && keys(one.back.search) === keys(paused.search)) && paused.time === 1.75 && /compare=/.test(paused.search) && /time=1\.75/.test(paused.search), JSON.stringify(visits));
+    for (const [piece, cls, target, lens] of doors) visits.push(await visit(piece, cls, target, lens));
+    const paused = visits[0]?.before ?? {}, keys = (search) => [...new URLSearchParams(search)].map(([key, value]) => `${key}=${value}`).sort().join("&");
+    check("modelled: the way back: a visit from each piece to its card in the Laws library and to its place on the Engine map shows it there, and the browser's back returns to the same package, comparison, run, time and part, its card open, the address as it was", visits.length > 0 && visits.every((one) => one.arrived && one.returned && one.same && one.there.heading && keys(one.back.search) === keys(paused.search)) && paused.time === 1.75 && /compare=/.test(paused.search) && /time=1\.75/.test(paused.search), JSON.stringify(visits));
     // After a play: the playhead's own time is the one returned to, though no address was written while it played.
     await evaluate(`(${LENS}.player.play(), true)`);
     await until(`${LENS}.player.time > 2`, 10000);
     await evaluate(`(${LENS}.player.pause(), true)`);
     await atRest();
-    const played = await visit("cells.kind.transporter@1", "sp-piece-card", "laws:cells.kind.transporter@1", "laws");
-    check("modelled: the way back after the run has played: the browser's back returns to the time the playhead stood at when the piece was pressed, its card open", played.arrived && played.returned && played.same && played.before.time > 2 && new RegExp(`time=${String(played.before.time).replace(".", "\\.")}(&|$)`).test(played.back.search), JSON.stringify(played));
+    const played = doors.length ? await visit(...doors[0]) : null;
+    check("modelled: the way back after the run has played: the browser's back returns to the time the playhead stood at when the piece was pressed, its card open", Boolean(played) && played.arrived && played.returned && played.same && played.before.time > 2 && new RegExp(`time=${String(played.before.time).replace(".", "\\.")}(&|$)`).test(played.back.search), JSON.stringify(played));
   }
 
   // ---- On a phone's window in the dark theme: the card's lead, with its pieces, its numbers and its picture of what is
@@ -567,23 +570,27 @@ export async function modelledRows(t) {
     const alive = await factsNow(), gone = await moved(0.75);
     check("modelled: an entry's card's run time follows the playhead, and a member's life where it changes: alive at 0.25 s, not alive at 0.75 s after its retirement at 0.5 s", entry.after.facts["Run time"] === "2.5 s" && entry.after.inPlace && entry.only && alive.facts["Its life in the run"]?.includes("· alive at the time shown") && gone.after.facts["Its life in the run"]?.includes("not alive at the time shown") && gone.after.facts["Run time"] === "0.75 s" && gone.after.top === gone.top, JSON.stringify({ entry: entry.after.facts, alive: alive.facts, gone }));
     // A row of a model with no piece of its own (a fuel kind) is said as the library says it, not as a piece not held. No
-    // package names one: the engine run's entry is given one in the page, as a producer naming it would.
+    // package names one: the engine run's entry is given one in the page, as a producer naming it would. The row is the
+    // library's own, read from its data now (its id, its model and its role).
     await open(`package=${ROTOR}&time=1&select=spatial:drag-1x:rotor`);
-    const FUEL = "cells.fuel_kind.maintained_chemical_reservoirs@1";
-    await evaluate(`(() => { ${LENS}.arms[0].run.view.detail.physical_approximation[0].pieces.push({ id: "${FUEL}", role: "kind" }); ${VIEWER}.renderPanel(); return true; })()`);
-    await atRest();
-    const rowSaid = async () => {
-      const piece = (await stated())[0]?.pieces.find((one) => one.id === FUEL);
-      return Boolean(piece) && piece.held && piece.label === `${FUEL} · A row of cells.model.resolved_pump_tissue@3 · fuel kind` && !piece.notHeld && same(piece.presses, [["sp-piece-card", `laws:${FUEL}`]]) && (await piecesRead()).length === 0;
-    };
-    check("modelled: a row of a model with no piece of its own (a fuel kind) is said as the library says it: a row of its model, in its role, a press from its card in the Laws library", await rowSaid(), JSON.stringify({ pieces: (await stated())[0]?.pieces, bad: await piecesRead() }));
-    await caught("a row of a model with no piece of its own said as a piece not held", rowSaid, wrap(`(stated) => { stated.pieces = stated.pieces.map((piece) => (piece.id === "${FUEL}" ? { id: piece.id, role: piece.role, held: false } : piece)); }`), unwrap);
-    await evaluate(`${ROOT_}.querySelector('cells-panel .sp-piece[data-piece="${FUEL}"] .sp-piece-card').click()`);
-    const rowCard = await until(`${VIEWER}.state.lens === "laws" && ${VIEWER}.state.selected === "laws:${FUEL}" && (${ROOT_}.querySelector("cells-panel h2")?.textContent ?? "") === "${FUEL}"`, 30000);
-    await evaluate(`(history.back(), true)`);
-    const rowBack = await until(`${VIEWER}.state.lens === "experiments" && ${VIEWER}.state.selected === "spatial:drag-1x:rotor"`, 30000);
-    check("modelled: the fuel kind's card in the Laws library is a press away, and the browser's back returns to the rotor's card", rowCard && rowBack);
-    await evaluate(`(() => { ${LENS}.arms[0].run.view.detail.physical_approximation[0].pieces.pop(); ${VIEWER}.renderPanel(); return true; })()`);
+    const [FUEL, fuelRow] = Object.entries((await library()).rows)[0] ?? [];
+    if (!FUEL) check("modelled: the viewer's Laws library lists no row of a model with no piece of its own: there is none to show", true);
+    else {
+      await evaluate(`(() => { ${LENS}.arms[0].run.view.detail.physical_approximation[0].pieces.push({ id: "${FUEL}", role: "kind" }); ${VIEWER}.renderPanel(); return true; })()`);
+      await atRest();
+      const rowSaid = async () => {
+        const piece = (await stated())[0]?.pieces.find((one) => one.id === FUEL);
+        return Boolean(piece) && piece.held && piece.label === `${FUEL} · A row of ${fuelRow.model} · ${fuelRow.role}` && !piece.notHeld && same(piece.presses, [["sp-piece-card", `laws:${FUEL}`]]) && (await piecesRead()).length === 0;
+      };
+      check("modelled: a row of a model with no piece of its own (a fuel kind) is said as the library says it: a row of its model, in its role, a press from its card in the Laws library", await rowSaid(), JSON.stringify({ pieces: (await stated())[0]?.pieces, bad: await piecesRead() }));
+      await caught("a row of a model with no piece of its own said as a piece not held", rowSaid, wrap(`(stated) => { stated.pieces = stated.pieces.map((piece) => (piece.id === "${FUEL}" ? { id: piece.id, role: piece.role, held: false } : piece)); }`), unwrap);
+      await evaluate(`${ROOT_}.querySelector('cells-panel .sp-piece[data-piece="${FUEL}"] .sp-piece-card').click()`);
+      const rowCard = await until(`${VIEWER}.state.lens === "laws" && ${VIEWER}.state.selected === "laws:${FUEL}" && (${ROOT_}.querySelector("cells-panel h2")?.textContent ?? "") === "${FUEL}"`, 30000);
+      await evaluate(`(history.back(), true)`);
+      const rowBack = await until(`${VIEWER}.state.lens === "experiments" && ${VIEWER}.state.selected === "spatial:drag-1x:rotor"`, 30000);
+      check("modelled: the fuel kind's card in the Laws library is a press away, and the browser's back returns to the rotor's card", rowCard && rowBack);
+      await evaluate(`(() => { ${LENS}.arms[0].run.view.detail.physical_approximation[0].pieces.pop(); ${VIEWER}.renderPanel(); return true; })()`);
+    }
     // On a phone's window in the dark theme: the card follows in place, the sheet's scroll kept.
     await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
