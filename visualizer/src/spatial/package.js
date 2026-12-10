@@ -2343,7 +2343,8 @@ export class RunView {
   /**
    * Whether the whole check (verify) has held the saved rows a field's drawing at a time needs (fieldRows): true once each
    * of them has passed its own checks (its chunks read and finite, its mask 0 and 1, its chunks' least and most, its
-   * levels made again and equal), and for every row once the run is sound; false while the check has not reached them,
+   * levels made again and equal; where a chunk holds several rows, its least and most is judged at its last row, and its
+   * earlier rows are held before that), and for every row once the run is sound; false while the check has not reached them,
    * was not run, or has refused the run (this.check.state). A page draws a field's row only where this is true.
    */
   fieldRowsHeld(fieldId, time, side = "at") {

@@ -552,7 +552,8 @@ at a time and off the page's thread, measured up to 4 GiB, or the limit set to w
   time,** profiled at 256 an axis: making each level again from level 0 is more than half of it; reading and placing
   bricks, each chunk's least and most and the digests make the rest. The waste found is mended (a generator over every
   value of a mask, a `sum()` over a generator for each line of a brick, a list of numbers for each level); what remains
-  is pure Python's arithmetic, about 21 s a saved row at 256 an axis where it had a processor to itself (259 s for 12 rows) and 30 s where it shared one (1,509 s for 51 rows), and 105 to 230 s a row at the Large case: about half an hour at the limit.
+  is pure Python's arithmetic. Measured before those mends (the largest of them, a level made again by offsets, took
+  62.5 s to 58 s at 256 an axis and 3 saved times): about 21 s a saved row at 256 an axis where it had a processor to itself (259 s for 12 rows) and 30 s where it shared one (1,509 s for 51 rows), and 105 to 230 s a row at the Large case: about half an hour at the limit.
 - **The recorder writes a run past 1 GiB into more than one data file** (*the lane's choice, open to the lead*: not in
   the brief, and needed to write the measured cases with the recorder itself). Each array stands whole in one file,
   `data/arrays.bin` first and `data/arrays-0001.bin` and on after, a further one begun where the next array would pass
@@ -572,7 +573,9 @@ at a time and off the page's thread, measured up to 4 GiB, or the limit set to w
 - **What a page shows while a check runs** (*the lane's choice, open to the lead*: the plainest that claims nothing
   unsound). A run is "being checked", never said sound, until its check ends (`run.check.state`: checking, sound or
   refused). A field's saved row is drawn only once the check has held it (`run.fieldRowsHeld(field, time, side)`): its
-  chunks read and finite, its mask 0 and 1, its chunks' least and most, its levels made again and equal. A run is
+  chunks read and finite, its mask 0 and 1, its chunks' least and most, its levels made again and equal. Where a
+  chunk holds several saved rows (this packager writes one a chunk), its least and most is judged at its last row, and
+  its earlier rows are held before that; a wrong one refuses the run there. A run is
   refused from the moment its check finds a field's row failing, or says a problem elsewhere, whichever is first; from
   then no row of it is held. What is wrong is said in its words once that field's rows are all read (in the tools'
   validator's order) and in full once the check ends. A data file the check let go and reads again that is no longer as
@@ -583,7 +586,7 @@ at a time and off the page's thread, measured up to 4 GiB, or the limit set to w
 - **What holds the thread** (measured in Node, below; a browser was not measured). The check's holds between its
   yields, as the thread's own processor time, do not grow with the size: about 7 ms at the median, about 10 ms at the
   99th percentile and 12 to 17 ms at most, at every size, none of 420 to 3,952 holds a run over a frame of 16.7 ms (at
-  `bde02a304`, one run a case, on processors 10 to 51% busy with others' work). Measured before, one band of a level
+  `bde02a304`, one run a case, on processors 10 to 51% busy, the check's own process among them). Measured before, one band of a level
   now and then held the thread 70 to 167 ms: a level's plane was made in one call whose long loops the engine entered
   part way and left by a deoptimisation nearly every call; it is now made a coarse line a call (`levelLine`), with the
   same arithmetic in the same order (bit for bit on 400 random rows). The collector is not what holds it
@@ -607,16 +610,19 @@ at a time and off the page's thread, measured up to 4 GiB, or the limit set to w
   time, each composed once and each parent's world used by its children, written into the caller's own typed arrays
   (or the run's, used again at every call), the same 64 bits as `frame()` gives (held bit for bit on every fixture
   with frames, at 33 times on both sides); every phase track's every entity at once, as `sample()` reads it. No object
-  is made for a frame: each pose track and each phase track is read once a call. `sample`, `pose` and `valuesAt` keep
-  their forms; a track's roles and an entry's held roles are made once, and a row's numbers, a mask's flag and a chunk
-  of times are read with no closure, list or view made for them. An exchange's totals give, beside each body's total,
+  is made for a frame or an entity: at each call each pose track and each phase track is read once, its answer an
+  object with typed views over the stored chunks or the track's own buffers. `sample`, `pose` and `valuesAt` keep their
+  forms, and still make at each call their answer (`sample` and `pose` one object more, the rest of what they read),
+  `valuesAt` one function (its reader of a row), and for each role a view of its numbers in the stored chunk (a new
+  array where two rows are blended); what they made besides is taken away: a track's roles and an entry's held roles
+  are made once, and a mask's flag and a chunk's times are read with nothing made for them. An exchange's totals give, beside each body's total,
   the rows of the stretch it was read in (`read`; `rows_read` for one), so that a row masked is told from a row that
   moved nothing.
 
 **Measured, end to end, 9 December 2026** (`scale/` of the lane's scratch; each package written by the recorder,
 packed, checked whole by both validators and opened; every package kept). A field of 32-bit values with a present mask
 and no mask of its own, on a grid of 256 an axis and on the Large case's 512 × 512 × 256, its stream cut so that each
-array is at most 1 GiB. Each tool's time is its processor time, with its wall time beside it; the lane's eight processors were shared throughout with the view builder's and the lane's other work, so a tool's wall time is marked void where it got under 90% of a processor. The tools ran from a tree frozen for the measurements: the recorder and the packager as they stand at the head, and the tools' validator before two of its later mends (a brick's lines placed by their own offsets; a data file let go before the next is read). The
+array is at most 1 GiB. Each tool's time is its processor time, with its wall time beside it; the lane's eight processors were shared throughout with the view builder's and the lane's other work, so a tool's wall time is marked void where it got under 90% of a processor. The tools ran from a tree frozen for the measurements: the recorder and the packager as they stand at the head, and the tools' validator as it stood before its waste was mended (`f7eb891bc`: a level made again by offsets, a mask's values and a level's held at C speed, a brick's lines placed by their own offsets) and before a data file was let go before the next is read (`3723169ea`); the packager checks with that validator too. The
 recorder's memory holds the producer's own arrays (the run handed in whole). The reader's figures are Node's, with a
 slice of 8 ms: the check's at the branch's head (`holds.mjs`), the first slice and the play-through one commit before
 it, which changed only the check (`reader_scale.mjs`); a reader's wall times are on processors others were using.
