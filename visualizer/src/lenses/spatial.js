@@ -123,6 +123,7 @@ import { EXCHANGE_STYLES, ExchangeChoice } from "./spatial_exchange.js";
 import { TrailsChoice, parseTrails } from "./spatial_trails.js";
 import { HintChoice } from "./spatial_hints.js";
 import { RunChecks } from "./spatial_checks.js";
+import { FETCH_STYLES, FetchLine } from "./spatial_fetch.js";
 import { SpatialChart } from "./spatial_chart.js";
 import { MODELLED_STYLES, entryOf, markedBy, parseEntryId } from "./spatial_modelled.js";
 import { h, emit } from "../ui/dom.js";
@@ -167,9 +168,10 @@ export class SpatialLens {
    * is offered). `machines` reads a machine's file by the path a species' entry gives it (none: beside the page, as the
    * Machines side reads it; spatial_body.js, loadMachineFile). `hints`: whether a package's hints are read and applied
    * (spatial_hints.js); the page asks for them (src/ui/viewer.js), and a lens made with none opens every package as the
-   * viewer's own opening.
+   * viewer's own opening. `fetches`: what the page's fetch of the package's files waits for (spatial_fetch.js,
+   * FetchWaits), said on the card; none for a folder the visitor chose, or a lens of other code.
    */
-  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, local = false, root = null, document = globalThis.document, species = [], machines = null, hints = false } = {}) {
+  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, local = false, root = null, document = globalThis.document, species = [], machines = null, hints = false, fetches = null } = {}) {
     this.stage = stage;
     /** Whether the page is its own server's (tools/serve.mjs). On any other page a package marked private is refused. */
     this.local = local;
@@ -236,7 +238,11 @@ export class SpatialLens {
     this.hints = new HintChoice(this, { on: hints, root, document });
     // Each run's whole check, paced on the page: a field's row is drawn only once its check holds it (spatial_checks.js).
     this.checks = new RunChecks(this);
-    mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES + FIELD_STYLES + MODELLED_STYLES + EXCHANGE_STYLES }, { root, document });
+    // A fetch of the package's files that did not arrive, tried again and waited for, never taken for a file that is not
+    // there (spatial_fetch.js): the card's line says each wait, written in place as it changes.
+    this.fetches = fetches;
+    this.fetchLine = new FetchLine(fetches, { shown: () => this.onChrome?.() });
+    mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES + FIELD_STYLES + MODELLED_STYLES + EXCHANGE_STYLES + FETCH_STYLES }, { root, document });
     this.ready = this.open(resolver);
   }
 
@@ -743,13 +749,13 @@ export class SpatialLens {
 
   /** For the page's word on what it is busy with (src/core/busy.js): the package is being read; a state is on its way. */
   get loading() {
-    return !this.built && !this.failed && !this.idle;
+    return !this.built && !this.failed && !this.idle && !this.fetches?.held; // a file waiting for the visitor is said on the card
   }
 
   get pending() {
     // A run or a range on its way; a body model's level of detail still to be built; a path's places or its colours
     // being read; or the charts' workbench busy.
-    return Boolean(this.waiting) || Boolean(this.reading) || this.bodies.owing || this.paths.busy || this.workbench.busy || this.fields.busy || this.exchanges.busy || this.trails.busy || this.hints.pending || this.checks.pending;
+    return Boolean(this.waiting && !this.fetches?.held) || Boolean(this.reading) || this.bodies.owing || this.paths.busy || this.workbench.busy || this.fields.busy || this.exchanges.busy || this.trails.busy || this.hints.pending || this.checks.pending;
   }
 
   // ------------------------------------------------------------ the lens's life
@@ -804,6 +810,9 @@ export class SpatialLens {
     this.player.removeEventListener("state", this.wake);
     if (this.active) this.deactivate();
     this.checks.dispose();
+    // What waited for a fetch of this package's is told it was let go (an abort), and the card's line stops.
+    this.fetchLine.dispose();
+    this.fetches?.end();
     this.hints.dispose();
     this.workbench.dispose();
     this.comparing.sweep?.dispose();
@@ -926,7 +935,7 @@ export class SpatialLens {
     const p = camera.position, seen = this.seen;
     if (seen && seen[0] === p.x && seen[1] === p.y && seen[2] === p.z && seen[3] === camera.fov && seen[4] === stage.height) return;
     this.seen = [p.x, p.y, p.z, camera.fov, stage.height];
-    for (const arm of this.arms) arm.scene?.setView({ camera, height: stage.height });
+    for (const arm of this.arms) arm.scene?.setView({ camera, height: stage.height, ratio: stage.renderer?.getPixelRatio?.() }); // drawn pixels to the page's (spatial_body.js, judge)
     this.placeNote();
     // While a body model is drawn the camera may come very near: the picture's words then keep one place of the screen (spatial_body.js, pin).
     if (this.pinned) this.bodies.pin(this.pinned, stage);
@@ -1024,9 +1033,11 @@ export class SpatialLens {
   }
 
   /**
-   * Place every arm at the playhead. Where an arm has not read what the time needs, it is asked for, and no arm is
-   * placed until every arm has it: two arms are never shown at two times. What comes for a time the playhead has left
-   * is not shown.
+   * Place every arm at the playhead. Where an arm has not read what its run's own rows need at the time (its tracks and
+   * its domains' arrays: what places its bodies, its parts and its members), they are asked for, and no arm is placed
+   * until every arm has them: two arms are never shown at two times. What comes for a time the playhead has left is not
+   * shown. A field's bricks and an exchange's stretch are asked for by their guests and never hold the bodies (section
+   * 18.9): each draws what it holds meanwhile, said so, and the playhead is shown again once its read is done.
    */
   show(jumped = false) {
     if (!this.built || this.arms.some((arm) => !arm.scene)) return;
@@ -1037,16 +1048,16 @@ export class SpatialLens {
       for (const id of arm.run.tracks.keys()) arm.run.touch(id, at, side, needs, keep);
       // And the static arrays of each domain's epoch then (a surface's: what joins what, its vertices where they stand still).
       for (const domain of arm.run.domains.values()) domain.touch(at, side, needs, keep);
-      // And a field on a grid's bricks (spatial_field.js, FieldGuest.waits): asked for there, its resources kept.
-      const field = this.fields.of(arm)?.waits(at, side, keep) ?? false;
-      // And an exchange's stretch's rows (spatial_exchange.js, ExchangeGuest.waits), asked for there and kept.
-      const marks = this.exchanges.of(arm)?.waits(at, side, keep) ?? false;
-      return { arm, at, waits: needs.size > 0 || field || marks, needs: needs.size > 0, keep };
+      // And a field on a grid's bricks (spatial_field.js, FieldGuest.asks) and an exchange's stretch's rows
+      // (spatial_exchange.js, ExchangeGuest.asks): asked for there, their resources kept, and never waited for here.
+      this.fields.of(arm)?.asks(at, side, keep);
+      this.exchanges.of(arm)?.asks(at, side, keep);
+      return { arm, at, waits: needs.size > 0, needs: needs.size > 0, keep };
     });
     this.waiting = ready.some((item) => item.waits);
     if (this.waiting) {
       for (const { arm, at, needs } of ready) {
-        if (!needs) continue; // a field's read is asked for by its guest, which shows the playhead again once it is done
+        if (!needs) continue;
         arm.run.prepare(at, { side }).then((found) => {
           if (found.current && this.active && this.player.time === time && this.player.side === side) this.show(true);
         });
@@ -1075,18 +1086,59 @@ export class SpatialLens {
    * run this drawn frame covers, summed without sign, so that a reversal inside the stretch is not lost (section 13.4).
    * A jump of the playhead is no motion, and neither is a pause: the marks are then sharp. `moved` is the stretch of the
    * arm's own run the frame covers ({ from, to }), or null.
+   *
+   * Only a frame the arm's scene draws something on is read (ArmScene.wantsSharpness): a shape of its own, or a body
+   * model's turning part, unless the model's scene judged at the placing before that no turn of that part can be seen (its
+   * body a few pixels on the screen, or wholly off it) and the visitor holds nothing of its body (heldIn). Every other
+   * turning frame is left unread for the placing and drawn sharp (ArmScene.skipSharpness); a part found after all to be
+   * seen at that placing reads its own then, from the same stretch (`arm.reading`, sharpOf).
    */
   sharpen(arm, moved) {
-    // Each turning frame's last reading, kept from the frame before: where play goes on, this frame's stretch starts where
-    // that one ended, and its first reading is that one's last (32 bodies of five turning parts are 160 readings a frame).
-    const kept = (arm.phases ??= new Map());
-    for (const [id, found] of arm.run.frames) {
-      const attachment = found.frame.phase_attachment;
-      if (!attachment) continue;
-      let turns = 0;
-      if (moved && moved.to > moved.from) turns = this.sweptTurns(arm.run, attachment.track_id, moved.from, moved.to, kept.get(id) ?? kept.set(id, { time: NaN, value: NaN, segment: null }).get(id));
-      arm.scene.setSharpness(id, sharpness(turns, 1));
+    const scene = arm.scene, run = arm.run, reading = (arm.reading ??= { from: NaN, to: NaN, moving: false, read: (id) => this.sharpOf(arm, id) });
+    reading.moving = Boolean(moved && moved.to > moved.from);
+    if (reading.moving) (reading.from = moved.from), (reading.to = moved.to);
+    scene.readSharp = reading.read;
+    scene.body?.hold(this.heldIn(arm));
+    // The run's turning frames, found once for the arm.
+    const turned = (arm.turned ??= [...run.frames].filter(([, found]) => found.frame.phase_attachment).map(([id]) => id));
+    for (const id of turned) {
+      if (scene.wantsSharpness && !scene.wantsSharpness(id)) scene.skipSharpness(id);
+      else scene.setSharpness(id, this.sharpOf(arm, id));
     }
+  }
+
+  /**
+   * How sharply one turning frame of an arm is drawn over the stretch the arm's reading holds (sharpen): 1 where the frame
+   * does not move. Each frame's last reading is kept from the frame before (`arm.phases`): where play goes on, this frame's
+   * stretch starts where that one ended, and its first reading is that one's last.
+   */
+  sharpOf(arm, id) {
+    const reading = arm.reading, attachment = arm.run.frames.get(id)?.frame.phase_attachment;
+    if (!reading?.moving || !attachment) return 1;
+    const kept = (arm.phases ??= new Map());
+    return sharpness(this.sweptTurns(arm.run, attachment.track_id, reading.from, reading.to, kept.get(id) ?? kept.set(id, { time: NaN, value: NaN, segment: null }).get(id)), 1);
+  }
+
+  /**
+   * The entities of an arm's run the visitor holds now, as the outline gathers them (outlined): the part chosen (a part of
+   * the picture's own chosen holds the part it is drawn on), the part under the pointer, the part kept in the middle, and
+   * each entity an entry chosen marks. Gathered anew only where one of those changed; kept in a set made once for the arm.
+   */
+  heldIn(arm) {
+    const held = (arm.held ??= { selected: undefined, hovered: undefined, follow: undefined, ids: new Set() });
+    if (held.selected === this.selected && held.hovered === this.hovered && held.follow === this.follow) return held.ids;
+    Object.assign(held, { selected: this.selected, hovered: this.hovered, follow: this.follow });
+    const ids = held.ids, runId = arm.run.id;
+    ids.clear();
+    for (const id of [this.selected, this.hovered]) {
+      const named = parseId(id), own = named ? null : parseOwnId(id);
+      if (named?.runId === runId && named.entityId) ids.add(named.entityId);
+      if (own?.runId === runId) ids.add(own.entity);
+    }
+    if (this.follow) ids.add(this.follow);
+    const asked = parseEntryId(this.selected), entry = asked?.runId === runId ? entryOf(arm.run, asked.entryId) : null;
+    for (const id of (entry ? markedBy(arm.run, entry) : null) ?? []) ids.add(id);
+    return ids;
   }
 
   /**
@@ -1121,6 +1173,11 @@ export class SpatialLens {
   /** Ask for what the run needs a little ahead of the playhead, so that playing does not wait at a resource's edge. */
   prefetch(run, time) {
     const ahead = Math.min(run.end, time + this.player.speed * 1.5), needs = new Set(), keep = new Set();
+    // Asked again only once the time ahead has moved on a quarter of a second of play at the speed shown: touching every
+    // track grows with the bodies (2,570 calls at 256 bodies), and the time ahead moves a sixtieth of that a frame.
+    const asked = (this.prefetched ??= new WeakMap()).get(run);
+    if (asked !== undefined && Math.abs(ahead - asked) < this.player.speed * 0.25) return;
+    this.prefetched.set(run, ahead);
     for (const id of run.tracks.keys()) run.touch(id, ahead, "at", needs, keep);
     for (const domain of run.domains.values()) domain.touch(ahead, "at", needs, keep);
     for (const name of needs) run.store.read(name).catch(() => {});
@@ -1143,7 +1200,7 @@ export class SpatialLens {
       this.stage?.invalidate?.();
     }
     this.watch();
-    return this.player.playing || Boolean(this.waiting) || Boolean(this.ease);
+    return this.player.playing || Boolean(this.waiting && !this.fetches?.held) || Boolean(this.ease);
   }
 
   /** Go to a time of the run, paused. Asked before the package is read, it is made once the run is there. */
@@ -1473,9 +1530,18 @@ export class SpatialLens {
   /** An exchange's times, rows or scale are read: the playhead's own stretch is placed again (never the read's). */
   exchangeRead() {
     if (!this.built) return;
-    if (this.active) this.show(true);
-    this.stage?.invalidate?.();
+    this.guestRead();
     this.onChrome?.();
+  }
+
+  /**
+   * A guest's read has ended (a field's bricks, an exchange's rows): the playhead shown again, now, where nothing plays;
+   * while the run plays its next frame shows it (a placing now would be read as no motion, and its parts drawn sharp).
+   */
+  guestRead() {
+    if (!this.built) return;
+    if (this.active && !this.player.playing) this.show(true);
+    this.stage?.invalidate?.();
   }
 
   // ------------------------------------------------------------ a field given by a rule (spatial_field.js)

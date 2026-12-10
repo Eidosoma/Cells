@@ -599,7 +599,196 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES) {
     if (n === 32) await caught("every frame read one saved step (1/16 s) off the time placed", async () => framesHeld(await framesPlayed(), n), `(() => { const run = ${LENS}.arms[0].run, real = Object.getPrototypeOf(run).framesAt; run.framesAt = function (time, side, options) { return real.call(this, Math.min(this.end, time + 1 / 16), side, options); }; return true; })()`, `(() => { delete ${LENS}.arms[0].run.framesAt; ${LENS}.show(true); return true; })()`);
   }
 
+  await unseenRows(t, P);
   await motorRows(t, P);
+}
+
+/**
+ * The rows of bodies a few pixels on the screen, or wholly off it (src/lenses/spatial_body.js, judge and UNSEEN_PIXELS;
+ * VIEWER_AND_PACKAGER.md, section 18, "256 bodies by their models"): at 256 bodies by their models where the check serves
+ * a package of them (`many`), and at 32 (`medium`) where it does not, opened with the viewer's own opening and played 30
+ * frames, each drawn on the card, at the opening's view, far off (as far as makes every body's room under half a pixel,
+ * past the rig's own limit where it must be) and near body 9, and far with body 5 chosen. At each frame: every body placed exactly where the scene's one read of every frame
+ * holds it (framesAt's `valid`), its place that read's, bit for bit; each thread of a body whose room (its helix across,
+ * worked out here from the model's thread and the camera's own numbers, at the body's nearest reach) is under the bound,
+ * not drawn whole and not chosen, drawn whole (its share 1) with no angle read and nothing swept; each body over it and in
+ * view, near or chosen, read; and no sweep shown or placed of a part whose angle was not read for the frame drawn. Counted,
+ * not timed: the lens's readings of an angle, the parts read, the sweeps shown and placed, and the draws and triangles.
+ * Planted: a body placed though the read of every frame does not hold it (the scene's own `valid` not looked at, with one
+ * body's frame not held); and a far body's sweep drawn from an unread phase. And the card's table of values while it
+ * plays: only rows on the screen written, and every row once paused (planted: no row written while it plays).
+ */
+export async function unseenRows(t, P = BODY_ROW_PACKAGES) {
+  const { page, evaluate, check, until, atRest, base, VIEWER } = t, LENS = `${VIEWER}.current`;
+  const [name, n] = P.many ? [P.many, 256] : [P.medium, 32];
+  const caught = async (what, reading, plant, undo) => {
+    await evaluate(plant);
+    await atRest();
+    const failed = !(await reading());
+    await evaluate(undo);
+    await atRest();
+    const again = await reading();
+    check(`bodies: a planted fault is caught: ${what}`, failed && again, JSON.stringify({ failedWithTheFault: failed, heldAgain: again }));
+  };
+  if (!P.many) console.log("  bodies: 14. at 32 bodies: the check serves no package of 256 bodies (it is given one by CELLS_MEDIUM_256)");
+  await page("Page.navigate", { url: `${base}?lens=experiments&still=1&opening=viewer&package=${name}&body=${MODEL}&time=0.25` });
+  await until(`Boolean(${VIEWER} && ${VIEWER}.current)`, 60000);
+  await until(`${LENS}.id === "spatial" && (${LENS}.built || ${LENS}.failed)`, 60000);
+  await atRest();
+  // 30 frames played from 0.25 s, each a sixtieth of a second of the run on and drawn on the card, counted.
+  const played = () =>
+    evaluate(`(async () => {
+      const lens = ${LENS}, arm = lens.arms[0], run = arm.run, stage = lens.stage, info = stage.renderer.info, frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      lens.player.pause();
+      const scene = arm.scene, body = scene.body, model = body.model, V3 = lens.root.position.constructor, camera = stage.camera;
+      const perUnit = stage.height / (2 * Math.tan((camera.fov * Math.PI) / 360)), room = 2 * (model.thread.wave.reach + model.thread.radius) * scene.scale, reach = model.reach * scene.scale;
+      const index = new Map(run.framesAt(0.25).ids.map((id, k) => [id, k])), bodyFrame = model.bindings.map((binding) => index.get(binding.body.frame));
+      const bits = (a, b) => a.length === b.length && Array.prototype.every.call(a, (value, k) => Object.is(value, b[k]));
+      const sweptTurns = lens.sweptTurns, placedOf = body.swept.map((one) => one && one.place);
+      let readings = 0;
+      const placedNow = new Set(), tracksRead = new Set(), trackOf = model.turning.map((part) => run.frames.get(part.frame).frame.phase_attachment.track_id);
+      lens.sweptTurns = function (...args) { readings += 1; tracksRead.add(args[1]); return sweptTurns.apply(this, args); };
+      body.swept.forEach((one, k) => one && (one.place = function (...args) { placedNow.add(k); return placedOf[k].apply(this, args); }));
+      const draw = stage.draw, counts = [];
+      info.autoReset = false;
+      stage.draw = function () { info.reset(); draw.call(this); counts.push([info.render.calls, info.render.triangles]); };
+      const frames = [];
+      try {
+        lens.player.time = 0.25;
+        await run.prepare(0.25);
+        lens.show(true);
+        await frame();
+        for (let k = 1; k <= 30; k += 1) {
+          const time = 0.25 + k / 60;
+          await run.prepare(time);
+          readings = 0;
+          placedNow.clear();
+          tracksRead.clear();
+          lens.player.playing = true;
+          lens.player.time = time;
+          lens.show();
+          lens.player.playing = false;
+          // What the scene's one read of every frame holds, and what the model placed: each body shown exactly where it holds
+          // the body's frame, at the place it read, bit for bit.
+          const read = scene.frameRead, scale = scene.scale, origin = lens.originOf(arm, lens.timeOf(arm), lens.player.side);
+          let placedRight = true;
+          for (let b = 0; b < model.bodies && placedRight; b += 1) {
+            const k = bodyFrame[b], held = read.valid[k] === 1, alive = !run.alive || run.alive(model.bindings[b].body.entity, lens.timeOf(arm), lens.player.side);
+            placedRight = model.bodyShown[b] === (held && alive ? 1 : 0) && (!model.bodyShown[b] || bits(model.bodyAt.subarray(3 * b, 3 * b + 3), Array.from(read.positions.subarray(3 * k, 3 * k + 3), (value, m) => (value - origin[m]) * scale)));
+          }
+          // Each body's room on the screen at its nearest reach to the camera, worked out here; and what was read and swept.
+          const rooms = [], inView = [], readParts = [], swept = [];
+          for (let b = 0; b < model.bodies; b += 1) {
+            const at = new V3().setFromMatrixPosition(model.bodyMatrix(b)).multiplyScalar(scene.zoom ?? 1).add(scene.group.position), near = camera.position.distanceTo(at) - reach, ndc = at.clone().project(camera);
+            rooms.push(near > 0 ? (room * perUnit) / near : 1e9); // the camera within its reach: as wide as can be (a number, which the page's answer keeps)
+            inView.push(ndc.z <= 1 && Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1 ? 1 : 0);
+          }
+          for (let p = 0; p < model.count; p += 1) {
+            if (tracksRead.has(trackOf[p])) readParts.push(p);
+            if (body.swept[p]?.mesh.visible) swept.push(p);
+          }
+          frames.push({ readings, placedRight, rooms, inView, readParts, swept, placed: [...placedNow], shares: Array.from(model.partShare), whole: Array.from(model.bodySlot).filter((slot) => slot >= 0).length, held: Array.from(body.held) });
+          await frame();
+        }
+      } finally {
+        stage.draw = draw;
+        info.autoReset = true;
+        delete lens.sweptTurns;
+        body.swept.forEach((one) => one && delete one.place);
+      }
+      return { bodies: model.bodies, parts: model.count, partBody: Array.from(model.partBody), slots: Array.from(model.bodySlot), frames, counts: counts.slice(1) };
+    })()`);
+  const UNDER = 0.9, OVER = 1.1; // the bound (UNSEEN_PIXELS, one pixel) with a tenth's room either way, where judgment and reckoning may part
+  /** Whether a play held: every body placed as read; a body under the bound, not whole and not held, read and swept not at all and drawn whole; one over it, in view, read; nothing swept unread; and `must` (body numbers) read. */
+  const held = (found, must = []) =>
+    Boolean(found?.frames?.length) &&
+    found.frames.every((one) => {
+      if (!one.placedRight) return false;
+      for (let p = 0; p < found.parts; p += 1) {
+        const b = found.partBody[p], room = one.rooms[b], read = one.readParts.includes(p), free = !one.held[b] && found.slots[b] < 0;
+        if (free && room < UNDER && (read || one.swept.includes(p) || one.placed.includes(p) || one.shares[p] !== 1)) return false;
+        if ((must.includes(b) || (room > OVER && one.inView[b])) && !read) return false;
+      }
+      return one.swept.every((p) => one.readParts.includes(p)) && one.placed.every((p) => one.readParts.includes(p));
+    });
+  const said = (found) => found && { frames: found.frames.length, readings: Math.max(...found.frames.map((one) => one.readings)), read: Math.max(...found.frames.map((one) => one.readParts.length)), swept: Math.max(...found.frames.map((one) => one.swept.length)), placed: Math.max(...found.frames.map((one) => one.placed.length)), under: Math.max(...found.frames.map((one) => one.rooms.filter((room) => room < UNDER).length)), over: Math.max(...found.frames.map((one) => one.rooms.filter((room) => room > OVER).length)), whole: Math.max(...found.frames.map((one) => one.whole)), draws: found.counts.length ? Math.max(...found.counts.map((one) => one[0])) : null, triangles: found.counts.length ? Math.max(...found.counts.map((one) => one[1])) : null, placedRight: found.frames.every((one) => one.placedRight) };
+  const camera = (expression) => evaluate(`(() => { const lens = ${LENS}, rig = lens.stage.rig; ${expression}; lens.stage.invalidate(); return true; })()`).then(() => atRest());
+  const opening = await played();
+  check(`bodies: 14. ${n} bodies by their models at the opening's view, played: every body placed where the scene's one read of every frame holds it, at its place there, bit for bit; no part under the bound read or swept; nothing swept of a part not read at the frame drawn`, held(opening), JSON.stringify(said(opening)));
+  // Far: as far as makes every body's room under half a pixel (worked out from the opening's own rooms), past the rig's own
+  // limit where it must be (the limit given back once the far views are done).
+  const most = Math.max(...opening.frames.flatMap((one) => one.rooms.filter((room) => room < 1e9)));
+  await camera(`{ rig.keptMost = rig.limits.maxDistance; const distance = rig.distance * Math.max(1, 2.4 * ${most}); rig.limits.maxDistance = Math.max(rig.limits.maxDistance, distance); rig.setView({ target: rig.target.clone(), distance, azimuth: rig.azimuth, polar: rig.polar }); }`);
+  const far = await played();
+  check(`bodies: 14. ${n} bodies by their models far off: each body whose threads' room is under a pixel drawn as itself, sharp, with no angle read and nothing swept; every body placed where the read holds it`, held(far) && said(far).under === n, JSON.stringify(said(far)));
+  // Far, with body 5 chosen: its parts read (and swept where they turn too fast), however small it is.
+  await evaluate(`${VIEWER}.select("spatial:" + ${LENS}.arms[0].run.id + ":" + ${LENS}.arms[0].scene.body.model.bindings[5].body.entity)`);
+  await atRest();
+  const chosen = await played();
+  check(`bodies: 14. ${n} bodies far, body 5 chosen: its parts read and swept however small it is, and no other under the bound`, held(chosen, [5]) && said(chosen).swept > 0, JSON.stringify(said(chosen)));
+  await evaluate(`${VIEWER}.select(null)`);
+  await atRest();
+  // Planted: a far body's sweep drawn from an unread phase (the lens leaves its angle unread, and the model draws its sweep
+  // anyway, from no reading: as if swept to the full).
+  const plant = `(() => { const scene = ${LENS}.arms[0].scene, body = scene.body, judge = Object.getPrototypeOf(body).judge, unseen = Object.getPrototypeOf(body).turnUnseen; body.judge = function (s) { const r = judge.call(this, s); this.judged = this.unseen.slice(); this.unseen.fill(0); return r; }; body.turnUnseen = function (id) { const p = this.frameParts.get(id); return p !== undefined && Boolean(this.judged?.[this.model.partBody[p]]) && !this.held[this.model.partBody[p]]; }; scene.skipSharpness = function (id) { this.sharp.set(id, 0); }; return true; })()`;
+  const undo = `(() => { const scene = ${LENS}.arms[0].scene; delete scene.body.judge; delete scene.body.turnUnseen; delete scene.skipSharpness; ${LENS}.show(true); return true; })()`;
+  await evaluate(plant);
+  const planted = await played();
+  await evaluate(undo);
+  await atRest();
+  const again = await played();
+  check("bodies: a planted fault is caught: a far body's sweep drawn from an unread phase", !held(planted) && said(planted).swept > 0 && held(again), JSON.stringify({ failedWithTheFault: !held(planted), swept: said(planted).swept, heldAgain: held(again) }));
+  // Planted: a body placed though the read of every frame does not hold it (body 3's frame not held at any time; the scene
+  // made to take every frame as held, never looking at the read's `valid`).
+  const unheld = `(() => { const lens = ${LENS}, scene = lens.arms[0].scene, run = lens.arms[0].run, model = scene.body.model, real = Object.getPrototypeOf(run).framesAt, k = run.framesAt(0.25).ids.indexOf(model.bindings[3].body.frame); run.framesAt = function (...args) { const found = real.apply(this, args); found.valid[k] = 0; return found; }; const frameOf = Object.getPrototypeOf(scene).frameOf; scene.frameOf = function (...args) { const slot = frameOf.apply(this, args); if (slot.k >= 0) slot.available = true; return slot; }; return true; })()`;
+  const unheldUndo = `(() => { const lens = ${LENS}; delete lens.arms[0].run.framesAt; delete lens.arms[0].scene.frameOf; lens.show(true); return true; })()`;
+  await evaluate(unheld);
+  const placedUnheld = await played();
+  await evaluate(unheldUndo);
+  await atRest();
+  const placedAgain = await played();
+  check("bodies: a planted fault is caught: a body placed though the scene's read of every frame does not hold it", !said(placedUnheld).placedRight && said(placedAgain).placedRight, JSON.stringify({ failedWithTheFault: !said(placedUnheld).placedRight, heldAgain: said(placedAgain).placedRight }));
+  // Near body 9: the camera at it, as near as the rig lets it come (most bodies then off the screen); body 9 read. The rig's
+  // own limit given back first.
+  await camera(`{ rig.limits.maxDistance = rig.keptMost; delete rig.keptMost; const arm = lens.arms[0], m = arm.scene.body.model.bodyMatrix(9).elements, at = new (lens.root.position.constructor)(m[12], m[13], m[14]).multiplyScalar(arm.scene.zoom ?? 1).add(arm.scene.group.position); rig.setView({ target: at, distance: 0.5, azimuth: 0.4, polar: 1.1 }); }`);
+  const near = await played();
+  check(`bodies: 14. ${n} bodies by their models near body 9: its parts read and swept, every body placed where the read holds it, nothing swept unread`, held(near, [9]) && said(near).swept > 0, JSON.stringify(said(near)));
+  for (const [view, found] of [["the opening's view", opening], ["as far as the camera goes", far], ["far, body 5 chosen", chosen], ["near body 9", near]]) console.log(`  counts, ${n} bodies by their models, ${view}, the most of 30 playing frames: ${JSON.stringify(said(found))}`);
+
+  // The card's table of values while the run plays (spatial_card.js, readout and rowsShown): a row for each track, 1,536
+  // and more at 256 bodies. Over 30 frames of play, the rows written (each a change the page sees) are rows on the screen
+  // (within the card and the window, a few pixels' give at their edges), and some of those are written; paused, every row
+  // is written at the playhead, those off the screen among them. Planted: no row written while it plays.
+  const tableRead = async () => {
+    // From 0.25 s, the page at rest (every row written there, paused), the table's first rows brought into the card's view.
+    await evaluate(`(() => { const lens = ${LENS}, rows = ${VIEWER}.shadowRoot.querySelectorAll(".sp-values .sp-row:not(.sp-head)"); lens.player.seek(0.25, "at"); rows[0]?.scrollIntoView({ block: "start" }); return rows.length; })()`);
+    await atRest();
+    return evaluate(`(async () => {
+      const v = ${VIEWER}, lens = ${LENS}, table = v.shadowRoot.querySelector(".sp-values"), frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      if (!table) return null;
+      const changed = new Set(), watch = new MutationObserver((records) => { for (const record of records) { const at = record.target.nodeType === 1 ? record.target : record.target.parentElement, row = at?.closest(".sp-row"); if (row && !row.classList.contains("sp-head")) changed.add(row); } });
+      const onScreen = (row) => { const r = row.getBoundingClientRect(), c = v.viewCard.getBoundingClientRect(); return r.height > 0 && r.bottom > Math.max(0, c.top) - 4 && r.top < Math.min(innerHeight, c.bottom) + 4; };
+      for (let k = 0; k < 3; k += 1) await frame();
+      watch.observe(table, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["title"] });
+      // Played up to 30 frames, and never to the run's end (where the player stops, and every row is written as paused).
+      lens.player.play();
+      for (let k = 0; k < 30 && lens.player.playing && lens.player.time < 0.75 * lens.player.end; k += 1) await frame();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const stillPlaying = lens.player.playing, rows = [...table.querySelectorAll(".sp-row:not(.sp-head)")], played = [...changed], seen = rows.filter(onScreen);
+      changed.clear();
+      lens.player.pause();
+      for (let k = 0; k < 3; k += 1) await frame();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const paused = [...changed];
+      watch.disconnect();
+      return { stillPlaying, rows: rows.length, onScreen: seen.length, written: played.length, writtenOff: played.filter((row) => !onScreen(row)).length, writtenOn: played.filter(onScreen).length, pausedWritten: paused.length, pausedOff: paused.filter((row) => !onScreen(row)).length };
+    })()`);
+  };
+  const tableHeld = (found) => Boolean(found) && found.stillPlaying && found.rows > 16 && found.writtenOff === 0 && found.writtenOn > 0 && found.pausedOff > 0;
+  const table = await tableRead();
+  check(`bodies: 14. the card's table of ${n} bodies' values while it plays: only rows on the screen written, some of them; paused, every row written at the playhead, those off the screen among them`, tableHeld(table), JSON.stringify(table));
+  console.log(`  counts, the card's table of ${n} bodies' values, 30 playing frames: ${JSON.stringify(table)}`);
+  await caught("no row of the card's table written while it plays", async () => tableHeld(await tableRead()), `(() => { const card = ${LENS}.card; card.rowsShown = () => new Set(); return true; })()`, `(() => { delete ${LENS}.card.rowsShown; return true; })()`);
 }
 
 /**

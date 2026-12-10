@@ -3058,6 +3058,24 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
   lens.setField("solved-level;drawn=slice+volume");
   await at(0.25);
   const arm = lens.arms[0], run = arm.run, guest = arm.scene.field, source = guest.source;
+  // A field's read never holds the bodies (VIEWER_AND_PACKAGER.md, section 18.9): its rows let go and their reads made
+  // slow, a later time is placed at once, its bodies' rows read, while the field shows the picture drawn at 0.25 s, said so.
+  {
+    const files = new Set(run.fieldNeeds("solved-level", 0.375, { side: "at", level: 0, box: null }).resources);
+    const budget = run.store.budget;
+    run.releaseField("solved-level", { budget: 0 });
+    run.releaseField("solved-level", { budget });
+    run.store.delay = (name) => (files.has(name) ? pause(200) : null);
+    lens.player.seek(0.375, "at");
+    await Promise.all(lens.arms.map((one) => one.run.prepare(lens.timeOf(one), { side: "at" })));
+    lens.show(true);
+    const meanwhile = guest.drawn().grid;
+    assert.deepEqual([lens.waiting, lens.shown.time, meanwhile.status, meanwhile.stale, meanwhile.heldAt, meanwhile.why, lens.pending], [false, 0.375, "drawn", true, 0.25, "reading", true], "placed at once while the field's rows are read, the field shown as at 0.25 s, and not at rest");
+    while (lens.pending) (await pause(20), lens.show(true));
+    run.store.delay = null;
+    assert.deepEqual([guest.drawn().grid.status, guest.drawn().grid.stale], ["drawn", false], "once read, drawn at the time shown");
+    await at(0.25);
+  }
   assert.deepEqual([lens.address().field, source.levels, source.factors, guest.drawn().grid.status, guest.drawn().grid.factor, lens.fields.volumeOffered()], ["solved-level;drawn=slice+volume", 3, [1, 2, 4], "drawn", 1, true]);
   // Every cell's middle and four places in each cell, at level 0 and at level 1, at a saved time and between two: the
   // view's rule gives the reader's own value in 32 bits, and none where the reader gives none.
@@ -3557,7 +3575,7 @@ test("32 bodies with five turning parts each, played: a frame reads each body's 
   }
   // What the view asks, and apart from it what the reader asks of itself to answer it (`inner.`).
   let depth = 0;
-  for (const name of ["pose", "frame", "sample", "framesAt"]) {
+  for (const name of ["pose", "frame", "sample", "framesAt", "touch"]) {
     const real = run[name];
     run[name] = function (...args) {
       const key = depth ? `inner.${name}` : name;
@@ -3584,6 +3602,10 @@ test("32 bodies with five turning parts each, played: a frame reads each body's 
   // pose or frame asked alone, by the view or by the reader for it; the parts' angles at most twice, for their sharpness.
   // (Turned on 10 December 2026, the frames' round: it held 32 poses and 64 frames a frame, counted with the reader's own
   // calls among them, each body's frame read once by its pose and each part's composed in the view.)
+  // The run's tracks touched once a frame by the placing, and again by the read ahead only once the time ahead has moved on
+  // a quarter of a second of play (VIEWER_AND_PACKAGER.md, section 18.11): over 30 frames a sixtieth of a second apart,
+  // at most three frames touch them twice (every frame did before).
+  assert.ok(seen.every((one) => one.touch >= run.tracks.size) && seen.filter((one) => one.touch > run.tracks.size).length <= 3, JSON.stringify(seen.map((one) => one.touch)));
   assert.deepEqual([most("framesAt"), most("pose") + most("inner.pose"), most("frame") + most("inner.frame"), most("sample") + most("inner.sample") <= 2 * 160], [1, 0, 0, true], JSON.stringify(seen.slice(0, 3)));
   // The swept forms shown in a few draws: the rings of one size and the bodies of one outline each instanced, not one draw
   // each (640 at 32 rods in two arms before; spatial_swept.js, SweptBatch).

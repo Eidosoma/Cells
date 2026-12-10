@@ -115,6 +115,12 @@
 //     viewer's own opening by a press and by `opening=viewer`, applied once, the way back, a dropped document and one not
 //     read, the whole picture by itself, and the card on a phone's window in the dark look; its rows in
 //     tools/lib/spatial_hints_rows.mjs.
+//   - a fetch that did not arrive (section 18.10), its rows in tools/lib/spatial_fetch_rows.mjs, on field-grid and two
+//     packages made from it (tools/lib/spatial_fetch_packages.mjs): a field's row file dropped once by the browser
+//     (the protocol's Fetch domain), tried again and said on the card, the run's check ending sound; dropped until
+//     “Try again”, the run not refused, the press bringing it; a file taken away refused at once as not there, and wrong
+//     bytes refused, neither waited for; the card's line on a phone's window in the dark theme. With a planted fault after
+//     each "never draw" row;
 //   - a field given by a rule (revision 2.0, step 3), on the fixture field-rule and five packages made from it
 //     (tools/lib/spatial_field_packages.mjs), its rows in tools/lib/spatial_field_rows.mjs: the page with no field chosen
 //     as it was; the field offered on the card with its unit, its epoch, form and origin at the playhead, and the address;
@@ -163,7 +169,11 @@
 //     theme; and each run's whole check, paced on the page: being checked with its rows held, a saved row drawn, probed and
 //     charted along a path only once held, a run refused at a level made wrong and its picture kept down, a late check
 //     painting nothing, the visitor leaving and coming back, the store's budget held, and the card's lines on a phone's
-//     window in the dark theme. With a planted fault after each "never draw" row;
+//     window in the dark theme; the picture drawn last standing, said with its time, where a time's rows are not held
+//     yet, and only where it covers what is drawn (a slice moved: the look of loading); how far a check is, said while the bodies play; and a field's read never holding the bodies (section 18.9:
+//     its rows slowed, every frame of play places every body). With a planted fault after each "never draw" row;
+//   - reads that never hold the bodies (section 18.9), its rows in tools/lib/spatial_reads_rows.mjs: bodies-in-medium by
+//     their models with the medium's level shown and its rows slowed, at 32 bodies and at 256 where a package is given;
 //   - how a part is modelled (MODELLED_PARTS.md, the view's side), on the fixture driven-shaft and five packages made from
 //     it (tools/lib/spatial_modelled_packages.mjs), a run of 32 rods (rods-many) and the engine's own run, its rows in
 //   - an exchange between bodies and a field, drawn, and every body's trail at once (section 16; their rows in
@@ -208,9 +218,12 @@ import { MEDIUM_PACKAGE, MODELLED_PACKAGE, MODELLED_VARIANTS, modelledPackage, w
 import { modelledRows } from "./lib/spatial_modelled_rows.mjs";
 import { exchangeRows } from "./lib/spatial_exchange_rows.mjs";
 import { bodiesRows } from "./lib/spatial_bodies_rows.mjs";
+import { readsRows } from "./lib/spatial_reads_rows.mjs";
 import { writeBodyPackages } from "./lib/spatial_body_packages.mjs";
 import { hintsRows } from "./lib/spatial_hints_rows.mjs";
 import { writeHintPackages } from "./lib/spatial_hints_packages.mjs";
+import { fetchRows } from "./lib/spatial_fetch_rows.mjs";
+import { FETCH_VARIANTS, fetchPackage, writeFetchPackages } from "./lib/spatial_fetch_packages.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -322,12 +335,16 @@ for (const name of POPULATION_VARIANTS) cpSync(path.join(scratch, "populations",
 // level of its saved row at 0.75 s made wrong by the reader test's recipe (a fault the reader's whole check refuses).
 writeGridPackages(path.join(packages, GRID_PACKAGE), path.join(scratch, "grids"), GRID_VARIANTS);
 for (const name of GRID_VARIANTS) cpSync(path.join(scratch, "grids", name), path.join(packages, gridPackage(name)), { recursive: true });
+// And two packages made from the fixture field-grid for the view's fetch (tools/lib/spatial_fetch_packages.mjs): a data file
+// of its field's rows taken away (the copy made without it), and that file's first byte changed.
+writeFetchPackages(path.join(packages, GRID_PACKAGE), path.join(scratch, "fetch"), FETCH_VARIANTS);
+for (const name of FETCH_VARIANTS) cpSync(path.join(scratch, "fetch", name), path.join(packages, fetchPackage(name)), { recursive: true });
 // And five packages made from the fixture driven-shaft (tools/lib/spatial_modelled_packages.mjs): its body modelled by no
 // entry, its two runs modelling the shaft at different detail, and its source said in each of the recorder's three
 // forms and in one of none.
 writeModelledPackages(path.join(packages, MODELLED_PACKAGE), path.join(scratch, "modelled"), MODELLED_VARIANTS);
 for (const name of MODELLED_VARIANTS) cpSync(path.join(scratch, "modelled", name), path.join(packages, modelledPackage(name)), { recursive: true });
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, ...HINT_VARIANTS_SHOWN, EARLIER, ...(MANY ? [MANY] : [])].sort(); // what the server lists
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...FETCH_VARIANTS.map(fetchPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, ...HINT_VARIANTS_SHOWN, EARLIER, ...(MANY ? [MANY] : [])].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -345,6 +362,7 @@ packagesOnly.on("request", (request) => askedAlone.push(new URL(request.url, "ht
 const base = `http://127.0.0.1:${withPackages.address().port}/`, plain = `http://127.0.0.1:${without.address().port}/`;
 const alone = `http://127.0.0.1:${packagesOnly.address().port}/`, bare = `http://127.0.0.1:${neither.address().port}/`;
 
+const heard = new Set(); // listeners of every message of the protocol, for rows that hear the page's events (tools/lib/spatial_fetch_rows.mjs)
 const outside = [];
 const browser = await launchPage({
   chrome: chromeBinary,
@@ -354,6 +372,7 @@ const browser = await launchPage({
   // What the page's own code fetches (not its fonts, which the page's policy names): never from outside its own server.
   onMessage: (message) => {
     if (message.method === "Network.requestWillBeSent" && ["Fetch", "XHR"].includes(message.params.type) && !/^(http:\/\/127\.0\.0\.1:|data:|blob:|about:)/.test(message.params.request.url)) outside.push(message.params.request.url);
+    for (const listener of heard) listener(message);
   },
 });
 const { page, evaluate } = browser;
@@ -2654,6 +2673,10 @@ try {
   // ---- each body drawn by the model its package names; a population turned by its poses (section 17): their rows.
   await bodiesRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT }, { medium: MEDIUM_PACKAGE, many: MANY });
 
+  // ---- reads that never hold the bodies (VIEWER_AND_PACKAGER.md, section 18.9): bodies in a medium by their models with
+  // the medium's level shown and its rows made slow, at 32 bodies and at 256 where a package of them is served.
+  await readsRows({ page, evaluate, check, until, atRest, picture, base, VIEWER }, { medium: MEDIUM_PACKAGE, many: MANY });
+
   // ---- an exchange's marks, every body's trail, a body's card among many, 32 bodies played (revision 2.0, section 16):
   // their rows, in their own module, on this page.
   await exchangeRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE });
@@ -2661,6 +2684,10 @@ try {
   // ---- a package's hints (revision 2.0, step 7; PRESENTATION.md and VIEWER_AND_PACKAGER.md, section 18): their rows, in
   // their own module, on this page; and the whole picture opening by itself, as far as the hints reach.
   await hintsRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE, COMPARED, TAXON: "medium-taxon", DROPPED: "medium-dropped", UNREAD: "medium-unread" });
+
+  // ---- a fetch that did not arrive (VIEWER_AND_PACKAGER.md, section 18.10): its rows, in their own module, on this page,
+  // the browser's own requests dropped through the protocol's Fetch domain (heard through `hear`).
+  await fetchRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, hear: (listener) => (heard.add(listener), () => heard.delete(listener)) });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));

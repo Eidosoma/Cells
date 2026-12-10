@@ -120,6 +120,10 @@ if (MOTOR && !(Number.isInteger(MOTOR.body) && Number.isInteger(MOTOR.part) && M
 // hints would steer it: spatial_hints.js); absent, it opens as a visitor's address with no such word opens it. --check:
 // each run's whole check measured as the page runs it (spatial_checks.js), at each opening (below).
 const OPENING = option("--opening"), CHECK = args.includes("--check");
+// --play-open: the run is played as soon as its arms are built, so that with --check the time the bodies first moved is
+// read (while the check runs). --read-field: before each play the shown field's rows are let go,
+// so that the play reads them as it goes (the bodies' frames measured while a field's rows are read).
+const PLAY_OPEN = args.includes("--play-open"), READ_FIELD = args.includes("--read-field");
 if ([FAR !== null, Boolean(NEAR), Boolean(MOTOR)].filter(Boolean).length > 1) throw new Error("--far, --near and --motor: one view at a time");
 // The model the page should show once it opens: the one asked for, none for the word for the runs' own shapes.
 const BODY_SHOWN = BODY === "shapes" ? null : BODY;
@@ -207,7 +211,7 @@ const WATCH = `(() => {
   try {
     new PerformanceObserver((list) => { for (const entry of list.getEntries()) window.__longTasks.push([entry.startTime, entry.duration]); }).observe({ type: "longtask", buffered: true });
   } catch {}
-  const marks = (window.__firstPicture = { lens: null, picture: null, levels: null, built: null, levels_built: null });
+  const marks = (window.__firstPicture = { lens: null, picture: null, levels: null, built: null, levels_built: null, shownFirst: null, moved: null });
   const look = () => {
     const v = ${VIEWER}, stage = v?.stage;
     if (marks.lens === null && v?.current?.id === "spatial") marks.lens = performance.now();
@@ -215,6 +219,13 @@ const WATCH = `(() => {
       stage.__measured = true;
       stage.afterRender.add(() => {
         const lens = v.current;
+        // --play-open: played as soon as its arms are built (an address's time is taken up paused at the build).
+        if (${PLAY_OPEN} && marks.played == null && lens?.id === "spatial" && lens.built && lens.shown?.time != null) (marks.played = performance.now()), lens.player.play();
+        // When the bodies first moved: the first frame drawn with the view placed at another time than the first it showed.
+        if (lens?.id === "spatial" && lens.built && lens.shown?.time != null) {
+          if (marks.shownFirst === null) marks.shownFirst = lens.shown.time;
+          else if (marks.moved === null && lens.shown.time !== marks.shownFirst) marks.moved = performance.now();
+        }
         if (marks.built !== null || lens?.id !== "spatial" || !lens.built || lens.shown?.time === null || lens.waiting) return;
         const levels = () => lens.arms.map((arm) => arm.scene?.body?.model.levelId ?? null);
         if (marks.picture === null) {
@@ -272,6 +283,19 @@ const PLAY = (cost) => `(async () => {
   const v = ${VIEWER}, lens = v.current, stage = v.stage, gl = stage.renderer.getContext();
   const drawnAt = [], frameMs = [], drawMs = [], shownAt = [], calls = [], triangles = [], whole = [], machines = [], info = stage.renderer.info;
   lens.seek(0);
+  // --read-field: the shown field's rows let go, so that this play reads them as it goes.
+  // Only the field's own row files are let go, at every level (never a file the bodies' rows are in: those stay held).
+  if (${READ_FIELD}) for (const arm of lens.arms) {
+    const id = lens.fields?.id, run = arm.run;
+    if (!id || !run.fields?.has(id)) continue;
+    const files = new Set(), bodies = new Set(), levels = run.fieldLevels?.(id)?.length ?? 1;
+    for (const time of run.fieldTimes?.(id)?.times ?? []) {
+      for (let level = 0; level < levels; level += 1) { const need = run.fieldNeeds(id, time, { side: "at", level, box: null }); if (need.status === "grid") for (const name of need.resources) files.add(name); }
+      for (const track of run.tracks.keys()) run.touch(track, time, "at", bodies, bodies);
+    }
+    for (const name of bodies) files.delete(name);
+    for (const name of files) run.store.release(name);
+  }
   await new Promise((resolve) => requestAnimationFrame(resolve));
   // Each frame drawn while it plays, and each that showed a new state (the view placed at another time): a frame drawn
   // while what a time needs is still read (the view waiting) shows the state before.
@@ -372,7 +396,7 @@ try {
       // minutes), then read with the page's long tasks: the first picture the checks begin after, when each began and
       // ended, when its first held row was drawn, the reader's longest hold between two yields, and the page's longest task.
       const ended = await until(`(() => { const checks = ${LENS}?.checks, found = checks?.measures?.(); return Boolean(found) && found.runs.length > 0 && !checks.pending && found.runs.every((run) => run.ended != null); })()`, 1800000, 200);
-      const read = await evaluate(`(() => { const found = ${LENS}.checks.measures(), tasks = window.__longTasks ?? []; return { ended: ${ended}, pictured: found.pictured, runs: found.runs, problems: ${LENS}.arms.flatMap((arm) => (arm.run.problems ?? []).map((problem) => ({ run: arm.run.id, code: problem.code, says: problem.says }))), long_tasks: tasks.length, longest_task_ms: Math.max(0, ...tasks.map(([, d]) => d)), longest_task_while_checking_ms: Math.max(0, ...tasks.filter(([start]) => found.runs.some((run) => run.began != null && start >= run.began && (run.ended == null || start <= run.ended))).map(([, d]) => d)) }; })()`);
+      const read = await evaluate(`(() => { const found = ${LENS}.checks.measures(), tasks = window.__longTasks ?? []; return { ended: ${ended}, pictured: found.pictured, moved: window.__firstPicture?.moved ?? null, runs: found.runs, problems: ${LENS}.arms.flatMap((arm) => (arm.run.problems ?? []).map((problem) => ({ run: arm.run.id, code: problem.code, says: problem.says }))), long_tasks: tasks.length, longest_task_ms: Math.max(0, ...tasks.map(([, d]) => d)), longest_task_while_checking_ms: Math.max(0, ...tasks.filter(([start]) => found.runs.some((run) => run.began != null && start >= run.began && (run.ended == null || start <= run.ended))).map(([, d]) => d)) }; })()`);
       read.fetches_failed_so_far = fetchesFailed.filter((item) => !item.canceled).map((item) => `${item.file}: ${item.error}`);
       openings.at(-1).check = read;
       say(`opening ${k + 1}: the checks ${ended ? "ended" : "did not end within 30 minutes"} (${read.runs.map((run) => `${run.run} ${run.state}`).join(", ")})`);
@@ -867,6 +891,8 @@ try {
             ended: all.every((item) => item.ended),
             states: runs.map((run) => `${run.run}: ${run.state}`),
             pictured_ms: spread(all.map((item) => item.pictured)),
+            // With --play-open: when the bodies first moved (the first frame placed at another time than the first), after the first picture.
+            bodies_moved_after_picture_ms: spread(all.filter((item) => item.moved != null && item.pictured != null).map((item) => item.moved - item.pictured)),
             began_after_picture_ms: of((run) => (run.began != null ? run.began - all.find((item) => item.runs.includes(run)).pictured : null)),
             first_row_after_picture_ms: of((run) => (run.firstRow != null ? run.firstRow - all.find((item) => item.runs.includes(run)).pictured : null)),
             ended_after_picture_ms: of((run) => (run.ended != null ? run.ended - all.find((item) => item.runs.includes(run)).pictured : null)),

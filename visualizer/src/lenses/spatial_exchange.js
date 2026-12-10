@@ -168,10 +168,11 @@ export class ExchangeGuest {
   }
 
   /**
-   * Whether the marks wait for a read at a time (the lens's `show`): where the rows of the stretch are not held, the read
-   * is asked for, and once done `onRead`. What it needs is put in `keep`.
+   * Ask for what the marks need at a time (the lens's `show`): where the rows of the stretch are not held, the read is
+   * asked for, and once done `onRead`. What it needs is put in `keep`. Nothing waits for it: the bodies are placed at every
+   * frame, and the marks stand down meanwhile, said "being read" (place). Returns whether a read is asked for or awaited.
    */
-  waits(time, side, keep) {
+  asks(time, side, keep) {
     const want = this.wantAt(time);
     if (want.status === "times") return true;
     if (!this.choice.ends) return true; // the scale every arm shares is being read

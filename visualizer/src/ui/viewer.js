@@ -36,6 +36,7 @@ import { makeEntryLens, entryTab } from "./entry_views.js";
 import { SpatialLens } from "../lenses/spatial.js";
 import { MANIFEST_FILE } from "../spatial/contract.js";
 import { filesOfFolder, filesResolver, httpResolver } from "../spatial/resolver.js";
+import { FetchWaits } from "../lenses/spatial_fetch.js";
 import { makeTissueLens } from "../lenses/tissue_line.js";
 import { isPart, partDoors, openingPart } from "./tissue_part.js";
 import { LandingLens, LANDING_CSS } from "./landing.js";
@@ -490,7 +491,7 @@ class CellsViewer extends HTMLElement {
         });
         // From a part, its networks: the whole's opening run, not whatever run the runs' view held last (another card's).
         const whole = part ? (this.model.raw.replays?.experiments || []).find((item) => item.id === part)?.part_of : null;
-        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: Boolean(this.packagesBase()), root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still"), species: this.model.raw.species || [], hints: true }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
+        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: Boolean(this.packagesBase()), root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still"), species: this.model.raw.species || [], hints: true, fetches: pack.fetches ?? null }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
         lens.onChrome = () => {
           if (this.current === lens) this.renderChrome();
         };
@@ -813,7 +814,11 @@ class CellsViewer extends HTMLElement {
   /** A package this page's server keeps, by its folder's name, as `showPackage` takes it; null where there is no such server or the name is not a folder's. */
   localPackage(id, title = null) {
     const base = this.packagesBase();
-    return base && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(id || "") ? { id, name: title || id, resolver: httpResolver(`${base}${id}`) } : null;
+    if (!(base && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(id || ""))) return null;
+    // Its files fetched by the view's own fetch: one that does not arrive is tried again and waited for, never taken for a
+    // file that is not there (src/lenses/spatial_fetch.js); the lens says each wait on its card.
+    const fetches = new FetchWaits({ base: `${base}${id}` });
+    return { id, name: title || id, resolver: httpResolver(`${base}${id}`, { fetch: fetches.fetch }), fetches };
   }
 
   /** The packages the local server keeps, for the landing's list: [{ id, title, level, example }]; none where it cannot say. */

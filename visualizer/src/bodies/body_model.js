@@ -441,6 +441,15 @@ export class BodyModel {
   }
 
   /**
+   * The whole width the turning parts sweep across their axis (the widest of their swept forms, both sides of the axis),
+   * in the run's length unit: what the view judges whether any turn of them can be seen by (spatial_body.js, judge). Null
+   * where the model says nothing of it: every part is then read and swept at every size.
+   */
+  get turnRoom() {
+    return null;
+  }
+
+  /**
    * Where what turning part p sweeps begins at the frame last placed, along the package's axis from the mount, in the
    * run's length unit (its loops, sweptOf, then stand that much further along the axis): 0 where the part's drawing begins
    * at its foot; further out where the model draws something else of its own there, which the sweep must not stand over.

@@ -41,6 +41,8 @@ class SweptForm {
     this.mesh = mesh;
     this.local = local;
     this.height = height;
+    // The turn of its own geometry's axis onto the turn's axis: the same at every placing, worked out once.
+    this.align = new T.Quaternion().setFromUnitVectors(local, this.axis);
   }
 
   /**
@@ -48,11 +50,11 @@ class SweptForm {
    * frame the mount is in, `scale` the picture's units for one of the run's; `scratch` holds what it may write into.
    */
   place(at, parent, scale, scratch) {
-    const { turn, along, align } = scratch;
+    const { turn, along } = scratch;
     turn.set(parent[0], parent[1], parent[2], parent[3]).multiply(this.mount);
     along.copy(this.axis).multiplyScalar(this.height).applyQuaternion(turn);
     this.mesh.position.set(at.x + along.x * scale, at.y + along.y * scale, at.z + along.z * scale);
-    this.mesh.quaternion.copy(turn).multiply(align.setFromUnitVectors(this.local, this.axis));
+    this.mesh.quaternion.copy(turn).multiply(this.align);
   }
 
   dispose() {
@@ -180,18 +182,26 @@ export class SweptBody extends SweptForm {
   /** Shown where the part is drawn and its frame turns too far to be followed: clear over the part, then solid in its place. */
   show(sharp, drawn) {
     const on = drawn && sharp < SHARP, solid = !on || sharp <= SOLID; // hidden, it rests as the solid form
-    if (on) this.ensure();
+    if (on) {
+      this.ensure();
+      this.write(); // its colour as last asked, written as it is shown (tint): nothing where it is written already
+    }
     this.mesh.visible = on;
     this.mesh.material = solid ? this.solid : this.clear;
     if (!solid) this.clear.opacity = this.glass * (1 - sharp);
     this.mesh.castShadow = this.mesh.receiveShadow = solid && this.casts;
   }
 
-  /** Its colour (linear), or null for the look of no value: written into its vertices where it changed, once they are made. */
+  /**
+   * Its colour (linear), or null for the look of no value: written into its vertices where it changed, while it is shown;
+   * a form not shown keeps the colour asked (`wanted`) and writes it as it is shown again (show). A batch draws it by that
+   * colour, not its vertices', so a hidden form's vertices are not written at each change of its part's tone (at 256
+   * bodies, 1,280 forms of hundreds of vertices each, at every change of a part's recorded state).
+   */
   tint(colour) {
     this.wantBlank = colour ? 0 : 1;
     if (colour) this.wanted.copy(colour);
-    if (this.made) this.write();
+    if (this.made && this.mesh.visible) this.write();
   }
 
   write() {
@@ -277,11 +287,17 @@ export class SweptBatch {
     return batch;
   }
 
-  /** The bodies' batch for a body shown (its geometry made then): solid or clear, by its outline and its finish. */
+  /**
+   * The bodies' batch for a body shown (its geometry made then): solid or clear, by its outline and its finish. Found by
+   * its key once for each body and each finish, and kept on the body (`batched`): a body is in one scene's batches, and its
+   * outline, materials and order do not change, so a placing writes no key.
+   */
   bodyBatch(body, solid) {
+    const kept = (body.batched ??= [null, null]), at = solid ? 1 : 0;
+    if (kept[at]) return kept[at];
     const key = `body|${body.base.uuid}|${solid ? body.solid.uuid : `clear|${body.clear.userData.finishKey ?? body.clear.type}`}|${body.mesh.renderOrder}`;
     if (!this.batches.has(key)) this.batches.set(key, this.made(body.base, solid ? body.solid : alphaMaterial(sameFinish(body.clear)), this.bodies.length, { shadows: solid && body.casts, order: body.mesh.renderOrder }));
-    return this.batches.get(key);
+    return (kept[at] = this.batches.get(key));
   }
 
   /** After each placing: every form shown into its batch's instances (its turn and place, colour and opacity); nothing made. */

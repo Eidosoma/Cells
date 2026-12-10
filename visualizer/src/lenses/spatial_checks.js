@@ -147,6 +147,7 @@ export class RunChecks {
     entry.stop = new AbortController();
     entry.unpin = pin(run.store);
     entry.began = performance.now();
+    entry.fetchedAt = run.store?.held?.().fetched ?? 0; // the store's count of fetches as the check begins (said)
     let verifying;
     try {
       verifying = run.verify({ slice: RunChecks.slice, signal: entry.stop.signal, pause: () => this.pause(entry), onProgress: (step) => this.progress(entry, step) });
@@ -155,9 +156,12 @@ export class RunChecks {
     }
     entry.check = run.check; // the reader's own record of this check, made as it begins
     entry.total = entry.check?.total ?? 0;
+    // The check reads its data files with no pause between them (each read gives the page the thread): its line is
+    // written again in place twice a second meanwhile, so that how far it is stands on the card as it goes.
+    entry.ticker = setInterval(() => (this.current(entry) && !entry.settled ? this.write(entry) : clearInterval(entry.ticker)), 500);
     const settled = verifying.then(
-      () => this.ended(entry),
-      (error) => this.failed(entry, error)
+      () => (clearInterval(entry.ticker), this.ended(entry)),
+      (error) => (clearInterval(entry.ticker), this.failed(entry, error))
     );
     this.settling.set(run, settled);
     this.view.onChrome?.(); // the card: being checked
@@ -228,6 +232,7 @@ export class RunChecks {
     entry.state = "refused";
     entry.refusedAt ??= performance.now();
     this.keepDown();
+    this.place(); // the field placed again: a picture drawn before of the run (a field's last held row) is let go at once
     this.view.stage?.invalidate?.();
     if (this.selectedOf(entry.run)) this.view.onPanel?.();
     this.view.onChrome?.();
@@ -345,11 +350,14 @@ export class RunChecks {
     }
   }
 
-  /** Whether a check is under way that the lens waits for: due, or running and not waiting at a row's gate. */
+  /**
+   * Whether a check is under way that the lens waits for: due, or running and not waiting at a row's gate, nor for a data
+   * file of its run that waits for the visitor (spatial_fetch.js: the card says it, with its press).
+   */
   get pending() {
     if (this.due) return true;
     for (const entry of this.entries.values()) {
-      if (entry.token !== this.token || entry.atGate) continue;
+      if (entry.token !== this.token || entry.atGate || this.view.fetches?.holds?.(entry.run)) continue;
       if (entry.waiting || entry.state === "due" || ((entry.state === "checking" || entry.state === "refused") && entry.stop && !entry.settled)) return true;
     }
     return false;
@@ -401,9 +409,14 @@ export class RunChecks {
     // How far it has come, as the reader holds it: the saved rows of its fields its check has held, of all of them. (The
     // reader's `onProgress` tells the check's own steps, which are its measure of work and not a count of values: it is
     // what shows the line again, never a number the card gives.)
-    const rows = rowsOf(run), held = heldOf(entry.check);
-    const far = rows > 0 ? `${count(held)} of the ${count(rows)} saved rows of its fields held so far` : "its data files and arrays are being read";
-    return say("checking", `being checked whole by the reader: ${far}. It is not said to be sound until the check ends${rows > 0 ? ", and a field's saved row is drawn only once the check has held it" : ""}.`);
+    // The check reads every data file of the run first, then each saved row of its fields: while no row is held yet, how
+    // many data files the run's store has fetched since the check began (the reader's own count, `store.held().fetched`;
+    // a file the page fetched to draw counts too), of the run's data files.
+    const rows = rowsOf(run), held = heldOf(entry.check), files = filesOf(run), fetched = Math.min(files, Math.max(0, (run.store?.held?.().fetched ?? 0) - (entry.fetchedAt ?? 0)));
+    const first = files > 0 && held === 0 && fetched < files ? `the check reads each of the run's data files first, and its store has fetched ${count(fetched)} of the ${count(files)} since the check began` : null;
+    const far = rows > 0 ? `${count(held)} of the ${count(rows)} saved rows of its fields held so far${first ? ` (${first})` : ""}` : first ?? "its data files and arrays are being read";
+    const field = rows > 0 ? ". A field is drawn at a time once the check has held that time's saved rows: until then the field drawn last stands, said with the time it is of, or the look of loading, and the bodies play meanwhile" : "";
+    return say("checking", `being checked whole by the reader: ${far}. It is not said to be sound until the check ends${field}.`);
   }
 
   /**
@@ -469,6 +482,11 @@ function rowsOf(run) {
   let rows = 0;
   for (const item of run.read?.grids?.entries ?? []) rows += run.store?.descriptor(item.arrays.value)?.shape?.[0] ?? 0;
   return rows;
+}
+
+/** The run's data files: what its whole check reads first, each once (the reader's index). */
+function filesOf(run) {
+  return run.index?.resources?.size ?? 0;
 }
 
 /** The saved rows of fields a check has held so far (the reader's `check.held`). */
