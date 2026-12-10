@@ -41,6 +41,7 @@
 import { ArrayStore, sha256 } from "./arrays.js";
 import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, entityPlaces, eventPlaces, facesWrong, givesRange, isEarlierRevision, liesOn, memberIdsWrong, membersOf, membersWrong, rangesWrong, standsIn, tableWrong, tablesWrong } from "./check.js";
 import { openingOf } from "./comparisons.js";
+import { HINTS, openingLeft, presentationHeld, presentationWrong, seriesLeft } from "./presentation.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, own, ownValue, safePath, sameTime } from "./contract.js";
 import { epochAt, valueAt } from "./fields.js";
 import { ExchangeReader, verifyExchanges } from "./exchange_reader.js";
@@ -56,6 +57,8 @@ import { IDENTITY, arc, arcInto, compose, composeInto, norm, phaseAttachment, ph
 export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1", "populations@1", "field_grid@1", "array_bricks@1", "field_exchange@1", "body_model@1"]);
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 const HELD = ["hold", "sample_only"]; // the policies under which a sample at a time breaks a track there
+/** The codes that are notes, not problems: what needs an optional capability is left out, and a document of hints dropped. */
+const NOTE_CODES = new Set(["capability.optional", "presentation.dropped"]);
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -125,7 +128,7 @@ export function namedDocuments(view) {
  */
 export async function openPackage(resolver, { supports = SUPPORTED } = {}) {
   const problems = [], notes = [], infinite = new Map();
-  const add = (code, says, file = null, field = null) => (code === "capability.optional" ? notes : problems).push({ code, file, field, says });
+  const add = (code, says, file = null, field = null) => (NOTE_CODES.has(code) ? notes : problems).push({ code, file, field, says });
   const raw = await readDocument(resolver, MANIFEST_FILE, LIMITS.manifest, add);
   const manifest = raw ? parse(raw, MANIFEST_FILE, add, null, infinite) : undefined;
   let level = manifest === undefined ? null : checkManifest(add, manifest);
@@ -133,7 +136,10 @@ export async function openPackage(resolver, { supports = SUPPORTED } = {}) {
     add("manifest.level", `${MANIFEST_FILE} is a source package: a viewer plays a play package, which tools/pack_replay.py makes of it.`, MANIFEST_FILE, "level");
     level = null;
   }
-  return new ReplayPackage({ resolver, manifest: isObject(manifest) ? manifest : null, level, problems, notes, supports, infinite });
+  const pkg = new ReplayPackage({ resolver, manifest: isObject(manifest) ? manifest : null, level, problems, notes, supports, infinite });
+  // The document of hints, after the manifest and before any run's view, where the manifest names one (step 7).
+  await pkg.readPresentation();
+  return pkg;
 }
 
 export class ReplayPackage {
@@ -168,6 +174,113 @@ export class ReplayPackage {
     /** The runs the view opens on, and the default opening run: { comparison, arms, run_id, unread } (comparisons.js), or null. */
     this.opening = level ? openingOf(manifest, this.runs, this.refused) : null;
     this.opened = new Map();
+    /** The document of hints as read (readPresentation): null where the manifest names none. */
+    this.presentation = null;
+  }
+
+  /**
+   * The document of hints on how the package is first shown (revision 2.0, step 7; PRESENTATION.md), read where the
+   * manifest names one: the manifest's `presentation` an object that names its file by a path inside the package, with
+   * its exact bytes' length and digest; the file under its cap of 256 KiB, JSON, with no path of a machine. Each of
+   * those is a problem, and fatal (answer 19): no hint is read from such a file. Then what it says is held (presentation.js,
+   * presentationWrong): a breach of its meaning is the note presentation.dropped, and the document is dropped whole. Its
+   * hinted time is held against its run's view by `hint`, which opens that run.
+   */
+  async readPresentation() {
+    if (!this.level || !own(this.manifest, "presentation")) return;
+    const entry = this.manifest.presentation, before = this.problems.length;
+    const add = (code, says, file = null, field = null) => this.problems.push({ code, file, field, says });
+    if (!(isObject(entry) && typeof entry.file === "string")) {
+      add("manifest.field", `${MANIFEST_FILE}: presentation is not an object that names its document (file).`, MANIFEST_FILE, "presentation");
+      this.presentation = { status: "unread", file: null };
+      return;
+    }
+    const path = entry.file;
+    if (!safePath(path)) {
+      add("path.form", `${MANIFEST_FILE}: the presentation's file ${JSON.stringify(path)} is not a path inside the package.`, MANIFEST_FILE, "presentation.file");
+      this.presentation = { status: "unread", file: path };
+      return;
+    }
+    const raw = await readDocument(this.resolver, path, HINTS.limit, add, "presentation.file");
+    const stated = ownValue(entry.documents, path) ?? null;
+    if (!(isObject(stated) && isCount(stated.byte_length) && typeof stated.sha256 === "string")) add("document.missing", `${MANIFEST_FILE}: the presentation does not give the length and SHA-256 of ${path}.`, MANIFEST_FILE, "presentation.documents");
+    else if (raw && (raw.byteLength !== stated.byte_length || (await sha256(raw)) !== stated.sha256)) add("document.digest", `${path} is not the ${stated.byte_length} bytes with the SHA-256 that ${MANIFEST_FILE} gives.`, path, "presentation.documents");
+    const data = raw ? parse(raw, path, add, "presentation.file", this.infinite) : undefined;
+    if (data === undefined || this.problems.length > before) {
+      this.presentation = { status: "unread", file: path };
+      return;
+    }
+    const { wrong, opened } = presentationWrong(data, this.manifest, this.runs, this.refused);
+    this.presentation = { status: "read", file: path, document: data, opened, note: null, held: false };
+    if (wrong) this.dropPresentation(wrong);
+  }
+
+  /** Drop the document of hints whole, with its note (once). */
+  dropPresentation(wrong) {
+    const found = this.presentation;
+    if (found.status === "dropped") return;
+    found.status = "dropped";
+    found.note = { code: "presentation.dropped", file: found.file, field: null, says: `${found.file}: ${wrong}: the document is dropped whole, and the package plays as if it had none.` };
+    this.notes.push(found.note);
+  }
+
+  /**
+   * How the package is first shown, as its document of hints says (revision 2.0, step 7; PRESENTATION.md). A package
+   * whose manifest names no document answers { status: "none" }, and opens as before (`opening`). Else one of:
+   *   { status: "unread", file }   its file could not be had (a problem of the package, said in `problems`)
+   *   { status: "dropped", file, note }   a breach of its meaning: the note presentation.dropped, and no hint
+   *   { status: "read", file, says, opening, charts, presets }
+   * `opening` is { comparison_id, arms, run_id, time_s, side, camera_preset_id, preset, centre_on, colour_by, fields,
+   * left }: the arms as the opening shows them ({ case_id, run_id, refused }: run_ids' runs, a comparison's arms, or the
+   * default opening's), run_id the run its time is held against, each hinted field or null, and `left` what each run
+   * shown cannot give of it ([{ run_id, says }]). Each chart is { chart_id, label, kind, known, series, opened, said,
+   * left }, in the document's order and in the one form a chart is asked for in (src/charts/request.js): `known` false
+   * where its kind is a word the table has not (drawn as the viewer's default, which `said` says), `opened` false past
+   * the first 8 charts or for more than 8 series (listed, not opened: answer 22, item 8), and `left` what each run shown
+   * cannot give of each series ([{ run_id, series, says }]). `presets` are the document's camera presets. It opens the run
+   * a hinted time is held against, and the runs shown, and holds the time against that run's valid intervals: outside
+   * them, the document is dropped.
+   */
+  async hint() {
+    const found = this.presentation;
+    if (!found) return { status: "none" };
+    if (found.status === "unread") return { status: "unread", file: found.file };
+    const viewOf = async (runId) => (await this.openRun(runId)).view;
+    if (found.status === "read" && !found.held) {
+      found.held = true;
+      const wrong = await presentationHeld(found.document, this.manifest, this.runs, this.refused, viewOf);
+      if (wrong) this.dropPresentation(wrong);
+    }
+    if (found.status === "dropped") return { status: "dropped", file: found.file, note: found.note };
+    const document = found.document, opened = found.opened, opening = own(document, "opening") ? document.opening : {};
+    const shown = [];
+    for (const arm of opened.arms) if (arm.run_id !== null && !shown.some((item) => item.run_id === arm.run_id)) shown.push({ run_id: arm.run_id, view: await viewOf(arm.run_id) });
+    const presets = own(document, "camera_presets") ? document.camera_presets : [];
+    const given = (key) => (own(opening, key) ? opening[key] : null);
+    const charts = (own(document, "charts") ? document.charts : []).map((chart, place) => {
+      const kind = ownValue(chart, "kind") ?? null, known = kind === null || HINTS.chart_kinds.includes(kind);
+      const series = chart.series.map((one) => ({ track_id: one.track_id, entity_id: ownValue(one, "entity_id") ?? null, member_id: ownValue(one, "member_id") ?? null, worked: ownValue(one, "worked") ?? null }));
+      const opens = place < HINTS.opened_charts && series.length <= HINTS.opened_series;
+      const said = [];
+      if (!known) said.push(`${JSON.stringify(kind)} is no kind of chart this reader knows (${HINTS.chart_kinds.join(", ")}): it is drawn as the viewer's default for what it charts.`);
+      if (!opens) said.push(place >= HINTS.opened_charts ? `It is past the first ${HINTS.opened_charts} charts: listed, and not opened.` : `It has ${series.length} series, more than ${HINTS.opened_series}: listed, and not opened.`);
+      const left = [];
+      for (const { run_id: runId, view } of shown) for (const [k, one] of series.entries()) {
+        const words = seriesLeft(one, view, known ? kind : null);
+        if (words) left.push({ run_id: runId, series: k, says: words });
+      }
+      return { chart_id: chart.chart_id, label: ownValue(chart, "label") || null, kind: known ? kind : null, known, series, opened: opens, said, left };
+    });
+    const preset = presets.find((item) => item.preset_id === given("camera_preset_id")) ?? null;
+    const left = shown.flatMap(({ run_id: runId, view }) => openingLeft(document, view).map((says) => ({ run_id: runId, says })));
+    return {
+      status: "read",
+      file: found.file,
+      says: own(document, "says") ? document.says : null,
+      opening: { comparison_id: opened.comparison_id, arms: opened.arms.map((arm) => ({ ...arm })), run_id: opened.run_id, time_s: given("time_s"), side: given("side") ?? (given("time_s") === null ? null : "at"), camera_preset_id: given("camera_preset_id"), preset, centre_on: given("centre_on"), colour_by: given("colour_by"), fields: given("fields") ?? [], left },
+      charts,
+      presets,
+    };
   }
 
   /**
@@ -259,7 +372,7 @@ export class ReplayPackage {
     const rowsHeld = new Map();
     const add = (code, says, file = null, field = null, more = null) => {
       const item = { code, file, field, says };
-      (code === "capability.optional" ? notes : problems).push(item);
+      (NOTE_CODES.has(code) ? notes : problems).push(item);
       if (more?.rowsOf) rowsHeld.set(item, more.rowsOf);
     };
     const at = `runs[${this.manifest.runs.indexOf(entry)}]`;
@@ -2556,6 +2669,8 @@ function fieldCells(run) {
  */
 export async function checkPackage(resolver, options = {}) {
   const pkg = await openPackage(resolver);
+  // The document of hints, its time held against its run's view (revision 2.0, step 7): its note, where it is dropped.
+  await pkg.hint();
   const problems = [...pkg.problems], notes = [...pkg.notes];
   const add = (code, says, file = null, field = null) => problems.push({ code, file, field, says });
   const seen = new Map(); // each run whose view was read on: { view, events }, for the comparisons across runs

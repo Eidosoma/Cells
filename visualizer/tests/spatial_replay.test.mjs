@@ -27,6 +27,9 @@ import { apply } from "../src/spatial/math.js";
 import { DIMENSIONS, HANDS, SHAPES, bricksWrong } from "../src/spatial/check.js";
 import { brickPlace } from "../src/spatial/arrays.js";
 import { checkPackage, openPackage } from "../src/spatial/package.js";
+import { openingOf } from "../src/spatial/comparisons.js";
+import { chartWrong, presentationWrong } from "../src/spatial/presentation.js";
+import { readCharts } from "../src/charts/request.js";
 import { BOUNDED, hasEnds, rangeOf } from "../src/spatial/range.js";
 import { placeSource, readPlaces } from "../src/spatial/places.js";
 import { Series } from "../src/spatial/series.js";
@@ -173,12 +176,19 @@ test("the packager builds beside its folder, puts the package there once it is c
 
 // ---------------------------------------------------------------- the two validators, on one table of breaches
 
-/** Give each run's documents, and each refused pick's, their own lengths and digests again, after a breach edited one. */
+/**
+ * Give each run's documents, each refused pick's and the document of hints' (revision 2.0, step 7) their own lengths and
+ * digests again, after a breach edited one.
+ */
 function restamp(folder) {
   const file = path.join(folder, NAMES.manifest_file), manifest = readJson(file);
+  const hints = manifest.presentation !== null && typeof manifest.presentation === "object" && !Array.isArray(manifest.presentation) ? manifest.presentation : null;
+  const stamp = (entry, name) => (entry.documents[name] = { byte_length: statSync(path.join(folder, name)).size, sha256: digest(readFileSync(path.join(folder, name))) });
   for (const entry of [...manifest.runs, ...(Array.isArray(manifest.refused) ? manifest.refused : [])]) {
-    for (const name of Object.keys(entry?.documents ?? {})) entry.documents[name] = { byte_length: statSync(path.join(folder, name)).size, sha256: digest(readFileSync(path.join(folder, name))) };
+    for (const name of Object.keys(entry?.documents ?? {})) stamp(entry, name);
   }
+  // A row may move or empty the document of hints itself: its entry is stamped where its file is a file.
+  for (const name of Object.keys(hints?.documents && typeof hints.documents === "object" ? hints.documents : {})) if (existsSync(path.join(folder, name)) && statSync(path.join(folder, name)).isFile()) stamp(hints, name);
   writeJson(file, manifest);
 }
 const edit = (file, change) => {
@@ -203,6 +213,16 @@ const breaker = (folder, run) => ({
   refusal: (change) => edit(path.join(folder, "runs", run, "REFUSED.json"), change),
   refusalFile: () => path.join(folder, "runs", run, "REFUSED.json"),
   data: (name = "segment-0000-0000.bin") => path.join(folder, "runs", run, "data", name),
+  /** The document of hints (revision 2.0, step 7): changed, or, where the package has none, written and named. */
+  hints(change) {
+    const file = path.join(folder, NAMES.presentation.file);
+    if (!existsSync(file)) {
+      writeJson(file, { format: NAMES.presentation.format, schema_version: NAMES.schema_version });
+      edit(path.join(folder, NAMES.manifest_file), (m) => (m.presentation = { file: NAMES.presentation.file, documents: { [NAMES.presentation.file]: {} } }));
+    }
+    edit(file, change);
+  },
+  hintsFile: () => path.join(folder, NAMES.presentation.file),
   /** Change the values of one array, and give its resource its new digest in the index. */
   array(id, change) {
     const indexFile = path.join(folder, "runs", run, "replay.json"), index = readJson(indexFile), d = index.arrays[id];
@@ -1328,6 +1348,17 @@ const BREACHES = [
   { ...SHAFT, name: "sets of a track the view does not declare", code: "detail.field", make: (b) => b.view((v) => entryOf(v, "invented").sets.tracks.push("shaft-pressure")) },
   { ...SHAFT, name: "sets of a kind of event not written <namespace>.<word>", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").sets.event_kinds = ["torque set"])) },
   { ...SHAFT, name: "sets of a kind of event in the engine's namespace in a package of invented numbers", code: "name.reserved", make: (b) => b.view((v) => (entryOf(v, "invented").sets.event_kinds = ["cells.control_set"])) },
+  // Revision 2.0, step 7 (PRESENTATION.md): what is wrong with the file of the document of hints is a problem, and fatal
+  // (answer 19), each as it is of every document; what is wrong in its meaning is a note (DROPPED, below).
+  { ...COMPARED, name: "a presentation that is no object", code: "manifest.field", make: (b) => b.manifest((m) => (m.presentation = NAMES.presentation.file)) },
+  { ...COMPARED, name: "a presentation whose file leaves the package", code: "path.form", make: (b) => b.manifest((m) => (m.presentation.file = "../presentation.json")) },
+  { ...COMPARED, name: "a presentation whose file is not there", code: "path.missing", also: ["document.missing"], make: (b) => b.manifest((m) => (m.presentation.file = "hints.json")) },
+  { ...COMPARED, name: "a presentation whose file is a folder", code: "path.kind", make: (b) => (rmSync(b.hintsFile()), mkdirSync(b.hintsFile())) },
+  { ...COMPARED, name: "a presentation over its cap of 256 KiB", code: "size.cap", make: (b) => b.hints((d) => (d.says = "words ".repeat(50000))) },
+  { ...COMPARED, name: "a presentation that is not JSON", code: "json.invalid", make: (b) => writeFileSync(b.hintsFile(), "{ not JSON\n") },
+  { ...COMPARED, name: "a path of a machine in a presentation", code: "machine.path", make: (b) => b.hints((d) => (d.says = "Written at /srv/runs/abc.")) },
+  { ...COMPARED, name: "a presentation whose length and digest the manifest does not give", code: "document.missing", make: (b) => b.manifest((m) => (m.presentation.documents = {})) },
+  { ...COMPARED, name: "a presentation changed under the manifest's digest", code: "document.digest", stamp: false, make: (b) => b.hints((d) => (d.says = "Other words.")) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -1410,6 +1441,191 @@ test("the two validators pass the sound packages and give the same code for each
   assert.equal((await openPackage(folderResolver(folders[earlier]))).blocked, "This is a package of an earlier revision of the spatial replay (cells.experiment_package@2, of revision 1.6 or 1.7), which this viewer no longer reads.");
   // A source package is not played: the reader names the packager.
   assert.deepEqual(codesOf(await checkPackage(folderResolver(sources[0]))), ["manifest.level"]);
+});
+
+// ---------------------------------------------------------------- how a package is first shown (revision 2.0, step 7)
+
+// The fixture comparisons' document of hints opens on its comparison two-models at 0.5 s before, from the side, with the
+// speed charted (as-set's alone) and the shaft's turns a second. Each row below breaks one sentence of the note
+// presentation.dropped (PRESENTATION.md, "What the validators would hold"): both validators give the note, and nothing
+// else, and the package stays sound. The four additions of 9 December 2026 are open with the lead, and drop the
+// document as any field it does not name.
+const presetOf = (d) => d.camera_presets[0];
+const DROPPED = [
+  { ...COMPARED, name: "a document of another format", make: (b) => b.hints((d) => (d.format = "cells.presentation@2")) },
+  { ...COMPARED, name: "a document of another major version", make: (b) => b.hints((d) => (d.schema_version = "2.0.0")) },
+  { ...COMPARED, name: "a field the document does not name", make: (b) => b.hints((d) => (d.window = [0, 1])) },
+  { ...COMPARED, name: "a field of the wrong type", make: (b) => b.hints((d) => (d.says = 7)) },
+  { ...COMPARED, name: "an opening that is no object", make: (b) => b.hints((d) => (d.opening = [])) },
+  { ...COMPARED, name: "a chart's id used twice", make: (b) => b.hints((d) => (d.charts[1].chart_id = "speed")) },
+  { ...COMPARED, name: "a preset's id used twice", make: (b) => b.hints((d) => d.camera_presets.push({ ...presetOf(d) })) },
+  { ...COMPARED, name: "both run_ids and comparison_id", make: (b) => b.hints((d) => (d.opening.run_ids = ["as-set-0"])) },
+  { ...COMPARED, name: "a run that is not declared", make: (b) => b.hints((d) => (delete d.opening.comparison_id, (d.opening.run_ids = ["nowhere"]))) },
+  { ...COMPARED, name: "a comparison that is not declared", make: (b) => b.hints((d) => (d.opening.comparison_id = "nowhere")) },
+  { ...COMPARED, name: "a preset that is not declared", make: (b) => b.hints((d) => (d.opening.camera_preset_id = "top")) },
+  { ...COMPARED, name: "a time outside the valid intervals of its run", make: (b) => b.hints((d) => (d.opening.time_s = 1.5)) },
+  { ...COMPARED, name: "a time just before the start of its run", make: (b) => b.hints((d) => (d.opening.time_s = 0)) },
+  { ...COMPARED, name: "a time with no run that is not refused to hold it against", make: (b) => b.hints((d) => (delete d.opening.comparison_id, (d.opening.run_ids = ["drag-quadrupled"]))) },
+  { ...COMPARED, name: "a side that is not one", make: (b) => b.hints((d) => (d.opening.side = "after")) },
+  { ...COMPARED, name: "a preset whose position is its target", make: (b) => b.hints((d) => (presetOf(d).target = [...presetOf(d).position])) },
+  { ...COMPARED, name: "a preset whose up is not a unit vector", make: (b) => b.hints((d) => (presetOf(d).up = [0, 0, 2])) },
+  { ...COMPARED, name: "a preset whose up lies along its line of sight", make: (b) => b.hints((d) => (presetOf(d).up = [1, 0, 0])) },
+  { ...COMPARED, name: "a chart with no series", make: (b) => b.hints((d) => (d.charts[1].series = [])) },
+  { ...COMPARED, name: "a worked other than rate or turns", make: (b) => b.hints((d) => (d.charts[1].series[0].worked = "mean")) },
+  { ...COMPARED, name: "a pair of other than two series", make: (b) => b.hints((d) => (d.charts[0].kind = "pair")) },
+  { ...COMPARED, name: "a chart that gives a scale", make: (b) => b.hints((d) => (d.charts[0].scale = [0, 40])) },
+  { ...COMPARED, name: "fields as {field_id, drawn} (proposed 9 December 2026, open)", make: (b) => b.hints((d) => (d.opening.fields = [{ field_id: "level", drawn: ["slice"] }])) },
+  { ...COMPARED, name: "an opening's exchange (proposed 9 December 2026, open)", make: (b) => b.hints((d) => (d.opening.exchange = { track_id: "uptake" })) },
+  { ...COMPARED, name: "an opening's trails_of (proposed 9 December 2026, open)", make: (b) => b.hints((d) => (d.opening.trails_of = "shaft-0")) },
+  { ...COMPARED, name: "an opening's select (proposed 9 December 2026, open)", make: (b) => b.hints((d) => (d.opening.select = "shaft-0")) },
+];
+// No breach: what is wrong only against a run, a kind of chart no reader knows yet, and charts past the ones opened
+// first. Both validators pass these with nothing said; the reader says each where it stands (hint).
+const NOT_DROPPED = [
+  { ...COMPARED, name: "a chart of a track no run records", make: (b) => b.hints((d) => (d.charts[0].series[0].track_id = "pressure")) },
+  { ...COMPARED, name: "a kind of chart that is no word of the table", make: (b) => b.hints((d) => (d.charts[0].kind = "bars")) },
+  { ...COMPARED, name: "a rate of a state", make: (b) => b.hints((d) => d.charts.push({ chart_id: "setting", series: [{ track_id: "setting", worked: "rate" }] })) },
+  { ...COMPARED, name: "a strip of a number", make: (b) => b.hints((d) => (d.charts[0].kind = "strip")) },
+  { ...COMPARED, name: "an entity no run declares, kept in the middle", make: (b) => b.hints((d) => (d.opening.centre_on = "nobody")) },
+  { ...COMPARED, name: "a field no run gives", make: (b) => b.hints((d) => (d.opening.fields = ["level"])) },
+  { ...COMPARED, name: "a preset in a frame no run declares", make: (b) => b.hints((d) => (presetOf(d).frame_id = "rig")) },
+  { ...COMPARED, name: "nine charts, one past the first eight opened", make: (b) => b.hints((d) => d.charts.push(...Array.from({ length: 7 }, (_, k) => ({ chart_id: `more-${k}`, series: [{ track_id: "angle" }] })))) },
+  { ...COMPARED, name: "a time at the end of its run", make: (b) => b.hints((d) => Object.assign(d.opening, { time_s: 1, side: "at" })) },
+  { of: "populations", run: "bodies-a", name: "a population's track with no member named", make: (b) => b.hints((d) => (d.charts = [{ chart_id: "sizes", series: [{ track_id: "sizes" }] }])) },
+];
+
+test("a document of hints: what is wrong with its file is a problem, what is wrong in its meaning drops it with a note, in both validators", async () => {
+  const copy = (row, k, kind) => {
+    const folder = path.join(scratch, kind, String(k).padStart(2, "0"));
+    cpSync(path.join(play, row.of), folder, { recursive: true });
+    row.make(breaker(folder, row.run));
+    restamp(folder);
+    return folder;
+  };
+  const dropped = DROPPED.map((row, k) => copy(row, k, "hints-dropped")), passed = NOT_DROPPED.map((row, k) => copy(row, k, "hints-passed"));
+  const said = tool("check_replay_package.py", "--json", ...dropped, ...passed);
+  assert.equal(said.status, 0, said.stderr);
+  const reports = JSON.parse(said.stdout), wrong = [];
+  const codes = (report) => [report.readable, report.problems.map((item) => item.code), report.notes.map((item) => item.code)];
+  for (const [k, row] of [...DROPPED, ...NOT_DROPPED].entries()) {
+    const wanted = [true, [], k < DROPPED.length ? ["presentation.dropped"] : []];
+    const folder = [...dropped, ...passed][k], ours = await checkPackage(folderResolver(folder));
+    if (JSON.stringify(codes(reports[k])) !== JSON.stringify(wanted)) wrong.push(`the tools' validator on ${row.name}: ${JSON.stringify(codes(reports[k]))} ${JSON.stringify(reports[k].problems.map((item) => item.says))}`);
+    if (JSON.stringify(codes(ours)) !== JSON.stringify(wanted)) wrong.push(`the reader's validator on ${row.name}: ${JSON.stringify(codes(ours))} ${JSON.stringify(ours.problems.map((item) => item.says))}`);
+    // The reader drops the document it notes, and gives no hint of it.
+    const hint = await (await openPackage(folderResolver(folder))).hint();
+    if (hint.status !== (k < DROPPED.length ? "dropped" : "read")) wrong.push(`the reader's hint on ${row.name}: ${hint.status}`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test("the reader's hint: what a package opens on, its charts in order with what each run shown cannot give, and none where the manifest names no document", async () => {
+  // Its seconds: about 0.5 (four packages opened). Its reason: the reader's call the view reads in its next round.
+  // bodies-in-medium, by its fixture's numbers: its one run at 1 s, from above, body-0 in the middle and coloured by the
+  // level it met, the level shown, and two charts of body-0 that its run gives whole.
+  const medium = await (await openPackage(folderResolver(path.join(play, "bodies-in-medium")))).hint();
+  assert.deepEqual([medium.status, medium.opening.arms, medium.opening.run_id, medium.opening.time_s, medium.opening.side, medium.opening.preset.preset_id, medium.opening.centre_on, medium.opening.colour_by, medium.opening.fields, medium.opening.left], ["read", [{ case_id: "swimming", run_id: "swimming", refused: false }], "swimming", 1, "at", "above", "body-0", { track_id: "level-met" }, ["level"], []]);
+  assert.deepEqual(medium.charts.map((chart) => [chart.chart_id, chart.kind, chart.known, chart.opened, chart.series, chart.left]), [
+    ["level-met", "line", true, true, [{ track_id: "level-met", entity_id: "body-0", member_id: null, worked: null }], []],
+    ["stock", null, true, true, [{ track_id: "stock", entity_id: "body-0", member_id: null, worked: null }], []],
+  ]);
+  // comparisons: two-models, its time held against as-set's first repeat; the speed is that run's alone, and the reader
+  // says of with-inertia that it records no such track, for the chart and for the colour.
+  const compared = await (await openPackage(folderResolver(path.join(play, "comparisons")))).hint();
+  assert.deepEqual([compared.opening.comparison_id, compared.opening.arms.map((arm) => arm.run_id), compared.opening.run_id, compared.opening.side], ["two-models", ["as-set-0", "with-inertia"], "as-set-0", "before"]);
+  assert.deepEqual(compared.opening.left, [{ run_id: "with-inertia", says: "the run records no track 'speed' to colour by" }]);
+  assert.deepEqual(compared.charts.map((chart) => chart.left), [[{ run_id: "with-inertia", series: 0, says: "the run records no track 'speed'" }], []]);
+  // A package whose manifest names no document answers as before: no hint, and its opening unchanged.
+  const plain = await openPackage(folderResolver(path.join(play, "driven-shaft")));
+  assert.deepEqual([await plain.hint(), plain.presentation, plain.opening.run_id], [{ status: "none" }, null, "drag-1"]);
+  // A kind of chart no reader knows yet is drawn as the default, and said; a ninth chart is listed and not opened.
+  const folder = path.join(scratch, "hints-read");
+  cpSync(path.join(play, "comparisons"), folder, { recursive: true });
+  breaker(folder, "as-set-0").hints((d) => (d.charts[0].kind = "bars", d.charts.push(...Array.from({ length: 7 }, (_, k) => ({ chart_id: `more-${k}`, series: [{ track_id: "angle" }] })))));
+  restamp(folder);
+  const more = await (await openPackage(folderResolver(folder))).hint();
+  assert.deepEqual([more.charts[0].kind, more.charts[0].known, more.charts.map((chart) => chart.opened)], [null, false, [true, true, true, true, true, true, true, true, false]]);
+  assert.match(more.charts[0].said[0], /"bars" is no kind of chart this reader knows/);
+});
+
+test("the opening is worked out in Python as the reader works it out, on every fixture and on a sweep of manifests", () => {
+  // Its seconds: about 0.3 (one Python process). Its reason: the tools' validator holds a hinted time against the run the
+  // reader opens on (spatial_replay_contract.opening_of, presentation_wrong; comparisons.js, presentation.js).
+  const cases = [];
+  const entries = (list) => (Array.isArray(list) ? list.filter((item) => item && typeof item === "object" && typeof item.run_id === "string") : []);
+  const hintsOf = (opening) => ({ format: NAMES.presentation.format, schema_version: NAMES.schema_version, opening });
+  for (const name of FIXTURES) {
+    const manifest = readJson(path.join(play, name, NAMES.manifest_file)), runs = entries(manifest.runs), refused = entries(manifest.refused);
+    const comparisons = Array.isArray(manifest.comparisons) ? manifest.comparisons : [];
+    const variants = [
+      manifest,
+      { ...manifest, comparisons: [] },
+      { ...manifest, comparisons: [...comparisons].reverse() },
+      { ...manifest, comparisons: [5, ...comparisons] },
+      ...comparisons.map((c) => ({ ...manifest, comparisons: [{ ...c, control: "nowhere" }] })),
+      ...comparisons.map((c) => ({ ...manifest, comparisons: [{ ...c, kind: "control", control: undefined }] })),
+      ...comparisons.map((c) => ({ ...manifest, comparisons: [{ ...c, cases: [c.cases?.[0], ...(c.cases ?? [])] }] })),
+      ...comparisons.map((c) => ({ ...manifest, comparisons: [{ ...c, cases: [...(c.cases ?? [])].reverse() }] })),
+    ];
+    for (const variant of variants) {
+      for (const [r, f] of [[runs, refused], [[...runs].reverse(), refused], [runs.slice(0, 1), refused], [runs.slice(1, 3), []], [[], refused], [runs, [...refused].reverse()]]) {
+        cases.push({ manifest: JSON.parse(JSON.stringify(variant)), runs: r, refused: f });
+      }
+    }
+    // A document's opening: each run named (a run, or a refused pick), each comparison, and none.
+    for (const opening of [{}, ...[...runs, ...refused].map((entry) => ({ run_ids: [entry.run_id] })), ...comparisons.filter((c) => typeof c?.comparison_id === "string").map((c) => ({ comparison_id: c.comparison_id }))]) {
+      cases.push({ manifest, runs, refused, document: hintsOf(opening) });
+    }
+  }
+  // Refused picks alone in the first arm, the second and both, and nought to three runs with no comparison.
+  const run = (id, caseId) => ({ run_id: id, case_id: caseId }), pick = run;
+  const control = (cases, controlId) => ({ comparisons: [{ comparison_id: "c", kind: "control", control: controlId, cases }] });
+  for (const [manifest, runs, refused] of [
+    [control(["p", "a"], "p"), [run("a0", "a")], [pick("p0", "p")]],
+    [control(["a", "p"], "a"), [run("a0", "a")], [pick("p0", "p")]],
+    [control(["p", "q"], "p"), [], [pick("p0", "p"), pick("q0", "q")]],
+    [{ comparisons: [{ comparison_id: "s", kind: "sweep", cases: ["q", "a", "p"] }] }, [run("a0", "a")], [pick("p0", "p"), pick("q0", "q")]],
+    ...[0, 1, 2, 3].map((n) => [{ comparisons: [] }, Array.from({ length: n }, (_, k) => run(`r${k}`, `c${k}`)), [pick("p0", "p")]]),
+  ]) {
+    cases.push({ manifest, runs, refused });
+    cases.push({ manifest, runs, refused, document: hintsOf({ time_s: 0 }) });
+  }
+  const said = python(["-c", `import json, sys\nsys.path.insert(0, ${JSON.stringify(TOOLS)})\nfrom lib import replay_contract as C\nout = []\nfor case in json.load(sys.stdin):\n    if "document" in case:\n        out.append(list(C.presentation_wrong(case["document"], case["manifest"], case["runs"], case["refused"])))\n    else:\n        out.append(C.opening_of(case["manifest"], case["runs"], case["refused"]))\nprint(json.dumps(out))`], { input: JSON.stringify(cases) });
+  assert.equal(said.status, 0, said.stderr);
+  const theirs = JSON.parse(said.stdout);
+  assert.ok(cases.length > 400, String(cases.length));
+  const differ = [];
+  for (const [k, item] of cases.entries()) {
+    // A document's verdict as whether it is sound (its words are each language's own), and what it opens on.
+    const ours = item.document ? Object.values(presentationWrong(item.document, item.manifest, item.runs, item.refused)).map((value, n) => (n === 0 ? value === null : value)) : openingOf(item.manifest, item.runs, item.refused);
+    if (item.document) theirs[k][0] = theirs[k][0] === null;
+    if (JSON.stringify(ours) !== JSON.stringify(theirs[k])) differ.push(`${JSON.stringify(item).slice(0, 300)}: ${JSON.stringify(ours)} and ${JSON.stringify(theirs[k])}`);
+  }
+  assert.deepEqual(differ.slice(0, 5), []);
+});
+
+test("a chart of a hint is held as the viewer's one reader of charts holds it, and its rules are one in both validators", () => {
+  // Its seconds: about 0.2 (one Python process). Its reason: the form is the charts' (src/charts/request.js, readCharts
+  // with a hint asking); a document is closed, so a field the form does not name drops it, which readCharts passes over.
+  const form = { chart_id: "c", label: "Words", kind: "line", series: [{ track_id: "t", entity_id: "e", member_id: "m", worked: "rate" }] };
+  const charts = [
+    form, { ...form, label: null }, { ...form, label: "" }, { ...form, kind: null }, { ...form, kind: "bars" }, { ...form, kind: "" },
+    { ...form, chart_id: undefined }, { ...form, chart_id: null }, { ...form, chart_id: "a b" }, { ...form, scale: [0, 1] }, { ...form, scale: null },
+    { ...form, series: [] }, { ...form, series: {} }, { ...form, series: [5] }, { ...form, series: [{}] }, { ...form, series: [{ track_id: "t", worked: "mean" }] },
+    { ...form, series: [{ track_id: "t", entity_id: "bodies:17" }] }, { ...form, series: [{ track_id: "t", entity_id: "bodies:017" }] }, { ...form, series: [{ track_id: "t", entity_id: null, member_id: null, worked: null }] },
+    { ...form, series: [{ track_id: "t", member_id: 3 }] }, { ...form, label: 7 }, { ...form, kind: 7 }, { ...form, kind: "pair" }, { ...form, kind: "pair", series: [form.series[0], form.series[0]] },
+    5, null, [], { ...form, window: [0, 1] }, { ...form, series: [{ track_id: "t", window: 2 }] },
+  ].map((chart) => JSON.parse(JSON.stringify(chart ?? null)));
+  const unnamed = (chart) => chart !== null && typeof chart === "object" && !Array.isArray(chart) && (Object.keys(chart).some((key) => !NAMES.presentation.chart_keys.includes(key) && key !== "scale") || (Array.isArray(chart.series) && chart.series.some((one) => one && typeof one === "object" && Object.keys(one).some((key) => !NAMES.presentation.series_keys.includes(key)))));
+  const said = python(["-c", `import json, sys\nsys.path.insert(0, ${JSON.stringify(TOOLS)})\nfrom lib import replay_contract as C\nprint(json.dumps([C.chart_wrong(chart, set()) is not None for chart in json.load(sys.stdin)]))`], { input: JSON.stringify(charts) });
+  assert.equal(said.status, 0, said.stderr);
+  const theirs = JSON.parse(said.stdout), wrong = [];
+  for (const [k, chart] of charts.entries()) {
+    const ours = chartWrong(chart, new Set()) !== null, one = readCharts([chart], { asks: "hint" }).breaches.length > 0;
+    if (ours !== theirs[k]) wrong.push(`${JSON.stringify(chart)}: the reader ${ours}, the tools ${theirs[k]}`);
+    if (ours !== (one || unnamed(chart))) wrong.push(`${JSON.stringify(chart)}: the reader ${ours}, readCharts ${one}`);
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test("a package that is no example may use the engine's registered names, at the source level and at the play level", async () => {
@@ -2636,7 +2852,7 @@ test("bricks, built for step 6: the packager's cut read back through the reader'
 });
 
 const SCHEMAS = path.join(ROOT, "schema", "spatial_replay");
-const SCHEMA_NAMES = ["experiment_package", "run_view", "source_arrays", "replay", "events", "refused"];
+const SCHEMA_NAMES = ["experiment_package", "run_view", "source_arrays", "replay", "events", "refused", "presentation"];
 const schemaOf = (name) => readJson(path.join(SCHEMAS, `${name}.schema.json`));
 const KEYWORDS = new Set(["$schema", "$comment", "$defs", "title", "description", "$ref", "type", "const", "enum", "pattern", "minLength", "minimum", "maximum", "exclusiveMinimum", "items", "minItems", "maxItems", "uniqueItems", "required", "properties", "additionalProperties", "propertyNames", "minProperties", "allOf", "anyOf", "oneOf", "not", "if", "then", "else"]);
 const isPlain = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -2721,6 +2937,7 @@ function schemaDocuments(folder) {
     if (typeof view.events === "string") found.push(["events", path.posix.join(base, view.events)]);
   }
   for (const entry of manifest.refused ?? []) found.push(["refused", entry.file]);
+  if (manifest.presentation) found.push(["presentation", manifest.presentation.file]);
   return { level: manifest.level, runs: manifest.runs.length, found };
 }
 
@@ -2921,7 +3138,7 @@ test("every document of every sound package fits its schema at both levels, and 
   }
   // Nothing was passed over: every run's view was held, and each schema at each level where its document is.
   assert.equal(views, runs);
-  assert.deepEqual([...used.keys()].sort(), ["events play", "events source", "experiment_package play", "experiment_package source", "refused play", "refused source", "replay play", "run_view play", "run_view source", "source_arrays source"]);
+  assert.deepEqual([...used.keys()].sort(), ["events play", "events source", "experiment_package play", "experiment_package source", "presentation play", "presentation source", "refused play", "refused source", "replay play", "run_view play", "run_view source", "source_arrays source"]);
 
   // Each breach above, made again on a copy: its document no longer fits its schema.
   const targets = { manifest: () => NAMES.manifest_file, view: (run) => `runs/${run}/view.json`, index: (run) => `runs/${run}/replay.json`, events: (run) => `runs/${run}/events.json`, refused: (run) => `runs/${run}/REFUSED.json` };

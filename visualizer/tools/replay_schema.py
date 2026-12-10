@@ -10,7 +10,7 @@
 The files (schema/SPATIAL_REPLAY.md is the readable contract; tests/spatial_replay.test.mjs holds them):
   * registry.json: the whole name table, `names()` of tools/lib/replay_contract.py, as the contract's own JSON bytes.
   * One JSON Schema (draft 2020-12) for each document of a package: experiment_package, run_view, source_arrays,
-    replay, events and refused (.schema.json each).
+    replay, events, refused and presentation (.schema.json each).
   * In schema/SPATIAL_REPLAY.md, between its marks, the table of the kinds of track (their arrays, axes, dtypes and
     interpolations) and the table of the kinds of shape (their dimensions), from the validator's TRACKS and SHAPES; the
     table of capabilities, from the name table; and the table of codes, from the validator's CODES.
@@ -220,6 +220,10 @@ def manifest_schema():
             "runs": array_of(run, minItems=1),
             "comparisons": {"description": "How the package's runs relate, each a comparison of a kind of the table: required, and empty where there are none.", **array_of(comparison)},
             "refused": array_of(refused),
+            "presentation": {
+                "description": "Optional (revision 2.0, step 7): the document of hints on how the package is first shown, by its path (presentation.schema.json); at the play level `documents`, its file by its path with its length and digest, as a refused pick's entry gives its file's. What is wrong here is a problem; what is wrong in the document's meaning is a note, and the document is dropped.",
+                **obj(["file"], {"file": ref("path"), "documents": {"description": "At the play level, an object: the document's file by its path, with its length and digest. The validators look up that path and read no other entry, and read none at the source level."}}),
+            },
             "provenance": {"type": "object"},
             "visibility": {"enum": list(C.VISIBILITIES)},
             "licence": ref("words"),
@@ -229,7 +233,7 @@ def manifest_schema():
         },
         allOf=[
             when(has("level", {"const": source}), {"properties": {"runs": {"items": {"required": ["source_arrays"], "properties": {"replay": False}}}}}),
-            when(has("level", {"const": play}), {"properties": {"runs": {"items": {"required": ["replay", "documents"], "properties": {"source_arrays": False, "documents": {"type": "object"}}}}, "refused": {"items": {"required": ["documents"], "properties": {"documents": {"type": "object"}}}}}}),
+            when(has("level", {"const": play}), {"properties": {"runs": {"items": {"required": ["replay", "documents"], "properties": {"source_arrays": False, "documents": {"type": "object"}}}}, "refused": {"items": {"required": ["documents"], "properties": {"documents": {"type": "object"}}}}, "presentation": {"required": ["documents"], "properties": {"documents": {"type": "object"}}}}}),
         ],
     )
     return schema(f"{C.PACKAGE_FORMAT}: the manifest of a spatial replay package, at either level", f"{C.MANIFEST_FILE} at the package's top.", defs, body)
@@ -831,6 +835,52 @@ def refused_schema():
     return schema("A refused pick's file", "The file of a pick an engine check refused (the manifest's refused[].file), at either level.", defs, body)
 
 
+def presentation_schema():
+    """The document of hints on how a package is first shown (revision 2.0, step 7; docs/spatial_replay_v2/
+    PRESENTATION.md), at either level. A document this schema refuses is no package's problem: the validators drop it
+    whole with the note presentation.dropped, and the package stays sound. That an id of the opening names a run, a
+    comparison or a preset that is declared, a preset's tests, and a hinted time against its run are the validators'. A
+    field the document does not name drops it (the lane's choice), so each object is closed."""
+    defs = common_defs()
+    member = C.ID_PATTERN.rstrip("$") + C.MEMBER_MARK + C.MEMBER_NUMBER_PATTERN.lstrip("^")
+    defs["entity"] = {"description": "An entity's id, or a member of a population: the population's id, a colon and its number in decimal digits written the one way.", "anyOf": [ref("id"), {"type": "string", "pattern": member}]}
+    nothing = {"type": "null"}
+    series = obj(
+        ["track_id"],
+        {"track_id": ref("id"), "entity_id": {"anyOf": [ref("entity"), nothing]}, "member_id": {"anyOf": [ref("id"), nothing]}, "worked": {"anyOf": [{"enum": list(C.WORKED)}, nothing]}},
+        additionalProperties=False,
+    )
+    pair = when(has("kind", {"const": "pair"}), {"properties": {"series": {"minItems": C.PAIR_SERIES, "maxItems": C.PAIR_SERIES}}})
+    chart = obj(
+        ["chart_id", "series"],
+        {"chart_id": ref("id"), "label": {"type": ["string", "null"]}, "kind": {"description": f"A word of the viewer's table of kinds ({', '.join(C.CHART_KINDS)}); another word is drawn as the viewer's default, and is no breach. The recorder refuses it.", "type": ["string", "null"]}, "series": array_of(series, minItems=1)},
+        additionalProperties=False,
+        allOf=[pair],
+    )
+    preset = obj(list(C.PRESET_KEYS), {"preset_id": ref("id"), "label": ref("words"), "frame_id": ref("id"), "position": ref("triple"), "target": ref("triple"), "up": ref("triple")}, additionalProperties=False)
+    colour = {"oneOf": [obj([way], {key: ref("id") for key in keys}, additionalProperties=False) for way, keys in C.COLOUR_KEYS.items()]}
+    opening = obj(
+        properties={
+            "run_ids": array_of(ref("id"), minItems=min(C.OPENING_RUNS), maxItems=max(C.OPENING_RUNS), uniqueItems=True),
+            "comparison_id": ref("id"),
+            "time_s": ref("number"),
+            "side": {"enum": list(C.SIDES)},
+            "camera_preset_id": ref("id"),
+            "centre_on": ref("entity"),
+            "colour_by": colour,
+            "fields": array_of(ref("id"), uniqueItems=True),
+        },
+        additionalProperties=False,
+        **{"not": {"required": ["run_ids", "comparison_id"]}},
+    )
+    body = obj(
+        ["format", "schema_version"],
+        {"format": {"const": C.PRESENTATION_FORMAT}, "schema_version": ref("version"), "says": ref("words"), "opening": opening, "charts": array_of(chart), "camera_presets": array_of(preset)},
+        additionalProperties=False,
+    )
+    return schema(f"{C.PRESENTATION_FORMAT}: how a spatial replay package is first shown, at either level", f"The document of hints the manifest's `presentation` names ({C.PRESENTATION_FILE} as the recorder writes it), at most {C.PRESENTATION_LIMIT:,} bytes. A document this schema refuses is dropped whole with the note presentation.dropped, and the package stays sound.", defs, body)
+
+
 # ---------------------------------------------------------------- the files
 
 
@@ -844,6 +894,7 @@ def files():
         "replay.schema.json": index_schema("play"),
         "events.schema.json": events_schema(),
         "refused.schema.json": refused_schema(),
+        "presentation.schema.json": presentation_schema(),
     }
     return {name: C.json_bytes(data) for name, data in documents.items()}
 

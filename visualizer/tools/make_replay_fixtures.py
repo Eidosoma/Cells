@@ -167,10 +167,17 @@ def declared(*entries):
     return [{"parameter_id": name, "label": PARAMETERS[name][0], "unit": PARAMETERS[name][1]} for name in names]
 
 
-def manifest(experiment, subjects, runs, capabilities, refused=None, comparisons=()):
+def hinted(folder, hints):
+    """Write a fixture's document of hints on how it is first shown (revision 2.0, step 7; PRESENTATION.md) at its top,
+    with the format and the version, and give the manifest's entry that names it."""
+    write_json(folder / C.PRESENTATION_FILE, {"format": C.PRESENTATION_FORMAT, "schema_version": C.SCHEMA_VERSION, **hints})
+    return {"file": C.PRESENTATION_FILE}
+
+
+def manifest(experiment, subjects, runs, capabilities, refused=None, comparisons=(), presentation=None):
     """A source manifest of a fixture: its words, its parameters (those its runs and refused picks give), its runs (and the
-    picks a check refused, where there are any), the comparisons it states (none unless given), and that its numbers are
-    invented."""
+    picks a check refused, where there are any), the comparisons it states (none unless given), its document of hints
+    (`hinted`, where it has one), and that its numbers are invented."""
     data = {
         "format": C.PACKAGE_FORMAT,
         "schema_version": C.SCHEMA_VERSION,
@@ -190,6 +197,8 @@ def manifest(experiment, subjects, runs, capabilities, refused=None, comparisons
     }
     if refused is not None:
         data["refused"] = refused
+    if presentation is not None:
+        data["presentation"] = presentation
     return data
 
 
@@ -1953,6 +1962,18 @@ def comparisons(out):
         {"comparison_id": "across-drag", "kind": "sweep", "label": "Across the drag", "says": "The same schedule at three values of the drag.", "cases": ["as-set", "drag-doubled", "drag-quadrupled"], "parameter_ids": ["drag"], "aligned_at": {"event_kind": "example.setting_changed", "n": 0}},
         {"comparison_id": "two-models", "kind": "models", "label": "With no inertia, and with inertia", "says": "Two models of one shaft.", "cases": ["as-set", "with-inertia"], "same": "The same drag and the same schedule of the drive's setting.", "pairs": {"tracks": [{"as-set": "speed", "with-inertia": "spin"}]}},
     ]
+    # How it is best first shown (revision 2.0, step 7): the two models just before the setting changes, its time held
+    # against as-set's first repeat. The speed is as-set's alone (with-inertia calls it spin), so its chart and its colour
+    # are wrong against one of the two runs: no breach, and the reader says so for that run.
+    hints = hinted(folder, {
+        "says": "Opens on the two models just before the setting changes: the speed with no inertia, and the turns a second of the shaft.",
+        "opening": {"comparison_id": "two-models", "time_s": 0.5, "side": "before", "camera_preset_id": "side", "centre_on": "shaft-0", "colour_by": {"track_id": "speed"}},
+        "charts": [
+            {"chart_id": "speed", "label": "The speed with no inertia", "series": [{"track_id": "speed"}]},
+            {"chart_id": "turns", "series": [{"track_id": "angle", "worked": "turns"}]},
+        ],
+        "camera_presets": [{"preset_id": "side", "label": "From the side", "frame_id": "world", "position": [40.0, 0.0, 6.0], "target": [0.0, 0.0, 6.0], "up": [0.0, 0.0, 1.0]}],
+    })
     write_json(
         folder / C.MANIFEST_FILE,
         manifest(
@@ -1962,6 +1983,7 @@ def comparisons(out):
             ["raw_binary@1", "phase_attachment@1", "entity_quantity@1"],
             refused=[refused],
             comparisons=stated,
+            presentation=hints,
         ),
     )
     return folder
@@ -3007,6 +3029,18 @@ def bodies_in_medium(out, count=32, cells=(16, 8, 4)):
     view["body_models"] = models
     write_run(folder, "swimming", view, arrays, events=events)
     runs = [run_entry("swimming", "swimming", f"{count} bodies in a medium", {"bodies": count, "speed_nm_s": speed, "sample_interval_s": dt})]
+    # How the picture is best first shown (revision 2.0, step 7): at 1 s, while some drives are set to reverse, from above
+    # the medium, the first body kept in the middle and coloured by the level it met, the medium's level shown, and two
+    # charts of the first body: the level it met, and what it holds.
+    hints = hinted(folder, {
+        "says": "Opens at 1 s, from above the medium, on the first body: the level it met, and what it has taken.",
+        "opening": {"run_ids": ["swimming"], "time_s": 1.0, "camera_preset_id": "above", "centre_on": "body-0", "colour_by": {"track_id": "level-met"}, "fields": ["level"]},
+        "charts": [
+            {"chart_id": "level-met", "label": "The level the first body met", "kind": "line", "series": [{"track_id": "level-met", "entity_id": "body-0"}]},
+            {"chart_id": "stock", "label": "What the first body holds", "series": [{"track_id": "stock", "entity_id": "body-0"}]},
+        ],
+        "camera_presets": [{"preset_id": "above", "label": "From above the medium", "frame_id": "world", "position": [0.0, 0.0, 40000.0], "target": [0.0, 0.0, 0.0], "up": [0.0, 1.0, 0.0]}],
+    }) if folder.name == "bodies-in-medium" else None
     write_json(
         folder / C.MANIFEST_FILE,
         manifest(
@@ -3014,6 +3048,7 @@ def bodies_in_medium(out, count=32, cells=(16, 8, 4)):
             [{"id": "subject-0", "label": "Invented bodies in an invented medium"}],
             runs,
             capabilities,
+            presentation=hints,
         ),
     )
     return folder
