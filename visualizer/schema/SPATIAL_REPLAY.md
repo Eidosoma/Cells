@@ -302,7 +302,7 @@ is no breach:
 | `centre_on` | An entity's id of the id form, or a member's id of a population (`<population>:<number>`): an entity whose id is words but not an id cannot be named here (the lane's choice, open to the lead). |
 | `colour_by` | `{track_id}`, with `member_id` where given, or `{field_id}`: one of the two, of ids. |
 | `fields` | A list of the fields shown first, each once, each a field's id or `{field_id, drawn}`: `field_id` an id, `drawn` (optional; `null` is not given) a list of words, the ways it is drawn. How a field is drawn is the viewer's default but where `drawn` names its ways. |
-| `exchange` | `{track_id}`, with `entity_id` where given (`null` is not given): what moved between bodies and a field, shown first, for every body or for the one named. `track_id` an id; `entity_id` an entity's id of the id form or a member's, as `centre_on` (the lane's choice, by the same rule as the lead's O27). |
+| `exchange` | `{track_id}`, with `entity_id` where given (`null` is not given): what moved between bodies and a field, shown first, for every body or for the one named. `track_id` an id; `entity_id` an entity's id of the id form or a member's, as `centre_on` (the lane's choice, by the same rule as the lead's O27, agreed by the lead on 10 December 2026). |
 | `trails_of` | An entity's id of the id form, or a member's: the trails shown first, of every body of that entity's type or every member of that member's population, its own standing out. |
 | `select` | An entity's id of the id form, or a member's: the part whose card is open first. |
 

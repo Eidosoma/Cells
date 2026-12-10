@@ -622,9 +622,9 @@ where it is wrong in the document itself.
   object of `field_id` and `drawn`, a `field_id` that is not an id, a `drawn` that is not a list of words (null is not
   given); a field given twice, by its id or in an object; an `exchange` that is not an object of `track_id` and
   `entity_id`, its track not an id, its entity not of an id's form or a member's; a `trails_of` or a `select` not of
-  that form (the lead's O27, as `centre_on`). That the exchange's `entity_id` is held to the same form is *the lane's
-  choice, by the same rule*: the lead's list names `centre_on`, a series' `entity_id`, `pairs.entities`, `trails_of`
-  and `select`.
+  that form (the lead's O27, as `centre_on`). That the exchange's `entity_id` is held to the same form is the lane's
+  choice, by the same rule (the lead's list names `centre_on`, a series' `entity_id`, `pairs.entities`, `trails_of`
+  and `select`), and the lead agreed to it (`FOR_THE_LEAD.md`, "The promotion prepared by the lane", 10 December 2026).
 - **Wrong against a run** (no breach: the reader says it for that run, and the recorder refuses it): a field the run
   does not give (as before); a volume of a field the run gives that it cannot take; an exchange's track the run does
   not record, or not of kind `exchange`, or one that records nothing of the entity named (not among its `entity_ids`,
