@@ -267,7 +267,7 @@ POPULATION_PAIRS = (("birth_s", "born"), ("death_s", "retired"), ("parent", "has
 # places, with `has_seam`, its flag (SEAM_PAIR), over [entity, end, xyz]: in the frame of the
 # surface whose faces are the members it joins (the surface's own frame, agreed by the lead on 9
 # December 2026), with the origin its population states once (SEAM_ORIGIN, as a declared seam's
-# segment states one: the lane's choice, open to the lead). A population that joins needs
+# segment states one: agreed by the lead on 9 December 2026). A population that joins needs
 # junctions@1 as a junction's relationships do.
 JUNCTION_FIELDS = ("joins", "from_entity_id", "to_entity_id", "seam_origin")
 SEAM_ORIGIN = "seam_origin"
