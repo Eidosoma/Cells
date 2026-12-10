@@ -137,6 +137,10 @@ file, 37 tests (9 December 2026). Claim 14 and its row add two ids, the test 0.0
 under 0.01 s, and neither compiles or runs a world: the whole file, 39 tests, 1.2 s by pytest's own
 count (9 December 2026). Claim 15 and its six rows add seven ids, the test 0.02 s and each row
 under 0.01 s, and none compiles or runs a world: the whole file, 46 tests (9 December 2026).
+The four additions to an opening (approved by the lead on 10 December 2026) add nine ids: a test
+of their writing (0.03 s), and twelve rows of refusal in place of the four that refused them as
+fields the document does not name (each under 0.005 s); none compiles or runs a world
+(10 December 2026).
 """
 
 import ast
@@ -1239,8 +1243,7 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         ),
         # Revision 2.0, step 7: what a validator would drop of a document of hints, each sentence of
         # the note presentation.dropped, and what is wrong against a run, which the recorder refuses
-        # too; and the four additions of 9 December 2026, open with the lead and refused as fields
-        # the document does not name.
+        # too.
         (dict(presentation=[HINTS]), "a dictionary of says, opening, charts and camera_presets"),
         (dict(presentation=HINTS | {"format": "x"}), r"gives \['format'\]: the recorder's"),
         (dict(presentation=HINTS | {"window": [0, 1]}), "it gives 'window', which the document"),
