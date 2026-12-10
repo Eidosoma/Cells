@@ -217,7 +217,8 @@ export const NAMES = Object.freeze({
     "whole": 9007199254740991,
     "depth": 64,
     "axes": 8,
-    "places": 16
+    "places": 16,
+    "shared": 268435456
   },
   "patterns": {
     "id": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",

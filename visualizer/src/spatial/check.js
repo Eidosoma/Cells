@@ -855,26 +855,37 @@ export function checkIndex(add, data, file, runId, view = null) {
 }
 
 /**
- * No chunk shares bytes of a data file with another, of its array or of another (F3 of the search, 10 December 2026,
- * the lane's proposal; the tools' validator's shared_bytes): every chunk's span sorted once and swept, before any byte
- * is read, a chunk that begins before the furthest end so far is chunk.bounds, and its array is not read on.
+ * The bytes a run's chunks declare that another of its chunks declares too, held to NAMES.limits.shared before any byte
+ * is read (F3 of the search, 10 December 2026, the lane's proposal; the tools' validator's shared_bytes): a share is
+ * allowed (the viewer's own packages of bodies give two arrays one span of a data file). Each play chunk's span, as its
+ * bytes are read whatever else it gives, swept once in order: the bytes shared are their lengths past the bytes they
+ * cover. Past the limit, size.cap, and no array with a chunk that shares is read on: every such chunk is found (the one
+ * that holds the furthest end with the one that begins before it), so no order of the arrays decides which.
  */
 function sharedBytes(add, file, arrays, sound, broken) {
   const spans = [];
-  Object.entries(arrays).forEach(([key, d], order) => d.chunks.forEach((chunk, k) => {
-    if (isObject(chunk) && typeof chunk.resource === "string" && isCount(chunk.byte_offset) && isCount(chunk.byte_length) && chunk.byte_length > 0) spans.push([chunk.resource, chunk.byte_offset, chunk.byte_offset + chunk.byte_length, order, k, key]);
-  }));
+  for (const [key, d] of Object.entries(arrays)) {
+    for (const chunk of d.chunks) if (isObject(chunk) && typeof chunk.resource === "string" && isCount(chunk.byte_offset) && isCount(chunk.byte_length) && chunk.byte_length > 0) spans.push([chunk.resource, chunk.byte_offset, chunk.byte_offset + chunk.byte_length, key]);
+  }
   const before = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-  spans.sort((a, b) => before(a[0], b[0]) || a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || a[4] - b[4]);
-  const reach = new Map();
-  for (const [resource, start, end, , k, key] of spans) {
-    if (start < (reach.get(resource) ?? 0)) {
-      add("chunk.bounds", `${file}: chunk ${k} of ${JSON.stringify(key)} shares bytes of ${resource} with another chunk (from byte ${start.toLocaleString("en-US")}).`, file, `arrays.${key}.chunks[${k}]`);
-      delete arrays[key];
-      sound.delete(key);
-      broken.add(key);
+  spans.sort((a, b) => before(a[0], b[0]) || a[1] - b[1] || a[2] - b[2]);
+  const reach = new Map(), sharing = new Set(); // resource -> [the furthest end so far, its array]
+  let shared = 0;
+  for (const [resource, start, end, key] of spans) {
+    const [furthest, holder] = reach.get(resource) ?? [0, null];
+    if (start < furthest) {
+      shared += Math.min(end, furthest) - start;
+      sharing.add(key).add(holder);
     }
-    reach.set(resource, Math.max(reach.get(resource) ?? 0, end));
+    if (end > furthest) reach.set(resource, [end, key]);
+  }
+  const limit = NAMES.limits.shared;
+  if (shared <= limit) return;
+  add("size.cap", `${file}: its chunks declare ${shared.toLocaleString("en-US")} bytes that another of its chunks declares too, over the limit of ${limit.toLocaleString("en-US")}: the arrays that share are not read.`, file, "arrays");
+  for (const key of sharing) {
+    delete arrays[key];
+    sound.delete(key);
+    broken.add(key);
   }
 }
 
