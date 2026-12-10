@@ -1555,3 +1555,17 @@ refusal of a `sample` axis's map are built in both validators, each in its own c
 lead" is turned to its answer; main at `398e54c07` and the refreshed Engine map are merged; the whole is checked and
 pushed as one head. The promotion's own steps (the version, Milestone 0's recording, the renames, the status line)
 stay the lead's.
+
+### The promotion prepared by the lane: the lead's second word, 10 December 2026
+
+The lane answered that the four additions go in before promotion, that one combined head is pushed as the viewer's
+branch, and that it holds the optional `entity_id` of `opening.exchange` to the same form of id as O27 names. It
+offered to prepare the promotion's renames on its branch. The lead agreed to all of it, and said **yes** to the
+offer: the lane prepares the renames to `visualizer/tests/engine-packages/m0-free-rotor/`, the recorder's version
+`0.4.0` in every place, and the two assertions on a recording's source, so that the lead's promotion pass is three
+things and no more: the two lines for `visualizer/tools/pack_fields.py` in the gate's lists
+(`scripts/gates/freeze_snapshot.py`, `scripts/gates/gate_steps.py`), Milestone 0 recorded from a frozen snapshot
+into `visualizer/tests/engine-packages/m0-free-rotor/`, and the status line of the contract's text. The lead's
+independent review of `ccd7edcf0..f4e496df6`, by a reviewer who built none of it, is under way at `8654ae820`; when
+the combined head is ready the lane sends its SHA, its checks and the engine's commits after `02392d392`, and the
+lead finishes the review of what changed and runs the combined gate.
