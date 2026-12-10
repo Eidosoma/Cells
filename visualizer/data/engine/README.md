@@ -182,6 +182,15 @@ merge of the Lean track's tip, which changed files under `lean/` only. Its expor
 one's but for the revision it states: 75 laws, six kinds, 37 operators and 14 active models, no
 declaration changed and no line moved. Its rename map is the same as the fifth one's.
 
+A second 10 December refresh uses clean main revision `398e54c07e377d8870158b33714415760180dc28`,
+after the second part of FR-84's second phase, buffered and charged voxels on the exchange's grid
+(D496). Its export lists 75 laws, six kinds, 37 operators and 14 active models, as before, and no
+declaration changed; two pieces' declaration lines moved (`cells.operator.continuum_field_exchange@1`
+and `cells.operator.local_species_reactions@1`). The exchange's buffered variant, which a world
+selects by declaring an electrolyte for the field, and the two state fields it adds to the
+second-phase variant's are not in it, any more than that variant and its three: the export lists
+the operator's first-phase declaration. Its rename map is the same as the first 10 December one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
