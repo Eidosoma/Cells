@@ -650,6 +650,49 @@ it, which changed only the check (`reader_scale.mjs`); a reader's wall times are
 
 **The largest that passes end to end.** **Without running out of memory: every size up to the limit.** The largest measured, 256 an axis at 51 saved times (54 rows; a play package of 4.28 GB whose fields are 4,277,666,224 bytes, 3.98 GiB of the 4 GiB), was recorded, packed in 2.26 GB at most, and checked whole by the tools' validator in 621 MB and by the reader's whole check in 405 MB; the recorder held 5.90 GB, the producer's arrays handed in whole, all under a cap of 8 GiB. The Large case at 12 saved times (15 rows, 4,811,259,904 bytes of fields) is over the limit, and the packager refused it, writing nothing. **Without the page held more than a frame: none, as measured.** The reader's whole check, paced, held the thread no longer than a frame between its yields at any size (at most 12 to 17 ms of its own time); at the Large case, with the reading of its data files, it was held 17 to 40 ms a few times a run. Opening a run, before any check, held it 22 to 34 ms at the smallest cases and 72 to 76 ms near the limit, and a present mask read whole held it up to 25 ms at 256 an axis and 111 to 114 ms at the Large case; both are the reader's as it stood before this round, and both grow with the size. Nothing locks the page: no stall measured passed 114 ms of the thread's own time. These are Node's figures, one run a case at `bde02a304`; a browser was not measured. In the lead's words, without out-of-memory or the page locked up, the ceiling measured is the limit itself.
 
+**The reader's loose ends, 10 December 2026** (on the branch `spatial-replay-20-polish-data`, after the view's round
+that runs each run's check paced on the page: `VIEWER_AND_PACKAGER.md`, section 18). Nothing of the contract changed: no
+field, no code, no verdict, and the problems are said in the same words and order (the sweeps of the reader, old
+against new, at no difference). What changed, in the reader alone:
+
+- **The rows a page looks at are held first.** `RunView.fieldRowsFirst([{ fieldId, time, side }, ...])` names them,
+  before the check or while it runs (as the playhead moves); the check takes those rows next, then goes on in its
+  order, and gives the page a step after each row so that it may draw it and move its asking. Each row's facts are kept,
+  and what is said of a field is said once its rows are all read, from those facts in the order of the rows, so the
+  order rows are taken in changes no word; a chunk's least and most is held once the last of its rows is added. On a
+  field of 128 an axis and 12 saved times, in Node, paced: the row looked at was held 3.5 s after the check began, six
+  rows after its first, and is now its first, 0.4 s after; the check took 4.4 s, now 2.7 s.
+- **Each data file is read once by the check,** and the row asked for first once for the check and the picture
+  together: a file of fields' rows is read with its rows (its digest and every check of its rows at once), the others
+  first; a row's files are let go once no row left needs them, but those of a row asked for first, which the page then
+  reads held. Counted by the resolver's own calls: `field-grid`'s run `solved`, 28 data files, 67 fetches in its check
+  (2 files once, 15 twice, 5 three times, 5 four times) and 1 for the picture, now 27 and none (the 28th, its times, read
+  before by the picture's call); the field of 128 an axis, 39 data files, 98 fetches of 335.5 MB and 2 for the picture
+  (8.4 MB), now 38 of 118.5 MB and none. A data file's problem is said where the check has always said it, among the
+  others in the index's order.
+- **The store's budget is the page's** throughout: the check no longer sets it to no limit. It holds beyond it only
+  the run's data files that are not fields' rows, and the files of the rows it is reading, each pinned
+  (`ArrayStore.pin`) so that the page's own reads never evict them; when it ends, is stopped or fails it unpins them,
+  and lets go of what it alone fetched while the store holds more than its budget.
+- **A data file let go all the same is read again,** before the arrays in it are read on: the same bytes, checked as
+  before; others, `resource.digest`, the run refused. Before, an array whose file was let go was taken for one that could
+  not be read, and silently not held.
+- **The check's longest hold is its own, counted whole.** The stretch before each fetch it waits on, and the last
+  after its last step, were not counted, and the arrays that are not a field's were held in one stretch: measured from
+  outside (an event-loop probe, Node, a slice of 8 ms), `bodies-in-medium` of 32 bodies held 11.1 ms at once where the
+  check said 0.7, and of 256 bodies 52.2 ms where it said 13.6. Each track's entry is now a step, a chunk's least and
+  most a plane a step, and every stretch is counted: 8.5 ms against 8.3, 16.0 against 15.8, and on the field of 128 an
+  axis 15.0 against 14.5 (a chunk's first view, its values held finite, is now the longest step). So of the 57 and 85 ms
+  the view measured of a page's longest task at 128 and 256 an axis, the reader's own is at most what it now says
+  (about 15 ms in Node); the rest is the page's own work in the same task, at the check's pauses (its card written, and
+  the picture placed again as rows are held: `spatial_checks.js`), which this round did not measure in a browser. `onProgress`'s `done` is the check's own
+  work, in its own units, not cells.
+- **`framesAt` for the frames a caller wants** (`frames`, a list of ids or a mask, made once): only those and what they
+  hang from are read and composed, bit for bit `frame()`. A picture of 32 bodies on their own shapes: every frame typed
+  read the pose track once and 160 phase tracks (224 `lives`); the 32 bodies' frames alone, the pose track once and no
+  phase track (64 `lives`); each body's `frame()` alone, 64 `frame`, 32 `pose`. At 256 bodies: 1,280 phase tracks and
+  1,792 `lives` against none and 512.
+
 ## What is missing, and why it is general
 
 Revision 1.6 records values on things: on an entity, on a curve's points and, in the lane's proposals, on a

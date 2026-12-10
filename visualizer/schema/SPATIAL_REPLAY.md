@@ -1035,7 +1035,14 @@ sampled in; and each level made again from that row of level 0. A reader that pl
 ended holds each chunk it draws to its resource's digest, to being finite and to its time bounds as it reads it (as
 every array's), and draws a saved row of a field only once its whole check has held that row (the reader's
 `RunView.fieldRowsHeld`); it never says a run sound before its check has ended, and refuses it from the moment its check
-finds a row failing or says a problem.
+finds a row failing or says a problem. The reader's whole check reads each data file once: one that holds only fields'
+rows with the rows it holds, for its digest and every check of them together, the rest first. It takes the rows in
+their order, but those a page asks for first (`RunView.fieldRowsFirst`: a field, a time and a side, changed as the
+playhead moves), and says what it holds of them in the same words and order whatever order it took them in. It keeps
+the store's budget the page set, holding beyond it only the run's other data files and the files of the rows it is
+reading, and lets go of a row's files once no row left needs them, but those of a row asked for first, which the page
+then reads held. A data file let go all the same is read again before it is read on, and refuses the run if it is no
+longer as its index says.
 
 **The value at a place and a time** (the reader's `RunView.field`, the engine's `grid_value` and `lerp` in the name
 table: the same 64 bits, held by a test). Along each axis the place's fraction of the spacing from the low corner is
