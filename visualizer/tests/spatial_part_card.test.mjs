@@ -4,10 +4,13 @@
 // `pieces`, by their ids as written, in the viewer's own Laws library (data/laws/pieces.json) and Engine map
 // (data/architecture/architecture.scene.json); the numbers as it ran; what a component reads and sets, each value the
 // reader's at the time shown and the fixture's rule's by hand; the list of what the run models by label; two models
-// paired by the reader; the source by the reader. Each "never draw" is planted a fault that its check must catch.
+// paired by the reader; the source by the reader; a turning part's card with its state at the time shown, the motor at
+// its foot (the viewer's own illustration, from its own file) and its door to the Machines side, read from the page's own
+// catalogue (data/catalogue/catalogue.json). Each "never draw" is planted a fault that its check must catch.
 //
-// Its seconds: about 3 (three fixtures and the engine's run packed, five lenses opened with nothing drawn, the library
-// and the map's scene read once). Its reason: the card's resolution in the library and its picture of reads and sets,
+// Its seconds: about 4 (three fixtures, a variant of one and the engine's run packed, seven lenses opened with nothing
+// drawn, two of them building the viewer's body model of 32 bodies, the library and the map's scene read once). Its
+// reason: the card's resolution in the library, its picture of reads and sets and a turning part's state and motor,
 // which no other Node test reaches; the browser check's rows (tools/lib/spatial_modelled_rows.mjs) read the page.
 //
 //   node --test tests/spatial_part_card.test.mjs
@@ -20,9 +23,13 @@ import { fileURLToPath } from "node:url";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { Library } from "../src/lenses/laws_data.js";
 import { describe as libraryCard, drawnIn } from "../src/lenses/laws_card.js";
-import { libraryOf, listOf, partOf, pieceOf, readsSetsOf, sourceOf, sourceWords } from "../src/lenses/spatial_modelled.js";
+import { libraryOf, listOf, machineDoor, motorWords, partOf, pieceOf, readsSetsOf, sourceOf, sourceWords } from "../src/lenses/spatial_modelled.js";
+import { STATUS, seconds } from "../src/lenses/spatial_words.js";
+import { pageId as machinePageId } from "../src/lenses/machines_data.js";
+import { owns as machinesOwn } from "../src/lenses/machines_card.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 import { WORDED_PIECE, writeModelledPackages } from "../tools/lib/spatial_modelled_packages.mjs";
+import { writeBodyPackages } from "../tools/lib/spatial_body_packages.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 mkdirSync(path.join(ROOT, "out"), { recursive: true });
@@ -34,15 +41,20 @@ assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixture
 for (const name of ["driven-shaft", "comparisons", "bodies-in-medium"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-5"), path.join(packages, "m0-free-rotor")).status, 0);
 writeModelledPackages(path.join(packages, "driven-shaft"), path.join(scratch, "modelled"), ["apart"]);
+writeBodyPackages(ROOT, fixtures, path.join(scratch, "work"), packages, ["medium-displays"]);
 
-// The page's scene as the viewer holds it: its Laws library and its Engine map (tools/lib/build_page.mjs puts the one into the other).
-const SCENE = { ...JSON.parse(readFileSync(path.join(ROOT, "data", "architecture", "architecture.scene.json"), "utf8")), laws: JSON.parse(readFileSync(path.join(ROOT, "data", "laws", "pieces.json"), "utf8")) };
+// The page's scene as the viewer holds it: its Laws library, its Engine map and its Machines catalogue
+// (tools/lib/build_page.mjs puts each into the scene), and its species, from whose files the body models read their sizes.
+const SCENE = { ...JSON.parse(readFileSync(path.join(ROOT, "data", "architecture", "architecture.scene.json"), "utf8")), laws: JSON.parse(readFileSync(path.join(ROOT, "data", "laws", "pieces.json"), "utf8")), catalogue: JSON.parse(readFileSync(path.join(ROOT, "data", "catalogue", "catalogue.json"), "utf8")) };
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-async function viewOf(folder, { compare = null } = {}) {
-  const lens = new SpatialLens(null, null, { resolver: folderResolver(folder), local: true, document: null, autoplay: false });
+/** A machine's file by the path a species' entry gives it, read from the viewer's own data (the page reads it beside itself). */
+const MACHINES = (file) => JSON.parse(readFileSync(path.join(ROOT, "data", file), "utf8"));
+async function viewOf(folder, { compare = null, species = [] } = {}) {
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(folder), local: true, document: null, autoplay: false, species, machines: MACHINES });
   if (compare) lens.setComparison(compare);
   await lens.ready;
   for (let k = 0; k < 200 && !lens.built && !lens.failed; k += 1) await pause(5);
+  for (let k = 0; k < 200 && lens.bodies.owing; k += 1) await pause(5); // a machine's file read for the model drawn
   lens.pageScene = SCENE; // as the viewer hands it to the view (src/ui/viewer.js)
   return lens;
 }
@@ -91,6 +103,22 @@ const NEVER = {
       if (JSON.stringify(picture.sets.map((item) => item.id)) !== JSON.stringify(sets)) found.push(`${entry.id}: sets`);
       for (const item of picture.sets) for (const next of item.next) if (!(all.find((other) => other.id === next.id)?.reads?.tracks ?? []).includes(item.id)) found.push(`${entry.id}: next ${next.id}`);
     }
+    return found;
+  },
+  /** The card a press on a motor opens is its turning part's own (its label, and its state's lines of that part): never the body's. */
+  bodyForMotor(run, part, card) {
+    return card?.label === run.entities.get(part)?.label && card?.turning?.entity === part ? [] : [part];
+  },
+  /**
+   * A card of the Machines side never passes for the run's: the door says the machine there is the viewer's own
+   * illustration and not the run's, it opens an id of the Machines side, and the run's panel has no card of that id.
+   */
+  machinesAsRuns(lens, card) {
+    const door = card?.turning?.door, found = [];
+    if (!door) return found;
+    if (!door.words.endsWith(": the viewer's own illustration, not the run's") || !door.label.startsWith(door.words)) found.push("words");
+    if (!machinesOwn(door.target)) found.push("target");
+    if (lens.inspector.find(door.target)) found.push("the run's panel");
     return found;
   },
 };
@@ -228,6 +256,90 @@ test("what a component reads and sets: only what the package states, each value 
   assert.deepEqual(compared.describe("spatial-entry:with-inertia:inertia").modelled.sides.map((side) => [side.runId, Boolean(side.entry)]), [["as-set-0", false], ["with-inertia", true]]);
   assert.deepEqual(listOf(compared.arms, pairing).map((item) => [item.id, item.sides.map((side) => Boolean(side.entry))]), [["invented", [true, true]], ["shaft-model", [true, true]], ["inertia", [false, true]]]);
   compared.dispose();
+});
+
+test("a turning part's card: its state at the time shown, each the reader's with how it was got and the variant's rule's by hand; the motor at its foot, the viewer's own illustration; the door to the Machines side, from the page's own catalogue", async () => {
+  // medium-displays: bodies-in-medium, each entry naming the organism of the viewer's own file, and a rate of each motor
+  // (`motor-rate`, 100 cos(pi (n + k) / 5) Hz at the control stream's sample n of part k) placed at `motor` as beads.
+  const medium = await viewOf(path.join(packages, "medium-displays"), { species: SCENE.species });
+  const run = medium.arms[0].run, model = medium.bodies.of(medium.arms[0])?.model, PART = "body-3-part-1", ID = `spatial:${run.id}:${PART}`, CHOICE = medium.bodies.id;
+  assert.ok(model && CHOICE, "it opens drawn by the viewer's model");
+  // The part as the run's entry binds it, read from the reader (RunView.bodyModels): its phase track, its state track, and
+  // what the entry places at its motor that records it.
+  const entry = run.bodyModels().find((one) => one.turning.some((part) => part.entity === PART)), bound = entry.turning.find((part) => part.entity === PART);
+  const phase = run.frames.get(bound.frame).frame.phase_attachment.track_id, atMotor = entry.places.filter((item) => item.place === "motor" && run.tracks.get(item.track)?.entities?.includes(PART)).map((item) => item.track);
+  const place = (id) => (run.tracks.get(id).entities.length === 1 ? 0 : run.tracks.get(id).entities.indexOf(PART));
+  // By hand, the variant's rules: part 2 of body 4 turns 5 turns a second, forward until its body's drive is reversed at
+  // 0.875 s; its state is "forward" until then; its motor's rate is 100 cos(pi (n + 16) / 5) Hz, held from sample n of the
+  // drives' changes (0, 0.5 + j/8, 1.25 + j/8 and 2 s).
+  const changes = [0, 2, ...[0, 1, 2, 3].flatMap((j) => [0.5 + j / 8, 1.25 + j / 8])].sort((a, b) => a - b);
+  const byHand = { 0.5: [5 * Math.PI, "forward", 100 * Math.cos((Math.PI * (changes.indexOf(0.5) + 16)) / 5)], 0.53: [5.3 * Math.PI, "forward", 100 * Math.cos((Math.PI * (changes.indexOf(0.5) + 16)) / 5)], "0.875before": [8.75 * Math.PI, "forward", 100 * Math.cos((Math.PI * (changes.indexOf(0.75) + 16)) / 5)], 0.875: [8.75 * Math.PI, "reverse", 100 * Math.cos((Math.PI * (changes.indexOf(0.875) + 16)) / 5)] };
+  for (const [time, side, key] of [[0.5, "at", "0.5"], [0.53, "at", "0.53"], [0.875, "before", "0.875before"], [0.875, "at", "0.875"]]) {
+    at(medium, time, side);
+    await run.prepare(time, { side });
+    const card = medium.describe(ID), lines = card.turning.state;
+    assert.deepEqual(lines.map((line) => [line.role, line.id, line.place]), [["angle", phase, place(phase)], ["state", bound.state, place(bound.state)], ...atMotor.map((id) => ["motor", id, place(id)])], `${time} ${side}`);
+    lines.forEach((line) => {
+      const said = line.read(time, side), sample = run.sample(line.id, time, side, { entity: line.place });
+      assert.equal(said.value, sample.value, `${line.id} at ${time} ${side}: the reader's value`);
+      assert.equal(said.title, `${STATUS[sample.status]}${sample.sampleTime !== undefined ? `, saved at ${seconds(sample.sampleTime)}` : ""}`, `${line.id}: how it was got`);
+    });
+    const [angle, state, rate] = lines.map((line) => line.read(time, side));
+    assert.ok(Math.abs(angle.value - byHand[key][0]) < 1e-9 && state.text === byHand[key][1] && Math.abs(rate.value - byHand[key][2]) < 1e-9, `${time} ${side}: by hand`);
+  }
+  assert.deepEqual(medium.describe(ID).turning.state.map((line) => line.read(0.53, "at").title.split(",")[0]), [STATUS.interpolated, STATUS.held, STATUS.held]);
+
+  // How it is modelled stands for a turning part: the run-wide entry and the turning parts' own, each why; the parts' entry
+  // reads the drive (a track of the 32 bodies: no one value on a part's card) and sets this part's state at its own place.
+  const card = medium.describe(ID), parts = card.stated.find((item) => item.id === "turning-parts");
+  assert.deepEqual(card.modelled.entries.map((item) => item.id), ["invented", "turning-parts"]);
+  assert.deepEqual([parts.readsSets.reads.map((item) => [item.id, item.place]), parts.readsSets.sets.map((item) => [item.id, item.place, item.read(0.53, "at").value])], [[["drive-setting", null]], [["part-state", place("part-state"), run.sample("part-state", 0.53, "at", { entity: place("part-state") }).value]]]);
+  assert.deepEqual([NEVER.pieceFromWords(run, card.stated), NEVER.heldWrongly(new Library(SCENE.laws), card.stated), NEVER.numberNotTheRuns(run, medium.pkg.manifest, card.stated), NEVER.arrowNotStated(run, card.stated)], [[], [], [], []]);
+
+  // The motor at its foot: the viewer's own illustration of the species' machine, from its own file, every size the file's
+  // and none the run's; the parts that turn by this part's recorded phase and those that stand, each as the file names it.
+  const machine = model.machine, file = JSON.parse(readFileSync(path.join(ROOT, "data", machine.file), "utf8")), labels = new Set(file.parts.map((item) => item.label));
+  const motor = card.turning.motor, drawnParts = model.motorParts(PART);
+  assert.equal(machine.drawn, true, "the entries name the organism of the viewer's own file: its motor is drawn");
+  assert.ok(motor.drawn && motor.words.startsWith(`the viewer's own illustration of ${machine.species.label}'s `) && motor.words.endsWith(", from its own file: every size is the file's and none the run's; what turns turns by this part's recorded phase and by nothing else; the rest stands still.") && motor.words === motorWords(machine), motor.words);
+  assert.deepEqual([motor.turning, motor.still], [drawnParts.turning, drawnParts.still]);
+  assert.ok(motor.turning.length > 0 && [...motor.turning, ...motor.still].every((label) => labels.has(label)), "each part by its file's own label");
+
+  // The door: the page's own catalogue has the machine (a kind with a machine file whose id is the machine's, listing its
+  // species, with a bench of it): a visit to the Machines tab on that bench with the machine chosen.
+  const kind = SCENE.catalogue.kinds.find((item) => item.id === machine.id && item.machine_file);
+  assert.ok(kind, "the page's catalogue has the machine the species' file names");
+  assert.deepEqual([card.turning.door.target, card.turning.door.entry], [machinePageId(kind.id), machine.species.id]);
+  const without = (edit) => machineDoor({ ...SCENE.catalogue, kinds: SCENE.catalogue.kinds.map((item) => (item === kind ? edit(item) : item)) }, machine);
+  assert.deepEqual([without((item) => ({ ...item, species: item.species.filter((id) => id !== machine.species.id) })), without(({ machine_file: _, ...item }) => item), machineDoor({ ...SCENE.catalogue, benches: {} }, machine), machineDoor(null, machine), machineDoor(SCENE.catalogue, null), machineDoor(SCENE.catalogue, { ...machine, taxon: null })], [null, null, null, null, null, null], "no door where the catalogue has no such machine of the species, no bench of it, or no catalogue, or where the run names no organism");
+
+  // What the view must never draw, on the card's side, each planted. A press on the motor opens the turning part's card,
+  // never its body's (planted: the body's card shown for it).
+  assert.deepEqual([NEVER.bodyForMotor(run, PART, card), NEVER.bodyForMotor(run, PART, medium.describe(`spatial:${run.id}:${entry.entity}`))], [[], [PART]]);
+  // The Machines side never passes for the run's (planted: the door said to open the run's motor; the run's panel answering
+  // the machine's id with a card of its own).
+  assert.deepEqual(NEVER.machinesAsRuns(medium, card), []);
+  const runsDoor = { ...card, turning: { ...card.turning, door: { ...card.turning.door, words: `Open the run's ${machine.label} in Machines`, label: `Open the run's ${machine.label} in Machines` } } };
+  const real = medium.inspector.find.bind(medium.inspector);
+  medium.inspector.find = (id) => (id === card.turning.door.target ? { id, arm: medium.arms[0], run, label: machine.label, place: () => ({ none: "" }), describe: () => ({ id, label: machine.label, facts: [] }) } : real(id));
+  assert.deepEqual([NEVER.machinesAsRuns(medium, runsDoor), NEVER.machinesAsRuns(medium, card)], [["words", "the run's panel"], ["the run's panel"]]);
+  medium.inspector.find = real;
+  // No size of the machine's file is said as the run's (planted: a part's size from the file put among the numbers as it ran).
+  const sized = file.parts.find((item) => Number.isFinite(item.across_nm?.nm));
+  const planted = card.stated.map((item) => (item.id === "turning-parts" ? { ...item, numbers: [...item.numbers, { id: "across_nm", label: `${sized.label}, across`, value: sized.across_nm.nm, text: String(sized.across_nm.nm), unit: "nm", source: "the machine's file" }] } : item));
+  assert.deepEqual(NEVER.numberNotTheRuns(run, medium.pkg.manifest, planted), ["turning-parts"]);
+  medium.dispose();
+
+  // A body whose entry names no organism, drawn by the viewer's model only by the visitor's choice: no motor, the card says
+  // why in the model's words, and no door to the Machines side (its machine is no organism's of the run's); a body drawn
+  // with its own shapes has no turning lines at all.
+  const chosen = await viewOf(path.join(packages, "bodies-in-medium"), { species: SCENE.species });
+  assert.equal(chosen.bodies.id, null);
+  assert.equal(chosen.describe(ID).turning, undefined, "drawn with its own shapes, a part is no model's");
+  chosen.setBody(CHOICE);
+  const unnamed = chosen.describe(ID).turning, why = chosen.bodies.of(chosen.arms[0]).model.machine;
+  assert.ok(unnamed && why.drawn === false && why.taxon === null && unnamed.motor.drawn === false && unnamed.motor.words.startsWith("No motor is drawn at its foot: ") && unnamed.motor.words.includes(String(why.why).slice(1, 40)) && unnamed.door === null, JSON.stringify({ motor: unnamed?.motor, door: unnamed?.door }));
+  chosen.dispose();
 });
 
 test("the view reads the reader's calls, and holds no workaround of its own for them", () => {

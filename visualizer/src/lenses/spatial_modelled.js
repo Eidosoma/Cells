@@ -17,6 +17,11 @@
 //                         shown, and the next component where a track it sets is one another entry reads
 //   sidesOf, listOf       an entry of one id in each run shown, side by side; the list of what the runs model, by label
 //   sourceWords           what made the package, in words, from the reader's `pkg.source()`
+//   turningStateOf        a part a body model's `turning` port binds: its state at the time shown (its angle, its state of
+//                         categories, each quantity placed at its motor), each the reader's value with how it was got
+//   motorOf, machineDoor  what the picture draws at that part's foot (the model's machine, the viewer's own illustration),
+//                         in words; and the door to the viewer's Machines side, where the run names the organism and the
+//                         page's catalogue has its machine
 //   leadOf, entryLead     the card's own element, made only where the page draws it (the panel's `lead`): never in Node
 //
 // What is never drawn. Every word of an entry is the run's, shown as words: `says`, `model`, `equations` and
@@ -26,7 +31,9 @@
 // as it ran is the entry's own, with its source: nothing of the library's stands for it. An arrow stands only for a
 // `reads`, a `sets`, or a track one entry sets and another reads; the picture of what is read and set is no account of
 // cause. A value on it is the reader's at the time shown, by its track's own policy. Two runs' entries stand side by side,
-// each under its own run's name: one run's gap is never filled from the other. Nothing a package names is fetched.
+// each under its own run's name: one run's gap is never filled from the other. Nothing a package names is fetched. The motor
+// at a turning part's foot is the viewer's own illustration of the organism's machine, from its own file, and is said so:
+// no number of that file is said as the run's, and its door opens the viewer's Machines side, never a card of the run.
 
 import { h, emit } from "../ui/dom.js";
 import { entityId } from "./spatial_ids.js";
@@ -34,6 +41,7 @@ import { eventName, holds, number, seconds, stopped, valueWords } from "./spatia
 import { sourceOf as packageSource } from "../spatial/modelled.js";
 import { Library, pageId } from "./laws_data.js";
 import { describe as libraryCard, drawnIn } from "./laws_card.js";
+import { pageId as machinePageId } from "./machines_data.js";
 
 /** The fields of a physical approximation the contract holds (section 10.3), each under its own name, in the card's order. */
 export const FIELDS = Object.freeze([
@@ -411,6 +419,92 @@ export const sourceOf = (manifest) => sourceWords(packageSource(manifest));
 /** What the card says beside the run's own words: that they are the run's, and what the run names as its source. */
 export const runWords = (made) => `The run's own words, as it wrote them. ${made ? made.words : "The package names what made it in none of the recorder's three forms."}`;
 
+// ------------------------------------------------------------ a turning part of a body model: its state, and the motor at its foot
+
+/** A label of the viewer's own data inside a sentence: its first letter small where it begins a plain word ("Flagellar motor"), as it is where it is a name or initials. */
+const inSentence = (label) => (/^[A-Z][a-z]/.test(String(label)) ? String(label).charAt(0).toLowerCase() + String(label).slice(1) : String(label));
+
+/** What each line of a turning part's state is, as its card names it, and the display a quantity placed at its motor takes. */
+const STATE_WORDS = Object.freeze({ angle: "Its angle", state: "Its state", motor: "At its motor" });
+const DISPLAY_WORDS = Object.freeze({ beads: "drawn as beads", tint: "drawn as a tint", level: "drawn as a level" });
+
+/** What the card says of the values of a turning part's state: whose they are, and how each is read. */
+export const STATE_WHOSE = "The run's own values, each read at the time shown, with how it was got from what was saved.";
+
+/**
+ * A part a body model's `turning` port binds (a binding's turning part, src/bodies/binding.js: { entity, phase, state }),
+ * and what its body's entry places where (`places`, the binding's: Map of track id -> { place, display }, or null under the
+ * convention): its state at the time shown, each line the reader's value with how it was got (trackItem's `read`): its
+ * angle, by its phase track; its state of categories, by its state track where one is bound; and each quantity placed at
+ * `motor` that records this part, with the display it takes there. [{ role, words, kind, id, label, place, read }], in
+ * that order; a track the run does not hold is not shown.
+ */
+export function turningStateOf(run, part, places = null) {
+  const out = [];
+  const add = (role, id, words) => {
+    if (id && run.tracks.get(id)) out.push({ ...trackItem(run, id, { entity: part.entity }), role, words });
+  };
+  add("angle", part.phase, STATE_WORDS.angle);
+  add("state", part.state, STATE_WORDS.state);
+  for (const [id, named] of places ?? []) if (named?.place === "motor" && run.tracks.get(id)?.entities?.includes(part.entity)) add("motor", id, `${STATE_WORDS.motor}, ${DISPLAY_WORDS[named.display] ?? `drawn as ${named.display}`}`);
+  return out;
+}
+
+/** Where the picture draws a motor at a part's foot: only on a body drawn whole and near (the model's own level of detail). */
+export const MOTOR_WHERE = "Where its body is drawn whole and near, the picture draws at this part's foot";
+
+/** What the picture draws at a turning part's foot, in the card's words (after MOTOR_WHERE): the viewer's own illustration, from its own file. */
+export const motorWords = (machine) => `the viewer's own illustration of ${machine.species.label}'s ${inSentence(machine.label)}, from its own file: every size is the file's and none the run's; what turns turns by this part's recorded phase and by nothing else; the rest stands still.`;
+
+/**
+ * What the picture draws at a turning part's foot, from the viewer's own model, in words. `machine` is the model's
+ * ({ id, label, called, file, species: { id, label }, taxon, drawn, why }: the machine its species file names at the
+ * part's foot), `parts` the file's parts drawn at this part's foot (model.motorParts: { turning, still }, each by the
+ * file's own label, or null where the model draws none at this foot). { drawn: true, named, where, words, turning, still }
+ * where the motor is drawn; { drawn: false, named, words } with why where it is not (the model's own words, or, where it
+ * draws its machine at other bodies' feet and none at this one's, that it draws it only where a body's entry names the
+ * organism of its file, or where its species' file names none, that it does); null where the model gives no machine at
+ * all. Not one number of the file is said here: its sizes are the file's, and a card's numbers as it ran are the run's
+ * alone.
+ */
+export function motorOf(machine, parts = null) {
+  if (!machine?.species) return null;
+  const named = machine.label ? `${machine.species.label}'s ${inSentence(machine.label)}` : null, none = (why) => ({ drawn: false, named, words: `No motor is drawn at its foot: ${stopped(inSentence(String(why).trim()))}` });
+  if (!machine.drawn) return none(machine.why ?? "the viewer draws none for this body");
+  if (!parts) return none(`the viewer draws ${named} only at the feet of the bodies whose entries name the organism of its file`);
+  return { drawn: true, named, where: MOTOR_WHERE, words: motorWords(machine), turning: [...(parts.turning ?? [])], still: [...(parts.still ?? [])] };
+}
+
+/** The kinds of a Machines catalogue that have a machine file, by their ids (a machine file's id is its kind's): found once for each catalogue. */
+const MACHINE_KINDS = new WeakMap();
+function machineKinds(catalogue) {
+  if (!MACHINE_KINDS.has(catalogue)) MACHINE_KINDS.set(catalogue, new Map((Array.isArray(catalogue.kinds) ? catalogue.kinds : []).filter((kind) => kind?.machine_file && kind.id).map((kind) => [kind.id, kind])));
+  return MACHINE_KINDS.get(catalogue);
+}
+
+/** The words of the door to the Machines side: whose the machine there is, and that it is not the run's. */
+export const doorWords = (machine) => `Open ${machine.species.label}'s ${inSentence(machine.label)} in Machines: the viewer's own illustration, not the run's`;
+
+/**
+ * The door from a turning part's card to the viewer's Machines side, or null. Offered where the run's entries name the
+ * organism (`machine.taxon`: where the species is the visitor's choice, its machine is no organism's of the run's, and no
+ * door to it is offered), and the page's own Machines catalogue (the scene's `catalogue`, schema/MACHINE_CATALOGUE.md) has
+ * a kind with a machine file whose id is the machine's (a machine file's id is its kind's), that lists the machine's
+ * species among those that have it, and a bench of that species to show it on: { target, entry, words, label }, a visit
+ * to the Machines tab on that species' bench with the machine chosen (`target`, its page id; `entry`, the species),
+ * labelled as the viewer's own illustration of the organism's machine and not the run's. Nothing of the catalogue is
+ * written out here: it is read from the page's scene.
+ */
+export function machineDoor(catalogue, machine) {
+  if (!catalogue || !machine?.id || !machine.species?.id || machine.taxon === null || machine.taxon === undefined) return null;
+  const kind = machineKinds(catalogue).get(machine.id), species = machine.species.id;
+  if (!kind || !(Array.isArray(kind.species) && kind.species.includes(species))) return null;
+  const bench = Boolean(catalogue.benches?.[species]) || (Array.isArray(catalogue.entries) && catalogue.entries.some((entry) => entry?.species === species));
+  if (!bench) return null;
+  const words = doorWords(machine);
+  return { target: machinePageId(kind.id), entry: species, words, label: `${words}. It opens the Machines tab on ${machine.species.label}'s bench; the browser's back returns here.` };
+}
+
 // ------------------------------------------------------------ the card's element (only where the page draws it)
 
 /** One entry's fields, each under its own name, as words: a list's items each its own line. Never a link. */
@@ -422,8 +516,11 @@ function fieldsElement(fields) {
   );
 }
 
-/** A press that opens something of the page's own by its id; `visit` keeps the address it leaves for the browser's back. */
-const press = (cls, target, words, label, { visit = false } = {}) => h("button", { type: "button", class: `link-button ${cls}`, dataset: { target }, "aria-label": label, onclick: (event) => emit(event.currentTarget, "cells-select", { id: target, ...(visit ? { visit: true, fly: true } : {}) }) }, words);
+/**
+ * A press that opens something of the page's own by its id; `visit` keeps the address it leaves for the browser's back,
+ * and `entry`, with it, is the entry of the page's switch the visit shows (a species' bench of machines).
+ */
+const press = (cls, target, words, label, { visit = false, entry = null } = {}) => h("button", { type: "button", class: `link-button ${cls}`, dataset: { target, ...(entry ? { entry } : {}) }, "aria-label": label, onclick: (event) => emit(event.currentTarget, "cells-select", { id: target, ...(visit ? { visit: true, fly: true, ...(entry ? { entry } : {}) } : {}) }) }, words);
 
 /** The pieces an entry names, each with its role: the library's words where it holds it, said to be the library's; else its id. */
 function piecesElement(pieces, library) {
@@ -522,13 +619,61 @@ function entryElement(entry, stated, { open = null, library, runId, from, live, 
 }
 
 /**
+ * A turning part's state at the time shown (turningStateOf's lines), each the run's own value with how it was got, said
+ * again as the playhead moves (each registered in `live`, as the picture of what is read and set is).
+ */
+function turningStateElement(turning, { live, at, arm }) {
+  if (!turning.state.length) return null;
+  const time = h("p", { class: "sp-ts-time" }, timeWords(at.time, at.side).text);
+  live.push({ element: time, read: timeWords, arm });
+  const line = (item) => {
+    const said = item.read(at.time, at.side), element = h("span", { class: "sp-ts-value", dataset: { value: said.value === undefined || said.value === null ? "" : String(said.value) } }, said.text), how = h("span", { class: "sp-ts-how" }, said.title ?? "");
+    live.push({ element, how, read: item.read, arm });
+    return [h("dt", {}, `${item.words}: ${item.label}`), h("dd", { dataset: { role: item.role, track: item.id, place: item.place === null ? "" : String(item.place) } }, element, how)];
+  };
+  return h(
+    "section",
+    { class: "sp-turning", "aria-label": "Its state at the time shown", dataset: { entity: turning.entity } },
+    h("h3", {}, "Its state at the time shown"),
+    h("p", { class: "sp-turning-whose" }, STATE_WHOSE),
+    time,
+    h("dl", { class: "sp-ts-list" }, turning.state.map(line))
+  );
+}
+
+/**
+ * What the picture draws at a turning part's foot (motorOf): the viewer's own illustration, said to be so, with the parts
+ * that turn by the part's recorded phase and those that stand, each by its file's own label; or why no motor is drawn there.
+ * And the door to the viewer's Machines side (machineDoor), where there is one: a visit, whose way back is the browser's.
+ */
+function motorElement(motor, door) {
+  if (!motor && !door) return null;
+  const listOf_ = (labels) => (labels.length ? h("ul", { class: "sp-motor-list" }, labels.map((label) => h("li", {}, label))) : "None");
+  return h(
+    "section",
+    { class: "sp-motor", "aria-label": "What the picture draws at its foot", dataset: { drawn: String(Boolean(motor?.drawn)) } },
+    h("h3", {}, "What the picture draws at its foot"),
+    motor?.drawn
+      ? [
+          h("p", { class: "sp-motor-whose", role: "note" }, `${motor.where}: ${motor.words}`),
+          h("dl", { class: "sp-motor-parts" }, h("dt", {}, "What turns, by this part's recorded phase"), h("dd", { dataset: { parts: "turning" } }, listOf_(motor.turning)), h("dt", {}, "What stands still"), h("dd", { dataset: { parts: "still" } }, listOf_(motor.still))),
+        ]
+      : motor
+        ? h("p", { class: "sp-motor-none", role: "note" }, motor.words)
+        : null,
+    door ? h("p", { class: "sp-motor-doors" }, press("sp-motor-door", door.target, door.words, door.label, { visit: true, entry: door.entry })) : null
+  );
+}
+
+/**
  * A part's lead on its card: its illustration first where it is one, then "How it is modelled", whose words are whose (the
  * run's, and what it names as its source), each entry that applies (each a press away from its own card) with what step
- * 8's fields give of it (`stated`, partOf's, entry by entry), or that the package states nothing; and `more`, elements the
- * caller adds (a body's charts and its neighbours). `live` collects the values that follow the playhead; `at` is the run's
- * time and side now, in `arm`.
+ * 8's fields give of it (`stated`, partOf's, entry by entry), or that the package states nothing; for a part a body
+ * model's `turning` port binds (`turning`: { entity, state, motor, door }), its state at the time shown and what the
+ * picture draws at its foot; and `more`, elements the caller adds (a body's charts and its neighbours). `live` collects the
+ * values that follow the playhead; `at` is the run's time and side now, in `arm`.
  */
-export function leadOf(run, partId, modelled, more = [], { stated = [], library = null, made = null, live = [], at, arm = null } = {}) {
+export function leadOf(run, partId, modelled, more = [], { stated = [], library = null, made = null, live = [], at, arm = null, turning = null } = {}) {
   const opener = (id) => (event) => emit(event.currentTarget, "cells-select", { id: entryCardId(run.id, id, partId) });
   return h(
     "section",
@@ -537,6 +682,7 @@ export function leadOf(run, partId, modelled, more = [], { stated = [], library 
     h("h3", {}, "How it is modelled"),
     modelled.none ? null : h("p", { class: "sp-run-whose" }, runWords(made)),
     modelled.none ? h("p", { class: "sp-modelled-none" }, modelled.none) : modelled.entries.map((entry) => entryElement(entry, stated.find((item) => item.id === entry.id) ?? null, { open: opener(entry.id), library, runId: run.id, from: partId, live, at, arm })),
+    turning ? [turningStateElement(turning, { live, at, arm }), motorElement(turning.motor, turning.door)] : null,
     ...more
   );
 }
@@ -626,6 +772,15 @@ export const MODELLED_STYLES = `
 .sp-models-list{margin:0;padding-left:16px;font-size:12.5px}
 .sp-models-words{color:var(--muted)}
 .sp-bench-modelled{border:0;background:none;padding:0 4px;color:var(--accent);font:inherit;font-size:11.5px;text-decoration:underline;cursor:pointer}
+.sp-turning,.sp-motor{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.sp-turning-whose,.sp-ts-time,.sp-ts-how{margin:0;font-size:11.5px;color:var(--muted)}
+.sp-ts-list,.sp-motor-parts{display:grid;grid-template-columns:minmax(0,1fr);gap:1px;margin:0;font-size:12.5px;line-height:1.4}
+.sp-ts-list dt,.sp-motor-parts dt{color:var(--muted)}
+.sp-ts-list dd,.sp-motor-parts dd{margin:0 0 5px;padding-left:10px;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;overflow-wrap:anywhere}
+.sp-ts-value{font-variant-numeric:tabular-nums;font-weight:600}
+.sp-motor-whose,.sp-motor-none{margin:0;padding:6px 8px;border-left:3px solid var(--line);font-size:12.5px}
+.sp-motor-list{margin:0;padding-left:16px}
+.sp-motor-doors{margin:2px 0 0}
 `;
 
 export { entityId };
