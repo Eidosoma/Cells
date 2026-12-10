@@ -717,7 +717,10 @@
    "camera_preset_id",
    "centre_on",
    "colour_by",
-   "fields"
+   "fields",
+   "exchange",
+   "trails_of",
+   "select"
   ],
   "opening_runs": [
    1,
@@ -736,6 +739,19 @@
     "field_id"
    ]
   },
+  "drawn": [
+   "slice",
+   "level",
+   "volume"
+  ],
+  "field_entry_keys": [
+   "field_id",
+   "drawn"
+  ],
+  "exchange_keys": [
+   "track_id",
+   "entity_id"
+  ],
   "chart_keys": [
    "chart_id",
    "label",

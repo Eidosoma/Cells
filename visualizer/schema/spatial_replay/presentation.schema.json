@@ -82,9 +82,71 @@
     "fields": {
      "type": "array",
      "items": {
-      "$ref": "#/$defs/id"
+      "anyOf": [
+       {
+        "$ref": "#/$defs/id"
+       },
+       {
+        "type": "object",
+        "required": [
+         "field_id"
+        ],
+        "properties": {
+         "field_id": {
+          "$ref": "#/$defs/id"
+         },
+         "drawn": {
+          "description": "Words of the viewer's table of ways to draw a field (slice, level, volume); another word, and a way the field cannot take in a run (a volume of a field with no epoch on a grid of more than one value along each axis), is drawn as the viewer's default, and is no breach. The recorder refuses both.",
+          "anyOf": [
+           {
+            "type": "array",
+            "items": {
+             "$ref": "#/$defs/words"
+            }
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "additionalProperties": false
+       }
+      ]
      },
-     "uniqueItems": true
+     "uniqueItems": true,
+     "description": "The fields shown first, each once (by its id, or {field_id, drawn}): that a field is given once across both forms is the validators'."
+    },
+    "exchange": {
+     "type": "object",
+     "required": [
+      "track_id"
+     ],
+     "properties": {
+      "track_id": {
+       "$ref": "#/$defs/id"
+      },
+      "entity_id": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/entity"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "additionalProperties": false,
+     "description": "What moved between bodies and a field, shown first: an exchange's track, for every body or for the one entity or member named."
+    },
+    "trails_of": {
+     "description": "The trails shown first: of every body of that entity's type, or of every member of that member's population, its own standing out.",
+     "$ref": "#/$defs/entity"
+    },
+    "select": {
+     "description": "The part whose card is open first.",
+     "$ref": "#/$defs/entity"
     }
    },
    "additionalProperties": false,

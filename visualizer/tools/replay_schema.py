@@ -859,6 +859,11 @@ def presentation_schema():
     )
     preset = obj(list(C.PRESET_KEYS), {"preset_id": ref("id"), "label": ref("words"), "frame_id": ref("id"), "position": ref("triple"), "target": ref("triple"), "up": ref("triple")}, additionalProperties=False)
     colour = {"oneOf": [obj([way], {key: ref("id") for key in keys}, additionalProperties=False) for way, keys in C.COLOUR_KEYS.items()]}
+    # The four additions to an opening (approved by the lead on 10 December 2026): a field shown first by its id or with the
+    # ways it is drawn, an exchange, the trails of a part's kind, and the part whose card is open.
+    drawn = {"description": f"Words of the viewer's table of ways to draw a field ({', '.join(C.FIELD_DRAWN)}); another word, and a way the field cannot take in a run (a volume of a field with no epoch on a grid of more than one value along each axis), is drawn as the viewer's default, and is no breach. The recorder refuses both.", "anyOf": [array_of(ref("words")), nothing]}
+    field = {"anyOf": [ref("id"), obj(["field_id"], {"field_id": ref("id"), "drawn": drawn}, additionalProperties=False)]}
+    exchange = obj(["track_id"], {"track_id": ref("id"), "entity_id": {"anyOf": [ref("entity"), nothing]}}, additionalProperties=False, description="What moved between bodies and a field, shown first: an exchange's track, for every body or for the one entity or member named.")
     opening = obj(
         properties={
             "run_ids": array_of(ref("id"), minItems=min(C.OPENING_RUNS), maxItems=max(C.OPENING_RUNS), uniqueItems=True),
@@ -868,7 +873,10 @@ def presentation_schema():
             "camera_preset_id": ref("id"),
             "centre_on": ref("entity"),
             "colour_by": colour,
-            "fields": array_of(ref("id"), uniqueItems=True),
+            "fields": array_of(field, uniqueItems=True, description="The fields shown first, each once (by its id, or {field_id, drawn}): that a field is given once across both forms is the validators'."),
+            "exchange": exchange,
+            "trails_of": {"description": "The trails shown first: of every body of that entity's type, or of every member of that member's population, its own standing out.", **ref("entity")},
+            "select": {"description": "The part whose card is open first.", **ref("entity")},
         },
         additionalProperties=False,
         **{"not": {"required": ["run_ids", "comparison_id"]}},

@@ -32,7 +32,7 @@ import { DIMENSIONS, HANDS, SHAPES, bricksWrong } from "../src/spatial/check.js"
 import { brickPlace } from "../src/spatial/arrays.js";
 import { checkPackage, openPackage } from "../src/spatial/package.js";
 import { openingOf } from "../src/spatial/comparisons.js";
-import { chartWrong, presentationWrong } from "../src/spatial/presentation.js";
+import { addedLeft, chartWrong, fieldWays, hasPlace, openingWrong, presentationWrong } from "../src/spatial/presentation.js";
 import { BOUNDED, hasEnds, rangeOf } from "../src/spatial/range.js";
 import { placeSource, readPlaces } from "../src/spatial/places.js";
 import { Series } from "../src/spatial/series.js";
@@ -1502,10 +1502,19 @@ const DROPPED = [
   { ...COMPARED, name: "a worked other than rate or turns", make: (b) => b.hints((d) => (d.charts[1].series[0].worked = "mean")) },
   { ...COMPARED, name: "a pair of other than two series", make: (b) => b.hints((d) => (d.charts[0].kind = "pair")) },
   { ...COMPARED, name: "a chart that gives a scale", make: (b) => b.hints((d) => (d.charts[0].scale = [0, 40])) },
-  { ...COMPARED, name: "fields as {field_id, drawn} (proposed 9 December 2026, open)", make: (b) => b.hints((d) => (d.opening.fields = [{ field_id: "level", drawn: ["slice"] }])) },
-  { ...COMPARED, name: "an opening's exchange (proposed 9 December 2026, open)", make: (b) => b.hints((d) => (d.opening.exchange = { track_id: "uptake" })) },
-  { ...COMPARED, name: "an opening's trails_of (proposed 9 December 2026, open)", make: (b) => b.hints((d) => (d.opening.trails_of = "shaft-0")) },
-  { ...COMPARED, name: "an opening's select (proposed 9 December 2026, open)", make: (b) => b.hints((d) => (d.opening.select = "shaft-0")) },
+  // The four additions to an opening (approved 10 December 2026), wrong in the document itself; and what stays out of
+  // the hints (a stretch of time, a trail's length, an opacity): fields the document does not name.
+  { ...COMPARED, name: "a field's drawn that is not a list of words", make: (b) => b.hints((d) => (d.opening.fields = [{ field_id: "level", drawn: "volume" }])) },
+  { ...COMPARED, name: "a field's drawn with a number among its words", make: (b) => b.hints((d) => (d.opening.fields = [{ field_id: "level", drawn: ["volume", 3] }])) },
+  { ...COMPARED, name: "a field shown first with an opacity", make: (b) => b.hints((d) => (d.opening.fields = [{ field_id: "level", drawn: ["volume"], opacity: 0.5 }])) },
+  { ...COMPARED, name: "a field shown first twice, by its id and as an object", make: (b) => b.hints((d) => (d.opening.fields = ["level", { field_id: "level", drawn: ["slice"] }])) },
+  { ...COMPARED, name: "an exchange that is not an object", make: (b) => b.hints((d) => (d.opening.exchange = "speed")) },
+  { ...COMPARED, name: "an exchange with no track", make: (b) => b.hints((d) => (d.opening.exchange = { entity_id: "shaft-0" })) },
+  { ...COMPARED, name: "an exchange with a stretch of time", make: (b) => b.hints((d) => (d.opening.exchange = { track_id: "speed", window: [0, 1] })) },
+  { ...COMPARED, name: "an exchange's entity of no id's form", make: (b) => b.hints((d) => (d.opening.exchange = { track_id: "speed", entity_id: "shaft 0" })) },
+  { ...COMPARED, name: "trails of a member written with a leading zero", make: (b) => b.hints((d) => (d.opening.trails_of = "bodies:07")) },
+  { ...COMPARED, name: "a trail's length in the opening", make: (b) => b.hints((d) => (d.opening.trail_s = 2)) },
+  { ...COMPARED, name: "a part selected by a number", make: (b) => b.hints((d) => (d.opening.select = 7)) },
 ];
 // No breach: what is wrong only against a run, a kind of chart no reader knows yet, and charts past the ones opened
 // first. Both validators pass these with nothing said; the reader says each where it stands (hint).
@@ -1524,6 +1533,13 @@ const NOT_DROPPED = [
   { ...COMPARED, name: "a refused pick named first and a run second, with a time", make: (b) => b.hints((d) => (delete d.opening.comparison_id, (d.opening.run_ids = ["drag-quadrupled", "as-set-0"]))) },
   { ...COMPARED, name: "a refused pick alone, with no time", make: (b) => b.hints((d) => (delete d.opening.comparison_id, delete d.opening.time_s, delete d.opening.side, (d.opening.run_ids = ["drag-quadrupled"]))) },
   { of: "populations", run: "bodies-a", name: "a population's track with no member named", make: (b) => b.hints((d) => (d.charts = [{ chart_id: "sizes", series: [{ track_id: "sizes" }] }])) },
+  // The four additions wrong only against a run, or a word no reader knows: the fixture comparisons is wrong against its
+  // runs in each of the four as it is (a field no run gives, the speed as an exchange, the trails of a body whose place no
+  // run records, a part no run declares); and these.
+  { ...COMPARED, name: "a way of drawing a field that no reader knows", make: (b) => b.hints((d) => (d.opening.fields = [{ field_id: "level", drawn: ["cutaway"] }])) },
+  { of: "field-rule", run: "rising", name: "a volume of a field given by a rule", make: (b) => b.hints((d) => (d.opening = { fields: [{ field_id: "level", drawn: ["volume", "level"] }] })) },
+  { of: "bodies-in-medium", run: "swimming", name: "an exchange of an entity that is none of its bodies", make: (b) => b.hints((d) => (d.opening.exchange = { track_id: "uptake", entity_id: "medium" })) },
+  { of: "junctions-compact", run: "junctions-a", name: "the trails of a member whose population has no place recorded", make: (b) => b.hints((d) => (d.opening = { trails_of: "cells:0", select: "cells:0" })) },
 ];
 
 test("a document of hints: what is wrong with its file is a problem, what is wrong in its meaning drops it with a note, in both validators", async () => {
@@ -1562,12 +1578,45 @@ test("the reader's hint: what a package opens on, its charts in order with what 
     ["level-met", "line", true, true, [{ track_id: "level-met", entity_id: "body-0", member_id: null, worked: null }], []],
     ["stock", null, true, true, [{ track_id: "stock", entity_id: "body-0", member_id: null, worked: null }], []],
   ]);
+  // The four additions to an opening (approved 10 December 2026): its level seen through as a volume, what every body
+  // took, every body's trail with body-0's standing out, and body-0's card open; its one run gives them all.
+  assert.deepEqual([medium.opening.fields_drawn, medium.opening.exchange, medium.opening.trails_of, medium.opening.select], [
+    [{ field_id: "level", drawn: ["volume"], said: [], left: [] }], { track_id: "uptake", entity_id: null, left: [] }, { entity_id: "body-0", left: [] }, { entity_id: "body-0", left: [] },
+  ]);
   // comparisons: two-models, its time held against as-set's first repeat; the speed is that run's alone, and the reader
-  // says of with-inertia that it records no such track, for the chart and for the colour.
+  // says of with-inertia that it records no such track, for the chart and for the colour; and of each of the four what
+  // each run cannot give, in the opening's left and in each one's own.
   const compared = await (await openPackage(folderResolver(path.join(play, "comparisons")))).hint();
   assert.deepEqual([compared.opening.comparison_id, compared.opening.arms.map((arm) => arm.run_id), compared.opening.run_id, compared.opening.side], ["two-models", ["as-set-0", "with-inertia"], "as-set-0", "before"]);
-  assert.deepEqual(compared.opening.left, [{ run_id: "with-inertia", says: "the run records no track 'speed' to colour by" }]);
+  const four = (runId, noTrack) => [`the run gives no field 'level'`, noTrack ? "the run records no track 'speed' to show what moved" : "the track 'speed' is not an exchange", "the run records no place of 'body-0' in the world for a trail", "the run declares no entity 'shaft-9' to open the card of"].map((says) => ({ run_id: runId, says }));
+  assert.deepEqual(compared.opening.left, [...four("as-set-0", false), { run_id: "with-inertia", says: "the run records no track 'speed' to colour by" }, ...four("with-inertia", true)]);
+  assert.deepEqual([compared.opening.fields_drawn, compared.opening.exchange.left, compared.opening.trails_of.left, compared.opening.select.left], [
+    [{ field_id: "level", drawn: ["volume"], said: [], left: [] }], [four("as-set-0", false)[1], four("with-inertia", true)[1]], [four("as-set-0")[2], four("with-inertia")[2]], [four("as-set-0")[3], four("with-inertia")[3]],
+  ]);
   assert.deepEqual(compared.charts.map((chart) => chart.left), [[{ run_id: "with-inertia", series: 0, says: "the run records no track 'speed'" }], []]);
+  // A document that uses none of the four answers as before, key for key: comparisons with the four taken out.
+  const before = path.join(scratch, "hints-before-four");
+  cpSync(path.join(play, "comparisons"), before, { recursive: true });
+  breaker(before, "as-set-0").hints((d) => ["fields", "exchange", "trails_of", "select"].forEach((key) => delete d.opening[key]));
+  restamp(before);
+  const plainHint = await (await openPackage(folderResolver(before))).hint();
+  assert.deepEqual([Object.keys(plainHint.opening), plainHint.opening.fields, plainHint.opening.left], [["comparison_id", "arms", "run_id", "time_s", "side", "camera_preset_id", "preset", "centre_on", "colour_by", "fields", "left"], [], [{ run_id: "with-inertia", says: "the run records no track 'speed' to colour by" }]]);
+  // What one run cannot give, planted: a volume and a level surface of a field given by a rule (the volume falls back, a
+  // word no reader knows is said), a body an exchange does not record, and trails of a member whose population has no
+  // place recorded (its card opens: every member a run declares has one).
+  const planted = async (of, run, change) => {
+    const folder = path.join(scratch, "hints-four", of);
+    cpSync(path.join(play, of), folder, { recursive: true });
+    breaker(folder, run).hints(change);
+    restamp(folder);
+    return (await (await openPackage(folderResolver(folder))).hint()).opening;
+  };
+  const rule = await planted("field-rule", "rising", (d) => (d.opening = { run_ids: ["rising"], fields: [{ field_id: "level", drawn: ["volume", "cutaway", "level"] }] }));
+  assert.deepEqual(rule.fields_drawn, [{ field_id: "level", drawn: ["level", "volume"], said: [`"cutaway" is no way of drawing a field this reader knows (slice, level, volume): the field is drawn as the viewer's default.`], left: [{ run_id: "rising", ways: ["volume"], says: "the field 'level' cannot be drawn as volume in the run: it is drawn as the viewer's default" }] }]);
+  const bodies = await planted("bodies-in-medium", "swimming", (d) => (d.opening.exchange = { track_id: "uptake", entity_id: "medium" }));
+  assert.deepEqual(bodies.exchange, { track_id: "uptake", entity_id: "medium", left: [{ run_id: "swimming", says: "the exchange 'uptake' records nothing of 'medium'" }] });
+  const cells = await planted("junctions-compact", "junctions-a", (d) => (d.opening = { trails_of: "cells:0", select: "cells:0" }));
+  assert.deepEqual([cells.fields_drawn, cells.exchange, cells.trails_of, cells.select], [[], null, { entity_id: "cells:0", left: [{ run_id: "junctions-a", says: "the run records no place of 'cells:0' in the world for a trail" }] }, { entity_id: "cells:0", left: [] }]);
   // A package whose manifest names no document answers as before: no hint, and its opening unchanged.
   const plain = await openPackage(folderResolver(path.join(play, "driven-shaft")));
   assert.deepEqual([await plain.hint(), plain.presentation, plain.opening.run_id], [{ status: "none" }, null, "drag-1"]);
@@ -1661,6 +1710,78 @@ test("a chart of a hint: its rules are one in both validators", () => {
     if (ours !== theirs[k]) wrong.push(`${JSON.stringify(chart)}: the reader ${ours}, the tools ${theirs[k]}`);
   }
   assert.deepEqual(wrong, []);
+});
+
+test("the four additions to an opening: one rule in both languages, in the document and against each run of every fixture", () => {
+  // Its seconds: about 0.4 (one Python process; every fixture's views read). Its reason: the four additions the lead
+  // approved on 10 December 2026 (PRESENTATION.md, "Added on 9 December 2026"). What is wrong in the document drops it, in
+  // the same words in both languages (opening_wrong, openingWrong); what one run cannot give of them is said in the same
+  // words (added_left, addedLeft: the recorder refuses it, the reader says it); the ways a run's field can take, as the
+  // view offers them (field_ways); and a place for a trail, as the view's trails find one (has_place, held against the
+  // view's own rule in tests/spatial_replay_view_parity.test.mjs, which the gate's tree does not lay out).
+  const openings = [
+    {}, { fields: ["f"] }, { fields: [{ field_id: "f", drawn: ["volume"] }] }, { fields: [{ field_id: "f" }] }, { fields: [{ field_id: "f", drawn: null }] }, { fields: [{ field_id: "f", drawn: [] }] },
+    { fields: [{ field_id: "f", drawn: ["cutaway", "slice"] }] }, { fields: [{ field_id: "f", drawn: ["volume", "volume"] }] }, { fields: [{ field_id: "f", drawn: "volume" }] }, { fields: [{ field_id: "f", drawn: ["volume", 3] }] },
+    { fields: [{ field_id: "f", drawn: [" "] }] }, { fields: [{ field_id: "f", drawn: ["volume"], opacity: 0.5 }] }, { fields: [{ drawn: ["volume"] }] }, { fields: [{ field_id: "a b", drawn: ["volume"] }] },
+    { fields: ["f", { field_id: "f", drawn: ["slice"] }] }, { fields: ["f", "f"] }, { fields: [5, { field_id: "f", drawn: 5 }] }, { fields: [[]] }, { fields: {} }, { fields: [null] },
+    { exchange: { track_id: "t" } }, { exchange: { track_id: "t", entity_id: "e" } }, { exchange: { track_id: "t", entity_id: "pop:17" } }, { exchange: { track_id: "t", entity_id: null } },
+    { exchange: "t" }, { exchange: { entity_id: "e" } }, { exchange: { track_id: "t", entity_id: "pop:017" } }, { exchange: { track_id: "t", window: [0, 1] } }, { exchange: null }, { exchange: [] },
+    { trails_of: "e" }, { trails_of: "pop:3" }, { trails_of: "pop:03" }, { trails_of: 7 }, { trails_of: null }, { trails_of: "a b" },
+    { select: "e" }, { select: "pop:0" }, { select: "" }, { select: ["e"] }, { trail_length_s: 2 }, { opacity: 0.5 }, { slice_at: 0 },
+  ].map((more) => ({ run_ids: ["r"], ...more }));
+  // Every fixture run's view, and against each: the ways of each field and of one it does not give; a place of each
+  // entity and of members 0 and 1 of each population; and an opening of each addition, of each id the view declares and
+  // of some it does not.
+  const views = {}, ways = [], places = [], left = [];
+  for (const name of FIXTURES) {
+    const manifest = readJson(path.join(play, name, NAMES.manifest_file));
+    for (const entry of manifest.runs) {
+      const key = `${name}/${entry.run_id}`, view = (views[key] = readJson(path.join(play, name, "runs", entry.run_id, "view.json")));
+      const fields = (view.fields ?? []).map((field) => field.field_id), entities = (view.entities ?? []).map((entity) => entity.id);
+      const members = (view.domains ?? []).filter((domain) => domain.kind === "population").flatMap((domain) => [`${domain.domain_id}:0`, `${domain.domain_id}:1`]);
+      for (const field of [...fields, "nowhere"]) {
+        ways.push([key, field]);
+        left.push([key, { fields: [{ field_id: field, drawn: ["slice", "level", "volume"] }, { field_id: `${field}-too`, drawn: ["volume"] }] }]);
+      }
+      for (const id of [...entities, ...members, "nobody", "nobody:0"]) {
+        places.push([key, id]);
+        left.push([key, { trails_of: id }], [key, { select: id }]);
+      }
+      for (const track of view.tracks ?? []) {
+        const bodies = [...(track.entity_ids ?? []).slice(0, 1), ...(track.population_id ? [`${track.population_id}:0`, `${track.population_id}:x`] : []), "medium", "nobody:2"];
+        left.push([key, { exchange: { track_id: track.track_id } }], ...bodies.map((entity) => [key, { exchange: { track_id: track.track_id, entity_id: entity } }]));
+      }
+      left.push([key, { exchange: { track_id: "nothing" } }]);
+    }
+  }
+  const program = `import json, sys\nsys.path.insert(0, ${JSON.stringify(TOOLS)})\nfrom lib import replay_contract as C\nd = json.load(sys.stdin)\nv = d["views"]\nruns = [{"run_id": "r", "case_id": "r"}]\nprint(json.dumps({"wrong": [C.opening_wrong(o, {}, runs, [], set())[0] for o in d["openings"]], "ways": [C.field_ways(v[k], f) for k, f in d["ways"]], "places": [C.has_place(v[k], e) for k, e in d["places"]], "left": [C.added_left(o, v[k]) for k, o in d["left"]]}))`;
+  const said = python(["-c", program], { input: JSON.stringify({ openings, views, ways, places, left }) });
+  assert.equal(said.status, 0, said.stderr);
+  const theirs = JSON.parse(said.stdout), runs = [{ run_id: "r", case_id: "r" }];
+  const ours = {
+    wrong: openings.map((opening) => openingWrong(opening, {}, runs, [], new Set()).wrong),
+    ways: ways.map(([key, field]) => fieldWays(views[key], field)),
+    places: places.map(([key, id]) => hasPlace(views[key], id)),
+    left: left.map(([key, opening]) => addedLeft(opening, views[key])),
+  };
+  const differ = Object.keys(ours).flatMap((part) => ours[part].map((value, k) => [part, k, value, theirs[part][k]]).filter(([, , a, b]) => JSON.stringify(a) !== JSON.stringify(b)));
+  assert.deepEqual(differ.slice(0, 5), []);
+  // Not held vacuously: the document's verdicts (the first breach of each opening, in order), and on the fixtures, fields
+  // that are and are not seen through, places found and not, and words said against a run of each kind.
+  assert.deepEqual(ours.wrong.map((words) => words?.replace(/^the opening's /, "") ?? null), [
+    null, null, null, null, null, null, null, null, ...Array(6).fill("field at 0 is not {field_id, drawn}: a field's id, and drawn a list of words"),
+    ...Array(6).fill("fields are not a list of field ids, each once"),
+    null, null, null, null, ...Array(6).fill("exchange is not {track_id}, with an entity_id where given, of ids"),
+    null, null, ...Array(4).fill("trails_of is not an entity's id"), null, null, ...Array(2).fill("select is not an entity's id"),
+    "opening gives 'trail_length_s', which an opening has not", "opening gives 'opacity', which an opening has not", "opening gives 'slice_at', which an opening has not",
+  ].map((words) => (words?.startsWith("opening gives") ? `the ${words}` : words)));
+  assert.ok(ours.ways.some((found) => found?.includes("volume")) && ours.ways.some((found) => found && !found.includes("volume")) && ours.ways.includes(null));
+  assert.ok(ours.places.includes(true) && ours.places.includes(false));
+  const words = new Set(ours.left.flat().map((says) => says.replace(/'[^']*'/g, "X")));
+  assert.deepEqual([...words].sort(), [
+    "the exchange X records nothing of X", "the field X cannot be drawn as volume in the run: it is drawn as the viewer's default", "the run declares no entity X to draw the trails of", "the run declares no entity X to open the card of",
+    "the run records no place of X in the world for a trail", "the run records no track X to show what moved", "the track X is not an exchange",
+  ]);
 });
 
 test("a package that is no example may use the engine's registered names, at the source level and at the play level", async () => {
@@ -3963,6 +4084,10 @@ test("the producer's guide's examples run as printed: each records, packs, passe
   // Its document of hints (revision 2.0, step 7): it opens on as-set just before the change, from the side.
   const hinted = await (await openPackage(folderResolver(path.join(folder, "packages", "turning-part-example")))).hint();
   assert.deepEqual([hinted.status, hinted.opening.run_id, hinted.opening.time_s, hinted.opening.side, hinted.opening.preset.preset_id, hinted.charts.map((chart) => chart.chart_id)], ["read", "as-set", 0.5, "before", "from-the-side", ["speed-and-setting", "turns"]]);
+  // The bodies that take from a level open with the four additions to an opening (approved 10 December 2026), which its
+  // one run gives whole: the level seen through, every body's exchange, A's trail among the bodies' and A's card.
+  const taking = (await (await openPackage(folderResolver(path.join(folder, "packages", "exchange-example")))).hint()).opening;
+  assert.deepEqual([taking.fields_drawn, taking.exchange, taking.trails_of, taking.select, taking.left], [[{ field_id: "level", drawn: ["volume"], said: [], left: [] }], { track_id: "uptake", entity_id: null, left: [] }, { entity_id: "body-a", left: [] }, { entity_id: "body-a", left: [] }, []]);
   // The particle's heading, by hand.
   const moving = opened.get("moving-body-example").get("moving");
   const heading = async (time) => {
