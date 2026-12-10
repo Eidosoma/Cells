@@ -1,7 +1,8 @@
 """Read NumPy's .npy and .npz files with the standard library only.
 
 Canonical pure-Python reader under ``src/cells/records/`` for the spatial replay contract, v2
-(visualizer/docs/spatial_replay_v2/SPECIFICATION.md, revision 1.6, agreed 1 December 2026).
+(visualizer/schema/SPATIAL_REPLAY.md, revision 2.0; first agreed as revision 1.6, 1 December
+2026).
 Used by ``cells.records.spatial_replay_validate`` and the visualizer tools without importing
 NumPy or JAX. A .npz is a zip of .npy members; a .npy is a short header (a Python dict literal
 giving the element type, the order and the shape) followed by the raw values.

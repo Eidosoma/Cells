@@ -1535,8 +1535,9 @@ def field_value(field, place, time, side="at"):
     "before" for the limit from the left. Returns {"status": "stated", "value", "epoch_id", "form",
     "origin"}, or {"status": "unavailable", "why", "reason"}, with the "epoch_id" that holds the
     time where one does: why is "outside_epochs" (no epoch holds the time), "outside_region" (the
-    place is outside the epoch's region) or "grid" (the epoch gives its values on a grid, a later
-    step's). A null end of the last epoch is the run's end: a time past the run is the caller's to
+    place is outside the epoch's region) or "grid" (the epoch gives its values on a grid, sampled
+    in its track of kind field and not given by a rule). A null end of the last epoch is the run's
+    end: a time past the run is the caller's to
     refuse. ValueError where the field, the place, the time or the side is not of the contract's
     form."""
     if side not in ("at", "before"):

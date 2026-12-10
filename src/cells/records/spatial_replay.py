@@ -338,11 +338,13 @@ class Track:
 @dataclass(frozen=True)
 class Domain:
     """A domain: the contract's fields, its epochs without ``arrays`` (``fields``), of the kind
-    ``material_curve`` or ``surface``; each epoch's static arrays by role (``arrays``,
-    ``{epoch_id: {role: array}}``: a surface's face_offsets, face_vertices and, where it does not
-    move, vertices), which a curve's epochs do not have, so it is left empty there; and the ids of
-    each epoch's points (``ids``, ``{epoch_id: {"point": [id, ...]}}``), which its curve, its
-    material frames and a quantity on them all list (a surface's epoch lists its own)."""
+    ``material_curve``, ``surface`` or ``population``; each epoch's static arrays by role
+    (``arrays``, ``{epoch_id: {role: array}}``: a surface's face_offsets, face_vertices and, where
+    it does not move, vertices; a population's table of its members, numbers and, where given,
+    birth_s, born, death_s, retired and parent), which a curve's epochs do not have, so it is left
+    empty there; and the ids of each epoch's points (``ids``, ``{epoch_id: {"point": [id, ...]}}``),
+    which its curve, its material frames and a quantity on them all list (a surface's epoch lists
+    its own)."""
 
     fields: dict
     arrays: dict = field(default_factory=dict)

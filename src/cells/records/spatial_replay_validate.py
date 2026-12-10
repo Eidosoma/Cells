@@ -1120,8 +1120,9 @@ def bricks_wrong(rows, grid, bricks, cell_bytes, chunks):
     giving the run's rows; a brick is a whole number within the grid for each axis ("outside"),
     stands once in its run ("twice"), and none is left out ("missing"); a chunk holds row_count
     times its brick's cells times cell_bytes, a brick at the grid's high edge only the cells there
-    are, nothing padded ("bytes"). No array of revision 2.0's step 4 gives bricks: step 6's
-    validators call this for a field's arrays. The reader's bricksWrong gives the same."""
+    are, nothing padded ("bytes"). The arrays of a field given on a grid give bricks (a field's
+    samples and an exchange's arrays, as the packager cuts them). The reader's bricksWrong gives
+    the same."""
     good = isinstance(bricks, list) and len(bricks) == len(grid)
     if not (good and all(C.whole(b) and b >= 1 for b in bricks)):
         return "bricks", f"its bricks are not a whole number from 1 for each of {len(grid)} axes"
