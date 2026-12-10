@@ -124,7 +124,9 @@ def _read_text(body, descr, shape, name):
     little-endian, padded with NUL code points, which are dropped from the end as NumPy drops
     them. Any other byte order ('>U', '|U', '=U') is refused, never misread."""
     width = descr[2:]
-    if descr[0] != "<" or not width.isdigit():
+    # Text of no width holds no bytes whatever its shape, so its shape is held to nothing: refused
+    # (F7 of the search of 10 December 2026: '<U0' over 10**12 elements built a list of them).
+    if descr[0] != "<" or not width.isdigit() or int(width) == 0:
         raise ValueError(f"{name}: element type {descr} is not supported (text is read as little-endian '<U' only)")
     size = 4 * int(width)
     count = prod(shape)
@@ -189,7 +191,7 @@ def npy_header(stream, name="array", size=None):
     if header.get("fortran_order"):
         raise ValueError(f"{name}: Fortran order is not supported")
     if descr[1:2] == "U":
-        if descr[0] != "<" or not descr[2:].isdigit():
+        if descr[0] != "<" or not descr[2:].isdigit() or int(descr[2:]) == 0:
             raise ValueError(f"{name}: element type {descr} is not supported (text is read as little-endian '<U' only)")
         item = 4 * int(descr[2:])
     elif descr in CODES:

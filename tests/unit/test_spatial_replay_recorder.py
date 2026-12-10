@@ -2379,6 +2379,19 @@ def test_a_path_or_a_member_that_cannot_be_read_is_said_and_nothing_throws(tmp_p
     raw[48:80] = bytes(byte ^ 0x5A for byte in raw[48:80])  # past the local header (30 + 10)
     with pytest.raises(V.UNREADABLE_ZIP), zipfile.ZipFile(io.BytesIO(bytes(raw))) as archive:
         read_npy(archive.read("member.npy"))
+    # Text of no width over 10**12 elements (F7 of the search; about 0.1 s more, one child): no
+    # bytes held its shape, and a list of them was built (past the child's 2 GiB or 10 s); refused.
+    code = (
+        "import struct\n"
+        "from cells.records.spatial_replay_npy import read_npy\n"
+        "text = \"{'descr': '<U0', 'fortran_order': False, 'shape': (1000000000000,)}\".encode()\n"
+        "raw = b'\\x93NUMPY\\x01\\x00' + struct.pack('<H', len(text)) + text\n"
+        "try:\n"
+        "    read_npy(raw)\n"
+        "except ValueError:\n"
+        "    print('refused')\n"
+    )
+    assert bounded(code) == "refused\n"
     write(tmp_path / "toy")
     manifest_path = tmp_path / "toy" / C.MANIFEST_FILE
     manifest = json.loads(manifest_path.read_bytes())
