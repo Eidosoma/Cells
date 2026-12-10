@@ -974,8 +974,9 @@ def series_left(series, view, kind):
         works = ("rate",) if quantity.get("role") == "cumulative" else ()
         works = WORKED if kind_of == "phase" else works
         if worked not in works:
-            said = f"{worked} is worked out of a cumulative quantity or an unwrapped angle"
-            return f"{said} ({worked} of an angle alone), and {name!r} is not one"
+            angle = "an unwrapped angle"
+            of = f"a cumulative quantity or {angle}" if worked == "rate" else f"{angle} alone"
+            return f"{worked} is worked out of {of}, and {name!r} is not one"
         if kept_at_samples(track):
             said = f"the track {name!r} is kept at its saved samples only"
             return f"{said}, and nothing is worked out of it"

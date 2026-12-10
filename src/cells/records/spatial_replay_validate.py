@@ -5329,7 +5329,8 @@ def body_model_wrong(entry, kind, frames, tracks, entities, shapes, bound):
                 said += f" of one number of the role {' or '.join(display['roles'])}"
                 return said, f"{where}.display"
             if display["signed"]:
-                signed = is_text(quantity.get("sign")) or quantity.get("directed") is True
+                directed = quantity.get("directed") in C.DIRECTIONS
+                signed = is_text(quantity.get("sign")) or directed
                 if not signed or "categories" in quantity:
                     said = f"shows {item['track_id']!r} as {item['display']!r}, which takes a"
                     said += " quantity that is signed (its sign in words) or directed, and no"
@@ -6521,9 +6522,11 @@ def check_comparisons(report, manifest, runs, picks):
                     if not isinstance(given[key], list):
                         report.add("comparison.pair", f"{file}: the comparison at {at} gives pairs.{key} as no list.", file, f"{at}.pairs.{key}")
                         continue
+                    # An entity of a pair is an id, or a member's id of a population, taken by its form.
+                    named = C.is_entity_id if key == "entities" else is_id
                     for j, pair in enumerate(given[key]):
                         here = f"{at}.pairs.{key}[{j}]"
-                        if not (isinstance(pair, dict) and len(pair) >= 2 and all(case_id in held and is_id(value) for case_id, value in pair.items())):
+                        if not (isinstance(pair, dict) and len(pair) >= 2 and all(case_id in held and named(value) for case_id, value in pair.items())):
                             report.add("comparison.pair", f"{file}: the pair at {here} does not give an id for each of at least two of the comparison's cases.", file, here)
                             continue
                         pairs.append((here, key, pair))

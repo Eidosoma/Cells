@@ -1258,7 +1258,7 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         ),
         (
             dict(presentation=hints((("charts", 1, "series", 0, "track_id"), "level"))),
-            "is worked out of a cumulative quantity or an unwrapped angle",
+            "turns is worked out of an unwrapped angle alone",
         ),
         (dict(presentation=hints((("charts", 0, "kind"), "strip"))), "a strip draws a category"),
         (dict(presentation=hints((("charts", 0, "kind"), "bars"))), "of the kind 'bars', not one"),
