@@ -3888,3 +3888,54 @@ shown, each run's check measured as the page runs it (when the first held row wa
 held was the time shown's, as the measuring tool now records it: `checks.first_held_the_time_shown`, from
 `RunChecks.measures`; when the check ended, the reader's longest hold and the page's longest task); and 256 bodies at
 1 s, as their own shapes and by their models.
+
+### 18.18 What it costs: measured, 10 December 2026, after the polish round and with the reader's two new calls
+
+Taken by the lane's lead with the builders' two scratch scripts, on the graphics card (ANGLE over Vulkan, the NVIDIA
+L4). Each time is a median of the tool's own repeats, the 95 in 100 under in brackets; a field's times are medians of
+three openings, counted from the first picture, and its holds are their most. The scripts mark every case void for
+processes of others seen on the measuring processors; what they were is said with each table, and the numbers stand
+with that said.
+
+**After the polish round** (`polish-view/measure.sh` at `5cdd840a5`, results in `lead-measures/polish-1`; load 1 to
+2.4; the two processes seen were idle sessions at under one hundredth of a processor):
+
+| | Frames read | First picture | Between frames while playing | A playing frame's draw calls | Its triangles | Heap after the seeks |
+| --- | --- | --- | --- | --- | --- | --- |
+| 256 bodies by their models | `framesAt` | 3.38 s | 36 ms (63 ms) | 7 | 2,824,195 | 34.0 MiB |
+| 256 bodies, their own recorded shapes | each body's `frame()` | 2.97 s | 27 ms (50 ms) | 9 | 147,459 | 21.8 MiB |
+| 256 bodies by their models, the medium's level shown, its rows read during each play | `framesAt` | 3.59 s | 62 ms (438 ms) | 9 | 2,824,197 | 34.6 MiB |
+
+| | First picture | Bodies first moved | Check began | First held row drawn | Check ended | The reader's longest hold | The page's longest task, while checking | Between frames while playing, after |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A field of 128 cells an axis, 12 saved times, played at once | 1.55 s | 41 ms | 15 ms | 3.63 s | 3.56 s | 32 ms | 73 ms | 17 ms (23 ms) |
+| A field of 256 cells an axis, 12 saved times, played at once | 1.80 s | 39 ms | 14 ms | 26.63 s | 26.56 s | 24 ms | 63 ms | 17 ms (21 ms) |
+
+What they say. 256 bodies by their models play at 36 ms where 18.8 measured 108 ms, and as their own shapes at 27 ms
+where it measured 38 ms: 18.11's reckoning of 35 to 46 ms held. With the medium's level shown and its rows read during
+the play the bodies move throughout, at 62 ms, the slowest frames in twenty at 438 ms. A field's check ends in half the
+time (26.6 s where 18.8 measured 51.3 s at 256 cells an axis), the reader fetching each row's file once; the bodies
+move 39 to 41 ms after the first picture, whatever the field; and the first held row was still drawn only as the check
+ended, which 18.15 mends.
+
+**With the reader's two new calls** (`two-calls/measure.sh` at `c0e370294`, run twice, results in
+`lead-measures/two-calls-1` and `two-calls-2`, the first run's number before the second's; load 3 to 16 and 5 to 12,
+the engine's tests running on the machine's other processors, two to five processes of others seen on the measuring
+ones):
+
+| | Frames read | First picture | Between frames while playing | A playing frame's draw calls | Its triangles | Heap after the seeks |
+| --- | --- | --- | --- | --- | --- | --- |
+| 256 bodies, their own recorded shapes | `framesAt`, the frames placed | 3.49 s, 3.25 s | 24 ms (47 ms), 26 ms (47 ms) | 9 | 147,459 | 22.2 MiB |
+| 256 bodies by their models | `framesAt`, the frames placed | 3.42 s, 3.80 s | 37 ms (70 ms), 38 ms (66 ms) | 7 | 2,824,195 | 34.1 MiB |
+
+| | First picture | Check began | First held row drawn | The first row held was the time shown's | Check ended | The reader's longest hold | The page's longest task, while checking | Between frames while playing, after |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A field of 128 cells an axis, 12 saved times, opened paused at 0.5 s | 1.56 s, 1.53 s | 14 ms, 16 ms | 831 ms, 818 ms | 3 of 3, 3 of 3 | 3.06 s, 3.09 s | 29 ms, 22 ms | 60 ms, 59 ms | 17 ms (21 ms), 17 ms (21 ms) |
+| A field of 256 cells an axis, 12 saved times, opened paused at 0.5 s | 1.74 s, 1.71 s | 13 ms, 13 ms | 5.62 s, 4.95 s | 3 of 3, 3 of 3 | 26.85 s, 26.48 s | 23 ms, 28 ms | 74 ms, 71 ms | 16 ms (21 ms), 17 ms (22 ms) |
+
+What they say. The row a visitor looks at is the first the check holds, in every opening, and it is drawn 0.8 s after
+the first picture at 128 cells an axis (3.6 s before) and 5 to 5.6 s after it at 256 (26.6 s before); the check's whole
+length is as it was. The page was never held past 74 ms while a check ran. 256 bodies play as before by their models
+(37 to 38 ms) and a little sooner as their own shapes (24 to 26 ms, one `framesAt` a placing), on a busier machine than
+the table above was taken on. Not measured: a field read during play with the two new calls, and anything on a machine
+without a graphics card.
