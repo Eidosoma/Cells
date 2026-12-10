@@ -649,10 +649,10 @@ export function checkComparisons(add, manifest, runs, refused) {
             continue;
           }
           // An entity of a pair is an id, or a member's id of a population, taken by its form.
-          const named = key === "entities" ? isEntityId : isId;
+          const heldAs = key === "entities" ? isEntityId : isId;
           for (const [j, pair] of given[key].entries()) {
             const here = `${at}.pairs.${key}[${j}]`;
-            if (!(isObject(pair) && Object.keys(pair).length >= 2 && Object.entries(pair).every(([caseId, value]) => held.includes(caseId) && named(value)))) {
+            if (!(isObject(pair) && Object.keys(pair).length >= 2 && Object.entries(pair).every(([caseId, value]) => held.includes(caseId) && heldAs(value)))) {
               add("comparison.pair", `${file}: the pair at ${here} does not give an id for each of at least two of the comparison's cases.`, file, here);
               continue;
             }
