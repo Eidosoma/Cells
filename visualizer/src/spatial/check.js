@@ -345,7 +345,7 @@ function machinePaths(data, at = null) {
 /**
  * A JSON document of a package, as it is parsed, holds no path of a machine (section 5.2): every document is read so. At
  * most NAMES.limits.places places are said of a document, and a last line says how many more there are (F6 of the
- * search, the lane's proposal; the tools' validator's json_file).
+ * search, agreed by the lead on 10 December 2026; the tools' validator's json_file).
  */
 export function checkMachinePaths(add, data, file) {
   const found = machinePaths(data), limit = NAMES.limits.places;
@@ -783,7 +783,7 @@ export function checkIndex(add, data, file, runId, view = null) {
       add("array.descriptor", `${file}: the array ${JSON.stringify(key)} does not give its own id, a known dtype, little-endian C order, a shape and as many named axes, with its chunks.`, file, field);
       continue;
     }
-    // F2 of the search (10 December 2026, the lane's proposal): an array has at most NAMES.limits.axes axes, held before
+    // F2 of the search (agreed by the lead on 10 December 2026): an array has at most NAMES.limits.axes axes, held before
     // any product of its shape is taken.
     if (shape.length > NAMES.limits.axes) {
       add("array.descriptor", `${file}: the array ${JSON.stringify(key)} has ${shape.length} axes: an array has at most ${NAMES.limits.axes}.`, file, `${field}.shape`);
@@ -2640,7 +2640,7 @@ function checkOnFields(ctx, view, tracks, grids, declared, sound, entities, supp
   const { add, index, used, file } = ctx;
   const presents = new Map(), okBricks = mayGiveBricks(view), entries = [];
   // The bytes the run's fields declare, from the descriptors alone, said before any mask or row of them is read (F3 of
-  // the search, 10 December 2026, the lane's proposal; the tools' validator's fields_declared): over the limit, nothing
+  // the search, agreed by the lead on 10 December 2026; the tools' validator's fields_declared): over the limit, nothing
   // of the fields is read.
   const bytes = fieldsDeclared(index, declared, sound, tracks);
   if (bytes > NAMES.grid_limits.fields) {

@@ -1438,7 +1438,7 @@ const BREACHES = [
   // B4: a path with a part of 300 characters, which the system cannot reach (ENAMETOOLONG, out of the tools' validator):
   // a file that is not there, as the reader says it.
   { ...TURNS, name: "a view's path with a part of 300 characters (B4)", code: "path.missing", also: ["document.missing", "index.field"], make: (b) => b.manifest((m) => (m.runs[0].view = `runs/${"a".repeat(300)}/view.json`)) },
-  // F2 of the search, the lane's proposal: an array has at most NAMES.limits.axes (8) axes, said before any product of its
+  // F2 of the search, agreed by the lead: an array has at most NAMES.limits.axes (8) axes, said before any product of its
   // shape is taken.
   { ...TURNS, name: "an array of 9 axes (F2 of the search)", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays.nine = { array_id: "nine", dtype: "uint8", byte_order: "little", order: "C", shape: Array(9).fill(1), axes: Array.from({ length: 9 }, (_, k) => `a${k}`), index_maps: {}, chunks: [{ resource: "data/segment-0000-0000.bin", row_start: 0, row_count: 1, byte_offset: 0, byte_length: 1 }] })) },
   // F3 of the search, agreed by the lead on 10 December 2026: no chunk shares bytes of a data file with another, every
@@ -1621,7 +1621,7 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     const still = { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, origin = v.frames[0].origin;
     v.frames = [...v.frames, ...Array.from({ length: 15000 }, (_, k) => ({ frame_id: `c${k}`, parent_frame_id: k ? `c${k - 1}` : "world", static: still, origin }))];
   });
-  // F6, the lane's proposal: a key of a million characters over 7,000 paths of a machine and another over 7,000 numbers
+  // F6, agreed by the lead: a key of a million characters over 7,000 paths of a machine and another over 7,000 numbers
   // too large for 64 bits; places carried as their parts, at most NAMES.limits.places of a code written (the tools'
   // validator ran out of memory writing each place whole).
   const places = (b) => {
@@ -1680,9 +1680,9 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     const still = { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, origin = v.frames[0].origin, far = "p".repeat(3_000_000);
     v.frames = [...v.frames, ...Array.from({ length: 2000 }, (_, k) => ({ frame_id: `s${k}`, parent_frame_id: k ? `s${k - 1}` : far, static: still, origin }))];
   });
-  // An id is at most NAMES.limits.id characters (the lane's proposal; found by this round's final sweep): a track named
-  // by a million characters with 16,000 entries naming no segment, each of whose sentences quoted the id (the tools 47 s,
-  // the reader out of memory), is that track's id refused once.
+  // An id is at most NAMES.limits.id characters (the lane's proposal, not yet answered; found by the bounds round's final
+  // sweep): a track named by a million characters with 16,000 entries naming no segment, each of whose sentences quoted
+  // the id (the tools 47 s, the reader out of memory), is that track's id refused once.
   const longId = (b) => b.view((v) => {
     v.tracks[0].track_id = "s".repeat(1_000_000);
     v.tracks[0].segments.push(...Array(16000).fill({ segment_id: "zz" }));
