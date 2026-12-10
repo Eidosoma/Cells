@@ -577,6 +577,23 @@ export async function modelledRows(t) {
     const rotor = await fits();
     await picture("spatial-modelled-phone-pieces");
     check("modelled: on a phone's window in the dark theme, an entry's card with its pieces, numbers and picture of what is read and set, and the engine run's card with its library's pieces, stand in the window, two runs' columns one under the other", [narrow, rotor].every((said) => said && Object.values(said).every(Boolean)), JSON.stringify({ narrow, rotor }));
+    // And the run's card's events (section 18.4): each press on how an event is modelled stands whole in the window and
+    // inside the card, none cut at its side. On a phone the card is folded until its head is pressed.
+    await open(`package=${modelledPackage("apart")}&time=1.25`);
+    await evaluate(`${ROOT_}.querySelector(".view-toggle").click()`);
+    await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
+    await atRest();
+    const eventsNarrow = await evaluate(`(() => {
+      const rows = [...${ROOT_}.querySelectorAll(".sp-event-row")], presses = rows.flatMap((row) => [...row.querySelectorAll(".sp-event-modelled")]);
+      const inside = presses.map((press) => {
+        press.scrollIntoView({ block: "nearest" });
+        const r = press.getBoundingClientRect(), card = press.closest(".sp-controls")?.getBoundingClientRect();
+        return r.width > 0 && r.left >= 0 && r.right <= innerWidth && Boolean(card) && r.left >= card.left - 0.5 && r.right <= card.right + 0.5;
+      });
+      return { rows: rows.length, presses: presses.length, inside: inside.filter(Boolean).length, dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: innerWidth };
+    })()`);
+    await picture("spatial-modelled-phone-events");
+    check("modelled: on a phone's window in the dark theme, each event's press on how it is modelled stands whole in the window, inside the run's card", eventsNarrow.presses > 0 && eventsNarrow.inside === eventsNarrow.presses && eventsNarrow.dark && eventsNarrow.wide === 390, JSON.stringify(eventsNarrow));
     await page("Emulation.setEmulatedMedia", { features: [] });
     await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
   }

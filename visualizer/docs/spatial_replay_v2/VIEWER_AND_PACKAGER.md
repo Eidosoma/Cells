@@ -1857,7 +1857,8 @@ viewer", a chart of the card's own under the field.
   that a new pair of saved times reads only the row the card lacks (as play moves on, the later row of the pair before
   is kept, now the earlier). A frame between the same two saved times changes one number, the weight. What is drawn
   carries the key of the pair; a key that is not the playhead's is never drawn: the
-  slice has the look of loading (hatched in the tones of no value) and the volume and the level surface draw nothing
+  slice has the look of loading (fine bands across, in the two neutral tones of no value, never no value's own broad
+  bands) and the volume and the level surface draw nothing
   until the playhead's rows are read; the legend keys "Being read". A saved row its run's whole check has not held is
   never drawn either (section 18.2): the same look of loading, said "being checked" on the card and in the legend,
   nothing of the row read for the card and nothing waited for.
@@ -3275,7 +3276,9 @@ models everything and so says nothing of the event (`eventEntries`, `src/lenses/
 line itself still goes to the event's time. With two arms, each arm's events offer that arm's own entries. Held by the
 browser check's rows "modelled: an event's line on the run's card offers how it is modelled..." and "modelled: a press
 on how an event is modelled opens that entry's card; a press on the event's line still goes to its time", on the
-fixture driven-shaft's variant `apart` (two arms); planted, an entry of the whole run offered on every event's line.
+fixture driven-shaft's variant `apart` (two arms); planted, an entry of the whole run offered on every event's line;
+and on a phone's window in the dark theme, by "modelled: on a phone's window in the dark theme, each event's press on
+how it is modelled stands whole in the window, inside the run's card".
 
 ### 18.5 The whole picture by itself
 
