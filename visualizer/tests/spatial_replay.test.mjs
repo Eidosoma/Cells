@@ -1661,6 +1661,14 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     const still = { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, origin = v.frames[0].origin, far = "p".repeat(3_000_000);
     v.frames = [...v.frames, ...Array.from({ length: 2000 }, (_, k) => ({ frame_id: `s${k}`, parent_frame_id: k ? `s${k - 1}` : far, static: still, origin }))];
   });
+  // An id is at most NAMES.limits.id characters (the lane's proposal; found by this round's final sweep): a track named
+  // by a million characters with 16,000 entries naming no segment, each of whose sentences quoted the id (the tools 47 s,
+  // the reader out of memory), is that track's id refused once.
+  const longId = (b) => b.view((v) => {
+    v.tracks[0].track_id = "s".repeat(1_000_000);
+    v.tracks[0].segments.push(...Array(16000).fill({ segment_id: "zz" }));
+    delete v.events;
+  });
   const noted = (b) => {
     // Each as small as an event is (an id, its kind, its time, its origin, one break), so that 40,000 fit the cap of 8 MiB.
     const file = path.join(b.viewFile(), "..", "events.json"), events = readJson(file);
@@ -1668,7 +1676,7 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     events.events = Array.from({ length: 40000 }, (_, k) => small(k));
     writeFileSync(file, JSON.stringify(events));
   };
-  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]], ["ties", SHAFT, ties], ["entries", SHAFT, entries], ["times", HEADING, timesMany], ["stop", TURNS, stop, ["frame.parent"]]];
+  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]], ["ties", SHAFT, ties], ["entries", SHAFT, entries], ["times", HEADING, timesMany], ["stop", TURNS, stop, ["frame.parent"]], ["longid", HEADING, longId]];
   for (const [name, row, change, expected] of planted) {
     const at = path.join(scratch, "bounded", name);
     cpSync(path.join(play, row.of), at, { recursive: true });
