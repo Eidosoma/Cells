@@ -2608,15 +2608,62 @@ picture from it, which the camera's rig holds at its least distance, 1.5. A whol
 of them its ribosomes, so the near frame is the cost of `WHOLE_SLOTS`: one constant, which a lower number would bring
 down by a million triangles a slot. The far frame at 256 is the silhouettes' cost, eight times 32's, as the Node count
 says. Against section 16's playing frame (11.3 million triangles, 64 ms between frames for 32 rods on the card), the
-far frame at 32 bodies is about a twentieth and the near one about two fifths: whether either plays within a frame is
-for `many-bodies-3/measure.sh` to say, by the clock, which this round did not read. The measuring tool's one run made to
+far frame at 32 bodies is about a twentieth and the near one about two fifths; the lane's lead measured both by the
+clock (below). The measuring tool's one run made to
 see that its new options run (its times not taken), 32 bodies with beads near body 9, counted the same: 58 draws and
 4,728,451 triangles a playing frame (the median of 185 frames), four bodies whole in each.
 
 **The opening, profiled by what it builds.** Opened by its model, the page builds 5 geometries of 5,689 vertices (the
 first level), and every level built 16 geometries of 94,959 vertices, for 256 bodies as for 32 (the Node test holds the
 two equal): what is done for each body is a row of placings, done once. Its time (9.9 s before section 16's mends, 2.4 s
-after, for 32 rods with their declared shapes) is `measure.sh`'s to take, opened with its shapes and opened by its model.
+after, for 32 rods with their declared shapes) is measured below.
+
+**Measured, 10 December 2026, by the lane's lead** (`many-bodies-3/measure.sh` at `fb25a452f`, on the graphics card,
+ANGLE on Vulkan, NVIDIA L4; a quiet machine, load 3 to 6; the processes the script counted on the measuring processors
+were the lane's idle local viewer servers and the other builder's, and the lead takes the runs as standing with that
+said; the results in the lane's scratch, `lead-measures/many-3.out` and `many-3/`). Each time is a median of the tool's
+own repeats, 95 in 100 under in brackets:
+
+| | First picture | Every model at its level | Between frames while playing | A still frame | A press's card | Heap after the seeks | Geometries, textures on the card |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 32 bodies, their own recorded shapes (`body=shapes`) | 2.00 s | 2.00 s | 17 ms (27 ms) | 4.35 ms | 59 ms | 18.6 MiB | 3, 9 |
+| 32 bodies, opened drawn by their models, the opening's view | 2.11 s | 2.67 s | 28 ms (42 ms) | 15 ms | 72 ms | 22.5 MiB | 43, 13 |
+| 32 bodies, by their models, four times as far | 2.06 s | 2.70 s | 20 ms (33 ms) | - | - | 20.7 MiB | 43, 13 |
+| 32 bodies, by their models, near body 9 | 2.10 s | 2.71 s | 33 ms (47 ms) | - | - | 21.1 MiB | 44, 14 |
+| 32 bodies, by their models with beads, the opening's view | 2.12 s | 2.68 s | 28 ms (46 ms) | - | - | 21.0 MiB | 43, 13 |
+| 32 bodies, by their models with beads, near body 9 | 2.08 s | 2.65 s | 32 ms (47 ms) | - | - | 21.1 MiB | 44, 14 |
+| 32 bodies, the whole picture, with beads | 2.60 s | 3.06 s | 33 ms (56 ms) | 15 ms | 95 ms | 23.6 MiB | 48, 16 |
+| 256 bodies, their own recorded shapes (`body=shapes`) | 2.78 s | 2.78 s | 48 ms (131 ms) | 4.20 ms | 325 ms | 22.8 MiB | 3, 9 |
+| 256 bodies, opened drawn by their models, the opening's view | 2.96 s | 2.96 s | 113 ms (191 ms) | 10 ms | 365 ms | 33.4 MiB | 5, 11 |
+| 256 bodies, by their models, four times as far | 2.96 s | 2.96 s | 119 ms (296 ms) | - | - | 31.1 MiB | 5, 11 |
+| 256 bodies, by their models, near body 9 | 2.95 s | 2.95 s | 125 ms (377 ms) | - | - | 33.2 MiB | 17, 14 |
+| 256 bodies, by their models with beads, the opening's view | 3.00 s | 3.00 s | 122 ms (354 ms) | - | - | 31.3 MiB | 5, 11 |
+| 256 bodies, by their models with beads, near body 9 | 2.90 s | 2.90 s | 116 ms (258 ms) | - | - | 26.9 MiB | 17, 14 |
+| 256 bodies, the whole picture, with beads | 6.73 s | 6.73 s | 169 ms (292 ms) | 15 ms | 554 ms | 34.9 MiB | 10, 14 |
+
+And its counts, a playing frame's as the renderer counts them (`--far 4` and `--near body-9`; "near" was still held at
+the rig's least distance of 1.5, since a package opened drawn by its model kept the least distance of one opened with
+its shapes):
+
+| | Bodies drawn whole at rest | A playing frame's draw calls, median (most) | Its triangles, median (most) | Bodies drawn whole while playing |
+| --- | --- | --- | --- | --- |
+| 32 bodies, their own recorded shapes | - | 11 (11) | 86,915 | - |
+| 32 bodies, by their models, the opening's view | 4 | 58 (59) | 4,711,847 | 4 |
+| 32 bodies, four times as far | 0 | 9 (9) | 557,827 | 0 |
+| 32 bodies, near body 9 | 4 | 58 (59) | 4,728,451 | 4 |
+| 32 bodies, the whole picture, with beads | 4 | 63 (64) | 4,714,163 | 4 |
+| 256 bodies, their own recorded shapes | - | 11 (11) | 147,651 | - |
+| 256 bodies, by their models, the opening's view | 0 | 9 (10) | 4,468,071 | 0 |
+| 256 bodies, four times as far | 0 | 8 (9) | 4,462,595 | 0 |
+| 256 bodies, near body 9 | 1 | 22 (23) | 5,505,251 | 1 |
+| 256 bodies, the whole picture, with beads | 0 | 10 (14) | 4,504,944 (4,541,811) | 0 |
+
+So 32 bodies drawn by their models play within a frame at the median (28 ms from the opening's view, 20 ms four times
+as far), and at the frame's edge near one body (33 ms) and in the whole picture (33 ms); the first picture is 2.1 s with
+the models, and every body at its level 0.6 s after it. 256 bodies do not play within a frame, with their own shapes
+either (48 ms): that part is the reader's, a typed call for every frame of a run at one time, which the other builder's
+round brings and the view takes when it is merged. The four bodies drawn whole cost about a million triangles each
+(4.7 million against 0.56 million four times as far), which `WHOLE_SLOTS` sets.
 
 **Every display a place may take** (`PLACE_DISPLAYS`, `src/bodies/body_model.js`), drawn where the quantity is chosen
 under "Colour by", on the scale the view makes for it:
