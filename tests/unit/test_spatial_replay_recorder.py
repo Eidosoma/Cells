@@ -2322,6 +2322,16 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     )
     write(tmp_path / "events", replace(run, streams=streams, tracks=tracks, events=events))
     assert checked_in_child(tmp_path / "events") == "[] 0\n"
+    # F13 (about 1 s): an index of 10,000 arrays that are no descriptors and, under another key,
+    # 10,000 numbers too large for 64 bits; each problem is held against the places not finite of
+    # its document by a bisect in their sorted list (each against each place: 21 s).
+    write(tmp_path / "finite")
+    index_path = next((tmp_path / "finite" / "runs").glob("*/source_arrays.json"))
+    index = json.loads(index_path.read_bytes())
+    index["arrays"].update({f"j{k}": 0 for k in range(10000)})
+    text = json.dumps(index, separators=(",", ":"))
+    index_path.write_text(text[:-1] + ',"zz":[' + ",".join(["1e400"] * 10000) + "]}\n")
+    assert checked_in_child(tmp_path / "finite") == "['array.descriptor'] 10000\n"
 
 
 def test_many_maps_over_many_axes_cost_their_maps(tmp_path):

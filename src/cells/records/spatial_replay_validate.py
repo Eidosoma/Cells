@@ -650,17 +650,33 @@ def long_integer(text):
         return -math.inf if text.startswith("-") else math.inf
 
 
+def under(ordered, field):
+    """Whether a place of `ordered` (sorted) is `field` or lies under it (field. or field[): the
+    places that begin with one string lie together in sorted order, so one bisect for each answers
+    what any() over them all answered (F13 of the search: each problem against each place cost
+    their product)."""
+    for begun in (field, f"{field}.", f"{field}["):
+        at = bisect.bisect_left(ordered, begun)
+        found = at < len(ordered) and ordered[at].startswith(begun)
+        if found and (begun != field or ordered[at] == field):
+            return True
+    return False
+
+
 def finite_said(report):
     """The lead's ruling of 9 December 2026: a number of JSON that is not finite (a literal too
     large for a 64-bit number) is value.finite wherever a validator reads a number, and nothing
     more is said of that field. Each problem said of a field of a document (or of an object that
     holds it) where such a number stands is said as value.finite in its place; what is said of
     another field stands. The reader's validator holds the same (package.js, finiteSaid)."""
+    ordered = {}  # file -> its places, sorted once (F13 of the search, 10 December 2026)
     for item in report.problems:
         places, field = report.infinite.get(item["file"]), item["field"]
         if item["code"] == "value.finite" or not places or not isinstance(field, str):
             continue
-        if any(place == field or place.startswith((f"{field}.", f"{field}[")) for place in places):
+        if item["file"] not in ordered:
+            ordered[item["file"]] = sorted(places)
+        if under(ordered[item["file"]], field):
             said = "holds a number of JSON that is not finite (too large for a 64-bit number),"
             item["code"] = "value.finite"
             item["says"] = f"{item['file']}: {field} {said} where a number is read."
