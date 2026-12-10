@@ -8,7 +8,9 @@
 // anything else; then how it was recorded and how it is drawn, its state at the time shown, and what of it is drawn for
 // context. An entry of the run's physical approximations has a card of its own (PickedEntry), side by side in two runs,
 // as the reader pairs them where the two are a comparison of the kind `models`. The values on the picture of what an
-// entry reads and sets follow the playhead (`readoutLive`, from the card's readout).
+// entry reads and sets follow the playhead (`readoutLive`, from the card's readout). A part a body model's `turning` port
+// binds says its state at the time shown, which follows the playhead too, and what the picture draws at its foot (the
+// viewer's own illustration of the organism's machine, said so), with a door to the viewer's Machines side (`turningOf`).
 //
 // What can be chosen is a Picked: an entity of a run (PickedEntity), one point of a curve, by its own id (PickedPoint),
 // one face of a surface that is no entity, by its epoch and its place (PickedFace), or a place of a field given by a rule,
@@ -26,7 +28,7 @@ import { ordinal } from "./spatial_field_grid.js";
 import { aliveCount, isMemberOf, lifeOf, livingAt, memberName, numberOf, rowOf } from "./spatial_population.js";
 import { faceIdOf, junctionsOf, shareEdge, sheetsOfPopulation } from "./spatial_sheet.js";
 import { sourceOf } from "./spatial_path.js";
-import { appliesWords, entryCardId, entryLead, fieldsOf, libraryOf, markedBy, leadOf, nameOf, pairingOf, parseEntryId, partOf, sidesOf, sourceWords, statedOf } from "./spatial_modelled.js";
+import { appliesWords, entryCardId, entryLead, fieldsOf, libraryOf, machineDoor, markedBy, leadOf, motorOf, nameOf, pairingOf, parseEntryId, partOf, sidesOf, sourceWords, statedOf, turningStateOf } from "./spatial_modelled.js";
 
 const COUNTED = { individual: "One individual", aggregate: "An aggregate of many", context: "Context" };
 const POINTS_LISTED = 60; // the points of a curve, or the faces of a surface, its panel lists at most; the rest are counted
@@ -241,13 +243,36 @@ class Picked {
    * entry's fields of step 8 give (its pieces resolved in the viewer's own library, its numbers as it ran and what it reads
    * and sets), and `lead` makes the card's own element where the page draws it. `illustration`, where the part is drawn as
    * one, is said before anything else; `more` adds the caller's own elements (a body's charts and its neighbours) under it;
-   * `who` is the part as the picture of reads and sets reads its tracks ({ entity } or { member, population }).
+   * `who` is the part as the picture of reads and sets reads its tracks ({ entity } or { member, population }); `turning`,
+   * for a part a body model's `turning` port binds (turningOf), its state at the time shown and the motor at its foot.
    */
-  modelledPart(entityId, tracks, shapes, label, illustration, more = () => [], who = { entity: entityId }) {
+  modelledPart(entityId, tracks, shapes, label, illustration, more = () => [], who = { entity: entityId }, turning = null) {
     const view = this.view, library = libraryOf(view.pageScene), run = this.run, id = this.id, arm = this.arm;
     const { modelled, stated } = partOf(run, { entityId, trackIds: tracks.map((track) => track.id), shapeIds: shapes.map((shape) => shape.representation_id) }, { label, illustration, library, who });
     const made = sourceWords(view.pkg?.source?.() ?? null);
-    return { modelled, stated, lead: (said) => view.inspector.drawnLead(leadOf(run, id.startsWith("spatial:") ? entityId : null, said ? { ...modelled, illustration: null } : modelled, more(), { stated, library, made, live: view.inspector.liveFor(id), arm, at: view.readAt(arm) })) };
+    // The values that follow the playhead are collected once the card is begun anew (liveFor), and only then made.
+    const lead = (said) => {
+      const live = view.inspector.liveFor(id);
+      return view.inspector.drawnLead(leadOf(run, id.startsWith("spatial:") ? entityId : null, said ? { ...modelled, illustration: null } : modelled, more(), { stated, library, made, live, arm, at: view.readAt(arm), turning }));
+    };
+    return { modelled, stated, lead, ...(turning ? { turning } : {}) };
+  }
+
+  /**
+   * Where a body model draws this entity as a part its body's entry (or the viewer's convention) binds by the `turning`
+   * port: { entity, state, motor, door }, its state at the time shown (turningStateOf: its angle, its state of categories,
+   * each quantity placed at its motor), what the picture draws at its foot (motorOf, from the model's machine and the
+   * file's parts drawn there) and the door to the viewer's Machines side (machineDoor, from the page's own catalogue);
+   * null for any other entity, and where no model draws it.
+   */
+  turningOf(entityId) {
+    const view = this.view, run = this.run, scene = view.bodies?.of?.(this.arm) ?? null;
+    if (!scene?.binds?.(entityId)) return null;
+    const binding = (view.bodies.bindingsOf?.(run)?.bodies ?? []).find((one) => one.turning.some((part) => part.entity === entityId));
+    const part = binding?.turning.find((one) => one.entity === entityId);
+    if (!part) return null;
+    const model = scene.model, machine = model?.machine ?? null;
+    return { entity: entityId, state: turningStateOf(run, part, binding.places), motor: motorOf(machine, machine?.drawn ? (model.motorParts?.(entityId) ?? null) : null), door: machineDoor(view.pageScene?.catalogue ?? null, machine) };
   }
 
   /** The member chosen of a quantity that lists members (the lens's, its id), or null. */
@@ -428,7 +453,9 @@ class PickedEntity extends Picked {
     const plain = model ? model.plain : shapes.some((shape) => shape.origin?.kind === "illustrative") ? "Its shape is an illustration: the run records its motion and its quantities, not its form." : "";
     // An illustration (a shape the run declares one, or a model of the viewer's own) is said before anything of a model.
     const illustration = model ? model.plain : plain || null;
-    const said = this.modelledPart(id, tracks, [...shapes, ...sheets], entity.label, illustration, () => this.view.partTools?.(this.arm, id) ?? []);
+    // A part the model draws by its `turning` port: its state at the time shown, and what the picture draws at its foot.
+    const turning = model ? this.turningOf(id) : null;
+    const said = this.modelledPart(id, tracks, [...shapes, ...sheets], entity.label, illustration, () => this.view.partTools?.(this.arm, id) ?? [], { entity: id }, turning);
     return this.panel(entity.label, facts, plain, { ...(opens.length ? { opens } : {}), ...(model ? { sections: model.sections } : {}), ...said });
   }
 }

@@ -29,6 +29,7 @@ import { bindRun, placeNamed, placeOf } from "../bodies/binding.js";
 import { MOST_BEADS, PLACE_DISPLAYS, signedOf } from "../bodies/body_model.js";
 import { bodyChoices, modelOfKind } from "../bodies/registry.js";
 import { finishMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
+import { loadBeside } from "./protein_shelves.js";
 import { scaleOf } from "./spatial_colour.js";
 import { entityId } from "./spatial_ids.js";
 import { SweptBatch, SweptBody } from "./spatial_swept.js";
@@ -210,13 +211,15 @@ export class BodyScene {
       if (model.level === null) changed = model.setLevel(0);
       wantedLevel.fill(model.level);
     } else {
-      // A body off the screen (its middle further outside the window than its whole span) asks for none.
-      const { camera, height } = scene.view, ndc = (this.ndc ??= new T.Vector3());
+      // A body off the screen (its middle further outside the window than its whole span) asks for none. A machine at a
+      // foot is judged by its size at the body's nearest foot, where the camera may stand far nearer than the middle.
+      const { camera, height } = scene.view, ndc = (this.ndc ??= new T.Vector3()), machine = model.machineSpan !== null;
       for (let b = 0; b < model.bodies; b += 1) {
         const pixels = (bodyPixels[b] = bodyShown[b] ? scene.pixelsPerUnit(this.at.set(bodyAt[3 * b], bodyAt[3 * b + 1], bodyAt[3 * b + 2])) * scene.scale : 0);
         ndc.copy(this.at).add(scene.group.position).project(camera);
         const reach = (model.span ?? 0) * pixels, seen = ndc.z <= 1 && (Math.abs(ndc.x) - 1) * (height * camera.aspect) / 2 <= reach && (Math.abs(ndc.y) - 1) * height / 2 <= reach;
-        level = Math.max(level, (wantedLevel[b] = bodyShown[b] && seen ? model.levelFor(pixels, model.bodyLevel[b]) : 0));
+        const close = machine && bodyShown[b] && seen ? this.nearestFoot(b, scene, pixels) : pixels;
+        level = Math.max(level, (wantedLevel[b] = bodyShown[b] && seen ? model.levelFor(pixels, model.bodyLevel[b], close) : 0));
       }
       this.wanted = level;
       if (this.later && !model.has(level)) {
@@ -230,6 +233,14 @@ export class BodyScene {
       changed = true;
     }
     return changed;
+  }
+
+  /** How many pixels one of the run's length units covers at body b's foot nearest the camera, at the frame placed: at least `pixels`, the body's middle's. */
+  nearestFoot(b, scene, pixels) {
+    const model = this.model, at = (this.footAt ??= new T.Vector3());
+    let most = pixels;
+    for (let p = model.firstPart[b]; p < model.firstPart[b + 1]; p += 1) if (model.partShown[p]) most = Math.max(most, scene.pixelsPerUnit(at.set(model.partAt[3 * p], model.partAt[3 * p + 1], model.partAt[3 * p + 2])) * scene.scale);
+    return most;
   }
 
   /**
@@ -397,10 +408,22 @@ export class BodyScene {
   }
 }
 
+/**
+ * A machine's file read beside the page (src/lenses/protein_shelves.js, loadBeside), as the Machines side reads it; with
+ * no page to read beside (a check without a browser, which gives its own loader), refused at once in words.
+ */
+export const loadMachineFile = (file) => (globalThis.document ? loadBeside(file) : Promise.reject(new Error("this page cannot fetch it: no page to read it beside, and no loader was given")));
+
 export class BodyChoice {
-  /** `view` is the lens; `species` the scene's species (schema/SPECIES.md), from whose entries the models read their sizes. */
-  constructor(view, species = []) {
+  /**
+   * `view` is the lens; `species` the scene's species (schema/SPECIES.md), from whose entries the models read their sizes;
+   * `load` reads a machine's file by its path in the species' entry (`machines[].file`), resolving to its data.
+   */
+  constructor(view, species = [], { load = loadMachineFile } = {}) {
     this.view = view;
+    this.load = load ?? loadMachineFile;
+    this.machineFiles = new Map(); // a machine's file -> the promise of what reading it gave, { data } or { error }: read once
+    this.reading = new Map(); // the BodyScenes whose model waits for its machine's file -> what waits for the frame to be drawn
     this.species = species ?? [];
     this.id = null; // the model drawn, "<model>.<species>"; null: the run's own recorded shapes
     this.wanted = null; // one asked for before the runs were read (the page's address)
@@ -414,9 +437,45 @@ export class BodyChoice {
     this.building = null; // what waits to build one: the stage's next frame drawn, then a task of its own
   }
 
-  /** Whether a level of detail is still to be built: the lens is not at rest until it is (its `pending`). */
+  /** Whether a level of detail is still to be built, or a machine's file still to be read: the lens is not at rest until it is (its `pending`). */
   get owing() {
-    return this.owed.size > 0;
+    return this.owed.size > 0 || this.reading.size > 0;
+  }
+
+  /**
+   * The machine's file a scene's model wants (rod_bacterium.js, machineFile: its bodies name their organism, whose file
+   * names a machine at a flagellum's foot), read once for the page, after the frame that first shows the model and not
+   * in it, so that the first picture never waits for it; without a stage, at once. What it gave is handed to the model
+   * (`takeMachine`), which builds nothing to draw until a body asks for the machine's level. A scene let go meanwhile is
+   * handed nothing.
+   */
+  readMachine(scene) {
+    const file = scene.model.machineFile?.();
+    if (!file || this.reading.has(scene)) return;
+    const stage = this.view.stage;
+    const read = () => {
+      if (!this.reading.has(scene)) return;
+      if (!this.machineFiles.has(file)) this.machineFiles.set(file, Promise.resolve().then(() => this.load(file)).then((data) => ({ data }), (error) => ({ error: error instanceof Error ? error : new Error(String(error)) })));
+      this.machineFiles.get(file).then((given) => {
+        if (!this.reading.delete(scene)) return;
+        scene.model.takeMachine(given);
+        this.view.stage?.invalidate();
+        this.view.onChrome?.(); // the legend's words of the machine
+        if (this.view.selected) this.view.onPanel?.(); // and a card open now
+      });
+    };
+    if (!stage?.afterRender) {
+      this.reading.set(scene, null);
+      read();
+      return;
+    }
+    const drawn = () => {
+      stage.afterRender.delete(drawn);
+      setTimeout(read, 0);
+    };
+    this.reading.set(scene, drawn);
+    stage.afterRender.add(drawn);
+    stage.invalidate();
   }
 
   /**
@@ -632,6 +691,7 @@ export class BodyChoice {
       scene.setPalette(stage?.palette ?? {});
       if (stage?.afterRender) scene.later = (owing) => this.owe(owing);
       this.scenes.set(arm.run, scene);
+      this.readMachine(scene);
     }
     return this.scenes.get(arm.run);
   }
@@ -640,6 +700,9 @@ export class BodyChoice {
     const scene = this.scenes.get(run);
     if (!scene) return;
     this.owed.delete(scene);
+    const waiting = this.reading.get(scene);
+    if (waiting) this.view.stage?.afterRender?.delete(waiting);
+    this.reading.delete(scene);
     scene.dispose();
     this.scenes.delete(run);
   }
@@ -755,9 +818,11 @@ export class BodyChoice {
   pictured(id) {
     const named = parseOwnId(id), arm = named ? this.view.arms.find((one) => one.run.id === named.runId) : null, scene = arm ? this.of(arm) : null;
     if (!scene?.binds(named.entity)) return null;
-    const said = scene.model.ownSays(named.what);
+    const whose = arm.run.entities.get(named.entity)?.label ?? named.entity, said = scene.model.ownSays(named.what, named.entity, whose);
     if (!said) return null;
-    const view = this.view, whose = arm.run.entities.get(named.entity)?.label ?? named.entity, says = scene.model.says();
+    const view = this.view, says = scene.model.says();
+    // The parts of a machine that stand at a turning part's foot: a press away, that part's own card.
+    const part = named.what === "motor" && scene.partIndex.has(named.entity) ? { id: entityId(arm.run.id, named.entity), label: whose } : null;
     return {
       id,
       arm,
@@ -776,6 +841,7 @@ export class BodyChoice {
           ["Bound by", "No port of the run: the run's entries bind the body and each turning part, and nothing of this."],
         ],
         sources: [],
+        ...(part ? { opens: [{ title: "The turning part it stands at", items: [{ id: part.id, label: part.label }], count: null }] } : {}),
         sections: [{ title: `${said.label} · ${ILLUSTRATION}`, count: false, shown: 8, items: said.lines.map((line) => ({ label: "What it is", lines: [line] })) }],
       }),
     };
@@ -829,6 +895,8 @@ export function bodyLegend(view) {
       ...shown,
       // The key to a state's tones has no room for words of its own: they stand here, for while it is shown.
       ...(state && steps ? [`Each thread takes the tone of its turning part's recorded state: the key gives each tone its word.`] : []),
+      // The machine at each thread's foot: drawn from the viewer's own file of it, every size that file's, or why a drum stands there.
+      ...(says.machine ? [says.machine] : []),
       last,
     ],
     scale: state && steps ? { label: `${state.label}, on each thread`, unit: "", steps, said: `Each thread takes the tone of its turning part's recorded state. Origin: ${state.declared.origin.kind}${state.declared.origin.provider_ref ? ` (${state.declared.origin.provider_ref})` : ""}.` } : null,

@@ -350,6 +350,8 @@ class CellsViewer extends HTMLElement {
     // An entry of the switch (schema/ENTRIES.md): `entry=`, or `species=` and `atlas=` as before; `cell=` a cell type of the species shown.
     const entered = query.get("entry") || query.get("species") || query.get("atlas") || (query.get("cell") ? this.state.species : null);
     if (entered) this.setEntry(query.get("cell") && !entered.includes(".") && this.speciesChoices().includes(entered) ? `${entered}.${query.get("cell")}` : entered);
+    // The entry the page opened on: what an address of this page that names none showed (the switch writes one when chosen).
+    this.openingEntry = this.entryShown();
     // A life stage of the species (`stage=`, schema/SPECIES_STAGES.md), shown when the Scope view is.
     this.state.stage = query.get("stage") || null;
     // The resting look (core/look.js): "look=plain" is the look as it was, "look=full" holds every
@@ -683,10 +685,13 @@ class CellsViewer extends HTMLElement {
 
   // ------------------------------------------------------------ state changes
 
-  select(id, { fly = false, waited = false, visit = false } = {}) {
+  select(id, { fly = false, waited = false, visit = false, entry = null } = {}) {
     // A visit from a card to another view (a piece's card in the Laws library, its place on the Engine map): the address
     // it leaves is kept as an entry of the browser's history before anything is written, so that its back returns to it.
     if (visit && id) this.keepAddress();
+    // A visit that shows an entry of the switch (a machine on its species' bench, from a turning part's card): the entry
+    // is shown first, and written into the visit's own address, as the switch writes it.
+    if (visit && id && entry && entry !== this.entryShown()) this.setEntry(entry, { user: true });
     id = canonicalAddress(id, this.model.raw.laws?.viewer_ids?.aliases);
     if (id?.startsWith("laws:")) id = this.lenses.get("laws")?.canonical?.(id) || id;
     if (this.state.about) this.about.toggle(false, { from: false }); // a choice closes About, as it closes any panel
@@ -982,16 +987,21 @@ class CellsViewer extends HTMLElement {
     }
   }
 
+  /** The entry of the switch shown, as `setEntry` takes it: a model system, or a species with the cell type chosen of it. */
+  entryShown() {
+    return this.state.model || (this.state.cellType ? `${this.state.species}.${this.state.cellType}` : this.state.species);
+  }
+
   /**
    * Keep the page's address as it stands as an entry of the browser's history, so that what is written next is a new entry
    * and the browser's back returns here (a visit from a card to the Laws library or the Engine map: `select`'s `visit`).
    * The part chosen and the time it was read at are kept with the entry as well, for a package with no address of its own
-   * (a folder of this machine's).
+   * (a folder of this machine's), and the entry of the switch shown, which a visit to a species' bench changes.
    */
   keepAddress() {
     try {
       const player = this.current?.player;
-      history.replaceState({ ...(history.state ?? {}), cells: { selected: this.state.selected, time: player ? player.time : null, side: player?.side ?? null } }, "", location.href);
+      history.replaceState({ ...(history.state ?? {}), cells: { selected: this.state.selected, time: player ? player.time : null, side: player?.side ?? null, entry: this.entryShown() } }, "", location.href);
       history.pushState(null, "", location.href);
       this.keptAddress = true;
     } catch {
@@ -1001,11 +1011,14 @@ class CellsViewer extends HTMLElement {
 
   /**
    * Show what an entry of this page's own history names, after the browser's back or forward between two of them
-   * (keepAddress): its view, the package its view plays, the time that view was read at and its side, and the part
-   * chosen. What the entry kept as it was left comes first (the playhead's own time then, which a run played before the
-   * visit has not written to the address), else what the address says (`time`, `side`, `select`). Read once, before
-   * anything is shown; the view shown again writes its own address as the part is chosen. Only once this page has kept an
-   * entry of its own: a change of the fragment alone (a frame that keeps its address writes one) is the hash's, as before.
+   * (keepAddress): the entry of the switch shown, its view, the package its view plays, the time that view was read at and
+   * its side, and the part chosen. What the entry kept as it was left comes first (the playhead's own time then, which a
+   * run played before the visit has not written to the address), else what the address says (`entry`, `time`, `side`,
+   * `select`; the view shown again writes its own address over what was kept, and an address that names no entry is of
+   * the entry the page opened on). Read once, before anything is shown; the view shown again writes its own address as
+   * the part is chosen.
+   * Only once this page has kept an entry of its own: a change of the fragment alone (a frame that keeps its address
+   * writes one) is the hash's, as before.
    */
   followAddress() {
     if (!this.model || !this.keptAddress) return;
@@ -1013,6 +1026,12 @@ class CellsViewer extends HTMLElement {
     const lens = this.addressLens() || this.state.lens, select = kept ? kept.selected : query.get("select");
     const time = kept ? kept.time : query.get("time") !== null ? Number(query.get("time")) : null, side = (kept ? kept.side : query.get("side")) === "before" ? "before" : "at";
     const named = query.get("package"), pack = named && named !== this.state.package?.id ? this.localPackage(named) : null;
+    // The entry of the switch it showed (a visit to a species' bench of machines shows another), before its view: what it
+    // kept, else what its address names, else the one the page opened on (an address of this page that names none was
+    // written before the switch was ever chosen, which writes one).
+    const entered = query.get("entry") || query.get("species") || query.get("atlas");
+    const entry = (kept?.entry ?? (entered ? (query.get("cell") && !entered.includes(".") ? `${entered}.${query.get("cell")}` : entered) : this.openingEntry)) ?? null;
+    if (entry && entry !== this.entryShown()) this.setEntry(entry);
     if (pack) Object.assign(this.state, { package: pack, example: null, part: null, landing: false });
     if (pack || lens !== this.state.lens) this.setLens(lens);
     if (time !== null && Number.isFinite(time) && this.current?.id === "spatial") this.current.seek(time, side);

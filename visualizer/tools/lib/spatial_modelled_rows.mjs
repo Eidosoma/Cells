@@ -9,15 +9,25 @@
 // shaft's by hand from the fixture's rule (speed = torque / drag). Every "never draw" row has a fault planted in the page,
 // which it must catch, and then hold again with the fault taken away.
 //
+// The owner's sentence, whole ("motor"): on medium-taxon (bodies-in-medium, each entry naming the organism of the viewer's
+// own file: tools/lib/spatial_body_packages.mjs), the run paused, a real press on a motor, and the card that opens read
+// against the reader's own calls (`run.modelledBy`, `run.physical()`, `pkg.source()`), the playhead's time and the turning
+// part's state; what the picture draws at its foot, against the model's own machine and its parts; the door to the
+// viewer's Machines side, read from the page's own catalogue, and the browser's back; and on medium-displays, the rate
+// placed at the motor. The packages are served under those names by the check (TAXON, DISPLAYS).
+//
 // `t.only`, where given, is a list of the sections to run (SECTIONS), for a run of some rows alone; the check runs all.
 
 import { MEDIUM_PACKAGE, MODELLED_PACKAGE, WORDED_PIECE, modelledPackage } from "./spatial_modelled_packages.mjs";
+import { STATUS, seconds } from "../../src/lenses/spatial_words.js";
+import { pageId as machinePageId } from "../../src/lenses/machines_data.js";
+import { motorPress } from "./spatial_bodies_rows.mjs";
 
-export const SECTIONS = Object.freeze(["outline", "card", "source", "list", "sides", "address", "many", "engine", "plants", "values", "medium", "pairs", "back", "phone", "follow"]);
+export const SECTIONS = Object.freeze(["outline", "card", "source", "list", "sides", "address", "many", "engine", "plants", "values", "medium", "pairs", "back", "phone", "follow", "motor"]);
 
-/** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, ROTOR, MEDIUM, COMPARED }. */
+/** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, ROTOR, MEDIUM, COMPARED, TAXON, DISPLAYS }. */
 export async function modelledRows(t) {
-  const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, ROTOR, MEDIUM = MEDIUM_PACKAGE, COMPARED = "comparisons" } = t;
+  const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, ROTOR, MEDIUM = MEDIUM_PACKAGE, COMPARED = "comparisons", TAXON = "medium-taxon", DISPLAYS = "medium-displays" } = t;
   const runs = (name) => !t.only || t.only.includes(name);
   const LENS = `${VIEWER}.current`, ROOT_ = `${VIEWER}.shadowRoot`;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -68,6 +78,12 @@ export async function modelledRows(t) {
    */
   const wrap = (edit) => `(() => { const lens = ${LENS}, real = lens.inspector.find.bind(lens.inspector); lens.inspector.realFind = real; lens.inspector.find = (id) => { const found = real(id); if (!found || !found.describe) return found; const d = found.describe.bind(found); found.describe = () => { const said = d(); (said.modelled?.entries ?? []).forEach((entry, k) => said.stated?.[k] && (${edit})(said.stated[k], entry)); return said; }; return found; }; ${VIEWER}.renderPanel(); return true; })()`;
   const unwrap = `(() => { const lens = ${LENS}; lens.inspector.find = lens.inspector.realFind; ${VIEWER}.renderPanel(); return true; })()`;
+  /**
+   * Whether the card's lead stands whole in the window (on a phone's): each block of it inside it (its pieces, its pictures
+   * of what is read and set, its numbers, its two runs' columns, a turning part's state and what is drawn at its foot),
+   * two runs' columns one under the other, nothing wider than its box, and the page no wider than the window.
+   */
+  const fits = () => evaluate(`(() => { const lead = ${ROOT_}.querySelector("cells-panel .sp-modelled"); if (!lead) return null; lead.scrollIntoView({ block: "nearest" }); const box = lead.getBoundingClientRect(), inner = [...lead.querySelectorAll(".sp-piece, .sp-rs, .sp-numbers, .sp-modelled-side, .sp-turning, .sp-ts-list dd, .sp-motor, .sp-motor-door")].map((item) => item.getBoundingClientRect()), sides = [...lead.querySelectorAll(".sp-modelled-side")].map((side) => side.getBoundingClientRect()); return { inside: box.left >= 0 && box.right <= innerWidth && inner.every((one) => one.left >= box.left - 1 && one.right <= box.right + 1), stacked: sides.length < 2 || sides[1].top >= sides[0].bottom - 1, dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth, overflow: [...lead.querySelectorAll("*")].every((item) => item.scrollWidth <= item.getBoundingClientRect().width + 1 || getComputedStyle(item).overflowX !== "visible" || item.getBoundingClientRect().width === 0) }; })()`);
   /** Every pixel the stage draws, summed: two sums, so that no two pictures that differ could easily give one. */
   const shot = () => evaluate(`(() => { const lens = ${LENS}, gl = lens.stage.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, out = new Uint8Array(w * h * 4); lens.stage.draw(); lens.stage.renderer.setRenderTarget(null); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out); let a = 0, b = 0; for (let k = 0; k < out.length; k += 1) { a = (a + out[k]) % 4294967291; b = (b + a) % 4294967291; } return a + ":" + b; })()`);
 
@@ -519,7 +535,6 @@ export async function modelledRows(t) {
   if (runs("phone")) {
     await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
-    const fits = () => evaluate(`(() => { const lead = ${ROOT_}.querySelector("cells-panel .sp-modelled"); if (!lead) return null; lead.scrollIntoView({ block: "nearest" }); const box = lead.getBoundingClientRect(), inner = [...lead.querySelectorAll(".sp-piece, .sp-rs, .sp-numbers, .sp-modelled-side")].map((item) => item.getBoundingClientRect()), sides = [...lead.querySelectorAll(".sp-modelled-side")].map((side) => side.getBoundingClientRect()); return { inside: box.left >= 0 && box.right <= innerWidth && inner.every((one) => one.left >= box.left - 1 && one.right <= box.right + 1), stacked: sides.length < 2 || sides[1].top >= sides[0].bottom - 1, dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth, overflow: [...lead.querySelectorAll("*")].every((item) => item.scrollWidth <= item.getBoundingClientRect().width + 1 || getComputedStyle(item).overflowX !== "visible" || item.getBoundingClientRect().width === 0) }; })()`);
     await open(`package=${modelledPackage("apart")}&time=1.25&select=spatial-entry:drag-1:speed-rule@shaft-0`);
     const narrow = await fits();
     await picture("spatial-modelled-phone");
@@ -600,6 +615,257 @@ export async function modelledRows(t) {
     check("modelled: on a phone's window in the dark theme the card follows the playhead in place, its scroll kept", follows(phone, 2.5, -64) && (await evaluate(`matchMedia("(prefers-color-scheme: dark)").matches`)), JSON.stringify(phone));
     await page("Emulation.setEmulatedMedia", { features: [] });
     await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+  }
+
+  // ---- The owner's sentence, whole: "I'd like to be able to be looking at the replay in pause mode then click on different
+  // parts like the flagella motor and see how it's modelled." On medium-taxon, the run played and paused, a real press on
+  // a motor opens its turning part's card (never its body's), read against the reader's own calls at the playhead's time,
+  // with the part's state then and what the picture draws at its foot; the door to the viewer's Machines side and the
+  // browser's back; each "never draw" of the card's side with a fault planted.
+  if (runs("motor")) {
+    const RUN = "swimming"; // the package's own run (bodies-in-medium)
+    const partId = (part) => `spatial:${RUN}:${part}`;
+    /** A real pointer's press at a point of the page (its pixels): moved there, pressed and let go, as a visitor's mouse. */
+    const pointer = async (at) => {
+      for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+    };
+    /**
+     * The card drawn now, read against the reader's own calls in the page: the entries `run.modelledBy` names for the part,
+     * each as `run.physical()` keeps it (its words, its pieces, its numbers as it ran, each with its declaration's label and
+     * its source); `pkg.source()`; the playhead's own time and side; the part as its body's entry binds it
+     * (`run.bodyModels()`: its phase track, its state track, what the entry places at its motor), and each line of its state
+     * drawn with the reader's own sample at that time; the model's machine and the parts it draws at this foot; and the
+     * page's own Machines catalogue's kind of that machine.
+     */
+    const ownersCard = () =>
+      evaluate(`(() => {
+        const v = ${VIEWER}, lens = ${LENS}, arm = lens.arms[0], run = arm.run, panel = ${ROOT_}.querySelector("cells-panel"), lead = panel?.querySelector(".sp-modelled");
+        const selected = v.state.selected || "", part = /^spatial:[^:]+:(.+)$/.exec(selected)?.[1] ?? null, time = lens.timeOf(arm), side = lens.player.side;
+        const facts = Object.fromEntries([...(panel?.querySelectorAll(".facts > dt") ?? [])].map((dt) => [dt.textContent, dt.nextElementSibling.textContent]));
+        const fields = (root) => Object.fromEntries([...root.querySelectorAll(".sp-modelled-fields > dt")].map((dt) => [dt.textContent, dt.nextElementSibling.querySelector("ul") ? [...dt.nextElementSibling.querySelectorAll("li")].map((li) => li.textContent) : dt.nextElementSibling.textContent]));
+        const shown = [...(lead?.querySelectorAll(".sp-modelled-entry") ?? [])].map((block) => ({ id: block.dataset.entry, fields: fields(block), pieces: [...block.querySelectorAll(".sp-piece")].map((piece) => [piece.dataset.piece, piece.dataset.role]), numbers: [...block.querySelectorAll(".sp-numbers-list dd")].map((dd) => [dd.dataset.parameter, dd.dataset.value, dd.previousElementSibling.textContent, dd.querySelector(".sp-number-source").textContent]) }));
+        const applies = new Set(part && run.entities.has(part) ? run.modelledBy(part).map((item) => item.entry.id) : []);
+        const expected = run.physical().filter((kept) => applies.has(kept.id)).map((kept) => ({ id: kept.id, entry: kept.entry, pieces: kept.pieces.map((piece) => [piece.id, piece.role]), numbers: kept.parameters.map((item) => [item.parameter_id, String(item.value), item.declaration?.label ?? item.parameter_id, " · from: " + item.source]) }));
+        const entry = part ? run.bodyModels().find((one) => one.turning.some((item) => item.entity === part)) ?? null : null, bound = entry?.turning.find((item) => item.entity === part) ?? null;
+        const placeIn = (id) => { const track = run.tracks.get(id); return String(track.entities.length === 1 ? 0 : track.entities.indexOf(part)); };
+        const lines = bound ? [["angle", run.frames.get(bound.frame).frame.phase_attachment.track_id], ...(bound.state ? [["state", bound.state]] : []), ...entry.places.filter((item) => item.place === "motor" && run.tracks.get(item.track)?.entities?.includes(part)).map((item) => ["motor", item.track])].map(([role, id]) => [role, id, placeIn(id)]) : [];
+        const state = [...(lead?.querySelectorAll(".sp-ts-list dd") ?? [])].map((dd) => { const sample = run.sample(dd.dataset.track, time, side, { entity: Number(dd.dataset.place) }); return { role: dd.dataset.role, track: dd.dataset.track, place: dd.dataset.place, value: dd.querySelector(".sp-ts-value").dataset.value, words: dd.querySelector(".sp-ts-value").textContent, how: dd.querySelector(".sp-ts-how").textContent, read: { value: sample.value ?? null, status: sample.status, sampleTime: sample.sampleTime ?? null } }; });
+        const model = lens.bodies.of(arm)?.model ?? null, machine = model?.machine ?? null, motor = lead?.querySelector(".sp-motor"), door = motor?.querySelector(".sp-motor-door");
+        const kind = machine ? ((v.model.raw.catalogue?.kinds ?? []).find((item) => item.id === machine.id && item.machine_file && (item.species ?? []).includes(machine.species?.id)) ?? null) : null;
+        return {
+          selected, part, label: part ? (run.entities.get(part)?.label ?? null) : null, heading: panel?.querySelector("h2")?.textContent ?? null, playing: lens.player.playing, time, side, runTime: facts["Run time"] ?? null,
+          shown, expected, whose: lead?.querySelector(".sp-run-whose")?.textContent ?? null, source: lens.pkg.source(),
+          turning: lead?.querySelector(".sp-turning")?.dataset.entity ?? null, stateTime: lead?.querySelector(".sp-ts-time")?.textContent ?? null, stateWhose: lead?.querySelector(".sp-turning-whose")?.textContent ?? null, lines, state,
+          machine: machine ? { id: machine.id, label: machine.label, species: machine.species, drawn: machine.drawn, why: machine.why ?? null, file: machine.file, taxon: machine.taxon ?? null } : null, parts: machine?.drawn && part ? model.motorParts(part) : null,
+          motor: motor ? { drawn: motor.dataset.drawn, whose: motor.querySelector(".sp-motor-whose")?.textContent ?? null, none: motor.querySelector(".sp-motor-none")?.textContent ?? null, turning: [...motor.querySelectorAll('[data-parts="turning"] li')].map((li) => li.textContent), still: [...motor.querySelectorAll('[data-parts="still"] li')].map((li) => li.textContent) } : null,
+          door: door ? { target: door.dataset.target, entry: door.dataset.entry ?? null, words: door.textContent } : null, kind: kind?.id ?? null,
+        };
+      })()`);
+    /** What of the card is not the reader's: its entries (each as run.physical() keeps it), whose words they are, and the time shown. */
+    const entriesBad = (said) => {
+      const bad = [], source = said.source;
+      if (!said.part || said.heading !== said.label || said.turning !== said.part) bad.push(["not the turning part's card", said.selected, said.heading, said.turning]);
+      if (!said.expected.length || !same(said.shown.map((one) => one.id), said.expected.map((one) => one.id))) bad.push(["entries", said.shown.map((one) => one.id), said.expected.map((one) => one.id)]);
+      for (const one of said.expected) {
+        const block = said.shown.find((item) => item.id === one.id);
+        if (!block || !same(block.fields, wanted(one.entry)) || !same(block.pieces, one.pieces) || !same(block.numbers, one.numbers)) bad.push(["entry", one.id, block?.numbers, one.numbers]);
+      }
+      const named = !source ? "The package names what made it in none of the recorder's three forms." : source.form === "checkout" ? source.says.trim().replace(/\.$/, "") : source.form === "snapshot" ? source.git_revision.slice(0, 12) : `${source.name} at revision ${source.revision}`;
+      if (!said.whose?.startsWith("The run's own words, as it wrote them.") || !said.whose.includes(named)) bad.push(["whose", said.whose]);
+      const when = `${seconds(said.time)}${said.side === "before" ? ", just before the event" : ""}`;
+      if (said.runTime !== when || said.stateTime !== `At ${when}, the time shown:`) bad.push(["time", said.runTime, said.stateTime, when]);
+      return bad;
+    };
+    /** What of the part's state drawn is not the reader's: each line its entry binds, in order, each value the reader's sample at the time shown with how it was got. */
+    const stateBad = (said) => {
+      const bad = [];
+      if (!said.lines.length || !same(said.state.map((line) => [line.role, line.track, line.place]), said.lines)) bad.push(["lines", said.state.map((line) => [line.role, line.track, line.place]), said.lines]);
+      for (const line of said.state) if (line.value !== (line.read.value === null ? "" : String(line.read.value)) || line.how !== `${STATUS[line.read.status]}${line.read.sampleTime !== null ? `, saved at ${seconds(line.read.sampleTime)}` : ""}`) bad.push(["value", line]);
+      if (!said.stateWhose?.startsWith("The run's own values")) bad.push(["whose", said.stateWhose]);
+      return bad;
+    };
+    /**
+     * What of the foot is not as the model draws it: where the motor is drawn, the viewer's own illustration of its
+     * species' machine, every size the file's and none the run's, with the parts the model draws there that turn and that
+     * stand; where it is not, why; and the door to the Machines side where the page's catalogue has the machine of that
+     * species, labelled as the viewer's own illustration and not the run's (and none where it has not).
+     */
+    const footBad = (said) => {
+      const machine = said.machine, bad = [];
+      if (!machine) return ["the model gives no machine"];
+      if (machine.drawn) {
+        const whose = said.motor?.whose ?? "";
+        if (said.motor?.drawn !== "true" || !whose.startsWith(`Where its body is drawn whole and near, the picture draws at this part's foot: the viewer's own illustration of ${machine.species.label}'s `) || !whose.toLowerCase().includes(machine.label.toLowerCase()) || !whose.endsWith(", from its own file: every size is the file's and none the run's; what turns turns by this part's recorded phase and by nothing else; the rest stands still.")) bad.push(["words", whose]);
+        if (!said.parts?.turning?.length || !same([said.motor?.turning, said.motor?.still], [said.parts.turning, said.parts.still])) bad.push(["parts", said.motor, said.parts]);
+      } else if (said.motor?.drawn !== "false" || !said.motor.none?.startsWith("No motor is drawn at its foot: ")) bad.push(["why", said.motor]);
+      // The door: where the run names the organism and the page's catalogue has its machine; else none.
+      const door = said.door, ok = said.kind && machine.taxon !== null ? Boolean(door) && door.target === machinePageId(said.kind) && door.entry === machine.species.id && door.words.endsWith(": the viewer's own illustration, not the run's") && door.words.includes(machine.species.label) : !door;
+      if (!ok) bad.push(["door", door, said.kind]);
+      return bad;
+    };
+    /**
+     * The owner's press on a motor: the camera brought to the machine at a turning part's foot, near enough that it is
+     * drawn, and the point where the press meets a part of it that turns, both by the models' hand's own way to it
+     * (motorPress, tools/lib/spatial_bodies_rows.mjs: from the model's own rows, each place tried by the page's own pick);
+     * then a real pointer's press there. { real, part, at }: `real` where the press was made, `part` the turning part's
+     * entity.
+     */
+    const reach = () => motorPress({ evaluate, until, atRest, VIEWER }, { body: 9, part: 0 });
+    const pressMotor = async () => {
+      const at = await reach();
+      if (!at?.turning) return { real: false, part: at?.entity ?? null, at };
+      await pointer(at.turning);
+      await atRest();
+      return { real: true, part: at.entity, at };
+    };
+    await open(`package=${TAXON}&time=0.5`);
+    // In pause mode: the run played, and paused, as a visitor would.
+    await evaluate(`(${LENS}.player.play(), true)`);
+    await until(`${LENS}.player.time >= 0.55`, 15000);
+    await evaluate(`(${LENS}.player.pause(), true)`);
+    await atRest();
+    const paused = await evaluate(`({ playing: ${LENS}.player.playing, time: ${LENS}.player.time, body: ${LENS}.bodies.id })`);
+    const pressed = await pressMotor(), PART = pressed.part;
+    const owner = await ownersCard();
+    check("modelled: motor: the owner's sentence: with the run paused, a real press on a motor's turning part, at the point the model's own rows draw it, opens that part's card and not its body's", pressed.real && !paused.playing && paused.time > 0.5 && Boolean(paused.body) && owner.selected === partId(pressed.part) && owner.heading === owner.label && owner.turning === pressed.part, JSON.stringify({ paused, pressed, selected: owner.selected, heading: owner.heading }));
+    const ownerBad = [...entriesBad(owner), ...stateBad(owner)];
+    check("modelled: motor: the owner's sentence: its card read against the reader's own calls: every entry run.modelledBy names for the part, each as run.physical() keeps it (its words, pieces and numbers as it ran), whose words they are by pkg.source(), the playhead's own time, and the part's angle and state then, each the reader's value with how it was got", ownerBad.length === 0 && !owner.playing && owner.time === paused.time, JSON.stringify({ ownerBad, time: [owner.time, paused.time] }));
+    check("modelled: motor: what the picture draws at the turning part's foot: the viewer's own illustration of its species' machine, from its own file, every size the file's and none the run's, the parts that turn by the recorded phase and those that stand as the model draws them, by the file's own labels; and the door to the Machines side, read from the page's own catalogue", footBad(owner).length === 0, JSON.stringify({ bad: footBad(owner), machine: owner.machine, motor: owner.motor, door: owner.door, kind: owner.kind }));
+    // Each part the card names at the foot is one the machine's own file names: the file the model read, beside the page.
+    const named = await evaluate(`(async () => { const machine = ${LENS}.bodies.of(${LENS}.arms[0])?.model?.machine; if (!machine?.file) return null; const file = await (await fetch(machine.file)).json(); return file.parts.map((part) => part.label); })()`);
+    check("modelled: motor: each part named at the foot is named so by the machine's own file", Array.isArray(named) && [...(owner.motor?.turning ?? []), ...(owner.motor?.still ?? [])].every((label) => named.includes(label)) && (owner.motor?.turning ?? []).length > 0, JSON.stringify({ named, motor: owner.motor }));
+    await picture("spatial-modelled-motor");
+    await evaluate(`(${ROOT_}.querySelector("cells-panel .sp-turning")?.scrollIntoView({ block: "start" }), true)`);
+    await picture("spatial-modelled-motor-card");
+    // A real press on a part of the motor that stands: the picture's own panel, no card of the run's (nor of its body, nor
+    // of the Machines side), with its turning part's card a press away.
+    const standing = await reach();
+    if (standing?.still) {
+      await pointer(standing.still);
+      await atRest();
+    }
+    const stood = await evaluate(`(() => { const panel = ${ROOT_}.querySelector("cells-panel"), label = ${LENS}.arms[0].run.entities.get(${JSON.stringify(PART)})?.label ?? ""; return { selected: ${VIEWER}.state.selected, lens: ${VIEWER}.state.lens, heading: panel?.querySelector("h2")?.textContent ?? null, lead: Boolean(panel?.querySelector(".sp-modelled, .sp-turning")), doors: [...(panel?.querySelectorAll("button") ?? [])].filter((button) => button.textContent.trim().endsWith(label)).length }; })()`);
+    await evaluate(`(() => { const label = ${LENS}.arms[0].run.entities.get(${JSON.stringify(PART)})?.label ?? ""; [...${ROOT_}.querySelectorAll("cells-panel button")].find((button) => button.textContent.trim().endsWith(label))?.click(); return true; })()`);
+    await atRest();
+    const thence = await ownersCard();
+    check("modelled: motor: a real press on a part of the motor that stands opens the picture's own panel, which is no card of the run's, of its body or of the Machines side, and its turning part's card is a press away from it", Boolean(standing?.still) && stood.lens === "experiments" && stood.selected === `spatial-model:${RUN}:motor:${PART}` && Boolean(stood.heading?.endsWith("the picture's own")) && !stood.lead && stood.doors === 1 && thence.selected === partId(PART) && thence.turning === PART && entriesBad(thence).length === 0, JSON.stringify({ still: standing?.still ?? null, stood, thence: thence.selected }));
+
+    // The card follows the playhead whole: the part's state is said again as the playhead moves while the run stands; just
+    // before its body's drive is set to reverse (the run's own event of it, read from the reader) and at it, its state's
+    // word changes.
+    const BODY = await evaluate(`${LENS}.arms[0].run.bodyModels().find((one) => one.turning.some((item) => item.entity === ${JSON.stringify(PART)})).entity`);
+    const REVERSED = await evaluate(`${LENS}.arms[0].run.events.find((event) => (event.entity_ids ?? []).includes(${JSON.stringify(BODY)}) && event.state_change?.to === "reverse")?.time ?? null`);
+    const stateAt = async (time, side = "at") => {
+      await seek(time, side);
+      const said = await ownersCard();
+      return { time, side, bad: stateBad(said), state: said.state.map((line) => [line.track, line.words, line.how]) };
+    };
+    const follows = async () => {
+      const seen = [await stateAt(REVERSED, "before"), await stateAt(REVERSED), await stateAt(REVERSED + 0.4)];
+      return seen.every((one) => one.bad.length === 0 && one.state.length > 1) && seen[0].state[1][1] !== seen[1].state[1][1];
+    };
+    check("modelled: motor: the turning part's state follows the playhead: just before its body's drive is set to reverse, at it, and later, each line the reader's value then with how it was got", REVERSED !== null && (await follows()), JSON.stringify({ REVERSED, seen: [await stateAt(REVERSED, "before"), await stateAt(REVERSED)] }));
+    await caught("a turning part's state left at the time the card was drawn", follows, `(() => { const inspector = ${LENS}.inspector; inspector.realLive = inspector.readoutLive; inspector.readoutLive = () => {}; return true; })()`, `(() => { const inspector = ${LENS}.inspector; inspector.readoutLive = inspector.realLive; return true; })()`);
+    await seek(paused.time);
+
+    // Never drawn: a press on the motor opening the body's card (planted: the card of the body's entity shown for the press).
+    const opensPart = async () => {
+      await select(null);
+      const at = await pressMotor(), said = await ownersCard();
+      return at.real && at.part === PART && said.selected === partId(at.part) && said.heading === said.label && said.turning === at.part && entriesBad(said).length === 0;
+    };
+    await caught("the card of the body's entity shown for a press on its motor", opensPart, `(() => { const lens = ${LENS}, real = lens.inspector.find.bind(lens.inspector); lens.inspector.realFind = real; lens.inspector.find = (id) => (id === ${JSON.stringify(partId(PART))} ? real(${JSON.stringify(partId(BODY))}) : real(id)); return true; })()`, `(() => { const lens = ${LENS}; lens.inspector.find = lens.inspector.realFind; return true; })()`);
+
+    // Never drawn: the machine file's sizes said as the run's (planted: a size of the file put among the numbers as it ran).
+    const runsNumbers = async () => {
+      const said = await ownersCard();
+      return said.expected.length > 0 && entriesBad(said).length === 0 && footBad(said).length === 0;
+    };
+    await evaluate(`(async () => { const machine = ${LENS}.bodies.of(${LENS}.arms[0])?.model?.machine, file = machine?.file ? await (await fetch(machine.file)).json() : null, part = file?.parts.find((one) => Number.isFinite(one.across_nm?.nm)); window.cellsFileSize = part ? { label: part.label + ", across", nm: part.across_nm.nm } : null; return true; })()`);
+    await caught("a size of the machine's file put among the turning part's numbers as it ran", runsNumbers, wrap(`(stated) => { const size = window.cellsFileSize; if (size && stated.id === "turning-parts") stated.numbers.push({ id: "across_nm", label: size.label, value: size.nm, text: String(size.nm), unit: "nm", source: "the machine's file" }); }`), unwrap);
+
+    // The door to the Machines side: a visit to the Machines tab on the species' bench with the machine chosen, the address
+    // that of the Machines side's own (lens, entry, select); the browser's back returns to the same package, comparison,
+    // run, time and part, its card open, the species as it was and the address as it was; and forward goes there again.
+    const where = () => evaluate(`({ lens: ${VIEWER}.state.lens, selected: ${VIEWER}.state.selected, search: location.search, hash: location.hash, package: ${VIEWER}.state.package?.id ?? null, entry: ${VIEWER}.entryShown(), species: ${VIEWER}.current?.id === "spatial" ? null : (${VIEWER}.current?.species ?? null), heading: ${ROOT_}.querySelector("cells-panel h2")?.textContent ?? null, eyebrow: ${ROOT_}.querySelector("cells-panel .eyebrow")?.textContent ?? null })`);
+    const shownNow = () => evaluate(`(() => { const lens = ${LENS}; return lens?.id === "spatial" ? { time: lens.player.time, side: lens.player.side, arms: lens.arms.map((arm) => arm.run.id), compare: lens.comparing?.id ?? null, body: lens.bodies.id, open: ${ROOT_}.querySelector("cells-panel .sp-turning")?.dataset.entity ?? null } : null; })()`);
+    const keys =(search) => [...new URLSearchParams(search)].map(([key, value]) => `${key}=${value}`).sort().join("&");
+    /** Press the door with a real pointer, say where it went, go back by the browser's back, and say where it came back to. */
+    const visit = async () => {
+      const before = { ...(await where()), ...(await shownNow()) };
+      const at = await evaluate(`(() => { const door = ${ROOT_}.querySelector("cells-panel .sp-motor-door"); if (!door) return null; door.scrollIntoView({ block: "center" }); const box = door.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2, target: door.dataset.target, entry: door.dataset.entry, words: door.textContent }; })()`);
+      if (!at) return { before, at };
+      await pointer(at);
+      const arrived = await until(`${VIEWER}.state.lens === "machines" && ${VIEWER}.state.selected === ${JSON.stringify(at.target)} && ${VIEWER}.current?.species === ${JSON.stringify(at.entry)} && Boolean(${ROOT_}.querySelector("cells-panel h2")?.textContent)`, 30000);
+      const there = await where(), address = new URLSearchParams(there.search);
+      const spatialHas = await evaluate(`[...${VIEWER}.lenses.values()].find((lens) => lens.id === "spatial")?.has(${JSON.stringify(at.target)}) ?? null`);
+      await evaluate(`(history.back(), true)`);
+      const returned = await until(`${VIEWER}.state.lens === "experiments" && ${LENS}.id === "spatial" && ${VIEWER}.state.selected === ${JSON.stringify(before.selected)} && Boolean(${ROOT_}.querySelector("cells-panel .sp-turning"))`, 30000);
+      await atRest();
+      const back = { ...(await where()), ...(await shownNow()) };
+      return { at, before, arrived, there, spatialHas, returned, back, addressed: address.get("entry") === at.entry && address.get("select") === at.target && (there.hash === "#machines" || address.get("lens") === "machines"), same: back.package === before.package && back.selected === before.selected && back.time === before.time && back.side === before.side && same(back.arms, before.arms) && back.compare === before.compare && back.body === before.body && back.open === before.open && back.entry === before.entry && keys(back.search) === keys(before.search) };
+    };
+    await select(partId(PART));
+    // The page's switch on a species other than the machine's: as the page opened (its address names no entry), or, where it
+    // opened on the machine's own, put on the first other the page offers, as a visitor may leave it. The visit shows the
+    // machine's species, and the way back the other again.
+    const OTHER = await evaluate(`(() => { const v = ${VIEWER}, machine = v.current.bodies.of(v.current.arms[0])?.model?.machine; return v.entryShown() !== machine?.species?.id ? null : (v.speciesChoices().find((id) => id !== machine?.species?.id) ?? null); })()`);
+    if (OTHER) await evaluate(`(${VIEWER}.setEntry(${JSON.stringify(OTHER)}, { user: true }), true)`);
+    await atRest();
+    const first = await visit();
+    check("modelled: motor: the door to the Machines side, pressed with a real pointer, opens the Machines tab on the species' bench with the machine chosen, the page's switch on that species, its address the Machines side's own (lens, entry, select), and the run's view has no card of it", Boolean(first.at) && first.at.words.endsWith(": the viewer's own illustration, not the run's") && first.arrived && first.there.entry === first.at.entry && first.addressed && first.spatialHas === false && first.there.heading !== first.before.heading, JSON.stringify(first));
+    check("modelled: motor: the browser's back from the Machines side returns to the same package, comparison, run, time and part, its card open, the species shown (which the visit changed) and the address as they were", first.returned && first.same && first.before.entry !== first.at?.entry, JSON.stringify({ before: first.before, back: first.back, visited: first.at?.entry }));
+    // Forward again: the Machines side as the visit left it, its species too; and back once more.
+    await evaluate(`(history.forward(), true)`);
+    const forward = await until(`${VIEWER}.state.lens === "machines" && ${VIEWER}.state.selected === ${JSON.stringify(first.at?.target)} && ${VIEWER}.current?.species === ${JSON.stringify(first.at?.entry)}`, 30000);
+    await evaluate(`(history.back(), true)`);
+    const again = await until(`${VIEWER}.state.lens === "experiments" && ${VIEWER}.state.selected === ${JSON.stringify(partId(PART))} && Boolean(${ROOT_}.querySelector("cells-panel .sp-turning"))`, 30000);
+    await atRest();
+    const againAt = await where();
+    check("modelled: motor: the browser's forward goes to the Machines side again, on the same species' bench, and back returns again, the switch on the species it showed before the visit", forward && again && againAt.entry === first.before.entry && againAt.package === first.before.package, JSON.stringify({ forward, again, againAt, before: first.before }));
+    // A link to where the visit went opens there cold: the Machines tab, the species' bench, the machine chosen (opened
+    // after the rows below that go back, since a navigation leaves this page's history).
+    const cold = `${base}${first.there.search}&still=1${first.there.hash}`;
+
+    // Never drawn: a card of the Machines side shown as the run's (planted: the door labelled as the run's; the machine's
+    // card answered by the run's own panel).
+    const machinesOwn = async () => {
+      const went = await visit();
+      return Boolean(went.at) && went.at.words.endsWith(": the viewer's own illustration, not the run's") && went.arrived && went.spatialHas === false && went.returned && went.same;
+    };
+    await caught("the door to the Machines side labelled as the run's", machinesOwn, `(() => { const door = ${ROOT_}.querySelector("cells-panel .sp-motor-door"); door.textContent = "Open the run's motor in Machines"; return true; })()`, `(() => { ${VIEWER}.renderPanel(); return true; })()`);
+    await caught("the machine's card shown in the run's panel", machinesOwn, `(() => { const lens = ${LENS}, real = lens.inspector.find.bind(lens.inspector), target = ${ROOT_}.querySelector("cells-panel .sp-motor-door")?.dataset.target; lens.inspector.realFind = real; lens.inspector.find = (id) => (id === target ? { id, arm: lens.arms[0], run: lens.arms[0].run, label: id, place: () => ({ none: "" }), describe: () => ({ id, label: id, eyebrow: lens.name, kind: "part", plain: "", facts: [], sources: [] }) } : real(id)); return true; })()`, `(() => { const lens = ${LENS}; lens.inspector.find = lens.inspector.realFind; ${VIEWER}.select(${JSON.stringify(partId(PART))}); return true; })()`);
+
+    // The address the visit went to, opened cold.
+    await page("Page.navigate", { url: cold });
+    const coldOpen = await until(`Boolean(${VIEWER}?.current) && ${VIEWER}.state.lens === "machines" && ${VIEWER}.state.selected === ${JSON.stringify(first.at?.target)} && ${VIEWER}.current.species === ${JSON.stringify(first.at?.entry)}`, 60000);
+    check("modelled: motor: the address the door went to opens cold on the Machines tab, the species' bench, the machine chosen", coldOpen, cold);
+
+    // The rate of each motor, where an entry places one at `motor` (medium-displays): a line of the part's state, the
+    // reader's value with how it was got.
+    await open(`package=${DISPLAYS}&time=0.53&select=${encodeURIComponent(partId(PART))}`);
+    const rated = await ownersCard();
+    check("modelled: motor: where the entry places a quantity at the motor, the turning part's state says it, drawn as the entry says, the reader's value at the time shown with how it was got", stateBad(rated).length === 0 && rated.state.some((line) => line.role === "motor") && rated.state.find((line) => line.role === "motor").track === rated.lines.find(([role]) => role === "motor")?.[1], JSON.stringify({ bad: stateBad(rated), state: rated.state, lines: rated.lines }));
+
+    // A body whose entry names no organism (the fixture as it is), drawn by the viewer's model by the visitor's choice: no
+    // motor at its foot and why, in the model's own words; no door to the Machines side; its state as anywhere.
+    await open(`package=${MEDIUM}&time=0.53&body=${encodeURIComponent(paused.body)}&select=${encodeURIComponent(partId(PART))}`);
+    const unnamed = await ownersCard();
+    check("modelled: motor: where the run names no organism (the species the visitor's choice), the turning part's card says that no motor is drawn at its foot and why, in the model's own words, offers no door to the Machines side, and says its state as the reader gives it", unnamed.machine?.drawn === false && unnamed.machine.taxon === null && footBad(unnamed).length === 0 && Boolean(unnamed.motor?.none?.includes(String(unnamed.machine.why).slice(1))) && !unnamed.door && stateBad(unnamed).length === 0 && entriesBad(unnamed).length === 0, JSON.stringify({ machine: unnamed.machine, motor: unnamed.motor, door: unnamed.door, bad: [footBad(unnamed), stateBad(unnamed), entriesBad(unnamed)] }));
+    await evaluate(`(${ROOT_}.querySelector("cells-panel .sp-motor")?.scrollIntoView({ block: "center" }), true)`);
+    await picture("spatial-modelled-motor-none");
+
+    // On a phone's window in the dark theme: the card's new lines stand in the window.
+    await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+    await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+    await open(`package=${TAXON}&time=0.53&select=${encodeURIComponent(partId(PART))}`);
+    const phone = { fits: await fits(), blocks: await evaluate(`[...${ROOT_}.querySelectorAll("cells-panel .sp-turning, cells-panel .sp-motor")].length`) };
+    await evaluate(`${ROOT_}.querySelector("cells-panel .sp-motor")?.scrollIntoView({ block: "center" })`);
+    await picture("spatial-modelled-motor-phone");
+    check("modelled: motor: on a phone's window in the dark theme, the turning part's state and what is drawn at its foot, with its door, stand in the window", phone.blocks === 2 && Boolean(phone.fits) && Object.values(phone.fits).every(Boolean), JSON.stringify(phone));
+    await page("Emulation.setEmulatedMedia", { features: [] });
+    await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+
   }
 
   async function valuesOk_() {
