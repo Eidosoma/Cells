@@ -23,7 +23,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { NAMES, TYPED } from "../src/spatial/contract.js";
@@ -1418,6 +1418,9 @@ const BREACHES = [
   // B4: a path with a part of 300 characters, which the system cannot reach (ENAMETOOLONG, out of the tools' validator):
   // a file that is not there, as the reader says it.
   { ...TURNS, name: "a view's path with a part of 300 characters (B4)", code: "path.missing", also: ["document.missing", "index.field"], make: (b) => b.manifest((m) => (m.runs[0].view = `runs/${"a".repeat(300)}/view.json`)) },
+  // F9 of the search the review asked for: a view this user may not read (EACCES, thrown out of the reader's folder
+  // resolver before), a file that is not there in both.
+  { ...TURNS, name: "a view that may not be read (F9 of the search)", code: "path.missing", stamp: false, make: (b) => chmodSync(b.viewFile(), 0) },
   // NB1: a pair's member whose number a uint32 does not hold, taken by its form before. NB2: an integer of 4,301 digits,
   // more than Python's int() reads (json.invalid in the tools' validator before, value.finite in the reader).
   { of: "field-exchange-paired", run: "taken", name: "a pair's member whose number a uint32 does not hold (NB1)", code: "comparison.pair", make: (b) => b.manifest((m) => (m.comparisons.at(-1).pairs.entities[0].crowd = "swarm:4294967296")) },
@@ -1554,6 +1557,23 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
   });
   assert.ok(performance.now() - started < 10_000, "the reader's levelMade ran past 10 s");
   assert.deepStrictEqual(JSON.parse(made.stdout), ours);
+  // The search the review asked for. F4: a run of 300,000 problems (an index of 300,000 arrays that are no descriptors)
+  // spread into one call passed the reader's stack. F12: an array of 30,000 axes of one place, each but the first mapped,
+  // cost the axes times the maps in both validators. Each now answers in both within the limits, with the same codes.
+  const widened = ["sample", ...Array.from({ length: 29999 }, (_, k) => `a${k}`)];
+  const wide = { array_id: "wide", dtype: "uint8", byte_order: "little", order: "C", shape: widened.map(() => 1), axes: widened, index_maps: Object.fromEntries(widened.slice(1).map((axis) => [axis, ["x"]])), chunks: [{ resource: "data/segment-0000-0000.bin", row_start: 0, row_count: 1, byte_offset: 0, byte_length: 1 }] };
+  for (const [name, change] of [["many", (i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0))], ["wide", (i) => (i.arrays.wide = wide)]]) {
+    const at = path.join(scratch, "bounded", name);
+    cpSync(path.join(play, TURNS.of), at, { recursive: true });
+    breaker(at, TURNS.run).index(change);
+    restamp(at);
+    const theirs = python([path.join(TOOLS, "check_replay_package.py"), "--json", at], { timeout: 30_000, maxBuffer: 512 << 20 });
+    assert.equal(theirs.signal, null, `the tools' validator ran past 30 s on ${name}`);
+    started = performance.now();
+    const ours = await checkPackage(folderResolver(at));
+    assert.ok(performance.now() - started < 10_000, `the reader's validator ran past 10 s on ${name}`);
+    assert.deepEqual(codesOf(ours), codesOf([JSON.parse(theirs.stdout)].flat()[0]), name);
+  }
 });
 
 // ---------------------------------------------------------------- how a package is first shown (revision 2.0, step 7)
