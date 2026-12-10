@@ -260,6 +260,9 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES) {
     })()`);
   const ownSaid = async () => {
     await evaluate(`${VIEWER}.select(null)`);
+    // The page at rest first: with nothing chosen, the page's first-look line (src/ui/about.js, its press "About") takes
+    // its place under the bar a frame later, and a hair found where it will stand would be pressed through it.
+    await atRest();
     const at = await hairAt();
     if (!at) return false;
     await press(at);
