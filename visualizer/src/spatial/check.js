@@ -2664,7 +2664,8 @@ function checkOnExchanges({ add, index, file }, view, tracks, exchanges, declare
       }
       places = count;
       populationEpoch = found.epoch_id;
-    } else places = track.entity_ids.length;
+    } else if (!item.sound) continue; // its entity_ids are not declared entities, each once (track.entity): B1, the review
+    else places = track.entity_ids.length;
     const cells = gridCells(epoch.grid), count = product(cells), members = listedMembers(field.quantity), per = members ? members.length : 1;
     const rows = index.arrays[arrays.cell].shape[0], slots = index.arrays[arrays.cell].shape[2];
     const wants = { cell: [rows, places, slots], validity: [rows, places], amount: [rows, places, slots, ...(members ? [per] : [])] };
@@ -2923,7 +2924,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
         fits = false;
       }
       if (kind === "field") grids.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here, timed: Boolean(timed), sound: ids !== null });
-      if (kind === "exchange") exchanges.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here, readable: fits && listed && Boolean(timed), population: populated });
+      if (kind === "exchange") exchanges.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here, readable: fits && listed && Boolean(timed), population: populated, sound: populated || ids !== null });
       else if (populated) members.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
       else if (base !== "entity") points.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
       if (fits && listed && timed) read.entries.set(segment, { arrays, policy, at: here });
