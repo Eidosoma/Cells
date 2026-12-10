@@ -2320,6 +2320,20 @@ only once its own checks pass. Each capability revision 2.0 defines (`field_rule
 `field_grid@1`, `field_exchange@1`, `populations@1`, `body_model@1`), named as an optional capability, was a note at
 revision 1.7 (`capability.optional`) and is none now.
 
+### What revision 1.7 holds that revision 1.6 passed over
+
+The status line at the head names these five cases; revision 2.0 holds each as revision 1.7 does. The engine's lead
+agreed each before revision 1.7 was promoted (`docs/spatial_replay_v2/SURFACES.md`, answers 6 and 10; `SHAPES.md`),
+so that no reader passes over a sign, a member, a seam or a see-through shape in silence.
+
+| What a package may carry | At revision 1.6 | At revision 1.7 |
+| --- | --- | --- |
+| A shape's `see_through` | Not read | Needs `shape_forms@1` (`capability.undeclared`); with it, `true` or `false`, on a shape that has an inside (`representation.field`) |
+| A quantity's `members` | Not read | Needs `quantity_members@1` (`capability.undeclared`); with it, a list of members, and one more axis of its values (`quantity.field`, `track.array`) |
+| A quantity's `directed` | Not read | Needs `junctions@1` (`capability.undeclared`); with it, one of three words, on a quantity of junctions (`quantity.field`) |
+| A relationship of the kind `junction_from` or `junction_to` | Read as any kind: words | Needs `junctions@1` (`capability.undeclared`); with it, exactly one of each from its junction, to two different entities, over the same intervals (`junction.ends`) |
+| A curve's material coordinates in more than one chunk | Read | Refused (`track.array`): a static array is one chunk |
+
 ## The codes
 
 The tools' validator (`src/cells/records/spatial_replay_validate.py`) prints them with

@@ -548,7 +548,7 @@ no hint.
 
 | Settled | Where |
 | --- | --- |
-| Beads take a rate that is signed (its `sign` in words) or `directed` (one of its three words): both validators had read `directed` as `true`, which is never one of its words, and now read it as one of them | §8.1 |
+| Beads take a rate that is signed (its `sign` in words) or `directed` (one of its three words): both validators had read `directed` as `true`, which is never one of its words, and now read it as one of them | None in the specification (§8.1 names a body model's places; the contract's text, "Body models", has the rule) |
 | A frame's parent, or a population's entity, that is absent is read as null by both validators, as the tools' validator always read it, so that one absent and one null say one thing | None in the specification (the contract's text) |
 | A comparison's pair of entities takes a member's id by its form: both validators had held every value of `pairs` to the id form, which has no colon, and refused a member's id | §6.1 |
 | The specification and the contract's text gathered to read as revision 2.0, the dated notes of each step moved to this record | All |
