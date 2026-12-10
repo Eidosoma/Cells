@@ -935,7 +935,7 @@ export class SpatialLens {
     const p = camera.position, seen = this.seen;
     if (seen && seen[0] === p.x && seen[1] === p.y && seen[2] === p.z && seen[3] === camera.fov && seen[4] === stage.height) return;
     this.seen = [p.x, p.y, p.z, camera.fov, stage.height];
-    for (const arm of this.arms) arm.scene?.setView({ camera, height: stage.height });
+    for (const arm of this.arms) arm.scene?.setView({ camera, height: stage.height, ratio: stage.renderer?.getPixelRatio?.() }); // drawn pixels to the page's (spatial_body.js, judge)
     this.placeNote();
     // While a body model is drawn the camera may come very near: the picture's words then keep one place of the screen (spatial_body.js, pin).
     if (this.pinned) this.bodies.pin(this.pinned, stage);
