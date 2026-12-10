@@ -1148,7 +1148,7 @@ def bricks_wrong(rows, grid, bricks, cell_bytes, chunks):
         start, count = chunks[k].get("row_start"), chunks[k].get("row_count")
         if not (C.whole(start) and C.whole(count) and start == row and 1 <= count <= rows - row):
             return "rows", f"chunk {k} starts at row {start!r} with {count!r} rows, at row {row}"
-        seen = []
+        seen = set()  # the run's bricks so far, as tuples (F1 of the search: a list was scanned)
         for place in itertools.product(*(range(n) for n in counts)):
             wanted = list(place)
             if k >= len(chunks):
@@ -1161,7 +1161,7 @@ def bricks_wrong(rows, grid, bricks, cell_bytes, chunks):
             brick = [int(n) for n in brick]
             if any(n < 0 or n >= c for n, c in zip(brick, counts, strict=True)):
                 return "outside", f"chunk {k} gives the brick {brick}, outside the grid's {counts}"
-            if brick in seen:
+            if tuple(brick) in seen:
                 return "twice", f"chunk {k} gives the brick {brick} twice in the run from row {row}"
             if brick != wanted:
                 return "missing", f"chunk {k} gives the brick {brick}, and {wanted} is next"
@@ -1172,7 +1172,7 @@ def bricks_wrong(rows, grid, bricks, cell_bytes, chunks):
             length = chunk.get("byte_length")
             if not (C.whole(length) and length == held):
                 return "bytes", f"chunk {k} is {length!r} bytes, its cells {held}"
-            seen.append(brick)
+            seen.add(tuple(brick))
             k += 1
         row += count
     if k != len(chunks):

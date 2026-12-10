@@ -2261,6 +2261,15 @@ def test_the_bricks_of_an_array_of_no_rows_are_not_all_made(tmp_path):
         "print(V.bricks_wrong(0, [2000] * 3, [1] * 3, 4, [{'row_start': 0}])[0])\n"
     )
     assert bounded(code) == "None\nrows\n"
+    # F1 of the search the review asked for (about 0.7 s more): a sound run of 60,000 bricks, each
+    # held once against the bricks before it in a set (a list scanned for each ran past 30 s).
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        "chunks = [{'row_start': 0, 'row_count': 1, 'brick': [0, 0, i], 'byte_length': 4}\n"
+        "          for i in range(60000)]\n"
+        "print(V.bricks_wrong(1, [1, 1, 60000], [1, 1, 1], 4, chunks))\n"
+    )
+    assert bounded(code) == "None\n"
 
 
 def test_a_level_far_past_its_grid_costs_its_cells_and_makes_the_same_means(tmp_path):
