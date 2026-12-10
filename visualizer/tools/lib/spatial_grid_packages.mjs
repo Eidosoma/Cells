@@ -9,6 +9,12 @@
 //   gapped    its saved times are 0.25 s apart and its largest gap is said to be 0.2 s: between two of them it has no value
 //   apart     the two levels at the nodes are known at their nodes only (`between: sample_only`): nothing is blended
 //             between nodes
+//   level-wrong  a fault planted in a level, as the reader's own test plants it (tests/spatial_replay.test.mjs, "the whole
+//             check, paced"): the first value of the first chunk of the level of factor 4 (`-l2`) of the run `solved`'s
+//             level that is solved made 0.5 more, its data file's digest written anew in the index, and the index's in the
+//             manifest. The recipe is the reader test's, aimed at the saved row of 0.75 s (row 3) where the test aims at
+//             row 0, so that the rows before it are held and drawn first: the reader's whole check refuses the run at
+//             that row, `field.level`. This variant alone touches a data file.
 //
 // Written for the checks only, and never committed: each is made in a scratch folder.
 
@@ -17,7 +23,9 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path";
 
 export const GRID_PACKAGE = "field-grid";
-export const GRID_VARIANTS = Object.freeze(["sampled", "gapped", "apart"]);
+export const GRID_VARIANTS = Object.freeze(["sampled", "gapped", "apart", "level-wrong"]);
+/** The saved row of the run `solved` the variant `level-wrong` makes wrong: its row 3, saved at 0.75 s. */
+export const WRONG_ROW = Object.freeze({ run: "solved", field: "solved-level", row: 3, time: 0.75 });
 export const gridPackage = (variant) => `${GRID_PACKAGE}-${variant}`;
 const MANIFEST = "experiment_package.json";
 
@@ -56,6 +64,24 @@ export function writeGridPackages(packed, out, names = GRID_VARIANTS) {
         grid.between = "sample_only";
         delete grid.basis;
       });
+    if (name === "level-wrong") plantLevel(folder, manifest);
     writeFileSync(path.join(folder, MANIFEST), `${JSON.stringify(manifest, null, 1)}\n`);
   }
+}
+
+/**
+ * The reader test's planted fault in a level (tests/spatial_replay.test.mjs), at WRONG_ROW: in the level of factor 4 of the
+ * run's field, the first chunk of that saved row has its first 32-bit value made 0.5 more; its data file's SHA-256 is
+ * written anew in the run's index, and the index's length and digest in the manifest (the manifest is written by the caller).
+ */
+function plantLevel(folder, manifest) {
+  const entry = manifest.runs.find((run) => run.run_id === WRONG_ROW.run), indexPath = `runs/${WRONG_ROW.run}/replay.json`;
+  const index = readJson(path.join(folder, indexPath));
+  const level = Object.entries(index.arrays).find(([id]) => id.startsWith(`${WRONG_ROW.field}-`) && /-l2$/.test(id))[1];
+  const chunk = level.chunks.find((one) => one.row_start === WRONG_ROW.row);
+  const file = path.join(folder, "runs", WRONG_ROW.run, chunk.resource), bytes = readFileSync(file);
+  bytes.writeFloatLE(bytes.readFloatLE(chunk.byte_offset) + 0.5, chunk.byte_offset);
+  writeFileSync(file, bytes);
+  index.resources[chunk.resource].sha256 = createHash("sha256").update(bytes).digest("hex");
+  writeDocument(folder, entry, indexPath, index);
 }

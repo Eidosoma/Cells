@@ -1870,6 +1870,14 @@ test("a large sheet: its cells a population's faces and its junctions found in t
   assert.deepEqual([bands(two), bands(three), two.surfaces[0].slab, two.surfaces[0].depth, Boolean(two.surfaces[0].current.seams)], [bands(one), bands(one), true, 0.25, true]);
   const rod = [...one.forms.values()].find((form) => form.key.startsWith("cylinder:")), seams = two.surfaces[0].rodsNow;
   assert.deepEqual([seams.length, seams[0].count, seams[0].population.id, seams[0].finish], [1, 1, "joins", "recorded"]);
+  // A population whose `seam_origin` states its seams an illustration has them drawn in the illustration's finish, as a
+  // shape's origin chooses (the fixture's says `simulated`; planted here on the view's copy of its declaration).
+  const joinsDeclared = compact.view.domains.find((domain) => domain.domain_id === "joins"), seamOrigin = joinsDeclared.seam_origin;
+  joinsDeclared.seam_origin = { ...seamOrigin, kind: "illustrative" };
+  const illustrated = sceneOf(compact);
+  assert.equal(illustrated.surfaces[0].rodsNow[0].finish, "illustrated");
+  illustrated.dispose();
+  joinsDeclared.seam_origin = seamOrigin;
   assert.deepEqual(Array.from(seams[0].rods.instanceMatrix.array.subarray(0, 16)), Array.from(rod.mesh.instanceMatrix.array.subarray(0, 16)));
   // A press on a face picks its cell as a member, on a band its junction, on the seam its junction; renumbered, its own numbers.
   const id = (rest) => `spatial:junctions-a:${rest}`;
@@ -3481,6 +3489,38 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
   const rows = await lens.exchanges.seriesOf(arm, "body-0");
   assert.equal(rows.ok[0], 0);
   for (let r = 1; r < rows.n; r += 1) assert.equal(rows.v[r], run.exchangeTotals("level-exchange", rows.t[r - 1], rows.t[r], { entity: "body-0" }).total);
+  // A row the body's mask leaves out while it lives is no value, never a mark at nought: body-3, born at 0.375 s, whose
+  // row there is masked (it covers time before its birth); each row the reader read of its own is a mark. A row that
+  // moved nothing is a mark at nought: no fixture has one, so the reader's answer for body-0's row at 0.5 s is given as
+  // one, read and summing to nought. Planted: a masked row drawn as nought (the reader's count of rows read not looked at).
+  /** A body's rows as charted: [the row before's time, its time, whether it is a mark, its amount]. */
+  const masked = async (body) => {
+    lens.exchanges.charted?.clear();
+    const found = await lens.exchanges.seriesOf(arm, body), rows = [];
+    for (let r = 1; r < found.n; r += 1) rows.push([found.t[r - 1], found.t[r], found.ok[r], found.v[r]]);
+    return rows;
+  };
+  // Each a mark (at the reader's total) where the reader read a row of the body's own, and none where it read none.
+  const marked = (rows, body) => rows.every(([from, time, ok, value]) => {
+    const own = run.exchangeTotals("level-exchange", from, time, { entity: body });
+    return own.status === "summed" && (own.rows_read > 0 ? ok === 1 && value === own.total : ok === 0);
+  });
+  const three = await masked("body-3");
+  assert.ok(three.some(([, time, ok]) => time === 0.375 && ok === 0) && three.filter(([, , ok]) => ok === 1).length >= 4 && marked(three, "body-3"), JSON.stringify(three));
+  const totals = run.exchangeTotals;
+  run.exchangeTotals = function (trackId, from, to, options) {
+    const found = totals.call(this, trackId, from, to, options);
+    return options?.entity === "body-0" && to === 0.5 && found.status === "summed" ? { ...found, total: 0, rows_read: 1 } : found;
+  };
+  const nothing = await masked("body-0");
+  assert.ok(nothing.some(([, time, ok, value]) => time === 0.5 && ok === 1 && value === 0), JSON.stringify(nothing));
+  run.exchangeTotals = function (trackId, from, to, options) {
+    const found = totals.call(this, trackId, from, to, options);
+    return found.status === "summed" && options?.entity ? { ...found, rows_read: 1 } : found;
+  };
+  assert.ok(!(await masked("body-3")).some(([, time, ok]) => time === 0.375 && ok === 0), "planted: a masked row drawn as nought is caught");
+  run.exchangeTotals = totals;
+  assert.ok((await masked("body-3")).some(([, time, ok]) => time === 0.375 && ok === 0));
   lens.dispose();
   // Every body's trail: the 32 bodies side by side, joined only within each body's unbroken stretches (body-5's pose
   // masked at 0.375 s; body-7 born then; the stream cut at 0.5 s; 0.5 to 0.75 s past the largest gap).
@@ -3500,9 +3540,9 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
 // 32 bodies, each with five turning parts (the check's own rods-many), played: what one drawn frame asks of the reader is
 // counted, so that a cost that grows with the bodies, or something read again for each part it carries, cannot come back
 // unseen, whatever the machine's load (the lane's measure of 9 December 2026: 815 ms a frame while playing, 21 ms still).
-// Each body's pose is read once a frame (not once more for each of its parts), each part's angle at most twice (its
-// sharpness reads the saved sample inside the frame's stretch and the stretch's end; the part is placed by that reading),
-// and the parts' swept forms of one outline share one body of revolution, made once. About 3 s: the package is packed
+// Every frame is read at once, once a frame (each body's pose once, not once more for each of its parts; each part's
+// phase once), each part's angle at most twice more for its sharpness (the saved sample inside the frame's stretch and
+// the stretch's end), and the parts' swept forms of one outline share one body of revolution, made once. About 3 s: the package is packed
 // (or taken from the test above) and played for 30 frames.
 test("32 bodies with five turning parts each, played: a frame reads each body's pose once and each part's angle at most twice, like swept forms are made once and drawn in a few draws", async () => {
   const rods = path.join(scratch, "rods");
@@ -3515,11 +3555,19 @@ test("32 bodies with five turning parts each, played: a frame reads each body's 
     lens.show(true);
     if (!lens.waiting) break;
   }
-  for (const name of ["pose", "frame", "sample"]) {
+  // What the view asks, and apart from it what the reader asks of itself to answer it (`inner.`).
+  let depth = 0;
+  for (const name of ["pose", "frame", "sample", "framesAt"]) {
     const real = run[name];
     run[name] = function (...args) {
-      counts.set(name, (counts.get(name) ?? 0) + 1);
-      return real.apply(this, args);
+      const key = depth ? `inner.${name}` : name;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      depth += 1;
+      try {
+        return real.apply(this, args);
+      } finally {
+        depth -= 1;
+      }
     };
   }
   lens.player.playing = true;
@@ -3532,8 +3580,11 @@ test("32 bodies with five turning parts each, played: a frame reads each body's 
   }
   lens.player.playing = false;
   const most = (name) => Math.max(...seen.map((one) => one[name] ?? 0));
-  // 32 bodies' frames each read once by their pose (frame and pose), 160 turning parts' frames composed in the view.
-  assert.deepEqual([most("pose"), most("frame"), most("sample") <= 2 * 160], [32, 64, true], JSON.stringify(seen.slice(0, 3)));
+  // Every frame of the run read at once (framesAt: the 32 bodies' poses and the 160 parts' phases, each track once), no
+  // pose or frame asked alone, by the view or by the reader for it; the parts' angles at most twice, for their sharpness.
+  // (Turned on 10 December 2026, the frames' round: it held 32 poses and 64 frames a frame, counted with the reader's own
+  // calls among them, each body's frame read once by its pose and each part's composed in the view.)
+  assert.deepEqual([most("framesAt"), most("pose") + most("inner.pose"), most("frame") + most("inner.frame"), most("sample") + most("inner.sample") <= 2 * 160], [1, 0, 0, true], JSON.stringify(seen.slice(0, 3)));
   // The swept forms shown in a few draws: the rings of one size and the bodies of one outline each instanced, not one draw
   // each (640 at 32 rods in two arms before; spatial_swept.js, SweptBatch).
   const scene = lens.arms[0].scene, shown = scene.rings.filter((ring) => ring.mesh.visible).length + scene.bodies.filter((body) => body.batch !== undefined || body.made).length;

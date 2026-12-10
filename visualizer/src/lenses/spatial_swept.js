@@ -27,7 +27,10 @@ const TORI = new Map();
 
 /** The swept form of a part on a frame turned by a phase: its axis and its mount, and where it stands at a time. */
 class SweptForm {
-  /** `local` is the axis of the form's own geometry; `height` how far along the turn's axis it stands from the mount. */
+  /**
+   * `local` is the axis of the form's own geometry; `height` how far along the turn's axis it stands from the mount, which
+   * its owner may set before each placing (a body model's part sweeps from where its thread begins: spatial_body.js).
+   */
   constructor(shape, index, attachment, mesh, local, height) {
     this.shape = shape;
     this.index = index; // the shape's place in its scene's list
@@ -305,6 +308,7 @@ export class SweptBatch {
       batch.mesh.instanceMatrix.needsUpdate = true;
       batch.mesh.instanceColor.needsUpdate = true;
       batch.alpha.needsUpdate = true;
+      batch.mesh.boundingSphere = null; // its instances moved: a press is tested against where they are now
     }
   }
 

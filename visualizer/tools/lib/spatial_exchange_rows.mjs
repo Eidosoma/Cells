@@ -168,6 +168,46 @@ export async function exchangeRows(t) {
   await until(`Boolean(${ROOT_}.querySelector("cells-panel .sp-exchange-total[data-total]"))`, 20000).catch(() => {});
   const card = await evaluate(`(() => { const p = ${ROOT_}.querySelector("cells-panel .sp-exchange-total"); return { text: p?.textContent ?? "", total: Number(p?.dataset.total), reader: ${LENS}.arms[0].run.exchangeTotals("uptake", -1, 0.75, { entity: "body-5" }).total, chart: Boolean(${ROOT_}.querySelector("cells-panel .sp-exchange-chart svg")) }; })()`);
   check("exchanges: 1. a body's card says what it took over the stretch, the reader's total with its unit and way, and charts its rows as marks", card.total === card.reader && /^Over the whole run so far: [\d.,]+ amol taken from the field \(its own share, the reader's total of \d+ saved rows: [\d.,]+ amol, positive taken from the field\)\.$/.test(card.text) && card.chart, JSON.stringify(card));
+  // A body's chart of its rows tells a masked row from one that moved nothing (the reader's `rows_read`): a row the body's
+  // mask leaves out while it lives is no mark, never a mark at nought, and each row the reader read of the body's own is
+  // a mark. Body 6's row at 3/8 s is masked (it has no pose then). On a phone in the dark, the chart's words say so,
+  // inside the window. Planted: a masked row drawn as nought (the reader's count of rows read not looked at).
+  const chartRead = () =>
+    evaluate(`(async () => {
+      const lens = ${LENS}, arm = lens.arms[0], run = arm.run, body = "body-5";
+      const series = await lens.exchanges.seriesOf(arm, body);
+      // The reader's own (its own call, whatever the page was given), row by row as the chart takes them: each row of the
+      // body's own read, and each masked one, in its life.
+      const totals = Object.getPrototypeOf(run).exchangeTotals;
+      let read = 0, masked = 0;
+      for (let g = 0; g + 1 < series.segs.length; g += 1) {
+        for (let r = series.segs[g] + 1; r < series.segs[g + 1]; r += 1) {
+          const side = series.limits[g] && r === series.segs[g + 1] - 1 ? "before" : "at";
+          if (!run.lives(body, series.t[r], side)) continue;
+          const found = totals.call(run, "uptake", series.t[r - 1], series.t[r], { entity: body });
+          if (found.status === "summed") found.rows_read > 0 ? (read += 1) : (masked += 1);
+        }
+      }
+      const figure = ${ROOT_}.querySelector("cells-panel .sp-exchange-chart"), d = figure?.querySelector("path.sp-marks")?.getAttribute("d") ?? "", box = figure?.getBoundingClientRect();
+      return { read, masked, drawn: (d.match(/M/g) ?? []).length, charted: series.ok.reduce((sum, ok) => sum + ok, 0), words: figure?.textContent ?? "", inside: Boolean(box) && box.width > 0 && box.left >= 0 && box.right <= innerWidth, dark: matchMedia("(prefers-color-scheme: dark)").matches };
+    })()`);
+  const chartHeld = (found) => found.masked >= 1 && found.read >= 4 && found.drawn === found.read && found.charted === found.read && found.words.includes("a row its mask leaves out has no mark");
+  const reselect = `(() => { const v = ${VIEWER}, lens = ${LENS}; lens.exchanges.charted?.clear(); v.select(null); v.select("spatial:side-by-side:body-5"); return true; })()`;
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await evaluate(reselect);
+  await atRest();
+  await until(`Boolean(${ROOT_}.querySelector("cells-panel .sp-exchange-chart path.sp-marks"))`, 20000).catch(() => {});
+  await evaluate(`(() => { ${ROOT_}.querySelector("cells-panel .sp-exchange-chart")?.scrollIntoView({ block: "nearest" }); return true; })()`);
+  const rowsCharted = await chartRead();
+  check("exchanges: 1. on a phone in the dark theme, a body's chart of its rows draws no mark for a row its mask leaves out (never a mark at nought) and a mark for each row the reader read of its own, and says so inside the window", chartHeld(rowsCharted) && rowsCharted.inside && rowsCharted.dark, JSON.stringify({ ...rowsCharted, words: rowsCharted.words.slice(0, 160) }));
+  await picture("exchanges-rows-phone");
+  await caught("a masked row drawn as nought", async () => {
+    await until(`Boolean(${ROOT_}.querySelector("cells-panel .sp-exchange-chart path.sp-marks"))`, 20000).catch(() => {});
+    return chartHeld(await chartRead());
+  }, `(() => { const run = ${LENS}.arms[0].run, real = Object.getPrototypeOf(run).exchangeTotals; run.exchangeTotals = function (...args) { const found = real.apply(this, args); return found.status === "summed" && args[3]?.entity ? { ...found, rows_read: Math.max(1, found.rows_read ?? 0) } : found; }; return ${reselect}; })()`, `(() => { delete ${LENS}.arms[0].run.exchangeTotals; return ${reselect}; })()`);
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await page("Emulation.setDeviceMetricsOverride", { width: t.WIDTH, height: t.HEIGHT, deviceScaleFactor: 1, mobile: false });
 
   // ---- 2. Every body's trail at once: 32 bodies, body-5 chosen. Each joined only within its body's unbroken stretches
   // (body-5's pose masked at 0.375 s, the stream cut at 0.5 s, 0.5 to 0.75 s past the largest gap).

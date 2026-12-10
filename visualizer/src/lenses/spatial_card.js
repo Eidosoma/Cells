@@ -20,7 +20,7 @@ import { partLabel, sourceOf } from "./spatial_path.js";
 import { MEMBER_LIMIT, memberBytes, memberFits } from "../charts/members.js";
 import { recordedAlong, workedAlong } from "./spatial_field_path.js";
 import { parseId } from "./spatial_ids.js";
-import { entryCardId, listOf, sourceWords } from "./spatial_modelled.js";
+import { entryCardId, eventEntries, listOf, sourceWords } from "./spatial_modelled.js";
 import { exchangesWith } from "./spatial_exchange.js";
 
 /** The reader's budget for a field shown, in MiB (spatial_field_grid.js, BUDGET). */
@@ -66,6 +66,7 @@ export class SpatialCard {
         h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
         ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
         h("p", { class: "sp-refused sp-idle", role: "status" }, view.idle.words),
+        view.hints?.section?.() ?? null,
         view.idle.problems.length ? h("ul", { class: "sp-problems" }, ...view.idle.problems.slice(0, 12).map((problem) => h("li", {}, h("code", {}, problem.code), ` ${problem.says}`))) : null,
         view.comparing.section(this),
         this.armChoice()
@@ -84,14 +85,21 @@ export class SpatialCard {
     const judged = experiment.judgement?.judged ? `Judged: ${experiment.judgement.answer}` : "Not judged";
     this.sideNote = h("p", { class: "sp-side", role: "status", hidden: view.player.side !== "before" }, "Shown just before the event: the state the run had up to that time.");
     queueMicrotask(() => this.readout()); // its cells are filled once it stands
+    // Each run's whole check (spatial_checks.js): being checked, with its progress written in place, or a run it refused
+    // with the reader's codes, under the standing; a check ended sound below the values. Never said to be sound before
+    // its check has ended.
+    const checked = view.checks?.cardLines?.() ?? { top: [], foot: [] };
     return h(
       "div",
       { class: "sp-controls" },
       h("p", { class: "sp-question" }, experiment.question),
       h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
       ...this.completionRows(),
+      ...checked.top,
       ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
       ...view.openingWords().map((words) => h("p", { class: "sp-standing sp-opening", role: "status" }, words)),
+      // How the package asked to be first shown, and what of it was applied, left or kept by the address (spatial_hints.js).
+      view.hints?.section?.() ?? null,
       view.comparing.section(this),
       this.armChoice(),
       this.lineupChoice(),
@@ -110,6 +118,7 @@ export class SpatialCard {
       this.measureSection(),
       this.charting(),
       this.events(),
+      ...checked.foot,
       // What the runs model and what made the package: below the values, which stay in sight above the legend.
       this.modelledControl(),
       this.followChoice()
@@ -801,12 +810,27 @@ export class SpatialCard {
       ...events.map((event) =>
         h(
           "div",
-          { class: "sp-event-row" },
+          { class: "sp-event-row", dataset: { event: event.id ?? "" } },
           h("button", { type: "button", class: "sp-event-go", title: event.says, onclick: () => (player.pause(), player.seek(event.time, "at")) }, `${seconds(event.time)} · ${event.label}`),
-          event.exact ? h("button", { type: "button", class: "sp-event-before", "aria-label": `Just before: ${event.label}`, onclick: () => (player.pause(), player.seek(event.time, "before")) }, "Just before") : null
+          event.exact ? h("button", { type: "button", class: "sp-event-before", "aria-label": `Just before: ${event.label}`, onclick: () => (player.pause(), player.seek(event.time, "before")) }, "Just before") : null,
+          ...this.eventModelled(event)
         )
       )
     );
+  }
+
+  /**
+   * "How it is modelled" from an event's own line: where an entry of the run models what the event names (its entities,
+   * or the tracks it breaks or keeps: eventEntries), a press to that entry's card, one for each, in each run shown that
+   * records the event (by its id), named by the run where two are shown. A press on the line itself still goes to the
+   * event's time, as a press on its mark on the timeline does: the timeline is the time's, and its marks stay so.
+   */
+  eventModelled(event) {
+    const arms = this.view.arms, two = arms.length > 1;
+    return arms.flatMap((arm) => {
+      const own = arm.run.events.find((one) => one.event_id === event.id);
+      return own ? eventEntries(arm.run, own).map((item) => h("button", { type: "button", class: "link-button sp-event-modelled", dataset: { entry: item.id, run: arm.run.id }, "aria-label": `How it is modelled: ${item.label}${two ? ` (${arm.label})` : ""}, for the event ${event.label}`, onclick: (click) => emit(click.currentTarget, "cells-select", { id: entryCardId(arm.run.id, item.id, item.from) }) }, `How it is modelled: ${item.label}${two ? ` (${arm.label})` : ""}`)) : [];
+    });
   }
 
   /** Which part the picture is centred on: the run's own origin, or a part that has a frame. */
@@ -1004,6 +1028,8 @@ export const CARD_STYLES = `
 .sp-standing,.sp-side{margin:0;color:var(--muted);line-height:1.4;font-size:11px}
 .sp-side{border-left:2px solid #c2478f;padding-left:7px;color:var(--fg)}
 .sp-completion,.sp-refused{margin:0;line-height:1.4;font-size:12px;border-left:2px solid var(--st-failed);padding-left:7px}
+.sp-check{margin:0;line-height:1.4;font-size:11px;color:var(--muted);border-left:2px dashed var(--muted);padding-left:7px;overflow-wrap:anywhere}
+.sp-check-refused,.sp-check-error{font-size:12px;color:var(--fg);border-left:2px solid var(--st-failed)}
 .sp-failed{margin:0;line-height:1.4}
 .sp-problems{margin:0;padding-left:16px;display:grid;gap:4px;overflow-wrap:anywhere}
 .sp-problems code{font-size:11px}
@@ -1027,6 +1053,7 @@ export const CARD_STYLES = `
 .sp-steps,.sp-event-row,.sp-arms{display:flex;gap:5px}
 .sp-steps button,.sp-event-row button{border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--fg);padding:5px 7px;font:inherit;cursor:pointer}
 .sp-steps button{flex:1}.sp-event-go{flex:1;text-align:left}
+.sp-event-row{flex-wrap:wrap}.sp-event-row button.sp-event-modelled{flex-basis:100%;border:0;background:none;padding:0 2px;color:var(--accent);text-align:left;text-decoration:underline;overflow-wrap:anywhere}
 .sp-events{display:grid;gap:4px}
 .sp-choice{display:grid;gap:3px;flex:1}.sp-choice>span{font-size:11px;font-weight:650;color:var(--muted)}
 .sp-controls .run-select{width:100%;min-width:0}

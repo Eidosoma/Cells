@@ -325,9 +325,12 @@ export class ExchangeGuest {
     this.mesh.instanceColor.needsUpdate = true;
   }
 
-  /** The group where the field's frame and the picture's origin put the grid's middle, at the scene's scale (as FieldGuest.place). */
+  /**
+   * The group where the field's frame and the picture's origin put the grid's middle, at the scene's scale (as
+   * FieldGuest.place). The field's frame is the scene's, read as the scene reads every frame it places (ArmScene.frameOf).
+   */
   carry(time, side, origin, scene) {
-    const frame = this.field && this.field.frame_id !== "world" ? this.run.frame(this.field.frame_id, time, side) : null, group = this.group;
+    const frame = this.field && this.field.frame_id !== "world" ? scene.frameOf(this.field.frame_id, time, side) : null, group = this.group;
     group.visible = !frame || frame.available;
     if (frame && !frame.available) return;
     const scale = scene.scale, base = this.base;
@@ -627,8 +630,9 @@ export class ExchangeChoice {
   /**
    * A body's chart of what it moved: at each saved row's time, that row's own amount (the reader's total over the stretch
    * from the row before to it), as a mark, never joined and never spread between rows. A segment's first row covers no
-   * time and has no mark, nor a row outside the body's life. A series in the charts' form (src/spatial/series.js), read
-   * once for each run, exchange, body and member.
+   * time and has no mark, nor a row outside the body's life, nor a row the body's mask leaves out (the reader read none of
+   * its own in the stretch: `rows_read` 0): that is no value, and is never drawn as nought. A row that moved nothing is a
+   * mark at nought. A series in the charts' form (src/spatial/series.js), read once for each run, exchange, body and member.
    */
   seriesOf(arm, body) {
     const run = arm.run, track = this.trackOf(arm), key = `${run.id}|${this.id}|${body}|${this.member ?? ""}`;
@@ -654,7 +658,8 @@ export class ExchangeChoice {
               const found = run.exchangeTotals(this.id, times[r - 1], t, { entity: body, member });
               if (found.status !== "summed") continue;
               series.v[r] = found.total ?? 0;
-              series.ok[r] = 1;
+              // Its own row read (unmasked): a mark, at nought where it moved nothing; masked, no value.
+              series.ok[r] = found.rows_read > 0 ? 1 : 0;
             }
           }
           return series;
@@ -670,7 +675,7 @@ export class ExchangeChoice {
     const track = this.trackOf(arm);
     if (!track || !exchangesWith(track, body)) return null;
     const run = arm.run, label = run.entities.get(body)?.label ?? body, unit = track.amount.unit;
-    const notes = [`Each saved row's own amount, at its saved time: what ${label} moved since the row before, signed as recorded (positive ${positiveWay(track)}). Marks only: nothing is joined and nothing drawn between rows. A row whose total is 0 is drawn at 0: the reader's totals do not tell a masked row from one that moved nothing.`];
+    const notes = [`Each saved row's own amount, at its saved time: what ${label} moved since the row before, signed as recorded (positive ${positiveWay(track)}). Marks only: nothing is joined and nothing drawn between rows. A row that moved nothing is a mark at 0; a row its mask leaves out has no mark: it has no value, and is never drawn as 0.`];
     const chartTrack = { id: `exchange:${this.id}`, label: `${track.label ?? track.track_id}: ${label}, row by row`, unit, categories: null, members: null, declared: { quantity: { meaning: notes[0] } } };
     const chart = new SpatialChart({ track: chartTrack, runs: [run], series: { read: () => this.seriesOf(arm, body) }, player: this.view.player, seek: (time) => this.view.seek(time), notes, dark: Boolean(this.view.stage?.palette?.dark) });
     const doc = this.view.document ?? globalThis.document, figure = doc.createElement("figure");

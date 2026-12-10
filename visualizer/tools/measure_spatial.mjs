@@ -116,6 +116,10 @@ if (FAR !== null && !(FAR > 0)) throw new Error(`--far takes a factor above naug
 // --motor BODY[:PART]: the camera at the machine at that part's foot of that body (their numbers in the model).
 const MOTOR = option("--motor") ? (([body, part = "0"]) => ({ body: Number(body), part: Number(part) }))(option("--motor").split(":")) : null;
 if (MOTOR && !(Number.isInteger(MOTOR.body) && Number.isInteger(MOTOR.part) && MOTOR.body >= 0 && MOTOR.part >= 0)) throw new Error(`--motor takes a body's number and a part's (BODY[:PART]), not ${option("--motor")}`);
+// --opening WORD: the address's word for how the package opens (`opening=viewer`, the viewer's own, where the package's
+// hints would steer it: spatial_hints.js); absent, it opens as a visitor's address with no such word opens it. --check:
+// each run's whole check measured as the page runs it (spatial_checks.js), at each opening (below).
+const OPENING = option("--opening"), CHECK = args.includes("--check");
 if ([FAR !== null, Boolean(NEAR), Boolean(MOTOR)].filter(Boolean).length > 1) throw new Error("--far, --near and --motor: one view at a time");
 // The model the page should show once it opens: the one asked for, none for the word for the runs' own shapes.
 const BODY_SHOWN = BODY === "shapes" ? null : BODY;
@@ -198,6 +202,11 @@ function spread(values) {
 // level: `levels` is what each arm's model showed in it, and `built` the end of the first frame drawn with every
 // model at the level it wanted (`levels_built`); with no model drawn that is the first picture itself.
 const WATCH = `(() => {
+  // Every task of 50 ms or more the page ran (the browser's own long tasks), from before its scripts run: [start, duration].
+  window.__longTasks = [];
+  try {
+    new PerformanceObserver((list) => { for (const entry of list.getEntries()) window.__longTasks.push([entry.startTime, entry.duration]); }).observe({ type: "longtask", buffered: true });
+  } catch {}
   const marks = (window.__firstPicture = { lens: null, picture: null, levels: null, built: null, levels_built: null });
   const look = () => {
     const v = ${VIEWER}, stage = v?.stage;
@@ -313,8 +322,8 @@ const LOOK = `(() => { const look = ${VIEWER}.stage.look; return { step: look.st
 
 // ---------------------------------------------------------------- the server, the browser
 // The address the package is opened by: with the body model its runs' bodies are drawn with, where one is asked for.
-const ADDRESS = `?lens=experiments&package=${NAME}${BODY ? `&body=${BODY}` : ""}${COMPARE ? `&compare=${COMPARE}` : ""}${SPACE ? `&space=${SPACE}` : ""}${FIELD ? `&field=${encodeURIComponent(FIELD)}` : ""}${EXCHANGE ? `&exchange=${encodeURIComponent(EXCHANGE)}` : ""}${TRAILS ? `&trails=${encodeURIComponent(TRAILS)}` : ""}${AT ? `&time=${encodeURIComponent(AT)}` : ""}${COLOUR ? `&colour=${encodeURIComponent(COLOUR)}` : ""}${SELECT ? `&select=${encodeURIComponent(SELECT)}` : ""}&still=1`;
-const pageLog = [];
+const ADDRESS = `?lens=experiments&package=${NAME}${OPENING ? `&opening=${encodeURIComponent(OPENING)}` : ""}${BODY ? `&body=${BODY}` : ""}${COMPARE ? `&compare=${COMPARE}` : ""}${SPACE ? `&space=${SPACE}` : ""}${FIELD ? `&field=${encodeURIComponent(FIELD)}` : ""}${EXCHANGE ? `&exchange=${encodeURIComponent(EXCHANGE)}` : ""}${TRAILS ? `&trails=${encodeURIComponent(TRAILS)}` : ""}${AT ? `&time=${encodeURIComponent(AT)}` : ""}${COLOUR ? `&colour=${encodeURIComponent(COLOUR)}` : ""}${SELECT ? `&select=${encodeURIComponent(SELECT)}` : ""}&still=1`;
+const pageLog = [], requested = new Map(), fetchesFailed = [];
 const server = createServer({ offline: true, packages, runs: path.join(scratch, "no-runs"), log: (line) => pageLog.push(line) });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
@@ -322,7 +331,18 @@ const release = await acquireBrowser();
 let browser = null, result = null;
 try {
   say(`a browser place on processors ${places()[release.slot] ?? "any"}; Chrome: ${path.basename(process.env.CHROME || "google-chrome")}`);
-  browser = await launchPage({ profile: release.profile, width: WIDTH, height: HEIGHT });
+  // Every request of the package's the browser let fail, and why (the protocol's own words: a fetch the page is told
+  // only "Failed to fetch" of); a request the page let go on purpose (a navigation, a read no longer wanted) is "canceled".
+  browser = await launchPage({
+    profile: release.profile,
+    width: WIDTH,
+    height: HEIGHT,
+    onMessage: (message) => {
+      if (message.method === "Network.requestWillBeSent") requested.set(message.params.requestId, message.params.request.url);
+      if (message.method === "Network.loadingFailed" && String(requested.get(message.params.requestId) ?? "").includes(`/packages/${NAME}/`))
+        fetchesFailed.push({ file: decodeURIComponent(new URL(requested.get(message.params.requestId)).pathname).split(`/packages/${NAME}/`)[1], error: message.params.errorText, canceled: Boolean(message.params.canceled), blocked: message.params.blockedReason ?? null });
+    },
+  });
   const { page, evaluate } = browser;
   await page("Network.enable");
   // Every opening reads the package anew, as a visitor's first does: nothing comes from the browser's cache.
@@ -347,6 +367,16 @@ try {
       await evaluate(`({ ...window.__firstPicture, fetches: performance.getEntriesByType("resource").filter((entry) => entry.name.includes("/packages/${NAME}/")).map((entry) => ({ file: decodeURIComponent(new URL(entry.name).pathname).split("/packages/${NAME}/")[1], start: entry.startTime, end: entry.responseEnd, bytes: entry.encodedBodySize })) })`)
     );
     say(`opening ${k + 1} of ${REPEATS}: the first picture at ${Math.round(openings.at(-1).picture)} ms`);
+    if (CHECK) {
+      // Each run's whole check as the page runs it (spatial_checks.js, measures()): waited for to its end (at most 30
+      // minutes), then read with the page's long tasks: the first picture the checks begin after, when each began and
+      // ended, when its first held row was drawn, the reader's longest hold between two yields, and the page's longest task.
+      const ended = await until(`(() => { const checks = ${LENS}?.checks, found = checks?.measures?.(); return Boolean(found) && found.runs.length > 0 && !checks.pending && found.runs.every((run) => run.ended != null); })()`, 1800000, 200);
+      const read = await evaluate(`(() => { const found = ${LENS}.checks.measures(), tasks = window.__longTasks ?? []; return { ended: ${ended}, pictured: found.pictured, runs: found.runs, problems: ${LENS}.arms.flatMap((arm) => (arm.run.problems ?? []).map((problem) => ({ run: arm.run.id, code: problem.code, says: problem.says }))), long_tasks: tasks.length, longest_task_ms: Math.max(0, ...tasks.map(([, d]) => d)), longest_task_while_checking_ms: Math.max(0, ...tasks.filter(([start]) => found.runs.some((run) => run.began != null && start >= run.began && (run.ended == null || start <= run.ended))).map(([, d]) => d)) }; })()`);
+      read.fetches_failed_so_far = fetchesFailed.filter((item) => !item.canceled).map((item) => `${item.file}: ${item.error}`);
+      openings.at(-1).check = read;
+      say(`opening ${k + 1}: the checks ${ended ? "ended" : "did not end within 30 minutes"} (${read.runs.map((run) => `${run.run} ${run.state}`).join(", ")})`);
+    }
   }
   // The page as it stands after the last opening, at rest: what drew it, its window, the player and the resources held.
   await until(`${LENS}.id === "spatial" && ${LENS}.built && !${LENS}.waiting`, 60000);
@@ -361,6 +391,9 @@ try {
     };
   })()`);
   const looks = { after_opening: await evaluate(LOOK) };
+  // How each arm's scene reads its frames: all at once, typed (`framesAt`, where a body model or a frame a recorded phase
+  // turns is placed), or each body's alone (`frame()`, a run's own shapes on its bodies alone; spatial_scene.js).
+  const framesRead = await evaluate(`${LENS}.arms.map((arm) => ({ run: arm.run.id, typed: Boolean(arm.scene?.typedFrames) }))`);
   // A field shown: what each arm draws of it at the opening's time, and what the stage draws in a frame then.
   const fieldShown = FIELD
     ? await evaluate(`(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { asked: ${JSON.stringify(FIELD)}, shown: lens.fields.address(), arms: lens.arms.map((arm) => { const drawn = arm.scene.field?.drawn(); return { run: arm.run.id, bodies: arm.run.entities.size - 1, epoch: drawn?.epoch ?? null, slice_places: drawn?.slice?.length ?? null, level: drawn?.level?.kind ?? null }; }), scale: lens.fields.scale ? [lens.fields.scale.low, lens.fields.scale.high] : null, drawn: { calls: info.calls, triangles: info.triangles } }; })()`)
@@ -824,6 +857,32 @@ try {
     },
     browser: { chrome: path.basename(process.env.CHROME || "google-chrome"), gpu_way: process.env.CELLS_GPU_WAY || null, renderer: facts.renderer, window: facts.window },
     sizes: { source: sizes(SOURCE), play: sizes(path.join(packages, NAME)), runs: facts.runs.map((run) => ({ run: run.run, resources: run.resources })) },
+    checks: CHECK
+      ? (() => {
+          const all = openings.map((item) => item.check).filter(Boolean), runs = all.flatMap((item) => item.runs);
+          const of = (pick) => spread(runs.map(pick).filter((value) => typeof value === "number"));
+          return {
+            how: "Each run's whole check as the page runs it (--check; src/lenses/spatial_checks.js, measures()), at each opening, waited for to its end: pictured, when the first picture was drawn (the frame the checks begin after), in ms from the navigation's start; for each run, when its check began and ended, when its first saved row held by the check was put on the card (first_row), each in ms after the first picture; the reader's own longest hold of the page's thread between two yields (its Pacer, the run's check.longest); and the page's own long tasks (50 ms or more, the browser's PerformanceObserver), the longest of all and the longest while a check ran.",
+            openings: all.length,
+            ended: all.every((item) => item.ended),
+            states: runs.map((run) => `${run.run}: ${run.state}`),
+            pictured_ms: spread(all.map((item) => item.pictured)),
+            began_after_picture_ms: of((run) => (run.began != null ? run.began - all.find((item) => item.runs.includes(run)).pictured : null)),
+            first_row_after_picture_ms: of((run) => (run.firstRow != null ? run.firstRow - all.find((item) => item.runs.includes(run)).pictured : null)),
+            ended_after_picture_ms: of((run) => (run.ended != null ? run.ended - all.find((item) => item.runs.includes(run)).pictured : null)),
+            reader_longest_hold_ms: of((run) => run.longest),
+            page_longest_task_ms: spread(all.map((item) => item.longest_task_ms)),
+            page_longest_task_while_checking_ms: spread(all.map((item) => item.longest_task_while_checking_ms)),
+            rows_held: runs.map((run) => `${run.run}: ${run.held} of ${run.rows}`),
+            problems: all.map((item, k) => ({ opening: k + 1, problems: item.problems ?? [] })).filter((item) => item.problems.length),
+            // Each opening as its checks ended, with the requests the browser had let fail by then: an opening whose run was
+            // not checked sound measured something else (a refusal takes the picture down), and voids the case's times.
+            each_opening: all.map((item, k) => ({ opening: k + 1, states: item.runs.map((run) => `${run.run}: ${run.state}`), fetches_failed_so_far: item.fetches_failed_so_far ?? [] })),
+            all_sound: all.length > 0 && all.every((item) => item.ended && item.runs.every((run) => run.state === "sound")),
+          };
+        })()
+      : null,
+    frames_read: { how: "Whether each arm's scene reads every frame at once, typed (framesAt), or each body's alone (frame()).", arms: framesRead },
     first_picture: {
       how: `The package opened by its address (${ADDRESS}) in a new page each time, the browser's cache off. from_navigation_ms:` + " from the navigation's start to the end of the first frame drawn with the package's state in place (gl.finish). from_view_ms: from when the page first holds the package's view to that picture, good to one frame (that moment is read at each animation frame). The page's clock is coarsened to a tenth of a millisecond.",
       openings: REPEATS,
@@ -866,6 +925,7 @@ try {
       seeks_between_alike: (alike.at(-1).round - alike[0].round) * SEEKS_A_ROUND,
     },
     page_errors: errors.slice(0, 5),
+    fetches_failed: { canceled: fetchesFailed.filter((item) => item.canceled).length, failed: fetchesFailed.filter((item) => !item.canceled).slice(0, 20) },
   };
 } finally {
   browser?.close();

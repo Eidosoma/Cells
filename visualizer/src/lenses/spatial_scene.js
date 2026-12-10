@@ -27,9 +27,14 @@
 // frames are recorded, a tick at each point shows how its material is turned there.
 //
 // A frame's place comes from the reader (src/spatial/package.js) in 64-bit numbers; the scene is drawn about a local
-// origin, so that a small part on a body far from the run's origin keeps its precision on the graphics card. A shape
-// whose frame, place or heading has no state at the time is not drawn, and neither is the shape of an entity outside
-// its life. Placing the scene at a time makes no object of its own: its matrices, vectors and buffers are made once.
+// origin, so that a small part on a body far from the run's origin keeps its precision on the graphics card. Where the
+// scene places a frame a recorded phase turns (a body model's turning parts, or a shape on or below such a frame), every
+// frame of the run is read at once, typed, the first time a placing asks for one (RunView.framesAt: each pose track and
+// each phase track read once for all its frames, each frame composed once along its parents, the same 64 bits as
+// `frame()`), into the scene's own buffers, each frame's slot made once and holding views of them; elsewhere each frame
+// it places is read alone, once a placing (`frameOf`). A shape whose frame,
+// place or heading has no state at the time is not drawn, and neither is the shape of an entity outside its life.
+// Placing the scene at a time makes no object of its own: its matrices, vectors and buffers are made once.
 //
 // Each form is drawn at a tessellation that fits its size on the screen (`setView`), and its finish says what it is
 // (src/lenses/spatial_finish.js): glazed for a shape the run records, unglazed and engraved for an illustration, a
@@ -54,7 +59,7 @@
 // reaches through the shape to what lies behind it.
 
 import * as T from "../three.js";
-import { apply, compose, phaseAttachment } from "../spatial/math.js";
+import { apply } from "../spatial/math.js";
 import { levelFor, toPicture, unitForm } from "./spatial_forms.js";
 import { BLANK, SEE_ORDER, finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { entityId, pointId } from "./spatial_ids.js";
@@ -65,6 +70,10 @@ import { SweptBatch, SweptBody, SweptMark } from "./spatial_swept.js";
 
 export { MARKER_PIXELS, MARK_FLOOR, markPixels } from "./spatial_kinds.js";
 const ORIGIN = Object.freeze([0, 0, 0]);
+/** The world's own frame, as the reader gives it: always there, at the origin, not turned. */
+const WORLD = Object.freeze({ available: true, position: Object.freeze([0, 0, 0]), orientation: Object.freeze([0, 0, 0, 1]) });
+/** The slot of a frame the run's typed read does not list: never placed (the reader's `frame()` says why). */
+const UNLISTED = Object.freeze({ available: false, k: -1 });
 /** A shape's slot of the colour's row where it is a followed member of the colour's population: its value is read alone, by its id. */
 const MEMBER = -2;
 
@@ -343,7 +352,28 @@ export class ArmScene {
     this.headingAt = new Array(n).fill(null);
     this.curveAt = new Array(n).fill(null);
     this.curveIds = new Array(n).fill(null); // the ids of a curve's points at the time placed
-    this.frameSlots = new Map(); // a frame's id -> { stamp, frame }: its place, read once at each time
+    // Every frame's place at the time placed: read at once (RunView.framesAt) into these buffers, made here, the first time
+    // a placing asks for a frame; a frame's slot (frameOf) is made once and holds views of them. That read reads every pose
+    // track and every phase track of the run, once each: it is taken where the scene places a frame a recorded phase turns
+    // (a body model's turning parts, or a shape on such a frame or below one). Where it places none (a run's own shapes on
+    // bodies alone), each frame it places is read alone (`frame()`), once a placing, as a reader with no typed read (a
+    // stand-in) is: the typed read would read every turning part's phase for nothing (1,280 rows a frame at 256 bodies).
+    this.frameSlots = new Map(); // a frame's id -> its slot: { stamp, k, available, loading, position, orientation } (or { stamp, frame } alone)
+    const turned = (id) => {
+      for (let at = id, n = 0; at && at !== "world" && n < 64; n += 1) {
+        const frame = run.frames?.get(at)?.frame;
+        if (!frame) return false;
+        if (frame.phase_attachment) return true;
+        at = frame.parent_frame_id;
+      }
+      return false;
+    };
+    this.typedFrames = typeof run.framesAt === "function" && (Boolean(body) || this.shapes.some((shape) => turned(shape.frame_id)));
+    const frames = this.typedFrames ? run.frames.size : 0;
+    this.frameRead = { positions: new Float64Array(3 * frames), orientations: new Float64Array(4 * frames), valid: new Uint8Array(frames) }; // what framesAt writes into
+    this.frameIndex = null; // a frame's id -> its place in the reader's list (framesAt's `ids`), from its first answer
+    this.framesStamp = -1; // the placing the buffers were last read at
+    this.framesFound = null; // the reader's last answer (its status)
     this.places = new Map(); // a position track's id -> { stamp, found, slots }: every entity's place, read once at each time
     this.anchors = this.shapes.map(() => new Float64Array(3)); // each shape's place in its frame, where a track gives it
     this.slotOf = new Array(n).fill(undefined); // each shape's entity's place in its position track's list
@@ -780,37 +810,53 @@ export class ArmScene {
     if (moved) form.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  /** A frame's place at the time, read once for every shape it holds: its slot is made once and read again at each time. */
+  /**
+   * A frame's place in the world at the time placed, as the reader's `frame()` gives it: { available, position,
+   * orientation }. Where the scene reads typed (`typedFrames`), every frame of the run is read at once the first time a
+   * placing asks for one (RunView.framesAt, into the scene's own buffers: `readFrames`); a frame's slot is made the first
+   * time it is asked for, and its place and turn are views of those buffers, so that nothing is made at a frame. A slot is
+   * written anew at each placing: it is read while it is placed, and never kept from one placing to the next. The world's
+   * frame is always there; a frame the reader does not list is never placed. Where the scene does not read typed (it
+   * places no frame a phase turns), or the reader has no typed read (a stand-in), each frame is asked for alone, once a
+   * placing.
+   */
   frameOf(id, time, side) {
+    if (id === "world") return WORLD;
+    if (!this.typedFrames) {
+      let slot = this.frameSlots.get(id);
+      if (!slot) this.frameSlots.set(id, (slot = { stamp: -1, frame: null }));
+      if (slot.stamp !== this.stamp) {
+        slot.frame = this.run.frame(id, time, side);
+        slot.stamp = this.stamp;
+      }
+      return slot.frame;
+    }
+    const found = this.readFrames(time, side);
     let slot = this.frameSlots.get(id);
-    if (!slot) this.frameSlots.set(id, (slot = { stamp: -1, frame: null }));
-    if (slot.stamp !== this.stamp) {
-      slot.frame = this.composed(id, time, side);
+    if (!slot) {
+      const k = this.frameIndex.get(id) ?? -1, { positions, orientations } = this.frameRead;
+      slot = k < 0 ? UNLISTED : { stamp: -1, k, available: false, loading: false, position: positions.subarray(3 * k, 3 * k + 3), orientation: orientations.subarray(4 * k, 4 * k + 4) };
+      this.frameSlots.set(id, slot);
+    }
+    if (slot.k >= 0 && slot.stamp !== this.stamp) {
+      slot.available = this.frameRead.valid[slot.k] === 1;
+      slot.loading = !slot.available && found.status === "loading";
       slot.stamp = this.stamp;
     }
-    return slot.frame;
+    return slot;
   }
 
   /**
-   * A frame at the time: the reader's (RunView.frame), but for a frame a recorded angle turns within a parent that is not
-   * the world, which is its phase about its mount (the reader's `sample` and the contract's own rule, phaseAttachment)
-   * composed with its parent as this placing already found it: the parent is read once, not again for each part it
-   * carries (five turning parts of each of 32 bodies read their body's pose 192 times a frame, not 32).
+   * Every frame of the run at the time placed, read once a placing (RunView.framesAt) into the scene's own buffers, and the
+   * reader's answer. Its list of frames is the reader's own (`ids`, the same at every call), read once.
    */
-  composed(id, time, side) {
-    const found = this.run.frames?.get(id), frame = found?.frame;
-    if (!found?.sound || !frame?.phase_attachment || frame.pose_track_id || frame.static || !frame.parent_frame_id || frame.parent_frame_id === "world") return this.run.frame(id, time, side);
-    const parent = this.frameOf(frame.parent_frame_id, time, side);
-    if (!parent.available) return parent;
-    // The phase the lens read at this very time for the frame's sharpness (spatial.js, sweptTurns), where it read one: not
-    // read again.
-    const known = side === "at" ? this.phases?.get(id) : null;
-    if (known && known.time === time && Number.isFinite(known.value)) return { available: true, ...compose(parent, phaseAttachment(frame.phase_attachment, known.value)) };
-    const driven = this.run.sample(frame.phase_attachment.track_id, time, side);
-    if (driven.status === "loading") return { available: false, loading: true, reason: "Being read." };
-    // No angle given: the reader's own frame says why (a stand-in run of a check gives its frames whole).
-    if (driven.value === undefined) return this.run.frame(id, time, side);
-    return { available: true, ...compose(parent, phaseAttachment(frame.phase_attachment, driven.value)) };
+  readFrames(time, side) {
+    if (this.framesStamp !== this.stamp) {
+      this.framesFound = this.run.framesAt(time, side, this.frameRead);
+      this.framesStamp = this.stamp;
+      this.frameIndex ??= new Map(this.framesFound.ids.map((id, k) => [id, k]));
+    }
+    return this.framesFound;
   }
 
   /**

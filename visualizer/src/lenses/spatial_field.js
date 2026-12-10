@@ -33,6 +33,9 @@
 //     the picture's own and no amount. A rule is never drawn as a volume.
 //   - The picture and the number. The card works a slice's colours out in 32 bits; every number the view shows (a probe,
 //     the legend's ends, the card's words) is the reader's own, `run.field`, in 64 bits. The legend says so.
+//   - Nothing of a saved row its run's whole check has not held (spatial_checks.js): the look of loading stands there,
+//     said "being checked", nothing of the row is read for the card, and nothing waits for it; a run the check refused
+//     draws nothing of its field.
 //
 // The colour rule. A field shown takes the picture's one scale (spatial_colour.js, scaleOf): its unit is the field's,
 // its ends are the least and the most the rule gives over the region in sight in every epoch of every arm shown, worked
@@ -644,6 +647,8 @@ export class FieldGuest {
     this.source = new GridSource(this);
     this.onRead = null;
     this.wanted = null; // what the playhead wanted at the last placing
+    // The lens's runs' whole checks (spatial_checks.js), lent by the lens's choice: a saved row is drawn only once held.
+    this.checks = null;
   }
 
   /** Which drawings are made (their names), each built once and released when it is no longer asked for. */
@@ -711,6 +716,11 @@ export class FieldGuest {
     const epoch = epochOf(this.run, this.field, time, side);
     if (!epoch?.grid || !this.drawings.size) return false;
     const wanted = this.source.want(epoch, time, side);
+    // A saved row the run's whole check has not held is not read for the card, and nothing waits for it: the arms are
+    // placed with the look of loading there (GridSource.draw), and the check shows the playhead again once it holds it.
+    // A run the check refused waits for nothing: its picture is taken down.
+    const checks = this.checks;
+    if (wanted.status === "grid" && checks && !checks.held(this.run, this.field.field_id, wanted.time, wanted.side)) return false;
     this.source.keeps(wanted, keep);
     if (this.source.held(wanted)) return false;
     this.source.request(wanted).then(() => this.onRead?.());
@@ -731,12 +741,14 @@ export class FieldGuest {
     // An epoch on a grid: its values at the playhead, or the look of loading while they are read, never another time's.
     if (epoch?.grid) {
       const wanted = (this.wanted = this.source.want(epoch, time, side)), state = this.source.draw(wanted);
-      if (state.status === "loading") this.source.request(wanted).then(() => this.onRead?.());
+      // Being read: asked for. Being checked (or refused): nothing is read; the check shows the playhead again as it holds more.
+      if (state.status === "loading" && state.why !== "checking") this.source.request(wanted).then(() => this.onRead?.());
       for (const drawing of this.drawings.values()) drawing.setGrid?.(state);
-      // The legend and the card say the level read, a time a value was saved at and being read: told where that changed.
-      const said = this.said ?? (this.said = { status: null, factor: 0, shownAs: undefined, over: null });
-      if (said.status !== state.status || said.factor !== this.source.factor || said.shownAs !== state.shownAs || said.over !== this.source.over) {
+      // The legend and the card say the level read, a time a value was saved at, being read or being checked: told where that changed.
+      const said = this.said ?? (this.said = { status: null, why: null, factor: 0, shownAs: undefined, over: null });
+      if (said.status !== state.status || said.why !== (state.why ?? null) || said.factor !== this.source.factor || said.shownAs !== state.shownAs || said.over !== this.source.over) {
         said.status = state.status;
+        said.why = state.why ?? null;
         said.factor = this.source.factor;
         said.shownAs = state.shownAs;
         said.over = this.source.over;
@@ -1014,15 +1026,19 @@ export class FieldChoice {
       guest.source.member = this.memberOf(field);
       guest.onRead = () => view.built && view.show(true);
       guest.onSaid = () => view.onChrome?.();
+      guest.checks = view.checks ?? null; // a saved row is drawn only once its run's whole check holds it (spatial_checks.js)
       guest.set({ room: this.rooms.get(arm.run), point: this.pointFor(arm), normal: sliceNormal(this.axis, this.turn), value: this.value });
       guest.paint(this.scale, dark);
     }
     for (const [run, guest] of [...this.guests]) if (!view.arms.some((arm) => arm.run === run && this.fieldOf(arm) === guest.field)) this.drop(run);
   }
 
-  /** Whether a field on a grid is being read in some arm (a read in flight, or the look of loading drawn): the lens is not at rest. */
+  /**
+   * Whether a field on a grid is being read in some arm (a read in flight, or the look of loading drawn while it is read):
+   * the lens is not at rest. A row its run's check has not held yet is the check's to wait for (spatial_checks.js, `pending`).
+   */
   get busy() {
-    for (const guest of this.guests.values()) if (guest.source.reading || guest.source.state.status === "loading") return true;
+    for (const guest of this.guests.values()) if (guest.source.reading || (guest.source.state.status === "loading" && guest.source.state.why !== "checking")) return true;
     return false;
   }
 
@@ -1179,7 +1195,7 @@ export class FieldChoice {
     if (held?.key === key) return held.words;
     const cells = `${grid.shape.join(" by ")} ${grid.values_at === "cell" ? "cells" : "nodes"} of ${grid.spacing.map(number).join(" by ")} ${length} from ${three(grid.low)} ${length}`;
     const between = grid.values_at === "cell" ? "each cell's value its own, nothing blended between cells" : grid.between === "linear" ? "blended between its nodes, as the run states (linear)" : "known at its nodes only (sample_only): each node's value drawn about it, nothing blended";
-    const when = state.status === "loading" ? "being read" : state.status === "none" ? `no value now: ${stopped(state.reason ?? state.why ?? "none")}` : state.shownAs !== undefined ? `as saved at ${number(state.shownAs)} s, shown until its next saved time: kept at its saved samples only, it has no value between them` : state.how === "interpolated" ? `blended between its saved times ${number(state.sampleTime)} s and ${number(state.nextTime)} s by the track's policy` : state.how === "held" ? `held from its saved time ${number(state.sampleTime)} s by the track's policy` : `as saved at ${number(state.sampleTime)} s`;
+    const when = state.why === "checking" ? "being checked: its saved row is drawn once the reader's whole check of the run has held it" : state.why === "refused" ? "not drawn: the reader's whole check refused the run" : state.status === "loading" ? "being read" : state.status === "none" ? `no value now: ${stopped(state.reason ?? state.why ?? "none")}` : state.shownAs !== undefined ? `as saved at ${number(state.shownAs)} s, shown until its next saved time: kept at its saved samples only, it has no value between them` : state.how === "interpolated" ? `blended between its saved times ${number(state.sampleTime)} s and ${number(state.nextTime)} s by the track's policy` : state.how === "held" ? `held from its saved time ${number(state.sampleTime)} s by the track's policy` : `as saved at ${number(state.sampleTime)} s`;
     const level = guest ? levelWords(grid, guest.source.factor) : "";
     // The origin the package declares on the track that saves the field.
     const origin = (arm.run.view?.tracks ?? []).find((track) => track.kind === "field" && track.field_id === field.field_id)?.origin;
@@ -1251,7 +1267,9 @@ function gridLegend(view, shown, first, grids, forms, everywhere) {
     ...(fields.drawn.has("volume") ? [{ label: "A see-through volume: how opaque is the picture's own, no amount", swatch: "sp-field-volume", passive: true }] : []),
     ...(fields.drawn.has("level") ? [{ label: `Where it is ${number(fields.value ?? 0)}${unit}: a level surface${cells || nearest ? ", along cell faces" : ""}`, swatch: "sp-field-level", passive: true }] : []),
     ...(view.colouring ? [] : [{ label: "No value here", swatch: "sp-blank", passive: true }]),
-    ...(states.some((item) => item.guest.source.state.status === "loading") ? [{ label: "Being read", swatch: "sp-field-loading", passive: true }] : []),
+    ...(states.some((item) => item.guest.source.state.status === "loading" && item.guest.source.state.why !== "checking") ? [{ label: "Being read", swatch: "sp-field-loading", passive: true }] : []),
+    // A saved row its run's whole check has not held yet (spatial_checks.js): the same look of loading, said so.
+    ...(states.some((item) => item.guest.source.state.why === "checking") ? [{ label: "Being checked: drawn once the run's check holds it", swatch: "sp-field-loading", passive: true }] : []),
   ];
   const notes = [
     `${first.label} is drawn from its saved values${rules ? ", and from its rule in an epoch given by one" : ""}: nothing is drawn where the grid gives no value, outside it, or where the run masks a value or leaves the medium out.`,
@@ -1261,6 +1279,7 @@ function gridLegend(view, shown, first, grids, forms, everywhere) {
     ...states.map(({ arm, guest }) => `${view.arms.length > 1 ? `${arm.label}: ` : ""}${levelNote(guest.epoch.grid, guest.source.factor, guest.source.over, guest.source.asked)}`),
     ...states.filter((item) => item.guest.source.state.shownAs !== undefined).map(({ arm, guest }) => `${view.arms.length > 1 ? `${arm.label}: ` : ""}Kept at its saved samples only, the field has no value between them: what is shown is as saved at ${number(guest.source.state.shownAs)} s.`),
     "Between two saved times the picture follows the track's policy: blended where the run says it is linear and the times are no further apart than it allows, held where it says held, and no value past its largest gap.",
+    ...(states.some((item) => item.guest.source.state.why === "checking") ? ["A saved row is drawn only once the reader's whole check of its run has held it (its chunks read and finite, its mask, its least and most, its levels made again): until then the look of loading stands there, never the look of no value, and the volume and the level surface draw nothing."] : []),
     ...(fields.drawn.has("volume") ? [`How opaque each value is drawn in the volume is the picture's own, ${number(fields.opacity ?? fields.opacityFor(first))} for each ${view.arms[0].run.view.coordinates.length_unit} of the line of sight, the visitor's to change: it is no amount, and no fog the run recorded. Nothing is probed in a volume.`] : []),
     ...(everywhere ? ["A rule that holds everywhere has no edge: it is drawn over the scene in sight, which is all the picture shows of it."] : []),
     ...(view.comparing?.overlaid ? [`In one space one run's field is drawn at a time: this is ${view.arms.find((arm) => arm.run.id === fields.ofRun())?.label}'s.`] : view.arms.length > 1 ? ["Both runs' fields are drawn on one scale."] : []),

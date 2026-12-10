@@ -18,10 +18,11 @@
 // quantity colours which place, on which scale (src/lenses/spatial_colour.js); and the marks that say what is the
 // run's and what is an illustration (schema/QUANTITY_LAYERS.md, rules 6 and 11).
 //
-// What a frame costs here, for b bodies with n turning parts in all: b + n frames read through the scene (each body's
-// pose once, each part's frame composed from its body's and its phase: ArmScene.frameOf), one row of each state track
-// and of the quantity that colours a place (RunView.entitiesAt, every entity at once), b + n matrices composed by the
-// model, and the swept forms placed of the parts that turn fast. Nothing is made at a frame but what the reader itself
+// What a frame costs here, for b bodies with n turning parts in all: one read of every frame of the run (RunView.framesAt,
+// through the scene: ArmScene.frameOf; the reader reads each pose track and each phase track once for it), b + n views of
+// the scene's buffers taken, one row of each state track and of the quantity that colours a place (RunView.entitiesAt,
+// every entity at once), b + n matrices composed by the model, and the swept forms placed of the parts that turn fast,
+// each from where its part's drawing begins (BodyModel.sweptFrom). Nothing is made at a frame but what the reader itself
 // returns.
 
 import * as T from "../three.js";
@@ -273,22 +274,27 @@ export class BodyScene {
       // How sharply the part is drawn is the lens's word for its frame; as it goes, what it sweeps stands in its place.
       const sharp = scene.sharp.get(part.frame) ?? 1, swept = this.swept[k];
       model.showPart(k, swept ? (shown ? sharp : 0) : 1);
-      if (!swept) continue;
-      swept.show(sharp, shown === 1);
-      if (!swept.mesh.visible) continue;
-      // Where the part's foot stands on the body: the run's mount, or where the model put the foot of a part whose
-      // foot is its to place (BodyModel.feet). What the part sweeps stands where its thread does.
-      const body = scene.frameOf(bindings[b].body.frame, time, side), mx = feet[3 * k], my = feet[3 * k + 1], mz = feet[3 * k + 2], q = body.orientation, p = body.position;
-      // The foot in the picture: the body's frame applied to it, about the origin.
-      const tx = 2 * (q[1] * mz - q[2] * my), ty = 2 * (q[2] * mx - q[0] * mz), tz = 2 * (q[0] * my - q[1] * mx);
-      this.at.set((mx + q[3] * tx + (q[1] * tz - q[2] * ty) + p[0] - origin[0]) * scale, (my + q[3] * ty + (q[2] * tx - q[0] * tz) + p[1] - origin[1]) * scale, (mz + q[3] * tz + (q[0] * ty - q[1] * tx) + p[2] - origin[2]) * scale);
-      swept.place(this.at, q, scale, scene);
+      swept?.show(sharp, shown === 1);
     }
     this.paint(time, side, scene);
-    this.batch?.update();
     model.painted();
     model.apply(scale);
     this.fit(scene);
+    // What each part sweeps, placed once each body's level is known (fit): it begins where the part's drawing does
+    // (sweptFrom), so that it never stands over what the model draws at the foot (the machine there, where it is drawn).
+    for (let k = 0; k < model.count; k += 1) {
+      const swept = this.swept[k];
+      if (!swept?.mesh.visible) continue;
+      // Where the part's foot stands on the body: the run's mount, or where the model put the foot of a part whose
+      // foot is its to place (BodyModel.feet). What the part sweeps stands where its thread does.
+      const body = scene.frameOf(bindings[model.partBody[k]].body.frame, time, side), mx = feet[3 * k], my = feet[3 * k + 1], mz = feet[3 * k + 2], q = body.orientation, p = body.position;
+      // The foot in the picture: the body's frame applied to it, about the origin.
+      const tx = 2 * (q[1] * mz - q[2] * my), ty = 2 * (q[2] * mx - q[0] * mz), tz = 2 * (q[0] * my - q[1] * mx);
+      this.at.set((mx + q[3] * tx + (q[1] * tz - q[2] * ty) + p[0] - origin[0]) * scale, (my + q[3] * ty + (q[2] * tx - q[0] * tz) + p[1] - origin[1]) * scale, (mz + q[3] * tz + (q[0] * ty - q[1] * tx) + p[2] - origin[2]) * scale);
+      swept.height = model.sweptFrom(k);
+      swept.place(this.at, q, scale, scene);
+    }
+    this.batch?.update();
   }
 
   /** The colour of a value on a scale, as a three.js colour written into the scene's own scratch; null where the value has none. */

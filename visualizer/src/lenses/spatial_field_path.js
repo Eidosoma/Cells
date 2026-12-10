@@ -5,7 +5,8 @@
 // place, as the view gives it: PickedEntity.place), and nothing between saved times. The chart says that it is the
 // viewer's own working out, stands apart from recorded series (on the card, under the field, never on the workbench among
 // them), and reads no more than the reader's budget: where the bricks its places need would pass it, it stops there and
-// says so.
+// says so. A saved row is charted only once its run's whole check has held it (spatial_checks.js): the working out waits
+// for the check, and a run the check refused is charted not at all.
 
 import { BUDGET } from "./spatial_field_grid.js";
 import { entityId } from "./spatial_ids.js";
@@ -56,9 +57,16 @@ export async function workedAlong(view, arm, field, bodyId, { budget = BUDGET } 
   });
   segs[segments.length] = n;
   let read = 0, stopped = null;
+  const checks = view.checks ?? null;
   for (let k = 0; k < n; k += 1) {
     t[k] = times[k];
     const side = limitAt(segs, limits, k) ? "before" : "at";
+    // Charted only where the run's whole check has held the field's saved row then (spatial_checks.js, `held`): it waits
+    // for the check to hold it, and a run the check refused is charted not at all.
+    if (checks && !checks.held(run, field.field_id, t[k], side)) {
+      const time = t[k];
+      if (!(await checks.until(run, () => checks.held(run, field.field_id, time, side)))) return { why: checks.refused(run) ? "the reader's whole check refused this run: nothing of it is charted" : "the reader's whole check of this run did not hold the field's saved rows, and none is charted" };
+    }
     // The body's recorded place then: what the run's shapes need at that time, read as a seek reads it.
     await run.prepare(t[k], { side });
     const where = body.place(t[k], side);
@@ -81,7 +89,13 @@ export async function workedAlong(view, arm, field, bodyId, { budget = BUDGET } 
     }
     if (need.status === "grid" && need.bytes > 0) await run.prepareField(field.field_id, t[k], { side, level: 0, box, budget });
     read += need.status === "grid" ? need.bytes : 0;
-    const found = run.field(field.field_id, place, t[k], side, { level: 0, member: view.fields?.of(arm)?.source.member ?? 0 });
+    const member = view.fields?.of(arm)?.source.member ?? 0;
+    let found = run.field(field.field_id, place, t[k], side, { level: 0, member });
+    // While the run's whole check runs it lets go of the rows it has read, ours among them: read again, never a gap.
+    for (let round = 0; found.status === "loading" && checks?.running(run) && round < 3; round += 1) {
+      await run.prepareField(field.field_id, t[k], { side, level: 0, box, budget });
+      found = run.field(field.field_id, place, t[k], side, { level: 0, member });
+    }
     if (found.value !== undefined && (found.status === "saved" || found.status === "held")) {
       v[k] = found.value;
       ok[k] = 1;
