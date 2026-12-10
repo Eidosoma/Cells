@@ -634,13 +634,14 @@ def opening_of(manifest, runs, refused):
 
 def is_entity_id(value):
     """An entity's id as a hint names it: an id, or a member of a population (<id>:<number>, the
-    number's decimal digits written the one way), as the viewer's charts read it (isEntityId)."""
+    number's decimal digits written the one way, and a uint32 holds it: NB1 of the lead's review,
+    10 December 2026), as the viewer's charts read it (isEntityId)."""
     if is_id(value):
         return True
     if not (isinstance(value, str) and MEMBER_MARK in value):
         return False
     domain_id, rest = value.split(MEMBER_MARK, 1)
-    return is_id(domain_id) and re.fullmatch(MEMBER_NUMBER_PATTERN, rest) is not None
+    return is_id(domain_id) and member_number(rest) is not None
 
 
 def is_id(value):

@@ -2370,6 +2370,8 @@ def test_a_member_number_is_read_within_a_uint32s_digits(tmp_path):
     # (memberNumber reads no more than a uint32's 10 digits).
     numbers = ["0", "4294967295", "4294967296", "01", "1" * 11, "1" * 5000]
     assert [C.member_number(n) for n in numbers] == [0, 4294967295, None, None, None, None]
+    # NB1 of the review: the id form a hint and a comparison's pairs take holds its number so too.
+    assert [C.is_entity_id(f"pop:{n}") for n in numbers] == [True, True] + [False] * 4
     declared = {"domain_id": "pop", "kind": "population", "entity_id": "all"}
     declared |= {"of": {"type": "example.body", "label": "Body"}}
     declared["epochs"] = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "member_count": 2}]
