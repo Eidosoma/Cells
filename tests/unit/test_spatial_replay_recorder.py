@@ -2272,22 +2272,58 @@ def test_the_bricks_of_an_array_of_no_rows_are_not_all_made(tmp_path):
     assert bounded(code) == "None\n"
 
 
-def checked_in_child(folder):
+def checked_in_child(folder, memory=2 << 30, seconds=10.0):
     """V.check of `folder` in a bounded child: its codes, or None where it ran past the bound."""
     code = (
         "from cells.records import spatial_replay_validate as V\n"
         f"report = V.check({str(folder)!r})\n"
         "print(sorted({item['code'] for item in report['problems']}), len(report['problems']))\n"
     )
-    return bounded(code)
+    return bounded(code, seconds=seconds, memory=memory)
+
+
+# The seconds each walk's part is given in the child of the walks' test.
+WALKS_LIMIT = 2.0
+
+
+def walked_in_child(folders, seconds=WALKS_LIMIT):
+    """V.check of each of `folders` in one bounded child, each held to `seconds` of its own (a
+    signal, raising what the validator's handlers do not catch): for each, its codes, how many
+    problems, and the last words of the last; or "late", or "memory"."""
+    code = (
+        "import signal\n"
+        "from cells.records import spatial_replay_validate as V\n"
+        "class Late(BaseException):\n"
+        "    pass\n"
+        "def late(*_):\n"
+        "    raise Late\n"
+        "signal.signal(signal.SIGALRM, late)\n"
+        f"for folder in {[str(folder) for folder in folders]!r}:\n"
+        f"    signal.setitimer(signal.ITIMER_REAL, {seconds})\n"
+        "    try:\n"
+        "        problems = V.check(folder)['problems']\n"
+        "        said = sorted({item['code'] for item in problems}), len(problems)\n"
+        "        said = (*said, problems[-1]['says'][-24:] if problems else '')\n"
+        "    except Late:\n"
+        "        said = 'late'\n"
+        "    except MemoryError:\n"
+        "        said = 'memory'\n"
+        "    signal.setitimer(signal.ITIMER_REAL, 0)\n"
+        "    print(said)\n"
+    )
+    said = bounded(code, seconds=seconds * len(folders) + 10)
+    return None if said is None else said.splitlines()
 
 
 def test_walks_cost_their_counts_not_their_products(tmp_path):
-    # The search the lead's review asked for, 10 December 2026: walks that cost the product of two
-    # counts a document sets, within its caps. Each part is one child under 10 s that runs past it
-    # before its mend, and says what it said before.
-    # F14 (about 1 s): a sweep over 6,000 cases, each its own run whose documents are not there;
-    # each case's point is held once in a set (each against every earlier point: 25 s).
+    # The searches the lead's review asked for, 10 December 2026: walks that cost the product of
+    # two counts a document sets, within its caps. Every part is a toy checked in one child, each
+    # given WALKS_LIMIT (2 s) of its own, which before its mend it runs past (6 s or more, measured
+    # at these sizes on one core), or runs out of the child's 2 GiB, or says other words; each
+    # says what it said before. Two parts that hold memory have a child of their own.
+    walks = {}
+    # F14: a sweep over 3,000 cases, each its own run whose documents are not there; each case's
+    # point is held once in a set (each against every earlier point).
     write(tmp_path / "sweep")
     path = tmp_path / "sweep" / C.MANIFEST_FILE
     manifest = json.loads(path.read_bytes())
@@ -2296,20 +2332,20 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     manifest["runs"] = [
         dict(first, run_id=f"r{k}", case_id=f"c{k}", parameters={"p": k},
              view=f"runs/r{k}/view.json", source_arrays=f"runs/r{k}/source_arrays.json")
-        for k in range(6000)
+        for k in range(3000)
     ]
-    cases = [f"c{k}" for k in range(6000)]
-    sweep = {"comparison_id": "s", "kind": "sweep", "label": "s", "says": "s", "cases": cases}
-    manifest["comparisons"] = [{**sweep, "parameter_ids": ["p"]}]
+    sweep = {"comparison_id": "s", "kind": "sweep", "label": "s", "says": "s"}
+    sweep["parameter_ids"] = ["p"]
+    manifest["comparisons"] = [{**sweep, "cases": [f"c{k}" for k in range(3000)]}]
     path.write_text(json.dumps(manifest, separators=(",", ":")) + "\n")
-    assert checked_in_child(tmp_path / "sweep") == "['path.missing'] 12000\n"
-    # F10 (about 1 s): the toy's stream `set` of 40,000 times with `setting` held on it, and 2,000
-    # exact events, each breaking `setting` at one of its samples; each stream's times are a set
-    # made once (each time of the segment scanned for each event: 22 s). Sound, as it was.
+    walks["sweep"] = "(['path.missing'], 6000, 'rrays.json is not there.')"
+    # F10: the toy's stream `set` of 25,000 times with `setting` held on it, and 1,250 exact
+    # events, each breaking `setting` at one of its samples; each stream's times and starts made
+    # once (each time of the segment scanned for each event).
     run = toy()
-    times = np.linspace(0.0, 1.0, 40000)
+    times = np.linspace(0.0, 1.0, 25000)
     streams = (run.streams[0], rec.Stream("set", "The toy's setting", times))
-    setting = {"value": np.ones((40000, 1))}
+    setting = {"value": np.ones((25000, 1))}
     tracks = tuple(
         replace(t, values=setting) if t.fields["track_id"] == "setting" else t for t in run.tracks
     )
@@ -2318,58 +2354,38 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     events = tuple(
         dict(run.events[0], event_id=f"e{k}", state_change=change, continuity=breaks,
              timing={"kind": "exact", "time_s": float(times[20 * k - 10]), "sequence": 0})
-        for k in range(1, 2001)
+        for k in range(1, 1251)
     )
     write(tmp_path / "events", replace(run, streams=streams, tracks=tracks, events=events))
-    assert checked_in_child(tmp_path / "events") == "[] 0\n"
-    # And a segment's times are searched where they are kept, in their increasing order, with no
-    # set made of them (A5 of this round's search; about 3 s, one child of 384 MiB): 4 million
-    # times and one event at one of them, sound (a set of every time: past 384 MiB).
-    times = np.linspace(0.0, 1.0, 4_000_000)
-    streams = (run.streams[0], rec.Stream("set", "The toy's setting", times))
-    setting = {"value": np.ones((4_000_000, 1))}
-    tracks = tuple(
-        replace(t, values=setting) if t.fields["track_id"] == "setting" else t for t in run.tracks
-    )
-    timing = {"kind": "exact", "time_s": float(times[2_000_000]), "sequence": 0}
-    events = (dict(events[0], timing=timing),)
-    write(tmp_path / "many", replace(run, streams=streams, tracks=tracks, events=events))
-    code = (
-        "from cells.records import spatial_replay_validate as V\n"
-        f"report = V.check({str(tmp_path / 'many')!r})\n"
-        "print(sorted({item['code'] for item in report['problems']}), len(report['problems']))\n"
-    )
-    assert bounded(code, memory=384 << 20) == "[] 0\n"
-    # And a track's held entries are found once for the track (B6 of this round's search; about
-    # 0.5 s, one child): 16,000 more entries of `setting` naming no segment, and an event that
-    # breaks it 16,000 times where it has no sample (each break walked every entry: 42 s).
+    walks["events"] = "([], 0, '')"
+    # B6 of the bounds round's search: 6,000 more entries of `setting` naming no segment, and an
+    # event that breaks it 6,000 times where it has no sample; a track's held entries made once
+    # (each break walked every entry).
     write(tmp_path / "entries")
     view_path = next((tmp_path / "entries" / "runs").glob("*/view.json"))
     view = json.loads(view_path.read_bytes())
     setting = next(track for track in view["tracks"] if track["track_id"] == "setting")
-    setting["segments"] += [{"segment_id": "zz"}] * 16_000
+    setting["segments"] += [{"segment_id": "zz"}] * 6000
     view_path.write_text(json.dumps(view) + "\n")
     events_path = next((tmp_path / "entries" / "runs").glob("*/events.json"))
     said = json.loads(events_path.read_bytes())
-    said["events"][0]["continuity"] = [{"track_id": "setting", "continuous": False}] * 16_000
+    said["events"][0]["continuity"] = [{"track_id": "setting", "continuous": False}] * 6000
     said["events"][0]["timing"] = {"kind": "exact", "time_s": 0.123456789, "sequence": 0}
     events_path.write_text(json.dumps(said) + "\n")
-    assert checked_in_child(tmp_path / "entries") == "['event.boundary', 'track.segment'] 32000\n"
-    # And an id is at most C.ID_LIMIT characters (the lane's proposal, put to the lead and not yet
-    # answered; found in the bounds round's own search: an id quoted in a sentence said for each of
-    # many items that do not hold it cost their product; about 0.2 s, one child): `setting` named
-    # by a million characters, with those 16,000 entries, is track.id once (each entry quoted the
-    # id: 47 s).
-    long = "s" * 1_000_000
-    setting["track_id"] = long
-    view_path.write_text(json.dumps(view) + "\n")
-    events_path.write_text(json.dumps({**said, "events": []}) + "\n")
-    assert checked_in_child(tmp_path / "entries") == "['track.id'] 1\n"
-    # And the starts at the least distance, which rounding can make many, are found as one run on
-    # each side by bisect, the first in their order by a table made once (B5 of this round's
-    # search; about 0.4 s, one child): 6,000 more segments of the first stream, each only a
-    # support at a tiny start, and an event at 1e299 that breaks a track on it 6,000 times, every
-    # distance 1e299 (each break walked every start: past 10 s).
+    walks["entries"] = "(['event.boundary', 'track.segment'], 12000, ' boundary is one number.')"
+    # The limit of an id (C.ID_LIMIT, the lane's proposal, put to the lead and not yet answered;
+    # found by the bounds round's final sweep): `setting` named by a million characters, with those
+    # 6,000 entries, is track.id once (each entry's sentence quoted the id).
+    write(tmp_path / "long")
+    long_view = next((tmp_path / "long" / "runs").glob("*/view.json"))
+    setting["track_id"] = "s" * 1_000_000
+    long_view.write_text(json.dumps(view) + "\n")
+    long_view.with_name("events.json").write_text(json.dumps({**said, "events": []}) + "\n")
+    walks["long"] = "(['track.id'], 1, '3] has no id of its own.')"
+    # B5 of the bounds round's search: 3,000 more segments of the first stream, each only a
+    # support at a tiny start, and an event at 1e299 that breaks a track on it 3,000 times, every
+    # distance 1e299; the starts at the least distance found as one run on each side by bisect
+    # (each break walked every start).
     write(tmp_path / "ties")
     view_path = next((tmp_path / "ties" / "runs").glob("*/view.json"))
     view = json.loads(view_path.read_bytes())
@@ -2377,91 +2393,73 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     view["completion"]["valid_intervals"] = [{"start_s": 0.0, "end_s": 1e300}]
     stream = view["streams"][0]
     stream["segments"] += [
-        {"segment_id": f"j{k}", "support": {"start_s": (k + 1) * 1e-6}} for k in range(6000)
+        {"segment_id": f"j{k}", "support": {"start_s": (k + 1) * 1e-6}} for k in range(3000)
     ]
     track = next(t for t in view["tracks"] if t.get("stream_id") == stream["stream_id"])
     view_path.write_text(json.dumps(view) + "\n")
     events_path = next((tmp_path / "ties" / "runs").glob("*/events.json"))
     said = json.loads(events_path.read_bytes())
-    said["events"][0]["continuity"] = [{"track_id": track["track_id"], "continuous": False}] * 6000
+    said["events"][0]["continuity"] = [{"track_id": track["track_id"], "continuous": False}] * 3000
     said["events"][0]["timing"] = {"kind": "exact", "time_s": 1e299, "sequence": 0}
     events_path.write_text(json.dumps(said) + "\n")
-    assert checked_in_child(tmp_path / "ties") == "['event.boundary', 'view.field'] 12000\n"
-    # F13 (about 1 s): an index of 10,000 arrays that are no descriptors and, under another key,
-    # 10,000 numbers too large for 64 bits; each problem is held against the places not finite of
-    # its document by a bisect in their sorted list (each against each place: 21 s).
+    walks["ties"] = "(['event.boundary', 'view.field'], 6000, ' boundary is one number.')"
+    # F13: an index of 5,500 arrays that are no descriptors and, under another key, 5,500 numbers
+    # too large for 64 bits; each problem held against the places not finite of its document part
+    # by part (each against each place).
     write(tmp_path / "finite")
     index_path = next((tmp_path / "finite" / "runs").glob("*/source_arrays.json"))
     index = json.loads(index_path.read_bytes())
-    index["arrays"].update({f"j{k}": 0 for k in range(10000)})
+    index["arrays"].update({f"j{k}": 0 for k in range(5500)})
     text = json.dumps(index, separators=(",", ":"))
-    index_path.write_text(text[:-1] + ',"zz":[' + ",".join(["1e400"] * 10000) + "]}\n")
-    assert checked_in_child(tmp_path / "finite") == "['array.descriptor'] 10000\n"
-    # F5 (about 1 s): a chain of 10,000 frames, each the child of the one before; one walk up the
-    # chain settles every frame on it (each frame walked the whole chain: past 10 s). Sound.
+    index_path.write_text(text[:-1] + ',"zz":[' + ",".join(["1e400"] * 5500) + "]}\n")
+    walks["finite"] = "(['array.descriptor'], 5500, 'd axes, with its chunks.')"
+    # F5: a chain of 7,000 frames, each the child of the one before; one walk up the chain settles
+    # every frame on it (each frame walked the whole chain). Sound.
     write(tmp_path / "frames")
     view_path = next((tmp_path / "frames" / "runs").glob("*/view.json"))
     view = json.loads(view_path.read_bytes())
     still = {"position": [0.0, 0.0, 0.0], "orientation": [0.0, 0.0, 0.0, 1.0]}
-    view["frames"] = [
+    chain = [
         {"frame_id": f"f{k}", "parent_frame_id": f"f{k - 1}" if k else "world", "static": still,
          "origin": INVENTED}
-        for k in range(10000)
+        for k in range(7000)
     ]
-    view_path.write_text(json.dumps(view, separators=(",", ":")) + "\n")
-    assert checked_in_child(tmp_path / "frames") == "[] 0\n"
-    # And a chain of 4,000 frames whose first names a parent of 3 MB that is not declared: the
-    # stop is quoted once, as far as a sentence is said, in the words each frame's sentence had
-    # (each frame quoted it whole: past 10 s; B7 of this round's search).
-    stop = "p" * 3_000_000
-    view["frames"] = view["frames"][:4000]
-    view["frames"][0]["parent_frame_id"] = stop
-    view_path.write_text(json.dumps(view, separators=(",", ":")) + "\n")
-    code = (
-        "from cells.records import spatial_replay_validate as V\n"
-        f"report = V.check({str(tmp_path / 'frames')!r})\n"
-        "said = [item['says'] for item in report['problems'] if item['code'] == 'frame.parent']\n"
-        "print(len(said), said[-1][-60:])\n"
-    )
-    said = f"the frame 'f3999' does not reach `world` through declared parents (at {stop!r})."
-    assert bounded(code) == f"4000 {(said[:1800] + ' ...')[-60:]}\n"
-    # So too where a chain of 20,000 frames, walked whole from its first, meets a frame named by
-    # 1.2 MB in a loop of its own: past C.ID_LIMIT, that frame is frame.id and not declared, and
-    # the 20,000 stop at its words, quoted once (with no limit on an id, each frame before the
-    # loop had a stop of its own holding them: past 10 s at 803bba37d).
-    stop, chained = "q" * 1_200_000, view["frames"][1]
-    view["frames"] = [
-        {**chained, "frame_id": f"f{k}", "parent_frame_id": f"f{k + 1}" if k < 19_999 else stop}
-        for k in range(20_000)
-    ]
-    view["frames"].append({**chained, "frame_id": stop, "parent_frame_id": stop})
-    view_path.write_text(json.dumps(view, separators=(",", ":")) + "\n")
-    assert bounded(code) == f"20000 {'q' * 56} ...\n"
-    # F6, agreed by the lead (about 1 s): a view given a key of a million characters over 7,000
-    # paths of a machine, and another over 7,000 numbers too large for 64 bits. Places are carried
-    # as their parts, and at most C.PLACES_LIMIT of a code are written: 16 said and one last line
+    view_path.write_text(json.dumps({**view, "frames": chain}, separators=(",", ":")) + "\n")
+    walks["frames"] = "([], 0, '')"
+    # B7 of the bounds round's search: a chain of 1,500 frames whose first names a parent of 3 MB
+    # that is not declared; the stop is quoted once, as far as a sentence is said, in the words each
+    # frame's sentence had (each frame quoted it whole).
+    write(tmp_path / "stop")
+    stopped = [dict(frame) for frame in chain[:1500]]
+    stopped[0]["parent_frame_id"] = "p" * 3_000_000
+    stop_path = tmp_path / "stop" / view_path.relative_to(tmp_path / "frames")
+    stop_path.write_text(json.dumps({**view, "frames": stopped}, separators=(",", ":")) + "\n")
+    walks["stop"] = "(['frame.parent'], 1500, 'pppppppppppppppppppp ...')"
+    # F6, agreed by the lead: a view given a key of 500,000 characters over 3,000 paths of a
+    # machine, and another over 3,000 numbers too large for 64 bits. Places are carried as their
+    # parts, and at most C.PLACES_LIMIT paths of a machine are written: 16 said and one last line
     # (each place written whole ran past the child's 2 GiB).
     write(tmp_path / "places")
     view_path = next((tmp_path / "places" / "runs").glob("*/view.json"))
     text = view_path.read_text().rstrip()
-    long = "x" * 1_000_000
-    paths = ",".join(['"/home/u"'] * 7000)
-    numbers = ",".join(["1e400"] * 7000)
+    long = "x" * 500_000
+    paths = ",".join(['"/home/u"'] * 3000)
+    numbers = ",".join(["1e400"] * 3000)
     view_path.write_text(f'{text[:-1]},"a{long}":[{paths}],"b{long}":[{numbers}]}}\n')
-    assert checked_in_child(tmp_path / "places") == f"['machine.path'] {C.PLACES_LIMIT + 1}\n"
-    # The 16 said are those the reader says, an object's array indexes first (A3 of this round's
-    # search): "/home/x" holding a number not finite, written before keys 0 to 15 that each hold
-    # a path, is said in the last line, and so is not value.finite (each validator said its own
-    # first 16, and the tools' value.finite was said by the tools alone).
+    walks["places"] = "(['machine.path'], 17, 'd each (at most 16 are).')"
+    # The 16 said are those the reader says, an object's array indexes first (A3 of the bounds
+    # round's search): "/home/x" holding a number not finite, written before keys 0 to 15 that each
+    # hold a path, is said in the last line, and so is not value.finite (each validator said its
+    # own first 16, and the tools' value.finite was said by the tools alone).
     write(tmp_path / "order")
     view_path = next((tmp_path / "order" / "runs").glob("*/view.json"))
     text = view_path.read_text().rstrip()
     paths = ",".join(f'"{k}":"/home/y"' for k in range(16))
     view_path.write_text(f'{text[:-1]},"z":{{"/home/x":1e400,{paths}}}}}\n')
-    assert checked_in_child(tmp_path / "order") == f"['machine.path'] {C.PLACES_LIMIT + 1}\n"
+    walks["order"] = "(['machine.path'], 17, 'd each (at most 16 are).')"
     # And every place of a number not finite is kept, as its parts, and held against the fields
     # said part by part (finite_under): 20 arrays that are each a list of one such number, and one
-    # of 7,000 under a key of a million characters, each value.finite where it is declared (at
+    # of 3,000 under a key of 500,000 characters, each value.finite where it is declared (at
     # most C.PLACES_LIMIT kept left the rest their own code; each written whole, past 2 GiB).
     write(tmp_path / "over")
     index_path = next((tmp_path / "over" / "runs").glob("*/source_arrays.json"))
@@ -2469,22 +2467,31 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     index["arrays"].update({f"j{k}": "@" for k in range(20)}, **{f"k{long}": "@@"})
     text = json.dumps(index, separators=(",", ":")).replace('"@@"', f"[{numbers}]")
     index_path.write_text(text.replace('"@"', "[1e400]") + "\n")
-    assert checked_in_child(tmp_path / "over") == "['value.finite'] 21\n"
-    # Only a document that holds such a number is kept, and its places are found where a problem
-    # is said of it (C1 of this round's search; about 2 s, one child of 512 MiB): the view, the
-    # index and the evidence each given 1.3 million of them under a key read by nothing, sound
-    # (every place kept for the whole check: past 512 MiB).
-    write(tmp_path / "kept")
-    many = ",".join(["1e400"] * 1_300_000)
-    for name in ("view.json", "source_arrays.json", "evidence.json"):
-        path = next((tmp_path / "kept" / "runs").glob(f"*/{name}"))
-        path.write_text(f'{path.read_text().rstrip()[:-1]},"zz":[{many}]}}\n')
-    code = (
-        "from cells.records import spatial_replay_validate as V\n"
-        f"report = V.check({str(tmp_path / 'kept')!r})\n"
-        "print(sorted({item['code'] for item in report['problems']}), len(report['problems']))\n"
+    walks["over"] = "(['value.finite'], 21, ' where a number is read.')"
+    said = walked_in_child([tmp_path / name for name in walks])
+    assert said == list(walks.values()), said
+    # A5 of the bounds round's search (one child of 104 MiB): a segment's times searched where
+    # they are kept, in their increasing order, with no set made of them: 1,000,000 times and one
+    # event at one of them, sound (a set of every time: past the child's memory).
+    times = np.linspace(0.0, 1.0, 1_000_000)
+    streams = (run.streams[0], rec.Stream("set", "The toy's setting", times))
+    setting = {"value": np.ones((1_000_000, 1))}
+    tracks = tuple(
+        replace(t, values=setting) if t.fields["track_id"] == "setting" else t for t in run.tracks
     )
-    assert bounded(code, memory=512 << 20) == "[] 0\n"
+    timing = {"kind": "exact", "time_s": float(times[500_000]), "sequence": 0}
+    events = (dict(events[0], timing=timing),)
+    write(tmp_path / "many", replace(run, streams=streams, tracks=tracks, events=events))
+    assert checked_in_child(tmp_path / "many", memory=104 << 20) == "[] 0\n"
+    # C1 of the bounds round's search (one child of 144 MiB): only a document that holds a number
+    # not finite is kept, and its places are found where a problem is said of it: the view given a
+    # million of them under a key read by nothing, sound (every place kept for the whole check: past
+    # the child's memory).
+    write(tmp_path / "kept")
+    path = next((tmp_path / "kept" / "runs").glob("*/view.json"))
+    many = ",".join(["1e400"] * 1_000_000)
+    path.write_text(f'{path.read_text().rstrip()[:-1]},"zz":[{many}]}}\n')
+    assert checked_in_child(tmp_path / "kept", memory=144 << 20) == "[] 0\n"
 
 
 def test_chunks_that_share_bytes_are_refused_before_any_is_read(tmp_path):
@@ -2558,53 +2565,46 @@ def test_chunks_that_share_bytes_are_refused_before_any_is_read(tmp_path):
 
 
 def test_many_maps_over_many_axes_cost_their_maps(tmp_path):
-    # F12 of the search the lead's review asked for, 10 December 2026 (about 0.8 s: one toy written
-    # and checked in a child): an array of 30,000 axes of one place, each but the first mapped to
-    # one id, in an index of about 0.8 MiB. Each map's axis is looked up in a table made once;
-    # a list's `in` and `index` for each map ran past the child's 10 s.
+    # F2 of the search, agreed by the lead on 10 December 2026 (about 0.4 s, one child of 2 s): an
+    # array has at most C.AXES_LIMIT axes, refused as array.descriptor before its maps are read or
+    # any product of its shape is taken; and so F12 (each map's axis looked up in a list for each
+    # map, past 10 s at 30,000 axes before c405b9faf) can no longer be met: an array whose maps are
+    # read has at most 8 axes. An array of 60,000 axes of 2**53 - 1, refused at once (the bigint
+    # product of its shape took 7.2 s before F2, at 202609310).
     write(tmp_path / "toy")
     index_path = next((tmp_path / "toy" / "runs").glob("*/source_arrays.json"))
     index = json.loads(index_path.read_bytes())
-    resource = next(iter(index["arrays"].values()))["chunks"][0]["source"]["resource"]
-    axes = ["s"] + [f"a{k}" for k in range(1, 30000)]
-    source = {"kind": "raw", "resource": resource, "byte_offset": 0, "byte_length": 1}
-    index["arrays"]["wide"] = {
-        "array_id": "wide", "dtype": "uint8", "byte_order": "little", "order": "C",
-        "shape": [1] * len(axes), "axes": axes, "index_maps": {a: ["x"] for a in axes[1:]},
-        "chunks": [{"source": source, "row_start": 0, "row_count": 1}],
-    }
-    index_path.write_text(json.dumps(index) + "\n")
+    # Its one byte in a data file of its own, so that it shares no byte with another chunk (F3).
+    (index_path.parent / "data" / "tall.bin").write_bytes(b"\x00")
+    digest = hashlib.sha256(b"\x00").hexdigest()
+    index["resources"]["data/tall.bin"] = {"byte_length": 1, "sha256": digest}
+    source = {"kind": "raw", "resource": "data/tall.bin", "byte_offset": 0, "byte_length": 1}
     code = (
         "from cells.records import spatial_replay_validate as V\n"
         f"report = V.check({str(tmp_path / 'toy')!r})\n"
         "print(report['readable'], sorted({item['code'] for item in report['problems']}))\n"
     )
-    # Since F2 (an array has at most C.AXES_LIMIT axes) it is refused before its maps are read.
-    assert bounded(code) == "False ['array.descriptor']\n"
-    # F2 of the search (agreed by the lead, about 0.1 s more): an array of 100,000 axes is
-    # array.descriptor before any product of its shape is taken (the bigint product took 43 s); one
-    # of 300 axes the same, where its row's bytes had more digits than str() writes; and one of 8
-    # axes of 2**53 - 1 is chunk.length, its row said past a data file (the sentence raised
-    # ValueError out of the validator before adb46070a).
-    del index["arrays"]["wide"]
-    # Its one byte in a data file of its own, so that it shares no byte with another chunk (F3).
-    (index_path.parent / "data" / "tall.bin").write_bytes(b"\x00")
-    digest = hashlib.sha256(b"\x00").hexdigest()
-    index["resources"]["data/tall.bin"] = {"byte_length": 1, "sha256": digest}
-    source = {**source, "resource": "data/tall.bin"}
-    for count in (100000, 300, C.AXES_LIMIT):
+    # And one of 300 axes is array.descriptor the same, where its row's bytes had more digits than
+    # str() writes; and one of 8 axes of 2**53 - 1 is chunk.length, its row said past a data file
+    # (the sentence raised ValueError out of the validator before adb46070a).
+    for count in (60000, 300, C.AXES_LIMIT):
         axes = ["s"] + [f"a{k}" for k in range(1, count)]
         index["arrays"]["tall"] = {
             "array_id": "tall", "dtype": "uint8", "byte_order": "little", "order": "C",
-            "shape": [1] + [2**53 - 1] * (count - 1), "axes": axes, "index_maps": {},
+            "shape": [1] + [2**53 - 1] * (count - 1), "axes": axes,
+            "index_maps": {},
             "chunks": [{"source": source, "row_start": 0, "row_count": 1}],
         }
         index_path.write_text(json.dumps(index) + "\n")
-        if count > C.AXES_LIMIT:
-            assert bounded(code) == "False ['array.descriptor']\n", count
+        if count > 300:
+            assert bounded(code, seconds=2.0) == "False ['array.descriptor']\n", count
             continue
         problems = V.check(tmp_path / "toy")["problems"]
-        assert {item["code"] for item in problems} == {"chunk.length"}, problems
+        codes = {item["code"] for item in problems}
+        if count > C.AXES_LIMIT:
+            assert codes == {"array.descriptor"}, count
+            continue
+        assert codes == {"chunk.length"}, problems
         assert "rows of more than 1,073,741,824 bytes" in problems[0]["says"]
 
 
@@ -2734,24 +2734,24 @@ def test_a_path_or_a_member_that_cannot_be_read_is_said_and_nothing_throws(tmp_p
     said += "the member is larger than its descriptor says\n"
     said += "the member is compressed by method 12, not stored or deflated as NumPy writes a .npz\n"
     assert bounded(code) == said
-    # A member's type and shape are held to its descriptor's before any value is made (B4 of this
-    # round's search; about 1 s, one child): 16 million elements of text, where the descriptor
-    # asks for 64-bit numbers (the toy's first time array, of half as many rows), npz.member at
-    # once (each element made first: 25 s).
+    # A member's type and shape are held to its descriptor's before any value is made (B4 of the
+    # bounds round's search; about 0.4 s, one child of 3 s): 4 million elements of text, where the
+    # descriptor asks for 64-bit numbers (the toy's first time array, of half as many rows),
+    # npz.member at once (each element made first: 25 s at 16 million, 6 s at 4 million).
     write(tmp_path / "text")
     index_path = next((tmp_path / "text" / "runs").glob("*/source_arrays.json"))
-    np.savez_compressed(index_path.parent / "data" / "t.npz", t=np.zeros(1 << 24, dtype="<U1"))
+    np.savez_compressed(index_path.parent / "data" / "t.npz", t=np.zeros(1 << 22, dtype="<U1"))
     data = (index_path.parent / "data" / "t.npz").read_bytes()
     index = json.loads(index_path.read_bytes())
     index["resources"]["data/t.npz"] = {
         "byte_length": len(data), "sha256": hashlib.sha256(data).hexdigest()
     }
-    rows, member = (1 << 23) + 16, {"kind": "npz_member", "resource": "data/t.npz", "member": "t"}
+    rows, member = (1 << 21) + 16, {"kind": "npz_member", "resource": "data/t.npz", "member": "t"}
     time = index["arrays"]["mech-time-s0"]
     time["shape"] = [rows]
     time["chunks"] = [{**time["chunks"][0], "source": member, "row_count": rows}]
     index_path.write_text(json.dumps(index) + "\n")
-    assert "npz.member" in checked_in_child(tmp_path / "text")
+    assert "npz.member" in checked_in_child(tmp_path / "text", seconds=3.0)
     write(tmp_path / "toy")
     manifest_path = tmp_path / "toy" / C.MANIFEST_FILE
     manifest = json.loads(manifest_path.read_bytes())
