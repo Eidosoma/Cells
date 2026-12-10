@@ -283,6 +283,41 @@ export async function modelledRows(t) {
     const fromWords = async () => (await stated()).every((block) => block.pieces.every((piece) => piece.id !== WORDED_PIECE)) &&!(await evaluate(`[...${ROOT_}.querySelectorAll("cells-panel .sp-modelled button")].some((button) => button.dataset.target === "laws:${WORDED_PIECE}")`)) && (await piecesRead()).length === 0;
     check("modelled: 6. a piece named in an entry's words alone, which the viewer's library holds, is no piece of the card: its words stand as written", Object.hasOwn((await library()).held, WORDED_PIECE) && (await fromWords()) && (await card()).entries.find((entry) => entry.id === "one-only")?.fields["The model"]?.endsWith(WORDED_PIECE), JSON.stringify(await stated()));
     await caught("a name made from an entry's words (its model's words read for an id, and looked up)", fromWords, wrap(`(stated, entry) => { const words = entry.fields.find(([name]) => name === "The model")?.[1] ?? "", named = /[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+@[0-9]+/.exec(words); if (named) stated.pieces.push({ id: named[0], role: "kind", held: true, label: named[0], eyebrow: "Kinds · kind", plain: null, declares: [], card: "laws:" + named[0], places: [] }); }`), unwrap);
+    // An event's own line on the run's card offers "How it is modelled" where an entry models what the event names: an
+    // entry that applies, by the reader (run.modelledBy), to one of its entities by name, by a track or a shape of it, or
+    // to a track the event breaks or keeps; never an entry of the whole run, which speaks of every event alike. A press on
+    // it opens that entry's card; a press on the line itself still goes to the event's time, as a press on its mark on the
+    // timeline does (the timeline is the time's).
+    await open(`package=${modelledPackage("apart")}&time=1.25`);
+    const eventLines = () =>
+      evaluate(`(() => {
+        // In each run shown that records the event (by its id), in the arms' order.
+        const wantedOf = (run, event) => {
+          const named = new Set();
+          for (const entity of event.entity_ids ?? []) if (run.entities.has(entity)) for (const why of run.modelledBy(entity)) if (!why.run) named.add(why.entry.id);
+          const tracks = (event.continuity ?? []).map((item) => item.track_id);
+          for (const kept of run.physical()) if (Array.isArray(kept.entry.applies_to?.tracks) && kept.entry.applies_to.tracks.some((id) => tracks.includes(id))) named.add(kept.id);
+          return run.physical().map((kept) => kept.id).filter((id) => named.has(id)).map((id) => run.id + "/" + id);
+        };
+        return [...${ROOT_}.querySelectorAll(".sp-event-row")].map((row) => {
+          const id = row.dataset.event, wanted = ${LENS}.arms.flatMap((arm) => { const event = arm.run.events.find((one) => one.event_id === id); return event ? wantedOf(arm.run, event) : []; });
+          return { id, wanted, shown: [...row.querySelectorAll(".sp-event-modelled")].map((button) => button.dataset.run + "/" + button.dataset.entry) };
+        });
+      })()`);
+    const eventsHeld = async () => {
+      const lines = await eventLines();
+      return lines.length > 0 && lines.some((line) => line.wanted.length > 0) && lines.every((line) => same(line.shown, line.wanted));
+    };
+    check("modelled: an event's line on the run's card offers how it is modelled, from each entry that models what the event names and from no entry of the whole run", await eventsHeld(), JSON.stringify(await eventLines()));
+    await caught("an entry of the whole run offered on every event's line", eventsHeld, `(() => { const card = ${LENS}.card; card.realModelled = card.eventModelled; card.eventModelled = function (event) { const more = this.realModelled(event), run = ${LENS}.arms[0].run, all = run.physical().filter((kept) => kept.entry.applies_to === "run"); return [...more, ...all.map((kept) => { const b = document.createElement("button"); b.className = "link-button sp-event-modelled"; b.dataset.entry = kept.id; b.dataset.run = run.id; b.textContent = "How it is modelled: " + kept.id; return b; })]; }; ${VIEWER}.renderPanel(); ${LENS}.onChrome?.(); return true; })()`, `(() => { const card = ${LENS}.card; card.eventModelled = card.realModelled; ${VIEWER}.renderPanel(); ${LENS}.onChrome?.(); return true; })()`);
+    const firstModelled = (await eventLines()).find((line) => line.wanted.length), [firstRun, firstEntry] = (firstModelled?.wanted[0] ?? "/").split("/");
+    await evaluate(`${ROOT_}.querySelector('.sp-event-row .sp-event-modelled[data-run="${firstRun}"][data-entry="${firstEntry}"]')?.click()`);
+    await atRest();
+    const opened = await evaluate(`${VIEWER}.state.selected`);
+    await evaluate(`${ROOT_}.querySelector(".sp-event-row .sp-event-go")?.click()`);
+    await atRest();
+    const went = await evaluate(`({ time: ${LENS}.player.time, first: ${LENS}.arms[0].run.events.find((event) => event.timing.kind === "exact")?.time ?? null })`);
+    check("modelled: a press on how an event is modelled opens that entry's card; a press on the event's line still goes to its time", typeof opened === "string" && Boolean(firstEntry) && opened.startsWith(`spatial-entry:${firstRun}:${firstEntry}`) && went.first !== null && went.time === went.first, JSON.stringify({ opened, went }));
   }
 
   // ---- 3. What made the package, where the manifest says it in one of the recorder's three forms (the reader's

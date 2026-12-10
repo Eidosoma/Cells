@@ -92,6 +92,27 @@ export const entryOf = (run, id) => run.modelledEntry(id)?.entry ?? null;
 export const nameOf = (kept) => kept.label ?? kept.id;
 
 /**
+ * The entries that model what an event of the run names (the card's line of an event offers "How it is modelled" from
+ * them): each entry that applies to one of the event's entities by name, by one of its tracks or its shapes (the
+ * reader's `modelledBy`), or to one of the tracks the event breaks or keeps (`continuity`); an entry of the whole run is
+ * none of them, since it speaks of every event alike. [{ id, label, from }], once each, in the run's order; `from` the
+ * entity it was found by, or null. Nothing of the timeline changes by it.
+ */
+export function eventEntries(run, event) {
+  const found = new Map(), kept = run.physical();
+  for (const entity of Array.isArray(event?.entity_ids) ? event.entity_ids : []) {
+    if (!run.entities?.has?.(entity)) continue;
+    for (const why of run.modelledBy(entity)) if (!why.run && !found.has(why.entry.id)) found.set(why.entry.id, entity);
+  }
+  const tracks = (Array.isArray(event?.continuity) ? event.continuity : []).map((item) => item?.track_id).filter(isWords);
+  for (const item of kept) {
+    const to = item.entry.applies_to;
+    if (!found.has(item.id) && isObject(to) && Array.isArray(to.tracks) && to.tracks.some((id) => tracks.includes(id))) found.set(item.id, null);
+  }
+  return kept.filter((item) => found.has(item.id)).map((item) => ({ id: item.id, label: nameOf(item), from: found.get(item.id) }));
+}
+
+/**
  * The entries that apply to a part ({ entityId, trackIds, shapeIds }), each with why: [{ entry, kept, why }], `entry` as
  * the run wrote it and `kept` as the reader keeps it; `why` is { run: true } where it speaks of the whole run, else { run:
  * false, entity, tracks, shapes }. The reader answers for the part's entity, its own tracks and its own shapes

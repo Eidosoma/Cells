@@ -20,7 +20,7 @@ import { partLabel, sourceOf } from "./spatial_path.js";
 import { MEMBER_LIMIT, memberBytes, memberFits } from "../charts/members.js";
 import { recordedAlong, workedAlong } from "./spatial_field_path.js";
 import { parseId } from "./spatial_ids.js";
-import { entryCardId, listOf, sourceWords } from "./spatial_modelled.js";
+import { entryCardId, eventEntries, listOf, sourceWords } from "./spatial_modelled.js";
 import { exchangesWith } from "./spatial_exchange.js";
 
 /** The reader's budget for a field shown, in MiB (spatial_field_grid.js, BUDGET). */
@@ -801,12 +801,27 @@ export class SpatialCard {
       ...events.map((event) =>
         h(
           "div",
-          { class: "sp-event-row" },
+          { class: "sp-event-row", dataset: { event: event.id ?? "" } },
           h("button", { type: "button", class: "sp-event-go", title: event.says, onclick: () => (player.pause(), player.seek(event.time, "at")) }, `${seconds(event.time)} · ${event.label}`),
-          event.exact ? h("button", { type: "button", class: "sp-event-before", "aria-label": `Just before: ${event.label}`, onclick: () => (player.pause(), player.seek(event.time, "before")) }, "Just before") : null
+          event.exact ? h("button", { type: "button", class: "sp-event-before", "aria-label": `Just before: ${event.label}`, onclick: () => (player.pause(), player.seek(event.time, "before")) }, "Just before") : null,
+          ...this.eventModelled(event)
         )
       )
     );
+  }
+
+  /**
+   * "How it is modelled" from an event's own line: where an entry of the run models what the event names (its entities,
+   * or the tracks it breaks or keeps: eventEntries), a press to that entry's card, one for each, in each run shown that
+   * records the event (by its id), named by the run where two are shown. A press on the line itself still goes to the
+   * event's time, as a press on its mark on the timeline does: the timeline is the time's, and its marks stay so.
+   */
+  eventModelled(event) {
+    const arms = this.view.arms, two = arms.length > 1;
+    return arms.flatMap((arm) => {
+      const own = arm.run.events.find((one) => one.event_id === event.id);
+      return own ? eventEntries(arm.run, own).map((item) => h("button", { type: "button", class: "link-button sp-event-modelled", dataset: { entry: item.id, run: arm.run.id }, "aria-label": `How it is modelled: ${item.label}${two ? ` (${arm.label})` : ""}, for the event ${event.label}`, onclick: (click) => emit(click.currentTarget, "cells-select", { id: entryCardId(arm.run.id, item.id, item.from) }) }, `How it is modelled: ${item.label}${two ? ` (${arm.label})` : ""}`)) : [];
+    });
   }
 
   /** Which part the picture is centred on: the run's own origin, or a part that has a frame. */
@@ -1027,6 +1042,7 @@ export const CARD_STYLES = `
 .sp-steps,.sp-event-row,.sp-arms{display:flex;gap:5px}
 .sp-steps button,.sp-event-row button{border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--fg);padding:5px 7px;font:inherit;cursor:pointer}
 .sp-steps button{flex:1}.sp-event-go{flex:1;text-align:left}
+.sp-event-row{flex-wrap:wrap}.sp-event-row button.sp-event-modelled{flex-basis:100%;border:0;background:none;padding:0 2px;color:var(--accent);text-align:left;text-decoration:underline;overflow-wrap:anywhere}
 .sp-events{display:grid;gap:4px}
 .sp-choice{display:grid;gap:3px;flex:1}.sp-choice>span{font-size:11px;font-weight:650;color:var(--muted)}
 .sp-controls .run-select{width:100%;min-width:0}
