@@ -444,7 +444,11 @@ export class BodyChoice {
     const scene = this.owed.values().next().value;
     if (!scene) return;
     this.owed.delete(scene);
-    scene.model.setLevel(scene.wanted);
+    const model = scene.model;
+    model.setLevel(scene.wanted);
+    // Each body at the level it asked for (fit judged it with the levels built then), as far as those built now reach:
+    // nothing else judges again while the camera and the time stand still.
+    if (model.assignLevels(model.level ?? 0)) model.placed();
     this.view.stage?.invalidate();
     const next = this.owed.values().next().value;
     if (next) this.owe(next);

@@ -426,6 +426,8 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
   assert.deepEqual([slow.model.levelId, bodies.owing, stage.afterRender.size], ["far", true, 0], "not built in the frame's own task");
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.deepEqual([slow.model.levelId, slow.model.built, bodies.owing, frames], ["near", ["silhouette", "whole"], false, 2], "built in a task of its own, shown, and one more frame asked for, to draw it");
+  // And the body drawn at it in that frame, with the camera and the time still (nothing judges the levels again).
+  assert.equal(slow.model.bodyLevel[0], slow.model.level, "the body at the level it asked for once it is built");
   slow.fit(seen);
   assert.deepEqual([slow.model.levelId, bodies.owing], ["near", false], "a level that is built is shown at once");
   // Without a view to build it later (a scene made alone), a level is built where it is first wanted.

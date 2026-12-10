@@ -149,8 +149,9 @@ test("the part's card from step 8's data: pieces resolved only from pieces by th
   assert.equal(card[0].readsSets, null);
   assert.deepEqual([NEVER.pieceFromWords(rotor.arms[0].run, card), NEVER.heldWrongly(raw, card), NEVER.numberNotTheRuns(rotor.arms[0].run, rotor.pkg.manifest, card)], [[], [], []]);
   // Planted: a library's number for the run's (the model's count of rows for the drag), and a piece not held said to be.
-  const planted = card.map((entry) => ({ ...entry, numbers: [{ ...entry.numbers[0], value: Number(model.declares?.find(([name]) => name === "Rows")?.[1] ?? raw.frames.length) }], pieces: [...entry.pieces, { id: unlisted, role: "law", held: true }] }));
-  assert.deepEqual([NEVER.numberNotTheRuns(rotor.arms[0].run, rotor.pkg.manifest, planted), NEVER.heldWrongly(raw, planted), NEVER.pieceFromWords(rotor.arms[0].run, planted)], [["overdamped-rotor"], [unlisted], ["overdamped-rotor"]]);
+  const planted = card.map((entry) => ({ ...entry, numbers: [{ ...entry.numbers[0], value: Number(model.declares?.find(([name]) => name === "Rows")?.[1] ?? raw.frames.length) }], pieces: [...entry.pieces, { id: moved ?? unlisted, role: "law", held: true }] }));
+  // (The piece said held is an old id the library's own lookup would turn into a declared one, where it lists one.)
+  assert.deepEqual([NEVER.numberNotTheRuns(rotor.arms[0].run, rotor.pkg.manifest, planted), NEVER.heldWrongly(raw, planted), NEVER.pieceFromWords(rotor.arms[0].run, planted)], [["overdamped-rotor"], [moved ?? unlisted], ["overdamped-rotor"]]);
   // What made the package, by the reader (pkg.source()), in words; and the same through the kept name the tests use.
   assert.deepEqual([rotor.pkg.source().form, sourceWords(rotor.pkg.source()).words, sourceOf(rotor.pkg.manifest).words], ["checkout", "Made from a checkout, with no frozen snapshot: the engine's source is not named. The package says: Made from a checkout, not from a frozen snapshot: the engine's source is not named by a snapshot's identity, and the run is for development only.", sourceWords(rotor.pkg.source()).words]);
   rotor.dispose();

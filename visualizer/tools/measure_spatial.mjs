@@ -19,7 +19,9 @@
 // from nearer). --near ENTITY: after the openings, ENTITY (a body a model draws) kept in the middle and the camera
 // brought as near it as the camera's rig lets (half a unit of the picture asked, as the check's row 9 of the bodies
 // asks; the rig holds it at its least distance, which the result's camera_distance says), so that the seeks and the
-// plays are measured near one body, each body at the level of detail its own size asks for. Wherever a model is
+// plays are measured near one body, each body at the level of detail its own size asks for; --far FACTOR: after the
+// openings, the camera FACTOR times as far from where the opening put it (the check's row 9 of the bodies takes 4), so
+// that they are measured far from every body. Wherever a model is
 // drawn (asked for, or as the package opens), what it draws is read at the opening and near; and each play with its
 // cost also counts each frame's draw calls and triangles as the renderer counts them, and the bodies drawn whole. --compare: the comparison the package states that is shown (`compare=` in the address; revision 2.0,
 // step 2, docs/spatial_replay_v2/COMPARISONS.md), and --space one its two arms drawn in one space (`space=one`), so
@@ -104,7 +106,9 @@ const WIDTH = Number(process.env.WIDTH || 1440), HEIGHT = Number(process.env.HEI
 // --own: one of the view's own bench packages (tools/lib/spatial_test_packages.py, such as field-many), written here as a fixture is.
 const OWN = option("--own");
 const FIXTURE = option("--fixture") ?? OWN, RUNS_KEPT = option("--runs") ? Math.max(1, Math.round(Number(option("--runs")))) : null;
-const BODY = option("--body"), FINEST = args.includes("--finest"), NEAR = option("--near");
+const BODY = option("--body"), FINEST = args.includes("--finest"), NEAR = option("--near"), FAR = option("--far") ? Number(option("--far")) : null;
+if (FAR !== null && !(FAR > 0)) throw new Error(`--far takes a factor above naught, not ${option("--far")}`);
+if (FAR !== null && NEAR) throw new Error("--far and --near: one view at a time");
 // The model the page should show once it opens: the one asked for, none for the word for the runs' own shapes.
 const BODY_SHOWN = BODY === "shapes" ? null : BODY;
 const COMPARE = option("--compare"), SPACE = option("--space") === "one" ? "one" : null;
@@ -633,6 +637,12 @@ try {
     await settled();
     models.near = await evaluate(MODELS);
   }
+  if (FAR !== null) {
+    // Far from every body: the camera FAR times as far from the opening's middle (the check's bodies row 9 takes 4).
+    await evaluate(`(() => { const lens = ${VIEWER}.current, rig = lens.stage.rig; rig.setView({ target: rig.target.clone(), distance: rig.distance * ${FAR}, azimuth: rig.azimuth, polar: rig.polar }); lens.stage.invalidate(); return true; })()`);
+    await settled();
+    if (models) models.far = await evaluate(MODELS);
+  }
   if (BODY && FINEST) {
     // Held there by this tool alone: the page itself would show a coarser level at this size. Each scene made later
     // (none is, while nothing is chosen) would be the page's own again.
@@ -722,7 +732,7 @@ try {
     measured: PACKED ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the play package ${NAME}, packed already and served as it is, on this machine` : OWN ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the view's own bench package ${OWN} (tools/lib/spatial_test_packages.py), whose numbers are invented, on this machine` : FIXTURE ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the conformance fixture ${FIXTURE}, whose numbers are invented, on this machine` : "docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: Milestone 0's package on this machine",
     package: NAME,
     fixture: FIXTURE ? { name: FIXTURE, runs_kept: RUNS_KEPT ?? "all" } : null,
-    body_model: models ? { how: "The runs' bodies drawn with a body model (`body=` in the address, or as the package opens): which, the address's word for it, the level of detail each arm's model shows, its bodies and how many of them it draws whole, and what the stage draws in a frame, as the package opens; with --finest, with every model held at its finest level by this tool for the seeks and the plays; with --near, near that body (near), for the seeks and the plays.", held_at_finest: FINEST, near_entity: NEAR, ...models } : null,
+    body_model: models ? { how: "The runs' bodies drawn with a body model (`body=` in the address, or as the package opens): which, the address's word for it, the level of detail each arm's model shows, its bodies and how many of them it draws whole, and what the stage draws in a frame, as the package opens; with --finest, with every model held at its finest level by this tool for the seeks and the plays; with --near, near that body (near), and with --far, that many times as far as the opening's view (far), for the seeks and the plays.", held_at_finest: FINEST, near_entity: NEAR, far_factor: FAR, ...models } : null,
     field: fieldShown ? { how: "The field shown (`field=` in the address, revision 2.0, step 3): what each arm draws of it at the opening's time (its epoch, the places of its slice's polygon, the kind of its level surface), the scale's ends, and what the stage drew in a frame then.", ...fieldShown } : null,
     population: populationShown
       ? {
