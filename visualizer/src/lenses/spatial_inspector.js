@@ -1008,14 +1008,16 @@ export class SpatialInspector {
 
   /**
    * Say the card's values and facts again at the playhead (the card's readout, at each drawn frame): at most four times a
-   * second while the run plays, and only what changed is written, in place.
+   * second while the run plays, and only what changed is written, in place. The quarter second is kept from the end of
+   * the last writing, not its start: the work before a write differs from frame to frame (more on a slower or busier
+   * machine), and timed from its start two writes could fall nearer than a quarter second.
    */
   readoutLive() {
     const live = this.live, view = this.view;
     if (!live?.lead?.isConnected) return; // no card, or it was drawn again, or closed
-    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    if (view.player.playing && now - live.written < 250) return;
-    live.written = now;
+    const clock = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+    if (view.player.playing && clock() - live.written < 250) return;
+    live.written = clock();
     const at = new Map();
     for (const item of live.items) {
       if (!at.has(item.arm)) at.set(item.arm, view.readAt(item.arm));
@@ -1025,6 +1027,7 @@ export class SpatialInspector {
       if (item.element.dataset.value !== undefined && item.element.dataset.value !== value) item.element.dataset.value = value;
     }
     this.followFacts(live);
+    live.written = clock(); // the writing's end, from which the next quarter second is kept
   }
 
   /**

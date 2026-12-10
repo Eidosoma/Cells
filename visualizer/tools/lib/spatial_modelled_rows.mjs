@@ -625,12 +625,35 @@ export async function modelledRows(t) {
       await seek(3.25);
       return follows(await moved(1.75), 1.75, 64);
     },`(() => { const inspector = ${LENS}.inspector; inspector.realFollow = inspector.followFacts; inspector.followFacts = () => {}; return true; })()`, `(() => { const inspector = ${LENS}.inspector; inspector.followFacts = inspector.realFollow; return true; })()`);
-    // While the run plays, the run time is written at most four times a second, and the scroll stays where it was.
-    await seek(0.25);
-    await watch(60);
-    const playing = await evaluate(`(async () => { const lens = ${LENS}; lens.player.play(); await new Promise((resolve) => setTimeout(resolve, 1500)); lens.player.pause(); const times = window.cellsFactsSeen.times, gaps = times.slice(1).map((t, k) => t - times[k]); return { writes: times.length, least: gaps.length ? Math.min(...gaps) : null, top: ${ROOT_}.querySelector("cells-panel > .panel-body").scrollTop }; })()`);
-    await seen();
-    check("modelled: while the run plays, the card's run time follows it, written at most four times a second, the panel's scroll kept", playing.writes >= 3 && playing.least >= 240 && playing.top === 60, JSON.stringify(playing));
+    // While the run plays, the run time is written at most four times a second, and the scroll stays where it was. Each
+    // write is timed where it is made (the run time's words given a setter of their own that notes the time and writes
+    // through), not where the observer hears of it after the rest of the frame's work; every write the observer hears went
+    // through it. (Turned on 10 December 2026: timed by the observer, it read 230 ms between two writes, with the machine's
+    // processors busy, where the page timed its quarter second from the start of its writing: section 18.21.)
+    const playOnce = async () => {
+      await seek(0.25);
+      await watch(60);
+      const said = await evaluate(`(async () => {
+        const lens = ${LENS}, body = ${ROOT_}.querySelector("cells-panel > .panel-body"), dd = [...body.querySelectorAll(":scope > .facts > dt")].find((dt) => dt.textContent === "Run time")?.nextElementSibling;
+        if (!dd) return { writes: 0, heard: 0, least: null, top: body.scrollTop };
+        const made = [], words = Object.getOwnPropertyDescriptor(Node.prototype, "textContent");
+        Object.defineProperty(dd, "textContent", { configurable: true, get() { return words.get.call(this); }, set(value) { made.push(performance.now()); words.set.call(this, value); } });
+        lens.player.play();
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        // The writes made while it played, taken before the pause (whose own write, made at once, the observer hears later).
+        const played = made.slice(), heard = window.cellsFactsSeen.times.length;
+        lens.player.pause();
+        delete dd.textContent;
+        const gaps = played.slice(1).map((t, k) => t - played[k]);
+        return { writes: played.length, heard, least: gaps.length ? Math.min(...gaps) : null, top: body.scrollTop };
+      })()`);
+      await seen();
+      return said;
+    };
+    const playingOk = (said) => said.writes >= 3 && said.heard === said.writes && said.least >= 240 && said.top === 60;
+    const playing = await playOnce();
+    check("modelled: while the run plays, the card's run time follows it, written at most four times a second (each write timed where it is made), the panel's scroll kept", playingOk(playing), JSON.stringify(playing));
+    await caught("the card's run time written at every drawn frame while the run plays (no quarter second kept)", async () => playingOk(await playOnce()), `(() => { const inspector = ${LENS}.inspector; inspector.realReadout = inspector.readoutLive; inspector.readoutLive = function () { if (this.live) this.live.written = -Infinity; return this.realReadout(); }; return true; })()`, `(() => { const inspector = ${LENS}.inspector; inspector.readoutLive = inspector.realReadout; return true; })()`);
     // An entry's own card follows too; and a member's life where it changes: member 6 retired at 0.5 s.
     await open(`package=${MODELLED_PACKAGE}&time=1.25&select=spatial-entry:drag-1:speed-rule@shaft-0`);
     const entry = await moved(2.5);
