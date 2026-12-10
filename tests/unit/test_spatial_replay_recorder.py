@@ -2355,6 +2355,28 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     said["events"][0]["timing"] = {"kind": "exact", "time_s": 0.123456789, "sequence": 0}
     events_path.write_text(json.dumps(said) + "\n")
     assert checked_in_child(tmp_path / "entries") == "['event.boundary', 'track.segment'] 32000\n"
+    # And the starts at the least distance, which rounding can make many, are found as one run on
+    # each side by bisect, the first in their order by a table made once (B5 of this round's
+    # search; about 0.4 s, one child): 6,000 more segments of the first stream, each only a
+    # support at a tiny start, and an event at 1e299 that breaks a track on it 6,000 times, every
+    # distance 1e299 (each break walked every start: past 10 s).
+    write(tmp_path / "ties")
+    view_path = next((tmp_path / "ties" / "runs").glob("*/view.json"))
+    view = json.loads(view_path.read_bytes())
+    view["time"]["end_s"] = 1e300
+    view["completion"]["valid_intervals"] = [{"start_s": 0.0, "end_s": 1e300}]
+    stream = view["streams"][0]
+    stream["segments"] += [
+        {"segment_id": f"j{k}", "support": {"start_s": (k + 1) * 1e-6}} for k in range(6000)
+    ]
+    track = next(t for t in view["tracks"] if t.get("stream_id") == stream["stream_id"])
+    view_path.write_text(json.dumps(view) + "\n")
+    events_path = next((tmp_path / "ties" / "runs").glob("*/events.json"))
+    said = json.loads(events_path.read_bytes())
+    said["events"][0]["continuity"] = [{"track_id": track["track_id"], "continuous": False}] * 6000
+    said["events"][0]["timing"] = {"kind": "exact", "time_s": 1e299, "sequence": 0}
+    events_path.write_text(json.dumps(said) + "\n")
+    assert checked_in_child(tmp_path / "ties") == "['event.boundary', 'view.field'] 12000\n"
     # F13 (about 1 s): an index of 10,000 arrays that are no descriptors and, under another key,
     # 10,000 numbers too large for 64 bits; each problem is held against the places not finite of
     # its document by a bisect in their sorted list (each against each place: 21 s).

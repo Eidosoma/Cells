@@ -2737,11 +2737,15 @@ class Starts:
     """The starts of a stream's segments, read once for every event that breaks a track on it
     (F10 of the search): whether a time is one of them, as C.same_time holds it, and the nearest,
     the first in their order at the least distance abs(start - time), as min(...) over them all
-    gave it. Within a family whose distances grow as a start moves away from the time, the least
-    is at a neighbour, and the search widens from the two neighbours while the distance stays the
-    least: every start, where the time is a float (an int start meets it as a float); and where
-    the time is an int, the int starts (exact) and the float starts (as floats) apart, the least
-    of the two taken."""
+    gave it. Starts of one value are one group, whose first is its least in their order, and
+    every start of a group is at one distance. Within a family whose distances grow (as floats,
+    whose rounding keeps their order) as a start moves away from the time, the least is at a
+    neighbour, and the groups at it lie in one run on each side, whose ends are found by bisect;
+    the first of them in their order is the least of a table made once (B5 of the bounds round's
+    search: a time far from tiny starts is at one rounded distance from them all, and each
+    break walked every group). Every start, where the time is a float (an int start meets it as
+    a float); and where the time is an int, the int starts (exact) and the float starts (as
+    floats) apart, the least of the two taken."""
 
     def __init__(self, starts):
         numbered = [(k, value) for k, value in enumerate(starts) if C.number(value)]
@@ -2752,11 +2756,23 @@ class Starts:
 
     @staticmethod
     def family(numbered, key):
-        groups = {}
+        firsts = {}
         for k, value in numbered:
-            groups.setdefault(key(value), []).append((k, value))
-        keys = sorted(groups)
-        return keys, [groups[at] for at in keys], key
+            firsts.setdefault(key(value), (k, value))  # each group's first in their order
+        keys = sorted(firsts)
+        return keys, [firsts[at] for at in keys], key, []  # [] for its table, made where asked
+
+    @staticmethod
+    def table(firsts, least):
+        """least[j][i]: the place of the first in their order of the groups i to i + 2**j - 1,
+        made once, the first time a run of more than two groups is asked of."""
+        if not least:
+            least.append(list(range(len(firsts))))
+            while 2 ** len(least) <= len(firsts):
+                last, step = least[-1], 2 ** (len(least) - 1)
+                pairs = zip(last, last[step:], strict=False)
+                least.append([min(a, b, key=lambda at: firsts[at][0]) for a, b in pairs])
+        return least
 
     def has(self, time):
         return C.number(time) and float(time) in self.numbers
@@ -2768,29 +2784,33 @@ class Starts:
         if not found:
             return None
         best = min(distance for distance, _ in found)
-        items = [item for distance, items in found if distance == best for item in items]
+        items = (item for distance, item in found if distance == best)
         return min(items, key=lambda item: item[0])[1]
 
     @staticmethod
     def least(family, time):
-        keys, groups, key = family
+        keys, firsts, key, least = family
         if not keys:
             return None
 
         def distance(j):
-            return min(abs(value - time) for _, value in groups[j])
+            return abs(firsts[j][1] - time)
 
         at = bisect.bisect_left(keys, key(time))
-        near = [j for j in (at - 1, at) if 0 <= j < len(keys)]
-        best = min(distance(j) for j in near)
-        low, high = min(near), max(near)
-        while low > 0 and distance(low - 1) == best:
-            low -= 1
-        while high + 1 < len(keys) and distance(high + 1) == best:
-            high += 1
-        spans = (groups[j] for j in range(low, high + 1))
-        items = [(k, v) for group in spans for k, v in group if abs(v - time) == best]
-        return best, items
+        best = min(distance(j) for j in (at - 1, at) if 0 <= j < len(keys))
+        # The run at the least distance below the time ends at at - 1, and above it begins at at.
+        low, high = at, at - 1
+        if at > 0 and distance(at - 1) == best:
+            low = bisect.bisect_left(range(at), True, key=lambda j: distance(j) == best)
+        if at < len(keys) and distance(at) == best:
+            above = range(at, len(keys))
+            high = bisect.bisect_left(above, True, key=lambda j: distance(j) != best) + at - 1
+        if high - low < 2:
+            return best, min(firsts[low : high + 1])
+        least = Starts.table(firsts, least)
+        span = (high - low + 1).bit_length() - 1
+        ends = (least[span][low], least[span][high - 2**span + 1])
+        return best, firsts[min(ends, key=lambda j: firsts[j][0])]
 
 
 def check_events(report, events, file, view, tracks, entities, streams, start, end, example):
