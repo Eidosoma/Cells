@@ -650,9 +650,11 @@ where it is wrong in the document itself.
   page asks them of the runs it shows.
 - **The fixtures:** `bodies-in-medium` (and its many bodies, `--medium-bodies`) opens on its own whole picture: its
   level seen through as a volume, what every body took, every body's trail with body-0's standing out, and body-0's card
-  open (body-0 is the body the hint keeps in the middle). `comparisons` is wrong against its runs in each of the four: a
-  field no run gives, seen through; the speed as an exchange (as-set's is a quantity, with-inertia has none); the trails
-  of the body, whose place no run records; the card of a part no run declares. The producer's guide's example of bodies
+  open (body-0 is the body the hint keeps in the middle). `comparisons` is wrong against its runs in three of the four:
+  the speed as an exchange (as-set's is a quantity, with-inertia has none); the trails of the body, whose place no run
+  records; the card of a part no run declares. It shows no field, since its runs give none and the view shows the first
+  field a run shown gives; a field wrong against a run, seen through or a volume of a rule, is planted in copies in the
+  tests. The producer's guide's example of bodies
   that take from a level on a grid gives the four, and records its bodies' places for their trails.
 - **Held by tests:** the parity file's rows of what drops the document and what does not, in both validators; one
   rule in both languages, in the document and against every run of every fixture (the ways of every field, a place of

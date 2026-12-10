@@ -1525,6 +1525,7 @@ const NOT_DROPPED = [
   { ...COMPARED, name: "a strip of a number", make: (b) => b.hints((d) => (d.charts[0].kind = "strip")) },
   { ...COMPARED, name: "an entity no run declares, kept in the middle", make: (b) => b.hints((d) => (d.opening.centre_on = "nobody")) },
   { ...COMPARED, name: "a field no run gives", make: (b) => b.hints((d) => (d.opening.fields = ["level"])) },
+  { ...COMPARED, name: "a field no run gives, seen through", make: (b) => b.hints((d) => (d.opening.fields = [{ field_id: "level", drawn: ["volume"] }])) },
   { ...COMPARED, name: "a preset in a frame no run declares", make: (b) => b.hints((d) => (presetOf(d).frame_id = "rig")) },
   { ...COMPARED, name: "nine charts, one past the first eight opened", make: (b) => b.hints((d) => d.charts.push(...Array.from({ length: 7 }, (_, k) => ({ chart_id: `more-${k}`, series: [{ track_id: "angle" }] })))) },
   { ...COMPARED, name: "a time at the end of its run", make: (b) => b.hints((d) => Object.assign(d.opening, { time_s: 1, side: "at" })) },
@@ -1534,8 +1535,8 @@ const NOT_DROPPED = [
   { ...COMPARED, name: "a refused pick alone, with no time", make: (b) => b.hints((d) => (delete d.opening.comparison_id, delete d.opening.time_s, delete d.opening.side, (d.opening.run_ids = ["drag-quadrupled"]))) },
   { of: "populations", run: "bodies-a", name: "a population's track with no member named", make: (b) => b.hints((d) => (d.charts = [{ chart_id: "sizes", series: [{ track_id: "sizes" }] }])) },
   // The four additions wrong only against a run, or a word no reader knows: the fixture comparisons is wrong against its
-  // runs in each of the four as it is (a field no run gives, the speed as an exchange, the trails of a body whose place no
-  // run records, a part no run declares); and these.
+  // runs in three of the four as it is (the speed as an exchange, the trails of a body whose place no run records, a part
+  // no run declares; "a field no run gives", above, is the fourth); and these.
   { ...COMPARED, name: "a way of drawing a field that no reader knows", make: (b) => b.hints((d) => (d.opening.fields = [{ field_id: "level", drawn: ["cutaway"] }])) },
   { of: "field-rule", run: "rising", name: "a volume of a field given by a rule", make: (b) => b.hints((d) => (d.opening = { fields: [{ field_id: "level", drawn: ["volume", "level"] }] })) },
   { of: "bodies-in-medium", run: "swimming", name: "an exchange of an entity that is none of its bodies", make: (b) => b.hints((d) => (d.opening.exchange = { track_id: "uptake", entity_id: "medium" })) },
@@ -1588,10 +1589,10 @@ test("the reader's hint: what a package opens on, its charts in order with what 
   // each run cannot give, in the opening's left and in each one's own.
   const compared = await (await openPackage(folderResolver(path.join(play, "comparisons")))).hint();
   assert.deepEqual([compared.opening.comparison_id, compared.opening.arms.map((arm) => arm.run_id), compared.opening.run_id, compared.opening.side], ["two-models", ["as-set-0", "with-inertia"], "as-set-0", "before"]);
-  const four = (runId, noTrack) => [`the run gives no field 'level'`, noTrack ? "the run records no track 'speed' to show what moved" : "the track 'speed' is not an exchange", "the run records no place of 'body-0' in the world for a trail", "the run declares no entity 'shaft-9' to open the card of"].map((says) => ({ run_id: runId, says }));
-  assert.deepEqual(compared.opening.left, [...four("as-set-0", false), { run_id: "with-inertia", says: "the run records no track 'speed' to colour by" }, ...four("with-inertia", true)]);
+  const three = (runId, noTrack) => [noTrack ? "the run records no track 'speed' to show what moved" : "the track 'speed' is not an exchange", "the run records no place of 'body-0' in the world for a trail", "the run declares no entity 'shaft-9' to open the card of"].map((says) => ({ run_id: runId, says }));
+  assert.deepEqual(compared.opening.left, [...three("as-set-0", false), { run_id: "with-inertia", says: "the run records no track 'speed' to colour by" }, ...three("with-inertia", true)]);
   assert.deepEqual([compared.opening.fields_drawn, compared.opening.exchange.left, compared.opening.trails_of.left, compared.opening.select.left], [
-    [{ field_id: "level", drawn: ["volume"], said: [], left: [] }], [four("as-set-0", false)[1], four("with-inertia", true)[1]], [four("as-set-0")[2], four("with-inertia")[2]], [four("as-set-0")[3], four("with-inertia")[3]],
+    [], [three("as-set-0", false)[0], three("with-inertia", true)[0]], [three("as-set-0")[1], three("with-inertia")[1]], [three("as-set-0")[2], three("with-inertia")[2]],
   ]);
   assert.deepEqual(compared.charts.map((chart) => chart.left), [[{ run_id: "with-inertia", series: 0, says: "the run records no track 'speed'" }], []]);
   // A document that uses none of the four answers as before, key for key: comparisons with the four taken out.

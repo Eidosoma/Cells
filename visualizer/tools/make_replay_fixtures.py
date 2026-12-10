@@ -1964,13 +1964,14 @@ def comparisons(out):
     ]
     # How it is best first shown (revision 2.0, step 7): the two models just before the setting changes, its time held
     # against as-set's first repeat. The speed is as-set's alone (with-inertia calls it spin), so its chart and its colour
-    # are wrong against one of the two runs: no breach, and the reader says so for that run. Each of the four additions to
-    # an opening (approved 10 December 2026) is wrong against its runs too: a field no run gives, seen through; the speed
-    # as an exchange (as-set's is a quantity, and with-inertia has none); the trails of the body, whose place no run
-    # records; and the card of a part no run declares.
+    # are wrong against one of the two runs: no breach, and the reader says so for that run. Three of the four additions to
+    # an opening (approved 10 December 2026) are wrong against its runs too: the speed as an exchange (as-set's is a
+    # quantity, and with-inertia has none); the trails of the body, whose place no run records; and the card of a part no
+    # run declares. It shows no field (its runs give none: the view shows the first field a run shown gives), and a field
+    # wrong against a run is planted in the tests.
     hints = hinted(folder, {
         "says": "Opens on the two models just before the setting changes: the speed with no inertia, and the turns a second of the shaft.",
-        "opening": {"comparison_id": "two-models", "time_s": 0.5, "side": "before", "camera_preset_id": "side", "centre_on": "shaft-0", "colour_by": {"track_id": "speed"}, "fields": [{"field_id": "level", "drawn": ["volume"]}], "exchange": {"track_id": "speed"}, "trails_of": "body-0", "select": "shaft-9"},
+        "opening": {"comparison_id": "two-models", "time_s": 0.5, "side": "before", "camera_preset_id": "side", "centre_on": "shaft-0", "colour_by": {"track_id": "speed"}, "exchange": {"track_id": "speed"}, "trails_of": "body-0", "select": "shaft-9"},
         "charts": [
             {"chart_id": "speed", "label": "The speed with no inertia", "series": [{"track_id": "speed"}]},
             {"chart_id": "turns", "series": [{"track_id": "angle", "worked": "turns"}]},
