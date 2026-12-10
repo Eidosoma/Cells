@@ -92,7 +92,7 @@ def member_bytes(archive, info, claim):
     """A .npz member's bytes, held to the least of its descriptor's claim and a data file's limit
     (C.RESOURCE_LIMIT) before and while it is decompressed: by the size the archive's directory
     states, and by reading no more than one byte past the limit, since a directory can lie (F8 of
-    the search, 10 December 2026, the lane's proposal: a .npz of 4.2 MB held 4 GiB of zeros, and
+    the search, agreed by the lead on 10 December 2026: a .npz of 4.2 MB held 4 GiB of zeros, and
     MemoryError went out of the validator). ValueError past it: npz.member."""
     if info.file_size > claim:
         raise ValueError("the member is larger than its descriptor says")  # as it was said
@@ -950,8 +950,8 @@ class Package:
         self.parsed[path] = data
         self.unparsed.discard(path)
         # At most C.PLACES_LIMIT paths of a machine are said of a document, each written where it
-        # is said, and a last line says how many more there are (F6 of the search, the lane's
-        # proposal: a key of a million characters over 7,000 places ran out of memory). Every place
+        # is said, and a last line says how many more there are (F6 of the search, agreed by the
+        # lead: a key of a million characters over 7,000 places ran out of memory). Every place
         # of a number that is not finite is kept, as its parts (finite_under).
         found = machine_paths(data)
         if len(found) > C.PLACES_LIMIT:  # the 16 said are those the reader says (walked)
@@ -5004,7 +5004,7 @@ def check_on_fields(
     supports = segment_supports(view)
     presents, total = {}, 0
     # The bytes the run's fields declare, from the descriptors alone, said before any mask or row
-    # of them is read (F3 of the search, 10 December 2026, the lane's proposal): every present
+    # of them is read (F3 of the search, agreed by the lead on 10 December 2026): every present
     # mask, every field track entry's arrays and every level's, as declared, which the total read
     # below never passes. Over the limit, nothing of the fields is read.
     declared = fields_declared(index, fields, sound, tracks)

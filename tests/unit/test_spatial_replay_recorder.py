@@ -2355,10 +2355,11 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     said["events"][0]["timing"] = {"kind": "exact", "time_s": 0.123456789, "sequence": 0}
     events_path.write_text(json.dumps(said) + "\n")
     assert checked_in_child(tmp_path / "entries") == "['event.boundary', 'track.segment'] 32000\n"
-    # And an id is at most C.ID_LIMIT characters (the lane's proposal, found in this round's own
-    # search: an id quoted in a sentence said for each of many items that do not hold it cost
-    # their product; about 0.2 s, one child): `setting` named by a million characters, with those
-    # 16,000 entries, is track.id once (each entry quoted the id: 47 s).
+    # And an id is at most C.ID_LIMIT characters (the lane's proposal, put to the lead and not yet
+    # answered; found in the bounds round's own search: an id quoted in a sentence said for each of
+    # many items that do not hold it cost their product; about 0.2 s, one child): `setting` named
+    # by a million characters, with those 16,000 entries, is track.id once (each entry quoted the
+    # id: 47 s).
     long = "s" * 1_000_000
     setting["track_id"] = long
     view_path.write_text(json.dumps(view) + "\n")
@@ -2436,7 +2437,7 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     view["frames"].append({**chained, "frame_id": stop, "parent_frame_id": stop})
     view_path.write_text(json.dumps(view, separators=(",", ":")) + "\n")
     assert bounded(code) == f"20000 {'q' * 56} ...\n"
-    # F6, the lane's proposal (about 1 s): a view given a key of a million characters over 7,000
+    # F6, agreed by the lead (about 1 s): a view given a key of a million characters over 7,000
     # paths of a machine, and another over 7,000 numbers too large for 64 bits. Places are carried
     # as their parts, and at most C.PLACES_LIMIT of a code are written: 16 said and one last line
     # (each place written whole ran past the child's 2 GiB).
@@ -2580,7 +2581,7 @@ def test_many_maps_over_many_axes_cost_their_maps(tmp_path):
     )
     # Since F2 (an array has at most C.AXES_LIMIT axes) it is refused before its maps are read.
     assert bounded(code) == "False ['array.descriptor']\n"
-    # F2 of the search (the lane's proposal, about 0.1 s more): an array of 100,000 axes is
+    # F2 of the search (agreed by the lead, about 0.1 s more): an array of 100,000 axes is
     # array.descriptor before any product of its shape is taken (the bigint product took 43 s); one
     # of 300 axes the same, where its row's bytes had more digits than str() writes; and one of 8
     # axes of 2**53 - 1 is chunk.length, its row said past a data file (the sentence raised
@@ -2702,7 +2703,7 @@ def test_a_path_or_a_member_that_cannot_be_read_is_said_and_nothing_throws(tmp_p
         "    print('refused')\n"
     )
     assert bounded(code) == "refused\n"
-    # F8 of the search, the lane's proposal (about 0.1 s more, one child): a member is held to the
+    # F8 of the search, agreed by the lead (about 0.1 s more, one child): a member is held to the
     # least of its descriptor's claim and a data file's limit (here made 4,096 bytes) by the size
     # its archive's directory states, before it is decompressed; one over its claim as it was said.
     code = (
