@@ -62,6 +62,13 @@ const NOTE_CODES = new Set(["capability.optional", "presentation.dropped"]);
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
+/** Whether a JSON value holds a number that is not finite anywhere, nothing made (holds_infinite). */
+function holdsInfinite(data) {
+  if (Array.isArray(data)) return data.some(holdsInfinite);
+  if (isObject(data)) return Object.values(data).some(holdsInfinite);
+  return typeof data === "number" && !Number.isFinite(data);
+}
+
 /** Where a JSON value holds a number that is not finite: a literal too large for a 64-bit number (infinite_paths). */
 function infinitePaths(data, at = null) {
   if (Array.isArray(data)) return data.flatMap((value, k) => infinitePaths(value, placeOf(at, "index", k)));
@@ -72,8 +79,9 @@ function infinitePaths(data, at = null) {
 /**
  * The lead's ruling of 9 December 2026: a number of JSON that is not finite (a literal too large for a 64-bit number) is
  * value.finite wherever a validator reads a number, and nothing more is said of that field. Each problem said of a field of
- * a document (or of an object that holds it) where such a number stands (`infinite`: document -> its places) is said as
- * value.finite in its place; what is said of another field stands. The tools' validator holds the same (finite_said).
+ * a document (or of an object that holds it) where such a number stands (`infinite`: document -> its data, where it holds
+ * one) is said as value.finite in its place; what is said of another field stands. The tools' validator holds the same
+ * (finite_said).
  */
 const SEPARATOR = /[.[]/g;
 
@@ -137,11 +145,12 @@ const problemKey = (item) => JSON.stringify([item.code, item.file, item.field].m
 export function finiteSaid(problems, infinite) {
   const asked = new Map(); // file -> the fields said of it (finiteUnder finds those over its places)
   for (const item of problems) {
-    if (item.code === "value.finite" || !infinite.get(item.file)?.length || typeof item.field !== "string") continue;
+    if (item.code === "value.finite" || !infinite.has(item.file) || typeof item.field !== "string") continue;
     if (!asked.has(item.file)) asked.set(item.file, new Set());
     asked.get(item.file).add(item.field);
   }
-  const held = new Map([...asked].map(([file, fields]) => [file, finiteUnder(infinite.get(file), [...fields].sort())]));
+  // Each document's places found only here, one document at a time (C1 of the bounds round's search).
+  const held = new Map([...asked].map(([file, fields]) => [file, finiteUnder(infinitePaths(infinite.get(file)), [...fields].sort())]));
   for (const item of problems) {
     const field = item.field;
     if (item.code === "value.finite" || typeof field !== "string" || !held.get(item.file)?.has(field)) continue;
@@ -153,7 +162,7 @@ export function finiteSaid(problems, infinite) {
 
 /**
  * A document's data, or undefined where it is not UTF-8 JSON. Every document is read for a path of a machine as it is
- * parsed, and for its numbers that are not finite (`infinite`, document -> places, where given: finiteSaid).
+ * parsed, and for its numbers that are not finite (`infinite`, document -> its data where it holds one, where given: finiteSaid).
  */
 function parse(buffer, file, add, field = null, infinite = null) {
   let data, text;
@@ -173,7 +182,9 @@ function parse(buffer, file, add, field = null, infinite = null) {
     return undefined;
   }
   checkMachinePaths(add, data, file);
-  infinite?.set(file, infinitePaths(data)); // every place, as its parts (finiteUnder; F6 of the search)
+  // A document that holds a number that is not finite is kept, its places found where a problem is said of it (C1 of the
+  // bounds round's search: every place of every document kept for the whole check, 2.26 GB from 126 MB of 1e400).
+  if (holdsInfinite(data)) infinite?.set(file, data);
   return data;
 }
 
@@ -217,7 +228,7 @@ export async function openPackage(resolver, { supports = SUPPORTED } = {}) {
 export class ReplayPackage {
   constructor({ resolver, manifest, level, problems, notes, supports, infinite = new Map() }) {
     this.resolver = resolver;
-    /** Each document read, by its path: the places of its numbers that are not finite (finiteSaid). */
+    /** Each document read that holds a number that is not finite, by its path: its data (finiteSaid finds the places). */
     this.infinite = infinite;
     this.manifest = manifest;
     this.level = level;
