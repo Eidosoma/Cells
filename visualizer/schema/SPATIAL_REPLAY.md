@@ -427,7 +427,7 @@ fixtures write `provider_ref` and `says`) are not read. Every track, frame, shap
 | `instance_kind` | `individual`, `aggregate` or `context` | required | | `entity.field` |
 | `lifetime` | object | required | `birth_s` and `death_s`, each present, each a time or `null` (the run's start, the run's end); where both are numbers, `birth_s` is before `death_s`. The entity is alive over `[birth_s, death_s)` (rule 5). | `entity.field`, `capability.undeclared` |
 | `frame_id` | id | optional | A declared frame or `world`. | `entity.field` |
-| `taxon` | whole number | optional | An identifier of the NCBI Taxonomy for the organism the entity is of: a whole number from 1 to the whole-number limit, judged by its value (`83333.0` is 83333), never `true` or `false`, words or a number with a fraction part (the lead's ruling of 9 December 2026, step 8). No validator looks it up. The recorder takes an exact `int` alone (D487). | `entity.field`, `value.finite` |
+| `taxon` | whole number | optional | An identifier of the NCBI Taxonomy for the organism the entity is of: a whole number from 1 to the whole-number limit, judged by its value (`83333.0` is 83333), never `true` or `false`, words or a number with a fraction part (the lead's ruling of 9 December 2026, step 8; held on an entity and on a subject as on a body model, in both validators, approved by the lead on 9 December 2026). No validator looks it up. The recorder takes an exact `int` alone (D487). | `entity.field`, `value.finite` |
 
 Invented numbers (the fixture `many-turns`):
 
@@ -892,9 +892,18 @@ or a track is of the kind `field`, whatever it gives (`capability.undeclared`).
   `FIELDS.md`, "The limits proposed", answer 6, and "Built" for what was measured): a grid has fewer than 2<sup>32</sup>
   values (both validators, `field.grid`); one brick of one row is at most 4 MiB (both validators, `chunk.brick`); a
   run's fields over all levels, with their present masks, are at most 4 GiB (both validators, `size.cap`, and the
-  packager writes no more; provisional: about 1 GiB was measured to pass end to end on 9 December 2026, and the lead's
+  packager writes no more; provisional: measured end to end up to it on 9 December 2026 (`FIELDS.md`, "Built", the scale round): 3.98 GiB passes without running out of memory, with the reader's whole check paced, and the lead's
   condition for promotion to `@3` stands in `FIELDS.md`, "The limits proposed"); the reader holds at most 256 MiB of a run's resources while a field is shown (the reader,
   by its budget). The working volume on the card is the view's, and is not built.
+
+**When a field's rows are held** (the scale round, `FIELDS.md`, "Built"). Both validators read a field's entry one
+saved row at a time, and say what they hold of it once every row is read, so that what they hold does not grow with the
+saved times: a value not finite, a mask over 1, the chunks' times; each chunk's least and most; the rows its medium is
+sampled in; and each level made again from that row of level 0. A reader that plays a run before its whole check has
+ended holds each chunk it draws to its resource's digest, to being finite and to its time bounds as it reads it (as
+every array's), and draws a saved row of a field only once its whole check has held that row (the reader's
+`RunView.fieldRowsHeld`); it never says a run sound before its check has ended, and refuses it from the moment its check
+finds a row failing or says a problem.
 
 **The value at a place and a time** (the reader's `RunView.field`, the engine's `grid_value` and `lerp` in the name
 table: the same 64 bits, held by a test). Along each axis the place's fraction of the spacing from the low corner is
@@ -1275,7 +1284,7 @@ Exactly three lists, each required and each possibly empty: `physical_approximat
 | `applies_to` | `"run"`, or object | required | The run; or an object of one or more of `tracks`, `entities` and `representations` (no other), each a list of at least one string, each an id the view declares there. | `detail.field`, `detail.applies` |
 | `says` | words | required | The declaration in words. | `detail.field` |
 | `stage` | `source` or `packaging` | optional, `recording_reduction` only | Where the reduction was made; absent, the source. On another list's entry it is refused. The tools' validator refuses `packaging` in a source package. | `detail.field` |
-| `label`, `pieces`, `parameters`, `reads`, `sets` | below | optional, `physical_approximation` only | What models a part (revision 2.0, step 8): on another list's entry each is refused. | `detail.field` |
+| `label`, `pieces`, `parameters`, `reads`, `sets` | below | optional, `physical_approximation` only | What models a part (revision 2.0, step 8): on another list's entry each is refused by name (approved by the lead on 9 December 2026). | `detail.field` |
 
 The named fields of each list, held to their type where they are given (any other field is passed over):
 
@@ -1360,7 +1369,7 @@ that kind's ports. A view that lists any requires `body_model@1` (`capability.un
   body) or a bound turning part (a place of the parts); a place the kind names, each of the body or of its parts; a
   display the place takes; and a quantity of one number of a role the display takes: `tint` a level or a category
   (`state`, `categorical`), `level` a level (`state`), `beads` a rate (`rate`) that is signed (its `sign` in words: the
-  lane's reading, open to the lead) or `directed`, and no category (answer 6).
+  lane's reading, approved by the lead on 9 December 2026) or `directed`, and no category (answer 6; the roles each display takes, approved by the lead on 9 December 2026).
 
 **The registry of kinds,** in the name table (`body_kinds`, with `body_displays`; answer 6):
 
@@ -1368,8 +1377,9 @@ that kind's ports. A view that lists any requires `body_model@1` (`capability.un
 | --- | --- | --- | --- | --- | --- |
 | `rod_bacterium` | `pose`, `shape` | `capsule` | `cell_membrane`, `outer_surface` | `flagellum` | `envelope` (body: `tint`), `cytoplasm` (body: `level`), `filament` (parts: `tint`), `motor` (parts: `beads`) |
 
-The display each place takes is the lane's choice, open to the lead: it is the one the viewer's library gives each place
-(`src/bodies/rod_bacterium.js`).
+The first kind, `rod_bacterium`, as the table gives it (its required ports, its shape's form and what it may stand
+for, the role `flagellum`, its four places), and the display each place takes, the lane's choice, are approved by the lead on 9 December 2026: the
+display is the one the viewer's library gives each place (`src/bodies/rod_bacterium.js`).
 
 **What a viewer holds, and no validator** (`BODY_MODELS.md`): that it has a model of the kind and a file for the taxon,
 that the declared shape's size is one the organism can have, and that a part whose `foot` is `mount` stands on the
@@ -1566,7 +1576,8 @@ their own marks; these are new):
 
 **A data file** is read whole, no further than the length its entry in `resources` gives, and held to that length
 (`resource.length`) and to its SHA-256 (`resource.digest`); an entry that gives a length over 1 GiB is not read
-(`size.cap`). Every file `resources` lists is read so, whether a chunk names it or not. A `float64` or `float32` array
+(`size.cap`); a source whose arrays pass 1 GiB has more than one data file, each array whole in one (the recorder
+begins a further one where the next array would pass the cap). Every file `resources` lists is read so, whether a chunk names it or not. A `float64` or `float32` array
 that a segment, a track or a domain's epoch names holds only finite values (`value.finite`): a missing value is
 masked, never `NaN`. Neither validator reads the values of an array that nothing names.
 

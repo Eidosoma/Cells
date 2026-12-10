@@ -4062,6 +4062,145 @@ test("a body's model and what models a part, as the reader keeps them: the conve
   assert.deepEqual([turned.cases, turned.runs, turned.only.map((item) => [item.id, item.run]), await compared.modelPairs("two-models", [first, first]), await compared.modelPairs("two-models", [first, "nothing"])], [[second, first], ["with-inertia", "as-set-0"], [["inertia", "a"]], null, null]);
 });
 
+test("many bodies read without waste (the scale round): every frame in the world at once, the same 64 bits as frame(); every phase at once as sample() reads it; nothing made for a frame", async () => {
+  // Its seconds: about 1 (two runs, 33 times on both sides). Its reason: the reader's typed calls for many bodies, which
+  // the view's builder draws 32 bodies of five turning parts with. framesAt composes each frame once along its parents,
+  // each parent's world used by its children; it is held bit for bit to frame(), which composes each frame alone.
+  const bits = (x) => new BigUint64Array(new Float64Array([x]).buffer)[0];
+  for (const [name, runId] of [["moving-rod", "rates-1"], ["bodies-in-medium", "swimming"]]) {
+    const run = await open(name, runId);
+    let compared = 0;
+    for (let k = 0; k <= 32; k += 1) {
+      const time = run.start + ((run.end - run.start) * k) / 32;
+      for (const side of ["at", "before"]) {
+        await run.prepare(time, { side });
+        const typed = run.framesAt(time, side);
+        for (const [n, id] of typed.ids.entries()) {
+          const one = run.frame(id, time, side);
+          assert.equal(Boolean(typed.valid[n]), one.available, `${name} ${id} at ${time} (${side})`);
+          if (!one.available) continue;
+          for (let c = 0; c < 3; c += 1) assert.equal(bits(typed.positions[3 * n + c]), bits(one.position[c]), `${name} ${id}`);
+          for (let c = 0; c < 4; c += 1) assert.equal(bits(typed.orientations[4 * n + c]), bits(one.orientation[c]), `${name} ${id}`);
+          compared += 1;
+        }
+        // Every phase track's every entity at once, as sample() reads each.
+        const phases = run.phasesAt(time, side);
+        for (const [m, id] of phases.ids.entries()) {
+          for (let n = phases.starts[m]; n < phases.starts[m + 1]; n += 1) {
+            const one = run.sample(id, time, side, { entity: n - phases.starts[m] });
+            assert.deepEqual([Boolean(phases.valid[n]), phases.valid[n] ? phases.values[n] : null], [one.status !== "unavailable" && one.status !== "loading", one.value ?? null], `${name} ${id}`);
+          }
+        }
+      }
+    }
+    assert.ok(compared > (name === "moving-rod" ? 300 : 10000), `${name}: ${compared}`);
+    // The run's own buffers at every call, and the ids, the same list; or the caller's own arrays where given. Nothing
+    // in the answer grows with the frames but those typed arrays.
+    const once = run.framesAt(run.start), again = run.framesAt(run.end);
+    assert.deepEqual([once.positions === again.positions, once.orientations === again.orientations, once.valid === again.valid, once.ids === again.ids, Object.keys(once).sort()], [true, true, true, true, ["count", "ids", "orientations", "positions", "status", "valid"]]);
+    const mine = { positions: new Float64Array(3 * once.count), orientations: new Float64Array(4 * once.count), valid: new Uint8Array(once.count) };
+    const written = run.framesAt(run.start, "at", mine);
+    assert.deepEqual([written.positions === mine.positions, written.orientations === mine.orientations, written.valid === mine.valid], [true, true, true]);
+    assert.deepEqual([run.phasesAt(run.start).values === run.phasesAt(run.end).values, run.phasesAt(run.start).ids === run.phasesAt(run.end).ids], [true, true]);
+  }
+  // Nothing read yet: loading, with what it needs.
+  const fresh = await open("moving-rod", "rates-1"), needs = new Set();
+  assert.deepEqual([fresh.framesAt(0.5, "at", { needs }).status, needs.size > 0], ["loading", true]);
+});
+
+test("an exchange's totals tell a row masked from a row that moved nothing: the rows read of each body, beside its total", async () => {
+  // Its seconds: under one. Its reason: the view's chart of a body's rows drew both at 0. Each body's rows read over a
+  // stretch, counted here again from the arrays themselves (its mask's 1s in the rows the stretch holds), is the answer's
+  // `read`; a body asked for alone gives `rows_read`.
+  const taken = await open("field-exchange", "taken");
+  await taken.prepareExchange("level-exchange", 0, 1);
+  const track = taken.view.tracks.find((item) => item.track_id === "level-exchange"), bodies = track.entity_ids;
+  const counted = new Array(bodies.length).fill(0);
+  for (const entry of track.segments) {
+    const segment = taken.streams.get(track.stream_id).segments.find((one) => one.id === entry.segment_id);
+    const times = taken.store.chunk(segment.timeId, 0), mask = taken.store.descriptor(entry.arrays.validity);
+    for (let row = 0; row < times.length; row += 1) {
+      if (!(times[row] > 0 && times[row] <= 1)) continue;
+      const at = taken.store.row(entry.arrays.validity, row);
+      for (let k = 0; k < bodies.length; k += 1) counted[k] += at.values[at.offset + k];
+    }
+    assert.equal(mask.dtype, "uint8");
+  }
+  const totals = taken.exchangeTotals("level-exchange", 0, 1);
+  assert.deepEqual([totals.read instanceof Uint32Array, [...totals.read], [...totals.totals]], [true, counted, [32, -16, 7, 4.375, 3.5, 2, 2]]);
+  assert.equal(taken.exchangeTotals("level-exchange", 0, 1, { entity: "body-3" }).rows_read, counted[3]);
+  // A stretch with no row read of a body: its total 0 and none read (masked, nothing said), never a 0 that moved nothing.
+  const early = taken.exchangeTotals("level-exchange", 0, 0.125);
+  for (const [k, total] of [...early.totals].entries()) if (early.read[k] === 0) assert.equal(total, 0);
+});
+
+test("the whole check, paced (the scale round): the same verdict, the page given back between its steps, each row of a field held, and stopped by a signal", async () => {
+  // Its seconds: about 1 (field-grid and bodies-in-medium checked three times each). Its reason: the reader's check of a
+  // field a row at a time, run as a page would run it, which no other test reaches with a slice.
+  for (const name of ["field-grid", "bodies-in-medium"]) {
+    const folder = path.join(play, name);
+    let pauses = 0;
+    const plain = await checkPackage(folderResolver(folder));
+    const paced = await checkPackage(folderResolver(folder), { slice: 0, pause: async () => (pauses += 1) });
+    assert.deepEqual([paced, plain.readable], [plain, true]);
+    assert.ok(pauses > 10, `${name}: ${pauses}`);
+    const run = await open(name, name === "field-grid" ? "solved" : "swimming");
+    const told = [];
+    await run.verify({ slice: 0, pause: async () => {}, onProgress: (step) => told.push(step.done) });
+    const rows = run.read.grids.entries.reduce((sum, item) => sum + run.store.descriptor(item.arrays.value).shape[0], 0);
+    assert.deepEqual([run.check.state, [...run.check.held.values()].reduce((sum, held) => sum + held.size, 0), told.length > 0, told.every((n, k) => k === 0 || n >= told[k - 1])], ["sound", rows, true, true]);
+    // Before its check a run's field rows are not held; while it runs, only those it has reached; once sound, every one.
+    const field = run.read.grids.entries[0].field, before = await open(name, name === "field-grid" ? "solved" : "swimming");
+    assert.deepEqual([before.fieldRowsHeld(field, before.start), run.fieldRowsHeld(field, run.start)], [false, true]);
+    let midway = null;
+    const watched = await open(name, name === "field-grid" ? "solved" : "swimming");
+    await watched.verify({ slice: 0, pause: async () => {
+      if (midway === null && watched.check.held.size) midway = [watched.check.state, watched.fieldRowsHeld(field, watched.end)];
+    } });
+    assert.deepEqual(midway, ["checking", false]);
+    // A run is refused from the moment its check finds a field's row failing, before the words are said once the field's
+    // rows are all read: a level's value made wrong in a copy (its data file and its digest written anew), and the state
+    // and the problems seen at each pause.
+    if (name === "field-grid") {
+      const copy = path.join(scratch, "refused-at-once", name);
+      cpSync(folder, copy, { recursive: true });
+      const index = JSON.parse(readFileSync(path.join(copy, "runs", "solved", "replay.json"), "utf8"));
+      const level = Object.entries(index.arrays).find(([id]) => /-l2$/.test(id))[1], chunk = level.chunks[0];
+      const file = path.join(copy, "runs", "solved", chunk.resource), bytes = readFileSync(file);
+      bytes.writeFloatLE(bytes.readFloatLE(chunk.byte_offset) + 0.5, chunk.byte_offset);
+      writeFileSync(file, bytes);
+      index.resources[chunk.resource].sha256 = createHash("sha256").update(bytes).digest("hex");
+      const indexText = `${JSON.stringify(index, null, 1)}\n`;
+      writeFileSync(path.join(copy, "runs", "solved", "replay.json"), indexText);
+      const manifest = JSON.parse(readFileSync(path.join(copy, "experiment_package.json"), "utf8"));
+      for (const entry of manifest.runs) if (entry.documents?.["runs/solved/replay.json"]) entry.documents["runs/solved/replay.json"] = { byte_length: Buffer.byteLength(indexText), sha256: createHash("sha256").update(indexText).digest("hex") };
+      writeFileSync(path.join(copy, "experiment_package.json"), `${JSON.stringify(manifest, null, 1)}\n`);
+      const opened = await (await openPackage(folderResolver(copy))).openRun("solved"), seen = new Set();
+      await opened.verify({ slice: 0, pause: async () => seen.add(`${opened.check.state} ${opened.problems.length}`) });
+      assert.deepEqual([opened.check.state, opened.problems.map((problem) => problem.code), opened.fieldRowsHeld(field, opened.start)], ["refused", ["field.level"], false]);
+      assert.ok(seen.has("checking 0") && seen.has("refused 0"), [...seen].join(", "));
+    }
+    // A data file the check let go and reads again that is no longer as its index says (each data file given with one
+    // byte changed from its second read on): said where it is read again, as the tools' validator says it, and the run
+    // refused, none of its rows held.
+    const reads = new Map(), changed = folderResolver(folder), readFirst = changed.read.bind(changed);
+    changed.read = async (file, options) => {
+      const raw = await readFirst(file, options);
+      reads.set(file, (reads.get(file) ?? 0) + 1);
+      if (reads.get(file) < 2 || !file.endsWith(".bin")) return raw;
+      const bytes = new Uint8Array(raw.slice(0));
+      bytes[0] ^= 1;
+      return bytes.buffer;
+    };
+    const reread = await (await openPackage(changed)).openRun(name === "field-grid" ? "solved" : "swimming");
+    await reread.verify();
+    assert.deepEqual([[...reads.values()].some((n) => n > 1), reread.check.state, reread.problems.some((problem) => problem.code === "resource.digest"), reread.fieldRowsHeld(field, reread.start)], [true, "refused", true, false]);
+    const stop = new AbortController();
+    stop.abort(new Error("stopped by the page"));
+    await assert.rejects(checkPackage(folderResolver(folder), { signal: stop.signal }), /stopped by the page/);
+  }
+});
+
 test("what the views asked of the reader: a population's poses at once, a member's rows, life, places and series, and a grid's calls in the view's spelling, a read a seek cancels among them", async () => {
   // Its seconds: about 0.3 (four runs opened). Its reason: the reader's calls the views asked for (VIEWER_AND_PACKAGER.md,
   // section 13.1, and step 6's first half), which no other test reaches. By hand: in the fixture field-exchange's run

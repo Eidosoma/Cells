@@ -53,6 +53,7 @@ import io
 import itertools
 import json
 import math
+import operator
 import re
 import stat
 import sys
@@ -651,11 +652,16 @@ class Package:
 
     # ---- files, capped and never followed through a link
 
-    def file_bytes(self, path, limit, *, field=None, missing="path.missing", cap="size.cap", cap_words=None):
-        """A file's bytes by its path in the package, read only where it is a plain file under the cap; else None,
-        with the problem said once. `missing=None`: a file that is not there is no problem. `cap`: the code of a file
-        over the cap, where a kind of document has its own; `cap_words`, what the limit is, where it is not this
-        reader's cap (a data file is read no further than the length its index gives)."""
+    def file_bytes(
+        self, path, limit, *, field=None, missing="path.missing", cap="size.cap", cap_words=None,
+        keep=True,
+    ):
+        """A file's bytes by its path in the package, read only where it is a plain file under the
+        cap; else None, with the problem said once. `missing=None`: a file that is not there is no
+        problem. `cap`: the code of a file over the cap, where a kind of document has its own;
+        `cap_words`, what the limit is, where it is not this reader's cap (a data file is read no
+        further than the length its index gives). `keep=False`: the bytes are not kept here (a data
+        file's, which its index keeps under a budget: Index.resource)."""
         if path in self.raw:
             return self.raw[path]
         if path in self.failed:
@@ -663,7 +669,7 @@ class Package:
         raw = self.read_file(path, limit, field, missing, cap, cap_words)
         if raw is None:
             self.failed.add(path)
-        else:
+        elif keep:
             self.raw[path] = raw
         return raw
 
@@ -1125,6 +1131,12 @@ class Index:
         self.package, self.file, self.level = package, file, level
         self.base = C.folder_of(file)
         self.arrays, self.values, self.sound = {}, {}, set()
+        # The data files read and held to their length and digest, the most lately read last, under
+        # DATA_HELD bytes (the last read is kept whatever its size); and each data file's state:
+        # True once it was so held, False where it cannot be (said once).
+        self.held, self.held_bytes, self.state = {}, 0, {}
+        # Each array whose rows were read one at a time: (readable, a value over 1).
+        self.rows_said = {}
         self.broken = set()  # arrays the index declares and that cannot be read on: said once, where they are declared
         self.resources = {}  # each sound entry of `resources`: {byte_length, sha256}, the length a whole number
         self.data = package.json_file(file, C.JSON_LIMIT)
@@ -1318,26 +1330,113 @@ class Index:
             self.resource(name)
 
     def resource(self, name):
-        """A data file's bytes, held to the length and the digest its index gives; None with the problem said (once). A
-        stated length over the cap of a data file is not read; a file is read no further than its stated length."""
+        """A data file's bytes, held to the length and the digest its index gives; None with the
+        problem said (once). A stated length over the cap of a data file is not read; a file is read
+        no further than its stated length. The files read are kept under DATA_HELD bytes, the most
+        lately read kept whatever its size; one let go is read again, and held to its length and
+        digest again, when it is next asked for (the scale round): what the check holds does not
+        grow with the package."""
+        if self.state.get(name) is False:
+            return None
+        raw = self.held.pop(name, None)
+        if raw is not None:
+            self.held[name] = raw  # the most lately used last
+            return raw
         path = C.join(self.base, name)
-        key = ("resource", path)
-        if key in self.values:
-            return self.values[key]
         report, entry = self.package.report, self.resources[name]
         if entry["byte_length"] > C.RESOURCE_LIMIT:
             report.add("size.cap", f"{self.file} gives {path} the length {entry['byte_length']:,}, over this reader's cap of {C.RESOURCE_LIMIT:,} bytes for a data file: it is not read.", path, f"resources.{name}")
-            self.values[key] = None
+            self.state[name] = False
             return None
-        raw = self.package.file_bytes(path, entry["byte_length"], field=f"resources.{name}", cap="resource.length", cap_words=f"the {entry['byte_length']:,} bytes {self.file} gives")
+        # What the file to be read would put over DATA_HELD is let go first, the least lately
+        # used first, so that a large file is never held beside the one it replaces.
+        while self.held and self.held_bytes + entry["byte_length"] > DATA_HELD:
+            self.held_bytes -= len(self.held.pop(next(iter(self.held))))
+        raw = self.package.file_bytes(
+            path, entry["byte_length"], field=f"resources.{name}", cap="resource.length",
+            cap_words=f"the {entry['byte_length']:,} bytes {self.file} gives", keep=False,
+        )
         if raw is not None and len(raw) != entry["byte_length"]:
             report.add("resource.length", f"{path} is {len(raw):,} bytes; {self.file} gives {entry['byte_length']:,}.", path, f"resources.{name}")
             raw = None
         if raw is not None and C.sha256(raw) != entry["sha256"]:
             report.add("resource.digest", f"{path} does not have the SHA-256 that {self.file} gives.", path, f"resources.{name}")
             raw = None
-        self.values[key] = raw
+        if raw is None:
+            self.state[name] = False
+            return None
+        self.state[name] = True
+        self.held[name] = raw
+        self.held_bytes += len(raw)
+        while self.held_bytes > DATA_HELD and len(self.held) > 1:
+            self.held_bytes -= len(self.held.pop(next(iter(self.held))))
         return raw
+
+    def rows_of(self, key):
+        """An array's rows one at a time (a field's arrays: the scale round), for an array whose
+        chunks are all located (sound): a function of a row number giving that row's values as an
+        array of its dtype, in C order over the row's cells and members, or None where a data file
+        it needs cannot be read (said where it was first read). A chunk cut into bricks gives the
+        row's part of each brick of its run (bricks_wrong holds their layout). An array of a source
+        package's npz member is read whole once (read, which says what is wrong with it) and its
+        rows are taken from that."""
+        d = self.arrays[key]
+        code, size = C.DTYPES[d["dtype"]]
+        width = math.prod(d["shape"][1:])  # the numbers of one row
+        located = [
+            self.locator(key, chunk, f"arrays.{key}.chunks[{k}]")
+            for k, chunk in enumerate(d["chunks"])
+        ]
+        if any(where["kind"] != "raw" for where in located):
+            whole = self.read(key)
+            return lambda row: None if whole is None else whole[row * width : (row + 1) * width]
+
+        def part_of(where, at, length):
+            raw = self.resource(where["resource"])
+            if raw is None:
+                return None
+            out = array(code)
+            out.frombytes(raw[where["byte_offset"] + at : where["byte_offset"] + at + length])
+            if sys.byteorder != "little":
+                out.byteswap()
+            return out
+
+        if "bricked" not in d:
+            starts = [chunk["row_start"] for chunk in d["chunks"]]
+
+            def row_of(row):
+                k = bisect.bisect_right(starts, row) - 1
+                at = (row - d["chunks"][k]["row_start"]) * width * size
+                return part_of(located[k], at, width * size)
+
+            return row_of
+        layout, bricks = d["bricked"], d["bricks"]
+        grid, per = layout["grid"], layout["per"]
+        each = math.prod(C.brick_counts(grid, bricks))
+        firsts = [d["chunks"][k]["row_start"] for k in range(0, len(d["chunks"]), each)]
+
+        def bricked_row(row):
+            run = bisect.bisect_right(firsts, row) - 1
+            out = array(code, bytes(width * size))
+            for k in range(run * each, (run + 1) * each):
+                chunk = d["chunks"][k]
+                extent = C.brick_extent(grid, bricks, chunk["brick"])
+                low = [n * b for n, b in zip(chunk["brick"], bricks, strict=True)]
+                count = math.prod(extent) * per
+                part = part_of(located[k], (row - chunk["row_start"]) * count * size, count * size)
+                if part is None:
+                    return None
+                # Each run of cells along the last axis lies whole in the brick and in the grid: one
+                # slice, its place worked out directly (a grid is over z, y and x).
+                line, n = extent[2] * per, 0
+                for lz in range(extent[0]):
+                    for ly in range(extent[1]):
+                        first = (((low[0] + lz) * grid[1] + low[1] + ly) * grid[2] + low[2]) * per
+                        out[first : first + line] = part[n : n + line]
+                        n += line
+            return out
+
+        return bricked_row
 
     def read(self, key):
         """An array's values as one flat array in C order; None where they cannot be read (the problem is said)."""
@@ -1573,6 +1672,11 @@ def element_axis(track):
 # The axis of a quantity's members (quantity_members@1): last, after its entities or a domain's elements. The quantity
 # lists its members once, so no array maps the axis, as an epoch lists a surface's faces and vertices.
 MEMBER_AXIS = "member"
+# Bytes of data files the tools' validator keeps between reads (the scale round): past it the least
+# lately read are let go, and read again, and held to their length and digest again, where they are
+# asked for again. The last one read is kept whatever its size (a source's data file, up to
+# C.RESOURCE_LIMIT).
+DATA_HELD = 256 << 20
 
 
 def quantity_of(track):
@@ -3901,77 +4005,81 @@ def grid_least_most(values, keep, cells, per, rows, box):
     return None if low is None else (low, high)
 
 
-def check_grid_range(report, index, key, values, keep, cells, per):
-    """Each chunk of a field's values, or of a level's, against the least and most it states: both,
-    where any of its values is read (its rows, and its brick's cells where it is cut into bricks),
-    as those values' least and most compared as numbers; neither where none is. A chunk whose keys
-    are not both numbers is said where the array is named (check_ranges)."""
-    d = index.arrays[key]
-    for k, chunk in enumerate(d["chunks"]):
-        given, stated = [name for name in C.RANGE_KEYS if name in chunk], stated_range(chunk)
-        if given and stated is None:
-            continue
-        rows = range(chunk["row_start"], chunk["row_start"] + chunk["row_count"])
-        box = [(0, n) for n in cells]
-        if "bricked" in d:
-            extent = C.brick_extent(cells, d["bricks"], chunk["brick"])
-            sides = zip(chunk["brick"], d["bricks"], extent, strict=True)
-            box = [(b * s, b * s + e) for b, s, e in sides]
-        found = grid_least_most(values, keep, cells, per, rows, box)
-        if found == stated:
-            continue
-        if found is None:
-            said = "gives a least and a most, and no value of its cells is read: it gives neither"
-        else:
-            read = f"its values read run from {found[0]!r} to {found[1]!r}"
-            gave = f"gives {stated[0]!r} to {stated[1]!r}" if stated else "gives none"
-            said = f"{gave}, and {read}"
-        at = f"arrays.{key}.chunks[{k}]"
-        report.add("chunk.range", f"{index.file}: chunk {k} of {key!r} {said}.", index.file, at)
-
-
-def as_dtype(values, dtype):
-    """Numbers as an array of `dtype` stores them: a 64-bit number rounded once to 32 bits for
-    float32 (to nearest, ties to even, as the reader's Math.fround rounds it)."""
-    return list(array(C.DTYPES[dtype][0], values))
-
-
-def level_expected(values, keep, cells, per, rows, factor, at, dtype):
-    """A level of `factor` made from level 0 as the packager makes it (FIELDS.md, "The samples"):
-    (its values, its mask), each flat over [row, z, y, x(, per)] of the level's shape. Of cells, a
-    coarse cell's value is the mean of its fine cells, given only where every one of them is read:
-    their numbers added in a 64-bit sum in C order (z, then y, then x), one member at a time,
-    divided by their count, and rounded once to the dtype; at the grid's high edge a coarse cell
-    holds only the fine cells that remain (the lane's choice, open to the lead). Of nodes, a coarse
-    node is the fine node at `factor` times its place, its value and whether it is read."""
+def level_row(values, keep, cells, per, factor, at, dtype):
+    """One row of a level of `factor` made from that row of level 0 as the packager makes it
+    (FIELDS.md, "The samples"): (its values as an array of the dtype, its mask as bytes of 0 and
+    1), each flat over [z, y, x(, per)] of the level's shape. Of cells, a coarse cell's value is the
+    mean of its fine cells, given only where every one of them is read: their numbers added in a
+    64-bit sum in C order (z, then y, then x), one member at a time, divided by their count, and
+    rounded once to the dtype; at the grid's high edge a coarse cell holds only the fine cells that
+    remain (the lane's choice, open to the lead). Of nodes, a coarse node is the fine node at
+    `factor` times its place, its value and whether it is read. The sums are made an offset at a
+    time (the scale round): the fine cells at each offset (dz, dy, dx) within the coarse cells, in
+    that order, added to every coarse cell at once, into 64-bit typed arrays; so each sum adds the
+    same numbers in the same order as one cell's own loop would."""
     nz, ny, nx = cells
     cz, cy, cx = level_shape(cells, factor)
-    out, valid = [], []
-    for row in range(rows):
-        base = row * nz * ny * nx
+    count, code = cz * cy * cx, C.DTYPES[dtype][0]
+    if at == "node":
+        out, valid = array(code, bytes(array(code).itemsize * count * per)), bytearray(count)
         for z in range(cz):
             for y in range(cy):
+                first, n = ((z * factor) * ny + y * factor) * nx, (z * cy + y) * cx
                 for x in range(cx):
-                    if at == "node":
-                        fine = base + ((z * factor) * ny + y * factor) * nx + x * factor
-                        read = keep is None or keep[fine]
-                        valid.append(1 if read else 0)
-                        out.extend(values[fine * per : (fine + 1) * per] if read else [0.0] * per)
-                        continue
-                    spots = [
-                        base + (fz * ny + fy) * nx + fx
-                        for fz in range(z * factor, min((z + 1) * factor, nz))
-                        for fy in range(y * factor, min((y + 1) * factor, ny))
-                        for fx in range(x * factor, min((x + 1) * factor, nx))
-                    ]
-                    read = keep is None or all(keep[s] for s in spots)
-                    valid.append(1 if read else 0)
-                    for m in range(per):
-                        total = 0.0
-                        for s in spots if read else ():
-                            total += float(values[s * per + m])
-                        out.append(total / len(spots) if read else 0.0)
-    return as_dtype(out, dtype), valid
+                    fine = first + x * factor
+                    if keep is None or keep[fine]:
+                        valid[n + x] = 1
+                        at = (n + x) * per
+                        out[at : at + per] = values[fine * per : (fine + 1) * per]
+        return out, bytes(valid)
+    sums = [array("d", bytes(8 * count)) for _ in range(per)]
+    reads = array("I", bytes(4 * count)) if keep is not None else None
+    for dz, dy, dx in itertools.product(range(factor), repeat=3):
+        many = len(range(dx, nx, factor))
+        if not many:
+            continue
+        for z in range(cz):
+            fz = z * factor + dz
+            if fz >= nz:
+                continue
+            for y in range(cy):
+                fy = y * factor + dy
+                if fy >= ny:
+                    continue
+                first, target = (fz * ny + fy) * nx + dx, (z * cy + y) * cx
+                for m in range(per):
+                    step = factor * per
+                    last = (first + (many - 1) * factor) * per + m + 1
+                    fine = values[first * per + m : last : step]
+                    held = sums[m][target : target + many]
+                    sums[m][target : target + many] = array("d", map(operator.add, held, fine))
+                if reads is not None:
+                    got = keep[first : first + (many - 1) * factor + 1 : factor]
+                    have = reads[target : target + many]
+                    reads[target : target + many] = array("I", map(operator.add, have, got))
+    fines = array("I")
+    sides = [[min(factor, n - k * factor) for k in range(-(-n // factor))] for n in cells]
+    for along_z, along_y in itertools.product(sides[0], sides[1]):
+        fines.extend(along_z * along_y * along_x for along_x in sides[2])
+    valid = b"\x01" * count if reads is None else bytes(map(operator.eq, reads, fines))
+    counted = fines if reads is None else reads
+    out = array(code, bytes(array(code).itemsize * count * per))
+    for m in range(per):
+        means = array(code, map(mean_or_zero, sums[m], counted, fines))
+        out[m::per] = means
+    return out, valid
+
+
+def mean_or_zero(total, have, want):
+    """A coarse cell's mean where every one of its fine cells is read; else 0."""
+    return total / want if have == want else 0.0
+
+
+def first_unequal(a, b):
+    """The first place where two sequences of one length differ, or None: equal ones at C speed."""
+    if a == b:
+        return None
+    return next((n for n, (x, y) in enumerate(zip(a, b)) if x != y), None)
 
 
 def check_present(report, index, key, cells, used, where, file, what):
@@ -4064,42 +4172,276 @@ def level_forms(report, index, item, cells, per, used, ranged, file):
     return out
 
 
-def level_values(report, index, item, levels, cells, per, keep, values, file):
-    """The values of an entry's levels whose form is sound (level_forms): each array's chunks'
-    time bounds (chunk.time), the mask holding 0 and 1 (mask.values), the values and the mask
-    what level_expected makes of level 0 (field.level), and each chunk's least and most
-    (check_grid_range). Each level is made again from level 0: one pass over level 0's values for
-    each level. A level whose values cannot be read, or are not so, is said, and the next held."""
-    name, segment, times = item["track"], item["segment"], item["times"]
-    d0 = index.arrays[item["fitted"]["value"]]
-    rows, dtype = d0["shape"][0], d0["dtype"]
-    for j, (factor, value_key, mask_key, shape) in enumerate(levels):
-        here = f"{item['at']}.levels[{j}]"
-        stored, mask = index.read(value_key), index.read(mask_key)
-        for key, got in ((value_key, stored), (mask_key, mask)):
-            if got is not None:
-                chunk_times(report, index, key, times, file)
-        if stored is None or mask is None:
+def over_one(values):
+    """Whether whole numbers of one byte (a mask's, an array('B') or bytes) hold one over 1: what
+    is left once every 0 and 1 is taken out (the scale round: at C speed, no object for each
+    value)."""
+    return bool(bytes(values).translate(None, b"\x00\x01"))
+
+
+def array_readable(index, key):
+    """Whether Index.read could read an array's chunks (not whether its values are finite): it is
+    sound, not found unreadable before, and every data file a raw chunk of it names is held to its
+    length and digest (read where it was not yet; said where it was first read). An npz member's
+    array is read by Index.read itself."""
+    if not isinstance(key, str) or key not in index.sound or index.values.get(key, True) is None:
+        return False
+    for k, chunk in enumerate(index.arrays[key]["chunks"]):
+        where = index.locator(key, chunk, f"arrays.{key}.chunks[{k}]")
+        if where is None:
+            return False
+        if where["kind"] == "raw" and index.state.get(where["resource"]) is not True:
+            if index.resource(where["resource"]) is None:
+                return False
+    return True
+
+
+def array_rows_held(report, index, key):
+    """Whether an array can be read, its rows read one at a time (the scale round), and whether a
+    value of it is over 1 (a mask's): (readable, over_one). Its data files are read where its rows
+    are; a value that is not finite is said as Index.read says it (value.finite), once, and the
+    array is not read on. Read once for each array."""
+    if key in index.rows_said:
+        return index.rows_said[key]
+    if not array_readable(index, key):
+        index.rows_said[key] = (False, False)
+        return index.rows_said[key]
+    d = index.arrays[key]
+    rows, floats = d["shape"][0], d["dtype"].startswith("float")
+    read, over = index.rows_of(key), False
+    for row in range(rows):
+        values = read(row)
+        if values is None:
+            index.rows_said[key] = (False, False)
+            return index.rows_said[key]
+        if floats and not all(map(math.isfinite, values)):
+            said = f"{index.file}: the array {key!r} holds a value that is not finite."
+            report.add("value.finite", said, index.file, f"arrays.{key}")
+            index.values[key] = None
+            index.rows_said[key] = (False, False)
+            return index.rows_said[key]
+        over = over or (not floats and over_one(values))
+    index.rows_said[key] = (True, over)
+    return index.rows_said[key]
+
+
+def field_rows_held(report, index, item, file):
+    """held_entry_rows for a field's entry, its rows read one at a time (the scale round): where its
+    policies are the contract's, its segment's times are read and every array of it is sound, each
+    array read in turn (array_rows_held, which says a value that is not finite), its chunks' time
+    bounds held (chunk_times) where it can be read, and its mask's values 0 or 1 (mask.values), in
+    the order held_entry_rows says them. Returns ({role: readable}, whether its mask holds only 0
+    and 1), or None where held_entry_rows reads nothing."""
+    if not (item["ruled"] and item["times"] is not None):
+        return None
+    if any(key not in index.sound for key in item["fitted"].values()):
+        return None
+    name, here, readable, mask_ok = item["track"], item["at"], {}, True
+    for role, key in item["fitted"].items():
+        readable[role], over = array_rows_held(report, index, key)
+        if not readable[role]:
             continue
-        if any(value > 1 for value in mask):
-            said = f"the mask {mask_key!r} of the field track {name!r} holds a value other than"
-            said += " 0 and 1"
+        chunk_times(report, index, key, item["times"], file)
+        if role == "validity" and over:
+            said = f"the mask {key!r} of the track {name!r} holds a value other than 0 and 1"
+            report.add("mask.values", f"{file}: {said}.", file, f"{here}.arrays.{role}")
+            mask_ok = False
+    return readable, mask_ok
+
+
+def row_keep(mask, present):
+    """Which values of one row are read (read_keep, for one row): where its mask and the grid's
+    present mask are both 1. None where both are absent: every value is read. Both hold only 0 and 1
+    here, so one bitwise and makes it."""
+    if mask is None and present is None:
+        return None
+    if mask is None:
+        return present
+    if present is None:
+        return mask
+    both = int.from_bytes(mask, "little") & int.from_bytes(present, "little")
+    return both.to_bytes(len(mask), "little")
+
+
+def row_least_most(values, keep, cells, per, box):
+    """grid_least_most for one row: the least and the most of the values read in `box` of a row's
+    values (flat, C order over [z, y, x, per]), `keep` its read values over its cells (None: all),
+    compared as numbers, the first met kept among equals as grid_least_most keeps it; None where
+    none is read."""
+    nz, ny, nx = cells
+    low = high = None
+    (z0, z1), (y0, y1), (x0, x1) = box
+    for z in range(z0, z1):
+        for y in range(y0, y1):
+            first = (z * ny + y) * nx
+            if keep is None:
+                part = values[(first + x0) * per : (first + x1) * per]
+            elif per == 1:
+                here = values[first + x0 : first + x1]
+                part = list(itertools.compress(here, keep[first + x0 : first + x1]))
+            else:
+                spots = [x for x in range(x0, x1) if keep[first + x]]
+                part = [v for x in spots for v in values[(first + x) * per : (first + x + 1) * per]]
+            if not part:
+                continue
+            least, most = min(part), max(part)
+            low = least if low is None or least < low else low
+            high = most if high is None or most > high else high
+    return None if low is None else (low, high)
+
+
+class ChunkRanges:
+    """check_grid_range, a row at a time (the scale round): each chunk's least and most of the
+    values read, gathered over its rows as they are read, then held against what it states, in the
+    order and the words of check_grid_range."""
+
+    def __init__(self, index, key, cells):
+        d = index.arrays[key]
+        self.index, self.key, self.cells, self.found, self.rows = index, key, cells, {}, {}
+        for k, chunk in enumerate(d["chunks"]):
+            given, stated = [name for name in C.RANGE_KEYS if name in chunk], stated_range(chunk)
+            if given and stated is None:
+                continue
+            box = [(0, n) for n in cells]
+            if "bricked" in d:
+                extent = C.brick_extent(cells, d["bricks"], chunk["brick"])
+                sides = zip(chunk["brick"], d["bricks"], extent, strict=True)
+                box = [(b * s, b * s + e) for b, s, e in sides]
+            self.found[k] = None
+            for row in range(chunk["row_start"], chunk["row_start"] + chunk["row_count"]):
+                self.rows.setdefault(row, []).append((k, box))
+
+    def add(self, row, values, keep, per):
+        for k, box in self.rows.get(row, ()):
+            found, have = row_least_most(values, keep, self.cells, per, box), self.found[k]
+            if found is None or have is None:
+                self.found[k] = have if found is None else found
+                continue
+            low = found[0] if found[0] < have[0] else have[0]
+            high = found[1] if found[1] > have[1] else have[1]
+            self.found[k] = (low, high)
+
+    def say(self, report):
+        index, key, chunks = self.index, self.key, self.index.arrays[self.key]["chunks"]
+        for k in sorted(self.found):
+            found, stated = self.found[k], stated_range(chunks[k])
+            if found == stated:
+                continue
+            if found is None:
+                said = "gives a least and a most, and no value of its cells is read: it gives"
+                said += " neither"
+            else:
+                read = f"its values read run from {found[0]!r} to {found[1]!r}"
+                gave = f"gives {stated[0]!r} to {stated[1]!r}" if stated else "gives none"
+                said = f"{gave}, and {read}"
+            at = f"arrays.{key}.chunks[{k}]"
+            report.add("chunk.range", f"{index.file}: chunk {k} of {key!r} {said}.", index.file, at)
+
+
+class LevelRows:
+    """level_values for one level, a row at a time (the scale round): its arrays' rows read beside
+    level 0's, the level made again from each row of level 0 (level_row), the first flag and
+    the first value it does not make, and its chunks' least and most; said, once every row is read,
+    in the order and the words of level_values. Each array is read as Index.read would read it: not
+    at all where it is not sound or a data file of it cannot be read (said where the file was read),
+    and not on where a value of it is not finite (value.finite)."""
+
+    def __init__(self, index, item, level, cells, per, dtype):
+        self.index, self.item, self.cells, self.per, self.dtype = index, item, cells, per, dtype
+        self.factor, self.value_key, self.mask_key, self.shape = level
+        self.value_ok = array_readable(index, self.value_key)
+        self.mask_ok = array_readable(index, self.mask_key)
+        self.floats = index.arrays[self.value_key]["dtype"].startswith("float")
+        self.finite, self.over, self.flag, self.value = True, False, None, None
+        self.read_value = index.rows_of(self.value_key) if self.value_ok else None
+        self.read_mask = index.rows_of(self.mask_key) if self.mask_ok else None
+        self.ranges = ChunkRanges(index, self.value_key, self.shape) if self.value_ok else None
+
+    def add(self, row, values, keep):
+        stored = mask = None
+        if self.value_ok:
+            stored = self.read_value(row)
+            if stored is None:
+                self.value_ok = False
+            elif self.floats and self.finite and not all(map(math.isfinite, stored)):
+                self.finite = False
+        if self.mask_ok:
+            mask = self.read_mask(row)
+            if mask is None:
+                self.mask_ok = False
+            else:
+                self.over = self.over or over_one(mask)
+        sound = self.value_ok and self.mask_ok and self.finite
+        if not sound or self.over or self.flag is not None:
+            return  # what is said of it no longer needs the level made again
+        per, at = self.per, self.item["values_at"]
+        made, valid = level_row(values, keep, self.cells, per, self.factor, at, self.dtype)
+        base, wrong = len(valid) * row, first_unequal(valid, bytes(mask))
+        self.flag = None if wrong is None else base + wrong
+        if self.flag is not None or self.value is not None:
+            return
+        # Where every cell agrees, at C speed; else the first read cell that does not.
+        if made != stored:
+            for n, flag in enumerate(valid):
+                if flag and any(stored[n * per + m] != made[n * per + m] for m in range(per)):
+                    self.value = base + n
+                    return
+        self.ranges.add(row, stored, mask, per)
+
+    def say(self, report, here, file):
+        index, item = self.index, self.item
+        name, segment, times = item["track"], item["segment"], item["times"]
+        if self.value_ok and not self.finite:
+            said = f"{index.file}: the array {self.value_key!r} holds a value that is not finite."
+            report.add("value.finite", said, index.file, f"arrays.{self.value_key}")
+            index.values[self.value_key] = None
+        stored_ok = self.value_ok and self.finite
+        if stored_ok:
+            chunk_times(report, index, self.value_key, times, file)
+        if self.mask_ok:
+            chunk_times(report, index, self.mask_key, times, file)
+        if not (stored_ok and self.mask_ok):
+            return
+        if self.over:
+            said = f"the mask {self.mask_key!r} of the field track {name!r} holds a value"
+            said += " other than 0 and 1"
             report.add("mask.values", f"{file}: {said}.", file, f"{here}.validity")
-            continue
-        at = item["values_at"]
-        made, valid = level_expected(values, keep, cells, per, rows, factor, at, dtype)
-        wrong = next((n for n, flag in enumerate(valid) if flag != mask[n]), None)
-        for n, flag in enumerate(valid) if wrong is None else ():
-            if flag and any(stored[n * per + m] != made[n * per + m] for m in range(per)):
-                wrong = n
-                break
+            return
+        wrong = self.flag if self.flag is not None else self.value
         if wrong is not None:
-            said = f"holds at value {wrong} of its level of factor {factor} in {segment!r} what"
-            said += " its level 0 does not make (a cell's mean over its fine cells, given where all"
-            said += " are read; a node's own value)"
+            said = f"holds at value {wrong} of its level of factor {self.factor} in"
+            said += f" {segment!r} what its level 0 does not make (a cell's mean over its fine"
+            said += " cells, given where all are read; a node's own value)"
             report.add("field.level", f"{file}: the field track {name!r} {said}.", file, here)
-            continue
-        check_grid_range(report, index, value_key, stored, mask, shape, per)
+            return
+        self.ranges.say(report)
+
+
+def field_values(report, index, item, levels, cells, per, present, file):
+    """check_grid_range, the rows its medium is sampled in, and level_values of a field's entry, its
+    rows read one at a time (the scale round): each row of level 0 with its mask, the values read in
+    it (row_keep), each chunk's least and most gathered (ChunkRanges), and each level's row made
+    again and held (LevelRows). Says level 0's chunks' ranges, and returns the row mask for
+    check_lives and what each level has to say (LevelRows.say), which the caller says after the
+    entry is listed among the sampled, in the order check_on_fields said them."""
+    value_key, mask_key = item["fitted"]["value"], item["fitted"].get("validity")
+    d0 = index.arrays[value_key]
+    rows, dtype = d0["shape"][0], d0["dtype"]
+    read_value, read_mask = index.rows_of(value_key), index.rows_of(mask_key) if mask_key else None
+    zero = ChunkRanges(index, value_key, cells)
+    held = [LevelRows(index, item, level, cells, per, dtype) for level in levels]
+    rowmask = None if mask_key is None and present is None else []
+    for row in range(rows):
+        values = read_value(row)
+        mask = read_mask(row) if read_mask else None
+        keep = row_keep(mask, present)
+        zero.add(row, values, keep, per)
+        if rowmask is not None:
+            rowmask.append(int(any(keep)))
+        for level in held:
+            level.add(row, values, keep)
+    zero.say(report)
+    return rowmask, held
 
 
 def may_give_bricks(view):
@@ -4235,8 +4577,8 @@ def check_on_fields(
             words = f"{file}: the field track {name!r} {said}."
             report.add("track.array", words, file, f"{at}.arrays.{wrong[0]}")
             continue
-        # Its rows, read only now that the entry is held against its grid (D490).
-        held_entry_rows(report, index, item, file)
+        # Its rows, read only now that the entry is held against its grid (D490), one at a time.
+        gates = field_rows_held(report, index, item, file)
         ok_bricks.update(item["fitted"].values())
         for key in item["fitted"].values():
             total += math.prod(index.arrays[key]["shape"]) * C.DTYPES[index.arrays[key]["dtype"]][1]
@@ -4251,24 +4593,23 @@ def check_on_fields(
         readable, present = presents.get((track["field_id"], named), (False, None))
         if not (readable and item["ruled"] and item["sound"] and item["times"] is not None):
             continue  # a present mask that cannot be read is said of it; a policy, of the track
-        values = index.read(value_key)
-        mask = index.read(mask_key) if mask_key else None
-        if values is None or (mask_key and (mask is None or any(value > 1 for value in mask))):
-            continue  # said where the entry's rows are read (held_entry_rows)
-        count = math.prod(cells)
-        keep = read_keep(mask, present, rows, count)
-        check_grid_range(report, index, value_key, values, keep, cells, per)
-        # The medium is sampled in a row where any value of it is read (its lifetime, check_lives).
-        rowmask = None
-        if keep is not None:
-            rowmask = [int(any(keep[r * count : (r + 1) * count])) for r in range(rows)]
+        masked = mask_key and not (gates and gates[0].get("validity") and gates[1])
+        if gates is None or not gates[0].get("value") or masked:
+            continue  # said where the entry's rows are read (field_rows_held)
+        # Each row of level 0 and of each level in turn (the scale round): the ranges of level 0's
+        # chunks said now; the medium sampled in a row where any value of it is read (its lifetime,
+        # check_lives); then each level's.
+        leveled = {**item, "values_at": epoch["grid"]["values_at"]}
+        rowmask, held_levels = field_values(
+            report, index, leveled, levels, cells, per, present, file
+        )
         role = "validity" if mask_key else "value"
         sampled.append({
             "track": name, "at": at, "ids": track["entity_ids"], "times": item["times"],
             "left_limit": item["left_limit"], "mask": rowmask, "role": role,
         })
-        leveled = {**item, "values_at": epoch["grid"]["values_at"]}
-        level_values(report, index, leveled, levels, cells, per, keep, values, file)
+        for j, level in enumerate(held_levels):
+            level.say(report, f"{item['at']}.levels[{j}]", file)
     for key in used:
         d = index.arrays.get(key)
         if d is not None and "bricked" in d and key not in ok_bricks:
@@ -4979,8 +5320,9 @@ def body_model_wrong(entry, kind, frames, tracks, entities, shapes, bound):
             if display["signed"]:
                 signed = is_text(quantity.get("sign")) or quantity.get("directed") is True
                 if not signed or "categories" in quantity:
-                    said = f"shows {item['track_id']!r} as beads, which takes a quantity that is"
-                    said += " signed (its sign in words) or directed, and no category"
+                    said = f"shows {item['track_id']!r} as {item['display']!r}, which takes a"
+                    said += " quantity that is signed (its sign in words) or directed, and no"
+                    said += " category"
                     return said, f"{where}.display"
     return None
 

@@ -1279,7 +1279,7 @@ function bodyModelWrong(entry, kind, frames, tracks, entities, shapes, bound) {
       if (!(isObject(track) && track.kind === "quantity" && isObject(quantity) && records)) return [`shows ${show(item.track_id)}, which is not a quantity that records ${place.of === "body" ? "the body" : "a bound turning part"}`, `${where}.track_id`];
       const display = NAMES.body_displays[item.display], single = !own(quantity, "components") && !own(quantity, "members");
       if (!(display.roles.includes(quantity.role) && single)) return [`shows ${show(item.track_id)} as ${show(item.display)}, which takes a quantity of one number of the role ${display.roles.join(" or ")}`, `${where}.display`];
-      if (display.signed && (!(isText(quantity.sign) || quantity.directed === true) || own(quantity, "categories"))) return [`shows ${show(item.track_id)} as beads, which takes a quantity that is signed (its sign in words) or directed, and no category`, `${where}.display`];
+      if (display.signed && (!(isText(quantity.sign) || quantity.directed === true) || own(quantity, "categories"))) return [`shows ${show(item.track_id)} as ${show(item.display)}, which takes a quantity that is signed (its sign in words) or directed, and no category`, `${where}.display`];
     }
   }
   return null;

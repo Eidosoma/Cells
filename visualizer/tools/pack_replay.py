@@ -154,8 +154,9 @@ def pack_run(package, out, run, target, report, edge=pack_fields.BRICK_EDGE):
     def times_of(track, entry):
         return index.read(times[(track["stream_id"], entry["segment_id"])])
 
-    def grid_scale(values, keep, cells, per, rows, box):
-        found = checker.grid_least_most(values, keep, cells, per, rows, box)
+    def grid_scale(values, keep, cells, per, box):
+        """The least and most of one saved time's values read in a box (the tools' validator's row_least_most)."""
+        found = checker.row_least_most(values, keep, cells, per, box)
         return dict(zip(C.RANGE_KEYS, found)) if found else {}
 
     if entries or presents:

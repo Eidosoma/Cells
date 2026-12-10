@@ -525,6 +525,130 @@ number of JSON that is not finite stands.
 
 **Built, 9 December 2026, on the branch `spatial-replay-20-many-bodies-1` made from the lane's integration branch at `090400216`, and not promoted: an exchange drawn, and every body's trail.** `VIEWER_AND_PACKAGER.md`, section 16, has what is built, the address's words and what is owed. "What moved" on the run's card draws an exchange as marks on the cells (or nodes) the reader names for a stretch of time the visitor chooses (the whole run so far, or the last stretch before the playhead, of a length set on the card): each mark the reader's sum of the saved rows in the stretch on its cell, signed as the track's `positive` says, on a scale of the amount's own unit centred on zero whose ends say which way is taking and which is giving, as far each way as the largest sum of one cell over the whole run; for every body together or for one body, its own share, the card saying which; for a member of a field that lists members, the one chosen; one draw however many cells, and nothing asked of the reader or made where the stretch holds the same rows. Nothing is drawn between two saved rows or spread over the time between them, no mark stands on a cell the reader does not name, and nothing is taken from the field's values. It is drawn with the field under it or without, in a comparison's arms and in one space, read and awaited as a grid's rows are, a late read never painted. A body's card says what it took over the stretch (the reader's total, its unit and its way) and charts each saved row's own amount as marks. Every body of the chosen body's type, or every member of its population, has its trail drawn at once in one draw, by the rules of a part's path, of the last stretch (as long as the exchange's), so far or the whole run, coloured where one path can be, the chosen body's standing out. The view's capability list now holds `field_exchange@1`. Each "never draw" is held by a check with a fault planted. Not drawn yet: a population's shape placed by a pose track.
 
+**Built, 9 December 2026, on the branch `spatial-replay-20-scale` made from the lane's integration branch at
+`24a89781c`, and not promoted: a field end to end, measured up to the limit; and many bodies read without waste.** The
+lead's condition for promotion ("The ceiling measured", below) asked for a streaming packager and a reader's check a row
+at a time and off the page's thread, measured up to 4 GiB, or the limit set to what passes.
+
+- **The packager streams** (`tools/pack_fields.py`). Each level's saved row is made from that row of level 0, read from
+  the source as its bytes; its 64-bit sums and its counts are typed arrays, added in the order they were added before;
+  each row is cut into bricks as bytes. No list holds a number for each value. **The bytes it writes are the bytes it
+  wrote,** held file by file against the packager at `24a89781c` on 60 packs (and again at the round's last code commit, `35f4fcc41`: 60 packs, none differing): every fixture, and the field fixtures and
+  seven awkward grids written by the recorder (signed zeros, tiny and huge numbers, float32 and float64, masks and
+  present masks with holes, members, nodes, partial bricks along every axis, two segments) at bricks of 2, 3, 4 and the
+  default. It uses the standard library alone. What it holds is one saved row and its levels, the source's data file it
+  reads from (at most 1 GiB) and the tools' validator's own, as it checks the source before and the play package after:
+  1.24 GB at 256 an axis and 12 saved times, where the source is one data file of 0.96 GB; 2.26 GB at 48 and at 51, where the source's data files are of 1 GiB and two were held at once where one replaced the other, in the tools' validator's reading (mended after these were measured: the check of the source at 48 saved times alone went from 2.19 GB to 1.34 GB, its report the same); and 1.64, 2.21 and 2.65 GB at 1, 3 and 10 saved times of the Large case. It grows with the source's data files up to their cap of 1 GiB, and not with the saved times past it.
+- **The tools' validator reads a field's rows one at a time** (`src/cells/records/spatial_replay_validate.py`). The data
+  files it has read are kept under 256 MiB, the last one read whatever its size, and what a file about to be read would
+  put over it is let go first; one let go is read and held to its length and digest again where it is asked for again.
+  A field's entry is read in two passes that say what it said
+  before, in its order and its words: first each array read through (a value not finite, a mask over 1, its chunks'
+  times), then each row's least and most gathered into its chunks, the rows its medium is sampled in, and each level
+  made again and held, said once every row is read, so that a gate an entry fails anywhere still silences what its
+  values would say. Its verdicts, codes, words and order are those of the validator at `24a89781c`, held problem for
+  problem on 10,027 packages (every field chunk made wrong at two places, broken data files, the sources, and the JSON
+  documents at a stride), twice. What it holds does not grow with the saved times: 604 MB, 618 MB and 621 MB at 12, 48 and 51 saved times at 256 an axis, and 1.44, 1.47 and 1.48 GB at 1, 3 and 10 of the Large case. **Its
+  time,** profiled at 256 an axis: making each level again from level 0 is more than half of it; reading and placing
+  bricks, each chunk's least and most and the digests make the rest. The waste found is mended (a generator over every
+  value of a mask, a `sum()` over a generator for each line of a brick, a list of numbers for each level); what remains
+  is pure Python's arithmetic. Measured before those mends (the largest of them, a level made again by offsets, took
+  62.5 s to 58 s at 256 an axis and 3 saved times): about 21 s a saved row at 256 an axis where it had a processor to itself (259 s for 12 rows) and 30 s where it shared one (1,509 s for 51 rows), and 105 to 230 s a row at the Large case: about half an hour at the limit.
+- **The recorder writes a run past 1 GiB into more than one data file** (*the lane's choice, open to the lead*: not in
+  the brief, and needed to write the measured cases with the recorder itself). Each array stands whole in one file,
+  `data/arrays.bin` first and `data/arrays-0001.bin` and on after, a further one begun where the next array would pass
+  the cap of a data file (1 GiB, which both validators hold); an array over the cap is refused in words, and a producer
+  cuts its stream so that each segment's array fits. A cut's row is saved in both segments, and counts twice towards the
+  limit. Below the cap it writes the bytes it wrote (Milestone 0 recorded again: the same bytes but the engine's own run
+  manifest's digest). It writes each array from its own buffer, with no copy.
+- **The reader's whole check reads a field a saved row at a time, paced** (`src/spatial/grid_reader.js`,
+  `RunView.verify`). A data file that holds only the rows of fields' tracks is let go once it is held to its length
+  and digest, and its rows are read again one at a time; each row's buffers are made once and used again; a level is
+  made a band of coarse rows a step, a coarse line a call; a grid's present mask is read brick by brick. The work is cut into steps; with a
+  `slice` (milliseconds) a `Pacer` gives the thread back on a macrotask between them, and a `signal` stops it. In Node
+  it stays one call that ends with its verdict (`checkPackage`). Its verdicts, codes, words and order are those of the
+  reader at `24a89781c`, held problem for problem on 9,953 play packages, twice, and on the field fixtures again at
+  `f39da8c4f` (8,591 packages old against new, the reader's 8,526 among them, with no difference) and at the round's
+  last code commit, `35f4fcc41` (8,591 packages old against new, the reader's 8,526 among them, 364 variants of field-grid's values and 3,900 of field-exchange's, the two validators agreeing: no difference).
+- **What a page shows while a check runs** (*the lane's choice, open to the lead*: the plainest that claims nothing
+  unsound). A run is "being checked", never said sound, until its check ends (`run.check.state`: checking, sound or
+  refused). A field's saved row is drawn only once the check has held it (`run.fieldRowsHeld(field, time, side)`): its
+  chunks read and finite, its mask 0 and 1, its chunks' least and most, its levels made again and equal. Where a
+  chunk holds several saved rows (this packager writes one a chunk), its least and most is judged at its last row, and
+  its earlier rows are held before that; a wrong one refuses the run there. A run is
+  refused from the moment its check finds a field's row failing, or says a problem elsewhere, whichever is first; from
+  then no row of it is held. What is wrong is said in its words once that field's rows are all read (in the tools'
+  validator's order) and in full once the check ends. A data file the check let go and reads again that is no longer as
+  its index says is said where it is read again, as the tools' validator says it, and refuses the run. The reader's
+  side is built and tested (a level's value planted wrong: refused at the row, before its words; each data file given
+  changed from its second read on: refused, `resource.digest` said, no row held); the page's is the view's, and runs
+  no whole check yet.
+- **What holds the thread** (measured in Node, below; a browser was not measured). The check's holds between its
+  yields, as the thread's own processor time, do not grow with the size: about 7 ms at the median, about 10 ms at the
+  99th percentile and 12 to 17 ms at most, at every size, none of 420 to 3,952 holds a run over a frame of 16.7 ms (at
+  `bde02a304`, one run a case, on processors 10 to 51% busy, the check's own process among them). Measured before, one band of a level
+  now and then held the thread 70 to 167 ms: a level's plane was made in one call whose long loops the engine entered
+  part way and left by a deoptimisation nearly every call; it is now made a coarse line a call (`levelLine`), with the
+  same arithmetic in the same order (bit for bit on 400 random rows). The collector is not what holds it
+  (`node --trace-gc`: each full collection 2 to 10 ms, of a heap of about 6 MB; the buffers are outside it). **What a
+  hold leaves out does pass a frame,** as the event loop's stalls show, each with the thread's own time in it: chiefly
+  the thread's work in reading each data file (in Node the folder resolver's copy of it and the digest's copy, 6 to
+  11 ms a file of 4 MiB, measured alone), which comes on top of a hold. At the Large case 1, 4 and 14 stalls a run, at
+  1, 3 and 10 saved times, held the thread 17 to 40 ms of its own time, beside the two below; none did at 256 an axis.
+  Two holds grow with the size. Opening a run, before any check, holds the thread while its index is read, parsed and
+  held, as it did before this round: 22 to 34 ms at 1 to 12 saved times, 72 to 76 ms at the cases near the limit (an
+  index of 1.6 MB, 4,219 to 4,496 chunks); a page opens a run whether it checks it or not. And the packager writes a
+  grid's present mask whole in one resource (16 MiB at 256 an axis, 64 MiB at the Large case), and the digest of a
+  resource copies it on the thread that asks (WebCrypto copies what it digests; in Node the folder resolver copies it
+  once more): up to 25 ms at 256 an axis, and 111 to 114 ms at the Large case, about 50 ms of it the folder resolver's
+  copy, which a page's fetch does not make, and 64 to 74 ms the digest's (measured alone). A page's first slice reads
+  the same resource, check or no check. *Not mended this round, the lane's proposals, open to the lead:* the packager
+  writing a present mask in resources of the target size (4 MiB), which changes a play package's bytes; a run's index
+  read in steps when it is opened; or the check, and the opening, run in a worker, which would take every hold here
+  off the page.
+- **Many bodies read without waste** (`RunView.framesAt`, `RunView.phasesAt`): every frame of a run in the world at one
+  time, each composed once and each parent's world used by its children, written into the caller's own typed arrays
+  (or the run's, used again at every call), the same 64 bits as `frame()` gives (held bit for bit on every fixture
+  with frames, at 33 times on both sides); every phase track's every entity at once, as `sample()` reads it. No object
+  is made for a frame or an entity: at each call each pose track and each phase track is read once, its answer an
+  object with typed views over the stored chunks or the track's own buffers. `sample`, `pose` and `valuesAt` keep their
+  forms, and still make at each call their answer (`sample` and `pose` one object more, the rest of what they read),
+  `valuesAt` one function (its reader of a row), and for each role a view of its numbers in the stored chunk (a new
+  array where two rows are blended); what they made besides is taken away: a track's roles and an entry's held roles
+  are made once, and a mask's flag and a chunk's times are read with nothing made for them. An exchange's totals give, beside each body's total,
+  the rows of the stretch it was read in (`read`; `rows_read` for one), so that a row masked is told from a row that
+  moved nothing.
+
+**Measured, end to end, 9 December 2026** (`scale/` of the lane's scratch; each package written by the recorder,
+packed, checked whole by both validators and opened; every package kept). A field of 32-bit values with a present mask
+and no mask of its own, on a grid of 256 an axis and on the Large case's 512 × 512 × 256, its stream cut so that each
+array is at most 1 GiB. Each tool's time is its processor time, with its wall time beside it; the lane's eight processors were shared throughout with the view builder's and the lane's other work, so a tool's wall time is marked void where it got under 90% of a processor. The tools ran from a tree frozen for the measurements: the recorder and the packager as they stand at the head, and the tools' validator as it stood before its waste was mended (`f7eb891bc`: a level made again by offsets, a mask's values and a level's held at C speed, a brick's lines placed by their own offsets) and before a data file was let go before the next is read (`3723169ea`); the packager checks with that validator too. The
+recorder's memory holds the producer's own arrays (the run handed in whole). The reader's figures are Node's, with a
+slice of 8 ms: the check's at the branch's head (`holds.mjs`), the first slice and the play-through one commit before
+it, which changed only the check (`reader_scale.mjs`); a reader's wall times are on processors others were using.
+
+| Case | Rows (saved times) | Play package (its fields' arrays) | Recorder | Packager (checks the source and what it made) | Tools' validator |
+| --- | --- | --- | --- | --- | --- |
+| 512×512×256 | 1 (1) | 384 MB (383 MB) | 13 s (13 s wall); 1.42 GB | 165 s (165 s wall); 1.64 GB | 105 s (106 s wall); 1.44 GB |
+| 512×512×256 | 3 (3) | 1.02 GB (1.02 GB) | 45 s (45 s wall); 2.67 GB | 560 s (574 s wall); 2.21 GB | 697 s (842 s wall, void: 82% of a processor); 1.47 GB |
+| 512×512×256 | 12 (10) | 3.86 GB (3.86 GB) | 297 s (584 s wall, void: 50% of a processor); 5.56 GB | 3,210 s (4,816 s wall, void: 66% of a processor); 2.65 GB | 1,809 s (1,891 s wall); 1.48 GB |
+| 512×512×256 | 15 (12) | none | 301 s (335 s wall, void: 89% of a processor); 6.37 GB | refused, as it should be, after checking the source (208 s): its fields over all levels would be 4,811,259,904 bytes, over the limit of 4,294,967,296; nothing written | not run |
+| 256×256×256 | 12 (12) | 964 MB (964 MB) | 28 s (28 s wall); 1.97 GB | 400 s (402 s wall); 1.24 GB | 259 s (259 s wall); 604 MB |
+| 256×256×256 | 51 (48) | 4.04 GB (4.04 GB) | 193 s (220 s wall, void: 87% of a processor); 5.69 GB | 3,039 s (5,568 s wall, void: 54% of a processor); 2.26 GB | 1,509 s (1,578 s wall); 618 MB |
+| 256×256×256 | 54 (51) | 4.28 GB (4.28 GB) | 252 s (281 s wall, void: 89% of a processor); 5.90 GB | 2,147 s (2,219 s wall); 2.26 GB | 1,582 s (1,585 s wall); 621 MB |
+
+| Case | The whole check: the thread's time (wall) | Its holds between yields, the thread's time: median, 99th percentile, most (over a frame, of all) | Opening the run: the thread's time in its longest stall (wall) | A data file read whole (the present mask's): the same | The check's memory at most | First slice at level 0: resources, bytes; made ready, read | At the coarsest level | Played through every saved time: at most made ready, read | Processors' share busy |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 512×512×256, 1 row | 6 s (9 s) | 6.8, 10, 14.1 ms (0 of 420) | 22 ms (25 ms) | 114 ms (118 ms) | 907 MB | 17, 134 MB; 525 ms, 110 ms | level 3: 1, 655 kB; 3 ms, 2 ms | 1 in 0.5 s; 388 ms, 98 ms | cpu14 30% cpu15 12% cpu30 10% cpu31 51% |
+| 512×512×256, 3 rows | 14 s (25 s) | 6.8, 10.4, 14.5 ms (0 of 1040) | 34 ms (35 ms) | 112 ms (115 ms) | 972 MB | 17, 134 MB; 423 ms, 94 ms | level 3: 1, 655 kB; 3 ms, 2 ms | 3 in 0.9 s; 456 ms, 98 ms | cpu14 35% cpu15 33% cpu30 18% cpu31 13% |
+| 512×512×256, 12 rows | 54 s (94 s) | 6.7, 9.9, 16.7 ms (0 of 3952) | 76 ms (82 ms) | 111 ms (113 ms) | 1.01 GB | 17, 134 MB; 405 ms, 98 ms | level 3: 1, 655 kB; 3 ms, 2 ms | 10 in 2.1 s; 474 ms, 150 ms | cpu14 20% cpu15 27% cpu30 30% cpu31 23% |
+| 512×512×256, 15 rows | no play package | | | | | | | | |
+| 256×256×256, 12 rows | 12 s (21 s) | 6.6, 10.2, 12 ms (0 of 812) | 30 ms (34 ms) | under a frame | 390 MB | 5, 34 MB; 98 ms, 42 ms | level 2: 1, 1 MB; 12 ms, 2 ms | 12 in 0.7 s; 44 ms, 34 ms | cpu14 33% cpu15 20% cpu30 38% cpu31 13% |
+| 256×256×256, 51 rows | 53 s (91 s) | 6.7, 10.2, 14.4 ms (0 of 3610) | 72 ms (80 ms) | under a frame | 414 MB | 5, 34 MB; 98 ms, 30 ms | level 2: 1, 1 MB; 12 ms, 2 ms | 48 in 2.4 s; 58 ms, 36 ms | cpu14 25% cpu15 26% cpu30 32% cpu31 25% |
+| 256×256×256, 54 rows | 56 s (97 s) | 6.6, 10, 13.9 ms (0 of 3823) | 75 ms (79 ms) | 25 ms (26 ms) | 405 MB | 5, 34 MB; 98 ms, 31 ms | level 2: 1, 1 MB; 8 ms, 3 ms | 51 in 2.7 s; 64 ms, 40 ms | cpu14 37% cpu15 22% cpu30 25% cpu31 22% |
+
+**The largest that passes end to end.** **Without running out of memory: every size up to the limit.** The largest measured, 256 an axis at 51 saved times (54 rows; a play package of 4.28 GB whose fields are 4,277,666,224 bytes, 3.98 GiB of the 4 GiB), was recorded, packed in 2.26 GB at most, and checked whole by the tools' validator in 621 MB and by the reader's whole check in 405 MB; the recorder held 5.90 GB, the producer's arrays handed in whole, all under a cap of 8 GiB. The Large case at 12 saved times (15 rows, 4,811,259,904 bytes of fields) is over the limit, and the packager refused it, writing nothing. **Without the page held more than a frame: none, as measured.** The reader's whole check, paced, held the thread no longer than a frame between its yields at any size (at most 12 to 17 ms of its own time); at the Large case, with the reading of its data files, it was held 17 to 40 ms a few times a run. Opening a run, before any check, held it 22 to 34 ms at the smallest cases and 72 to 76 ms near the limit, and a present mask read whole held it up to 25 ms at 256 an axis and 111 to 114 ms at the Large case; both are the reader's as it stood before this round, and both grow with the size. Nothing locks the page: no stall measured passed 114 ms of the thread's own time. These are Node's figures, one run a case at `bde02a304`; a browser was not measured. In the lead's words, without out-of-memory or the page locked up, the ceiling measured is the limit itself.
+
 ## What is missing, and why it is general
 
 Revision 1.6 records values on things: on an entity, on a curve's points and, in the lane's proposals, on a
@@ -935,7 +1059,7 @@ Invented cases, cell values at 32 bits, bricks of 64 cells an axis (1 MiB), reso
 | The same at level 0 | 0.2 MiB a second | 27 MiB a second | 4.2 GiB a second |
 
 The 200 bytes are counted on the example chunk above, written as JSON: 190 to 230 as its numbers grow longer.
-Revision 1.6's own example of a play chunk is 142 to 155. No real index has been measured.
+Revision 1.6's own example of a play chunk is 142 to 155. Measured since (the scale round): an index of 4,496 chunks (256 an axis, 54 rows) is 1,599,649 bytes, one of 4,250 chunks (51 rows) 1,627,687 bytes, and one of 4,219 chunks (the Large case, 12 rows) 1,555,742 bytes: about 360 to 380 bytes a chunk, and at the limit an index is about a fifth of its cap of 8 MiB.
 
 - **Small** fits the reader's present budget of 64 MiB whole, needs no brick and no level, and plays at full detail.
 - **Middling** is where bricks and levels earn their place. It plays at its coarser level and sharpens when the
@@ -957,7 +1081,7 @@ Revision 1.6's own example of a play chunk is 142 to 155. No real index has been
 | --- | --- | --- |
 | A grid has fewer than 2<sup>32</sup> values | A cell's number fits the 32-bit whole numbers of an exchange and of the card | None: it is a matter of form |
 | A brick is at most 4 MiB | A brick is fetched whole and checked whole; 4 MiB is the size a play resource aims at | A seek that needs a fetch has never been timed (`VIEWER_AND_PACKAGER.md`, section 6): time one of 1 MiB and one of 4 MiB, with its digest |
-| All levels of a run's fields are at most 4 GiB together (provisional; about 1 GiB measured to pass end to end, below) | About 4,100 bricks: their descriptors are a tenth of the index's cap, and a validator reads them all | The tools' validator timed over 1 GiB of 32-bit values |
+| All levels of a run's fields are at most 4 GiB together (provisional; measured end to end up to it on 9 December 2026: 3.98 GiB passes without running out of memory, the page's thread held at most 114 ms at once, below) | About 4,100 bricks: their descriptors are a tenth of the index's cap, and a validator reads them all | Measured on 9 December 2026 (the scale round): the tools' validator about half an hour at the limit, in 0.6 GB |
 | The reader holds at most 256 MiB of a run's bricks while a field is shown | Four times today's budget: two saved times at the larger working volume are 128 MiB, and as much again is read ahead while playing | The page's memory on a device that is not the lane's own |
 | The working volume on the card is 128 values an axis, and 256 where the device takes it | 8 MiB, or 64 MiB, for each saved time shown. 256 an axis is the least every WebGL2 device must take | The frame's time for a slice and for a volume at both sizes, on the lane's card and on a laptop's |
 
@@ -974,6 +1098,8 @@ an entry's values whole, 5.0 GB and 5.5 GB at most under a cap of 8 GiB, and an 
 case passed the cap and was stopped. So about 1 GiB passes end to end today, with the page blocked for the whole check;
 the 4 GiB limit itself was not run. The lead's ruling the same day: keep 4 GiB, marked provisional, with this ceiling
 documented here; and "Before promotion to @3, either complete and measure the post-step-8 streaming packager + off-thread per-row reader check up to 4 GiB, or set the promoted @3 limit to the largest size that actually passes end-to-end without OOM or UI lockup (no unverified 4 GiB ceiling at promotion)." No limit in the code changed.
+
+**The ceiling measured again, 9 December 2026, the scale round** ("Built", the scale round, "Measured, end to end"). Recorded, packed, checked whole by both validators and opened: 256 an axis at 12, 48 and 51 saved times (play packages of 964 MB, 4.04 GB and 4.28 GB) and the Large case at 1, 3 and 10 (384 MB, 1.02 GB and 3.86 GB); the Large case at 12 is over the limit, and the packager refused it. Nothing ran out of memory under a cap of 8 GiB: at the limit the packager held 2.26 GB, the tools' validator 621 MB, the reader's whole check 405 MB, and the recorder 5.90 GB with the producer's arrays. The reader's whole check, paced, held the thread no longer than a frame between its yields at any size, and 17 to 40 ms a few times a run at the Large case with the reading of its data files; opening a run held it 22 to 76 ms, growing with its index, and reading a present mask whole, one resource of 16 or 64 MiB, up to 25 and 114 ms (in Node, one run a case). So by the lead's words ("without OOM or UI lockup") the measured ceiling is the limit itself, 3.98 GiB measured; by a frame never missed, no size passes, because of the opening at every size, and the present mask and the reading of data files at the Large case. The limit in the code is unchanged; whether it is promoted is the lead's.
 
 ## How the view would draw it
 

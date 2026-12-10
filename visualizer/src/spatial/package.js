@@ -44,9 +44,9 @@ import { openingOf } from "./comparisons.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, own, ownValue, safePath, sameTime } from "./contract.js";
 import { epochAt, valueAt } from "./fields.js";
 import { ExchangeReader, verifyExchanges } from "./exchange_reader.js";
-import { GridField, verifyGrids } from "./grid_reader.js";
+import { GridField, Pacer, verifyGrids } from "./grid_reader.js";
 import { bodyModelOf, declarationsOf, entitiesOfType, entriesOf, modelledBy, pairedEntries, physicalOf, sourceOf } from "./modelled.js";
-import { IDENTITY, arc, arcInto, compose, norm, phaseAttachment, slerp } from "./math.js";
+import { IDENTITY, arc, arcInto, compose, composeInto, norm, phaseAttachment, phaseAttachmentInto, slerp } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. A field given by
  *  a rule (field_rule@1) is read and evaluated (RunView.field), a field given on a grid (field_grid@1) is read from its
@@ -1128,11 +1128,19 @@ export class RunView {
       else high = middle - 1;
     }
     const between = time > chunks[low].time_max_s && low + 1 < chunks.length; // after this chunk's last sample, before the next one's first
-    const wanted = between ? [low, low + 1] : [low];
-    const values = wanted.map((k) => (store.isRead(store.resourceOf(id, k)) ? (keep?.add(store.resourceOf(id, k)), store.chunk(id, k)) : (needs?.add(store.resourceOf(id, k)), null)));
-    if (values.includes(null)) return null;
-    if (between) return { row: chunks[low].row_start + chunks[low].row_count - 1, next: chunks[low + 1].row_start, time0: values[0][values[0].length - 1], time1: values[1][0], u: (time - values[0][values[0].length - 1]) / (values[1][0] - values[0][values[0].length - 1]) };
-    const times = values[0];
+    // The one or two chunks of times read in place: no list is made for them (the scale round).
+    const named = store.resourceOf(id, low), held = store.isRead(named);
+    (held ? keep : needs)?.add(named);
+    const times = held ? store.chunk(id, low) : null;
+    let after = null, nextHeld = true;
+    if (between) {
+      const next = store.resourceOf(id, low + 1);
+      nextHeld = store.isRead(next);
+      (nextHeld ? keep : needs)?.add(next);
+      if (nextHeld) after = store.chunk(id, low + 1);
+    }
+    if (!held || !nextHeld) return null;
+    if (between) return { row: chunks[low].row_start + chunks[low].row_count - 1, next: chunks[low + 1].row_start, time0: times[times.length - 1], time1: after[0], u: (time - times[times.length - 1]) / (after[0] - times[times.length - 1]) };
     let a = 0, b = times.length - 1;
     while (a < b) {
       const middle = (a + b + 1) >> 1;
@@ -1210,30 +1218,54 @@ export class RunView {
    * The values of one place of a track's rows (an entity, or a point of a curve) where `whereIs` says, by each array's
    * own policy: what `evaluate` gives. It may throw a ReplayProblem, which its caller notes.
    */
+  /**
+   * The numbers of a place in one row of an array (`valuesAt`): a list of `width` numbers, or undefined while its resource
+   * is not read (put in `needs`; one read from, in `keep`). No view is made over the row.
+   */
+  placeNumbers(id, row, place, width, needs, keep) {
+    const store = this.store, name = store.resourceOf(id, store.chunkOf(id, row));
+    if (!store.isRead(name)) return needs?.add(name), undefined;
+    keep?.add(name);
+    const at = store.row(id, row), out = new Array(width), first = at.offset + place * width;
+    for (let n = 0; n < width; n += 1) out[n] = at.values[first + n];
+    return out;
+  }
+
+  /** A row of a place for `valuesAt`: { values }, { masked: true }, or undefined while it is not read. */
+  placeRow(track, entry, roles, row, place, needs, keep) {
+    let flag = 1;
+    if (entry.arrays.validity) {
+      const store = this.store, id = entry.arrays.validity, name = store.resourceOf(id, store.chunkOf(id, row));
+      if (!store.isRead(name)) {
+        needs?.add(name);
+        flag = undefined;
+      } else {
+        keep?.add(name);
+        const at = store.row(id, row);
+        flag = at.values[at.offset + place];
+      }
+    }
+    const values = {};
+    let missing = false;
+    for (const [role, width] of roles) {
+      values[role] = this.placeNumbers(entry.arrays[role], row, place, width, needs, keep);
+      if (values[role] === undefined) missing = true;
+    }
+    if (flag === undefined || missing) return undefined;
+    if (!flag) return { masked: true };
+    if (track.unitRole) this.unitRow(track, entry, track.unitRole, row, place, values[track.unitRole]);
+    if (track.categories) this.categoryRow(track, entry, values.value[0]);
+    return { values };
+  }
+
   valuesAt(track, { segment, entry, where }, side, place, needs, keep) {
-    const store = this.store, roles = Object.entries(track.layout), policy = entry.policy;
-    // The numbers of the place in one row of an array; undefined while its resource is not read.
-    const numbers = (id, row, width) => {
-      const name = store.resourceOf(id, store.chunkOf(id, row));
-      if (!store.isRead(name)) return needs?.add(name), undefined;
-      keep?.add(name);
-      const at = store.row(id, row);
-      return Array.from(at.values.subarray(at.offset + place * width, at.offset + (place + 1) * width));
-    };
-    // A row: { values }, { masked: true }, or undefined while it is not read.
-    const read = (row) => {
-      const flag = entry.arrays.validity ? numbers(entry.arrays.validity, row, 1)?.[0] : 1;
-      const values = Object.fromEntries(roles.map(([role, width]) => [role, numbers(entry.arrays[role], row, width)]));
-      if (flag === undefined || Object.values(values).includes(undefined)) return undefined;
-      if (!flag) return { masked: true };
-      if (track.unitRole) this.unitRow(track, entry, track.unitRole, row, place, values[track.unitRole]);
-      if (track.categories) this.categoryRow(track, entry, values.value[0]);
-      return { values };
-    };
+    // The track's roles and the entry's held roles, made once for each (the scale round: nothing made for nothing).
+    const roles = (track.roleEntries ??= Object.entries(track.layout)), policy = entry.policy;
+    const read = (row) => this.placeRow(track, entry, roles, row, place, needs, keep);
     // On a sample on the side `before`, a held array's limit from the left is the sample before; but a segment's
     // left-limit sample is itself the limit from the left at its time, and is read as it is (section 9.3: a track that
     // jumps there shows its left-limit sample, which may be masked).
-    const held = roles.filter(([role]) => policy[role] === "hold").map(([role]) => role), exact = where.next === undefined;
+    const held = (entry.heldRoles ??= roles.filter(([role]) => policy[role] === "hold").map(([role]) => role)), exact = where.next === undefined;
     const terminal = segment.leftLimit && where.row === segment.rows - 1;
     if (exact && side === "before" && held.length && where.row > 0 && !terminal) {
       const prior = read(where.row - 1), here = held.length < roles.length ? read(where.row) : prior;
@@ -2043,6 +2075,86 @@ export class RunView {
   }
 
   /**
+   * Every frame of the run in the world at a time, typed (the scale round, for many bodies): each frame's place and turn
+   * composed along its parents in 64-bit numbers, as `frame` composes it (the same 64 bits), each frame composed once and
+   * each parent's world used by all its children, in the run's order of frames:
+   *   { status: "read" | "loading", ids, count, positions: Float64Array(3 count), orientations: Float64Array(4 count),
+   *     valid: Uint8Array(count) }
+   * `ids` is the run's list of frame ids, the same list at every call; `valid` is 1 where the frame, and every frame it
+   * hangs from, is given at the time on the side (where `frame` says available). Written into the caller's own arrays
+   * where given (`positions`, `orientations`, `valid`, of those lengths at least), else into the run's own buffers, written
+   * anew at each call. Each pose track is read once for all its frames (every entity at once) and each phase track once;
+   * nothing is made for a frame. `loading` where something it needs is not read (put in `needs`; what is read, in `keep`).
+   */
+  framesAt(time, side = "at", { positions = null, orientations = null, valid = null, needs = null, keep = null } = {}) {
+    const layout = (this.frameLayout ??= frameLayoutOf(this)), count = layout.ids.length;
+    positions ??= this.framePositions ??= new Float64Array(3 * count);
+    orientations ??= this.frameOrientations ??= new Float64Array(4 * count);
+    valid ??= this.frameValid ??= new Uint8Array(count);
+    let loading = false;
+    const poses = layout.poseTracks.map((track) => {
+      const at = this.posesAt(track, time, side, needs, keep);
+      if (at.status === "loading") loading = true;
+      return at.positions ? at : null;
+    });
+    const phases = layout.phaseTracks.map((id) => {
+      const at = this.entitiesAt(id, time, side, { needs, keep });
+      if (at.status === "loading") loading = true;
+      return at.values ? at : null;
+    });
+    const local = layout.local, scratch = layout.scratch;
+    for (const k of layout.order) {
+      const how = layout.how[k], parent = layout.parent[k];
+      valid[k] = 0;
+      if (how.kind === "none" || parent === -2 || (parent >= 0 && !valid[parent])) continue;
+      if (how.kind === "static") {
+        local.set(how.position, 0);
+        local.set(how.orientation, 3);
+      } else if (how.kind === "pose") {
+        const at = poses[how.track];
+        if (!at || !at.valid[how.entity]) continue;
+        for (let n = 0; n < 3; n += 1) local[n] = at.positions[3 * how.entity + n];
+        for (let n = 0; n < 4; n += 1) local[3 + n] = at.orientations[4 * how.entity + n];
+      } else {
+        const at = phases[how.track];
+        if (!at || !at.valid[0]) continue;
+        phaseAttachmentInto(how.attachment, at.values[0], local, 0, local, 3, scratch);
+      }
+      if (parent === -1) composeInto(WORLD_PLACE, 0, WORLD_TURN, 0, local, 0, local, 3, positions, 3 * k, orientations, 4 * k);
+      else composeInto(positions, 3 * parent, orientations, 4 * parent, local, 0, local, 3, positions, 3 * k, orientations, 4 * k);
+      valid[k] = 1;
+    }
+    return { status: loading ? "loading" : "read", ids: layout.ids, count, positions, orientations, valid };
+  }
+
+  /**
+   * Every phase track of the run at a time, typed (the scale round: a turning part's angle, for many bodies): each
+   * track's value for each of its entities, by its own policy as `sample` reads it, in the run's order of tracks and each
+   * track's order of entities:
+   *   { status: "read" | "loading", ids, starts: Uint32Array(tracks + 1), count, values: Float64Array(count),
+   *     valid: Uint8Array(count) }
+   * `ids` the phase tracks' ids and `starts[t]` where track t's entities begin, the same at every call. Written into the
+   * caller's own arrays where given, else into the run's own buffers, written anew at each call; each track read once
+   * (entitiesAt), nothing made for an entity.
+   */
+  phasesAt(time, side = "at", { values = null, valid = null, needs = null, keep = null } = {}) {
+    const layout = (this.phaseLayout ??= phaseLayoutOf(this)), count = layout.starts[layout.ids.length];
+    values ??= this.phaseValues ??= new Float64Array(count);
+    valid ??= this.phaseValid ??= new Uint8Array(count);
+    let loading = false;
+    for (const [t, id] of layout.ids.entries()) {
+      const at = this.entitiesAt(id, time, side, { needs, keep }), start = layout.starts[t], end = layout.starts[t + 1];
+      if (at.status === "loading") loading = true;
+      for (let n = start; n < end; n += 1) {
+        const given = Boolean(at.values && at.valid[n - start]);
+        valid[n] = given ? 1 : 0;
+        values[n] = given ? at.values[n - start] : 0;
+      }
+    }
+    return { status: loading ? "loading" : "read", ids: layout.ids, starts: layout.starts, count, values, valid };
+  }
+
+  /**
    * Put in `needs` the resources the state of a track at a time needs, for all its entities at once, and in `keep`
    * those already read: the sample on which the time lies (and the one before it, for a held array on the side
    * `before`), or the sample before the time and, where an array interpolates across a gap the track allows, the next.
@@ -2185,13 +2297,67 @@ export class RunView {
    * Read every array of the run and hold each to the contract: every resource's digest, every chunk's values, every
    * chunk's time bounds. The whole check, as the tools' validator makes it; a player never needs it.
    */
-  async verify() {
+  /**
+   * The whole check of the run, as the tools' validator holds it: every data file and every array (checkPackage runs it
+   * for each run). The scale round: a field's rows are read one at a time and let go after each (grid_reader.js,
+   * verifyGrids), so what it holds does not grow with a field's saved times; the work is cut into steps between which
+   * the page may be given back. Options, all optional (none in Node, where it is one call that ends with its verdict):
+   * `slice`, the milliseconds the check may hold the thread before it gives it back (Pacer); `pause`, how it gives it
+   * back (a macrotask by default); `signal`, which stops it (it rejects with the signal's reason); `onProgress({ done,
+   * total })`, told as it goes, in cells of fields read. While it runs and after, `this.check` says where it stands:
+   * { state: "checking" | "sound" | "refused", done, total, longest, held, problems } (RunView.fieldRowHeld).
+   */
+  async verify({ slice = Infinity, pause = null, signal = null, onProgress = null } = {}) {
     const store = this.store;
     if (!store) return;
-    store.budget = Infinity; // the whole run is held while it is checked
+    const check = (this.check = { state: "checking", done: 0, total: fieldCells(this), longest: 0, held: new Map(), problems: this.problems });
+    const pacer = new Pacer({ slice, pause, signal, onStep: (done) => onProgress?.({ done: (check.done = done), total: check.total }) });
+    // A problem said refuses the run from that moment, and so does a field's row found failing (verifyGrids, failed), before
+    // its words are said once the field's rows are all read: a page stops drawing the run, and says why once the check ends.
+    const step = pacer.step.bind(pacer);
+    pacer.step = (work, at) => {
+      if (check.state === "checking" && this.problems.length) check.state = "refused";
+      return step(work, at);
+    };
+    store.budget = Infinity; // the run's other arrays are held while it is checked; a field's rows are read and let go
+    const rowsOnly = fieldRowResources(this);
     // Every data file the index lists with a sound entry, named by a chunk or not (an entry that is not sound is said
-    // by checkIndex, and its file is not read).
-    for (const name of this.index?.resources?.keys() ?? []) await store.read(name).catch((error) => (error instanceof ReplayProblem ? this.note(error) : Promise.reject(error)));
+    // by checkIndex, and its file is not read). One that holds only the rows of fields' tracks is let go once it is held
+    // to its length and digest: those rows are read again one at a time.
+    for (const name of this.index?.resources?.keys() ?? []) {
+      await store.read(name).catch((error) => (error instanceof ReplayProblem ? this.note(error) : Promise.reject(error)));
+      pacer.resumed(); // read and digested with the page free
+      if (rowsOnly.has(name)) store.release(name);
+      await pacer.step(0, "a data file read");
+    }
+    try {
+      await this.verifyHeld(store, pacer, rowsOnly);
+    } finally {
+      check.longest = pacer.longest;
+      check.longestAt = pacer.longestAt ?? null;
+      check.done = pacer.done;
+    }
+    check.state = this.problems.length ? "refused" : "sound";
+  }
+
+  /**
+   * Whether the whole check (verify) has held the saved rows a field's drawing at a time needs (fieldRows): true once each
+   * of them has passed its own checks (its chunks read and finite, its mask 0 and 1, its chunks' least and most, its
+   * levels made again and equal; where a chunk holds several rows, its least and most is judged at its last row, and its
+   * earlier rows are held before that), and for every row once the run is sound; false while the check has not reached them,
+   * was not run, or has refused the run (this.check.state). A page draws a field's row only where this is true.
+   */
+  fieldRowsHeld(fieldId, time, side = "at") {
+    const check = this.check;
+    if (!check || check.state === "refused") return false;
+    if (check.state === "sound") return true;
+    const rows = this.fieldRows(fieldId, time, side);
+    const held = check.held.get(fieldId);
+    return rows.status === "grid" && Boolean(held) && rows.rows.every((row) => held.has(`${rows.segment}\n${row}`));
+  }
+
+  /** The rest of the whole check (verify), once every data file was read. */
+  async verifyHeld(store, pacer, rowsOnly) {
     const touch = (id) => {
       const chunks = store.descriptor(id).chunks, parts = [];
       for (let k = 0; k < chunks.length; k += 1) {
@@ -2251,10 +2417,25 @@ export class RunView {
         }
       }
     }
-    // The fields given on a grid (revision 2.0, step 6): their arrays, present masks, least and most, and levels.
-    verifyGrids(this, touch, (stream, segment) => {
+    // The fields given on a grid (revision 2.0, step 6): their arrays, present masks, least and most, and levels, a
+    // row at a time; each row whose own checks pass is said held (this.check).
+    const check = this.check;
+    await verifyGrids(this, touch, (stream, segment) => {
       const parts = timesOf.get(`${stream}\n${segment}`);
       return parts ? whole(parts) : undefined;
+    }, {
+      pacer,
+      letGo: (names) => {
+        for (const name of names) if (rowsOnly.has(name)) store.release(name);
+      },
+      held: (field, segment, row) => {
+        if (!check) return;
+        if (!check.held.has(field)) check.held.set(field, new Set());
+        check.held.get(field).add(`${segment}\n${row}`);
+      },
+      failed: () => {
+        if (check?.state === "checking") check.state = "refused";
+      },
     });
     // The exchanges between bodies and a field (revision 2.0, step 6): their rows, read only for an entry held against its
     // grid and its population's epoch (D490), as the tools' validator reads them (check_on_exchanges).
@@ -2286,18 +2467,101 @@ export class RunView {
   }
 }
 
+const WORLD_PLACE = new Float64Array([0, 0, 0]), WORLD_TURN = new Float64Array([0, 0, 0, 1]);
+
+/**
+ * How framesAt finds each frame of a run, made once: its ids in the run's order of frames, each one's parent (its place
+ * in that order; -1 the world; -2 a parent the run has no sound frame for) and how it is placed in its parent (a static
+ * transform; the pose of a pose track's entity; a phase attachment's turn by a phase track), the pose and phase tracks
+ * read, and an order in which every parent comes before its children (a frame in a loop of parents is never given).
+ */
+function frameLayoutOf(run) {
+  const ids = [...run.frames.keys()], place = new Map(ids.map((id, k) => [id, k]));
+  const poseTracks = [], phaseTracks = [], poseIndex = new Map(), phaseIndex = new Map();
+  const how = ids.map((id) => {
+    const found = run.frames.get(id);
+    if (!found?.sound) return { kind: "none" };
+    const frame = found.frame;
+    if (frame.static) return { kind: "static", position: Float64Array.from(frame.static.position), orientation: Float64Array.from(frame.static.orientation) };
+    if (frame.pose_track_id) {
+      const track = run.tracks.get(frame.pose_track_id);
+      if (!track || track.kind !== "rigid_pose") return { kind: "none" };
+      if (!poseIndex.has(track.id)) poseIndex.set(track.id, poseTracks.push(track) - 1);
+      const entity = track.frames?.indexOf(id) ?? -1;
+      return entity < 0 ? { kind: "none" } : { kind: "pose", track: poseIndex.get(track.id), entity };
+    }
+    const trackId = frame.phase_attachment?.track_id;
+    if (!run.tracks.has(trackId)) return { kind: "none" };
+    if (!phaseIndex.has(trackId)) phaseIndex.set(trackId, phaseTracks.push(trackId) - 1);
+    return { kind: "phase", track: phaseIndex.get(trackId), attachment: frame.phase_attachment };
+  });
+  const parent = ids.map((id) => {
+    const named = run.frames.get(id)?.frame?.parent_frame_id;
+    return named === "world" ? -1 : place.has(named) ? place.get(named) : -2;
+  });
+  const order = [], state = new Uint8Array(ids.length);
+  for (let k = 0; k < ids.length; k += 1) {
+    const chain = [];
+    for (let at = k; at >= 0 && state[at] === 0; at = parent[at]) {
+      state[at] = 1;
+      chain.push(at);
+    }
+    order.push(...chain.reverse());
+  }
+  for (const k of order) if (parent[k] >= 0 && order.indexOf(parent[k]) > order.indexOf(k)) parent[k] = -2; // a loop
+  return { ids, how, parent, order, poseTracks, phaseTracks, local: new Float64Array(7), scratch: new Float64Array(14) };
+}
+
+/** The phase tracks of a run, in its order of tracks, and where each one's entities begin (phasesAt), made once. */
+function phaseLayoutOf(run) {
+  const ids = [...run.tracks.values()].filter((track) => track.kind === "phase" && track.axis === "entity" && !track.population).map((track) => track.id);
+  const starts = new Uint32Array(ids.length + 1);
+  for (const [t, id] of ids.entries()) starts[t + 1] = starts[t] + run.tracks.get(id).entities.length;
+  return { ids, starts };
+}
+
+/**
+ * The resources of a run that hold only the rows of fields' tracks (a field's values and mask, each level's): the whole
+ * check lets each go once it is held to its digest, and reads its rows again one at a time (the scale round). A grid's
+ * present mask, and every other array, stays held while the run is checked.
+ */
+function fieldRowResources(run) {
+  const rows = new Set();
+  for (const item of run.read?.grids?.entries ?? []) {
+    for (const id of Object.values(item.arrays)) rows.add(id);
+    for (const level of item.levels) rows.add(level.value).add(level.validity);
+  }
+  const by = new Map();
+  for (const [id, d] of Object.entries(run.store?.index?.arrays ?? {})) {
+    for (const chunk of Array.isArray(d?.chunks) ? d.chunks : []) {
+      if (typeof chunk?.resource !== "string") continue;
+      if (!by.has(chunk.resource)) by.set(chunk.resource, new Set());
+      by.get(chunk.resource).add(id);
+    }
+  }
+  return new Set([...by].filter(([, ids]) => [...ids].every((id) => rows.has(id))).map(([name]) => name));
+}
+
+/** The cells of fields' rows the whole check reads, over every entry: its measure of how far it has come. */
+function fieldCells(run) {
+  let total = 0;
+  for (const item of run.read?.grids?.entries ?? []) total += (run.store?.descriptor(item.arrays.value)?.shape?.[0] ?? 0) * item.cells.reduce((p, n) => p * n, 1);
+  return total;
+}
+
 /**
  * Check a whole play package as the tools' validator does: every document and every array. Returns
- * { readable, problems, notes }, each problem { code, file, field, says }.
+ * { readable, problems, notes }, each problem { code, file, field, says }. `options` are each run's verify's (slice,
+ * pause, signal, onProgress); none in Node.
  */
-export async function checkPackage(resolver) {
+export async function checkPackage(resolver, options = {}) {
   const pkg = await openPackage(resolver);
   const problems = [...pkg.problems], notes = [...pkg.notes];
   const add = (code, says, file = null, field = null) => problems.push({ code, file, field, says });
   const seen = new Map(); // each run whose view was read on: { view, events }, for the comparisons across runs
   for (const entry of pkg.runs) {
     const run = await pkg.openRun(entry.run_id);
-    await run.verify();
+    await run.verify(options);
     problems.push(...run.problems);
     notes.push(...run.notes);
     if (run.read) seen.set(entry.run_id, { view: run.view, events: run.declaredEvents.all });

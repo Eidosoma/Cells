@@ -2084,6 +2084,31 @@ def test_a_field_given_on_a_grid_is_written_with_its_samples_as_given(tmp_path):
     assert [chunk["value_min"], chunk["value_max"]] == [0.0, 4.0]
 
 
+def test_a_run_past_the_cap_of_a_data_file_is_written_into_more_than_one(tmp_path, monkeypatch):
+    # Its seconds: about 0.2 (two toys written, one checked). Its reason: the recorder's further
+    # data files (the scale round), which no package small enough for a test reaches at the real
+    # cap of 1 GiB: the cap is set here to 256 bytes, in the contract's module that both the
+    # recorder and the validator read. Each array stands whole in one file, data/arrays.bin first,
+    # a further one begun where the next array would pass the cap, and the validator reads every
+    # file to its length and digest; an array over the cap is refused, with nothing written.
+    monkeypatch.setattr(rec.C, "RESOURCE_LIMIT", 256)
+    folder = tmp_path / "medium"
+    assert write(folder, grid_medium())["problems"] == []
+    index = json.loads((folder / "runs" / "toy" / "source_arrays.json").read_text())
+    names = sorted(index["resources"])
+    files = {d["chunks"][0]["source"]["resource"] for d in index["arrays"].values()}
+    assert "data/arrays.bin" in names and len(names) > 1 and files == set(names)
+    assert names[:-1] == [f"data/arrays-{n:04d}.bin" for n in range(1, len(names))]
+    assert all(entry["byte_length"] <= 256 for entry in index["resources"].values())
+    tracks, _ = entries(folder)
+    [entry] = tracks["level-samples"]
+    assert stored(folder, entry["arrays"]["value"]).tobytes() == SAMPLES.tobytes()
+    monkeypatch.setattr(rec.C, "RESOURCE_LIMIT", 64)
+    with pytest.raises(rec.RecordingRefused, match="over the 64 one data file may hold"):
+        write(tmp_path / "too-large", grid_medium())
+    assert not (tmp_path / "too-large").exists()
+
+
 def test_an_exchange_is_written_with_its_cells_and_amounts_as_given(tmp_path):
     # Its seconds: about 0.1 (one toy written and checked). Its reason: the recorder's exchange
     # (revision 2.0, step 6), which no other test of the engine's reaches. Its one entry is the

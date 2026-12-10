@@ -359,7 +359,7 @@ specification sections 10.2 and 10.3.
 - **The five fields are refused on the other two lists** (`detail.field`). "What the validators would hold" said they
   would be refused "as any field of another list is"; that was not so: of the named fields, only `stage` was refused
   on a list not its own, and every other named field of another list was passed over. The five are refused by name,
-  as `stage` is; the sentence is corrected where it stands.
+  as `stage` is (approved by the lead on 9 December 2026); the sentence is corrected where it stands.
 - **The recorder** takes them as keywords of `physical_approximation(entry_id, applies_to, says, *, pieces=(),
   parameters=(), label=None, reads=None, sets=None, **words)`, pieces as (id, role) pairs and parameters as (id, value,
   source) triples, and refuses with `RecordingRefused` and the validators' words what they would refuse ("the detail of
@@ -375,7 +375,8 @@ specification sections 10.2 and 10.3.
 - **Milestone 0's driver** names its rotor's pieces, the model and the kind its sentence names
   (`cells.model.resolved_pump_tissue@3`, `cells.kind.transporter@1`), and no law, since its sources name no law of the
   rotor's own; and gives the drag as it ran, the run's own, with its source (answer 6). Drafted by the lane in a commit
-  of the engine's files alone, for the lead's review; recorded again as
+  of the engine's files alone, for the lead's review, and approved as drafted by the lead on 9 December 2026, with the
+  mend of the tools' validator's crash on a body model; recorded again as
   `visualizer/tests/engine-packages/m0-free-rotor-lane-5`.
 - **The fixtures.** `driven-shaft`'s rule names two pieces (a model and a law, in the invented namespace) and its two
   numbers as it ran, reads the torque and sets the speed and the heat; its run-wide entry is a component with no shape,

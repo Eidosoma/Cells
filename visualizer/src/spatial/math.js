@@ -33,6 +33,43 @@ export function compose(outer, inner) {
   return { position: [turned[0] + outer.position[0], turned[1] + outer.position[1], turned[2] + outer.position[2]], orientation: multiply(outer.orientation, inner.orientation) };
 }
 
+/**
+ * `compose` into typed arrays, with the same operations in the same order (so the same 64 bits): the outer transform's
+ * place at `op[oi..]` and turn at `oq[oqi..]`, the inner's at `ip[ii..]` and `iq[iqi..]`, written to `pp[pi..]` and
+ * `pq[pqi..]`. The output may not overlap the inputs. Nothing is made.
+ */
+export function composeInto(op, oi, oq, oqi, ip, ii, iq, iqi, pp, pi, pq, pqi) {
+  const x = oq[oqi], y = oq[oqi + 1], z = oq[oqi + 2], w = oq[oqi + 3], vx = ip[ii], vy = ip[ii + 1], vz = ip[ii + 2];
+  const tx = 2 * (y * vz - z * vy), ty = 2 * (z * vx - x * vz), tz = 2 * (x * vy - y * vx);
+  pp[pi] = vx + w * tx + (y * tz - z * ty) + op[oi];
+  pp[pi + 1] = vy + w * ty + (z * tx - x * tz) + op[oi + 1];
+  pp[pi + 2] = vz + w * tz + (x * ty - y * tx) + op[oi + 2];
+  const bx = iq[iqi], by = iq[iqi + 1], bz = iq[iqi + 2], bw = iq[iqi + 3];
+  pq[pqi] = w * bx + x * bw + y * bz - z * by;
+  pq[pqi + 1] = w * by - x * bz + y * bw + z * bx;
+  pq[pqi + 2] = w * bz + x * by - y * bx + z * bw;
+  pq[pqi + 3] = w * bw - x * bx - y * by - z * bz;
+}
+
+/**
+ * `phaseAttachment` into typed arrays (T_mount * Rot(axis_in_mount, phase) * T_rest), its place at `pp[pi..]` and its turn
+ * at `pq[pqi..]`, with the same operations in the same order. `scratch` is a Float64Array of 14 the caller keeps.
+ */
+export function phaseAttachmentInto(attachment, phase, pp, pi, pq, pqi, scratch) {
+  const half = phase / 2, s = Math.sin(half), axis = attachment.axis_in_mount;
+  // [0..2] a place of zero, [3..6] the turn about the axis, [7..9] and [10..13] the turned rest.
+  scratch[0] = 0;
+  scratch[1] = 0;
+  scratch[2] = 0;
+  scratch[3] = axis[0] * s;
+  scratch[4] = axis[1] * s;
+  scratch[5] = axis[2] * s;
+  scratch[6] = Math.cos(half);
+  const rest = attachment.rest, mount = attachment.mount;
+  composeInto(scratch, 0, scratch, 3, rest.position, 0, rest.orientation, 0, scratch, 7, scratch, 10);
+  composeInto(mount.position, 0, mount.orientation, 0, scratch, 7, scratch, 10, pp, pi, pq, pqi);
+}
+
 /** A point of a frame, in its parent's coordinates. */
 export function apply(transform, point) {
   const turned = rotate(transform.orientation, point);
