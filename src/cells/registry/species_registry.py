@@ -2165,6 +2165,13 @@ def check_two_form_rows(spec):
     for op, declaration in _entries(spec):
         for item in operator_identities(op, declaration):
             if item.id in labels:
+                if op.LAW_ID == "cells.operator.continuum_field_exchange@1":
+                    from cells.operators import continuum_field_exchange
+
+                    if continuum_field_exchange.admits_buffered_grid_species(
+                        spec, declaration, item.id
+                    ):
+                        continue
                 raise ConfigError(
                     f"species {item.id} has {labels[item.id]}: {op.LAW_ID} names it, and {reason}"
                 )
@@ -2552,6 +2559,13 @@ def check_stage_read_rows(spec):
                 ]
             for species in named:
                 if species in nodes:
+                    if op.LAW_ID == "cells.operator.continuum_field_exchange@1":
+                        from cells.operators import continuum_field_exchange
+
+                        if continuum_field_exchange.admits_buffered_grid_species(
+                            spec, declaration, species
+                        ):
+                            continue
                     from cells.registry import buffered_proton_composition as composition
 
                     if op.LAW_ID == composition.REACTIONS_LAW_ID:
