@@ -2470,16 +2470,89 @@ def held_at(track, time, segments):
     for entry in track.get("segments") if isinstance(track.get("segments"), list) else []:
         if not (isinstance(entry, dict) and isinstance(entry.get("segment_id"), str) and isinstance(entry.get("interpolation"), dict)):
             continue
-        times = segments.get(entry["segment_id"])
-        if times is not None and all(entry["interpolation"].get(role) in HELD for role in policies) and any(C.same_time(time, value) for value in times):
+        times = segments.get(entry["segment_id"])  # a set of its finite times (held_sets)
+        held = all(entry["interpolation"].get(role) in HELD for role in policies)
+        if times is not None and held and C.number(time) and float(time) in times:
             return True
     return False
+
+
+def held_sets(segments):
+    """A stream's segments' times as sets of their finite 64-bit numbers, made once for every
+    event that breaks a track on it: C.same_time is that number's equality (+0 and -0 one time),
+    so a sample at a time is a member, whatever the times' order (F10 of the search, 10 December
+    2026: each time of each segment was scanned for each event)."""
+    return {
+        key: None if times is None else {float(value) for value in times if C.number(value)}
+        for key, times in segments.items()
+    }
+
+
+class Starts:
+    """The starts of a stream's segments, read once for every event that breaks a track on it
+    (F10 of the search): whether a time is one of them, as C.same_time holds it, and the nearest,
+    the first in their order at the least distance abs(start - time), as min(...) over them all
+    gave it. Within a family whose distances grow as a start moves away from the time, the least
+    is at a neighbour, and the search widens from the two neighbours while the distance stays the
+    least: every start, where the time is a float (an int start meets it as a float); and where
+    the time is an int, the int starts (exact) and the float starts (as floats) apart, the least
+    of the two taken."""
+
+    def __init__(self, starts):
+        numbered = [(k, value) for k, value in enumerate(starts) if C.number(value)]
+        self.numbers = {float(value) for _, value in numbered}
+        self.every = self.family(numbered, float)
+        self.ints = self.family([(k, v) for k, v in numbered if isinstance(v, int)], int)
+        self.floats = self.family([(k, v) for k, v in numbered if not isinstance(v, int)], float)
+
+    @staticmethod
+    def family(numbered, key):
+        groups = {}
+        for k, value in numbered:
+            groups.setdefault(key(value), []).append((k, value))
+        keys = sorted(groups)
+        return keys, [groups[at] for at in keys], key
+
+    def has(self, time):
+        return C.number(time) and float(time) in self.numbers
+
+    def nearest(self, time):
+        families = [self.ints, self.floats] if isinstance(time, int) else [self.every]
+        found = [self.least(family, time) for family in families]
+        found = [item for item in found if item is not None]
+        if not found:
+            return None
+        best = min(distance for distance, _ in found)
+        items = [item for distance, items in found if distance == best for item in items]
+        return min(items, key=lambda item: item[0])[1]
+
+    @staticmethod
+    def least(family, time):
+        keys, groups, key = family
+        if not keys:
+            return None
+
+        def distance(j):
+            return min(abs(value - time) for _, value in groups[j])
+
+        at = bisect.bisect_left(keys, key(time))
+        near = [j for j in (at - 1, at) if 0 <= j < len(keys)]
+        best = min(distance(j) for j in near)
+        low, high = min(near), max(near)
+        while low > 0 and distance(low - 1) == best:
+            low -= 1
+        while high + 1 < len(keys) and distance(high + 1) == best:
+            high += 1
+        spans = (groups[j] for j in range(low, high + 1))
+        items = [(k, v) for group in spans for k, v in group if abs(v - time) == best]
+        return best, items
 
 
 def check_events(report, events, file, view, tracks, entities, streams, start, end, example):
     """Each event: its identity, its kind (held to the engine's own names where it is sound), its timing, and that a
     track it breaks is broken at its time, as the same number."""
     ids, taken = set(), set()
+    read_once = {}  # stream id -> (its segments' times as sets, its Starts)
     supports = {}  # stream id -> the supports of its segments
     for stream in view.get("streams") if isinstance(view.get("streams"), list) else []:
         if isinstance(stream, dict) and is_id(stream.get("stream_id")) and isinstance(stream.get("segments"), list):
@@ -2519,9 +2592,12 @@ def check_events(report, events, file, view, tracks, entities, streams, start, e
                 continue
             track, time = tracks[item["track_id"]], timing["time_s"]
             stream = track.get("stream_id") if isinstance(track.get("stream_id"), str) else None
-            starts = [support.get("start_s") for support in supports.get(stream, [])]
-            if not held_at(track, time, streams.get(stream) or {}) and not any(C.same_time(time, value) for value in starts):
-                nearest = min((value for value in starts if C.number(value)), key=lambda value: abs(value - time), default=None)
+            if stream not in read_once:  # its times and starts made once (F10 of the search)
+                starts = Starts([support.get("start_s") for support in supports.get(stream, [])])
+                read_once[stream] = (held_sets(streams.get(stream) or {}), starts)
+            sets, starts = read_once[stream]
+            if not held_at(track, time, sets) and not starts.has(time):
+                nearest = starts.nearest(time)
                 report.add("event.boundary", f"{file}: the event {event['event_id']!r} breaks the track {item['track_id']!r} at {float(time)!r}, and its stream has no segment that starts there (the nearest starts at {nearest!r}) and no held sample there: one boundary is one number.", file, here)
 
 

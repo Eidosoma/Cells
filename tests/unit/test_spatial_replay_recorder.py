@@ -2303,6 +2303,25 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     manifest["comparisons"] = [{**sweep, "parameter_ids": ["p"]}]
     path.write_text(json.dumps(manifest, separators=(",", ":")) + "\n")
     assert checked_in_child(tmp_path / "sweep") == "['path.missing'] 12000\n"
+    # F10 (about 1 s): the toy's stream `set` of 40,000 times with `setting` held on it, and 2,000
+    # exact events, each breaking `setting` at one of its samples; each stream's times are a set
+    # made once (each time of the segment scanned for each event: 22 s). Sound, as it was.
+    run = toy()
+    times = np.linspace(0.0, 1.0, 40000)
+    streams = (run.streams[0], rec.Stream("set", "The toy's setting", times))
+    setting = {"value": np.ones((40000, 1))}
+    tracks = tuple(
+        replace(t, values=setting) if t.fields["track_id"] == "setting" else t for t in run.tracks
+    )
+    change = {"control": "setting", "from": 1.0, "to": 1.0}
+    breaks = [{"track_id": "setting", "continuous": False}]
+    events = tuple(
+        dict(run.events[0], event_id=f"e{k}", state_change=change, continuity=breaks,
+             timing={"kind": "exact", "time_s": float(times[20 * k - 10]), "sequence": 0})
+        for k in range(1, 2001)
+    )
+    write(tmp_path / "events", replace(run, streams=streams, tracks=tracks, events=events))
+    assert checked_in_child(tmp_path / "events") == "[] 0\n"
 
 
 def test_many_maps_over_many_axes_cost_their_maps(tmp_path):
