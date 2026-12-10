@@ -984,7 +984,13 @@ def _map_axis_coord(
         return _norm_zero(x), 0, 0, 1, False
     if rule == "periodic":
         length = high - low
-        wrap = math.floor((x - low) / length)
+        ratio = (x - low) / length
+        if not math.isfinite(ratio):
+            raise ConfigError(
+                f"live_session_invalid_port_position: {where}={x!r} m overflows periodic "
+                f"reduction over domain length {length!r} m"
+            )
+        wrap = math.floor(ratio)
         u = (x - low) - wrap * length
         if u < 0.0:
             u += length
@@ -1001,12 +1007,24 @@ def _map_axis_coord(
             return _norm_zero(x), 0, 0, 1, False
         if x < lo_eff:
             d_wall = lo_eff - x
-            q = math.floor(d_wall / span)
+            ratio = d_wall / span
+            if not math.isfinite(ratio):
+                raise ConfigError(
+                    f"live_session_invalid_port_position: {where}={x!r} m overflows reflection "
+                    f"reduction over span {span!r} m"
+                )
+            q = math.floor(ratio)
             r = max(0.0, min(span, d_wall - q * span))
             mapped = (lo_eff + r) if (q % 2 == 0) else (hi_eff - r)
         else:
             d_wall = x - hi_eff
-            q = math.floor(d_wall / span)
+            ratio = d_wall / span
+            if not math.isfinite(ratio):
+                raise ConfigError(
+                    f"live_session_invalid_port_position: {where}={x!r} m overflows reflection "
+                    f"reduction over span {span!r} m"
+                )
+            q = math.floor(ratio)
             r = max(0.0, min(span, d_wall - q * span))
             mapped = (hi_eff - r) if (q % 2 == 0) else (lo_eff + r)
         count = int(q) + 1
@@ -2534,45 +2552,68 @@ class LiveMotorSession:
 
         new_pos_dict = dict(mapping.positions_m)
         new_port_overlay = self._assemble_port_overlay(new_pos_dict, self.time)
-        snap = LivePortPositionSnapshot(
-            time=self.time,
-            step_index=step,
-            positions_m=mapping.positions_m,
-            wrap_increments=mapping.wrap_counts,
-            reflection_increments=mapping.reflection_counts,
-            clamped_axes=mapping.clamped,
-            is_position_change=True,
-        )
 
-        # Compute updated cumulative wrap/reflection counters (replacing same-step live tail if any).
+        # Compute updated cumulative wrap/reflection counters (replacing same-step live tail
+        # ONLY for ports explicitly supplied in this update; preserving omitted ports' counters).
+        updated_pids = (
+            frozenset(positions.keys())
+            if isinstance(positions, Mapping)
+            else frozenset(self._port_ids)
+        )
         prev_same_live = (
             self._live_port_updates[-1]
             if self._live_port_updates and self._live_port_updates[-1].step_index == step
             else None
         )
+        wrap_inc: dict[str, tuple[int, int, int]] = {}
+        ref_inc: dict[str, tuple[int, int, int]] = {}
+        clamped_ax: dict[str, tuple[bool, bool, bool]] = {}
         new_wraps: dict[str, tuple[int, int, int]] = {}
         new_refs: dict[str, tuple[int, int, int]] = {}
         for pid in self._port_ids:
-            cw = self._cumulative_wraps[pid]
-            cr = self._cumulative_reflections[pid]
-            pw = prev_same_live.wrap_increments[pid] if prev_same_live is not None else (0, 0, 0)
-            pr = (
-                prev_same_live.reflection_increments[pid]
-                if prev_same_live is not None
-                else (0, 0, 0)
-            )
-            dw = mapping.wrap_counts[pid]
-            dr = mapping.reflection_counts[pid]
-            new_wraps[pid] = (
-                cw[0] - pw[0] + dw[0],
-                cw[1] - pw[1] + dw[1],
-                cw[2] - pw[2] + dw[2],
-            )
-            new_refs[pid] = (
-                cr[0] - pr[0] + dr[0],
-                cr[1] - pr[1] + dr[1],
-                cr[2] - pr[2] + dr[2],
-            )
+            if prev_same_live is not None and pid not in updated_pids:
+                wrap_inc[pid] = prev_same_live.wrap_increments[pid]
+                ref_inc[pid] = prev_same_live.reflection_increments[pid]
+                clamped_ax[pid] = prev_same_live.clamped_axes[pid]
+                new_wraps[pid] = self._cumulative_wraps[pid]
+                new_refs[pid] = self._cumulative_reflections[pid]
+            else:
+                cw = self._cumulative_wraps[pid]
+                cr = self._cumulative_reflections[pid]
+                pw = (
+                    prev_same_live.wrap_increments[pid]
+                    if prev_same_live is not None
+                    else (0, 0, 0)
+                )
+                pr = (
+                    prev_same_live.reflection_increments[pid]
+                    if prev_same_live is not None
+                    else (0, 0, 0)
+                )
+                dw = mapping.wrap_counts[pid]
+                dr = mapping.reflection_counts[pid]
+                wrap_inc[pid] = dw
+                ref_inc[pid] = dr
+                clamped_ax[pid] = mapping.clamped[pid]
+                new_wraps[pid] = (
+                    cw[0] - pw[0] + dw[0],
+                    cw[1] - pw[1] + dw[1],
+                    cw[2] - pw[2] + dw[2],
+                )
+                new_refs[pid] = (
+                    cr[0] - pr[0] + dr[0],
+                    cr[1] - pr[1] + dr[1],
+                    cr[2] - pr[2] + dr[2],
+                )
+        snap = LivePortPositionSnapshot(
+            time=self.time,
+            step_index=step,
+            positions_m=mapping.positions_m,
+            wrap_increments=MappingProxyType(wrap_inc),
+            reflection_increments=MappingProxyType(ref_inc),
+            clamped_axes=MappingProxyType(clamped_ax),
+            is_position_change=True,
+        )
         return new_pos_dict, snap, new_port_overlay, new_wraps, new_refs
 
     def _commit_port_update(
@@ -3771,6 +3812,9 @@ class LiveMotorSession:
                         for step_s in range(first_exch, step_b, k_exch):
                             pos_s = _eval_waypoints_at_step(orig_wps, step_s, dt)
                             wps.append((step_s, float(step_s) * dt, pos_s))
+                            if k_exch >= 2 and step_s + k_exch - 1 < step_b:
+                                hold_s = step_s + k_exch - 1
+                                wps.append((hold_s, float(hold_s) * dt, pos_s))
                         if step_b - 1 > wps[-1][0]:
                             wps.append((step_b - 1, float(step_b - 1) * dt, wps[-1][2]))
                     wps.append((step_b, float(step_b) * dt, pos_b))

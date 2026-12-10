@@ -8007,6 +8007,10 @@ def test_live_moving_field_session_host_math_propulsion_boundaries_and_refusals(
             sess_f2.map_port_positions({"p0": (10e-6, 15e-6, 5e-6)}, boundary_mode=bad_mode, wall_margin_m=bad_margin)
     with pytest.raises(ConfigError, match="live_session_port_out_of_bounds"):
         sess_f2.map_port_positions({"p0": (-1e-6, 15e-6, 5e-6)}, boundary_mode="strict")
+    # Extreme finite inputs overflow reduction ratio -> fail-closed ConfigError (not OverflowError).
+    for ext_pos in ((1e305, 15e-6, 5e-6), (-1e305, 15e-6, 5e-6), (10e-6, 1e305, 5e-6)):
+        with pytest.raises(ConfigError, match="live_session_invalid_port_position"):
+            sess_f2.map_port_positions({"p0": ext_pos}, boundary_mode="grid_reflect")
 
     # 4b. Adviser Amendment 2: Exact neutral sample_field_at() bit-for-bit parity with
     #     continuum_field_exchange.py:1756-1765 on overlapping Phase 2a footprints (sigma_p < 1)!
@@ -8076,6 +8080,41 @@ def test_live_moving_field_session_host_math_propulsion_boundaries_and_refusals(
     assert sess_f2.current_controls == before_rot and sess_f2.current_port_positions == before_port
     with pytest.raises(ConfigError, match="live_session_empty_control_update"):
         sess_f2.set_controls()
+
+    # Same-step partial-dict set_port_positions preserves omitted port's wrap/reflection/clamped
+    # counters (and replaces ONLY explicitly re-supplied ports at that step).
+    snap_p0 = sess_f2.set_port_positions(
+        {"p0": (-5e-6, 45e-6, 20e-6)},
+        boundary_mode=("reflect", "periodic", "clamp"),
+    )
+    assert snap_p0.wrap_increments["p0"] == (0, 1, 0)
+    assert snap_p0.reflection_increments["p0"] == (1, 0, 0)
+    assert snap_p0.clamped_axes["p0"] == (False, False, True)
+    assert sess_f2.cumulative_port_wraps["p0"] == (0, 1, 0)
+    assert sess_f2.cumulative_port_reflections["p0"] == (1, 0, 0)
+    snap_p1 = sess_f2.set_port_positions(
+        {"p1": (105e-6, 85e-6, 5e-6)},
+        boundary_mode="grid_reflect",
+    )
+    assert snap_p1.wrap_increments["p0"] == (0, 1, 0)
+    assert snap_p1.reflection_increments["p0"] == (1, 0, 0)
+    assert snap_p1.clamped_axes["p0"] == (False, False, True)
+    assert snap_p1.wrap_increments["p1"] == (0, 2, 0)
+    assert snap_p1.reflection_increments["p1"] == (1, 0, 0)
+    assert sess_f2.cumulative_port_wraps == {"p0": (0, 1, 0), "p1": (0, 2, 0)}
+    assert sess_f2.cumulative_port_reflections == {"p0": (1, 0, 0), "p1": (1, 0, 0)}
+    # Explicitly re-updating p0 at the same step replaces p0's increment while preserving p1's!
+    snap_p0_replace = sess_f2.set_port_positions(
+        {"p0": (12e-6, 15e-6, 5e-6)},
+        boundary_mode="strict",
+    )
+    assert snap_p0_replace.wrap_increments["p0"] == (0, 0, 0)
+    assert snap_p0_replace.reflection_increments["p0"] == (0, 0, 0)
+    assert snap_p0_replace.clamped_axes["p0"] == (False, False, False)
+    assert snap_p0_replace.wrap_increments["p1"] == (0, 2, 0)
+    assert snap_p0_replace.reflection_increments["p1"] == (1, 0, 0)
+    assert sess_f2.cumulative_port_wraps == {"p0": (0, 0, 0), "p1": (0, 2, 0)}
+    assert sess_f2.cumulative_port_reflections == {"p0": (0, 0, 0), "p1": (1, 0, 0)}
 
     # Phase 1 disjoint_only refuses overlapping ports fail-closed (`live_session_overlapping_ports_disjoint_mode`).
     spec_disj = parse_spec(_field_host_raw(overlap_mode=cfe.OVERLAP_DISJOINT, k_exch=4, n_ports=2))
@@ -8179,6 +8218,50 @@ def test_live_moving_field_session_host_math_propulsion_boundaries_and_refusals(
     assert traj_ov8["p0"][1]["position_m"][0] == pytest.approx(30e-6, rel=0.0, abs=1e-20)
     assert traj_ov8["p0"][2]["position_m"][0] == pytest.approx(30e-6, rel=0.0, abs=1e-20)
     assert traj_ov8["p0"][3]["position_m"][0] == pytest.approx(25e-6, rel=0.0, abs=1e-20)
+
+    # Multi-interval boundary-override at step 16 on [(0, 10e-6), (16, 90e-6)] emits hold waypoints
+    # at step_s + k_exch - 1 (7, 11, 15) after every materialized historical anchor (4, 8, 12).
+    raw_presc16 = _field_host_raw(
+        overlap_mode=cfe.OVERLAP_PARTITIONED,
+        k_exch=4,
+        end=0.024,
+        n_ports=1,
+        trajectories={
+            "p0": [
+                {"time": 0.0, "position_m": [10e-6, 15e-6, 5e-6]},
+                {"time": 0.016, "position_m": [90e-6, 15e-6, 5e-6]},
+            ]
+        },
+    )
+    spec_presc16 = parse_spec(raw_presc16)
+    sess_p16_base = LiveMotorSession(spec_presc16)
+    t_step16 = 16 * 1e-3
+    ckpt_16 = dataclasses.replace(
+        sess_p16_base.checkpoint,
+        time=t_step16,
+        step_index=16,
+        event_index=exec_schedule.event_index(sess_p16_base.spec, t_step16),
+    )
+    sess_ov16 = LiveMotorSession(spec_presc16, checkpoint=ckpt_16)
+    sess_ov16.set_port_positions({"p0": (25e-6, 15e-6, 5e-6)})
+    traj_ov16 = sess_ov16.export_continuum_trajectories()
+    assert [pt["time"] for pt in traj_ov16["p0"]] == [
+        0.0,
+        4 * 1e-3,
+        7 * 1e-3,
+        8 * 1e-3,
+        11 * 1e-3,
+        12 * 1e-3,
+        15 * 1e-3,
+        16 * 1e-3,
+    ]
+    assert traj_ov16["p0"][1]["position_m"][0] == pytest.approx(30e-6, rel=1e-15, abs=0.0)
+    assert traj_ov16["p0"][2]["position_m"] == traj_ov16["p0"][1]["position_m"]
+    assert traj_ov16["p0"][3]["position_m"][0] == pytest.approx(50e-6, rel=1e-15, abs=0.0)
+    assert traj_ov16["p0"][4]["position_m"] == traj_ov16["p0"][3]["position_m"]
+    assert traj_ov16["p0"][5]["position_m"][0] == pytest.approx(70e-6, rel=1e-15, abs=0.0)
+    assert traj_ov16["p0"][6]["position_m"] == traj_ov16["p0"][5]["position_m"]
+    assert traj_ov16["p0"][7]["position_m"][0] == pytest.approx(25e-6, rel=0.0, abs=0.0)
 
     # Closed-session guards on all new FR-88 methods.
     sess_f2.close()

@@ -2560,7 +2560,10 @@ def test_fr88_live_port_prescribed_prefix_regression_and_planted_faults(tmp_path
     2) Planted faults P1–P6: stale hold-waypoint omission diverges decisively, mid-exchange port
        update refused, mismatched `GrandResistanceCoupling` refused on both `set_controls` and
        `set_rotor_controls`, boundary-rule mismatch refused, Phase 1 disjoint overlap refused,
-       and default `strict` out-of-box coordinate refused."""
+       and default `strict` out-of-box coordinate refused;
+    3) Compiled XLA CPU FMA-barrier regressions: `K_exch=1` consecutive non-dyadic updates on
+       steps `16..20` (0-ULP compiled replay) and `K_exch=2` exact wall (`x=0.0`) + periodic seam
+       (`y=0.0`) landing at step `16` followed by move at step `18` (0-ULP compiled replay)."""
     import pytest
 
     from cells.definitions import pump_composite_spec as cs
@@ -2755,5 +2758,61 @@ def test_fr88_live_port_prescribed_prefix_regression_and_planted_faults(tmp_path
         with pytest.raises(ConfigError, match="live_session_overlapping_ports_disjoint_mode"):
             sess_d.set_port_positions({"p0": (35e-6, 15e-6, 5e-6), "p1": (36e-6, 15e-6, 5e-6)})
         assert sess_d.current_port_positions == before_d
+
+    # 3a. Compiled XLA FMA-barrier regression (Finding 2A): K_exch == 1 consecutive updates at
+    #     non-dyadic steps 16..20 (where fma(k, 1e-3, -(k*1e-3)) != 0) must match offline replay to 0 ULP!
+    raw_k1, _ = _fr88_multicell_world(
+        n_cells=1,
+        overlap_mode="volume_partitioned",
+        k_exch=1,
+        dt=1e-3,
+        end=0.022,
+        grid_shape=(8, 4, 1),
+        init_positions=[[10e-6, 15e-6, 5e-6]],
+        coupled_rotors_per_cell=2,
+    )
+    k1_moves = {
+        16: (13.7e-6, 11.3e-6, 5e-6),
+        17: (0.0, 32.9e-6, 5e-6),
+        18: (53.0e-6, 18.3e-6, 5e-6),
+        19: (21.7e-6, 29.7e-6, 5e-6),
+        20: (67.3e-6, 4.3e-6, 5e-6),
+    }
+    with LiveMotorSession(parse_spec(raw_k1), policy=policy, live_ports=True) as sess_k1:
+        sess_k1.advance_to(16 * 1e-3, observe=None)
+        for st_k in (16, 17, 18, 19, 20):
+            sess_k1.set_port_positions({"p0": k1_moves[st_k]}, boundary_mode="strict")
+            sess_k1.advance_to((st_k + 1) * 1e-3, observe=None)
+        sess_k1.advance_to(22 * 1e-3, observe=None)
+        end_k1 = sess_k1.checkpoint.state
+        rep_k1 = sess_k1.export_replay_spec(exact_grid=True)
+    off_k1 = run_windowed(rep_k1, policy=policy)
+    assert same_state(end_k1, off_k1.final.state)
+
+    # 3b. Compiled XLA FMA-barrier regression (Finding 2B): K_exch == 2 exact wall (x=0.0) &
+    #     periodic-seam (y=0.0 via grid_reflect) landing at step 16 -> move inward at step 18
+    #     (step_hold = 17 where fma(17, 1e-3, -0.017) < 0) must replay without NumericalError to 0 ULP!
+    raw_wall, _ = _fr88_multicell_world(
+        n_cells=1,
+        overlap_mode="volume_partitioned",
+        k_exch=2,
+        dt=1e-3,
+        end=0.020,
+        grid_shape=(8, 4, 1),
+        init_positions=[[10e-6, 15e-6, 5e-6]],
+        coupled_rotors_per_cell=2,
+    )
+    with LiveMotorSession(parse_spec(raw_wall), policy=policy, live_ports=True) as sess_wall:
+        sess_wall.advance_to(16 * 1e-3, observe=None)
+        sess_wall.set_port_positions({"p0": (0.0, 40e-6, 5e-6)}, boundary_mode="grid_reflect")
+        assert sess_wall.current_port_positions.positions_m["p0"][0] == 0.0
+        assert sess_wall.current_port_positions.positions_m["p0"][1] == 0.0
+        sess_wall.advance_to(18 * 1e-3, observe=None)
+        sess_wall.set_port_positions({"p0": (53e-6, 33e-6, 5e-6)}, boundary_mode="strict")
+        sess_wall.advance_to(20 * 1e-3, observe=None)
+        end_wall = sess_wall.checkpoint.state
+        rep_wall = sess_wall.export_replay_spec(exact_grid=True)
+    off_wall = run_windowed(rep_wall, policy=policy)
+    assert same_state(end_wall, off_wall.final.state)
 
 
