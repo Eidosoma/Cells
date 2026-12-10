@@ -27,6 +27,7 @@ import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rea
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { NAMES, TYPED } from "../src/spatial/contract.js";
+import { levelMade } from "../src/spatial/grid_reader.js";
 import { apply } from "../src/spatial/math.js";
 import { DIMENSIONS, HANDS, SHAPES, bricksWrong } from "../src/spatial/check.js";
 import { brickPlace } from "../src/spatial/arrays.js";
@@ -470,6 +471,22 @@ const modelOf = (view) => view.body_models[0];
 const entryOf = (view, id) => view.detail.physical_approximation.find((entry) => entry.id === id);
 /** A value written into a document as text where JSON.stringify cannot write it (a number too large for 64 bits). */
 const asText = (file, text) => writeFileSync(file, readFileSync(file, "utf8").replace('"BIG"', text));
+/** B1's rows: the exchange two-levels-exchange of the run taken, its entity_ids `ids` (undefined: left out), and its
+ *  arrays over no places, each chunk of no bytes, so that they fit an exchange of no bodies. */
+const unheldExchange = (ids) => (b) => {
+  b.view((v) => {
+    const track = v.tracks.find((item) => item.track_id === "two-levels-exchange");
+    if (ids === undefined) delete track.entity_ids;
+    else track.entity_ids = ids;
+  });
+  b.index((i) => {
+    for (const [key, d] of Object.entries(i.arrays)) {
+      if (!key.startsWith("two-levels-exchange-")) continue;
+      d.shape[1] = 0;
+      for (const chunk of d.chunks) Object.assign(chunk, { byte_offset: 0, byte_length: 0 }), delete chunk.value_min, delete chunk.value_max;
+    }
+  });
+};
 const BREACHES = [
   { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
   // A package of revision 1.6 or 1.7 of this contract (its formats @2, its schema version 2.0.0), which a reader of
@@ -1391,6 +1408,17 @@ const BREACHES = [
   { ...COMPARED, name: "a path of a machine in a presentation", code: "machine.path", make: (b) => b.hints((d) => (d.says = "Written at /srv/runs/abc.")) },
   { ...COMPARED, name: "a presentation whose length and digest the manifest does not give", code: "document.missing", make: (b) => b.manifest((m) => (m.presentation.documents = {})) },
   { ...COMPARED, name: "a presentation changed under the manifest's digest", code: "document.digest", stamp: false, make: (b) => b.hints((d) => (d.says = "Other words.")) },
+  // The lead's review of 10 December 2026. B1: an exchange's entity_ids that are not its bodies' ids, its arrays over no
+  // places so that they fit; each stopped one validator or both (a KeyError or a TypeError) or the two said different
+  // codes. Now track.entity in both, and its entries not read.
+  ...[["left out", undefined], ["null", null], ["a number", 5], ["true", true], ["an empty string", ""], ["an object", {}]].map(([kind, ids]) => ({ ...TAKEN, name: `an exchange's entity_ids ${kind}, its arrays over no places (B1)`, code: "track.entity", make: unheldExchange(ids) })),
+  // B4: a path with a part of 300 characters, which the system cannot reach (ENAMETOOLONG, out of the tools' validator):
+  // a file that is not there, as the reader says it.
+  { ...TURNS, name: "a view's path with a part of 300 characters (B4)", code: "path.missing", also: ["document.missing", "index.field"], make: (b) => b.manifest((m) => (m.runs[0].view = `runs/${"a".repeat(300)}/view.json`)) },
+  // NB1: a pair's member whose number a uint32 does not hold, taken by its form before. NB2: an integer of 4,301 digits,
+  // more than Python's int() reads (json.invalid in the tools' validator before, value.finite in the reader).
+  { of: "field-exchange-paired", run: "taken", name: "a pair's member whose number a uint32 does not hold (NB1)", code: "comparison.pair", make: (b) => b.manifest((m) => (m.comparisons.at(-1).pairs.entities[0].crowd = "swarm:4294967296")) },
+  { ...GRID, name: "a grid's spacing of 4,301 digits (NB2)", code: "value.finite", make: (b) => (b.view((v) => (gridOf(v).spacing[2] = "BIG")), asText(b.viewFile(), `1${"0".repeat(4300)}`)) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -1476,6 +1504,55 @@ test("the two validators pass the sound packages and give the same code for each
   assert.deepEqual(codesOf(await checkPackage(folderResolver(sources[0]))), ["manifest.level"]);
 });
 
+// The lead's review of 10 December 2026, B2 and B3: work that a package's numbers ask for past its bytes, each validator
+// held to a time limit the old walks run far past. B2: an array of no rows whose bricks are 2000 along each of three axes
+// (a play package otherwise sound), where the tools' validator made each of 8,000,000,000 bricks' places and the
+// reader's ran out of stack. B3: a level of the factor 4096 of a grid of one cell, which a valid package may give and
+// the tools' validator made by walking 4096**3 offsets; and each level the tools' validator makes is the reader's
+// levelMade bit for bit, on a grid whose high edges leave partial coarse cells, at factors 2 to 16 (past the grid), with
+// 1 and 3 members, in 32 and 64 bits.
+const LEVEL_ROWS = `
+import json, sys
+from array import array
+sys.path.insert(0, sys.argv[1])
+from cells.records import spatial_replay_validate as V
+out = []
+for cells, per, factor, dtype, values in json.load(sys.stdin):
+    made, valid = V.level_row(array("d" if dtype == "float64" else "f", values), None, cells, per, factor, "cell", dtype)
+    out.append([list(made), list(valid)])
+json.dump(out, sys.stdout)
+`;
+test("work a package's numbers ask for past its bytes is bounded in both validators (B2, B3 of the lead's review)", { timeout: 120_000 }, async () => {
+  const folder = path.join(scratch, "bounded", "bricks");
+  cpSync(path.join(play, GRID.of), folder, { recursive: true });
+  const unused = { array_id: "no-rows-bricked", dtype: "float32", byte_order: "little", order: "C", shape: [0, 2000, 2000, 2000], axes: ["sample", "z", "y", "x"], index_maps: {}, bricks: [1, 1, 1], chunks: [] };
+  breaker(folder, GRID.run).index((i) => (i.arrays[unused.array_id] = unused));
+  restamp(folder);
+  const said = python([path.join(TOOLS, "check_replay_package.py"), "--json", folder], { timeout: 20_000 });
+  assert.equal(said.signal, null, "the tools' validator ran past 20 s on bricks of no rows");
+  assert.deepEqual([JSON.parse(said.stdout)].flat()[0].problems, []);
+  let started = performance.now();
+  assert.deepEqual(await checkPackage(folderResolver(folder)), { readable: true, problems: [], notes: [] });
+  assert.ok(performance.now() - started < 10_000, "the reader's validator ran past 10 s on bricks of no rows");
+  const rows = [[[1, 1, 1], 1, 4096, "float64"]];
+  for (const per of [1, 3]) for (const dtype of ["float32", "float64"]) for (const factor of [2, 4, 8, 16]) rows.push([[3, 5, 7], per, factor, dtype]);
+  const given = rows.map(([cells, per, factor, dtype]) => {
+    const size = cells[0] * cells[1] * cells[2] * per;
+    const values = Array.from({ length: size }, (_, k) => Math.sin(k * 0.37) * 10 ** (k % 5));
+    return [cells, per, factor, dtype, dtype === "float32" ? values.map(Math.fround) : values];
+  });
+  const made = spawnSync("python3", ["-I", "-c", LEVEL_ROWS, path.join(ROOT, "..", "src")], { input: JSON.stringify(given), encoding: "utf8", timeout: 20_000, maxBuffer: 64 << 20 });
+  assert.equal(made.signal, null, "the tools' level_row ran past 20 s");
+  assert.equal(made.status, 0, made.stderr);
+  started = performance.now();
+  const ours = given.map(([cells, per, factor, dtype, values]) => {
+    const level = levelMade(TYPED[dtype].from(values), null, cells, per, 1, factor, "cell", dtype);
+    return [Array.from(level.values), Array.from(level.valid)];
+  });
+  assert.ok(performance.now() - started < 10_000, "the reader's levelMade ran past 10 s");
+  assert.deepStrictEqual(JSON.parse(made.stdout), ours);
+});
+
 // ---------------------------------------------------------------- how a package is first shown (revision 2.0, step 7)
 
 // The fixture comparisons' document of hints opens on its comparison two-models at 0.5 s before, from the side, with the
@@ -1524,6 +1601,12 @@ const DROPPED = [
   // document of hints drops the document (presentation.dropped), a stated exception to value.finite, so that a bad hint
   // never refuses a package that is otherwise sound.
   { ...COMPARED, name: "a hinted time too large for a 64-bit float (O25's ninth choice)", make: (b) => (b.hints((d) => (d.opening.time_s = "BIG")), asText(b.hintsFile(), "1e400")) },
+  // The lead's review of 10 December 2026. NB1: a member whose number a uint32 does not hold, taken by its form before.
+  // NB2: an integer of 4,301 digits, more than Python's int() reads, the same (json.invalid in the tools' validator, and
+  // the package refused, before).
+  { ...COMPARED, name: "trails of a member whose number a uint32 does not hold (NB1)", make: (b) => b.hints((d) => (d.opening.trails_of = "bodies:4294967296")) },
+  { ...COMPARED, name: "a series' member of 20 digits (NB1)", make: (b) => b.hints((d) => (d.charts[0].series[0].entity_id = `bodies:${"9".repeat(20)}`)) },
+  { ...COMPARED, name: "a hinted time of 4,301 digits (NB2)", make: (b) => (b.hints((d) => (d.opening.time_s = "BIG")), asText(b.hintsFile(), `1${"0".repeat(4300)}`)) },
 ];
 // No breach: what is wrong only against a run, a kind of chart no reader knows yet, and charts past the ones opened
 // first. Both validators pass these with nothing said; the reader says each where it stands (hint).
