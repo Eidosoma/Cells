@@ -4058,7 +4058,10 @@ adds only what the hints cannot name yet (the volume, the marks, the trails, the
 with the rest the hint's; it is turned to "whole: nothing is left for the address to add…" (the hint alone draws the
 four) and to the two rows of the same picture by the hint alone and by the address that spells it out, at 32 bodies and
 at 256. The Node test "a dropped document is said with its note…": its planted fault (the fixture's reading put in place
-of the dropped document) now applies the four too, and the list of what differs gains "the four". The rows the data
+of the dropped document) now applies the four too, and the list of what differs gains "the four". The row "bodies: a planted fault is caught: a part of the machine that stands answering with a card of
+the Machines side" opened its package again with no word in the address, where the row began with the viewer's own
+opening; the hint's four then drew over the press (in the first whole check of this round its fault was caught and the
+row did not hold again), and it opens again as at its start (`opening=viewer`), its claim unchanged. The rows the data
 builder expected to turn with the fixture's new hint (the card of `comparisons` with a line for each run, the
 `says` of `bodies-in-medium`, the package of 256 bodies opening hinted) passed at `fdc327cad` as they stood.
 

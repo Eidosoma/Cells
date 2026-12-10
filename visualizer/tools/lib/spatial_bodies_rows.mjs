@@ -996,7 +996,9 @@ export async function motorRows(t, P = BODY_ROW_PACKAGES) {
   // (its view owns such ids), as if it were the run's. Caught; the package opened again, and its press found again, holds.
   await evaluate(`(() => { const model = ${MODEL_}; model.own = (what, entity) => (what === "motor" ? "machine:" + model.motor.data.id + ":" + model.motor.parts.find((part) => !part.turns).id : "spatial-model:" + ${LENS}.arms[0].run.id + ":" + what + ":" + entity); return true; })()`);
   const machinesSide = !(await stillPressed().catch(() => false));
-  await open(`package=${P.taxon}&time=0.25`);
+  // Opened again as at this row's start, the viewer's own opening (the package's hint would draw its four over the press:
+  // VIEWER_AND_PACKAGER.md, section 18.19).
+  await open(`opening=viewer&package=${P.taxon}&time=0.25`);
   await evaluate(`${LENS}.player.pause()`);
   const again = await motorPress(T_, { body: 9, part: 0 });
   const heldAgain = Boolean(again?.still) && (await stillPressed(again.still));
