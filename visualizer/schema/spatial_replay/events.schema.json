@@ -28,7 +28,7 @@
   "id": {
    "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
    "type": "string",
-   "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+   "pattern": "^(?=.{1,256}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
   },
   "namespaced": {
    "description": "<namespace>.<word>: two parts of lower-case letters, digits and underscores, each from a letter, with one dot between them.",
