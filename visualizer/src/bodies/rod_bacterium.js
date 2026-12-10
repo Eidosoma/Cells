@@ -423,7 +423,7 @@ export class RodBacterium extends BodyModel {
   machineWhy() {
     const entry = this.params.machine, label = this.params.species.label;
     if (!entry) return `the species' file of ${label} names no machine at a flagellum's foot`;
-    if (!this.motorOf.some(Boolean)) return `the run names no organism for its bodies, and the species is the visitor's choice under “Drawn as”: the viewer draws the machine an organism's file names only where the run names that organism`;
+    if (!this.motorOf.some(Boolean)) return `the run names no organism, and the viewer draws an organism's machine only where the run names it`;
     const read = this.machineRead;
     if (!read) return `its file (${entry.file}) is still being read`;
     if (!read.data) return `its file (${entry.file}) could not be read: ${read.error?.message ?? String(read.error)}`;

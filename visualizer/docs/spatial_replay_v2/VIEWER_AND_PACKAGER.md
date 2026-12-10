@@ -2788,8 +2788,9 @@ has no blur of its own. The model says what stands is still and that which parts
 Machines side reads it), after the frame that first shows a model that wants it and not in it (`BodyChoice.readMachine`),
 so the first picture never waits; the lens is not at rest until it is read. `SpatialLens` takes a `machines` loader (a
 check without a browser reads `data/machines/`). Otherwise the drum stays, and the legend ("At each thread's foot the
-machine is drawn as a plain drum: …") and `model.machine.why` say why, in words: the run names no organism for its bodies
-(the species is the visitor's choice under "Drawn as"); the species' file names no machine at a flagellum's foot; the
+machine is drawn as a plain drum: …") and `model.machine.why` say why, in words: the run names no organism (the species
+is the visitor's choice under "Drawn as"), and the viewer draws an organism's machine only where the run names it, in
+words short enough that the legend opened on a phone stays below the model's own words on the picture; the species' file names no machine at a flagellum's foot; the
 machine's file could not be read (its words); its file does not hold (its problems).
 
 **The camera reaches it.** A package opened drawn by its model kept the least distance of one opened with its shapes

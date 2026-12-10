@@ -845,7 +845,7 @@ test("the machine at a turning part's foot: drawn from the viewer's own machine 
   for (let n = 0; n < 100 && untaxed.pending; n += 1) await new Promise((resolve) => setTimeout(resolve, 10));
   const chosenModel = untaxed.arms[0].scene.body.model;
   assert.deepEqual([asked, chosenModel.machine.drawn, chosenModel.machine.taxon, chosenModel.machineFile()], [0, false, null, null]);
-  assert.match(chosenModel.machine.why, /^the run names no organism for its bodies, and the species is the visitor's choice under “Drawn as”/);
+  assert.match(chosenModel.machine.why, /^the run names no organism, and the viewer draws an organism's machine only where the run names it$/);
   chosenModel.takeMachine({ data: MACHINE });
   assert.equal(motorsAt(chosenModel), 0, "handed the file, a body that names no organism has no machine drawn");
   chosenModel.motorOf.fill(1);
