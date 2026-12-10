@@ -29,6 +29,10 @@ What it keeps to (specification, section 3.3):
   * A population's tables (revision 2.0, step 5) are static arrays, carried whole with the run's other static arrays;
     the arrays of its tracks, over [sample, member, ...], are cut at the same rows as any track's. Nothing it writes for
     a source without a population changes, so its version stays.
+  * A document of hints on how the package is first shown (revision 2.0, step 7, presentation.json) goes as its own
+    bytes, and the manifest's `presentation` gains their length and digest (`documents`), as a refused pick's entry
+    does. A document a validator drops (presentation.dropped, a note) is carried as it is. Nothing it writes for a
+    source without one changes, so its version stays.
 
 Exit status 0: packed; 1: the source or the result cannot be read, or the pack failed (and left nothing); 2: a wrong
 call, among them an OUT that is there and not an empty folder, or a folder beside it from another pack.
@@ -277,6 +281,13 @@ def build(source, out, target, edge=pack_fields.BRICK_EDGE):
             (out / entry["file"]).parent.mkdir(parents=True, exist_ok=True)
             (out / entry["file"]).write_bytes(raw)
             play["refused"].append({**entry, "documents": {entry["file"]: {"byte_length": len(raw), "sha256": C.sha256(raw)}}})
+    if "presentation" in manifest:
+        # The document of hints goes as its own bytes (revision 2.0, step 7), and the entry gives their length and digest.
+        path = manifest["presentation"]["file"]
+        raw = package.file_bytes(path, C.PRESENTATION_LIMIT)
+        (out / path).parent.mkdir(parents=True, exist_ok=True)
+        (out / path).write_bytes(raw)
+        play["presentation"] = {**manifest["presentation"], "documents": {path: {"byte_length": len(raw), "sha256": C.sha256(raw)}}}
     play["provenance"] = {**manifest["provenance"], "packager": {"tool": TOOL, "version": VERSION}, "source_package": {"manifest_sha256": C.sha256(raw_manifest)}}
     (out / C.MANIFEST_FILE).write_bytes(C.json_bytes(play))
     (out / REPORT_FILE).write_bytes(C.json_bytes(report))

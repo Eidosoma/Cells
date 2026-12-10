@@ -183,6 +183,17 @@ CODES = {
     "capability.form": ("problem", "A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1."),
     "capability.unknown": ("problem", "A required capability is not one this contract defines; a reserved one is named as reserved."),
     "capability.optional": ("note", "An optional capability is not one this contract defines: what needs it is left out."),
+    "presentation.dropped": (
+        "note",
+        "The document of hints on how the package is first shown (cells.presentation@3) says"
+        " something it may not: a format or version not the contract's, a field it does not"
+        " name or of the wrong type, an id used twice, both run_ids and comparison_id, a run, a"
+        " comparison or a preset that is not declared, a time outside the valid intervals of the"
+        " run it is held against or with no such run, a camera preset that fails its tests, a"
+        " chart with no series, a worked other than rate or turns, a pair of other than two"
+        " series, or a scale. The document is dropped whole, and the package plays as if it had"
+        " none (revision 2.0, step 7).",
+    ),
     "capability.undeclared": (
         "problem",
         "A run holds a track or a domain whose capability it does not require (a surface:"
@@ -6262,6 +6273,61 @@ def check_refused(package, manifest, ids):
             report.add("refused.file", f"{path} is not an object with the refused pick's run id ({run_id!r}), the status refused and its reason in words.", path)
 
 
+def check_presentation(package, manifest):
+    """The manifest's presentation (revision 2.0, step 7; PRESENTATION.md): an object that names
+    its document by a path inside the package, and at the play level gives its exact bytes' length
+    and digest; the document read as every document is (under its cap, as JSON, for a path of a
+    machine). Each of those is a problem, fatal (answer 19). Where none is said of it, what the
+    document says is held (C.presentation_held, against the entries read on and the views read):
+    a breach of its meaning is the note presentation.dropped, the document dropped whole and the
+    package sound."""
+    if "presentation" not in manifest:
+        return
+    report, file, entry = package.report, C.MANIFEST_FILE, manifest["presentation"]
+    if not (isinstance(entry, dict) and isinstance(entry.get("file"), str)):
+        said = "presentation is not an object that names its document (file)"
+        report.add("manifest.field", f"{file}: {said}.", file, "presentation")
+        return
+    path, before = entry["file"], len(report.problems)
+    if not C.safe_path(path):
+        said = f"the presentation's file {path!r} is not a path inside the package"
+        report.add("path.form", f"{file}: {said}.", file, "presentation.file")
+        return
+    limit, field = C.PRESENTATION_LIMIT, "presentation.file"
+    if package.level == "play":
+        listed = entry.get("documents") if isinstance(entry.get("documents"), dict) else {}
+        stated = listed.get(path)
+        given = isinstance(stated, dict) and C.count(stated.get("byte_length"))
+        if not (given and isinstance(stated.get("sha256"), str)):
+            said = f"the presentation does not give the length and SHA-256 of {path}"
+            report.add("document.missing", f"{file}: {said}.", file, "presentation.documents")
+        else:
+            raw = package.file_bytes(path, limit, field=field)
+            length, sha = stated["byte_length"], stated["sha256"]
+            if raw is not None and (len(raw) != length or C.sha256(raw) != sha):
+                said = f"is not the {length:,} bytes with the SHA-256 that {file} gives"
+                report.add("document.digest", f"{path} {said}.", path, "presentation.documents")
+    raw = package.raw.get(path)
+    if raw is not None and len(raw) > limit:  # read before under another document's cap
+        said = f"is {len(raw):,} bytes, over this reader's cap of {limit:,}: it is not read"
+        report.add("size.cap", f"{path} {said}.", path, field)
+        return
+    data = package.json_file(path, limit, field=field)
+    if package.unread(path) or len(report.problems) > before:
+        return  # a problem of its file, said: no hint is read from it
+    runs = [run for _, run in package.sound_runs]
+    picks = [pick for _, pick in package.sound_picks]
+    views = {run["run_id"]: run["view"] for run in runs}
+
+    def view_of(run_id):
+        return package.parsed.get(views.get(run_id))
+
+    wrong = C.presentation_held(data, manifest, runs, picks, view_of)
+    if wrong:
+        said = f"{wrong}: the document is dropped whole, and the package plays as if it had none"
+        report.add("presentation.dropped", f"{path}: {said}.", path)
+
+
 # ---------------------------------------------------------------- parameters and comparisons (revision 2.0, step 2)
 
 
@@ -6569,6 +6635,8 @@ def check(folder):
         # The parameters and the comparisons: from the manifest, then across the runs whose views were read on.
         checked = check_comparisons(package.report, manifest, package.sound_runs, package.sound_picks)
         check_comparison_runs(package.report, checked, package.seen)
+        # Revision 2.0, step 7: the document of hints, last, once every run's view is read.
+        check_presentation(package, manifest)
         if package.level == "play":
             # What the packager says it did, where it is there: a JSON document of the package too.
             package.json_file(C.REPORT_FILE, C.JSON_LIMIT, missing=None)

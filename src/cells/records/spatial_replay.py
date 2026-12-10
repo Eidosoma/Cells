@@ -2055,6 +2055,36 @@ def run_files(run):
 # ------------------------------------------------------------------ the package
 
 
+def presentation_document(given, manifest, seen):
+    """The document of hints (revision 2.0, step 7; PRESENTATION.md, "What a producer would
+    write"): the producer's says, opening, charts and camera presets, with the format and the
+    version the recorder writes. Refused (RecordingRefused) where a validator would drop it
+    (C.presentation_held: its form, its ids in the manifest, a preset's tests, a chart's form, a
+    hinted time against its run), and where it asks what the runs cannot give
+    (C.presentation_left: an id no run declares, what is wrong against a run that records it, a kind
+    of chart that is no word of the table): the recorder has every run before it, and fails closed
+    (answer 19)."""
+    if not isinstance(given, dict):
+        raise RecordingRefused(
+            "the presentation is a dictionary of says, opening, charts and camera_presets"
+        )
+    taken = sorted(set(given) & {"format", "schema_version"})
+    if taken:
+        raise RecordingRefused(f"the presentation gives {taken}: the recorder's")
+    head = {"format": C.PRESENTATION_FORMAT, "schema_version": C.SCHEMA_VERSION}
+    hints = head | plain(given, "the presentation")
+    views = {run_id: item["view"] for run_id, item in seen.items()}
+    wrong = C.presentation_held(hints, manifest, manifest["runs"], [], views.get)
+    if wrong:
+        raise RecordingRefused(f"the presentation is not sound: {wrong}")
+    left = C.presentation_left(hints, views)
+    if left:
+        said = "; ".join(left[:5])
+        more = f"; and {len(left) - 5} more" if len(left) > 5 else ""
+        raise RecordingRefused(f"the presentation asks what its runs cannot give: {said}{more}")
+    return hints
+
+
 def write(
     directory,
     *,
@@ -2071,6 +2101,7 @@ def write(
     optional_capabilities=(),
     parameters=(),
     comparisons=(),
+    presentation=None,
 ):
     """Write a source package of `runs` at `directory`, which must not exist, and return the
     validator's report of it. `visibility` (public or private), like `licence` and `created_utc`,
@@ -2083,7 +2114,11 @@ def write(
     or false); `comparisons`: how its runs' cases relate, each the contract's own dictionary
     (visualizer/docs/spatial_replay_v2/COMPARISONS.md). Both are written as given, empty where
     there are none; the recorder works nothing out, and refuses what a validator would refuse of
-    them before anything is written."""
+    them before anything is written. `presentation`: how the package is best first shown, a
+    dictionary of ``says``, ``opening``, ``charts`` and ``camera_presets`` (revision 2.0, step 7;
+    visualizer/docs/spatial_replay_v2/PRESENTATION.md), written as ``presentation.json`` with its
+    format and version and named in the manifest; refused, before anything is written, where a
+    validator would drop it and where it asks what the runs cannot give (presentation_document)."""
     directory = Path(directory)
     if directory.exists() or directory.is_symlink():
         raise RecordingRefused(f"{directory.name} is there already: nothing is written over")
@@ -2164,6 +2199,12 @@ def write(
         raise RecordingRefused(
             f"the package's parameters or comparisons are not sound: {said}{more}"
         )
+    # Revision 2.0, step 7: the document of hints, held as a validator holds it and against every
+    # run, before anything is written.
+    hints = None
+    if presentation is not None:
+        hints = presentation_document(presentation, manifest, seen)
+        manifest["presentation"] = {"file": C.PRESENTATION_FILE}
     raw_manifest = document(manifest)
     made = []  # The folders above the destination made for it, removed again on a failure.
     try:
@@ -2180,8 +2221,12 @@ def write(
             for name, raw in files.items():
                 (folder / name).write_bytes(raw)
         (building / C.MANIFEST_FILE).write_bytes(raw_manifest)
+        if hints is not None:
+            (building / C.PRESENTATION_FILE).write_bytes(document(hints))
         report = V.check(building)
-        problems = list(report["problems"])
+        # A document of hints the validator drops is a note to a reader; the recorder fails closed.
+        dropped = [note for note in report["notes"] if note["code"] == "presentation.dropped"]
+        problems = list(report["problems"]) + dropped
         if report.get("level") != LEVEL and not problems:
             problems.append(
                 {"code": "manifest.level", "says": "the package is not at level source"}

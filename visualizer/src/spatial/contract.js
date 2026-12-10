@@ -6,7 +6,8 @@
 // given by a rule, whose forms are a table here, rule_forms, and whose evaluation is src/spatial/fields.js; storage: each
 // chunk's least and most, range_keys, and the layout of bricks, array_bricks@1, brickCounts and brickExtent; and the first
 // half of step 5, populations: populations@1, an epoch's table, population_columns, and a member's derived id, memberId,
-// memberParts and memberNumber; and its second half, a large sheet's names and a summary's): the
+// memberParts and memberNumber; and its second half, a large sheet's names and a summary's; and step 7, a document of
+// hints on how a package is first shown, `presentation`, whose rules are src/spatial/presentation.js): the
 // engine's lead agreed its names, and a name changes in the engine's table first
 // (src/cells/records/spatial_replay_contract.py, which tools/lib/replay_contract.py gives the tools). Every name the
 // reader uses is written here once, so that a renamed format, capability or field is changed in one place, and
@@ -557,6 +558,24 @@ export const NAMES = Object.freeze({
         }
       }
     }
+  },
+  "presentation": {
+    "format": "cells.presentation@3",
+    "file": "presentation.json",
+    "limit": 262144,
+    "keys": ["format", "schema_version", "says", "opening", "charts", "camera_presets"],
+    "opening_keys": ["run_ids", "comparison_id", "time_s", "side", "camera_preset_id", "centre_on", "colour_by", "fields"],
+    "opening_runs": [1, 2],
+    "sides": ["at", "before"],
+    "colour_keys": { "track_id": ["track_id", "member_id"], "field_id": ["field_id"] },
+    "chart_keys": ["chart_id", "label", "kind", "series"],
+    "series_keys": ["track_id", "entity_id", "member_id", "worked"],
+    "chart_kinds": ["line", "strip", "rows", "pair"],
+    "worked": ["rate", "turns"],
+    "pair_series": 2,
+    "opened_charts": 8,
+    "opened_series": 8,
+    "preset_keys": ["preset_id", "label", "frame_id", "position", "target", "up"]
   }
 });
 

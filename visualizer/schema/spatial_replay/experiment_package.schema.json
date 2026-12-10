@@ -479,6 +479,21 @@
     }
    }
   },
+  "presentation": {
+   "description": "Optional (revision 2.0, step 7): the document of hints on how the package is first shown, by its path (presentation.schema.json); at the play level `documents`, its file by its path with its length and digest, as a refused pick's entry gives its file's. What is wrong here is a problem; what is wrong in the document's meaning is a note, and the document is dropped.",
+   "type": "object",
+   "required": [
+    "file"
+   ],
+   "properties": {
+    "file": {
+     "$ref": "#/$defs/path"
+    },
+    "documents": {
+     "description": "At the play level, an object: the document's file by its path, with its length and digest. The validators look up that path and read no other entry, and read none at the source level."
+    }
+   }
+  },
   "provenance": {
    "type": "object"
   },
@@ -566,6 +581,16 @@
         "documents": {
          "type": "object"
         }
+       }
+      }
+     },
+     "presentation": {
+      "required": [
+       "documents"
+      ],
+      "properties": {
+       "documents": {
+        "type": "object"
        }
       }
      }
