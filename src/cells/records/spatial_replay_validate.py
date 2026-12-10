@@ -2902,7 +2902,7 @@ def reach_of(name, frames, reach):
 
 
 def check_frames(report, view, tracks, file):
-    frames, reach, quoted = {}, {}, {}  # quoted: id of a stop -> its words, cut (B7)
+    frames, reach, quoted = {}, {}, {}  # quoted: id of a stop's parent -> its words (B7)
     for f, frame in enumerate(section(view, "frames")):
         at = f"frames[{f}]"
         if not (isinstance(frame, dict) and is_id(frame.get("frame_id")) and frame["frame_id"] != "world" and frame["frame_id"] not in frames):
@@ -2919,9 +2919,9 @@ def check_frames(report, view, tracks, file):
             # Each stop quoted once, and no further than a sentence is said (SENTENCE_LIMIT), so
             # that a stop of 3 MB met by 1,000 frames is not written 1,000 times (B7 of this
             # round's search); the words said are as they were, cut where the report cuts them.
-            if id(stop) not in quoted:
-                quoted[id(stop)] = repr(stop[0])[: SENTENCE_LIMIT + 1]
-            said = f"does not reach `world` through declared parents (at {quoted[id(stop)]})"
+            if id(stop[0]) not in quoted:  # one parent, however many stops hold it
+                quoted[id(stop[0])] = repr(stop[0])[: SENTENCE_LIMIT + 1]
+            said = f"does not reach `world` through declared parents (at {quoted[id(stop[0])]})"
             said = f"{file}: the frame {name!r} {said}."
             report.add("frame.parent", said, file, f"{at}.parent_frame_id")
         # Every frame states where it comes from (section 5.4).

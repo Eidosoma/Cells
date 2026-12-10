@@ -2415,6 +2415,17 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     )
     said = f"the frame 'f3999' does not reach `world` through declared parents (at {stop!r})."
     assert bounded(code) == f"4000 {(said[:1800] + ' ...')[-60:]}\n"
+    # So too where a chain of 20,000 frames, walked whole from its first, meets a loop whose frame
+    # has an id of 1.2 MB: each frame before the loop stops there, each with a stop of its own
+    # holding the one id (quoted for each stop: past 10 s).
+    stop, chained = "q" * 1_200_000, view["frames"][1]
+    view["frames"] = [
+        {**chained, "frame_id": f"f{k}", "parent_frame_id": f"f{k + 1}" if k < 19_999 else stop}
+        for k in range(20_000)
+    ]
+    view["frames"].append({**chained, "frame_id": stop, "parent_frame_id": stop})
+    view_path.write_text(json.dumps(view, separators=(",", ":")) + "\n")
+    assert bounded(code) == f"20001 {'q' * 56} ...\n"
     # F6, the lane's proposal (about 1 s): a view given a key of a million characters over 7,000
     # paths of a machine, and another over 7,000 numbers too large for 64 bits. Places are carried
     # as their parts, and at most C.PLACES_LIMIT of a code are written: 16 said and one last line
