@@ -826,7 +826,32 @@ export function checkIndex(add, data, file, runId, view = null) {
     broken.delete(key);
     if (good) sound.add(key);
   }
+  sharedBytes(add, file, arrays, sound, broken);
   return { arrays, sound, broken, resources, count: Object.keys(data.arrays).length, bricked, file };
+}
+
+/**
+ * No chunk shares bytes of a data file with another, of its array or of another (F3 of the search, 10 December 2026,
+ * the lane's proposal; the tools' validator's shared_bytes): every chunk's span sorted once and swept, before any byte
+ * is read, a chunk that begins before the furthest end so far is chunk.bounds, and its array is not read on.
+ */
+function sharedBytes(add, file, arrays, sound, broken) {
+  const spans = [];
+  Object.entries(arrays).forEach(([key, d], order) => d.chunks.forEach((chunk, k) => {
+    if (isObject(chunk) && typeof chunk.resource === "string" && isCount(chunk.byte_offset) && isCount(chunk.byte_length) && chunk.byte_length > 0) spans.push([chunk.resource, chunk.byte_offset, chunk.byte_offset + chunk.byte_length, order, k, key]);
+  }));
+  const before = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  spans.sort((a, b) => before(a[0], b[0]) || a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || a[4] - b[4]);
+  const reach = new Map();
+  for (const [resource, start, end, , k, key] of spans) {
+    if (start < (reach.get(resource) ?? 0)) {
+      add("chunk.bounds", `${file}: chunk ${k} of ${JSON.stringify(key)} shares bytes of ${resource} with another chunk (from byte ${start.toLocaleString("en-US")}).`, file, `arrays.${key}.chunks[${k}]`);
+      delete arrays[key];
+      sound.delete(key);
+      broken.add(key);
+    }
+    reach.set(resource, Math.max(reach.get(resource) ?? 0, end));
+  }
 }
 
 // What is said of an array that gives bricks where none may (revision 2.0, step 6), or of a map of its entity axis (step 4).
@@ -2548,9 +2573,37 @@ function mayGiveBricks(view) {
   return out;
 }
 
+/** The bytes of a run's fields as their descriptors declare them (F3 of the search): each sound field's present masks, and
+ *  each field track's entries' arrays and their levels' arrays, each array once, of those the index holds. */
+function fieldsDeclared(index, declared, sound, tracks) {
+  const keys = new Set();
+  for (const name of sound.keys()) {
+    for (const epoch of declared.get(name).epochs) if (isObject(epoch.grid) && isObject(epoch.grid.arrays)) keys.add(epoch.grid.arrays.present);
+  }
+  for (const [, read] of tracks) {
+    const track = read.track, entries = track.kind === "field" && Array.isArray(track.segments) ? track.segments : [];
+    for (const entry of entries) {
+      if (!isObject(entry)) continue;
+      if (isObject(entry.arrays)) for (const value of Object.values(entry.arrays)) if (typeof value === "string") keys.add(value);
+      for (const level of Array.isArray(entry.levels) ? entry.levels : []) if (isObject(level)) for (const role of ["value", "validity"]) keys.add(level[role]);
+    }
+  }
+  let bytes = 0;
+  for (const key of keys) if (typeof key === "string" && own(index.arrays, key)) bytes += product(index.arrays[key].shape) * DTYPES[index.arrays[key].dtype];
+  return bytes;
+}
+
 function checkOnFields(ctx, view, tracks, grids, declared, sound, entities, supports) {
   const { add, index, used, file } = ctx;
   const presents = new Map(), okBricks = mayGiveBricks(view), entries = [];
+  // The bytes the run's fields declare, from the descriptors alone, said before any mask or row of them is read (F3 of
+  // the search, 10 December 2026, the lane's proposal; the tools' validator's fields_declared): over the limit, nothing
+  // of the fields is read.
+  const bytes = fieldsDeclared(index, declared, sound, tracks);
+  if (bytes > NAMES.grid_limits.fields) {
+    add("size.cap", `${file}: the run's fields over all levels, with their masks, are ${bytes.toLocaleString("en-US")} bytes, over the limit of ${NAMES.grid_limits.fields.toLocaleString("en-US")}.`, file, "fields");
+    return { presents, entries };
+  }
   let total = 0;
   for (const name of [...sound.keys()].sort()) {
     const field = declared.get(name);
