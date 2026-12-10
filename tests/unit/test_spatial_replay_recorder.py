@@ -2279,6 +2279,49 @@ def test_a_level_far_past_its_grid_costs_its_cells_and_makes_the_same_means(tmp_
         assert (list(made), valid) == (list(typed(letter, want)), b"\x01" * (len(want) // per))
 
 
+def test_a_path_or_a_member_that_cannot_be_read_is_said_and_nothing_throws(tmp_path):
+    # B4 of the lead's review of 10 December 2026 (about 0.05 s: one toy written and read again):
+    # bytes that are not a .npy, each kind the review planted (cut short in four places, a header
+    # that is not a literal, not a dict, a shape that is not whole numbers), raise ValueError and
+    # nothing else (before: IndexError, struct.error, SyntaxError, AttributeError, TypeError); an
+    # encrypted member's RuntimeError is among what the validator catches of a zip; and a path
+    # with a part of 300 characters, which the system cannot reach, is path.missing, as the reader
+    # says it (before: OSError, out of the validator).
+    import io
+    import zipfile
+
+    from cells.records.spatial_replay_npy import read_npy
+
+    def npy(header):
+        text = header.encode("latin1")
+        return b"\x93NUMPY\x01\x00" + struct.pack("<H", len(text)) + text
+
+    planted = [
+        b"\x93NUMPY", b"\x93NUMPY\x01\x00", b"\x93NUMPY\x02\x00\x00", b"\x93NUMPY\x01\x00\x10\x00",
+        npy("{'descr': '<f8', "), npy("123"), npy("{'descr': '<f8', 'shape': 5}"),
+        npy("{'descr': '<f8', 'shape': ('a',)}"), npy("{'descr': '<f8', 'shape': (-1,)}"),
+    ]
+    for raw in planted:
+        with pytest.raises(ValueError):
+            read_npy(raw)
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        header = "{'descr': '<f8', 'fortran_order': False, 'shape': (0,)}"
+        archive.writestr("member.npy", npy(header))
+    raw = bytearray(stream.getvalue())
+    raw[6] |= 1  # the local header's flag: encrypted
+    raw[raw.rindex(b"PK\x01\x02") + 8] |= 1  # and the central directory's
+    with pytest.raises(V.UNREADABLE_ZIP), zipfile.ZipFile(io.BytesIO(bytes(raw))) as archive:
+        archive.read("member.npy")
+    write(tmp_path / "toy")
+    manifest_path = tmp_path / "toy" / C.MANIFEST_FILE
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["runs"][0]["view"] = "runs/" + "a" * 300 + "/view.json"
+    manifest_path.write_text(json.dumps(manifest, indent=1) + "\n")
+    codes = {item["code"] for item in V.check(tmp_path / "toy")["problems"]}
+    assert "path.missing" in codes, codes
+
+
 def test_a_map_of_a_sample_axis_is_refused(tmp_path):
     # O29, the lead's ruling of 10 December 2026 (about 0.01 s: one toy written and read again):
     # rule 14 maps a component axis and a curve's points, and no other. A map of an array's sample

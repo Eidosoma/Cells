@@ -58,8 +58,10 @@ import math
 import operator
 import re
 import stat
+import struct
 import sys
 import zipfile
+import zlib
 from array import array
 from pathlib import Path
 
@@ -70,6 +72,14 @@ if not __package__:  # Run as a file, not as cells.records.spatial_replay_valida
 from cells.records import spatial_replay_contract as C  # noqa: E402
 from cells.records.spatial_replay_npy import read_npy  # noqa: E402
 
+# What reading a member of a .npz of untrusted bytes may raise (B4 of the lead's review): a member
+# not there (KeyError), bytes that are not a .npy (ValueError, from read_npy), a zip that is not
+# one, ends or is bad (BadZipFile, EOFError, zlib.error, struct.error, OSError), an encrypted
+# member (RuntimeError) and a compression zipfile does not read (NotImplementedError).
+UNREADABLE_ZIP = (
+    KeyError, ValueError, OSError, EOFError, RuntimeError, NotImplementedError, struct.error,
+    zlib.error, zipfile.BadZipFile,
+)
 SENTENCE_LIMIT = 2_000
 # A path of a machine: a home, a mount or another root folder of one, or a drive letter (ASCII classes: the reader's
 # validator matches the same strings).
@@ -714,6 +724,12 @@ class Package:
                 if missing:
                     add(missing, f"{path} is not there.", path, field)
                 return None
+            except OSError as error:
+                # A path the system cannot reach (a name too long for it, a folder it may not read):
+                # it is not there to be read, as the reader says it (B4 of the lead's review).
+                if missing:
+                    add(missing, f"{path} cannot be reached ({error.strerror}).", path, field)
+                return None
             if stat.S_ISLNK(st.st_mode):
                 add("path.link", f"{here.relative_to(full).as_posix()} is a link: a package holds its files itself, and no link is followed.", path, field)
                 return None
@@ -723,8 +739,13 @@ class Package:
         if st.st_size > limit:
             add(cap, f"{path} is {st.st_size:,} bytes, over {over}: it is not read.", path, field)
             return None
-        with open(here, "rb") as stream:
-            raw = stream.read(limit + 1)
+        try:
+            with open(here, "rb") as stream:
+                raw = stream.read(limit + 1)
+        except OSError as error:
+            if missing:
+                add(missing, f"{path} cannot be read ({error.strerror}).", path, field)
+            return None
         if len(raw) > limit:
             add(cap, f"{path} grew past {over} while it was read.", path, field)
             return None
@@ -1518,7 +1539,9 @@ class Index:
                         if info.file_size > chunk["row_count"] * C.row_bytes(d["dtype"], d["shape"]) + 65_536:
                             raise ValueError("the member is larger than its descriptor says")
                         member = read_npy(archive.read(info), where["member"])
-                except (KeyError, ValueError, OSError, zipfile.BadZipFile) as error:
+                # What a zip of untrusted bytes may raise beside these (B4 of the lead's review): an
+                # encrypted member, a compression it does not read, a stream that ends or is bad.
+                except UNREADABLE_ZIP as error:
                     report.add("npz.member", f"{self.file}: the member {where['member']!r} of {where['resource']} cannot be read ({str(error)[:120]}).", self.file, f"arrays.{key}")
                     return None
                 if member.descr != C.NPY_DESCR[d["dtype"]] or list(member.shape) != [chunk["row_count"], *d["shape"][1:]]:

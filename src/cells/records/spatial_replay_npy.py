@@ -55,22 +55,39 @@ class Array:
 
 
 def read_npy(raw, name="array", *, allow_fortran=False):
-    """Parse the bytes of one .npy file."""
-    if raw[:6] != MAGIC:
+    """Parse the bytes of one .npy file. Bytes that are not one raise ``ValueError`` and nothing
+    else, held as ``npy_header`` holds a header (B4 of the lead's review, 10 December 2026): a
+    file cut short or ending inside its header, a header past ``HEADER_LIMIT``, one that is not a
+    literal, or not a dict giving an element type and a shape of whole numbers from 0."""
+    if len(raw) < 10 or raw[:6] != MAGIC:
         raise ValueError(f"{name}: not a .npy file")
     major = raw[6]
     if major == 1:
         (length,) = struct.unpack("<H", raw[8:10])
         start = 10
     elif major in (2, 3):
+        if len(raw) < 12:
+            raise ValueError(f"{name}: not a .npy file")
         (length,) = struct.unpack("<I", raw[8:12])
         start = 12
     else:
         raise ValueError(f"{name}: .npy version {major} is not supported")
-    header = ast.literal_eval(raw[start : start + length].decode("utf-8" if major == 3 else "latin1"))
+    if length > HEADER_LIMIT:
+        raise ValueError(f"{name}: its header is {length} bytes, more than {HEADER_LIMIT}")
+    if len(raw) < start + length:
+        raise ValueError(f"{name}: the file ends inside its header")
+    text = raw[start : start + length]
+    try:
+        header = ast.literal_eval(text.decode("utf-8" if major == 3 else "latin1"))
+    except (ValueError, SyntaxError, UnicodeDecodeError, MemoryError, RecursionError):
+        raise ValueError(f"{name}: its header is not a dict of NumPy's format") from None
+    descr = header.get("descr") if isinstance(header, dict) else None
+    shape = header.get("shape") if isinstance(header, dict) else None
+    whole = isinstance(shape, tuple) and all(type(n) is int and n >= 0 for n in shape)
+    if not (isinstance(descr, str) and whole):
+        raise ValueError(f"{name}: its header gives no element type and shape")
     if header.get("fortran_order") and not allow_fortran:
         raise ValueError(f"{name}: Fortran order is not supported")
-    descr, shape = header["descr"], tuple(header["shape"])
     if isinstance(descr, str) and descr[1:2] == "U":
         parsed = _read_text(raw[start + length :], descr, shape, name)
         return _row_major(parsed, header.get("fortran_order"))
