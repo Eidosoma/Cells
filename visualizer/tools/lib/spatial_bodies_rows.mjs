@@ -996,7 +996,12 @@ export async function motorRows(t, P = BODY_ROW_PACKAGES) {
   // (its view owns such ids), as if it were the run's. Caught; the package opened again, and its press found again, holds.
   await evaluate(`(() => { const model = ${MODEL_}; model.own = (what, entity) => (what === "motor" ? "machine:" + model.motor.data.id + ":" + model.motor.parts.find((part) => !part.turns).id : "spatial-model:" + ${LENS}.arms[0].run.id + ":" + what + ":" + entity); return true; })()`);
   const machinesSide = !(await stillPressed().catch(() => false));
-  await open(`package=${P.taxon}&time=0.25`);
+  // Opened again hinted, as before the four additions to an opening (the hint's camera frames the press on body 9's rings
+  // for the sweep's row that follows), with what the hint's four now add let go as a visitor would: its level drawn as the
+  // slice it was drawn as before (the address's `field`), no exchange, no trails, no part chosen (section 18.19).
+  await open(`package=${P.taxon}&time=0.25&field=level`);
+  await evaluate(`(() => { const lens = ${LENS}; lens.setExchange(null); lens.setTrails(null); ${VIEWER}.select(null); return true; })()`);
+  await atRest();
   await evaluate(`${LENS}.player.pause()`);
   const again = await motorPress(T_, { body: 9, part: 0 });
   const heldAgain = Boolean(again?.still) && (await stillPressed(again.still));

@@ -406,6 +406,7 @@ export class ExchangeChoice {
     this.guests = new Map(); // a run -> its ExchangeGuest
     this.wanted = null; // asked for before the runs were read (the page's address)
     this.refusal = null;
+    this.hinted = null; // what of a package's hint for it is left out for a run shown (spatial_hints.js): { id, notes }, until chosen again
     this.ends = null; // the scale every arm shares: { most, key }, read from the whole run (readEnds)
     this.endsKey = null;
     this.reading = 0;
@@ -439,6 +440,7 @@ export class ExchangeChoice {
     }
     const before = this.address(), said = this.refusal;
     this.refusal = null;
+    this.hinted = null;
     if (!wanted) this.id = null;
     else if (!this.offered().some((item) => item.id === wanted.id)) {
       this.refusal = `No exchange is drawn: the runs shown have no readable exchange “${wanted.id}”.`;

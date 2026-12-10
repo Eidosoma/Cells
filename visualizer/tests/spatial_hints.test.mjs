@@ -5,9 +5,12 @@
 // and said, in the reader's own words for the runs actually shown; a dropped document, and one that could not be read,
 // open the package as the viewer opens any; the viewer's own opening is one press away, and the address's word for it
 // (`opening=viewer`) gives the same picture. Each "never draw" of the hints is planted a fault that its check must catch.
+// The four additions to an opening (a field's ways, what moved, the trails, the part chosen: VIEWER_AND_PACKAGER.md, section
+// 18.19) are held here too: applied once in the viewer's one form, the address winning, what a run cannot give left out
+// and said where it would stand, and their "never draw" checks with their faults planted.
 // What the view must hold is read from the reader and the fixtures' own documents here, never written out.
 //
-// Its seconds: about 4 (three fixtures, a body variant and four hinted variants made and packed, some thirty lenses
+// Its seconds: about 5 (four fixtures, a body variant and five hinted variants made and packed, some forty lenses
 // opened with nothing drawn, one building the viewer's body model of 32 bodies). Its reason: the hints are the view's own reading of a document
 // no other Node test opens a lens with (a lens made with no `hints` opens every package as the viewer's own opening);
 // the browser check's rows (tools/lib/spatial_hints_rows.mjs) read the page, the camera and the card.
@@ -21,10 +24,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "../src/three.js";
 import { SpatialLens } from "../src/lenses/spatial.js";
-import { OWN_OPENING, chartForms } from "../src/lenses/spatial_hints.js";
+import { OWN_OPENING, TRAIL_MODE, chartForms } from "../src/lenses/spatial_hints.js";
 import { pictureOf, presetPose, presetsOf } from "../src/lenses/spatial_presets.js";
 import { openPackage } from "../src/spatial/package.js";
-import { openingLeft, seriesLeft } from "../src/spatial/presentation.js";
+import { drawnLeft, exchangeLeft, openingLeft, selectLeft, seriesLeft, trailsLeft } from "../src/spatial/presentation.js";
 import { parseCharts, readCharts } from "../src/charts/request.js";
 import { populationOf, specOf } from "../src/charts/sheet.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
@@ -37,7 +40,7 @@ const scratch = mkdtempSync(path.join(ROOT, "out", "spatial-hints-"));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
-const FIXTURES = ["bodies-in-medium", "comparisons", "populations"];
+const FIXTURES = ["bodies-in-medium", "comparisons", "populations", "field-rule", "field-exchange"];
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...FIXTURES).status, 0);
 for (const name of FIXTURES) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 writeBodyPackages(ROOT, fixtures, path.join(scratch, "work"), packages, ["medium-taxon"]);
@@ -123,10 +126,26 @@ const NEVER = {
     }
     return found;
   },
+  /**
+   * The four additions to an opening (section 18.19), each against what the reader says a run shown can give: a way of
+   * drawing the field shown that a run shown cannot take; marks of a track no run shown records as an exchange; trails of
+   * an entity no run shown records a place of; a card open on a part no run shown declares.
+   */
+  fourHonest(lens) {
+    const found = [];
+    const entry = { field_id: lens.fields.id, drawn: [...lens.fields.drawn] };
+    if (lens.fields.id && lens.arms.some((arm) => arm.run.fields?.has(lens.fields.id) && drawnLeft(entry, arm.run.view))) found.push("a way the field cannot take");
+    if (lens.exchanges.id && !lens.arms.some((arm) => exchangeLeft({ track_id: lens.exchanges.id }, arm.run.view) === null)) found.push("marks of a track that is no exchange");
+    if (lens.trails.mode && !lens.arms.some((arm) => trailsLeft(lens.trails.entity, arm.run.view) === null)) found.push("a trail with no place");
+    const chosen = lens.selected ? /^spatial:([^:]+):(.+)$/.exec(lens.selected) : null;
+    if (chosen && !lens.arms.some((arm) => arm.run.id === chosen[1] && selectLeft(chosen[2], arm.run.view) === null)) found.push("a card of a part not declared");
+    return found;
+  },
   /** A dropped document applied (or one that could not be read): the view holds what a lens with no hints holds. */
   droppedApplied(lens, bare) {
     const a = stateOf(lens), b = stateOf(bare);
-    return Object.keys(a).filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]));
+    const four = (one) => ({ drawn: one.fields.id ? [...one.fields.drawn] : null, exchange: one.exchanges.id, trails: one.trails.mode, selected: one.selected });
+    return [...Object.keys(a).filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key])), ...(JSON.stringify(four(lens)) === JSON.stringify(four(bare)) ? [] : ["the four"])];
   },
 };
 
@@ -286,7 +305,9 @@ test("a dropped document is said with its note, and one that could not be read w
   const whole = await readerHint("bodies-in-medium");
   const applied = await lensOf("medium-dropped", { before: (lens) => { const read = lens.hints.read.bind(lens.hints); lens.hints.read = async () => { await read(); lens.hints.found = whole; }; } });
   const bare = await lensOf("medium-dropped", { hints: false });
-  assert.deepEqual(NEVER.droppedApplied(applied, bare).sort(), ["charts", "colour", "field", "follow", "open", "preset", "time"]);
+  // (Turned on 10 December 2026, the view's round on the four additions: the fixture's reading now names the four, and the
+  // check sees them applied too, "the four"; before, the list ended at "time".)
+  assert.deepEqual(NEVER.droppedApplied(applied, bare).sort(), ["charts", "colour", "field", "follow", "open", "preset", "the four", "time"]);
 });
 
 test("never a hint's chart with a scale or a stretch of time, and never a series spread over a population's members", async () => {
@@ -355,4 +376,107 @@ test("the whole picture by itself: medium-taxon opens with no word as far as the
   // The part kept in the middle is drawn by the model: the picture is fitted to the model, as the view fits one kept so.
   assert.ok(lens.scale > lens.whole);
   assert.deepEqual(lens.hints.left, []);
+});
+
+test("the four additions to an opening: each applied once in the viewer's one form, the address winning word by word, what a run cannot give left out and said where it would stand, never drawn otherwise (VIEWER_AND_PACKAGER.md, section 18.19)", async () => {
+  // bodies-in-medium names all four: its level seen through, what every body took, every body's trail of its first body's
+  // kind, and that body's card open; each in the form the address gives it, so that the address then shows the picture.
+  const hint = await readerHint("bodies-in-medium"), opening = hint.opening, entry = opening.fields_drawn[0], lens = await lensOf("bodies-in-medium");
+  assert.deepEqual([lens.fields.id, [...lens.fields.drawn], lens.fields.address()], [entry.field_id, entry.drawn, `${entry.field_id};drawn=${entry.drawn.join("+")}`]);
+  // What moved, for every body (no entity named), over the viewer's own stretch: a stretch of time is never a hint's.
+  assert.deepEqual([lens.exchanges.id, lens.exchanges.whose, lens.exchanges.stretch, lens.exchanges.length, lens.exchanges.address()], [opening.exchange.track_id, opening.exchange.entity_id, "sofar", null, opening.exchange.track_id]);
+  // The trails, in the viewer's own way (a trail's length is never a hint's), of the named body's kind.
+  assert.deepEqual([lens.trails.mode, lens.trails.entity, lens.trails.address()], [TRAIL_MODE, opening.trails_of.entity_id, `${TRAIL_MODE}@${opening.trails_of.entity_id}`]);
+  // The part's card: chosen as the page chooses one (a lens with no page chooses it itself).
+  assert.equal(lens.selected, `spatial:${opening.run_id}:${opening.select.entity_id}`);
+  assert.deepEqual(NEVER.fourHonest(lens), []);
+  const words = lens.hints.words();
+  for (const said of [`the field “`, "shown as a volume", "what moved, “", "of every body", "the trails of every body of the kind of “", "the card of “"]) assert.ok(words.head.includes(said), said);
+  assert.deepEqual([lens.fields.hinted, lens.exchanges.hinted, lens.trails.hinted], [null, null, null], "nothing left out, nothing said at the lines");
+
+  // The address wins word by word: its field (no ways: the viewer's default), what moved of another body, the trails of
+  // another body's kind in another way, and a part chosen; the card says it chose them itself.
+  const chosen = await lensOf("bodies-in-medium", { before: (one) => (one.setField(entry.field_id), one.setExchange(`${opening.exchange.track_id};whose=body-1`), one.setTrails("whole@body-2"), one.setOpening(null, { select: true })) });
+  assert.deepEqual([[...chosen.fields.drawn], chosen.exchanges.whose, chosen.trails.mode, chosen.trails.entity, chosen.selected], [["slice"], "body-1", "whole", "body-2", null]);
+  assert.deepEqual(chosen.hints.kept, ["field", "exchange", "trails", "select"]);
+  assert.match(chosen.hints.words().kept, /^The address chose the field, what moved, the trails and the part chosen itself: the package's are not applied\.$/);
+  // Planted: the four applied over the address (the hint's once spent anew, with nothing the address gave): caught.
+  chosen.hints.spent = false;
+  chosen.hints.given = () => ({ runs: true, time: true, preset: true, colour: true, field: false, exchange: false, trails: false, select: false, charts: true });
+  chosen.hints.settle();
+  assert.notDeepEqual([[...chosen.fields.drawn], chosen.exchanges.whose, chosen.trails.mode, chosen.trails.entity, chosen.selected], [["slice"], "body-1", "whole", "body-2", null], "planted: the four applied over the address");
+
+  // comparisons: wrong against its runs in three of the four. None applied; each run's reason said by its name.
+  const compared = await lensOf("comparisons"), cHint = await readerHint("comparisons"), cOpening = cHint.opening;
+  assert.deepEqual([compared.exchanges.id, compared.trails.mode, compared.selected], [null, null, null]);
+  for (const arm of compared.arms) {
+    for (const says of [exchangeLeft(cOpening.exchange, arm.run.view), trailsLeft(cOpening.trails_of.entity_id, arm.run.view), selectLeft(cOpening.select.entity_id, arm.run.view)].filter(Boolean)) assert.ok(compared.hints.words().left.some((line) => line.startsWith(`Left out for “${arm.label}”: `) && line.includes(says)), says);
+  }
+  assert.deepEqual(NEVER.fourHonest(compared), []);
+  // Planted, each caught by its check: marks of a track no run records as an exchange; a trail of an entity with no place;
+  // a card open on a part no run declares.
+  compared.exchanges.id = cOpening.exchange.track_id;
+  assert.deepEqual(NEVER.fourHonest(compared), ["marks of a track that is no exchange"]);
+  compared.exchanges.id = null;
+  [compared.trails.mode, compared.trails.entity] = [TRAIL_MODE, cOpening.trails_of.entity_id];
+  assert.deepEqual(NEVER.fourHonest(compared), ["a trail with no place"]);
+  [compared.trails.mode, compared.trails.entity] = [null, null];
+  compared.selected = `spatial:${compared.arms[0].run.id}:${cOpening.select.entity_id}`;
+  assert.deepEqual(NEVER.fourHonest(compared), ["a card of a part not declared"]);
+  compared.selected = null;
+
+  // rule-drawn: its level shown first as a volume (a rule takes none) and as "glow" (a word no reader knows): drawn as the
+  // viewer's default, each said where the field's line stands in the reader's words, and the word in the card's list.
+  const rule = await lensOf("rule-drawn"), rHint = await readerHint("rule-drawn"), rEntry = rHint.opening.fields_drawn[0];
+  assert.deepEqual([rule.fields.id, [...rule.fields.drawn], rEntry.drawn, rEntry.said.length, rEntry.left.length], [rEntry.field_id, ["slice"], ["volume"], 1, 1]);
+  assert.deepEqual(rule.fields.hinted, { id: rEntry.field_id, notes: [...rEntry.said, ...rule.arms.map((arm) => `Left out for “${arm.label}”: ${drawnLeft(rEntry, arm.run.view).says}.`)] });
+  assert.ok(rule.hints.words().listed.some((line) => line.endsWith(rEntry.said[0])));
+  assert.deepEqual(NEVER.fourHonest(rule), []);
+  rule.fields.drawn.add("volume"); // planted: a way the reader left out, drawn all the same
+  assert.deepEqual(NEVER.fourHonest(rule), ["a way the field cannot take"]);
+  rule.fields.drawn.delete("volume");
+  // The visitor's next choice of the field lets the hint's words go: they were of the opening.
+  rule.setField(rEntry.field_id);
+  assert.equal(rule.fields.hinted, null);
+
+  // exchange-pair: two runs shown, each of three of the four given by one alone. Each is applied where a run gives it, and
+  // left out for the other run, said where its line stands (the exchange's, the trails') in the reader's words.
+  const pair = await lensOf("exchange-pair"), pOpening = (await readerHint("exchange-pair")).opening;
+  const [crowd, taken] = pair.arms;
+  assert.deepEqual([pair.arms.length, pair.exchanges.id, pair.exchanges.whose, pair.trails.mode, pair.trails.entity, pair.selected], [2, pOpening.exchange.track_id, pOpening.exchange.entity_id, TRAIL_MODE, pOpening.trails_of.entity_id, `spatial:${crowd.run.id}:${pOpening.select.entity_id}`]);
+  assert.deepEqual(pair.exchanges.hinted, { id: pOpening.exchange.track_id, notes: [`Left out for “${crowd.label}”: ${exchangeLeft(pOpening.exchange, crowd.run.view)}.`] });
+  assert.deepEqual(pair.trails.hinted, { entity: pOpening.trails_of.entity_id, notes: [`Left out for “${taken.label}”: ${trailsLeft(pOpening.trails_of.entity_id, taken.run.view)}.`] });
+  assert.ok(pair.hints.words().left.some((line) => line.startsWith(`Left out for “${taken.label}”: `) && line.includes(selectLeft(pOpening.select.entity_id, taken.run.view))));
+  assert.deepEqual(NEVER.fourHonest(pair), []);
+
+  // The viewer's own opening: by the address's word none of the four is applied, and the card's press lets go of all four.
+  const asked = await lensOf("bodies-in-medium", { before: (one) => one.setOpening("viewer") }), pressed = await lensOf("bodies-in-medium");
+  pressed.hints.ownOpening();
+  await rest(pressed);
+  for (const one of [asked, pressed]) assert.deepEqual([one.fields.id, one.exchanges.id, one.trails.mode, one.selected], [null, null, null, null]);
+
+  // A dropped document: none of its four applied (with the rest of what a lens with no hints holds).
+  const dropped = await lensOf("medium-dropped"), bare = await lensOf("medium-dropped", { hints: false });
+  assert.deepEqual(NEVER.droppedApplied(dropped, bare), []);
+  dropped.setField(`${entry.field_id};drawn=volume`); // planted: its field applied, seen through
+  assert.ok(NEVER.droppedApplied(dropped, bare).length > 0);
+
+  // Applied once: let go by the visitor, none of the four comes back after a seek, the run shown anew, or a second arm.
+  const once = await lensOf("bodies-in-medium");
+  once.setField(null);
+  once.setExchange(null);
+  once.setTrails(null);
+  once.setSelection(null);
+  const none = () => [once.fields.id, once.exchanges.id, once.trails.mode, once.selected];
+  once.seek(0.5);
+  assert.deepEqual(none(), [null, null, null, null]);
+  for (const ids of [[opening.run_id], [opening.run_id, opening.run_id]]) {
+    once.setArms(ids);
+    await rest(once);
+    assert.deepEqual(none(), [null, null, null, null], ids.join(", "));
+  }
+  once.hints.spent = false; // planted: its once spent anew as the arms change
+  once.setArms([opening.run_id]);
+  await rest(once);
+  assert.notDeepEqual(none(), [null, null, null, null], "planted: the four applied twice");
 });

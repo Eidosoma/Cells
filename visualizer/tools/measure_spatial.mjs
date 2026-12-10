@@ -415,9 +415,13 @@ try {
     };
   })()`);
   const looks = { after_opening: await evaluate(LOOK) };
-  // How each arm's scene reads its frames: all at once, typed (`framesAt`, where a body model or a frame a recorded phase
-  // turns is placed), or each body's alone (`frame()`, a run's own shapes on its bodies alone; spatial_scene.js).
+  // How each arm's scene reads its frames: all at once, typed (`framesAt`, the frames it places; spatial_scene.js), or
+  // each frame alone (`frame()`, where the reader has no typed read).
   const framesRead = await evaluate(`${LENS}.arms.map((arm) => ({ run: arm.run.id, typed: Boolean(arm.scene?.typedFrames) }))`);
+  // What the package's hint opened, as the view holds it at the last opening (spatial_hints.js: the four additions to an
+  // opening among them): the head of its card's words, the field and its ways, what moved, the trails and the part chosen,
+  // and what each arm draws of them (a volume shown, the marks' cells, the trails' bodies).
+  const hinted = await evaluate(`(() => { const v = ${VIEWER}, lens = v.current, words = lens.hints?.words?.() ?? null; return { status: lens.hints?.found?.status ?? null, head: words?.head ?? null, field: lens.fields.id, drawn: lens.fields.id ? [...lens.fields.drawn] : null, exchange: lens.exchanges.id, trails: lens.trails.mode ? lens.trails.address() : null, selected: v.state.selected, arms: lens.arms.map((arm) => ({ run: arm.run.id, volume: lens.fields.of(arm)?.drawn?.()?.volume ?? null, marks: lens.exchanges.guests.get(arm.run)?.cells?.cells.length ?? 0, trails: lens.trails.held.get(arm.run)?.trails?.bodies.length ?? 0 })) }; })()`);
   // A field shown: what each arm draws of it at the opening's time, and what the stage draws in a frame then.
   const fieldShown = FIELD
     ? await evaluate(`(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { asked: ${JSON.stringify(FIELD)}, shown: lens.fields.address(), arms: lens.arms.map((arm) => { const drawn = arm.scene.field?.drawn(); return { run: arm.run.id, bodies: arm.run.entities.size - 1, epoch: drawn?.epoch ?? null, slice_places: drawn?.slice?.length ?? null, level: drawn?.level?.kind ?? null }; }), scale: lens.fields.scale ? [lens.fields.scale.low, lens.fields.scale.high] : null, drawn: { calls: info.calls, triangles: info.triangles } }; })()`)
@@ -912,6 +916,7 @@ try {
         })()
       : null,
     frames_read: { how: "Whether each arm's scene reads the frames it places at once, typed (framesAt with its list), or each frame alone (frame()).", arms: framesRead },
+    hinted: { how: "What the package's hint opened, as the view held it after the last opening (spatial_hints.js): the card's head, the field and its ways, what moved, the trails (their address), the part chosen, and what each arm drew of them (a volume shown, the marks' cells, the trails' bodies).", ...hinted },
     first_picture: {
       how: `The package opened by its address (${ADDRESS}) in a new page each time, the browser's cache off. from_navigation_ms:` + " from the navigation's start to the end of the first frame drawn with the package's state in place (gl.finish). from_view_ms: from when the page first holds the package's view to that picture, good to one frame (that moment is read at each animation frame). The page's clock is coarsened to a tenth of a millisecond.",
       openings: REPEATS,
