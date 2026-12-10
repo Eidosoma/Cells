@@ -656,6 +656,39 @@ SWEEP = {
     "parameter_ids": ["cut_s"],
 }
 
+# How the toy is best first shown (revision 2.0, step 7; PRESENTATION.md): just before its cut,
+# from the side, its first part kept in the middle and coloured by its level, with its first
+# part's speed and its angle's turns a second charted.
+SIDE = {"preset_id": "side", "label": "From the side", "frame_id": "world"}
+SIDE |= {"position": [4.0, 0.0, 0.0], "target": [0.0, 0.0, 0.0], "up": [0.0, 0.0, 1.0]}
+HINTS = {
+    "says": "Opens just before the cut, on the speed of the first part.",
+    "opening": {
+        "run_ids": ["toy"],
+        "time_s": 0.5,
+        "side": "before",
+        "camera_preset_id": "side",
+        "centre_on": "e0",
+        "colour_by": {"track_id": "level"},
+    },
+    "charts": [
+        {"chart_id": "speed", "kind": "line", "series": [{"track_id": "speed", "entity_id": "e0"}]},
+        {"chart_id": "turns", "series": [{"track_id": "angle", "worked": "turns"}]},
+    ],
+    "camera_presets": [SIDE],
+}
+
+
+def hints(*changes):
+    """HINTS with each change made: (place, value), the place a tuple of keys and indices."""
+    out = json.loads(json.dumps(HINTS))
+    for place, value in changes:
+        here = out
+        for key in place[:-1]:
+            here = here[key]
+        here[place[-1]] = value
+    return out
+
 
 # ------------------------------------------------------------------ a field given by a rule (13)
 
@@ -1197,6 +1230,55 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
             dict(run=swarm(extra=(SIZES, summarised("distribution", bins=OVERLAPPING)))),
             "each bin's low below its high, the bins in order and not overlapping",
         ),
+        # Revision 2.0, step 7: what a validator would drop of a document of hints, each sentence of
+        # the note presentation.dropped, and what is wrong against a run, which the recorder refuses
+        # too; and the four additions of 9 December 2026, open with the lead and refused as fields
+        # the document does not name.
+        (dict(presentation=[HINTS]), "a dictionary of says, opening, charts and camera_presets"),
+        (dict(presentation=HINTS | {"format": "x"}), r"gives \['format'\]: the recorder's"),
+        (dict(presentation=HINTS | {"window": [0, 1]}), "it gives 'window', which the document"),
+        (dict(presentation=hints((("says",), 5))), "its says is not words"),
+        (dict(presentation=hints((("charts", 1, "chart_id"), "speed"))), "which a chart before it"),
+        (dict(presentation=hints((("camera_presets",), [SIDE, SIDE]))), "has no id of its own"),
+        (dict(presentation=hints((("opening", "comparison_id"), "across"))), "both run_ids and"),
+        (dict(presentation=hints((("opening", "run_ids"), ["nowhere"]))), "the run 'nowhere'"),
+        (dict(presentation=hints((("opening", "camera_preset_id"), "top"))), "the preset 'top'"),
+        (dict(presentation=hints((("opening", "time_s"), 2.0))), "no valid interval of the run"),
+        (dict(presentation=hints((("camera_presets", 0, "target"), [4, 0, 0]))), "one place"),
+        (dict(presentation=hints((("camera_presets", 0, "up"), [0, 0, 2]))), "not a unit vector"),
+        (dict(presentation=hints((("camera_presets", 0, "up"), [1, 0, 0]))), "line of sight"),
+        (dict(presentation=hints((("charts", 1, "series"), []))), "charts nothing"),
+        (dict(presentation=hints((("charts", 1, "series", 0, "worked"), "mean"))), "one of rate"),
+        (dict(presentation=hints((("charts", 0, "kind"), "pair"))), "is a pair of 1 series"),
+        (dict(presentation=hints((("charts", 0, "scale"), [0, 8]))), "gives a scale"),
+        (dict(presentation=hints((("opening", "side"), "after"))), "side is 'after'"),
+        (
+            dict(presentation=hints((("charts", 0, "series", 0, "track_id"), "pressure"))),
+            "no run records the track 'pressure'",
+        ),
+        (
+            dict(presentation=hints((("charts", 1, "series", 0, "track_id"), "level"))),
+            "is worked out of a cumulative quantity or an unwrapped angle",
+        ),
+        (dict(presentation=hints((("charts", 0, "kind"), "strip"))), "a strip draws a category"),
+        (dict(presentation=hints((("charts", 0, "kind"), "bars"))), "of the kind 'bars', not one"),
+        (
+            dict(presentation=hints((("charts", 0, "series", 0, "member_id"), "m"))),
+            "lists no members, and the series names one",
+        ),
+        (dict(presentation=hints((("opening", "centre_on"), "e9"))), "'e9', which no run declares"),
+        (dict(presentation=hints((("opening", "fields"), ["medium"]))), "the field 'medium'"),
+        (
+            dict(presentation=hints((("camera_presets", 0, "frame_id"), "rig"))),
+            "is in the frame 'rig', which no run declares",
+        ),
+        (
+            dict(presentation=hints((("opening", "fields"), [{"field_id": "f", "drawn": []}]))),
+            "the opening's fields are not a list of field ids",
+        ),
+        (dict(presentation=hints((("opening", "exchange"), {"track_id": "x"}))), "'exchange'"),
+        (dict(presentation=hints((("opening", "trails_of"), "e0"))), "'trails_of', which"),
+        (dict(presentation=hints((("opening", "select"), "e0"))), "'select', which an opening"),
     ],
 )
 def test_a_malformed_declaration_is_refused_with_nothing_written(tmp_path, plant, says):
@@ -1976,6 +2058,30 @@ def test_parameters_and_comparisons_are_written_as_given(tmp_path):
         [{"parameter_id": "cut_s", "value": 0.5, "source": "Invented: the toy's own cut"}],
         {"tracks": ["setting"]},
     ]
+
+
+def test_a_document_of_hints_is_written_beside_the_manifest_that_names_it(tmp_path):
+    # Revision 2.0, step 7 (about 0.1 s): the producer's hints, written as presentation.json with
+    # the format and the version the recorder adds, named in the manifest, and passed by the
+    # validator with no note. Its refusals are rows of the table of refusals above.
+    report = write(tmp_path / "hinted", presentation=HINTS)
+    assert [report["problems"], report["notes"]] == [[], []]
+    written = json.loads((tmp_path / "hinted" / C.PRESENTATION_FILE).read_bytes())
+    head = {"format": C.PRESENTATION_FORMAT, "schema_version": C.SCHEMA_VERSION}
+    assert written == head | HINTS
+    manifest = json.loads((tmp_path / "hinted" / C.MANIFEST_FILE).read_bytes())
+    assert manifest["presentation"] == {"file": C.PRESENTATION_FILE}
+    # The opening, from the manifest alone, as the reader works it out: the run named; with none
+    # named, the first two runs, and the first that is not a refused pick holds the time.
+    runs = manifest["runs"]
+    assert C.presentation_wrong(written, manifest, runs, [])[1]["run_id"] == "toy"
+    assert C.opening_of(manifest, runs, [])["arms"] == [
+        {"case_id": "toy", "run_id": "toy", "refused": False}
+    ]
+    # A package with no hints is the bytes it was: no file, and no field in the manifest.
+    write(tmp_path / "plain")
+    assert not (tmp_path / "plain" / C.PRESENTATION_FILE).exists()
+    assert "presentation" not in json.loads((tmp_path / "plain" / C.MANIFEST_FILE).read_bytes())
 
 
 # ------------------------------------------------------------------ 13. a field given by a rule

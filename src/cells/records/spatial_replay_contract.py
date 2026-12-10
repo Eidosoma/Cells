@@ -510,6 +510,574 @@ BODY_KINDS = {
     },
 }
 
+# ------------------------------------------------- how a package is first shown (step 7)
+
+# Revision 2.0, step 7 (PRESENTATION.md, the lead's answers 19 to 22): one document of hints, named
+# by the manifest's optional `presentation` ({file}, and at the play level `documents` with the
+# exact bytes' length and digest), that only points at what the package declares. No capability
+# names it. What is wrong with its file (its path, its digest, its cap, a path of a machine) is a
+# problem; what is wrong in its meaning is the note presentation.dropped, and the document is
+# dropped whole (presentation_wrong). Every field it may give is named here: a field it does not
+# name drops it as any breach does (the lane's choice; the four fields proposed on 9 December 2026
+# are open with the lead, and are refused so).
+PRESENTATION_FORMAT = "cells.presentation@3"
+PRESENTATION_FILE = "presentation.json"
+PRESENTATION_LIMIT = 256 << 10
+PRESENTATION_KEYS = ("format", "schema_version", "says", "opening", "charts", "camera_presets")
+OPENING_KEYS = (
+    "run_ids", "comparison_id", "time_s", "side", "camera_preset_id", "centre_on", "colour_by",
+    "fields",
+)
+# An opening names one or two runs, and a hinted time is on a side of section 9.3.
+OPENING_RUNS = (1, 2)
+SIDES = ("at", "before")
+# What is coloured by: a track (with a member, of a quantity that lists them), or a field.
+COLOUR_KEYS = {"track_id": ("track_id", "member_id"), "field_id": ("field_id",)}
+# A chart of a hint, in the one form the viewer's charts are asked for in (VIEWER_AND_PACKAGER.md,
+# section 8; answer 22): no scale, no window of time and no lineup. The four kinds of the viewer's
+# table (a reader falls back from another word, and the recorder refuses it), what may be worked
+# out of a series, and a pair's two series, the first across and the second up.
+CHART_KEYS = ("chart_id", "label", "kind", "series")
+SERIES_KEYS = ("track_id", "entity_id", "member_id", "worked")
+CHART_KINDS = ("line", "strip", "rows", "pair")
+WORKED = ("rate", "turns")
+PAIR_SERIES = 2
+# How many charts a reader opens first, and how many series each (provisional, answer 22, item 8):
+# a chart past them is listed and not opened.
+OPENED_CHARTS = 8
+OPENED_SERIES = 8
+# A camera preset (SHAPES.md, answer 4, moved here by answer 20), with its tests (preset_wrong).
+PRESET_KEYS = ("preset_id", "label", "frame_id", "position", "target", "up")
+
+
+def cases_of(runs, refused):
+    """The cases of a package: each case's id -> {"runs", "picks"}, its runs and its refused
+    picks in the manifest's order (src/spatial/comparisons.js, casesOf). `runs` and `refused`
+    are the entries a validator reads on."""
+    cases = {}
+    for key, entries in (("runs", runs), ("picks", refused)):
+        for entry in entries:
+            cases.setdefault(entry.get("case_id"), {"runs": [], "picks": []})[key].append(entry)
+    return cases
+
+
+def arms_of(comparison, runs, refused):
+    """The two arms of a comparison by the opening's rule (COMPARISONS.md, "The opening,
+    exactly"; comparisons.js, armsOf): [{"case_id", "run_id", "refused"}], run_id the first of
+    the case's runs, or None where the case is a refused pick alone. None where the comparison
+    cannot be read as one: its kind is not of the table, it names fewer than two cases of the
+    package, or a control names no control among them."""
+    if not (isinstance(comparison, dict) and isinstance(comparison.get("kind"), str)):
+        return None
+    if comparison["kind"] not in COMPARISON_KINDS or not isinstance(comparison.get("cases"), list):
+        return None
+    known, listed = cases_of(runs, refused), comparison["cases"]
+    cases = [
+        case for k, case in enumerate(listed)
+        if isinstance(case, str) and listed.index(case) == k and case in known
+    ]
+    control = None
+    if comparison["kind"] == "control" and "control" in comparison:
+        control = comparison["control"] if comparison["control"] in cases else None
+    if comparison["kind"] == "control" and control is None:
+        return None
+    other = next((c for c in cases if c != control), None)
+    pair = cases[:2] if control is None else [control, other]
+    if len(pair) != 2 or None in pair:
+        return None
+    arms = []
+    for case in pair:
+        first = known[case]["runs"][0] if known[case]["runs"] else None
+        run_id = first and first["run_id"]
+        arms.append({"case_id": case, "run_id": run_id, "refused": first is None})
+    return arms
+
+
+def opening_of(manifest, runs, refused):
+    """The opening of a package from its manifest alone, as the reader works it out
+    (comparisons.js, openingOf): {"comparison", "arms", "run_id", "unread"}. With no comparison,
+    its first two runs; else its first comparison's arms, or no run where that comparison cannot
+    be read as one (unread). run_id is the default opening run: the first arm's run, or the
+    second's where the first shows none; None where neither shows one."""
+    stated = manifest.get("comparisons") if isinstance(manifest, dict) else None
+    stated = stated if isinstance(stated, list) else []
+    if not stated:
+        arms = [
+            {"case_id": run.get("case_id"), "run_id": run.get("run_id"), "refused": False}
+            for run in runs[:2]
+        ]
+        first = arms[0]["run_id"] if arms else None
+        return {"comparison": None, "arms": arms, "run_id": first, "unread": False}
+    arms = arms_of(stated[0], runs, refused)
+    if arms is None:
+        return {"comparison": None, "arms": [], "run_id": None, "unread": True}
+    first = arms[0]["run_id"] if arms[0]["run_id"] is not None else arms[1]["run_id"]
+    return {"comparison": stated[0], "arms": arms, "run_id": first, "unread": False}
+
+
+def is_entity_id(value):
+    """An entity's id as a hint names it: an id, or a member of a population (<id>:<number>, the
+    number's decimal digits written the one way), as the viewer's charts read it (isEntityId)."""
+    if is_id(value):
+        return True
+    if not (isinstance(value, str) and MEMBER_MARK in value):
+        return False
+    domain_id, rest = value.split(MEMBER_MARK, 1)
+    return is_id(domain_id) and re.fullmatch(MEMBER_NUMBER_PATTERN, rest) is not None
+
+
+def is_id(value):
+    return isinstance(value, str) and re.fullmatch(ID_PATTERN, value) is not None
+
+
+def triple(value):
+    """Three finite numbers."""
+    return isinstance(value, list) and len(value) == 3 and all(number(v) for v in value)
+
+
+def unit_norm(values):
+    """The norm of some numbers, their squares added one by one in order, as the reader adds
+    them."""
+    total = 0.0
+    for value in values:
+        total += float(value) * float(value)
+    return math.sqrt(total)
+
+
+def one_place(position, target):
+    """Whether a camera's position and target are one place: half the one less half the other is
+    nought in every part (SHAPES.md, "Camera presets: where they went")."""
+    return all(0.5 * float(target[k]) - 0.5 * float(position[k]) == 0 for k in range(3))
+
+
+def along(up, position, target):
+    """Whether a camera's `up` lies along the line from its position to its target, either way:
+    the sine of the angle between them within rule 7's bound. The line is half the target less
+    half the position, scaled by its largest part; each product written out as the reader writes
+    it. The two places are not one."""
+    d = [0.5 * float(target[k]) - 0.5 * float(position[k]) for k in range(3)]
+    m = max(abs(d[0]), abs(d[1]), abs(d[2]))
+    e, u = [d[0] / m, d[1] / m, d[2] / m], [float(v) for v in up]
+    c = [u[1] * e[2] - u[2] * e[1], u[2] * e[0] - u[0] * e[2], u[0] * e[1] - u[1] * e[0]]
+    across = math.sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2])
+    return across <= UNIT_NORM_BOUND["json"] * math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2])
+
+
+def unknown_key(data, keys):
+    """The first key of an object, in its order, that `keys` does not name; else None."""
+    return next((key for key in data if key not in keys), None)
+
+
+def preset_wrong(preset, seen):
+    """What is wrong with one camera preset, in words, or None: an object of PRESET_KEYS alone, an
+    id of its own, a label in words, a frame's id, a position, a target and an up of three numbers;
+    its position and its target not one place; its up a unit vector, and not along its line of
+    sight (the tests SHAPES.md built, in that order). A frame is looked up in each run shown, and
+    is no breach there."""
+    if not isinstance(preset, dict):
+        return "is not an object"
+    if not is_id(preset.get("preset_id")) or preset["preset_id"] in seen:
+        return "has no id of its own"
+    extra = unknown_key(preset, PRESET_KEYS)
+    if extra is not None:
+        return f"gives {extra!r}, which a camera preset has not"
+    if not (words(preset.get("label")) and is_id(preset.get("frame_id"))):
+        return "needs a label in words and the id of a frame"
+    if not all(triple(preset.get(key)) for key in ("position", "target", "up")):
+        return "needs a position, a target and an up, each of three numbers"
+    if one_place(preset["position"], preset["target"]):
+        return f"looks from {preset['position']!r} at {preset['target']!r}, one place"
+    if abs(unit_norm(preset["up"]) - 1.0) > UNIT_NORM_BOUND["json"]:
+        return f"gives an up {preset['up']!r} that is not a unit vector (rule 7)"
+    if along(preset["up"], preset["position"], preset["target"]):
+        return f"gives an up {preset['up']!r} along its line of sight"
+    return None
+
+
+def series_wrong(series):
+    """What is wrong with one series of a hint's chart, in words, or None: an object of
+    SERIES_KEYS alone, a track's id, an entity's id or a member's id where given (null is not
+    given), and `worked` one of WORKED (answer 22, item 1)."""
+    if not isinstance(series, dict):
+        return "is not an object with a track"
+    extra = unknown_key(series, SERIES_KEYS)
+    if extra is not None:
+        return f"gives {extra!r}, which a series has not"
+    entity, member, worked = (series.get(key) for key in ("entity_id", "member_id", "worked"))
+    if not is_id(series.get("track_id")) or (entity is not None and not is_entity_id(entity)):
+        return "does not name a track by its id, and an entity by its id where it names one"
+    if member is not None and not is_id(member):
+        return "names a member that is not an id"
+    if worked is not None and worked not in WORKED:
+        return f"asks for {worked!r} worked out: one of {', '.join(WORKED)}, and no other"
+    return None
+
+
+def chart_wrong(chart, seen):
+    """What is wrong with one chart of a hint, in words, or None, in the order the viewer's one
+    reader holds a hint's chart (src/charts/request.js, readChart with a hint asking): an object, an
+    id of its own, no scale; then fields CHART_KEYS does not name (the document is closed); at least
+    one series, each sound; a label and a kind that are words where given (null is not given); and
+    a pair of exactly two series (answer 22, item 3). A kind that is no word of the table is
+    none."""
+    if not isinstance(chart, dict):
+        return "is not a chart: an object with what it charts"
+    if chart.get("chart_id") is None:
+        return "has no id: a chart of a hint names its own (chart_id)"
+    if not is_id(chart["chart_id"]):
+        return f"has an id that is not one ({chart['chart_id']!r})"
+    if chart["chart_id"] in seen:
+        return f"has the id {chart['chart_id']!r}, which a chart before it has"
+    if "scale" in chart:
+        return "gives a scale: a scale's range is the address's and the visitor's, never a hint's"
+    extra = unknown_key(chart, CHART_KEYS)
+    if extra is not None:
+        return f"gives {extra!r}, which a chart of a hint has not"
+    listed = chart.get("series")
+    if not (isinstance(listed, list) and listed):
+        return "charts nothing: it names at least one track"
+    for k, series in enumerate(listed):
+        said = series_wrong(series)
+        if said:
+            return f"has a series at {k} that {said}"
+    for key in ("label", "kind"):
+        if chart.get(key) is not None and not isinstance(chart[key], str):
+            return f"has a {key} that is not words"
+    if chart.get("kind") == "pair" and len(listed) != PAIR_SERIES:
+        return f"is a pair of {len(listed)} series: a pair takes exactly two, the first across"
+    return None
+
+
+def opening_wrong(opening, manifest, runs, refused, presets):
+    """What is wrong with an opening, in words, or None; and what it opens on where it is sound:
+    {"comparison_id", "arms", "run_id"}, run_id the run a hinted time is held against (the
+    first arm's run, or the second's where the first shows none; None where it shows no run that
+    is not refused). With run_ids, an arm of each named (a refused pick's arm is refused, as
+    arms_of gives a case that is a refused pick alone: the lane's choice); with comparison_id,
+    that comparison's arms; with neither, the default opening (opening_of; answer 19). Each run, a
+    comparison and a preset is looked up in the manifest or in the document; a track, an entity, a
+    field and a frame in each run shown, which is no breach (opening_left)."""
+    if not isinstance(opening, dict):
+        return "the opening is not an object", None
+    extra = unknown_key(opening, OPENING_KEYS)
+    if extra is not None:
+        return f"the opening gives {extra!r}, which an opening has not", None
+    if "run_ids" in opening and "comparison_id" in opening:
+        return "the opening gives both run_ids and comparison_id", None
+    if "run_ids" in opening:
+        given = opening["run_ids"]
+        listed = isinstance(given, list) and len(given) in OPENING_RUNS
+        if not (listed and all(is_id(v) for v in given) and len(set(given)) == len(given)):
+            return "the opening's run_ids are not one or two run ids, each once", None
+        by_id = {e.get("run_id"): (e, False) for e in runs}
+        by_id |= {e.get("run_id"): (e, True) for e in refused}
+        missing = next((v for v in given if v not in by_id), None)
+        if missing is not None:
+            return f"the opening names the run {missing!r}, which the manifest does not", None
+        arms = []
+        for v in given:
+            entry, picked = by_id[v]
+            run_id = None if picked else v
+            arms.append({"case_id": entry.get("case_id"), "run_id": run_id, "refused": picked})
+        comparison_id = None
+    elif "comparison_id" in opening:
+        comparison_id = opening["comparison_id"]
+        listed = manifest.get("comparisons")
+        listed = listed if isinstance(listed, list) else []
+        named = (
+            c for c in listed if isinstance(c, dict) and c.get("comparison_id") == comparison_id
+        )
+        found = next(named, None)
+        if not is_id(comparison_id) or found is None:
+            said = f"the opening names the comparison {comparison_id!r}"
+            return f"{said}, which the manifest does not", None
+        arms = arms_of(found, runs, refused) or []
+    else:
+        default = opening_of(manifest, runs, refused)
+        arms, comparison_id = default["arms"], None
+    if "time_s" in opening and not number(opening["time_s"]):
+        return "the opening's time_s is not a finite number", None
+    if "side" in opening and opening["side"] not in SIDES:
+        return f"the opening's side is {opening['side']!r}, not one of {', '.join(SIDES)}", None
+    preset = opening.get("camera_preset_id")
+    if "camera_preset_id" in opening and not (isinstance(preset, str) and preset in presets):
+        said = f"the opening names the preset {opening['camera_preset_id']!r}"
+        return f"{said}, which the document does not", None
+    if "centre_on" in opening and not is_entity_id(opening["centre_on"]):
+        return "the opening's centre_on is not an entity's id", None
+    if "colour_by" in opening:
+        given = opening["colour_by"]
+        ways = [key for key in COLOUR_KEYS if isinstance(given, dict) and key in given]
+        good = len(ways) == 1 and unknown_key(given, COLOUR_KEYS[ways[0]]) is None
+        good = good and all(is_id(given[key]) for key in given)
+        if not good:
+            said = "the opening's colour_by is not {track_id} (with member_id) or {field_id}"
+            return f"{said}, of ids", None
+    if "fields" in opening:
+        given = opening["fields"]
+        ids = isinstance(given, list) and all(is_id(v) for v in given)
+        if not (ids and len(set(given)) == len(given)):
+            return "the opening's fields are not a list of field ids, each once", None
+    held = next((arm["run_id"] for arm in arms[:2] if arm["run_id"] is not None), None)
+    return None, {"comparison_id": comparison_id, "arms": arms, "run_id": held}
+
+
+def presentation_wrong(document, manifest, runs, refused):
+    """What is wrong in the meaning of a presentation document, held against the manifest and the
+    entries a validator reads on (runs, refused picks): (words, None) for its first breach, in the
+    order format, version, the fields it names, says, the camera presets, the opening and the
+    charts; else (None, opened), what its opening opens on (opening_wrong). A hinted time is then
+    held against the run's view (hinted_time_wrong). A breach is the note presentation.dropped in
+    both validators and the reader, and the recorder refuses it (RecordingRefused)."""
+    if not isinstance(document, dict):
+        return "it is not a JSON object", None
+    if document.get("format") != PRESENTATION_FORMAT:
+        return f"it gives the format {document.get('format')!r}, not {PRESENTATION_FORMAT}", None
+    version = document.get("schema_version")
+    if not (isinstance(version, str) and re.fullmatch(VERSION_PATTERN, version)):
+        return f"it gives the schema version {version!r}: revision 2.0 reads 3.x.y", None
+    extra = unknown_key(document, PRESENTATION_KEYS)
+    if extra is not None:
+        return f"it gives {extra!r}, which the document has not", None
+    if "says" in document and not words(document["says"]):
+        return "its says is not words", None
+    presets = document.get("camera_presets", [])
+    if not isinstance(presets, list):
+        return "its camera_presets are not a list", None
+    seen = set()
+    for k, preset in enumerate(presets):
+        said = preset_wrong(preset, seen)
+        if said:
+            return f"the camera preset at {k} {said}", None
+        seen.add(preset["preset_id"])
+    wrong, opened = opening_wrong(document.get("opening", {}), manifest, runs, refused, seen)
+    if wrong:
+        return wrong, None
+    charts = document.get("charts", [])
+    if not isinstance(charts, list):
+        return "its charts are not a list", None
+    named = set()
+    for k, chart in enumerate(charts):
+        said = chart_wrong(chart, named)
+        if said:
+            return f"the chart at {k} {said}", None
+        named.add(chart["chart_id"])
+    return None, opened
+
+
+def hinted_time_wrong(view, time, side, run_id):
+    """Whether a hinted time lies outside every valid interval of the run's view, in words: on the
+    side `at` a time in [start_s, end_s], on the side `before` in (start_s, end_s], as a reader
+    says an entity is alive. None where it lies in one, and where the view's valid intervals cannot
+    be read (what is wrong there is the view's own problem): judged from the view alone."""
+    completion = view.get("completion") if isinstance(view, dict) else None
+    spans = completion.get("valid_intervals") if isinstance(completion, dict) else None
+    good = isinstance(spans, list) and all(isinstance(span, dict) for span in spans)
+    if not (good and all(number(s.get("start_s")) and number(s.get("end_s")) for s in spans)):
+        return None
+    t = float(time)
+    for span in spans:
+        start, end = float(span["start_s"]), float(span["end_s"])
+        if (start < t <= end) if side == "before" else (start <= t <= end):
+            return None
+    return f"its time {time!r} on the side {side} lies in no valid interval of the run {run_id!r}"
+
+
+def listed(view, key, field):
+    """The objects of a view's list `key` by their `field`, the first of each id (a view's own
+    problems say the rest)."""
+    out = {}
+    items = view.get(key) if isinstance(view, dict) else None
+    for item in items if isinstance(items, list) else []:
+        if isinstance(item, dict) and isinstance(item.get(field), str):
+            out.setdefault(item[field], item)
+    return out
+
+
+def view_declares(view, entity_id):
+    """Whether a run's view declares an entity: one of its entities, or a member, by its form, of a
+    population it declares (a domain of that kind)."""
+    if entity_id in listed(view, "entities", "id"):
+        return True
+    parts = member_parts(entity_id)
+    domains = listed(view, "domains", "domain_id")
+    if not parts or domains.get(parts[0], {}).get("kind") != "population":
+        return False
+    return member_number(parts[1]) is not None
+
+
+def members_listed(track):
+    """The ids of the members a track's quantity lists, in order; none where it lists none."""
+    quantity = track.get("quantity") if isinstance(track, dict) else None
+    listed_ = quantity.get("members") if isinstance(quantity, dict) else None
+    listed_ = listed_ if isinstance(listed_, list) else []
+    return [item.get("member_id") for item in listed_ if isinstance(item, dict)]
+
+
+def kept_at_samples(track):
+    """Whether a track is kept at its saved samples only: any of its entries says so for its
+    values (`sample_only`), as the viewer's charts read it (the lane's choice, open to the lead)."""
+    entries = track.get("segments") if isinstance(track.get("segments"), list) else []
+    return any(
+        isinstance(e, dict) and isinstance(e.get("interpolation"), dict)
+        and e["interpolation"].get("value") == "sample_only" for e in entries
+    )
+
+
+def series_left(series, view, kind):
+    """What one run cannot give of one series of a hint's chart, in words, or None (PRESENTATION.md,
+    "Wrong in the document, or wrong against a run"): a track it does not record; one that is not
+    one number for each part; a member not named of a quantity that lists them, or not listed, or
+    named of one that lists none; a series on a population's track that names no member (answer 22,
+    item 4), or names no member of it; a part the track does not record; something worked out of
+    what is neither a cumulative quantity nor an unwrapped angle, or of a track kept at its samples
+    only (item 1); and a kind that cannot draw it: a line or a pair a category, a strip a number,
+    a pair every part of a track of several. No breach: a reader leaves it out for that run and says
+    why, and the recorder refuses it (presentation_left)."""
+    name = series["track_id"]
+    track = listed(view, "tracks", "track_id").get(name)
+    if track is None:
+        return f"the run records no track {name!r}"
+    quantity = track.get("quantity") if isinstance(track.get("quantity"), dict) else {}
+    kind_of = track.get("kind")
+    on_entities = quantity.get("association", "entity") == "entity" and "components" not in quantity
+    if not (kind_of == "phase" or (kind_of == "quantity" and on_entities)):
+        return f"the track {name!r} is not one number for each part, and is not charted"
+    members = quantity.get("members") if kind_of == "quantity" else None
+    member = series.get("member_id")
+    if isinstance(members, list):
+        ids = [item.get("member_id") for item in members if isinstance(item, dict)]
+        if member is None:
+            return f"the track {name!r} lists members, and a series names one of them"
+        if member not in ids:
+            return f"the track {name!r} lists no member {member!r}"
+    elif member is not None:
+        return f"the track {name!r} lists no members, and the series names one"
+    population, entity = track.get("population_id"), series.get("entity_id")
+    parts = member_parts(entity) if entity is not None else None
+    if population is not None and entity is None:
+        return f"the track {name!r} is of the population {population!r}: a series names one member"
+    one_of = parts and parts[0] == population and member_number(parts[1]) is not None
+    if population is not None and not one_of:
+        said = f"the track {name!r} is of the population {population!r}"
+        return f"{said}, and {entity!r} is none of its members"
+    parts_of = track.get("entity_ids") if isinstance(track.get("entity_ids"), list) else []
+    if population is None and entity is not None and entity not in parts_of:
+        return f"the track {name!r} records no part {entity!r}"
+    category = kind_of == "quantity" and quantity.get("role") == "categorical"
+    worked = series.get("worked")
+    if worked is not None:
+        works = ("rate",) if quantity.get("role") == "cumulative" else ()
+        works = WORKED if kind_of == "phase" else works
+        if worked not in works:
+            said = f"{worked} is worked out of a cumulative quantity or an unwrapped angle"
+            return f"{said} ({worked} of an angle alone), and {name!r} is not one"
+        if kept_at_samples(track):
+            said = f"the track {name!r} is kept at its saved samples only"
+            return f"{said}, and nothing is worked out of it"
+        category = False
+    if kind in ("line", "pair") and category:
+        return f"a {kind} draws no category, and {name!r} is one"
+    if kind == "strip" and not category:
+        return f"a strip draws a category, and {name!r} is a number"
+    if kind == "pair" and population is None and entity is None and len(parts_of) != 1:
+        return f"a pair takes one part of a track, and {name!r} records {len(parts_of)}"
+    return None
+
+
+def opening_left(document, view):
+    """What one run cannot give of an opening, in words: a track, a field or an entity it does not
+    declare (colour_by, fields, centre_on), a member its track does not list, and the frame of the
+    opening's preset where it is not the world's and the run does not declare it. No breach: each is
+    looked up in each run shown."""
+    opening = document.get("opening", {})
+    said = []
+    colour = opening.get("colour_by", {})
+    if "track_id" in colour:
+        track = listed(view, "tracks", "track_id").get(colour["track_id"])
+        members = members_listed(track)
+        if track is None:
+            said.append(f"the run records no track {colour['track_id']!r} to colour by")
+        elif "member_id" in colour and colour["member_id"] not in members:
+            said.append(f"the track {colour['track_id']!r} lists no member {colour['member_id']!r}")
+    fields = listed(view, "fields", "field_id")
+    named = [colour["field_id"]] if "field_id" in colour else []
+    for field_id in named + list(opening.get("fields", [])):
+        if field_id not in fields:
+            said.append(f"the run gives no field {field_id!r}")
+    if "centre_on" in opening and not view_declares(view, opening["centre_on"]):
+        said.append(f"the run declares no entity {opening['centre_on']!r} to keep in the middle")
+    presets = {p["preset_id"]: p for p in document.get("camera_presets", [])}
+    preset = presets.get(opening.get("camera_preset_id"))
+    frame = preset["frame_id"] if preset else "world"
+    if frame != "world" and frame not in listed(view, "frames", "frame_id"):
+        said.append(f"the run declares no frame {frame!r} for the preset {preset['preset_id']!r}")
+    return said
+
+
+def presentation_left(document, views):
+    """What a sound document asks that the runs cannot give, in words, for a writer that holds them
+    all (the recorder, which fails closed: answer 19): each id of the opening and of the charts that
+    no run declares; and what is wrong against a run that records it (series_left, opening_left)."""
+    said = []
+    for chart in document.get("charts", []):
+        for k, series in enumerate(chart["series"]):
+            name, track = chart["chart_id"], series["track_id"]
+            has = [(r, v) for r, v in views.items() if track in listed(v, "tracks", "track_id")]
+            if not has:
+                said.append(f"the chart {name!r}: no run records the track {track!r}")
+            for run_id, view in has:
+                left = series_left(series, view, chart.get("kind"))
+                if left:
+                    said.append(f"the chart {name!r}, series {k}, in the run {run_id!r}: {left}")
+        kind = chart.get("kind")
+        if kind is not None and kind not in CHART_KINDS:
+            words_of = f"is of the kind {kind!r}, not one of {', '.join(CHART_KINDS)}"
+            said.append(f"the chart {chart['chart_id']!r} {words_of}")
+    opening = document.get("opening", {})
+    colour = opening.get("colour_by", {})
+    for what, declared in (
+        (colour.get("track_id"), lambda v, x: x in listed(v, "tracks", "track_id")),
+        (colour.get("field_id"), lambda v, x: x in listed(v, "fields", "field_id")),
+        (opening.get("centre_on"), view_declares),
+    ):
+        if what is not None and not any(declared(view, what) for view in views.values()):
+            said.append(f"the opening names {what!r}, which no run declares")
+    for field_id in opening.get("fields", []):
+        if not any(field_id in listed(view, "fields", "field_id") for view in views.values()):
+            said.append(f"the opening names the field {field_id!r}, which no run gives")
+    for preset in document.get("camera_presets", []):
+        frame = preset["frame_id"]
+        framed = any(frame in listed(v, "frames", "frame_id") for v in views.values())
+        if frame != "world" and not framed:
+            where = f"the camera preset {preset['preset_id']!r} is in the frame {frame!r}"
+            said.append(f"{where}, which no run declares")
+    if "member_id" in colour:
+        for run_id, view in views.items():
+            track = listed(view, "tracks", "track_id").get(colour["track_id"])
+            if track is not None and colour["member_id"] not in members_listed(track):
+                where = f"the opening colours by {colour['member_id']!r} of {colour['track_id']!r}"
+                said.append(f"{where}, which the run {run_id!r} does not list")
+    return said
+
+
+def presentation_held(document, manifest, runs, refused, view_of):
+    """The whole verdict on a presentation document's meaning: its words where it is dropped, else
+    None. `view_of(run_id)` gives a run's view as read, or None. A document whose opening gives a
+    time and shows no run that is not refused has no run to hold it against, and is dropped
+    (answer 19)."""
+    wrong, opened = presentation_wrong(document, manifest, runs, refused)
+    if wrong:
+        return wrong
+    opening = document.get("opening", {})
+    if "time_s" not in opening:
+        return None
+    if opened["run_id"] is None:
+        return "its opening gives a time and shows no run that is not refused to hold it against"
+    side = opening.get("side", "at")
+    return hinted_time_wrong(view_of(opened["run_id"]), opening["time_s"], side, opened["run_id"])
+
+
 # ---------------------------------------------------------------- untrusted input (section 5.7)
 
 MANIFEST_LIMIT = 1 << 20  # experiment_package.json
@@ -949,5 +1517,23 @@ def names():
                 },
             }
             for kind, spec in BODY_KINDS.items()
+        },
+        "presentation": {
+            "format": PRESENTATION_FORMAT,
+            "file": PRESENTATION_FILE,
+            "limit": PRESENTATION_LIMIT,
+            "keys": list(PRESENTATION_KEYS),
+            "opening_keys": list(OPENING_KEYS),
+            "opening_runs": list(OPENING_RUNS),
+            "sides": list(SIDES),
+            "colour_keys": {way: list(keys) for way, keys in COLOUR_KEYS.items()},
+            "chart_keys": list(CHART_KEYS),
+            "series_keys": list(SERIES_KEYS),
+            "chart_kinds": list(CHART_KINDS),
+            "worked": list(WORKED),
+            "pair_series": PAIR_SERIES,
+            "opened_charts": OPENED_CHARTS,
+            "opened_series": OPENED_SERIES,
+            "preset_keys": list(PRESET_KEYS),
         },
     }
