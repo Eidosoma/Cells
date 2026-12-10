@@ -1420,6 +1420,9 @@ const BREACHES = [
   { ...TURNS, name: "a view's path with a part of 300 characters (B4)", code: "path.missing", also: ["document.missing", "index.field"], make: (b) => b.manifest((m) => (m.runs[0].view = `runs/${"a".repeat(300)}/view.json`)) },
   // F9 of the search the review asked for: a view this user may not read (EACCES, thrown out of the reader's folder
   // resolver before), a file that is not there in both.
+  // F2 of the search, the lane's proposal: an array has at most NAMES.limits.axes (8) axes, said before any product of its
+  // shape is taken.
+  { ...TURNS, name: "an array of 9 axes (F2 of the search)", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays.nine = { array_id: "nine", dtype: "uint8", byte_order: "little", order: "C", shape: Array(9).fill(1), axes: Array.from({ length: 9 }, (_, k) => `a${k}`), index_maps: {}, chunks: [{ resource: "data/segment-0000-0000.bin", row_start: 0, row_count: 1, byte_offset: 0, byte_length: 1 }] })) },
   { ...TURNS, name: "a view that may not be read (F9 of the search)", code: "path.missing", stamp: false, make: (b) => chmodSync(b.viewFile(), 0) },
   // NB1: a pair's member whose number a uint32 does not hold, taken by its form before. NB2: an integer of 4,301 digits,
   // more than Python's int() reads (json.invalid in the tools' validator before, value.finite in the reader).
