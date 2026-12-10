@@ -26,12 +26,12 @@
 
 import * as T from "../three.js";
 import { bindRun, placeNamed, placeOf } from "../bodies/binding.js";
-import { PLACE_DISPLAYS } from "../bodies/body_model.js";
+import { MOST_BEADS, PLACE_DISPLAYS, signedOf } from "../bodies/body_model.js";
 import { bodyChoices, modelOfKind } from "../bodies/registry.js";
 import { finishMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { scaleOf } from "./spatial_colour.js";
 import { entityId } from "./spatial_ids.js";
-import { SweptBody } from "./spatial_swept.js";
+import { SweptBatch, SweptBody } from "./spatial_swept.js";
 
 /** How opaque the form a thread sweeps is drawn, as glass: faint, so that the body behind it still reads. */
 const SHEATH = 0.3;
@@ -48,6 +48,8 @@ const WRAPS_UNDER = 664, WRAPPED_LOWER = 30;
 export const ILLUSTRATION = "Illustration: not a run";
 /** What the page says where a run names no model and the viewer's convention bound it. */
 export const GUESSED = "The run names no model of its body: the viewer bound it by its own convention, a guess";
+/** The word the page's address gives for the runs' own recorded shapes, where a package would open drawn by its model (`body=shapes`). */
+export const SHAPES = "shapes";
 const NO_SAMPLES = Object.freeze([{ count: 1, low: 0, high: 0, codes: new Set(), note: null }]);
 const UP = new T.Vector3(0, 1, 0);
 
@@ -159,13 +161,16 @@ export class BodyScene {
     if (scene.scale === this.scale) return;
     this.scale = scene.scale;
     this.model.setScale?.(this.scale);
+    this.dropSwept();
+    // One solid glass for every part (each form's batch is by its outline and this material); a clear glass each, whose
+    // opacity is the form's own as it fades in (SweptBody.show).
+    const glass = () => Object.assign(finishMaterial("faded", { numbers: this.numbers, vertexColours: true, dark: this.dark }), { opacity: SHEATH });
+    const solid = (this.sheath = glass());
     this.model.turning.forEach((part, p) => {
-      this.dropSwept(p);
       const swept = this.model.sweptOf(p);
       if (!swept) return;
       const loops = swept.loops.map((loop) => loop.map(([r, h]) => [r * this.scale, h * this.scale]));
-      const glass = () => Object.assign(finishMaterial("faded", { numbers: this.numbers, vertexColours: true, dark: this.dark }), { opacity: SHEATH });
-      const solid = glass(), clear = glass(), mesh = new T.Mesh(new T.BufferGeometry(), solid);
+      const clear = glass(), mesh = new T.Mesh(new T.BufferGeometry(), solid);
       mesh.visible = false;
       mesh.frustumCulled = false;
       mesh.userData.pick = () => entityId(this.run.id, part.entity);
@@ -173,39 +178,58 @@ export class BodyScene {
       this.swept[p] = new SweptBody({ frame_id: part.frame }, p, part.attachment, mesh, UP, 0, { solid, clear, loops, spacing: ringSpacing(swept.thick * this.scale) });
       this.group.add(mesh);
     });
+    // Drawn in the scene's batches of swept forms (spatial_swept.js): a few draws for every part, however many bodies.
+    this.batch = new SweptBatch([], this.swept.filter(Boolean), this.group, (form) => entityId(this.run.id, this.model.turning[form.index].entity));
   }
 
-  dropSwept(p) {
-    const swept = this.swept[p];
-    if (!swept) return;
-    swept.mesh.removeFromParent();
-    swept.dispose();
-    swept.solid.dispose();
-    this.swept[p] = null;
+  /** Every part's swept form let go, with their batches and the glass they share. */
+  dropSwept() {
+    this.batch?.dispose();
+    this.batch = null;
+    for (let p = 0; p < this.swept.length; p += 1) {
+      const swept = this.swept[p];
+      if (!swept) continue;
+      swept.mesh.removeFromParent();
+      swept.dispose();
+      this.swept[p] = null;
+    }
+    this.sheath?.dispose();
+    this.sheath = null;
   }
 
   /**
-   * The level of detail that fits the screen, one for the arm: judged where the camera is nearest a body or a turning
-   * part's foot. A level whose layers are not built yet is not built in this frame where the view can build it after
-   * one (`later`, the BodyChoice's): the frame is drawn with the level the model has, or its first, and no picture
-   * waits for every cell to be built.
+   * The level of detail that fits the screen, for each body by its own size on the screen (the model draws a few bodies
+   * whole at most: assignLevels). A level whose layers are not built yet is not built in this frame where the view can
+   * build it after one (`later`, the BodyChoice's): the frame is drawn with the levels built, or the first, and no
+   * picture waits for a whole cell to be built. Without a screen every body takes the level the model has.
    */
   fit(scene) {
-    const model = this.model;
+    const model = this.model, { bodyAt, bodyShown, wantedLevel, bodyPixels } = model;
+    let level = 0, changed = false;
     if (!scene.view || !model.root.visible) {
-      if (model.level === null) model.setLevel(0);
-      return false;
+      if (model.level === null) changed = model.setLevel(0);
+      wantedLevel.fill(model.level);
+    } else {
+      // A body off the screen (its middle further outside the window than its whole span) asks for none.
+      const { camera, height } = scene.view, ndc = (this.ndc ??= new T.Vector3());
+      for (let b = 0; b < model.bodies; b += 1) {
+        const pixels = (bodyPixels[b] = bodyShown[b] ? scene.pixelsPerUnit(this.at.set(bodyAt[3 * b], bodyAt[3 * b + 1], bodyAt[3 * b + 2])) * scene.scale : 0);
+        ndc.copy(this.at).add(scene.group.position).project(camera);
+        const reach = (model.span ?? 0) * pixels, seen = ndc.z <= 1 && (Math.abs(ndc.x) - 1) * (height * camera.aspect) / 2 <= reach && (Math.abs(ndc.y) - 1) * height / 2 <= reach;
+        level = Math.max(level, (wantedLevel[b] = bodyShown[b] && seen ? model.levelFor(pixels, model.bodyLevel[b]) : 0));
+      }
+      this.wanted = level;
+      if (this.later && !model.has(level)) {
+        this.later(this);
+        if (model.level === null) changed = model.setLevel(0);
+      } else changed = model.setLevel(level);
     }
-    const { bodyAt, bodyShown, partAt, partShown, partBody } = model;
-    let pixels = 0;
-    for (let b = 0; b < model.bodies; b += 1) if (bodyShown[b]) pixels = Math.max(pixels, scene.pixelsPerUnit(this.at.set(bodyAt[3 * b], bodyAt[3 * b + 1], bodyAt[3 * b + 2])));
-    for (let p = 0; p < model.count; p += 1) if (partShown[p] && bodyShown[partBody[p]]) pixels = Math.max(pixels, scene.pixelsPerUnit(this.at.set(partAt[3 * p], partAt[3 * p + 1], partAt[3 * p + 2])));
-    const level = (this.wanted = model.levelFor(pixels * scene.scale));
-    if (this.later && !model.has(level)) {
-      this.later(this);
-      return model.level === null ? model.setLevel(0) : false;
+    // Each body drawn at its own level, as far as the levels built reach: where that changed, the rows are written again.
+    if (model.assignLevels(model.level ?? 0) || changed) {
+      model.placed();
+      changed = true;
     }
-    return model.setLevel(level);
+    return changed;
   }
 
   /**
@@ -250,6 +274,7 @@ export class BodyScene {
       swept.place(this.at, q, scale, scene);
     }
     this.paint(time, side, scene);
+    this.batch?.update();
     model.painted();
     model.apply(scale);
     this.fit(scene);
@@ -300,23 +325,55 @@ export class BodyScene {
       port ??= "other";
     }
     model.carry(port);
-    const valued = colouring && (port === "body" || port === "turning");
+    model.clearPlaces();
+    // A level or beads shown: which, and the sign the quantity states (beads are drawn only where it states one).
+    this.display = null;
+    const valued = colouring && (port === "body" || port === "turning"), sign = valued ? this.signOf(colouring.track) : null;
     if (valued) this.readRow(colouring.trackId, time, side);
+    // Beads move with the playhead, the way the value's sign says: a lap of their path in a fortieth of the run.
+    model.beadClock = (time - this.run.start) / ((this.run.end - this.run.start) / 40 || 1);
     if (port === "body" && places.body) {
       for (let b = 0; b < model.bodies; b += 1) {
-        const binding = bindings[b], entity = binding.body.entity, shown = this.shownAt(binding, colouring.track)?.of === "body";
-        model.paint(places.body, b, shown ? this.toneOf(colouring.scale, this.valueOf(colouring.trackId, entity, colouring.memberAt, colouring.ask, time, side)) : null);
+        const binding = bindings[b], entity = binding.body.entity, at = this.shownAt(binding, colouring.track), shown = at?.of === "body";
+        const value = shown ? this.valueOf(colouring.trackId, entity, colouring.memberAt, colouring.ask, time, side) : undefined;
+        model.paint(shown ? at.place : places.body, b, shown ? this.toneOf(colouring.scale, value) : null, shown ? this.shareOf(at.display, value, colouring.scale, sign) : null);
       }
     }
     if (!port) for (let n = 0; n < this.stateIds.length; n += 1) this.readRow(this.stateIds[n], time, side);
     for (let k = 0; k < model.count; k += 1) {
       const part = model.turning[k], binding = bindings[model.partBody[k]];
       let tone; // undefined: the part's own dress
-      if (port === "turning") tone = this.shownAt(binding, colouring.track)?.of === "turning" && colouring.track.entities?.includes(part.entity) ? this.toneOf(colouring.scale, this.valueOf(colouring.trackId, part.entity, colouring.memberAt, colouring.ask, time, side)) : undefined;
-      else if (!port && part.state && this.stateScales.get(part.state)) tone = this.toneOf(this.stateScales.get(part.state), this.valueOf(part.state, part.entity, 0, this.ask[k], time, side)) ?? undefined;
+      if (port === "turning") {
+        const at = this.shownAt(binding, colouring.track), value = at?.of === "turning" && colouring.track.entities?.includes(part.entity) ? this.valueOf(colouring.trackId, part.entity, colouring.memberAt, colouring.ask, time, side) : undefined;
+        if (at?.of === "turning" && at.place !== places.turning) {
+          // Shown at a place other than the thread (the motor's beads): the thread keeps its own dress.
+          model.paint(at.place, k, value === undefined ? null : this.toneOf(colouring.scale, value), this.shareOf(at.display, value, colouring.scale, sign));
+        } else tone = value === undefined ? undefined : this.toneOf(colouring.scale, value);
+      } else if (!port && part.state && this.stateScales.get(part.state)) tone = this.toneOf(this.stateScales.get(part.state), this.valueOf(part.state, part.entity, 0, this.ask[k], time, side)) ?? undefined;
       if (places.turning) model.paint(places.turning, k, tone);
       this.swept[k]?.tint(tone === undefined ? this.ghost : tone);
     }
+  }
+
+  /**
+   * What a display other than a tint draws of a value (body_model.js): a level's share of its scale (null past its
+   * ends), or the beads of a rate, signed (none where the quantity states no sign: no direction is drawn that the
+   * package does not state). Kept in `display` for the legend's words.
+   */
+  /** The sign a quantity states, in its words (signedOf), or null: beads are drawn only where it states one. */
+  signOf(track) {
+    return signedOf(track);
+  }
+
+  shareOf(display, value, scale, sign) {
+    if (display !== "level" && display !== "beads") return null;
+    this.display ??= { display, sign, past: 0, unsigned: display === "beads" && !sign };
+    if (display === "level") {
+      const share = this.model.fillFor(value, scale);
+      if (share === null && value !== undefined) this.display.past += 1;
+      return share;
+    }
+    return sign ? this.model.beadsFor(value, scale) : 0;
   }
 
   /**
@@ -334,7 +391,7 @@ export class BodyScene {
   }
 
   dispose() {
-    for (let p = 0; p < this.swept.length; p += 1) this.dropSwept(p);
+    this.dropSwept();
     this.group.removeFromParent();
     this.model.dispose();
   }
@@ -347,7 +404,9 @@ export class BodyChoice {
     this.species = species ?? [];
     this.id = null; // the model drawn, "<model>.<species>"; null: the run's own recorded shapes
     this.wanted = null; // one asked for before the runs were read (the page's address)
-    this.refusal = null; // why the model last asked for is not drawn, or for which bodies, in words
+    this.refusal = null; // why the model last asked for is not drawn, or for which bodies, or why the package opened without one, in words
+    this.declined = false; // the runs' own shapes asked for (the card's choice, or the address's `body=shapes`)
+    this.opened = false; // whether the opening rule has been applied to the runs shown (`settle`)
     this.scenes = new Map(); // a run -> its BodyScene, for the model drawn
     this.bindings = new Map(); // a run -> its bindings (src/bodies/binding.js, bindRun)
     this.followed = null; // the part kept in the middle because a model was chosen, and by nobody's own choice
@@ -475,6 +534,8 @@ export class BodyChoice {
     }
     const before = this.id, said = this.refusal;
     this.refusal = null;
+    if (id === SHAPES) id = null;
+    this.declined = !id;
     if (!id) this.id = null;
     else {
       const choice = this.all().find((item) => item.id === id);
@@ -483,9 +544,34 @@ export class BodyChoice {
       this.id = why ? null : id;
       if (!why) this.refusal = this.partly(choice);
     }
+    // Drawn with the runs' own shapes, where the package names a model the opening could not draw it by: the card says why.
+    if (!this.id && !this.refusal) this.refusal = this.opening().why;
     if (this.id !== before) this.forget();
     this.keepInMiddle();
     return this.id !== before || this.refusal !== said;
+  }
+
+  /**
+   * How a package whose runs name their bodies' model opens (BODY_MODELS.md: the model is what is shown, the declared
+   * shapes a press away): { id, why }. Drawn by the model (`id`, the choice) where every entry gives one kind this viewer
+   * has a model of and one organism (`taxon`) it holds a species file for, and the model fits; else with the declared
+   * shapes, and `why` says why in words. Both null for runs that name no model.
+   */
+  opening() {
+    const declared = this.view.arms.flatMap((arm) => this.bindingsOf(arm.run).bodies ?? []).filter((binding) => binding.declared);
+    if (!declared.length) return { id: null, why: null };
+    const kinds = [...new Set(declared.map((binding) => binding.kind))], taxa = [...new Set(declared.map((binding) => binding.taxon))];
+    const choice = kinds.length === 1 && taxa.length === 1 ? this.all().find((item) => item.model.kind === kinds[0] && item.taxon !== null && item.taxon === taxa[0]) : null;
+    const misfit = choice ? this.misfit(choice) : null;
+    if (choice && !misfit) return { id: choice.id, why: null };
+    const named = `The run names a model of the kind “${kinds.join("”, “")}” for its bodies`;
+    const because = kinds.some((kind) => !modelOfKind(kind)) ? "of which this viewer has no model" : taxa.includes(null) ? "and no organism whose sizes the picture could take" : !choice ? `and an organism (taxon ${taxa.join(", ")}) this viewer holds no file for` : `which does not fit it: ${misfit}`;
+    return { id: null, why: `${named}, ${because}: it opens with its own recorded shapes. “Drawn as” offers the model.` };
+  }
+
+  /** What the page's address carries of the choice: the model's id, the word for the runs' own shapes where the package would open drawn by its model, or null. */
+  address() {
+    return this.id ?? (this.declined && this.opening().id ? SHAPES : null);
   }
 
   /** Which bodies a choice drawn does not draw, and why, in words; null where it draws every one. */
@@ -498,11 +584,19 @@ export class BodyChoice {
 
   /** The runs shown are read (or others are shown): a model asked for meanwhile is taken up, and one that no longer fits is let go. */
   settle() {
-    const wanted = this.wanted ?? this.id;
+    let wanted = this.wanted ?? this.id;
+    // The first time runs are shown, with nothing asked for by the address or the visitor, the package opens as its
+    // entries name (opening); never over a choice.
+    const opening = !this.opened && !wanted && !this.declined;
+    if (opening) wanted = this.opening().id ?? SHAPES;
+    this.opened = true;
     this.wanted = null;
     for (const run of [...this.scenes.keys()]) if (!this.view.arms.some((arm) => arm.run === run)) this.drop(run);
     if (wanted && wanted !== this.id) this.id = null;
-    if (wanted) this.choose(wanted, true);
+    if (wanted) {
+      this.choose(wanted, true);
+      if (opening) this.declined = false; // what the package opens with is no visitor's choice
+    }
   }
 
   /**
@@ -691,6 +785,15 @@ export class BodyChoice {
   }
 }
 
+/** What the legend says of a level or of beads drawn (BodyScene.shareOf): what one stands for, and what is not drawn. */
+function displayWords({ display, sign, past, unsigned }, colouring) {
+  const scale = colouring.scale, unit = scale.unit ? ` ${scale.unit}` : "", label = `“${colouring.track.label}”`;
+  if (display === "level") return `${label} fills each cell along its length to its value's share of the scale, in its colour; the envelope stays glass.${past ? ` ${past === 1 ? "One value lies" : `${past} values lie`} past the scale's ends: no level is drawn there.` : ""}`;
+  if (unsigned) return `${label} is drawn with no beads: the run states no sign for it, and beads would show a direction it does not state.`;
+  const most = Math.max(Math.abs(scale.low), Math.abs(scale.high));
+  return `${label} is drawn as beads crossing the envelope at each motor: ${MOST_BEADS} at ${Number(most.toPrecision(3))}${unit} either way, fewer in proportion; a bead is a share of the scale, not a particle. They move out where the value is positive and in where it is negative: the picture's own way of showing the sign, not a direction the run records; what the sign means is the run's: “${sign}”.`;
+}
+
 /**
  * What the legend says of a model drawn: { items, notes, stays, scale }, or null where the runs' own shapes are drawn.
  * `scale` is the key to a recorded state's tones on the turning parts, for while no quantity is chosen to colour by.
@@ -707,10 +810,11 @@ export function bodyLegend(view) {
   // where the rest comes from, and where the rest is said in full: a part's panel says what the run's entry binds and
   // what the run does not record (BodyChoice.wordsOf), which the legend has no room for on a phone's window.
   const first = `${ILLUSTRATION}. ${many ? "The bodies are" : "The body is"} the viewer's model of ${says.species}, moved as the run recorded.`, last = "The run's own recorded shapes are a press away: “Drawn as” on the card.";
-  const guess = guessed ? `${GUESSED}.` : null;
+  const guess = guessed ? `${GUESSED}.` : null, shown = scene.display ? [displayWords(scene.display, view.colouring)] : [];
   return {
     items: [{ label: `${ILLUSTRATION}. The viewer's model of ${says.species}`, swatch: "sp-model", passive: true }],
-    stays: [first, ...(guess ? [guess] : []), ...(says.mounts ? [says.mounts] : []), last],
+    // A level or beads shown: what they stand for, and what is not drawn (these words stay in view with the colour's key).
+    stays: [first, ...(guess ? [guess] : []), ...(says.mounts ? [says.mounts] : []), ...shown, last],
     notes: [
       first,
       ...(guess ? [guess] : []),
@@ -718,6 +822,7 @@ export function bodyLegend(view) {
       `${says.moved} The ${many ? "rods'" : "rod's"} length and width are the run's too: its declared ${many ? "capsules" : "capsule"}. The rest is the model's: its other sizes are the species' file's, from ${cited.length} sources (${cited.slice(0, 2).join("; ")}${cited.length > 2 ? "; and others" : ""}), which a part's panel lists with the picture's own choices.`,
       // Where the run's mounts are schematic: that they are, and where the model put the feet (these words stay in view).
       ...(says.mounts ? [says.mounts] : []),
+      ...shown,
       // The key to a state's tones has no room for words of its own: they stand here, for while it is shown.
       ...(state && steps ? [`Each thread takes the tone of its turning part's recorded state: the key gives each tone its word.`] : []),
       last,

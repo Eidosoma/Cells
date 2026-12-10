@@ -1,15 +1,19 @@
 // Bodies drawn by the models their package names, and a population turned by its poses, without a browser
 // (docs/spatial_replay_v2/BODY_MODELS.md; VIEWER_AND_PACKAGER.md, section 17): the binding read from each `body_models`
 // entry and never guessed where one is given, every body of a run drawn by one drawing of each kind of part, a press
-// answered with the entity a port binds or with the picture's own, and a population's shape placed by a pose track.
+// answered with the entity a port binds or with the picture's own, and a population's shape placed by a pose track;
+// a package opened by its model where it names an organism this viewer holds, each body at its own level of detail,
+// every display a place takes with its never-draws, and a member placed by its pose track alone.
 //
 // What the picture must be is worked out here from each fixture's own rule (tools/make_replay_fixtures.py,
 // bodies-in-medium and moving-rod) and each variant's (tools/lib/spatial_body_packages.mjs): never from the view's own
-// answer. The packages are written and packed here, under out/. No engine is run and no browser is started. About 7
-// seconds alone (6.3 s measured, 9 December 2026): it packs three fixtures and seven variants of them (the packager's
-// validators each time), builds the whole cell for 32 bodies three times, and plays 32 bodies with five turning parts
-// each for 30 frames in a lens; it compiles and runs no world. Its reason: the binding read from the entries, the many
-// bodies' one drawing, a press on the picture's own and a population turned by its poses are reached by no other test.
+// answer. The packages are written and packed here, under out/. No engine is run and no browser is started. About 9
+// seconds (8.7 s by the test runner's own report, 9 December 2026, beside other jobs): it packs three fixtures and ten
+// variants of them (the packager's validators each time), builds the whole cell for 32 bodies three times and for 32
+// and 256 bodies once each, opens six lenses and plays 32 bodies with five turning parts each for 30 frames in one; it
+// compiles and runs no world. Its reason: the binding read from the entries, the opening, the many bodies' drawing and
+// its levels, the displays, a press on the picture's own and a population turned by its poses are reached by no other
+// test.
 //
 //   node --test tests/spatial_body_models.test.mjs
 
@@ -22,7 +26,8 @@ import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { bindByConvention, bindRun, placeOf } from "../src/bodies/binding.js";
 import { bodyChoice, modelOfKind } from "../src/bodies/registry.js";
-import { RodBacterium } from "../src/bodies/rod_bacterium.js";
+import { RodBacterium, WHOLE_SLOTS } from "../src/bodies/rod_bacterium.js";
+import { MOST_BEADS } from "../src/bodies/body_model.js";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { BodyScene, GUESSED, parseOwnId } from "../src/lenses/spatial_body.js";
 import { StoodFor, undrawnCrowd } from "../src/lenses/spatial_kinds.js";
@@ -31,6 +36,8 @@ import { Outline } from "../src/lenses/spatial_outline.js";
 import { STRIDE } from "../src/lenses/spatial_population.js";
 import { entityId } from "../src/lenses/spatial_ids.js";
 import { openPackage } from "../src/spatial/package.js";
+import { readPlaces } from "../src/spatial/places.js";
+import { sourceOf } from "../src/lenses/spatial_path.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 import { BODY_FIXTURES, posedTurn, writeBodyPackages } from "../tools/lib/spatial_body_packages.mjs";
 
@@ -155,13 +162,14 @@ test("32 bodies with five turning parts each, drawn by their models: one drawing
     return count;
   };
   const drawn = () => drawnOf(model);
+  // (A whole cell is drawn for each of at most WHOLE_SLOTS bodies near the camera, each slot a drawing of its own.)
   const one = new RodBacterium({ params: CHOICE.params, bindings: bound.bodies.slice(0, 1) });
   for (const level of [0, 1, 2]) {
     model.setLevel(level);
     one.setLevel(level);
-    assert.equal(drawn(), drawnOf(one), `at the level ${model.levelId}, 32 bodies are drawn with as many objects as one`);
+    assert.equal(drawn(), drawnOf(one) + (WHOLE_SLOTS - 1) * one.forms[0].wholeSets[0].length, `at the level ${model.levelId}, 32 bodies are drawn with as many objects as one, and a whole cell for each of ${WHOLE_SLOTS} slots`);
   }
-  assert.ok(drawn() <= 16, `${drawn()} objects in all`);
+  assert.ok(drawn() <= 16 + (WHOLE_SLOTS - 1) * one.forms[0].wholeSets[0].length, `${drawn()} objects in all`);
   one.dispose();
   model.setLevel(0); // far: what a press meets is the envelope and a thread's room
   scene.place(t, "at", [0, 0, 0]);
@@ -328,4 +336,230 @@ test("a population's shape placed by a pose track: each member turned by its rec
   near(Array.from(hull.row.subarray(7, 11)), member.row.slice(7, 11), 0);
   outline.dispose();
   scene.dispose();
+});
+
+test("a package whose entries name an organism this viewer holds a file for opens drawn by its model; one that names none opens with its own shapes, and the card says why; the address keeps a word for the shapes", async () => {
+  const lensOf = async (name) => built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, name)), document: null, species: SCENE.species, autoplay: false }));
+  const named = await lensOf("medium-taxon");
+  assert.deepEqual([named.bodies.id, named.bodies.refusal, named.address().body, named.arms[0].scene.body?.model.bodies], [ID, null, ID, 32]);
+  named.setBody(null);
+  assert.deepEqual([named.bodies.id, named.address().body, named.arms[0].scene.body], [null, "shapes", null], "the run's own shapes asked for, by a word the address keeps");
+  named.setBody(ID);
+  assert.equal(named.address().body, ID);
+  named.dispose();
+  const asked = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "medium-taxon")), document: null, species: SCENE.species, autoplay: false });
+  asked.setBody("shapes");
+  await built(asked);
+  assert.deepEqual([asked.bodies.id, asked.address().body], [null, "shapes"], "a link that asks for the shapes opens with them");
+  asked.dispose();
+  const none = await lensOf("bodies-in-medium");
+  assert.deepEqual([none.bodies.id, none.address().body, none.bodies.refusal], [null, null, "The run names a model of the kind “rod_bacterium” for its bodies, and no organism whose sizes the picture could take: it opens with its own recorded shapes. “Drawn as” offers the model."]);
+  none.dispose();
+  const unheld = await lensOf("rod-taxon-none");
+  assert.match(unheld.bodies.refusal, /and an organism \(taxon 562\) this viewer holds no file for: it opens with its own recorded shapes/);
+  unheld.dispose();
+});
+
+test("a level of detail for each body by its size on the screen: near one body the others are not whole, far none is; a frame's draws and triangles counted at 32 and at 256 bodies, and the outline of a part of the picture's own", async () => {
+  const run = await open("bodies-in-medium", "swimming"), bound = bindRun(run);
+  /** The draws and the triangles of what a model would draw now, as a renderer counts them (instances times triangles). */
+  const counted = (root) => {
+    let draws = 0, triangles = 0;
+    root.traverse((object) => {
+      for (let node = object; node; node = node.parent) if (!node.visible) return;
+      const geometry = object.geometry, instances = object.isInstancedMesh ? object.count : geometry?.isInstancedBufferGeometry ? geometry.instanceCount : 1;
+      if (!(object.isMesh || object.isLine || object.isPoints) || instances <= 0) return;
+      const per = object.isMesh ? (geometry.index ? geometry.index.count : (geometry.attributes.position?.count ?? 0)) / 3 : 0;
+      if (object.isMesh && per === 0) return;
+      draws += 1;
+      triangles += instances * per;
+    });
+    return { draws, triangles };
+  };
+  /** A model of `n` bodies (bodies-in-medium's, copied under other names) with every level built, body `near` near the camera, or none. */
+  const frameOf = (n, near) => {
+    const bindings = Array.from({ length: n }, (_, b) => {
+      const from = bound.bodies[b % 32], tag = `-${Math.floor(b / 32)}`;
+      return { ...from, body: { ...from.body, entity: from.body.entity + tag }, turning: from.turning.map((part) => ({ ...part, entity: part.entity + tag })), entities: from.entities.map((entity) => entity + tag) };
+    });
+    const model = new RodBacterium({ params: CHOICE.params, bindings });
+    model.setLevel(2);
+    model.bodyShown.fill(1);
+    model.partShown.fill(1);
+    for (let b = 0; b < n; b += 1) model.bodyAt.set([(b % 16) * 3, Math.floor(b / 16) * 3, 0], 3 * b);
+    model.wantedLevel.fill(0);
+    if (near !== null) (model.wantedLevel[near] = 2), (model.bodyPixels[near] = 1);
+    model.assignLevels(2);
+    model.apply(0.001);
+    // What is built for the bodies: each form's geometry once, whatever their number (its vertices counted).
+    const geometries = new Set();
+    model.root.traverse((object) => object.geometry && geometries.add(object.geometry.attributes?.position ?? object.geometry));
+    const vertices = [...geometries].reduce((sum, position) => sum + (position.count ?? 0), 0);
+    return { ...counted(model.root), whole: model.forms[0].slots.filter((b) => b >= 0).length, tubes: model.tubes.count, drums: model.drums.count, geometries: geometries.size, vertices, model };
+  };
+  const far32 = frameOf(32, null), near32 = frameOf(32, 9), far256 = frameOf(256, null), near256 = frameOf(256, 9);
+  assert.deepEqual([far32.whole, far32.tubes, far32.drums, near32.whole, near32.tubes, near32.drums], [0, 0, 0, 1, 5, 5], "far none is whole; near one body, that one alone, its five threads tubes and its five drums");
+  assert.deepEqual([far256.whole, near256.whole, near256.tubes], [0, 1, 5]);
+  // What one near body adds is the same whatever the number of bodies: its whole cell, its tubes and its drums, in place of its silhouette.
+  assert.equal(near256.triangles - far256.triangles, near32.triangles - far32.triangles);
+  assert.ok(far256.draws === far32.draws && near256.draws === near32.draws, "the same draws at 256 bodies as at 32");
+  assert.equal(far256.triangles, 8 * far32.triangles, "far, each body costs its silhouette alone: eight times the bodies, eight times the triangles");
+  assert.deepEqual([far256.geometries, far256.vertices], [far32.geometries, far32.vertices], "what is built for each form is built once, for 256 bodies as for 32");
+  console.log(`# a frame of the models, draws and triangles: 32 far ${far32.draws}, ${far32.triangles}; 32 near ${near32.draws}, ${near32.triangles}; 256 far ${far256.draws}, ${far256.triangles}; 256 near ${near256.draws}, ${near256.triangles}; built: ${far32.geometries} geometries, ${far32.vertices} vertices`);
+  // The outline of a part of the picture's own (a body's hairs), as a press finds it: its hull from the hairs' own form,
+  // placed on the processor. Planted: the model saying it draws no such part.
+  const body = new BodyScene(run, CHOICE, bound.bodies), scene = new ArmScene(run, { scale: 0.001, colours: COLOURS, body });
+  await run.prepare(0.25);
+  body.model.setLevel(1);
+  scene.place(0.25, "at", [0, 0, 0]);
+  // The model's swept forms in the scene's batches: every part's shown at once is drawn in two draws (solid and clear).
+  for (const swept of body.swept) swept?.show(0, true);
+  body.batch.update();
+  assert.ok(body.swept.filter(Boolean).length === 160 && body.batch.draws >= 1 && body.batch.draws <= 2, `${body.batch.draws} draws for 160 swept forms`);
+  for (const swept of body.swept) swept?.show(1, true);
+  body.batch.update();
+  // As many hairs as the model draws for that body (the species file's number, read from the model, not written here).
+  const hairs = (() => {
+    const b = body.model.bindings.findIndex((binding) => binding.body.entity === "body-2"), object = body.model.forms[body.model.formOf[b]].hairObjects?.[0];
+    return object ? (object.isInstancedMesh ? object.count : 1) : 0;
+  })();
+  const outlined = () => {
+    const outline = new Outline({ palette: {} }, new T.Group());
+    outline.set([{ run, scene }], { hover: "spatial-model:swimming:hairs:body-2", chosen: null, marked: null });
+    const state = outline.state(), hull = [...outline.hulls.values()][0];
+    outline.dispose();
+    return state.shown.length === 1 && state.shown[0].own === "hairs" && state.shown[0].drawn && hairs > 0 && hull.mesh.count === hairs;
+  };
+  assert.ok(outlined(), `a body's hairs outlined, every one of the ${hairs} drawn`);
+  const own = body.model.ownHull;
+  body.model.ownHull = () => null;
+  assert.ok(!outlined(), "planted: no hull where the model says it draws no such part");
+  body.model.ownHull = own;
+  scene.dispose();
+  body.dispose();
+  for (const one of [far32, near32, far256, near256]) one.model.dispose();
+});
+
+test("a member of a population placed by its pose track alone: its path, every member's trail and lineage read from the pose's places, the same as from the position track they copy", async () => {
+  // populations-pose-only keeps the fixture's places as its pose's positions (tools/lib/spatial_body_packages.mjs): what
+  // each reading gives is what the fixture's own position track gives (populations), place for place.
+  const posed = await open("populations-pose-only", "bodies-a"), plain = await open("populations", "bodies-a");
+  for (const member of ["bodies:2", "bodies:10", "bodies:15"]) {
+    const from = sourceOf(posed, member), wanted = sourceOf(plain, member);
+    assert.deepEqual([from.track?.id, from.role, wanted.track?.id, wanted.role], ["poses", "position", "places", "value"], member);
+    const [got, own] = [await readPlaces(posed, from), await readPlaces(plain, wanted)];
+    assert.ok(got.n > 0 && got.n === own.n && got.xyz.every((value, k) => Number.isNaN(value) ? Number.isNaN(own.xyz[k]) : value === own.xyz[k]), `${member}: ${got.n} places`);
+  }
+  // Lineage: at 0.75 s, the lines from where each parent was last to its daughters, as many as from the position track.
+  const lines = async (run, shape) => {
+    const scene = new ArmScene(run, { scale: 1, colours: COLOURS, lineage: true });
+    await run.prepare(0.75);
+    scene.place(0.75, "at", [0, 0, 0]);
+    await run.prepare(0.5, { side: "before" });
+    scene.place(0.75, "at", [0, 0, 0]);
+    const drawn = scene.crowds.find((item) => item.shape.representation_id === shape)?.lineage?.drawn ?? -1;
+    scene.dispose();
+    return drawn;
+  };
+  const [byPose, byPlaces] = [await lines(posed, "body-boxes"), await lines(plain, "body-arrows")];
+  assert.ok(byPose > 0 && byPose === byPlaces, `${byPose} lines of descent, ${byPlaces} from the position track`);
+  // Every member's trail, in a lens.
+  const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "populations-pose-only")), document: null, autoplay: false }));
+  lens.setTrails("whole@bodies:2");
+  for (let n = 0; n < 400 && lens.trails.busy; n += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  const trails = [...lens.trails.held.values()][0]?.trails;
+  assert.ok(trails && trails.bodies.length > 0 && trails.places > 0, JSON.stringify({ bodies: trails?.bodies.length, places: trails?.places }));
+  lens.dispose();
+});
+
+test("every display a place may take is drawn: a level fills each cell to its share of the scale, beads cross at each motor as many as the scale says and the way the sign goes; never a level past its scale, a rate counted, or a direction the package does not state (each held with its fault planted)", async () => {
+  const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "medium-displays")), document: null, species: SCENE.species, autoplay: false }));
+  const run = lens.arms[0].run, entity = (b) => body.bindings[b].body.entity;
+  let scene, body, model;
+  const chosen = async (id) => {
+    await lens.setColour(id);
+    lens.show(true);
+    [scene, body, model] = [lens.arms[0].scene, lens.arms[0].scene.body, lens.arms[0].scene.body.model];
+  };
+  assert.equal(lens.bodies.id, ID, "it opens drawn by its model");
+  lens.seek(1);
+  await run.prepare(1);
+  // A level: the level each body met fills its cytoplasm to the value's share of the scale; the envelope stays glass.
+  await chosen("level-met");
+  const scale = scene.colouring.scale, value = (track, id) => run.sample(track, 1, "at", { entity: id }).value;
+  for (const b of [0, 7, 31]) assert.ok(Math.abs(model.fill[b] - (value("level-met", entity(b)) - scale.low) / (scale.high - scale.low)) < 1e-6, `body ${b}'s level`);
+  assert.deepEqual([model.carrier, model.forms[0].skins?.valued.visible ?? false, model.forms[0].fills.count, model.forms[0].fills.visible], ["body", false, 32, true]);
+  assert.match(JSON.stringify(lens.chrome().legend), /“[^”]+” fills each cell along its length to its value's share of the scale, in its colour; the envelope stays glass\./);
+  // Never a level past its scale: on the scale's middle half, each body whose value lies past it has no level, and no
+  // level fills past its cell. Planted: a level not held to its scale.
+  const narrowed = { ...scale, low: scale.low + (scale.high - scale.low) / 4, high: scale.high - (scale.high - scale.low) / 4 }, colouring = scene.colouring;
+  const levelHeld = () => {
+    scene.colouring = { ...colouring, scale: narrowed };
+    body.paint(1, "at", scene);
+    scene.colouring = colouring;
+    let past = 0;
+    for (let b = 0; b < model.bodies; b += 1) {
+      const v = value("level-met", entity(b)), outside = v < narrowed.low || v > narrowed.high;
+      past += outside ? 1 : 0;
+      if (outside ? model.fill[b] !== -1 : !(model.fill[b] >= 0 && model.fill[b] <= 1)) return false;
+    }
+    return past > 0 && body.display.past === past;
+  };
+  assert.ok(levelHeld(), "a value past the scale draws no level");
+  model.fillFor = (v, s) => (v - s.low) / (s.high - s.low);
+  assert.ok(!levelHeld(), "planted: a level not held to its scale is caught");
+  delete model.fillFor;
+  // Beads: the rate of each motor, as many as its share of the scale's largest magnitude (MOST_BEADS there), signed as
+  // its value; its threads keep their own dress, and every bead is drawn.
+  await chosen("motor-rate");
+  const rates = scene.colouring.scale, most = Math.max(-rates.low, rates.high), part = (k) => model.turning[k].entity;
+  const beadsHeld = (largest) => {
+    let total = 0;
+    for (let k = 0; k < model.count; k += 1) {
+      const v = value("motor-rate", part(k)), wanted = Math.sign(v) * Math.round(Math.min(1, Math.abs(v) / largest) * MOST_BEADS);
+      if (model.beadCount[k] !== wanted || model.tintKind[k] !== 0) return false;
+      total += Math.abs(wanted);
+    }
+    return total > 0 && model.beads.count === total;
+  };
+  assert.ok(beadsHeld(most), "each motor's beads as its share of the scale says");
+  assert.ok([...model.beadCount].some((count) => count > 0) && [...model.beadCount].some((count) => count < 0), "both ways");
+  assert.match(JSON.stringify(lens.chrome().legend), /“Motor rate” is drawn as beads crossing the envelope at each motor: 8 at 100 Hz either way, fewer in proportion; a bead is a share of the scale, not a particle\. They move out where the value is positive and in where it is negative: the picture's own way of showing the sign, not a direction the run records; what the sign means is the run's: “Positive where the motor turns counter-clockwise, seen from outside the cell”\./);
+  // They move with the playhead, and stand still when it does: where they are is the time's alone (a lap in a fortieth of the run).
+  const at = () => Array.from(model.beads.instanceMatrix.array.slice(0, 16 * model.beads.count)), first = at(), clock = model.beadClock;
+  assert.equal(clock, (1 - run.start) / ((run.end - run.start) / 40));
+  model.placed();
+  assert.deepEqual(at(), first, "the same time, the same places");
+  model.beadClock = clock + 0.1;
+  model.placed();
+  assert.notDeepEqual(at(), first, "a later time, further along");
+  model.beadClock = clock;
+  // Never a rate drawn as a count: on a scale twice as wide the same values draw half the beads, so a bead stands for a
+  // share of the scale and never for a number of things. Planted: the value counted.
+  const countHeld = () => {
+    scene.colouring = { ...scene.colouring, scale: { ...rates, low: 2 * rates.low, high: 2 * rates.high } };
+    body.paint(1, "at", scene);
+    model.placed();
+    scene.colouring = { ...scene.colouring, scale: rates };
+    return beadsHeld(2 * most);
+  };
+  assert.ok(countHeld(), "a bead is a share of the scale");
+  model.beadsFor = (v) => Math.round(Math.abs(v));
+  assert.ok(!countHeld(), "planted: a rate counted is caught");
+  delete model.beadsFor;
+  // Never a direction the package does not state: the same quantity with no sign in words draws no beads, and the
+  // legend says why. Planted: beads drawn whatever the quantity states.
+  const quantity = run.tracks.get("motor-rate").declared.quantity, sign = quantity.sign;
+  const unsignedHeld = () => {
+    delete quantity.sign;
+    body.paint(1, "at", scene);
+    model.placed();
+    quantity.sign = sign;
+    return model.beadCount.every((count) => count === 0) && model.beads.count === 0 && body.display.unsigned;
+  };
+  assert.ok(unsignedHeld(), "no sign stated, no beads");
+  body.signOf = () => "planted";
+  assert.ok(!unsignedHeld(), "planted: beads drawn with no sign stated are caught");
+  delete body.signOf;
+  lens.dispose();
 });

@@ -89,11 +89,16 @@ export class Outline {
     return material;
   }
 
-  /** The hull of one mesh: made the first time it is outlined, then kept. */
-  hullOf(mesh, crowd) {
+  /** The hull of one mesh (or of a part a body model draws that no port binds, `own`): made the first time it is outlined, then kept. */
+  hullOf(mesh, crowd, own = null) {
     let hull = this.hulls.get(mesh);
     if (hull) return hull;
-    if (crowd) {
+    if (own) {
+      // Its form, each piece placed on the processor at each placing (follow), in the model's own coordinates.
+      const made = own.model.ownHull(own.what, own.entity);
+      hull = { own, mesh: new T.InstancedMesh(made.geometry, this.plain, Math.max(1, made.most)) };
+      hull.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    } else if (crowd) {
       // A member's own row, or every member's: the population's own uniforms, its form's geometry with one row of its own.
       const material = this.material(CROWD_VERTEX, { ...this.uniforms, uSpTurn: crowd.uniforms.uSpTurn, uSpAxis: crowd.uniforms.uSpAxis, uSpSize: crowd.uniforms.uSpSize, uSpPosed: crowd.uniforms.uSpPosed });
       const row = new Float32Array(STRIDE), buffer = new T.InstancedInterleavedBuffer(row, STRIDE, 1);
@@ -108,7 +113,7 @@ export class Outline {
       hull = { mesh: new T.InstancedMesh(mesh.geometry, this.plain, Math.max(1, count)), rows: new Int32Array(Math.max(1, count)), n: 0 };
       hull.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     } else hull = { mesh: new T.Mesh(mesh.geometry, this.plain) };
-    hull.target = mesh;
+    const target = (hull.target = own ? own.model.ownProxy : mesh);
     hull.mesh.frustumCulled = false;
     hull.mesh.matrixAutoUpdate = false;
     hull.mesh.matrixWorldAutoUpdate = false;
@@ -118,9 +123,9 @@ export class Outline {
     const size = this.size;
     hull.mesh.onBeforeRender = (renderer) => {
       renderer.getDrawingBufferSize(size);
-      hull.mesh.matrixWorld.copy(mesh.matrixWorld);
+      hull.mesh.matrixWorld.copy(target.matrixWorld);
       // A mesh drawn at another level of detail since: its hull takes the same geometry (a reference, nothing made).
-      if (!hull.crowd && hull.mesh.geometry !== mesh.geometry) hull.mesh.geometry = mesh.geometry;
+      if (!hull.crowd && !hull.own && hull.mesh.geometry !== mesh.geometry) hull.mesh.geometry = mesh.geometry;
     };
     this.root.add(hull.mesh);
     this.hulls.set(mesh, hull);
@@ -141,7 +146,7 @@ export class Outline {
     for (const id of [hover, chosen]) if (id) this.find(arms, id, wanted);
     if (marked) for (const one of marked.ids) this.find([marked.arm], `spatial:${marked.arm.run.id}:${one}`, wanted, true);
     for (const [mesh, found] of wanted) {
-      const hull = this.hullOf(mesh, found.crowd);
+      const hull = this.hullOf(mesh, found.crowd, found.own);
       if (found.crowd) {
         hull.member = found.all ? null : found.member;
         this.crowdRows(hull, found.all);
@@ -158,6 +163,13 @@ export class Outline {
 
   /** The meshes that draw a part (the page's id), into `wanted`: a mesh the page's press would choose it by. */
   find(arms, id, wanted, whole = false) {
+    // A part a body model draws that no port binds (spatial_body.js, ownPartId): its pieces, as a press finds them.
+    const own = /^spatial-model:([^:]+):([a-z]+):(.+)$/.exec(id ?? "");
+    if (own) {
+      const model = arms.find((one) => one.run.id === own[1])?.scene?.body?.model;
+      if (model?.ownHull?.(own[2], own[3])) wanted.set(`own|${model.root.uuid}|${own[2]}|${own[3]}`, { own: { model, what: own[2], entity: own[3] } });
+      return;
+    }
     const [, runId, part] = /^spatial:([^:]+):(.+)$/.exec(id) || [];
     const arm = runId ? arms.find((one) => one.run.id === runId) : null;
     if (!arm?.scene?.group) return;
@@ -212,6 +224,13 @@ export class Outline {
   /** After each placing: each hull of instances takes its instances' matrices, a member's hull its row. Nothing is made. */
   follow() {
     for (const hull of this.shown) {
+      if (hull.own) {
+        const { model, what, entity } = hull.own;
+        hull.mesh.count = model.ownMatrices(what, entity, hull.mesh.instanceMatrix.array);
+        hull.mesh.instanceMatrix.needsUpdate = true;
+        hull.mesh.visible = hull.mesh.count > 0 && Boolean(model.ownProxy?.parent?.visible);
+        continue;
+      }
       if (hull.crowd) {
         const set = hull.crowd.sets[0];
         // A population drawn at another level of detail since: its hull takes that level's form.
@@ -253,7 +272,7 @@ export class Outline {
 
   /** What is outlined now, for a check: [{ instances | member | all }] by mesh, and how many hulls are kept. */
   state() {
-    return { shown: this.shown.map((hull) => (hull.crowd ? { member: hull.member, all: hull.member === null, drawn: hull.mesh.visible } : { instances: hull.rows ? hull.n : null, drawn: hull.mesh.visible })), kept: this.hulls.size };
+    return { shown: this.shown.map((hull) => (hull.own ? { own: hull.own.what, drawn: hull.mesh.visible } : hull.crowd ? { member: hull.member, all: hull.member === null, drawn: hull.mesh.visible } : { instances: hull.rows ? hull.n : null, drawn: hull.mesh.visible })), kept: this.hulls.size };
   }
 
   /** Let go of every hull (the geometries are their meshes' own, and stay theirs). */

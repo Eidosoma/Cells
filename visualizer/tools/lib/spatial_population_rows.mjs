@@ -17,7 +17,7 @@ export const POPULATION_MANY = "populations-2000";
 export const POPULATION_MEDIUM = "bodies-in-medium";
 
 /** By hand, the fixture's rule: where body n is at t, which way it heads, and its size. */
-const placeOf = (n, t) => (n === 13 || n === 15 ? [4, 2 + (n === 13 ? 8 : -8) * (t - 0.5), 0] : [2 * n - 16 + 16 * t, 2 * (n % 5), 0]);
+export const placeOf = (n, t) => (n === 13 || n === 15 ? [4, 2 + (n === 13 ? 8 : -8) * (t - 0.5), 0] : [2 * n - 16 + 16 * t, 2 * (n % 5), 0]);
 const headingOf = (n) => (n === 13 ? [0, 1, 0] : n === 15 ? [0, -1, 0] : [1, 0, 0]);
 const sizeOf = (n, t) => 1 + (n % 4) + t;
 

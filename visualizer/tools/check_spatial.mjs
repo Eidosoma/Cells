@@ -260,11 +260,12 @@ if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", 
 const mediumFixture = path.join(fixtures, "..", "medium-fixture");
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), mediumFixture, "--only", "bodies-in-medium").status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(mediumFixture, "bodies-in-medium"), path.join(packages, MEDIUM_PACKAGE)).status !== 0) throw new Error("the fixture bodies-in-medium could not be packed");
 // The body models' own variants (tools/lib/spatial_body_packages.mjs): a rod whose entry says otherwise than the
-// convention would guess, a taxon with no file, a population placed by a pose track, from the fixtures; and the whole
-// picture with a body that does not fit, from its own folder.
-const BODY_WORK = path.join(scratch, "body-variants"), BODY_VARIANTS_SHOWN = ["rod-contrary", "rod-taxon-none", "populations-posed", "medium-mixed"];
-writeBodyPackages(ROOT, fixtures, BODY_WORK, packages, ["rod-contrary", "rod-taxon-none", "populations-posed"]);
-writeBodyPackages(ROOT, mediumFixture, BODY_WORK, packages, ["medium-mixed"]);
+// convention would guess, a taxon with no file, a population placed by a pose track, and one placed by its pose track
+// alone, from the fixtures; and from its own folder the whole picture with a body that does not fit, with a taxon the
+// viewer holds, and with every display a place takes.
+const BODY_WORK = path.join(scratch, "body-variants"), BODY_VARIANTS_SHOWN = ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only", "medium-mixed", "medium-taxon", "medium-displays"];
+writeBodyPackages(ROOT, fixtures, BODY_WORK, packages, ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only"]);
+writeBodyPackages(ROOT, mediumFixture, BODY_WORK, packages, ["medium-mixed", "medium-taxon", "medium-displays"]);
 // The charts' own package (tools/make_chart_fixture.py): two runs of a wheel, a level with one sample that leaps, a
 // total, five parts with states and a gate that opens, 2,049 fast samples a run. Invented numbers, and it says so.
 const BUSY = "busy-parts";

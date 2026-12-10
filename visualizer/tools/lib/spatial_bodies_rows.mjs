@@ -7,12 +7,15 @@
 // row has a fault planted in the page, which it must catch, and then hold again with the fault taken away.
 //
 // The packages it opens, by the names the check serves them under (BODY_ROW_PACKAGES; the check may give others):
-// medium (the fixture bodies-in-medium), rod (moving-rod), schematic (schematic-mounts), and the variants rod-contrary,
-// rod-taxon-none, medium-mixed and populations-posed.
+// medium (the fixture bodies-in-medium), rod (moving-rod), schematic (schematic-mounts), plain (populations), and the
+// variants rod-contrary, rod-taxon-none, medium-mixed, medium-taxon, medium-displays, populations-posed and
+// populations-pose-only.
 
+import { MOST_BEADS } from "../../src/bodies/body_model.js";
 import { posedTurn } from "./spatial_body_packages.mjs";
+import { placeOf } from "./spatial_population_rows.mjs";
 
-export const BODY_ROW_PACKAGES = Object.freeze({ medium: "bodies-in-medium", rod: "moving-rod", schematic: "schematic-mounts", contrary: "rod-contrary", unheld: "rod-taxon-none", mixed: "medium-mixed", posed: "populations-posed" });
+export const BODY_ROW_PACKAGES = Object.freeze({ medium: "bodies-in-medium", rod: "moving-rod", schematic: "schematic-mounts", contrary: "rod-contrary", unheld: "rod-taxon-none", mixed: "medium-mixed", posed: "populations-posed", taxon: "medium-taxon", displays: "medium-displays", poseOnly: "populations-pose-only", plain: "populations" });
 const MODEL = "rod-bacterium.ecoli";
 
 /**
@@ -63,12 +66,19 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES) {
     })()`);
   const differs = (a, b) => Boolean(a && b) && a.some((value, n) => Math.abs(value - b[n]) > 12);
 
-  // ---- 1. The opening: a package whose views list body_models opens as every package does, drawn with its own recorded
-  // shapes; "Drawn as" offers the model the run names. (The lane's choice: the fixtures name no organism, so drawing at
-  // once would have the viewer choose the species; and the run's own shapes are the record.)
+  // ---- 1. The opening (BODY_MODELS.md, answer 1): a package whose entries name a model and an organism this viewer holds
+  // a file for opens drawn by its model, the legend saying which sizes are the run's and which the file's (medium-taxon);
+  // one whose entries name no organism opens with its own recorded shapes, the card says why, and "Drawn as" offers the
+  // model (bodies-in-medium). A link asks for the run's own shapes by a word the address keeps (`body=shapes`).
   await open(`package=${P.medium}&time=0.25`);
-  const opened = await evaluate(`({ body: ${LENS}.bodies.id, modelled: Boolean(${LENS}.arms[0].scene.body), shapes: ${LENS}.arms[0].scene.forms.size, offered: [...${ROOT_}.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.disabled]) })`);
-  check("bodies: 1. a package that names its bodies' models opens with its own recorded shapes, and “Drawn as” offers the model it names", opened.body === null && !opened.modelled && opened.shapes > 0 && same(opened.offered, [["", false], [MODEL, false]]), JSON.stringify(opened));
+  const opened = await evaluate(`({ body: ${LENS}.bodies.id, modelled: Boolean(${LENS}.arms[0].scene.body), shapes: ${LENS}.arms[0].scene.forms.size, offered: [...${ROOT_}.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.disabled]), why: ${ROOT_}.querySelector(".sp-refused")?.textContent ?? "" })`);
+  check("bodies: 1. a package whose entries name no organism opens with its own recorded shapes, the card says why, and “Drawn as” offers the model it names", opened.body === null && !opened.modelled && opened.shapes > 0 && same(opened.offered, [["", false], [MODEL, false]]) && opened.why.includes("The run names a model of the kind “rod_bacterium” for its bodies, and no organism whose sizes the picture could take: it opens with its own recorded shapes. “Drawn as” offers the model."), JSON.stringify(opened));
+  await open(`package=${P.taxon}&time=0.25`);
+  const taxonOpened = await evaluate(`({ body: ${LENS}.bodies.id, bodies: ${LENS}.arms[0].scene.body?.model.bodies ?? 0, address: ${LENS}.address().body, why: ${ROOT_}.querySelector(".sp-refused")?.textContent ?? null, legend: JSON.stringify(${LENS}.chrome().legend) })`);
+  check("bodies: 1. a package whose entries name an organism this viewer holds a file for opens drawn by its model, the address naming it, and the legend says which sizes are the run's and which the file's", taxonOpened.body === MODEL && taxonOpened.bodies === 32 && taxonOpened.address === MODEL && taxonOpened.why === null && taxonOpened.legend.includes("The rods' length and width are the run's too") && taxonOpened.legend.includes("its other sizes are the species' file's"), JSON.stringify({ ...taxonOpened, legend: taxonOpened.legend.length }));
+  await open(`package=${P.taxon}&body=shapes&time=0.25`);
+  const asked = await evaluate(`({ body: ${LENS}.bodies.id, modelled: Boolean(${LENS}.arms[0].scene.body), address: ${LENS}.address().body, url: new URL(location.href).searchParams.get("body") })`);
+  check("bodies: 1. a link that asks for the run's own shapes (body=shapes) opens with them, and the address keeps the word", asked.body === null && !asked.modelled && asked.address === "shapes" && asked.url === "shapes", JSON.stringify(asked));
 
   // ---- 2. 32 bodies drawn by their models, by the address: one drawing for each kind of part, each body and each turning
   // part an instance at the place its reader gives (each body's frame from run.frame, at the picture's scale about the
@@ -87,10 +97,10 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES) {
       }
       // Each row of placings the graphics card reads: the body's frame and its cell's place in it.
       const rows = model.forms[0].placings.data, cell = model.cellMatrix(0).elements;
-      return { bodies: model.bodies, parts: model.count, drawn, worst: Math.max(...out) / s, row: Math.max(...[12, 13, 14].map((n) => Math.abs(rows[n] - cell[n]))) / s };
+      return { bodies: model.bodies, parts: model.count, drawn, slot: model.forms[0].wholeSets[0].length, worst: Math.max(...out) / s, row: Math.max(...[12, 13, 14].map((n) => Math.abs(rows[n] - cell[n]))) / s };
     })()`);
   const many = await placedRight();
-  check("bodies: 2. 32 bodies, each with its five turning parts, drawn by their models: one drawing for each kind of part (at most 16 objects for all), each body where its recorded pose puts it, within a nanometre", many.bodies === 32 && many.parts === 160 && many.drawn <= 16 && many.worst < 1 && many.row < 1, JSON.stringify(many));
+  check("bodies: 2. 32 bodies, each with its five turning parts, drawn by their models: one drawing for each kind of part (at most 16 objects for all, and a whole cell for each of the four a form draws whole at most), each body where its recorded pose puts it, within a nanometre", many.bodies === 32 && many.parts === 160 && many.drawn <= 16 + 3 * many.slot && many.worst < 1 && many.row < 1, JSON.stringify(many));
   // The body in front where the screen shows it (the first whose middle a press there would find), and a thread, 4,000 nm
   // out along it, that a press would find: what is read and pressed below, whatever the camera's opening view.
   const front = await evaluate(`(() => {
@@ -164,6 +174,13 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES) {
     return said.selected === at.id && said.selected === `spatial-model:swimming:hairs:${near9Entity}` && said.text.includes("The picture's own") && said.text.includes("No port of the run");
   };
   check("bodies: 4. a press on a hair, which no port of the run binds, says that it is the picture's own and chooses no part of the run", await ownSaid(), JSON.stringify(await hairAt()));
+  // Outlined as it is pressed: the hull of the body's hairs, from their own form, drawn (spatial_outline.js).
+  const ownOutlined = async () => {
+    const state = await evaluate(`${LENS}.outline.state()`);
+    return state.shown.some((hull) => hull.own === "hairs" && hull.drawn);
+  };
+  check("bodies: 4. the hairs pressed are outlined as they are drawn, as a part of the picture's own", await ownOutlined(), JSON.stringify(await evaluate(`${LENS}.outline.state()`)));
+  await caught("the model saying it draws no such part (no hull for the hairs)", ownOutlined, `(() => { const lens = ${LENS}; lens.arms[0].scene.body.model.ownHull = () => null; lens.outline.key = null; lens.outlined(); return true; })()`, `(() => { const lens = ${LENS}; delete lens.arms[0].scene.body.model.ownHull; lens.outline.key = null; lens.outlined(); return true; })()`);
   await caught("a hair, which no port binds, answering a press with its body's own id (a card of the run)", ownSaid, `(() => { const model = ${LENS}.arms[0].scene.body.model; model.ownWas = model.own; model.own = (what, entity) => "spatial:swimming:" + entity; return true; })()`, `(() => { const model = ${LENS}.arms[0].scene.body.model; model.own = model.ownWas; return true; })()`);
   await picture("spatial-bodies-near");
   await evaluate(`${VIEWER}.select(null)`);
@@ -218,6 +235,19 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES) {
   const mixed = await evaluate(`(() => { const seen = ${seen}; return { bodies: ${LENS}.arms[0].scene.body?.model.bodies ?? 0, refused: seen(".sp-refused"), dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
   check("bodies: 7. on a phone in the dark theme: 31 bodies drawn by their models, and the card says, inside the window, that body 4 is drawn with its own shape and why", mixed.bodies === 31 && mixed.refused?.inside && /^One body is drawn with its own recorded shapes, not the model: Body 4: the mount of its part “body-3-part-1” stands 100 nm off the shape its entry names/.test(mixed.refused.text) && mixed.dark && mixed.wide, JSON.stringify(mixed));
   await picture("spatial-bodies-phone-card");
+  // The opening's words (row 1), on the phone in the dark: why a package whose entries name no organism opens with its shapes.
+  await open(`package=${P.medium}&time=0.25`);
+  await evaluate(`${ROOT_}.querySelector(".view-toggle")?.click()`);
+  await atRest();
+  const plainOpening = await evaluate(`(() => { const seen = ${seen}; return { refused: seen(".sp-refused"), wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
+  check("bodies: 7. on a phone in the dark theme: the card says, inside the window, why a package whose entries name no organism opens with its own shapes", plainOpening.refused?.inside && plainOpening.refused.text.includes("it opens with its own recorded shapes") && plainOpening.wide, JSON.stringify(plainOpening));
+  // Beads' words in the legend, inside the window (row 10).
+  await open(`package=${P.displays}&time=1`);
+  await evaluate(`${LENS}.setColour("motor-rate")`);
+  await atRest();
+  const beadWords = await evaluate(`(() => { const legend = ${ROOT_}.querySelector("cells-legend"), box = legend?.getBoundingClientRect(); return { text: legend?.textContent ?? "", inside: Boolean(box) && box.width > 0 && box.left >= 0 && box.right <= innerWidth, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
+  check("bodies: 7. on a phone in the dark theme: the legend says, inside the window, what a bead stands for and what the sign means", beadWords.text.includes("a bead is a share of the scale, not a particle") && beadWords.text.includes("what the sign means is the run's") && beadWords.inside && beadWords.wide, JSON.stringify({ ...beadWords, text: beadWords.text.slice(0, 300) }));
+  await picture("spatial-bodies-phone-beads");
   await open(`package=${P.unheld}&time=0.25`);
   await evaluate(`${ROOT_}.querySelector(".view-toggle")?.click()`);
   await atRest();
@@ -249,4 +279,142 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES) {
   check("bodies: 8. seen on the card: the box is drawn 1.3 along its member's turned long axis", await turnedSeen());
   await caught("each member's turn written as no turn at all", turnedSeen, `(() => { const drawing = ${LENS}.arms[0].scene.crowds.find((item) => item.shape.representation_id === "body-boxes"); drawing.placeWas = drawing.place; drawing.place = function (...args) { drawing.placeWas.apply(this, args); for (const set of this.sets) { for (let m = 0; m < set.count; m += 1) set.array.set([0, 0, 0, 1], 11 * m + 7); } this.upload(); }; ${LENS}.show(true); return true; })()`, `(() => { const drawing = ${LENS}.arms[0].scene.crowds.find((item) => item.shape.representation_id === "body-boxes"); drawing.place = drawing.placeWas; ${LENS}.show(true); return true; })()`);
   await picture("spatial-bodies-posed");
+
+  // ---- 9. Thirty-two bodies drawn by their models while playing (the round's point 2): a playing frame's draw calls
+  // and triangles as the renderer counts them (renderer.info, autoReset off, read inside stage.draw while the player
+  // plays, after a warm play), far from every body (the opening's view, four times as far) and near one. Far, no body is
+  // drawn whole; near body 9 (kept in the middle, the camera close), it is, and at most four bodies (WHOLE_SLOTS) of the
+  // 32 are. Counts, not times: they do not depend on the machine's load.
+  await open(`package=${P.taxon}&time=0`);
+  const playing = () =>
+    evaluate(`(async () => {
+      const lens = ${LENS}, stage = lens.stage, info = stage.renderer.info, frame = () => new Promise((resolve) => requestAnimationFrame(resolve)), model = () => lens.arms[0].scene.body.model;
+      lens.player.seek(0, "at");
+      lens.player.play();
+      for (let k = 0; k < 3000 && lens.player.playing; k += 1) await frame();
+      lens.player.seek(0, "at");
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const draw = stage.draw, calls = [], triangles = [], whole = new Set();
+      info.autoReset = false;
+      stage.draw = function () {
+        info.reset();
+        draw.call(this);
+        if (!lens.player.playing) return;
+        calls.push(info.render.calls);
+        triangles.push(info.render.triangles);
+        whole.add(Math.min(5, [...model().bodyLevel].filter((level) => level > 0).length) + (model().bodyLevel[9] > 0 ? " with body 9" : ""));
+      };
+      lens.player.play();
+      while (lens.player.playing) await frame();
+      stage.draw = draw;
+      info.autoReset = true;
+      const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+      return { frames: calls.length, calls: middle(calls), callsMost: Math.max(...calls), triangles: middle(triangles), trianglesMost: Math.max(...triangles), whole: [...whole] };
+    })()`);
+  await evaluate(`(() => { const rig = ${LENS}.stage.rig; rig.setView({ target: rig.target.clone(), distance: rig.distance * 4, azimuth: rig.azimuth, polar: rig.polar }); ${LENS}.stage.invalidate(); return true; })()`);
+  await atRest();
+  const far = await playing();
+  await evaluate(`(() => { const lens = ${LENS}; lens.setFollow("body-9"); lens.show(true); const arm = lens.arms[0], m = arm.scene.body.model.bodyMatrix(9).elements, at = new (lens.root.position.constructor)(m[12], m[13], m[14]).applyMatrix4(arm.scene.group.matrixWorld); lens.stage.rig.setView({ target: at, distance: 0.5, azimuth: 0.4, polar: 1.1 }); lens.stage.invalidate(); return true; })()`);
+  await atRest();
+  const near = await playing();
+  check("bodies: 9. playing, far from all 32 bodies none is drawn whole, and near body 9 it is, with at most three others of the 31, on every frame counted", far.frames > 0 && near.frames > 0 && same(far.whole, ["0"]) && near.whole.every((seen) => /^[1-4] with body 9$/.test(seen)), JSON.stringify({ far, near }));
+  console.log(`  counts, a playing frame of 32 bodies drawn by their models: far ${far.calls} draws (at most ${far.callsMost}), ${far.triangles} triangles (at most ${far.trianglesMost}); near body 9 ${near.calls} draws (at most ${near.callsMost}), ${near.triangles} triangles (at most ${near.trianglesMost}); ${far.frames} and ${near.frames} frames`);
+  await evaluate(`${LENS}.setFollow(null)`);
+
+  // ---- 10. Every display a place may take, drawn (the round's point 3; the never-draws are held with their faults
+  // planted in tests/spatial_body_models.test.mjs): medium-displays' entries show the level each body met as a level of
+  // its cytoplasm and a rate of each motor as beads there. Each body's level is its value's share of the scale, as the
+  // reader gives the value; each motor's beads as many as its share of the scale's largest magnitude, signed as it is;
+  // each seen on the card, drawn with everything else hidden.
+  await open(`package=${P.displays}&time=1`);
+  await evaluate(`${LENS}.setColour("level-met")`);
+  await atRest();
+  /** A point of the first instance of a model's object (an expression) in the arm's group's coordinates: its form's middle, or its own place. */
+  const middleOf = (object, k = 0, own = false) =>
+    evaluate(`(() => {
+      const lens = ${LENS}, object = ${object}, V3 = lens.root.position.constructor, M4 = lens.root.matrix.constructor, g = object.geometry;
+      g.computeBoundingBox();
+      const p = (${own} ? new V3() : g.boundingBox.getCenter(new V3())).applyMatrix4(new M4().fromArray(object.instanceMatrix.array, 16 * ${k})).applyMatrix4(object.matrixWorld).applyMatrix4(lens.arms[0].scene.group.matrixWorld.clone().invert());
+      return p.toArray();
+    })()`);
+  const levels = () =>
+    evaluate(`(() => {
+      const lens = ${LENS}, arm = lens.arms[0], scene = arm.scene, model = scene.body.model, scale = scene.colouring.scale, time = lens.timeOf(arm), out = [];
+      for (let b = 0; b < model.bodies; b += 1) {
+        const value = arm.run.sample("level-met", time, lens.player.side, { entity: model.bindings[b].body.entity }).value;
+        out.push(Math.abs(model.fill[b] - (value - scale.low) / (scale.high - scale.low)));
+      }
+      const fills = model.forms[0].fills;
+      return { worst: Math.max(...out), count: fills?.count ?? 0, visible: Boolean(fills?.visible), most: Math.max(...model.fill) };
+    })()`);
+  const level = await levels();
+  // The fullest body's cell, at a point a tenth of its length from the end it fills from.
+  const fullest = await evaluate(`(() => { const model = ${LENS}.arms[0].scene.body.model; let j = 0; for (let k = 0; k < model.forms[0].fills.count; k += 1) if (model.forms[0].fills.geometry.attributes.aSpFill.array[k] > model.forms[0].fills.geometry.attributes.aSpFill.array[j]) j = k; return j; })()`);
+  const fillsOf = `${LENS}.arms[0].scene.body.model.forms[0].fills`;
+  const fillPoint = await middleOf(fillsOf, fullest);
+  const fillSeen = async () => differs(await pixelAt(fillPoint, fillsOf), await evaluate(`(() => { ${fillsOf}.visible = false; return true; })()`).then(() => pixelAt(fillPoint, fillsOf)).finally(() => evaluate(`(${LENS}.show(true), true)`)));
+  check("bodies: 10. a level: each of the 32 bodies' cytoplasm filled to its value's share of the scale, as the reader gives it, and seen on the card", level.count === 32 && level.visible && level.worst < 1e-6 && (await fillSeen()), JSON.stringify(level));
+  await caught("every level drawn as empty", fillSeen, `(() => { const lens = ${LENS}; lens.arms[0].scene.body.model.fillFor = () => 0; lens.show(true); return true; })()`, `(() => { const lens = ${LENS}; delete lens.arms[0].scene.body.model.fillFor; lens.show(true); return true; })()`);
+  await picture("spatial-bodies-level");
+  await evaluate(`${LENS}.setColour("motor-rate")`);
+  await atRest();
+  const beads = await evaluate(`(() => {
+    const lens = ${LENS}, arm = lens.arms[0], scene = arm.scene, model = scene.body.model, scale = scene.colouring.scale, time = lens.timeOf(arm), most = Math.max(-scale.low, scale.high), wrong = [];
+    let total = 0, both = new Set();
+    for (let p = 0; p < model.count; p += 1) {
+      const value = arm.run.sample("motor-rate", time, lens.player.side, { entity: model.turning[p].entity }).value, wanted = Math.sign(value) * Math.round(Math.min(1, Math.abs(value) / most) * ${MOST_BEADS});
+      if (model.beadCount[p] !== wanted) wrong.push([p, value, model.beadCount[p]]);
+      total += Math.abs(wanted);
+      both.add(Math.sign(wanted));
+    }
+    return { total, drawn: model.beads?.count ?? 0, wrong: wrong.slice(0, 3), both: [...both].sort() };
+  })()`);
+  const beadsOf = `${LENS}.arms[0].scene.body.model.beads`;
+  // Read near the camera: the camera brought to the first bead.
+  await evaluate(`(() => { const lens = ${LENS}, beads = ${beadsOf}, V3 = lens.root.position.constructor, M4 = lens.root.matrix.constructor, at = new V3().applyMatrix4(new M4().fromArray(beads.instanceMatrix.array, 0)).applyMatrix4(beads.matrixWorld); lens.stage.rig.setView({ target: at, distance: 0.5, azimuth: 0.4, polar: 1.1 }); lens.stage.invalidate(); return true; })()`);
+  await atRest();
+  const beadPoint = await middleOf(beadsOf, 0, true);
+  const beadSeen = async () => differs(await pixelAt(beadPoint, beadsOf), await evaluate(`(() => { ${beadsOf}.visible = false; return true; })()`).then(() => pixelAt(beadPoint, beadsOf)).finally(() => evaluate(`(${LENS}.show(true), true)`)));
+  check("bodies: 10. beads: at each of the 160 motors as many as its rate's share of the scale, signed as the rate is, every one drawn, and seen on the card", beads.total > 0 && beads.drawn === beads.total && beads.wrong.length === 0 && beads.both.includes(-1) && beads.both.includes(1) && (await beadSeen()), JSON.stringify(beads));
+  await caught("no bead drawn at any motor", beadSeen, `(() => { const lens = ${LENS}; lens.arms[0].scene.body.model.beadsFor = () => 0; lens.show(true); return true; })()`, `(() => { const lens = ${LENS}; delete lens.arms[0].scene.body.model.beadsFor; lens.show(true); return true; })()`);
+  await picture("spatial-bodies-beads");
+
+  // ---- 11. A member of a population placed by its pose track alone (populations-pose-only: no position track): its
+  // path, every member's trail and the lineage read from the pose's places, each as the fixture's own rule places it
+  // (placeOf, as the population rows write it) and as the population package with its position track draws them.
+  await open(`package=${P.poseOnly}&time=0.75`);
+  await evaluate(`${VIEWER}.select("spatial:bodies-a:bodies:15")`);
+  await atRest();
+  await evaluate(`${LENS}.setPath("sofar@bodies:15")`);
+  await until(`${LENS}.paths.trails.size > 0 && !${LENS}.paths.busy`, 20000);
+  await atRest();
+  const pathRead = () => evaluate(`(() => { const held = [...${LENS}.paths.trails.values()][0], places = held?.trail?.places; if (!places) return null; const rows = []; for (let row = 0; row < places.n; row += 1) if (!places.ok || places.ok[row]) rows.push([places.t[row], ...places.xyz.subarray(3 * row, 3 * row + 3)]); return { rows, track: held.source?.track?.id ?? held.trail?.source?.track?.id ?? null }; })()`);
+  const nearly = (a, b) => a.every((value, n) => Math.abs(value - b[n]) < 1e-9);
+  const pathOk = async () => {
+    const read = await pathRead();
+    return Boolean(read) && read.rows.length === 5 && read.rows.every((row) => nearly(row.slice(1), placeOf(15, row[0]))) && same(read.rows.map((row) => row[0]), [0.5, 0.625, 0.75, 0.875, 1]);
+  };
+  check("bodies: 11. a member placed by its pose track alone: its path, its saved places from the pose, each where the run saved it", await pathOk(), JSON.stringify(await pathRead()));
+  await caught("a place between two saved places put in", pathOk, `(() => { const places = [...${LENS}.paths.trails.values()][0].trail.places; places.keptXyz = places.xyz; const xyz = Float64Array.from(places.xyz); const row = places.n - 2; for (let a = 0; a < 3; a += 1) xyz[3 * row + a] = (xyz[3 * row + a - 3] + xyz[3 * row + a + 3]) / 2 + 0.5; places.xyz = xyz; })()`, `(() => { const places = [...${LENS}.paths.trails.values()][0].trail.places; places.xyz = places.keptXyz; })()`);
+  await evaluate(`${LENS}.setPath(null)`);
+  // Kept in the middle by its pose's place: the picture's origin is where the pose puts it.
+  await evaluate(`${LENS}.setFollow("bodies:15")`);
+  await atRest();
+  const keptMember = await evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[0]; return { follow: lens.follow, origin: lens.originOf(arm, lens.timeOf(arm), lens.player.side) }; })()`);
+  check("bodies: 11. a member placed by its pose track alone kept in the middle: the picture's origin is its pose's place", keptMember.follow === "bodies:15" && nearly(keptMember.origin, placeOf(15, 0.75)), JSON.stringify(keptMember));
+  await evaluate(`${LENS}.setFollow(null)`);
+  const trailsOf = async (name) => {
+    await open(`package=${name}&time=0.75&trails=whole@bodies:15`);
+    await until(`!${LENS}.trails.busy && ${LENS}.trails.held.size > 0`, 20000);
+    await atRest();
+    return evaluate(`(() => { const trails = [...${LENS}.trails.held.values()][0]?.trails; return trails ? { bodies: trails.bodies.length, places: trails.places } : null; })()`);
+  };
+  const [poseTrails, plainTrails] = [await trailsOf(P.poseOnly), await trailsOf(P.plain)];
+  check("bodies: 11. every member's trail read from the pose's places: as many members and places as the position track gives", Boolean(poseTrails) && poseTrails.bodies > 1 && poseTrails.places > 0 && same(poseTrails, plainTrails), JSON.stringify({ poseTrails, plainTrails }));
+  const lineageOf = async (name, shape) => {
+    await open(`package=${name}&time=0.75&population=lineage`);
+    return evaluate(`(() => { const drawing = ${LENS}.arms[0].scene.crowds.find((item) => item.shape.representation_id === "${shape}"); return { drawn: drawing?.lineage?.drawn ?? 0, visible: Boolean(drawing?.lineage?.line.visible) }; })()`);
+  };
+  const [poseLineage, plainLineage] = [await lineageOf(P.poseOnly, "body-boxes"), await lineageOf(P.plain, "body-arrows")];
+  check("bodies: 11. lineage drawn from the pose's places: a line from the parent's last place to each daughter, as from the position track", poseLineage.drawn === 2 && poseLineage.visible && same(poseLineage, plainLineage), JSON.stringify({ poseLineage, plainLineage }));
 }

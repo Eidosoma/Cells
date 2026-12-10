@@ -47,11 +47,13 @@ import { cite } from "../lenses/machine_parts.js";
 import { dots, fan, instanced, seeded } from "../lenses/parts/geometry.js";
 import { membraneShell, outerShell, shellSolid, shellsOf } from "../lenses/parts/shells.js";
 import { BLANK, finishMaterial, ringSpacing, setTheme } from "../lenses/spatial_finish.js";
-import { BodyModel, Placings, composeInto, manyOf, multiplyInto, noRaycast, placed, pressable } from "./body_model.js";
+import { BodyModel, MOST_BEADS, Placings, composeInto, manyOf, multiplyInto, noRaycast, placed, pressable } from "./body_model.js";
 import { CONVENTION } from "./binding.js";
 
 const X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0);
 const LINE_BASE = 0.85; // how opaque a thread drawn as a line is, as the Scope view's neutral line
+/** How many bodies of a form are drawn whole at once at most: the nearest of those whose size on the screen asks for it (the picture's own bound). */
+export const WHOLE_SLOTS = 4;
 
 /** How far along a segment's axis from its middle the segment's nearest point to a point lies. */
 const alongOf = (point, centre, axis, half) => Math.min(half, Math.max(-half, (point[0] - centre[0]) * axis.x + (point[1] - centre[1]) * axis.y + (point[2] - centre[2]) * axis.z));
@@ -216,7 +218,15 @@ export class RodBacterium extends BodyModel {
       const { axis, centre } = lieOf(binding.body.capsule), turn = new T.Quaternion().setFromUnitVectors(X, axis);
       composeInto(this.cellPlace, 16 * b, centre[0], centre[1], centre[2], turn.x, turn.y, turn.z, turn.w, 1);
     });
-    for (const form of this.forms) form.placings = new Placings(form.bodies.length);
+    // Each form's silhouettes, a row for each body; and its whole cells, a row for each of the few bodies drawn whole
+    // (`slots`: which body each draws, or -1), each slot a drawing of its own of every object of the cell.
+    for (const form of this.forms) {
+      form.placings = new Placings(form.bodies.length);
+      form.slots = new Int32Array(Math.min(WHOLE_SLOTS, form.bodies.length)).fill(-1);
+      form.wholePlacings = new Placings(form.slots.length);
+      form.wholeSets = Array.from(form.slots, () => []);
+    }
+    this.bodySlot = new Int32Array(B).fill(-1);
     // A flagellum's thread and its foot, in the run's length unit: the species' sizes, and the Scope view's helix and drum.
     this.thread = threadSizes(params.flagellum, 1 / perMicron);
     this.outermost = Math.max(0, ...this.forms.map((form) => form.outermost * form.unit));
@@ -247,7 +257,10 @@ export class RodBacterium extends BodyModel {
       const { orientation: turn } = part.attachment.mount;
       m.compose(new T.Vector3(this.feet[3 * p], this.feet[3 * p + 1], this.feet[3 * p + 2]), new T.Quaternion(...turn), one).multiply(up).toArray(this.footLocal, 16 * p);
     });
-    this.threads = new Placings(P); // each thread's frame in the picture
+    this.threads = new Placings(P); // each thread's frame in the picture, drawn as a line
+    this.tubeRows = new Placings(P); // and of the threads drawn as tubes (those of bodies near the camera), first to last
+    this.tubeTints = new T.InstancedBufferAttribute(new Float32Array(3 * P), 3).setUsage(T.DynamicDrawUsage);
+    this.tubeShares = new T.InstancedBufferAttribute(new Float32Array(P), 1).setUsage(T.DynamicDrawUsage);
     this.footings = new Placings(P); // each foot's
     // What colours each thread and how much of it shows, written once a frame (painted): its own dress (0), the look
     // of no value (1) or a colour (2), and its share of being drawn (1 as it is, 0 in place of its swept form).
@@ -259,6 +272,14 @@ export class RodBacterium extends BodyModel {
     // The envelope while a quantity of the body colours it: each body's colour (2) or the look of no value (1).
     this.skinKind = new Uint8Array(B);
     this.skinRgb = new Float32Array(3 * B);
+    this.skinned = false; // whether a body's envelope is painted this frame (a level leaves the envelope glass)
+    // A level in each body's cytoplasm: its share of the scale (-1: none drawn) and its colour; and the beads at each
+    // motor: how many, signed, their colour, and where along their path they are (`beadClock`, the playhead's).
+    this.fill = new Float32Array(B).fill(-1);
+    this.fillRgb = new Float32Array(3 * B);
+    this.beadCount = new Int8Array(P);
+    this.beadRgb = new Float32Array(3 * P);
+    this.beadClock = 0;
     this.inners = []; // the groups that draw the cell under the envelope: not drawn while its skin is
     this.lineMaterial = null;
     this.tubeMaterial = null;
@@ -305,6 +326,12 @@ export class RodBacterium extends BodyModel {
 
   // ------------------------------------------------------------ the layers
 
+  /** A level shown with the first level's layers built too: the bodies not near the camera are drawn by them. */
+  setLevel(level) {
+    this.build(0);
+    return super.setLevel(level);
+  }
+
   buildLayer(name) {
     if (name === "silhouette") this.buildSilhouette();
     else if (name === "whole") this.buildWhole();
@@ -337,15 +364,20 @@ export class RodBacterium extends BodyModel {
     return form.host;
   }
 
-  /** Every object a zone of a form holds, drawn once for each body of the form, into a layer's group. */
-  drawMany(form, zone, group) {
+  /** Every object a zone of a form holds, drawn once for each body of the form, or with `slot` for the one body that slot draws whole, into a layer's group. */
+  drawMany(form, zone, group, slot = null) {
     form.template.updateMatrixWorld(true);
     zone.root.traverse((object) => {
       if (!(object.isMesh || object.isLine || object.isPoints)) return;
-      const many = manyOf(object, object.matrixWorld, form.placings);
-      if (many) group.add(many);
+      const many = manyOf(object, object.matrixWorld, slot === null ? form.placings : form.wholePlacings, slot);
+      if (!many) return;
+      group.add(many);
+      if (slot === null) return;
+      many.userData.base = many.visible; // shown with its slot, where it is shown at all
+      form.wholeSets[slot].push(many);
     });
   }
+
 
   /** Far off: each envelope's outside as one solid form in the membrane's tone. */
   buildSilhouette() {
@@ -383,17 +415,18 @@ export class RodBacterium extends BodyModel {
   /** Each thread as a tube to scale: one form, an instance for every thread. */
   buildTubes() {
     const { points, steps } = this.threadLine, geometry = new T.TubeGeometry(new T.CatmullRomCurve3(points), steps * 2, this.thread.radius, 6);
-    geometry.setAttribute("aSpTint", this.tints);
-    geometry.setAttribute("aSpShare", this.shares);
+    geometry.setAttribute("aSpTint", this.tubeTints);
+    geometry.setAttribute("aSpShare", this.tubeShares);
     const zone = this.zone("threads", "turning", 1 / this.perMicron), material = cellContext(this.hostOf(this.forms[0]), zone).neutral({ ...THREAD_GLASS });
     // Its colour and how much of it shows are each thread's own (painted), not the zone's.
     zone.neutrals.splice(zone.neutrals.indexOf(material), 1);
     material.color.set(0xffffff);
     material.userData.base = THREAD_GLASS.opacity;
-    this.tubeMaterial = placed(material, this.threads, { tinted: true });
+    // Only the threads of the bodies near the camera are tubes, first to last (placed): the rest are lines.
+    this.tubeMaterial = placed(material, this.tubeRows, { tinted: true });
     const tubes = new T.InstancedMesh(geometry, material, 1);
     tubes.instanceMatrix = new T.InstancedBufferAttribute(new T.Matrix4().toArray(new Float32Array(16)), 16, false, this.count);
-    tubes.count = this.count;
+    tubes.count = 0;
     tubes.frustumCulled = false;
     tubes.raycast = noRaycast;
     this.tubes = tubes;
@@ -464,15 +497,20 @@ export class RodBacterium extends BodyModel {
       const hairs = [], gap = (name) => form.shells.find((shell) => shell.name === name)?.gap ?? 0;
       const env = { frame, u: frame.u, real: true, cut: above, parts, random: seeded(4203), skinAt: layout.skinAt, instanced, shells: { wallGap: gap("wall"), outerGap: gap("outer") }, thinnest: 0, clear: [], clearBy: 0, glass: (options) => ctx.neutral(options), line: (options) => ctx.neutralLine(options), fan, add: (object) => (hairs.push(object), ctx.illustrate(object)) };
       for (const spec of params.hairs) APPENDAGES.pilus(env, spec, null);
-      this.drawMany(form, zone, group);
+      // A drawing of the whole cell for each of the few bodies near enough to be drawn whole (slots).
+      for (let slot = 0; slot < form.slots.length; slot += 1) this.drawMany(form, zone, group, slot);
       form.hairs = this.hairSegments(form, hairs);
+      form.hairObjects = hairs; // and the forms they are drawn with, for the outline (ownMatrices)
     }
     // The foot of each thread on its mount, where the species' file names a machine there: the Scope view's plain drum.
     if (params.flagellum.base) {
       const zone = this.zone("feet", "turning", 1 / this.perMicron), ctx = cellContext(this.hostOf(this.forms[0]), zone);
       const drum = new T.Mesh(new T.CylinderGeometry(this.foot.across, this.foot.across, this.foot.through, 14), ctx.neutral({ ...FOOT_GLASS }));
-      const many = manyOf(drum, new T.Matrix4().makeTranslation(0, this.foot.through / 2 - this.foot.sunk, 0), this.footings);
-      if (many) this.layer("whole").add(many);
+      this.drumLocal = new T.Matrix4().makeTranslation(0, this.foot.through / 2 - this.foot.sunk, 0);
+      this.drumGeometry = drum.geometry;
+      // One form for every drum of the bodies drawn whole, first to last (placed).
+      this.drums = manyOf(drum, this.drumLocal, this.footings);
+      if (this.drums) this.layer("whole").add(this.drums);
     }
     this.buildProxy();
   }
@@ -527,7 +565,7 @@ export class RodBacterium extends BodyModel {
     for (const form of this.forms) {
       if (!form.hairs?.length) continue;
       form.bodies.forEach((b) => {
-        if (!this.bodyShown[b]) return;
+        if (!this.bodyShown[b] || this.bodySlot[b] < 0) return; // its hairs are drawn only where it is drawn whole
         multiplyInto(scratch, 0, this.bodyMatrices, 16 * b, this.cellPlace, 16 * b);
         test(placing.fromArray(scratch), form.hairs, 0, form.hairs.length / 7, { what: "hairs", entity: this.bindings[b].body.entity });
       });
@@ -536,7 +574,7 @@ export class RodBacterium extends BodyModel {
       const drum = (this.drumSegment ??= Float64Array.of(0, -this.foot.sunk, 0, 0, this.foot.through - this.foot.sunk, 0, this.foot.across));
       for (let p = 0; p < this.count; p += 1) {
         const b = this.partBody[p];
-        if (!this.bodyShown[b]) continue;
+        if (!this.bodyShown[b] || this.bodySlot[b] < 0) continue;
         multiplyInto(scratch, 0, this.bodyMatrices, 16 * b, this.footLocal, 16 * p);
         test(placing.fromArray(scratch), drum, 0, 1, { what: "foot", entity: this.turning[p].entity });
       }
@@ -547,8 +585,39 @@ export class RodBacterium extends BodyModel {
 
   // ------------------------------------------------------------ placing
 
+  /**
+   * At most WHOLE_SLOTS bodies of each form drawn whole: the nearest of those whose size asks for it, a body keeping its
+   * slot while it still does; every other body is drawn as its silhouette, its threads as lines. Whether any body's
+   * level changed.
+   */
+  assignLevels(most) {
+    const { wantedLevel, bodyPixels, bodyShown, bodySlot, bodyLevel } = this, top = most ?? 0;
+    for (const form of this.forms) {
+      const slots = form.slots;
+      for (let s = 0; s < slots.length; s += 1) {
+        const b = slots[s];
+        if (b >= 0 && (!bodyShown[b] || Math.min(wantedLevel[b], top) < 1)) (slots[s] = -1), (bodySlot[b] = -1);
+      }
+      for (let s = 0; s < slots.length; s += 1) {
+        if (slots[s] >= 0) continue;
+        let best = -1;
+        for (const b of form.bodies) if (bodyShown[b] && bodySlot[b] < 0 && Math.min(wantedLevel[b], top) >= 1 && (best < 0 || bodyPixels[b] > bodyPixels[best])) best = b;
+        if (best < 0) break;
+        slots[s] = best;
+        bodySlot[best] = s;
+      }
+    }
+    let changed = false;
+    for (let b = 0; b < this.bodies; b += 1) {
+      const level = bodySlot[b] >= 0 ? Math.min(wantedLevel[b], top) : 0;
+      if (bodyLevel[b] !== level) (bodyLevel[b] = level), (changed = true);
+    }
+    return changed;
+  }
+
   placed() {
-    const { bodyMatrices, partMatrices, bodyShown, partShown, partBody, cellPlace, scratch } = this;
+    const { bodyMatrices, partMatrices, bodyShown, partShown, partBody, cellPlace, scratch, bodySlot, bodyLevel } = this;
+    let far = 0, whole = 0;
     for (const form of this.forms) {
       const proxy = form.proxy?.instanceMatrix.array ?? null, skins = form.skins, bodies = form.bodies;
       let valued = 0, blank = 0;
@@ -560,18 +629,50 @@ export class RodBacterium extends BodyModel {
           continue;
         }
         multiplyInto(scratch, 0, bodyMatrices, 16 * b, cellPlace, 16 * b);
-        form.placings.set(j, scratch);
+        // Its silhouette, unless it is drawn whole.
+        if (bodySlot[b] >= 0) form.placings.hide(j);
+        else (form.placings.set(j, scratch), (far += 1));
         // The envelope's outside, in the cell's frame sized from its own units: what a press finds the body by, and its skin.
         multiplyInto(scratch, 16, scratch, 0, form.proxyLocal, 0);
         if (proxy) for (let n = 0; n < 16; n += 1) proxy[16 * j + n] = scratch[16 + n];
         // The skin, where a quantity of the body colours it: each body in its colour, or in the look of no value.
-        if (skins && this.carrier === "body") {
+        if (skins && this.carrier === "body" && this.skinned) {
           const kind = this.skinKind[b], mesh = kind === 2 ? skins.valued : skins.blank, k = kind === 2 ? valued++ : blank++;
           for (let n = 0; n < 16; n += 1) mesh.instanceMatrix.array[16 * k + n] = scratch[16 + n];
           if (kind === 2) mesh.setColorAt(k, this.colour.setRGB(this.skinRgb[3 * b], this.skinRgb[3 * b + 1], this.skinRgb[3 * b + 2]));
         }
       }
+      // The few bodies drawn whole, each by its slot's own drawings.
+      for (let slot = 0; slot < form.slots.length; slot += 1) {
+        const b = form.slots[slot], shown = b >= 0 && bodyShown[b] === 1;
+        if (shown) {
+          multiplyInto(scratch, 0, bodyMatrices, 16 * b, cellPlace, 16 * b);
+          form.wholePlacings.set(slot, scratch);
+          whole += 1;
+        } else form.wholePlacings.hide(slot);
+        for (const many of form.wholeSets[slot]) many.visible = shown && many.userData.base;
+      }
+      // A level in each body's cytoplasm, filled to its share of the scale, in its colour.
+      let filled = 0;
+      for (let j = 0; j < bodies.length; j += 1) {
+        const b = bodies[j];
+        if (!bodyShown[b] || this.fill[b] < 0) continue;
+        form.fills ??= this.makeFills(form);
+        multiplyInto(scratch, 0, bodyMatrices, 16 * b, cellPlace, 16 * b);
+        multiplyInto(scratch, 16, scratch, 0, form.proxyLocal, 0);
+        for (let n = 0; n < 16; n += 1) form.fills.instanceMatrix.array[16 * filled + n] = scratch[16 + n];
+        form.fills.geometry.attributes.aSpFill.array[filled] = this.fill[b];
+        form.fills.setColorAt(filled, this.colour.setRGB(this.fillRgb[3 * b], this.fillRgb[3 * b + 1], this.fillRgb[3 * b + 2]));
+        filled += 1;
+      }
+      if (form.fills) {
+        form.fills.count = filled;
+        form.fills.visible = filled > 0;
+        form.fills.instanceMatrix.needsUpdate = form.fills.geometry.attributes.aSpFill.needsUpdate = true;
+        if (form.fills.instanceColor) form.fills.instanceColor.needsUpdate = true;
+      }
       form.placings.upload();
+      form.wholePlacings.upload();
       if (form.proxy) {
         form.proxy.instanceMatrix.needsUpdate = true;
         form.proxy.boundingSphere = null; // its instances moved: a press is tested against where they are now
@@ -583,35 +684,60 @@ export class RodBacterium extends BodyModel {
         if (skins.valued.instanceColor) skins.valued.instanceColor.needsUpdate = true;
       }
     }
-    const rooms = this.rooms?.instanceMatrix.array ?? null;
+    const rooms = this.rooms?.instanceMatrix.array ?? null, tints = this.tints.array, shares = this.shares.array;
+    let feet = 0, tubes = 0, lines = 0;
     for (let p = 0; p < this.count; p += 1) {
       const b = partBody[p];
       if (!bodyShown[b]) {
-        this.footings.hide(p);
         this.threads.hide(p);
         rooms?.fill(0, 16 * p, 16 * p + 16);
         continue;
       }
-      multiplyInto(scratch, 0, bodyMatrices, 16 * b, this.footLocal, 16 * p);
-      this.footings.set(p, scratch);
+      // A drum at the foot of each thread of a body drawn whole, first to last.
+      if (bodySlot[b] >= 0) {
+        multiplyInto(scratch, 0, bodyMatrices, 16 * b, this.footLocal, 16 * p);
+        this.footings.set(feet, scratch);
+        feet += 1;
+      }
       if (!partShown[p]) {
         this.threads.hide(p);
         rooms?.fill(0, 16 * p, 16 * p + 16);
         continue;
       }
       multiplyInto(scratch, 0, partMatrices, 16 * p, this.threadLocal, 16 * p);
-      this.threads.set(p, scratch);
+      // A tube where its body is near (first to last, its tone and share with it), else a line.
+      if (bodyLevel[b] === 2) {
+        this.threads.hide(p);
+        this.tubeRows.set(tubes, scratch);
+        for (let n = 0; n < 3; n += 1) this.tubeTints.array[3 * tubes + n] = tints[3 * p + n];
+        this.tubeShares.array[tubes] = shares[p];
+        tubes += 1;
+      } else (this.threads.set(p, scratch), (lines += 1));
       if (rooms) {
         multiplyInto(scratch, 16, scratch, 0, this.roomLocal, 0);
         for (let n = 0; n < 16; n += 1) rooms[16 * p + n] = scratch[16 + n];
       }
     }
+    this.placeBeads();
     this.footings.upload();
     this.threads.upload();
+    this.tubeRows.upload();
+    this.tubeTints.needsUpdate = this.tubeShares.needsUpdate = true;
+    if (this.drums) this.drums.count = feet;
+    if (this.tubes) this.tubes.count = tubes;
     if (this.rooms) {
       this.rooms.instanceMatrix.needsUpdate = true;
       this.rooms.boundingSphere = null; // as the envelopes'
     }
+    // Each layer drawn where a body is at its level: silhouettes for those far, whole cells near, lines and tubes.
+    const shown = (name, on) => {
+      const group = this.layers.get(name)?.built ? this.layers.get(name).groups[0] : null;
+      if (group) group.visible = on;
+    };
+    shown("silhouette", far > 0);
+    shown("whole", whole > 0);
+    shown("lines", lines > 0);
+    shown("tubes", tubes > 0);
   }
 
   /** Thread p's frame in the picture at the frame last placed: its foot at the origin, its +y the way out, turned by its part's recorded phase. */
@@ -647,14 +773,103 @@ export class RodBacterium extends BodyModel {
     this.partShare[p] = share;
   }
 
-  paint(place, n, colour) {
-    if (place === "filament") {
+  clearPlaces() {
+    this.fill.fill(-1);
+    this.beadCount.fill(0);
+    this.skinned = false;
+  }
+
+  paint(place, n, colour, share) {
+    if (place === "cytoplasm") {
+      this.fill[n] = share ?? -1;
+      if (colour) (this.fillRgb[3 * n] = colour.r), (this.fillRgb[3 * n + 1] = colour.g), (this.fillRgb[3 * n + 2] = colour.b);
+    } else if (place === "motor") {
+      this.beadCount[n] = share ?? 0;
+      if (colour) (this.beadRgb[3 * n] = colour.r), (this.beadRgb[3 * n + 1] = colour.g), (this.beadRgb[3 * n + 2] = colour.b);
+    } else if (place === "filament") {
       this.tintKind[n] = colour === undefined ? 0 : colour === null ? 1 : 2;
       if (colour) (this.tintRgb[3 * n] = colour.r), (this.tintRgb[3 * n + 1] = colour.g), (this.tintRgb[3 * n + 2] = colour.b);
     } else if (place === "envelope") {
+      this.skinned = true;
       this.skinKind[n] = colour ? 2 : 1;
       if (colour) (this.skinRgb[3 * n] = colour.r), (this.skinRgb[3 * n + 1] = colour.g), (this.skinRgb[3 * n + 2] = colour.b);
     }
+  }
+
+  /**
+   * The beads at each motor that shows a flow: as many as painted, on a path that crosses the envelope along the foot's
+   * way out, as long as the rod is wide, each a share of a lap apart, moving out where the count is positive and in where
+   * it is negative as the playhead moves (`beadClock`), and standing still when it does.
+   */
+  placeBeads() {
+    const { beadCount, bodyShown, partBody, bodyMatrices, footLocal, scratch } = this, { through, sunk } = this.foot;
+    let drawn = 0;
+    for (let p = 0; p < this.count; p += 1) {
+      const count = beadCount[p], many = Math.abs(count);
+      if (!many || !bodyShown[partBody[p]]) continue;
+      this.beads ??= this.makeBeads();
+      multiplyInto(scratch, 0, bodyMatrices, 16 * partBody[p], footLocal, 16 * p);
+      const lap = Math.sign(count) * this.beadClock, middle = through / 2 - sunk, out = this.beads.instanceMatrix.array;
+      for (let k = 0; k < many; k += 1) {
+        const y = middle + this.beadPath * ((((k / many + lap) % 1) + 1) % 1 - 0.5), at = 16 * drawn;
+        for (let n = 0; n < 12; n += 1) out[at + n] = scratch[n];
+        for (let n = 0; n < 3; n += 1) out[at + 12 + n] = scratch[12 + n] + y * scratch[4 + n];
+        out[at + 15] = 1;
+        this.beads.setColorAt(drawn, this.colour.setRGB(this.beadRgb[3 * p], this.beadRgb[3 * p + 1], this.beadRgb[3 * p + 2]));
+        drawn += 1;
+      }
+    }
+    if (!this.beads) return;
+    this.beads.count = drawn;
+    this.beads.visible = drawn > 0;
+    this.beads.instanceMatrix.needsUpdate = true;
+    if (this.beads.instanceColor) this.beads.instanceColor.needsUpdate = true;
+  }
+
+  /**
+   * The beads of every motor: one form, an instance for each bead (MOST_BEADS at each motor at most), each in its value's
+   * colour. Their path is as long as the rod is wide and a bead a tenth of that across: the picture's own sizes, so that
+   * they are seen where the body is.
+   */
+  makeBeads() {
+    this.beadPath = (this.forms[0].shape.across_um / 2) * this.perMicron * 2;
+    const mesh = new T.InstancedMesh(new T.IcosahedronGeometry(this.beadPath / 20, 1), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45 }), this.count * MOST_BEADS);
+    mesh.setColorAt(0, this.colour.set(0xffffff));
+    mesh.frustumCulled = false;
+    mesh.raycast = noRaycast;
+    this.root.add(mesh);
+    return mesh;
+  }
+
+  /**
+   * A form's level: its cytoplasm, a solid just inside the cell membrane, cut along the cell's length at each body's
+   * share of the scale (`aSpFill`), in its value's colour, the envelope over it left as it is. Made when first wanted.
+   */
+  makeFills(form) {
+    const { frame, BEVEL } = form.layout, geometry = shellSolid(form.layout, -Math.min(0.05 * frame.equator.apothem, BEVEL / 2));
+    geometry.computeBoundingBox();
+    const size = geometry.boundingBox.getSize(new T.Vector3()), axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+    const low = geometry.boundingBox.min.getComponent(axis), high = geometry.boundingBox.max.getComponent(axis), along = new T.Vector3().setComponent(axis, 1);
+    geometry.setAttribute("aSpFill", new T.InstancedBufferAttribute(new Float32Array(form.bodies.length), 1).setUsage(T.DynamicDrawUsage));
+    const material = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, transparent: true, opacity: 0.85, side: T.DoubleSide });
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uSpAlong = { value: along };
+      shader.uniforms.uSpSpan = { value: new T.Vector2(low, high) };
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute float aSpFill;\nuniform vec3 uSpAlong;\nuniform vec2 uSpSpan;\nvarying float vSpAlong;\nvarying float vSpFill;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvSpAlong = (dot(position, uSpAlong) - uSpSpan.x) / (uSpSpan.y - uSpSpan.x);\n\tvSpFill = aSpFill;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying float vSpAlong;\nvarying float vSpFill;")
+        .replace("void main() {", "void main() {\n\tif (vSpAlong > vSpFill) discard;");
+    };
+    material.customProgramCacheKey = () => "sp-level-fill";
+    const mesh = new T.InstancedMesh(geometry, material, form.bodies.length);
+    mesh.setColorAt(0, this.colour.set(0xffffff));
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    mesh.raycast = noRaycast;
+    this.root.add(mesh);
+    return mesh;
   }
 
   /** Each thread's colour and share, as painted and as its sharpness has it, written for the graphics card once a frame. */
@@ -686,7 +901,7 @@ export class RodBacterium extends BodyModel {
    * The cell under it is not drawn meanwhile: the skin is opaque. Made when first wanted, for each form.
    */
   wearSkin() {
-    const shown = this.carrier === "body";
+    const shown = this.carrier === "body" && this.skinned;
     for (const group of this.inners) group.visible = !shown;
     for (const form of this.forms) {
       if (shown && !form.skins) form.skins = this.makeSkins(form);
@@ -800,6 +1015,40 @@ export class RodBacterium extends BodyModel {
     if (!part?.schematic) return null;
     const lead = !part.illustrated ? "The run's entry says this part's foot is the model's to place: the run does not record where the part stands on the rod." : "The run declares this part's mount an illustration: it does not record where the part stands on the rod.";
     return `${lead} The model puts its thread's foot at the point of the rod's surface nearest that mount, ${lengthWords(this.footMoved(p), this.unit)} from it. Kept in the middle, the picture still centres on the mount the run declares; and nothing is measured to this part, since the run records no place for it.`;
+  }
+
+  /**
+   * A part the model draws that no port binds, outlined as a press finds it (spatial_outline.js): { geometry, most }, the
+   * form it is drawn with and room for its pieces (a body's hairs, or a foot's drum); null where it is not drawn.
+   */
+  ownHull(what, entity) {
+    if (what === "hairs") {
+      const b = this.bindings.findIndex((binding) => binding.body.entity === entity), object = b >= 0 ? this.forms[this.formOf[b]].hairObjects?.[0] : null;
+      return object ? { geometry: object.geometry, most: object.isInstancedMesh ? object.count : 1 } : null;
+    }
+    return what === "foot" && this.drumGeometry && this.turning.some((part) => part.entity === entity) ? { geometry: this.drumGeometry, most: 1 } : null;
+  }
+
+  /** The matrices of that part's pieces in the model's own coordinates at the frame last placed, into `out`: how many, 0 where it is not drawn. */
+  ownMatrices(what, entity, out) {
+    const m = (this.ownScratch ??= new T.Matrix4()), piece = (this.pieceScratch ??= new T.Matrix4());
+    if (what === "hairs") {
+      const b = this.bindings.findIndex((binding) => binding.body.entity === entity), form = b >= 0 ? this.forms[this.formOf[b]] : null, object = form?.hairObjects?.[0];
+      if (!object || !this.bodyShown[b] || this.bodySlot[b] < 0) return 0; // drawn only where its body is drawn whole
+      form.template.updateMatrixWorld(true);
+      const pieces = object.isInstancedMesh ? object.count : 1;
+      for (let k = 0; k < pieces; k += 1) {
+        if (object.isInstancedMesh) object.getMatrixAt(k, piece);
+        else piece.identity();
+        this.cellMatrix(b, m).multiply(object.matrixWorld).multiply(piece).toArray(out, 16 * k);
+      }
+      return pieces;
+    }
+    const p = this.turning.findIndex((part) => part.entity === entity);
+    if (what !== "foot" || p < 0 || !this.drumLocal || !this.bodyShown[this.partBody[p]] || this.bodySlot[this.partBody[p]] < 0) return 0;
+    multiplyInto(this.scratch, 0, this.bodyMatrices, 16 * this.partBody[p], this.footLocal, 16 * p);
+    m.fromArray(this.scratch).multiply(this.drumLocal).toArray(out, 0);
+    return 1;
   }
 
   /** What a press on a part the model draws that no port binds is answered with: a body's hairs, or the drum at a thread's foot. */

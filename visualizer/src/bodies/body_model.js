@@ -41,15 +41,37 @@ import { colourZone, makeZone, showZone } from "../lenses/cell_dress.js";
  *
  *   tint   the place takes the colour of the value at the time shown, on the scale the view already makes; with no
  *          value then, the look of no value. One number, or a category, for the body or for each turning part.
- *
- * Not built, each an entry to come (docs/spatial_replay_v2/BODY_MODELS.md, "Further displays"): `beads`, a flow drawn
- * as beads that cross at a machine, as the Scope view draws a flux; `level`, a level drawn as how full a compartment is.
+ *   beads  a flow (BODY_MODELS.md, "Further displays"): beads that cross the envelope at a machine, as many as the
+ *          value's share of its scale says (beadsOf, never the value counted), moving out where the value is positive
+ *          and in where it is negative (the picture's own way of showing the sign, which the legend says, quoting the
+ *          run's words for it), with the playhead; only for a quantity that states its sign (signedOf).
+ *   level  a level: the compartment filled along its length to the value's share of its scale (fillOf), the envelope
+ *          left glass; a value past the scale's ends is not drawn as a level.
  */
 export const PLACE_DISPLAYS = Object.freeze({
   tint: Object.freeze({ id: "tint", takes: Object.freeze(["scalar", "category"]), built: true, says: "takes the colour of the value at the time shown" }),
-  beads: Object.freeze({ id: "beads", takes: Object.freeze(["rate"]), built: false, says: "a flow drawn as beads that cross there" }),
-  level: Object.freeze({ id: "level", takes: Object.freeze(["scalar"]), built: false, says: "a level drawn as how full the compartment is" }),
+  beads: Object.freeze({ id: "beads", takes: Object.freeze(["rate"]), built: true, says: "a flow drawn as beads that cross there" }),
+  level: Object.freeze({ id: "level", takes: Object.freeze(["scalar"]), built: true, says: "a level drawn as how full the compartment is" }),
 });
+
+/** The most beads a part is drawn with: a value at its scale's end. */
+export const MOST_BEADS = 8;
+
+/** How a quantity states its sign, for `beads`: its `sign` in words, or that it is directed; null where it states none. */
+export const signedOf = (track) => (typeof track?.declared?.quantity?.sign === "string" && track.declared.quantity.sign.trim() ? track.declared.quantity.sign.trim() : track?.directed ? "directed" : null);
+
+/** A level's share of its scale, 0 to 1: null with no value, or where the value lies past the scale's ends. */
+export function fillOf(value, scale) {
+  if (typeof value !== "number" || !Number.isFinite(value) || !(scale?.high >= scale?.low) || value < scale.low || value > scale.high) return null;
+  return scale.high === scale.low ? 0.5 : (value - scale.low) / (scale.high - scale.low);
+}
+
+/** How many beads a rate is drawn with, signed as the value is: its share of the scale's largest magnitude, MOST_BEADS at the end. */
+export function beadsOf(value, scale) {
+  const most = Math.max(Math.abs(scale?.low ?? 0), Math.abs(scale?.high ?? 0));
+  if (typeof value !== "number" || !Number.isFinite(value) || !(most > 0)) return 0;
+  return Math.sign(value) * Math.round(Math.min(1, Math.abs(value) / most) * MOST_BEADS);
+}
 
 /** A level's size on the screen is judged with this much give, so that a body at the edge of one does not flicker between two. */
 const GIVE = 0.1;
@@ -106,6 +128,7 @@ export class Placings {
     this.texture.needsUpdate = true;
     this.uniforms = { uSpPlacings: { value: this.texture }, uSpPlaced: { value: this.count } };
     this.depth = null; // the depth material a shadow of what it places is cast with, made when first wanted
+    this.slottedDepth = null; // and of what it places one row at a time (a slot's)
   }
 
   /** Row k from a matrix of 64 bits (`from`, at `o`), narrowed as written; or nothing drawn (a matrix of naughts). */
@@ -123,7 +146,8 @@ export class Placings {
   }
 
   /** A depth material that places each instance as the picture does: for a form that casts a shadow. */
-  depthMaterial() {
+  depthMaterial(slotted = false) {
+    if (slotted) return (this.slottedDepth ??= placed(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), this, { slotted: true }));
     if (!this.depth) this.depth = placed(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), this);
     return this.depth;
   }
@@ -131,14 +155,23 @@ export class Placings {
   dispose() {
     this.texture.dispose();
     this.depth?.dispose();
+    this.slottedDepth?.dispose();
   }
 }
 
+// A form drawn for one body of a few (a whole cell near the camera: `slot`) reads its row from its geometry (aSpRow).
 const PLACED_COMMON = /* glsl */ `
 uniform sampler2D uSpPlacings;
 uniform int uSpPlaced;
+#ifdef SP_SLOTTED
+attribute float aSpRow;
+#endif
 mat4 spPlacing() {
+#ifdef SP_SLOTTED
+  int row = int(aSpRow + 0.5);
+#else
   int row = gl_InstanceID % uSpPlaced;
+#endif
   return mat4(texelFetch(uSpPlacings, ivec2(0, row), 0), texelFetch(uSpPlacings, ivec2(1, row), 0), texelFetch(uSpPlacings, ivec2(2, row), 0), texelFetch(uSpPlacings, ivec2(3, row), 0));
 }
 `;
@@ -157,7 +190,7 @@ const MARKED = new WeakSet(); // the materials already placed by a texture of pl
  * numbers (`aSpTint`, `aSpShare`), and an instance whose share is naught draws nothing. The material keeps whatever
  * hook it has (a soft rim, the resting look) and stays out of contact shade, whose stand-ins would not place it.
  */
-export function placed(material, placings, { tinted = false } = {}) {
+export function placed(material, placings, { tinted = false, slotted = false } = {}) {
   if (MARKED.has(material)) return material;
   MARKED.add(material);
   const own = (name) => (Object.prototype.hasOwnProperty.call(material, name) ? material[name] : null);
@@ -170,7 +203,7 @@ export function placed(material, placings, { tinted = false } = {}) {
     const normal = T.ShaderChunk.defaultnormal_vertex.replace("transformedNormal = normalMatrix * transformedNormal;", "transformedNormal = normalMatrix * (mat3(spPlacing()) * transformedNormal);");
     const world = T.ShaderChunk.worldpos_vertex.replace("worldPosition = modelMatrix * worldPosition;", "worldPosition = modelMatrix * (spPlacing() * worldPosition);");
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", `#include <common>\n${PLACED_COMMON}${tinted ? TINTED_VERTEX : ""}`)
+      .replace("#include <common>", `#include <common>\n${slotted ? "#define SP_SLOTTED\n" : ""}${PLACED_COMMON}${tinted ? TINTED_VERTEX : ""}`)
       .replace("#include <project_vertex>", project)
       .replace("#include <defaultnormal_vertex>", normal)
       .replace("#include <worldpos_vertex>", world);
@@ -181,7 +214,7 @@ export function placed(material, placings, { tinted = false } = {}) {
         .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= vSpTint;\ndiffuseColor.a *= vSpShare;\nif (vSpShare < 0.001) discard;");
     }
   };
-  material.customProgramCacheKey = () => `${key}|cells-placed${tinted ? "-tinted" : ""}`;
+  material.customProgramCacheKey = () => `${key}|cells-placed${tinted ? "-tinted" : ""}${slotted ? "-slotted" : ""}`;
   material.needsUpdate = true;
   return material;
 }
@@ -190,9 +223,11 @@ export function placed(material, placings, { tinted = false } = {}) {
  * What a drawn object of a model's layout (a mesh, an instanced mesh, a line or points, made once by a builder in the
  * frame its placings stand for, `local` its matrix there) becomes, drawn once for every row of `placings`: one draw
  * however many bodies or parts. An instanced mesh of n pieces is n times the rows' instances, each piece's own matrix
- * read once for every row (the attribute's `meshPerAttribute`). Nothing of it can be pressed.
+ * read once for every row (the attribute's `meshPerAttribute`). With `slot`, it is drawn for that one row of `placings`
+ * alone (its geometry says which: `aSpRow`), as a whole cell is for each of the few bodies near the camera. Nothing of it
+ * can be pressed.
  */
-export function manyOf(object, local, placings) {
+export function manyOf(object, local, placings, slot = null) {
   const rows = placings.count;
   // Placed through three.js's own vertex chunks (`placed`): a material of a shader of its own has none, and is not drawn.
   if ([].concat(object.material ?? []).some((material) => material.isShaderMaterial)) return null;
@@ -204,30 +239,41 @@ export function manyOf(object, local, placings) {
       else own.identity();
       m.multiplyMatrices(local, own).toArray(array, 16 * k);
     }
-    many = new T.InstancedMesh(object.geometry, object.material, 1);
-    many.instanceMatrix = new T.InstancedBufferAttribute(array, 16, false, rows);
-    many.count = pieces * rows;
+    const per = slot === null ? rows : 1;
+    many = new T.InstancedMesh(slot === null ? object.geometry : rowed(object.geometry, slot), object.material, 1);
+    many.instanceMatrix = new T.InstancedBufferAttribute(array, 16, false, per);
+    many.count = pieces * per;
     if (object.instanceColor) {
       // A colour of each piece, read once for every row as its matrix is.
-      many.instanceColor = new T.InstancedBufferAttribute(new Float32Array(object.instanceColor.array), 3, false, rows);
+      many.instanceColor = new T.InstancedBufferAttribute(new Float32Array(object.instanceColor.array), 3, false, per);
     }
   } else if (object.isLine || object.isPoints) {
     const made = object.geometry.clone().applyMatrix4(local), geometry = new T.InstancedBufferGeometry();
     if (made.index) geometry.setIndex(made.index);
     for (const [name, attribute] of Object.entries(made.attributes)) geometry.setAttribute(name, attribute);
-    geometry.instanceCount = rows;
+    if (slot !== null) geometry.setAttribute("aSpRow", new T.BufferAttribute(new Float32Array(made.attributes.position.count).fill(slot), 1));
+    geometry.instanceCount = slot === null ? rows : 1;
     many = new object.constructor(geometry, object.material);
   } else return null;
-  for (const material of [].concat(many.material)) placed(material, placings);
+  for (const material of [].concat(many.material)) placed(material, placings, { slotted: slot !== null });
   many.frustumCulled = false; // its instances stand where their rows put them, not where the form's bounds are
   many.raycast = noRaycast;
   many.castShadow = Boolean(object.castShadow) && object.isMesh;
   many.receiveShadow = Boolean(object.receiveShadow);
-  if (many.castShadow) many.customDepthMaterial = placings.depthMaterial();
+  if (many.castShadow) many.customDepthMaterial = placings.depthMaterial(slot !== null);
   many.renderOrder = object.renderOrder;
   many.visible = object.visible;
   many.userData = { ...object.userData };
   return many;
+}
+
+/** A geometry's own places and faces, with the one row of placings it is drawn at (aSpRow): nothing of them copied. */
+function rowed(geometry, slot) {
+  const out = new T.BufferGeometry();
+  if (geometry.index) out.setIndex(geometry.index);
+  for (const [name, attribute] of Object.entries(geometry.attributes)) out.setAttribute(name, attribute);
+  out.setAttribute("aSpRow", new T.BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(slot), 1));
+  return out;
 }
 
 /**
@@ -300,6 +346,11 @@ export class BodyModel {
     this.bodyTurn = new Float64Array(4 * B);
     for (let b = 0; b < B; b += 1) this.bodyTurn[4 * b + 3] = 1;
     this.bodyShown = new Uint8Array(B);
+    // Each body's level of detail by its own size on the screen (whoever drives the model judges it: `wantedLevel`,
+    // `bodyPixels`), and the level it is drawn at now (`assignLevels`).
+    this.wantedLevel = new Uint8Array(B);
+    this.bodyPixels = new Float64Array(B);
+    this.bodyLevel = new Uint8Array(B);
     this.partAt = new Float64Array(3 * P);
     this.partTurn = new Float64Array(4 * P);
     this.partShown = new Uint8Array(P);
@@ -395,9 +446,22 @@ export class BodyModel {
   /**
    * Colour a place by a value: `colour` a three.js colour (linear); null for a place with no value at the time (the
    * look of no value); undefined for the place's own dress again. `n` is the body (for a place of the body) or the
-   * turning part (for a place of the parts), by its number among all.
+   * turning part (for a place of the parts), by its number among all. `share`, for a level, is its share of its scale
+   * (fillFor, null: no level drawn); for beads, how many, signed (beadsFor).
    */
   paint() {}
+
+  /** Forget what the places showed in the frame before (a level's fill, a flow's beads): each frame paints them again. */
+  clearPlaces() {}
+
+  /** A level's share of its scale as this model draws it (fillOf), and the beads of a rate (beadsOf). */
+  fillFor(value, scale) {
+    return fillOf(value, scale);
+  }
+
+  beadsFor(value, scale) {
+    return beadsOf(value, scale);
+  }
 
   /** Everything painted since the last frame is drawn: called once a frame, after `paint`. */
   painted() {}
@@ -454,18 +518,31 @@ export class BodyModel {
     return layer.groups[0];
   }
 
-  /** The level that fits the screen: `pixels` is how many pixels one of the run's length units covers at the nearest body. */
-  levelFor(pixels) {
+  /** The level that fits the screen: `pixels` is how many pixels one of the run's length units covers at a body, `held` the level it has (kept until the size is clearly another's). */
+  levelFor(pixels, held = this.level) {
     const levels = this.constructor.levels;
     let found = 0;
     for (let k = 1; k < levels.length; k += 1) {
       const from = levels[k].from ?? {}, span = from.machine !== undefined ? this.machineSpan : this.span, least = from.machine ?? from.body;
       if (span === null || least === undefined) continue;
       // The level shown keeps its place until the size is clearly another's.
-      const held = this.level !== null && this.level >= k;
-      if (span * pixels >= least * (held ? 1 - GIVE : 1 + GIVE)) found = k;
+      const kept = held !== null && held >= k;
+      if (span * pixels >= least * (kept ? 1 - GIVE : 1 + GIVE)) found = k;
     }
     return found;
+  }
+
+  /**
+   * Each body at the level its own size asks for (`wantedLevel`), as far as `most`, the level built: whether any body's
+   * changed. A model that draws only a few bodies whole gives its own rule.
+   */
+  assignLevels(most) {
+    let changed = false;
+    for (let b = 0; b < this.bodies; b += 1) {
+      const level = Math.min(this.wantedLevel[b], most ?? 0);
+      if (this.bodyLevel[b] !== level) (this.bodyLevel[b] = level), (changed = true);
+    }
+    return changed;
   }
 
   /** Whether every layer of a level (its number among `levels`) is built. */

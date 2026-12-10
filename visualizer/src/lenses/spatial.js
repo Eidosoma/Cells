@@ -102,7 +102,7 @@ import { SpatialPlayer, neighbourSample, timelineRun } from "../spatial/playhead
 import { Lineup, lineupsOf } from "../spatial/lineup.js";
 import { RANGE_LIMIT, hasEnds, rangeOf } from "../spatial/range.js";
 import { ArmScene, boundsOf } from "./spatial_scene.js";
-import { BodyChoice } from "./spatial_body.js";
+import { BodyChoice, parseOwnId } from "./spatial_body.js";
 import { PathChoice, parsePath } from "./spatial_path.js";
 import { firstReads, undrawnShape } from "./spatial_kinds.js";
 import { colourChoices, scaleOf } from "./spatial_colour.js";
@@ -976,6 +976,7 @@ export class SpatialLens {
   memberPlace(arm, id, time, side) {
     const run = arm.run, source = run.entities.get(id) ? null : sourceOf(run, id); // the reader's `has` takes a member's form too
     if (!source || source.none) return null;
+    if (source.role === "position" && source.member !== undefined) return run.pose(source.track.id, time, side, { entity: id }).position ?? null; // its population's pose track
     if (source.role === "position") {
       const frame = run.frame(source.track.frames[source.place], time, side);
       return frame.available ? frame.position : null;
@@ -1248,7 +1249,7 @@ export class SpatialLens {
     this.outline ??= new Outline(this.stage, this.root);
     const asked = parseEntryId(this.selected), arm = asked ? this.arms.find((one) => one.run.id === asked.runId) : null, entry = arm ? entryOf(arm.run, asked.entryId) : null;
     const ids = entry ? markedBy(arm.run, entry) : null;
-    if (this.outline.set(this.arms, { hover: this.hovered, chosen: parseId(this.selected) ? this.selected : null, marked: ids?.size ? { arm, ids } : null })) this.stage.invalidate();
+    if (this.outline.set(this.arms, { hover: this.hovered, chosen: parseId(this.selected) || parseOwnId(this.selected) ? this.selected : null, marked: ids?.size ? { arm, ids } : null })) this.stage.invalidate();
   }
 
   // What the page asks of every view and this one has no use for.
@@ -1317,7 +1318,8 @@ export class SpatialLens {
 
   /**
    * Draw the runs' bodies with one of the viewer's body models (its id, as `bodies.choices()` gives it), or with the
-   * runs' own recorded shapes (null), which is how every package opens. A model that does not fit the runs shown is
+   * runs' own recorded shapes (null, or the address's word `shapes`), which is how a package opens unless its entries
+   * name a model and an organism this viewer holds (BodyChoice.opening). A model that does not fit the runs shown is
    * not drawn, and the card says why. Asked before the runs are read (the page's address), it is taken up once they are.
    */
   setBody(id) {
@@ -1370,7 +1372,7 @@ export class SpatialLens {
     const chosen = this.selected ? { select: this.selected, time: String(this.player.time), side: this.player.side === "before" ? "before" : null } : { select: null };
     // What colours the picture (`colour=<track id>`, with "@<member id>" for a quantity that lists members).
     const member = this.colourChoice ? this.memberChoice.get(this.colourChoice) : null, colour = this.colourChoice ? `${this.colourChoice}${member ? `@${member}` : ""}` : null;
-    return { body: this.bodies.id, colour, path: this.paths.address(), field: this.fields.address(), exchange: this.exchanges.address(), trails: this.trails.address(), charts: this.workbench.address(), population: this.crowd.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}), ...chosen };
+    return { body: this.bodies.address(), colour, path: this.paths.address(), field: this.fields.address(), exchange: this.exchanges.address(), trails: this.trails.address(), charts: this.workbench.address(), population: this.crowd.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}), ...chosen };
   }
 
   // ------------------------------------------------------------ a population (spatial_population.js)

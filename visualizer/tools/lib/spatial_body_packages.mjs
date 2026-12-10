@@ -14,12 +14,19 @@
 //                      declared shape, which the viewer holds and says in words
 //   rod-taxon          moving-rod, its entry naming the organism of the viewer's own file (taxon 83333)
 //   rod-taxon-none     moving-rod, its entry naming an organism this viewer holds no file for (taxon 562)
+//   medium-taxon       bodies-in-medium, each body's entry naming the organism of the viewer's own file (taxon 83333):
+//                      it opens drawn by its model (the fixtures themselves name no organism)
+//   medium-displays    medium-taxon, each entry showing every display: the stock as a tint of the envelope, the level met
+//                      as a level of the cytoplasm, and a rate of each motor (`motor-rate`, invented, its sign in words)
+//                      as beads at the motor
 //   medium-mixed       bodies-in-medium, body 4's part 2's mount 100 nm off its rod with its foot on it: 31 bodies are
 //                      drawn by their models and body 4 by its declared shape, and the card says why
 //   populations-posed  populations, with a pose track of its bodies (`poses`: each member's place, the fixture's own,
 //                      and a turn about the world's z by (k + 1)(n + 1)/5 of a half turn for member k at saved sample n
 //                      of its epoch, written with w below naught for each odd member) and a box of the population
 //                      placed by it (`body-boxes`), each member turned by its recorded pose
+//   populations-pose-only  the same with no position track of the bodies, and so none of the arrows it places: a member's
+//                      place, its path, its trail and its lineage read from the pose track alone
 //
 // Written for the checks only, and never committed: each is made in a scratch folder. A folder that is there already is
 // not written again, and nothing is deleted.
@@ -36,7 +43,10 @@ export const BODY_VARIANTS = Object.freeze({
   "rod-taxon": "moving-rod",
   "rod-taxon-none": "moving-rod",
   "medium-mixed": "bodies-in-medium",
+  "medium-taxon": "bodies-in-medium",
+  "medium-displays": "bodies-in-medium",
   "populations-posed": "populations",
+  "populations-pose-only": "populations",
 });
 /** The fixtures the variants are made from: each written by the fixture tool before any is made. */
 export const BODY_FIXTURES = Object.freeze([...new Set(Object.values(BODY_VARIANTS))]);
@@ -82,7 +92,32 @@ const EDITS = {
   "rod-taxon": (view) => (view.body_models[0].taxon = 83333),
   "rod-taxon-none": (view) => (view.body_models[0].taxon = 562),
   "medium-mixed": (view) => moveOut(view, "body-3-part-1-frame", 100),
+  "medium-taxon": (view) => view.body_models.forEach((model) => (model.taxon = 83333)),
+  "medium-displays": (view, run, folder) => {
+    // A rate of each motor, signed, written beside the fixture's own arrays: 100 cos(pi (n + k) / 5) Hz at sample n of part k.
+    const arraysFile = path.join(folder, run.source_arrays), arrays = readJson(arraysFile), state = view.tracks.find((track) => track.track_id === "part-state");
+    const of = arrays.arrays["part-state-values"], [samples, parts] = of.shape, block = new Float64Array(samples * parts), resource = `data/rates-${run.run_id}.bin`;
+    for (let n = 0; n < samples; n += 1) for (let k = 0; k < parts; k += 1) block[n * parts + k] = 100 * Math.cos((Math.PI * (n + k)) / 5);
+    const data = Buffer.from(block.buffer), chunk = of.chunks[0];
+    writeFileSync(path.join(folder, path.dirname(run.source_arrays), resource), data);
+    arrays.resources[resource] = { byte_length: data.length, sha256: createHash("sha256").update(data).digest("hex") };
+    arrays.arrays["motor-rate-values"] = { array_id: "motor-rate-values", dtype: "float64", byte_order: "little", order: "C", shape: [samples, parts], axes: ["sample", "entity"], index_maps: {}, chunks: [{ source: { kind: "raw", resource, byte_offset: 0, byte_length: data.length }, row_start: 0, row_count: samples, time_min_s: chunk.time_min_s, time_max_s: chunk.time_max_s, value_min: Math.min(...block), value_max: Math.max(...block) }] };
+    writeJson(arraysFile, arrays);
+    view.tracks.push({ track_id: "motor-rate", kind: "quantity", label: "Motor rate", entity_ids: state.entity_ids, stream_id: state.stream_id, quantity: { meaning: "An invented rate at which each turning part's motor turns", unit: "Hz", role: "rate", sign: "Positive where the motor turns counter-clockwise, seen from outside the cell" }, segments: [{ segment_id: "s0", arrays: { value: "motor-rate-values" }, interpolation: { value: "hold" } }], origin: { kind: "simulated", provider_ref: "fixture", says: "Invented numbers, written as a model's output would be." } });
+    for (const model of view.body_models) {
+      model.taxon = 83333;
+      model.ports.places = model.ports.places.map((item) => (item.track_id === "level-met" ? { ...item, place: "cytoplasm", display: "level" } : item));
+      model.ports.places.push({ track_id: "stock", place: "envelope", display: "tint" }, { track_id: "motor-rate", place: "motor", display: "beads" });
+    }
+  },
   "populations-posed": (view, run, folder) => posed(view, run, folder),
+  "populations-pose-only": (view, run, folder) => {
+    posed(view, run, folder);
+    view.tracks = view.tracks.filter((track) => track.track_id !== "places");
+    view.representations = view.representations.filter((shape) => shape.position_track_id !== "places");
+    // An event's continuity names the places no more: the pose's place is broken at the division instead.
+    if (Array.isArray(view.events)) for (const event of view.events) event.continuity = (event.continuity ?? []).map((item) => (item.track_id === "places" ? { ...item, track_id: "poses" } : item));
+  },
 };
 
 /** A turn about the world's z by `angle`, as [x, y, z, w], written with w below naught where `flip`: the same turn. */
@@ -143,7 +178,7 @@ export function writeBodyPackages(root, fixtures, work, packages, names = Object
     if (!existsSync(unpacked)) {
       cpSync(path.join(fixtures, base), unpacked, { recursive: true });
       const manifest = editViews(unpacked, EDITS[name]);
-      if (name === "populations-posed" && !manifest.required_capabilities.includes("shape_forms@1")) manifest.required_capabilities.push("shape_forms@1");
+      if (name.startsWith("populations-pose") && !manifest.required_capabilities.includes("shape_forms@1")) manifest.required_capabilities.push("shape_forms@1");
       manifest.experiment = { ...manifest.experiment, id: `${manifest.experiment.id}-${name}`, title: `${manifest.experiment.title}: ${name} (a check's own package)` };
       writeJson(path.join(unpacked, MANIFEST), manifest);
     }

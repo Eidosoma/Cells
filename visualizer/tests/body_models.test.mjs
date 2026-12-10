@@ -86,12 +86,12 @@ test("the registry: one table of models, each a kind of body that names no speci
   assert.deepEqual(bodyChoices([]), [], "a scene with no species offers no model");
   // The model's code names no species: its choices come from the scene alone.
   for (const file of ["body_model.js", "binding.js", "registry.js", "rod_bacterium.js"]) assert.ok(!/coli|ecoli|Escherichia/i.test(readFileSync(path.join(ROOT, "src", "bodies", file), "utf8")), `${file} names a species`);
-  // Its ports: a pose, turning parts with a phase and a state where one is recorded, and places for quantities, of which the tinted ones are built.
+  // Its ports: a pose, turning parts with a phase and a state where one is recorded, and places for quantities, each display built.
   assert.equal(RodBacterium.ports.pose, true);
   assert.deepEqual({ ...RodBacterium.ports.turning }, { least: 1, most: Infinity, phase: true, state: "optional" });
-  assert.deepEqual(RodBacterium.ports.places.map((place) => [place.id, place.of, place.display, PLACE_DISPLAYS[place.display].built]), [["envelope", "body", "tint", true], ["filament", "turning", "tint", true], ["motor", "turning", "beads", false], ["cytoplasm", "body", "level", false]]);
-  assert.deepEqual(RodBacterium.placesOf("body").map((place) => place.id), ["envelope"]);
-  assert.deepEqual(RodBacterium.placesOf("turning").map((place) => place.id), ["filament"]);
+  assert.deepEqual(RodBacterium.ports.places.map((place) => [place.id, place.of, place.display, PLACE_DISPLAYS[place.display].built]), [["envelope", "body", "tint", true], ["filament", "turning", "tint", true], ["motor", "turning", "beads", true], ["cytoplasm", "body", "level", true]]);
+  assert.deepEqual(RodBacterium.placesOf("body").map((place) => place.id), ["envelope", "cytoplasm"]);
+  assert.deepEqual(RodBacterium.placesOf("turning").map((place) => place.id), ["filament", "motor"]);
 });
 
 test("the binding by convention, for a run that lists no body_models: the one posed entity is the body, the parts that hang from it by a phase are its turning parts; a run that does not fit is refused in words", async () => {
@@ -217,7 +217,15 @@ test("sizes to scale from the species' file: the envelope's shells, each thread,
   assert.equal(model.levelId, "near");
   const tube = model.tubes.geometry;
   tube.computeBoundingBox();
-  assert.ok(Math.abs(tube.boundingBox.max.y - tube.boundingBox.min.y - 7500) < 20 && model.tubes.count === 5, "five threads 7,500 nm long, one form");
+  // Its one body placed and near enough to be drawn whole: each of its five threads one instance of the tube.
+  model.bodyShown.fill(1);
+  model.partShown.fill(1);
+  model.bodyTurn[3] = 1;
+  for (let p = 0; p < model.count; p += 1) model.partTurn[4 * p + 3] = 1;
+  model.wantedLevel.fill(2);
+  model.assignLevels(2);
+  model.apply(1);
+  assert.ok(Math.abs(tube.boundingBox.max.y - tube.boundingBox.min.y - 7500) < 20 && model.tubes.count === 5, "five threads 7,500 nm long, one form, five instances");
   // The same file in a run that counts in micrometres: every size is a thousandth of the number.
   const micro = { ...binding, unit: "um", perMicron: 1, body: { ...binding.body, capsule: { ...binding.body.capsule, length: 1.5, radius: 0.5 } }, turning: binding.turning.map((part) => ({ ...part, attachment: { ...part.attachment, mount: { ...part.attachment.mount, position: part.attachment.mount.position.map((value) => value / 1000) } } })) };
   assert.equal(RodBacterium.misfit(micro, choice.params), null);
@@ -402,7 +410,10 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
   // The stand-in model again, which builds nothing: what is seen is the order of things.
   let frames = 0;
   const stage = { afterRender: new Set(), invalidate: () => (frames += 1) }, bodies = new BodyChoice({ stage, arms: [], built: true });
-  const slow = new BodyScene(rod, { model: WithMachine, params: {} }, bindings), seen = { view: {}, scale: 1, pixelsPerUnit: () => 200 / 2500 };
+  // (A camera that sees the body: a body off the screen asks for no level, BodyScene.fit.)
+  const slow = new BodyScene(rod, { model: WithMachine, params: {} }, bindings), seen = { view: { camera: new T.PerspectiveCamera(50, 1, 0.1, 100), height: 800 }, group: new T.Group(), scale: 1, pixelsPerUnit: () => 200 / 2500 };
+  seen.view.camera.position.z = 5;
+  seen.view.camera.updateMatrixWorld();
   slow.later = (owing) => bodies.owe(owing);
   // Its one body placed, as `apply` leaves it.
   slow.model.bodyShown[0] = 1;
