@@ -4857,8 +4857,10 @@ def fields_declared(index, fields, sound, tracks):
             keys.update(value for value in named.values() if isinstance(value, str))
             levels = entry.get("levels") if isinstance(entry.get("levels"), list) else []
             for level in levels:
-                if isinstance(level, dict):
-                    keys.update(level.get(role) for role in ("value", "validity"))
+                if isinstance(level, dict):  # a level's array named in words (a list or an object
+                    # there is field.level, said where its form is held: A1 of this round's search)
+                    named = (level.get(role) for role in ("value", "validity"))
+                    keys.update(value for value in named if isinstance(value, str))
     held = (index.arrays[key] for key in keys if isinstance(key, str) and key in index.arrays)
     return sum(math.prod(d["shape"]) * C.DTYPES[d["dtype"]][1] for d in held)
 

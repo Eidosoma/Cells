@@ -2401,6 +2401,15 @@ def test_chunks_that_share_bytes_are_refused_before_any_is_read(tmp_path):
         "print(sorted({item['code'] for item in report['problems']}))\n"
     )
     assert bounded(code) == "['size.cap']\n"
+    # A level whose value or validity is a list or an object is field.level, as the reader says,
+    # and nothing throws (A1 of this round's search: the declared bytes took it into a set).
+    view_path = next((tmp_path / "medium" / "runs").glob("*/view.json"))
+    view = json.loads(view_path.read_bytes())
+    entry = next(track for track in view["tracks"] if track["kind"] == "field")["segments"][0]
+    entry["levels"] = [{"value": ["x"], "validity": {"a": 1}}]
+    view_path.write_text(json.dumps(view) + "\n")
+    codes = {item["code"] for item in V.check(tmp_path / "medium")["problems"]}
+    assert "field.level" in codes, codes
 
 
 def test_many_maps_over_many_axes_cost_their_maps(tmp_path):
