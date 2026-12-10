@@ -7033,6 +7033,7 @@ def test_live_motor_session_host_contract_refusals_export_and_d148(monkeypatch):
         "drag": False,
         "torque": False,
         "locked": True,
+        "ports": False,
     }
     assert not dict(spec_coup_only.model.kinds)[transporter.KIND_ID].scheduled_direction
     with pytest.raises(ConfigError, match="live_session_capability_unavailable"):
@@ -7422,4 +7423,776 @@ def test_live_motor_session_host_contract_refusals_export_and_d148(monkeypatch):
     )
     for k in vars(obs_default):
         assert getattr(obs_default, k).tobytes() == getattr(obs_explicit, k).tobytes(), k
+
+
+def test_live_moving_field_session_host_math_propulsion_boundaries_and_refusals():
+    """FR-88 host-only contract (Tier 2, zero JAX compiles, < 3 s cold):
+    1) Boundary mapper exactness (periodic half-open [low, high) + wrap recovery, cancellation-free
+       wall-distance reflection including +-1e-20 & multi-bounce & wall_margin_m, clamp, strict,
+       grid_reflect across neumann/dirichlet/periodic faces, velocity sign flips, fail-closed checks);
+    2) GrandResistanceCoupling symmetric Jacobi equilibration across 1e14 SI diagonal scale ratio,
+       complete-block enforcement (refusing partial coupled subsets & multi-rotor uncoupled sets),
+       Schur-complement consistency enforced across BOTH set_controls AND inherited set_rotor_controls
+       (coupling_resistance & drag), PropulsionMobilityCoupling kinematic-only scope, SO(3) orientation
+       validation, and constant-turning circular-arc body-frame vs lab-frame pose refinement;
+    3) Adviser Amendment 1 prescribed-prefix preservation & hold-waypoint export (K_exch=4,
+       step 0->0 & step 8->1 loaded at step 9 + live suffix + boundary-override & 1-ULP decimal
+       cases), synthetic hold distinction (`is_position_change=False`), and 0-ULP apply_event parity;
+    4) Adviser Amendment 2 exact neutral `sample_field_at()` bit-for-bit parity with
+       `continuum_field_exchange.py:1756-1765` on overlapping Phase 2a footprints (`sigma_p < 1`);
+    5) All 11 new FR-88 named fail-closed refusals + strong exception guarantee on atomic
+       `set_controls(...)`."""
+    import dataclasses
+    import json
+
+    from cells.definitions import pump_composite_spec as cs
+    from cells.execution.live_session import (
+        GrandResistanceCoupling,
+        LiveMotorSession,
+        PropulsionMobilityCoupling,
+    )
+    from cells.laws.cycles import ion_rotary_serial
+    from cells.numerics import continuum_grid as cg
+    from cells.operators import continuum_field_exchange as cfe
+
+    SERIAL = ion_rotary_serial.DECLARED_ID
+
+    def serial_pop(name="m0", ion="X", c=60, e_kt=3.200827785449053, ki=6.705810166865249e-4,
+                   k=3.612854493341793e-5, n_end="a"):
+        return dict(
+            id=name, host="membrane_0", law=SERIAL, orientation={"N": n_end}, capacity_fmol_s=k,
+            roles={"ion": ion},
+            parameters={"steps_per_turn": c, "intermediate_energy_kT": e_kt, "inhibition_k_mM": ki},
+            held_rows=[], one_way=True,
+        )
+
+    def _make_grand_resistance_si(g: int, scale: float = 1.0):
+        """Construct a well-conditioned mixed-unit SI (6+G)x(6+G) SPD grand resistance matrix
+        spanning a ~1.2e14 diagonal scale ratio."""
+        r_bb = np.diag(
+            np.array([2.0e-8, 2.4e-8, 2.4e-8, 2.5e-20, 3.2e-20, 3.2e-20], dtype=np.float64) * scale
+        )
+        r_vo = np.array(
+            [[0.0, 1.0e-15, -0.5e-15], [1.0e-15, 0.0, 0.8e-15], [-0.5e-15, 0.8e-15, 0.0]],
+            dtype=np.float64,
+        ) * scale
+        r_bb[:3, 3:] = r_vo
+        r_bb[3:, :3] = r_vo.T
+        r_bs = np.zeros((6, g), dtype=np.float64)
+        r_bs[0, :] = -4.0e-16 * scale
+        r_bs[3, :] = 1.5e-22 * scale
+        for j in range(g):
+            r_bs[1, j] = (2.0e-17 if j % 2 == 0 else -2.0e-17) * scale
+            r_bs[5, j] = (1.0e-23 if j % 2 == 0 else -1.0e-23) * scale
+        r_ss = np.full((g, g), 1.0e-24 * scale, dtype=np.float64)
+        np.fill_diagonal(r_ss, 2.0e-22 * scale)
+        r_grand = np.zeros((6 + g, 6 + g), dtype=np.float64)
+        r_grand[:6, :6] = r_bb
+        r_grand[:6, 6:] = r_bs
+        r_grand[6:, :6] = r_bs.T
+        r_grand[6:, 6:] = r_ss
+        return r_grand
+
+    # 1. Mixed-unit SI GrandResistanceCoupling equilibration (1.2e14 diagonal scale ratio).
+    r_grand5 = _make_grand_resistance_si(5)
+    diag5 = np.diag(r_grand5)
+    assert float(np.max(diag5) / np.min(diag5)) > 1e14
+    gr5 = GrandResistanceCoupling(
+        rotor_ids=("r0", "r1", "r2", "r3", "r4"),
+        matrix_si=r_grand5,
+        coupling_id="g5",
+    )
+    m_v5, m_w5 = gr5.propulsion_mobility()
+    r_eff5_pn = gr5.effective_shaft_resistance_pN_nm_s_per_rad()
+    assert not m_v5.flags.writeable and not m_w5.flags.writeable and not r_eff5_pn.flags.writeable
+    omega5 = np.array([620.0, -580.0, 610.0, 605.0, 615.0], dtype=np.float64)
+    u5 = np.concatenate((m_v5 @ omega5, m_w5 @ omega5))
+    v_full5 = np.concatenate((u5, omega5))
+    p_grand = float(v_full5 @ r_grand5 @ v_full5)
+    p_eff = float(omega5 @ (r_eff5_pn * 1e-21) @ omega5)
+    assert abs(p_grand - p_eff) / p_eff <= 1e-14
+    inv_sqrt_db = 1.0 / np.sqrt(np.diag(r_grand5[:6, :6]))
+    w_res = inv_sqrt_db * (r_grand5[:6, :6] @ u5 + r_grand5[:6, 6:] @ omega5)
+    w_scale = np.max(np.abs(inv_sqrt_db * (r_grand5[:6, 6:] @ omega5)))
+    assert float(np.max(np.abs(w_res)) / w_scale) <= 1e-14
+
+    # Malformed GrandResistanceCoupling & PropulsionMobilityCoupling refusals.
+    asym5 = r_grand5.copy()
+    asym5[0, 6] += 1e-12
+    non_spd5 = r_grand5.copy()
+    non_spd5[6, 6] = -1e-22
+    for bad_fn in (
+        lambda: GrandResistanceCoupling(rotor_ids=(), matrix_si=np.eye(6)),
+        lambda: GrandResistanceCoupling(rotor_ids=("r0", "r0"), matrix_si=np.eye(8)),
+        lambda: GrandResistanceCoupling(rotor_ids=("r0",), matrix_si=np.eye(6)),
+        lambda: GrandResistanceCoupling(rotor_ids=("r0", "r1", "r2", "r3", "r4"), matrix_si=asym5),
+        lambda: GrandResistanceCoupling(rotor_ids=("r0", "r1", "r2", "r3", "r4"), matrix_si=non_spd5),
+        lambda: GrandResistanceCoupling(rotor_ids=("r0",), matrix_si=np.eye(7, dtype=bool)),
+        lambda: GrandResistanceCoupling(rotor_ids=("r0",), matrix_si=np.eye(7), tolerance_rtol=0.0),
+        lambda: PropulsionMobilityCoupling(rotor_ids=("r0",), linear_m_per_rad=[[1.0, 2.0]] * 3, angular_per_rad=[[0.0]] * 3),
+        lambda: PropulsionMobilityCoupling(rotor_ids=("r0",), linear_m_per_rad=[[float("nan")]] * 3, angular_per_rad=[[0.0]] * 3),
+    ):
+        with pytest.raises(ConfigError, match="live_session_invalid_propulsion"):
+            bad_fn()
+
+    # 2. Complete-block GrandResistanceCoupling enforcement & mechanical consistency across ALL
+    #    load setters (set_controls AND inherited set_rotor_controls), plus PropulsionMobilityCoupling
+    #    kinematic-only scope and SO(3) orientation validation.
+    r_grand3 = _make_grand_resistance_si(3, scale=1.0)
+    gr3 = GrandResistanceCoupling(rotor_ids=("r0", "r1", "r2"), matrix_si=r_grand3, coupling_id="g3")
+    r_eff3 = gr3.effective_shaft_resistance_pN_nm_s_per_rad()
+
+    r_grand3_alt = _make_grand_resistance_si(3, scale=1.25)
+    gr3_alt = GrandResistanceCoupling(
+        rotor_ids=("r0", "r1", "r2"), matrix_si=r_grand3_alt, coupling_id="g3"
+    )
+    r_eff3_alt = gr3_alt.effective_shaft_resistance_pN_nm_s_per_rad()
+
+    r_grand1 = _make_grand_resistance_si(1, scale=1.0)
+    gr1 = GrandResistanceCoupling(rotor_ids=("r3",), matrix_si=r_grand1)
+    gamma3_rad = float(gr1.effective_shaft_resistance_pN_nm_s_per_rad()[0, 0])
+    gamma3_hz = gamma3_rad * (2.0 * math.pi)
+
+    r_grand1_alt = _make_grand_resistance_si(1, scale=1.5)
+    gr1_alt = GrandResistanceCoupling(rotor_ids=("r3",), matrix_si=r_grand1_alt)
+    gamma3_hz_alt = float(gr1_alt.effective_shaft_resistance_pN_nm_s_per_rad()[0, 0]) * (2.0 * math.pi)
+
+    raw_prop = trapezoid_booked(
+        rotor_world(
+            [serial_pop(f"m{i}") for i in range(5)],
+            [
+                shaft("r0", "m0", (float(r_eff3[0, 0]), "rad_per_s"), 1, external_source=None),
+                shaft("r1", "m1", (float(r_eff3[1, 1]), "rad_per_s"), 1, external_source=None),
+                shaft("r2", "m2", (float(r_eff3[2, 2]), "rad_per_s"), 1, external_source=None),
+                shaft("r3", "m3", (gamma3_hz, "Hz"), 1, external_source=None),
+                shaft("r4", "m4", (gamma3_rad, "rad_per_s"), 1, external_source=None),
+            ],
+            [],
+            end=0.008,
+            x=(3.981069147e-5, 1.0e-4),
+        )
+    )
+    raw_prop["model"]["temperature_K"] = 310.15
+    raw_prop["execution"]["dt"] = 1e-3
+    raw_prop["execution"]["jit"] = False
+    raw_prop["experiment"].pop(transporter.ROTOR_SCHEDULE_KEY, None)
+    raw_prop["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
+        dict(
+            id="g3",
+            rotors=["r0", "r1", "r2"],
+            resistance=dict(per="rad_per_s", matrix=r_eff3.tolist()),
+        )
+    ]
+    spec_prop = parse_spec(raw_prop)
+
+    # Partial coupled subset ("r0", "r1"), mixed coupled+uncoupled ("r0", "r3"), and multi-rotor
+    # uncoupled ("r3", "r4") MUST be refused fail-closed in v1 (`live_session_invalid_propulsion`).
+    gr_partial = GrandResistanceCoupling(rotor_ids=("r0", "r1"), matrix_si=_make_grand_resistance_si(2))
+    gr_mixed = GrandResistanceCoupling(rotor_ids=("r0", "r3"), matrix_si=_make_grand_resistance_si(2))
+    gr_unc2 = GrandResistanceCoupling(rotor_ids=("r3", "r4"), matrix_si=_make_grand_resistance_si(2))
+    for bad_prop in (
+        "not_a_mapping",
+        {"": gr3},
+        {"b": "not_a_coupling"},
+        {"b": gr_partial},
+        {"b": gr_mixed},
+        {"b": gr_unc2},
+        {"b": GrandResistanceCoupling(rotor_ids=("r3",), matrix_si=r_grand1, coupling_id="g3")},
+        {"b": GrandResistanceCoupling(rotor_ids=("r0", "r1", "r2"), matrix_si=r_grand3, coupling_id="no_such")},
+    ):
+        with pytest.raises(ConfigError, match="live_session_invalid_propulsion"):
+            LiveMotorSession(spec_prop, propulsion=bad_prop)  # type: ignore[arg-type]
+
+    # Perturbed GrandResistanceCoupling (1% off-diagonal) refused fail-closed.
+    r_grand3_pert = r_grand3.copy()
+    r_grand3_pert[6, 7] *= 1.01
+    r_grand3_pert[7, 6] = r_grand3_pert[6, 7]
+    gr3_pert = GrandResistanceCoupling(
+        rotor_ids=("r0", "r1", "r2"), matrix_si=r_grand3_pert, coupling_id="g3"
+    )
+    with pytest.raises(ConfigError, match="live_session_propulsion_resistance_mismatch"):
+        LiveMotorSession(spec_prop, propulsion={"body_coupled": gr3_pert})
+
+    # Permuted rotor_ids order on GrandResistanceCoupling matches permuted physical block!
+    perm_idx = [0, 1, 2, 3, 4, 5, 8, 6, 7]
+    r_grand3_perm = r_grand3[np.ix_(perm_idx, perm_idx)]
+    gr3_perm = GrandResistanceCoupling(
+        rotor_ids=("r2", "r0", "r1"), matrix_si=r_grand3_perm, coupling_id="g3"
+    )
+
+    sess_p = LiveMotorSession(
+        spec_prop,
+        propulsion={"body_c": gr3_perm, "body_u": gr1},
+    )
+    # Non-field session refuses field-specific methods with `live_session_no_continuum_field` and
+    # `live_ports=True` with `live_session_capability_unavailable`.
+    with pytest.raises(ConfigError, match="live_session_capability_unavailable"):
+        LiveMotorSession(spec_prop, live_ports=True)
+    for field_call in (
+        lambda: sess_p.field_readout(),
+        lambda: sess_p.sample_field_at(),
+        lambda: sess_p.map_port_positions({"p0": (0.0, 0.0, 0.0)}),
+        lambda: sess_p.export_continuum_trajectories(),
+    ):
+        with pytest.raises(ConfigError, match="live_session_no_continuum_field"):
+            field_call()
+
+    # Adviser Amendment 2: inherited `set_rotor_controls` MUST refuse changing coupling_resistance
+    # or drag without matching GrandResistanceCoupling, leaving state unchanged!
+    before_p_ctrl = sess_p.current_controls
+    with pytest.raises(ConfigError, match="live_session_propulsion_resistance_mismatch"):
+        sess_p.set_rotor_controls(coupling_resistance={"g3": r_eff3_alt})
+    assert sess_p.current_controls == before_p_ctrl
+    with pytest.raises(ConfigError, match="live_session_propulsion_resistance_mismatch"):
+        sess_p.set_rotor_controls(drag={"r3": gamma3_hz_alt})
+    assert sess_p.current_controls == before_p_ctrl
+
+    # Changing direction alone keeps R_phys identical -> admitted on set_rotor_controls!
+    sess_p.set_rotor_controls(directions={"r0": -1})
+    # Atomic set_controls updating BOTH coupling_resistance/drag AND matching GrandResistanceCoupling succeeds!
+    res_atomic = sess_p.set_controls(
+        coupling_resistance={"g3": r_eff3_alt},
+        drag={"r3": gamma3_hz_alt},
+        propulsion={"body_c": gr3_alt, "body_u": gr1_alt},
+    )
+    assert res_atomic.rotors is not None and res_atomic.ports is None
+    assert sess_p.propulsion_couplings["body_c"] == gr3_alt
+
+    # Check propulsion_readout in body frame vs SO(3) lab frame + orientation refusals.
+    pr_body = sess_p.propulsion_readout()
+    assert pr_body["body_c"].frame == "body"
+    assert pr_body["body_c"].total_viscous_power_pJ_s is not None
+    assert pr_body["body_c"].total_viscous_power_pJ_s > 0.0
+    ang = 0.7
+    q_z = np.array(
+        [[math.cos(ang), -math.sin(ang), 0.0], [math.sin(ang), math.cos(ang), 0.0], [0.0, 0.0, 1.0]]
+    )
+    pr_lab = sess_p.propulsion_readout(orientations={"body_c": q_z})
+    assert pr_lab["body_c"].frame == "lab" and pr_lab["body_u"].frame == "body"
+    np.testing.assert_allclose(
+        pr_lab["body_c"].linear_velocity_m_per_s,
+        q_z @ pr_body["body_c"].linear_velocity_m_per_s,
+        rtol=1e-14,
+        atol=0.0,
+    )
+    for bad_q in (
+        "bad_map",
+        {"unknown_body": q_z},
+        {"body_c": np.diag([-1.0, 1.0, 1.0])},  # reflection det = -1
+        {"body_c": np.eye(3) * 1.1},
+        {"body_c": np.eye(2)},
+        {"body_c": np.full((3, 3), float("nan"))},
+    ):
+        with pytest.raises(ConfigError, match="live_session_invalid_orientation"):
+            sess_p.propulsion_readout(orientations=bad_q)  # type: ignore[arg-type]
+
+    # Explicit scope distinction: PropulsionMobilityCoupling is kinematic-only (no R_phys check).
+    kin_map = PropulsionMobilityCoupling(
+        rotor_ids=("r0", "r1", "r2"),
+        linear_m_per_rad=((1e-8, 1e-8, 1e-8), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
+        angular_per_rad=((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (1e-3, 0.0, 0.0)),
+        coupling_id="g3",
+    )
+    sess_p.set_propulsion_couplings({"kin_body": kin_map})
+    # Mutating coupling_resistance on set_rotor_controls succeeds with PropulsionMobilityCoupling.
+    sess_p.set_rotor_controls(coupling_resistance={"g3": r_eff3})
+    assert sess_p.propulsion_readout()["kin_body"].total_viscous_power_pJ_s is None
+
+    # 3. Adviser Amendment 2: Constant-turning circular-arc reference & pose-refinement test!
+    # Free rotor under constant torque tau=4.0, drag=1.0 -> exact constant omega = 4.0 rad/s.
+    # M_v = [v0/omega, 0, 0]^T, M_Omega = [0, 0, Omega0/omega]^T -> quarter circle Omega0*T = pi/2.
+    T_arc = 0.016
+    omega_const = 4.0
+    v0_arc = 2.0e-5  # 20 um/s
+    w0_arc = (0.5 * math.pi) / T_arc  # quarter-turn in T_arc seconds
+    R_arc = v0_arc / w0_arc
+    x_exact = np.array([R_arc * math.sin(w0_arc * T_arc), R_arc * (1.0 - math.cos(w0_arc * T_arc)), 0.0])
+
+    raw_arc = rotor_world(
+        [],
+        [shaft("f0", None, (1.0, "rad_per_s"), 1, external_source="ext")],
+        [dict(rotor_id="f0", torque=[{"time": 0.0, "torque_pN_nm": omega_const}])],
+        end=T_arc,
+    )
+    raw_arc["execution"]["dt"] = 1e-3
+    raw_arc["execution"]["jit"] = False
+    spec_arc = parse_spec(raw_arc)
+    arc_coupling = PropulsionMobilityCoupling(
+        rotor_ids=("f0",),
+        linear_m_per_rad=((v0_arc / omega_const,), (0.0,), (0.0,)),
+        angular_per_rad=((0.0,), (0.0,), (w0_arc / omega_const,)),
+    )
+
+    from cells.execution import schedule as exec_schedule
+    from cells.execution.state import Checkpoint
+
+    def _rot_z(theta: float) -> np.ndarray:
+        c, s = math.cos(theta), math.sin(theta)
+        return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+
+    def _host_advance_session(sess: LiveMotorSession, n_steps_adv: int):
+        """Pure-NumPy host stepping (zero JAX compile/dispatch) keeping Checkpoint exact."""
+        impl_h = sess._model
+        st_h = impl_h.STATE_TYPE(*(np.asarray(v) for v in sess._checkpoint.state))
+        p_h = sess._host_layout
+        dt_h = sess.dt
+        t0_h = sess.time
+        st_start = st_h
+        for s_i in range(n_steps_adv):
+            t_cur = (sess.step_index + s_i) * dt_h
+            ctrl_h = sess._build_control_row(t_cur)
+            st_h, ok_h = impl_h.imex_step(st_h, dt_h, ctrl_h, p_h, xp=np)
+            assert bool(ok_h)
+        new_step = sess.step_index + n_steps_adv
+        new_t = float(new_step) * dt_h
+        sess._checkpoint = Checkpoint(
+            st_h,
+            sess._checkpoint.layout,
+            new_t,
+            new_step,
+            exec_schedule.event_index(sess.spec, new_t),
+        )
+        dth = np.asarray(st_h.rotor_angle_rad, dtype=np.float64) - np.asarray(
+            st_start.rotor_angle_rad, dtype=np.float64
+        )
+        omega_end = sess._instantaneous_omega(st_h, new_t)
+        return sess._build_propulsion_states(
+            omega_end, orientations=None, delta_theta_all=dth, dt_seg=new_t - t0_h
+        )
+
+    euler_errs: list[float] = []
+    mid_errs: list[float] = []
+    for n_seg in (4, 8, 16):
+        steps_per_seg = 16 // n_seg
+        dt_seg = T_arc / n_seg
+        x_euler = np.zeros(3)
+        x_mid = np.zeros(3)
+        q_cur = np.eye(3)
+        body_sum = np.zeros(3)
+        with LiveMotorSession(spec_arc, propulsion={"swimmer": arc_coupling}) as s_arc:
+            for _ in range(n_seg):
+                # Instantaneous lab velocity at start of segment using propulsion_readout(orientations=...)
+                pr_k = s_arc.propulsion_readout(orientations={"swimmer": q_cur})["swimmer"]
+                seg_prop = _host_advance_session(s_arc, steps_per_seg)
+                bp = seg_prop["swimmer"]
+                assert bp.frame == "body"
+                assert bp.body_frame_integrated_displacement_m is not None
+                assert bp.body_frame_integrated_rotation_rad is not None
+                ds_b = bp.body_frame_integrated_displacement_m
+                dth_b = bp.body_frame_integrated_rotation_rad
+                body_sum += ds_b
+                # 1st-order Euler using lab velocity at segment start
+                x_euler = x_euler + pr_k.linear_velocity_m_per_s * dt_seg
+                # 2nd-order midpoint Lie-group update using exact body-frame integrals
+                q_mid = q_cur @ _rot_z(0.5 * float(dth_b[2]))
+                x_mid = x_mid + q_mid @ ds_b
+                q_cur = q_cur @ _rot_z(float(dth_b[2]))
+        # Body-frame velocity integral (v0*T, 0, 0) MUST differ decisively from lab chord (R, R, 0)!
+        np.testing.assert_allclose(body_sum, [v0_arc * T_arc, 0.0, 0.0], rtol=1e-13, atol=1e-20)
+        assert float(np.linalg.norm(body_sum - x_exact)) > 0.5 * R_arc
+        euler_errs.append(float(np.linalg.norm(x_euler - x_exact)))
+        mid_errs.append(float(np.linalg.norm(x_mid - x_exact)))
+    # Verify 1st-order Euler (~2x per halving) and 2nd-order midpoint (~4x per halving) refinement!
+    assert euler_errs[0] / euler_errs[1] > 1.8 and euler_errs[1] / euler_errs[2] > 1.8
+    assert mid_errs[0] / mid_errs[1] > 3.9 and mid_errs[1] / mid_errs[2] > 3.9
+    assert mid_errs[-1] < 1e-3 * R_arc
+
+    # 4. Continuum moving-port host tests: boundaries, prescribed-prefix preservation (Adviser
+    #    Amendment 1), exact neutral sample_field_at (Adviser Amendment 2), and all refusals.
+    def _field_host_raw(
+        *,
+        overlap_mode: str = cfe.OVERLAP_PARTITIONED,
+        k_exch: int = 4,
+        end: float = 0.024,
+        n_ports: int = 2,
+        x_bc: str = "neumann",
+        trajectories: dict | None = None,
+    ):
+        raw = copy.deepcopy(raw_arc)
+        raw["experiment"]["end_time"] = end
+        raw["experiment"]["observation_times"] = [0.0, end]
+        raw["execution"]["max_steps"] = 64
+        raw["model"]["species"].append(dict(id="S", valence=0, standard_mu_RT=0.0))
+        for nd in (*raw["model"]["cells"], *raw["model"]["extracellular"]):
+            nd["initial_amount_fmol"]["S"] = 2.0 * nd["volume_pL"]
+        raw["model"]["membranes"][0]["permeability_m_per_s"]["S"] = 0.0
+        raw["execution"]["material_balance_atol_fmol"]["S"] = 1e-10
+
+        v_vox = 1.0  # 10 um cube = 1 pL
+        init_pos = [
+            [10e-6, 15e-6, 5e-6],
+            [50e-6, 15e-6, 5e-6],
+        ][:n_ports]
+        ports = []
+        for p_i in range(n_ports):
+            oid = f"port_{p_i}"
+            mid = f"membrane_port_{p_i}"
+            # Linear gradient 1.0 + 2.0 * x / 100e-6 -> evaluate initial concentration at pos0
+            c_init = 1.0 + 2.0 * (init_pos[p_i][0] / 100e-6)
+            # Note: with trilinear on uniform/linear gradient, use exact sample below after grid build.
+            raw["model"]["extracellular"].append(
+                dict(
+                    id=oid,
+                    volume_pL=v_vox,
+                    initial_amount_fmol={
+                        s["id"]: (c_init if s["id"] == "S" else 1.0) for s in raw["model"]["species"]
+                    },
+                    fixed_charge_equivalent_fmol=-sum(
+                        s["valence"] * 1.0 for s in raw["model"]["species"]
+                    ),
+                    initial_charge_C=0.0,
+                    reservoir=False,
+                    boundary_potential_V=0.0,
+                )
+            )
+            raw["model"]["membranes"].append(
+                dict(
+                    id=mid,
+                    inside="cell_0",
+                    outside=oid,
+                    area_m2=raw["model"]["membranes"][0]["area_m2"],
+                    capacitance_F=raw["model"]["membranes"][0]["capacitance_F"],
+                    permeability_m_per_s={s["id"]: 0.0 for s in raw["model"]["species"]},
+                    law="cells.route.constant_field@1",
+                    pump=None,
+                    calcium_pump=None,
+                )
+            )
+            raw["experiment"]["membrane_controls"].append(
+                dict(membrane_id=mid, schedule=[{"time": 0.0, "availability": 1.0}])
+            )
+            ports.append(
+                {
+                    "id": f"p{p_i}",
+                    "outside_node": oid,
+                    "footprint": {"law": "trilinear"},
+                    "exchange_interval_steps": k_exch,
+                    "initial_position_m": init_pos[p_i],
+                }
+            )
+        raw["execution"]["extracellular_capacity"] = 1 + n_ports
+        raw["execution"]["membrane_capacity"] = 1 + n_ports
+        raw = cs.frozen_definition(raw)
+        x_low_bc = {"kind": "dirichlet", "concentration_mM": {"S": 1.0}} if x_bc == "dirichlet" else {"kind": "neumann"}
+        x_high_bc = {"kind": "dirichlet", "concentration_mM": {"S": 3.0}} if x_bc == "dirichlet" else {"kind": "neumann"}
+        grid_shape = [10, 4, 1]
+        low_m = [0.0, 0.0, 0.0]
+        spacing_m = [10e-6, 10e-6, 10e-6]
+        # Build explicit 3D linear-in-x grid so initial sample matches exactly.
+        nx, ny, nz = grid_shape
+        xs = (np.arange(nx) + 0.5) * spacing_m[0]
+        c_arr = np.broadcast_to((1.0 + 2.0 * xs / (nx * spacing_m[0]))[None, None, :], (nz, ny, nx)).copy()
+        idx0, w0 = cg.compute_stencils(
+            np.asarray(init_pos, dtype=np.float64),
+            np.asarray(low_m, dtype=np.float64),
+            np.asarray(spacing_m, dtype=np.float64),
+            (nx, ny, nz),
+            np.asarray([False, True, False]),
+            np.full(n_ports, cg.FOOTPRINT_TRILINEAR, dtype=np.int64),
+            np.zeros(n_ports, dtype=np.float64),
+            8,
+            xp=np,
+        )
+        c0_samp = cg.sample_ports(c_arr[None, ...] * v_vox, idx0, w0, xp=np)[0] / v_vox
+        for p_i in range(n_ports):
+            raw["model"]["extracellular"][1 + p_i]["initial_amount_fmol"]["S"] = float(c0_samp[p_i]) * v_vox
+        raw["model"]["operators"].append(
+            {
+                "law": cfe.LAW_ID,
+                "overlap_mode": overlap_mode,
+                "grid": {
+                    "shape": grid_shape,
+                    "low_m": low_m,
+                    "spacing_m": spacing_m,
+                    "boundaries": {
+                        "x_low": x_low_bc,
+                        "x_high": x_high_bc,
+                        "y_low": {"kind": "periodic"},
+                        "y_high": {"kind": "periodic"},
+                        "z_low": {"kind": "neumann"},
+                        "z_high": {"kind": "neumann"},
+                    },
+                },
+                "species": [
+                    {
+                        "id": "S",
+                        "diffusivity_m2_per_s": 1e-10,
+                        "initial": {"form": "explicit_array", "concentration_mM": c_arr.tolist()},
+                        "catalogue": None,
+                        "evidence": None,
+                    }
+                ],
+                "ports": ports,
+            }
+        )
+        raw["experiment"][cfe.TRAJECTORIES_KEY] = {} if trajectories is None else trajectories
+        return raw
+
+    spec_f2 = parse_spec(_field_host_raw(overlap_mode=cfe.OVERLAP_PARTITIONED, k_exch=4, n_ports=2))
+    sess_f2 = LiveMotorSession(spec_f2)
+    assert sess_f2.has_continuum_field and sess_f2.capabilities["ports"] is True
+    assert sess_f2.port_ids == ("p0", "p1") and sess_f2.exchange_interval_steps == 4
+
+    # 4a. Boundary mapping exactness (periodic half-open + cancellation-free wall-distance reflect
+    #     + clamp + strict + dirichlet grid_reflect + velocity sign flips).
+    L_x, L_y = 100e-6, 40e-6
+    for y_raw in (0.0, 0.5 * L_y, L_y, -1e-20, -1e-6, 2.25 * L_y, -2.25 * L_y):
+        mp = sess_f2.map_port_positions({"p0": (50e-6, y_raw, 5e-6)}, boundary_mode="grid_reflect")
+        ym = mp.positions_m["p0"][1]
+        wy = mp.wrap_counts["p0"][1]
+        assert 0.0 <= ym < L_y
+        assert abs((ym + wy * L_y) - y_raw) <= 2e-15 * max(L_y, abs(y_raw))
+
+    for x_raw, exp_x, exp_rc, exp_sgn in (
+        (0.0, 0.0, 0, 1),
+        (L_x, L_x, 0, 1),
+        (-1e-20, 1e-20, 1, -1),
+        (L_x + 1e-20, L_x, 1, -1),
+        (1.2 * L_x, 0.8 * L_x, 1, -1),
+        (-0.2 * L_x, 0.2 * L_x, 1, -1),
+        (2.3 * L_x, 0.3 * L_x, 2, 1),
+        (-1.3 * L_x, 0.7 * L_x, 2, 1),
+    ):
+        mp = sess_f2.map_port_positions(
+            {"p0": (x_raw, 15e-6, 5e-6)},
+            velocities={"p0": (2.0e-5, -1.0e-5, 0.5e-5)},
+            boundary_mode="grid_reflect",
+        )
+        assert abs(mp.positions_m["p0"][0] - exp_x) <= 1e-18
+        assert mp.reflection_counts["p0"][0] == exp_rc
+        assert mp.velocity_signs["p0"][0] == exp_sgn
+        assert mp.velocities_m_per_s is not None
+        assert mp.velocities_m_per_s["p0"][0] == pytest.approx(exp_sgn * 2.0e-5, rel=1e-15)
+        assert not mp.positions_array_m.flags.writeable
+        assert mp.velocities_array_m_per_s is not None and not mp.velocities_array_m_per_s.flags.writeable
+
+    # Wall margin reflection & clamp mode.
+    mp_m = sess_f2.map_port_positions(
+        {"p0": (1e-6, 15e-6, 5e-6)},
+        boundary_mode=("reflect", "periodic", "clamp"),
+        wall_margin_m=(5e-6, 0.0, 2e-6),
+    )
+    assert mp_m.positions_m["p0"][0] == pytest.approx(9e-6, rel=1e-15)
+    assert mp_m.reflection_counts["p0"] == (1, 0, 0)
+    mp_cl = sess_f2.map_port_positions(
+        {"p0": (-5e-6, 15e-6, 20e-6)},
+        velocities={"p0": (-1e-5, 1e-5, 1e-5)},
+        boundary_mode=("clamp", "periodic", "clamp"),
+    )
+    assert mp_cl.positions_m["p0"][0] == 0.0 and mp_cl.positions_m["p0"][2] == 10e-6
+    assert mp_cl.clamped["p0"] == (True, False, True)
+    assert mp_cl.velocity_signs["p0"] == (0, 1, 0)
+    assert mp_cl.velocities_m_per_s["p0"] == (0.0, 1e-5, 0.0)
+
+    # Dirichlet axial face also uses grid_reflect cleanly.
+    spec_dir = parse_spec(_field_host_raw(x_bc="dirichlet", n_ports=1))
+    sess_dir = LiveMotorSession(spec_dir)
+    mp_dir = sess_dir.map_port_positions({"p0": (-5e-6, 45e-6, 5e-6)}, boundary_mode="grid_reflect")
+    assert mp_dir.positions_m["p0"][0] == pytest.approx(5e-6, rel=1e-15)
+    assert mp_dir.positions_m["p0"][1] == pytest.approx(5e-6, rel=1e-15)
+    assert mp_dir.wrap_counts["p0"][1] == 1 and mp_dir.reflection_counts["p0"][0] == 1
+
+    # Boundary mismatch & strict out-of-bounds refusals.
+    for bad_mode, bad_margin in (
+        ("unknown_mode", (0.0, 0.0, 0.0)),
+        (("periodic", "periodic", "reflect"), (0.0, 0.0, 0.0)),  # periodic on neumann x
+        (("reflect", "reflect", "reflect"), (0.0, 0.0, 0.0)),    # reflect on periodic y
+        (("reflect", "clamp", "reflect"), (0.0, 0.0, 0.0)),      # clamp on periodic y
+        ("grid_reflect", (-1e-6, 0.0, 0.0)),
+        ("grid_reflect", (0.0, 1e-6, 0.0)),                      # nonzero margin on periodic y
+        ("grid_reflect", (50e-6, 0.0, 0.0)),                     # 2*margin >= span
+        (("strict", "strict"), (0.0, 0.0, 0.0)),
+    ):
+        with pytest.raises(ConfigError, match="live_session_boundary_rule_mismatch"):
+            sess_f2.map_port_positions({"p0": (10e-6, 15e-6, 5e-6)}, boundary_mode=bad_mode, wall_margin_m=bad_margin)
+    with pytest.raises(ConfigError, match="live_session_port_out_of_bounds"):
+        sess_f2.map_port_positions({"p0": (-1e-6, 15e-6, 5e-6)}, boundary_mode="strict")
+
+    # 4b. Adviser Amendment 2: Exact neutral sample_field_at() bit-for-bit parity with
+    #     continuum_field_exchange.py:1756-1765 on overlapping Phase 2a footprints (sigma_p < 1)!
+    overlap_pos = {"p0": (25e-6, 15e-6, 5e-6), "p1": (27e-6, 15e-6, 5e-6)}
+    samp_ov = sess_f2.sample_field_at(overlap_pos)
+    assert np.all(samp_ov.stage_volume_scale < 1.0)
+    p_f2 = sess_f2._host_layout
+    grid_f2 = np.asarray(sess_f2.checkpoint.state.field_amount_fmol, dtype=np.float64)
+    idx_ref, w_ref = cg.compute_stencils(
+        np.asarray([[25e-6, 15e-6, 5e-6], [27e-6, 15e-6, 5e-6]], dtype=np.float64),
+        p_f2.field_low_m,
+        p_f2.field_spacing_m,
+        (10, 4, 1),
+        p_f2.field_periodic_xyz,
+        p_f2.field_port_footprint_kind,
+        p_f2.field_port_gaussian_sigma_m,
+        8,
+        xp=np,
+    )
+    sig_ref, _ = cg.compute_overlap_partitions(idx_ref, w_ref, 40, xp=np)
+    n_in_ref = cg.sample_ports_partitioned(grid_f2, idx_ref, w_ref, sig_ref, xp=np)
+    c_ref = n_in_ref / (sig_ref[None, :] * p_f2.field_voxel_volume_pL)
+    assert samp_ov.staged_amount_fmol.tobytes() == n_in_ref.tobytes()
+    assert samp_ov.sampled_concentration_mM.tobytes() == c_ref.tobytes()
+    assert samp_ov.stage_volume_scale.tobytes() == sig_ref.tobytes()
+    assert not samp_ov.sampled_concentration_mM.flags.writeable
+
+    # 4c. Timing refusals, disjoint overlap refusal, strong exception guarantee on set_controls.
+    with pytest.raises(ConfigError, match="live_session_initial_port_position_immutable"):
+        sess_f2.set_port_positions({"p0": (20e-6, 15e-6, 5e-6)})
+    # Simulate advancing to step 1 (mid-interval for K_exch=4) -> mid-exchange refusal.
+    ckpt_s1 = dataclasses.replace(sess_f2._checkpoint, time=1e-3, step_index=1)
+    sess_f2._checkpoint = ckpt_s1
+    with pytest.raises(ConfigError, match="live_session_mid_exchange_port_update"):
+        sess_f2.set_port_positions({"p0": (20e-6, 15e-6, 5e-6)})
+
+    # Simulate step 4 (valid exchange boundary) -> test invalid positions & atomic rollback!
+    sess_f2._checkpoint = dataclasses.replace(sess_f2._checkpoint, time=4e-3, step_index=4)
+    for bad_pos in (
+        {},
+        {"unknown_p": (10e-6, 15e-6, 5e-6)},
+        {"p0": (10e-6, 15e-6)},
+        {"p0": (True, 15e-6, 5e-6)},
+        {"p0": (float("nan"), 15e-6, 5e-6)},
+        np.zeros((3, 3)),
+        "not_positions",
+    ):
+        with pytest.raises(ConfigError, match="live_session_invalid_port_position"):
+            sess_f2.set_port_positions(bad_pos)  # type: ignore[arg-type]
+
+    # Strong exception guarantee on atomic set_controls: valid rotor + OOB port -> BOTH unchanged!
+    before_rot = sess_f2.current_controls
+    before_port = sess_f2.current_port_positions
+    with pytest.raises(ConfigError, match="live_session_port_out_of_bounds"):
+        sess_f2.set_controls(
+            drag={"f0": 2.0},
+            port_positions={"p0": (-5e-6, 15e-6, 5e-6)},
+            boundary_mode="strict",
+        )
+    assert sess_f2.current_controls == before_rot and sess_f2.current_port_positions == before_port
+    # Invalid rotor + valid port -> BOTH unchanged!
+    with pytest.raises(ConfigError, match="live_session_invalid_control"):
+        sess_f2.set_controls(
+            drag={"f0": -1.0},
+            port_positions={"p0": (20e-6, 15e-6, 5e-6)},
+        )
+    assert sess_f2.current_controls == before_rot and sess_f2.current_port_positions == before_port
+    with pytest.raises(ConfigError, match="live_session_empty_control_update"):
+        sess_f2.set_controls()
+
+    # Phase 1 disjoint_only refuses overlapping ports fail-closed (`live_session_overlapping_ports_disjoint_mode`).
+    spec_disj = parse_spec(_field_host_raw(overlap_mode=cfe.OVERLAP_DISJOINT, k_exch=4, n_ports=2))
+    sess_disj = LiveMotorSession(spec_disj)
+    sess_disj._checkpoint = dataclasses.replace(sess_disj._checkpoint, time=4e-3, step_index=4)
+    with pytest.raises(ConfigError, match="live_session_overlapping_ports_disjoint_mode"):
+        sess_disj.set_port_positions(overlap_pos)
+    with pytest.raises(ConfigError, match="live_session_overlapping_ports_disjoint_mode"):
+        sess_disj.sample_field_at(overlap_pos)
+
+    # Future prescribed trajectory: live_ports="auto" -> False; live_ports=True -> refused.
+    raw_presc = _field_host_raw(
+        overlap_mode=cfe.OVERLAP_PARTITIONED,
+        k_exch=4,
+        end=0.024,
+        n_ports=1,
+        trajectories={
+            "p0": [
+                {"time": 0.0, "position_m": [10e-6, 15e-6, 5e-6]},
+                {"time": 0.008, "position_m": [50e-6, 15e-6, 5e-6]},
+            ]
+        },
+    )
+    spec_presc = parse_spec(raw_presc)
+    with pytest.raises(ConfigError, match="live_session_future_port_trajectory"):
+        LiveMotorSession(spec_presc, live_ports=True)
+    sess_presc = LiveMotorSession(spec_presc)
+    assert sess_presc.capabilities["ports"] is False
+    with pytest.raises(ConfigError, match="live_session_capability_not_enabled"):
+        sess_presc.set_port_positions({"p0": (20e-6, 15e-6, 5e-6)})
+
+    # 4d. Adviser Amendment 1 (Host): Prescribed prefix (K_exch=4, step 0->10e-6, step 8->50e-6)
+    #     loaded at step 9 -> live updates at step 12 & step 20; step 4 MUST stay 30e-6 (0.5)!
+    #     Also test boundary-override at step 8 and synthetic hold is_position_change=False!
+    #     (Full compiled stepping + save/load snapshot + 0-ULP replay runs in Tier 3.)
+    t_step9 = 9 * 1e-3
+    ckpt_9 = dataclasses.replace(
+        sess_presc.checkpoint,
+        time=t_step9,
+        step_index=9,
+        event_index=exec_schedule.event_index(sess_presc.spec, t_step9),
+    )
+    sess_res9 = LiveMotorSession(spec_presc, checkpoint=ckpt_9)
+    assert sess_res9.capabilities["ports"] is True  # max wp time 0.008 <= 9*dt
+    sess_res9._checkpoint = dataclasses.replace(sess_res9._checkpoint, time=12 * 1e-3, step_index=12)
+    sess_res9.set_port_positions({"p0": (20e-6, 15e-6, 5e-6)})
+    sess_res9._checkpoint = dataclasses.replace(sess_res9._checkpoint, time=20 * 1e-3, step_index=20)
+    sess_res9.set_port_positions({"p0": (80e-6, 15e-6, 5e-6)})
+    traj_exp = sess_res9.export_continuum_trajectories()
+    json.dumps(traj_exp)
+    # Step 0->10e-6, step 8->50e-6 preserved verbatim, hold step 11->50e-6, step 12->20e-6,
+    # hold step 19->20e-6, step 20->80e-6 (zero-velocity hold at every live exchange start!).
+    assert [pt["time"] for pt in traj_exp["p0"]] == [
+        0.0,
+        0.008,
+        11 * 1e-3,
+        12 * 1e-3,
+        19 * 1e-3,
+        20 * 1e-3,
+    ]
+    replay_p = sess_res9.export_replay_spec(end_time=0.024, exact_grid=True)
+    _, _, sched_p = next(
+        (op, d, sc) for op, d, sc in cs.entries(replay_p) if op.LAW_ID == cfe.LAW_ID
+    )
+    # Exact apply_event evaluation at every exchange start 0, 4, 8, 12, 16, 20:
+    expected_x = {0: 10e-6, 4: 30e-6, 8: 50e-6, 12: 20e-6, 16: 20e-6, 20: 80e-6}
+    for st_k, x_exp in expected_x.items():
+        t_k = float(st_k) * 1e-3
+        t0, p0, vel = cfe._segment_at(sched_p.resolved[0], t_k)
+        pos_eval = p0[0] + (t_k - t0) * vel[0]
+        assert pos_eval == pytest.approx(x_exp, rel=0.0, abs=1e-20), (st_k, pos_eval, x_exp)
+        if st_k >= 8:
+            assert vel == (0.0, 0.0, 0.0)
+
+    # Synthetic hold waypoints on reload are distinguished via is_position_change=False!
+    from cells.execution import live_session as ls_mod
+
+    _, _, hist_re = ls_mod._reconstruct_prefix_and_port_history(
+        sess_res9._field_decl, sched_p, 1e-3
+    )
+    by_step = {h.step_index: h for h in hist_re}
+    assert by_step[0].is_position_change is True
+    assert by_step[8].is_position_change is True
+    assert by_step[11].is_position_change is False  # synthetic hold cleanly distinguished!
+    assert by_step[12].is_position_change is True
+    assert by_step[19].is_position_change is False  # synthetic hold cleanly distinguished!
+    assert by_step[20].is_position_change is True
+
+    # Boundary-override at step 8 on prescribed prefix [(0, 10e-6), (8, 50e-6)] preserves step 4 = 30e-6!
+    t_step8 = 8 * 1e-3
+    ckpt_8 = dataclasses.replace(
+        sess_presc.checkpoint,
+        time=t_step8,
+        step_index=8,
+        event_index=exec_schedule.event_index(sess_presc.spec, t_step8),
+    )
+    sess_ov8 = LiveMotorSession(spec_presc, checkpoint=ckpt_8)
+    sess_ov8.set_port_positions({"p0": (25e-6, 15e-6, 5e-6)})
+    traj_ov8 = sess_ov8.export_continuum_trajectories()
+    assert [pt["time"] for pt in traj_ov8["p0"]] == [0.0, 4 * 1e-3, 7 * 1e-3, 8 * 1e-3]
+    assert traj_ov8["p0"][1]["position_m"][0] == pytest.approx(30e-6, rel=0.0, abs=1e-20)
+    assert traj_ov8["p0"][2]["position_m"][0] == pytest.approx(30e-6, rel=0.0, abs=1e-20)
+    assert traj_ov8["p0"][3]["position_m"][0] == pytest.approx(25e-6, rel=0.0, abs=1e-20)
+
+    # Closed-session guards on all new FR-88 methods.
+    sess_f2.close()
+    for closed_fn in (
+        lambda: sess_f2.set_port_positions({"p0": (10e-6, 15e-6, 5e-6)}),
+        lambda: sess_f2.set_controls(drag={"f0": 1.0}),
+        lambda: sess_f2.set_propulsion_couplings({}),
+        lambda: sess_f2.map_port_positions({"p0": (10e-6, 15e-6, 5e-6)}),
+        lambda: sess_f2.field_readout(),
+        lambda: sess_f2.sample_field_at(),
+        lambda: sess_f2.extents_readout(),
+        lambda: sess_f2.propulsion_readout(),
+    ):
+        with pytest.raises(ConfigError, match="live_session_closed"):
+            closed_fn()
+
 
