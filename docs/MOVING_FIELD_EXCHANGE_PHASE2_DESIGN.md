@@ -1,6 +1,6 @@
 # FR-84 Phase 2: Multi-Cell Overlapping Continuum Field Exchange & Buffered/Charged Exterior Voxels
 
-**Status:** D142 Architectural Design Specification (Phase 2a Landed `d3339c177`, D494; Phase 2b Landed `20f074ad2`, D496; Phase 2c Building)  
+**Status:** D142 Architectural Design Specification (Phase 2a Landed `d3339c177`, D494; Phase 2b Landed `20f074ad2`, D496; Phase 2c Landed `f0ad458b4`, D497)  
 **Date:** 2026-12-09 (UTC)  
 **Baseline grounded:** `main` (`d7788d4c4`) + FR-84 Phase 1 (`2730fb2f3`, D491) + Phase 1 endpoint-hardening (`d8d1a717b`, D493: `ideal_dF_endpoints_pJ`, `ideal_dF_endpoints_magnitude_pJ`, `phi_ratio` huge-ratio guard)  
 **Engine models run:** `cells.model.resolved_pump_composite@1` over `cells.model.resolved_pump_tissue@3` (CPU FP64, `ARS(2,2,2)` and IMEX Euler) with `cells.operator.continuum_field_exchange@1`  
