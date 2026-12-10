@@ -1116,6 +1116,9 @@ const BREACHES = [
   { ...BODIES, name: "a member's id written with a leading zero, on a track", code: "entity.id", make: (b) => b.view((v) => (trackOf(v, "followed-poses").entity_ids[0] = "bodies:04")) },
   { ...BODIES, name: "a member's id written with a sign, where a declaration of detail applies", code: "entity.id", make: (b) => b.view((v) => (v.detail.recording_reduction[0].applies_to.entities[0] = "bodies:+4")) },
   { ...BODIES, name: "a member's id of a number past a uint32, on a shape", code: "entity.id", make: (b) => b.view((v) => (shapeOf(v, "body-4-capsule").entity_id = "bodies:4294967296")) },
+  // Found by the search the lead's review asked for (10 December 2026): a member's number of 5,000 digits, which made the
+  // tools' validator throw (int() past 4,300 digits), entity.id in both, as the reader said it.
+  { ...BODIES, name: "a member's id of 5,000 digits, on a track", code: "entity.id", make: (b) => b.view((v) => (trackOf(v, "followed-poses").entity_ids[1] = `bodies:${"1".repeat(5000)}`)) },
   { ...BODIES, name: "a member's id that stands in no table, at a relationship's end", code: "entity.id", make: (b) => b.view((v) => (v.relationships[0].from = "bodies:99")) },
   { ...BODIES, name: "a member's id that stands in no table, among an event's entities", code: "entity.id", make: (b) => b.view((v) => (v.events[0].entity_ids[1] = "bodies:99")) },
   // No state outside a life (rule 5), read from the table: on the population's tracks and on a followed member's own.
