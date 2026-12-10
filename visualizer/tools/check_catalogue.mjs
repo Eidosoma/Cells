@@ -52,6 +52,16 @@ const note = (text) => console.log(`note  ${text}`);
 const pageLog = [];
 const release = await acquireBrowser({ wait: Number(process.env.WAIT_MINUTES || 30) * 60 * 1000 });
 const server = createServer({ offline: true, scene: DEFAULT_SCENE, runs: DEFAULT_RUNS, log: (line) => pageLog.push(line) });
+// Every species' bench this server was asked for, in order, each with the answer it finished sending (the benches case's
+// strict count). A request that the browser holds and drops before sending it never comes here.
+const served = [];
+server.on("request", (request, response) => {
+  const file = /^\/(catalogue\/[a-z0-9]+\.json)$/.exec(new URL(request.url, "http://127.0.0.1").pathname)?.[1];
+  if (!file) return;
+  const row = { file, status: null };
+  served.push(row);
+  response.on("finish", () => { row.status = response.statusCode; });
+});
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
 const chrome = spawn(
@@ -494,13 +504,21 @@ try {
     // request that was answered. One with no answer at all (status 0) is not a read: loadBeside then asks once more after each
     // of its two waits (src/lenses/protein_shelves.js), so at most two such asks may come, and only before the one read.
     // 10 December 2026: at a page slowed sixfold, the browser held a fetch made while the document was still loading and
-    // dropped it, unsent, as the document finished (a fetch of a probe's own made beside it was dropped with it); the page
-    // asked again and read the bench once, and this row, which counted every ask as a read, failed. The same two entries in
-    // a whole check of 120 browsers are read the same way: loadBeside's ask again is the page's only path to a second one.
+    // dropped it, unsent, as the document finished. A fetch of a probe's own, made beside it, was dropped with it in 5 of 8
+    // slowed rounds and answered in the other 3. What in the browser holds the request and drops it is not identified. The
+    // page asked again and read the bench once, and this row, which counted every ask as a read, failed. The same two
+    // entries in a whole check (120 scenarios, run four at a time) are read the same way: loadBeside's ask again is the
+    // page's only path to a second one.
     const benchAsks = () => evaluate(`performance.getEntriesByType("resource").filter((entry) => /\\/catalogue\\/[a-z0-9]+\\.json$/.test(entry.name)).sort((a, b) => a.startTime - b.startTime).map((entry) => ({ file: entry.name.slice(location.origin.length + 1), status: entry.responseStatus }))`);
     const readOnce = (asks, file) => asks.length > 0 && asks.length <= 3 && asks.every((ask) => ask.file === file) && asks.at(-1).status === 200 && asks.slice(0, -1).every((ask) => ask.status === 0);
+    // The strict count, beside the row by answers: since `from`, this check's own server was asked for that species' bench
+    // exactly once, answered it, and was asked for no other species' bench at all. A request the browser drops before
+    // sending it does not reach the server, so "read once" is here one number whatever the browser drops.
+    const servedOnce = (from, file) => served.length - from === 1 && served[from].file === file && served[from].status === 200;
     const asked = (await benchIn("planarian")) ? await benchAsks() : [];
     check("its bench is read from beside the page (catalogue/planarian.json), and no other species' bench is", readOnce(asked, "catalogue/planarian.json"), JSON.stringify(asked));
+    // Nothing before this case opens a page, so the server's count starts with it.
+    check("by the server's own count: it answered catalogue/planarian.json exactly once, and was asked for no other species' bench", servedOnce(0, "catalogue/planarian.json"), JSON.stringify(served));
     const bench = await evaluate(`(() => { const lens = ${L}, counts = lens.catalogue.counts("planarian"); return { trays: lens.layout.trays.length, groups: counts.groups, machines: counts.machines, cost: lens.cost(), sections: ${V}.sections().length, apart: (lens.catalogue.noneFound("planarian").length ? 1 : 0) + (lens.catalogue.organellesOf("planarian").length ? 1 : 0) }; })()`);
     check("the planarian's bench: a tray for each group, its machines and units, the List by group (and what was looked for and not found, and its organelles, apart), within the ceiling", bench.trays === bench.groups && bench.machines >= 60 && bench.sections === bench.groups + bench.apart && bench.cost.draws <= 40 && bench.cost.triangles <= 40000, JSON.stringify(bench));
     const edges = await evaluate(`(() => { const v = ${V}, lens = v.current, r = v.canvas.getBoundingClientRect(), out = [];
@@ -584,6 +602,7 @@ try {
       }
     };
     listeners.add(failFirst);
+    const servedBefore = served.length;
     await page("Fetch.enable", { patterns: [{ urlPattern: "*/catalogue/mouse.json", requestStage: "Request" }] });
     await open("lens=machines&entry=mouse", 1500);
     const dropped = (await benchIn("mouse")) ? await benchAsks() : [];
@@ -591,6 +610,13 @@ try {
     await page("Fetch.disable");
     listeners.delete(failFirst);
     check("a bench whose first ask gets no answer is asked for again and read once, and nothing else is asked for", readOnce(dropped, "catalogue/mouse.json") && dropped.some((ask) => ask.status === 0) && failedAsks === 1 && passedAsks === 1 && !/could not be read/.test(notice ?? "could not be read"), JSON.stringify([dropped, failedAsks, passedAsks, notice]));
+    check("by the server's own count: it answered catalogue/mouse.json exactly once (the ask that failed in the browser never reached it), and was asked for no other species' bench", servedOnce(servedBefore, "catalogue/mouse.json"), JSON.stringify(served.slice(servedBefore)));
+    // A planted fault for both counts: the page forgets the mouse's bench and reads it again on its own path. The page's
+    // asks and the server's answers must each say two reads, and both rules must fail them.
+    await evaluate(`(async () => { const c = ${L}.catalogue; c.benches.delete("mouse"); await c.loadBench("mouse"); return true; })()`);
+    const twice = await benchAsks();
+    const answered = served.slice(servedBefore);
+    check("a second read of the mouse's bench, forced in the page, fails both rules: two answered asks, and two answers from the server", twice.filter((ask) => ask.status === 200).length === 2 && !readOnce(twice, "catalogue/mouse.json") && answered.length === 2 && answered.every((row) => row.file === "catalogue/mouse.json" && row.status === 200) && !servedOnce(servedBefore, "catalogue/mouse.json"), JSON.stringify([twice, answered]));
     // Cold addresses: what an address names (a machine drawn to scale, a card, a unit, a part, a chain) is chosen once its
     // species' bench is read, drawn at its level, and flown to: it stands in the room the card and the panel leave free,
     // as near as a choice on the bench already read brings it.
