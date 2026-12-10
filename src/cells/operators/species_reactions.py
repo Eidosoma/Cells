@@ -1152,15 +1152,22 @@ def check_turnover_rows(spec, declaration):
 def _volume_read_nodes(spec, declaration):
     """Outside nodes checked by species_common.check_volume_changers for
     cells.operator.local_species_reactions@1: every finite outside node (preserving all
-    lumen/replacement refusals), excluding cells.operator.continuum_field_exchange@1 ports that
-    host neither a reaction route nor a rapid proton buffer."""
+    lumen/replacement refusals), excluding neutral cells.operator.continuum_field_exchange@1 ports
+    that host neither a reaction route nor a rapid proton buffer, and Phase 2b buffered continuum
+    ports that host no reaction route."""
     index = {c.id: i for i, c in enumerate(spec.model.extracellular)}
     finite = set(common.finite_nodes(spec))
-    cfe_ports = set()
+    cfe_neutral_ports = set()
+    cfe_buffered_ports = set()
     for decl in getattr(spec.model, "operators", ()):
         if getattr(decl, "law", None) == "cells.operator.continuum_field_exchange@1":
-            cfe_ports.update(index[pt.outside_node] for pt in decl.ports if pt.outside_node in index)
-    if not cfe_ports:
+            target = (
+                cfe_buffered_ports
+                if getattr(decl, "electrolyte", None) is not None
+                else cfe_neutral_ports
+            )
+            target.update(index[pt.outside_node] for pt in decl.ports if pt.outside_node in index)
+    if not (cfe_neutral_ports or cfe_buffered_ports):
         return common.finite_nodes(spec)
     routed_out = {index[r.node] for r in declaration.routes if r.kind == "outside" and r.node in index}
     buf_decl = dict(getattr(spec.model, "kinds", ())).get("cells.kind.rapid_proton_buffer@1")
@@ -1175,7 +1182,7 @@ def _volume_read_nodes(spec, declaration):
             buf_out = {index[n] for n in buf_nodes if n in index}
         elif hasattr(buf_decl, "closure_rows"):
             buf_out = {index[n] for _, n in buf_decl.closure_rows if n in index}
-    return tuple(sorted((finite - cfe_ports) | routed_out | buf_out))
+    return tuple(sorted((((finite - cfe_neutral_ports) | buf_out) - cfe_buffered_ports) | routed_out))
 
 
 def check_replaced_slots(spec, declaration):

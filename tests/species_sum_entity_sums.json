@@ -1820,6 +1820,71 @@
    "operators/continuum_field_exchange.py",
    "own_valid",
    "entity_sum(w, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude_buffered",
+   "entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude_buffered",
+   "entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual_buffered",
+   "entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual_buffered",
+   "entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_buffered_pJ",
+   "entity_sum(d_psi_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_buffered_pJ",
+   "entity_sum(mag_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_buffered",
+   "entity_sum(mag_restage_bg + mag_sc_tot_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_buffered",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(out_abs, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_restage_free_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
   ]
  ]
 }

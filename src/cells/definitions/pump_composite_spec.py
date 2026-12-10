@@ -163,21 +163,20 @@ def identity(model):
 def operator_for(model, law):
     """The operator instance for ``law`` on ``model`` (FR-83: uses the buffered held-bath variant
     of ``cells.operator.scheduled_bath_composition@1`` only when a scheduled bath is also held by a
-    stage read; FR-84 Phase 2a: uses the overlapping Law A* variant of
-    ``cells.operator.continuum_field_exchange@1`` only when ``overlap_mode == 'volume_partitioned'``;
-    FR-89: uses the extended reversible saturable variant of
-    ``cells.operator.local_species_reactions@1`` only when FR-89 passive saturable kinetics or
-    buffered continuum-port masking is declared, leaving every other world's operator, state,
-    control, and jaxpr unchanged under D148)."""
+    stage read; FR-84 Phase 2a/2b: uses the buffered/charged or overlapping Law A* variant of
+    ``cells.operator.continuum_field_exchange@1`` only when declared; FR-89: uses the extended
+    reversible saturable variant of ``cells.operator.local_species_reactions@1`` only when FR-89
+    passive saturable kinetics are declared, leaving every other world's operator, state, control,
+    and jaxpr unchanged under D148)."""
     from cells.operators import OPERATORS, bath_schedule, continuum_field_exchange, species_reactions
 
     if law == bath_schedule.LAW_ID and bath_schedule.scheduled_buffered_baths(model):
         return bath_schedule.BUFFERED_OPERATOR
-    if (
-        law == continuum_field_exchange.LAW_ID
-        and continuum_field_exchange.uses_overlapping_staging(model)
-    ):
-        return continuum_field_exchange.OVERLAP_OPERATOR
+    if law == continuum_field_exchange.LAW_ID:
+        if continuum_field_exchange.uses_buffered_staging(model):
+            return continuum_field_exchange.BUFFERED_OPERATOR
+        if continuum_field_exchange.uses_overlapping_staging(model):
+            return continuum_field_exchange.OVERLAP_OPERATOR
     if (
         law == species_reactions.LAW_ID
         and species_reactions.uses_extended_passive_kinetics(model)

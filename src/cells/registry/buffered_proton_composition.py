@@ -92,7 +92,8 @@ def _volume_changing_operator(spec):
     from cells.operators import OPERATORS
 
     closure = _proton_buffer_declaration(spec)
-    protected = _buffered_nodes(closure) | _reaction_outside_nodes(spec)
+    reaction_outside = _reaction_outside_nodes(spec)
+    protected = _buffered_nodes(closure) | reaction_outside
     for entry in getattr(spec.model, "operators", ()):
         law_id = getattr(entry, "law", None)
         if law_id not in OPERATORS:
@@ -105,7 +106,12 @@ def _volume_changing_operator(spec):
         if "extracellular_volume" in getattr(op, "VIEW_FIELDS", ()):
             if law_id == "cells.operator.continuum_field_exchange@1":
                 ports = {pt.outside_node for pt in getattr(entry, "ports", ())}
-                if ports & protected:
+                check_nodes = (
+                    reaction_outside
+                    if getattr(entry, "electrolyte", None) is not None
+                    else protected
+                )
+                if ports & check_nodes:
                     return op.LAW_ID
                 continue
             return op.LAW_ID
