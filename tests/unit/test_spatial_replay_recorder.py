@@ -2363,6 +2363,37 @@ def test_a_member_born_or_retired_at_a_cut_is_written_with_its_own_mask(tmp_path
         assert write(tmp_path / name, run)["problems"] == [], name
 
 
+def test_a_member_number_is_read_within_a_uint32s_digits(tmp_path):
+    # Found by the search the lead's review of 10 December 2026 asked for (about 0.05 s: one run
+    # written and read again): a member's id of 5,000 digits, whose number int() refuses past 4,300
+    # digits with ValueError (before: out of the validator), is entity.id, as the reader says it
+    # (memberNumber reads no more than a uint32's 10 digits).
+    numbers = ["0", "4294967295", "4294967296", "01", "1" * 11, "1" * 5000]
+    assert [C.member_number(n) for n in numbers] == [0, 4294967295, None, None, None, None]
+    declared = {"domain_id": "pop", "kind": "population", "entity_id": "all"}
+    declared |= {"of": {"type": "example.body", "label": "Body"}}
+    declared["epochs"] = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "member_count": 2}]
+    everyone = {"id": "all", "label": "All", "type": "example.bodies", "instance_kind": "context"}
+    everyone["lifetime"] = {"birth_s": None, "death_s": None}
+    track = rec.Track(
+        {"track_id": "speed", "kind": "quantity", "stream_id": "s", "entity_ids": ["pop:1"]}
+        | {"quantity": {"meaning": "speed", "unit": "1/s", "role": "rate"}, "origin": INVENTED},
+        {"value": np.array([[1.0], [2.0]])}, {"value": "hold"},
+    )
+    stream = rec.Stream("s", "Its times", np.array([0.0, 1.0]), ())
+    domain = rec.Domain(declared, {"e0": {"numbers": u32(0, 1)}})
+    view = {**toy().view, "entities": [everyone]}
+    run = rec.Run("r", "r", "r", view, (stream,), (track,), (), {"made_by": "t"}, {}, (domain,))
+    assert write(tmp_path / "pop", run)["problems"] == []
+    manifest = json.loads((tmp_path / "pop" / C.MANIFEST_FILE).read_bytes())
+    view_path = tmp_path / "pop" / manifest["runs"][0]["view"]
+    planted = json.loads(view_path.read_bytes())
+    planted["tracks"][0]["entity_ids"] = ["pop:" + "1" * 5000]
+    view_path.write_text(json.dumps(planted, indent=1) + "\n")
+    codes = {item["code"] for item in V.check(tmp_path / "pop")["problems"]}
+    assert codes == {"entity.id"}, codes
+
+
 def test_a_map_of_a_sample_axis_is_refused(tmp_path):
     # O29, the lead's ruling of 10 December 2026 (about 0.01 s: one toy written and read again):
     # rule 14 maps a component axis and a curve's points, and no other. A map of an array's sample

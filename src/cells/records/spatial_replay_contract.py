@@ -332,8 +332,10 @@ def member_parts(text):
 
 def member_number(rest):
     """The number a member's id writes after its mark, where it writes it the one way (decimal
-    digits, no sign and no leading zero but 0's own) and a uint32 holds it; else None."""
-    if not (isinstance(rest, str) and re.fullmatch(MEMBER_NUMBER_PATTERN, rest)):
+    digits, no sign and no leading zero but 0's own) and a uint32 holds it; else None. No more than
+    a uint32's 10 digits is read as a number, as the reader holds it (memberNumber): int() of more
+    than 4,300 digits raises ValueError, out of the validator (10 December 2026)."""
+    if not (isinstance(rest, str) and re.fullmatch(MEMBER_NUMBER_PATTERN, rest)) or len(rest) > 10:
         return None
     number = int(rest)
     return number if number <= MEMBER_NUMBER_LIMIT else None
