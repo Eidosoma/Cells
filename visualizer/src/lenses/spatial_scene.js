@@ -360,25 +360,26 @@ export class ArmScene {
     this.headingAt = new Array(n).fill(null);
     this.curveAt = new Array(n).fill(null);
     this.curveIds = new Array(n).fill(null); // the ids of a curve's points at the time placed
-    // Every frame's place at the time placed: read at once (RunView.framesAt) into these buffers, made here, the first time
-    // a placing asks for a frame; a frame's slot (frameOf) is made once and holds views of them. That read reads every pose
-    // track and every phase track of the run, once each: it is taken where the scene places a frame a recorded phase turns
-    // (a body model's turning parts, or a shape on such a frame or below one). Where it places none (a run's own shapes on
-    // bodies alone), each frame it places is read alone (`frame()`), once a placing, as a reader with no typed read (a
-    // stand-in) is: the typed read would read every turning part's phase for nothing (1,280 rows a frame at 256 bodies).
+    // The frames the scene places, read at once at each placing (RunView.framesAt with `frames`: VIEWER_AND_PACKAGER.md,
+    // section 18.16) into these buffers, made here; a frame's slot (frameOf) is made once and holds views of them. The list
+    // of frames wanted is made here, once: each shape's frame, each body's frame and each turning part's frame of the body
+    // model, and each field's frame; the reader adds every frame they hang from, and reads only the pose and phase tracks
+    // that place them (a run's own shapes on its bodies alone: the pose track, and no phase track). A frame asked for that
+    // is not on the list (a guest's own) is read alone (`frame()`), once a placing; so is every frame where the reader has
+    // no typed read (a stand-in).
     this.frameSlots = new Map(); // a frame's id -> its slot: { stamp, k, available, loading, position, orientation } (or { stamp, frame } alone)
-    const turned = (id) => {
-      for (let at = id, n = 0; at && at !== "world" && n < 64; n += 1) {
-        const frame = run.frames?.get(at)?.frame;
-        if (!frame) return false;
-        if (frame.phase_attachment) return true;
-        at = frame.parent_frame_id;
-      }
-      return false;
-    };
-    this.typedFrames = typeof run.framesAt === "function" && (Boolean(body) || this.shapes.some((shape) => turned(shape.frame_id)));
+    this.typedFrames = typeof run.framesAt === "function";
     const frames = this.typedFrames ? run.frames.size : 0;
     this.frameRead = { positions: new Float64Array(3 * frames), orientations: new Float64Array(4 * frames), valid: new Uint8Array(frames) }; // what framesAt writes into
+    const wanted = new Set(this.shapes.map((shape) => shape.frame_id));
+    for (const binding of body?.model?.bindings ?? []) wanted.add(binding.body.frame);
+    for (const part of body?.model?.turning ?? []) wanted.add(part.frame);
+    for (const field of run.fields?.values() ?? []) wanted.add(field.frame_id);
+    this.frameWant = [...wanted].filter((id) => run.frames?.has(id)); // the frames the scene places, by id (given to framesAt)
+    // And every frame they hang from (the reader composes them too, and the scene may ask for one: a swept form's parent).
+    this.frameWanted = new Set();
+    for (const id of this.frameWant) for (let at = id, n = 0; at && at !== "world" && n < 64 && !this.frameWanted.has(at); n += 1) (this.frameWanted.add(at), (at = run.frames.get(at)?.frame.parent_frame_id));
+    this.frameAsk = { ...this.frameRead, frames: this.frameWant }; // made once: the reader works out what the list needs once
     this.frameIndex = null; // a frame's id -> its place in the reader's list (framesAt's `ids`), from its first answer
     this.framesStamp = -1; // the placing the buffers were last read at
     this.framesFound = null; // the reader's last answer (its status)
@@ -853,13 +854,13 @@ export class ArmScene {
 
   /**
    * A frame's place in the world at the time placed, as the reader's `frame()` gives it: { available, position,
-   * orientation }. Where the scene reads typed (`typedFrames`), every frame of the run is read at once the first time a
-   * placing asks for one (RunView.framesAt, into the scene's own buffers: `readFrames`); a frame's slot is made the first
-   * time it is asked for, and its place and turn are views of those buffers, so that nothing is made at a frame. A slot is
-   * written anew at each placing: it is read while it is placed, and never kept from one placing to the next. The world's
-   * frame is always there; a frame the reader does not list is never placed. Where the scene does not read typed (it
-   * places no frame a phase turns), or the reader has no typed read (a stand-in), each frame is asked for alone, once a
-   * placing.
+   * orientation }. Where the reader has a typed read (`typedFrames`), the frames the scene places are read at once the first
+   * time a placing asks for one (RunView.framesAt with the scene's list, into its own buffers: `readFrames`); a frame's
+   * slot is made the first time it is asked for, and its place and turn are views of those buffers, so that nothing is
+   * made at a frame. A slot is written anew at each placing: it is read while it is placed, and never kept from one
+   * placing to the next. The world's frame is always there; a frame the reader does not list is never placed. A frame not
+   * on the scene's list (nor one a listed frame hangs from), and every frame where the reader has no typed read (a
+   * stand-in), is asked for alone, once a placing.
    */
   frameOf(id, time, side) {
     if (id === "world") return WORLD;
@@ -876,8 +877,13 @@ export class ArmScene {
     let slot = this.frameSlots.get(id);
     if (!slot) {
       const k = this.frameIndex.get(id) ?? -1, { positions, orientations } = this.frameRead;
-      slot = k < 0 ? UNLISTED : { stamp: -1, k, available: false, loading: false, position: positions.subarray(3 * k, 3 * k + 3), orientation: orientations.subarray(4 * k, 4 * k + 4) };
+      // A frame not on the list (nor one a listed frame hangs from) is read alone, once a placing: the read at once leaves it unwritten.
+      slot = k < 0 ? UNLISTED : !this.frameWanted.has(id) ? { stamp: -1, frame: null, alone: true } : { stamp: -1, k, available: false, loading: false, position: positions.subarray(3 * k, 3 * k + 3), orientation: orientations.subarray(4 * k, 4 * k + 4) };
       this.frameSlots.set(id, slot);
+    }
+    if (slot.alone) {
+      if (slot.stamp !== this.stamp) (slot.frame = this.run.frame(id, time, side)), (slot.stamp = this.stamp);
+      return slot.frame;
     }
     if (slot.k >= 0 && slot.stamp !== this.stamp) {
       slot.available = this.frameRead.valid[slot.k] === 1;
@@ -888,12 +894,13 @@ export class ArmScene {
   }
 
   /**
-   * Every frame of the run at the time placed, read once a placing (RunView.framesAt) into the scene's own buffers, and the
-   * reader's answer. Its list of frames is the reader's own (`ids`, the same at every call), read once.
+   * The frames the scene places at the time placed (and every frame they hang from), read once a placing (RunView.framesAt,
+   * with the list made once: `frameAsk`) into the scene's own buffers, and the reader's answer. Its list of frames is the
+   * reader's own (`ids`, the same at every call), read once.
    */
   readFrames(time, side) {
     if (this.framesStamp !== this.stamp) {
-      this.framesFound = this.run.framesAt(time, side, this.frameRead);
+      this.framesFound = this.run.framesAt(time, side, this.frameAsk);
       this.framesStamp = this.stamp;
       this.frameIndex ??= new Map(this.framesFound.ids.map((id, k) => [id, k]));
     }

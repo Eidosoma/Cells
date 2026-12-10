@@ -18,10 +18,11 @@
 // quantity colours which place, on which scale (src/lenses/spatial_colour.js); and the marks that say what is the
 // run's and what is an illustration (schema/QUANTITY_LAYERS.md, rules 6 and 11).
 //
-// What a frame costs here, for b bodies with n turning parts in all: one read of every frame of the run (RunView.framesAt,
-// through the scene: ArmScene.frameOf; the reader reads each pose track and each phase track once for it), b + n views of
-// the scene's buffers taken, one row of each state track and of the quantity that colours a place (RunView.entitiesAt,
-// every entity at once), b + n matrices composed by the model, and the swept forms placed of the parts that turn fast,
+// What a frame costs here, for b bodies with n turning parts in all: one read of the frames the scene places
+// (RunView.framesAt with the scene's list, made once, through the scene: ArmScene.frameOf; the reader reads each pose
+// track and each phase track that places them once for it), b + n views of the scene's buffers taken, one row of each
+// state track and of the quantity that colours a place (RunView.entitiesAt, every entity at once), b + n matrices
+// composed by the model, and the swept forms placed of the parts that turn fast,
 // each from where its part's drawing begins (BodyModel.sweptFrom). Nothing is made at a frame but what the reader itself
 // returns. A body none of whose turns can be seen (judge: a few pixels on the screen, under UNSEEN_PIXELS for its parts'
 // whole room, or wholly off it), not drawn whole and held by nothing the visitor chose, is placed whole and drawn as

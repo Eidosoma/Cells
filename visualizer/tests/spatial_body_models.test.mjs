@@ -408,7 +408,7 @@ test("many bodies placed from one read of every frame: each body and turning par
 
   /** What one frame asks of the reader, over 30 frames of play from 0.25 s, the scene placed alone: the most of each count, and whether the view made anything. */
   const framesOf = async (on, scene) => {
-    const counted = countCalls(on, ["frame", "framesAt", "phasesAt", "pose", "sample", "entitiesAt", "alive"]), seen = [];
+    const counted = countCalls(on, ["frame", "framesAt", "phasesAt", "pose", "sample", "entitiesAt", "alive", "posesAt", "lives"]), seen = [];
     await on.prepare(0.25);
     scene.place(0.25, "at", origin);
     const held = () => [scene.frameRead.positions, scene.frameRead.orientations, scene.frameRead.valid, ...scene.frameSlots.values()];
@@ -432,13 +432,27 @@ test("many bodies placed from one read of every frame: each body and turning par
     drawn.dispose();
     modelled.dispose();
     const plain = new ArmScene(on, { scale, colours: COLOURS }), shapes = await framesOf(on, plain);
+    // Each shape placed where the reader's frame() puts its frame, bit for bit, at times on both sides.
+    const shapesRead = [];
+    for (const [time, side] of [[0.5, "before"], [0.75, "at"], [1.03125, "at"]]) {
+      await on.prepare(time, { side });
+      plain.place(time, side, origin);
+      plain.shapes.forEach((shape, i) => {
+        const mine = plain.frameAt[i], real = on.frame(shape.frame_id, time, side);
+        if (!mine || !real.available) return;
+        shapesRead.push(mine.available === true && [0, 1, 2].every((n) => Object.is(mine.position[n], real.position[n])) && [0, 1, 2, 3].every((n) => Object.is(mine.orientation[n], real.orientation[n])));
+      });
+    }
+    assert.ok(shapesRead.length >= n && shapesRead.every(Boolean), `${n} bodies as their own shapes placed as the reader's frame() gives them, bit for bit`);
     plain.dispose();
     console.log(`# a frame of ${n} bodies, what it asks of the reader: by their models ${JSON.stringify(models.most)}; as their own shapes ${JSON.stringify(shapes.most)}`);
     // By their models: one read of every frame (the reader reading each phase track once for it, 5 a body), no frame, pose
     // or phase asked alone, the parts' state row once; nothing made by the view: its buffers and slots the same objects.
     assert.deepEqual([models.most.framesAt, models.most.frame ?? 0, models.most.pose ?? 0, models.most.sample ?? 0, models.most["inner.frame"] ?? 0, models.most["inner.pose"] ?? 0, models.most["inner.sample"] ?? 0, models.most.entitiesAt, models.most["inner.entitiesAt"], models.kept], [1, 0, 0, 0, 0, 0, 0, 1, 5 * n, true], JSON.stringify(models.most));
-    // As their own shapes: each body's frame once, and no read of every frame.
-    assert.deepEqual([shapes.most.framesAt ?? 0, shapes.most.frame, shapes.most.pose ?? 0, shapes.most.sample ?? 0], [0, n, 0, 0], JSON.stringify(shapes.most));
+    // As their own shapes: one read of the frames the scene places (the reader's framesAt with the scene's list, made once:
+    // the pose track alone, no phase track), no frame asked alone, nothing made. (Turned on 10 December 2026, the view's
+    // round on the reader's two new calls: it held each body's frame asked alone, n a placing, and no read of every frame.)
+    assert.deepEqual([shapes.most.framesAt, shapes.most.frame ?? 0, shapes.most.pose ?? 0, shapes.most.sample ?? 0, shapes.most["inner.entitiesAt"] ?? 0, shapes.most["inner.posesAt"], shapes.kept], [1, 0, 0, 0, 0, 1, true], JSON.stringify(shapes.most));
   };
   await countedAt(run, 32);
   const many = process.env.CELLS_MEDIUM_256;
