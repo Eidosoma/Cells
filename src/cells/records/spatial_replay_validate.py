@@ -647,16 +647,35 @@ def reserved(report, name, registered, example, what, file, field):
         report.add("name.reserved", f"{file}: the {what} {name!r} is in the engine's own namespace, and the engine has registered no such name ({', '.join(registered)}).", file, field)
 
 
-def infinite_paths(data, at=""):
+def place_of(parent, kind, key):
+    """A place in a JSON document as its parts (F6 of the search, 10 December 2026): (parent, kind,
+    key, whether its words are empty), its words written only where it is said (written), so that a
+    long key over many places costs its places and not their product."""
+    empty = parent is None or parent[3]
+    return (parent, kind, key, kind == "key" and empty and str(key) == "")
+
+
+def written(at):
+    """A place's words, as the walks wrote them: a key after words with a dot, a key first alone, an
+    index in brackets."""
+    parts = []
+    while at is not None:
+        parent, kind, key, _ = at
+        first = parent is None or parent[3]
+        parts.append(f"[{key}]" if kind == "index" else str(key) if first else f".{key}")
+        at = parent
+    return "".join(reversed(parts))
+
+
+def infinite_paths(data, at=None):
     """Where a JSON value holds a number that is not a finite 64-bit number: a literal too large
-    for one (an integer or a decimal). Paths as machine_paths writes them."""
+    for one (an integer or a decimal). Places as their parts (place_of), in the order machine_paths
+    finds its."""
     if isinstance(data, dict):
-        places = (
-            infinite_paths(value, f"{at}.{key}" if at else str(key)) for key, value in data.items()
-        )
+        places = (infinite_paths(value, place_of(at, "key", key)) for key, value in data.items())
         return [found for each in places for found in each]
     if isinstance(data, list):
-        places = (infinite_paths(value, f"{at}[{k}]") for k, value in enumerate(data))
+        places = (infinite_paths(value, place_of(at, "index", k)) for k, value in enumerate(data))
         return [found for each in places for found in each]
     if isinstance(data, (int, float)) and not isinstance(data, bool) and not C.number(data):
         return [at]
@@ -706,18 +725,19 @@ def finite_said(report):
             item["says"] = f"{item['file']}: {field} {said} where a number is read."
 
 
-def machine_paths(data, at=""):
-    """Where a JSON value holds a path of a machine: in a string value, or in a key of an object (said at the key)."""
+def machine_paths(data, at=None):
+    """Where a JSON value holds a path of a machine: in a string value, or in a key of an object
+    (said at the key). Places as their parts (place_of)."""
     found = []
     if isinstance(data, dict):
         for key, value in data.items():
-            here = f"{at}.{key}" if at else str(key)
+            here = place_of(at, "key", key)
             if MACHINE.search(key):
                 found.append(here)
             found += machine_paths(value, here)
     elif isinstance(data, list):
         for k, value in enumerate(data):
-            found += machine_paths(value, f"{at}[{k}]")
+            found += machine_paths(value, place_of(at, "index", k))
     elif isinstance(data, str) and MACHINE.search(data):
         found.append(at)
     return found
@@ -848,9 +868,19 @@ class Package:
             return None
         self.parsed[path] = data
         self.unparsed.discard(path)
-        for where in machine_paths(data):
+        # At most C.PLACES_LIMIT places of one code are kept of a document, each written where it
+        # is said, and a last line says how many more paths of a machine there are (F6 of the
+        # search, the lane's proposal: a key of a million characters over 7,000 places ran out of
+        # memory).
+        found = machine_paths(data)
+        for at in found[: C.PLACES_LIMIT]:
+            where = written(at)
             self.report.add("machine.path", f"{path} holds a path of a machine at {where or 'its top'}.", path, where or None)
-        self.report.infinite[path] = infinite_paths(data)
+        if len(found) > C.PLACES_LIMIT:
+            more = len(found) - C.PLACES_LIMIT
+            said = f"{path} holds {more:,} more paths of a machine, not said each"
+            self.report.add("machine.path", f"{said} (at most {C.PLACES_LIMIT} are).", path, None)
+        self.report.infinite[path] = [written(at) for at in infinite_paths(data)[: C.PLACES_LIMIT]]
         return data
 
 
@@ -1319,7 +1349,8 @@ class Index:
                 if not (isinstance(where, dict) and where.get("kind", "raw") == "raw"):
                     continue
                 offset, length = where.get("byte_offset"), where.get("byte_length")
-                if C.count(offset) and C.count(length) and length > 0:
+                placed = isinstance(where.get("resource"), str) and C.count(offset)
+                if placed and C.count(length) and length > 0:
                     resource = where["resource"]
                     spans.append((resource, int(offset), int(offset) + int(length), order, k, key))
         spans.sort()

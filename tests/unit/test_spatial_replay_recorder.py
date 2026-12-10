@@ -2345,6 +2345,18 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     ]
     view_path.write_text(json.dumps(view, separators=(",", ":")) + "\n")
     assert checked_in_child(tmp_path / "frames") == "[] 0\n"
+    # F6, the lane's proposal (about 1 s): a view given a key of a million characters over 7,000
+    # paths of a machine, and another over 7,000 numbers too large for 64 bits. Places are carried
+    # as their parts, and at most C.PLACES_LIMIT of a code are written: 16 said and one last line
+    # (each place written whole ran past the child's 2 GiB).
+    write(tmp_path / "places")
+    view_path = next((tmp_path / "places" / "runs").glob("*/view.json"))
+    text = view_path.read_text().rstrip()
+    long = "x" * 1_000_000
+    paths = ",".join(['"/home/u"'] * 7000)
+    numbers = ",".join(["1e400"] * 7000)
+    view_path.write_text(f'{text[:-1]},"a{long}":[{paths}],"b{long}":[{numbers}]}}\n')
+    assert checked_in_child(tmp_path / "places") == f"['machine.path'] {C.PLACES_LIMIT + 1}\n"
 
 
 def test_chunks_that_share_bytes_are_refused_before_any_is_read(tmp_path):
