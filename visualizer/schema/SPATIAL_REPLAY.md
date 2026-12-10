@@ -2032,8 +2032,9 @@ the three equal. Its entries:
 - **`limits`**: `manifest` 1,048,576, `json` 8,388,608, `resource` 1,073,741,824 bytes (rule 9); `whole`
   9,007,199,254,740,991, the largest whole number ("Forms"); `depth` 64, how deep a document nests at most ("Forms");
   `axes` 8, how many axes an array has at most (`array.descriptor`, said before any product of its shape is taken);
-  `places` 16, how many places of one code are kept of one document (a path of a machine past them said in one last
-  line; the lane's proposals to the lead, 10 December 2026, each one line in the engine's table and the reader's copy).
+  `places` 16, how many paths of a machine are said of one document (those past them said in one last line; every
+  place of a number that is not finite is kept); the lane's proposals to the lead, 10 December 2026, each one line in
+  the engine's table and the reader's copy.
 - **`patterns`**: `id`, `namespaced`, `capability`, `path`, `sha256` and `words`, as "Forms" gives them; `version`
   (`schema_version`), `created` (`created_utc`), `category` (a category's number, `^(0|[1-9][0-9]*)$`) and `machine`
   (rule 11).
@@ -2676,8 +2677,9 @@ the parity file that fails before it:
 - **Walks that cost two counts' product:** each map's axis, each sweep's point, each event's sample and start, each
   problem's places not finite, each new problem against those before it, and each frame's chain are each looked up once
   (F12, F14, F10, F13, F11, F5), every report as it was, sentence for sentence.
-- **Places:** a place in a document is carried as its parts and written only where it is said; at most 16 places of one
-  code are kept of a document, a path of a machine past them said in one last line (F6).
+- **Places:** a place in a document is carried as its parts and written only where it is said; at most 16 paths of a
+  machine are said of a document, those past them in one last line, and every place of a number that is not finite is
+  kept and held against the fields said part by part, never written whole (F6).
 
 F2, F3, F6 and F8 are the lane's proposals to the lead (the limits `axes` 8 and `places` 16, the refusal of chunks
 that share bytes, the size of a `.npz` member), each built and each one line to change. Nothing the review or the
