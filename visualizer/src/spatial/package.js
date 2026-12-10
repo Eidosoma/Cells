@@ -2434,11 +2434,12 @@ export class RunView {
    * The store's budget is the page's, and stays so: the check holds beyond it only the run's data files that are not
    * fields' rows (it holds every other array at once: a track's rows against their times, lives and events, the
    * exchanges, a population's tables) and the files of the rows it is reading, each pinned (ArrayStore.pin) so that the
-   * page's own reads never evict them. A row's files are let go once no row left to read needs them, but those of a row
-   * the page asked for first, which the page then reads held. A data file let go meanwhile all the same is read again
-   * before it is read on, held to its digest as at first: the same bytes are checked as before, and others refuse the run
-   * (resource.digest). When the check ends, is stopped or fails, it unpins what it pinned and lets go of what it alone
-   * fetched, least lately used first, while the store holds more than its budget.
+   * page's own reads never evict them. A row's files are unpinned once no row left to read needs them, and let go but
+   * those of a row the page asked for first, which the page then reads held (its budget lets go of them in turn). A data
+   * file let go meanwhile all the same is read again before it is read on, held to its digest as at first: the same bytes
+   * are checked as before, and others refuse the run (resource.digest). When the check ends, is stopped or fails, it
+   * unpins what it pinned and lets go of what it alone fetched, least lately used first, while the store holds more than
+   * its budget.
    */
   async verify({ slice = Infinity, pause = null, signal = null, onProgress = null } = {}) {
     const store = this.store;
@@ -2505,12 +2506,14 @@ export class RunView {
           if (fetched) own.add(name);
           hold(name);
         },
-        done: (done) => {
-          for (const name of done) {
+        // A row's files no row left to read needs: unpinned, and let go but where a row the page asked for first needs
+        // them (left held, the page's budget then lets go of them as of any other it holds).
+        done: (done, kept = []) => {
+          for (const name of [...done, ...kept]) {
             if (!rowsOnly.has(name)) continue;
             store.unpin(name);
             pinned.delete(name);
-            if (own.has(name)) store.release(name);
+            if (own.has(name) && !kept.includes(name)) store.release(name);
           }
         },
       });

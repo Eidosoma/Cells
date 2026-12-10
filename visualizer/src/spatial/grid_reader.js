@@ -725,9 +725,9 @@ function rowReader(store, id, pacer, used, said) {
  * before each row, so that a page may change it as its playhead moves (RunView.fieldRowsFirst). `held(field, segment,
  * row)` is told each row whose own checks passed (its chunks read and finite, its mask 0 and 1, its levels made again and
  * equal, and each chunk's least and most where it is the last of the chunk's rows read), in the order they are done;
- * `failed(field, segment, row)` each row whose own checks did not, at once. `done(names)` is told the resources no row
- * left to read needs, once a row is done, but those a row `first()` names needs (the page reads those held). `used` and
- * `said` are rowReader's. `pacer` cuts the work into steps (Pacer).
+ * `failed(field, segment, row)` each row whose own checks did not, at once. `done(names, kept)` is told the resources no
+ * row left to read needs, once a row is done: in `kept`, those a row `first()` names needs (the page reads those held),
+ * in `names` the rest. `used` and `said` are rowReader's. `pacer` cuts the work into steps (Pacer).
  */
 export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), done = () => {}, held = () => {}, failed = () => {}, first = () => [], used = () => {}, said = null } = {}) {
   const read = run.read, grids = read?.grids, store = run.store, file = run.entry.view;
@@ -914,13 +914,13 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), do
       if (rowSound) held(item.field, item.segment, row);
       else failed(item.field, item.segment, row);
     }
-    const free = [], keep = kept();
+    const free = [], stay = [], keep = kept();
     for (const name of needs(state, row)) {
       const count = left.get(name) - 1;
       left.set(name, count);
-      if (count === 0 && !keep.has(name)) free.push(name);
+      if (count === 0) (keep.has(name) ? stay : free).push(name);
     }
-    if (free.length) done(free);
+    if (free.length || stay.length) done(free, stay);
     // A step once a row is done, so that a page may draw it, and ask for other rows first, before the next is chosen.
     await pacer.step(0, "a row held");
   };

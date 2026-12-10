@@ -4532,6 +4532,29 @@ test("the whole check, paced (the scale round): the same verdict, the page given
       else await assert.rejects(checking, end === "stopped" ? /the page left/ : /the network went away/);
       assert.deepEqual([[...seen], budgeted.store.budget, budgeted.store.pinned.size, budgeted.store.held().bytes <= budget], [[budget], budget, 0, true], `${name}: ${end}`);
     }
+    // Asked for first anew once the rows asked for are held (a playhead that jumps over the saved times once it draws):
+    // no data file of fields' rows stays pinned once every row it holds is held, those of a row asked for first neither
+    // (left held for the page, which its budget lets go of: after the check, a page's evict holds the store to its budget).
+    // Before this was mended (in the polish round itself), such files stayed pinned until the check ended: 15 of
+    // field-grid's and 27 of bodies-in-medium's.
+    {
+      const walked = await (await openPackage(folderResolver(folder))).openRun(runId), budget = 4096, rowsOf = new Map();
+      walked.store.budget = budget;
+      for (const item of walked.read.grids.entries) {
+        for (const id of [item.arrays.value, item.arrays.validity, ...item.levels.flatMap((level) => [level.value, level.validity])].filter(Boolean)) {
+          for (const chunk of walked.store.descriptor(id).chunks) for (let row = chunk.row_start; row < chunk.row_start + chunk.row_count; row += 1) rowsOf.set(chunk.resource, [...(rowsOf.get(chunk.resource) ?? []), [item.field, `${item.segment}\n${row}`]]);
+        }
+      }
+      const field = walked.read.grids.entries[0].field, finished = new Set();
+      let k = 0, time = walked.start;
+      walked.fieldRowsFirst({ fieldId: field, time });
+      await walked.verify({ slice: 0, pause: async () => {
+        for (const name of walked.store.pinned) if (rowsOf.get(name)?.every(([of, row]) => walked.check.held.get(of)?.has(row))) finished.add(name);
+        if (walked.fieldRowsHeld(field, time)) walked.fieldRowsFirst({ fieldId: field, time: (time = walked.start + (((k += 1) * 0.37) % 1) * (walked.end - walked.start)) });
+      } });
+      walked.store.evict();
+      assert.deepEqual([[...finished], walked.check.state, walked.store.pinned.size, walked.store.held().bytes <= budget], [[], "sound", 0, true], `${name}: asked for first at each pause`);
+    }
     const stop = new AbortController();
     stop.abort(new Error("stopped by the page"));
     await assert.rejects(checkPackage(folderResolver(folder), { signal: stop.signal }), /stopped by the page/);
