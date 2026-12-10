@@ -391,28 +391,7 @@ class CellsViewer extends HTMLElement {
     if (query.get("finding")) this.current?.setFinding?.(query.get("finding"));
     // A replay: which run, where the playhead stands, which record colours the sheet.
     if (query.get("time")) this.current?.seek?.(Number(query.get("time")), query.get("side") === "before" ? "before" : "at");
-    // A package's view: the body model its runs' bodies are drawn with (`body=`; absent, the runs' own recorded shapes).
-    if (query.get("body")) this.current?.setBody?.(query.get("body"));
-    // And the path of one of its parts (`path=`: "sofar" or "whole", with "@<entity>" where it names one; src/lenses/spatial_path.js).
-    if (query.get("path")) this.current?.setPath?.(query.get("path"));
-    // And a field the runs give by a rule, with how it is drawn (`field=`: src/lenses/spatial_field.js, parseField).
-    if (query.get("field")) this.current?.setField?.(query.get("field"));
-    // And what the bodies took from a field and gave to it (`exchange=`: src/lenses/spatial_exchange.js, parseExchange).
-    if (query.get("exchange")) this.current?.setExchange?.(query.get("exchange"));
-    // And every body's trail at once (`trails=`: src/lenses/spatial_trails.js, parseTrails).
-    if (query.get("trails")) this.current?.setTrails?.(query.get("trails"));
-    // And what was chosen of its populations (`population=`: "lineage" and "of=<quantity>"; src/lenses/spatial_population.js).
-    if (query.get("population")) this.current?.setPopulation?.(query.get("population"));
-    // A play package's charts (src/lenses/spatial_workbench.js): `charts=`, in the grammar of src/charts/request.js.
-    if (query.get("charts")) this.current?.setCharts?.(query.get("charts"));
-    // And the comparison it states that is shown (`compare=<comparison id>`), its arms in one space (`space=one`; src/lenses/spatial_compare.js).
-    if (query.get("compare")) this.current?.setComparison?.(query.get("compare"));
-    if (query.get("space")) this.current?.setSpace?.(query.get("space"));
-    // And how it is first shown: `opening=viewer` asks for the viewer's own opening, whatever the package's hints suggest;
-    // and whether the address states the camera, which a hint's camera preset then leaves as it is (spatial_hints.js).
-    // The camera's words are told as numbers: a view fitted once its runs are built takes them up then (spatial.js, fit).
-    const camera = Object.fromEntries(["azimuth", "polar", "distance"].filter((key) => query.get(key)).map((key) => [key, Number(query.get(key))]));
-    this.current?.setOpening?.(query.get("opening"), { camera: Object.keys(camera).length ? camera : null });
+    this.packageWords(query);
     const navigation = this.navigation;
     const stillOpening = () => !signal.aborted && this.navigation === navigation;
     const settle = () => {
@@ -1015,6 +994,36 @@ class CellsViewer extends HTMLElement {
   }
 
   /**
+   * A play package's words of the address, told to its view as it is made, before the package is read (each of its
+   * setters parks what it asks): at the page's start, and where the browser's back or forward makes a view anew for
+   * another package (followAddress), so that the address's words keep a package's hints from being applied there too.
+   */
+  packageWords(query) {
+    // A package's view: the body model its runs' bodies are drawn with (`body=`; absent, the runs' own recorded shapes).
+    if (query.get("body")) this.current?.setBody?.(query.get("body"));
+    // And the path of one of its parts (`path=`: "sofar" or "whole", with "@<entity>" where it names one; src/lenses/spatial_path.js).
+    if (query.get("path")) this.current?.setPath?.(query.get("path"));
+    // And a field the runs give by a rule, with how it is drawn (`field=`: src/lenses/spatial_field.js, parseField).
+    if (query.get("field")) this.current?.setField?.(query.get("field"));
+    // And what the bodies took from a field and gave to it (`exchange=`: src/lenses/spatial_exchange.js, parseExchange).
+    if (query.get("exchange")) this.current?.setExchange?.(query.get("exchange"));
+    // And every body's trail at once (`trails=`: src/lenses/spatial_trails.js, parseTrails).
+    if (query.get("trails")) this.current?.setTrails?.(query.get("trails"));
+    // And what was chosen of its populations (`population=`: "lineage" and "of=<quantity>"; src/lenses/spatial_population.js).
+    if (query.get("population")) this.current?.setPopulation?.(query.get("population"));
+    // A play package's charts (src/lenses/spatial_workbench.js): `charts=`, in the grammar of src/charts/request.js.
+    if (query.get("charts")) this.current?.setCharts?.(query.get("charts"));
+    // And the comparison it states that is shown (`compare=<comparison id>`), its arms in one space (`space=one`; src/lenses/spatial_compare.js).
+    if (query.get("compare")) this.current?.setComparison?.(query.get("compare"));
+    if (query.get("space")) this.current?.setSpace?.(query.get("space"));
+    // And how it is first shown: `opening=viewer` asks for the viewer's own opening, whatever the package's hints suggest;
+    // and whether the address states the camera, which a hint's camera preset then leaves as it is (spatial_hints.js).
+    // The camera's words are told as numbers: a view fitted once its runs are built takes them up then (spatial.js, fit).
+    const camera = Object.fromEntries(["azimuth", "polar", "distance"].filter((key) => query.get(key)).map((key) => [key, Number(query.get(key))]));
+    this.current?.setOpening?.(query.get("opening"), { camera: Object.keys(camera).length ? camera : null });
+  }
+
+  /**
    * Show what an entry of this page's own history names, after the browser's back or forward between two of them
    * (keepAddress): the entry of the switch shown, its view, the package its view plays, the time that view was read at and
    * its side, and the part chosen. What the entry kept as it was left comes first (the playhead's own time then, which a
@@ -1039,6 +1048,11 @@ class CellsViewer extends HTMLElement {
     if (entry && entry !== this.entryShown()) this.setEntry(entry);
     if (pack) Object.assign(this.state, { package: pack, example: null, part: null, landing: false });
     if (pack || lens !== this.state.lens) this.setLens(lens);
+    // A view made anew for another package takes the entry's own words of it, as at the page's start (its colour too).
+    if (pack && this.current?.id === "spatial") {
+      if (query.get("colour")) this.current.setColourBy?.(query.get("colour"));
+      this.packageWords(query);
+    }
     if (time !== null && Number.isFinite(time) && this.current?.id === "spatial") this.current.seek(time, side);
     this.select(select ?? null);
   }

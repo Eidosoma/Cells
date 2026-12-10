@@ -166,6 +166,26 @@ export async function hintsRows(t) {
     await atRest();
     const s = await state(), kept = await evaluate(`${LENS}.kept ?? null`), said = await section();
     check("hints: the way back from the Laws library: the same lens, its hint not applied again: the visitor's time and colour stand, the preset is said to be left, and the camera's up is the page's", Boolean(piece) && arrived && returned && kept === "this lens" && s.time === 0.375 && s.colour === null && s.preset === null && /^The camera no longer looks from “.+”: the view was left/.test(said.camera ?? ""), JSON.stringify({ piece, arrived, returned, kept, s, camera: said.camera }));
+
+    // The browser's back to an entry of another package: its view is made anew, and the entry's own words keep the hint's
+    // from being applied, as at the page's start (src/ui/viewer.js, followAddress and packageWords). The page shows the
+    // comparisons, visits the Laws library (its address kept), and the entry it left is made one of bodies-in-medium asking
+    // for the viewer's own opening; the back then reads that entry.
+    const backHeld = async (planted) => {
+      await open(`package=${COMPARED}&opening=viewer`);
+      if (planted) await evaluate(`(${VIEWER}.packageWords = () => {}, true)`);
+      await evaluate(`(${VIEWER}.select(${JSON.stringify(`laws:${piece}`)}, { visit: true }), true)`);
+      const visited = await until(`${VIEWER}.state.lens === "laws"`, 30000);
+      await evaluate(`(() => { history.replaceState(null, "", "?lens=experiments&still=1&package=${MEDIUM}&opening=viewer"); history.pushState(null, "", "?lens=laws&still=1"); history.back(); return true; })()`);
+      const shown = await until(`${VIEWER}.state.lens === "experiments" && ${VIEWER}.state.package?.id === ${JSON.stringify(MEDIUM)} && ${LENS}.id === "spatial" && ${LENS}.built`, 30000);
+      await atRest();
+      const s = await state(), said = await section();
+      return { ok: visited && shown && s.field === null && s.colour === null && s.preset === null && s.follow === null && s.charts.length === 0 && said?.declined === "address", visited, shown, s, declined: said?.declined ?? null };
+    };
+    const other = await backHeld(false);
+    check("hints: the browser's back to an entry of another package makes its view anew with that entry's own words: its opening=viewer keeps the hint from being applied (no field, colour, preset, part kept in the middle or chart), and the card says the address asked for the viewer's own opening", other.ok, JSON.stringify(other));
+    const otherPlanted = await backHeld(true), otherAgain = await backHeld(false);
+    check("hints: a planted fault is caught: the entry's words not told to a view made anew on the way back (the hint applied over the address)", !otherPlanted.ok && otherAgain.ok, JSON.stringify({ failedWithTheFault: !otherPlanted.ok, heldAgain: otherAgain.ok }));
   }
 
   // ---- 7. A dropped document, and one that could not be read: said, with the note or the problem; opened as with none.

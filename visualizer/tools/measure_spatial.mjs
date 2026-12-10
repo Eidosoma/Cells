@@ -391,6 +391,9 @@ try {
     };
   })()`);
   const looks = { after_opening: await evaluate(LOOK) };
+  // How each arm's scene reads its frames: all at once, typed (`framesAt`, where a body model or a frame a recorded phase
+  // turns is placed), or each body's alone (`frame()`, a run's own shapes on its bodies alone; spatial_scene.js).
+  const framesRead = await evaluate(`${LENS}.arms.map((arm) => ({ run: arm.run.id, typed: Boolean(arm.scene?.typedFrames) }))`);
   // A field shown: what each arm draws of it at the opening's time, and what the stage draws in a frame then.
   const fieldShown = FIELD
     ? await evaluate(`(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { asked: ${JSON.stringify(FIELD)}, shown: lens.fields.address(), arms: lens.arms.map((arm) => { const drawn = arm.scene.field?.drawn(); return { run: arm.run.id, bodies: arm.run.entities.size - 1, epoch: drawn?.epoch ?? null, slice_places: drawn?.slice?.length ?? null, level: drawn?.level?.kind ?? null }; }), scale: lens.fields.scale ? [lens.fields.scale.low, lens.fields.scale.high] : null, drawn: { calls: info.calls, triangles: info.triangles } }; })()`)
@@ -872,9 +875,14 @@ try {
             page_longest_task_while_checking_ms: spread(all.map((item) => item.longest_task_while_checking_ms)),
             rows_held: runs.map((run) => `${run.run}: ${run.held} of ${run.rows}`),
             problems: all.map((item, k) => ({ opening: k + 1, problems: item.problems ?? [] })).filter((item) => item.problems.length),
+            // Each opening as its checks ended, with the requests the browser had let fail by then: an opening whose run was
+            // not checked sound measured something else (a refusal takes the picture down), and voids the case's times.
+            each_opening: all.map((item, k) => ({ opening: k + 1, states: item.runs.map((run) => `${run.run}: ${run.state}`), fetches_failed_so_far: item.fetches_failed_so_far ?? [] })),
+            all_sound: all.length > 0 && all.every((item) => item.ended && item.runs.every((run) => run.state === "sound")),
           };
         })()
       : null,
+    frames_read: { how: "Whether each arm's scene reads every frame at once, typed (framesAt), or each body's alone (frame()).", arms: framesRead },
     first_picture: {
       how: `The package opened by its address (${ADDRESS}) in a new page each time, the browser's cache off. from_navigation_ms:` + " from the navigation's start to the end of the first frame drawn with the package's state in place (gl.finish). from_view_ms: from when the page first holds the package's view to that picture, good to one frame (that moment is read at each animation frame). The page's clock is coarsened to a tenth of a millisecond.",
       openings: REPEATS,
