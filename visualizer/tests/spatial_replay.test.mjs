@@ -1571,6 +1571,12 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     const file = path.join(b.viewFile(), "..", "replay.json"), text = readFileSync(file, "utf8").trimEnd();
     writeFileSync(file, `${text.slice(0, -1)},"zz":[${Array(60000).fill("1e400").join(",")}]}\n`);
   };
+  // F5: a chain of 15,000 frames, each the child of the one before: each frame walked the whole chain (the reader past
+  // 10 s); one walk now settles every frame on it.
+  const chain = (b) => b.view((v) => {
+    const still = { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, origin = v.frames[0].origin;
+    v.frames = [...v.frames, ...Array.from({ length: 15000 }, (_, k) => ({ frame_id: `c${k}`, parent_frame_id: k ? `c${k - 1}` : "world", static: still, origin }))];
+  });
   const noted = (b) => {
     // Each as small as an event is (an id, its kind, its time, its origin, one break), so that 40,000 fit the cap of 8 MiB.
     const file = path.join(b.viewFile(), "..", "events.json"), events = readJson(file);
@@ -1578,7 +1584,7 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     events.events = Array.from({ length: 40000 }, (_, k) => small(k));
     writeFileSync(file, JSON.stringify(events));
   };
-  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted]];
+  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain]];
   for (const [name, row, change] of planted) {
     const at = path.join(scratch, "bounded", name);
     cpSync(path.join(play, row.of), at, { recursive: true });
