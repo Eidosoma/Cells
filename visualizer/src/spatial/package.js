@@ -42,7 +42,7 @@ import { ArrayStore, sha256 } from "./arrays.js";
 import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, placeOf, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, entityPlaces, eventPlaces, facesWrong, givesRange, isEarlierRevision, liesOn, memberIdsWrong, membersOf, membersWrong, rangesWrong, standsIn, tableWrong, tablesWrong } from "./check.js";
 import { openingOf } from "./comparisons.js";
 import { HINTS, drawnLeft, exchangeLeft, fieldEntries, openingLeft, presentationHeld, presentationWrong, selectLeft, seriesLeft, trailsLeft } from "./presentation.js";
-import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, nestsPast, own, ownValue, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, cutSentence, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, nestsPast, own, ownValue, safePath, sameTime } from "./contract.js";
 import { epochAt, valueAt } from "./fields.js";
 import { ExchangeReader, verifyExchanges } from "./exchange_reader.js";
 import { GridField, Pacer, verifyGrids } from "./grid_reader.js";
@@ -3070,5 +3070,8 @@ export async function checkPackage(resolver, options = {}) {
     if (raw) parse(raw, NAMES.report_file, add, null, pkg.infinite);
   }
   finiteSaid(problems, pkg.infinite);
+  // Each sentence of the report cut where the tools' validator cuts it (cutSentence), so that a report of many sentences
+  // that quote a long word can be written and its words are the tools' (B7 of the bounds round's search).
+  for (const list of [problems, notes]) for (const item of list) item.says = cutSentence(item.says);
   return { readable: problems.length === 0, problems, notes };
 }

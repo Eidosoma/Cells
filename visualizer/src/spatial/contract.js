@@ -692,6 +692,12 @@ export function memberNumber(rest) {
  * One thing a package has wrong, as the tools' validator says it (tools/check_replay_package.py --codes): a code,
  * the file and the field, and one sentence. A reader throws it where it cannot go on, and lists it where it can.
  */
+/** How many characters of a sentence a validator's report says, as the tools' validator's report cuts it (its
+ *  SENTENCE_LIMIT), the rest said as " ...": so that a report of many sentences that quote a long word can be written
+ *  (B7 of the bounds round's search: 1,000 sentences each quoting a stop of 3 MB). */
+export const SENTENCE_LIMIT = 2000;
+export const cutSentence = (words) => (typeof words === "string" && words.length > SENTENCE_LIMIT ? `${words.slice(0, SENTENCE_LIMIT)} ...` : words);
+
 export class ReplayProblem extends Error {
   constructor(code, says, file = null, field = null) {
     super(says);

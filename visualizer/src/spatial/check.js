@@ -25,7 +25,7 @@
 // (SurfaceDomain.checkFaces, PopulationDomain.checkJoins) and a summary over a population (summaryProblem,
 // quantity.summary); and body models and what models a part. It names a track of a kind it does not read as a problem.
 
-import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, brickCounts, brickExtent, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, SENTENCE_LIMIT, brickCounts, brickExtent, cutSentence, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";
 import { isEntityId } from "./presentation.js";
 
@@ -3098,8 +3098,9 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     if (stop !== null) {
       // Each stop's words written once and shared by every sentence that quotes it (B7 of the bounds round's search: a
       // stop of 3 MB met by 1,000 frames was written 1,000 times, and the reader ran out of memory); the words as they were.
-      if (!quoted.has(stop[0])) quoted.set(stop[0], JSON.stringify(stop[0]));
-      add("frame.parent", `${file}: the frame ${JSON.stringify(name)} does not reach \`world\` through declared parents (at ${quoted.get(stop[0])}).`, file, `${at}.parent_frame_id`);
+      // Cut as a sentence is (cutSentence), so that the report of 1,000 such sentences can be written.
+      if (!quoted.has(stop[0])) quoted.set(stop[0], JSON.stringify(stop[0]).slice(0, SENTENCE_LIMIT + 1));
+      add("frame.parent", cutSentence(`${file}: the frame ${JSON.stringify(name)} does not reach \`world\` through declared parents (at ${quoted.get(stop[0])}).`), file, `${at}.parent_frame_id`);
       read.sound = false;
     }
     // Every frame states where it comes from (section 5.4).
