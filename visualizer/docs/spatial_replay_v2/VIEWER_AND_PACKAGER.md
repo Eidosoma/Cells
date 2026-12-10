@@ -4156,8 +4156,11 @@ gone through it, the writes taken before the pause (whose own write, made at onc
 kept at 240 ms; planted, the quarter second not kept (written at every drawn frame). Still a row timed by the clock, as it
 was. Held so by the round's last whole check (below), and by the
 follow rows run eight times on one page under the throttle (four times) with the card kept busy, the machine's load
-about 20: 71 of 72 checks, the one failure the row's own count of writes in a play (two in its 1.5 s: the page, starved,
-drew too few frames to write a third), not its quarter second.
+about 20: 71 of 72 checks, the one failure the row's own count of writes in a play (two, 1,730 ms apart, in a play timed at
+1.5 s; its cause not examined), not its quarter second. The card's table of many values and its
+lists (`src/lenses/spatial_card.js`, `readout`, `valueRow`) still keep their quarter second from the start of their
+writing, and are not mended here; no row times a gap between two of their writes (the row of the table of many values,
+in `tools/lib/spatial_exchange_rows.mjs`, counts the frames written against four a second over thirty frames).
 
 **Rows turned:** the part card test's line of what made Milestone 0's package (it held the checkout's form alone); the
 row "four: on a phone's window in the dark look, …" (it now holds an arm's line of the default it draws too); the comment
@@ -4172,5 +4175,7 @@ again at `2c48f9965`. The whole spatial browser check, with a package of 256 bod
 processors from 20:43:57, the load about 7; the card held this check's browser alone), its one failure the run time row
 above; at `2c48f9965`, 657 of 657 (21:40:27 to 22:12:18, the machine's load between 14 and 29). The four rows with the
 pair package: 19 of 19. The modelled motor rows eight times on one page under the throttle (four times): at `2c48f9965`,
-160 of 160 (22:12:43 to 22:56:33), as at `e56edbf39` (160 of 160, the source changed under them there, as said above). `check_fetches`: 29 of 30, the page 6,218,876 bytes against the bound of 6,210,000 set at the last merge
-(8,876 over, from this round's 86 lines of the page's source; the bound is the merge's, and is left as it is).
+160 of 160 (22:12:43 to 22:56:33), as in the first such run (160 of 160, begun at `6fa7449f0` with the next commit's
+source written under it, as said above). `check_fetches`: 29 of 30, the page 6,218,876 bytes against the bound of
+6,210,000 set at the last merge (8,876 over; this round adds 4,920 bytes net to the page's source, and the page's size at the round's base was not
+measured; the bound is the merge's, and is left as it is).
