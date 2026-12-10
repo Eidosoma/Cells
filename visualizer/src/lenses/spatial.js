@@ -121,6 +121,8 @@ import { entityId, parseId } from "./spatial_ids.js";
 import { Outline } from "./spatial_outline.js";
 import { EXCHANGE_STYLES, ExchangeChoice } from "./spatial_exchange.js";
 import { TrailsChoice, parseTrails } from "./spatial_trails.js";
+import { HintChoice } from "./spatial_hints.js";
+import { RunChecks } from "./spatial_checks.js";
 import { SpatialChart } from "./spatial_chart.js";
 import { MODELLED_STYLES, entryOf, markedBy, parseEntryId } from "./spatial_modelled.js";
 import { h, emit } from "../ui/dom.js";
@@ -228,6 +230,10 @@ export class SpatialLens {
     this.trails = new TrailsChoice(this); // every body's trail at once (spatial_trails.js)
     // What the visitor chose of the populations shown: lineage drawn, and the quantity of the viewer's own histogram (spatial_population.js).
     this.crowd = new PopulationChoice(this);
+    // How the package asks to be opened, read once and applied once, the address winning (spatial_hints.js).
+    this.hints = new HintChoice(this);
+    // Each run's whole check, paced on the page: a field's row is drawn only once its check holds it (spatial_checks.js).
+    this.checks = new RunChecks(this);
     mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES + FIELD_STYLES + MODELLED_STYLES + EXCHANGE_STYLES }, { root, document });
     this.ready = this.open(resolver);
   }
@@ -256,7 +262,9 @@ export class SpatialLens {
       // An arm that is a refused pick alone shows no run, and the card says so. Where no arm is a run, or the first
       // comparison cannot be read, no run is open: the card says why, and the visitor chooses runs (`idle`).
       this.opening = this.pkg.opening;
-      const shown = this.comparing.settle();
+      // The package's hint, read before any arm is shown: the arms it asks for, where the address asks for none.
+      await this.hints.read();
+      const shown = this.hints.arms() ?? this.comparing.settle();
       this.comparing.fresh = true;
       this.status = null;
       if (!shown.length) this.rest();
@@ -315,6 +323,7 @@ export class SpatialLens {
    */
   setArms(ids, { lineup = null } = {}) {
     this.built = false; // until the new runs' scenes are made: nothing is placed meanwhile
+    this.checks.stop(); // the arms shown before are checked no more
     for (const arm of this.arms) {
       if (!arm.scene) continue;
       this.root.remove(arm.scene.group);
@@ -390,6 +399,7 @@ export class SpatialLens {
     this.fields.settle(); // and a field
     this.exchanges.settle(); // and an exchange
     this.trails.settle(); // and every body's trail
+    this.hints.settle(); // and what the package's hint asks of these arms, once
     this.scale = this.scaleNow();
     // The quantity that coloured the arms before is read again for these: its scale is theirs, both together.
     const wanted = this.colourChoice;
@@ -422,6 +432,7 @@ export class SpatialLens {
       this.names();
       this.show(true);
     }
+    this.checks.start(); // each run's whole check, once its first picture is drawn
     this.onChrome?.();
   }
 
@@ -732,7 +743,7 @@ export class SpatialLens {
   get pending() {
     // A run or a range on its way; a body model's level of detail still to be built; a path's places or its colours
     // being read; or the charts' workbench busy.
-    return Boolean(this.waiting) || Boolean(this.reading) || this.bodies.owing || this.paths.busy || this.workbench.busy || this.fields.busy || this.exchanges.busy || this.trails.busy;
+    return Boolean(this.waiting) || Boolean(this.reading) || this.bodies.owing || this.paths.busy || this.workbench.busy || this.fields.busy || this.exchanges.busy || this.trails.busy || this.hints.pending || this.checks.pending;
   }
 
   // ------------------------------------------------------------ the lens's life
@@ -753,6 +764,7 @@ export class SpatialLens {
       this.names();
       this.show(true);
       if (this.autoplay) this.player.play();
+      this.checks.start(); // a check the visitor left is begun again where it stopped short
     }
     this.workbench.sync();
   }
@@ -762,6 +774,7 @@ export class SpatialLens {
     this.autoplay = this.player.playing;
     this.player.pause();
     this.active = false;
+    this.checks.stop(); // a visitor who leaves the view stops its checks (the reader's `signal`)
     this.workbench.rest();
     stage.dress?.({ rich: false }); // the other views keep the look they had
     stage.scene.remove(this.root);
@@ -784,6 +797,8 @@ export class SpatialLens {
     this.player.removeEventListener("time", this.onTime);
     this.player.removeEventListener("state", this.wake);
     if (this.active) this.deactivate();
+    this.checks.dispose();
+    this.hints.dispose();
     this.workbench.dispose();
     this.comparing.sweep?.dispose();
     this.stopLook?.();
