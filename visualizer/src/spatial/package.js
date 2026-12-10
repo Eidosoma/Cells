@@ -39,7 +39,7 @@
 // formats @3, and names a package of an earlier revision (@2) as one that it no longer reads.
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, placeOf, written, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, entityPlaces, eventPlaces, facesWrong, givesRange, isEarlierRevision, liesOn, memberIdsWrong, membersOf, membersWrong, rangesWrong, standsIn, tableWrong, tablesWrong } from "./check.js";
+import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, placeOf, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, entityPlaces, eventPlaces, facesWrong, givesRange, isEarlierRevision, liesOn, memberIdsWrong, membersOf, membersWrong, rangesWrong, standsIn, tableWrong, tablesWrong } from "./check.js";
 import { openingOf } from "./comparisons.js";
 import { HINTS, drawnLeft, exchangeLeft, fieldEntries, openingLeft, presentationHeld, presentationWrong, selectLeft, seriesLeft, trailsLeft } from "./presentation.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, nestsPast, own, ownValue, safePath, sameTime } from "./contract.js";
@@ -75,22 +75,59 @@ function infinitePaths(data, at = null) {
  * a document (or of an object that holds it) where such a number stands (`infinite`: document -> its places) is said as
  * value.finite in its place; what is said of another field stands. The tools' validator holds the same (finite_said).
  */
+const SEPARATOR = /[.[]/g;
+
 /**
- * Whether a place of `ordered` (sorted) is `field` or lies under it (field. or field[): the places that begin with one
- * string lie together in sorted order (code units, as < compares), so one search for each answers what some() over them
- * all answered (F13 of the search, 10 December 2026: each problem against each place cost their product; under()).
+ * The fields of `fields` (sorted as < compares, each once) where a place of `places` (as its parts) stands or that hold
+ * one: a place's words are the field, or begin with it and a dot or a bracket. The fields that begin with one string lie
+ * together in sorted order, so each part of a place's words narrows them by a search, once however many places share the
+ * part, and a field is found where it is the shortest left at a dot, a bracket or a place's end. A place's words are never
+ * written whole: a long key over many places costs its length, not their product (F6 of the search), and each problem's
+ * field is not held against each place (F13). The tools' validator holds the same (finite_under).
  */
-function under(ordered, field) {
-  for (const begun of [field, `${field}.`, `${field}[`]) {
-    let low = 0, high = ordered.length;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if (ordered[middle] < begun) low = middle + 1;
-      else high = middle;
+function finiteUnder(places, fields) {
+  const held = new Set(), narrowed = new Map(); // part -> [low, high, the length of its words]
+  for (const place of places) {
+    const chain = [];
+    let at = place;
+    while (at !== null && !narrowed.has(at)) {
+      chain.push(at);
+      at = at[0];
     }
-    if (low < ordered.length && ordered[low].startsWith(begun) && (begun !== field || ordered[low] === field)) return true;
+    let [low, high, length] = at === null ? [0, fields.length, 0] : narrowed.get(at);
+    for (let k = chain.length - 1; k >= 0; k--) {
+      const [parent, kind, key] = chain[k], first = parent === null || parent[3];
+      const words = kind === "index" ? `[${key}]` : first ? String(key) : `.${key}`;
+      let begun = 0;
+      for (const cut of words.matchAll(SEPARATOR)) {
+        if (low >= high) break;
+        [low, high] = narrowedBy(fields, low, high, length + begun, words.slice(begun, cut.index));
+        begun = cut.index;
+        if (low < high && fields[low].length === length + begun) held.add(fields[low]);
+      }
+      if (low < high) [low, high] = narrowedBy(fields, low, high, length + begun, words.slice(begun));
+      length += words.length;
+      narrowed.set(chain[k], [low, high, length]);
+    }
+    if (low < high && fields[low].length === length) held.add(fields[low]);
   }
-  return false;
+  return held;
+}
+
+/** Of fields[low..high), which agree before `start`, those whose code units from it begin with `part`, as [low, high]. */
+function narrowedBy(fields, low, high, start, part) {
+  if (!part) return [low, high];
+  const end = start + part.length;
+  const search = (after) => {
+    let lo = low, hi = high;
+    while (lo < hi) {
+      const middle = (lo + hi) >> 1, cut = fields[middle].slice(start, end);
+      if (after ? cut <= part : cut < part) lo = middle + 1;
+      else hi = middle;
+    }
+    return lo;
+  };
+  return [search(false), search(true)];
 }
 
 /** A problem's code, file and field as one key, each with its type, so that a key is equal where === held all three equal
@@ -98,15 +135,18 @@ function under(ordered, field) {
 const problemKey = (item) => JSON.stringify([item.code, item.file, item.field].map((part) => [typeof part, part]));
 
 export function finiteSaid(problems, infinite) {
-  const sorted = new Map(); // file -> its places, sorted once
+  const asked = new Map(); // file -> the fields said of it (finiteUnder finds those over its places)
   for (const item of problems) {
-    const places = infinite.get(item.file), field = item.field;
-    if (item.code === "value.finite" || !places?.length || typeof field !== "string") continue;
-    if (!sorted.has(item.file)) sorted.set(item.file, [...places].sort());
-    if (under(sorted.get(item.file), field)) {
-      item.code = "value.finite";
-      item.says = `${item.file}: ${field} holds a number of JSON that is not finite (too large for a 64-bit number), where a number is read.`;
-    }
+    if (item.code === "value.finite" || !infinite.get(item.file)?.length || typeof item.field !== "string") continue;
+    if (!asked.has(item.file)) asked.set(item.file, new Set());
+    asked.get(item.file).add(item.field);
+  }
+  const held = new Map([...asked].map(([file, fields]) => [file, finiteUnder(infinite.get(file), [...fields].sort())]));
+  for (const item of problems) {
+    const field = item.field;
+    if (item.code === "value.finite" || typeof field !== "string" || !held.get(item.file)?.has(field)) continue;
+    item.code = "value.finite";
+    item.says = `${item.file}: ${field} holds a number of JSON that is not finite (too large for a 64-bit number), where a number is read.`;
   }
   return problems;
 }
@@ -133,7 +173,7 @@ function parse(buffer, file, add, field = null, infinite = null) {
     return undefined;
   }
   checkMachinePaths(add, data, file);
-  infinite?.set(file, infinitePaths(data).slice(0, NAMES.limits.places).map(written)); // at most this many kept (F6)
+  infinite?.set(file, infinitePaths(data)); // every place, as its parts (finiteUnder; F6 of the search)
   return data;
 }
 
