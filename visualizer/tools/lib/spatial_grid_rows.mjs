@@ -329,7 +329,10 @@ export async function gridRows(t) {
   // ---- 9. The probe: a press on the slice gives what the reader answers at level 0, whichever level is drawn: the value
   // with its unit, the place, the cell, the saved time or the blend, the level, the origin.
   await open(`${SOLVED}%3Bfactor%3D2&time=0.375`);
-  await evaluate(`(() => { ${LENS}.arms[0].run.store.delay = () => new Promise((done) => setTimeout(done, 2500)); return true; })()`);
+  // Every level's files of the time shown let go but the drawn level's (factor 2, level 1), so that the probe must read
+  // level 0 again and finds only the drawn level held, as the page alone left it: the run's check holds the rows shown
+  // first, at every level, and reads them with the picture (section 18.15), so they are all held by now.
+  await evaluate(`(() => { const run = ${LENS}.arms[0].run, needs = (level) => { try { const found = run.fieldNeeds("solved-level", 0.375, { side: "at", level }); return found.status === "grid" ? found.resources : null; } catch { return null; } }; const drawn = new Set(needs(1) ?? []); for (let level = 0; level < 8; level += 1) { if (level === 1) continue; const found = needs(level); if (!found) break; for (const name of found) if (!drawn.has(name)) run.store.release(name); } run.store.delay = () => new Promise((done) => setTimeout(done, 2500)); return true; })()`);
   // Pressed, and the panel read at once, without waiting for the page to rest (the probe's read is its own, not the view's).
   const at = await screenOf(0, [-25, -10, 0]);
   for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
@@ -516,7 +519,7 @@ async function checkRows(t) {
   };
   const ROW = "window.cellsCheckRow";
   /** Open a package in the page with a gate on its checks (`hold`: a function (run, check) of the page's, true where a check waits), its field and its time. */
-  const heldOpen = async (pkg, field, time, hold) => {
+  const heldOpen = async (pkg, field, time, hold, before = "") => {
     await open(`package=${gridPackage("sampled")}&time=0`); // a package's lens: the class its checks are made of
     await evaluate(`(() => {
       const v = ${VIEWER};
@@ -525,6 +528,7 @@ async function checkRows(t) {
       const C = v.current.checks.constructor;
       C.slice = 0;
       C.gate = (run, check) => ${ROW}.gate(run, check);
+      ${before}
       v.showPackage(v.localPackage(${JSON.stringify(pkg)}));
       v.current.setField(${JSON.stringify(field)});
       v.current.seek(${time});
@@ -594,7 +598,9 @@ async function checkRows(t) {
   // still on; and the first pause after the variant's check refused the run, before the reader says its words.
   const FIRST = `(run, check) => run.id === "solved" && Boolean(check) && check.held.size === 0`;
   const TWO = `(run, check) => run.id === "solved" && Boolean(check) && run.fieldRowsHeld("solved-level", 0.25) && !run.fieldRowsHeld("solved-level", 0.5)`;
-  const BEFORE_WRONG = `(run, check) => run.id === "solved" && Boolean(check) && check.state === "checking" && run.fieldRowsHeld("solved-level", ${WRONG_ROW.time - 0.25})`;
+  // (The rows of 0.25 and 0.5 s and of 0 s: with 0.25 s shown, the check holds its row, then those of the times after and
+  // before it, first: section 18.15.)
+  const BEFORE_WRONG = `(run, check) => run.id === "solved" && Boolean(check) && check.state === "checking" && run.fieldRowsHeld("solved-level", ${WRONG_ROW.time - 0.25}) && run.fieldRowsHeld("solved-level", 0)`;
   const REFUSED = `(run, check) => run.id === "solved" && Boolean(check) && check.state === "refused" && run.problems.length === 0`;
 
   // ---- 15.1 While the check runs (held at its first pause): the card says that the run is being checked, with the
@@ -612,10 +618,11 @@ async function checkRows(t) {
     return line?.state === "checking" && !/no problem was said/.test(line.text) && (await reader()).state === "checking";
   };
   await caught("a run said sound while its check runs (its words those of a check that ended)", notSound, `(() => { const checks = ${LENS}.checks; checks.realSaid = checks.said; checks.said = function (run, more) { const found = checks.realSaid.call(this, run, more); return found?.state === "checking" ? { state: "sound", words: "Checked whole by the reader: every data file and array of the run was read and held to the contract, and no problem was said.", problems: [] } : found; }; ${LENS}.onChrome?.(); return true; })()`, `(() => { const checks = ${LENS}.checks; checks.said = checks.realSaid; ${LENS}.onChrome?.(); return true; })()`);
-  // The store's budget while the check runs: the page letting its field go (the reader's default budget asked again, and
-  // what is over it evicted) takes nothing the check still reads; the budget it asked is the store's once the check ends.
-  const kept = await evaluate(`(() => { const run = ${LENS}.arms[0].run, before = run.store.held().resources; run.releaseField("solved-level"); run.store.evict(); return { before, after: run.store.held().resources, unlimited: run.store.budget === Infinity }; })()`);
-  check("grids: 15.1 while the check runs the store's budget stands at no limit: the page letting the field go (the reader's own budget asked again) evicts nothing the check reads", kept.unlimited && kept.after === kept.before && kept.before > 0, JSON.stringify(kept));
+  // The store's budget while the check runs is the page's own: the reader sets no limit and keeps what it reads on in
+  // pinned (section 18.15; before, the view held the budget at no limit itself). The page letting its field go (the
+  // reader's default budget asked again, and what is over it evicted) takes nothing the check still reads on in.
+  const kept = await evaluate(`(() => { const run = ${LENS}.arms[0].run, store = run.store, pinned = [...(store.pinned ?? [])].filter((name) => store.isRead(name)); run.releaseField("solved-level"); store.evict(); return { pinned: pinned.length, still: pinned.filter((name) => store.isRead(name)).length, unlimited: store.budget === Infinity, budget: store.budget }; })()`);
+  check("grids: 15.1 while the check runs the store's budget is the page's own (no limit set), and the page letting the field go evicts nothing the check reads on in (the reader keeps it pinned)", !kept.unlimited && Number.isFinite(kept.budget) && kept.pinned > 0 && kept.still === kept.pinned, JSON.stringify(kept));
 
   // ---- 15.9 (section 18.12) While the run's check is held before any of its rows, the run plays: every frame places its
   // bodies at the playhead, never held for the check or the field; the card says how far the check is (the run's data
@@ -635,13 +642,16 @@ async function checkRows(t) {
   const meanLine = await lineOf("solved");
   await seek(0.25);
   const meanLoading = await loadingAt(0);
-  check("grids: 15.9 while a run's check is held before any of its rows, the run plays: 30 frames place its bodies at the playhead (at least 20 times apart, none held); the card says the check reads each of the run's data files first, with its store's own count of those fetched since the check began, of all of them, and that a field is drawn at a time once its rows are held, the bodies playing meanwhile; the field stands in the look of loading", meanwhile.placings >= 20 && meanwhile.shown >= 20 && meanwhile.waiting === 0 && meanwhile.held === 0 && /the check reads each of the run's data files first, and its store has fetched \d+ of the \d+ since the check began/.test(meanLine?.text ?? "") && (meanLine?.text ?? "").includes("the bodies play meanwhile") && meanLoading.ok, JSON.stringify({ meanwhile, line: meanLine?.text, loading: meanLoading.ok }));
+  check("grids: 15.9 while a run's check is held before any of its rows, the run plays: 30 frames place its bodies at the playhead (at least 20 times apart, none held); the card says the rows of the time shown are held first, and that the check reads the run's other data files before its fields' rows, with its store's own count of the run's data files fetched since the check began, of all of them, and that a field is drawn at a time once its rows are held, the bodies playing meanwhile; the field stands in the look of loading", meanwhile.placings >= 20 && meanwhile.shown >= 20 && meanwhile.waiting === 0 && meanwhile.held === 0 && /held so far, those of the time shown first \(the check reads the run's other data files before its fields' rows, and its store has fetched \d+ of the run's \d+ data files since the check began\)/.test(meanLine?.text ?? "") && (meanLine?.text ?? "").includes("the bodies play meanwhile") && meanLoading.ok, JSON.stringify({ meanwhile, line: meanLine?.text, loading: meanLoading.ok }));
 
   // ---- 15.2 Part way (the rows of 0 and 0.25 s held, not that of 0.5 s): 0.25 s is drawn, each pixel the reader's own;
   // at 0.5 s, and at the blend between 0.25 and 0.5 s, the picture of 0.25 s stands, said as 0.25 s's (section 18.9:
   // before it, the look of loading stood there), nothing of 0.5 s's row on the card; the probe at 0.25 s gives the
-  // reader's value.
+  // reader's value. The time shown 0 s while the check goes on to them: the check holds the rows shown first (section
+  // 18.15), so 0 s's row, then 0.25 s's (the time after it), and the playhead is then sent back to 0.25 s.
+  await seek(0);
   await holdAt(TWO);
+  await seek(0.25);
   const two = { reader: await reader(), line: await lineOf("solved"), at025: await drawnAt(0) };
   const key025 = (await drawn())[0].grid?.key, pixels025 = await pixelsAt(0);
   await seek(0.375);
@@ -757,6 +767,33 @@ async function checkRows(t) {
   await atRest();
   const back = await evaluate(`(() => { const run = ${LENS}.arms[0].run; return { state: run.check?.state, anew: run.check !== ${ROW}.first.check, entry: ${LENS}.checks.of(run)?.state }; })()`);
   check("grids: 15.7 a visitor who leaves while a check runs stops it (the reader's signal), and nothing of it is pending; coming back begins it again, and the new check holds the run whole", firstCheck === "checking" && left.aborted && !left.pending && !left.active && back.state === "sound" && back.anew && back.entry === "sound", JSON.stringify({ firstCheck, left, back }));
+
+  // ---- 15.10 The rows a check holds first (section 18.15; the reader's `run.fieldRowsFirst`). The field shown, solved-level,
+  // at 0.75 s: the run's check is asked before it begins to hold that time's row first, then those of the saved times
+  // either side; the first row the check holds is 0.75 s's. Held there (one row of the field held), the playhead goes to
+  // 0.25 s: the next row the check holds is 0.25 s's, the ask moved with the playhead. Planted: the ask left out (the
+  // check's own order); the ask not moved with the playhead.
+  const rowKey = (time) => `(() => { const rows = ${LENS}.arms[0].run.fieldRows("solved-level", ${time}, "at"); return rows.segment + "\\n" + rows.rows[0]; })()`;
+  const ONE = `(run, check) => run.id === "solved" && Boolean(check) && (check.held.get("solved-level")?.size ?? 0) === 1`;
+  const heldOrder = () => evaluate(`[...(${LENS}.arms[0].run.check?.held.get("solved-level") ?? [])]`);
+  const firstRows = async ({ leftOut = false, notMoved = false } = {}) => {
+    // Left out: the class's own ask made to do nothing on this page before the package's lens is made (a new page each time).
+    await heldOpen(GRID_PACKAGE, SOLVED_FIELD, 0.75, ONE, leftOut ? "C.prototype.ask = function () {};" : "");
+    const at075 = await evaluate(rowKey(0.75)), at025 = await evaluate(rowKey(0.25)), line = await lineOf("solved");
+    const first = await heldOrder();
+    // Not moved: the page's checks' own ask made to do nothing from here (the lens's show and the line's ticker both ask by it).
+    if (notMoved) await evaluate(`(${LENS}.checks.ask = () => {}, true)`);
+    await seek(0.25);
+    await unhold();
+    const order = await heldOrder(), reader_ = await reader();
+    return { ok: first.length === 1 && first[0] === at075 && order[0] === at075 && order[1] === at025 && reader_?.state === "sound" && /held so far, those of the time shown first/.test(line?.text ?? ""), first, order: order.slice(0, 4), at075, at025, state: reader_?.state, line: line?.text };
+  };
+  const shownFirst = await firstRows();
+  check("grids: 15.10 the rows a check holds first: the field shown at 0.75 s, its check asked before it begins, the first row it holds is 0.75 s's, and the card says the time shown is held first; held there, the playhead sent to 0.25 s, the next row it holds is 0.25 s's (the ask moved with the playhead); the check then ends sound", shownFirst.ok, JSON.stringify(shownFirst));
+  const leftOut = await firstRows({ leftOut: true }), again = await firstRows();
+  check("grids: a planted fault is caught: the rows shown not asked for first (the check's own order)", !leftOut.ok && again.ok, JSON.stringify({ failedWithTheFault: !leftOut.ok, heldAgain: again.ok, leftOut: leftOut.order }));
+  const notMoved = await firstRows({ notMoved: true }), againMoved = await firstRows();
+  check("grids: a planted fault is caught: the ask not moved with the playhead", !notMoved.ok && againMoved.ok, JSON.stringify({ failedWithTheFault: !notMoved.ok, heldAgain: againMoved.ok, notMoved: notMoved.order }));
 
   // ---- 15.8 On a phone's window in the dark theme: the card's line of a check under way, and of a run refused with its
   // reader's codes, stand whole in the window.

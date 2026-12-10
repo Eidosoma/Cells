@@ -1041,6 +1041,7 @@ export class SpatialLens {
    */
   show(jumped = false) {
     if (!this.built || this.arms.some((arm) => !arm.scene)) return;
+    this.checks?.asks?.(); // each run's check asked to hold the rows shown first, where the playhead or the field changed (section 18.15)
     const time = this.player.time, side = this.player.side;
     const moved = this.player.playing && !jumped && this.shown.time !== null && this.shown.side === "at" && side === "at" ? { from: this.shown.time, to: time } : null;
     const ready = this.arms.map((arm) => {

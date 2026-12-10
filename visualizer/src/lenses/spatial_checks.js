@@ -19,53 +19,16 @@
 //     and a row it held counts for nothing until the check under way holds it.
 // A check that has ended keeps its verdict: a run shown again is not checked again.
 //
-// The store's budget while a check runs. The reader's check sets its run's budget to no limit, so that every data file it
-// has read stays held until it is done with it, and takes an array it finds not held for one it could not read. The page
-// lowering the budget meanwhile (a field or an exchange let go) would let the store evict what the check still reads, and
-// the check would hold less, silently. So while a check of a run is under way (begun and not yet stopped), its store's
-// budget stands at no limit, and what the page asks of it meanwhile is its budget once the check stops: the view's stand-in
-// for a guard the reader could keep itself (for the data builder).
+// The rows shown first (the reader's `run.fieldRowsFirst`, VIEWER_AND_PACKAGER.md, section 18.15): before a run's check
+// begins, and again wherever the playhead moves or the field shown changes while it runs (the lens's `show` calls
+// `asks`; the check's pauses and its line's ticker ask too), the check is asked to hold first the saved rows of the field the page shows, at the playhead and at its saved
+// times either side, so that the picture the visitor looks at is held, and drawn, first. The store's budget while a check
+// runs is the reader's to keep (its check pins what it reads on in, and lets go of what it alone fetched once it ends):
+// the view holds no budget of its own.
 //
 // A lens with no stage (Node's tests and tools) draws on no screen: it begins no check, and holds nothing back.
 
 import { h } from "../ui/dom.js";
-
-/** What stands for each store whose budget a check holds: { count, asked } (pin). */
-const PINS = new WeakMap();
-
-/**
- * Hold a store's budget at no limit while a check of its run is under way: what the page sets meanwhile is kept and given
- * back once the last check that holds it lets go. Returns that letting go (called once; a second call does nothing).
- */
-function pin(store) {
-  if (!store) return () => {};
-  let held = PINS.get(store);
-  if (!held) {
-    held = { count: 0, asked: store.budget };
-    PINS.set(store, held);
-    const kept = held;
-    Object.defineProperty(store, "budget", {
-      configurable: true,
-      enumerable: true,
-      get: () => Infinity,
-      // The reader's check sets no limit itself; a finite budget the page asks for is its budget once the check is done.
-      set: (value) => {
-        if (Number.isFinite(value)) kept.asked = value;
-      },
-    });
-  }
-  held.count += 1;
-  let done = false;
-  return () => {
-    if (done) return;
-    done = true;
-    held.count -= 1;
-    if (held.count > 0) return;
-    PINS.delete(store);
-    delete store.budget;
-    store.budget = held.asked;
-  };
-}
 
 /** A whole number in words' figures (1,234). */
 const count = (value) => Math.round(value).toLocaleString("en-US");
@@ -145,9 +108,9 @@ export class RunChecks {
     if (!this.current(entry)) return;
     entry.state = "checking";
     entry.stop = new AbortController();
-    entry.unpin = pin(run.store);
     entry.began = performance.now();
     entry.fetchedAt = run.store?.held?.().fetched ?? 0; // the store's count of fetches as the check begins (said)
+    this.ask(entry); // the rows shown, held first
     let verifying;
     try {
       verifying = run.verify({ slice: RunChecks.slice, signal: entry.stop.signal, pause: () => this.pause(entry), onProgress: (step) => this.progress(entry, step) });
@@ -157,14 +120,73 @@ export class RunChecks {
     entry.check = run.check; // the reader's own record of this check, made as it begins
     entry.total = entry.check?.total ?? 0;
     // The check reads its data files with no pause between them (each read gives the page the thread): its line is
-    // written again in place twice a second meanwhile, so that how far it is stands on the card as it goes.
-    entry.ticker = setInterval(() => (this.current(entry) && !entry.settled ? this.write(entry) : clearInterval(entry.ticker)), 500);
+    // written again in place twice a second meanwhile, so that how far it is stands on the card as it goes, and the rows
+    // shown are asked for again where they changed (a field's saved times read since: the times either side).
+    entry.ticker = setInterval(() => (this.current(entry) && !entry.settled ? (this.ask(entry), this.write(entry)) : clearInterval(entry.ticker)), 500);
     const settled = verifying.then(
       () => (clearInterval(entry.ticker), this.ended(entry)),
       (error) => (clearInterval(entry.ticker), this.failed(entry, error))
     );
     this.settling.set(run, settled);
     this.view.onChrome?.(); // the card: being checked
+  }
+
+  /** The field shown of a run, at the playhead (the arm's own time, on its side): { fieldId, time, side }, or null. */
+  shownAt(run) {
+    const view = this.view, id = view.fields?.id, arm = view.arms.find((one) => one.run === run);
+    return arm && id && run.fields?.has(id) ? { fieldId: id, time: view.timeOf(arm), side: view.player.side } : null;
+  }
+
+  /**
+   * What a run's check is asked to hold first (`run.fieldRowsFirst`): the saved rows of the field shown at the playhead
+   * (`shown`), then at the field's saved time just after it and the one just before it (once its saved times are read).
+   */
+  firstWants(run, shown) {
+    const wants = [shown], times = run.fieldTimes?.(shown.fieldId)?.times;
+    if (times?.length) {
+      let low = 0, high = times.length; // the first saved time after the playhead
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (times[middle] <= shown.time) low = middle + 1;
+        else high = middle;
+      }
+      if (low < times.length) wants.push({ fieldId: shown.fieldId, time: times[low], side: "at" });
+      let before = low - 1;
+      while (before >= 0 && times[before] >= shown.time) before -= 1;
+      if (before >= 0) wants.push({ fieldId: shown.fieldId, time: times[before], side: "at" });
+    }
+    return wants;
+  }
+
+  /**
+   * Ask a run's check to hold first the rows the page shows (firstWants), where the check is due or under way and what it
+   * asks changed: the field shown, and the playhead's saved rows (the reader's `fieldRows`; its time and side while the
+   * field's saved times are not read), so that a play between two saved times asks nothing again. None asked where no
+   * field of the run is shown. Asking never throws (the reader leaves out a time it cannot find, and says why in its place).
+   */
+  ask(entry) {
+    const run = entry.run;
+    if (!this.current(entry) || entry.settled || typeof run.fieldRowsFirst !== "function") return;
+    const shown = this.shownAt(run);
+    let key = "";
+    if (shown) {
+      let rows = null;
+      try {
+        rows = run.fieldRows(shown.fieldId, shown.time, shown.side);
+      } catch {
+        rows = null;
+      }
+      key = `${shown.fieldId}|${rows?.status === "grid" ? `${rows.segment}:${rows.rows.join(",")}` : `${shown.time}|${shown.side}|${rows?.status}`}`;
+      if (rows?.status === "grid") entry.firstAsked ??= `${shown.fieldId}\n${rows.segment}\n${rows.rows[0]}`; // kept for a measuring tool
+    }
+    if (key === entry.asked) return;
+    entry.asked = key;
+    run.fieldRowsFirst(shown ? this.firstWants(run, shown) : []);
+  }
+
+  /** The rows shown asked for again of every check due or under way (the lens's `show`: the playhead moved, or the field shown changed). */
+  asks() {
+    for (const entry of this.entries.values()) if (entry.token === this.token && !entry.settled) this.ask(entry);
   }
 
   /** Wait at a row's gate: the check is not pending meanwhile. */
@@ -180,6 +202,7 @@ export class RunChecks {
   /** At each of the reader's pauses: what the check has come to, then the thread given back (or the row's gate). */
   async pause(entry) {
     this.look(entry);
+    this.ask(entry); // the rows shown, where what they are changed: once the field's saved times are read, the times either side
     const gate = RunChecks.gate?.(entry.run, entry.check);
     if (gate) return this.atGate(entry, gate);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -242,7 +265,6 @@ export class RunChecks {
   /** The reader's check ended (its verify resolved): its verdict, where the check is still the arms'. */
   ended(entry) {
     entry.settled = true;
-    entry.unpin?.();
     if (!this.current(entry)) return; // a check of arms let go: nothing on the page changes
     entry.ended = performance.now();
     const state = entry.check?.state;
@@ -260,7 +282,6 @@ export class RunChecks {
   /** The reader's check stopped: by its signal (the arms changed, or the visitor left), or by an error, said as one. */
   failed(entry, error) {
     entry.settled = true;
-    entry.unpin?.();
     if (!this.current(entry)) return; // stopped: nothing on the page changes, and it is begun again where it is shown again
     entry.state = "error";
     entry.ended = performance.now();
@@ -409,12 +430,14 @@ export class RunChecks {
     // How far it has come, as the reader holds it: the saved rows of its fields its check has held, of all of them. (The
     // reader's `onProgress` tells the check's own steps, which are its measure of work and not a count of values: it is
     // what shows the line again, never a number the card gives.)
-    // The check reads every data file of the run first, then each saved row of its fields: while no row is held yet, how
-    // many data files the run's store has fetched since the check began (the reader's own count, `store.held().fetched`;
-    // a file the page fetched to draw counts too), of the run's data files.
+    // The check reads the run's data files that hold no field's rows first, then each saved row of its fields with its
+    // files, those the page shows first (ask): while no row is held yet, how many data files the run's store has fetched
+    // since the check began (the reader's own count, `store.held().fetched`; a file the page fetched to draw counts too),
+    // of the run's data files.
     const rows = rowsOf(run), held = heldOf(entry.check), files = filesOf(run), fetched = Math.min(files, Math.max(0, (run.store?.held?.().fetched ?? 0) - (entry.fetchedAt ?? 0)));
-    const first = files > 0 && held === 0 && fetched < files ? `the check reads each of the run's data files first, and its store has fetched ${count(fetched)} of the ${count(files)} since the check began` : null;
-    const far = rows > 0 ? `${count(held)} of the ${count(rows)} saved rows of its fields held so far${first ? ` (${first})` : ""}` : first ?? "its data files and arrays are being read";
+    const first = files > 0 && held === 0 && fetched < files ? `the check reads the run's other data files before its fields' rows, and its store has fetched ${count(fetched)} of the run's ${count(files)} data files since the check began` : null;
+    const shown = rows > 0 && this.shownAt(run) && typeof run.fieldRowsFirst === "function" ? ", those of the time shown first" : "";
+    const far = rows > 0 ? `${count(held)} of the ${count(rows)} saved rows of its fields held so far${shown}${first ? ` (${first})` : ""}` : first ?? "its data files and arrays are being read";
     const field = rows > 0 ? ". A field is drawn at a time once the check has held that time's saved rows: until then the field drawn last stands, said with the time it is of, or the look of loading, and the bodies play meanwhile" : "";
     return say("checking", `being checked whole by the reader: ${far}. It is not said to be sound until the check ends${field}.`);
   }
@@ -458,12 +481,14 @@ export class RunChecks {
    * For a measuring tool: each run's check as the page has it ({ run, state, began, ended, refusedAt, firstRow, rows,
    * held, done, total, longest, longestAt }, times in ms of performance.now(); `rows` and `held` the saved rows of its
    * fields and those held; `done` and `total` the reader's `onProgress` as told; `longest` the reader's own: the most the
-   * check held the thread between two yields, `longestAt` at which step), and when the first picture was drawn.
+   * check held the thread between two yields, `longestAt` at which step; `firstAsked` the playhead's first saved row asked
+   * for first and `firstHeld` the first row of that field the check held, each "field, segment, row", or null), and when
+   * the first picture was drawn.
    */
   measures() {
     return {
       pictured: this.times.pictured,
-      runs: [...this.entries.values()].filter((entry) => entry.token === this.token).map((entry) => ({ run: entry.run.id, state: entry.state, began: entry.began, ended: entry.ended, refusedAt: entry.refusedAt ?? null, firstRow: entry.firstRow, rows: rowsOf(entry.run), held: heldOf(entry.check), done: entry.done, total: entry.total, longest: entry.check?.longest ?? null, longestAt: entry.check?.longestAt ?? null })),
+      runs: [...this.entries.values()].filter((entry) => entry.token === this.token).map((entry) => ({ run: entry.run.id, state: entry.state, began: entry.began, ended: entry.ended, refusedAt: entry.refusedAt ?? null, firstRow: entry.firstRow, rows: rowsOf(entry.run), held: heldOf(entry.check), done: entry.done, total: entry.total, longest: entry.check?.longest ?? null, longestAt: entry.check?.longestAt ?? null, firstAsked: entry.firstAsked ?? null, firstHeld: firstHeldOf(entry) })),
     };
   }
 
@@ -496,7 +521,13 @@ function heldOf(check) {
   return held;
 }
 
+/** The first saved row the check held of the field whose row was asked for first ("field, segment, row"), or null. */
+function firstHeldOf(entry) {
+  const field = entry.firstAsked?.split("\n")[0], first = field ? entry.check?.held?.get(field)?.values().next().value : undefined;
+  return first === undefined ? null : `${field}\n${first}`;
+}
+
 /** What a run's check is on the page: its state (due, checking, sound, refused, error) and what the reader said of it. */
 function entryOf(run, token, check, state) {
-  return { run, token, state, check, done: 0, total: check?.total ?? 0, held: -1, said: 0, atGate: false, waiting: false, stop: null, unpin: null, settled: state !== "due", began: null, ended: null, refusedAt: null, firstRow: null, error: null };
+  return { run, token, state, check, done: 0, total: check?.total ?? 0, held: -1, said: 0, atGate: false, waiting: false, stop: null, asked: null, settled: state !== "due", began: null, ended: null, refusedAt: null, firstRow: null, error: null };
 }

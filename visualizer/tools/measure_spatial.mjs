@@ -900,6 +900,9 @@ try {
             page_longest_task_ms: spread(all.map((item) => item.longest_task_ms)),
             page_longest_task_while_checking_ms: spread(all.map((item) => item.longest_task_while_checking_ms)),
             rows_held: runs.map((run) => `${run.run}: ${run.held} of ${run.rows}`),
+            // Whether the first row each run's check held was the playhead's own, asked for first (run.fieldRowsFirst: the
+            // view's RunChecks.ask); "none asked" where no field's row was asked for.
+            first_held_the_time_shown: runs.map((run) => `${run.run}: ${run.firstAsked == null ? "none asked" : run.firstHeld === run.firstAsked ? "yes" : `no (${String(run.firstHeld).replaceAll("\n", " ")} held first)`}`),
             problems: all.map((item, k) => ({ opening: k + 1, problems: item.problems ?? [] })).filter((item) => item.problems.length),
             // Each opening as its checks ended, with the requests the browser had let fail by then: an opening whose run was
             // not checked sound measured something else (a refusal takes the picture down), and voids the case's times.
@@ -908,7 +911,7 @@ try {
           };
         })()
       : null,
-    frames_read: { how: "Whether each arm's scene reads every frame at once, typed (framesAt), or each body's alone (frame()).", arms: framesRead },
+    frames_read: { how: "Whether each arm's scene reads the frames it places at once, typed (framesAt with its list), or each frame alone (frame()).", arms: framesRead },
     first_picture: {
       how: `The package opened by its address (${ADDRESS}) in a new page each time, the browser's cache off. from_navigation_ms:` + " from the navigation's start to the end of the first frame drawn with the package's state in place (gl.finish). from_view_ms: from when the page first holds the package's view to that picture, good to one frame (that moment is read at each animation frame). The page's clock is coarsened to a tenth of a millisecond.",
       openings: REPEATS,
