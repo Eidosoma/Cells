@@ -617,7 +617,8 @@ class Report:
         self.folder = folder
         self.problems, self.notes = [], []
         self.said = {}
-        # Each document -> the places of its numbers that are not finite (infinite_paths).
+        # Each document that holds a number that is not finite -> its data: its places are found
+        # where a problem is said of it (finite_said), never kept for the whole check (C1).
         self.infinite = {}
 
     def add(self, code, says, file=None, field=None):
@@ -687,6 +688,18 @@ def infinite_paths(data, at=None):
     if isinstance(data, (int, float)) and not isinstance(data, bool) and not C.number(data):
         return [at]
     return []
+
+
+def holds_infinite(data):
+    """Whether a JSON value holds a number that is not a finite 64-bit number anywhere (C1 of the
+    bounds round's search: every place of every document was kept for the whole check, 3.6 GB
+    from 126 MB of 1e400 over six runs; only a document that holds one is kept now, and its
+    places are found where a problem is said of it)."""
+    if isinstance(data, dict):
+        return any(holds_infinite(value) for value in data.values())
+    if isinstance(data, list):
+        return any(holds_infinite(value) for value in data)
+    return isinstance(data, (int, float)) and not isinstance(data, bool) and not C.number(data)
 
 
 def long_integer(text):
@@ -762,10 +775,12 @@ def finite_said(report):
     another field stands. The reader's validator holds the same (package.js, finiteSaid)."""
     asked = {}  # file -> the fields said of it (finite_under finds those over its places)
     for item in report.problems:
-        places, field = report.infinite.get(item["file"]), item["field"]
-        if item["code"] != "value.finite" and places and isinstance(field, str):
+        field, kept = item["field"], item["file"] in report.infinite
+        if item["code"] != "value.finite" and kept and isinstance(field, str):
             asked.setdefault(item["file"], set()).add(field)
-    held = {file: finite_under(report.infinite[file], sorted(them)) for file, them in asked.items()}
+    held = {}  # each document's places found only here, one document at a time (C1)
+    for file, them in asked.items():
+        held[file] = finite_under(infinite_paths(report.infinite[file]), sorted(them))
     for item in report.problems:
         field, over = item["field"], held.get(item["file"], ())
         if item["code"] != "value.finite" and isinstance(field, str) and field in over:
@@ -949,7 +964,8 @@ class Package:
             more = len(found) - C.PLACES_LIMIT
             said = f"{path} holds {more:,} more paths of a machine, not said each"
             self.report.add("machine.path", f"{said} (at most {C.PLACES_LIMIT} are).", path, None)
-        self.report.infinite[path] = infinite_paths(data)
+        if holds_infinite(data):  # its places found where a problem is said of it (C1)
+            self.report.infinite[path] = data
         return data
 
 

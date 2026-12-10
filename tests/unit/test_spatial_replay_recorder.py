@@ -2393,6 +2393,21 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     text = json.dumps(index, separators=(",", ":")).replace('"@@"', f"[{numbers}]")
     index_path.write_text(text.replace('"@"', "[1e400]") + "\n")
     assert checked_in_child(tmp_path / "over") == "['value.finite'] 21\n"
+    # Only a document that holds such a number is kept, and its places are found where a problem
+    # is said of it (C1 of this round's search; about 2 s, one child of 512 MiB): the view, the
+    # index and the evidence each given 1.3 million of them under a key read by nothing, sound
+    # (every place kept for the whole check: past 512 MiB).
+    write(tmp_path / "kept")
+    many = ",".join(["1e400"] * 1_300_000)
+    for name in ("view.json", "source_arrays.json", "evidence.json"):
+        path = next((tmp_path / "kept" / "runs").glob(f"*/{name}"))
+        path.write_text(f'{path.read_text().rstrip()[:-1]},"zz":[{many}]}}\n')
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        f"report = V.check({str(tmp_path / 'kept')!r})\n"
+        "print(sorted({item['code'] for item in report['problems']}), len(report['problems']))\n"
+    )
+    assert bounded(code, memory=512 << 20) == "[] 0\n"
 
 
 def test_chunks_that_share_bytes_are_held_to_a_limit_before_any_is_read(tmp_path):
