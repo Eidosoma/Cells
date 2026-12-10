@@ -32,7 +32,8 @@
 // frame of the run is read at once, typed, the first time a placing asks for one (RunView.framesAt: each pose track and
 // each phase track read once for all its frames, each frame composed once along its parents, the same 64 bits as
 // `frame()`), into the scene's own buffers, each frame's slot made once and holding views of them; elsewhere each frame
-// it places is read alone, once a placing (`frameOf`). A shape whose frame,
+// it places is read alone, once a placing (`frameOf`). How sharply a turning frame is drawn is the lens's to read, and it
+// reads it only for a frame something the scene draws stands on (`wantsSharpness`). A shape whose frame,
 // place or heading has no state at the time is not drawn, and neither is the shape of an entity outside its life.
 // Placing the scene at a time makes no object of its own: its matrices, vectors and buffers are made once.
 //
@@ -340,6 +341,13 @@ export class ArmScene {
     // Drawn in a few draws: the rings of one size and the bodies of one outline each instanced (spatial_swept.js).
     this.swept = new SweptBatch(this.rings, this.bodies, this.group, (form) => this.idOf(form.shape));
     this.sharp = new Map(); // frame id -> how sharply its marks are drawn, 0 to 1
+    // The frames something the scene draws stands on, by each frame's own id (a shape's sharpness is its own frame's):
+    // each shape's but those a body model stands in place of, and each turning part's that a body model draws. The lens
+    // reads how sharply a turning frame is drawn only for these (wantsSharpness): a run's own shapes on its bodies alone
+    // stand on no turning frame, and at 256 bodies the lens read 1,280 to 2,560 angles a frame for none of them.
+    this.shapeFrames = new Set(this.shapes.flatMap((shape, i) => (this.kinds[i] instanceof StoodFor ? [] : [shape.frame_id])));
+    this.sharpSkipped = new Map(); // a frame's id -> the placing for which the lens left its sharpness unread (skipSharpness)
+    this.readSharp = null; // the lens's reading of a frame's sharpness over the stretch of the placing to come, for one it left unread and is asked after all (sharpnessOf)
     // What is read once a shape at each time, and the scratch every placing writes into: made here, once.
     const n = this.shapes.length;
     this.at = this.shapes.map(() => new T.Vector3()); // each shape's place in the picture
@@ -707,6 +715,39 @@ export class ArmScene {
   /** How sharply the marks of a frame are drawn (1: followed; 0: only their swept form). */
   setSharpness(frameId, sharp) {
     this.sharp.set(frameId, sharp);
+  }
+
+  /**
+   * Whether the lens is to read how sharply a turning frame is drawn at the placing to come (SpatialLens.sharpen): where a
+   * shape the scene draws stands on it; and where a body model's turning part does, unless the model's scene says that no
+   * turn of that part can be seen (BodyScene.turnUnseen: its body a few pixels on the screen, or wholly off it, as judged
+   * at the placing before, and nothing of it held by the visitor). Every other turning frame is left unread.
+   */
+  wantsSharpness(frameId) {
+    if (this.shapeFrames.has(frameId)) return true;
+    return Boolean(this.body?.drawsTurn(frameId)) && !this.body.turnUnseen(frameId);
+  }
+
+  /**
+   * A turning frame the lens leaves unread for the placing to come: drawn sharp (1), never as it was last read, and marked
+   * so that a part drawn after all at that placing (a body grown past the bound since the placing before) reads it then
+   * (sharpnessOf).
+   */
+  skipSharpness(frameId) {
+    this.sharp.set(frameId, 1);
+    this.sharpSkipped.set(frameId, this.stamp + 1);
+  }
+
+  /**
+   * How sharply a frame is drawn at this placing. A frame the lens left unread for it (skipSharpness) and asked for after
+   * all is read now, once, from the lens's own stretch (`readSharp`); with no stretch given (a pause, a jump) it is sharp.
+   */
+  sharpnessOf(frameId) {
+    if (this.sharpSkipped.get(frameId) === this.stamp) {
+      this.sharpSkipped.delete(frameId);
+      if (this.readSharp) this.sharp.set(frameId, this.readSharp(frameId));
+    }
+    return this.sharp.get(frameId) ?? 1;
   }
 
   /**

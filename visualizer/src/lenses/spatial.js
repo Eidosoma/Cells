@@ -1086,18 +1086,59 @@ export class SpatialLens {
    * run this drawn frame covers, summed without sign, so that a reversal inside the stretch is not lost (section 13.4).
    * A jump of the playhead is no motion, and neither is a pause: the marks are then sharp. `moved` is the stretch of the
    * arm's own run the frame covers ({ from, to }), or null.
+   *
+   * Only a frame the arm's scene draws something on is read (ArmScene.wantsSharpness): a shape of its own, or a body
+   * model's turning part, unless the model's scene judged at the placing before that no turn of that part can be seen (its
+   * body a few pixels on the screen, or wholly off it) and the visitor holds nothing of its body (heldIn). Every other
+   * turning frame is left unread for the placing and drawn sharp (ArmScene.skipSharpness); a part found after all to be
+   * seen at that placing reads its own then, from the same stretch (`arm.reading`, sharpOf).
    */
   sharpen(arm, moved) {
-    // Each turning frame's last reading, kept from the frame before: where play goes on, this frame's stretch starts where
-    // that one ended, and its first reading is that one's last (32 bodies of five turning parts are 160 readings a frame).
-    const kept = (arm.phases ??= new Map());
-    for (const [id, found] of arm.run.frames) {
-      const attachment = found.frame.phase_attachment;
-      if (!attachment) continue;
-      let turns = 0;
-      if (moved && moved.to > moved.from) turns = this.sweptTurns(arm.run, attachment.track_id, moved.from, moved.to, kept.get(id) ?? kept.set(id, { time: NaN, value: NaN, segment: null }).get(id));
-      arm.scene.setSharpness(id, sharpness(turns, 1));
+    const scene = arm.scene, run = arm.run, reading = (arm.reading ??= { from: NaN, to: NaN, moving: false, read: (id) => this.sharpOf(arm, id) });
+    reading.moving = Boolean(moved && moved.to > moved.from);
+    if (reading.moving) (reading.from = moved.from), (reading.to = moved.to);
+    scene.readSharp = reading.read;
+    scene.body?.hold(this.heldIn(arm));
+    // The run's turning frames, found once for the arm.
+    const turned = (arm.turned ??= [...run.frames].filter(([, found]) => found.frame.phase_attachment).map(([id]) => id));
+    for (const id of turned) {
+      if (scene.wantsSharpness && !scene.wantsSharpness(id)) scene.skipSharpness(id);
+      else scene.setSharpness(id, this.sharpOf(arm, id));
     }
+  }
+
+  /**
+   * How sharply one turning frame of an arm is drawn over the stretch the arm's reading holds (sharpen): 1 where the frame
+   * does not move. Each frame's last reading is kept from the frame before (`arm.phases`): where play goes on, this frame's
+   * stretch starts where that one ended, and its first reading is that one's last.
+   */
+  sharpOf(arm, id) {
+    const reading = arm.reading, attachment = arm.run.frames.get(id)?.frame.phase_attachment;
+    if (!reading?.moving || !attachment) return 1;
+    const kept = (arm.phases ??= new Map());
+    return sharpness(this.sweptTurns(arm.run, attachment.track_id, reading.from, reading.to, kept.get(id) ?? kept.set(id, { time: NaN, value: NaN, segment: null }).get(id)), 1);
+  }
+
+  /**
+   * The entities of an arm's run the visitor holds now, as the outline gathers them (outlined): the part chosen (a part of
+   * the picture's own chosen holds the part it is drawn on), the part under the pointer, the part kept in the middle, and
+   * each entity an entry chosen marks. Gathered anew only where one of those changed; kept in a set made once for the arm.
+   */
+  heldIn(arm) {
+    const held = (arm.held ??= { selected: undefined, hovered: undefined, follow: undefined, ids: new Set() });
+    if (held.selected === this.selected && held.hovered === this.hovered && held.follow === this.follow) return held.ids;
+    Object.assign(held, { selected: this.selected, hovered: this.hovered, follow: this.follow });
+    const ids = held.ids, runId = arm.run.id;
+    ids.clear();
+    for (const id of [this.selected, this.hovered]) {
+      const named = parseId(id), own = named ? null : parseOwnId(id);
+      if (named?.runId === runId && named.entityId) ids.add(named.entityId);
+      if (own?.runId === runId) ids.add(own.entity);
+    }
+    if (this.follow) ids.add(this.follow);
+    const asked = parseEntryId(this.selected), entry = asked?.runId === runId ? entryOf(arm.run, asked.entryId) : null;
+    for (const id of (entry ? markedBy(arm.run, entry) : null) ?? []) ids.add(id);
+    return ids;
   }
 
   /**

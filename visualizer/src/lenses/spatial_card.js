@@ -853,26 +853,57 @@ export class SpatialCard {
     const many = this.cells.length > MANY_VALUES && view.player.playing;
     if (many && now - (this.valuesWritten ?? -Infinity) < 250) return this.readoutRest(view, side);
     this.valuesWritten = now;
-    for (const { track, cells, all } of this.cells) {
-      // Every member, under the row, only while that list is open: written again when the playhead is still, and at
-      // most four times a second while it plays, so that a long list opened costs no drawn frame its length.
-      const fill = Boolean(all?.open) && (!view.player.playing || now - (all.filled ?? -Infinity) > 250), lists = [];
-      const chosen = track.members ? view.memberOf(track.id)?.member_id : null;
-      view.arms.forEach((arm, k) => {
-        const mine = arm.run.tracks.get(track.id);
-        // A track of many entities has no one value: each part's own is in its panel. A population's track has one for
-        // each of its members, which are never counted here as the run's: each member's own is in its panel.
-        const said = !mine ? { text: "Not recorded", title: "" } : mine.population ? { text: `Each ${mine.population.of.label.toLowerCase()}'s own`, title: `Choose a ${mine.population.of.label.toLowerCase()}, or find one by its number, to read its own value.` } : mine.entities.length > 1 ? { text: `${mine.entities.length} parts`, title: "Choose a part to read its own value." } : valueWords(arm.run, mine, view.timeOf(arm), side, 0, chosen);
-        if (cells[k].textContent !== said.text) cells[k].textContent = said.text;
-        cells[k].title = said.title;
-        if (fill && said.lines) lists.push(h("div", {}, view.arms.length > 1 ? h("p", { class: `sp-arm-${k}` }, arm.label) : null, h("ul", {}, ...said.lines().map((line) => h("li", {}, line)))));
-      });
-      if (fill) {
-        all.lastChild.replaceChildren(...lists);
-        all.filled = now;
-      }
-    }
+    // While such a table plays, only its rows on the screen are written: a row that comes onto the screen is written as it
+    // comes (rowsShown), and every row once the run stands still. At 256 bodies the table has a row for each body's pose
+    // and each part's angle, 1,536 and more, of which a few dozen stand on the screen.
+    const shown = many ? this.rowsShown() : null;
+    for (const row of this.cells) if (!shown || shown.has(row)) this.valueRow(row, view, side, now);
     this.readoutRest(view, side);
+  }
+
+  /** One row of the table at the playhead (readout): each arm's value and its title written where they changed. */
+  valueRow({ track, cells, all }, view, side, now) {
+    // Every member, under the row, only while that list is open: written again when the playhead is still, and at
+    // most four times a second while it plays, so that a long list opened costs no drawn frame its length.
+    const fill = Boolean(all?.open) && (!view.player.playing || now - (all.filled ?? -Infinity) > 250), lists = [];
+    const chosen = track.members ? view.memberOf(track.id)?.member_id : null;
+    view.arms.forEach((arm, k) => {
+      const mine = arm.run.tracks.get(track.id);
+      // A track of many entities has no one value: each part's own is in its panel. A population's track has one for
+      // each of its members, which are never counted here as the run's: each member's own is in its panel.
+      const said = !mine ? { text: "Not recorded", title: "" } : mine.population ? { text: `Each ${mine.population.of.label.toLowerCase()}'s own`, title: `Choose a ${mine.population.of.label.toLowerCase()}, or find one by its number, to read its own value.` } : mine.entities.length > 1 ? { text: `${mine.entities.length} parts`, title: "Choose a part to read its own value." } : valueWords(arm.run, mine, view.timeOf(arm), side, 0, chosen);
+      if (cells[k].textContent !== said.text) cells[k].textContent = said.text;
+      if (cells[k].title !== said.title) cells[k].title = said.title;
+      if (fill && said.lines) lists.push(h("div", {}, view.arms.length > 1 ? h("p", { class: `sp-arm-${k}` }, arm.label) : null, h("ul", {}, ...said.lines().map((line) => h("li", {}, line)))));
+    });
+    if (fill) {
+      all.lastChild.replaceChildren(...lists);
+      all.filled = now;
+    }
+  }
+
+  /**
+   * The rows of the table on the screen now (readout, while a long table plays): watched by the browser, one watcher for
+   * each table made (an IntersectionObserver over each row's first cell), and each row that comes onto the screen written
+   * at once, at the playhead. Null where the browser gives no watcher: every row is written.
+   */
+  rowsShown() {
+    if (typeof IntersectionObserver !== "function") return null;
+    if (this.watched !== this.cells) {
+      this.watcher?.disconnect();
+      const table = (this.watched = this.cells), onScreen = (this.onScreen = new Set()), rowOf = new Map(table.map((row) => [row.cells[0], row]));
+      this.watcher = new IntersectionObserver((entries) => {
+        if (this.watched !== table) return; // a table made since: its own watcher reads it
+        for (const entry of entries) {
+          const row = rowOf.get(entry.target);
+          if (!row) continue;
+          if (!entry.isIntersecting) onScreen.delete(row);
+          else if (!onScreen.has(row)) (onScreen.add(row), this.valueRow(row, this.view, this.view.player.side, performance.now()));
+        }
+      });
+      for (const row of table) if (row.cells[0]) this.watcher.observe(row.cells[0]);
+    }
+    return this.onScreen;
   }
 
   /** The rest of the card's readout at the playhead: its charts' playheads, the field's words, a population's lines, the distance measured. */

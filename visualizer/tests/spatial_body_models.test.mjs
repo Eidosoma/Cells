@@ -5,8 +5,12 @@
 // a package opened by its model where it names an organism this viewer holds, each body at its own level of detail,
 // every display a place takes with its never-draws, a member placed by its pose track alone, the machine at a turning
 // part's foot with its never-draws and its counts, every body and turning part placed from one read of every frame (bit
-// for bit the reader's `frame()`, its faults planted, what a frame asks of the reader counted), and what a fast part
-// sweeps begun where its thread begins, above the machine.
+// for bit the reader's `frame()`, its faults planted, what a frame asks of the reader counted), what a fast part
+// sweeps begun where its thread begins, above the machine, and a body a few pixels on the screen or wholly off it placed
+// whole and drawn as itself with no angle of its parts read and nothing swept (its fault planted, counted at 32 and 256
+// bodies, far, near and chosen: about 1.1 s at 32 bodies, the polish round of 10 December 2026, and 10 s more where 256
+// bodies are given, five plays of 30 frames each with every frame held to the reader's own; its reason: the rule that
+// spares the far bodies' parts is reached by no other test).
 //
 // What the picture must be is worked out here from each fixture's own rule (tools/make_replay_fixtures.py,
 // bodies-in-medium and moving-rod), each variant's (tools/lib/spatial_body_packages.mjs) and the machine's own file
@@ -445,6 +449,159 @@ test("many bodies placed from one read of every frame: each body and turning par
   } else t.diagnostic("256 bodies: skipped, no package of them given (CELLS_MEDIUM_256)");
   scene.dispose();
   body.dispose();
+});
+
+// A body a few pixels on the screen, or wholly off it (VIEWER_AND_PACKAGER.md, section 18, "256 bodies by their models"):
+// placed whole by the frames read, and drawn as itself, but no turn of its parts can be seen there, so the lens reads no
+// angle of them for their sharpness and what they sweep is neither shown nor placed (spatial_body.js, UNSEEN_PIXELS and
+// judge; ArmScene.wantsSharpness; SpatialLens.sharpen). The bound is worked out here from the camera's own numbers and
+// the model's room (its thread's helix across), never from the view's judgment. Counted over playing frames as the lens
+// plays them (its sharpness's readings included): far (every body under the bound), near body 9 (most bodies off the
+// screen, the rest read), and far with body 5 chosen; before (planted: the view judging every body seen, as it did before
+// this round) and after. At 32 bodies, and at 256 where a package of them is given (CELLS_MEDIUM_256).
+test("a body a few pixels on the screen, or wholly off it, is placed whole by the frames read and drawn as itself: no angle of its turning parts read for their sharpness, what they sweep neither shown nor placed; a body near, whole or chosen read and swept as before; counted at 32 and 256 bodies, far and near (planted: a far body's parts read again)", async (t) => {
+  const camera = new T.PerspectiveCamera(45, 1440 / 900, 1e-4, 1e6), height = 900, perUnit = height / (2 * Math.tan((45 * Math.PI) / 360));
+  const bits = (a, b) => a.length === b.length && Array.prototype.every.call(a, (value, k) => Object.is(value, b[k]));
+  /** The lens on a package, its bodies drawn by the model, its one scene given a screen seen through `camera`. */
+  const lensOn = async (resolver) => {
+    const lens = await built(new SpatialLens(null, null, { resolver, document: null, species: SCENE.species, autoplay: false }));
+    lens.setBody(ID);
+    const arm = lens.arms[0];
+    await arm.run.prepare(0.25);
+    lens.seek(0.25);
+    lens.show(true);
+    return lens;
+  };
+  /** Stand the camera `distance` from `target` (in the arm's group's coordinates, a Vector3) along +z, looking at it. */
+  const look = (lens, target, distance) => {
+    const scene = lens.arms[0].scene, at = target.clone().add(scene.group.position);
+    camera.position.set(at.x, at.y, at.z + distance);
+    camera.lookAt(at);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+    scene.setView({ camera, height });
+  };
+  /**
+   * 30 frames played from 0.25 s a sixtieth of a second apart, as the page plays them: at each, what the view asked of the
+   * reader (`sample`: the sharpness's readings), which parts' angles were read for the frame drawn (the phase tracks the
+   * lens's sweptTurns read at that frame), which parts' swept forms are shown and placed, and whether every body and part stands
+   * where the reader's frame() puts it, bit for bit, and is shown exactly where the frame read is there.
+   */
+  const play = async (lens) => {
+    const arm = lens.arms[0], run = arm.run, scene = arm.scene, body = scene.body, model = body.model, frames = [];
+    // From 0.25 s, shown at once (no stretch): the first frame played covers 0.25 to 0.25 + 1/60 s.
+    lens.player.time = 0.25;
+    await run.prepare(0.25);
+    lens.show(true);
+    const counted = countCalls(run, ["sample", "frame", "framesAt"], [[scene, "frameOf"], [body, "place"]]);
+    const placed = new Set(), places = body.swept.map((swept) => swept && swept.place), held = [model.bodyMatrices, model.partMatrices, model.threads.data, scene.frameRead.positions, ...body.swept];
+    body.swept.forEach((swept, k) => swept && (swept.place = function (...args) { placed.add(k); return places[k].apply(this, args); }));
+    // The lens's readings of an angle for a frame's sharpness (each reads one part's phase at most twice: sweptTurns), and
+    // the phase tracks they read; each part by its phase track.
+    let readings = 0;
+    const tracksRead = new Set(), trackOf = model.turning.map((part) => run.frames.get(part.frame).frame.phase_attachment.track_id);
+    lens.sweptTurns = function (...args) {
+      readings += 1;
+      tracksRead.add(args[1]);
+      return Object.getPrototypeOf(lens).sweptTurns.apply(this, args);
+    };
+    lens.player.playing = true;
+    for (let k = 1; k <= 30; k += 1) {
+      lens.player.time = 0.25 + k / 60;
+      await run.prepare(lens.player.time);
+      counted.clear();
+      placed.clear();
+      readings = 0;
+      tracksRead.clear();
+      lens.show();
+      const asked = counted.now(), time = lens.timeOf(arm), side = lens.player.side, read = [], swept = [];
+      let honest = true;
+      for (let p = 0; p < model.count; p += 1) {
+        if (tracksRead.has(trackOf[p])) read.push(p);
+        if (body.swept[p]?.mesh.visible) swept.push(p);
+      }
+      for (let b = 0; b < model.bodies && honest; b += 1) {
+        const frame = run.frame(model.bindings[b].body.frame, time, side);
+        honest = model.bodyShown[b] === (frame.available ? 1 : 0) && (!frame.available || bits(model.bodyTurn.subarray(4 * b, 4 * b + 4), frame.orientation));
+      }
+      for (let p = 0; p < model.count && honest; p += 1) {
+        const frame = run.frame(model.turning[p].frame, time, side);
+        honest = model.partShown[p] === (model.bodyShown[model.partBody[p]] && frame.available ? 1 : 0) && (!model.partShown[p] || bits(model.partTurn.subarray(4 * p, 4 * p + 4), frame.orientation));
+      }
+      frames.push({ readings, samples: asked["sample"] ?? 0, frame: asked["scene.frame"] ?? 0, framesAt: asked.framesAt ?? 0, read, swept, placed: [...placed], honest, unseen: [...body.unseen], shares: [...model.partShare] });
+    }
+    lens.player.playing = false;
+    delete lens.sweptTurns;
+    counted.undo();
+    body.swept.forEach((swept) => swept && delete swept.place);
+    const kept = [model.bodyMatrices, model.partMatrices, model.threads.data, scene.frameRead.positions, ...body.swept];
+    return { frames, kept: kept.length === held.length && kept.every((item, k) => item === held[k]) };
+  };
+  /** Each body's room on the screen at its nearest reach to the camera, from the camera's own numbers and the model's sizes. */
+  const roomsOf = (lens) => {
+    const scene = lens.arms[0].scene, model = scene.body.model, room = 2 * (model.thread.wave.reach + model.thread.radius) * scene.scale, reach = model.reach * scene.scale;
+    return Array.from({ length: model.bodies }, (_, b) => (room * perUnit) / (camera.position.distanceTo(new T.Vector3().setFromMatrixPosition(model.bodyMatrix(b)).add(scene.group.position)) - reach));
+  };
+  /** Planted: the view judging every body seen, as before this round: every far body's parts read and swept again. */
+  const plant = (lens) => {
+    const body = lens.arms[0].scene.body, judge = body.judge;
+    body.judge = function (scene) {
+      const screened = judge.call(this, scene);
+      this.unseen.fill(0);
+      return screened;
+    };
+    return () => delete body.judge;
+  };
+  const most = (frames, name) => Math.max(...frames.map((one) => (Array.isArray(one[name]) ? one[name].length : one[name])));
+  const counted = async (resolver, n) => {
+    const lens = await lensOn(resolver), scene = lens.arms[0].scene, model = scene.body.model, run = lens.arms[0].run;
+    assert.equal(model.bodies, n);
+    // The middle of the bodies and how far they reach from it, in the picture.
+    const middle = new T.Vector3(), places = Array.from({ length: n }, (_, b) => new T.Vector3().setFromMatrixPosition(model.bodyMatrix(b)));
+    for (const place of places) middle.addScaledVector(place, 1 / n);
+    const spread = Math.max(...places.map((place) => place.distanceTo(middle))) + model.reach * scene.scale;
+    // Far: the camera so far that every body's room is under half a pixel at its nearest reach.
+    look(lens, middle, spread + 2 * 2 * (model.turnRoom * scene.scale) * perUnit);
+    lens.show(true);
+    const far = await play(lens), rooms = roomsOf(lens);
+    assert.ok(Math.max(...rooms) < 1, `far: every body's room under a pixel (${Math.max(...rooms)})`);
+    const undo = plant(lens), before = await play(lens);
+    undo();
+    // Far with body 5 chosen: its parts read and swept, every other body's not.
+    lens.setSelection(entityId(run.id, model.bindings[5].body.entity));
+    const chosen = await play(lens);
+    lens.setSelection(null);
+    // Near body 9: the camera 1.5 of its own lengths off it (most bodies then off the screen, or behind the camera).
+    const nine = new T.Vector3().setFromMatrixPosition(model.bodyMatrix(9));
+    look(lens, nine, 1.5 * model.span * scene.scale);
+    lens.show(true);
+    const near = await play(lens), unplant = plant(lens), nearPlanted = await play(lens);
+    unplant();
+    const partsOf = (b) => Array.from({ length: model.firstPart[b + 1] - model.firstPart[b] }, (_, k) => model.firstPart[b] + k);
+    const report = (name, found) => `${name}: angles read ${most(found.frames, "readings")} (samples ${most(found.frames, "samples")}), parts read ${most(found.frames, "read")}, swept shown ${most(found.frames, "swept")}, placed ${most(found.frames, "placed")}`;
+    console.log(`# a playing frame of ${n} bodies by their models, the most of 30: ${[["far", far], ["far before (planted)", before], ["far, body 5 chosen", chosen], ["near body 9", near], ["near before (planted)", nearPlanted]].map(([name, found]) => report(name, found)).join("; ")}`);
+    // Every body and part placed and shown as the frames read put them, bit for bit, at every frame; one read of every
+    // frame a frame and no frame asked alone by the scene; nothing made.
+    for (const found of [far, before, chosen, near, nearPlanted]) assert.ok(found.kept && found.frames.every((one) => one.honest && one.framesAt === 1 && one.frame === 0), "every body placed where the frames read put it");
+    // Far: no angle read, no swept form shown or placed, every thread drawn as itself (its whole share).
+    assert.deepEqual([most(far.frames, "readings"), most(far.frames, "samples"), most(far.frames, "read"), most(far.frames, "swept"), most(far.frames, "placed")], [0, 0, 0, 0, 0], JSON.stringify(far.frames[0]));
+    assert.ok(far.frames.every((one) => one.shares.every((share) => share === 1) && one.unseen.every(Boolean)), "far: each thread drawn whole, as itself");
+    // Before (planted): every far body's parts read again, and swept: caught.
+    assert.ok(most(before.frames, "read") === model.count && most(before.frames, "readings") === model.count && most(before.frames, "swept") > 0, `planted, every far body's parts read and swept again: ${report("before", before)}`);
+    // Chosen: body 5's parts alone read and swept; whatever is shown of a sweep was read at the frame drawn.
+    const five = partsOf(5);
+    assert.ok(chosen.frames.every((one) => JSON.stringify(one.read) === JSON.stringify(five) && one.swept.every((p) => five.includes(p)) && one.readings === five.length) && most(chosen.frames, "swept") > 0, report("chosen", chosen));
+    // Near: body 9's parts read and swept, and every sweep shown of a part read at the frame drawn; no more read than before.
+    const nineParts = partsOf(9);
+    assert.ok(near.frames.every((one) => nineParts.every((p) => one.read.includes(p)) && one.swept.every((p) => one.read.includes(p))) && most(near.frames, "swept") > 0 && most(near.frames, "read") <= most(nearPlanted.frames, "read"), report("near", near));
+    for (const found of [far, chosen, near]) assert.ok(found.frames.every((one) => one.swept.every((p) => one.read.includes(p)) && one.placed.every((p) => one.read.includes(p))), "never a sweep shown or placed of a part whose angle was not read at the frame drawn");
+    lens.dispose();
+    return { far, before, chosen, near, nearPlanted };
+  };
+  await counted(folderResolver(path.join(packages, "bodies-in-medium")), 32);
+  const many = process.env.CELLS_MEDIUM_256;
+  if (many && existsSync(path.join(many, "experiment_package.json"))) await counted(folderResolver(many), 256);
+  else t.diagnostic("256 bodies: skipped, no package of them given (CELLS_MEDIUM_256)");
 });
 
 test("a population's shape placed by a pose track: each member turned by its recorded pose in the one draw, a turn whose w is below naught kept as written, and its outline's hull from the same row", async () => {

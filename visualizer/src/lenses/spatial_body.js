@@ -23,7 +23,9 @@
 // the scene's buffers taken, one row of each state track and of the quantity that colours a place (RunView.entitiesAt,
 // every entity at once), b + n matrices composed by the model, and the swept forms placed of the parts that turn fast,
 // each from where its part's drawing begins (BodyModel.sweptFrom). Nothing is made at a frame but what the reader itself
-// returns.
+// returns. A body none of whose turns can be seen (judge: a few pixels on the screen, under UNSEEN_PIXELS for its parts'
+// whole room, or wholly off it), not drawn whole and held by nothing the visitor chose, is placed whole and drawn as
+// itself, but the lens reads no angle of its parts for their sharpness and nothing it sweeps is shown or placed.
 
 import * as T from "../three.js";
 import { bindRun, placeNamed, placeOf } from "../bodies/binding.js";
@@ -37,6 +39,15 @@ import { SweptBatch, SweptBody } from "./spatial_swept.js";
 
 /** How opaque the form a thread sweeps is drawn, as glass: faint, so that the body behind it still reads. */
 const SHEATH = 0.3;
+/**
+ * The widest, in pixels drawn (the page's pixels times the stage's ratio of drawn pixels to them), that the whole room a
+ * body's turning part sweeps (BodyModel.turnRoom: a thread's helix across, both sides of its axis) may be for no turn of
+ * the part to be seen, sharp or blurred: the width of the line one drawn pixel wide that a far thread is drawn as, which
+ * then covers all it sweeps. Judged at the body's nearest reach to the camera. The picture's own bound (for
+ * bodies-in-medium's rods, 2.5 µm long with a room of 0.43 µm, a body under about 5.8 drawn pixels long: 2.9 of the page's
+ * pixels where the stage draws two for each), open to the lead.
+ */
+export const UNSEEN_PIXELS = 1;
 /** How near the camera may come while a model is drawn, in the picture's units: near enough for a machine at a part's foot. */
 export const MODEL_CLOSEST = 0.03;
 /** How far below the top of the screen, in pixels, the picture's words are held while a model is drawn: under the bar and the page's own line. */
@@ -90,6 +101,13 @@ export class BodyScene {
     // Which body and which part each bound entity is, and the shape each body's model stands in place of.
     this.bodyIndex = new Map(bindings.map((binding, b) => [binding.body.entity, b]));
     this.partIndex = new Map(model.turning.map((part, p) => [part.entity, p]));
+    // Each turning part by its frame's id; and, for each body, whether its middle stands within the window by its length
+    // (`seenAt`), whether no turn of its parts can be seen (`unseen`, judged at each placing: judge), and whether the
+    // visitor holds it or one of its parts (`held`: chosen, under the pointer, kept in the middle or marked; hold).
+    this.frameParts = new Map(model.turning.map((part, p) => [part.frame, p]));
+    this.seenAt = new Uint8Array(model.bodies);
+    this.unseen = new Uint8Array(model.bodies);
+    this.held = new Uint8Array(model.bodies);
     const places = (port) => choice.model.placesOf(port)[0]?.id ?? null;
     this.places = { body: places("body"), turning: places("turning") };
     // What each turning part sweeps, drawn by the view's own rule: made for a scale, when the scene gives one.
@@ -203,22 +221,21 @@ export class BodyScene {
    * The level of detail that fits the screen, for each body by its own size on the screen (the model draws a few bodies
    * whole at most: assignLevels). A level whose layers are not built yet is not built in this frame where the view can
    * build it after one (`later`, the BodyChoice's): the frame is drawn with the levels built, or the first, and no
-   * picture waits for a whole cell to be built. Without a screen every body takes the level the model has.
+   * picture waits for a whole cell to be built. Without a screen every body takes the level the model has. `judged`:
+   * each body's size was judged at this placing already (place), and is not judged again.
    */
-  fit(scene) {
-    const model = this.model, { bodyAt, bodyShown, wantedLevel, bodyPixels } = model;
+  fit(scene, judged = false) {
+    const model = this.model, { bodyShown, wantedLevel, bodyPixels } = model, seenAt = this.seenAt;
     let level = 0, changed = false;
-    if (!scene.view || !model.root.visible) {
+    if (!(judged ? this.screened : this.judge(scene))) {
       if (model.level === null) changed = model.setLevel(0);
       wantedLevel.fill(model.level);
     } else {
       // A body off the screen (its middle further outside the window than its whole span) asks for none. A machine at a
       // foot is judged by its size at the body's nearest foot, where the camera may stand far nearer than the middle.
-      const { camera, height } = scene.view, ndc = (this.ndc ??= new T.Vector3()), machine = model.machineSpan !== null;
+      const machine = model.machineSpan !== null;
       for (let b = 0; b < model.bodies; b += 1) {
-        const pixels = (bodyPixels[b] = bodyShown[b] ? scene.pixelsPerUnit(this.at.set(bodyAt[3 * b], bodyAt[3 * b + 1], bodyAt[3 * b + 2])) * scene.scale : 0);
-        ndc.copy(this.at).add(scene.group.position).project(camera);
-        const reach = (model.span ?? 0) * pixels, seen = ndc.z <= 1 && (Math.abs(ndc.x) - 1) * (height * camera.aspect) / 2 <= reach && (Math.abs(ndc.y) - 1) * height / 2 <= reach;
+        const pixels = bodyPixels[b], seen = seenAt[b] === 1;
         const close = machine && bodyShown[b] && seen ? this.nearestFoot(b, scene, pixels) : pixels;
         level = Math.max(level, (wantedLevel[b] = bodyShown[b] && seen ? model.levelFor(pixels, model.bodyLevel[b], close) : 0));
       }
@@ -234,6 +251,85 @@ export class BodyScene {
       changed = true;
     }
     return changed;
+  }
+
+  /**
+   * Each body's size on the screen at the frame placed: how many pixels one of the run's length units covers at its middle
+   * (`bodyPixels`), what its level is judged by; whether its middle stands within its own length of the window (`seenAt`:
+   * a body further off asks for no level); and whether no turn of its turning parts can be seen (`unseen`): a body not
+   * drawn whole whose whole reach (BodyModel.reach about its middle, its threads and all) lies outside the camera's view,
+   * or whose parts' room (BodyModel.turnRoom) is no wider on the screen than UNSEEN_PIXELS at its nearest reach to the
+   * camera. Returns whether there was a screen to judge on (`screened`); without one (no camera, or no body shown) nothing
+   * is judged, and every part is read and swept.
+   */
+  judge(scene) {
+    const model = this.model, { bodyAt, bodyShown, bodyPixels, bodySlot } = model, { seenAt, unseen, at } = this;
+    // A body shown at the frame placed (what the model's root is shown for, once it is applied: BodyModel.apply).
+    this.screened = Boolean(scene.view) && bodyShown.indexOf(1) >= 0;
+    if (!this.screened) {
+      unseen.fill(0);
+      return false;
+    }
+    const { camera, height } = scene.view, ndc = (this.ndc ??= new T.Vector3()), zoom = scene.zoom ?? 1;
+    // The camera where it stands now, not where the last frame drawn left its matrices (a camera moved since, by a press
+    // or a preset, would judge a body off the screen by the frame before).
+    camera.updateMatrixWorld();
+    const frustum = (this.frustum ??= new T.Frustum()), sphere = (this.sphere ??= new T.Sphere()), seen = (this.viewing ??= new T.Matrix4());
+    frustum.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    // The model's reach and its parts' room in the picture (the arm's group drawn `zoom` times its scale while it eases),
+    // and the pixels drawn for a unit of the picture at a distance of one from the camera: `height` is the page's, and the
+    // stage draws as many pixels as the screen has to the page's, up to two (core/stage.js; the view's `ratio` where the
+    // page gives one), and a far thread's line is one drawn pixel wide.
+    const ratio = scene.view.ratio ?? Math.min(globalThis.devicePixelRatio || 1, 2);
+    const room = model.turnRoom, reach = model.reach * scene.scale * zoom, across = room === null ? 0 : room * scene.scale * zoom, perUnit = (ratio * height) / (2 * Math.tan((camera.fov * Math.PI) / 360)), longest = model.span ?? 0;
+    for (let b = 0; b < model.bodies; b += 1) {
+      if (!bodyShown[b]) {
+        bodyPixels[b] = seenAt[b] = unseen[b] = 0;
+        continue;
+      }
+      const pixels = (bodyPixels[b] = scene.pixelsPerUnit(at.set(bodyAt[3 * b], bodyAt[3 * b + 1], bodyAt[3 * b + 2])) * scene.scale);
+      ndc.copy(at).add(scene.group.position).project(camera);
+      const span = longest * pixels;
+      seenAt[b] = ndc.z <= 1 && (Math.abs(ndc.x) - 1) * (height * camera.aspect) / 2 <= span && (Math.abs(ndc.y) - 1) * height / 2 <= span ? 1 : 0;
+      if (room === null || bodySlot?.[b] >= 0 || model.bodyLevel[b] > 0) {
+        unseen[b] = 0; // a model that says nothing of its parts' room, or a body drawn whole or near: read and swept as ever
+        continue;
+      }
+      sphere.center.copy(at).multiplyScalar(zoom).add(scene.group.position);
+      sphere.radius = reach;
+      const near = camera.position.distanceTo(sphere.center) - reach;
+      unseen[b] = !frustum.intersectsSphere(sphere) || (near > 0 && (across * perUnit) / near <= UNSEEN_PIXELS) ? 1 : 0;
+    }
+    return true;
+  }
+
+  /** Whether the model draws a turning part on a frame (by the frame's id). */
+  drawsTurn(frameId) {
+    return this.frameParts.has(frameId);
+  }
+
+  /**
+   * Whether no turn of the part on a frame (by the frame's id) can be seen, as judged at the placing before (judge), and
+   * nothing of its body is held by the visitor (hold): the lens then leaves its sharpness unread (ArmScene.wantsSharpness).
+   */
+  turnUnseen(frameId) {
+    const p = this.frameParts.get(frameId);
+    if (p === undefined) return false;
+    const b = this.model.partBody[p];
+    return this.unseen[b] === 1 && this.held[b] === 0;
+  }
+
+  /**
+   * What the visitor holds of the run (SpatialLens.heldIn): the entities chosen, under the pointer, kept in the middle and
+   * marked by an entry chosen. A body held, or one whose turning part is held, is read and swept at every size.
+   */
+  hold(ids) {
+    const held = this.held.fill(0), partBody = this.model.partBody;
+    for (const id of ids ?? []) {
+      const b = this.bodyIndex.get(id), p = this.partIndex.get(id);
+      if (b !== undefined) held[b] = 1;
+      else if (p !== undefined) held[partBody[p]] = 1;
+    }
   }
 
   /** How many pixels one of the run's length units covers at body b's foot nearest the camera, at the frame placed: at least `pixels`, the body's middle's. */
@@ -262,6 +358,11 @@ export class BodyScene {
       for (let n = 0; n < 3; n += 1) model.bodyAt[3 * b + n] = (p[n] - origin[n]) * scale;
       for (let n = 0; n < 4; n += 1) model.bodyTurn[4 * b + n] = q[n];
     }
+    // Each body's size on the screen at this placing (judge), before its parts: a part of a body none of whose turns can
+    // be seen, and that the visitor does not hold, is placed whole by its read frame and drawn as itself, sharp: its
+    // sharpness is not read and what it sweeps is neither shown nor placed.
+    this.judge(scene);
+    const { unseen, held } = this;
     for (let k = 0; k < model.count; k += 1) {
       const part = model.turning[k], b = model.partBody[k], frame = model.bodyShown[b] && alive(part.entity) ? scene.frameOf(part.frame, time, side) : null;
       const shown = frame?.available ? 1 : 0;
@@ -271,15 +372,22 @@ export class BodyScene {
         for (let n = 0; n < 3; n += 1) model.partAt[3 * k + n] = (p[n] - origin[n]) * scale;
         for (let n = 0; n < 4; n += 1) model.partTurn[4 * k + n] = q[n];
       }
-      // How sharply the part is drawn is the lens's word for its frame; as it goes, what it sweeps stands in its place.
-      const sharp = scene.sharp.get(part.frame) ?? 1, swept = this.swept[k];
+      const swept = this.swept[k];
+      if (unseen[b] === 1 && held[b] === 0) {
+        model.showPart(k, swept && !shown ? 0 : 1);
+        swept?.show(1, false);
+        continue;
+      }
+      // How sharply the part is drawn is the lens's word for its frame (read now where the lens left it unread at the
+      // placing before's size: sharpnessOf); as it goes, what it sweeps stands in its place.
+      const sharp = scene.sharpnessOf(part.frame);
       model.showPart(k, swept ? (shown ? sharp : 0) : 1);
       swept?.show(sharp, shown === 1);
     }
     this.paint(time, side, scene);
     model.painted();
     model.apply(scale);
-    this.fit(scene);
+    this.fit(scene, true);
     // What each part sweeps, placed once each body's level is known (fit): it begins where the part's drawing does
     // (sweptFrom), so that it never stands over what the model draws at the foot (the machine there, where it is drawn).
     for (let k = 0; k < model.count; k += 1) {

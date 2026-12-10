@@ -360,14 +360,24 @@ export class RodBacterium extends BodyModel {
     return { key, shape, layout, frame, unit, shells, outermost: Math.max(0, ...shells.map((shell) => shell.gap)), bodies: [], template, inner, outside, placings: null, proxy: null, proxyLocal: new T.Matrix4().makeScale(unit, unit, unit).toArray(new Float64Array(16)), skins: null, hairs: null };
   }
 
+  // The longest body and the model's reach are those of its forms and its feet, fixed once it is made: worked out once
+  // (each body's level and size on the screen ask for them at every frame).
   get span() {
-    return Math.max(0, ...this.forms.map((form) => form.shape.length_um * this.perMicron));
+    return (this.longest ??= Math.max(0, ...this.forms.map((form) => form.shape.length_um * this.perMicron)));
   }
 
   get reach() {
-    let far = this.span / 2;
-    for (let p = 0; p < this.count; p += 1) far = Math.max(far, Math.hypot(this.feet[3 * p], this.feet[3 * p + 1], this.feet[3 * p + 2]) + this.thread.length + this.thread.wave.reach);
-    return far;
+    if (this.farthest === undefined) {
+      let far = this.span / 2;
+      for (let p = 0; p < this.count; p += 1) far = Math.max(far, Math.hypot(this.feet[3 * p], this.feet[3 * p + 1], this.feet[3 * p + 2]) + this.thread.length + this.thread.wave.reach);
+      this.farthest = far;
+    }
+    return this.farthest;
+  }
+
+  /** A thread's room across, in the run's length unit: its helix's whole width with the thread's own, as what it sweeps is (sweptOf). */
+  get turnRoom() {
+    return 2 * (this.thread.wave.reach + this.thread.radius);
   }
 
   /** How far the model put turning part p's foot from the mount the run declares, in the run's length unit: zero for a stated mount. */
