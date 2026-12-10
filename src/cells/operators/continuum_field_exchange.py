@@ -32,6 +32,7 @@ from __future__ import annotations
 import math
 from bisect import bisect_right
 from dataclasses import dataclass
+from functools import cache
 from types import MappingProxyType
 
 import numpy as np
@@ -64,8 +65,12 @@ INITIAL_FORMS = ("uniform", "linear_gradient", "gaussian_pulse", "explicit_array
 OVERLAP_DISJOINT = "disjoint_only"
 OVERLAP_PARTITIONED = "volume_partitioned"
 OVERLAP_MODES = (OVERLAP_DISJOINT, OVERLAP_PARTITIONED)
+FACE_FLUX_NONE = cg.FACE_FLUX_NONE
+FACE_FLUX_AXIS_TOTALS = cg.FACE_FLUX_AXIS_TOTALS
+FACE_FLUX_FULL_FACES = cg.FACE_FLUX_FULL_FACES
+FACE_FLUX_READOUTS = cg.FACE_FLUX_READOUTS
 
-# Named fail-closed refusal prefixes (§4.2 & Phase 2a/2b §5.4)
+# Named fail-closed refusal prefixes (§4.2 & Phase 2a/2b/2c §5.4)
 CHARGED_SPECIES = "charged_species_phase1"
 STAGE_READ_SPECIES = "stage_read_species_phase1"
 PORT_MUST_BE_FINITE = "port_must_be_finite"
@@ -89,6 +94,7 @@ MULTI_CHARGED_PORTS_SAME_CELL = "multi_charged_ports_same_cell_phase2"
 UNSUPPORTED_BUFFERED_DIFFUSIVITY = "unsupported_buffered_diffusivity_phase2"
 BUFFERED_VOXEL_CLOSURE = "buffered_voxel_closure"
 LIQUID_JUNCTION_ENVELOPE = "liquid_junction_envelope"
+UNSUPPORTED_FINITE_RESERVOIR_BUFFERED = "unsupported_finite_reservoir_buffered_phase2c"
 
 DEFAULT_MAX_LIQUID_JUNCTION_V = 1e-4
 
@@ -314,6 +320,75 @@ BUFFERED_RECORD_KINDS = MappingProxyType(
     }
 )
 
+AXIS_TOTALS_STATE_AXES = {
+    "field_last_interval_plane_transfer_x_fmol": ["field_species", "field_x_face"],
+    "field_last_interval_plane_transfer_y_fmol": ["field_species", "field_y_face"],
+    "field_last_interval_plane_transfer_z_fmol": ["field_species", "field_z_face"],
+}
+FULL_FACES_STATE_AXES = {
+    "field_last_interval_face_transfer_x_fmol": ["field_species", "field_z", "field_y", "field_x_face"],
+    "field_last_interval_face_transfer_y_fmol": ["field_species", "field_z", "field_y_face", "field_x"],
+    "field_last_interval_face_transfer_z_fmol": ["field_species", "field_z_face", "field_y", "field_x"],
+}
+RESERVOIR_STATE_AXES = {
+    "field_reservoir_amount_fmol": ["field_species", "field_reservoir"],
+    "field_reservoir_amount_increment_fmol": ["field_species", "field_reservoir"],
+}
+RESERVOIR_LAYOUT_FIELDS = (
+    "field_reservoir_face_indices",
+    "field_reservoir_volume_pL",
+    "field_reservoir_initial_amount_fmol",
+    "field_bc_reservoir_volume_pL",
+    "field_res_x_z_low",
+    "field_res_x_z_high",
+    "field_res_x_inv_s00",
+    "field_res_x_inv_s01",
+    "field_res_x_inv_s10",
+    "field_res_x_inv_s11",
+    "field_res_y_z_low",
+    "field_res_y_z_high",
+    "field_res_y_inv_s00",
+    "field_res_y_inv_s01",
+    "field_res_y_inv_s10",
+    "field_res_y_inv_s11",
+    "field_res_z_z_low",
+    "field_res_z_z_high",
+    "field_res_z_inv_s00",
+    "field_res_z_inv_s01",
+    "field_res_z_inv_s10",
+    "field_res_z_inv_s11",
+)
+AXIS_TOTALS_RECORD_KINDS = MappingProxyType(dict.fromkeys(AXIS_TOTALS_STATE_AXES, "level"))
+FULL_FACES_RECORD_KINDS = MappingProxyType(dict.fromkeys(FULL_FACES_STATE_AXES, "level"))
+RESERVOIR_RECORD_KINDS = MappingProxyType(
+    {
+        "field_reservoir_amount_fmol": "amount",
+        "field_reservoir_amount_increment_fmol": "amount",
+    }
+)
+RESERVOIR_RECORD_REFERENCES = MappingProxyType(
+    {"field_reservoir_amount_increment_fmol": "field_reservoir_initial_amount_fmol"}
+)
+AXIS_TOTALS_ORIENTATION = MappingProxyType(
+    {
+        "field_last_interval_plane_transfer_x_fmol": {
+            "from": "low_side",
+            "to": "high_side",
+            "says": "positive for signed net solute transfer across this x-normal face plane in the +x direction over the most recently completed exchange interval",
+        },
+        "field_last_interval_plane_transfer_y_fmol": {
+            "from": "low_side",
+            "to": "high_side",
+            "says": "positive for signed net solute transfer across this y-normal face plane in the +y direction over the most recently completed exchange interval",
+        },
+        "field_last_interval_plane_transfer_z_fmol": {
+            "from": "low_side",
+            "to": "high_side",
+            "says": "positive for signed net solute transfer across this z-normal face plane in the +z direction over the most recently completed exchange interval",
+        },
+    }
+)
+
 
 def refusal(name: str, detail: str) -> ConfigError:
     return ConfigError(f"{LAW_ID}: {name}: {detail}")
@@ -324,8 +399,9 @@ def refusal(name: str, detail: str) -> ConfigError:
 
 @dataclass(frozen=True)
 class BoundarySpec:
-    kind: str  # "neumann" | "periodic" | "dirichlet"
-    concentrations_mM: tuple = ()  # ((species_id, float), ...) for dirichlet
+    kind: str  # "neumann" | "periodic" | "dirichlet" | "finite_reservoir"
+    concentrations_mM: tuple = ()  # ((species_id, float), ...) for dirichlet or finite_reservoir
+    volume_pL: float | None = None  # strictly positive float for finite_reservoir
 
 
 @dataclass(frozen=True)
@@ -334,6 +410,8 @@ class GridSpec:
     low_m: tuple  # (x0, y0, z0) floats
     spacing_m: tuple  # (dx, dy, dz) positive floats
     boundaries: tuple  # 6 BoundarySpecs in FACE_KEYS order
+    face_flux_readout: str = FACE_FLUX_NONE
+    explicit_face_flux_readout: bool = False
 
     @property
     def high_m(self) -> tuple:
@@ -664,7 +742,23 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
 
     # -------------------- grid --------------------
     raw_grid = raw["grid"]
-    _fields(raw_grid, {"shape", "low_m", "spacing_m", "boundaries"}, f"{LAW_ID} grid")
+    _fields_opt(
+        raw_grid,
+        {"shape", "low_m", "spacing_m", "boundaries"},
+        f"{LAW_ID} grid",
+        optional={"face_flux_readout"},
+    )
+    if "face_flux_readout" in raw_grid:
+        face_flux_readout = raw_grid["face_flux_readout"]
+        if type(face_flux_readout) is not str or face_flux_readout not in FACE_FLUX_READOUTS:
+            raise refusal(
+                INVALID_GRID,
+                f"grid.face_flux_readout {face_flux_readout!r} must be one of {FACE_FLUX_READOUTS}",
+            )
+        explicit_face_flux_readout = True
+    else:
+        face_flux_readout = FACE_FLUX_NONE
+        explicit_face_flux_readout = False
     raw_shape = raw_grid["shape"]
     if type(raw_shape) is not list or len(raw_shape) != 3:
         raise refusal(INVALID_GRID, "grid.shape must be a 3-element list [Nx, Ny, Nz]")
@@ -855,6 +949,30 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
                 for sid in species_order
             )
             bcs.append(BoundarySpec(kind="dirichlet", concentrations_mM=concs))
+        elif kind == "finite_reservoir":
+            _fields(
+                entry,
+                {"kind", "volume_pL", "initial_concentration_mM"},
+                f"{LAW_ID} finite_reservoir boundary {face}",
+            )
+            vol_pL = _pos_float(entry["volume_pL"], f"boundary {face} volume_pL")
+            raw_c = entry["initial_concentration_mM"]
+            if not isinstance(raw_c, dict) or set(raw_c) != set(species_order):
+                raise refusal(
+                    INVALID_GRID,
+                    f"finite_reservoir boundary {face} initial_concentration_mM must map every "
+                    f"grid species {list(species_order)}",
+                )
+            concs = tuple(
+                (
+                    sid,
+                    _pos_float(raw_c[sid], f"boundary {face} initial_concentration_mM[{sid!r}]"),
+                )
+                for sid in species_order
+            )
+            bcs.append(
+                BoundarySpec(kind="finite_reservoir", concentrations_mM=concs, volume_pL=vol_pL)
+            )
         else:
             _fields(entry, {"kind"}, f"{LAW_ID} boundary {face}")
             bcs.append(BoundarySpec(kind=kind))
@@ -866,7 +984,20 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
                 INVALID_GRID,
                 f"periodic boundary condition must be declared on both {low_k} and {high_k}",
             )
-    grid = GridSpec(shape, low_m, spacing_m, tuple(bcs))
+    if electrolyte is not None and any(bc.kind == "finite_reservoir" for bc in bcs):
+        raise refusal(
+            UNSUPPORTED_FINITE_RESERVOIR_BUFFERED,
+            "finite_reservoir box boundary faces are refused on charged/buffered (electrolyte) "
+            "continuum grids in Phase 2c; neutral Phase 1/2a continuum grids support finite_reservoir",
+        )
+    grid = GridSpec(
+        shape,
+        low_m,
+        spacing_m,
+        tuple(bcs),
+        face_flux_readout=face_flux_readout,
+        explicit_face_flux_readout=explicit_face_flux_readout,
+    )
     v_vox = grid.voxel_volume_pL
     dx_min, dx_max = min(spacing_m), max(spacing_m)
 
@@ -978,6 +1109,12 @@ def declaration_to_dict(declaration: ContinuumFieldDeclaration) -> dict:
                 "kind": "dirichlet",
                 "concentration_mM": dict(bc.concentrations_mM),
             }
+        elif bc.kind == "finite_reservoir":
+            bcs_out[face] = {
+                "kind": "finite_reservoir",
+                "volume_pL": bc.volume_pL,
+                "initial_concentration_mM": dict(bc.concentrations_mM),
+            }
         else:
             bcs_out[face] = {"kind": bc.kind}
     species_out = []
@@ -1012,14 +1149,17 @@ def declaration_to_dict(declaration: ContinuumFieldDeclaration) -> dict:
         if pt.initial_position_m is not None:
             item["initial_position_m"] = list(pt.initial_position_m)
         ports_out.append(item)
+    grid_out = {
+        "shape": list(g.shape),
+        "low_m": list(g.low_m),
+        "spacing_m": list(g.spacing_m),
+        "boundaries": bcs_out,
+    }
+    if g.explicit_face_flux_readout or g.face_flux_readout != FACE_FLUX_NONE:
+        grid_out["face_flux_readout"] = g.face_flux_readout
     out = {
         "law": declaration.law,
-        "grid": {
-            "shape": list(g.shape),
-            "low_m": list(g.low_m),
-            "spacing_m": list(g.spacing_m),
-            "boundaries": bcs_out,
-        },
+        "grid": grid_out,
         "species": species_out,
         "ports": ports_out,
     }
@@ -1154,6 +1294,30 @@ def uses_buffered_staging(spec_model) -> bool:
         if getattr(decl, "law", None) == LAW_ID:
             return getattr(decl, "electrolyte", None) is not None
     return False
+
+
+def phase2c_variant_key(spec_model):
+    """Return `(base_mode, face_flux_readout, has_finite_reservoir)` iff spec_model declares
+    a Phase 2c opt-in feature (`grid.face_flux_readout != 'none'` or any `finite_reservoir` box
+    boundary face), else `None` so every non-field, Phase 1, Phase 2a, and Phase 2b world keeps
+    exact D148 static-absence (0-diff jaxprs and 0 extra state/layout bytes)."""
+    for decl in getattr(spec_model, "operators", ()):
+        if getattr(decl, "law", None) == LAW_ID:
+            grid = getattr(decl, "grid", None)
+            if grid is None:
+                return None
+            readout = getattr(grid, "face_flux_readout", FACE_FLUX_NONE)
+            has_res = any(bc.kind == "finite_reservoir" for bc in grid.boundaries)
+            if readout == FACE_FLUX_NONE and not has_res:
+                return None
+            if getattr(decl, "electrolyte", None) is not None:
+                base_mode = "buffered"
+            elif getattr(decl, "overlap_mode", OVERLAP_DISJOINT) == OVERLAP_PARTITIONED:
+                base_mode = "overlapping"
+            else:
+                base_mode = "disjoint"
+            return (base_mode, readout, has_res)
+    return None
 
 
 # ------------------------------------------------------------------ definition & rotor checks
@@ -1335,6 +1499,12 @@ def _check_phase2b_diffusivity(spec, declaration: ContinuumFieldDeclaration, clo
 
 def _check_phase2b_definition(spec, declaration: ContinuumFieldDeclaration):
     """Phase 2b definition checks when ``declaration.electrolyte is not None``."""
+    if any(bc.kind == "finite_reservoir" for bc in declaration.grid.boundaries):
+        raise refusal(
+            UNSUPPORTED_FINITE_RESERVOIR_BUFFERED,
+            "finite_reservoir box boundary faces are refused on charged/buffered (electrolyte) "
+            "continuum grids in Phase 2c; neutral Phase 1/2a continuum grids support finite_reservoir",
+        )
     m = spec.model
     el = declaration.electrolyte
     bg_ion = el.counter_ion
@@ -3972,3 +4142,762 @@ class BufferedContinuumFieldExchange(OverlappingContinuumFieldExchange):
 
 
 BUFFERED_OPERATOR = check_declarations(BufferedContinuumFieldExchange)()
+
+
+# ------------------------------------------------------------------ Phase 2c face-flux readouts & finite reservoirs
+
+
+def _reservoir_material_delta(row, p, *, xp):
+    """Per-species conserved inventory change across all declared finite_reservoir faces [S_g]."""
+    return entity_sum(
+        row.field_reservoir_amount_increment_fmol,
+        axis=1,
+        xp=xp,
+    )
+
+
+def _reservoir_material_magnitude(row, p, *, xp):
+    """Per-species absolute change-scale of finite_reservoir inventories for material ledger bounds [S_g]."""
+    return entity_sum(
+        xp.abs(row.field_reservoir_amount_increment_fmol),
+        axis=1,
+        xp=xp,
+    )
+
+
+def _reservoir_energy_delta_pJ(row, p, *, xp):
+    """Exact cancellation-free change-scale free-energy change across all declared finite_reservoir faces (pJ)."""
+    df_res_sr = cg.ideal_dF_anchor_change_pJ(
+        p.field_reservoir_initial_amount_fmol,
+        row.field_reservoir_amount_increment_fmol,
+        p.field_reservoir_volume_pL[None, :],
+        p.temperature,
+        xp=xp,
+    )
+    return species_sum(entity_sum(df_res_sr, axis=1, xp=xp), xp=xp)
+
+
+def _reservoir_energy_magnitude_pJ(row, p, *, xp):
+    """Absolute term scale of finite_reservoir free-energy change for ledger rounding bounds (pJ)."""
+    df_res_mag_sr = cg.ideal_dF_anchor_change_magnitude_pJ(
+        p.field_reservoir_initial_amount_fmol,
+        row.field_reservoir_amount_increment_fmol,
+        p.field_reservoir_volume_pL[None, :],
+        p.temperature,
+        xp=xp,
+    )
+    return species_sum(entity_sum(df_res_mag_sr, axis=1, xp=xp), xp=xp)
+
+
+def bind_phase2c(
+    spec,
+    declaration: ContinuumFieldDeclaration,
+    schedule: TrajectorySchedule,
+    inner_layout,
+    *,
+    base_mode: str,
+    face_flux_readout: str,
+    has_finite_reservoir: bool,
+):
+    """Phase 2c binding extending Phase 1/2a/2b state and layout with opt-in face-flux readout
+    arrays and/or finite_reservoir boundary inventories and Rank-2 Schur precomputed factors."""
+    if base_mode == "buffered":
+        if has_finite_reservoir:
+            raise refusal(
+                UNSUPPORTED_FINITE_RESERVOIR_BUFFERED,
+                "finite_reservoir box boundary faces are refused on charged/buffered (electrolyte) "
+                "continuum grids in Phase 2c",
+            )
+        state, layout = bind_buffered(spec, declaration, schedule, inner_layout)
+    elif base_mode == "overlapping":
+        state, layout = bind_overlapping(spec, declaration, schedule, inner_layout)
+    else:
+        state, layout = bind(spec, declaration, schedule, inner_layout)
+
+    g = declaration.grid
+    nx, ny, nz = g.shape
+    s_g = len(declaration.species)
+
+    if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+        state["field_last_interval_plane_transfer_x_fmol"] = np.zeros((s_g, nx + 1), dtype=np.float64)
+        state["field_last_interval_plane_transfer_y_fmol"] = np.zeros((s_g, ny + 1), dtype=np.float64)
+        state["field_last_interval_plane_transfer_z_fmol"] = np.zeros((s_g, nz + 1), dtype=np.float64)
+    elif face_flux_readout == FACE_FLUX_FULL_FACES:
+        state["field_last_interval_face_transfer_x_fmol"] = np.zeros(
+            (s_g, nz, ny, nx + 1), dtype=np.float64
+        )
+        state["field_last_interval_face_transfer_y_fmol"] = np.zeros(
+            (s_g, nz, ny + 1, nx), dtype=np.float64
+        )
+        state["field_last_interval_face_transfer_z_fmol"] = np.zeros(
+            (s_g, nz + 1, ny, nx), dtype=np.float64
+        )
+
+    if has_finite_reservoir:
+        v_vox = g.voxel_volume_pL
+        dt = float(spec.execution.dt)
+        k_exch = declaration.ports[0].exchange_interval_steps
+        dt_exch = dt * k_exch
+
+        bc_kind = layout["field_bc_kind"]
+        res_indices = []
+        res_vols = []
+        res_init_cols = []
+        bc_res_vol_3x2 = np.ones((3, 2), dtype=np.float64)
+        for face_idx, bc in enumerate(g.boundaries):
+            dim, end = divmod(face_idx, 2)
+            if bc.kind == "finite_reservoir":
+                res_indices.append(face_idx)
+                res_vols.append(float(bc.volume_pL))
+                bc_res_vol_3x2[dim, end] = float(bc.volume_pL)
+                conc_map = dict(bc.concentrations_mM)
+                col = np.array(
+                    [float(bc.volume_pL) * conc_map[sp.identity.id] for sp in declaration.species],
+                    dtype=np.float64,
+                )
+                res_init_cols.append(col)
+
+        res_face_indices = np.asarray(res_indices, dtype=np.int64)
+        res_volume_pL = np.asarray(res_vols, dtype=np.float64)
+        res_init_fmol = np.stack(res_init_cols, axis=1).astype(np.float64)  # [S_g, N_res]
+        if not (np.all(np.isfinite(res_init_fmol)) and np.all(res_init_fmol > 0.0)):
+            raise refusal(
+                INVALID_GRID,
+                "finite_reservoir initial inventory must be strictly positive and finite",
+            )
+
+        diffs_xyz = np.array([s.diffusivity_m2_per_s for s in declaration.species], dtype=np.float64)
+        axis_taus = (0.5 * dt_exch, 0.5 * dt_exch, dt_exch)
+        m_faces = (ny * nz, nx * nz, nx * ny)
+        res_factors = []
+        for dim, axis_name in enumerate(("x", "y", "z")):
+            try:
+                rfac = cg.precompute_adi_axis_reservoir(
+                    g.shape[dim],
+                    int(bc_kind[dim, 0]),
+                    int(bc_kind[dim, 1]),
+                    diffs_xyz[:, dim],
+                    g.spacing_m[dim],
+                    axis_taus[dim],
+                    m_faces[dim],
+                    v_vox,
+                    float(bc_res_vol_3x2[dim, 0]),
+                    float(bc_res_vol_3x2[dim, 1]),
+                )
+            except ValueError as exc:
+                raise refusal(STIFF_SUBSTEPS, f"axis {axis_name}: {exc}") from exc
+            res_factors.append(rfac)
+        rx, ry, rz = res_factors
+        fx, fy, fz = rx.axis, ry.axis, rz.axis
+
+        state["field_reservoir_amount_fmol"] = res_init_fmol.copy()
+        state["field_reservoir_amount_increment_fmol"] = np.zeros_like(res_init_fmol)
+        layout["field_substeps_xyz"] = np.array([fx.substeps, fy.substeps, fz.substeps], dtype=np.int64)
+        layout["field_r_xyz"] = np.stack([fx.r_int, fy.r_int, fz.r_int], axis=1).astype(np.float64)
+        for tag, rfac in (("x", rx), ("y", ry), ("z", rz)):
+            ax = rfac.axis
+            layout[f"field_thomas_{tag}_cp"] = ax.cp
+            layout[f"field_thomas_{tag}_inv_d"] = ax.inv_d
+            layout[f"field_thomas_{tag}_sm_z"] = ax.sm_z
+            layout[f"field_thomas_{tag}_sm_v0"] = ax.sm_v0
+            layout[f"field_thomas_{tag}_sm_vn"] = ax.sm_vn
+            layout[f"field_thomas_{tag}_sm_inv_denom"] = ax.sm_inv_denom
+            layout[f"field_thomas_{tag}_sub_neg"] = ax.sub_neg
+            layout[f"field_res_{tag}_z_low"] = rfac.res_z_low
+            layout[f"field_res_{tag}_z_high"] = rfac.res_z_high
+            layout[f"field_res_{tag}_inv_s00"] = rfac.inv_s00
+            layout[f"field_res_{tag}_inv_s01"] = rfac.inv_s01
+            layout[f"field_res_{tag}_inv_s10"] = rfac.inv_s10
+            layout[f"field_res_{tag}_inv_s11"] = rfac.inv_s11
+        layout["field_reservoir_face_indices"] = res_face_indices
+        layout["field_reservoir_volume_pL"] = res_volume_pL
+        layout["field_reservoir_initial_amount_fmol"] = res_init_fmol.copy()
+        layout["field_bc_reservoir_volume_pL"] = bc_res_vol_3x2
+
+    return state, layout
+
+
+def _second_half_boundary_phase2c(
+    state,
+    n_now,
+    pending,
+    base_valid,
+    p,
+    *,
+    base_mode: str,
+    face_flux_readout: str,
+    has_finite_reservoir: bool,
+    xp,
+):
+    v_vox = p.field_voxel_volume_pL
+    ds = pending
+    updates = {}
+
+    if base_mode == "buffered":
+        bp = _closure_params_from_layout(p)
+        b_g = bp.bind_idx.shape[0]
+        sigma = state.field_stage_volume_scale
+        sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
+        safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+        safe_now = xp.where(xp.isfinite(n_now) & (n_now > 0.0), n_now, 1.0)
+        c_tot_post = safe_now / (safe_sigma[None, :] * v_vox)
+        if b_g > 0:
+            _, x_post, forms_post, ok_post_eq = cg.solve_buffered_equilibrium(
+                cg._gather_rows(c_tot_post, bp.lig_idx, xp=xp),
+                cg._gather_rows(c_tot_post, bp.bind_idx, xp=xp),
+                bp,
+                xp=xp,
+            )
+            c_post = cg._place_rows(c_tot_post, bp.lig_idx, x_post, xp=xp)
+            c_post = cg._place_rows(c_post, bp.bind_idx, forms_post[:, 0, :], xp=xp)
+            c_post_ok = xp.all(ok_post_eq) & xp.all(xp.isfinite(c_post) & (c_post > 0.0))
+        else:
+            c_post = c_tot_post
+            c_post_ok = xp.all(xp.isfinite(c_post) & (c_post > 0.0))
+
+        grid_exch, q_stencil_p, df_stage_p, mag_stage_s, slot_debit, ok_exch = (
+            cg.unstage_ports_buffered(
+                state.field_amount_fmol,
+                state.field_anchored_voxels,
+                state.field_anchored_weights,
+                safe_sigma,
+                state.field_stage_in_amount_fmol,
+                safe_now,
+                v_vox,
+                p.temperature,
+                bp,
+                xp=xp,
+            )
+        )
+        grid_next, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s, fluxes, ok_diff = (
+            cg.adi_cn_3d_step_buffered_readout(
+                grid_exch,
+                p,
+                p.temperature,
+                bp,
+                face_flux_readout=face_flux_readout,
+                xp=xp,
+            )
+        )
+
+        dt_exch = p.field_dt_s * p.field_exchange_interval_steps.astype(xp.float64)
+        _, ok_lag_exch = cg.buffered_voxel_lag_check(
+            grid_exch, (grid_exch - state.field_amount_fmol) / dt_exch, v_vox, bp, xp=xp
+        )
+        _, ok_lag_next = cg.buffered_voxel_lag_check(
+            grid_next,
+            (grid_next - grid_exch) / dt_exch,
+            v_vox,
+            bp,
+            extra_rate_amounts_per_s=(grid_next - state.field_amount_fmol) / dt_exch,
+            xp=xp,
+        )
+        lj_v = cg.liquid_junction_potential_V(
+            grid_next,
+            p.field_initial_amount_fmol,
+            p.field_species_valence,
+            v_vox,
+            p.temperature,
+            p.field_background_ionic_strength_mM,
+            xp=xp,
+        )
+        lj_ok = xp.isfinite(lj_v) & (lj_v >= 0.0) & (lj_v <= p.field_max_liquid_junction_V)
+        max_lj_next = xp.maximum(
+            state.field_max_lj_potential_V, xp.where(xp.isfinite(lj_v), lj_v, xp.inf)
+        )
+        df_vol_gauge_p, _, ok_vol_gauge = cg.volume_gauge_bridge_diff_pJ(
+            state.field_stage_in_amount_fmol,
+            safe_now,
+            safe_sigma,
+            v_vox,
+            p.temperature,
+            bp,
+            xp=xp,
+        )
+        vol_gauge_ok = xp.all(ok_vol_gauge) & xp.all(xp.isfinite(df_vol_gauge_p))
+        valid = (
+            base_valid
+            & sigma_ok
+            & c_post_ok
+            & ok_exch
+            & ok_diff
+            & ok_lag_exch
+            & ok_lag_next
+            & lj_ok
+            & vol_gauge_ok
+        )
+        updates["field_volume_gauge_energy_pJ"] = state.field_volume_gauge_energy_pJ + df_vol_gauge_p
+        updates["field_last_interval_slot_debit_fmol"] = slot_debit
+        updates["field_max_lj_potential_V"] = max_lj_next
+    elif base_mode == "overlapping":
+        sigma = state.field_stage_volume_scale
+        sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
+        safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+        c_post = n_now / (safe_sigma[None, :] * v_vox)
+        grid_exch, q_stencil_p, df_stage_p, mag_stage_s, slot_debit, ok_exch = (
+            cg.unstage_ports_overlapping(
+                state.field_amount_fmol,
+                state.field_anchored_voxels,
+                state.field_anchored_weights,
+                sigma,
+                state.field_stage_in_amount_fmol,
+                n_now,
+                v_vox,
+                p.temperature,
+                xp=xp,
+            )
+        )
+        res_inc_in = state.field_reservoir_amount_increment_fmol if has_finite_reservoir else None
+        res_ref_in = p.field_reservoir_initial_amount_fmol if has_finite_reservoir else None
+        grid_next, res_inc_next, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s, fluxes, ok_diff = (
+            cg.adi_cn_3d_step_phase2c(
+                grid_exch,
+                res_inc_in,
+                p,
+                p.temperature,
+                has_reservoirs=has_finite_reservoir,
+                face_flux_readout=face_flux_readout,
+                res_ref=res_ref_in,
+                xp=xp,
+            )
+        )
+        rt = 1e-3 * R * p.temperature
+        df_vol_gauge_p = rt * species_sum(ds, xp=xp) * xp.log(safe_sigma)
+        vol_gauge_ok = xp.all(xp.isfinite(df_vol_gauge_p)) & xp.all(
+            xp.isfinite(c_post) & (c_post > 0.0)
+        )
+        valid = base_valid & sigma_ok & ok_exch & ok_diff & vol_gauge_ok
+        updates["field_volume_gauge_energy_pJ"] = state.field_volume_gauge_energy_pJ + df_vol_gauge_p
+        updates["field_last_interval_slot_debit_fmol"] = slot_debit
+        if has_finite_reservoir:
+            updates["field_reservoir_amount_increment_fmol"] = res_inc_next
+            updates["field_reservoir_amount_fmol"] = p.field_reservoir_initial_amount_fmol + res_inc_next
+    else:  # disjoint
+        c_post = n_now / v_vox
+        grid_exch, q_stencil_p, df_stage_p, mag_stage_s, ok_exch = cg.unstage_ports(
+            state.field_amount_fmol,
+            state.field_anchored_voxels,
+            state.field_anchored_weights,
+            state.field_stage_in_amount_fmol,
+            n_now,
+            v_vox,
+            p.temperature,
+            xp=xp,
+        )
+        res_inc_in = state.field_reservoir_amount_increment_fmol if has_finite_reservoir else None
+        res_ref_in = p.field_reservoir_initial_amount_fmol if has_finite_reservoir else None
+        grid_next, res_inc_next, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s, fluxes, ok_diff = (
+            cg.adi_cn_3d_step_phase2c(
+                grid_exch,
+                res_inc_in,
+                p,
+                p.temperature,
+                has_reservoirs=has_finite_reservoir,
+                face_flux_readout=face_flux_readout,
+                res_ref=res_ref_in,
+                xp=xp,
+            )
+        )
+        valid = base_valid & ok_exch & ok_diff
+        if has_finite_reservoir:
+            updates["field_reservoir_amount_increment_fmol"] = res_inc_next
+            updates["field_reservoir_amount_fmol"] = p.field_reservoir_initial_amount_fmol + res_inc_next
+
+    if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+        updates["field_last_interval_plane_transfer_x_fmol"] = fluxes[0]
+        updates["field_last_interval_plane_transfer_y_fmol"] = fluxes[1]
+        updates["field_last_interval_plane_transfer_z_fmol"] = fluxes[2]
+        valid = valid & xp.all(xp.isfinite(fluxes[0])) & xp.all(xp.isfinite(fluxes[1])) & xp.all(
+            xp.isfinite(fluxes[2])
+        )
+    elif face_flux_readout == FACE_FLUX_FULL_FACES:
+        updates["field_last_interval_face_transfer_x_fmol"] = fluxes[0]
+        updates["field_last_interval_face_transfer_y_fmol"] = fluxes[1]
+        updates["field_last_interval_face_transfer_z_fmol"] = fluxes[2]
+        valid = valid & xp.all(xp.isfinite(fluxes[0])) & xp.all(xp.isfinite(fluxes[1])) & xp.all(
+            xp.isfinite(fluxes[2])
+        )
+
+    nxt = state._replace(
+        field_amount_fmol=grid_next,
+        field_bc_source_fmol=state.field_bc_source_fmol + bc_src_s,
+        field_bc_sink_fmol=state.field_bc_sink_fmol + bc_sink_s,
+        field_bc_work_pJ=state.field_bc_work_pJ + bc_work_s,
+        field_diff_dissipated_energy_pJ=state.field_diff_dissipated_energy_pJ + q_diff_s,
+        field_stencil_dissipated_energy_pJ=state.field_stencil_dissipated_energy_pJ + q_stencil_p,
+        field_stage_inner_energy_pJ=state.field_stage_inner_energy_pJ + df_stage_p,
+        field_post_exchange_concentration_mM=c_post,
+        field_interval_uptake_fmol=xp.zeros_like(state.field_interval_uptake_fmol),
+        field_last_interval_uptake_fmol=ds,
+        field_debited_fmol=state.field_debited_fmol + ds,
+        field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_stage_s + mag_diff_s,
+        field_step_count=state.field_step_count + 1,
+        field_half_phase=xp.zeros((1,), dtype=xp.int64),
+        **updates,
+    )
+    out = type(state)(*(xp.where(valid, a, b) for a, b in zip(nxt, state, strict=True)))
+    return out, xp.asarray(valid, dtype=bool)
+
+
+def _second_half_phase2c(
+    state,
+    h,
+    p,
+    *,
+    base_mode: str,
+    face_flux_readout: str,
+    has_finite_reservoir: bool,
+    xp,
+):
+    step_ok = xp.isfinite(h) & (h > 0.0) & (xp.abs(2.0 * h - p.field_dt_s) <= STEP_RTOL * p.field_dt_s)
+    phase_ok = state.field_half_phase[0] == 1
+    ref_sp = _gather_species_port(
+        p.extracellular_amount_reference, p.field_species_rows, p.field_port_outside_slots, xp=xp
+    )
+    inc_sp = _gather_species_port(
+        state.extracellular_amount_increment, p.field_species_rows, p.field_port_outside_slots, xp=xp
+    )
+    n_now = ref_sp + inc_sp
+    now_ok = xp.all(xp.isfinite(n_now) & (n_now > 0.0))
+    base_valid = step_ok & phase_ok & now_ok
+    if base_mode == "buffered":
+        n_bg = (
+            p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
+            + state.extracellular_amount_increment[
+                p.field_counter_ion_row, p.field_port_outside_slots
+            ]
+        )
+        base_valid = base_valid & xp.all(xp.isfinite(n_bg) & (n_bg > 0.0))
+    pending = state.field_stage_in_amount_fmol - n_now
+    at_end = ((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0
+
+    if xp is np:
+        if bool(at_end):
+            return _second_half_boundary_phase2c(
+                state,
+                n_now,
+                pending,
+                base_valid,
+                p,
+                base_mode=base_mode,
+                face_flux_readout=face_flux_readout,
+                has_finite_reservoir=has_finite_reservoir,
+                xp=np,
+            )
+        return _second_half_mid(state, pending, base_valid, xp=np)
+
+    import jax
+
+    return jax.lax.cond(
+        at_end,
+        lambda args: _second_half_boundary_phase2c(
+            args[0],
+            args[1],
+            args[2],
+            args[3],
+            p,
+            base_mode=base_mode,
+            face_flux_readout=face_flux_readout,
+            has_finite_reservoir=has_finite_reservoir,
+            xp=xp,
+        ),
+        lambda args: _second_half_mid(args[0], args[2], args[3], xp=xp),
+        (state, n_now, pending, base_valid),
+    )
+
+
+def apply_half_step_phase2c(
+    state,
+    h,
+    control,
+    p,
+    *,
+    base_mode: str,
+    face_flux_readout: str,
+    has_finite_reservoir: bool,
+    xp,
+):
+    if xp is np:
+        phase = int(state.field_half_phase[0])
+        if phase == 0:
+            return _first_half(state, h, p, xp=np)
+        if phase == 1:
+            return _second_half_phase2c(
+                state,
+                h,
+                p,
+                base_mode=base_mode,
+                face_flux_readout=face_flux_readout,
+                has_finite_reservoir=has_finite_reservoir,
+                xp=np,
+            )
+        return state, np.asarray(False, dtype=bool)
+
+    import jax
+
+    return jax.lax.cond(
+        state.field_half_phase[0] == 0,
+        lambda s: _first_half(s, h, p, xp=xp),
+        lambda s: _second_half_phase2c(
+            s,
+            h,
+            p,
+            base_mode=base_mode,
+            face_flux_readout=face_flux_readout,
+            has_finite_reservoir=has_finite_reservoir,
+            xp=xp,
+        ),
+        state,
+    )
+
+
+def own_valid_phase2c(state, p, *, face_flux_readout: str, has_finite_reservoir: bool, xp):
+    ok = xp.asarray(True)
+    if has_finite_reservoir:
+        n_res = p.field_reservoir_initial_amount_fmol + state.field_reservoir_amount_increment_fmol
+        ok = (
+            ok
+            & xp.all(xp.isfinite(state.field_reservoir_amount_increment_fmol))
+            & xp.all(xp.isfinite(n_res) & (n_res > 0.0))
+            & xp.all(
+                xp.isfinite(state.field_reservoir_amount_fmol)
+                & (state.field_reservoir_amount_fmol > 0.0)
+            )
+            & xp.all(
+                xp.abs(state.field_reservoir_amount_fmol - n_res)
+                <= 4.0 * np.finfo(float).eps * xp.maximum(xp.abs(n_res), 1e-300)
+            )
+        )
+    if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+        ok = (
+            ok
+            & xp.all(xp.isfinite(state.field_last_interval_plane_transfer_x_fmol))
+            & xp.all(xp.isfinite(state.field_last_interval_plane_transfer_y_fmol))
+            & xp.all(xp.isfinite(state.field_last_interval_plane_transfer_z_fmol))
+        )
+    elif face_flux_readout == FACE_FLUX_FULL_FACES:
+        ok = (
+            ok
+            & xp.all(xp.isfinite(state.field_last_interval_face_transfer_x_fmol))
+            & xp.all(xp.isfinite(state.field_last_interval_face_transfer_y_fmol))
+            & xp.all(xp.isfinite(state.field_last_interval_face_transfer_z_fmol))
+        )
+    return ok
+
+
+@cache
+def phase2c_operator(base_mode: str, face_flux_readout: str, has_finite_reservoir: bool):
+    """Return the cached static Phase 2c variant operator for
+    `(base_mode, face_flux_readout, has_finite_reservoir)` when at least one Phase 2c feature
+    is enabled. Preserves exact D148 static-absence on all non-field, Phase 1, Phase 2a, and
+    Phase 2b worlds."""
+    if base_mode not in ("disjoint", "overlapping", "buffered"):
+        raise ConfigError(f"Unknown continuum base_mode {base_mode!r}")
+    if face_flux_readout not in FACE_FLUX_READOUTS:
+        raise refusal(
+            INVALID_GRID,
+            f"grid.face_flux_readout {face_flux_readout!r} must be one of {FACE_FLUX_READOUTS}",
+        )
+    if base_mode == "buffered" and has_finite_reservoir:
+        raise refusal(
+            UNSUPPORTED_FINITE_RESERVOIR_BUFFERED,
+            "finite_reservoir box boundary faces are refused on charged/buffered (electrolyte) "
+            "continuum grids in Phase 2c",
+        )
+    base_cls = {
+        "disjoint": ContinuumFieldExchange,
+        "overlapping": OverlappingContinuumFieldExchange,
+        "buffered": BufferedContinuumFieldExchange,
+    }[base_mode]
+
+    state_axes = dict(base_cls.STATE_AXES)
+    record_kinds = dict(base_cls.RECORD_KINDS)
+    record_references = dict(base_cls.RECORD_REFERENCES)
+    orientation = dict(base_cls.ORIENTATION)
+    layout_fields = list(base_cls.LAYOUT_FIELDS)
+
+    if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+        state_axes.update(AXIS_TOTALS_STATE_AXES)
+        record_kinds.update(AXIS_TOTALS_RECORD_KINDS)
+        orientation.update(AXIS_TOTALS_ORIENTATION)
+    elif face_flux_readout == FACE_FLUX_FULL_FACES:
+        state_axes.update(FULL_FACES_STATE_AXES)
+        record_kinds.update(FULL_FACES_RECORD_KINDS)
+
+    if has_finite_reservoir:
+        state_axes.update(RESERVOIR_STATE_AXES)
+        record_kinds.update(RESERVOIR_RECORD_KINDS)
+        record_references.update(RESERVOIR_RECORD_REFERENCES)
+        layout_fields.extend(RESERVOIR_LAYOUT_FIELDS)
+
+    class Phase2cContinuumFieldExchange(base_cls):
+        _PHASE2C_KEY = (base_mode, face_flux_readout, has_finite_reservoir)
+        _BASE_MODE = base_mode
+        _FACE_FLUX_READOUT = face_flux_readout
+        _HAS_FINITE_RESERVOIR = has_finite_reservoir
+
+        STATE_AXES = state_axes
+        LAYOUT_FIELDS = tuple(layout_fields)
+        RECORD_KINDS = MappingProxyType(record_kinds)
+        RECORD_REFERENCES = MappingProxyType(record_references)
+        ORIENTATION = MappingProxyType(orientation)
+
+        def view_sets(self, spec, declaration):
+            sets = super().view_sets(spec, declaration)
+            nx, ny, nz = declaration.grid.shape
+            if face_flux_readout != FACE_FLUX_NONE:
+                for axis_name, n_axis in (("x", nx), ("y", ny), ("z", nz)):
+                    sets[f"field_{axis_name}_face"] = {
+                        "id": f"field_{axis_name}_face",
+                        "ids": tuple(f"{axis_name}_face_{i}" for i in range(n_axis + 1)),
+                        "holds": f"grid face plane index along {axis_name}",
+                        "roles": {
+                            "low_side": f"lower-{axis_name} side of face",
+                            "high_side": f"higher-{axis_name} side of face",
+                        },
+                    }
+            if has_finite_reservoir:
+                sets["field_reservoir"] = {
+                    "id": "field_reservoir",
+                    "ids": tuple(
+                        face
+                        for face, bc in zip(FACE_KEYS, declaration.grid.boundaries, strict=True)
+                        if bc.kind == "finite_reservoir"
+                    ),
+                    "holds": "finite boundary reservoir face",
+                }
+            return sets
+
+        def batch_signature(self, declaration):
+            return (
+                *super().batch_signature(declaration),
+                declaration.grid.face_flux_readout,
+                tuple(bc.kind for bc in declaration.grid.boundaries),
+            )
+
+        def working_size(self, spec):
+            declaration, _ = _own_entry(spec)
+            nx, ny, nz = declaration.grid.shape
+            s_g = len(declaration.species)
+            extra = 0
+            if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+                extra += s_g * ((nx + 1) + (ny + 1) + (nz + 1))
+            elif face_flux_readout == FACE_FLUX_FULL_FACES:
+                extra += s_g * (nz * ny * (nx + 1) + nz * (ny + 1) * nx + (nz + 1) * ny * nx)
+            if has_finite_reservoir:
+                n_res = sum(1 for bc in declaration.grid.boundaries if bc.kind == "finite_reservoir")
+                extra += 2 * s_g * n_res
+            return super().working_size(spec) + extra
+
+        def fixed_working_size(self, spec):
+            extra = 0
+            if has_finite_reservoir:
+                declaration, _ = _own_entry(spec)
+                nx, ny, nz = declaration.grid.shape
+                s_g = len(declaration.species)
+                n_res = sum(1 for bc in declaration.grid.boundaries if bc.kind == "finite_reservoir")
+                extra += s_g * n_res + 2 * n_res + 6 + s_g * (2 * (nx + ny + nz) + 12)
+            return super().fixed_working_size(spec) + extra
+
+        def summary(self, spec, declaration, schedule, history):
+            out = super().summary(spec, declaration, schedule, history)
+            if face_flux_readout != FACE_FLUX_NONE:
+                out["continuum_field_face_flux_readout"] = declaration.grid.face_flux_readout
+            if has_finite_reservoir:
+                s_ids = [s.identity.id for s in declaration.species]
+                res_faces = [
+                    face
+                    for face, bc in zip(FACE_KEYS, declaration.grid.boundaries, strict=True)
+                    if bc.kind == "finite_reservoir"
+                ]
+                last_res = np.asarray(history.field_reservoir_amount_fmol)[-1]
+                out["continuum_field_reservoir_amount_fmol"] = {
+                    sid: {face: float(last_res[s_i, r_i]) for r_i, face in enumerate(res_faces)}
+                    for s_i, sid in enumerate(s_ids)
+                }
+            return out
+
+        def initial_values(self, spec, declaration, schedule, inner_state, inner_layout):
+            return bind_phase2c(
+                spec,
+                declaration,
+                schedule,
+                inner_layout,
+                base_mode=base_mode,
+                face_flux_readout=face_flux_readout,
+                has_finite_reservoir=has_finite_reservoir,
+            )
+
+        def half_step(self, state, h, control, p, *, xp):
+            return apply_half_step_phase2c(
+                state,
+                h,
+                control,
+                p,
+                base_mode=base_mode,
+                face_flux_readout=face_flux_readout,
+                has_finite_reservoir=has_finite_reservoir,
+                xp=xp,
+            )
+
+        def rate_checks(self, state, control, p, valid, *, xp):
+            return super().rate_checks(state, control, p, valid, xp=xp) & own_valid_phase2c(
+                state,
+                p,
+                face_flux_readout=face_flux_readout,
+                has_finite_reservoir=has_finite_reservoir,
+                xp=xp,
+            )
+
+        def domain_valid(self, state, p, valid, *, xp):
+            base_ok = super().domain_valid(state, p, valid, xp=xp)
+            return base_ok & own_valid_phase2c(
+                state,
+                p,
+                face_flux_readout=face_flux_readout,
+                has_finite_reservoir=has_finite_reservoir,
+                xp=xp,
+            )
+
+        if has_finite_reservoir:
+
+            def ledger_terms(self, result, row, p, *, xp):
+                result, own = super().ledger_terms(result, row, p, xp=xp)
+                df_res = _reservoir_energy_delta_pJ(row, p, xp=xp)
+                res_delta = _reservoir_material_delta(row, p, xp=xp)
+                result["energy"] = result["energy"] + df_res
+                own["field_material"] = own["field_material"] + res_delta
+                own["field_grid_energy"] = own["field_grid_energy"] + df_res
+                return result, own
+
+            def own_ledgers(self, row, p, *, xp):
+                own = super().own_ledgers(row, p, xp=xp)
+                own["field_material"] = own["field_material"] + _reservoir_material_delta(
+                    row, p, xp=xp
+                )
+                own["field_grid_energy"] = own["field_grid_energy"] + _reservoir_energy_delta_pJ(
+                    row, p, xp=xp
+                )
+                return own
+
+            def magnitude_terms(self, magnitudes, row, p, *, xp):
+                magnitudes = super().magnitude_terms(magnitudes, row, p, xp=xp)
+                magnitudes[6] = magnitudes[6] + _reservoir_energy_magnitude_pJ(row, p, xp=xp)
+                return magnitudes
+
+            def own_magnitudes(self, row, p, *, xp):
+                mat_mag, sync_mag, e_mag = super().own_magnitudes(row, p, xp=xp)
+                return (
+                    mat_mag + _reservoir_material_magnitude(row, p, xp=xp),
+                    sync_mag,
+                    e_mag + _reservoir_energy_magnitude_pJ(row, p, xp=xp),
+                )
+
+    res_tag = "Res" if has_finite_reservoir else ""
+    readout_tag = {"none": "", "axis_totals": "AxisTotals", "full_faces": "FullFaces"}[
+        face_flux_readout
+    ]
+    Phase2cContinuumFieldExchange.__name__ = (
+        f"Phase2c{base_mode.title()}{readout_tag}{res_tag}ContinuumFieldExchange"
+    )
+    return check_declarations(Phase2cContinuumFieldExchange)()

@@ -373,13 +373,25 @@ Both extensions fit cleanly into `src/cells/numerics/continuum_grid.py` as **opt
 
 ### 4.2 Opt-In Finite End-Reservoirs (`kind: "finite_reservoir"` on Box Faces)
 
-Any non-periodic box face $b \in \{x^-, x^+, y^-, y^+, z^-, z^+\}$ may declare `{"kind": "finite_reservoir", "volume_pL": V_b, "initial_concentration_mM": {...}}`, coupling a well-mixed finite chamber of conserved inventory $N_{s,b}(t) > 0$ (concentration $C_{s,b} = N_{s,b} / V_b$) to all $M_b = \prod_{d' \neq d} N_{d'}$ boundary voxels on face $b$ via half-cell conductance $\kappa_{s,d}^{\text{bc}} = 2\kappa_{s,d}$:
+Any non-periodic box face $b \in \{x^-, x^+, y^-, y^+, z^-, z^+\}$ may declare:
+```json
+{"kind": "finite_reservoir", "volume_pL": V_b, "initial_concentration_mM": {"S": 2.0, "...": "..."}}
+```
+coupling a well-mixed finite chamber of conserved inventory $N_{s,b}(t) = N_{s,b}^{(0)} + \Delta N_{s,b}(t) > 0$ (`field_reservoir_amount_increment_fmol` authoritative conserved increment over `field_reservoir_initial_amount_fmol` via `RECORD_REFERENCES`, mirroring `@3`'s `extracellular_amount_increment` to eliminate $O(V_b \varepsilon)$ bulk cancellation for macroscopic $V_b \ge 10^3$–$10^{15}\text{ pL}$, with `field_reservoir_amount_fmol = N_{s,b}^{(0)} + \Delta N_{s,b}` kept in sync on `["field_species", "field_reservoir"]` in canonical `FACE_KEYS` order; concentration $C_{s,b} = N_{s,b} / V_b$) to all $M_b = \prod_{d' \neq d} N_{d'}$ boundary voxels on face $b$ via half-cell conductance $\kappa_{s,d}^{\text{bc}} = 2\kappa_{s,d}$:
 
-- **Explicit half-sweep `EE(sigma)`:** Combined CFL enforces both voxel stability and reservoir convexity $r_{\text{res},b} = \frac{M_b V_{\text{vox}}}{V_b}(2 r_d) \le 1$, booking exact manifestly non-negative reservoir mixing heat $\Delta Q_{\text{EE,res},b} = 10^{-3} RT V_b C_{s,b}^{\star}\bigl[(1 - r_{\text{res},b})\phi(C_{s,b}^{(0)}/C_{s,b}^{\star}) + \frac{2 r_d V_{\text{vox}}}{V_b}\sum_{j,k}\phi(C_{s,\mathbf{v}_b}^{(0)}/C_{s,b}^{\star})\bigr] \ge 0$.
+- **Explicit half-sweep `EE(sigma)`:** Combined CFL enforces both voxel stability and reservoir convexity $r_{\text{res},b} = \frac{M_b V_{\text{vox}}}{V_b}(2 r_d) \le 1$, stepping $\Delta N_{s,b}^{\star} = \Delta N_{s,b}^{(0)} - \sum m_{\text{EE}}$ directly and booking exact manifestly non-negative reservoir mixing heat $\Delta Q_{\text{EE,res},b} = 10^{-3} RT V_b C_{s,b}^{\star}\bigl[(1 - r_{\text{res},b})\phi(C_{s,b}^{(0)}/C_{s,b}^{\star}) + \frac{2 r_d V_{\text{vox}}}{V_b}\sum_{j,k}\phi(C_{s,\mathbf{v}_b}^{(0)}/C_{s,b}^{\star})\bigr] \ge 0$ (implemented cancellation-free and overflow-free via `_n_dst_phi_delta` / `_n_dst_phi_ratio`).
 - **Implicit half-sweep `BE(sigma)` (Exact Host-Precomputed Rank-2 Schur / Sherman-Morrison Solve):**
-  Because $(I - \sigma L_d)$ is constant along every 1D line, precompute $z_l = (I - \sigma L_d)^{-1}(2 r_d V_{\text{vox}}\mathbf{e}_0)$ and $z_h = (I - \sigma L_d)^{-1}(2 r_d V_{\text{vox}}\mathbf{e}_{n-1})$ **once on host**. At runtime, solve all lines with `thomas_solve_last_axis` once to obtain $y$, then solve the exact $1\times 1$ or $2\times 2$ scalar linear system for $(C_l^{(1)}, C_h^{(1)})$ in closed form ($O(1)$!) and form $N^{(1)} = y + C_l^{(1)} z_l + C_h^{(1)} z_h$ — **exact implicit solve in $O(S_g V)$ with zero iteration**, closing mass with zero boundary work ($W_{\text{bc}} \equiv 0$, $N_{s,b}$ included in `field_material`, $F_{V_b}(N_{s,b})$ included in `field_grid_energy`) and manifestly non-negative rate + voxel/reservoir Bregman heat!
+  Because $A_d = I - \sigma L_d$ is constant along every 1D line, precompute dimensionless $\tilde z_l = A_d^{-1}(2 r_d \mathbf{e}_0)$, $\tilde z_h = A_d^{-1}(2 r_d \mathbf{e}_{n-1})$, and the exact overflow-free $2 \times 2$ Schur complement inverse $S^{-1}$ **once on host**. At runtime, solve all lines with `thomas_solve_last_axis` once to obtain $y$, evaluate the closed-form $O(1)$ linear system for $(u_l^{(1)}, u_h^{(1)}) = (V_{\text{vox}} C_l^{(1)}, V_{\text{vox}} C_h^{(1)})$, form $N^{(1)} = y + u_l^{(1)} \tilde z_l + u_h^{(1)} \tilde z_h$, reconstruct face fluxes via D266 single-expression conservation, and update $\Delta N_{s,b}^{(1)} = \Delta N_{s,b}^{\star} - \sum m_{\text{BE}}$ — **exact implicit solve in $O(S_g V)$ with zero iteration**, closing mass with zero boundary work ($W_{\text{bc}} \equiv 0$ on `finite_reservoir` faces, $\Delta N_{s,b}$ included in `field_material`, $F_{V_b}(N_{s,b}^{(0)} + \Delta N_{s,b}) - F_{V_b}(N_{s,b}^{(0)})$ included in `field_grid_energy` via cancellation-free `ideal_dF_anchor_change_pJ`) and manifestly non-negative rate + voxel/reservoir Bregman heat (`_n_dst_phi_delta`)!
 
-**Scheduling placement:** Both extensions are self-contained and orthogonal to multi-cell overlap and buffering; we assign them to an optional fast follow-on (**Phase 2c**) so Phase 2a lands rapidly with minimal review surface.
+#### Phase 2c Supported Combinations Matrix (Fail-Closed)
+
+| Grid / Exchange Mode | `grid.face_flux_readout` (`"none"` / `"axis_totals"` / `"full_faces"`) | `finite_reservoir` Box Faces (Single, Opposing 2-Face, Multi-Axis, or Mixed w/ Neumann/Dirichlet) |
+| --- | --- | --- |
+| **Phase 1 neutral (`disjoint_only`)** | **Supported** (0-diff when `"none"`) | **Supported** (refused if paired with `"periodic"` on same axis or CFL `substeps > 32`) |
+| **Phase 2a neutral (`volume_partitioned`, multi-cell, hybrid rotors/reactions)** | **Supported** (0-diff when `"none"`) | **Supported** (full Law A\* + `row_checks="device"` + `LiveMotorSession` + checkpoint restart) |
+| **Phase 2b charged / buffered (`electrolyte` declared, equal-$D$, immobile-$B$, facilitated)** | **Supported** (exact buffered slab & 3D divergence; 0-diff when `"none"`) | **Refused fail-closed** at definition time (`unsupported_finite_reservoir_buffered_phase2c`) |
+
+**Scheduling placement:** Phase 2c ships **only** these two orthogonal opt-in features (`grid.face_flux_readout` and neutral `finite_reservoir` box faces), dispatched statically via `phase2c_variant_key` / `phase2c_operator` so every non-field, Phase 1, Phase 2a, and Phase 2b world retains exact 0-diff jaxprs and 0 extra bytes. Prescribed advection velocity fields remain explicitly deferred outside Phase 2c.
 
 ---
 
@@ -450,6 +462,11 @@ All carry canonical prefix `"cells.operator.continuum_field_exchange@1: <name>: 
 10. `buffered_voxel_closure` (runtime): Any voxel fails $|g_L| \le 10^{-13} A_L$, $N_{L,\mathbf{v}} > 0$, $t^* > 0$, kinetic lag $\le 10^{-3}\text{ pX}$, or facilitated `BE` Newton residual tolerance.
 11. `liquid_junction_envelope` (runtime): $|\Delta\phi_{\text{LJ}}| > \Delta\phi_{\max}$ or post-restage counter-ion $n_{s_{\text{bg}},o_p} \le 0$.
 
+**Phase 2c Additions (`ConfigError`):**
+12. `unsupported_finite_reservoir_buffered_phase2c` (def-time): Any `finite_reservoir` box face declared on a charged/buffered (`electrolyte`) continuum grid.
+13. `invalid_grid` (def-time): Unknown `grid.face_flux_readout` value; `finite_reservoir` paired with `"periodic"` on the opposite face of the same axis; non-positive/non-finite `volume_pL`; missing/unknown species or non-positive/non-finite `initial_concentration_mM`.
+14. `stiff_diffusion_substeps` (bind-time): Combined voxel + `finite_reservoir` convexity CFL requires `substeps > MAX_DIFFUSION_SUBSTEPS = 32`.
+
 ---
 
 ## 6. Staged Delivery Plan & Quantitative Independent Acceptance Criteria
@@ -507,7 +524,8 @@ All carry canonical prefix `"cells.operator.continuum_field_exchange@1: <name>: 
 
 ---
 
-### Optional Phase 2c (Clean Follow-On)
-- Opt-in `grid.face_flux_readout` (`"axis_totals"` / `"full_faces"`) in `(x, y, z)` order (§4.1);
-- Opt-in `finite_reservoir` boundary faces with exact host-precomputed rank-2 Sherman-Morrison `BE` solve (§4.2);
-- Prescribed divergence-free velocity field ($\nabla \cdot \mathbf{u} = 0$) with upwind FVM + $\phi$-form mixing heat (deferred from Phase 1 §5).
+### Phase 2c: Opt-In Face-Flux Readouts & Finite End-Reservoirs (Approved Scope)
+- Opt-in `grid.face_flux_readout` (`"none"` default / `"axis_totals"` / `"full_faces"`) in canonical `(x, y, z)` order across neutral Phase 1/2a and buffered Phase 2b diffusion (§4.1), bounded by `max_working_bytes`;
+- Opt-in `finite_reservoir` box boundary faces on neutral Phase 1/2a grids with exact host-precomputed Rank-2 Schur / Sherman-Morrison `BE` solve, combined voxel + reservoir `EE` convexity CFL, `W_bc == 0.0`, `< 1e-12 pJ` closure, and fail-closed `unsupported_finite_reservoir_buffered_phase2c` on charged/buffered grids (§4.2);
+- Exact D148 static-absence (`0`-diff jaxprs vs Phase 2b) whenever `face_flux_readout == "none"` and no `finite_reservoir` face is declared.
+- *(Explicitly deferred outside Phase 2c: prescribed divergence-free advection velocity fields $\nabla \cdot \mathbf{u} = 0$.)*
