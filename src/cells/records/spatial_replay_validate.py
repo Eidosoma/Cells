@@ -72,13 +72,19 @@ if not __package__:  # Run as a file, not as cells.records.spatial_replay_valida
 from cells.records import spatial_replay_contract as C  # noqa: E402
 from cells.records.spatial_replay_npy import read_npy  # noqa: E402
 
+try:
+    from lzma import LZMAError
+except ImportError:  # a Python with no lzma reads no LZMA member: zipfile says RuntimeError
+    LZMAError = RuntimeError
+
 # What reading a member of a .npz of untrusted bytes may raise (B4 of the lead's review): a member
 # not there (KeyError), bytes that are not a .npy (ValueError, from read_npy), a zip that is not
-# one, ends or is bad (BadZipFile, EOFError, zlib.error, struct.error, OSError), an encrypted
-# member (RuntimeError) and a compression zipfile does not read (NotImplementedError).
+# one, ends or is bad (BadZipFile, EOFError, zlib.error, struct.error, OSError; a bzip2 stream
+# OSError, an LZMA stream LZMAError), an encrypted member (RuntimeError) and a compression zipfile
+# does not read (NotImplementedError).
 UNREADABLE_ZIP = (
     KeyError, ValueError, OSError, EOFError, RuntimeError, NotImplementedError, struct.error,
-    zlib.error, zipfile.BadZipFile,
+    zlib.error, zipfile.BadZipFile, LZMAError,
 )
 SENTENCE_LIMIT = 2_000
 # A path of a machine: a home, a mount or another root folder of one, or a drive letter (ASCII classes: the reader's

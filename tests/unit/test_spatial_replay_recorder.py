@@ -2336,6 +2336,15 @@ def test_a_path_or_a_member_that_cannot_be_read_is_said_and_nothing_throws(tmp_p
     raw[raw.rindex(b"PK\x01\x02") + 8] |= 1  # and the central directory's
     with pytest.raises(V.UNREADABLE_ZIP), zipfile.ZipFile(io.BytesIO(bytes(raw))) as archive:
         archive.read("member.npy")
+    # A member whose LZMA stream is bad: LZMAError, which no catch held (found by the search the
+    # review asked for, 10 December 2026; a bad bzip2 stream is OSError, a bad deflate zlib.error).
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_LZMA) as archive:
+        archive.writestr("member.npy", npy(header) + bytes(512))
+    raw = bytearray(stream.getvalue())
+    raw[48:80] = bytes(byte ^ 0x5A for byte in raw[48:80])  # past the local header (30 + 10)
+    with pytest.raises(V.UNREADABLE_ZIP), zipfile.ZipFile(io.BytesIO(bytes(raw))) as archive:
+        read_npy(archive.read("member.npy"))
     write(tmp_path / "toy")
     manifest_path = tmp_path / "toy" / C.MANIFEST_FILE
     manifest = json.loads(manifest_path.read_bytes())
