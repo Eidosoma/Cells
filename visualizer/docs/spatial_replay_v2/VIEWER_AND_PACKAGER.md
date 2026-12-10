@@ -4066,9 +4066,11 @@ the address's slice, as the hint drew it before; no exchange, no trails, no part
 the viewer's own instead, the sweep's row after it lost the hinted camera's framing of body 9's rings (18.7) and did not
 hold, in the second whole check. The rows that begin "modelled: motor:" (`tools/lib/spatial_modelled_rows.mjs`, the
 owner's sentence and the machine at the foot, with their three planted faults) open `medium-taxon` hinted and press body
-9's machine by the hint's framing; with the hint's four drawn over it (the volume once the check holds the level's rows,
-the marks, the trails), the press met nothing in the third whole check of this round, though it held in the first two.
-They open it hinted as before with the four let go in the same way, their claims unchanged. The rows the data
+9's machine by the hint's framing; they now open it with the four let go in the same way, so that they press on the
+picture they pressed on before this round, their claims unchanged. Their press met nothing (no place of 361 on the
+machine answered) in the third and the fourth whole checks of this round, the fourth with that set-up, while the machine
+was busy with others' work; it held in the first, the second and the fifth (on a quiet machine), and in the rows run
+alone twice. What makes the press find nothing on a busy machine was not found: for the lead. The rows the data
 builder expected to turn with the fixture's new hint (the card of `comparisons` with a line for each run, the
 `says` of `bodies-in-medium`, the package of 256 bodies opening hinted) passed at `fdc327cad` as they stood.
 
