@@ -590,7 +590,10 @@ CODES = {
         "A chunk's bytes are not its rows times the bytes of one row; of an array cut into bricks,"
         " its rows times its brick's cells times the bytes of one cell.",
     ),
-    "chunk.bounds": ("problem", "A chunk reaches past the end of its resource."),
+    "chunk.bounds": (
+        "problem",
+        "A chunk reaches past the end of its resource, or shares bytes of it with another chunk.",
+    ),
     "chunk.source": ("problem", "A chunk's locator is not one of its level: a source chunk gives `source` (raw or npz_member), a play chunk gives resource, byte_offset and byte_length."),
     "chunk.time": ("problem", "A chunk's time bounds are not the times of its first and last rows, as the same 64-bit numbers; or a static array's chunk, which no time indexes, gives time bounds."),
     "resource.entry": ("problem", "An entry of the index's resources does not give a whole length and a SHA-256, or a data file a chunk names is not among them."),
@@ -1300,6 +1303,37 @@ class Index:
                 self.arrays[key] = held
             else:
                 self.broken.add(key)
+        self.shared_bytes()
+
+    def shared_bytes(self):
+        """No chunk shares bytes of a data file with another, of its array or of another (F3 of the
+        search, 10 December 2026, the lane's proposal: neither the recorder nor the packager writes
+        two chunks over one byte, in 49 packages and 2,880 chunks, and chunks over the same bytes
+        declared 8.4 GB from 2.3 MB on disk): every chunk's span sorted once and swept, before any
+        byte is read, a chunk that begins before the furthest end so far is chunk.bounds, and its
+        array is not read on. A chunk of no bytes shares none; a .npz member has no span."""
+        spans = []
+        for order, (key, held) in enumerate(self.arrays.items()):
+            for k, chunk in enumerate(held["chunks"]):
+                where = chunk.get("source") if self.level == "source" else chunk
+                if not (isinstance(where, dict) and where.get("kind", "raw") == "raw"):
+                    continue
+                offset, length = where.get("byte_offset"), where.get("byte_length")
+                if C.count(offset) and C.count(length) and length > 0:
+                    resource = where["resource"]
+                    spans.append((resource, int(offset), int(offset) + int(length), order, k, key))
+        spans.sort()
+        reach, report = {}, self.package.report
+        for resource, start, end, _, k, key in spans:
+            if start < reach.get(resource, 0):
+                said = f"shares bytes of {resource} with another chunk (from byte {start:,})"
+                at = f"arrays.{key}.chunks[{k}]"
+                said = f"{self.file}: chunk {k} of {key!r} {said}."
+                report.add("chunk.bounds", said, self.file, at)
+                self.arrays.pop(key, None)
+                self.sound.discard(key)
+                self.broken.add(key)
+            reach[resource] = max(reach.get(resource, 0), end)
 
     def descriptor(self, key, d):
         """An array's descriptor held to the contract: the descriptor with its whole numbers as integers, or None where it
@@ -4731,6 +4765,31 @@ def may_give_bricks(view):
     return out
 
 
+def fields_declared(index, fields, sound, tracks):
+    """The bytes of a run's fields as their descriptors declare them (F3 of the search): each
+    sound field's present masks, and each field track's entries' arrays and their levels' arrays,
+    each array once, of those the index holds."""
+    keys = set()
+    for name in sound:
+        for epoch in fields[name]["epochs"]:
+            grid = epoch.get("grid")
+            if isinstance(grid, dict) and isinstance(grid.get("arrays"), dict):
+                keys.add(grid["arrays"].get("present"))
+    for track in tracks.values():
+        entries = track.get("segments") if track.get("kind") == "field" else None
+        for entry in entries if isinstance(entries, list) else []:
+            if not isinstance(entry, dict):
+                continue
+            named = entry.get("arrays") if isinstance(entry.get("arrays"), dict) else {}
+            keys.update(value for value in named.values() if isinstance(value, str))
+            levels = entry.get("levels") if isinstance(entry.get("levels"), list) else []
+            for level in levels:
+                if isinstance(level, dict):
+                    keys.update(level.get(role) for role in ("value", "validity"))
+    held = (index.arrays[key] for key in keys if isinstance(key, str) and key in index.arrays)
+    return sum(math.prod(d["shape"]) * C.DTYPES[d["dtype"]][1] for d in held)
+
+
 def check_on_fields(
     report, view, index, tracks, grids, fields, sound, entities, file, used, ranged, sampled
 ):
@@ -4747,6 +4806,16 @@ def check_on_fields(
     (size.cap). A field that is not sound is said of the field, and its track is not held."""
     supports = segment_supports(view)
     presents, total = {}, 0
+    # The bytes the run's fields declare, from the descriptors alone, said before any mask or row
+    # of them is read (F3 of the search, 10 December 2026, the lane's proposal): every present
+    # mask, every field track entry's arrays and every level's, as declared, which the total read
+    # below never passes. Over the limit, nothing of the fields is read.
+    declared = fields_declared(index, fields, sound, tracks)
+    if declared > C.FIELDS_LIMIT:
+        said = f"the run's fields over all levels, with their masks, are {declared:,} bytes"
+        said = f"{file}: {said}, over the limit of {C.FIELDS_LIMIT:,}."
+        report.add("size.cap", said, file, "fields")
+        return presents
     ok_bricks = may_give_bricks(view)
     for name in sorted(sound):
         field = fields[name]

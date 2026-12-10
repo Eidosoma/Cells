@@ -2347,6 +2347,39 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     assert checked_in_child(tmp_path / "frames") == "[] 0\n"
 
 
+def test_chunks_that_share_bytes_are_refused_before_any_is_read(tmp_path):
+    # F3 of the search, the lane's proposal (about 0.1 s): no chunk shares bytes of a data file with
+    # another, of its array or another's (neither the recorder nor the packager writes such, and
+    # chunks over the same bytes declared 8.4 GB from 2.3 MB on disk): a planted array over the
+    # bytes of the toy's first time array is chunk.bounds, said before any byte is read, and the
+    # array that meets the other's bytes in the sweep is not read on.
+    write(tmp_path / "toy")
+    index_path = next((tmp_path / "toy" / "runs").glob("*/source_arrays.json"))
+    index = json.loads(index_path.read_bytes())
+    first = index["arrays"]["mech-time-s0"]
+    index["arrays"]["twin"] = {**first, "array_id": "twin"}
+    index_path.write_text(json.dumps(index) + "\n")
+    problems = V.check(tmp_path / "toy")["problems"]
+    codes = {item["code"] for item in problems}
+    assert "chunk.bounds" in codes, problems
+    said = [item["says"] for item in problems if item["code"] == "chunk.bounds"]
+    assert len(said) == 1 and "shares bytes of data/" in said[0] and "with another chunk" in said[0]
+    # And the bytes a run's fields declare are held from their descriptors before any mask or row of
+    # them is read (one child, about 0.3 s): the limit made 10 bytes, and reading a present mask or
+    # a field's row made to raise, the medium on a grid is size.cap and nothing of it is read.
+    write(tmp_path / "medium", grid_medium())
+    code = (
+        "from cells.records import spatial_replay_contract as C, spatial_replay_validate as V\n"
+        "def read(*args, **kwargs):\n"
+        "    raise AssertionError('a mask or a row of a field was read')\n"
+        "C.FIELDS_LIMIT = 10\n"
+        "V.check_present = V.field_rows_held = read\n"
+        f"report = V.check({str(tmp_path / 'medium')!r})\n"
+        "print(sorted({item['code'] for item in report['problems']}))\n"
+    )
+    assert bounded(code) == "['size.cap']\n"
+
+
 def test_many_maps_over_many_axes_cost_their_maps(tmp_path):
     # F12 of the search the lead's review asked for, 10 December 2026 (about 0.8 s: one toy written
     # and checked in a child): an array of 30,000 axes of one place, each but the first mapped to
@@ -2377,6 +2410,11 @@ def test_many_maps_over_many_axes_cost_their_maps(tmp_path):
     # axes of 2**53 - 1 is chunk.length, its row said past a data file (the sentence raised
     # ValueError out of the validator before adb46070a).
     del index["arrays"]["wide"]
+    # Its one byte in a data file of its own, so that it shares no byte with another chunk (F3).
+    (index_path.parent / "data" / "tall.bin").write_bytes(b"\x00")
+    digest = hashlib.sha256(b"\x00").hexdigest()
+    index["resources"]["data/tall.bin"] = {"byte_length": 1, "sha256": digest}
+    source = {**source, "resource": "data/tall.bin"}
     for count in (100000, 300, C.AXES_LIMIT):
         axes = ["s"] + [f"a{k}" for k in range(1, count)]
         index["arrays"]["tall"] = {
