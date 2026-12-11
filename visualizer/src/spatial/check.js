@@ -25,7 +25,7 @@
 // (SurfaceDomain.checkFaces, PopulationDomain.checkJoins) and a summary over a population (summaryProblem,
 // quantity.summary); and body models and what models a part. It names a track of a kind it does not read as a problem.
 
-import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, SENTENCE_LIMIT, brickCounts, brickExtent, codePoints, cutSentence, withinIdLimit, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, SENTENCE_LIMIT, brickCounts, brickExtent, codePoints, cutSentence, firstOf, withinIdLimit, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";
 import { isEntityId } from "./presentation.js";
 
@@ -3117,8 +3117,10 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       // Each stop's words written once and shared by every sentence that quotes it (B7 of the bounds round's search: a
       // stop of 3 MB met by 1,000 frames was written 1,000 times, and the reader ran out of memory); the words as they were.
       // Cut as a sentence is (cutSentence), so that the report of 1,000 such sentences can be written. A frame that names
-      // no parent stops at undefined, quoted as before B7 (found by the delta round's maker: the reader threw).
-      if (!quoted.has(stop[0])) quoted.set(stop[0], String(JSON.stringify(stop[0])).slice(0, SENTENCE_LIMIT + 1));
+      // no parent stops at undefined, quoted as before B7 (found by the delta round's maker: the reader threw). Its first
+      // characters counted as the tools' validator slices its quote (firstOf, code points: note 1 of the lead's check of
+      // af190ff14, 11 December 2026, where a stop of characters outside the basic plane was cut at half of them).
+      if (!quoted.has(stop[0])) quoted.set(stop[0], firstOf(String(JSON.stringify(stop[0])), SENTENCE_LIMIT + 1));
       add("frame.parent", cutSentence(`${file}: the frame ${JSON.stringify(name)} does not reach \`world\` through declared parents (at ${quoted.get(stop[0])}).`), file, `${at}.parent_frame_id`);
       read.sound = false;
     }

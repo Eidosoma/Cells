@@ -701,9 +701,9 @@ export function memberNumber(rest) {
 }
 
 const SURROGATE = /[\uD800-\uDFFF]/;
-/** The first `count` characters of a string, counted as codePoints counts them, read from no more than its first 2 x
- *  `count` units; and its last `count` (`last`). */
-const firstOf = (words, count) => (SURROGATE.test(words.slice(0, 2 * count)) ? Array.from(words.slice(0, 2 * count)).slice(0, count).join("") : words.slice(0, count));
+/** The first `count` characters of a string, counted as codePoints counts them (as Python slices a string), read from no
+ *  more than its first 2 x `count` units; and its last `count` (`lastOf`). */
+export const firstOf = (words, count) => (SURROGATE.test(words.slice(0, 2 * count)) ? Array.from(words.slice(0, 2 * count)).slice(0, count).join("") : words.slice(0, count));
 const lastOf = (words, count) => (SURROGATE.test(words.slice(-2 * count)) ? Array.from(words.slice(-2 * count)).slice(-count).join("") : words.slice(-count));
 
 /** How many characters of a sentence a validator's report says, as the tools' validator's report cuts it (its
