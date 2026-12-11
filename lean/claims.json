@@ -70,6 +70,33 @@
       "driver": "lean/checks/saturable_reaction.py",
       "record": "lean/PROGRESS.md#fr89-saturable-kinetics"
     },
+    "item5-release-window-restart": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1",
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.templated_polymerisation@1",
+        "cells.operator.neutral_arrival_labels@1"
+      ],
+      "engine_revision": "a028a1385a7ad81a146d6fe6b5976e0c64b42227",
+      "record_revision": "3fadaa005a6a424d659d92b42c60e0f4c3086931",
+      "sources": {
+        "Model history and restart": "src/cells/execution/runner.py#L469",
+        "Window history and observation selection": "src/cells/execution/windows.py#L244",
+        "State collection": "validation/gene_regulation/engine_run.py#L220",
+        "Release observables": "validation/gene_regulation/engine_run.py#L327",
+        "Archive byte comparison": "validation/tissue/composite_crossrev.py#L699"
+      },
+      "record_inputs": {
+        "Three release-window worlds": "lean/checks/arrival_windows.py",
+        "Disk checkpoints under both machine-return policies": "lean/checks/release_restart.py"
+      },
+      "driver": "lean/checks/release_history_arrays.py",
+      "record": "lean/PROGRESS.md#item5-release-history"
+    },
     "fr84-finite-reservoir-faces": {
       "kind": "engine",
       "models": [
@@ -79,19 +106,20 @@
       "operators": [
         "cells.operator.continuum_field_exchange@1"
       ],
-      "engine_revision": "37c5629f47ce04d0a34b66af953d795856e17212",
-      "record_revision": "921981eb828cfa9cc9ba28ad19b74f5bc9254010",
+      "engine_revision": "a028a1385a7ad81a146d6fe6b5976e0c64b42227",
+      "record_revision": "3fadaa005a6a424d659d92b42c60e0f4c3086931",
       "sources": {
         "Neutral increment-form reservoir sweep": "src/cells/numerics/continuum_grid.py#L1030",
         "Three-dimensional face readout": "src/cells/numerics/continuum_grid.py#L1623",
         "Buffered face readout": "src/cells/numerics/continuum_grid.py#L5123",
-        "Composite operator half-step": "src/cells/operators/continuum_field_exchange.py#L4861"
+        "Composite operator half-step": "src/cells/operators/continuum_field_exchange.py#L4861",
+        "Precomputed two-reservoir inverse": "src/cells/numerics/continuum_grid.py#L489"
       },
       "record_inputs": {
         "Oriented transfers and closed grid heat": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean"
       },
       "driver": "lean/checks/reservoir_faces.py",
-      "record": "lean/PROGRESS.md#fr84-reservoir-faces"
+      "record": "lean/PROGRESS.md#fr84-reservoir-solvability"
     },
     "fr88-force-free-resistance": {
       "kind": "engine",
@@ -5685,7 +5713,7 @@
         "status": "open",
         "observable": "Separately assayed equilibrium quotient compared with the quotient inferred from directional kinetics. A modifier experiment measures speed and the eventual plateau.",
         "unit": "dimensionless equilibrium quotient",
-        "finding": "Two independent labs found a common equilibrium when approached from both directions. The fitted kinetic constants approximate that quotient with different residuals. One separate study measured a faster reaction at unchanged printed equilibrium after adding phosphate.",
+        "finding": "Two independent studies measured rabbit-muscle phosphoglucose isomerase equilibrium from both directions. The kinetic Haldane estimates have different residuals. Two other laboratories observed greater two-hour fumarase conversion with added phosphate. One also measured the plateau under both phosphate conditions.",
         "evidence": [
           {
             "manifest": "lean/checks/data/saturable_reaction.json",
@@ -5738,6 +5766,30 @@
             "uncertainty": "Graph readings have roughly ±3 percentage points of reading precision. Sample counts and endpoint error bars are unavailable.",
             "assessment": "At two hours about 40% versus 63% of fumarate had reacted. Both plateau malate/fumarate quotients were 4.4 to printed precision. The phosphate arm infers the product from residual fumarate. The rate and endpoint series had different starting substrate loads. This gives one experiment on a modifier and an equilibrium.",
             "report": "lean/PROGRESS.md#fr89-saturable-kinetics"
+          },
+          {
+            "dataset_id": "clutterbuck1928_muscle_phosphate",
+            "manifest": "lean/checks/data/saturable_reaction.json",
+            "citation": "Clutterbuck (1928)",
+            "doi": "10.1042/bj0221193",
+            "locator": "Printed table on p. 1197, control and 0.052 M added phosphate. Fig. 1 ends at 90 min.",
+            "context": "Muscle pulp supplied with sodium fumarate, pH 7.2 and 38 °C.",
+            "role": "descriptive",
+            "uncertainty": "A representative experiment. The table gives no replicate count or error on these paired amounts.",
+            "assessment": "Polarimetry gave 0.34 and 0.78 g malate after 15 min, and 2.02 and 2.94 g after two hours, at 0 and 52 mM added phosphate. Both arms still accumulated product at the last sample.",
+            "report": "lean/PROGRESS.md#fr89-fumarase-modifier"
+          },
+          {
+            "dataset_id": "bock1953_fumarase_ionic_strength",
+            "manifest": "lean/checks/data/saturable_reaction.json",
+            "citation": "Bock and Alberty (1953)",
+            "doi": "10.1021/ja01104a043",
+            "locator": "Fig. 1 and Eqs. 2–4, phosphate series with and without NaCl adjustment.",
+            "context": "Crystalline pig-heart fumarase, pH 7.3 and 25 °C. NaCl held ionic strength at 0.50 M in the matched endpoint series.",
+            "role": "descriptive",
+            "uncertainty": "The figure gives no per-point uncertainty or replicate count. Malate was calculated by material balance from UV-assayed terminal fumarate.",
+            "assessment": "The apparent malate/fumarate quotient remained near 4.8 across phosphate levels at fixed ionic strength. It varied where ionic strength changed with phosphate. The fixed-strength endpoint series lacks a matched rate comparison.",
+            "report": "lean/PROGRESS.md#fr89-fumarase-modifier"
           }
         ],
         "pairs": [
@@ -5754,6 +5806,36 @@
             "replay": {
               "status": "partial",
               "assessment": "The compiled law stalls at each kinetic prediction. At both measured ratios it still gives a small forward affinity, +0.304 and +0.0557 in RT units. A common quantitative tolerance and evidence discriminating the two saturation denominators remain open."
+            }
+          },
+          {
+            "id": "fumarase-phosphate-two-hour-conversion",
+            "assumption": "Added phosphate increases two-hour conversion of sodium fumarate in the two tested preparations.",
+            "datasets": [
+              "kitahara1960_phosphate_fumarase",
+              "clutterbuck1928_muscle_phosphate"
+            ],
+            "outcome": "both_support",
+            "independence": "Separate laboratories used a bacterial preparation and muscle pulp and measured substrate consumption and product accumulation, respectively.",
+            "comparison": "At two hours, consumption was about 40% and 63% at 0 and 47.6 mM added phosphate. The muscle assay gave 2.02 and 2.94 g malate at 0 and 52 mM. The temperatures, pH and denominators differ.",
+            "replay": {
+              "status": "represented",
+              "assessment": "A positive FR-89 rate modifier can represent the direction. These measurements supply no common rate multiplier or fitted two-hour Cells trajectory."
+            }
+          },
+          {
+            "id": "fumarase-phosphate-rate-and-equilibrium",
+            "assumption": "Phosphate increases fumarase conversion while preserving the apparent equilibrium quotient under matched solution conditions.",
+            "datasets": [
+              "kitahara1960_phosphate_fumarase",
+              "bock1953_fumarase_ionic_strength"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Separate groups studied a bacterial preparation and purified pig-heart enzyme.",
+            "comparison": "The bacterial study measured faster conversion and a plateau malate/fumarate quotient of 4.4 in both arms. The pig-heart endpoints stayed near 4.8 when ionic strength was held fixed, and moved when ionic strength changed with phosphate.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "The fixed-strength pig-heart endpoint series lacks matching rate measurements. A second independent preparation measuring both quantities under matched conditions is still needed."
             }
           }
         ]
@@ -5845,10 +5927,10 @@
       "id": "reservoir-face-balance",
       "category": "tissue-and-conservation",
       "title": "Signed face transfers close each voxel and finite reservoirs dissipate energy",
-      "statement": "Signed transfers across six faces plus the staged slot debits account for each voxel’s inventory change. In a closed neutral grid, convex explicit mixing and conservative implicit diffusion dissipate free energy with zero outer-boundary work, including the finite reservoirs.",
+      "statement": "Signed transfers across six faces plus the staged slot debits account for each voxel’s inventory change. In a closed neutral grid, convex explicit mixing and conservative implicit diffusion dissipate free energy with zero outer-boundary work, including the finite reservoirs. Positive storage at every voxel and reservoir makes the two-reservoir backward-Euler solve invertible, including when faces have zero conductance.",
       "assumptions": [
         "Discrete face signs point along each increasing coordinate. A positive slot debit removes stock from the voxel. Flux accounting also applies to buffered-grid readouts.",
-        "Reservoir thermodynamics uses strictly positive neutral concentrations, fixed positive volumes and temperature, and nonnegative conductances. Explicit weights conserve volume and are convex. The implicit local balances hold at both face endpoints, and the two-face elimination has nonzero determinant."
+        "Reservoir thermodynamics uses strictly positive neutral concentrations, fixed positive volumes and temperature, and nonnegative conductances and timestep. Explicit weights conserve volume and are convex. The implicit local balances include both face endpoints."
       ],
       "uses": [
         "overlapping-field-exchange",
@@ -5868,11 +5950,17 @@
           "CellsProofs.Tissue.ReservoirFaceBalance.interface_heat": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
           "CellsProofs.Tissue.ReservoirFaceBalance.face_power": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
           "CellsProofs.Tissue.ReservoirFaceBalance.implicit_heat": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
-          "CellsProofs.Tissue.ReservoirFaceBalance.reservoir_schur": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean"
+          "CellsProofs.Tissue.ReservoirFaceBalance.reservoir_schur": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
+          "CellsProofs.Tissue.ReservoirFaceBalance.diffusion_posDef": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
+          "CellsProofs.Tissue.ReservoirFaceBalance.reservoir_det_pos": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
+          "CellsProofs.Tissue.ReservoirFaceBalance.reservoir_schur_solve": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean"
         },
         "sources": {
           "Cells ideal mixing divergence imported for the explicit and implicit closed sweeps": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
-          "Cells proof reuses Mathlib positivity of relative entropy": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L145"
+          "Cells proof reuses Mathlib positivity of relative entropy": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L145",
+          "Imported Mathlib positivity of weighted matrix products": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L69",
+          "Imported Mathlib positivity of the determinant of a positive-definite matrix": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L478",
+          "Cells specialization of positive-definite Schur reduction": "lean/CellsProofs/Transport/GrandResistance.lean#L47"
         }
       },
       "numerical": {
@@ -5880,7 +5968,7 @@
         "comparisons": [
           "fr84-finite-reservoir-faces"
         ],
-        "result": "Three-dimensional neutral and buffered voxel balances closed within 6.53 × 10⁻¹⁶ fmol, including a prescribed neutral port debit. Two-reservoir CPU kernels matched an independent dense increment solve within 1.57 × 10⁻¹⁶ fmol and a 90-digit energy calculation within 2.78 × 10⁻¹⁶ pJ. The macroscopic chamber retained both sub-ULP reservoir increments."
+        "result": "Three-dimensional neutral and buffered voxel balances closed within 6.53 × 10⁻¹⁶ fmol, including a prescribed neutral port debit. Two-reservoir CPU kernels matched an independent dense increment solve within 1.57 × 10⁻¹⁶ fmol and a 90-digit energy calculation within 2.78 × 10⁻¹⁶ pJ. The macroscopic chamber retained both sub-ULP reservoir increments. In nine factor comparisons, both native inverse columns matched direct solves for the full voxel and reservoir system. The largest absolute entry of the reduced-system residual was below 3.34 × 10⁻¹⁶."
       },
       "biology": {
         "status": "open",
@@ -8838,9 +8926,10 @@
           "fr38-neutral-release-windows",
           "fr38-lossless-fate-export",
           "fr42-neutral-survival",
-          "fr38-release-class-window"
+          "fr38-release-class-window",
+          "item5-release-window-restart"
         ],
-        "result": "Across three compiled RNA runs all 39 physical readouts matched bit for bit. The two marked intervals released 1.02212491320 × 10⁻¹⁰ fmol into the two fates. Reusing a label reproduced the sum of the two separately marked cohorts to within 1.30 × 10⁻²⁶ fmol. The counter reconstruction’s maximum relative error for the short-lived fate was 4.80 × 10⁻⁸ on a two-second output grid and 2.93 × 10⁻⁹ on a half-second grid. The independent point-release example retained 6 of 8 at chase. The separate FR-42 tissue comparison checked the same window semantics with production and clearance. This window comparison followed the same producer throughout. A separate [producer replacement and restart comparison](producer-replacement-rna.md) follows both generations on the development engine."
+        "result": "Across three compiled RNA runs all 39 physical readouts matched bit for bit. The two marked intervals released 1.02212491320 × 10⁻¹⁰ fmol into the two fates. Reusing a label reproduced the sum of the two separately marked cohorts to within 1.30 × 10⁻²⁶ fmol. The counter reconstruction’s maximum relative error for the short-lived fate was 4.80 × 10⁻⁸ on a two-second output grid and 2.93 × 10⁻⁹ on a half-second grid. The independent point-release example retained 6 of 8 at chase. The separate FR-42 tissue comparison checked the same window semantics with production and clearance. This window comparison followed the same producer throughout. A separate [producer replacement and restart comparison](producer-replacement-rna.md) follows both generations on the development engine. The Item 5 host comparison preserved the three compiled window histories byte for byte."
       },
       "biology": {
         "status": "open",
@@ -9410,9 +9499,10 @@
         "comparisons": [
           "fr38-restart-current",
           "fr38-restart-control",
-          "fr38-producer-checkpoint"
+          "fr38-producer-checkpoint",
+          "item5-release-window-restart"
         ],
-        "result": "All 65 current state fields matched byte for byte at four times after a disk checkpoint with occupied stages and hold, for both machine-return policies. The historical replay checked 40 fields. The [producer-labelled replacement replay](producer-replacement-rna.md) checks the departing material and producer identity. The full replacement-event residue and energy reconstruction remains open."
+        "result": "All 65 current state fields matched byte for byte at four times after a disk checkpoint with occupied stages and hold, for both machine-return policies. The historical replay checked 40 fields. The [producer-labelled replacement replay](producer-replacement-rna.md) checks the departing material and producer identity. The full replacement-event residue and energy reconstruction remains open. The Item 5 host comparison preserved the full and resumed histories under both return policies byte for byte."
       },
       "biology": {
         "status": "open",

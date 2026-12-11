@@ -25,7 +25,7 @@ Uses [Stage exits account for residues in unfinished, terminally held and detach
 
 ## Numerical comparison
 
-**Open.** All 65 current state fields matched byte for byte at four times after a disk checkpoint with occupied stages and hold, for both machine-return policies. The historical replay checked 40 fields. The [producer-labelled replacement replay](producer-replacement-rna.md) checks the departing material and producer identity. The full replacement-event residue and energy reconstruction remains open.
+**Open.** All 65 current state fields matched byte for byte at four times after a disk checkpoint with occupied stages and hold, for both machine-return policies. The historical replay checked 40 fields. The [producer-labelled replacement replay](producer-replacement-rna.md) checks the departing material and producer identity. The full replacement-event residue and energy reconstruction remains open. The Item 5 host comparison preserved the full and resumed histories under both return policies byte for byte.
 
 **Engine** `resolved_pump_composite@1`, `resolved_pump_tissue@3`
 
@@ -48,6 +48,14 @@ Uses [Stage exits account for residues in unfinished, terminally held and detach
 [Per-producer counters and replacement balance](https://github.com/Eidosoma/Cells/blob/36f778812782bc352a9fe3666c579b85bc87ca28/docs/TEMPLATED_POLYMERISATION_LAWS.md#L1483-L1515) · [Division of the event reports between the two owners](https://github.com/Eidosoma/Cells/blob/36f778812782bc352a9fe3666c579b85bc87ca28/docs/TEMPLATED_POLYMERISATION_LAWS.md#L1773-L1787) · [Cells writes the numerical state and clock to its checkpoint](https://github.com/Eidosoma/Cells/blob/36f778812782bc352a9fe3666c579b85bc87ca28/src/cells/records/io.py#L86) · [Reference copy-to-fmol conversion](https://github.com/Eidosoma/Cells/blob/36f778812782bc352a9fe3666c579b85bc87ca28/validation/gene_regulation/sheet_check.py#L96) · [Exact per-producer balance and label partition](https://github.com/Eidosoma/Cells/blob/36f778812782bc352a9fe3666c579b85bc87ca28/lean/CellsProofs/Chemistry/ProducerReplacement.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/36f778812782bc352a9fe3666c579b85bc87ca28/lean/checks/producer_replacement.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/36f778812782bc352a9fe3666c579b85bc87ca28/lean/PROGRESS.md#fr38-producer-replacement)
 
 [Evidence checkpoint 36f778812782](https://github.com/Eidosoma/Cells/commit/36f778812782bc352a9fe3666c579b85bc87ca28)
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.model.resolved_pump_tissue@3`
+
+**Operators** `cells.operator.templated_polymerisation@1`, `cells.operator.neutral_arrival_labels@1`
+
+[Model history and restart](https://github.com/Eidosoma/Cells/blob/a028a1385a7ad81a146d6fe6b5976e0c64b42227/src/cells/execution/runner.py#L469) · [Window history and observation selection](https://github.com/Eidosoma/Cells/blob/a028a1385a7ad81a146d6fe6b5976e0c64b42227/src/cells/execution/windows.py#L244) · [State collection](https://github.com/Eidosoma/Cells/blob/a028a1385a7ad81a146d6fe6b5976e0c64b42227/validation/gene_regulation/engine_run.py#L220) · [Release observables](https://github.com/Eidosoma/Cells/blob/a028a1385a7ad81a146d6fe6b5976e0c64b42227/validation/gene_regulation/engine_run.py#L327) · [Archive byte comparison](https://github.com/Eidosoma/Cells/blob/a028a1385a7ad81a146d6fe6b5976e0c64b42227/validation/tissue/composite_crossrev.py#L699) · [Three release-window worlds](https://github.com/Eidosoma/Cells/blob/3fadaa005a6a424d659d92b42c60e0f4c3086931/lean/checks/arrival_windows.py) · [Disk checkpoints under both machine-return policies](https://github.com/Eidosoma/Cells/blob/3fadaa005a6a424d659d92b42c60e0f4c3086931/lean/checks/release_restart.py) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/3fadaa005a6a424d659d92b42c60e0f4c3086931/lean/checks/release_history_arrays.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/3fadaa005a6a424d659d92b42c60e0f4c3086931/lean/PROGRESS.md#item5-release-history)
+
+[Tested engine a028a1385a7a](https://github.com/Eidosoma/Cells/commit/a028a1385a7ad81a146d6fe6b5976e0c64b42227) · [Evidence checkpoint 3fadaa005a6a](https://github.com/Eidosoma/Cells/commit/3fadaa005a6a424d659d92b42c60e0f4c3086931)
 
 ## Biological evidence
 

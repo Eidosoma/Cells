@@ -46,8 +46,10 @@ Uses [Passive equilibrium constants multiply to one around a closed reaction cyc
 **Open.** Separately assayed equilibrium quotient compared with the quotient inferred from directional kinetics. A modifier experiment measures speed and the eventual plateau.
 
 - [Rabbit-muscle phosphoglucose isomerase approaches the same equilibrium from either reaction direction at 30 °C.](../WET_LAB_EVIDENCE.md#pair-saturable-pgi-haldane-equilibrium) · Supported by both studies
+- [Added phosphate increases two-hour conversion of sodium fumarate in the two tested preparations.](../WET_LAB_EVIDENCE.md#pair-fumarase-phosphate-two-hour-conversion) · Supported by both studies
+- [Phosphate increases fumarase conversion while preserving the apparent equilibrium quotient under matched solution conditions.](../WET_LAB_EVIDENCE.md#pair-fumarase-phosphate-rate-and-equilibrium) · Comparison unresolved
 
-Two independent labs found a common equilibrium when approached from both directions. The fitted kinetic constants approximate that quotient with different residuals. One separate study measured a faster reaction at unchanged printed equilibrium after adding phosphate.
+Two independent studies measured rabbit-muscle phosphoglucose isomerase equilibrium from both directions. The kinetic Haldane estimates have different residuals. Two other laboratories observed greater two-hour fumarase conversion with added phosphate. One also measured the plateau under both phosphate conditions.
 
 **Unit** dimensionless equilibrium quotient
 
@@ -88,5 +90,25 @@ Fumarase preparation at pH 5.8 and 30 °C. Fig. 3 and Table 3, sodium fumarate a
 Graph readings have roughly ±3 percentage points of reading precision. Sample counts and endpoint error bars are unavailable.
 
 At two hours about 40% versus 63% of fumarate had reacted. Both plateau malate/fumarate quotients were 4.4 to printed precision. The phosphate arm infers the product from residual fumarate. The rate and endpoint series had different starting substrate loads. This gives one experiment on a modifier and an equilibrium. [Dataset manifest](../checks/data/saturable_reaction.json) · [Comparison verdict](../PROGRESS.md#fr89-saturable-kinetics)
+
+### clutterbuck1928_muscle_phosphate
+
+Muscle pulp supplied with sodium fumarate, pH 7.2 and 38 °C. Printed table on p. 1197, control and 0.052 M added phosphate. Fig. 1 ends at 90 min. [Clutterbuck (1928)](https://doi.org/10.1042/bj0221193)
+
+- **Evidence role** descriptive
+
+A representative experiment. The table gives no replicate count or error on these paired amounts.
+
+Polarimetry gave 0.34 and 0.78 g malate after 15 min, and 2.02 and 2.94 g after two hours, at 0 and 52 mM added phosphate. Both arms still accumulated product at the last sample. [Dataset manifest](../checks/data/saturable_reaction.json) · [Comparison verdict](../PROGRESS.md#fr89-fumarase-modifier)
+
+### bock1953_fumarase_ionic_strength
+
+Crystalline pig-heart fumarase, pH 7.3 and 25 °C. NaCl held ionic strength at 0.50 M in the matched endpoint series. Fig. 1 and Eqs. 2–4, phosphate series with and without NaCl adjustment. [Bock and Alberty (1953)](https://doi.org/10.1021/ja01104a043)
+
+- **Evidence role** descriptive
+
+The figure gives no per-point uncertainty or replicate count. Malate was calculated by material balance from UV-assayed terminal fumarate.
+
+The apparent malate/fumarate quotient remained near 4.8 across phosphate levels at fixed ionic strength. It varied where ionic strength changed with phosphate. The fixed-strength endpoint series lacks a matched rate comparison. [Dataset manifest](../checks/data/saturable_reaction.json) · [Comparison verdict](../PROGRESS.md#fr89-fumarase-modifier)
 
 [Claim index](../README.md#proof-index) · [Editable register](../claims.json)
