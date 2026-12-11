@@ -6686,10 +6686,17 @@ def check_run(package, manifest, k, run, ids):
         report.add("capability.undeclared", f"{file}: {said}, {need}.", file, where)
     streams = check_streams(report, view, index, file, used, left_limits, span, valid)
     # The ids of the declared entities, and (revision 2.0, step 5) every id of a member's form for
-    # a declared population.
+    # a declared population. An entity whose id is past ID_LIMIT is refused where it is declared
+    # (check_entities) and stands here neither: a track that names it names no declared entity, is
+    # said once (track.entity, which quotes no entity) and its rows are not read (D3 of the lead's
+    # check of af190ff14, 11 December 2026: each wrong row of a track on it quoted the id).
     populations = declared_populations(view)
     listed = [entity for entity in section(view, "entities") if isinstance(entity, dict)]
-    declared = {item["id"]: item for item in listed if isinstance(item.get("id"), str)}
+    declared = {
+        item["id"]: item
+        for item in listed
+        if isinstance(item.get("id"), str) and len(item["id"]) <= C.ID_LIMIT
+    }
     known = Known(declared, populations)
     ranged = set()  # the arrays named where a scale is read from them (gives_range)
     members = []  # each entry of a track of a population, held once the populations are read
@@ -7114,8 +7121,9 @@ def declares(view, given):
     """Whether a run's view declares an entity of an id, or (revision 2.0, step 5) one of a
     member's form for a population it declares: taken by its form, its number not held here."""
     listed = [entity for entity in section(view, "entities") if isinstance(entity, dict)]
-    if given in {entity["id"] for entity in listed if isinstance(entity.get("id"), str)}:
-        return True
+    ids = {entity.get("id") for entity in listed}
+    if given in {name for name in ids if isinstance(name, str) and len(name) <= C.ID_LIMIT}:
+        return True  # an entity whose id is past the limit is declared nowhere (D3)
     return population_of(given, declared_populations(view)) is not None
 
 

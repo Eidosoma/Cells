@@ -2503,7 +2503,13 @@ def test_an_id_past_the_limit_is_refused_once_and_written_nowhere(tmp_path):
     # chunk's place held the id: past the child's memory); an entity whose id is a megabyte and
     # whose track's 1,000 entries each sample it outside its life is entity.id once, and enters
     # neither the entities nor the lives, so its track names no declared entity (each entry's
-    # place held the id: past the child's memory).
+    # place held the id: past the child's memory). D3 of the lead's check of af190ff14, 11
+    # December 2026: nor does it stand among the entities a track is held against, so a track on
+    # it is track.entity once, which quotes no entity, and its rows are not read: a direction
+    # track on it whose 1,000 rows are each not of unit length (each row's sentence quoted the id:
+    # past 2 s at af190ff14), and the quantity track above (entity.id alone before). Each entry of
+    # a track that names no declared entity is held to a track of none, as before: track.array,
+    # quoting its array and the track, each of the 1,000.
     write(tmp_path / "array")
     index_path = next((tmp_path / "array" / "runs").glob("*/source_arrays.json"))
     index = json.loads(index_path.read_bytes())
@@ -2514,33 +2520,54 @@ def test_an_id_past_the_limit_is_refused_once_and_written_nowhere(tmp_path):
         "chunks": [{"row_start": k, "row_count": 1} for k in range(1000)],
     }
     index_path.write_text(json.dumps(index, separators=(",", ":")) + "\n")
-    write(tmp_path / "entity")
-    run = next((tmp_path / "entity" / "runs").glob("*"))
+    long_entity_toy(tmp_path / "entity", "quantity")
+    long_entity_toy(tmp_path / "direction", "direction")
+    folders = [tmp_path / "array", tmp_path / "entity", tmp_path / "direction"]
+    said = walked_in_child(folders, memory=512 << 20)
+    last = "': an id has at most 256.')"
+    entity = f"(['entity.id', 'track.array', 'track.entity'], 1002, {last}"
+    assert said == [f"(['array.descriptor'], 1, {last}", entity, entity], said
+
+
+def long_entity_toy(folder, kind):
+    """A toy whose view declares an entity of an id of a megabyte, and a track of `kind` on it over
+    a stream of 1,000 one-row segments: a quantity sampled outside the entity's life, or a
+    direction whose every row is [2, 0, 0], not of unit length (D1d of the lead's review of the
+    combined head, and D3 of its check of af190ff14)."""
+    write(folder)
+    run = next((folder / "runs").glob("*"))
     names = ("view.json", "source_arrays.json")
     view, index = (json.loads((run / name).read_bytes()) for name in names)
     named = "e" * 1_000_000
-    life = {"birth_s": 0.9, "death_s": 1.0}
+    direction = kind == "direction"
+    life = {"birth_s": None, "death_s": None} if direction else {"birth_s": 0.9, "death_s": 1.0}
     view["entities"].append(
         {"id": named, "label": "Big", "type": "example.body", "instance_kind": "individual",
          "lifetime": life}
     )
-    if "lifetimes@1" not in view["required_capabilities"]:
-        view["required_capabilities"].append("lifetimes@1")
+    needs = ["direction@1"] if direction else ["lifetimes@1"]
+    required = view["required_capabilities"]
+    required += [name for name in needs if name not in required]
+    if direction:
+        value = ([1, 1, 3], ["sample", "entity", "xyz"], (2.0, 0.0, 0.0))
+    else:
+        value = ([1, 1], ["sample", "entity"], (1.0,))
     data, segments, entries = bytearray(), [], []
     for k in range(1000):
         time = k * 1e-4
-        for name, shape, value in ((f"et{k}", [1], time), (f"ev{k}", [1, 1], 1.0)):
+        made = ((f"et{k}", ([1], ["sample"], (time,))), (f"ev{k}", value))
+        for name, (shape, axes, numbers) in made:
             source = {"kind": "raw", "resource": "data/e.bin", "byte_offset": len(data)}
-            source["byte_length"] = 8
-            data += struct.pack("<d", value)
-            axes = ["sample", "entity"][: len(shape)]
+            source["byte_length"] = 8 * len(numbers)
+            data += struct.pack(f"<{len(numbers)}d", *numbers)
             chunk = {"source": source, "row_start": 0, "row_count": 1}
             chunk.update(time_min_s=time, time_max_s=time)
-            if name.startswith("ev"):
+            if name.startswith("ev") and not direction:
                 chunk.update(value_min=1.0, value_max=1.0)
+            maps = {"xyz": ["x", "y", "z"]} if "xyz" in axes else {}
             index["arrays"][name] = {
                 "array_id": name, "dtype": "float64", "byte_order": "little", "order": "C",
-                "shape": shape, "axes": axes, "index_maps": {}, "chunks": [chunk],
+                "shape": shape, "axes": axes, "index_maps": maps, "chunks": [chunk],
             }
         support = {"start_s": time, "end_s": time, "end_inclusive": True}
         segments.append({"segment_id": f"es{k}", "support": support, "time": f"et{k}"})
@@ -2550,16 +2577,15 @@ def test_an_id_past_the_limit_is_refused_once_and_written_nowhere(tmp_path):
     digest = hashlib.sha256(data).hexdigest()
     index["resources"]["data/e.bin"] = {"byte_length": len(data), "sha256": digest}
     view["streams"].append({"stream_id": "es", "segments": segments})
-    quantity = {"meaning": "m", "unit": "1", "role": "state"}
-    view["tracks"].append(
-        {"track_id": "et", "kind": "quantity", "label": "E", "stream_id": "es",
-         "entity_ids": [named], "quantity": quantity, "origin": INVENTED, "segments": entries}
-    )
+    track = {"track_id": "et", "kind": kind, "label": "E", "stream_id": "es",
+             "entity_ids": [named], "origin": INVENTED, "segments": entries}
+    if direction:
+        track["frame_id"] = "world"
+    else:
+        track["quantity"] = {"meaning": "m", "unit": "1", "role": "state"}
+    view["tracks"].append(track)
     for name, document in (("view.json", view), ("source_arrays.json", index)):
         (run / name).write_text(json.dumps(document, separators=(",", ":")) + "\n")
-    said = walked_in_child([tmp_path / "array", tmp_path / "entity"], memory=512 << 20)
-    once = "1, ': an id has at most 256.')"
-    assert said == [f"(['array.descriptor'], {once}", f"(['entity.id'], {once}"], said
 
 
 def test_what_a_problem_holds_is_bounded_where_it_is_made(tmp_path):
