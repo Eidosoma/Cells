@@ -67,6 +67,8 @@ import CellsProofs.Tissue.ContinuumFieldExchange
 import CellsProofs.Tissue.ReservoirFaceBalance
 import CellsProofs.Tissue.BufferedFieldMixing
 import CellsProofs.Tissue.OverlappingFieldExchange
+import CellsProofs.Tissue.MovingPortInventory
+import CellsProofs.Tissue.FieldIncrement
 import CellsProofs.Tissue.OverlappingFieldHeat
 import CellsProofs.Tissue.CurrentInjection
 import CellsProofs.Tissue.DivisionBridge
