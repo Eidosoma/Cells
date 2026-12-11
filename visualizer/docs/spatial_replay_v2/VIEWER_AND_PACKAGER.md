@@ -4179,3 +4179,27 @@ pair package: 19 of 19. The modelled motor rows eight times on one page under th
 source written under it, as said above). `check_fetches`: 29 of 30, the page 6,218,876 bytes against the bound of
 6,210,000 set at the last merge (8,876 over; this round adds 4,920 bytes net to the page's source, and the page's size at the round's base was not
 measured; the bound is the merge's, and is left as it is).
+
+### 18.22 What it costs: the whole picture by a package's hint alone, measured, 11 December 2026
+
+Taken by the lane's lead at `679747678` with the scratch script of 18.20 (`opening-view/measure.sh`, results in
+`lead-measures/opening-1`), on the graphics card (ANGLE over Vulkan, the NVIDIA L4), at a load of 2 to 4, after the
+lane's whole check of that head and with no builder working. The script marks every case void for two processes seen
+on the measuring processors; the load says how little they took, and the numbers stand with that said. Each time is a
+median of the tool's own repeats, the 95 in 100 under in brackets. Each case is `bodies-in-medium` opened with no word
+in the address: its level seen through as a volume, what every body took marked, every body's trail, and the first
+body's card open. The page at this head is 6,236,694 bytes against its bound of 6,860,000, re-set at the merge.
+
+| | First picture | Every model at its level | Between frames while playing | A playing frame's draw calls | Its triangles | Heap after the seeks |
+| --- | --- | --- | --- | --- | --- | --- |
+| 32 bodies by their models | 3.07 s | 4.28 s | 30 ms (43 ms) | 12 | 741,584 | 25.2 MiB |
+| 32 bodies, their own recorded shapes | 3.01 s | | 22 ms (27 ms) | 10 | 60,172 | 21.2 MiB |
+| 256 bodies by their models, on a grid of 128 cells an axis | 10.87 s | 15.39 s | 88 ms (114 ms) | 13 | 4,343,256 | 40.8 MiB |
+| 256 bodies, their own recorded shapes, on that grid | 10.13 s | | 67 ms (83 ms) | 10 | 521,100 | 27.8 MiB |
+
+What they say. The picture the owner asked for, 32 bodies in a medium opened by the package alone with everything
+drawn, plays at 30 ms between frames by the bodies' models and 22 ms as their own shapes, three seconds after the page
+is asked for. At 256 bodies on the larger grid the whole picture plays at 88 ms by their models and 67 ms as shapes,
+where the bodies alone play at 37 to 38 ms and 24 to 26 ms (18.18): the volume, the marks and the trails of 256
+bodies are what the difference is made of, and the first picture waits on the larger field (10 to 11 s). Not measured:
+which of the three costs most at 256 bodies, and anything on a machine without a graphics card.
