@@ -739,7 +739,7 @@ export function checkComparisonRuns(add, checked, seen) {
             const track = tracksOf(run.view).get(given);
             if (track === undefined) add("comparison.pair", `${file}: the pair at ${here} gives the case ${JSON.stringify(caseId)} the track ${JSON.stringify(given)}, which its run ${JSON.stringify(runId)} does not declare.`, file, here);
             else paired.push(track);
-          } else if (!listOf(run.view, "entities").some((entity) => isObject(entity) && entity.id === given) && !populationOf(given, declaredPopulations(run.view))) add("comparison.pair", `${file}: the pair at ${here} gives the case ${JSON.stringify(caseId)} the entity ${JSON.stringify(given)}, which its run ${JSON.stringify(runId)} does not declare.`, file, here);
+          } else if (!listOf(run.view, "entities").some((entity) => isObject(entity) && typeof entity.id === "string" && withinIdLimit(entity.id) && entity.id === given) && !populationOf(given, declaredPopulations(run.view))) add("comparison.pair", `${file}: the pair at ${here} gives the case ${JSON.stringify(caseId)} the entity ${JSON.stringify(given)}, which its run ${JSON.stringify(runId)} does not declare.`, file, here);
         }
       }
       if (paired.slice(1).some((track) => !one(paired[0], track))) add("comparison.pair", `${file}: the pair at ${here} pairs tracks that are not of one kind, or quantities not of one unit and one role.`, file, here);
@@ -2937,8 +2937,11 @@ export function checkView(add, view, index, file, runId, { example = false, aske
 
   // ---- tracks
   // The ids of the declared entities, and (revision 2.0, step 5) every id of a member's form for a declared population.
+  // An entity whose id is past the limit is refused where it is declared and stands here neither: a track that names it
+  // names no declared entity, is said once (track.entity, which quotes no entity) and its rows are not read (D3 of the
+  // lead's check of af190ff14, 11 December 2026: each wrong row of a track on it quoted the id).
   const populations = declaredPopulations(view);
-  const declared = new Known((Array.isArray(view.entities) ? view.entities : []).filter((entity) => isObject(entity) && typeof entity.id === "string").map((entity) => [entity.id, entity]), populations);
+  const declared = new Known((Array.isArray(view.entities) ? view.entities : []).filter((entity) => isObject(entity) && typeof entity.id === "string" && withinIdLimit(entity.id)).map((entity) => [entity.id, entity]), populations);
   const tracks = new Map();
   const points = []; // each entry of a track on a curve's points, held with the curve's domain below
   const members = []; // each entry of a track of a population, held with the population below
