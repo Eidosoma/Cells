@@ -407,7 +407,8 @@ const LENS = `${VIEWER}.current`;
 const values = () => evaluate(`Object.fromEntries([...${VIEWER}.shadowRoot.querySelectorAll(".sp-values .sp-row:not(.sp-head)")].map((row) => [row.querySelector(".sp-name").textContent, [...row.querySelectorAll("strong")].map((cell) => cell.textContent)]))`);
 const playhead = () => evaluate(`({ time: ${LENS}.player.time, side: ${LENS}.player.side, playing: ${LENS}.player.playing })`);
 const atRest = async () => {
-  await until(`${LENS}.built && !${LENS}.waiting`, 30000);
+  // And no chrome asked for soon still to be built (a read that ended asks for it after the next frame: section 18.23).
+  await until(`${LENS}.built && !${LENS}.waiting && !${VIEWER}.chromeLater`, 30000);
   await settled({ moving: "auto" });
 };
 
