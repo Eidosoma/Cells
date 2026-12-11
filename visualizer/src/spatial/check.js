@@ -1318,7 +1318,9 @@ function checkDetail(add, view, file, { example = false, declared: params = new 
       if (stray) add("detail.applies", `${file}: the entry ${JSON.stringify(entry.id)} of ${name} applies to the ${words[stray[0]]} ${JSON.stringify(stray[1])}, which the view does not declare.`, file, `${at}.applies_to.${stray[0]}`);
     }
   }
-  const physical = (Array.isArray(view.tracks) ? view.tracks : []).filter((track) => isObject(track) && isObject(track.origin) && NAMES.detail_physical_origins.includes(track.origin.kind));
+  // A track whose id is past the limit is refused where it is declared (track.id) and is counted here neither: its id was
+  // quoted by detail.physical (the table of sets of the D3 round).
+  const physical = (Array.isArray(view.tracks) ? view.tracks : []).filter((track) => isObject(track) && isObject(track.origin) && NAMES.detail_physical_origins.includes(track.origin.kind) && !(typeof track.track_id === "string" && !withinIdLimit(track.track_id)));
   if (physical.length && detail.physical_approximation.length === 0) add("detail.physical", `${file}: the track ${JSON.stringify(physical[0].track_id)} is ${NAMES.detail_physical_origins.join(" or ")}, and the view declares no physical approximation.`, file, "detail.physical_approximation");
 }
 
