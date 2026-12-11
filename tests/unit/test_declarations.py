@@ -373,6 +373,7 @@ def test_operator_manifest_variants_surface_union_without_altering_runtime():
     """Static subclass variants (MANIFEST_VARIANTS) merge into cells.declarations@3 while keeping
     runtime operator declarations minimal (D148), and planted invalid/conflicting variants fail."""
     from cells.operators import continuum_field_exchange as cfe
+    from cells.operators import species_reactions as sr
 
     doc = declarations.manifest()
     assert declarations.format_errors(doc) == [] and declarations.coverage_errors(doc) == []
@@ -417,6 +418,33 @@ def test_operator_manifest_variants_surface_union_without_altering_runtime():
     }
     assert set(cfe.OVERLAP_OPERATOR.STATE_AXES) == set(cfe.OVERLAP_STATE_AXES)
     assert set(cfe.BUFFERED_OPERATOR.STATE_AXES) == set(cfe.BUFFERED_STATE_AXES)
+
+    # FR-89 ExtendedLocalSpeciesReactions variant merges cleanly without mutating runtime classes.
+    sr_entry = next(e for e in doc["pieces"] if e["id"] == sr.LAW_ID)
+    assert set(sr_entry["owns"]) == set(sr.EXTENDED_STATE_AXES)
+    assert sr_entry["owns"]["reaction_route_heat_pJ"] == ["reaction_route"]
+    assert sr_entry["provides"] == list(sr.EXTENDED_READOUT_COLUMNS)
+    for field in (*sr.EXTENDED_STATE_AXES, *sr.EXTENDED_READOUT_COLUMNS):
+        assert sr_entry["units"][field] is not None, field
+    for field, unit in sr.ExtendedLocalSpeciesReactions.UNITS.items():
+        assert sr_entry["units"][field] == unit, field
+    assert sr_entry["fields"]["record_kinds"] == dict(sr.ExtendedLocalSpeciesReactions.RECORD_KINDS)
+    assert sr_entry["energy"]["heat"] == list(sr.LocalSpeciesReactions.HEAT_FIELDS)
+    assert "reaction_route_heat_pJ" not in sr_entry["energy"]["heat"]
+    assert sr_entry["signs"] == json.loads(json.dumps(sr.LocalSpeciesReactions.ORIENTATION))
+    sr_base = OPERATORS[sr.LAW_ID]
+    assert set(sr_base.STATE_AXES) == set(sr.STATE_AXES)
+    assert "reaction_route_heat_pJ" not in sr_base.STATE_AXES
+    assert sr_base.READOUT_COLUMNS == sr.READOUT_COLUMNS
+    assert "reaction_dissipation_rate_pJ_per_s" not in sr_base.READOUT_COLUMNS
+    assert dict(sr_base.RECORD_KINDS) == dict(sr.LocalSpeciesReactions.RECORD_KINDS)
+    assert "reaction_route_heat_pJ" not in sr_base.RECORD_KINDS
+    assert set(sr.EXTENDED_OPERATOR.STATE_AXES) == set(sr.EXTENDED_STATE_AXES)
+    assert sr.EXTENDED_OPERATOR.READOUT_COLUMNS == sr.EXTENDED_READOUT_COLUMNS
+    assert dict(sr.EXTENDED_OPERATOR.RECORD_KINDS) == dict(
+        sr.ExtendedLocalSpeciesReactions.RECORD_KINDS
+    )
+    assert dict(sr.EXTENDED_OPERATOR.UNITS) == dict(sr.ExtendedLocalSpeciesReactions.UNITS)
 
     # Planted: valid variant merges owns/provides/controls/writes/units/signs/record_kinds,
     # while non-subclass and conflicting variants are refused.
