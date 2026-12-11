@@ -97,7 +97,7 @@ export async function checkUnlisted({ root, id, python = "python3" }) {
   const level = manifest?.level ?? null;
   if (manifest && level !== "play") says.push(`it is a package of the level ${JSON.stringify(level)}: the page plays a play package (tools/pack_replay.py makes one)`);
   const visibility = typeof manifest?.visibility === "string" ? manifest.visibility : null, licence = typeof manifest?.licence === "string" && manifest.licence.trim() ? manifest.licence : null;
-  if (manifest) says.push(`its manifest marks it ${visibility ?? "with no visibility"}, and ${licence ? `states the licence ${licence}` : "states no licence (the contract asks every manifest to state one: both validators say so, and the public staging refuses such a package)"}: an unlisted page plays it all the same, and says so on its card`);
+  if (manifest) says.push(`its manifest marks it ${visibility ?? "with no visibility"}, and ${licence ? `states the licence ${licence}` : "states no licence (the contract asks every manifest to state one: both validators say so, and the public staging refuses such a package)"}: an unlisted page plays it${licence ? "" : " all the same"}, and says so on its card`);
   return { plays: Boolean(manifest) && sound && level === "play", says, visibility, licence };
 }
 

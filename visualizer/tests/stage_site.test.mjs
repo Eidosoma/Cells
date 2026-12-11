@@ -540,7 +540,7 @@ test("an unlisted experiment: each release writes its page (no analytics, not to
     const played = await checkUnlisted({ root, id: made.id });
     assert.equal(played.plays, true, played.says.join("; "));
     assert.deepEqual([played.visibility, played.licence], ["private", manifest.licence]);
-    assert.ok(played.says.some((said) => said.startsWith(`its manifest marks it private, and states the licence ${manifest.licence}: an unlisted page plays it all the same`)));
+    assert.ok(played.says.some((said) => said === `its manifest marks it private, and states the licence ${manifest.licence}: an unlisted page plays it, and says so on its card`));
     const { licence, ...unlicensed } = manifest;
     await rm(path.join(made.folder, "experiment_package.json"));
     await writeFile(path.join(made.folder, "experiment_package.json"), JSON.stringify({ ...unlicensed, visibility: "private" }));
