@@ -629,28 +629,45 @@ export async function modelledRows(t) {
     // write is timed where it is made (the run time's words given a setter of their own that notes the time and writes
     // through), not where the observer hears of it after the rest of the frame's work; every write the observer hears went
     // through it. (Turned on 10 December 2026: timed by the observer, it read 230 ms between two writes, with the machine's
-    // processors busy, where the page timed its quarter second from the start of its writing: section 18.21.)
+    // processors busy, where the page timed its quarter second from the start of its writing: section 18.21.) And it follows
+    // the frames the page draws, whatever their pace: every frame that begins a third of a second or more after the end of
+    // the page's last writing (its own quarter second's start: the card's `live.written`) and moves the time shown writes
+    // (none is missed), where before three writes were asked of every play of 1.5 s, which a page starved of frames (two
+    // frames 1,730 ms apart, under the throttle with the card busy) cannot give (turned on 11 December 2026: section 18.23).
     const playOnce = async () => {
       await seek(0.25);
       await watch(60);
       const said = await evaluate(`(async () => {
         const lens = ${LENS}, body = ${ROOT_}.querySelector("cells-panel > .panel-body"), dd = [...body.querySelectorAll(":scope > .facts > dt")].find((dt) => dt.textContent === "Run time")?.nextElementSibling;
         if (!dd) return { writes: 0, heard: 0, least: null, top: body.scrollTop };
-        const made = [], words = Object.getOwnPropertyDescriptor(Node.prototype, "textContent");
+        const made = [], frames = [], words = Object.getOwnPropertyDescriptor(Node.prototype, "textContent");
         Object.defineProperty(dd, "textContent", { configurable: true, get() { return words.get.call(this); }, set(value) { made.push(performance.now()); words.set.call(this, value); } });
+        let watching = true;
+        // Each frame by the time it began (the animation frame's own time, before any of its callbacks ran), with the end of
+        // the page's last writing and the player's time as it began.
+        const frame = (began) => watching && (frames.push({ began, written: lens.inspector?.live?.written ?? -Infinity, time: lens.player.time }), requestAnimationFrame(frame));
         lens.player.play();
+        requestAnimationFrame(frame);
         await new Promise((resolve) => setTimeout(resolve, 1500));
+        watching = false;
         // The writes made while it played, taken before the pause (whose own write, made at once, the observer hears later).
         const played = made.slice(), heard = window.cellsFactsSeen.times.length;
         lens.player.pause();
         delete dd.textContent;
         const gaps = played.slice(1).map((t, k) => t - played[k]);
-        return { writes: played.length, heard, least: gaps.length ? Math.min(...gaps) : null, top: body.scrollTop };
+        // A frame missed: one that began a third of a second or more after the end of the page's last writing and moved the
+        // time shown, with no write before the next frame began.
+        let missed = 0;
+        for (let k = 0; k + 1 < frames.length; k += 1) {
+          const one = frames[k], next = frames[k + 1];
+          if (one.began - one.written >= 333 && next.time !== one.time && !played.some((at) => at >= one.began && at < next.began)) missed += 1;
+        }
+        return { writes: played.length, heard, least: gaps.length ? Math.min(...gaps) : null, top: body.scrollTop, frames: frames.length, missed };
       })()`);
       await seen();
       return said;
     };
-    const playingOk = (said) => said.writes >= 3 && said.heard === said.writes && said.least >= 240 && said.top === 60;
+    const playingOk = (said) => said.frames >= 2 && said.writes >= 1 && said.missed === 0 && said.heard === said.writes && (said.least === null || said.least >= 240) && said.top === 60;
     const playing = await playOnce();
     check("modelled: while the run plays, the card's run time follows it, written at most four times a second (each write timed where it is made), the panel's scroll kept", playingOk(playing), JSON.stringify(playing));
     await caught("the card's run time written at every drawn frame while the run plays (no quarter second kept)", async () => playingOk(await playOnce()), `(() => { const inspector = ${LENS}.inspector; inspector.realReadout = inspector.readoutLive; inspector.readoutLive = function () { if (this.live) this.live.written = -Infinity; return this.realReadout(); }; return true; })()`, `(() => { const inspector = ${LENS}.inspector; inspector.readoutLive = inspector.realReadout; return true; })()`);

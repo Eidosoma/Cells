@@ -225,6 +225,7 @@ import { writeBodyPackages } from "./lib/spatial_body_packages.mjs";
 import { hintsRows } from "./lib/spatial_hints_rows.mjs";
 import { writeHintPackages } from "./lib/spatial_hints_packages.mjs";
 import { fetchRows } from "./lib/spatial_fetch_rows.mjs";
+import { speedRows } from "./lib/spatial_speed_rows.mjs";
 import { FETCH_VARIANTS, fetchPackage, writeFetchPackages } from "./lib/spatial_fetch_packages.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
@@ -2695,6 +2696,10 @@ try {
   // ---- a fetch that did not arrive (VIEWER_AND_PACKAGER.md, section 18.10): its rows, in their own module, on this page,
   // the browser's own requests dropped through the protocol's Fetch domain (heard through `hear`).
   await fetchRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, hear: (listener) => (heard.add(listener), () => heard.delete(listener)) });
+
+  // ---- the whole picture's speed (VIEWER_AND_PACKAGER.md, section 18.23): what a playing frame asks of the page and of the
+  // reader, counted, and the first picture waiting for nothing but the bodies (each other file held in turn).
+  await speedRows({ page, evaluate, check, until, atRest, VIEWER, base, TAXON: "medium-taxon", MANY, hear: (listener) => (heard.add(listener), () => heard.delete(listener)) });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));
