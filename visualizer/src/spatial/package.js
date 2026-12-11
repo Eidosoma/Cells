@@ -42,7 +42,7 @@ import { ArrayStore, sha256 } from "./arrays.js";
 import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, placeOf, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, entityPlaces, eventPlaces, facesWrong, givesRange, isEarlierRevision, liesOn, memberIdsWrong, membersOf, membersWrong, rangesWrong, standsIn, tableWrong, tablesWrong } from "./check.js";
 import { openingOf } from "./comparisons.js";
 import { HINTS, drawnLeft, exchangeLeft, fieldEntries, openingLeft, presentationHeld, presentationWrong, selectLeft, seriesLeft, trailsLeft } from "./presentation.js";
-import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, cutSentence, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, nestsPast, own, ownValue, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, cutSentence, folderOf, problemOf, isCount, joinPath, memberId, memberNumber, memberParts, nestsPast, own, ownValue, safePath, sameTime } from "./contract.js";
 import { epochAt, valueAt } from "./fields.js";
 import { ExchangeReader, verifyExchanges } from "./exchange_reader.js";
 import { GridField, Pacer, verifyGrids } from "./grid_reader.js";
@@ -155,7 +155,7 @@ export function finiteSaid(problems, infinite) {
     const field = item.field;
     if (item.code === "value.finite" || typeof field !== "string" || !held.get(item.file)?.has(field)) continue;
     item.code = "value.finite";
-    item.says = `${item.file}: ${field} holds a number of JSON that is not finite (too large for a 64-bit number), where a number is read.`;
+    item.says = cutSentence(`${item.file}: ${field} holds a number of JSON that is not finite (too large for a 64-bit number), where a number is read.`);
   }
   return problems;
 }
@@ -211,7 +211,7 @@ export function namedDocuments(view) {
  */
 export async function openPackage(resolver, { supports = SUPPORTED } = {}) {
   const problems = [], notes = [], infinite = new Map();
-  const add = (code, says, file = null, field = null) => (NOTE_CODES.has(code) ? notes : problems).push({ code, file, field, says });
+  const add = (code, says, file = null, field = null) => (NOTE_CODES.has(code) ? notes : problems).push(problemOf(code, says, file, field));
   const raw = await readDocument(resolver, MANIFEST_FILE, LIMITS.manifest, add);
   const manifest = raw ? parse(raw, MANIFEST_FILE, add, null, infinite) : undefined;
   let level = manifest === undefined ? null : checkManifest(add, manifest);
@@ -245,7 +245,7 @@ export class ReplayPackage {
     this.refused = [];
     if (level) {
       const ids = new Set();
-      const add = (code, says, file = null, field = null) => problems.push({ code, file, field, says });
+      const add = (code, says, file = null, field = null) => problems.push(problemOf(code, says, file, field));
       for (const [k, run] of manifest.runs.entries()) if (checkRunEntry(add, run, k, level, ids)) this.runs.push(run);
       // A run id stands once across runs and refused, and a refused pick's file lies in no run's folder.
       const folders = manifest.runs.filter((run) => safePath(run.view)).map((run) => folderOf(run.view)), files = new Set();
@@ -272,7 +272,7 @@ export class ReplayPackage {
   async readPresentation() {
     if (!this.level || !own(this.manifest, "presentation")) return;
     const entry = this.manifest.presentation, before = this.problems.length;
-    const add = (code, says, file = null, field = null) => this.problems.push({ code, file, field, says });
+    const add = (code, says, file = null, field = null) => this.problems.push(problemOf(code, says, file, field));
     if (!(isObject(entry) && typeof entry.file === "string")) {
       add("manifest.field", `${MANIFEST_FILE}: presentation is not an object that names its document (file).`, MANIFEST_FILE, "presentation");
       this.presentation = { status: "unread", file: null };
@@ -303,7 +303,7 @@ export class ReplayPackage {
     const found = this.presentation;
     if (found.status === "dropped") return;
     found.status = "dropped";
-    found.note = { code: "presentation.dropped", file: found.file, field: null, says: `${found.file}: ${wrong}: the document is dropped whole, and the package plays as if it had none.` };
+    found.note = problemOf("presentation.dropped", `${found.file}: ${wrong}: the document is dropped whole, and the package plays as if it had none.`, found.file);
     this.notes.push(found.note);
   }
 
@@ -420,7 +420,7 @@ export class ReplayPackage {
     const entry = this.refused.find((item) => item.run_id === runId);
     if (!entry) throw new ReplayProblem("refused.field", `${MANIFEST_FILE} has no readable refused pick ${JSON.stringify(runId)}.`, MANIFEST_FILE, "refused");
     const problems = [];
-    const found = await this.readRefusal(entry, (code, says, file = null, field = null) => problems.push({ code, says, file, field }));
+    const found = await this.readRefusal(entry, (code, says, file = null, field = null) => problems.push(problemOf(code, says, file, field)));
     if (problems.length) throw new ReplayProblem(problems[0].code, problems[0].says, problems[0].file, problems[0].field);
     return found;
   }
@@ -500,7 +500,7 @@ export class ReplayPackage {
     // A problem said of a track's rows against its segment's declared times is kept by that segment (check.js, its head).
     const rowsHeld = new Map();
     const add = (code, says, file = null, field = null, more = null) => {
-      const item = { code, file, field, says };
+      const item = problemOf(code, says, file, field);
       (NOTE_CODES.has(code) ? notes : problems).push(item);
       if (more?.rowsOf) rowsHeld.set(item, more.rowsOf);
     };
@@ -1355,9 +1355,10 @@ export class RunView {
   note(problem) {
     if (this.noted?.problems !== this.problems || this.noted.count > this.problems.length) this.noted = { problems: this.problems, count: 0, keys: new Set() };
     for (const noted = this.noted; noted.count < this.problems.length; noted.count += 1) noted.keys.add(problemKey(this.problems[noted.count]));
-    const key = problemKey(problem);
+    // Bounded before it is keyed, as every problem it is held against was (problemOf).
+    const item = problemOf(problem.code, problem.says, problem.file, problem.field), key = problemKey(item);
     if (this.noted.keys.has(key)) return;
-    this.problems.push({ code: problem.code, file: problem.file, field: problem.field, says: problem.says });
+    this.problems.push(item);
   }
 
   /** The segment of a stream that holds a time: on the side `before`, the one that ends there or runs up to it. */
@@ -3051,7 +3052,7 @@ export async function checkPackage(resolver, options = {}) {
   // The document of hints, its time held against its run's view (revision 2.0, step 7): its note, where it is dropped.
   await pkg.hint();
   const problems = [...pkg.problems], notes = [...pkg.notes];
-  const add = (code, says, file = null, field = null) => problems.push({ code, file, field, says });
+  const add = (code, says, file = null, field = null) => problems.push(problemOf(code, says, file, field));
   const seen = new Map(); // each run whose view was read on: { view, events }, for the comparisons across runs
   for (const entry of pkg.runs) {
     const run = await pkg.openRun(entry.run_id);
@@ -3069,9 +3070,9 @@ export async function checkPackage(resolver, options = {}) {
     const raw = await readDocument(resolver, NAMES.report_file, LIMITS.json, (code, ...rest) => code !== "path.missing" && add(code, ...rest));
     if (raw) parse(raw, NAMES.report_file, add, null, pkg.infinite);
   }
+  // Each sentence of the report is cut, and each place and file bounded, where its problem is made (problemOf), as the
+  // tools' validator's Report.add makes it (B7 of the bounds round's search; the root of D1 of the lead's review of the
+  // combined head).
   finiteSaid(problems, pkg.infinite);
-  // Each sentence of the report cut where the tools' validator cuts it (cutSentence), so that a report of many sentences
-  // that quote a long word can be written and its words are the tools' (B7 of the bounds round's search).
-  for (const list of [problems, notes]) for (const item of list) item.says = cutSentence(item.says);
   return { readable: problems.length === 0, problems, notes };
 }

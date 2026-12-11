@@ -617,7 +617,7 @@
   "namespaced": {
    "description": "<namespace>.<word>: two parts of lower-case letters, digits and underscores, each from a letter, with one dot between them.",
    "type": "string",
-   "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+   "pattern": "^(?=.{1,256}$)[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
   },
   "count": {
    "description": "A whole number from 0, judged by its value (1.0 is one; true is none), no larger than 2**53 - 1.",

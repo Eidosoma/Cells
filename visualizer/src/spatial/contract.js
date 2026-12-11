@@ -222,7 +222,7 @@ export const NAMES = Object.freeze({
   },
   "patterns": {
     "id": "^(?=.{1,256}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",
-    "namespaced": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$",
+    "namespaced": "^(?=.{1,256}$)[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$",
     "capability": "^[a-z][a-z0-9_]*@[1-9][0-9]*$",
     "path": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
     "sha256": "^[0-9a-f]{64}$",
@@ -700,23 +700,57 @@ export function memberNumber(rest) {
   return rest.length <= 10 && number <= NAMES.member_number_limit ? number : null;
 }
 
+const SURROGATE = /[\uD800-\uDFFF]/;
+/** The first `count` characters of a string, counted as codePoints counts them, read from no more than its first 2 x
+ *  `count` units; and its last `count` (`last`). */
+const firstOf = (words, count) => (SURROGATE.test(words.slice(0, 2 * count)) ? Array.from(words.slice(0, 2 * count)).slice(0, count).join("") : words.slice(0, count));
+const lastOf = (words, count) => (SURROGATE.test(words.slice(-2 * count)) ? Array.from(words.slice(-2 * count)).slice(-count).join("") : words.slice(-count));
+
+/** How many characters of a sentence a validator's report says, as the tools' validator's report cuts it (its
+ *  SENTENCE_LIMIT, counted in characters as it counts them: codePoints), the rest said as " ...": so that a report of
+ *  many sentences that quote a long word can be written (B7 of the bounds round's search: 1,000 sentences each quoting a
+ *  stop of 3 MB). A problem's sentence is cut where the problem is made (problemOf). */
+export const SENTENCE_LIMIT = 2000;
+export function cutSentence(words) {
+  if (typeof words !== "string" || words.length <= SENTENCE_LIMIT) return words;
+  if (words.length <= 2 * SENTENCE_LIMIT && SURROGATE.test(words) && codePoints(words) <= SENTENCE_LIMIT) return words;
+  return `${firstOf(words, SENTENCE_LIMIT)} ...`;
+}
+
+/** The place and the file a problem names are said in at most PLACE_LIMIT characters: a longer one is cut to its first
+ *  and last PLACE_ENDS with its length said between them, `<first 448>\u2026(1,000,017 characters)\u2026<last 448>`,
+ *  shorter than the limit, so that a place bounded twice is bounded once (the root of D1 of the lead's review of the
+ *  combined head, 11 December 2026: a word of a document written whole into each of many problems). Two places stay
+ *  apart wherever they differ in their first or last 448 characters or in their length, an index at the end among them,
+ *  so the keys of the problems (problemKey, F11) are made of the places so bounded. Counted in characters as the tools'
+ *  validator counts them (its bounded_place). */
+export const PLACE_LIMIT = 4 * LIMITS.id;
+export const PLACE_ENDS = 448;
+export function boundedPlace(words) {
+  if (typeof words !== "string" || words.length <= PLACE_LIMIT) return words;
+  const count = SURROGATE.test(words) ? codePoints(words) : words.length;
+  if (count <= PLACE_LIMIT) return words;
+  return `${firstOf(words, PLACE_ENDS)}\u2026(${count.toLocaleString("en-US")} characters)\u2026${lastOf(words, PLACE_ENDS)}`;
+}
+
+/** A problem as a report holds it, bounded where it is made: its sentence cut (cutSentence), its place and its file
+ *  bounded (boundedPlace), as the tools' validator's Report.add makes one. Every problem and note of the reader is made
+ *  here, or by ReplayProblem, which makes its own the same way. */
+export const problemOf = (code, says, file = null, field = null) => ({ code, file: boundedPlace(file), field: boundedPlace(field), says: cutSentence(says) });
+
 /**
  * One thing a package has wrong, as the tools' validator says it (tools/check_replay_package.py --codes): a code,
- * the file and the field, and one sentence. A reader throws it where it cannot go on, and lists it where it can.
+ * the file and the field, and one sentence, bounded as problemOf bounds them. A reader throws it where it cannot go on,
+ * and lists it where it can.
  */
-/** How many characters of a sentence a validator's report says, as the tools' validator's report cuts it (its
- *  SENTENCE_LIMIT), the rest said as " ...": so that a report of many sentences that quote a long word can be written
- *  (B7 of the bounds round's search: 1,000 sentences each quoting a stop of 3 MB). */
-export const SENTENCE_LIMIT = 2000;
-export const cutSentence = (words) => (typeof words === "string" && words.length > SENTENCE_LIMIT ? `${words.slice(0, SENTENCE_LIMIT)} ...` : words);
-
 export class ReplayProblem extends Error {
   constructor(code, says, file = null, field = null) {
-    super(says);
+    const made = problemOf(code, says, file, field);
+    super(made.says);
     this.name = "ReplayProblem";
     this.code = code;
-    this.says = says;
-    this.file = file;
-    this.field = field;
+    this.says = made.says;
+    this.file = made.file;
+    this.field = made.field;
   }
 }

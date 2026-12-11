@@ -1997,7 +1997,7 @@
   "namespaced": {
    "description": "<namespace>.<word>: two parts of lower-case letters, digits and underscores, each from a letter, with one dot between them.",
    "type": "string",
-   "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+   "pattern": "^(?=.{1,256}$)[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
   },
   "number": {
    "description": "A finite 64-bit number. JSON holds no NaN or Infinity, the validators refuse a document that writes one, and a number too large for 64 bits is refused by its field's own code.",

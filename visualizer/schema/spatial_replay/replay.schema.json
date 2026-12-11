@@ -64,14 +64,16 @@
       "items": {
        "$ref": "#/$defs/count"
       },
-      "minItems": 1
+      "minItems": 1,
+      "maxItems": 8
      },
      "axes": {
       "type": "array",
       "items": {
        "$ref": "#/$defs/words"
       },
-      "uniqueItems": true
+      "uniqueItems": true,
+      "maxItems": 8
      },
      "index_maps": {
       "description": "For an axis of `axes`: one id for each place along it, each in words, no two the same. A component axis is mapped to its components and a curve's points to their ids; an entity axis never (revision 2.0 removed index_maps.entity: a place along an entity axis is the track's own entity_ids, in order).",
@@ -85,7 +87,10 @@
       },
       "propertyNames": {
        "not": {
-        "const": "entity"
+        "enum": [
+         "entity",
+         "sample"
+        ]
        }
       }
      },
