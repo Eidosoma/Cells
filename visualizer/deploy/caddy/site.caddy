@@ -1,16 +1,29 @@
 # What the viewer's site server does, in both forms (deploy/README.md; docs/HOSTING_AND_API.md, section 9, "What the
 # server must do"). Imported by Caddyfile.http and Caddyfile.https. An example, never started by the repository's tools.
 
-# The site folder, mounted read-only (compose.yaml): the pointer (index.html) and the releases (r/<id>/).
+# The site folder, mounted read-only (compose.yaml): the pointer (index.html), the unlisted page's pointer
+# (.unlisted.html) and the releases (r/<id>/). The folder of unlisted experiments is mounted beside it, at /srv/unlisted.
 root * /srv/site
+# An unlisted experiment's addresses (docs/HOSTING_AND_API.md, section 11): its page and its package's files.
+@unlisted path /experiments/*
+@listed not path /experiments/*
 
-# Every page and file: the content policy (the same line as sitePolicy() in tools/stage_site.mjs, held equal by
-# tests/stage_site.test.mjs): the site's own resources and Plausible's tracker and event endpoint. Other sites may
-# frame the viewer. A release's inline scripts are named by their hashes in its release.json.
-header {
+# Every page and file of the public site: the content policy (the same line as sitePolicy() in tools/stage_site.mjs, held
+# equal by tests/stage_site.test.mjs): the site's own resources and Plausible's tracker and event endpoint. Other sites
+# may frame the viewer. A release's inline scripts are named by their hashes in its release.json.
+header @listed {
 	Content-Security-Policy "default-src 'none'; script-src 'self' 'unsafe-inline' https://plausible.io/js/pa-rcCekAxoHyTs-oB2wq3t9.js; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://plausible.io/api/event; worker-src 'self' blob:; base-uri 'self'"
-	X-Content-Type-Options "nosniff"
 	Referrer-Policy "strict-origin-when-cross-origin"
+}
+# An unlisted experiment's addresses: a policy that allows no analytics (sitePolicy({ unlisted: true })), not to be indexed
+# or followed, and no referrer sent from them (its address is the secret).
+header @unlisted {
+	Content-Security-Policy "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'"
+	X-Robots-Tag "noindex, nofollow"
+	Referrer-Policy "no-referrer"
+}
+header {
+	X-Content-Type-Options "nosniff"
 	Permissions-Policy "camera=(), microphone=(), geolocation=()"
 	-Server
 }
@@ -41,6 +54,10 @@ log {
 			request>headers>X-Forwarded-For delete
 			request>headers>Cookie delete
 			request>headers>Authorization delete
+			request>headers>Referer delete
+			# An unlisted experiment's address is the secret: its UUID is not written (Caddy 2.6 or later). The address
+			# still stands in the visitor's browser and in the logs of anything in front of this server.
+			request>uri regexp ^/experiments/[^/?]+ /experiments/-
 		}
 	}
 }
@@ -64,7 +81,42 @@ route {
 			window 1m
 		}
 	}
+	# An unlisted experiment (docs/HOSTING_AND_API.md, section 11). Its page, /experiments/<UUID>/ whatever the query, is the
+	# unlisted page's pointer, and only where the folder of that UUID holds a manifest; its package's files,
+	# /experiments/<UUID>/package/<file>, are that folder's files, the folder its root (nothing above it is reached), no
+	# folder listed, nothing hidden, never kept by a cache. Anything else under /experiments/ (a UUID not in its form or
+	# with no folder, a folder's address) is answered as any missing page.
+	@unlistedPage path_regexp unlistedPage ^/experiments/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/$
+	handle @unlistedPage {
+		@there file {
+			root /srv/unlisted
+			try_files /{re.unlistedPage.1}/experiment_package.json
+		}
+		handle @there {
+			header Cache-Control "no-cache"
+			rewrite * /.unlisted.html
+			file_server {
+				precompressed br gzip
+			}
+		}
+		handle {
+			respond 404
+		}
+	}
+	@unlistedFile path_regexp unlistedFile ^/experiments/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/package/(.+)$
+	handle @unlistedFile {
+		@astray path_regexp astray (/\.|\\|//|/$)
+		respond @astray 404
+		header Cache-Control "no-store"
+		root * /srv/unlisted/{re.unlistedFile.1}
+		rewrite * /{re.unlistedFile.2}
+		file_server
+	}
+	handle /experiments/* {
+		respond 404
+	}
 	# The release's .br and .gz copies where the request accepts them; index.html for a folder, whatever the query string.
+	# A release's replay packages (r/<id>/packages/) are served so too, their binary resources by their copies alone.
 	file_server {
 		precompressed br gzip
 	}

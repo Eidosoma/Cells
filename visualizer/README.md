@@ -1241,9 +1241,12 @@ rebuilt from the repository alone (the run files are made from the frozen eviden
 A site release is made from the same staged folder, which it only reads (section 10 of that
 document):
 
-- `node tools/stage_site.mjs --staged out/publish-vNN --site SITE --id vNN --compress --files out/cells-architecture.files.json`
+- `node tools/make_site_packages.mjs --out out/site-packages-vNN` makes the replay packages the
+  site's list names (`data/site/packages.json`), and
+  `node tools/stage_site.mjs --staged out/publish-vNN --site SITE --id vNN --compress --files out/cells-architecture.files.json --packages out/site-packages-vNN`
   writes `SITE/r/vNN/` once: the page wrapped, its `root.html`, the files, three.js and the
-  fonts (`vendor/fonts/`), `release.json` and compressed copies;
+  fonts (`vendor/fonts/`), the replay packages under `packages/` (section 11 of that document),
+  `release.json` and compressed copies;
 - `node tools/check_site.mjs --site SITE --id vNN` holds that a visit asks no other host;
 - `node tools/stage_site.mjs --site SITE --id vNN --release` moves the pointer;
 - the release is recorded in `artifacts.json` and the commit tagged, then `--retain 3 --remove`.

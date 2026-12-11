@@ -2,8 +2,9 @@
 // The site's own release of the viewer (docs/HOSTING_AND_API.md, sections 9 and 10), made from the folder staged for the
 // artifact (tools/stage_publish.py), which it only reads. One build, two targets: the artifact's page stays as it is.
 //
-//   node tools/stage_site.mjs --staged out/publish-v49 --site SITE --id v49 [--compress] [--files LIST] [--date YYYY-MM-DD]
+//   node tools/stage_site.mjs --staged out/publish-v49 --site SITE --id v49 (--packages DIR | --no-packages) [--compress] [--files LIST] [--date YYYY-MM-DD] [--viewer-commit SHA]
 //   node tools/stage_site.mjs --site SITE --id v49 --release     the pointer (SITE/index.html) is moved to that release
+//   node tools/stage_site.mjs --site SITE --id v49 --unlisted    the unlisted page's pointer (SITE/.unlisted.html) is moved to it
 //   node tools/stage_site.mjs --site SITE --retain 3 [--remove]  the releases beyond the newest three, never the pointer's
 //
 // Staging writes SITE/r/<id>/ and nothing else, once: a release folder that exists is refused, and the folder is written
@@ -22,18 +23,37 @@
 //                 must equal) and its views' names as its script lists them, so the site's words cannot drift from it.
 //   root.html     the same with <base href="/r/<id>/">: copied to SITE/index.html by --release, so that the root page
 //                 fetches its own release's files, and keeps fetching them after the pointer moves on.
+//   unlisted.html the page of an unlisted experiment (docs/HOSTING_AND_API.md, section 11; the owner's decision of 11 December
+//                 2026): the same page with <base href="/r/<id>/">, a host profile of the kind "unlisted", `noindex, nofollow`
+//                 and `no-referrer` in its head, and no analytics script at all (its address is the secret). It plays the
+//                 one package at its own address, /experiments/<UUID>/package/, which no tool of the site touches: the owner
+//                 puts its files in a folder of unlisted experiments outside the site's folder, and the server answers
+//                 /experiments/<UUID>/ with SITE/.unlisted.html, a copy of a release's unlisted.html that --unlisted moves.
 //   share.jpg     the picture of links shared elsewhere (og:image): the tracked data/site/share.jpg, 1200 by 630, no words.
 //   robots.txt, sitemap.xml, llms.txt   the site's root files (every reader may read everything, the root page, and the
 //                 site in plain Markdown for an agent, with this release's cards and files), copied to SITE/ by --release.
 //   every file the staged folder holds beside the page, at the same path, the same bytes. The staging's own
 //                 upload-N.json files are left out; anything the export does not publish is refused (--files LIST, the
 //                 export's own cells-architecture.files.json, holds the folder to exactly that list).
+//   packages/     the play packages of the spatial replay the release carries (docs/HOSTING_AND_API.md, section 11): with
+//                 --packages DIR, exactly the packages the tracked list names (data/site/packages.json), as
+//                 tools/make_site_packages.mjs made them into DIR, each held first by tools/lib/site_packages.mjs
+//                 (sitePackages: on the list, public and licensed, a play package within the cap, sound by both
+//                 validators, and holding exactly the files the reader's whole check reads), each at
+//                 packages/<id>/; and packages/index.json, the list the page reads, made by the local server's own
+//                 function (tools/serve.mjs, listPackages) from the folders as they stand in the release. The pages' host
+//                 profile then names the folder (`packages`), and the page lists and plays those packages alone. A
+//                 package anywhere else (in the staged folder) is refused by name. --no-packages stages a release
+//                 that carries none; one of the two is asked for wherever the list names packages.
 //   vendor/three/<version>/   three.module.min.js and its licence, from node_modules/three, at the version the page names.
 //   vendor/fonts/             the tracked vendor/fonts/: the families' own released files, their licences and fonts.css.
 //   release.json  what the release is (cells.visualizer.release@1): every file with its bytes, SHA-256 and, for JSON, the
 //                 format it names; no path of this machine.
-//   --compress    a .br and a .gz copy beside each HTML, JSON, JavaScript and CSS file, where it is smaller, for a server
-//                 to send as they are.
+//   --compress    a .br and a .gz copy beside each HTML, JSON, JavaScript and CSS file and each package's binary resource,
+//                 where it is smaller, for a server to send as they are.
+// --viewer-commit SHA: where the staging runs in a clean tree that is no repository (made by `git archive` of a commit), the
+// commit it was made from, which release.json then records (clean, by how the tree was made). In a checkout it must be the
+// checkout's own commit, or the staging is refused.
 // --release checks every file of the release against its release.json, then copies its root files to SITE/ (robots.txt,
 // sitemap.xml, llms.txt, each written beside and moved into place; a release that has none, an older one, leaves none:
 // those of the release before are removed) and its root.html over SITE/index.html, with its compressed copies where the
@@ -52,6 +72,8 @@ import { promisify } from "node:util";
 import zlib from "node:zlib";
 import { ROOT, wrap } from "./lib/build_page.mjs";
 import { changedLines } from "./lib/git_state.mjs";
+import { PACKAGES_FOLDER, PACKAGE_CAP_BYTES, PACKAGE_LIST, RELEASE_PACKAGES_CAP_BYTES, readPackageList, sitePackages } from "./lib/site_packages.mjs";
+import { listPackages } from "./serve.mjs";
 import { aboutOf, licenceUrl, pageFacts, NEW_TAB, TEXT_ELEMENT, COVER_ELEMENT } from "../src/ui/about.js";
 import { MANIFEST_FILE } from "../src/spatial/contract.js";
 import { isSpatialManifest, stagingRefusal } from "../src/spatial/staging.js";
@@ -104,8 +126,14 @@ const PUBLISHED = [
   /^stills\/[a-z0-9][a-z0-9._-]*\.(?:jpg|jpeg|png|webp)$/,
 ];
 const ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;
-/** The files worth a compressed copy: HTML, JSON, JavaScript and CSS (not pictures or fonts, which are compressed already). */
-export const COMPRESSIBLE = /\.(?:html|json|js|mjs|css)$/;
+/**
+ * The files worth a compressed copy: HTML, JSON, JavaScript and CSS, and a replay package's binary resources (.bin), not
+ * pictures or fonts, which are compressed already. A copy is sent with its Content-Encoding, so the browser hands the page
+ * the file's own bytes: a package's resource arrives as the bytes the reader holds to its digest, compressed or not.
+ */
+export const COMPRESSIBLE = /\.(?:html|json|js|mjs|css|bin)$/;
+/** What a server compresses as it sends where no copy stands beside a file (text; deploy/caddy/site.caddy, `encode gzip`). */
+export const TEXTUAL = /\.(?:html|json|js|mjs|css)$/;
 
 /**
  * The content policy the site's server sends with every page (deploy/caddy/site.caddy holds the same line, and the
@@ -113,18 +141,24 @@ export const COMPRESSIBLE = /\.(?:html|json|js|mjs|css)$/;
  * Other sites may frame the viewer. Inline scripts are allowed, because the page is one document with its script inside it; each release's
  * inline scripts are named by their hashes in its release.json, for a policy that allows only those.
  */
-export function sitePolicy() {
+export function sitePolicy({ unlisted = false } = {}) {
   return [
     "default-src 'none'",
-    `script-src 'self' 'unsafe-inline' ${PLAUSIBLE_SCRIPT}`,
+    // An unlisted experiment's page holds no analytics script, and its policy allows none (deploy/caddy/site.caddy, its route).
+    unlisted ? "script-src 'self' 'unsafe-inline'" : `script-src 'self' 'unsafe-inline' ${PLAUSIBLE_SCRIPT}`,
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
     "img-src 'self' data: blob:",
-    `connect-src 'self' ${PLAUSIBLE_EVENT}`,
+    unlisted ? "connect-src 'self'" : `connect-src 'self' ${PLAUSIBLE_EVENT}`,
     "worker-src 'self' blob:",
     "base-uri 'self'",
   ].join("; ");
 }
+
+/** An unlisted experiment's page in a release, its pointer at the site's root (a hidden name: served by its route alone), and its words to robots. */
+export const UNLISTED_PAGE = "unlisted.html";
+export const UNLISTED_POINTER = ".unlisted.html";
+export const UNLISTED_ROBOTS = "noindex, nofollow";
 
 /** The content type a file is served with, by its name. */
 export function contentType(name) {
@@ -223,12 +257,18 @@ export function rewritePage(content, { faces = null } = {}) {
   return { text, three: { version, from, to, count: found }, fonts: { from: fontsFrom, to: FONTS_SHEET, count: 1, asked } };
 }
 
-/** The host profile a release's pages carry (src/core/host.js reads it). */
-export const hostProfileOf = (id) => ({ format: HOST_FORMAT, release: id, links: "query", api: null });
+/**
+ * The host profile a release's pages carry (src/core/host.js reads it). `packages`: where the release holds the play
+ * packages it carries, relative to its page (`packages/`), named only where it carries some: the page then lists and
+ * plays those alone, and is no local page for it.
+ */
+export const hostProfileOf = (id, { packages = null, kind = null } = {}) => ({ format: HOST_FORMAT, release: id, links: "query", api: null, ...(packages ? { packages } : {}), ...(kind ? { kind } : {}) });
 
 const escapeHtml = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 /** A view's address on the site, as the page reads it (the query: `lens=`). */
 export const viewAddress = (id) => `${SITE}?lens=${encodeURIComponent(id)}`;
+/** A play package's address on the site, as the page reads it (`package=`, in the Experiments view). */
+export const packageAddress = (id) => `${SITE}?lens=experiments&package=${encodeURIComponent(id)}`;
 
 /** The scene a page carries: its first JSON block inside the viewer's element, or null. */
 function sceneIn(content) {
@@ -359,9 +399,9 @@ export function siteStyle({ light, dark }) {
 export const NOSCRIPT_STYLE = `#${TEXT_ELEMENT}{visibility:visible;animation:none}#${COVER_ELEMENT}{display:none}`;
 
 /** What the site's staging puts in a page's head, in this order; the root page has its base address first. */
-export function siteHead(id, words, { root = false, share } = {}) {
+export function siteHead(id, words, { root = false, share, packages = null } = {}) {
   const { about } = words;
-  const profile = JSON.stringify(hostProfileOf(id));
+  const profile = JSON.stringify(hostProfileOf(id, { packages }));
   const meta = (key, name, value) => `<meta ${key}="${name}" content="${escapeHtml(value)}">`;
   const image = `${SITE}r/${id}/${SHARE}`;
   const data = JSON.stringify(structuredData(words)).replaceAll("<", "\\u003c");
@@ -421,8 +461,29 @@ export function siteText(id, words) {
 export const siteCover = (words) =>
   `<div id="${COVER_ELEMENT}" role="status" aria-labelledby="${COVER_ELEMENT}-words"><div class="cells-ring" aria-hidden="true"></div><span class="cells-words" id="${COVER_ELEMENT}-words">${escapeHtml(words.loading)}</span></div>`;
 
+/**
+ * What an unlisted experiment's page puts in its head: the release's folder as its base (as the root page's), a request
+ * not to be indexed or followed and to send no referrer, a title, the style of the text and the cover, and the host
+ * profile of the kind "unlisted". No analytics script, no canonical address, no link preview and no structured data: it
+ * is no page of the public site, and nothing on it is for a search engine or a preview.
+ */
+export function unlistedHead(id, words) {
+  return [
+    `<base href="/r/${id}/">`,
+    `<meta name="robots" content="${UNLISTED_ROBOTS}">`,
+    `<meta name="referrer" content="no-referrer">`,
+    `<title>${escapeHtml(`${words.about.name}: an unlisted experiment`)}</title>`,
+    `<style>${siteStyle(words.colours)}</style>`,
+    `<noscript><style>${NOSCRIPT_STYLE}</style></noscript>`,
+    `<script type="application/json" id="cells-host">${JSON.stringify(hostProfileOf(id, { kind: "unlisted" }))}</script>`,
+  ].join("");
+}
+
+/** The release's unlisted experiment's page (unlisted.html), from the rewritten page. */
+export const unlistedPage = (text, id, words) => wrap(text, { lang: "en", head: unlistedHead(id, words), before: `${siteText(id, words)}\n${siteCover(words)}` });
+
 /** The release's page (index.html) or its root page (root.html), from the rewritten page. */
-export const sitePage = (text, id, words, { root = false, share } = {}) => wrap(text, { lang: "en", head: siteHead(id, words, { root, share }), before: `${siteText(id, words)}\n${siteCover(words)}` });
+export const sitePage = (text, id, words, { root = false, share, packages = null } = {}) => wrap(text, { lang: "en", head: siteHead(id, words, { root, share, packages }), before: `${siteText(id, words)}\n${siteCover(words)}` });
 
 /** robots.txt: every reader may read everything (the release folders under /r/ hold the page's own files), and where the sitemap is. */
 export const robotsText = (id) => `# The site of the Cells viewer, release ${id} (written by tools/stage_site.mjs). Every reader may read everything:\n# the page's own files stand under /r/.\nUser-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`;
@@ -435,8 +496,10 @@ export const sitemapText = (date) => `<?xml version="1.0" encoding="UTF-8"?>\n<u
  * About words, the views, the Experiments view's cards as this release's cards.json has them (each title, its level where
  * the file states one, what it found, its verdicts), the release's files by format, the contracts of the formats in the
  * repository, and the source. `files`: the release's files with their formats; `schemas`: the contracts' file names.
+ * `packages`: the play packages the release carries (sitePackages), each with its address, its own words, its terms and
+ * its manifest, as the cards are said; their files are said by format with the rest.
  */
-export function llmsText(id, words, { cards = null, files = [], schemas = [] } = {}) {
+export function llmsText(id, words, { cards = null, files = [], schemas = [], packages = null } = {}) {
   const { about, views, meta } = words;
   const md = (text) => String(text).replace(/\s+/g, " ").trim();
   const at = (name) => `${SITE}r/${id}/${name}`;
@@ -459,6 +522,14 @@ export function llmsText(id, words, { cards = null, files = [], schemas = [] } =
       }
       lines.push("");
     }
+  }
+  if (packages?.length) {
+    lines.push("## Replay packages", "", `The play packages of the spatial replay this release carries, each opened in 3D in the ${views.find((view) => view.id === "experiments")?.label || "Experiments"} view at its address, every file of it checked by the page as it plays; [${PACKAGES_FOLDER}/index.json](${at(`${PACKAGES_FOLDER}/index.json`)}) lists them. Each is as its own manifest states it: its title, whether it is an example, and its terms.`, "");
+    for (const pack of packages) {
+      const parts = [pack.example ? `An example: ${md(pack.example).replace(/\.$/, "")}` : null, `Terms: ${md(pack.licence)}, marked ${pack.visibility}`, `Its manifest: [${PACKAGES_FOLDER}/${pack.id}/${MANIFEST_FILE}](${at(`${PACKAGES_FOLDER}/${pack.id}/${MANIFEST_FILE}`)})`, `${pack.files.length} files, ${pack.bytes.toLocaleString("en-US")} bytes`].filter(Boolean);
+      lines.push(`- [${md(pack.title)}](${packageAddress(pack.id)}). ${parts.join(". ")}.`);
+    }
+    lines.push("");
   }
   // The files, by their format: a few listed by name; many counted, each in release.json.
   const byFormat = new Map();
@@ -573,8 +644,13 @@ async function pool(items, width, work) {
 const megabytes = (bytes) => `${(bytes / 1e6).toFixed(2)} MB`;
 
 /** Stage one release; returns what it wrote. */
-export async function stageRelease({ staged, site, id, compress = false, files: listPath = null, date = new Date().toISOString().slice(0, 10), three = path.join(ROOT, "node_modules", "three"), fonts = path.join(ROOT, "vendor", "fonts"), share: sharePaths = {}, log = console.log }) {
+export async function stageRelease({ staged, site, id, compress = false, files: listPath = null, date = new Date().toISOString().slice(0, 10), three = path.join(ROOT, "node_modules", "three"), fonts = path.join(ROOT, "vendor", "fonts"), share: sharePaths = {}, packages = null, packageList = PACKAGE_LIST, packageCap = PACKAGE_CAP_BYTES, packagesCap = RELEASE_PACKAGES_CAP_BYTES, python = "python3", viewerCommit = null, log = console.log }) {
   if (!ID.test(id || "")) fail(`a release's id is a short name of small letters, digits, dots and dashes (v49), not ${JSON.stringify(id)}`);
+  // The viewer's commit the release records: the checkout's own, or the one a clean tree with no repository was made from.
+  const viewerHere = viewerState();
+  if (viewerCommit !== null && !/^[0-9a-f]{40}$/.test(viewerCommit)) fail(`--viewer-commit is a commit's 40 figures, not ${JSON.stringify(viewerCommit)}`);
+  if (viewerCommit && viewerHere.commit && viewerHere.commit !== viewerCommit) fail(`--viewer-commit names ${viewerCommit.slice(0, 12)}, and the staging runs in a checkout at ${viewerHere.commit.slice(0, 12)}`);
+  const viewer = viewerCommit && !viewerHere.commit ? { commit: viewerCommit, clean: true, tree: "a clean tree made from the commit (git archive), with no repository of its own" } : viewerHere;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(`--date is a day (YYYY-MM-DD), not ${date}`);
   const releases = path.join(site, "r");
   const target = path.join(releases, id);
@@ -584,9 +660,10 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
   // What the staged folder holds: the page, the staging's own lists, and the files the export publishes, nothing else.
   const held = await filesUnder(staged);
   const beside = held.filter((name) => name !== PAGE && !STAGING_OWN.test(name));
-  // A package of the spatial replay (docs/spatial_replay_v2/, decision 5): one marked private, or one that states no
-  // licence, is refused by name before anything else is looked at. A public one is not staged yet either: the site
-  // publishes no binary resource until the size a public package may have is set from the first real one.
+  // A package of the spatial replay (docs/spatial_replay_v2/, decision 5) in the staged folder: one marked private, or
+  // one that states no licence, is refused by name and by its reason before anything else is looked at; a public one is
+  // refused too, by name. A package enters a release by the site's list and --packages alone, never by standing in a
+  // folder (section 11 of docs/HOSTING_AND_API.md).
   for (const name of beside.filter((file) => path.posix.basename(file) === MANIFEST_FILE)) {
     let manifest = null;
     try {
@@ -596,7 +673,7 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
     }
     if (!isSpatialManifest(manifest)) continue;
     const folder = path.posix.dirname(name) === "." ? "the staged folder" : path.posix.dirname(name);
-    fail(stagingRefusal(manifest, folder) ?? `${folder} is a play package of the spatial replay: the site does not stage one yet (the size a public package may have is not set)`);
+    fail(stagingRefusal(manifest, folder) ?? `${folder} is a play package of the spatial replay standing in the staged folder: a package enters a release by the site's list (data/site/packages.json) and --packages alone, never by standing in a folder`);
   }
   const unknown = beside.filter((name) => !PUBLISHED.some((pattern) => pattern.test(name)));
   if (unknown.length) fail(`the staged folder holds ${unknown.length} file(s) the export does not publish, for one ${unknown[0]}: a staged folder holds the page, its files and the staging's own upload-N.json, and nothing else`);
@@ -616,11 +693,18 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
   const version = JSON.parse(await readFile(path.join(three, "package.json"), "utf8")).version;
   if (version !== rewritten.three.version) fail(`the page names three.js ${rewritten.three.version} and node_modules holds ${version}: the release serves the version the page was built for`);
 
+  // The play packages the release carries: exactly the site's list's, each held first (tools/lib/site_packages.mjs).
+  const list = packages ? readPackageList(packageList) : null;
+  const carried = packages ? await sitePackages({ dir: packages, list, cap: packageCap, total: packagesCap, python }) : null;
+  const packagesAt = carried?.length ? `${PACKAGES_FOLDER}/` : null;
+
   // The site's words are the page's own (pageWords), and its picture the tracked one (sharePicture).
   const words = pageWords(content);
   const share = await sharePicture(sharePaths);
-  const index = sitePage(rewritten.text, id, words, { share });
-  const root = sitePage(rewritten.text, id, words, { root: true, share });
+  const index = sitePage(rewritten.text, id, words, { share, packages: packagesAt });
+  const root = sitePage(rewritten.text, id, words, { root: true, share, packages: packagesAt });
+  const unlisted = unlistedPage(rewritten.text, id, words);
+  if (unlisted.includes(PLAUSIBLE_SCRIPT) || unlisted.includes("plausible.io") || unlisted.includes("window.plausible")) fail("the unlisted experiment's page would hold the analytics script");
   // The cards the release publishes, for its llms.txt; the contracts of its formats, by the files of schema/.
   const cards = beside.includes("cards.json") ? JSON.parse(await readFile(path.join(staged, "cards.json"), "utf8")) : null;
   if (cards) {
@@ -631,7 +715,7 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
   const schemas = (await readdir(path.join(ROOT, "schema")).catch(() => [])).filter((name) => /^[A-Za-z0-9_.-]+\.(md|json)$/.test(name)).sort();
   // No path of this machine in what the release says of itself.
   const machine = [ROOT, path.resolve(staged), path.resolve(site), os.homedir()].filter((text) => text.length > 1);
-  for (const [name, text] of [["the page", index], ["the fonts' sheet", sheet]]) {
+  for (const [name, text] of [["the page", index], ["the unlisted experiment's page", unlisted], ["the fonts' sheet", sheet]]) {
     const found = machine.find((text_) => text.includes(text_));
     if (found) fail(`${name} names a path of this machine`);
   }
@@ -651,7 +735,17 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
     };
     await put("index.html", index);
     await put("root.html", root);
+    await put(UNLISTED_PAGE, unlisted);
     for (const name of beside) await copy(name, path.join(staged, name));
+    // The packages, each file the whole check read and nothing else; then their list, as the local server makes one.
+    let listing = null;
+    if (carried?.length) {
+      for (const pack of carried) for (const name of pack.files) await copy(`${PACKAGES_FOLDER}/${pack.id}/${name}`, path.join(packages, pack.id, name));
+      listing = await listPackages(path.join(writing, PACKAGES_FOLDER));
+      const ids = listing.map((item) => item.id);
+      if (ids.length !== carried.length || carried.some((pack) => !ids.includes(pack.id))) fail(`the release's list of packages (${ids.join(", ")}) is not the packages it carries (${carried.map((pack) => pack.id).join(", ")})`);
+      await put(`${PACKAGES_FOLDER}/index.json`, `${JSON.stringify({ packages: listing })}\n`);
+    }
     const threeAt = `vendor/three/${version}`;
     await copy(`${threeAt}/three.module.min.js`, path.join(three, "build", "three.module.min.js"));
     await copy(`${threeAt}/LICENSE`, path.join(three, "LICENSE"));
@@ -677,7 +771,7 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
       }
     };
     await describe(await filesUnder(writing));
-    const made = { "robots.txt": robotsText(id), "sitemap.xml": sitemapText(date), "llms.txt": llmsText(id, words, { cards, files: entries, schemas }) };
+    const made = { "robots.txt": robotsText(id), "sitemap.xml": sitemapText(date), "llms.txt": llmsText(id, words, { cards, files: entries, schemas, packages: carried }) };
     for (const name of ROOT_FILES) {
       if (machine.some((place) => made[name].includes(place))) fail(`${name} would name a path of this machine`);
       await put(name, made[name]);
@@ -706,10 +800,23 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
       date,
       // The viewer's commit where the site's staging ran. The page itself was built where the staged folder was made,
       // which may be an earlier commit: the record says so beside the commit, so that nobody takes one for the other.
-      viewer: { ...viewerState(), note: "the viewer's commit where the site's staging ran; the page was built where its staged folder was made, at that commit or an earlier one" },
+      viewer: { ...viewer, note: "the viewer's commit where the site's staging ran; the page was built where its staged folder was made, at that commit or an earlier one" },
       engine: { revision: scene.revision, dirty: scene.dirty, note: "the engine revision the page's scene states" },
       staged: { folder: path.basename(path.resolve(staged)), page: { bytes: Buffer.byteLength(content), sha256: sha256(Buffer.from(content)) } },
-      host: hostProfileOf(id),
+      host: hostProfileOf(id, { packages: packagesAt }),
+      // The page of an unlisted experiment (section 11): no experiment is named here, or anywhere in the release.
+      unlisted: { page: UNLISTED_PAGE, pointer: UNLISTED_POINTER, address: "/experiments/<UUID>/", host: hostProfileOf(id, { kind: "unlisted" }), note: "plays the one package at its own address, /experiments/<UUID>/package/, from a folder outside the site's; holds no analytics script" },
+      // The play packages carried (section 11 of docs/HOSTING_AND_API.md): from the site's list, under its caps, each
+      // file of each in `files` below with the rest. Null where the release was staged with --no-packages.
+      packages: carried
+        ? {
+            list: { file: path.relative(ROOT, packageList).startsWith("..") ? path.basename(packageList) : path.relative(ROOT, packageList).split(path.sep).join("/"), format: list.format, sha256: list.sha256 },
+            cap_bytes: packageCap,
+            release_cap_bytes: packagesCap,
+            index: carried.length ? `${PACKAGES_FOLDER}/index.json` : null,
+            carried: carried.map(({ files: held, ...pack }) => ({ ...pack, files: held.length })),
+          }
+        : null,
       // What the site says of itself, and where each piece of it comes from.
       site: {
         address: SITE,
@@ -737,6 +844,7 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
     log(`  three.js: ${rewritten.three.count} occurrences of ${rewritten.three.from} -> ${rewritten.three.to}`);
     log(`  fonts: ${rewritten.fonts.count} link to Google Fonts -> ${FONTS_SHEET} (${rewritten.fonts.asked.map((item) => `${item.family} ${item.weights.join("/")}`).join("; ")})`);
     log(`  the site's words: the About words and ${words.views.length} views' names, read from the staged page; the share picture ${SHARE} (${share.width} by ${share.height}, ${share.bytes.length} bytes); root files ${ROOT_FILES.join(", ")} (for --release)`);
+    log(carried === null ? "  replay packages: none (--no-packages)" : `  replay packages: ${carried.length ? carried.map((pack) => `${pack.id} (${pack.files.length} files, ${pack.bytes.toLocaleString("en-US")} bytes)`).join(", ") : "none, the site's list names none"}, from the site's list; the cap ${packageCap.toLocaleString("en-US")} bytes a package, ${packagesCap.toLocaleString("en-US")} a release`);
     log(`  the pointer is not moved: node tools/stage_site.mjs --site SITE --id ${id} --release`);
     return { target, record };
   } catch (error) {
@@ -789,11 +897,45 @@ export async function movePointerTo({ site, id, log = console.log }) {
   return { left: left ?? null, now: id, root: rooted, removed };
 }
 
+/**
+ * Move the unlisted experiments' pointer: the release's unlisted.html over SITE/.unlisted.html (with its compressed copies,
+ * where the release has them), once its files are checked against its release.json. A step of its own, apart from the
+ * public pointer: the owner can open an unlisted experiment on a candidate release before the public pointer moves to it.
+ */
+export async function moveUnlistedTo({ site, id, log = console.log }) {
+  const folder = path.join(site, "r", id || "");
+  if (!ID.test(id || "") || !existsSync(path.join(folder, "release.json"))) fail(`no release ${id} in ${path.basename(site)}/r/`);
+  if (!existsSync(path.join(folder, UNLISTED_PAGE))) fail(`the release ${id} holds no ${UNLISTED_PAGE} (staged before unlisted experiments came in)`);
+  const problems = await verifyRelease(folder);
+  if (problems.length) fail(`the release ${id} no longer matches its release.json (${problems.length}: ${problems.slice(0, 3).join("; ")}): the unlisted page's pointer is not moved`);
+  const block = /<script type="application\/json" id="cells-host">([\s\S]*?)<\/script>/.exec(await readFile(path.join(folder, UNLISTED_PAGE), "utf8"))?.[1];
+  let profile = null;
+  try {
+    profile = JSON.parse(block ?? "null");
+  } catch {}
+  if (profile?.release !== id || profile?.kind !== "unlisted") fail(`the release's ${UNLISTED_PAGE} is not the unlisted page of ${id}`);
+  const pointer = path.join(site, UNLISTED_POINTER);
+  const left = await releaseNamed(pointer);
+  const kinds = ["br", "gz"].filter((kind) => existsSync(path.join(folder, `${UNLISTED_PAGE}.${kind}`)));
+  for (const kind of ["br", "gz"]) if (!kinds.includes(kind)) await rm(path.join(site, `${UNLISTED_POINTER}.${kind}`), { force: true });
+  for (const suffix of [...kinds.map((kind) => `.${kind}`), ""]) {
+    const writing = path.join(site, `${UNLISTED_POINTER}${suffix}.${process.pid}`);
+    await copyFile(path.join(folder, `${UNLISTED_PAGE}${suffix}`), writing);
+    await chmod(writing, 0o644);
+    await rename(writing, `${pointer}${suffix}`);
+  }
+  log(`wrote ${UNLISTED_POINTER}${kinds.length ? ` and its compressed copies` : ""}: ${id}'s ${UNLISTED_PAGE}`);
+  log(left === undefined ? `the unlisted page names ${id}; there was none before` : left === id ? `the unlisted page names ${id}, as it did` : `the unlisted page left ${left} and names ${id}`);
+  return { left: left ?? null, now: id };
+}
+
 /** The releases beyond the newest `keep`, never the one the pointer names; with `remove`, they are removed. */
 export async function retain({ site, keep, remove = false, log = console.log }) {
   if (!Number.isInteger(keep) || keep < 1) fail("--retain takes how many releases to keep, one or more");
   const releases = path.join(site, "r");
   const pointer = await releaseNamed(path.join(site, "index.html"));
+  // Nor the one the unlisted page names: its base address is that release's folder.
+  const unlistedAt = await releaseNamed(path.join(site, UNLISTED_POINTER));
   const found = [];
   for (const entry of existsSync(releases) ? await readdir(releases, { withFileTypes: true }) : []) {
     if (!entry.isDirectory()) continue;
@@ -812,9 +954,9 @@ export async function retain({ site, keep, remove = false, log = console.log }) 
   }
   found.sort((a, b) => (a.date === b.date ? byId(b.id, a.id) : a.date < b.date ? 1 : -1));
   const kept = found.slice(0, keep).map((item) => item.id);
-  const beyond = found.slice(keep).filter((item) => item.id !== pointer);
+  const beyond = found.slice(keep).filter((item) => item.id !== pointer && item.id !== unlistedAt);
   log(`releases, newest first: ${found.map((item) => `${item.id} (${item.date})`).join(", ") || "none"}; the pointer names ${pointer ?? "none"}`);
-  log(`kept: ${[...new Set([...kept, ...(pointer && found.some((item) => item.id === pointer) ? [pointer] : [])])].join(", ") || "none"}`);
+  log(`kept: ${[...new Set([...kept, ...[pointer, unlistedAt].filter((named) => named && found.some((item) => item.id === named))])].join(", ") || "none"}`);
   log(beyond.length ? `beyond the newest ${keep}: ${beyond.map((item) => item.id).join(", ")}${remove ? "" : " (--remove removes them)"}` : `nothing beyond the newest ${keep}`);
   if (remove) {
     for (const item of beyond) {
@@ -831,13 +973,20 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
   const site = value("--site");
   try {
     if (!site) fail("--site names the site's folder");
-    if (value("--staged") && (args.includes("--release") || args.includes("--retain"))) fail("--release and --retain are steps of their own, never run with a staging");
+    if (value("--staged") && (args.includes("--release") || args.includes("--retain") || args.includes("--unlisted"))) fail("--release, --unlisted and --retain are steps of their own, never run with a staging");
     const began = Date.now();
     if (args.includes("--retain")) await retain({ site: path.resolve(site), keep: Number(value("--retain")), remove: args.includes("--remove") });
     else if (args.includes("--release")) await movePointerTo({ site: path.resolve(site), id: value("--id") });
+    else if (args.includes("--unlisted")) await moveUnlistedTo({ site: path.resolve(site), id: value("--id") });
     else {
       if (!value("--staged")) fail("--staged names the folder staged for the artifact (tools/stage_publish.py)");
+      // The packages: the folder tools/make_site_packages.mjs made, or none, said either way where the list names some.
+      if (value("--packages") && args.includes("--no-packages")) fail("--packages and --no-packages say two things: give one");
+      const listPathGiven = value("--package-list") ? path.resolve(value("--package-list")) : PACKAGE_LIST;
+      if (!value("--packages") && !args.includes("--no-packages") && readPackageList(listPathGiven).packages.length) fail("the site's list names replay packages: give --packages DIR (the folder tools/make_site_packages.mjs made), or --no-packages for a release that carries none");
       await stageRelease({
+        packages: value("--packages") ? path.resolve(value("--packages")) : null,
+        packageList: listPathGiven,
         staged: path.resolve(value("--staged")),
         site: path.resolve(site),
         id: value("--id"),
@@ -845,6 +994,7 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
         files: value("--files") ? path.resolve(value("--files")) : null,
         date: value("--date") || undefined,
         three: value("--three") ? path.resolve(value("--three")) : undefined,
+        viewerCommit: value("--viewer-commit") ?? null,
         fonts: value("--fonts") ? path.resolve(value("--fonts")) : undefined,
       });
       console.log(`(${((Date.now() - began) / 1000).toFixed(1)} s)`);

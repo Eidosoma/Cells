@@ -3460,7 +3460,7 @@ takes a `fetch`, and the page now gives it the view's own.
 | The page's fetch of a play package's files: a fetch that did not arrive tried again and waited for, every other answer handed on at once; the waits, their press and the browser online again; an abort; what the check's rows read (`made`, `ended`, `asked`); the faults the rows plant | `src/lenses/spatial_fetch.js` (`FetchWaits`: `get`, `retry`, `end`, `holds`, `held`, `busy`, `plant`; `PAUSES`, `NOT_ARRIVED`) |
 | The card's line of the waits, written in place, with its press “Try again” | `src/lenses/spatial_fetch.js` (`FetchLine`, `fetchWords`, `FETCH_STYLES`), `src/lenses/spatial_card.js` (`own`: in the card of a package being read, and under the check's lines) |
 | The lens's side: the waits told (`fetches`, as `hints` is), the line made, and on letting go of the package every wait ended with an abort | `src/lenses/spatial.js` (the constructor, `dispose`) |
-| The page: one FetchWaits made for each package its server keeps, its fetch handed to the resolver, and to the lens | `src/ui/viewer.js` (`localPackage`, the line that makes the `SpatialLens`) |
+| The page: one FetchWaits made for each package its server keeps, its fetch handed to the resolver, and to the lens | `src/ui/viewer.js` (`localPackage`, named `pagePackage` since 11 December 2026, the line that makes the `SpatialLens`) |
 | Its Node test; its browser rows; the two packages they read | `tests/spatial_fetch.test.mjs`, `tools/lib/spatial_fetch_rows.mjs`, `tools/lib/spatial_fetch_packages.mjs` |
 
 **What it tells apart.** Before this round the page's resolver turned every fetch that did not arrive into the reader's

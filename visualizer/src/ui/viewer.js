@@ -34,7 +34,7 @@ import { modelSystemOf, modelSystems, switchRows, switchSections } from "../scen
 import { speciesAt, stageFromAddress, writeStage } from "../scene/life_stages.js";
 import { makeEntryLens, entryTab } from "./entry_views.js";
 import { SpatialLens } from "../lenses/spatial.js";
-import { MANIFEST_FILE } from "../spatial/contract.js";
+import { MANIFEST_FILE, ReplayProblem } from "../spatial/contract.js";
 import { filesOfFolder, filesResolver, httpResolver } from "../spatial/resolver.js";
 import { FetchWaits } from "../lenses/spatial_fetch.js";
 import { makeTissueLens } from "../lenses/tissue_line.js";
@@ -44,7 +44,7 @@ import { experimentPaper } from "./experiment_paper.js";
 import { CARD } from "../replay/landing.js";
 import "./model_views.js"; // the views of model systems, each registered beside itself
 import { busyReasons } from "../core/busy.js";
-import { readHost } from "../core/host.js";
+import { readHost, unlistedIdOf } from "../core/host.js";
 import { AboutPart, ABOUT_CSS } from "./about.js";
 
 // The views, in the order of the switch. "label" is a tab's title, "short" its title on a narrow screen: each is
@@ -70,9 +70,10 @@ const LENSES = [
   // its list and panel where no 3D can be drawn; "styles": its legend's swatches.
   { id: "laws", label: "Laws", short: "Laws", needs: (scene) => scene.laws?.pieces?.length, owns: (id) => id.startsWith("laws:"), doorsFor: lawsDoors, textSections: lawsSections, textDescribe: lawsDescribe, styles: LAWS_CSS, make: makeLawsView },
   // "hidden": a page exported without the Experiments view keeps its replays, since the cell view's flux reads a species' looping run from them.
-  // It opens on its landing, a page of cards (src/ui/landing.js), whose styles it brings. It is offered too where the page's
-  // own server keeps play packages of the spatial replay (packagesBase), which its landing lists, with or without those runs.
-  { id: "experiments", label: "Experiments", short: "Runs", needs: (scene, page) => firstPath(scene) || Boolean(page.packagesBase()), styles: LANDING_CSS, make: (stage, model, labels) => new ReplayLens(stage, model, labels) },
+  // It opens on its landing, a page of cards (src/ui/landing.js), whose styles it brings. It is offered too where the page
+  // has play packages of the spatial replay (packagesBase: its own local server's, or those a site's release carries),
+  // which its landing lists, with or without those runs.
+  { id: "experiments", label: "Experiments", short: "Runs", needs: (scene, page) => firstPath(scene) || Boolean(page.packagesBase()) || page.pageKind() === "unlisted", styles: LANDING_CSS, make: (stage, model, labels) => new ReplayLens(stage, model, labels) },
 ];
 
 class CellsViewer extends HTMLElement {
@@ -361,12 +362,20 @@ class CellsViewer extends HTMLElement {
     if (this.stage && query.get("fps")) this.stage.look.trial = true;
     // "frames=1": a small readout at the foot of the picture of the frames the device really draws (core/stage.js).
     if (this.stage && query.get("frames")) this.stage.showFrames(this.frame);
-    const wanted = this.addressLens() || this.getAttribute("lens") || this.views[0].id;
+    // An unlisted experiment's page opens on its experiment unless the address names another tab.
+    const wanted = this.addressLens() || this.getAttribute("lens") || (this.pageKind() === "unlisted" && this.views.some((lens) => lens.id === "experiments") ? "experiments" : this.views[0].id);
     // A model system's view in the Experiments tab's place, from its list (`example=gard`; showExample).
     if (this.replays.doors.some((door) => door.entry === query.get("example"))) this.state.example = query.get("example");
     else if (isPart(this.model.raw.replays, query.get("part"))) this.state.part = query.get("part"); // a part of an example (showPart)
-    // A play package of the spatial replay that this page's own server keeps (`package=<folder>`; showPackage).
-    else if (this.localPackage(query.get("package"))) this.state.package = this.localPackage(query.get("package"));
+    // An unlisted experiment's page plays the one package at its own address, and takes none from a word of the address;
+    // where its address names none (or not in the one form), nothing is opened and the landing's place says so.
+    else if (this.pageKind() === "unlisted") {
+      if (this.unlistedPackage()) this.state.package = this.unlistedPackage();
+      else this.state.landing = true;
+    }
+    // A play package of the spatial replay that this page has (`package=<folder>`; showPackage): its own server's, or one
+    // the site's release carries (on the site, one it does not carry is refused in words as it is read: pagePackage).
+    else if (this.pagePackage(query.get("package"))) this.state.package = this.pagePackage(query.get("package"));
     // The Experiments tab opens on its landing, a page of cards (decided on 18 November 2026), unless the address names
     // something of a view of its own: a run, a record, layers or their strength (the runs' view); a time, play, or a cell of
     // the tumour tissue (its part, as before); or, in this tab, anything else to choose than a card's detail (`card:`).
@@ -491,7 +500,7 @@ class CellsViewer extends HTMLElement {
         });
         // From a part, its networks: the whole's opening run, not whatever run the runs' view held last (another card's).
         const whole = part ? (this.model.raw.replays?.experiments || []).find((item) => item.id === part)?.part_of : null;
-        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: Boolean(this.packagesBase()), root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still"), species: this.model.raw.species || [], hints: true, fetches: pack.fetches ?? null }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
+        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: this.localPage(), unlisted: pack.unlisted === true, root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still"), species: this.model.raw.species || [], hints: true, fetches: pack.fetches ?? null }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
         lens.onChrome = () => {
           if (this.current === lens) this.renderChrome();
         };
@@ -507,7 +516,8 @@ class CellsViewer extends HTMLElement {
         // folder the visitor chose has no address.
         if (pack && pack.resolver?.kind === "http" && lens.address) lens.onAddress = () => {
           const own = lens.address();
-          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path || own.colour || own.field || own.exchange || own.trails || own.compare || own.space || own.population || own.opening || own.select ? pack.id : undefined } });
+          // An unlisted experiment's page names its package by its own path, never by a word of the address.
+          if (this.current === lens) this.writeAddress({ own: { ...own, package: !pack.unlisted && (own.charts || own.body || own.path || own.colour || own.field || own.exchange || own.trails || own.compare || own.space || own.population || own.opening || own.select) ? pack.id : undefined } });
         };
         // A package's hint that opens a part's card (spatial_hints.js, `select`): the part is chosen as the page chooses any,
         // without a flight (the hint's camera and the part it keeps in the middle stand).
@@ -808,29 +818,107 @@ class CellsViewer extends HTMLElement {
 
   // ------------------------------------------------------------ the spatial replay's play packages (src/lenses/spatial.js)
 
-  /** Where this page's own server keeps play packages (tools/serve.mjs says so in the page's head), or null: a published page is told nothing, and offers none. */
-  packagesBase() {
-    const base = this.ownerDocument.querySelector('meta[name="cells-packages"]')?.content;
-    return base ? `${base.replace(/\/+$/, "")}/` : null;
+  // Three kinds of page (docs/HOSTING_AND_API.md, section 11; pageKind): the local server's page (localPage), which
+  // offers a folder of this machine and plays a package marked private; a site's public page, which plays the packages
+  // staged with its release (packagesBase) and refuses a private one; and an unlisted experiment's page, which plays the
+  // one package at its own address (unlistedPackage), private or not, and lists nothing. A page with no host profile and
+  // no word of a local server (the artifact's) has no package.
+
+  /** Which kind of page this is: "local", "public", "unlisted", or null (the artifact's page, a file on disk: no package). */
+  pageKind() {
+    if (this.localPage()) return "local";
+    if (this.host.format === null) return null;
+    return this.host.kind === "unlisted" ? "unlisted" : "public";
   }
 
-  /** A package this page's server keeps, by its folder's name, as `showPackage` takes it; null where there is no such server or the name is not a folder's. */
-  localPackage(id, title = null) {
+  /**
+   * On an unlisted experiment's page, the package at its own address (`/experiments/<UUID>/package/`, read from the page's
+   * own path, held to the form of a version 4 UUID in lower case), as `showPackage` takes it; null on any other page, and
+   * where the path is not in that form. Its id is the page's: no word of the address names it.
+   */
+  unlistedPackage() {
+    if (this.pageKind() !== "unlisted") return null;
+    const id = unlistedIdOf(location.pathname);
+    if (!id) return null;
+    const base = `/experiments/${id}/package`;
+    const fetches = new FetchWaits({ base });
+    return { id: "unlisted", name: "An unlisted experiment", resolver: httpResolver(base, { fetch: fetches.fetch }), fetches, unlisted: true };
+  }
+
+  /**
+   * Whether this page is its own local server's (tools/serve.mjs says so in the page's head) and no site's: a page that
+   * carries a host profile (src/core/host.js, a release's) is never local, whatever its head says, so that a local
+   * server's word written into a release cannot turn the public page into a local one.
+   */
+  localPage() {
+    if (this.host.format !== null || this.host.problem !== null) return false;
+    return Boolean(this.ownerDocument.querySelector('meta[name="cells-packages"]')?.content);
+  }
+
+  /**
+   * Where this page's play packages are, or null: on a local page, where its server keeps them (its head says so); on a
+   * site's release, the folder its host profile names (`packages/`, relative to the page, which its base address sends
+   * into the release's own folder from the root page too); on any other page (the artifact's) none, and none is offered.
+   */
+  packagesBase() {
+    if (this.localPage()) {
+      const base = this.ownerDocument.querySelector('meta[name="cells-packages"]').content;
+      return `${base.replace(/\/+$/, "")}/`;
+    }
+    return this.pageKind() === "public" ? (this.host.packages ?? null) : null;
+  }
+
+  /**
+   * A package this page has, by its folder's name, as `showPackage` takes it; null where the page has none or the name is
+   * not a folder's. On a site's release, its files are read only where the release's own list names it: a package it does
+   * not carry is refused in words as it is read (the view shows them), never fetched.
+   */
+  pagePackage(id, title = null) {
     const base = this.packagesBase();
     if (!(base && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(id || ""))) return null;
     // Its files fetched by the view's own fetch: one that does not arrive is tried again and waited for, never taken for a
     // file that is not there (src/lenses/spatial_fetch.js); the lens says each wait on its card.
     const fetches = new FetchWaits({ base: `${base}${id}` });
-    return { id, name: title || id, resolver: httpResolver(`${base}${id}`, { fetch: fetches.fetch }), fetches };
+    const resolver = httpResolver(`${base}${id}`, { fetch: fetches.fetch });
+    return { id, name: title || id, resolver: this.localPage() ? resolver : this.stagedOnly(id, resolver), fetches };
   }
 
-  /** The packages the local server keeps, for the landing's list: [{ id, title, level, example }]; none where it cannot say. */
-  async localPackages() {
+  /** A site's resolver of one package that reads nothing of a package the release's list does not name. */
+  stagedOnly(id, resolver) {
+    return {
+      kind: resolver.kind,
+      read: async (file, options) => {
+        const listed = await this.pagePackagesRead();
+        if (!listed.read) throw new ReplayProblem("path.missing", `This page's list of its packages (${this.packagesBase()}index.json) could not be read, so “${id}” is not opened: load the page again.`, file);
+        if (!listed.packages.some((item) => item.id === id)) throw new ReplayProblem("path.missing", `This page carries no package “${id}”: it plays only the packages published with it${listed.packages.length ? ` (${listed.packages.map((item) => `“${item.id}”`).join(", ")})` : ""}.`, file);
+        return resolver.read(file, options);
+      },
+    };
+  }
+
+  /** The packages this page has, for the landing's list: [{ id, title, level, example }]; none where it cannot say. */
+  async pagePackages() {
+    return (await this.pagePackagesRead()).packages;
+  }
+
+  /**
+   * The list of this page's packages as read: { read, packages }, `read` false where it could not be read. A release's
+   * list never changes, so once read it is kept for the page's life; one that could not be read is asked for again next
+   * time. A local server's is asked for each time (its folder changes as a package is made).
+   */
+  async pagePackagesRead() {
     const base = this.packagesBase();
-    if (!base) return [];
-    const response = await fetch(`${base}index.json`, { cache: "no-store" }).catch(() => null);
-    const listed = response?.ok ? await response.json().catch(() => null) : null;
-    return Array.isArray(listed?.packages) ? listed.packages : [];
+    if (!base) return { read: true, packages: [] };
+    if (this.packagesListed?.base === base) return this.packagesListed.list;
+    const list = (async () => {
+      const response = await fetch(`${base}index.json`, { cache: "no-store" }).catch(() => null);
+      const listed = response?.ok ? await response.json().catch(() => null) : null;
+      return Array.isArray(listed?.packages) ? { read: true, packages: listed.packages } : { read: false, packages: [] };
+    })();
+    if (!this.localPage()) this.packagesListed = { base, list };
+    const answer = await list;
+    if (!answer.read && this.packagesListed?.list === list) this.packagesListed = null;
+    return answer;
   }
 
   /** A package from a folder the visitor chose (the files a folder input lists), as `showPackage` takes it; null where the folder holds no manifest. */
@@ -889,7 +977,11 @@ class CellsViewer extends HTMLElement {
       statuses: new Set((raw.statuses || []).map((status) => status.id)),
       lensLabel: (lens) => this.views.find((item) => item.id === lens)?.label || null,
       // On a page its own server serves (never a published one), the play packages that server keeps, and a folder of this machine.
-      local: this.packagesBase() && this.stage ? { list: () => this.localPackages(), open: (item) => this.showPackage(this.localPackage(item.id, item.title)), folder: (list) => this.folderPackage(list), show: (pack) => this.showPackage(pack) } : null,
+      local: this.localPage() && this.stage ? { list: () => this.pagePackages(), open: (item) => this.showPackage(this.pagePackage(item.id, item.title)), folder: (list) => this.folderPackage(list), show: (pack) => this.showPackage(pack) } : null,
+      // On a site's release, the packages published with it, and nothing to open besides (no folder, no address of a package).
+      staged: this.pageKind() === "public" && this.packagesBase() && this.stage ? { list: () => this.pagePackages(), open: (item) => this.showPackage(this.pagePackage(item.id, item.title)) } : null,
+      // On an unlisted experiment's page, what it is, and its one experiment to open again; nothing listed.
+      unlisted: this.pageKind() === "unlisted" ? { open: this.unlistedPackage() && this.stage ? () => this.showPackage(this.unlistedPackage()) : null } : null,
     });
     view.onChrome = () => this.current === view && this.renderChrome();
     view.onPanel = () => this.current === view && (this.renderIndex(), this.renderPanel());
@@ -1048,7 +1140,7 @@ class CellsViewer extends HTMLElement {
     const query = new URLSearchParams(location.search), kept = history.state?.cells ?? null;
     const lens = this.addressLens() || this.state.lens, select = kept ? kept.selected : query.get("select");
     const time = kept ? kept.time : query.get("time") !== null ? Number(query.get("time")) : null, side = (kept ? kept.side : query.get("side")) === "before" ? "before" : "at";
-    const named = query.get("package"), pack = named && named !== this.state.package?.id ? this.localPackage(named) : null;
+    const named = this.pageKind() === "unlisted" ? null : query.get("package"), pack = named && named !== this.state.package?.id ? this.pagePackage(named) : null;
     // The entry of the switch it showed (a visit to a species' bench of machines shows another), before its view: what it
     // kept, else what its address names, else the one the page opened on (an address of this page that names none was
     // written before the switch was ever chosen, which writes one).
