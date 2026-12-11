@@ -82,7 +82,7 @@
         "cells.operator.neutral_arrival_labels@1"
       ],
       "engine_revision": "a028a1385a7ad81a146d6fe6b5976e0c64b42227",
-      "record_revision": "3fadaa005a6a424d659d92b42c60e0f4c3086931",
+      "record_revision": "ffdbd39e57997664d43b33b28d6d7ba21f0e11de",
       "sources": {
         "Model history and restart": "src/cells/execution/runner.py#L469",
         "Window history and observation selection": "src/cells/execution/windows.py#L244",
