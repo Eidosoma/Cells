@@ -141,6 +141,50 @@ def test_composite_check_values_layout_reuse_single_own_ledgers_and_deferred_his
         run_windowed(spec, WindowPolicy(WIDTH, "observations", "device"))
     assert seen_lens == [(5, 5), (5, 5), (3, 3)]
 
+    # @functools.wraps class/module patches must fail closed; unpatched @3 InnerImplementation
+    # activates deferred history; instance-patched comp._ledgers disables reuse_own.
+    import functools
+
+    from cells.execution.windows import _can_defer_host_history
+    from cells.models import pump_composite, surface_pump_v3
+
+    orig_comp_obs = pump_composite.Composition.observe_history
+
+    @functools.wraps(orig_comp_obs)
+    def wrapped_comp_obs(self, *args, **kwargs):
+        return orig_comp_obs(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(pump_composite.Composition, "observe_history", wrapped_comp_obs)
+        assert not _can_defer_host_history(spec, model)
+
+    v3_spec = parse_spec(crossrev.replication_worlds()["linear_norton"])
+    v3_model = get_model(v3_spec.model)
+    assert isinstance(v3_model, surface_pump_v3.InnerImplementation)
+    assert _can_defer_host_history(v3_spec, v3_model)
+    orig_v3_obs = surface_pump_v3.observe_history
+
+    @functools.wraps(orig_v3_obs)
+    def wrapped_v3_obs(*args, **kwargs):
+        return orig_v3_obs(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(surface_pump_v3, "observe_history", wrapped_v3_obs)
+        assert not _can_defer_host_history(v3_spec, v3_model)
+
+    ledgers_calls = 0
+    orig_ledgers = comp._ledgers
+
+    def counting_ledgers(*args, **kwargs):
+        nonlocal ledgers_calls
+        ledgers_calls += 1
+        return orig_ledgers(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(comp, "_ledgers", counting_ledgers)
+        model.check_values(w0.history, spec, steps=steps, layout=host_layout)
+    assert ledgers_calls == len(w0.times)
+
 
 @pytest.mark.skipif(os.environ.get("CELLS_TEST_GPU") != "1", reason="explicit CUDA G3 test")
 def test_gpu_composite_gj_line_and_planted_total_fault_on_cuda(monkeypatch):

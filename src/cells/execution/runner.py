@@ -526,10 +526,9 @@ def _segment(spec, checkpoint, times, requested, record, *, started=None, window
     takes_layout_flag = None
     change_times = None
     if window_execution is not None:
-        if len(times) > 1 and (
-            window_execution.spec is not spec
-            or not spec.execution.jit
-            or type(window_execution.width) is not int
+        if window_execution.spec is not spec or (
+            len(times) > 1
+            and (not spec.execution.jit or type(window_execution.width) is not int)
         ):
             raise ConfigError("Prepared window execution differs from its definition or width")
         model, device, layout, host_layout, parameters = _bind_window_execution(
@@ -1087,12 +1086,22 @@ def _analyse_checked_segment(
         if all_found:
             uniq_idx = sorted(set(matched))
             obs_times = times[uniq_idx]
-            obs_arrays = tuple(
-                np.stack(
-                    [np.asarray(s) if i == 0 else np.asarray(h)[i - 1] for i in uniq_idx], axis=0
+            if spec.execution.backend == "cpu":
+                host_hist = tuple(np.asarray(h) for h in history)
+                obs_arrays = tuple(
+                    np.stack(
+                        [np.asarray(s) if i == 0 else hh[i - 1] for i in uniq_idx], axis=0
+                    )
+                    for s, hh in zip(state, host_hist, strict=True)
                 )
-                for s, h in zip(state, history, strict=True)
-            )
+            else:
+                obs_arrays = tuple(
+                    np.stack(
+                        [np.asarray(s) if i == 0 else np.asarray(h[i - 1]) for i in uniq_idx],
+                        axis=0,
+                    )
+                    for s, h in zip(state, history, strict=True)
+                )
             obs_history = model.STATE_TYPE(*obs_arrays)
             observations = model.observe_history(
                 obs_times, obs_history, obs_layout, requested, spec

@@ -8537,6 +8537,8 @@ def test_live_session_padded_dev_input_cache_and_vectorized_segment_times():
         c3 = assert_matches_uncached(t_pad, s_pad, 8)
         assert c3.membrane is c1.membrane  # Unchanged base leaf reused from device cache.
         assert c3.rotor_direction is not c1.rotor_direction
+        with pytest.raises(ValueError, match="window_width"):
+            sess._prepare_chunk_dev_inputs(t_pad, s_pad, 5, 12)
     assert not sess._enabled_cache
     assert not sess._base_dev_leaves_cache
     assert not sess._overlay_dev_cache

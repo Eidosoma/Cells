@@ -8858,3 +8858,4 @@ def model_for(model):
 
 
 _MODULE = sys.modules[__name__]
+_DEFAULT_OBSERVE_HISTORY = observe_history

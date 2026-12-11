@@ -127,6 +127,7 @@ balances = kinetic.balances
 OBSERVATION_FIELDS = kinetic.OBSERVATION_FIELDS
 Observations = kinetic.Observations
 observe_history = kinetic.observe_history
+_DEFAULT_OBSERVE_HISTORY = observe_history
 ensemble_voltage = kinetic.ensemble_voltage
 
 

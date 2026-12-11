@@ -1754,6 +1754,11 @@ class LiveMotorSession:
     ) -> tuple[Any, Any, Any]:
         """Build/reuse device-resident (dev_steps, dev_controls, enabled) for one JIT chunk
         without np.pad or redundant device_put on unchanged leaves (exact 0-ULP parity)."""
+        if width != self._window_width:
+            raise ValueError(
+                f"_prepare_chunk_dev_inputs width={width} does not match session "
+                f"window_width={self._window_width}"
+            )
         enabled = self._enabled_cache.get(real_steps)
         if enabled is None:
             enabled = jax.device_put(np.arange(width) < real_steps, self._device)

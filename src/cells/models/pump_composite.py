@@ -2992,8 +2992,12 @@ class Composition:
         # 3x own_ledgers evaluation per row with exact 0-ULP identity).
         reuse_own = (
             bool(self.own_ledger_operators)
+            and "_ledgers" not in self.__dict__
+            and type(self)._ledgers is Composition._ledgers
             and "_own_ledgers" not in self.__dict__
+            and type(self)._own_ledgers is Composition._own_ledgers
             and "inner_balances" not in self.__dict__
+            and type(self).inner_balances is Composition.inner_balances
             and all("own_ledgers" not in op.__dict__ for op in self.own_ledger_operators)
         )
         captured_list = []
@@ -3322,3 +3326,7 @@ class Composition:
         if rep_summaries:
             result["representations"] = [s.to_dict() for s in rep_summaries]
         return result
+
+
+_DEFAULT_OBSERVE_HISTORY = Composition.observe_history
+_DEFAULT_FAMILY_OBSERVE_HISTORY = FamilyModel.observe_history

@@ -509,6 +509,10 @@ def test_event_grid_slice_array_matches_scalar_across_extras_end_and_fine_window
             (fine[i] for i in range(start, stop + 1)), dtype=np.float64, count=stop - start + 1
         )
         assert fine.slice_array(start, stop).tobytes() == expected.tobytes()
+    with pytest.raises(IndexError):
+        fine.slice_array(-2, -1)
+    with pytest.raises(IndexError):
+        fine.slice_array(0, len(fine))
 
 
 def test_piecewise_control_table_parity_and_fail_closed_guards(monkeypatch):
@@ -553,3 +557,15 @@ def test_piecewise_control_table_parity_and_fail_closed_guards(monkeypatch):
     monkeypatch.undo()
     # Fail closed on neutral_arrival_labels@1.
     assert schedule.prepare_control_table(parse_spec(replaced_world())) is None
+    # Mismatched window_execution.spec fails closed even on a 1-row terminal segment.
+    from cells.execution.state import initialise
+
+    cp0 = initialise(specs[0])
+    with pytest.raises(ConfigError, match="Prepared window execution differs"):
+        runner._run_segment(
+            specs[0],
+            cp0,
+            np.array([0.0], dtype=np.float64),
+            [],
+            window_execution=runner._WindowExecution(specs[1], 7),
+        )

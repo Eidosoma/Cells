@@ -2,6 +2,7 @@
 
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
+from functools import partial
 from time import perf_counter
 
 import numpy as np
@@ -169,51 +170,47 @@ def plan_windows(spec, policy=DEFAULT_POLICY, checkpoint=None):
 def _can_defer_host_history(spec, model):
     """Whether clean device-decided windows in run_windowed (no sink, recording != 'full') may
     skip full host history concatenation because the model's unpatched observe_history inspects
-    only requested accepted timestamps (exact 0-ULP parity)."""
+    only requested accepted timestamps (exact 0-ULP parity). Uses exact import-time function
+    identity checks so @functools.wraps monkeypatches also fail closed."""
     if energy.selected(spec):
         return False
     obs_fn = getattr(model, "observe_history", None)
     if obs_fn is None:
         return False
-    from cells.models import pump_composite, surface_pump_v3
+    from cells.models import pump_composite, surface_pump, surface_pump_v2, surface_pump_v3
 
     if isinstance(model, pump_composite.Composition):
-        fn = getattr(obs_fn, "__func__", None)
         return (
             "observe_history" not in model.__dict__
-            and fn is not None
-            and fn.__module__ == "cells.models.pump_composite"
-            and fn.__qualname__ == "Composition.observe_history"
+            and type(model).observe_history is pump_composite._DEFAULT_OBSERVE_HISTORY
         )
     if isinstance(model, pump_composite.FamilyModel):
-        fn = getattr(obs_fn, "__func__", None)
-        comp_obs = getattr(model.composition, "observe_history", None)
-        comp_fn = getattr(comp_obs, "__func__", None)
         return (
             "observe_history" not in model.__dict__
+            and type(model).observe_history is pump_composite._DEFAULT_FAMILY_OBSERVE_HISTORY
             and "observe_history" not in model.composition.__dict__
-            and fn is not None
-            and fn.__module__ == "cells.models.pump_composite"
-            and fn.__qualname__ == "FamilyModel.observe_history"
-            and comp_fn is not None
-            and comp_fn.__module__ == "cells.models.pump_composite"
-            and comp_fn.__qualname__ == "Composition.observe_history"
+            and type(model.composition).observe_history is pump_composite._DEFAULT_OBSERVE_HISTORY
         )
     if isinstance(model, surface_pump_v3.InnerImplementation):
-        func = getattr(obs_fn, "func", None)
         return (
-            "observe_history" not in model.__dict__
-            and func is not None
-            and func.__module__ == "cells.models.surface_pump_v3"
-            and func.__qualname__ == "observe_history"
+            isinstance(obs_fn, partial)
+            and obs_fn.func is surface_pump_v3._DEFAULT_OBSERVE_HISTORY
+            and obs_fn.args == ()
+            and obs_fn.keywords == {"structure": model.structure}
+            and surface_pump_v3.observe_history is surface_pump_v3._DEFAULT_OBSERVE_HISTORY
         )
-    mod = getattr(obs_fn, "__module__", None)
-    qual = getattr(obs_fn, "__qualname__", None)
-    return (mod, qual) in (
-        ("cells.models.surface_pump_v3", "observe_history"),
-        ("cells.models.surface_pump_v2", "observe_history"),
-        ("cells.models.surface_kinetic", "observe_history"),
-    )
+    if model is surface_pump_v3:
+        return obs_fn is surface_pump_v3._DEFAULT_OBSERVE_HISTORY
+    if model is surface_pump:
+        return obs_fn is surface_pump._DEFAULT_OBSERVE_HISTORY
+    if model is surface_pump_v2:
+        return (
+            obs_fn is surface_pump_v2.observe_history
+            and not hasattr(obs_fn, "__wrapped__")
+            and getattr(obs_fn, "__module__", None) == "cells.models.surface_pump_v2"
+            and getattr(obs_fn, "__qualname__", None) == "observe_history"
+        )
+    return False
 
 
 def _observation_tail(

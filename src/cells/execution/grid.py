@@ -383,6 +383,8 @@ class EventGrid(Sequence):
         length = stop - start + 1
         if length <= 0:
             return np.empty(0, dtype=np.float64)
+        if start < 0 or stop >= n_total:
+            raise IndexError((start, stop))
         if length == 1:
             return np.array([self[start]], dtype=np.float64)
         # IEEE-754 binary64 represents every integer up to 2^53 exactly, so np.float64(k) * dt
