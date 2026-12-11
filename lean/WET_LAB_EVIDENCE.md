@@ -9,7 +9,7 @@ Each row names one Cells assumption and two public primary experimental records.
 | Supported by both studies | 47 |
 | Challenged by both studies | 11 |
 | Different experimental results | 6 |
-| Comparison unresolved | 20 |
+| Comparison unresolved | 21 |
 | Independent replication unconfirmed | 5 |
 
 ## Cells replay results
@@ -22,7 +22,7 @@ The last column records what Cells predicts for the observable the studies share
 | Shared observable reproduced | 17 |
 | Representable with declared inputs | 11 |
 | Partial replay or missing inputs | 27 |
-| Replicated target unresolved | 24 |
+| Replicated target unresolved | 25 |
 | Awaiting replay | 2 |
 
 <a id="replicated-observations-missed-by-the-tested-law"></a>
@@ -123,6 +123,7 @@ D351 requires at least two independent labs to measure the same quantity on the 
 
 | Assumption and claim | Measurements and scope | Independence and sources | Cells replay |
 | --- | --- | --- | --- |
+| <a id="pair-buffered-field-mixing-energy"></a>The ideal chemical free energy falls by the amount Cells books when two buffered parcels mix and equilibrate at fixed total ligand and binder. [Equilibrating buffered parcels dissipates free energy at conserved ligand and binder totals](claims/buffered-field-mixing-heat.md#biological-evidence) | The measurements resolve ionization enthalpies and equilibrium constants. They supply no paired before-and-after free-energy inventories for the buffered mixing event. | Separate research groups performed calorimetric and potentiometric experiments on different aqueous compounds. The NIST entries reproduce the first study’s measurements. [Fukada and Takahashi (1998)](https://pubmed.ncbi.nlm.nih.gov/9779785/) · [Shoghi et al. (2009)](https://doi.org/10.1016/j.jpba.2009.01.037) | **Replicated target unresolved.** A whole-event comparison needs volumes, starting and final compositions and chemical potentials on one concentration scale at the same temperature. |
 | <a id="pair-ndh2-turnover-without-gradient"></a>Type-II NADH oxidation alone has zero transmembrane proton cost per turnover. [Nonpumping NADH oxidation stalls on chemical balance at every voltage](claims/nonpumping-nadh-quinone.md#biological-evidence) | Substrate and respiratory controls separate turnover from a sustained gradient in both studies. Neither publishes an isolated proton-flux/turnover ratio with an uncertainty bound on zero. | Independent groups studied a bacterial membrane preparation and a yeast-enzyme bypass in a human cell line. The preparations and measurement scales differ. [Matsushita, Ohnishi and Kaback (1987)](https://doi.org/10.1021/bi00398a029) · [Martínez-Reyes et al. (2016)](https://doi.org/10.1016/j.molcel.2015.12.002) | **Replicated target unresolved.** The compiled population moves exactly zero charge while oxidizing NADH. The two assays do not resolve an experimental upper limit for that quantity. |
 | <a id="pair-bo3-eight-proton-magnitude"></a>Effective bulk proton ejection in these proteoliposomes reaches exactly eight outward equivalents per O₂. [Oxygen load shifts quinol-oxidase stall according to outward proton count](claims/quinol-oxygen-proton.md#biological-evidence) | The means convert to 7.00, 6.88 and 7.32 H⁺/O₂. The later salt series has two reconstitutions per condition. Shared orientation and assay corrections lack an independently bounded recovery at eight. | This magnitude check uses the same two independent proteoliposome datasets as the excess-ejection row. [Verkhovskaya et al. (1997)](https://doi.org/10.1073/pnas.94.19.10128) · [Graf, Brzezinski and von Ballmoos (2019)](https://doi.org/10.1038/s41598-019-40723-2) | **Partial replay or missing inputs.** The eight-equivalent Cells population predicts eight at each condition. All three reported central estimates are lower. The papers supply no common equivalence margin or matched correction for the fraction of oriented, coupled enzyme. |
 | <a id="pair-serial-rotor-measured-stall-drive"></a>At mechanical stall the work per step equals the available energy per ion for a tightly coupled single-stator motor. [Stall and speed under load for a two-step ion-driven rotor](claims/serial-ion-rotor.md#biological-evidence) | Lo et al. measured six positive speeds at an assigned sodium drive. Wang et al. measured torque at zero speed with a different coupling ion. Neither supplies an independently measured energy per mechanical step and a stall torque for the same sodium preparation. | Separate laboratories studied a sodium-driven motor under bead loads and a proton-driven motor held by magnetic torque. [Lo, Sowa, Pilizota and Berry (2013), Fig. 3A, Fig. S1 and Table S1](https://doi.org/10.1073/pnas.1301664110) · [Wang, Yue, Zhang and Yuan (2022), Figs. 2–3](https://doi.org/10.1128/mbio.00782-22) | **Partial replay or missing inputs.** The compiled law reproduces the direction change at the conditional ions-per-turn bounds calculated from six finite-load central torques. The measured speed ordering supports the fixed-drive drag prediction. A matched stall energy comparison remains open. |

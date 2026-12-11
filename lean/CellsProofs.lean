@@ -62,6 +62,7 @@ import CellsProofs.Tissue.CellReplacement
 import CellsProofs.Tissue.ChargeAnchor
 import CellsProofs.Tissue.CompartmentWash
 import CellsProofs.Tissue.ContinuumFieldExchange
+import CellsProofs.Tissue.BufferedFieldMixing
 import CellsProofs.Tissue.OverlappingFieldExchange
 import CellsProofs.Tissue.OverlappingFieldHeat
 import CellsProofs.Tissue.CurrentInjection

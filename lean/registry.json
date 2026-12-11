@@ -78,7 +78,7 @@
   },
   "operator": {
     "cells.operator.cell_owned_compartments@1": "src/cells/operators/compartments.py#L771",
-    "cells.operator.continuum_field_exchange@1": "src/cells/operators/continuum_field_exchange.py#L2044",
+    "cells.operator.continuum_field_exchange@1": "src/cells/operators/continuum_field_exchange.py#L2730",
     "cells.operator.cytoplasmic_bridge_closure@1": "src/cells/operators/bridge_closure.py#L273",
     "cells.operator.daughter_continuation@1": "src/cells/models/assembly_lineages/continuation.py#L55",
     "cells.operator.electrode_current_injection@1": "src/cells/operators/current_injection.py#L246",
@@ -87,7 +87,7 @@
     "cells.operator.isopotential_partition@1": "src/cells/operators/partition.py#L1116",
     "cells.operator.k_anion_symport_mass_action@1": "src/cells/operators/k_anion_symport.py#L208",
     "cells.operator.liquid_routing@1": "src/cells/operators/liquid_routing.py#L2210",
-    "cells.operator.local_species_reactions@1": "src/cells/operators/species_reactions.py#L1895",
+    "cells.operator.local_species_reactions@1": "src/cells/operators/species_reactions.py#L2062",
     "cells.operator.membrane_entity_state@1": "src/cells/operators/membrane_state.py#L193",
     "cells.operator.neutral_arrival_labels@1": "src/cells/operators/species_labels.py#L2437",
     "cells.operator.pool_replacement@1": "src/cells/models/assembly_lineages_v2/replacement.py#L154",
