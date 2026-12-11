@@ -1736,6 +1736,19 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
   // dots: its place cut to its first and last 448 characters with its length said, counted alike (a megabyte in both
   // before), its sentence cut at 2,000 characters alike; each problem the same in both, word for word.
   const root = (b) => b.view((v) => (v[`/home/${"\u{1F600}".repeat(300)}${"x.".repeat(500_000)}`] = 1));
+  // The pairs of the D3 round: a stream refused for an id of a megabyte (stream.id), named by the track the first event
+  // breaks, whose entries are 400 (each a segment of its own), and by every track on it: the reader made a key of the
+  // stream's words for each entry where it looked for a held sample at the event (past 10 s at 69fb90eab); a track on no
+  // declared stream holds none, as in the tools' validator.
+  const streamId = (b) => {
+    let name = null;
+    b.events((e) => (name = e.events[0].continuity.find((item) => item.continuous === false).track_id));
+    b.view((v) => {
+      const track = v.tracks.find((item) => item.track_id === name), stream = track.stream_id, long = `${stream}${".x".repeat(500_000)}`;
+      for (const item of [...v.streams, ...v.tracks]) if (item.stream_id === stream) item.stream_id = long;
+      track.segments = Array.from({ length: 400 }, (_, k) => ({ ...track.segments[0], segment_id: `${track.segments[0].segment_id}-${k}` }));
+    });
+  };
   const noted = (b) => {
     // Each as small as an event is (an id, its kind, its time, its origin, one break), so that 40,000 fit the cap of 8 MiB.
     const file = path.join(b.viewFile(), "..", "events.json"), events = readJson(file);
@@ -1743,7 +1756,7 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     events.events = Array.from({ length: 40000 }, (_, k) => small(k));
     writeFileSync(file, JSON.stringify(events));
   };
-  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]], ["ties", SHAFT, ties], ["entries", SHAFT, entries], ["times", HEADING, timesMany], ["stop", TURNS, stop, ["frame.parent"]], ["longid", HEADING, longId], ["arrayid", TURNS, arrayId, ["array.descriptor"]], ["entityid", TURNS, entityId("quantity"), ["entity.id", "track.array", "track.entity"]], ["directionid", TURNS, entityId("direction"), ["entity.id", "track.array", "track.entity"]], ["root", TURNS, root, null, true]];
+  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]], ["ties", SHAFT, ties], ["entries", SHAFT, entries], ["times", HEADING, timesMany], ["stop", TURNS, stop, ["frame.parent"]], ["longid", HEADING, longId], ["arrayid", TURNS, arrayId, ["array.descriptor"]], ["entityid", TURNS, entityId("quantity"), ["entity.id", "track.array", "track.entity"]], ["directionid", TURNS, entityId("direction"), ["entity.id", "track.array", "track.entity"]], ["streamid", SHAFT, streamId], ["root", TURNS, root, null, true]];
   for (const [name, row, change, expected, whole] of planted) {
     const at = path.join(scratch, "bounded", name);
     cpSync(path.join(play, row.of), at, { recursive: true });
