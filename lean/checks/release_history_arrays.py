@@ -16,6 +16,7 @@ def capture(snapshot, output):
     sys.path[:0] = [str(snapshot / "lean/checks"), str(snapshot / "src"), str(snapshot)]
     import arrival_windows
     import release_restart
+
     from cells.execution import runner, windows
     from validation.gene_regulation import engine_run
 
@@ -43,8 +44,7 @@ def capture(snapshot, output):
         report["windows"] = arrival_windows.development_release()
     assert next(window_cases, None) is None
 
-    report["restart"] = {}
-    for policy in ("returned", "held"):
+    def capture_restart(policy):
         segments = iter(("full", "resumed"))
 
         def save_run(*args, **kwargs):
@@ -57,8 +57,11 @@ def capture(snapshot, output):
             return result
 
         with patch.object(release_restart, "run", save_run):
-            report["restart"][policy] = release_restart.restart_control(policy)
+            result = release_restart.restart_control(policy)
         assert next(segments, None) is None
+        return result
+
+    report["restart"] = {policy: capture_restart(policy) for policy in ("returned", "held")}
     (output / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
 
 
