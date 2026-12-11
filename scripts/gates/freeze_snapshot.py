@@ -32,6 +32,7 @@ SPATIAL_REPLAY_PARITY_FILES = frozenset((
     "visualizer/docs/spatial_replay_v2/PRODUCER_GUIDE.md",
     "visualizer/tests/spatial_replay.test.mjs",
     "visualizer/tools/check_replay_package.py",
+    "visualizer/tools/pack_fields.py",
     "visualizer/tools/pack_replay.py",
     "visualizer/tools/make_replay_fixtures.py",
     "visualizer/tools/replay_schema.py",
