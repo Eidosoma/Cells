@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "title": "cells.run_view@2: a run's view",
+ "title": "cells.run_view@3: a run's view",
  "$comment": "Written by tools/replay_schema.py from the name table (tools/lib/replay_contract.py) and the validator's tables (tools/check_replay_package.py); do not edit by hand. schema/SPATIAL_REPLAY.md is the readable contract.",
  "description": "A run's view (the manifest's runs[].view), at either level. The validators (tools/check_replay_package.py at both levels, src/spatial/check.js and src/spatial/package.js at the play level) hold the rest: every rule that needs an array's values or another document, such as an id that is declared, a time that is a boundary, or a length and a digest.",
  "type": "object",
@@ -16,6 +16,7 @@
   "relationships",
   "representations",
   "domains",
+  "fields",
   "streams",
   "tracks",
   "events",
@@ -27,7 +28,7 @@
  ],
  "properties": {
   "format": {
-   "const": "cells.run_view@2"
+   "const": "cells.run_view@3"
   },
   "schema_version": {
    "$ref": "#/$defs/version"
@@ -271,8 +272,9 @@
     ],
     "properties": {
      "id": {
-      "description": "An entity's id is words (not held to the id form).",
-      "$ref": "#/$defs/words"
+      "description": "An entity's id is words (not held to the id form), at most the id's limit of characters (D1 of the lead's review of the combined head).",
+      "$ref": "#/$defs/words",
+      "maxLength": 256
      },
      "label": {
       "$ref": "#/$defs/words"
@@ -319,6 +321,17 @@
      },
      "frame_id": {
       "$ref": "#/$defs/id"
+     },
+     "taxon": {
+      "description": "An identifier of the NCBI Taxonomy: a whole number from 1, judged by its value; no validator looks it up.",
+      "allOf": [
+       {
+        "$ref": "#/$defs/count"
+       },
+       {
+        "minimum": 1
+       }
+      ]
      }
     }
    }
@@ -377,7 +390,6 @@
      "domain_id",
      "kind",
      "entity_id",
-     "frame_id",
      "epochs"
     ],
     "properties": {
@@ -387,7 +399,8 @@
      "kind": {
       "enum": [
        "material_curve",
-       "surface"
+       "surface",
+       "population"
       ]
      },
      "entity_id": {
@@ -453,7 +466,10 @@
           }
          }
         }
-       }
+       },
+       "required": [
+        "frame_id"
+       ]
       }
      },
      {
@@ -545,14 +561,798 @@
              "type": "string"
             },
             "uniqueItems": true
+           },
+           "face_population": {
+            "type": "object",
+            "required": [
+             "domain_id",
+             "epoch_id"
+            ],
+            "properties": {
+             "domain_id": {
+              "$ref": "#/$defs/id"
+             },
+             "epoch_id": {
+              "$ref": "#/$defs/id"
+             }
+            },
+            "additionalProperties": false,
+            "description": "The population whose members the faces are, face f its row f, and the epoch of it: in place of face_entity_ids (needs populations@1)."
            }
+          },
+          "not": {
+           "required": [
+            "face_entity_ids",
+            "face_population"
+           ]
+          }
+         }
+        }
+       },
+       "required": [
+        "frame_id"
+       ]
+      }
+     },
+     {
+      "if": {
+       "required": [
+        "kind"
+       ],
+       "properties": {
+        "kind": {
+         "const": "population"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "epochs": {
+         "items": {
+          "required": [
+           "arrays",
+           "member_count"
+          ],
+          "properties": {
+           "arrays": {
+            "type": "object",
+            "required": [
+             "numbers"
+            ],
+            "properties": {
+             "numbers": {
+              "description": "The id of the epoch's column numbers: a static uint32 array over ['entity'].",
+              "type": "string"
+             },
+             "birth_s": {
+              "description": "The id of the epoch's column birth_s: a static float64 array over ['entity'].",
+              "type": "string"
+             },
+             "born": {
+              "description": "The id of the epoch's column born: a static uint8 array over ['entity'].",
+              "type": "string"
+             },
+             "death_s": {
+              "description": "The id of the epoch's column death_s: a static float64 array over ['entity'].",
+              "type": "string"
+             },
+             "retired": {
+              "description": "The id of the epoch's column retired: a static uint8 array over ['entity'].",
+              "type": "string"
+             },
+             "parent": {
+              "description": "The id of the epoch's column parent: a static uint32 array over ['entity'].",
+              "type": "string"
+             },
+             "has_parent": {
+              "description": "The id of the epoch's column has_parent: a static uint8 array over ['entity'].",
+              "type": "string"
+             },
+             "from": {
+              "description": "The id of the epoch's column from: a static uint32 array over ['entity'].",
+              "type": "string"
+             },
+             "to": {
+              "description": "The id of the epoch's column to: a static uint32 array over ['entity'].",
+              "type": "string"
+             },
+             "seam": {
+              "description": "The id of the epoch's column seam: a static float64 array over ['entity', 'end', 'xyz'].",
+              "type": "string"
+             },
+             "has_seam": {
+              "description": "The id of the epoch's column has_seam: a static uint8 array over ['entity'].",
+              "type": "string"
+             }
+            }
+           },
+           "member_count": {
+            "description": "The members of the epoch's table, at most 524288 (provisional).",
+            "allOf": [
+             {
+              "$ref": "#/$defs/count"
+             },
+             {
+              "minimum": 1,
+              "maximum": 524288
+             }
+            ]
+           }
+          }
+         }
+        },
+        "of": {
+         "type": "object",
+         "required": [
+          "type",
+          "label"
+         ],
+         "properties": {
+          "type": {
+           "allOf": [
+            {
+             "$ref": "#/$defs/namespaced"
+            },
+            {
+             "if": {
+              "type": "string",
+              "pattern": "^cells\\."
+             },
+             "then": {
+              "enum": [
+               "cells.rotor"
+              ]
+             }
+            }
+           ]
+          },
+          "label": {
+           "$ref": "#/$defs/words"
+          }
+         }
+        },
+        "joins": {
+         "description": "A population of junctions: the population whose members its junctions join.",
+         "$ref": "#/$defs/id"
+        },
+        "from_entity_id": {
+         "description": "Only with joins: one declared entity, the end from of every junction, in place of the column from.",
+         "$ref": "#/$defs/words"
+        },
+        "to_entity_id": {
+         "description": "Only with joins: one declared entity, the end to of every junction, in place of the column to.",
+         "$ref": "#/$defs/words"
+        },
+        "seam_origin": {
+         "description": "Only where its tables give seam: the origin its seams carry, whose places are in the frame of the surface whose faces are the members it joins (that the tables give seam, and that such a surface is declared, are the validators').",
+         "$ref": "#/$defs/origin"
+        }
+       },
+       "required": [
+        "of"
+       ],
+       "allOf": [
+        {
+         "if": {
+          "required": [
+           "from_entity_id"
+          ]
+         },
+         "then": {
+          "required": [
+           "joins"
+          ]
+         }
+        },
+        {
+         "if": {
+          "required": [
+           "to_entity_id"
+          ]
+         },
+         "then": {
+          "required": [
+           "joins"
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "fields": {
+   "description": "The view's fields given by a rule (field_rule@1): required, and empty where there are none.",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "field_id",
+     "label",
+     "entity_id",
+     "frame_id",
+     "quantity",
+     "epochs"
+    ],
+    "properties": {
+     "field_id": {
+      "$ref": "#/$defs/id"
+     },
+     "label": {
+      "$ref": "#/$defs/words"
+     },
+     "entity_id": {
+      "description": "The declared entity the field is of: its medium.",
+      "$ref": "#/$defs/words"
+     },
+     "frame_id": {
+      "$ref": "#/$defs/id"
+     },
+     "quantity": {
+      "allOf": [
+       {
+        "type": "object",
+        "required": [
+         "meaning",
+         "unit",
+         "role"
+        ],
+        "properties": {
+         "meaning": {
+          "$ref": "#/$defs/words"
+         },
+         "unit": {
+          "$ref": "#/$defs/words"
+         },
+         "role": {
+          "enum": [
+           "state",
+           "rate",
+           "cumulative",
+           "categorical",
+           "diagnostic"
+          ]
+         },
+         "components": {
+          "const": [
+           "x",
+           "y",
+           "z"
+          ]
+         },
+         "members": {
+          "description": "The quantity's members, one more axis of its values, last (member): each an id once and a label (needs quantity_members@1).",
+          "type": "array",
+          "items": {
+           "type": "object",
+           "required": [
+            "member_id",
+            "label"
+           ],
+           "properties": {
+            "member_id": {
+             "$ref": "#/$defs/id"
+            },
+            "label": {
+             "$ref": "#/$defs/words"
+            },
+            "low": {
+             "description": "A distribution's bin: its low edge, the bin [low, high).",
+             "$ref": "#/$defs/number"
+            },
+            "high": {
+             "description": "A distribution's bin: its high edge, the bin [low, high).",
+             "$ref": "#/$defs/number"
+            }
+           },
+           "allOf": [
+            {
+             "if": {
+              "required": [
+               "low"
+              ]
+             },
+             "then": {
+              "required": [
+               "high"
+              ]
+             }
+            },
+            {
+             "if": {
+              "required": [
+               "high"
+              ]
+             },
+             "then": {
+              "required": [
+               "low"
+              ]
+             }
+            }
+           ]
+          },
+          "minItems": 1
+         },
+         "directed": {
+          "description": "How a quantity of junctions is signed (needs junctions@1); that every entity of its track is a junction is the validators'.",
+          "enum": [
+           "from_to",
+           "to_minus_from",
+           "from_minus_to"
+          ]
+         },
+         "summary": {
+          "type": "object",
+          "required": [
+           "population_id",
+           "statistic"
+          ],
+          "properties": {
+           "population_id": {
+            "$ref": "#/$defs/id"
+           },
+           "statistic": {
+            "enum": [
+             "count",
+             "sum",
+             "mean",
+             "least",
+             "most",
+             "quantile",
+             "distribution"
+            ]
+           },
+           "of_track_id": {
+            "$ref": "#/$defs/id"
+           },
+           "q": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+           },
+           "where": {
+            "oneOf": [
+             {
+              "type": "object",
+              "required": [
+               "kind",
+               "frame_id",
+               "low",
+               "high"
+              ],
+              "properties": {
+               "kind": {
+                "const": "box"
+               },
+               "frame_id": {
+                "$ref": "#/$defs/id"
+               },
+               "low": {
+                "$ref": "#/$defs/triple"
+               },
+               "high": {
+                "$ref": "#/$defs/triple"
+               }
+              },
+              "additionalProperties": false
+             },
+             {
+              "type": "object",
+              "required": [
+               "kind",
+               "track_id",
+               "value"
+              ],
+              "properties": {
+               "kind": {
+                "const": "category"
+               },
+               "track_id": {
+                "$ref": "#/$defs/id"
+               },
+               "value": {
+                "type": "integer",
+                "minimum": 0
+               }
+              },
+              "additionalProperties": false
+             }
+            ]
+           }
+          },
+          "additionalProperties": false,
+          "description": "A summary recorded over a population (needs populations@1): what this quantity of the population's own entity is a statistic of."
+         }
+        },
+        "allOf": [
+         {
+          "if": {
+           "required": [
+            "role"
+           ],
+           "properties": {
+            "role": {
+             "const": "categorical"
+            }
+           }
+          },
+          "then": {
+           "required": [
+            "categories"
+           ],
+           "properties": {
+            "categories": {
+             "type": "object",
+             "minProperties": 1,
+             "propertyNames": {
+              "pattern": "^(0|[1-9][0-9]*)$"
+             },
+             "additionalProperties": {
+              "$ref": "#/$defs/words"
+             }
+            },
+            "components": false,
+            "members": false,
+            "directed": false
+           }
+          }
+         },
+         {
+          "if": {
+           "required": [
+            "components"
+           ]
+          },
+          "then": {
+           "required": [
+            "basis_frame_id"
+           ],
+           "properties": {
+            "basis_frame_id": {
+             "$ref": "#/$defs/id"
+            },
+            "members": false,
+            "directed": false
+           }
+          }
+         }
+        ]
+       },
+       {
+        "properties": {
+         "components": false,
+         "directed": false,
+         "sampled_from": false,
+         "role": {
+          "not": {
+           "const": "categorical"
           }
          }
         }
        }
-      }
+      ]
+     },
+     "epochs": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "epoch_id",
+        "start_s",
+        "end_s"
+       ],
+       "properties": {
+        "epoch_id": {
+         "$ref": "#/$defs/id"
+        },
+        "start_s": {
+         "$ref": "#/$defs/number"
+        },
+        "end_s": {
+         "$ref": "#/$defs/number_or_null"
+        },
+        "rule": {
+         "type": "object",
+         "required": [
+          "form",
+          "region",
+          "origin"
+         ],
+         "properties": {
+          "form": {
+           "enum": [
+            "uniform",
+            "gradient",
+            "step"
+           ]
+          },
+          "region": {
+           "type": "object",
+           "required": [
+            "kind"
+           ],
+           "properties": {
+            "kind": {
+             "enum": [
+              "everywhere",
+              "box"
+             ]
+            }
+           },
+           "allOf": [
+            {
+             "if": {
+              "required": [
+               "kind"
+              ],
+              "properties": {
+               "kind": {
+                "const": "everywhere"
+               }
+              }
+             },
+             "then": {
+              "required": [],
+              "properties": {
+               "low": false,
+               "high": false
+              }
+             }
+            },
+            {
+             "if": {
+              "required": [
+               "kind"
+              ],
+              "properties": {
+               "kind": {
+                "const": "box"
+               }
+              }
+             },
+             "then": {
+              "required": [
+               "low",
+               "high"
+              ],
+              "properties": {
+               "low": {
+                "$ref": "#/$defs/triple"
+               },
+               "high": {
+                "$ref": "#/$defs/triple"
+               }
+              }
+             }
+            }
+           ]
+          },
+          "origin": {
+           "$ref": "#/$defs/origin"
+          }
+         },
+         "allOf": [
+          {
+           "if": {
+            "required": [
+             "form"
+            ],
+            "properties": {
+             "form": {
+              "const": "uniform"
+             }
+            }
+           },
+           "then": {
+            "required": [
+             "value"
+            ],
+            "properties": {
+             "value": {
+              "$ref": "#/$defs/number"
+             },
+             "at": false,
+             "gradient": false,
+             "below": false,
+             "above": false,
+             "normal": false
+            }
+           }
+          },
+          {
+           "if": {
+            "required": [
+             "form"
+            ],
+            "properties": {
+             "form": {
+              "const": "gradient"
+             }
+            }
+           },
+           "then": {
+            "required": [
+             "value",
+             "at",
+             "gradient"
+            ],
+            "properties": {
+             "value": {
+              "$ref": "#/$defs/number"
+             },
+             "at": {
+              "$ref": "#/$defs/triple"
+             },
+             "gradient": {
+              "$ref": "#/$defs/triple"
+             },
+             "below": false,
+             "above": false,
+             "normal": false
+            }
+           }
+          },
+          {
+           "if": {
+            "required": [
+             "form"
+            ],
+            "properties": {
+             "form": {
+              "const": "step"
+             }
+            }
+           },
+           "then": {
+            "required": [
+             "below",
+             "above",
+             "at",
+             "normal"
+            ],
+            "properties": {
+             "below": {
+              "$ref": "#/$defs/number"
+             },
+             "above": {
+              "$ref": "#/$defs/number"
+             },
+             "at": {
+              "$ref": "#/$defs/triple"
+             },
+             "normal": {
+              "description": "Three numbers, a unit vector (rule 7: its norm is the validators').",
+              "$ref": "#/$defs/triple"
+             },
+             "value": false,
+             "gradient": false
+            }
+           }
+          }
+         ]
+        },
+        "grid": {
+         "type": "object",
+         "required": [
+          "shape",
+          "low",
+          "spacing",
+          "values_at"
+         ],
+         "properties": {
+          "shape": {
+           "type": "array",
+           "items": {
+            "allOf": [
+             {
+              "$ref": "#/$defs/count"
+             },
+             {
+              "minimum": 1
+             }
+            ]
+           },
+           "minItems": 3,
+           "maxItems": 3
+          },
+          "low": {
+           "$ref": "#/$defs/triple"
+          },
+          "spacing": {
+           "$ref": "#/$defs/triple"
+          },
+          "values_at": {
+           "enum": [
+            "cell",
+            "node"
+           ]
+          },
+          "between": {
+           "enum": [
+            "sample_only",
+            "linear"
+           ]
+          },
+          "basis": {
+           "$ref": "#/$defs/words"
+          },
+          "arrays": {
+           "type": "object",
+           "properties": {
+            "present": {
+             "$ref": "#/$defs/id"
+            }
+           },
+           "additionalProperties": false
+          }
+         },
+         "additionalProperties": false,
+         "allOf": [
+          {
+           "if": {
+            "required": [
+             "values_at"
+            ],
+            "properties": {
+             "values_at": {
+              "const": "node"
+             }
+            }
+           },
+           "then": {
+            "required": [
+             "between"
+            ]
+           },
+           "else": {
+            "properties": {
+             "between": false
+            }
+           }
+          },
+          {
+           "if": {
+            "required": [
+             "between"
+            ],
+            "properties": {
+             "between": {
+              "const": "linear"
+             }
+            }
+           },
+           "then": {
+            "required": [
+             "basis"
+            ]
+           },
+           "else": {
+            "properties": {
+             "basis": false
+            }
+           }
+          }
+         ]
+        }
+       },
+       "oneOf": [
+        {
+         "required": [
+          "rule"
+         ]
+        },
+        {
+         "required": [
+          "grid"
+         ]
+        }
+       ]
+      },
+      "minItems": 1
      }
-    ]
+    }
    }
   },
   "streams": {
@@ -722,6 +1522,9 @@
        "says": {
         "$ref": "#/$defs/words"
        },
+       "label": {
+        "$ref": "#/$defs/words"
+       },
        "model": {
         "$ref": "#/$defs/words"
        },
@@ -752,7 +1555,112 @@
          "$ref": "#/$defs/words"
         }
        },
-       "stage": false
+       "stage": false,
+       "pieces": {
+        "description": "The named pieces of code that compute what the entry applies to; no validator looks one up.",
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "id",
+          "role"
+         ],
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*\\.[a-z][A-Za-z0-9_]*@(0|[1-9][0-9]*)$"
+          },
+          "role": {
+           "enum": [
+            "model",
+            "kind",
+            "law",
+            "operator"
+           ]
+          }
+         },
+         "additionalProperties": false
+        },
+        "minItems": 1
+       },
+       "parameters": {
+        "description": "The numbers the pieces ran with: each a parameter the manifest declares, its value and where it comes from.",
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "parameter_id",
+          "value",
+          "source"
+         ],
+         "properties": {
+          "parameter_id": {
+           "$ref": "#/$defs/id"
+          },
+          "value": {
+           "description": "A number (finite), words, or true or false, as a run's parameter is; equal to the run's own where it gives the parameter, the kind judged first.",
+           "type": [
+            "number",
+            "string",
+            "boolean"
+           ]
+          },
+          "source": {
+           "$ref": "#/$defs/words"
+          }
+         },
+         "additionalProperties": false
+        },
+        "minItems": 1
+       },
+       "reads": {
+        "type": "object",
+        "properties": {
+         "tracks": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+         },
+         "fields": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+         }
+        },
+        "additionalProperties": false,
+        "minProperties": 1,
+        "description": "What the component takes in: tracks and fields the view declares."
+       },
+       "sets": {
+        "type": "object",
+        "properties": {
+         "tracks": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+         },
+         "event_kinds": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/namespaced"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+         }
+        },
+        "additionalProperties": false,
+        "minProperties": 1,
+        "description": "What the component determines: tracks the view declares and kinds of event."
+       }
       }
      }
     },
@@ -821,7 +1729,12 @@
          "source",
          "packaging"
         ]
-       }
+       },
+       "label": false,
+       "pieces": false,
+       "parameters": false,
+       "reads": false,
+       "sets": false
       }
      }
     },
@@ -881,12 +1794,173 @@
        "context_only": {
         "type": "boolean"
        },
-       "stage": false
+       "stage": false,
+       "label": false,
+       "pieces": false,
+       "parameters": false,
+       "reads": false,
+       "sets": false
       }
      }
     }
    },
    "additionalProperties": false
+  },
+  "body_models": {
+   "description": "Optional (revision 2.0, step 8): the run's body models; a view that lists any requires body_model@1.",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "body_model_id",
+     "entity_id",
+     "kind",
+     "origin",
+     "ports"
+    ],
+    "properties": {
+     "body_model_id": {
+      "$ref": "#/$defs/id"
+     },
+     "entity_id": {
+      "$ref": "#/$defs/words"
+     },
+     "kind": {
+      "enum": [
+       "rod_bacterium"
+      ]
+     },
+     "taxon": {
+      "description": "An identifier of the NCBI Taxonomy: a whole number from 1, judged by its value; no validator looks it up.",
+      "allOf": [
+       {
+        "$ref": "#/$defs/count"
+       },
+       {
+        "minimum": 1
+       }
+      ]
+     },
+     "origin": {
+      "allOf": [
+       {
+        "$ref": "#/$defs/origin"
+       },
+       {
+        "properties": {
+         "kind": {
+          "const": "illustrative"
+         }
+        }
+       }
+      ]
+     },
+     "ports": {
+      "type": "object",
+      "properties": {
+       "pose": {
+        "type": "object",
+        "required": [
+         "frame_id"
+        ],
+        "properties": {
+         "frame_id": {
+          "$ref": "#/$defs/id"
+         }
+        },
+        "additionalProperties": false
+       },
+       "shape": {
+        "type": "object",
+        "required": [
+         "representation_id",
+         "stands_for"
+        ],
+        "properties": {
+         "representation_id": {
+          "$ref": "#/$defs/id"
+         },
+         "stands_for": {
+          "$ref": "#/$defs/words"
+         }
+        },
+        "additionalProperties": false
+       },
+       "turning": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "entity_id",
+          "frame_id",
+          "role",
+          "leaves",
+          "foot"
+         ],
+         "properties": {
+          "entity_id": {
+           "$ref": "#/$defs/words"
+          },
+          "frame_id": {
+           "$ref": "#/$defs/id"
+          },
+          "role": {
+           "$ref": "#/$defs/words"
+          },
+          "leaves": {
+           "enum": [
+            "+axis",
+            "-axis"
+           ]
+          },
+          "foot": {
+           "enum": [
+            "mount",
+            "placed"
+           ]
+          },
+          "state_track_id": {
+           "$ref": "#/$defs/id"
+          }
+         },
+         "additionalProperties": false
+        },
+        "minItems": 1
+       },
+       "places": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "track_id",
+          "place",
+          "display"
+         ],
+         "properties": {
+          "track_id": {
+           "$ref": "#/$defs/id"
+          },
+          "place": {
+           "$ref": "#/$defs/words"
+          },
+          "display": {
+           "enum": [
+            "tint",
+            "beads",
+            "level"
+           ]
+          }
+         },
+         "additionalProperties": false
+        },
+        "minItems": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    "additionalProperties": false
+   }
   },
   "required_capabilities": {
    "$ref": "#/$defs/required_capabilities"
@@ -913,7 +1987,7 @@
   "id": {
    "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
    "type": "string",
-   "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+   "pattern": "^(?=.{1,256}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
   },
   "path": {
    "description": "A path inside the package: relative, with forward slashes, no `.` or `..` part, no empty part, no drive letter, and only letters, digits, dot, dash and underscore.",
@@ -923,7 +1997,7 @@
   "namespaced": {
    "description": "<namespace>.<word>: two parts of lower-case letters, digits and underscores, each from a letter, with one dot between them.",
    "type": "string",
-   "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+   "pattern": "^(?=.{1,256}$)[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
   },
   "number": {
    "description": "A finite 64-bit number. JSON holds no NaN or Infinity, the validators refuse a document that writes one, and a number too large for 64 bits is refused by its field's own code.",
@@ -942,9 +2016,9 @@
    "maximum": 9007199254740991
   },
   "version": {
-   "description": "The schema version: 2.x.y, in ASCII digits.",
+   "description": "The schema version: 3.x.y, in ASCII digits.",
    "type": "string",
-   "pattern": "^2\\.[0-9]+\\.[0-9]+$"
+   "pattern": "^3\\.[0-9]+\\.[0-9]+$"
   },
   "required_capabilities": {
    "description": "Capabilities a reader must have: each one this contract defines (a reserved one is refused by name).",
@@ -966,7 +2040,13 @@
      "lifetimes@1",
      "shape_forms@1",
      "quantity_members@1",
-     "junctions@1"
+     "junctions@1",
+     "field_rule@1",
+     "array_bricks@1",
+     "field_grid@1",
+     "field_exchange@1",
+     "populations@1",
+     "body_model@1"
     ]
    }
   },
@@ -1034,7 +2114,6 @@
    "required": [
     "track_id",
     "kind",
-    "entity_ids",
     "stream_id",
     "segments",
     "origin"
@@ -1052,7 +2131,9 @@
       "quantity",
       "curve",
       "material_frames",
-      "surface"
+      "surface",
+      "field",
+      "exchange"
      ]
     },
     "entity_ids": {
@@ -1062,6 +2143,10 @@
      },
      "minItems": 1,
      "uniqueItems": true
+    },
+    "population_id": {
+     "description": "The population whose members the track's values lie on, in place of entity_ids (needs populations@1).",
+     "$ref": "#/$defs/id"
     },
     "stream_id": {
      "$ref": "#/$defs/id"
@@ -1291,8 +2376,42 @@
             },
             "label": {
              "$ref": "#/$defs/words"
+            },
+            "low": {
+             "description": "A distribution's bin: its low edge, the bin [low, high).",
+             "$ref": "#/$defs/number"
+            },
+            "high": {
+             "description": "A distribution's bin: its high edge, the bin [low, high).",
+             "$ref": "#/$defs/number"
             }
-           }
+           },
+           "allOf": [
+            {
+             "if": {
+              "required": [
+               "low"
+              ]
+             },
+             "then": {
+              "required": [
+               "high"
+              ]
+             }
+            },
+            {
+             "if": {
+              "required": [
+               "high"
+              ]
+             },
+             "then": {
+              "required": [
+               "low"
+              ]
+             }
+            }
+           ]
           },
           "minItems": 1
          },
@@ -1303,6 +2422,100 @@
            "to_minus_from",
            "from_minus_to"
           ]
+         },
+         "summary": {
+          "type": "object",
+          "required": [
+           "population_id",
+           "statistic"
+          ],
+          "properties": {
+           "population_id": {
+            "$ref": "#/$defs/id"
+           },
+           "statistic": {
+            "enum": [
+             "count",
+             "sum",
+             "mean",
+             "least",
+             "most",
+             "quantile",
+             "distribution"
+            ]
+           },
+           "of_track_id": {
+            "$ref": "#/$defs/id"
+           },
+           "q": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+           },
+           "where": {
+            "oneOf": [
+             {
+              "type": "object",
+              "required": [
+               "kind",
+               "frame_id",
+               "low",
+               "high"
+              ],
+              "properties": {
+               "kind": {
+                "const": "box"
+               },
+               "frame_id": {
+                "$ref": "#/$defs/id"
+               },
+               "low": {
+                "$ref": "#/$defs/triple"
+               },
+               "high": {
+                "$ref": "#/$defs/triple"
+               }
+              },
+              "additionalProperties": false
+             },
+             {
+              "type": "object",
+              "required": [
+               "kind",
+               "track_id",
+               "value"
+              ],
+              "properties": {
+               "kind": {
+                "const": "category"
+               },
+               "track_id": {
+                "$ref": "#/$defs/id"
+               },
+               "value": {
+                "type": "integer",
+                "minimum": 0
+               }
+              },
+              "additionalProperties": false
+             }
+            ]
+           }
+          },
+          "additionalProperties": false,
+          "description": "A summary recorded over a population (needs populations@1): what this quantity of the population's own entity is a statistic of."
+         },
+         "sampled_from": {
+          "description": "The field this quantity's values were sampled from, at each entity's place: an object that names a declared field of the same unit (the validators hold both).",
+          "type": "object",
+          "required": [
+           "field_id"
+          ],
+          "properties": {
+           "field_id": {
+            "$ref": "#/$defs/id"
+           }
+          }
          }
         },
         "allOf": [
@@ -1633,8 +2846,7 @@
      },
      "then": {
       "required": [
-       "parent_frame_id",
-       "frame_ids"
+       "parent_frame_id"
       ],
       "properties": {
        "parent_frame_id": {
@@ -1747,6 +2959,23 @@
            }
           }
          }
+        }
+       },
+       {
+        "if": {
+         "required": [
+          "population_id"
+         ]
+        },
+        "then": {
+         "properties": {
+          "frame_ids": false
+         }
+        },
+        "else": {
+         "required": [
+          "frame_ids"
+         ]
         }
        }
       ]
@@ -2320,6 +3549,304 @@
        }
       ]
      }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "field"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "field_id",
+       "entity_ids"
+      ],
+      "properties": {
+       "field_id": {
+        "$ref": "#/$defs/id"
+       },
+       "entity_ids": {
+        "maxItems": 1
+       },
+       "population_id": false
+      },
+      "allOf": [
+       {
+        "properties": {
+         "segments": {
+          "items": {
+           "type": "object",
+           "required": [
+            "arrays",
+            "interpolation",
+            "topology_epoch"
+           ],
+           "properties": {
+            "arrays": {
+             "type": "object",
+             "required": [
+              "value"
+             ],
+             "properties": {
+              "value": {
+               "type": "string"
+              },
+              "validity": {
+               "type": "string"
+              }
+             }
+            },
+            "interpolation": {
+             "type": "object",
+             "required": [
+              "value"
+             ],
+             "properties": {
+              "value": {
+               "enum": [
+                "linear",
+                "hold",
+                "sample_only"
+               ]
+              }
+             },
+             "if": {
+              "anyOf": [
+               {
+                "required": [
+                 "value"
+                ],
+                "properties": {
+                 "value": {
+                  "enum": [
+                   "linear"
+                  ]
+                 }
+                }
+               }
+              ]
+             },
+             "then": {
+              "required": [
+               "max_gap_s",
+               "basis"
+              ],
+              "properties": {
+               "max_gap_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+               },
+               "basis": {
+                "$ref": "#/$defs/words"
+               }
+              }
+             }
+            },
+            "topology_epoch": {
+             "type": "string"
+            },
+            "levels": {
+             "type": "array",
+             "items": {
+              "type": "object",
+              "required": [
+               "factor",
+               "value",
+               "validity"
+              ],
+              "properties": {
+               "factor": {
+                "allOf": [
+                 {
+                  "$ref": "#/$defs/count"
+                 },
+                 {
+                  "minimum": 2
+                 }
+                ]
+               },
+               "value": {
+                "$ref": "#/$defs/id"
+               },
+               "validity": {
+                "$ref": "#/$defs/id"
+               }
+              },
+              "additionalProperties": false
+             },
+             "minItems": 1
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "exchange"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "field_id",
+       "amount"
+      ],
+      "properties": {
+       "field_id": {
+        "$ref": "#/$defs/id"
+       },
+       "amount": {
+        "type": "object",
+        "required": [
+         "meaning",
+         "unit",
+         "positive"
+        ],
+        "properties": {
+         "meaning": {
+          "$ref": "#/$defs/words"
+         },
+         "unit": {
+          "$ref": "#/$defs/words"
+         },
+         "positive": {
+          "enum": [
+           "from_field",
+           "to_field"
+          ]
+         }
+        },
+        "additionalProperties": false
+       }
+      },
+      "allOf": [
+       {
+        "properties": {
+         "segments": {
+          "items": {
+           "type": "object",
+           "required": [
+            "arrays",
+            "interpolation",
+            "topology_epoch"
+           ],
+           "properties": {
+            "arrays": {
+             "type": "object",
+             "required": [
+              "cell",
+              "amount",
+              "validity"
+             ],
+             "properties": {
+              "cell": {
+               "type": "string"
+              },
+              "amount": {
+               "type": "string"
+              },
+              "validity": {
+               "type": "string"
+              }
+             }
+            },
+            "interpolation": {
+             "type": "object",
+             "required": [
+              "cell",
+              "amount"
+             ],
+             "properties": {
+              "cell": {
+               "enum": [
+                "sample_only"
+               ]
+              },
+              "amount": {
+               "enum": [
+                "sample_only"
+               ]
+              }
+             }
+            },
+            "topology_epoch": {
+             "type": "string"
+            },
+            "population_epoch": {
+             "description": "The epoch of the track's population that holds the entry, for an exchange of a population's members (its grid epoch is its topology_epoch).",
+             "type": "string"
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "oneOf": [
+      {
+       "required": [
+        "entity_ids"
+       ]
+      },
+      {
+       "required": [
+        "population_id"
+       ]
+      }
+     ]
+    },
+    {
+     "if": {
+      "required": [
+       "population_id"
+      ]
+     },
+     "then": {
+      "properties": {
+       "kind": {
+        "enum": [
+         "position",
+         "direction",
+         "rigid_pose",
+         "phase",
+         "quantity",
+         "exchange"
+        ]
+       },
+       "association": {
+        "const": "entity"
+       },
+       "segments": {
+        "items": {
+         "required": [
+          "topology_epoch"
+         ],
+         "properties": {
+          "topology_epoch": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
     }
    ]
   },
@@ -2327,7 +3854,6 @@
    "type": "object",
    "required": [
     "representation_id",
-    "entity_id",
     "frame_id",
     "kind",
     "origin"
@@ -2338,6 +3864,10 @@
     },
     "entity_id": {
      "$ref": "#/$defs/words"
+    },
+    "population_id": {
+     "description": "The population drawn, the shape once for each member alive, in place of entity_id (needs populations@1).",
+     "$ref": "#/$defs/id"
     },
     "frame_id": {
      "$ref": "#/$defs/id"
@@ -2459,6 +3989,12 @@
         "required": [
          "position_track_id"
         ]
+       },
+       {
+        "required": [
+         "pose_track_id",
+         "population_id"
+        ]
        }
       ]
      }
@@ -2533,6 +4069,12 @@
        {
         "required": [
          "position_track_id"
+        ]
+       },
+       {
+        "required": [
+         "pose_track_id",
+         "population_id"
         ]
        }
       ]
@@ -2866,6 +4408,67 @@
        "see_through": false,
        "position": false
       }
+     }
+    },
+    {
+     "oneOf": [
+      {
+       "required": [
+        "entity_id"
+       ]
+      },
+      {
+       "required": [
+        "population_id"
+       ]
+      }
+     ]
+    },
+    {
+     "if": {
+      "required": [
+       "population_id"
+      ]
+     },
+     "then": {
+      "properties": {
+       "kind": {
+        "enum": [
+         "marker",
+         "sphere",
+         "capsule",
+         "heading_glyph",
+         "ellipsoid",
+         "cylinder",
+         "ring",
+         "cone",
+         "box",
+         "helix"
+        ]
+       },
+       "position": false,
+       "position_track_id": {
+        "$ref": "#/$defs/id"
+       },
+       "pose_track_id": {
+        "$ref": "#/$defs/id"
+       },
+       "direction_track_id": {
+        "$ref": "#/$defs/id"
+       }
+      },
+      "oneOf": [
+       {
+        "required": [
+         "position_track_id"
+        ]
+       },
+       {
+        "required": [
+         "pose_track_id"
+        ]
+       }
+      ]
      }
     }
    ]

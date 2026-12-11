@@ -3,7 +3,8 @@
 //
 // A state is a quantity of one number that is a category, or that is held from each sample to the next: it keeps a
 // value and then takes another. One member of a held quantity that lists members is a state too: the member the view
-// has chosen of that quantity, so that the steps follow the choice of member where it changes. Chosen, the timeline's
+// has chosen of that quantity, so that the steps follow the choice of member where it changes. So is the member of a
+// population chosen on the page: each state of its population at its row, as an entity's (memberStates). Chosen, the timeline's
 // steps (its arrow keys, the card's two buttons) go from change to change of it: of one state of one part, or of
 // every state of a part. A step rests just before a change first, where
 // the run has another state there, and then at it (src/spatial/changes.js), on the playhead's own clock. With two runs
@@ -13,7 +14,9 @@
 // The choice lives here, on the view's workbench; the card reads it and holds none.
 
 import { offered, offeredMembers } from "../charts/sheet.js";
+import { memberFits } from "../charts/members.js";
 import { changesOf, neighbourChange, sidesAt } from "../spatial/changes.js";
+import { isMemberOf, memberName, numberOf } from "./spatial_population.js";
 
 export class StepChoice {
   constructor(view) {
@@ -35,7 +38,23 @@ export class StepChoice {
       const member = item.members.find((one) => one.member_id === this.view.memberOf?.(item.track_id)?.member_id) ?? item.members[0];
       return member ? [{ ...item, member_id: member.member_id, label: `${item.label}: ${member.label}` }] : [];
     });
-    return [...offered(runs).filter((item) => item.category || item.held), ...ofMembers];
+    return [...offered(runs).filter((item) => item.category || item.held), ...ofMembers, ...this.memberStates()];
+  }
+
+  /**
+   * The states of the member of a population chosen on the page (populations@1), as an entity's are: each quantity of
+   * its population of one number that is a category or is held, at the member's row, where one member's series of it
+   * fits what a chart of one member reads (src/charts/members.js, memberFits). Its `entity_id` is the member's id.
+   */
+  memberStates() {
+    const chosen = this.view.chosenMember?.();
+    if (!chosen) return [];
+    const run = chosen.arm.run, population = [...(run.populations?.values() ?? [])].find((item) => isMemberOf(chosen.member, item.id));
+    if (!population) return [];
+    const held = (track) => [...track.entries.values()].every((entry) => entry?.policy.value === "hold");
+    return [...run.tracks.values()]
+      .filter((track) => track.population === population && track.kind === "quantity" && !track.members && !track.onPoints && Object.keys(track.layout ?? {}).length === 1 && track.layout.value === 1 && (track.categories || held(track)) && memberFits(run, track.id))
+      .map((track) => ({ track_id: track.id, entity_id: chosen.member, label: `${track.label} · ${memberName(run, population, numberOf(chosen.member))}`, category: Boolean(track.categories), held: held(track), member: true }));
   }
 
   /** What the steps can stop at besides saved samples: [{ id, label, states }], each state alone, then every state of a part that has several. */
@@ -78,7 +97,9 @@ export class StepChoice {
     const arms = view.arms, lining = view.lining, at = new Map(); // a playhead time -> who changes there
     for (const arm of arms) {
       for (const state of chosen.states) {
-        if (!arm.run.tracks.get(state.track_id)?.entities.includes(state.entity_id)) continue;
+        // A member's state (memberStates) is read as one member's series of its population's track (src/charts/members.js).
+        const track = arm.run.tracks.get(state.track_id);
+        if (!(track?.population ? isMemberOf(state.entity_id, track.population.id) : track?.entities?.includes(state.entity_id))) continue;
         const series = await view.series.read(arm.run, state.track_id, state.entity_id, state.member_id ?? null);
         for (const own of changesOf(series)) {
           const time = lining.stop(arm.k, own);

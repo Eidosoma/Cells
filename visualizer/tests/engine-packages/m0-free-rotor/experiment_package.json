@@ -1,6 +1,6 @@
 {
- "format": "cells.experiment_package@2",
- "schema_version": "2.0.0",
+ "format": "cells.experiment_package@3",
+ "schema_version": "3.0.0",
  "level": "source",
  "experiment": {
   "id": "m0-free-rotor",
@@ -18,6 +18,23 @@
    "label": "A free overdamped rotor of the engine's model"
   }
  ],
+ "parameters": [
+  {
+   "parameter_id": "drag_pN_nm_s_per_rad",
+   "label": "Drag on the rotor",
+   "unit": "pN nm s/rad"
+  },
+  {
+   "parameter_id": "step_s",
+   "label": "Time step",
+   "unit": "s"
+  },
+  {
+   "parameter_id": "end_s",
+   "label": "End of the run",
+   "unit": "s"
+  }
+ ],
  "runs": [
   {
    "run_id": "drag-1x",
@@ -27,20 +44,6 @@
    "source_arrays": "runs/drag-1x/source_arrays.json",
    "parameters": {
     "drag_pN_nm_s_per_rad": 0.25,
-    "torque_pN_nm": [
-     [
-      0.0,
-      8.0
-     ],
-     [
-      2.0,
-      -8.0
-     ],
-     [
-      3.0,
-      0.0
-     ]
-    ],
     "step_s": 0.015625,
     "end_s": 3.5
    }
@@ -53,23 +56,24 @@
    "source_arrays": "runs/drag-2x/source_arrays.json",
    "parameters": {
     "drag_pN_nm_s_per_rad": 0.5,
-    "torque_pN_nm": [
-     [
-      0.0,
-      8.0
-     ],
-     [
-      2.0,
-      -8.0
-     ],
-     [
-      3.0,
-      0.0
-     ]
-    ],
     "step_s": 0.015625,
     "end_s": 3.5
    }
+  }
+ ],
+ "comparisons": [
+  {
+   "comparison_id": "across-the-drag",
+   "kind": "sweep",
+   "label": "At one drag and at twice that drag",
+   "says": "The same free rotor under the same schedule of the outside torque, at the drags 0.25 and 0.5 pN nm s/rad: with no inertia the speed is the torque over the drag.",
+   "cases": [
+    "drag-1x",
+    "drag-2x"
+   ],
+   "parameter_ids": [
+    "drag_pN_nm_s_per_rad"
+   ]
   }
  ],
  "provenance": {
@@ -78,15 +82,11 @@
   "kind": "cells.kind.transporter@1",
   "recorder": {
    "module": "cells.records.spatial_replay",
-   "version": "0.1.0"
+   "version": "0.4.0"
   },
   "source": {
-   "frozen_snapshot": true,
-   "git_revision": "abd21c06f222d54d37ad34f81fb650cacdc1edf1",
-   "clean": true,
-   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "snapshot_manifest_sha256": "9c35db1dabe5d3d649632f787665f55c3d0a1050425ea17f1201713937e46d80",
-   "snapshot_name": "snap-head-9eb9769ed"
+   "frozen_snapshot": false,
+   "says": "Made from a checkout, not from a frozen snapshot: the engine's source is not named by a snapshot's identity, and the run is for development only."
   }
  },
  "visibility": "public",
@@ -98,5 +98,5 @@
   "raw_binary@1"
  ],
  "optional_capabilities": [],
- "created_utc": "2026-12-01T22:34:26Z"
+ "created_utc": "2026-12-10T15:48:42Z"
 }

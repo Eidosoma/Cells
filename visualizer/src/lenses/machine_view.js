@@ -40,8 +40,9 @@ const FRAME = { tall: 0.17, wide: 0.1, middle: 0.042, polar: 1.12, aside: 0.28 }
 // the last the closer view ends by itself.
 const VEIL = { near: 1.35, far: 2.7, ends: 3.2 };
 // What each role of a part wears: a token of the page's palette (checked with the others), how opaque, and
-// whether it is glass. A mark and its swept form wear the page's high-contrast neutral against the rotor.
-const ROLES = {
+// whether it is glass. A mark and its swept form wear the page's high-contrast neutral against the rotor. Shared with
+// the body models' machine at a turning part's foot (src/bodies/rod_bacterium.js), which wears the same.
+export const ROLES = {
   membrane: { token: "bioMembrane", opacity: 0.32, glass: true },
   wall: { token: "ghost", opacity: 0.36, glass: true },
   rotor: { token: "bioProtein", opacity: 1 },

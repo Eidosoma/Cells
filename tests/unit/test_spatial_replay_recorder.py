@@ -32,9 +32,9 @@ claim is tested once, with a planted error it must catch (D187):
    by hand, a clean run with a patch, a clean that is not true or false, and a statement of none
    of the three forms.
 5. The same input gives the same bytes; the validator passes what the recorder wrote and refuses
-   a planted breach of it (one byte of its data). The recorder's version, 0.3.0, is one word of
-   provenance in the manifest and the evidence and nowhere else: the toy, on entities alone,
-   written with 0.2.0 in its place differs from it in that word only.
+   a planted breach of it (one byte of its data). The recorder's version, 0.4.0, is one
+   word of provenance in the manifest and the evidence and nowhere else: the toy, on entities
+   alone, written with 0.3.0 in its place differs from it in that word only.
 6. The recorder imports no model, kind, operator, registry or execution code and no JAX, and the
    validator, its table and its NPY reader the standard library alone: by an AST scan of full
    module names (planted: `import jax`, `from cells.models import x`, `from cells.records import
@@ -69,18 +69,82 @@ What revision 1.7 of the contract added, which the recorder writes since 0.3.0:
    relationships, the sign, the segment) and from none of them, and a member count that does not
    fit is refused with nothing written (a row of claim 2).
 
+What revision 2.0's step 2 adds (COMPARISONS.md), written since 0.4.0:
+12. A package's parameters and its comparisons are written as given: with no comparison stated,
+   both lists are written and each run gives its parameters (an empty object where it gives none);
+   two repeats with their numbers and a third case, with a sweep over a declared parameter,
+   written as given. Planted: the third case at the first's value, which gives the sweep one point
+   twice, refused with nothing written. Four rows of claim 2 refuse what a validator would refuse:
+   an undeclared parameter, a replicate that is true, a comparison of a case no run has, and a
+   sweep over a parameter a run gives words for.
+
+What revision 2.0's step 3 adds (FIELDS.md), written since 0.4.0:
+13. A field given by a rule is written as given, its epochs in order, each with its rule, the run
+   requiring field_rule@1, and a quantity sampled_from it passes as declared (its row at a change
+   of the rule masked as its at_boundary says); a run with no field writes the section, empty. The
+   engine's one evaluation of a rule (field_value) gives, as bits, the values written down by hand:
+   what a body met on its path, the limit from the left at the change, a step's sum of -0.0 above
+   its plane and the smallest number below 0 below it, a gradient's terms added strictly from the
+   left, a uniform -0.0, a box's face in it and one step past it out, and an epoch's first instant
+   and end on both sides. Five rows of claim 2 refuse, with nothing written: an epoch that gives
+   both a rule and a grid (a grid refused by name until step 6) and a time of 32 bits; and what a
+   validator would refuse, a rule's number that is not finite, a box whose low is not below its
+   high, and a quantity sampled_from a field the run has not. Revision 2.0, step 6: a field given
+   on a grid is written with its samples as given (one test), and six rows of claim 2 refuse a
+   grid of the wrong form, a vector field, a present mask that is not the grid's, values of 16
+   bits, a mask that is not 0 and 1, and samples on a segment across the change of epochs.
+
+What revision 2.0's step 4 adds (FIELDS.md, "Storage"; POPULATIONS.md, answer 12), written since
+0.4.0:
+14. Each chunk of an array a scale is read from gives the least and the most of its values read,
+   written down by hand: the toy's speed, level and setting, each segment's own, a masked row left
+   out; with members, one pair over the whole chunk; no other array gives either, and no array maps
+   an entity axis. Planted, each refused by the validator (chunk.range): a least one step of a
+   64-bit number above the true one, and a least and a most on a mask. A row of claim 2 refuses a
+   value that is not finite, with nothing written.
+
+What revision 2.0's step 5 adds (POPULATIONS.md), written since 0.4.0:
+15. A population is one declaration, its tables as handed in and named by the recorder, and one
+   shape for every member; each of its tracks one array for each epoch, each entry naming its
+   epoch, masked where a member is not alive, read from its table (a segment's last row before a
+   cut on the side before), against masks written down by hand; a followed member's own track
+   masked until its birth; populations@1 and lifetimes@1 worked out. Planted: a mask of the
+   producer's that gives a member a value before its birth, refused with nothing written. Rows of
+   claim 2 refuse what a validator would refuse: a number used twice in a table, a member its own
+   parent, an epoch of more members than the limit, a pose of a population that gives frames; a
+   junction's end given no way, both its ends at one member, an end no number of the population
+   it joins, a surface's epoch of more faces than its population's members, and one that names
+   its faces both ways; a summary with no statistic, of no quantity, or whose bins overlap. Three
+   summaries are written as given (a count in a box, a mean, a distribution). A large sheet
+   (revision 2.0, step 5, its second half) is written through its populations: a surface's epochs
+   naming the
+   cells' population for their faces, a population of junctions joining it by its columns, and
+   junctions@1 worked out.
+
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
 questions 2 and 9, Open 7). Its seconds: 2.88 s cold on one CPU under
 ``scripts/test_tiers.py measure`` (pytest 2.02 s; 10 passed, JAX compilation cache disabled),
 placed in tier 1: the lead's measure, at landing, of the ten tests that landed with Milestone 0.
 The tests of what revision 1.7 added (claims 8 to 11, with their rows) take 0.02 to 0.03 s each
 and a row under 0.005 s, and none compiles or runs a world: the whole file, 26 tests, 2.3 s by
-pytest's own count on a shared, loaded machine (7 December 2026).
+pytest's own count on a shared, loaded machine (7 December 2026). Claim 12 and its four rows add
+five ids, 0.03 s for the test and under 0.005 s a row, and none compiles or runs a world: the
+whole file, 31 tests, 1.1 s by pytest's own count (8 December 2026). Claim 13 and its five rows
+add six ids, the test and each row under 0.01 s, and none compiles or runs a world: the whole
+file, 37 tests (9 December 2026). Claim 14 and its row add two ids, the test 0.03 s and the row
+under 0.01 s, and neither compiles or runs a world: the whole file, 39 tests, 1.2 s by pytest's own
+count (9 December 2026). Claim 15 and its six rows add seven ids, the test 0.02 s and each row
+under 0.01 s, and none compiles or runs a world: the whole file, 46 tests (9 December 2026).
+The four additions to an opening (approved by the lead on 10 December 2026) add nine ids: a test
+of their writing (0.03 s), and twelve rows of refusal in place of the four that refused them as
+fields the document does not name (each under 0.005 s); none compiles or runs a world
+(10 December 2026).
 """
 
 import ast
 import hashlib
 import json
+import struct
 import subprocess
 import sys
 from dataclasses import replace
@@ -188,6 +252,34 @@ def toy(*, speed_at="after", evidence=None, angle=ANGLE, cut_at=0.5):
         evidence or {"made_by": "a test"},
         {"cut_s": 0.5},
     )
+
+
+def modelled(**fields):
+    """The toy with a physical approximation that names its pieces, its numbers as it ran and what
+    it reads and sets (revision 2.0, step 8; MODELLED_PARTS.md), as `fields` change it."""
+    run = toy()
+    given = {
+        "pieces": [("example.model.toyRule@1", "model")],
+        "parameters": [("cut_s", 0.5, "Invented: the toy's own cut")],
+        "label": "The toy's rule",
+        "reads": {"tracks": ["setting"]},
+        "sets": {"tracks": ["speed"], "event_kinds": ["example.setting_changed"]},
+    }
+    given.update(fields)
+    says = "Invented: the speed follows the setting."
+    entry = rec.physical_approximation("toy-rule", {"tracks": ["speed"]}, says, **given)
+    detail = dict(run.view["detail"])
+    detail["physical_approximation"] = [*detail["physical_approximation"], entry]
+    return replace(run, view={**run.view, "detail": detail})
+
+
+def with_model(**model):
+    """The toy with a body model of e0 (revision 2.0, step 8; BODY_MODELS.md), as `model` gives
+    it."""
+    run = toy()
+    entry = {"body_model_id": "toy-model", "entity_id": "e0", "kind": "rod_bacterium"}
+    entry |= {"origin": {"kind": "illustrative", "says": "Drawn for context."}, "ports": {}}
+    return replace(run, view={**run.view, "body_models": [entry | model]})
 
 
 # ------------------------------------------------------------------ runs on domains (7, 9, 10)
@@ -555,6 +647,320 @@ def joined(*, members=3, keep=("members", "relationships", "directed", "segment"
     return on_domains("joined", entities, (), tracks, **sections)
 
 
+CUT = {"parameter_id": "cut_s", "label": "Where the toy's stream is cut", "unit": "s"}
+GAIN = {"parameter_id": "gain", "label": "The toy's gain", "unit": "1"}
+SWEEP = {
+    "comparison_id": "across",
+    "kind": "sweep",
+    "label": "Across the cut",
+    "says": "The toy at two values.",
+    "cases": ["toy", "b"],
+    "parameter_ids": ["cut_s"],
+}
+
+# How the toy is best first shown (revision 2.0, step 7; PRESENTATION.md): just before its cut,
+# from the side, its first part kept in the middle and coloured by its level, with its first
+# part's speed and its angle's turns a second charted.
+SIDE = {"preset_id": "side", "label": "From the side", "frame_id": "world"}
+SIDE |= {"position": [4.0, 0.0, 0.0], "target": [0.0, 0.0, 0.0], "up": [0.0, 0.0, 1.0]}
+HINTS = {
+    "says": "Opens just before the cut, on the speed of the first part.",
+    "opening": {
+        "run_ids": ["toy"],
+        "time_s": 0.5,
+        "side": "before",
+        "camera_preset_id": "side",
+        "centre_on": "e0",
+        "colour_by": {"track_id": "level"},
+    },
+    "charts": [
+        {"chart_id": "speed", "kind": "line", "series": [{"track_id": "speed", "entity_id": "e0"}]},
+        {"chart_id": "turns", "series": [{"track_id": "angle", "worked": "turns"}]},
+    ],
+    "camera_presets": [SIDE],
+}
+
+
+# The four additions to an opening (approved 10 December 2026), planted against a run: a volume of
+# the level on a grid of one layer along z (exchanged), and an exchange of an entity none of its
+# bodies.
+VOLUME = {"field_id": "level", "drawn": ["volume"]}
+TAKEN_BY_MEDIUM = {"track_id": "uptake", "entity_id": "medium"}
+
+
+def hints(*changes):
+    """HINTS with each change made: (place, value), the place a tuple of keys and indices."""
+    out = json.loads(json.dumps(HINTS))
+    for place, value in changes:
+        here = out
+        for key in place[:-1]:
+            here = here[key]
+        here[place[-1]] = value
+    return out
+
+
+# ------------------------------------------------------------------ a field given by a rule (13)
+
+MEDIUM = {"id": "medium", "label": "A medium", "type": "example.medium", "instance_kind": "context"}
+MEDIUM["lifetime"] = {"birth_s": None, "death_s": None}
+BOX = {"kind": "box", "low": [-4.0, -4.0, -4.0], "high": [4.0, 4.0, 4.0]}
+RISING = {"form": "gradient", "value": 2.0, "at": [0.0, 0.0, 0.0], "gradient": [0.5, 0.0, 0.0]}
+STEP = {
+    "form": "step",
+    "below": 1.0,
+    "above": 3.0,
+    "at": [1.0, 0.0, 0.0],
+    "normal": [1.0, 0.0, 0.0],
+}
+STEP |= {"region": {"kind": "everywhere"}, "origin": SET}
+# What e0 meets on its path (4 t - 2, 0, 0), by hand: 2 + (4 t - 2) / 2 in the box until 0.5 s; then
+# 1 below the step's plane x = 1 and 3 on it and above (a sum of 0.0 is not below it).
+MET = np.array([[1.0], [1.5], [1.0], [3.0], [3.0]])
+LEVELS = {"meaning": "The medium's level", "unit": "1", "role": "state"}
+HOLD = {"value": "hold"}
+
+
+def medium(*, rising=RISING, box=BOX, sampled="level", grid=None, epochs=None, samples=None):
+    """The toy with a medium whose level a rule gives (revision 2.0, step 3): a gradient in a box
+    until 0.5 s, 2 at the origin and rising 1/2 a nm along x; then a step across x = 1, 1 below
+    and 3 above, everywhere. e0 records the level it met (`met`, sampled_from the field), its row
+    saved at 0.5 s the later epoch's (`after`). With `grid` (revision 2.0, step 6), the epochs it
+    names are given on a grid in place of a rule, with `samples` (Field's stream_id, values,
+    validity, present, policy and origin)."""
+    base = toy()
+    rules = {"rising": {**rising, "region": box, "origin": SET}, "step": STEP}
+    level = rec.Field(
+        {"field_id": "level", "label": "The level", "entity_id": "medium", "frame_id": "world"}
+        | {"quantity": LEVELS},
+        rule={key: rule for key, rule in rules.items() if key not in (grid or {})},
+        epochs=epochs or (("rising", 0.0, 0.5), ("step", 0.5, None)),
+        grid=grid,
+        **(samples or {}),
+    )
+    said = {**LEVELS, "meaning": "The level where e0 is", "sampled_from": {"field_id": sampled}}
+    declared = {"track_id": "met", "kind": "quantity", "entity_ids": ["e0"], "stream_id": "mech"}
+    met = rec.Track(
+        {**declared, "quantity": said, "origin": INVENTED}, {"value": MET}, HOLD, "after"
+    )
+    view = {**base.view, "entities": [*base.view["entities"], MEDIUM]}
+    return replace(base, view=view, tracks=(*base.tracks, met), fields=(level,))
+
+
+# A field given on a grid (revision 2.0, step 6): the medium's level a rule until 0.5 s, then on a
+# grid of 3 by 2 by 1 cells from the origin, cells of 1 nm, saved on the stream mech at 0.5, 0.75
+# and 1 s: 32-bit values, the cell (2, 1, 0) not where the medium is, the cell (0, 0, 0) missing
+# at 0.75 s.
+GRID = {"shape": [3, 2, 1], "low": [0.0, 0.0, 0.0], "spacing": [1.0, 1.0, 1.0], "values_at": "cell"}
+SAMPLES = np.arange(18, dtype=np.float32).reshape(3, 1, 2, 3) / np.float32(4)
+VALID = np.ones((3, 1, 2, 3), np.uint8)
+VALID[1, 0, 0, 0] = 0
+PRESENT = np.ones((1, 2, 3), np.uint8)
+PRESENT[0, 1, 2] = 0
+LINEAR_GRID = {"value": "linear", "max_gap_s": 0.25, "basis": "Invented: a constant rate"}
+
+
+def grid_medium(*, grid=GRID, values=SAMPLES, validity=VALID, present=PRESENT, cut=0.5,
+                components=False):
+    """The medium, its level given on a grid from 0.5 s (GRID, SAMPLES), its samples on mech."""
+    samples = {"stream_id": "mech", "values": {"step": values}, "validity": {"step": validity}}
+    samples |= {"present": {"step": present}, "policy": LINEAR_GRID, "origin": INVENTED}
+    run = medium(grid={"step": grid}, samples=samples)
+    if components:
+        quantity = {**LEVELS, "components": ["x", "y", "z"], "basis_frame_id": "world"}
+        fields = (replace(run.fields[0], fields={**run.fields[0].fields, "quantity": quantity}),)
+        run = replace(run, fields=fields)
+    if cut != 0.5:
+        streams = (replace(run.streams[0], boundaries=(cut,)), *run.streams[1:])
+        run = replace(run, streams=streams)
+    return run
+
+
+# An exchange between bodies and a field (revision 2.0, step 6): e0 and e1 with the level on the
+# grid from 0.5 s, on mech's segment s1 (0.5, 0.75 and 1 s), two slots each. Its first row is
+# masked. At 0.75 s e0 takes 0.5 from the cell 0 and 0.25 from the cell 1, and e1 gives 0.25 to the
+# cell 3, its slot not used naming the cell 5, where the medium is not, with 0; at 1 s e0 takes 0.5
+# from the cell 0 in each of its slots, and e1 is masked.
+X_CELLS = np.array([[[0, 0], [0, 0]], [[0, 1], [3, 5]], [[0, 0], [0, 0]]], np.uint32)
+X_AMOUNTS = np.array(
+    [[[0.0, 0.0], [0.0, 0.0]], [[0.5, 0.25], [-0.25, 0.0]], [[0.5, 0.5], [0.0, 0.0]]]
+)
+X_MASK = np.uint8([[0, 0], [1, 1], [1, 0]])
+TAKEN = {"meaning": "What moved between a body and a cell", "unit": "amol"}
+TAKEN |= {"positive": "from_field"}
+
+
+def exchanged(*, cells=X_CELLS, amounts=X_AMOUNTS, mask=X_MASK, fields=None):
+    """The medium on a grid (grid_medium) with an exchange of e0 and e1 with its level."""
+    run = grid_medium()
+    declared = {"track_id": "uptake", "kind": "exchange", "label": "What e0 and e1 took"}
+    declared |= {"field_id": "level", "entity_ids": ["e0", "e1"], "stream_id": "mech"}
+    declared |= {"amount": TAKEN, "origin": INVENTED, **(fields or {})}
+    exchange = rec.Exchange(declared, {"step": cells}, {"step": amounts}, {"step": mask})
+    return replace(run, tracks=(*run.tracks, exchange))
+
+
+def carried(run, part, k, **changes):
+    """The run with its carrier run.<part>[k] changed (NB3's rows of the refusals)."""
+    items = list(getattr(run, part))
+    items[k] = replace(items[k], **changes)
+    return replace(run, **{part: tuple(items)})
+
+
+def crowd_exchanged(*, mask=X_MASK):
+    """The medium on a grid with an exchange of a population's members: the population `crowd`,
+    one epoch over the run, its members 0 and 1, 1 retired at 0.875 s, with the cells and amounts
+    of e0's and e1's above, by the pair of the grid's epoch and the population's (step, p0)."""
+    run = grid_medium()
+    declared = {"domain_id": "crowd", "kind": "population", "entity_id": "crowd-all"}
+    declared |= {"of": {"type": "example.body", "label": "Body"}}
+    declared["epochs"] = [{"epoch_id": "p0", "start_s": 0.0, "end_s": None, "member_count": 2}]
+    table = {"numbers": u32(0, 1), "death_s": np.array([0.0, 0.875]), "retired": np.uint8([0, 1])}
+    crowd = rec.Domain(declared, {"p0": table})
+    track = {"track_id": "uptake", "kind": "exchange", "label": "What the crowd took"}
+    track |= {"field_id": "level", "population_id": "crowd", "stream_id": "mech"}
+    track |= {"amount": TAKEN, "origin": INVENTED}
+    key = ("step", "p0")
+    exchange = rec.Exchange(track, {key: X_CELLS}, {key: X_AMOUNTS}, {key: mask})
+    everyone = {"id": "crowd-all", "label": "The crowd", "type": "example.bodies"}
+    everyone |= {"instance_kind": "context", "lifetime": {"birth_s": None, "death_s": None}}
+    view = {**run.view, "entities": [*run.view["entities"], everyone]}
+    return replace(run, view=view, domains=(crowd,), tracks=(*run.tracks, exchange))
+
+
+# ------------------------------------------------------------------ a population (15)
+
+SWARM_E0 = {"numbers": u32(1, 3, 5), "birth_s": np.array([0.0, 0.0, 0.25])}
+SWARM_E0 |= {"born": np.uint8([0, 0, 1]), "death_s": np.array([0.75, 0.5, 0.0])}
+SWARM_E0 |= {"retired": np.uint8([1, 1, 0])}
+SWARM_E1 = {"numbers": u32(1, 5, 7, 8), "birth_s": np.array([0.0, 0.25, 0.5, 0.5])}
+SWARM_E1 |= {"born": np.uint8([0, 1, 1, 1]), "death_s": np.array([0.75, 0.0, 0.0, 0.0])}
+SWARM_E1 |= {"retired": np.uint8([1, 0, 0, 0]), "parent": u32(0, 0, 3, 3)}
+SWARM_E1 |= {"has_parent": np.uint8([0, 0, 1, 1])}
+SWARM_E0 |= {"parent": u32(0, 0, 0), "has_parent": np.uint8([0, 0, 0])}
+
+
+def swarm(*, tables=None, fields=None, track=None, validity=None, extra=(), count=3):
+    """A population of five bodies over two epochs, by hand (revision 2.0, step 5): e0, until 0.5 s,
+    lists 1, 3 and 5; e1, from 0.5 s, lists 1, 5, 7 and 8. Member 5 is born at 0.25 s; member 3
+    divides at 0.5 s (retired then) into 7 and 8, born then with the parent 3; member 1 is retired
+    at 0.75 s. Its one track, `places`, gives member n at (n, 4t, 0) in each epoch's rows (at the
+    change each side its own row: `same`); and member 7, followed, has a size of its own, 1 + t."""
+    declared = {"domain_id": "swarm", "kind": "population", "entity_id": "all"}
+    declared["epochs"] = [
+        {"epoch_id": "e0", "start_s": 0.0, "end_s": 0.5, "member_count": count},
+        {"epoch_id": "e1", "start_s": 0.5, "end_s": None, "member_count": 4},
+    ]
+    declared |= {"of": {"type": "example.body", "label": "Body"}, **(fields or {})}
+    domain = rec.Domain(declared, tables or {"e0": dict(SWARM_E0), "e1": dict(SWARM_E1)})
+
+    def where(numbers, times):
+        return np.array([[[float(n), 4.0 * t, 0.0] for n in numbers] for t in times])
+
+    values = {"value": {"e0": where((1, 3, 5), E0), "e1": where((1, 5, 7, 8), E1)}}
+    if validity is not None:
+        values["validity"] = validity
+    places = {"population_id": "swarm", "frame_id": "world", **(track or {})}
+    tracks = (
+        on("places", "position", values, {"value": "linear", **LINEAR}, "same", **places),
+        on(
+            "size",
+            "quantity",
+            {"value": (1.0 + TIMES)[:, None]},
+            {"value": "linear", **LINEAR},
+            entity_ids=["swarm:7"],
+            quantity={"meaning": "A size", "unit": "nm", "role": "state"},
+        ),
+        *extra,
+    )
+    arrow = {"representation_id": "swarm-marks", "population_id": "swarm", "frame_id": "world"}
+    arrow |= {"kind": "marker", "position_track_id": "places", "origin": DRAWN}
+    run = on_domains("swarm", [], (domain,), tracks, representations=[arrow])
+    everyone = {"id": "all", "label": "The bodies", "type": "example.bodies"}
+    everyone |= {"instance_kind": "context", "lifetime": {"birth_s": None, "death_s": None}}
+    return replace(run, view={**run.view, "entities": [everyone]})
+
+
+OTHER_FACES = {"domain_id": "cells", "epoch_id": "p1"}  # an epoch of three cells, for two faces
+OVERLAPPING = ((0.0, 2.0), (1.5, 3.0))  # two bins, the second's low below the first's high
+SIZES = on(
+    "sizes",
+    "quantity",
+    {"value": {"e0": np.full((3, 3), 2.0), "e1": np.full((3, 4), 3.0)}},
+    {"value": "linear", **LINEAR},
+    "same",
+    population_id="swarm",
+    quantity={"meaning": "A size", "unit": "nm", "role": "state"},
+)
+
+
+def summarised(statistic, *, bins=None, **summary):
+    """A summary recorded over the swarm (revision 2.0, step 5): a quantity of its own entity, all,
+    `statistic` of its sizes (SIZES) where it is of a quantity; a distribution's bins its members.
+    Its numbers are invented: no validator works one out again."""
+    summary = {"population_id": "swarm", "statistic": statistic, **summary}
+    if statistic != "count":
+        summary.setdefault("of_track_id", "sizes")
+    quantity = {"meaning": f"The {statistic} of the bodies", "unit": "1", "role": "state"}
+    values = TIMES[:, None]
+    if bins is not None:
+        quantity["members"] = [
+            {"member_id": f"b{k}", "label": f"Bin {k}", "low": low, "high": high}
+            for k, (low, high) in enumerate(bins)
+        ]
+        values = np.ones((len(TIMES), 1, len(bins)))
+    quantity["summary"] = summary
+    return on(statistic, "quantity", {"value": values}, HOLD, entity_ids=["all"], quantity=quantity)
+
+
+def cells_sheet(*, faces=None, walls=None, cells=None):
+    """The sheet above, its cells stated as a table (a large sheet's compact form, revision 2.0,
+    step 5): the population `cells` (c0 to c3 its members 0 to 3: 1 retired at 0.5 s, 2 and 3
+    born then with the parent 1), each surface epoch naming its epoch of it for its faces; and one
+    junction between cells 0 and 1, the population `walls`, which joins `cells`. The cells' area
+    is a track of the population."""
+    base = sheet()
+    surface, arrays = base.domains[0].fields, base.domains[0].arrays
+    epochs = [dict(epoch) for epoch in surface["epochs"]]
+    for epoch, named in zip(epochs, ("p0", "p1"), strict=True):
+        del epoch["face_entity_ids"]
+        epoch["face_population"] = {"domain_id": "cells", "epoch_id": named}
+    for k, given in (faces or {}).items():
+        epochs[k] |= given
+    tables = {
+        "p0": {"numbers": u32(0, 1), "death_s": np.array([0.0, 0.5])},
+        "p1": {"numbers": u32(0, 2, 3), "birth_s": np.array([0.0, 0.5, 0.5])},
+    }
+    tables["p0"] |= {"retired": np.uint8([0, 1])}
+    tables["p1"] |= {"born": np.uint8([0, 1, 1]), "parent": u32(0, 1, 1)}
+    tables["p1"] |= {"has_parent": np.uint8([0, 1, 1])}
+    tables["p1"] |= {"death_s": np.zeros(3), "retired": np.uint8([0, 0, 0])}
+    tables["p0"] |= {"birth_s": np.zeros(2), "born": np.uint8([0, 0])}
+    tables["p0"] |= {"parent": u32(0, 0), "has_parent": np.uint8([0, 0])}
+    of = {"kind": "population", "entity_id": "sheet"}
+    of |= {"of": {"type": "example.cell", "label": "Cell"}}
+    stated = [
+        {"epoch_id": "p0", "start_s": 0.0, "end_s": 0.5, "member_count": 2},
+        {"epoch_id": "p1", "start_s": 0.5, "end_s": None, "member_count": 3},
+    ]
+    population = rec.Domain({"domain_id": "cells", **of, "epochs": stated}, cells or tables)
+    joined = {"domain_id": "walls", **of, "of": {"type": "example.wall", "label": "Wall"}}
+    joined |= {"joins": "cells", "epochs": [{"epoch_id": "w0", "start_s": 0.0, "end_s": None}]}
+    joined["epochs"][0]["member_count"] = 1
+    wall = rec.Domain(joined, walls or {"w0": {"numbers": u32(0), "from": u32(0), "to": u32(1)}})
+    area = {"e0": np.ones((3, 2)), "e1": np.array([[1.0, 0.5, 0.5]] * 3)}
+    meaning = {"meaning": "An invented area of each cell", "unit": "nm2", "role": "state"}
+    held = {"value": "hold", "basis": "Invented: an area is set at each sample"}
+    on_cells = {"population_id": "cells", "quantity": meaning}
+    values = {"value": {"p0": area["e0"], "p1": area["e1"]}}
+    track = on("cell-area", "quantity", values, held, "same", **on_cells)
+    surface = rec.Domain({**surface, "epochs": epochs}, arrays)
+    sections = {"representations": base.view["representations"]}
+    run = on_domains("sheet", [], (surface, population, wall), (track,), **sections)
+    sheet_entity = {"id": "sheet", "label": "A sheet", "type": "example.sheet"}
+    sheet_entity |= {"instance_kind": "context", "lifetime": {"birth_s": None, "death_s": None}}
+    return replace(run, view={**run.view, "entities": [sheet_entity]})
+
+
 def write(folder, run=None, *, leave_out=(), **changes):
     words = {
         "id": "toy",
@@ -572,6 +978,7 @@ def write(folder, run=None, *, leave_out=(), **changes):
         licence="MIT",
         visibility="public",
         example=EXAMPLE,
+        parameters=[CUT],  # the toy's one parameter, declared (revision 2.0, step 2)
     )
     arguments.update(changes)
     for name in leave_out:
@@ -657,20 +1064,20 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=filament(line_at=None)), "'f0-line' has values beside a change of epoch .* 0.5"),
         # An epoch that starts inside a segment: the stream is not cut where it changes.
         (dict(run=filament(cuts=())), "the stream 'shape' is not cut at 0.5, where an epoch of"),
-        # By name, what revision 1.7 does not have: another kind of domain, a quantity on edges, a
+        # By name, what revision 2.0 does not have: another kind of domain, a quantity on edges, a
         # section the contract has not, a curve said to be flat (a surface may say it).
         (
             dict(run=amended(filament(), domain={"kind": "volume"})),
-            "the domain 'f0-domain' is of the kind 'volume', which revision 1.7",
+            "the domain 'f0-domain' is of the kind 'volume', which revision 2.0",
         ),
         (
             dict(run=amended(toy(), track=(1, {"association": "edge"}))),
-            "the quantity track 'speed' lies on 'edge', which revision 1.7",
+            "the quantity track 'speed' lies on 'edge', which revision 2.0",
         ),
         (dict(run=amended(toy(), camera_presets=[])), r"gives \['camera_presets'\]: the recorder"),
         (
             dict(run=amended(filament(), domain={"flat": True})),
-            "the domain 'f0-domain' gives flat, which revision 1.7",
+            "the domain 'f0-domain' gives flat, which revision 2.0",
         ),
         # On a surface's faces, in a domain the run does not have.
         (
@@ -683,6 +1090,254 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=sheet(vertices=5)), "the surface 'sheet-surface': float64 .* vertex_count of 6"),
         # Three members listed, and an array of two handed in.
         (dict(run=joined(members=2)), r"float64 \[5, 2, 2\] .* its quantity lists 3 members"),
+        # Revision 2.0, step 2: what a validator would refuse of a package's parameters and its
+        # comparisons. A parameter the package does not declare; a replicate that is true; a
+        # comparison of a case no run has; a sweep over a parameter one run gives words for.
+        (dict(parameters=[]), "the run 'toy' gives the parameter 'cut_s', which the manifest does"),
+        (dict(run=replace(toy(), replicate=True)), "gives the replicate True: a whole number"),
+        (dict(comparisons=[SWEEP | {"cases": ["toy", "nowhere"]}]), "names the case 'nowhere'"),
+        (
+            dict(
+                runs=[toy(), replace(toy(), run_id="b", case_id="b", parameters={"cut_s": "half"})],
+                parameters=[CUT | {"unit": "1"}],
+                comparisons=[SWEEP | {"cases": ["toy", "b"]}],
+            ),
+            "gives no number for 'cut_s'",
+        ),
+        # Revision 2.0, step 3: an epoch with both a rule and a grid (until step 6, a grid was
+        # refused by name here) and a time of 32 bits; and what a validator would refuse of a
+        # field: a rule's number that is not finite, a box whose low is not below its high, a
+        # quantity sampled_from a field the run has not.
+        (
+            dict(run=replace(medium(), fields=(replace(medium().fields[0], grid={"step": GRID}),))),
+            "gives both of a rule",
+        ),
+        (
+            dict(run=medium(epochs=(("rising", np.float32(0.0), 0.5), ("step", 0.5, None)))),
+            "gives a time as a float32 number",
+        ),
+        (dict(run=medium(rising=RISING | {"value": float("inf")})), "inf is not a number of JSON"),
+        (
+            dict(run=medium(box=BOX | {"low": [4.0, -4.0, -4.0]})),
+            "has a box whose low is not below its high",
+        ),
+        (dict(run=medium(sampled="nowhere")), "which names no declared field"),
+        # Revision 2.0, step 6: what a validator would refuse of a field given on a grid, before
+        # anything is written: a grid of the wrong form, a vector field, a present mask that is
+        # not the grid's, values not of the grid's cells or of 16 bits, a mask that is not 0 and
+        # 1, and samples on a segment across the change from the rule to the grid.
+        (
+            dict(run=grid_medium(grid=GRID | {"spacing": [1.0, 0.0, 1.0]})),
+            "spacing that is not above 0",
+        ),
+        (dict(run=grid_medium(components=True)), "field_vector@1"),
+        (
+            dict(run=grid_medium(present=np.ones((1, 2, 2), np.uint8))),
+            "the present mask of the epoch",
+        ),
+        (dict(run=grid_medium(values=SAMPLES.astype(np.float16))), "never converted"),
+        (dict(run=grid_medium(validity=VALID * 2)), "holds other than 0 and 1"),
+        (dict(run=grid_medium(cut=0.25)), "lies across a change of the epochs"),
+        # Revision 2.0, step 6: what a validator would refuse of an exchange, before anything is
+        # written: its amount's way, a field the run does not give, a cell not of the grid, an
+        # amount read on a cell where the medium is not, a first row not masked, a mask that is not
+        # 0 and 1, amounts of 16 bits; an exchange that names both entities and a population; one
+        # of a population's members whose mask reads member 1 at 1 s, after its death at 0.875 s;
+        # and a large sheet's seam with no origin.
+        (
+            dict(run=exchanged(fields={"amount": {**TAKEN, "positive": "both"}})),
+            "positive from_field",
+        ),
+        (dict(run=exchanged(fields={"field_id": "nowhere"})), "which the run does not give"),
+        (dict(run=exchanged(cells=np.where(X_CELLS == 5, 6, X_CELLS).astype(np.uint32))), "6"),
+        (dict(run=exchanged(amounts=np.where(X_CELLS == 5, 0.5, X_AMOUNTS))), "present mask is 0"),
+        (dict(run=exchanged(mask=np.uint8([[1, 0], [1, 1], [1, 0]]))), "is not masked"),
+        (dict(run=exchanged(mask=X_MASK * 2)), "holds other than 0 and 1"),
+        (dict(run=exchanged(amounts=X_AMOUNTS.astype(np.float16))), "never converted"),
+        (dict(run=exchanged(fields={"population_id": "swarm"})), "entity_ids and population_id"),
+        # Revision 2.0, step 8: a body model a validator would refuse (one with no pose and no
+        # shape), a body model's taxon written as a number with a fraction part (D487), and a
+        # physical approximation whose number as it ran is not its run's, whose piece has no
+        # version, and which reads a track the view does not declare.
+        (dict(run=with_model()), "the body models of 'toy' are not sound"),
+        (dict(run=with_model(taxon=83333.0)), "must be a positive integer"),
+        (dict(run=modelled(parameters=[("cut_s", 0.25, "Invented")])), "and its run gives 0.5"),
+        (dict(run=modelled(pieces=[("example.model.toyRule", "model")])), "whose id"),
+        (dict(run=modelled(reads={"tracks": ["pressure"]})), "which the view does not declare"),
+        (dict(run=crowd_exchanged(mask=np.uint8([[0, 0], [1, 1], [1, 1]]))), "outside its life"),
+        (
+            dict(run=cells_sheet(walls={"w0": {"numbers": u32(0), "from": u32(0), "to": u32(1)}
+                                        | {"seam": np.zeros((1, 2, 3)) + [[[0.0], [1.0]]],
+                                           "has_seam": np.uint8([1])}})),
+            "seams and no seam_origin",
+        ),
+        # Revision 2.0, step 4: a value that is not finite, masked or not (a missing value is
+        # masked, never NaN; and a least or a most that is not a number has no JSON).
+        (dict(run=toy(angle=np.where(TIMES[:, None] == 0.25, np.nan, ANGLE))), "not finite"),
+        # Revision 2.0, step 5: what a validator would refuse of a population: a number used twice
+        # in a table, a member its own parent, an epoch of more members than the limit, a pose of
+        # a population that gives frames; and by name, a large sheet's and a summary, a later
+        # round's of revision 2.0.
+        (
+            dict(run=swarm(tables={"e0": SWARM_E0 | {"numbers": u32(1, 3, 3)}, "e1": SWARM_E1})),
+            "its numbers do not increase strictly",
+        ),
+        (
+            dict(run=swarm(tables={"e0": SWARM_E0, "e1": SWARM_E1 | {"parent": u32(0, 0, 7, 3)}})),
+            "the member 7 is its own parent",
+        ),
+        (dict(run=swarm(count=C.POPULATION_LIMIT + 1)), "a member_count from 1 to 524,288"),
+        (
+            dict(
+                run=swarm(
+                    extra=(
+                        on(
+                            "poses",
+                            "rigid_pose",
+                            {},
+                            {},
+                            population_id="swarm",
+                            parent_frame_id="world",
+                            frame_ids=["f0"],
+                        ),
+                    )
+                )
+            ),
+            "it drives no frame",
+        ),
+        # A large sheet: each end of its junctions one way, two members, of the population it
+        # joins; and its faces' population of as many members as faces, named one way.
+        (dict(run=swarm(fields={"joins": "swarm"})), "neither by its column nor by from_entity_id"),
+        (
+            dict(run=cells_sheet(walls={"w0": {"numbers": u32(0), "from": u32(1), "to": u32(1)}})),
+            "has both its ends at the member 1",
+        ),
+        (
+            dict(run=cells_sheet(walls={"w0": {"numbers": u32(0), "from": u32(0), "to": u32(9)}})),
+            "end to is 9, which is no number of the population 'cells'",
+        ),
+        (
+            dict(run=cells_sheet(faces={0: {"face_population": OTHER_FACES}})),
+            "has 2 faces, and the epoch it names has 3 members",
+        ),
+        (
+            dict(run=cells_sheet(faces={1: {"face_entity_ids": ["c0", "c2", "c3"]}})),
+            "in place of face_entity_ids",
+        ),
+        (
+            dict(
+                run=swarm(
+                    extra=(
+                        on(
+                            "count",
+                            "quantity",
+                            {"value": TIMES[:, None]},
+                            HOLD,
+                            entity_ids=["all"],
+                            quantity={**LEVELS, "summary": {"population_id": "swarm"}},
+                        ),
+                    )
+                )
+            ),
+            "gives the statistic None, none of count",
+        ),
+        (dict(run=swarm(extra=(summarised("mean", of_track_id="nowhere"),))), "is of 'nowhere'"),
+        (
+            dict(run=swarm(extra=(SIZES, summarised("distribution", bins=OVERLAPPING)))),
+            "each bin's low below its high, the bins in order and not overlapping",
+        ),
+        # Revision 2.0, step 7: what a validator would drop of a document of hints, each sentence of
+        # the note presentation.dropped, and what is wrong against a run, which the recorder refuses
+        # too.
+        (dict(presentation=[HINTS]), "a dictionary of says, opening, charts and camera_presets"),
+        (dict(presentation=HINTS | {"format": "x"}), r"gives \['format'\]: the recorder's"),
+        (dict(presentation=HINTS | {"window": [0, 1]}), "it gives 'window', which the document"),
+        (dict(presentation=hints((("says",), 5))), "its says is not words"),
+        (dict(presentation=hints((("charts", 1, "chart_id"), "speed"))), "which a chart before it"),
+        (dict(presentation=hints((("camera_presets",), [SIDE, SIDE]))), "has no id of its own"),
+        (dict(presentation=hints((("opening", "comparison_id"), "across"))), "both run_ids and"),
+        (dict(presentation=hints((("opening", "run_ids"), ["nowhere"]))), "the run 'nowhere'"),
+        (dict(presentation=hints((("opening", "camera_preset_id"), "top"))), "the preset 'top'"),
+        (dict(presentation=hints((("opening", "time_s"), 2.0))), "no valid interval of the run"),
+        (dict(presentation=hints((("camera_presets", 0, "target"), [4, 0, 0]))), "one place"),
+        (dict(presentation=hints((("camera_presets", 0, "up"), [0, 0, 2]))), "not a unit vector"),
+        (dict(presentation=hints((("camera_presets", 0, "up"), [1, 0, 0]))), "line of sight"),
+        (dict(presentation=hints((("charts", 1, "series"), []))), "charts nothing"),
+        (dict(presentation=hints((("charts", 1, "series", 0, "worked"), "mean"))), "one of rate"),
+        (dict(presentation=hints((("charts", 0, "kind"), "pair"))), "is a pair of 1 series"),
+        (dict(presentation=hints((("charts", 0, "scale"), [0, 8]))), "gives a scale"),
+        (dict(presentation=hints((("opening", "side"), "after"))), "side is 'after'"),
+        (
+            dict(presentation=hints((("charts", 0, "series", 0, "track_id"), "pressure"))),
+            "no run records the track 'pressure'",
+        ),
+        (
+            dict(presentation=hints((("charts", 1, "series", 0, "track_id"), "level"))),
+            "turns is worked out of an unwrapped angle alone",
+        ),
+        (dict(presentation=hints((("charts", 0, "kind"), "strip"))), "a strip draws a category"),
+        (dict(presentation=hints((("charts", 0, "kind"), "bars"))), "of the kind 'bars', not one"),
+        (
+            dict(presentation=hints((("charts", 0, "series", 0, "member_id"), "m"))),
+            "lists no members, and the series names one",
+        ),
+        (dict(presentation=hints((("opening", "centre_on"), "e9"))), "'e9', which no run declares"),
+        (dict(presentation=hints((("opening", "fields"), ["medium"]))), "the field 'medium'"),
+        (
+            dict(presentation=hints((("camera_presets", 0, "frame_id"), "rig"))),
+            "is in the frame 'rig', which no run declares",
+        ),
+        # The four additions to an opening (approved by the lead on 10 December 2026): wrong in the
+        # document, a word of drawn not one of the three, and what is wrong against a run.
+        (
+            dict(presentation=hints((("opening", "fields"), [VOLUME | {"drawn": "slice"}]))),
+            "the opening's field at 0 is not",
+        ),
+        (dict(presentation=hints((("opening", "exchange"), "speed"))), "the opening's exchange is"),
+        (dict(presentation=hints((("opening", "trails_of"), "e 0"))), "trails_of is not an entity"),
+        (dict(presentation=hints((("opening", "select"), 7))), "select is not an entity's id"),
+        (
+            dict(presentation=hints((("opening", "fields"), [{"field_id": "f", "drawn": ["x"]}]))),
+            "as 'x', not one of slice, level, volume",
+        ),
+        (
+            dict(run=exchanged(), presentation={"opening": {"fields": [VOLUME]}}),
+            "the field 'level' cannot be drawn as volume in the run",
+        ),
+        (
+            dict(presentation=hints((("opening", "exchange"), {"track_id": "speed"}))),
+            "the track 'speed' is not an exchange",
+        ),
+        (
+            dict(presentation=hints((("opening", "exchange"), {"track_id": "x"}))),
+            "the opening's exchange 'x' is no run's track",
+        ),
+        (
+            dict(run=exchanged(), presentation={"opening": {"exchange": TAKEN_BY_MEDIUM}}),
+            "the exchange 'uptake' records nothing of 'medium'",
+        ),
+        (
+            dict(presentation=hints((("opening", "trails_of"), "e0"))),
+            "records no place of 'e0' in the world",
+        ),
+        (dict(presentation=hints((("opening", "trails_of"), "e9"))), "names 'e9', which no run"),
+        (dict(presentation=hints((("opening", "select"), "e9"))), "select names 'e9', which no"),
+        # NB3 of the lead's review of 10 December 2026, at the end so that no row before it is
+        # numbered again: a field's grids that are a list (an empty one was taken as none), samples
+        # of no epoch of it on a grid (passed over in silence), and a carrier's part that is not a
+        # dict, a run's part not its carrier (TypeError or AttributeError out of the recorder
+        # before): each refused by name.
+        (dict(run=carried(grid_medium(), "fields", 0, grid=[])), "Field.grid of fields"),
+        (
+            dict(run=carried(grid_medium(), "fields", 0, values={"step": SAMPLES, "x": SAMPLES})),
+            r"of no epoch of it given on a grid: \['x'\]",
+        ),
+        (dict(run=carried(grid_medium(), "fields", 0, present=None)), "Field.present of fields"),
+        (dict(run=carried(grid_medium(), "fields", 0, track=None)), "Field.track of fields"),
+        (dict(run=carried(exchanged(), "tracks", -1, cell=None)), "Exchange.cell of tracks"),
+        (dict(run=carried(crowd_exchanged(), "domains", 0, arrays={"p0": None})), r"\['p0'\]"),
+        (dict(run=replace(toy(), tracks=(*toy().tracks, {}))), r"tracks\[\d\] as dict, not a"),
+        (dict(run=replace(toy(), streams=(None,))), r"streams\[0\] as NoneType, not a Stream"),
     ],
 )
 def test_a_malformed_declaration_is_refused_with_nothing_written(tmp_path, plant, says):
@@ -854,17 +1509,19 @@ def test_the_same_input_gives_the_same_bytes_and_the_validator_holds_them(tmp_pa
     # The recorder's version is one word of provenance, in the manifest and in the evidence, and
     # in nothing else. 0.3.0 writes what revision 1.7 added; a run on entities alone, as this toy,
     # is written as 0.2.0 wrote it but for that word (held against 0.2.0's own recorder when it was
-    # raised, on runs on entities and on a curve, as 0.2.0 was against 0.1.0's).
-    recorder = {"module": "cells.records.spatial_replay", "version": "0.3.0"}
+    # raised, on runs on entities and on a curve, as 0.2.0 was against 0.1.0's). 0.4.0, of
+    # revision 2.0, writes the formats @3 and the schema version 3.0.0 where 0.3.0 wrote @2 and
+    # 2.0.0 (held against 0.3.0's own recorder, as the lane's record says).
+    recorder = {"module": "cells.records.spatial_replay", "version": "0.4.0"}
     manifest = json.loads(made["experiment_package.json"])
     assert manifest["provenance"]["recorder"] == recorder
     assert json.loads(made["runs/toy/evidence.json"])["recorder"] == recorder
-    monkeypatch.setattr(rec, "RECORDER", {**recorder, "version": "0.2.0"})
+    monkeypatch.setattr(rec, "RECORDER", {**recorder, "version": "0.3.0"})
     write(tmp_path / "older")
     older = files_of(tmp_path / "older")
     changed = sorted(name for name in made if older[name] != made[name])
     assert changed == ["experiment_package.json", "runs/toy/evidence.json"]
-    assert all(older[name] == made[name].replace(b'"0.3.0"', b'"0.2.0"') for name in changed)
+    assert all(older[name] == made[name].replace(b'"0.4.0"', b'"0.3.0"') for name in changed)
     data = tmp_path / "a" / "runs" / "toy" / "data" / "arrays.bin"
     raw = bytearray(data.read_bytes())
     raw[-1] ^= 1  # Planted: one bit of the data file.
@@ -1336,13 +1993,14 @@ def test_members_and_junctions_are_written_and_their_capabilities_worked_out(tmp
     assert write(folder, joined())["problems"] == []
     tracks, view = entries(folder, "joined")
     index = descriptors(folder, "joined")
-    # The members' axis: last, as long as the list, not mapped; no mask (nothing is missing).
+    # The members' axis: last, as long as the list, not mapped; no mask (nothing is missing). No
+    # entity axis is mapped either (revision 2.0, step 4): its places are the track's entity_ids.
     s0, s1 = (entry["arrays"] for entry in tracks["amount"])
     d = index[s0["value"]]
     assert (d["axes"], d["shape"], d["index_maps"]) == (
         ["sample", "entity", "member"],
         [3, 2, 3],
-        {"entity": ["c0", "c1"]},
+        {},
     )
     assert "validity" not in s0 and "validity" not in s1
     # By hand: member m of cell k holds k + m/4 + t; the row at 0.5 s is in both segments.
@@ -1404,3 +2062,1245 @@ def test_members_and_junctions_are_written_and_their_capabilities_worked_out(tmp
     ]
     assert stored(folder, face0["validity"], "body").tolist() == [[1, 1], [1, 1], [0, 0]]
     assert "quantity_members@1" in entries(folder, "body")[1]["required_capabilities"]
+
+
+# ------------------------------------------------------------------ 12. parameters and comparisons
+
+
+def test_parameters_and_comparisons_are_written_as_given(tmp_path):
+    def manifest_of(name):
+        return json.loads((tmp_path / name / "experiment_package.json").read_bytes())
+
+    # A producer that states no comparison: both lists are written, the comparisons empty, and
+    # each run gives its parameters; a run that gives none an empty object.
+    assert write(tmp_path / "plain")["problems"] == []
+    manifest = manifest_of("plain")
+    assert [manifest["parameters"], manifest["comparisons"]] == [[CUT], []]
+    assert [manifest["runs"][0]["parameters"], "replicate" in manifest["runs"][0]] == [
+        {"cut_s": 0.5},
+        False,
+    ]
+    assert write(tmp_path / "bare", filament(), parameters=[])["problems"] == []
+    assert manifest_of("bare")["runs"][0]["parameters"] == {}
+    # Two repeats of one case and a third case at twice the gain, with a sweep over the gain:
+    # written as given, each repeat with its number, and nothing worked out.
+    given = {"cut_s": 0.5, "gain": 1.0}
+    runs = [replace(toy(), run_id=f"toy-{k}", replicate=k, parameters=given) for k in (0, 1)]
+    doubled = {"run_id": "b", "case_id": "b", "parameters": given | {"gain": 2.0}}
+    sweep = SWEEP | {"label": "Across the gain", "parameter_ids": ["gain"]}
+    arguments = dict(parameters=[CUT, GAIN], comparisons=[sweep])
+    report = write(tmp_path / "sweep", runs=[*runs, replace(toy(), **doubled)], **arguments)
+    assert report["problems"] == []
+    manifest = manifest_of("sweep")
+    assert [manifest["parameters"], manifest["comparisons"]] == [[CUT, GAIN], [sweep]]
+    assert [
+        (e["run_id"], e.get("replicate"), e["parameters"]["gain"]) for e in manifest["runs"]
+    ] == [
+        ("toy-0", 0, 1.0),
+        ("toy-1", 1, 1.0),
+        ("b", None, 2.0),
+    ]
+    # Planted: the third case at the gain of the first, which gives the sweep one point twice.
+    # Refused before anything is written.
+    same = replace(toy(), **doubled | {"parameters": given})
+    with pytest.raises(rec.RecordingRefused, match="gives the same point as another"):
+        write(tmp_path / "twice", runs=[*runs, same], **arguments)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["bare", "plain", "sweep"]
+    # What models a part (revision 2.0, step 8; about 0.1 s more): a physical approximation given
+    # as arguments, its pieces and its numbers as it ran as tuples, written as the contract has it.
+    assert write(tmp_path / "modelled", modelled())["problems"] == []
+    view = json.loads((tmp_path / "modelled" / "runs" / "toy" / "view.json").read_bytes())
+    entry = view["detail"]["physical_approximation"][1]
+    assert [entry["label"], entry["pieces"], entry["parameters"], entry["reads"]] == [
+        "The toy's rule",
+        [{"id": "example.model.toyRule@1", "role": "model"}],
+        [{"parameter_id": "cut_s", "value": 0.5, "source": "Invented: the toy's own cut"}],
+        {"tracks": ["setting"]},
+    ]
+
+
+def test_a_document_of_hints_is_written_beside_the_manifest_that_names_it(tmp_path):
+    # Revision 2.0, step 7 (about 0.1 s): the producer's hints, written as presentation.json with
+    # the format and the version the recorder adds, named in the manifest, and passed by the
+    # validator with no note. Its refusals are rows of the table of refusals above.
+    report = write(tmp_path / "hinted", presentation=HINTS)
+    assert [report["problems"], report["notes"]] == [[], []]
+    written = json.loads((tmp_path / "hinted" / C.PRESENTATION_FILE).read_bytes())
+    head = {"format": C.PRESENTATION_FORMAT, "schema_version": C.SCHEMA_VERSION}
+    assert written == head | HINTS
+    manifest = json.loads((tmp_path / "hinted" / C.MANIFEST_FILE).read_bytes())
+    assert manifest["presentation"] == {"file": C.PRESENTATION_FILE}
+    # The opening, from the manifest alone, as the reader works it out: the run named; with none
+    # named, the first two runs, and the first that is not a refused pick holds the time.
+    runs = manifest["runs"]
+    assert C.presentation_wrong(written, manifest, runs, [])[1]["run_id"] == "toy"
+    assert C.opening_of(manifest, runs, [])["arms"] == [
+        {"case_id": "toy", "run_id": "toy", "refused": False}
+    ]
+    # A package with no hints is the bytes it was: no file, and no field in the manifest.
+    write(tmp_path / "plain")
+    assert not (tmp_path / "plain" / C.PRESENTATION_FILE).exists()
+    assert "presentation" not in json.loads((tmp_path / "plain" / C.MANIFEST_FILE).read_bytes())
+
+
+def test_the_four_additions_to_an_opening_are_written_as_given(tmp_path):
+    # The four additions the lead approved on 10 December 2026 (about 0.03 s: two runs written). The
+    # level on its grid (one layer along z) drawn as a slice and a level surface, the exchange of
+    # e0, and e0's card open; and in a population, the trails of member 1, whose population's
+    # places are recorded, with its card. Each is written as given, and the validator passes the
+    # document with no note; what one run cannot give of them is no breach there (added_left).
+    opening = {"fields": [{"field_id": "level", "drawn": ["slice", "level"]}]}
+    opening |= {"exchange": {"track_id": "uptake", "entity_id": "e0"}, "select": "e0"}
+    crowd = {"trails_of": "swarm:1", "select": "swarm:1"}
+    views = {}
+    for run, given in ((exchanged(), opening), (swarm(), crowd)):
+        report = write(tmp_path / run.run_id, run, presentation={"opening": given})
+        assert [report["problems"], report["notes"]] == [[], []], run.run_id
+        written = json.loads((tmp_path / run.run_id / C.PRESENTATION_FILE).read_bytes())
+        assert written["opening"] == given
+        views[run.run_id] = entries(tmp_path / run.run_id, run.run_id)[1]
+        assert C.added_left(given, views[run.run_id]) == []
+    assert [C.field_ways(views["toy"], "level"), C.field_ways(views["swarm"], "level")] == [
+        ["slice", "level"],
+        None,
+    ]
+
+
+def test_a_document_nests_at_most_64_deep(tmp_path):
+    # O28, the lead's cap of 10 December 2026 (about 0.05 s: one toy written, and its manifest and
+    # its view each given a list nested to five depths, read again). A document 64 deep is read as
+    # one 2 deep is; 65 deep, and far past where the validator stopped before (3,000 and 20,000),
+    # it is json.invalid, said, and nothing throws. Depth counts containers, the document's own
+    # object among them: {} and [] are 1 deep, [[1]] 2. Brackets in a string count for nothing.
+    assert [C.nests_past("[" * n + "]" * n) for n in (64, 65)] == [False, True]
+    assert not C.nests_past('[' * 63 + '"[[\\"[{"' + ']' * 63)
+    assert C.nests_past('{"a": "\\\\", "b": ' + "[" * 64 + "]" * 64 + "}")
+    write(tmp_path / "toy")
+    found = {}
+    for document in (C.MANIFEST_FILE, "runs/toy/view.json"):
+        for depth in (2, 64, 65, 3000, 20000):
+            folder = tmp_path / f"{len(found):02d}"
+            folder.mkdir()
+            for path in (tmp_path / "toy").rglob("*"):
+                if path.is_file():
+                    target = folder / path.relative_to(tmp_path / "toy")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(path.read_bytes())
+            text = (folder / document).read_text()
+            deep = "[" * (depth - 1) + "]" * (depth - 1)
+            (folder / document).write_text(text.replace("{", '{"deep": ' + deep + ", ", 1))
+            report = V.check(folder)
+            codes = {item["code"] for item in report["problems"]}
+            found[(document, depth)] = codes, any(document in i["says"] for i in report["problems"])
+    for document in (C.MANIFEST_FILE, "runs/toy/view.json"):
+        assert found[(document, 64)] == found[(document, 2)], document
+        for depth in (65, 3000, 20000):
+            codes, named = found[(document, depth)]
+            assert "json.invalid" in codes and named, (document, depth, codes)
+
+
+def test_an_exchange_whose_entities_are_not_held_is_said_and_not_read(tmp_path):
+    # B1 of the lead's review of 10 December 2026 (about 0.1 s: one exchange written, read again
+    # eight times): an exchange track whose entity_ids is missing, null, a number, true, words, an
+    # object, or names no declared entity is track.entity, and its rows are not read; before, the
+    # validator threw (KeyError, TypeError) where it counted the bodies of such a track. Its arrays
+    # are given no place along their entity axis, so that they fit a track of no entities and its
+    # entries reach the reading of its rows, as the review's reproducers have them.
+    write(tmp_path / "taken", exchanged())
+    view_path = tmp_path / "taken" / "runs" / "toy" / "view.json"
+    index_path = view_path.parent / "source_arrays.json"
+    index = json.loads(index_path.read_bytes())
+    tracks = json.loads(view_path.read_bytes())["tracks"]
+    for segment in next(t for t in tracks if t["kind"] == "exchange")["segments"]:
+        for key in segment["arrays"].values():
+            index["arrays"][key]["shape"][1] = 0
+            for chunk in index["arrays"][key]["chunks"]:
+                chunk["source"]["byte_length"] = 0
+    index_path.write_text(json.dumps(index, indent=1) + "\n")
+    text = view_path.read_text()
+    for given in ("missing", None, 5, True, "", "ab", {}, ["nobody"]):
+        view = json.loads(text)
+        track = next(t for t in view["tracks"] if t["kind"] == "exchange")
+        if given == "missing":
+            del track["entity_ids"]
+        else:
+            track["entity_ids"] = given
+        view_path.write_text(json.dumps(view, indent=1) + "\n")
+        codes = {item["code"] for item in V.check(tmp_path / "taken")["problems"]}
+        assert codes == {"track.entity"}, (given, codes)
+
+
+def bounded(code, seconds=10.0, memory=2 << 30):
+    """Run Python `code` in a child process held to `seconds` and to `memory` bytes of address
+    space: its stdout, or None where it ran past either (a hang, or a list past any bound)."""
+    import resource
+
+    def limit():
+        resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+
+    env = {"PYTHONPATH": str(Path(C.__file__).resolve().parents[2])}
+    try:
+        done = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, timeout=seconds,
+            preexec_fn=limit, env=env,
+        )
+    except subprocess.TimeoutExpired:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def test_the_bricks_of_an_array_of_no_rows_are_not_all_made(tmp_path):
+    # B2 of the lead's review of 10 December 2026 (about 0.1 s: one child process): an array of no
+    # rows cut into bricks of one cell over a grid of 2000 cells an axis. Its layout is held with
+    # no brick made (a run's bricks are made as it is read): sound with no chunk, and with one,
+    # "rows". Before, bricks_wrong built every brick of the grid, eight billion lists, and the
+    # child ran past its 2 GiB or its 10 s.
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        "print(V.bricks_wrong(0, [2000] * 3, [1] * 3, 4, []))\n"
+        "print(V.bricks_wrong(0, [2000] * 3, [1] * 3, 4, [{'row_start': 0}])[0])\n"
+    )
+    assert bounded(code) == "None\nrows\n"
+    # F1 of the search the review asked for (about 0.7 s more): a sound run of 60,000 bricks, each
+    # held once against the bricks before it in a set (a list scanned for each ran past 30 s).
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        "chunks = [{'row_start': 0, 'row_count': 1, 'brick': [0, 0, i], 'byte_length': 4}\n"
+        "          for i in range(60000)]\n"
+        "print(V.bricks_wrong(1, [1, 1, 60000], [1, 1, 1], 4, chunks))\n"
+    )
+    assert bounded(code) == "None\n"
+
+
+def checked_in_child(folder, memory=2 << 30, seconds=10.0):
+    """V.check of `folder` in a bounded child: its codes, or None where it ran past the bound."""
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        f"report = V.check({str(folder)!r})\n"
+        "print(sorted({item['code'] for item in report['problems']}), len(report['problems']))\n"
+    )
+    return bounded(code, seconds=seconds, memory=memory)
+
+
+# The seconds each walk's part is given in the child of the walks' test.
+WALKS_LIMIT = 2.0
+
+
+def walked_in_child(folders, seconds=WALKS_LIMIT, memory=2 << 30):
+    """V.check of each of `folders` in one bounded child, each held to `seconds` of its own (a
+    signal, raising what the validator's handlers do not catch): for each, its codes, how many
+    problems, and the last words of the last; or "late", or "memory"."""
+    code = (
+        "import signal\n"
+        "from cells.records import spatial_replay_validate as V\n"
+        "class Late(BaseException):\n"
+        "    pass\n"
+        "def late(*_):\n"
+        "    raise Late\n"
+        "signal.signal(signal.SIGALRM, late)\n"
+        f"for folder in {[str(folder) for folder in folders]!r}:\n"
+        f"    signal.setitimer(signal.ITIMER_REAL, {seconds})\n"
+        "    try:\n"
+        "        problems = V.check(folder)['problems']\n"
+        "        said = sorted({item['code'] for item in problems}), len(problems)\n"
+        "        said = (*said, problems[-1]['says'][-24:] if problems else '')\n"
+        "    except Late:\n"
+        "        said = 'late'\n"
+        "    except MemoryError:\n"
+        "        said = 'memory'\n"
+        "    signal.setitimer(signal.ITIMER_REAL, 0)\n"
+        "    print(said)\n"
+    )
+    said = bounded(code, seconds=seconds * len(folders) + 10, memory=memory)
+    return None if said is None else said.splitlines()
+
+
+def test_walks_cost_their_counts_not_their_products(tmp_path):
+    # The searches the lead's review asked for, 10 December 2026: walks that cost the product of
+    # two counts a document sets, within its caps. Every part is a toy checked in one child, each
+    # given WALKS_LIMIT (2 s) of its own, which before its mend it runs past (6 s or more, measured
+    # at these sizes on one core), or runs out of the child's 2 GiB, or says other words; each
+    # says what it said before. Two parts that hold memory have a child of their own.
+    walks = {}
+    # F14: a sweep over 3,000 cases, each its own run whose documents are not there; each case's
+    # point is held once in a set (each against every earlier point).
+    write(tmp_path / "sweep")
+    path = tmp_path / "sweep" / C.MANIFEST_FILE
+    manifest = json.loads(path.read_bytes())
+    first = manifest["runs"][0]
+    manifest["parameters"] = [{"parameter_id": "p", "label": "p", "unit": "1"}]
+    manifest["runs"] = [
+        dict(first, run_id=f"r{k}", case_id=f"c{k}", parameters={"p": k},
+             view=f"runs/r{k}/view.json", source_arrays=f"runs/r{k}/source_arrays.json")
+        for k in range(3000)
+    ]
+    sweep = {"comparison_id": "s", "kind": "sweep", "label": "s", "says": "s"}
+    sweep["parameter_ids"] = ["p"]
+    manifest["comparisons"] = [{**sweep, "cases": [f"c{k}" for k in range(3000)]}]
+    path.write_text(json.dumps(manifest, separators=(",", ":")) + "\n")
+    walks["sweep"] = "(['path.missing'], 6000, 'rrays.json is not there.')"
+    # F10: the toy's stream `set` of 25,000 times with `setting` held on it, and 1,250 exact
+    # events, each breaking `setting` at one of its samples; each stream's times and starts made
+    # once (each time of the segment scanned for each event).
+    run = toy()
+    times = np.linspace(0.0, 1.0, 25000)
+    streams = (run.streams[0], rec.Stream("set", "The toy's setting", times))
+    setting = {"value": np.ones((25000, 1))}
+    tracks = tuple(
+        replace(t, values=setting) if t.fields["track_id"] == "setting" else t for t in run.tracks
+    )
+    change = {"control": "setting", "from": 1.0, "to": 1.0}
+    breaks = [{"track_id": "setting", "continuous": False}]
+    events = tuple(
+        dict(run.events[0], event_id=f"e{k}", state_change=change, continuity=breaks,
+             timing={"kind": "exact", "time_s": float(times[20 * k - 10]), "sequence": 0})
+        for k in range(1, 1251)
+    )
+    write(tmp_path / "events", replace(run, streams=streams, tracks=tracks, events=events))
+    walks["events"] = "([], 0, '')"
+    # B6 of the bounds round's search: 6,000 more entries of `setting` naming no segment, and an
+    # event that breaks it 6,000 times where it has no sample; a track's held entries made once
+    # (each break walked every entry).
+    write(tmp_path / "entries")
+    view_path = next((tmp_path / "entries" / "runs").glob("*/view.json"))
+    view = json.loads(view_path.read_bytes())
+    setting = next(track for track in view["tracks"] if track["track_id"] == "setting")
+    setting["segments"] += [{"segment_id": "zz"}] * 6000
+    view_path.write_text(json.dumps(view) + "\n")
+    events_path = next((tmp_path / "entries" / "runs").glob("*/events.json"))
+    said = json.loads(events_path.read_bytes())
+    said["events"][0]["continuity"] = [{"track_id": "setting", "continuous": False}] * 6000
+    said["events"][0]["timing"] = {"kind": "exact", "time_s": 0.123456789, "sequence": 0}
+    events_path.write_text(json.dumps(said) + "\n")
+    walks["entries"] = "(['event.boundary', 'track.segment'], 12000, ' boundary is one number.')"
+    # The limit of an id (C.ID_LIMIT, agreed by the lead on 11 December 2026; found by the bounds
+    # round's final sweep): `setting` named by a million characters, with those
+    # 6,000 entries, is track.id once (each entry's sentence quoted the id).
+    write(tmp_path / "long")
+    long_view = next((tmp_path / "long" / "runs").glob("*/view.json"))
+    setting["track_id"] = "s" * 1_000_000
+    long_view.write_text(json.dumps(view) + "\n")
+    long_view.with_name("events.json").write_text(json.dumps({**said, "events": []}) + "\n")
+    walks["long"] = "(['track.id'], 1, '3] has no id of its own.')"
+    # B5 of the bounds round's search: 3,000 more segments of the first stream, each only a
+    # support at a tiny start, and an event at 1e299 that breaks a track on it 3,000 times, every
+    # distance 1e299; the starts at the least distance found as one run on each side by bisect
+    # (each break walked every start).
+    write(tmp_path / "ties")
+    view_path = next((tmp_path / "ties" / "runs").glob("*/view.json"))
+    view = json.loads(view_path.read_bytes())
+    view["time"]["end_s"] = 1e300
+    view["completion"]["valid_intervals"] = [{"start_s": 0.0, "end_s": 1e300}]
+    stream = view["streams"][0]
+    stream["segments"] += [
+        {"segment_id": f"j{k}", "support": {"start_s": (k + 1) * 1e-6}} for k in range(3000)
+    ]
+    track = next(t for t in view["tracks"] if t.get("stream_id") == stream["stream_id"])
+    view_path.write_text(json.dumps(view) + "\n")
+    events_path = next((tmp_path / "ties" / "runs").glob("*/events.json"))
+    said = json.loads(events_path.read_bytes())
+    said["events"][0]["continuity"] = [{"track_id": track["track_id"], "continuous": False}] * 3000
+    said["events"][0]["timing"] = {"kind": "exact", "time_s": 1e299, "sequence": 0}
+    events_path.write_text(json.dumps(said) + "\n")
+    walks["ties"] = "(['event.boundary', 'view.field'], 6000, ' boundary is one number.')"
+    # F13: an index of 5,500 arrays that are no descriptors and, under another key, 5,500 numbers
+    # too large for 64 bits; each problem held against the places not finite of its document part
+    # by part (each against each place).
+    write(tmp_path / "finite")
+    index_path = next((tmp_path / "finite" / "runs").glob("*/source_arrays.json"))
+    index = json.loads(index_path.read_bytes())
+    index["arrays"].update({f"j{k}": 0 for k in range(5500)})
+    text = json.dumps(index, separators=(",", ":"))
+    index_path.write_text(text[:-1] + ',"zz":[' + ",".join(["1e400"] * 5500) + "]}\n")
+    walks["finite"] = "(['array.descriptor'], 5500, 'd axes, with its chunks.')"
+    # F5: a chain of 7,000 frames, each the child of the one before; one walk up the chain settles
+    # every frame on it (each frame walked the whole chain). Sound.
+    write(tmp_path / "frames")
+    view_path = next((tmp_path / "frames" / "runs").glob("*/view.json"))
+    view = json.loads(view_path.read_bytes())
+    still = {"position": [0.0, 0.0, 0.0], "orientation": [0.0, 0.0, 0.0, 1.0]}
+    chain = [
+        {"frame_id": f"f{k}", "parent_frame_id": f"f{k - 1}" if k else "world", "static": still,
+         "origin": INVENTED}
+        for k in range(7000)
+    ]
+    view_path.write_text(json.dumps({**view, "frames": chain}, separators=(",", ":")) + "\n")
+    walks["frames"] = "([], 0, '')"
+    # B7 of the bounds round's search: a chain of 1,500 frames whose first names a parent of 3 MB
+    # that is not declared; the stop is quoted once, as far as a sentence is said, in the words each
+    # frame's sentence had (each frame quoted it whole).
+    write(tmp_path / "stop")
+    stopped = [dict(frame) for frame in chain[:1500]]
+    stopped[0]["parent_frame_id"] = "p" * 3_000_000
+    stop_path = tmp_path / "stop" / view_path.relative_to(tmp_path / "frames")
+    stop_path.write_text(json.dumps({**view, "frames": stopped}, separators=(",", ":")) + "\n")
+    walks["stop"] = "(['frame.parent'], 1500, 'pppppppppppppppppppp ...')"
+    # F6, agreed by the lead: a view given a key of 500,000 characters over 3,000 paths of a
+    # machine, and another over 3,000 numbers too large for 64 bits. Places are carried as their
+    # parts, and at most C.PLACES_LIMIT paths of a machine are written: 16 said and one last line
+    # (each place written whole ran past the child's 2 GiB).
+    write(tmp_path / "places")
+    view_path = next((tmp_path / "places" / "runs").glob("*/view.json"))
+    text = view_path.read_text().rstrip()
+    long = "x" * 500_000
+    paths = ",".join(['"/home/u"'] * 3000)
+    numbers = ",".join(["1e400"] * 3000)
+    view_path.write_text(f'{text[:-1]},"a{long}":[{paths}],"b{long}":[{numbers}]}}\n')
+    walks["places"] = "(['machine.path'], 17, 'd each (at most 16 are).')"
+    # The 16 said are those the reader says, an object's array indexes first (A3 of the bounds
+    # round's search): "/home/x" holding a number not finite, written before keys 0 to 15 that each
+    # hold a path, is said in the last line, and so is not value.finite (each validator said its
+    # own first 16, and the tools' value.finite was said by the tools alone).
+    write(tmp_path / "order")
+    view_path = next((tmp_path / "order" / "runs").glob("*/view.json"))
+    text = view_path.read_text().rstrip()
+    paths = ",".join(f'"{k}":"/home/y"' for k in range(16))
+    view_path.write_text(f'{text[:-1]},"z":{{"/home/x":1e400,{paths}}}}}\n')
+    walks["order"] = "(['machine.path'], 17, 'd each (at most 16 are).')"
+    # And every place of a number not finite is kept, as its parts, and held against the fields
+    # said part by part (finite_under): 20 arrays that are each a list of one such number, and one
+    # of 3,000 under a key of 500,000 characters, each value.finite where it is declared (at
+    # most C.PLACES_LIMIT kept left the rest their own code; each written whole, past 2 GiB).
+    write(tmp_path / "over")
+    index_path = next((tmp_path / "over" / "runs").glob("*/source_arrays.json"))
+    index = json.loads(index_path.read_bytes())
+    index["arrays"].update({f"j{k}": "@" for k in range(20)}, **{f"k{long}": "@@"})
+    text = json.dumps(index, separators=(",", ":")).replace('"@@"', f"[{numbers}]")
+    index_path.write_text(text.replace('"@"', "[1e400]") + "\n")
+    walks["over"] = "(['value.finite'], 21, ' where a number is read.')"
+    said = walked_in_child([tmp_path / name for name in walks])
+    assert said == list(walks.values()), said
+    # A5 of the bounds round's search (one child of 104 MiB): a segment's times searched where
+    # they are kept, in their increasing order, with no set made of them: 1,000,000 times and one
+    # event at one of them, sound (a set of every time: past the child's memory).
+    times = np.linspace(0.0, 1.0, 1_000_000)
+    streams = (run.streams[0], rec.Stream("set", "The toy's setting", times))
+    setting = {"value": np.ones((1_000_000, 1))}
+    tracks = tuple(
+        replace(t, values=setting) if t.fields["track_id"] == "setting" else t for t in run.tracks
+    )
+    timing = {"kind": "exact", "time_s": float(times[500_000]), "sequence": 0}
+    events = (dict(events[0], timing=timing),)
+    write(tmp_path / "many", replace(run, streams=streams, tracks=tracks, events=events))
+    assert checked_in_child(tmp_path / "many", memory=104 << 20) == "[] 0\n"
+    # C1 of the bounds round's search (one child of 144 MiB): only a document that holds a number
+    # not finite is kept, and its places are found where a problem is said of it: the view given a
+    # million of them under a key read by nothing, sound (every place kept for the whole check: past
+    # the child's memory).
+    write(tmp_path / "kept")
+    path = next((tmp_path / "kept" / "runs").glob("*/view.json"))
+    many = ",".join(["1e400"] * 1_000_000)
+    path.write_text(f'{path.read_text().rstrip()[:-1]},"zz":[{many}]}}\n')
+    assert checked_in_child(tmp_path / "kept", memory=144 << 20) == "[] 0\n"
+
+
+def test_an_id_past_the_limit_is_refused_once_and_written_nowhere(tmp_path):
+    # D1 of the lead's review of the combined head, 11 December 2026 (about 1.1 s, one child of
+    # 512 MiB, each toy given 2 s of its own): an array's id and an entity's id are held to
+    # C.ID_LIMIT characters too, each of its own looser words, and past it are refused once,
+    # neither written into the place or the sentence of the problems of its children. An array
+    # whose id is a megabyte and whose 1,000 chunks locate nothing is array.descriptor once (each
+    # chunk's place held the id: past the child's memory); an entity whose id is a megabyte and
+    # whose track's 1,000 entries each sample it outside its life is entity.id once, and enters
+    # neither the entities nor the lives, so its track names no declared entity (each entry's
+    # place held the id: past the child's memory). D3 of the lead's check of af190ff14, 11
+    # December 2026: nor does it stand among the entities a track is held against, so a track on
+    # it is track.entity once, which quotes no entity, and its rows are not read: a direction
+    # track on it whose 1,000 rows are each not of unit length (each row's sentence quoted the id:
+    # past 2 s at af190ff14), and the quantity track above (entity.id alone before). Each entry of
+    # a track that names no declared entity is held to a track of none, as before: track.array,
+    # quoting its array and the track, each of the 1,000.
+    write(tmp_path / "array")
+    index_path = next((tmp_path / "array" / "runs").glob("*/source_arrays.json"))
+    index = json.loads(index_path.read_bytes())
+    key = "a" * 1_000_000
+    index["arrays"][key] = {
+        "array_id": key, "dtype": "uint8", "byte_order": "little", "order": "C", "shape": [1000],
+        "axes": ["x"], "index_maps": {},
+        "chunks": [{"row_start": k, "row_count": 1} for k in range(1000)],
+    }
+    index_path.write_text(json.dumps(index, separators=(",", ":")) + "\n")
+    long_entity_toy(tmp_path / "entity", "quantity")
+    long_entity_toy(tmp_path / "direction", "direction")
+    folders = [tmp_path / "array", tmp_path / "entity", tmp_path / "direction"]
+    said = walked_in_child(folders, memory=512 << 20)
+    last = "': an id has at most 256.')"
+    entity = f"(['entity.id', 'track.array', 'track.entity'], 1002, {last}"
+    assert said == [f"(['array.descriptor'], 1, {last}", entity, entity], said
+
+
+def long_entity_toy(folder, kind):
+    """A toy whose view declares an entity of an id of a megabyte, and a track of `kind` on it over
+    a stream of 1,000 one-row segments: a quantity sampled outside the entity's life, or a
+    direction whose every row is [2, 0, 0], not of unit length (D1d of the lead's review of the
+    combined head, and D3 of its check of af190ff14)."""
+    write(folder)
+    run = next((folder / "runs").glob("*"))
+    names = ("view.json", "source_arrays.json")
+    view, index = (json.loads((run / name).read_bytes()) for name in names)
+    named = "e" * 1_000_000
+    direction = kind == "direction"
+    life = {"birth_s": None, "death_s": None} if direction else {"birth_s": 0.9, "death_s": 1.0}
+    view["entities"].append(
+        {"id": named, "label": "Big", "type": "example.body", "instance_kind": "individual",
+         "lifetime": life}
+    )
+    needs = ["direction@1"] if direction else ["lifetimes@1"]
+    required = view["required_capabilities"]
+    required += [name for name in needs if name not in required]
+    if direction:
+        value = ([1, 1, 3], ["sample", "entity", "xyz"], (2.0, 0.0, 0.0))
+    else:
+        value = ([1, 1], ["sample", "entity"], (1.0,))
+    data, segments, entries = bytearray(), [], []
+    for k in range(1000):
+        time = k * 1e-4
+        made = ((f"et{k}", ([1], ["sample"], (time,))), (f"ev{k}", value))
+        for name, (shape, axes, numbers) in made:
+            source = {"kind": "raw", "resource": "data/e.bin", "byte_offset": len(data)}
+            source["byte_length"] = 8 * len(numbers)
+            data += struct.pack(f"<{len(numbers)}d", *numbers)
+            chunk = {"source": source, "row_start": 0, "row_count": 1}
+            chunk.update(time_min_s=time, time_max_s=time)
+            if name.startswith("ev") and not direction:
+                chunk.update(value_min=1.0, value_max=1.0)
+            maps = {"xyz": ["x", "y", "z"]} if "xyz" in axes else {}
+            index["arrays"][name] = {
+                "array_id": name, "dtype": "float64", "byte_order": "little", "order": "C",
+                "shape": shape, "axes": axes, "index_maps": maps, "chunks": [chunk],
+            }
+        support = {"start_s": time, "end_s": time, "end_inclusive": True}
+        segments.append({"segment_id": f"es{k}", "support": support, "time": f"et{k}"})
+        entry = {"segment_id": f"es{k}", "arrays": {"value": f"ev{k}"}}
+        entries.append({**entry, "interpolation": {"value": "hold"}})
+    (run / "data" / "e.bin").write_bytes(bytes(data))
+    digest = hashlib.sha256(data).hexdigest()
+    index["resources"]["data/e.bin"] = {"byte_length": len(data), "sha256": digest}
+    view["streams"].append({"stream_id": "es", "segments": segments})
+    track = {"track_id": "et", "kind": kind, "label": "E", "stream_id": "es",
+             "entity_ids": [named], "origin": INVENTED, "segments": entries}
+    if direction:
+        track["frame_id"] = "world"
+    else:
+        track["quantity"] = {"meaning": "m", "unit": "1", "role": "state"}
+    view["tracks"].append(track)
+    for name, document in (("view.json", view), ("source_arrays.json", index)):
+        (run / name).write_text(json.dumps(document, separators=(",", ":")) + "\n")
+
+
+def test_what_a_problem_holds_is_bounded_where_it_is_made(tmp_path):
+    # The root of D1 of the lead's review of the combined head, 11 December 2026 (about 0.1 s): a
+    # word of a document written whole into each of many problems has cost its length times their
+    # count four times. What a problem holds is now bounded where it is made: its sentence cut at
+    # SENTENCE_LIMIT (as it was), its place and its file at PLACE_LIMIT, cut to their ends with
+    # their length said (bounded_place, which leaves a place so cut as it is); and a namespaced
+    # word is held to C.ID_LIMIT. A key of a megabyte of dots that is a path of a machine: its
+    # place 920 characters (a megabyte before, and after a cut of each long part alone); an
+    # event's kind of 301 characters: event.field (taken before).
+    write(tmp_path / "toy")
+    view_path = next((tmp_path / "toy" / "runs").glob("*/view.json"))
+    text = view_path.read_text().rstrip()
+    view_path.write_text(f'{text[:-1]},"/home/{"x." * 500_000}":1}}\n')
+    events_path = next((tmp_path / "toy" / "runs").glob("*/events.json"))
+    events = json.loads(events_path.read_bytes())
+    events["events"][0]["kind"] = "a" * 150 + "." + "b" * 150
+    events_path.write_text(json.dumps(events) + "\n")
+    problems = V.check(tmp_path / "toy")["problems"]
+    places = {item["code"]: item["field"] for item in problems}
+    assert set(places) == {"machine.path", "event.field"}, problems
+    place = places["machine.path"]
+    assert place == f"/home/{'x.' * 221}…(1,000,006 characters)…{'x.' * 224}", place[:500]
+    assert V.bounded_place(place) == place
+
+
+def test_chunks_that_share_bytes_are_refused_before_any_is_read(tmp_path):
+    # F3 of the search, agreed by the lead on 10 December 2026 (about 0.2 s, two children): no
+    # chunk shares bytes of a data file with another, of its array or another's (neither the
+    # recorder nor the packager writes such, and chunks over the same bytes declared 8.4 GB from
+    # 2.3 MB on disk). A planted twin of the toy's first time array, first in the index: both
+    # chunks are chunk.bounds, from the descriptors, and neither array is read, whichever comes
+    # first (A2 of the bounds round's search).
+    write(tmp_path / "toy")
+    index_path = next((tmp_path / "toy" / "runs").glob("*/source_arrays.json"))
+    index = json.loads(index_path.read_bytes())
+    twin = {**index["arrays"]["mech-time-s0"], "array_id": "twin"}
+    index["arrays"] = {"twin": twin, **index["arrays"]}
+    index_path.write_text(json.dumps(index) + "\n")
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        "read = V.Index.read\n"
+        "def held(index, key):\n"
+        "    assert key not in ('twin', 'mech-time-s0'), key\n"
+        "    return read(index, key)\n"
+        "V.Index.read = held\n"
+        f"report = V.check({str(tmp_path / 'toy')!r})\n"
+        "said = [item['field'] for item in report['problems'] if item['code'] == 'chunk.bounds']\n"
+        "print(sorted(said))\n"
+    )
+    assert bounded(code) == "['arrays.mech-time-s0.chunks[0]', 'arrays.twin.chunks[0]']\n"
+    # Two chunks that name one member of a .npz are over the same bytes, chunk.bounds both, and
+    # neither array read (B2 of the bounds round's search: 16 chunks of one member declared 4 GiB
+    # from 261 KB).
+    np.savez(index_path.parent / "data" / "m.npz", m=np.zeros(3))
+    data = (index_path.parent / "data" / "m.npz").read_bytes()
+    index = json.loads(index_path.read_bytes())
+    index["arrays"].pop("twin")
+    index["resources"]["data/m.npz"] = {
+        "byte_length": len(data), "sha256": hashlib.sha256(data).hexdigest()
+    }
+    member = {"source": {"kind": "npz_member", "resource": "data/m.npz", "member": "m"}}
+    for key in ("n1", "n2"):
+        index["arrays"][key] = {
+            "array_id": key, "dtype": "float64", "byte_order": "little", "order": "C",
+            "shape": [3], "axes": ["x"], "index_maps": {},
+            "chunks": [{**member, "row_start": 0, "row_count": 3}],
+        }
+    index_path.write_text(json.dumps(index) + "\n")
+    named = code.replace("('twin', 'mech-time-s0')", "('n1', 'n2')")
+    assert bounded(named) == "['arrays.n1.chunks[0]', 'arrays.n2.chunks[0]']\n"
+    # And the bytes a run's fields declare are held from their descriptors before any mask or row of
+    # them is read (one child, about 0.3 s): the limit made 10 bytes, and reading a present mask or
+    # a field's row made to raise, the medium on a grid is size.cap and nothing of it is read.
+    write(tmp_path / "medium", grid_medium())
+    code = (
+        "from cells.records import spatial_replay_contract as C, spatial_replay_validate as V\n"
+        "def read(*args, **kwargs):\n"
+        "    raise AssertionError('a mask or a row of a field was read')\n"
+        "C.FIELDS_LIMIT = 10\n"
+        "V.check_present = V.field_rows_held = read\n"
+        f"report = V.check({str(tmp_path / 'medium')!r})\n"
+        "print(sorted({item['code'] for item in report['problems']}))\n"
+    )
+    assert bounded(code) == "['size.cap']\n"
+    # A level whose value or validity is a list or an object is field.level, as the reader says,
+    # and nothing throws (A1 of this round's search: the declared bytes took it into a set).
+    view_path = next((tmp_path / "medium" / "runs").glob("*/view.json"))
+    view = json.loads(view_path.read_bytes())
+    entry = next(track for track in view["tracks"] if track["kind"] == "field")["segments"][0]
+    entry["levels"] = [{"value": ["x"], "validity": {"a": 1}}]
+    view_path.write_text(json.dumps(view) + "\n")
+    codes = {item["code"] for item in V.check(tmp_path / "medium")["problems"]}
+    assert "field.level" in codes, codes
+
+
+def test_many_maps_over_many_axes_cost_their_maps(tmp_path):
+    # F2 of the search, agreed by the lead on 10 December 2026 (about 0.4 s, one child of 2 s): an
+    # array has at most C.AXES_LIMIT axes, refused as array.descriptor before its maps are read or
+    # any product of its shape is taken; and so F12 (each map's axis looked up in a list for each
+    # map, past 10 s at 30,000 axes before c405b9faf) can no longer be met: an array whose maps are
+    # read has at most 8 axes. An array of 60,000 axes of 2**53 - 1, refused at once (the bigint
+    # product of its shape took 7.2 s before F2, at 202609310).
+    write(tmp_path / "toy")
+    index_path = next((tmp_path / "toy" / "runs").glob("*/source_arrays.json"))
+    index = json.loads(index_path.read_bytes())
+    # Its one byte in a data file of its own, so that it shares no byte with another chunk (F3).
+    (index_path.parent / "data" / "tall.bin").write_bytes(b"\x00")
+    digest = hashlib.sha256(b"\x00").hexdigest()
+    index["resources"]["data/tall.bin"] = {"byte_length": 1, "sha256": digest}
+    source = {"kind": "raw", "resource": "data/tall.bin", "byte_offset": 0, "byte_length": 1}
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        f"report = V.check({str(tmp_path / 'toy')!r})\n"
+        "print(report['readable'], sorted({item['code'] for item in report['problems']}))\n"
+    )
+    # And one of 300 axes is array.descriptor the same, where its row's bytes had more digits than
+    # str() writes; and one of 8 axes of 2**53 - 1 is chunk.length, its row said past a data file
+    # (the sentence raised ValueError out of the validator before adb46070a).
+    for count in (60000, 300, C.AXES_LIMIT):
+        axes = ["s"] + [f"a{k}" for k in range(1, count)]
+        index["arrays"]["tall"] = {
+            "array_id": "tall", "dtype": "uint8", "byte_order": "little", "order": "C",
+            "shape": [1] + [2**53 - 1] * (count - 1), "axes": axes,
+            "index_maps": {},
+            "chunks": [{"source": source, "row_start": 0, "row_count": 1}],
+        }
+        index_path.write_text(json.dumps(index) + "\n")
+        if count > 300:
+            assert bounded(code, seconds=2.0) == "False ['array.descriptor']\n", count
+            continue
+        problems = V.check(tmp_path / "toy")["problems"]
+        codes = {item["code"] for item in problems}
+        if count > C.AXES_LIMIT:
+            assert codes == {"array.descriptor"}, count
+            continue
+        assert codes == {"chunk.length"}, problems
+        assert "rows of more than 1,073,741,824 bytes" in problems[0]["says"]
+
+
+def test_a_level_far_past_its_grid_costs_its_cells_and_makes_the_same_means(tmp_path):
+    # B3 of the lead's review of 10 December 2026 (about 0.2 s: one child process, and 16 levels of
+    # a small grid): a level of the factor 4096 of a grid of one cell, which a valid package may
+    # give, is made at once (before, level_row walked 4096**3 offsets and the child ran past its
+    # 10 s); and each level is what a reference written here makes, bit for bit: each coarse cell's
+    # own fine cells in C order, in a 64-bit sum, one member at a time, divided by their count and
+    # rounded once to the dtype, on a grid of 3 by 5 by 7 cells whose high edges leave partial
+    # coarse cells, at factors 2 to 16 (past the grid), with 1 and 3 members, in 32 and 64 bits.
+    import itertools
+    import math
+    from array import array as typed
+
+    code = (
+        "from array import array\n"
+        "from cells.records import spatial_replay_validate as V\n"
+        "made, kept = V.level_row(array('d', [2.5]), None, [1, 1, 1], 1, 4096, 'cell', 'float64')\n"
+        "print(list(made), list(kept))\n"
+    )
+    assert bounded(code) == "[2.5] [1]\n"
+    nz, ny, nx = 3, 5, 7
+    for per, (letter, dtype), factor in itertools.product(
+        (1, 3), (("d", "float64"), ("f", "float32")), (2, 4, 8, 16)
+    ):
+        size = nz * ny * nx * per
+        values = typed(letter, [math.sin(k * 0.37) * 10 ** (k % 5) for k in range(size)])
+        made, valid = V.level_row(values, None, [nz, ny, nx], per, factor, "cell", dtype)
+        want = []
+        for big in itertools.product(*(range(-(-n // factor)) for n in (nz, ny, nx))):
+            sides = zip(big, (nz, ny, nx))
+            spans = [range(b * factor, min((b + 1) * factor, n)) for b, n in sides]
+            fine = [(z * ny + y) * nx + x for z, y, x in itertools.product(*spans)]
+            for m in range(per):
+                total = 0.0
+                for cell in fine:
+                    total += float(values[cell * per + m])
+                want.append(total / len(fine))
+        assert (list(made), valid) == (list(typed(letter, want)), b"\x01" * (len(want) // per))
+
+
+def test_a_path_or_a_member_that_cannot_be_read_is_said_and_nothing_throws(tmp_path):
+    # B4 of the lead's review of 10 December 2026 (about 0.05 s: one toy written and read again):
+    # bytes that are not a .npy, each kind the review planted (cut short in four places, a header
+    # that is not a literal, not a dict, a shape that is not whole numbers), raise ValueError and
+    # nothing else (before: IndexError, struct.error, SyntaxError, AttributeError, TypeError); an
+    # encrypted member's RuntimeError is among what the validator catches of a zip; and a path
+    # with a part of 300 characters, which the system cannot reach, is path.missing, as the reader
+    # says it (before: OSError, out of the validator).
+    import io
+    import zipfile
+
+    from cells.records.spatial_replay_npy import read_npy
+
+    def npy(header):
+        text = header.encode("latin1")
+        return b"\x93NUMPY\x01\x00" + struct.pack("<H", len(text)) + text
+
+    planted = [
+        b"\x93NUMPY", b"\x93NUMPY\x01\x00", b"\x93NUMPY\x02\x00\x00", b"\x93NUMPY\x01\x00\x10\x00",
+        npy("{'descr': '<f8', "), npy("123"), npy("{'descr': '<f8', 'shape': 5}"),
+        npy("{'descr': '<f8', 'shape': ('a',)}"), npy("{'descr': '<f8', 'shape': (-1,)}"),
+    ]
+    for raw in planted:
+        with pytest.raises(ValueError):
+            read_npy(raw)
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        header = "{'descr': '<f8', 'fortran_order': False, 'shape': (0,)}"
+        archive.writestr("member.npy", npy(header))
+    raw = bytearray(stream.getvalue())
+    raw[6] |= 1  # the local header's flag: encrypted
+    raw[raw.rindex(b"PK\x01\x02") + 8] |= 1  # and the central directory's
+    with pytest.raises(V.UNREADABLE_ZIP), zipfile.ZipFile(io.BytesIO(bytes(raw))) as archive:
+        archive.read("member.npy")
+    # A member whose LZMA stream is bad: LZMAError, which no catch held (found by the search the
+    # review asked for, 10 December 2026; a bad bzip2 stream is OSError, a bad deflate zlib.error).
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_LZMA) as archive:
+        archive.writestr("member.npy", npy(header) + bytes(512))
+    raw = bytearray(stream.getvalue())
+    raw[48:80] = bytes(byte ^ 0x5A for byte in raw[48:80])  # past the local header (30 + 10)
+    with pytest.raises(V.UNREADABLE_ZIP), zipfile.ZipFile(io.BytesIO(bytes(raw))) as archive:
+        read_npy(archive.read("member.npy"))
+    # Text of no width over 10**12 elements (F7 of the search; about 0.1 s more, one child): no
+    # bytes held its shape, and a list of them was built (past the child's 2 GiB or 10 s); refused.
+    code = (
+        "import struct\n"
+        "from cells.records.spatial_replay_npy import read_npy\n"
+        "text = \"{'descr': '<U0', 'fortran_order': False, 'shape': (1000000000000,)}\".encode()\n"
+        "raw = b'\\x93NUMPY\\x01\\x00' + struct.pack('<H', len(text)) + text\n"
+        "try:\n"
+        "    read_npy(raw)\n"
+        "except ValueError:\n"
+        "    print('refused')\n"
+    )
+    assert bounded(code) == "refused\n"
+    # F8 of the search, agreed by the lead (about 0.1 s more, one child): a member is held to the
+    # least of its descriptor's claim and a data file's limit (here made 4,096 bytes) by the size
+    # its archive's directory states, before it is decompressed; one over its claim as it was said.
+    code = (
+        "import io, zipfile\n"
+        "from cells.records import spatial_replay_contract as C, spatial_replay_validate as V\n"
+        "C.RESOURCE_LIMIT = 4096\n"
+        "stream = io.BytesIO()\n"
+        "with zipfile.ZipFile(stream, 'w', compression=zipfile.ZIP_DEFLATED) as archive:\n"
+        "    archive.writestr('m.npy', bytes(8192))\n"
+        "with zipfile.ZipFile(io.BytesIO(stream.getvalue())) as archive:\n"
+        "    for claim in (10**9, 100):\n"
+        "        try:\n"
+        "            V.member_bytes(archive, archive.getinfo('m.npy'), claim)\n"
+        "        except ValueError as error:\n"
+        "            print(error)\n"
+        # A member of bzip2 is refused before it is read (B3 of this round's search: zipfile
+        # decompresses its reads whole, past any limit).
+        "stream = io.BytesIO()\n"
+        "with zipfile.ZipFile(stream, 'w', compression=zipfile.ZIP_BZIP2) as archive:\n"
+        "    archive.writestr('m.npy', bytes(100))\n"
+        "with zipfile.ZipFile(io.BytesIO(stream.getvalue())) as archive:\n"
+        "    try:\n"
+        "        V.member_bytes(archive, archive.getinfo('m.npy'), 10**9)\n"
+        "    except ValueError as error:\n"
+        "        print(error)\n"
+    )
+    said = "the member is 8,192 bytes, more than a data file's 4,096\n"
+    said += "the member is larger than its descriptor says\n"
+    said += "the member is compressed by method 12, not stored or deflated as NumPy writes a .npz\n"
+    assert bounded(code) == said
+    # A member's type and shape are held to its descriptor's before any value is made (B4 of the
+    # bounds round's search; about 0.4 s, one child of 3 s): 4 million elements of text, where the
+    # descriptor asks for 64-bit numbers (the toy's first time array, of half as many rows),
+    # npz.member at once (each element made first: 25 s at 16 million, 6 s at 4 million).
+    write(tmp_path / "text")
+    index_path = next((tmp_path / "text" / "runs").glob("*/source_arrays.json"))
+    np.savez_compressed(index_path.parent / "data" / "t.npz", t=np.zeros(1 << 22, dtype="<U1"))
+    data = (index_path.parent / "data" / "t.npz").read_bytes()
+    index = json.loads(index_path.read_bytes())
+    index["resources"]["data/t.npz"] = {
+        "byte_length": len(data), "sha256": hashlib.sha256(data).hexdigest()
+    }
+    rows, member = (1 << 21) + 16, {"kind": "npz_member", "resource": "data/t.npz", "member": "t"}
+    time = index["arrays"]["mech-time-s0"]
+    time["shape"] = [rows]
+    time["chunks"] = [{**time["chunks"][0], "source": member, "row_count": rows}]
+    index_path.write_text(json.dumps(index) + "\n")
+    assert "npz.member" in checked_in_child(tmp_path / "text", seconds=3.0)
+    write(tmp_path / "toy")
+    manifest_path = tmp_path / "toy" / C.MANIFEST_FILE
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["runs"][0]["view"] = "runs/" + "a" * 300 + "/view.json"
+    manifest_path.write_text(json.dumps(manifest, indent=1) + "\n")
+    codes = {item["code"] for item in V.check(tmp_path / "toy")["problems"]}
+    assert "path.missing" in codes, codes
+    # Words with a lone surrogate (JSON's "\ud800") in the report as text (F15 of the search; about
+    # 0.3 s more, one child): written escaped, where the print raised UnicodeEncodeError.
+    write(tmp_path / "words")
+    manifest_path = tmp_path / "words" / C.MANIFEST_FILE
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["licence"] = "MIT\ud800"
+    manifest_path.write_text(json.dumps(manifest, indent=1) + "\n")
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        f"V.main([{str(tmp_path / 'words')!r}])\n"
+        "print('written')\n"
+    )
+    assert (bounded(code) or "").endswith("written\n")
+
+
+def test_a_member_born_or_retired_at_a_cut_is_written_with_its_own_mask(tmp_path):
+    # B5 of the lead's review of 10 December 2026 (about 0.1 s: three runs written): a population
+    # of two members, the second born at the cut of 0.5 s (and in the mirror, retired there); its
+    # track saved after the cut (and before it), with the producer's own mask honest at every saved
+    # row. The row at 0.5 s is the later segment's (after), or the earlier's (before), so the other
+    # segment masks it, and the member alive there gives no value outside its life: written, where
+    # the recorder refused it, holding the producer's mask uncut against the earlier segment's life.
+    # The same of a member followed by name (entity_ids, its id).
+    times = np.array([0.0, 0.25, 0.5, 0.75, 1.0])
+    declared = {"domain_id": "pop", "kind": "population", "entity_id": "all"}
+    declared |= {"of": {"type": "example.body", "label": "Body"}}
+    declared["epochs"] = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "member_count": 2}]
+    born = {"numbers": u32(0, 1), "birth_s": np.array([0.0, 0.5]), "born": np.uint8([0, 1])}
+    gone = {"numbers": u32(0, 1), "death_s": np.array([0.0, 0.5]), "retired": np.uint8([0, 1])}
+    values = np.array([[1.0, 0.0], [2.0, 0.0], [3.0, 10.0], [4.0, 11.0], [5.0, 12.0]])
+    after = np.uint8([[1, 0], [1, 0], [1, 1], [1, 1], [1, 1]])
+    before = np.uint8([[1, 1], [1, 1], [1, 1], [1, 0], [1, 0]])
+    everyone = {"id": "all", "label": "All", "type": "example.bodies", "instance_kind": "context"}
+    everyone["lifetime"] = {"birth_s": None, "death_s": None}
+    view = {**toy().view, "entities": [everyone]}
+    speed = {"meaning": "speed", "unit": "1/s", "role": "rate"}
+    for name, table, mask, at, on in (
+        ("born-after", born, after, "after", {"population_id": "pop"}),
+        ("retired-before", gone, before, "before", {"population_id": "pop"}),
+        ("followed-after", born, after[:, 1:], "after", {"entity_ids": ["pop:1"]}),
+    ):
+        given = values if "population_id" in on else values[:, 1:]
+        if "population_id" in on:
+            given, mask = {"e0": given}, {"e0": mask}
+        track = rec.Track(
+            {"track_id": "speed", "kind": "quantity", "stream_id": "s", "quantity": speed}
+            | on | {"origin": INVENTED},
+            {"value": given, "validity": mask}, {"value": "hold"}, at_boundary=at,
+        )
+        stream = rec.Stream("s", "Its times", times, (0.5,))
+        domain = rec.Domain(declared, {"e0": table})
+        made = {"made_by": "t"}
+        run = rec.Run(name, name, name, view, (stream,), (track,), (), made, {}, (domain,))
+        assert write(tmp_path / name, run)["problems"] == [], name
+
+
+def test_a_member_number_is_read_within_a_uint32s_digits(tmp_path):
+    # Found by the search the lead's review of 10 December 2026 asked for (about 0.05 s: one run
+    # written and read again): a member's id of 5,000 digits, whose number int() refuses past 4,300
+    # digits with ValueError (before: out of the validator), is entity.id, as the reader says it
+    # (memberNumber reads no more than a uint32's 10 digits).
+    numbers = ["0", "4294967295", "4294967296", "01", "1" * 11, "1" * 5000]
+    assert [C.member_number(n) for n in numbers] == [0, 4294967295, None, None, None, None]
+    # NB1 of the review: the id form a hint and a comparison's pairs take holds its number so too.
+    assert [C.is_entity_id(f"pop:{n}") for n in numbers] == [True, True] + [False] * 4
+    declared = {"domain_id": "pop", "kind": "population", "entity_id": "all"}
+    declared |= {"of": {"type": "example.body", "label": "Body"}}
+    declared["epochs"] = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "member_count": 2}]
+    everyone = {"id": "all", "label": "All", "type": "example.bodies", "instance_kind": "context"}
+    everyone["lifetime"] = {"birth_s": None, "death_s": None}
+    track = rec.Track(
+        {"track_id": "speed", "kind": "quantity", "stream_id": "s", "entity_ids": ["pop:1"]}
+        | {"quantity": {"meaning": "speed", "unit": "1/s", "role": "rate"}, "origin": INVENTED},
+        {"value": np.array([[1.0], [2.0]])}, {"value": "hold"},
+    )
+    stream = rec.Stream("s", "Its times", np.array([0.0, 1.0]), ())
+    domain = rec.Domain(declared, {"e0": {"numbers": u32(0, 1)}})
+    view = {**toy().view, "entities": [everyone]}
+    run = rec.Run("r", "r", "r", view, (stream,), (track,), (), {"made_by": "t"}, {}, (domain,))
+    assert write(tmp_path / "pop", run)["problems"] == []
+    manifest = json.loads((tmp_path / "pop" / C.MANIFEST_FILE).read_bytes())
+    view_path = tmp_path / "pop" / manifest["runs"][0]["view"]
+    planted = json.loads(view_path.read_bytes())
+    planted["tracks"][0]["entity_ids"] = ["pop:" + "1" * 5000]
+    view_path.write_text(json.dumps(planted, indent=1) + "\n")
+    codes = {item["code"] for item in V.check(tmp_path / "pop")["problems"]}
+    assert codes == {"entity.id"}, codes
+
+
+def test_an_integer_too_long_to_read_is_a_number_that_is_not_finite(tmp_path):
+    # NB2 of the lead's review of 10 December 2026 (about 0.1 s: one toy written, read twice): an
+    # integer of 4,301 digits, more than Python's int() reads, is -inf or inf as JSON.parse gives
+    # the reader Infinity: value.finite where a number is read (before: json.invalid here, and
+    # value.finite in the reader); in the hints, it drops their document, as a number too large for
+    # 64 bits does (before: json.invalid, and the package refused).
+    long = "1" + "0" * 4300
+    read = [V.long_integer("12"), V.long_integer(long), V.long_integer("-" + long)]
+    assert read == [12, float("inf"), float("-inf")]
+    root = tmp_path / "toy"
+    write(root, presentation=HINTS)
+    hints = (root / C.PRESENTATION_FILE).read_text()
+    assert '"time_s": 0.5' in hints
+    (root / C.PRESENTATION_FILE).write_text(hints.replace('"time_s": 0.5', f'"time_s": {long}'))
+    report = V.check(root)
+    notes = [note["code"] for note in report["notes"]]
+    assert [report["problems"], notes] == [[], ["presentation.dropped"]]
+    # Where a number is read, what one of 401 digits (too large for 64 bits, read alike by both
+    # validators) gives: value.finite at its place, and what is said of another field.
+    view_path = root / json.loads((root / C.MANIFEST_FILE).read_bytes())["runs"][0]["view"]
+    view = view_path.read_text()
+    assert '"end_s": 1.0' in view
+    said = []
+    for written in ("1" + "0" * 400, long):
+        view_path.write_text(view.replace('"end_s": 1.0', f'"end_s": {written}', 1))
+        said.append(sorted(item["code"] for item in V.check(root)["problems"]))
+    assert said[0] == said[1] and "value.finite" in said[1], said
+
+
+def test_a_map_of_a_sample_axis_is_refused(tmp_path):
+    # O29, the lead's ruling of 10 December 2026 (about 0.01 s: one toy written and read again):
+    # rule 14 maps a component axis and a curve's points, and no other. A map of an array's sample
+    # axis, one id for each of its places, which the validator passed over, is array.descriptor,
+    # said where the array is declared.
+    write(tmp_path / "toy")
+    path = tmp_path / "toy" / "runs" / "toy" / "source_arrays.json"
+    index = json.loads(path.read_bytes())
+    key, d = next((k, d) for k, d in index["arrays"].items() if d["axes"][:1] == ["sample"])
+    d["index_maps"]["sample"] = [f"row-{k}" for k in range(d["shape"][0])]
+    path.write_text(json.dumps(index, indent=1) + "\n")
+    said = [i for i in V.check(tmp_path / "toy")["problems"] if i["code"] == "array.descriptor"]
+    assert [i["field"] for i in said] == [f"arrays.{key}.index_maps.sample"], said
+    assert "maps its sample axis" in said[0]["says"]
+
+
+# ------------------------------------------------------------------ 13. a field given by a rule
+
+
+def bits(value):
+    """A 64-bit number's bits, as 16 hexadecimal digits, the sign first: -0.0 is not 0.0."""
+    return struct.pack(">d", value).hex()
+
+
+def test_a_field_given_by_a_rule_is_written_as_given_and_evaluated_to_the_bit(tmp_path):
+    # The rule's value at e0's place, from the engine's one evaluation (field_value), is what was
+    # written down by hand (MET), as bits; at 0.5 s the later epoch's, and its limit from the left
+    # the gradient's, 2 + 0 / 2.
+    folder = tmp_path / "medium"
+    assert write(folder, medium())["problems"] == []
+    tracks, view = entries(folder)
+    [field] = view["fields"]
+    # Asked of the field as written, and of the Field carrier the producer handed in, at a place
+    # given as a list and as the run's own float64 array, alike; a place of 32 bits is refused.
+    carrier = medium().fields[0]
+    for t, wanted in zip(TIMES, MET[:, 0], strict=True):
+        place = np.array([4.0 * t - 2.0, 0.0, 0.0])
+        for given, where in ((field, place.tolist()), (carrier, place)):
+            found = rec.field_value(given, where, t)
+            assert (found["status"], bits(found["value"])) == ("stated", bits(wanted)), t
+    with pytest.raises(ValueError, match="float32 \\[3\\]"):
+        rec.field_value(carrier, place.astype(np.float32), 0.0)
+    # NB3 of the lead's review: a carrier whose grids are an empty list is refused, not taken as
+    # giving none.
+    with pytest.raises(rec.RecordingRefused, match="gives its grids"):
+        rec.field_value(replace(carrier, grid=[]), place, 0.0)
+    before = rec.field_value(field, [0.0, 0.0, 0.0], 0.5, "before")
+    assert [before["epoch_id"], before["form"], bits(before["value"])] == [
+        "rising",
+        "gradient",
+        bits(2.0),
+    ]
+    # Written as given: its declaration, its epochs in order, each with its rule; the run requires
+    # field_rule@1; the quantity sampled from it passes as declared, its row at 0.5 s masked.
+    rising = {**RISING, "region": BOX, "origin": SET}
+    assert field["epochs"] == [
+        {"epoch_id": "rising", "start_s": 0.0, "end_s": 0.5, "rule": rising},
+        {"epoch_id": "step", "start_s": 0.5, "end_s": None, "rule": STEP},
+    ]
+    assert [field["field_id"], field["entity_id"], field["quantity"]] == ["level", "medium", LEVELS]
+    assert "field_rule@1" in view["required_capabilities"]
+    s0, s1 = (entry["arrays"] for entry in tracks["met"])
+    assert [stored(folder, s0["value"]).tolist(), stored(folder, s0["validity"]).tolist()] == [
+        [[1.0], [1.5], [0.0]],
+        [[1], [1], [0]],
+    ]
+    assert stored(folder, s1["value"]).tolist() == [[1.0], [3.0], [3.0]]
+    # A run with no field writes the section all the same, empty.
+    assert (
+        write(tmp_path / "toy")["problems"] == [] and entries(tmp_path / "toy")[1]["fields"] == []
+    )
+
+    # The arithmetic as stated, by hand, as bits. A step's sum of -0.0 is not below its plane, and
+    # the smallest number below 0 is; a box holds its faces and not one step past them; the
+    # gradient's terms add strictly from the left: ((1 + 1e16) - 1e16) + 1 is 1, never 2 or 0.
+    def at(rule, place, time=0.0, side="at", end=None):
+        one = {"epochs": [{"epoch_id": "e", "start_s": 0.0, "end_s": end, "rule": rule}]}
+        return rec.field_value(one, place, time, side)
+
+    everywhere, step = {"kind": "everywhere"}, STEP | {"at": [0.0, 0.0, 0.0]}
+    assert bits(at(step, [-0.0, -0.0, -0.0])["value"]) == "4008000000000000"  # 3.0
+    assert bits(at(step, [-5e-324, 0.0, 0.0])["value"]) == "3ff0000000000000"  # 1.0
+    cancel = {"form": "gradient", "value": 1.0, "at": [0, 0, 0], "gradient": [1, 1, 1]}
+    cancel |= {"region": everywhere}
+    assert bits(at(cancel, [1e16, -1e16, 1.0])["value"]) == "3ff0000000000000"  # 1.0
+    negative = {"form": "uniform", "value": -0.0, "region": everywhere}
+    assert bits(at(negative, [0.0, 0.0, 0.0])["value"]) == "8000000000000000"  # -0.0
+    boxed = negative | {"region": BOX}
+    face, past = [4.0, -4.0, 0.0], [float(np.nextafter(4.0, 5.0)), 0.0, 0.0]
+    assert [at(boxed, face)["status"], at(boxed, past)["why"]] == ["stated", "outside_region"]
+    # An epoch holds its first instant and not its end; on the side `before`, its end and not its
+    # first instant.
+    asked = ((0.0, "at"), (0.5, "at"), (0.5, "before"), (0.0, "before"))
+    held = [at(negative, [0, 0, 0], time, side, 0.5)["status"] for time, side in asked]
+    assert held == ["stated", "unavailable", "stated", "unavailable"]
+
+
+def test_a_field_given_on_a_grid_is_written_with_its_samples_as_given(tmp_path):
+    # Its seconds: about 0.1 (one toy written and checked). Its reason: the recorder's grid, which
+    # no other test of the engine's reaches. The grid epoch is written as given, with its present
+    # mask named; its samples one track of kind field, its one entry the segment from 0.5 s, its
+    # values the producer's 32 bits as given, its mask, and its chunk's least and most over the
+    # values read where the mask and present are both 1 (0 to 4 by hand: every value of k/4 for k
+    # from 0 to 17 but 5/4, 11/4 and 17/4, the cell not present, and 3/2, the cell missing at
+    # 0.75 s).
+    folder = tmp_path / "medium"
+    assert write(folder, grid_medium())["problems"] == []
+    tracks, view = entries(folder)
+    [field] = view["fields"]
+    assert field["epochs"][1] == {
+        "epoch_id": "step", "start_s": 0.5, "end_s": None,
+        "grid": {**GRID, "arrays": {"present": "level-present-step"}},
+    }
+    assert {"field_grid@1", "field_rule@1"} <= set(view["required_capabilities"])
+    [entry] = tracks["level-samples"]
+    assert [entry["segment_id"], entry["topology_epoch"]] == ["s1", "step"]
+    values = stored(folder, entry["arrays"]["value"])
+    mask = stored(folder, entry["arrays"]["validity"])
+    assert [values.dtype.name, values.tobytes() == SAMPLES.tobytes()] == ["float32", True]
+    assert mask.tolist() == VALID.tolist()
+    assert stored(folder, "level-present-step").tolist() == PRESENT.tolist()
+    index = json.loads((folder / "runs" / "toy" / "source_arrays.json").read_text())
+    [chunk] = index["arrays"][entry["arrays"]["value"]]["chunks"]
+    assert [chunk["value_min"], chunk["value_max"]] == [0.0, 4.0]
+
+
+def test_a_run_past_the_cap_of_a_data_file_is_written_into_more_than_one(tmp_path, monkeypatch):
+    # Its seconds: about 0.2 (two toys written, one checked). Its reason: the recorder's further
+    # data files (the scale round), which no package small enough for a test reaches at the real
+    # cap of 1 GiB: the cap is set here to 256 bytes, in the contract's module that both the
+    # recorder and the validator read. Each array stands whole in one file, data/arrays.bin first,
+    # a further one begun where the next array would pass the cap, and the validator reads every
+    # file to its length and digest; an array over the cap is refused, with nothing written.
+    monkeypatch.setattr(rec.C, "RESOURCE_LIMIT", 256)
+    folder = tmp_path / "medium"
+    assert write(folder, grid_medium())["problems"] == []
+    index = json.loads((folder / "runs" / "toy" / "source_arrays.json").read_text())
+    names = sorted(index["resources"])
+    files = {d["chunks"][0]["source"]["resource"] for d in index["arrays"].values()}
+    assert "data/arrays.bin" in names and len(names) > 1 and files == set(names)
+    assert names[:-1] == [f"data/arrays-{n:04d}.bin" for n in range(1, len(names))]
+    assert all(entry["byte_length"] <= 256 for entry in index["resources"].values())
+    tracks, _ = entries(folder)
+    [entry] = tracks["level-samples"]
+    assert stored(folder, entry["arrays"]["value"]).tobytes() == SAMPLES.tobytes()
+    monkeypatch.setattr(rec.C, "RESOURCE_LIMIT", 64)
+    with pytest.raises(rec.RecordingRefused, match="over the 64 one data file may hold"):
+        write(tmp_path / "too-large", grid_medium())
+    assert not (tmp_path / "too-large").exists()
+
+
+def test_an_exchange_is_written_with_its_cells_and_amounts_as_given(tmp_path):
+    # Its seconds: about 0.1 (one toy written and checked). Its reason: the recorder's exchange
+    # (revision 2.0, step 6), which no other test of the engine's reaches. Its one entry is the
+    # segment from 0.5 s in the grid's epoch, its arrays as given, field_exchange@1 worked out, and
+    # its amounts' chunk gives the least and the most of the bodies' rows read: -0.25 to 0.5 by
+    # hand (e0's 0.5, 0.25, 0.5 and 0.5, e1's -0.25 and its slot not used, 0).
+    folder = tmp_path / "exchange"
+    assert write(folder, exchanged())["problems"] == []
+    tracks, view = entries(folder)
+    [entry] = tracks["uptake"]
+    assert [entry["segment_id"], entry["topology_epoch"]] == ["s1", "step"]
+    assert "field_exchange@1" in view["required_capabilities"]
+    assert stored(folder, entry["arrays"]["cell"]).tolist() == X_CELLS.tolist()
+    assert stored(folder, entry["arrays"]["amount"]).tolist() == X_AMOUNTS.tolist()
+    assert stored(folder, entry["arrays"]["validity"]).tolist() == X_MASK.tolist()
+    index = json.loads((folder / "runs" / "toy" / "source_arrays.json").read_text())
+    [chunk] = index["arrays"][entry["arrays"]["amount"]]["chunks"]
+    assert [chunk["value_min"], chunk["value_max"]] == [-0.25, 0.5]
+    # The same rows as a population's members' (about 0.1 s more): its entry names the epoch of
+    # its population too, and populations@1 and lifetimes@1 are worked out (member 1 retired).
+    folder = tmp_path / "crowd"
+    assert write(folder, crowd_exchanged())["problems"] == []
+    tracks, view = entries(folder)
+    [entry] = tracks["uptake"]
+    assert [entry["topology_epoch"], entry["population_epoch"]] == ["step", "p0"]
+    assert {"populations@1", "lifetimes@1"} <= set(view["required_capabilities"])
+    assert stored(folder, entry["arrays"]["cell"]).tolist() == X_CELLS.tolist()
+    assert stored(folder, entry["arrays"]["amount"]).tolist() == X_AMOUNTS.tolist()
+
+
+# ------------------------------------------------------------------ 14. storage (step 4)
+
+
+def test_each_chunk_gives_the_least_and_most_of_its_values_read_and_no_entity_map(tmp_path):
+    folder = tmp_path / "toy"
+    assert write(folder)["problems"] == []
+    index = descriptors(folder, "toy")
+    ranges = {key: [d["chunks"][0].get(name) for name in C.RANGE_KEYS] for key, d in index.items()}
+    # By hand: the speed of e0 and e1 is 4 and 8, then -2 and -4; its row at 0.5 s in s0 is masked
+    # (`after`), so s0's values read are 4, 8, 4, 8. The level is 1, then 5, its row at 0.5 s in
+    # s1 masked (`before`). The setting, on a stream that is not cut: 4, -2, -2.
+    assert {key: found for key, found in ranges.items() if found != [None, None]} == {
+        "speed-value-s0": [4.0, 8.0],
+        "speed-value-s1": [-4.0, -2.0],
+        "level-value-s0": [1.0, 1.0],
+        "level-value-s1": [5.0, 5.0],
+        "setting-value-s0": [-2.0, 4.0],
+    }
+    # Every other array gives neither key (a phase, the times, the masks), and no array maps an
+    # entity axis: its places are the track's own entity_ids.
+    assert all("entity" not in d["index_maps"] for d in index.values())
+    assert sorted(index["speed-validity-s0"]["chunks"][0]) == [
+        "row_count",
+        "row_start",
+        "source",
+        "time_max_s",
+        "time_min_s",
+    ]
+    # With members, one pair over the whole chunk: member m of cell k is k + m/4 + t, so s0 (t to
+    # 0.5) runs from 0 to 1 + 2/4 + 0.5, and s1 (from 0.5) from 0.5 to 2.5.
+    joined_folder = tmp_path / "joined"
+    assert write(joined_folder, joined())["problems"] == []
+    chunk = {key: d["chunks"][0] for key, d in descriptors(joined_folder, "joined").items()}
+    found = [[chunk[f"amount-value-s{g}"][name] for name in C.RANGE_KEYS] for g in (0, 1)]
+    assert found == [[0.0, 2.0], [0.5, 2.5]]
+    # Planted, in a copy: a least one step of a 64-bit number above the true one, and a least and
+    # a most on a mask. The validator refuses each (chunk.range).
+    plants = (("speed-value-s0", [np.nextafter(4.0, 5.0), 8.0]), ("speed-validity-s0", [0, 1]))
+    for array_id, scale in plants:
+        planted = tmp_path / f"planted-{array_id}"
+        assert write(planted)["problems"] == []
+        file = planted / "runs" / "toy" / "source_arrays.json"
+        data = json.loads(file.read_bytes())
+        data["arrays"][array_id]["chunks"][0].update(zip(C.RANGE_KEYS, map(float, scale)))
+        file.write_bytes(json.dumps(data).encode())
+        assert {item["code"] for item in V.check(planted)["problems"]} == {"chunk.range"}, array_id
+
+
+# ------------------------------------------------------------------ 15. a population
+
+
+def test_a_population_is_written_as_one_table_and_masked_outside_each_life(tmp_path):
+    folder = tmp_path / "swarm"
+    report = write(folder, swarm(), parameters=[])
+    assert report["problems"] == []
+    tracks, view = entries(folder, "swarm")
+    # One declaration and one shape for every member: the domain, its tables named by the
+    # recorder and stored as handed in, and the capabilities worked out from it.
+    assert [domain["domain_id"] for domain in view["domains"]] == ["swarm"]
+    assert [shape["representation_id"] for shape in view["representations"]] == ["swarm-marks"]
+    named = view["domains"][0]["epochs"][1]["arrays"]
+    lives = [role for role in C.POPULATION_COLUMNS if role not in C.JUNCTION_COLUMNS]
+    assert named == {role: f"swarm-e1-{role}" for role in lives}
+    assert stored(folder, "swarm-e1-numbers", "swarm").tolist() == [1, 5, 7, 8]
+    assert stored(folder, "swarm-e1-parent", "swarm").tolist() == [0, 0, 3, 3]
+    assert {"populations@1", "lifetimes@1"} <= set(view["required_capabilities"])
+    # The track's entries, by hand: each in its epoch; masked where a member is not alive, the
+    # last row of s0 on the side before 0.5 s (3 is still alive there, and 5 is), the values as
+    # handed in.
+    places = tracks["places"]
+    assert [entry["topology_epoch"] for entry in places] == ["e0", "e1"]
+    masks = [stored(folder, entry["arrays"]["validity"], "swarm").tolist() for entry in places]
+    assert masks == [[[1, 1, 0], [1, 1, 1], [1, 1, 1]], [[1, 1, 1, 1], [0, 1, 1, 1], [0, 1, 1, 1]]]
+    s1 = stored(folder, places[1]["arrays"]["value"], "swarm")
+    assert s1[:, :, 0].tolist() == [[1.0, 5.0, 7.0, 8.0]] * 3
+    # The followed member 7's own track, masked until its birth at 0.5 s (s0's last row is just
+    # before it), and not after.
+    size = stored(folder, tracks["size"][0]["arrays"]["validity"], "swarm").tolist()
+    assert size == [[0], [0], [0]] and "validity" not in tracks["size"][1]["arrays"]
+    # Planted: a mask of the producer's that gives member 5 a value before its birth.
+    given = {"e0": np.ones((3, 3), dtype=np.uint8), "e1": np.ones((3, 4), dtype=np.uint8)}
+    with pytest.raises(rec.RecordingRefused, match="outside its life"):
+        write(tmp_path / "planted", swarm(validity=given), parameters=[])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["swarm"]
+
+
+def test_a_summary_is_written_as_the_quantity_it_is(tmp_path):
+    # A count of the bodies in a box, the mean of their sizes and a distribution of them, each a
+    # quantity of the population's own entity that says what it summarises, written as given.
+    box = {"kind": "box", "frame_id": "world", "low": [0.0, 0.0, -1.0], "high": [4.0, 4.0, 1.0]}
+    bins = ((1.0, 2.0), (2.0, 4.0))
+    given = (summarised("count", where=box), summarised("mean"))
+    given += (summarised("distribution", bins=bins),)
+    report = write(tmp_path / "swarm", swarm(extra=(SIZES, *given)), parameters=[])
+    assert report["problems"] == []
+    tracks, view = entries(tmp_path / "swarm", "swarm")
+    stated = [t for t in view["tracks"] if "summary" in t.get("quantity", {})]
+    said = {t["track_id"]: t["quantity"]["summary"] for t in stated}
+    assert said["count"] == {"population_id": "swarm", "statistic": "count", "where": box}
+    assert said["mean"]["of_track_id"] == "sizes"
+    assert said["distribution"]["statistic"] == "distribution"
+    binned = next(t for t in view["tracks"] if t["track_id"] == "distribution")
+    lows = [member["low"] for member in binned["quantity"]["members"]]
+    assert lows == [1.0, 2.0] and "quantity_members@1" in view["required_capabilities"]
+
+
+def test_a_large_sheet_is_written_through_its_populations(tmp_path):
+    folder = tmp_path / "sheet"
+    report = write(folder, cells_sheet(), parameters=[])
+    assert report["problems"] == []
+    tracks, view = entries(folder, "sheet")
+    # The surface's faces are the cells' members, epoch by epoch; the wall joins two of them by
+    # its columns; and the capabilities of a surface, a population and junctions are worked out.
+    surface, cells, walls = view["domains"]
+    named = [epoch["face_population"] for epoch in surface["epochs"]]
+    assert named == [{"domain_id": "cells", "epoch_id": e} for e in ("p0", "p1")]
+    assert "face_entity_ids" not in surface["epochs"][0] and walls["joins"] == "cells"
+    columns = walls["epochs"][0]["arrays"]
+    assert columns == {role: f"walls-w0-{role}" for role in ("numbers", "from", "to")}
+    ends = [stored(folder, columns[end], "sheet").tolist() for end in ("from", "to")]
+    assert ends == [[0], [1]]
+    needed = {"sheet_geometry@1", "populations@1", "junctions@1", "lifetimes@1"}
+    assert needed <= set(view["required_capabilities"])
+    # The cells' area: masked where a cell is not alive (1 on the last row of p0 is, just before
+    # its retirement; 2 and 3 from their birth).
+    masks = [entry["arrays"].get("validity") for entry in tracks["cell-area"]]
+    assert masks == [None, None] and cells["epochs"][1]["member_count"] == 3

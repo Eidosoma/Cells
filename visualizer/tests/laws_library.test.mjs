@@ -357,10 +357,18 @@ test("what the manifest has not exercised yet is said as the format page says it
   assert.equal(synthaseSaid.sections.find((section) => section.title === "Changes").items.find((item) => item.label === "H@N").detail, "n_H − 1 per forward cycle");
   const affine = formSaid({ modes: [["m", [{ parameter: "n_Na", scale: 2, offset: 0 }, { parameter: "n_Na", scale: -1, offset: 3 }]]] });
   assert.match(affine.items.get("Mode m"), /^per forward cycle: \S+ at [NP] \+2×n_Na, \S+ at [NP] −\(n_Na − 3\)$/);
-  for (const id of ["proton_coupled_atp_synthase_stoichiometric", "nadh_quinone_oxidoreductase_nonpumping", "quinol_oxygen_proton_cycle", "pep_sugar_phosphotransferase"]) {
+  // An exact integer linear count of several parameters (FR-86, at main d7788d4c4; forms.py's Linear, {terms, offset}), on the
+  // law that declares the first: n_H − n_ATP, as the engine's library page writes it; and one of negative first term, with an offset.
+  const multiSaid = describe(library, "laws:cells.cycle.proton_coupled_multi_atp_synthase@1");
+  const multi = new Map(multiSaid.sections.find((section) => section.title === "Its general form").items.map((item) => [item.label, item.detail]));
+  assert.equal(multi.get("Mode synthesis"), "per forward cycle: ADP at N −n_ATP, Pi at N −n_ATP, ATP at N +n_ATP, H at N +(n_H − n_ATP), H at P −n_H, Water at P +n_ATP");
+  assert.equal(multiSaid.sections.find((section) => section.title === "Changes").items.find((item) => item.label === "H@N").detail, "n_H − n_ATP per forward cycle");
+  const linear = formSaid({ modes: [["m", [{ terms: [["n_Na", 2], ["n_K", -1]], offset: 1 }, { terms: [["n_Na", -1], ["n_K", 3]], offset: 0 }]]] });
+  assert.match(linear.items.get("Mode m"), /^per forward cycle: \S+ at [NP] \+\(2×n_Na − n_K \+ 1\), \S+ at [NP] −\(n_Na − 3×n_K\)$/);
+  for (const id of ["proton_coupled_atp_synthase_stoichiometric", "proton_coupled_multi_atp_synthase", "nadh_quinone_oxidoreductase_nonpumping", "quinol_oxygen_proton_cycle", "pep_sugar_phosphotransferase"]) {
     assert.doesNotMatch(JSON.stringify(describe(library, `laws:cells.cycle.${id}@1`)), /\[object|undefined|NaN/, id);
   }
-  for (const detail of [...monomial.items.values(), ...later.items.values(), ...serial.items.values(), ...synthase.values(), ...affine.items.values()]) assert.doesNotMatch(detail, /[{}"]/, "no data poured");
+  for (const detail of [...monomial.items.values(), ...later.items.values(), ...serial.items.values(), ...synthase.values(), ...affine.items.values(), ...multi.values(), ...linear.items.values()]) assert.doesNotMatch(detail, /[{}"]/, "no data poured");
 });
 
 // ------------------------------------------------------------ the law-port inventory's table

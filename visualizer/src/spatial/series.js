@@ -20,7 +20,7 @@
 // store may let go of the chunk while the picture plays (src/spatial/arrays.js: its budget). A series held costs 9
 // bytes a sample (its value and its mask), and its times 8 more, once for every track that shares its stream.
 
-import { ReplayProblem } from "./contract.js";
+import { ReplayProblem, memberNumber, memberParts } from "./contract.js";
 
 const TURN = 2 * Math.PI;
 
@@ -74,7 +74,8 @@ export class Series {
 
   /** What a reading is kept under: the run, the track, and the entity's place in the track's list, however the entity was named. */
   keyOf(run, trackId, entity, member = null) {
-    const place = typeof entity === "string" ? (run.tracks.get(trackId)?.entities.indexOf(entity) ?? -1) : entity;
+    // A member of a population (revision 2.0, step 6) is kept under its id: its place differs from one epoch to the next.
+    const place = typeof entity === "string" ? (run.tracks.get(trackId)?.entities?.indexOf(entity) ?? -1) : entity;
     return `${run.id}\n${trackId}\n${place >= 0 ? place : entity}${member === null ? "" : `\n${member}`}`;
   }
 
@@ -114,8 +115,14 @@ export class Series {
     if (!members && member !== null) return emptySeries(run, trackId, entity, "It lists no members: it is charted whole.");
     // What lies on a surface's faces or vertices has no number for a part, whatever its arrays' shape.
     if (track.onPoints || (track.axis ?? "entity") !== "entity" || !(Object.keys(track.layout ?? {}).length === 1 && track.layout.value === each)) return emptySeries(run, trackId, entity, "Not one number for each part: it is not charted.");
-    const place = typeof entity === "string" ? track.entities.indexOf(entity) : entity;
-    if (!(Number.isInteger(place) && place >= 0 && place < track.entities.length)) return emptySeries(run, trackId, entity, `The track records no part ${JSON.stringify(entity)}.`);
+    // A track of a population (revision 2.0, step 6: the views' ask): a member's series, by its id, read at its row of each
+    // entry's epoch's table, and masked where it is in none or not alive.
+    const parts = track.population && typeof entity === "string" ? memberParts(entity) : null;
+    const number = parts && parts[0] === track.population.id ? memberNumber(parts[1]) : null;
+    if (track.population && number === null) return emptySeries(run, trackId, entity, `The track is of the population ${JSON.stringify(track.population.id)}: one member is charted, named by its id.`);
+    const place = track.population ? -1 : typeof entity === "string" ? track.entities.indexOf(entity) : entity;
+    if (!track.population && !(Number.isInteger(place) && place >= 0 && place < track.entities.length)) return emptySeries(run, trackId, entity, `The track records no part ${JSON.stringify(entity)}.`);
+    const rows = track.population ? new Map((await run.memberRows(entity, trackId)).map((item) => [item.segment, item.row])) : null;
     const segments = (run.streams.get(track.stream)?.segments ?? []).filter((segment) => track.entries.get(segment.id));
     const n = segments.reduce((sum, segment) => sum + segment.rows, 0);
     const masked = segments.some((segment) => track.entries.get(segment.id).arrays.validity);
@@ -129,16 +136,28 @@ export class Series {
       segs[g] = at;
       limits[g] = segment.leftLimit ? 1 : 0;
       policies.push(entry.policy.value);
-      await copyColumn(store, entry.arrays.value, place * each + which, v, at);
-      if (entry.arrays.validity) await copyColumn(store, entry.arrays.validity, place, ok, at);
+      const here = rows ? rows.get(segment.id) ?? -1 : place;
+      if (here >= 0) {
+        await copyColumn(store, entry.arrays.value, here * each + which, v, at);
+        if (entry.arrays.validity) await copyColumn(store, entry.arrays.validity, here, ok, at);
+      } else (ok ??= new Uint8Array(n).fill(1)).fill(0, at, at + segment.rows);
       at += segment.rows;
     }
     segs[segments.length] = n;
-    const entityId = track.entities[place];
+    const entityId = rows ? entity : track.entities[place];
     // No value of an entity outside its lifetime, whatever the arrays hold (specification, section 6.2). A segment's
-    // left-limit sample is the state just before its time, and is judged on that side.
-    const life = run.read?.lives?.get(entityId);
-    if (!life || life.birth_s !== null || life.death_s !== null) {
+    // left-limit sample is the state just before its time, and is judged on that side. A member's, from its tables.
+    const life = rows ? await run.lifeOf(entity) : run.read?.lives?.get(entityId);
+    if (rows && life && (life.birth_s !== null || life.death_s !== null)) {
+      ok ??= new Uint8Array(n).fill(1);
+      for (let g = 0; g < segments.length; g += 1) {
+        for (let row = segs[g]; row < segs[g + 1]; row += 1) {
+          const before = limits[g] && row === segs[g + 1] - 1, time = t[row], { birth_s: birth, death_s: death } = life;
+          if (!(before ? (birth === null || birth < time) && (death === null || time <= death) : (birth === null || birth <= time) && (death === null || time < death))) ok[row] = 0;
+        }
+      }
+    }
+    if (!rows && (!life || life.birth_s !== null || life.death_s !== null)) {
       ok ??= new Uint8Array(n).fill(1);
       for (let g = 0; g < segments.length; g += 1) for (let row = segs[g]; row < segs[g + 1]; row += 1) if (!run.lives(entityId, t[row], limits[g] && row === segs[g + 1] - 1 ? "before" : "at")) ok[row] = 0;
     }
@@ -155,7 +174,7 @@ export class Series {
 
 /** A series with no sample, and why. */
 export function emptySeries(run, trackId, entity, note) {
-  return { runId: run.id, trackId, entity: typeof entity === "string" ? entity : (run.tracks.get(trackId)?.entities[entity] ?? null), place: -1, n: 0, t: new Float64Array(0), v: new Float64Array(0), ok: null, segs: new Int32Array([0]), limits: new Uint8Array(0), policies: [], held: false, sampleOnly: false, note };
+  return { runId: run.id, trackId, entity: typeof entity === "string" ? entity : (run.tracks.get(trackId)?.entities?.[entity] ?? null), place: -1, n: 0, t: new Float64Array(0), v: new Float64Array(0), ok: null, segs: new Int32Array([0]), limits: new Uint8Array(0), policies: [], held: false, sampleOnly: false, note };
 }
 
 /** The first row whose time is not before `time`. */

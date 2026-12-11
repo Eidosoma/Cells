@@ -20,6 +20,7 @@ import { h, svg } from "../ui/dom.js";
 import { THEMES, dots, elementOf, group, path, rect } from "../charts/scene.js";
 import { Series, extentOf, strip, trace } from "../spatial/series.js";
 import { number, seconds } from "./spatial_words.js";
+import { sampledName } from "../spatial/fields.js";
 
 export { Series };
 
@@ -41,15 +42,24 @@ export function domOf(tree) {
  * time of the k-th run on the playhead's (src/spatial/lineup.js: runs lined up at an event), the same by default;
  * `dark` is the page's theme, for a category's tones. Its element is `element`; `move(time)` moves its cursor. A
  * quantity that lists members is charted for one, `member` ({ member_id, label }), which its caption names.
+ *
+ * Beside the arms, a chart may read their cases' repeats (src/lenses/spatial_compare.js: chartRuns): `tones` gives each
+ * run's tone (its arm's: 0 or 1; by default its place), `trackIds` the track it reads in each run (a comparison may pair
+ * a track with another of another id; by default the track's own), `shown` which runs are the ones in space (drawn the
+ * wider: by default all), and `notes` what was left out, said under the chart.
  */
 export class SpatialChart {
-  constructor({ track, member = null, runs, series, player, seek, at = (k, time) => time, dark = false }) {
+  constructor({ track, member = null, runs, series, player, seek, at = (k, time) => time, dark = false, tones = null, trackIds = null, shown = null, notes: told = [] }) {
+    const trackOf = (k) => trackIds?.[k] ?? track.id;
+    // Each run's classes: its tone's (the arm's), and, for a repeat not shown in space, a finer line.
+    const armOf = (k) => `sp-arm-${tones?.[k] ?? k}${shown?.[k] === false ? " sp-repeat-line" : ""}`;
     const W = 220, H = 64, PAD = 4;
     const start = player.start, end = player.end;
     const x = (time) => PAD + ((W - 2 * PAD) * (time - start)) / (end - start || 1);
     this.x = x;
     this.states = []; // a category's stretches as drawn: { element, tone }, painted again when the theme changes
-    const name = member ? `${track.label}: ${member.label}` : track.label, memberId = member?.member_id ?? null;
+    // A quantity sampled from a field is named with its field (src/spatial/fields.js, sampledName): charted as recorded.
+    const name = member ? `${track.label}: ${member.label}` : sampledName(runs.find((run) => run?.tracks.has(track.id)), track), memberId = member?.member_id ?? null;
     const pic = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${name} over the run` });
     const caption = h("figcaption", {}, name);
     // What the chart did that cannot be seen in it: said under it, where it did.
@@ -57,24 +67,24 @@ export class SpatialChart {
     const cursor = (this.cursor = svg("line", { class: "sp-cursor", x1: x(player.time), x2: x(player.time), y1: 2, y2: H - 2 }));
     const put = (...items) => pic.insertBefore(domOf(elementOf(group(PAD, 0, items))), cursor);
     // How many samples the chart would read, the most of any run, told from the run's own index with nothing read.
-    const saved = Math.max(0, ...runs.map((run) => {
-      const mine = run.tracks.get(track.id);
+    const saved = Math.max(0, ...runs.map((run, k) => {
+      const mine = run.tracks.get(trackOf(k));
       return mine ? (run.streams.get(mine.stream)?.segments ?? []).reduce((sum, segment) => sum + (mine.entries.get(segment.id) ? segment.rows : 0), 0) : 0;
     }));
-    const draw = () => Promise.all(runs.map((run) => series.read(run, track.id, 0, memberId))).then((all) => {
+    const draw = () => Promise.all(runs.map((run, k) => series.read(run, trackOf(k), 0, memberId))).then((all) => {
       const extents = all.map(extentOf).filter((extent) => extent.count > 0);
       if (!extents.length) return caption.append(` · ${all.find((found) => found.note)?.note || "nothing saved"}`);
       const low = Math.min(...extents.map((extent) => extent.low)), high = Math.max(...extents.map((extent) => extent.high));
       const stretch = { from: start, to: end > start ? end : start + 1, width: W - 2 * PAD };
-      const notes = [];
+      const notes = [...told];
       if (track.categories) {
         // A category is a strip of its states for each run, one under another, each state in its tone with its word in the caption.
-        const tones = THEMES[dark ? "dark" : "light"].tones, keys = Object.keys(track.categories), band = Math.min(18, (H - 16) / all.length - 3);
+        const tones = THEMES[dark ? "dark" : "light"].tones, keys = Object.keys(track.categories), band = Math.max(1, Math.min(18, (H - 16) / all.length - 3));
         let mixed = 0;
         all.forEach((found, k) => {
           const drawn = strip(found, { ...stretch, shift: at(k, 0) }), top = 4 + k * (band + 3), items = [];
           const add = (from, wide, state) => {
-            const tone = keys.indexOf(String(state)), item = rect(from, top, Math.max(1, wide), band, tone >= 0 && tone < tones.length ? tones[tone] : "currentColor", { cls: `sp-state sp-arm-${k}${Number.isNaN(state) ? " sp-state-mixed" : ""}` });
+            const tone = keys.indexOf(String(state)), item = rect(from, top, Math.max(1, wide), band, tone >= 0 && tone < tones.length ? tones[tone] : "currentColor", { cls: `sp-state ${armOf(k)}${Number.isNaN(state) ? " sp-state-mixed" : ""}` });
             items.push(item);
             this.states.push({ item, tone });
           };
@@ -98,11 +108,11 @@ export class SpatialChart {
             // where they outnumber the columns. No line.
             const r = drawn.dense ? LINE / 2 : Math.max(LINE / 2, Math.min(1.5, (stretch.width / Math.max(1, drawn.samples) - 1) / 2));
             drawn.close = !drawn.dense && drawn.samples > 0 && stretch.width / drawn.samples - 2 * r < 1 - 1e-9;
-            put(...(drawn.lines.length ? [path(drawn.lines, "currentColor", { width: LINE, cls: `sp-marks sp-arm-${k}` })] : []), ...(drawn.dots.length ? [dots(drawn.dots, "currentColor", { r, cls: `sp-marks sp-arm-${k}` })] : []));
+            put(...(drawn.lines.length ? [path(drawn.lines, "currentColor", { width: LINE, cls: `sp-marks ${armOf(k)}` })] : []), ...(drawn.dots.length ? [dots(drawn.dots, "currentColor", { r, cls: `sp-marks ${armOf(k)}` })] : []));
             if (drawn.samples) kept.push(drawn);
             return;
           }
-          put(path(drawn.lines, "currentColor", { cls: `sp-line sp-arm-${k}` }), ...(drawn.dots.length ? [dots(drawn.dots, "currentColor", { cls: `sp-dots sp-arm-${k}` })] : []));
+          put(path(drawn.lines, "currentColor", { cls: `sp-line ${armOf(k)}` }), ...(drawn.dots.length ? [dots(drawn.dots, "currentColor", { cls: `sp-dots ${armOf(k)}` })] : []));
           if (drawn.dense && !notes.length) notes.push(`More saved samples than pixel columns: each column draws the least and the greatest saved value in it.`);
         });
         if (kept.length) notes.push(`${kept.length < extents.length ? "One run keeps it" : "It is kept"} at its saved samples only: each saved sample is drawn as a mark at its time, and nothing between two of them.${kept.some((drawn) => drawn.close) ? " The marks stand less than a pixel apart here and run together to the eye." : ""}${kept.some((drawn) => drawn.dense) ? " Its samples outnumber the pixel columns: each column that holds samples is one upright mark from the least to the greatest saved value in it, and no column is joined to the next." : ""}`);

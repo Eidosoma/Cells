@@ -1,12 +1,12 @@
 # Cells Spatial Replay v2
 ## Implementation specification for future biological experiments
 
-**Document revision:** 1.7  
-**Date:** 2026-12-07  
+**Document revision:** 2.0  
+**Date:** 2026-12-10  
 **Audience:** Cells visualization agent, Cells engine lead, and experiment-lane producers  
 **Decision:** Extend the existing Cells experiment, run-view, and browser-replay architecture (Option A).  
 **Scope:** Runs with a physical clock, from future experiments only. The new pipeline has no v1 compatibility, migration, or historical replay requirement. The first replay path stays in the viewer, unchanged, for sheets of cells until v2 can draw them (section 4.2).  
-**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, revisions 1.2 to 1.4 what building it settled, revision 1.5 the Cells engine lead's answers of 1 December 2026, and revision 1.6 what writing the contract's text against the two validators found; `AMENDMENTS.md` lists each one and where it now stands. The lead agreed sections 5 to 11, the source contract, and the names of the formats, capabilities, event kinds, and manifest fields, at revision 1.5 (`FOR_THE_LEAD.md`). The lead agreed revision 1.6 as written, for freeze, on 1 December 2026, naming the contract's text at `e1842a1e9:visualizer/schema/SPATIAL_REPLAY.md` (D456 in `docs/DECISIONS.md` on main). The contract was frozen at that revision, and Milestone 0's engine files landed on main on 2 December 2026 (D458 there). `MILESTONE_0.md` says where the build stands. Revision 1.7, of 7 December 2026, is revision 1.6 with what the lead promoted that day written in: surfaces of polygons with quantities on their faces and vertices, six more forms of a shape and a shape seen through, a quantity's members, and junctions (`SURFACES.md`, `SHAPES.md`; sections 4.2, 5.6, 5.7, 6.3, 8.1, 8.3 to 8.5, 10.1, 11.2, 12.6 and 13). It adds to revision 1.6 and takes nothing from it; `AMENDMENTS.md` lists what it settled, and what it holds that revision 1.6 passed over. The lead landed it on main on 8 December 2026, with recorder 0.3.0 (D484 there: merge `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`). The version identifiers and field names below are the v2 contract to implement and keep consistent across producers and the viewer.
+**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, revisions 1.2 to 1.4 what building it settled, revision 1.5 the Cells engine lead's answers of 1 December 2026, and revision 1.6 what writing the contract's text against the two validators found; `AMENDMENTS.md` lists each one and where it now stands. The lead agreed sections 5 to 11, the source contract, and the names of the formats, capabilities, event kinds, and manifest fields, at revision 1.5 (`FOR_THE_LEAD.md`). The lead agreed revision 1.6 as written, for freeze, on 1 December 2026, naming the contract's text at `e1842a1e9:visualizer/schema/SPATIAL_REPLAY.md` (D456 in `docs/DECISIONS.md` on main). The contract was frozen at that revision, and Milestone 0's engine files landed on main on 2 December 2026 (D458 there). `MILESTONE_0.md` says where the build stands. Revision 1.7, of 7 December 2026, is revision 1.6 with what the lead promoted that day written in: surfaces of polygons with quantities on their faces and vertices, six more forms of a shape and a shape seen through, a quantity's members, and junctions (`SURFACES.md`, `SHAPES.md`; sections 4.2, 5.6, 5.7, 6.3, 8.1, 8.3 to 8.5, 10.1, 11.2, 12.6 and 13). It adds to revision 1.6 and takes nothing from it; `AMENDMENTS.md` lists what it settled, and what it holds that revision 1.6 passed over. The lead landed it on main on 8 December 2026, with recorder 0.3.0 (D484 there: merge `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`). The version identifiers and field names below are the v2 contract to implement and keep consistent across producers and the viewer. Revision 2.0 takes the new major version once (section 5.1: the formats `@3` and `schema_version` `3.0.0`). It adds comparisons and parameters (sections 5.3 and 13.1); fields given by a rule or on a grid, and an exchange between bodies and a field (section 8.4); each chunk's least and most, no map of an entity axis, and bricks (section 11.2); populations, a large sheet and summaries (sections 6.1, 6.2 and 8.3); body models and what models a part (sections 8.1 and 10.3); and a document of hints on how a package is first shown (sections 5.3 and 13.1). It was drafted on the viewer lane's branch and is promoted over revision 1.7, with every choice of its building that had been open answered by the lead on 10 December 2026 (`FOR_THE_LEAD.md`). `AMENDMENTS.md` lists what each step changed and where it stands.
 
 ## 1. Goal and delivery boundary
 
@@ -61,7 +61,7 @@ The first path's files are not rewritten (decision 9 of section 1.1). Each v2 pa
 
 | Existing location | It stays for | The v2 part beside it |
 | --- | --- | --- |
-| `src/cells/records/run_view.py` and model/operator declarations | The first path's run view | A recorder for semantic view declarations and samples (section 3.2), for arbitrary declared entities instead of a tissue-family assumption. Where it lives and who writes it is the engine lead's to say |
+| `src/cells/records/run_view.py` and model/operator declarations | The first path's run view | A recorder for semantic view declarations and samples (section 3.2), for arbitrary declared entities instead of a tissue-family assumption. It is `src/cells/records/spatial_replay.py`, drafted by the visualizer lane and landed by the lead (section 1.1, item 10) |
 | `visualizer/tools/adapt_run.py` | The first path's runs | A new packager: generic source-to-play packaging from declared tracks; no experiment-name switches or biological simulation |
 | `visualizer/schema/` | The first path's contracts | v2 JSON Schemas, readable contracts, capability registry, and small conformance fixtures |
 | `visualizer/src/replay/run.js` | The first path's runs | A new reader: typed records, per-stream sampling, validity, segments, and float64 time |
@@ -109,7 +109,7 @@ The first recorder is handed a run's arrays whole, on the host, after the run. R
 
 The producer interface MUST support a producer's own providers without importing that producer's code into the browser. A provider can map its own state into the shared contract. It need not belong to the current tissue model family.
 
-The interface is handed arrays and declarations and depends on no model registry. A driver that writes its own outputs can call it, and so can a producer whose models are not pieces of Cells. It checks what it writes and refuses to finalize a package that breaks the contract. The check is the contract's one Python validator, a module on the standard library alone. From the freeze on it is `src/cells/records/spatial_replay_validate.py`, where the recorder and the engine's tests import it, and the viewer's tool is a command line over it; until then it is `visualizer/tools/check_replay_package.py`.
+The interface is handed arrays and declarations and depends on no model registry. A driver that writes its own outputs can call it, and so can a producer whose models are not pieces of Cells. It checks what it writes and refuses to finalize a package that breaks the contract. The check is the contract's one Python validator, a module on the standard library alone. It is `src/cells/records/spatial_replay_validate.py`, with its name table `src/cells/records/spatial_replay_contract.py`. The recorder and the engine's tests import it, and the viewer's tool `visualizer/tools/check_replay_package.py` is a command line over it.
 
 The recorder MUST be passive: it must not consume the simulation's random stream, modify state, alter event ordering, change tolerances, or select a different physics path. Any extra diagnostic that affects solver state belongs in the model, not the recorder.
 
@@ -157,14 +157,14 @@ An individual producer implements only the capabilities its experiment needs. An
 
 | Capability family | Required semantic preparation | Later implementation |
 | --- | --- | --- |
-| Sheets of cells | Static polygons for a set of entities, and links between pairs of entities, as `cells.run_view@1` states them today | Specified and built at revision 1.7: a surface whose faces are entities (`sheet_geometry@1`, sections 8.3 to 8.5), and junctions between pairs of entities (`junctions@1`, section 6.3). A sheet too large for a view's JSON waits for a compact form. The first replay path is retired after that, by a decision of its own |
+| Sheets of cells | Static polygons for a set of entities, and links between pairs of entities, as `cells.run_view@1` states them today | Specified and built at revision 1.7: a surface whose faces are entities (`sheet_geometry@1`, sections 8.3 to 8.5), and junctions between pairs of entities (`junctions@1`, section 6.3). A large sheet is stated through populations: a surface's faces as the members of one, and its junctions as a population that joins it (section 8.3). The first replay path is retired after v2 draws sheets, by a decision of its own |
 | Deforming surfaces | Domain, reference geometry, current geometry, vertex association, topology epoch | In part at revision 1.7: a surface whose vertices move within a topology epoch, with quantities on its faces and vertices (`sheet_geometry@1`, `surface_quantity@1`). A reference geometry and a mapping from it are later |
-| Regular-grid fields | Shape, spacing/origin or explicit coordinates, field basis, association, units | Slices, volume rendering, streamlines from supplied fields |
+| Regular-grid fields | Shape, spacing/origin or explicit coordinates, field basis, association, units | Specified and built at revision 2.0: a field given by a rule (`field_rule@1`) or on a regular grid of cells or of nodes (`field_grid@1`), its samples on one track, with the packager's coarser levels and bricks (sections 8.4 and 11.2); drawn as a slice, a see-through volume and a level surface. A vector field (`field_vector@1`) and streamlines are later |
 | Unstructured fields | Mesh type, connectivity, node/element association, reference/current configuration | Tissue/organ finite-element and fluid rendering |
-| Biological population changes | Stable IDs, lifetimes, lineage and event vocabulary | Efficient large population indexing and sparse updates |
+| Biological population changes | Stable IDs, lifetimes, lineage and event vocabulary | Specified and built at revision 2.0: a population (`populations@1`, section 8.3), its members in a typed table for each epoch with their births, retirements and parents, and summaries recorded over it. Sparse updates are later |
 | Networks | Stable nodes/edges, connectivity epoch, properties | Vessel/network-specific visual controls |
 | Remeshing or changing connectivity | Topology epochs, explicit correspondences | Transfer maps and compatible interpolation |
-| Multiscale delivery | Semantic hierarchy, representation level, physical extent | Spatial tiles, aggregates, pyramids, remote detail loading |
+| Multiscale delivery | Semantic hierarchy, representation level, physical extent | In part at revision 2.0: a field on a grid cut into bricks, with the packager's coarser levels (`array_bricks@1`, sections 8.4 and 11.2). Aggregates and remote detail loading are later |
 | Observation layers | Independent provenance, registration, physical time mapping | Microscopy/image/video and measurement operators |
 | Alternate storage | Storage adapter boundary and required capabilities | Zarr, selected compression codecs, cloud optimizations |
 | External exports | Stable semantic mapping | Simularium, glTF/GLB animation, VTK, OpenUSD |
@@ -180,16 +180,19 @@ A parser accepting a reserved descriptor is not evidence that the viewer support
 
 Use:
 
-- `cells.experiment_package@2` for the experiment container, at either `source` or `play` level.
-- `cells.run_view@2` for the semantic description of one run.
-- `cells.visualizer.replay@2` for one run's browser resource/array index.
-- `cells.source_arrays@2` for every source run's array index, including native files such as NPZ or raw binary. A fully static run may have an empty array index.
+- `cells.experiment_package@3` for the experiment container, at either `source` or `play` level.
+- `cells.run_view@3` for the semantic description of one run.
+- `cells.visualizer.replay@3` for one run's browser resource/array index.
+- `cells.source_arrays@3` for every source run's array index, including native files such as NPZ or raw binary. A fully static run may have an empty array index.
+- `cells.presentation@3` for the document of hints on how a package is first shown (section 5.3), where the manifest names one.
 
-`cells.run_view@1` and `cells.run_view@2` stand side by side, each read by its own path, until v2 draws sheets of cells (`sheet_geometry@1`); the first is retired after that. Revision 1.7 specifies `sheet_geometry@1`; when the first path is retired is decided on its own.
+`cells.run_view@1` and this contract's view (`cells.run_view@3`; `@2` before revision 2.0) stand side by side, each read by its own path, until v2 draws sheets of cells (`sheet_geometry@1`); the first is retired after that. Revision 1.7 specifies `sheet_geometry@1`; when the first path is retired is decided on its own.
 
-A play index (`cells.visualizer.replay@2`) names its run's view in `view`, by the view's path from the index's own folder, and that is the view the manifest gives the run.
+A play index (`cells.visualizer.replay@3`) names its run's view in `view`, by the view's path from the index's own folder, and that is the view the manifest gives the run.
 
-Each document also carries `schema_version: "2.0.0"`. The format identifies the family and major version; the schema version identifies a compatible minor/patch revision. Major-version mismatches are rejected. Extensions that alter interpretation require an explicit capability and, if incompatible with existing semantics, a new major version.
+Each document also carries `schema_version: "3.0.0"`. The format identifies the family and major version; the schema version identifies a compatible minor/patch revision. Major-version mismatches are rejected. Extensions that alter interpretation require an explicit capability and, if incompatible with existing semantics, a new major version.
+
+Revision 2.0 takes that new major version once, for all its breaking changes (the lead's ruling of 7 December 2026, by this section and D346; `NEXT_REVISION.md` has it in full). Revisions 1.6 and 1.7 wrote the four formats as `@2` and `schema_version` as `2.0.0`; revision 2.0 writes them as `@3` and `3.0.0`, as above. A reader of one major version refuses a document of the other by its format, in words, under the code a wrong format already has (`manifest.format`, `view.format`, `index.format`), and never comes to a field the other revision lacks. No backward compatibility is owed (the owner, 7 December 2026): nothing of revision 2.0 reads `@2`. No revision number of the contract stands in a package: a package binds by its format, its `schema_version` and its capabilities.
 
 The new loading path accepts v2 only. Do not infer schemas from filenames, array names, or familiar-looking v1 fields.
 
@@ -207,7 +210,7 @@ The canonical package is a directory. Relative paths are resolved from the JSON 
 | `runs/<run-id>/events.json` | Event records, if any: `{run_id, events}`. A view gives its events as a list of its own or names this file | The same |
 | `runs/<run-id>/evidence.json` | Source and validation references | Portable subset or references |
 | `assets/` | Optional geometry/context assets | Optional supported assets |
-| `views/` | Optional presentation presets | Optional presentation presets |
+| `presentation.json` | Optional: how the package is first shown, `cells.presentation@3`, where the manifest names it (section 5.3) | The same, its length and digest in the manifest |
 | `packaging_report.json` | Absent | What the packager did: each array's source and size, what it converted, and what it left out |
 
 The metadata may be split into referenced JSON documents when large. References MUST have the same defined semantics as inline values.
@@ -226,6 +229,7 @@ Required fields:
 | `experiment.id`, `title`, `question`, `description` | Experiment identity and plain-language explanation |
 | `subjects` | Organism/model-system labels and optional strain, preparation, stage, specimen, anatomical region, ontology references |
 | `runs` | Run/case entries with semantic view and source-array or replay index references |
+| `parameters`, `comparisons` | The parameters a run may give, each declared once, and how the runs relate: two lists, each possibly empty (below) |
 | `provenance` | Experiment/provider/engine/export identities or references to their complete records |
 | `visibility`, `licence` | The first contract's two fields, kept with their names, their meaning, and their place at the manifest's top: `public` or `private`, and the licence by its SPDX identifier where it has one |
 | `required_capabilities`, `optional_capabilities` | Capability identifiers with versions |
@@ -243,7 +247,13 @@ The manifest also keeps what the first contract carries and the viewer shows:
 
 A `subjects` entry can describe an organism, a cell preparation, or a synthetic model. It MUST NOT force every experiment to name a complete organism.
 
-Each run has `run_id`, `case_id`, `label`, `view`, and exactly one of `source_arrays` or `replay`, according to package level. Case parameters and replicate/seed identity must be discoverable. At play level a run entry also has `documents`, the lengths and digests of its JSON documents (section 5.7).
+A subject, an entity and a body model (section 8.1) may give `taxon` (`BODY_MODELS.md`, answer 1, and the lead's ruling on a taxon), the organism it is of as an identifier of the NCBI Taxonomy: a whole number from 1, judged by its value as every whole number of a document is (`83333.0` is 83333), never `true` or `false`. No validator looks it up. A producer's recorder takes an exact integer alone.
+
+Each run has `run_id`, `case_id`, `label`, `view`, `parameters`, and exactly one of `source_arrays` or `replay`, according to package level, and `replicate` where its case has more than one run or refused pick. Case parameters and replicate/seed identity must be discoverable. At play level a run entry also has `documents`, the lengths and digests of its JSON documents (section 5.7).
+
+The manifest may name a document of hints on how the package is first shown (`PRESENTATION.md`, with the lead's answers 19 to 22), `presentation`: `{file}`, its path, and at the play level `documents`, its exact bytes' length and digest, as a refused pick's entry gives its file's. The document, `cells.presentation@3` (at most 256 KiB), only points at what the package declares: what is wrong with its file is a problem, and what is wrong in its meaning is the note `presentation.dropped`, the document dropped whole and the package sound (the contract's text, "How a package is first shown").
+
+The manifest also has `parameters` (`COMPARISONS.md`, with the lead's answers 13 to 18), the parameters a run may give, each `{parameter_id, label, unit}` once, and `comparisons`, how its runs relate: both required, and empty where there are none, with no capability (answer 17). A run's entry, and a refused pick's, gives `parameters`, flat and keyed by declared parameters (a number, which is finite, words, or `true` or `false`; a parameter given words, or `true` or `false`, has the unit `"1"`), the same for every run and pick of one case, and `replicate`, a whole number from 0, where its case has more than one: so case parameters and replicate identity are discoverable and held. A comparison names cases, of a kind from a table (`control`, `sweep`, `models`), and is the producer's statement; a case that is a refused pick alone keeps its place in it. The view opens on the first comparison (section 13.1). The contract's text has every field and rule (`visualizer/schema/SPATIAL_REPLAY.md`, "Parameters and comparisons").
 
 The play package copies `created_utc` from its source package and adds no time of its own. What made the play package is the packager's revision, in `provenance`. Packaging one source package with one packager revision MUST give the same bytes.
 
@@ -267,7 +277,7 @@ Required top-level sections are:
 
 Empty collections are allowed where meaningful. Missing required metadata is a validation error.
 
-A view's sections are `time`, `completion`, `coordinates`, `frames`, `entities`, `relationships`, `domains`, `representations`, `streams`, `tracks`, `events` (its own list, or the name of its events file), `detail` (section 10.3), `provenance`, `unavailable`, and the two lists of capabilities. Each is required even where it is empty. Origin is stated on each track, frame, shape, and event.
+A view's sections are `time`, `completion`, `coordinates`, `frames`, `entities`, `relationships`, `domains`, `representations`, `fields` (section 8.4), `streams`, `tracks`, `events` (its own list, or the name of its events file), `detail` (section 10.3), `provenance`, `unavailable`, and the two lists of capabilities. Each is required even where it is empty. A view may also list `body_models` (section 8.1). Origin is stated on each track, frame, shape, and event.
 
 A run view MAY also carry `laws`, `constants`, and `unstated`, each optional, with the meaning `visualizer/schema/RUN_VIEW.md` gives them. A v2 reader shows them in the inspector and draws nothing from them.
 
@@ -277,21 +287,21 @@ The semantic run view points to array IDs. The source-array or replay index dete
 
 Both indexes require `format`, `schema_version`, `run_id`, `arrays`, and `resources`. The `run_id` MUST agree with the run entry and semantic view. `arrays` is an object keyed by array ID; each descriptor's `array_id` must equal its key. `resources` is an object keyed by the same relative path used by a chunk's resource reference. A resource entry contains `byte_length` and `sha256` for the exact file bytes. Paths are relative to the index file.
 
-A source index uses `format: "cells.source_arrays@2"`. It declares dtype, C-order logical shape, axes, and index maps as in section 11. Source chunk locators are an explicitly tagged union:
+A source index uses `format: "cells.source_arrays@3"`. It declares dtype, C-order logical shape, axes, and index maps as in section 11. Source chunk locators are an explicitly tagged union:
 
 - `source: {kind: "npz_member", resource: "data/native-0000.npz", member: "body_position"}` selects one named NPY member through an NPZ reader. `member` is the exact logical array key used by the producer, without inferring it from a quantity label. Native object/pickle arrays are refused. The member's dtype and shape MUST match the descriptor and chunk row count; no implicit squeeze, transpose, or unit conversion is allowed.
 - `source: {kind: "raw", resource: "data/native-0000.bin", byte_offset: 0, byte_length: 72}` uses the declared little-endian typed encoding. Native data in another byte order must be explicitly converted before this locator is emitted.
 
 Each source chunk also has `row_start` and `row_count`. An array's segment and topology epoch come from the track entry or stream segment that names it (section 9.1), not from its chunks. For a sampled array its decoded shape is `[row_count, ...global_non_time_shape]`. A time-varying array is segment-local as specified in section 11. A static array may use one full-array chunk. Source resources and array members must be inside the source package; external research paths may remain in provenance, but are not storage locators. The first shared source reader supports these two locator kinds only. Other native formats need a producer-side conversion or a future storage capability.
 
-A play index uses `format: "cells.visualizer.replay@2"` and additionally requires `view`, a relative reference to its `cells.run_view@2` document. Play chunks use the direct `resource`, `byte_offset`, and `byte_length` fields shown in section 12.4. They do not contain source `npz_member` locators. The browser never needs to open NPZ files.
+A play index uses `format: "cells.visualizer.replay@3"` and additionally requires `view`, a relative reference to its `cells.run_view@3` document. Play chunks use the direct `resource`, `byte_offset`, and `byte_length` fields shown in section 12.4. They do not contain source `npz_member` locators. The browser never needs to open NPZ files.
 
 Minimal play-index envelope:
 
 ```json
 {
-  "format": "cells.visualizer.replay@2",
-  "schema_version": "2.0.0",
+  "format": "cells.visualizer.replay@3",
+  "schema_version": "3.0.0",
   "run_id": "static-fixture",
   "view": "view.json",
   "arrays": {},
@@ -305,9 +315,9 @@ This empty envelope is valid only for a complete semantic view whose supported s
 
 Experiment-level `required_capabilities` gate the whole package's playback. Run-level `required_capabilities` gate only that run. A manifest must not promote the union of run-specific requirements to experiment-level requirements unless every run depends on them. A validator holds that: a capability the manifest requires is required by every one of its runs.
 
-A run requires what it holds. Besides the capability of each kind of track (section 12.6): a run with at least one event requires `events@1`, and a run whose index holds at least one array requires `raw_binary@1`, at both levels, since the play view is the source view carried over. Since revision 1.7: a run with a domain of the kind `surface` requires `sheet_geometry@1`; one with a shape of the six forms, or a shape that says `see_through`, requires `shape_forms@1`; one with a quantity that lists `members` requires `quantity_members@1`; and one with a relationship of a junction's two kinds, a quantity that says `directed`, or a `segment` requires `junctions@1`. Where a field needs a capability, its presence decides, whatever it holds.
+A run requires what it holds. Besides the capability of each kind of track (section 12.6): a run with at least one event requires `events@1`, and a run whose index holds at least one array requires `raw_binary@1`, at both levels: the play view is the source view carried over, but for what the packager adds to a field given on a grid (its `levels`, their recording reductions, and `array_bricks@1` where it cuts bricks). Since revision 1.7: a run with a domain of the kind `surface` requires `sheet_geometry@1`; one with a shape of the six forms, or a shape that says `see_through`, requires `shape_forms@1`; one with a quantity that lists `members` requires `quantity_members@1`; and one with a relationship of a junction's two kinds, a quantity that says `directed`, or a `segment` requires `junctions@1`. Since revision 2.0: a run with a field one of whose epochs gives `rule` requires `field_rule@1`, and one with a field one of whose epochs gives `grid`, or a track of kind `field`, requires `field_grid@1` (section 8.4); one with a track of kind `exchange` requires `field_exchange@1`; one whose index has an array that gives `bricks` requires `array_bricks@1` (section 11.2); one with a domain of the kind `population`, or a track or a shape that names a population, requires `populations@1`, one with a population that joins another requires `junctions@1`, and one with a member of a population born or retired within it requires `lifetimes@1` (section 8.3); and one whose view lists a body model requires `body_model@1` (section 8.1). Where a field needs a capability, its presence decides, whatever it holds.
 
-Each optional representation/layer may declare `requires_capabilities`. If those are unavailable, that representation is disabled with its reason while other supported representations remain usable. A capability necessary to understand the run's authoritative spatial behavior belongs in that run's required list, not solely in an optional representation.
+Each optional representation/layer may declare `requires_capabilities`, which is reserved: no validator or reader reads it yet. If those are unavailable, that representation is disabled with its reason while other supported representations remain usable. A capability necessary to understand the run's authoritative spatial behavior belongs in that run's required list, not solely in an optional representation.
 
 Unknown required metadata semantics, geometry, or interpolation rules are never silently accepted. Experiment descriptions and status remain readable even when playback is blocked. The reader reports capability failures at their package, run, or representation scope.
 
@@ -317,12 +327,12 @@ A reader, a validator, and the packager treat every package as input they do not
 
 - **Paths** are relative, with forward slashes, and have no `..` part, no empty part, and no drive letter. This is the first contract's rule, kept.
 - **Links are not followed.** A symbolic link in a package, on the way to a file a document names, or in an archive, is refused.
-- **Sizes.** The manifest is at most 1 MiB, as in the first contract. Every other JSON document is at most 8 MiB until real packages give a better number. A document's size is checked before it is parsed.
+- **Sizes.** The manifest is at most 1 MiB, as in the first contract, and the document of hints at most 256 KiB. Every other JSON document is at most 8 MiB until real packages give a better number. A data file is at most 1 GiB, as its index gives its length (section 11.3). A document's size is checked before it is parsed. A JSON document nests at most 64 deep, an object or a list one deep and each inside another one deeper, measured on its text before it is parsed (the lead, 10 December 2026; the deepest document the contract makes is 8 deep).
 - **Text** from a package is shown as text and never read as markup. A link is offered only where it is an `https:` or `http:` address, or a DOI.
-- **Documents are covered by digests too.** At play level each run entry of the manifest has `documents`: an object keyed by the path of each JSON document of that run (its `view`, its `replay`, and every JSON document the view names, such as its events file and its evidence), each with `byte_length` and `sha256` of the exact file bytes, as the replay index gives for binary resources (section 11.3). A reader reads no JSON document of a run that is not listed. Valid array bytes can then not be read under a description that was swapped. A refused pick's entry gives `documents` for its file in the same form.
-- **No path of a machine.** No JSON document of a package holds a path of a machine, at either level: the manifest, a run's view, its array index, its events file, the document its provenance names, a refused pick's file, and a play package's packaging report where it has one. A document that a view names is there, at both levels, and is JSON. A validator reads every string of each for one, an object's keys as well as its values: a path from a file system's root in a known place, such as `/home/` or `/mnt/`, or one with a drive letter. A run is known by identities and never by where its files lay (section 14). The recorder refuses one at finalization, so the packager meets none.
+- **Documents are covered by digests too.** At play level each run entry of the manifest has `documents`: an object keyed by the path of each JSON document of that run (its `view`, its `replay`, and every JSON document the view names, such as its events file and its evidence), each with `byte_length` and `sha256` of the exact file bytes, as the replay index gives for binary resources (section 11.3). A reader reads no JSON document of a run that is not listed. Valid array bytes can then not be read under a description that was swapped. A refused pick's entry gives `documents` for its file in the same form, and so does the manifest's `presentation` for the document of hints.
+- **No path of a machine.** No JSON document of a package holds a path of a machine, at either level: the manifest, a run's view, its array index, its events file, the document its provenance names, a refused pick's file, the document of hints, and a play package's packaging report where it has one. A document that a view names is there, at both levels, and is JSON. A validator reads every string of each for one, an object's keys as well as its values: a path from a file system's root in a known place, such as `/home/` or `/mnt/`, or one with a drive letter. A run is known by identities and never by where its files lay (section 14). The recorder refuses one at finalization, so the packager meets none.
 - **Numbers and words are read one way by every reader.** A whole number is a JSON number whose value is an integer no larger in size than 2^53 - 1, however it is written: `1` and `1.0` are one number, since a reader in a browser cannot tell them apart. `true` and `false` are never numbers. Every number is finite and fits a 64-bit float. An integer too large to be a whole number is read exactly by one reader and rounded by another, so a producer does not rely on its last digits. Words are a string with at least one character that is not a space, a tab, or a line end. The digits of a version and of a time are the ten ASCII digits. A document does not begin with a byte order mark.
-- **A field this contract does not name is passed over,** except where it says that an object holds nothing else. A reader draws nothing from one. A later revision may name such a field and ask a capability for it, so that no reader passes its meaning over in silence. Revision 1.7 did so for a shape's `see_through`, a quantity's `members` and `directed`, and a relationship of the kinds `junction_from` and `junction_to`: a view that gives one requires its capability (section 5.6), and one that carried the name unread under revision 1.6 is refused until it does.
+- **A field this contract does not name is passed over,** except where it says that an object holds nothing else. In the document of hints a field it does not name drops the document (section 5.3; the lane's choice, confirmed by the lead on 10 December 2026). A reader draws nothing from one. A later revision may name such a field and ask a capability for it, so that no reader passes its meaning over in silence. Revision 1.7 did so for a shape's `see_through`, a quantity's `members` and `directed`, and a relationship of the kinds `junction_from` and `junction_to`: a view that gives one requires its capability (section 5.6), and one that carried the name unread under revision 1.6 is refused until it does.
 
 ## 6. Identity, relationships, and lifetimes
 
@@ -338,10 +348,13 @@ Entity metadata includes:
 - Optional semantic scale, such as molecule, complex, organelle, cell, tissue, organ, organism, or environment.
 - `instance_kind`: `individual`, `aggregate`, or `context`.
 - `lifetime`.
+- Optional `taxon`, the organism the entity is of (section 5.3).
 - Applicable frames, geometry, quantities, and evidence references.
 - For aggregates, population size/weight and aggregation or sampling method when known.
 
 A representation of many cells must not claim to be individually simulated cells. A context organ outline must remain identifiable as context.
+
+Many like entities may be declared once, as a population (`POPULATIONS.md`, with the lead's answers 7 to 9 and 12): a domain of the kind `population` (section 8.3) whose epochs each give a table of its members, in typed arrays. A member is an entity and is not declared one by one. Its id is derived: `<domain_id>:<number>`, the population's id, a colon, and the member's number in the table, the decimal digits of a `uint32` with no sign and no leading zero but the number zero's own. A number stands for one member for the whole run. A member's id is taken wherever an entity's is, and no declared entity has an id of that form for a declared population. The colon cannot be misread in any of the viewer's addresses (`POPULATIONS.md`, "Built"). Every member is of the instance kind `individual`; the population's own entity, the bodies as a whole, is a declared entity of the instance kind `context`.
 
 ### 6.2 Lifetimes
 
@@ -350,6 +363,8 @@ Use `[birth_s, death_s)`. A null birth means present at the run's start; a null 
 The run's final time is displayable when a supported sample exists. Do not manufacture state beyond it.
 
 A run in which any entity is born or retired requires `lifetimes@1`. No state is given outside a life: an unmasked sample of a track for an entity at a time outside that entity's lifetime is refused, so a population keeps one table of all its entities with a mask that leaves out what is not alive (section 11.2). A segment's left-limit sample is the state just before its time, and is judged so: an entity is still alive just before its own death, and not yet just before its own birth. Outside the run's own time nothing is alive.
+
+A member of a population has the life its population's tables give it (`birth_s` with `born`, `death_s` with `retired`), the same in every epoch it stands in, and is listed in the table of every epoch it is alive at some time in. Its samples, on the population's tracks and on its own, are held to that life once every table of the population is read and sound.
 
 Division retires the parent and creates new daughter IDs when that is the model's identity convention. The producer MUST state the convention if its biology uses another explicitly supported lifecycle. Lineage records parent/daughter relationships independently of geometry.
 
@@ -369,7 +384,7 @@ Keep these separate:
 
 Biological relationships may be graphs. The coordinate-frame hierarchy is a separate acyclic tree rooted at world. Crossing a tissue boundary does not automatically change a cell's transform parent.
 
-A relationship's kind is words, and a validator holds it to no list, but for two (`junctions@1`, revision 1.7). **A junction** is an entity of its own that joins two others, such as two cells of a sheet, or a cell and a bath. It has two relationships: one of the kind `junction_from`, from the junction to its first end, and one of the kind `junction_to`, to its second. So which end is which is never in doubt, and a signed quantity of the junction keeps its sign (section 10.1). A junction has exactly one of each, over the same intervals, to two different entities, neither of them itself. A view with a relationship of either kind requires `junctions@1`. A junction's values are an entity's quantities, and it is drawn on the edge its two ends share on a surface, or, where they share none, as the straight line the run gives for it (section 8.1).
+A relationship's kind is words, and a validator holds it to no list, but for two (`junctions@1`, revision 1.7). **A junction** is an entity of its own that joins two others, such as two cells of a sheet, or a cell and a bath. It has two relationships: one of the kind `junction_from`, from the junction to its first end, and one of the kind `junction_to`, to its second. So which end is which is never in doubt, and a signed quantity of the junction keeps its sign (section 10.1). A junction has exactly one of each, over the same intervals, to two different entities, neither of them itself. A view with a relationship of either kind requires `junctions@1`. A population of junctions (section 8.3) gives each junction's two ends in its tables, or names one declared entity for an end, in place of these relationships, and its seam where the two ends share no edge. A junction's values are an entity's quantities, and it is drawn on the edge its two ends share on a surface, or, where they share none, as the straight line the run gives for it (section 8.1).
 
 Relationships that change MUST have indexed validity intervals in the play package. Each interval uses `[start_s, end_s)`, with a null end extending through the run's final time. Events may also describe the change, but are annotations rather than the only source of relationship state. A producer that records relationship changes as events must materialize the intervals during finalization. Their timing follows section 9. A seek can therefore determine relationships directly without applying their earlier event history.
 
@@ -410,6 +425,8 @@ World is the identity root. A frame cannot have multiple authoritative transform
 The source records full poses where the model resolves them. Source positions/orientations SHOULD preserve their scientific precision; v2 timestamp and unwrapped-phase arrays MUST use float64. Converting a lower-precision solver output to float64 records the original precision, in a recording reduction (section 10.3), and does not claim to recover information already lost. A play package may use float32 coordinates only with an explicit, checked error budget. The viewer SHOULD compose in double precision on the CPU and use a local rendering origin for GPU coordinates.
 
 A pose track names its entities, the frame each one's pose drives (`frame_ids`, in the same order), and the one `parent_frame_id` the poses are expressed in. A frame driven by a pose names that track as its `pose_track_id`; the two name each other, under the same parent, or the package is refused. Its arrays are `position` over `[sample, entity, xyz]` and `orientation` over `[sample, entity, xyzw]`, each component axis mapped to exactly `x, y, z` or `x, y, z, w`, with one mask for both. They are float64: a float32 pose is not accepted until a packager's reduction, with its checked error, is specified. Each array has its own policy (`linear`, `hold` or `sample_only` for the position; `slerp`, `hold` or `sample_only` for the orientation), and a pose between two samples is given only where every one of its arrays' policies gives a value there. A stored quaternion is a unit quaternion even where it is masked.
+
+The one exception (`POPULATIONS.md`, answer 9): a pose track of a population gives its `parent_frame_id` and no `frame_ids`, and drives no frame; nothing is parented to a member's pose. A shape of the population follows the track directly. A member that others stand on is named by its id, with a pose track of its own that drives a frame.
 
 Quaternion norm, finite values, sign-equivalent comparison, and frame composition must be validated. A unit quaternion or a unit vector is held to a bound on how far its norm may lie from 1: 1e-9 where it is stored as float64 or written in JSON, and 1e-5 where it is stored as float32. The capability registry states the bound. Producers should maintain sign continuity where interpolation is allowed; `q` and `-q` denote the same orientation.
 
@@ -492,6 +509,8 @@ Detailed existing meshes may be reused through a supported asset adapter. Extern
 
 Every representation states the source of its dimensions and whether it is physical geometry, a reconstruction, or illustrative context. An artistic enlargement is a presentation transform with a visible scale indication; it must not alter coordinates, quantities, picking measurements, or scientific geometry.
 
+A view may list `body_models` (`body_model@1`; `BODY_MODELS.md`, with the lead's answers 1 to 6; decision 15): each says that one entity of the run may be drawn with a viewer's model of a kind of body the contract's registry names (the first, `rod_bacterium`), and binds the run's own frames and tracks to that kind's ports: `pose`, the entity's frame that a rigid pose moves; `shape`, the declared shape the model stands in place of and the surface of the body that shape is; `turning`, each turning part's frame and entity, its role, which way it leaves the body, whether it stands at its declared mount or is placed by the kind's rule, and its recorded state; and `places`, which quantity is shown at which place of the body or of its parts, and how. A model is an illustration, always (`origin.kind` is `illustrative`), and is never recorded geometry: the entity's declared shape stays required, and a viewer without the model, or without a file for the taxon, says so and draws the declared shapes. Where a viewer draws the model it says which sizes are the run's and which are its own file's, marks each part the run did not record as an illustration, keeps the declared shapes one press away, and answers a press on a part it draws with the entity that part's port binds; what it draws that no port binds is the picture's own, and says so (`MODELLED_PARTS.md`, answer 7). The contract's text has every field and rule (`visualizer/schema/SPATIAL_REPLAY.md`, "Body models").
+
 ### 8.2 Curves and material identity
 
 A curve declares:
@@ -531,7 +550,7 @@ A domain identifies where geometry and quantities live. Its descriptor includes:
 - Current geometry track or reference-to-current mapping where applicable.
 - Physical extent and boundary description where relevant.
 
-Initial domain kinds are entity sets and material curves, and, since revision 1.7, surfaces. Reserved kinds include regular grids, unstructured volumes, and networks. As built so far, a view's `domains` lists material curves and surfaces: an entity set needs no domain of its own, since a track's entities and their ids say where its values live.
+Domain kinds are entity sets, material curves, surfaces (since revision 1.7) and populations (`populations@1`). Reserved kinds include unstructured volumes and networks. A view's `domains` lists material curves, surfaces and populations: an entity set needs no domain of its own, since a track's entities and their ids say where its values live. A field's values on a regular grid are an epoch of a field (section 8.4), not a domain (`FIELDS.md`, answer 1). A population (`POPULATIONS.md`) is many like bodies, each epoch a table of its members: static arrays over `[entity]` (`numbers`, strictly increasing, and as needed `birth_s` with `born`, `death_s` with `retired`, `parent` with `has_parent`), at most 524,288 members an epoch, a limit that is provisional (answer 12). It names the population's own entity and what each member is (`of`), and has no frame of its own. A track of a population names it in place of its entities, each entry the epoch it lies in, its arrays one place for each of the epoch's members in the table's order; a shape of a population is drawn once for each member alive, placed by a track of the population. A large sheet is stated through populations: a surface's epoch may name the population its faces are the members of (`face_population`), and a population of junctions joins another (`joins`), each end of its junctions given by a column of members' numbers or by one declared entity on the domain, with a seam where it has one, in the frame of the surface whose faces are the members joined, carrying the origin its population states (`seam_origin`). A quantity of such junctions lies on their rows, and may say `directed` as a quantity of declared junctions may. Summaries may be recorded over a population (`summary` on a quantity of its own entity, with a distribution's half-open bins), and no validator works their numbers out again. The contract's text (`schema/SPATIAL_REPLAY.md`, "Populations", "A large sheet" and "Summaries") has the rules.
 
 A material curve's domain names its entity, its frame, and its topology epochs in time order. An epoch is `[start_s, end_s)` with its number of points, at least two. Each epoch starts exactly where the one before it ends, as the same float64 number; only the last may have no end, which means the run's end; and all lie inside the run's time. A track segment's support lies inside the epoch it names, and may end exactly at the epoch's end where the segment excludes its own end. A change of epoch needs no event.
 
@@ -557,6 +576,12 @@ Every quantity with spatial extent declares:
 For a later tissue example, a voltage attached to tissue nodes uses material attachment and current geometry to follow those material nodes as the tissue deforms. Its attachment, displayed geometry configuration, and component basis are independent declarations: a material-node velocity may still use a world-coordinate basis. A pressure on fluid elements or a velocity on a fixed grid uses a different association. A nonrigid deformation is not an ordinary rigid frame transform. Future tensor fields must identify the actual physical tensor measure, including symmetry and reference/current meaning where applicable; a label such as stress plus nine components and pressure units is insufficient.
 
 For the first release, validate the common descriptor and implement entity/material-curve associations. Revision 1.7 implements two more: a quantity on the faces or on the vertices of a surface (`association` of `face` or `vertex`, `surface_quantity@1`), which names its surface and, in each segment, its epoch, and is masked as a quantity on a curve's points is. A value of a sheet's cell is an entity's quantity, and needs neither. An unsupported grid or mesh field must be capability-gated.
+
+A view also has `fields`, required and possibly empty (`FIELDS.md`, with the lead's answers 1 to 3): a quantity in space, known at every place of its region and not only where an entity is. Each field names its entity (the medium it is a level of), its frame, and a `quantity` held as a quantity track's is: one number at a place in its unit, or, where every epoch is given on a grid, one for each of its `members`; and its epochs, in time order as a domain's (section 8.3), each giving its values exactly one way: by a `rule` or on a `grid`. A `rule` (`field_rule@1`) gives a form of the name table (`uniform`, a `value`; `gradient`, a `value` at a place `at` and a `gradient`; `step`, `below` and `above` either side of the plane through `at` across a unit `normal`), a `region` (`everywhere`, or a closed `box` from `low` to `high`), and an `origin`; every number finite. Each form is worked out in scalar 64-bit arithmetic, one operation at a time, strictly from the left as its brackets show, with nothing fused, and a step's sum is compared with `>= 0.0`, so a sum of `-0.0` is above: two readers give the same 64 bits (answer 3). Outside its region, and outside its epochs, a field has no value. A quantity of an entity may say `sampled_from` a declared field of the same unit: the field's value at the entity's place, as the run had it.
+
+An epoch may give its field's values on a `grid` in place of a rule (`field_grid@1`; `FIELDS.md`, with the lead's answers 1, 4 and 6): its shape along x, y and z, its low corner, its spacing, whether a value is a cell's or a node's, how a grid of nodes goes between them (`sample_only`, or `linear` with its basis), and an optional static `present` mask of where the medium is. Its samples are one track of kind `field`, of the field's one entity, each entry naming the grid epoch it lies in, its values over `[sample, z, y, x]` (members last where the field lists them) with its mask; at the play level each entry may give the packager's coarser `levels`, each made from level 0 and held to it by both validators. The value at a place is the cell's that holds it, or a node's own, or the blend `a + f * (b - a)` along x, then y, then z between nodes; between saved times the track's policy holds. A vector field (`components`) is `field_vector@1`'s, not designed, and refused by that name. Each limit is provisional but the 4 GiB of a run's fields, which the lead promoted as measured on 10 December 2026: a grid has fewer than 2^32 values; a run's fields over all levels, with their `present` masks, are at most 4 GiB, and the packager writes no more; a reader holds at most 256 MiB of a run's resources while a field is shown. The contract's text (`schema/SPATIAL_REPLAY.md`, "Fields given on a grid") has the rules.
+
+A track of kind `exchange` (`field_exchange@1`; `FIELDS.md`, with the lead's answer 5 and his further answers on an exchange) records what moved between each of its bodies and the cells of a field's grid: for each body and each saved row, the cells it exchanged with since the row saved before, `cell` (`uint32`, the cell's number in C order) and `amount` (signed, which way `positive` says: `from_field` or `to_field`) over `[sample, entity, slot]`, the field's members last on `amount` where it lists them, with a mask over `[sample, entity]` that is the body's row's. The number of slots is the track's own; slots on one cell add; a slot not used gives the amount exactly 0 and names a cell of the grid; a row whose mask is 0 says nothing of that body; a segment's first row covers no time and is masked; no amount is read on a cell where the medium is not. Its bodies are entities, a body's several places its parts, or a population's members. A run that wants each exchange interval's bounds saves its exchange on a stream at that interval. The contract's text (`schema/SPATIAL_REPLAY.md`, "An exchange between bodies and a field") has the rules.
 
 ### 8.5 Topology epochs
 
@@ -677,7 +702,7 @@ Use:
 
 Numeric payloads use finite values with validity masks; JSON uses null only where the schema permits absence. A masked payload value has no scientific meaning and must not be plotted or used in interpolation.
 
-A track's segment entry binds its optional mask through `arrays.validity`, and that is the one place: an array descriptor carries no mask reference. A mask belongs to the one entry that names it, as every array does (section 11.2): two tracks that miss the same samples each carry a mask of their own. Masks are `uint8`, contain exactly 0 or 1, and have one value per sampled semantic element, applying atomically to all its components. An entity scalar/vector or rigid pose uses `[sample, entity]`; a material-point/curve quantity uses `[sample, point]`. Mask axes and dense index maps must match the record exactly; implicit broadcasting is prohibited. A rigid pose's position and orientation share one combined validity mask, and a quaternion cannot be partially valid. If a parent frame is unavailable, dependent world geometry is unavailable even when its local values are valid; local values may still be inspected as such.
+A track's segment entry binds its optional mask through `arrays.validity`, and that is the one place: an array descriptor carries no mask reference. A mask belongs to the one entry that names it, as every array does (section 11.2): two tracks that miss the same samples each carry a mask of their own. Masks are `uint8`, contain exactly 0 or 1, and have one value per sampled semantic element, applying atomically to all its components. An entity scalar/vector, a rigid pose, a track of a population and an exchange use `[sample, entity]`; a material-point/curve quantity uses `[sample, point]`; a quantity on a surface's faces or vertices `[sample, face]` or `[sample, vertex]`; and a field given on a grid `[sample, z, y, x]`, beside its grid's static `present` mask over `[z, y, x]`. An exchange always gives its mask. Mask axes and dense index maps must match the record exactly; implicit broadcasting is prohibited. A rigid pose's position and orientation share one combined validity mask, and a quaternion cannot be partially valid. If a parent frame is unavailable, dependent world geometry is unavailable even when its local values are valid; local values may still be inspected as such.
 
 Separate centerline and material-frame tracks may have different masks. A curve must not be drawn across a missing material point as if that segment were known. An invalid sample interrupts interpolation; for `hold`, it makes the value unavailable until a later valid sample instead of extending an earlier valid value through the gap.
 
@@ -727,6 +752,8 @@ Origin is declared per track, geometry, or quantity, with inheritance only when 
 
 A measured parameter inside a physical law does not make the entire law empirical. Origin describes the displayed relationship/data, and parameter provenance is recorded separately.
 
+Separately means, on the physical approximation that states the law (section 10.3; `MODELLED_PARTS.md`): each number a piece ran with, as `parameters`, its value and its `source` in words, the parameter declared by the manifest and, where the run gives it too, equal to the run's. The component a trajectory depends on is referenced there by the ids of its pieces, each with its role (`model`, `kind`, `law` or `operator`), never by a link or a copy of its text.
+
 Native execution or reconstruction does not erase the status of contributing components. A trajectory that depends on an empirical rule or prescribed motion MUST reference that component and expose its status. `simulated` identifies native output; it is not a claim that every contributing behavior was derived mechanistically. Preserve dependency references through packaging and reconstruction so an empirical behavior cannot acquire an unqualified physical-model label merely by passing through the engine.
 
 Reconstruction metadata names its input track IDs, implementation revision, equations/reference, parameters, assumptions, operating range, and agreement check. The same source state must yield the same exported reconstruction.
@@ -735,7 +762,7 @@ Reconstruction metadata names its input track IDs, implementation revision, equa
 
 | Declaration | Required content |
 | --- | --- |
-| Physical approximation | Model/component, parent equations where applicable, resolved/eliminated variables, assumptions, applicable outputs and validity limits, verification/biological evidence |
+| Physical approximation | Model/component, parent equations where applicable, resolved/eliminated variables, assumptions, applicable outputs and validity limits, verification/biological evidence; the pieces that compute it by id and role, the numbers they ran with and their source, a short name, and what it reads and what it sets |
 | Recording reduction | Sampling policy, selected entities, numeric precision, quantization/filtering, interpolation allowance, and checked error |
 | Rendering representation | Primitive/mesh/curve, tessellation, aggregation, visual magnification, and any context-only anatomy |
 
@@ -745,6 +772,7 @@ A view states the three in its `detail` section: an object with the lists `physi
 
 - An entry has an `id`, unique among the three lists of its view; `applies_to`, which is `"run"` or an object with one or more of `tracks`, `entities`, and `representations`, each a list of ids the view declares; and `says`, the declaration in words.
 - The rest of the table is given in named fields where a producer has it. A physical approximation: `model`, `equations`, `validity`, and `evidence` in words, and `resolved`, `eliminated`, and `assumptions` as lists of words. A recording reduction: `stage` (`source`, which is meant where none is given, or `packaging`), `sampling`, `selection`, `precision`, `filtering`, `interpolation`, and `checked_error`, in words. No other list's entry has a `stage`. A rendering representation: `primitive`, `tessellation`, `aggregation`, `magnification`, and `context_only`, true or false.
+- A physical approximation may also give five fields (`MODELLED_PARTS.md`): `label`, a short name for the list of what a run models; `pieces`, the pieces of code that compute what it applies to, each `{id, role}` (an id of the form `<namespace>.<word>...@<version>`, never looked up by a validator; in a package that carries `example`, none in `cells`); `parameters`, the numbers they ran with, each `{parameter_id, value, source}`; `reads`, the tracks and fields a component takes in; and `sets`, the tracks it determines and the kinds of event it says. No other list's entry gives any of the five. In two runs of a comparison of the kind `models`, entries of one `id` correspond, as entities and tracks of one id do. How a thing is modelled never changes with the zoom.
 - A view with a track of origin `simulated` or `reconstructed` has at least one physical approximation. A synthetic fixture says there that its numbers are invented and that no model was solved.
 - The producer writes the physical approximations, its own recording reductions (how often it sampled, in what precision), and what it knows of the rendering. The packager adds its reductions to `recording_reduction`, each with `stage: "packaging"`, and changes no entry of the source. A source package holds no entry of that stage. A reduction is stated here and nowhere else in a view.
 
@@ -782,7 +810,7 @@ An array descriptor includes:
 - `array_id`.
 - `dtype`, `byte_order: "little"`, `order: "C"`.
 - Global shape and named axes.
-- Dense index maps for entity/material axes.
+- Dense index maps for component and material axes: a component axis to its components, a curve's points to their ids. An entity axis is not mapped (below).
 - Time-stream or static-domain association through its track.
 - Chunk descriptors.
 
@@ -792,17 +820,24 @@ A chunk descriptor includes:
 - `row_start`, `row_count`.
 - `byte_offset`, `byte_length`.
 - Time bounds for time-indexed chunks.
+- On an array a scale is read from, its least and its most (below).
 - Resource identity/checksum through the resource table.
 
-For initial dense time tracks, axis zero is sample. Each array ID belongs to one semantic segment/topology epoch and has an immutable non-time shape, component order, and index mapping. It belongs to that segment through the one track entry, or the one stream segment, that names it: an array named by two is refused, and a chunk descriptor carries no `segment_id`. Chunks partition its sample axis without overlapping global rows. Every array participating in a sampled record has compatible sample/entity/component dimensions. Ordered track `entity_ids`, `frame_ids`, and array `index_maps` MUST agree in identity and order, not merely length. The ids an index map lists are words, each of them once. A new epoch, entity membership mapping, or point ordering that changes these meanings MUST use new array IDs referenced by the applicable track segment. Do not reinterpret one global array's columns through per-chunk entity maps. A population may instead keep an immutable all-entities table and use lifetimes/masks to represent its active subset.
+For initial dense time tracks, axis zero is sample. Each array ID belongs to one semantic segment/topology epoch and has an immutable non-time shape, component order, and index mapping. It belongs to that segment through the one track entry, or the one stream segment, that names it: an array named by two is refused, and a chunk descriptor carries no `segment_id`. Chunks partition its sample axis without overlapping global rows. Every array participating in a sampled record has compatible sample/entity/component dimensions. Ordered track `entity_ids` and `frame_ids` MUST agree in identity and order, not merely length, and a curve's arrays' `index_maps` of its points with one another. The ids an index map lists are words, each of them once. A new epoch, entity membership mapping, or point ordering that changes these meanings MUST use new array IDs referenced by the applicable track segment. Do not reinterpret one global array's columns through per-chunk entity maps. A population may instead keep an immutable all-entities table and use lifetimes/masks to represent its active subset.
 
-A static array is one chunk (revision 1.7): a curve's material coordinates, and the arrays of a surface's epoch. Large static spatial tiling is reserved. A surface's vertex and face axes are not mapped to ids, since its epoch lists them, and neither is a quantity's member axis, since the quantity lists its members.
+A static array is one chunk: a curve's material coordinates, the arrays of a surface's epoch, and a population's table. A grid's static `present` mask is one chunk, or, at the play level, cut into bricks (below). A surface's vertex and face axes are not mapped to ids, since its epoch lists them, and neither is a quantity's member axis, since the quantity lists its members.
+
+Three more things hold of every index (`FIELDS.md`, "Storage", with answers 1, 4 and 6; `POPULATIONS.md`, answer 12):
+
+- **An entity axis is not mapped.** A track names its entities once, in `entity_ids`, and a place along an entity axis of its arrays is that list's, in order. No array gives `index_maps.entity`: an index that gives it is refused (`array.descriptor`). A component axis and a curve's points are mapped: a curve's points have no list but its arrays' maps. No other axis is mapped: a map of a `sample` axis is refused too (`array.descriptor`; the lead, 10 December 2026).
+- **Each chunk's least and most.** Each chunk of an array a scale is read from gives `value_min` and `value_max`, the least and the most of its values that are read, both or neither, compared as numbers so that `-0.0` and `0.0` are equal (`chunk.range`). These arrays are: a quantity's values that are numbers, with or without members, a value being read where its mask is 1, and with members over the whole chunk; a field's values on a grid, and each of its levels', over the values read where its mask and its grid's `present` are both 1; and an exchange's amounts, over every slot and member of the bodies whose rows are read. No other chunk gives either. The recorder writes them at the source level and the packager at the play level. The colour scale of a quantity of one number is read from them and from no resource, however large the run; one member's own scale is read from the arrays, at most 32 MiB of resources, since the pair is the whole chunk's, and past that it is its quantity's pair, which the legend says.
+- **Bricks,** for a field on a grid: `bricks` on an array's descriptor and `brick` on each chunk, a chunk's rows and bricks covering each brick of each row once, nothing padded at the grid's high edge, required by `array_bricks@1`. Large static spatial tiling is taken up so. A field track's values and mask, each level's and a grid's `present` mask may give them, at the play level only; every other array refuses them (`chunk.brick`). Of an array cut into bricks, `chunk.rows` holds that its runs of rows follow on and every chunk of a run gives its rows, and `chunk.length` that a chunk's bytes are its rows times its brick's cells; one brick of one row is at most 4 MiB. The contract's text (`schema/SPATIAL_REPLAY.md`, "The array indexes") has the rules.
 
 ### 11.3 Resource identity and integrity
 
-Each play resource is immutable within a finalized package and identified in the resource table by path, byte length, and SHA-256. Every data file an index lists is held to its length and its digest, whether an array names it or not, and none is read further than the length the index gives. A run's JSON documents are identified the same way in the manifest (section 5.7). These are data-integrity checks, not a new source-code attestation system.
+Each play resource is immutable within a finalized package and identified in the resource table by path, byte length, and SHA-256. Every data file an index lists is held to its length and its digest, whether an array names it or not, and none is read further than the length the index gives. A data file is at most 1 GiB, as its index gives its length, and one over that is not read. The recorder writes a source whose arrays pass 1 GiB in more than one data file, each array whole in one, and refuses an array over 1 GiB: its producer cuts that array's stream into shorter segments. A run's JSON documents are identified the same way in the manifest (section 5.7). These are data-integrity checks, not a new source-code attestation system.
 
-The baseline `raw_binary@1` reader fetches each complete, bounded resource, validates its length/digest, and then exposes the arrays within it. The packager groups time chunks into resources small enough for useful random access and declares their sizes. HTTP range reads are reserved for a future capability with explicit subresource integrity. A range response must not be called verified against a whole-file digest unless all required bytes have actually been checked.
+The baseline `raw_binary@1` reader fetches each complete, bounded resource, validates its length/digest, and then exposes the arrays within it. The packager groups time chunks into resources small enough for useful random access and declares their sizes. HTTP range reads are reserved for a future capability with explicit subresource integrity. A range response must not be called verified against a whole-file digest unless all required bytes have actually been checked. A reader that plays a run before its whole check has ended holds each chunk it draws to its resource's digest, draws a field's saved row only once its check has held that row, and never says a run sound before its check has ended.
 
 Reuse existing engine provenance for source revisions, dirty diffs, and snapshots. Do not embed hashes of unrelated source files into executable code.
 
@@ -839,8 +874,8 @@ These are synthetic encoding examples, not biological results. They establish na
 
 ```json
 {
-  "format": "cells.experiment_package@2",
-  "schema_version": "2.0.0",
+  "format": "cells.experiment_package@3",
+  "schema_version": "3.0.0",
   "level": "play",
   "experiment": {
     "id": "future-rotor-example",
@@ -851,11 +886,13 @@ These are synthetic encoding examples, not biological results. They establish na
     "judgement": {"judged": false}
   },
   "subjects": [{"id": "subject-0", "label": "Synthetic motor/body model"}],
+  "parameters": [],
   "runs": [{
     "run_id": "control-0",
     "case_id": "control",
     "label": "Control",
     "view": "runs/control-0/view.json",
+    "parameters": {},
     "replay": "runs/control-0/replay.json",
     "documents": {
       "runs/control-0/view.json": {
@@ -872,6 +909,7 @@ These are synthetic encoding examples, not biological results. They establish na
       }
     }
   }],
+  "comparisons": [],
   "provenance": {"reference": "runs/control-0/evidence.json"},
   "visibility": "public",
   "licence": "CC-BY-4.0",
@@ -886,7 +924,7 @@ These are synthetic encoding examples, not biological results. They establish na
 }
 ```
 
-The lengths and digests are placeholders. This example is judged by nobody, so its `judgement` has no answer.
+The lengths and digests are placeholders. This example is judged by nobody, so its `judgement` has no answer. It declares no parameter and states no comparison, so both lists are empty, and its one run gives no parameter.
 
 ### 12.2 Stream and rigid-pose track example
 
@@ -1020,7 +1058,7 @@ The positive phase turns the shaft frame right-handed about `axis_in_mount` (sec
   "order": "C",
   "shape": [3, 1, 3],
   "axes": ["sample", "entity", "xyz"],
-  "index_maps": {"entity": ["cell-0"], "xyz": ["x", "y", "z"]},
+  "index_maps": {"xyz": ["x", "y", "z"]},
   "chunks": [{
     "resource": "data/mechanics-0000.bin",
     "row_start": 0,
@@ -1033,7 +1071,7 @@ The positive phase turns the shaft frame right-handed about `axis_in_mount` (sec
 }
 ```
 
-The chunk names no segment: `body-position` belongs to segment `continuous-0` because the track entry of section 12.2 names it there. Units are declared by the pose/run coordinate convention, not guessed from `body-position`. The referenced resource table supplies its actual length and digest. Other arrays can share a resource at aligned offsets.
+The chunk names no segment: `body-position` belongs to segment `continuous-0` because the track entry of section 12.2 names it there. Its entity axis is not mapped: its one place is the track's one entity, `cell-0`. A position gives no least and most: no scale is read from it. Units are declared by the pose/run coordinate convention, not guessed from `body-position`. The referenced resource table supplies its actual length and digest. Other arrays can share a resource at aligned offsets.
 
 ### 12.5 Event example
 
@@ -1083,7 +1121,20 @@ Revision 1.7 adds five:
 | `quantity_members@1` | Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together |
 | `junctions@1` | Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge |
 
-Reserved, with no reader: the other families of section 4.2. No name is reserved at revision 1.7: revision 1.6 reserved `sheet_geometry@1`, which is now defined. A package that requires a capability the contract does not define is refused with its name.
+Revision 2.0 adds six (`FIELDS.md`, answer 2; `POPULATIONS.md`; `BODY_MODELS.md`). Section 5.6 says what requires each, by its presence: an epoch of a field that gives `rule` or `grid`, a track of kind `field` or `exchange`, an array that gives `bricks`, a population and what names one, and a view's body models.
+
+| Capability | A package that requires it holds |
+| --- | --- |
+| `field_rule@1` | A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box |
+| `array_bricks@1` | Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are |
+| `field_grid@1` | A quantity in space, a field, given in an epoch on a regular grid of cells or of nodes, its samples on a track of kind field, with a static mask of where the medium is and coarser levels the packager makes |
+| `field_exchange@1` | An exchange between bodies and a field given on a grid: for each body and each row, the cells it met since the row saved before and the amount that moved with each, signed |
+| `populations@1` | Many like bodies as a population: a domain whose epochs each give a table of members in typed arrays, each member an entity whose id is the population's and its number, and tracks and shapes that name the population in place of its members |
+| `body_model@1` | A view's body models: an entity that may be drawn with a viewer's model of a kind of body the registry names, its frames and tracks bound to the kind's ports, an illustration |
+
+The registry of kinds of body, with each kind's ports, the forms its shape may take, the surfaces it may stand for, its parts' roles, and its places with the displays each takes, is in the same registry (`body_kinds`). What models a part (section 10.3) needs no capability.
+
+Reserved, with no reader: the other families of section 4.2. No name is reserved: revision 1.6 reserved `sheet_geometry@1`, which revision 1.7 defines. `field_vector@1` is named and not defined: a field whose quantity gives `components` is refused by that name. A package that requires a capability the contract does not define is refused with its name.
 
 The same registry lists the engine's own entity types and event kinds, the names that begin with `cells.` (sections 6.1 and 9.3). A validator refuses one it does not list. The first two:
 
@@ -1144,7 +1195,11 @@ Load the manifest and capability requirements first. Show the experiment questio
 
 If required capabilities are missing, identify them by name and explain which view is unavailable. Optional omissions remain inspectable. Do not replace unsupported spatial motion with an invented sheet layout.
 
-The package supplies the experiment description, case names, units, quantity labels, and citations. The viewer supplies interaction and generic rendering, and its opening view is its own: a package declares no camera preset at this revision. Presets are how a package is first shown and not what a run recorded, so they come in a later revision, in a document of hints that a reader may ignore (`SHAPES.md`, "Camera presets: where they went"). It shows a package's text as text and offers only the links section 5.7 allows.
+The package supplies the experiment description, case names, units, quantity labels, and citations. The viewer supplies interaction and generic rendering, and its opening view is its own unless the package's document of hints says otherwise. A run's view declares no camera preset: presets are how a package is first shown and not what a run recorded (`SHAPES.md`, "Camera presets: where they went"), and the document of hints gives them. It shows a package's text as text and offers only the links section 5.7 allows.
+
+The runs a package opens on are read from its manifest alone. A package that states comparisons opens on its first: a control's control and the first other case, or the first two cases of a sweep or of two models; a case's run is the first of its runs in the manifest, and a case that is a refused pick alone opens as refused and shows no run. A package that states none opens on its first two runs. The opening and the default opening run are stated exactly in the contract's text (`visualizer/schema/SPATIAL_REPLAY.md`, "Parameters and comparisons"; the lane's choice, confirmed by the lead on 10 December 2026).
+
+A package may say how it is best first shown, in its document of hints (`PRESENTATION.md`, with the lead's answers 19 to 22): the runs or the comparison it opens on, the time and its side, a camera preset, what is kept in the middle, what is coloured by, the fields shown, and the charts shown first, in the one form the viewer's charts are asked for in. Each points at what the package declares; a run that does not declare what a hint names shows nothing for it, and says why. The view opens as hinted once and says so, with one press to its own opening; an address that states the view comes first; and nothing hinted hides, moves or rewords an honest mark (`PRESENTATION.md`, "How the line is kept"). A document whose meaning is wrong is dropped whole with a note, and the package opens as the viewer opens any. The camera presets a package declares are that document's (section 13.2).
 
 ### 13.2 Shared controls
 
@@ -1158,7 +1213,7 @@ Support:
 - Physical scale bar.
 - Quantity selection, legend, picking, and linked plot cursor.
 - Recorded-sample inspection.
-- Reset to the opening view. (A declared camera preset comes with the document of hints, in a later revision.)
+- Reset to the opening view, and the camera presets the package's document of hints declares.
 
 The displayed physical time must remain visible during slow motion. Camera movement and display magnification must not alter simulation coordinates.
 

@@ -29,12 +29,14 @@
 // src/charts/request.js (WORKED) and its words in src/charts/sheet.js (specOf); a new control of the bench, a method
 // here put in `head` or in `tools`.
 
-import { h, svg } from "../ui/dom.js";
+import { emit, h, svg } from "../ui/dom.js";
+import { entriesOf, entryCardId } from "./spatial_modelled.js";
 import { mountStyles } from "../ui/entry_views.js";
 import { KINDS } from "../charts/kinds.js";
 import { formatCharts, parseCharts, readCharts, renumbered } from "../charts/request.js";
 import { THEMES, treeOf } from "../charts/scene.js";
 import { contextOf, csvOf, drawAxis, drawChart, drawSheet, envOf, offered, offeredMembers, sheetSvg, specOf } from "../charts/sheet.js";
+import { memberFits } from "../charts/members.js";
 import { domOf } from "./spatial_chart.js";
 import { Saver } from "./spatial_workbench_save.js";
 import { StepChoice } from "./spatial_workbench_steps.js";
@@ -137,8 +139,13 @@ export class SpatialWorkbench {
     const unit = (item) => (item.unit && item.unit !== "1" ? ` (${item.unit})` : ""), workedWords = (kind) => (kind === "turns" ? "turns a second" : "rate of change");
     // One member of a quantity: the quantity of a part once, named with the member it starts with and how many there are.
     const members = ofMembers.map((item) => ({ item, member: this.memberFor(item) })).map(({ item, member }) => ({ item, member, series: { ...item.series, member_id: member.member_id }, label: `${item.label}: ${member.label}` }));
+    // A population's quantity: one line for each, of the member chosen (found by its number on the card or in the list of
+    // parts), never of every member. With none chosen it is not offered, and says how one is chosen.
+    const chosen = view.chosenMember?.() ?? null, crowd = view.crowd?.quantities() ?? [];
+    const ofMember = chosen ? crowd.filter((item) => chosen.arm.run.tracks.get(item.id)?.population && chosen.member.startsWith(`${item.population}:`) && memberFits(chosen.arm.run, item.id)).map((item) => ({ label: `${item.label}${item.unit ? ` (${item.unit})` : ""} · ${view.describe?.(view.selected)?.label ?? chosen.member}, the one chosen`, form: { kind: "line", series: [{ track_id: item.id, entity_id: chosen.member, member_id: null, worked: null }] } })) : [];
     const groups = [
       { label: "A quantity over time", options: items.map((item) => ({ label: `${item.label}${unit(item)}`, form: { kind: item.category ? "strip" : "line", series: [item.series] } })) },
+      { label: "A member of a population, the one chosen", options: ofMember },
       { label: "One member of a quantity, chosen under Change", options: members.map(({ item, series, label }) => ({ label: `${label}${unit(item)} · one of ${item.members.length} members`, form: { kind: "line", series: [series] }, edit: true })) },
       { label: "Worked out by the viewer from saved samples", options: [...items.flatMap((item) => item.worked.map((kind) => ({ label: `${item.label}: ${workedWords(kind)}`, form: { kind: "line", series: [{ ...item.series, worked: kind }] } }))), ...members.flatMap(({ item, series, label }) => item.worked.map((kind) => ({ label: `${label}: ${workedWords(kind)}`, form: { kind: "line", series: [{ ...series, worked: kind }] }, edit: true })))] },
     ];
@@ -559,7 +566,13 @@ export class SpatialWorkbench {
     };
     // The kind it is drawn as: the one asked for, or the viewer's default where none, or none the table has, was asked for.
     const kinds = h("select", { class: "run-select sp-bench-kind", "aria-label": "Draw it as", onchange: (event) => this.setKind(index, event.target.value) }, ...this.kindsFor(spec, index).map(({ id, label, why }) => h("option", { value: id, selected: spec.kind === id, disabled: Boolean(why) && spec.kind !== id, title: why || label }, label)));
-    const charted = h("ul", { class: "sp-bench-series" }, ...listed.map((one, k) => h("li", {}, h("span", {}, labelOf(one)), memberOf(one, k), listed.length > 1 ? h("button", { type: "button", class: "sp-bench-take", "aria-label": `Take ${labelOf(one)} out of this chart`, onclick: () => this.change(index, { series: listed.filter((_, n) => n !== k) }) }, "Take out") : null)));
+    // How a series' quantity is modelled, as the first run that states an entry of it says: a press opens that entry's card.
+    const modelled = (one) => {
+      const arm = this.view.arms.find((item) => entriesOf(item.run).some((entry) => Array.isArray(entry.applies_to?.tracks) && entry.applies_to.tracks.includes(one.track_id)));
+      const entry = arm ? entriesOf(arm.run).find((item) => Array.isArray(item.applies_to?.tracks) && item.applies_to.tracks.includes(one.track_id)) : null;
+      return entry ? h("button", { type: "button", class: "sp-bench-modelled", title: `How ${labelOf(one)} is modelled: the run's own words`, onclick: (event) => emit(event.currentTarget, "cells-select", { id: entryCardId(arm.run.id, entry.id) }) }, "How it is modelled") : null;
+    };
+    const charted = h("ul", { class: "sp-bench-series" }, ...listed.map((one, k) => h("li", {}, h("span", {}, labelOf(one)), memberOf(one, k), modelled(one), listed.length > 1 ? h("button", { type: "button", class: "sp-bench-take", "aria-label": `Take ${labelOf(one)} out of this chart`, onclick: () => this.change(index, { series: listed.filter((_, n) => n !== k) }) }, "Take out") : null)));
     const more = this.addableTo(index);
     const adding = h("select", { class: "run-select sp-bench-more", "aria-label": "Add a quantity to this chart", onchange: (event) => { const found = more[Number(event.target.value)]; if (found) this.change(index, { series: [...listed, found.series] }); } }, h("option", { value: "", selected: true }, "Add a quantity…"), ...more.map((found, k) => h("option", { value: String(k) }, found.label)));
     // A scale of its own, where the chart has one axis up: the data's range, or two numbers set by hand.

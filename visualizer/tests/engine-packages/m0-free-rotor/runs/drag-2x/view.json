@@ -1,6 +1,6 @@
 {
- "format": "cells.run_view@2",
- "schema_version": "2.0.0",
+ "format": "cells.run_view@3",
+ "schema_version": "3.0.0",
  "run_id": "drag-2x",
  "time": {
   "origin": "The run's start, the engine's time zero",
@@ -114,6 +114,7 @@
   }
  ],
  "domains": [],
+ "fields": [],
  "streams": [
   {
    "stream_id": "mechanics",
@@ -473,7 +474,24 @@
      "A constant drag"
     ],
     "validity": "Speeds at which the drag dominates inertia; a development run, not judged",
-    "evidence": "The engine's own checks of the run (the rotor's energy and turns ledgers)"
+    "evidence": "The engine's own checks of the run (the rotor's energy and turns ledgers)",
+    "pieces": [
+     {
+      "id": "cells.model.resolved_pump_tissue@3",
+      "role": "model"
+     },
+     {
+      "id": "cells.kind.transporter@1",
+      "role": "kind"
+     }
+    ],
+    "parameters": [
+     {
+      "parameter_id": "drag_pN_nm_s_per_rad",
+      "value": 0.5,
+      "source": "The driver's own setting of the arm (ARMS in validation/spatial_replay/m0_rotor.py): one drag, and twice that drag"
+     }
+    ]
    }
   ],
   "recording_reduction": [

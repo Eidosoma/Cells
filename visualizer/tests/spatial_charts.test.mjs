@@ -21,6 +21,7 @@ import { KINDS, ARM_WIDTHS, GUTTER, MARK_RADII, PAD, defaultKind, markRadius, ni
 import { formatCharts, parseCharts, readCharts, renumbered } from "../src/charts/request.js";
 import { DASHES, THEMES, svgOf, treeOf, wrap, writeSvg } from "../src/charts/scene.js";
 import { contextOf, csvOf, drawChart, drawSheet, envOf, offered, offeredMembers, sheetSvg, specOf, workedOf } from "../src/charts/sheet.js";
+import { MEMBER_LIMIT, memberBytes, memberFits } from "../src/charts/members.js";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { CARD_STYLES } from "../src/lenses/spatial_card.js";
 import { EAGER } from "../src/lenses/spatial_chart.js";
@@ -46,10 +47,10 @@ const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "
 // other package here has a held quantity with members, a cumulative quantity kept at its samples only, or a number
 // of exactly two parts, which the rules of a member's steps, of what is worked out and of a pair are each held on.
 // Written and packed once: about 1 s as measured with the stock's package, which is about 0.2 s of it.
-assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft", "two-clocks", "junctions", "surface").status, 0);
+assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft", "two-clocks", "junctions", "surface", "field-rule", "populations").status, 0);
 assert.equal(python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures).status, 0);
 assert.equal(python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures, "--stock", "--samples", "65").status, 0);
-for (const name of ["driven-shaft", "two-clocks", "junctions", "surface", "busy-parts", "busy-stock"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
+for (const name of ["driven-shaft", "two-clocks", "junctions", "surface", "field-rule", "populations", "busy-parts", "busy-stock"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 const BUSY = path.join(packages, "busy-parts");
 
 /** A series written by hand: times, values, and where given which samples are there (1) or missing (0), where segments start, whether held, and which segments (by place) are kept at their samples only. */
@@ -354,7 +355,7 @@ test("several quantities of one unit share an axis, told apart by tone in one ru
   // A mark carries no dash. With two runs, where the tone is the run's, one quantity drawn as marks among lines is
   // told by that; two are not, and are drawn as rows. In one run each has its own tone.
   const markedRow = { unit: "pN", categories: null, parts: [{ series: same4 }] }, joinedRow = { unit: "pN", categories: null, parts: [{ series: series([0, 1], [0, 1]) }] };
-  assert.deepEqual([KINDS.line.refuses([markedRow, markedRow], 2), KINDS.line.refuses([markedRow, joinedRow], 2), KINDS.line.refuses([markedRow, markedRow], 1), defaultKind([markedRow, markedRow], 2)], ["2 quantities kept at their saved samples only are drawn as marks, which carry no dash to tell them apart on one axis of two runs. They are drawn as rows.", null, null, "rows"]);
+  assert.deepEqual([KINDS.line.refuses([markedRow, markedRow], 2), KINDS.line.refuses([markedRow, joinedRow], 2), KINDS.line.refuses([markedRow, markedRow], 1), defaultKind([markedRow, markedRow], 2)], ["2 quantities kept at their saved samples only are drawn as marks, which carry no dash to tell them apart on one axis of two runs. Chart them as rows, or in charts of their own.", null, null, "rows"]);
 });
 
 test("one quantity against another is drawn at the times both were saved, compared exactly, and says how many those are", async () => {
@@ -621,21 +622,63 @@ test("a chart with no kind, or one the viewer has not, is drawn as the default f
   // one member at a time: the test of a member below.)
   assert.deepEqual((await specOf(chartOf("line(wheel-level/atp)"), one)).problems, ['A level: a member is asked for ("atp"), and the quantity lists no members.']);
   // A population's track names its population in place of its entities (docs/spatial_replay_v2/POPULATIONS.md), and
-  // a population may have twenty thousand members and more. No reader reads one yet (the reader's check refuses such
-  // a package today), so the track here is made by hand, as its declaration would give it. A series of it that names
-  // no member is never spread over the population: it is said, and is no row. One that names a member is said not
-  // to be read yet. And the lists do not offer a population's members one by one.
+  // a population may have twenty thousand members and more. Here the track is made by hand, as its declaration alone
+  // would give it, with no population the reader holds behind it (a member read from the fixture `populations` is the
+  // next test's). A series of it that names no member is never spread over the population: it is said, and is no row.
+  // One that names a member is said not to be charted, and why; one whose id is not a member's written the one way is
+  // said to be none. And the lists do not offer a population's members one by one.
   const crowd = { id: "crowd", label: "A crowd", entities: new Map(), tracks: new Map([["body-speed", { id: "body-speed", kind: "quantity", label: "Speed of each body", unit: "um/s", stream: "steps", declared: { population_id: "bodies", quantity: { role: "state" } }, layout: { value: 1 }, axis: "entity", onPoints: false, members: null, categories: null, entries: new Map() }]]) };
   const ofCrowd = async (text) => {
     const asked = await specOf(chartOf(text), { runs: [crowd], arms: [{ label: "A crowd" }], shifts: [0], series: new Series() });
     return [asked.rows.length, asked.problems];
   };
-  assert.deepEqual(await ofCrowd("line(body-speed)"), [0, ['Speed of each body is a track of the population "bodies": a series of it names one member of the population, by the member\'s id after the track\'s (body-speed@…). It is never spread over a population\'s members.']]);
-  assert.deepEqual(await ofCrowd("line(body-speed@bodies:17)"), [0, ['Speed of each body is a track of the population "bodies", and this viewer reads no population\'s members yet: "bodies:17" is not charted.']]);
+  assert.deepEqual(await ofCrowd("line(body-speed)"), [0, ['Speed of each body is a track of the population "bodies": a series of it names one member of the population, by the member\'s id after the track\'s (body-speed@bodies:…). It is never spread over a population\'s members.']]);
+  assert.deepEqual(await ofCrowd("line(body-speed@bodies:17)"), [0, ['Speed of each body is a track of the population "bodies", which the reader does not hold: "bodies:17" is not charted.']]);
+  // An id of another population's form is no member of this one; one written another way is refused by the address itself.
+  assert.deepEqual(await ofCrowd("line(body-speed@cells:17)"), [0, ['Speed of each body is a track of the population "bodies": "cells:17" is no member\'s id of it, written the one way (as bodies:17).']]);
+  assert.deepEqual(parseCharts("line(body-speed@bodies:017)").problems, ['"line(body-speed@bodies:017)" names a series that is not a track, a track of one entity (@), a member of a quantity (/), or one of them worked out (~rate or ~turns): "body-speed@bodies:017".']);
   assert.deepEqual(offered([crowd]), []);
   // The same track with its entities listed is spread over them, as any track is: the rule is of a population alone.
   const listed = { ...crowd, tracks: new Map([["body-speed", { ...crowd.tracks.get("body-speed"), declared: { quantity: { role: "state" } }, entities: ["body-0", "body-1"] }]]) };
   assert.deepEqual(offered([listed]).map((item) => item.entity_id), ["body-0", "body-1"]);
+});
+
+test("a member of a population is charted by its id: at its row of each epoch's table, with no value outside its life or where no table lists it, never spread over the members", async () => {
+  // By hand (make_replay_fixtures.py, populations): sizes 1 + (n mod 4) + t, sampled every 1/8 s on a stream cut at 0.5 s,
+  // whose first segment ends on the state just before it; p0 lists 0, 2, 4, 6, 8, 10 and p1 0, 2, 4, 8, 10, 13, 15, 17.
+  // Body 13 is born at 0.5 s into p1 alone; body 2 is retired at 0.75 s and stands in both tables; body 6 divides at 0.5 s
+  // and stands in p0 alone. Its seconds: well under one (one fixture packed, three series read); its reason: point 8 of
+  // the population's view (a chart of a member's quantity names the member, `track@bodies:17`).
+  const one = await contextFor("populations", ["bodies-a"]);
+  const rows = async (text) => {
+    const spec = await specOf(chartOf(text), one);
+    return { problems: spec.problems, rows: spec.rows.map((row) => ({ label: row.label, part: row.part, values: [...row.parts[0].series.v].map((value, k) => (row.parts[0].series.ok[k] ? value : null)), note: row.parts[0].series.note })) };
+  };
+  const none = [null, null, null, null, null];
+  assert.deepEqual(await rows("line(sizes@bodies:13)"), { problems: [], rows: [{ label: "The bodies' sizes · Body 13", part: "Body 13", values: [...none, 2.5, 2.625, 2.75, 2.875, 3], note: null }] });
+  assert.deepEqual((await rows("line(sizes@bodies:2)")).rows[0].values, [3, 3.125, 3.25, 3.375, 3.5, 3.5, 3.625, null, null, null]);
+  assert.deepEqual((await rows("line(sizes@bodies:6)")).rows[0].values, [3, 3.125, 3.25, 3.375, 3.5, ...none]);
+  // A member no table lists, one written another way, and a series that names none: no row, each said in words.
+  assert.deepEqual(await rows("line(sizes@bodies:99)"), { problems: [], rows: [{ label: "The bodies' sizes · Body 99", part: "Body 99", values: [], note: 'No table of the population "bodies" in this run lists bodies:99.' }] });
+  assert.deepEqual((await rows("line(sizes@cells:13)")).problems, ['The bodies\' sizes is a track of the population "bodies": "cells:13" is no member\'s id of it, written the one way (as bodies:17).']);
+  assert.deepEqual((await rows("line(sizes)")).problems, ['The bodies\' sizes is a track of the population "bodies": a series of it names one member of the population, by the member\'s id after the track\'s (sizes@bodies:…). It is never spread over a population\'s members.']);
+  // The address keeps the member's id whole, through its spelling and back.
+  assert.equal(formatCharts(parseCharts("line(sizes@bodies:13)")), "line(sizes@bodies:13)");
+  // And the lists offer no member of a population one by one.
+  assert.ok(!offered(one.runs).some((item) => item.track_id === "sizes"));
+  // A member's series is one place of every row of its track: charted where that fits what a chart of one member reads
+  // (32 MiB, the bound of one member's own range), here 8,624 bytes; a track of 40 MB of resources (a stand-in's index) does not.
+  const big = { tracks: new Map([["sizes", { entries: new Map([["s0", { arrays: { value: "v", validity: "m" } }]]) }]]), store: { descriptor: (id) => ({ chunks: [{ resource: id === "v" ? "r0" : "r1" }] }), index: { resources: { r0: { byte_length: 40e6 }, r1: { byte_length: 1e6 } } } } };
+  assert.deepEqual([memberFits(one.runs[0], "sizes"), memberBytes(big, "sizes"), memberFits(big, "sizes"), MEMBER_LIMIT], [true, 41e6, false, 32 << 20]);
+  // A chart of a summary the run records over the population needs no member: it is a quantity of the population's own
+  // entity (count-in-box), and a distribution is charted a bin at a time (size-bins/b2), each value the reader's own.
+  // At a time saved twice (the end of one segment and the start of the next), the first is the state just before it.
+  const run = one.runs[0], readAt = (trackId, time, side) => run.sample(trackId, time, side).values?.[1] ?? run.sample(trackId, time, side).value;
+  for (const text of ["line(count-in-box)", "line(size-bins/b2)"]) {
+    const asked = await specOf(chartOf(text), one), series = asked.rows[0]?.parts[0].series, trackId = text.slice(5, -1).split("/")[0];
+    assert.deepEqual([asked.problems, asked.rows.length, series.note, series.n > 0], [[], 1, null, true], text);
+    for (let k = 0; k < series.n; k += 1) if (!series.ok || series.ok[k]) assert.equal(series.v[k], readAt(trackId, series.t[k], series.t[k + 1] === series.t[k] ? "before" : "at"), `${text} at ${series.t[k]}`);
+  }
 });
 
 test("the command line writes what the page draws: the same SVG and the same CSV for the same request, in both themes and lined up", async () => {
@@ -643,8 +686,9 @@ test("the command line writes what the page draws: the same SVG and the same CSV
   // The page's way: the view, the charts its address asks for, and the sheet its "Save all" hands on.
   const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(BUSY), document: null }));
   lens.setCharts(CHARTS);
-  // The view's address carries its charts, and under keys of their own the body model its runs are drawn with and a path: neither here.
-  assert.deepEqual([lens.workbench.open, lens.address()], [true, { body: null, path: null, charts: CHARTS }]);
+  // The view's address carries its charts, and under keys of their own the body model its runs are drawn with, a path and a field: none here.
+  // And of its populations' choices (`population`): none here, a package with no population.
+  assert.deepEqual([lens.workbench.open, lens.address()], [true, { body: null, colour: null, path: null, field: null, exchange: null, trails: null, charts: CHARTS, population: null, select: null }]);
   // The command line's way: the package's folder, the runs it opens by itself (the first two, as the page), the same text.
   const { pkg, runs } = await openRuns(BUSY);
   for (const [theme, width, plotHeight] of [["light", 720, 110], ["dark", 390, 80]]) {
@@ -726,7 +770,18 @@ test("the command line refuses what the reader refuses, and says what it cannot 
   // A rate of a total that the one run shown keeps at its saved samples only (the stock's package, its second run).
   ran = run(path.join(packages, "busy-stock"), "--charts", "line(wheel-total~rate)", "--runs", "fast-wheel", "--out", out);
   assert.deepEqual([ran.status, ran.stderr], [2, "A rate is never worked out of a quantity kept at its saved samples only: A total has no value between two of them.\n"]);
+  // The level three bodies met in a field, in two runs, as one line: in the rising run it is kept at its saved samples
+  // only once the level steps (a body's level jumps where it crosses the step's plane), so each is drawn as marks,
+  // which no dash tells apart. Refused in words that say what to ask for, never that something was drawn; as rows, it
+  // is drawn, each row named with the field it was sampled from.
+  const met = "level-met@body-0,level-met@body-1,level-met@body-2";
+  ran = run(path.join(packages, "field-rule"), "--charts", `line(${met})`, "--runs", "rising,level", "--out", out);
+  assert.deepEqual([ran.status, ran.stderr], [2, "3 quantities kept at their saved samples only are drawn as marks, which carry no dash to tell them apart on one axis of two runs. Chart them as rows, or in charts of their own.\n"]);
   assert.throws(() => readFileSync(out));
+  const rowsOut = path.join(scratch, "refused", "met-rows.svg");
+  ran = run(path.join(packages, "field-rule"), "--charts", `rows(${met})`, "--runs", "rising,level", "--out", rowsOut);
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.equal(readFileSync(rowsOut, "utf8").match(/The level each body met, sampled from The level of the medium · Body [0-2]/g)?.length >= 3, true);
   // A folder that holds no package, and a package whose data is not the bytes its index gives: the reader's own
   // refusals, in the reader's own words, and the command ended with 1.
   ran = run(path.join(scratch, "no-such-folder"), "--charts", "line(wheel-level)", "--out", out);

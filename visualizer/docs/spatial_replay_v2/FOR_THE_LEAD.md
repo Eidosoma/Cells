@@ -1287,3 +1287,363 @@ builders are at work on the view from it, so that merge is a piece of work of it
 > `src/cells/records/`, and until then the difference stands as the contract's text names it. The reader's mend
 > on rule 15 stands as built. The fourth answers the question on a taxon that the second set put back
 > (`BODY_MODELS.md` holds it). The first ruling is on the viewer's Engine map and is not this document's.
+
+## The lead on the building of revision 2.0, 9 December 2026
+
+Revision 2.0 is built step by step on the lane's branch `spatial-replay-20`, ahead of main. On 9 December the lane
+put to the lead how it should land, and the choices its building had made so far that the lead's earlier answers
+do not cover. The lead answered the same day. Main then stood at `4331d97c2` (D490 and D491 in `docs/DECISIONS.md`).
+
+**Since the answers of 8 December.** The lead brought main's validator level on the oversized array of a curve
+(D490: a row of a domain's track is read only once its entry is held against its epoch) and made the recorder
+refuse a taxon that is not a positive whole number written as one (`check_taxon`). Question 5 of the hand-over of
+revision 1.7 is closed by it. The lane merges main into its branch and carries the same rule through revision 2.0's
+own tracks: a population's, a field's, a level, a large sheet's tables.
+
+**The gate.** The lead's gate is gaining a check, before its lock, that runs
+`visualizer/tests/spatial_replay.test.mjs` with the engine's Python whenever a file of
+`src/cells/records/spatial_replay*` or one of the viewer's files that the two validators share changes. In the
+lead's words, that "reinforces landing 2.0's engine and viewer sides together in one stack when ready so main stays
+green at every commit".
+
+### How revision 2.0 lands
+
+> Review step by step as built; land once at the end in a single combined stack (`src/cells/records/` +
+> `visualizer/`) so `@3` names one format on main.
+
+The lane sends the lead, for each finished step, the commits that hold the engine's files. They hold nothing else,
+and they follow one another in one line of history. The landing is one, at the end.
+
+### A field on a grid (`FIELDS.md`)
+
+The engine has its own design of a run that would record such a field (`docs/MOVING_FIELD_EXCHANGE_DESIGN.md` on
+main, section 3.3), so the lane put the choices such a recorder will meet.
+
+| What the lane built | The lead |
+| --- | --- |
+| Both validators hold each coarser level against level 0, in one pass over level 0 for each level, where `FIELDS.md` had said neither would. A recorded summary of a population is not worked out again. | Agreed on both. A level is a reduction the packager makes, the same every time, and holding it "catches silent corruption". A summary is checked for its form, its domain and that its numbers are finite, and no more. "Watch runtime at the 4 GiB limit so the reader's check stays responsive." |
+| Levels and bricks are the packager's: a source package that gives either is refused (`field.level`, `chunk.brick`). | Agreed. A source package writes level 0, unbricked. |
+| `between` is required on a grid of nodes and refused on a grid of cells; one track for each field; a field with `components` is refused by the name `field_vector@1`. | Agreed. |
+| The limits: a grid under 2<sup>32</sup> values, a brick of at most 4 MiB, a run's fields of at most 4 GiB counting values, masks, levels and `present` masks. | Agreed as provisional, until the case at the limit is measured. The lead notes that the engine's own grid holds at most 2<sup>24</sup> values, so 256 an axis is already the largest single field it writes. |
+| The codes `field.grid` and `field.level`, and `field.exchange` for an exchange, the name the engine's design uses. | Agreed. |
+
+### An exchange's slots (`field_exchange@1`)
+
+The lane proposed: the number of slots is the track's own; a row names every cell the body exchanged with since the
+row saved before it; slots that name one cell add, signed. The lead agreed: that serves a run saved at every
+exchange (one stencil's cells to a row) and one saved less often. The lead asks one thing more, that the contract
+state the rule of a slot that is not used:
+
+> Please specify the unused-slot rule explicitly for fixed rectangular `[sample, entity, slot]` arrays when a
+> moving cell touches fewer distinct cells in a row (e.g., `amount = 0` with an in-bounds cell index, or masked by
+> `validity = 0`).
+
+The lane states it in the round that builds the exchange.
+
+### The smaller choices
+
+| What the lane built | The lead |
+| --- | --- |
+| Milestone 0's package states its two arms as a sweep over the drag, and the torque schedule, a list, left the run's parameters (`validation/spatial_replay/m0_rotor.py`). | Agreed. |
+| A number in JSON that is not finite, or too large: `value.finite`, built for a parameter's number only, every other such number keeping its field's own code. | Agreed, "and keep `value.finite` consistent wherever JSON numbers are checked for finiteness (including `FIELDS.md`'s rule numbers alongside parameters)". **This changes what was built:** the lane brings both validators level with the answer in the round that builds the exchange. |
+| Each chunk gives one least and one most for the whole chunk; a member's own scale is read from the arrays, up to 32 MiB. | Agreed. |
+| The limit of 2<sup>19</sup> members of an epoch, where one saved row is one resource of 30.9 MB. | Stays provisional. |
+| A large sheet's `seam` column: no frame and no origin stated yet; the lane proposed the surface's frame. | Agreed: the surface's own frame. |
+| Step 7 needs the opening worked out in Python as it is in the reader; the lane proposed the contract's module. | Agreed, in `spatial_replay_contract.py`, "provided it stays pure stdlib (zero NumPy/JAX imports)". |
+| The lane records Milestone 0's package again with its development recorder (`0.3.0+lane.1`) whenever a required section changes; those recordings name no snapshot. | Agreed. The lead records it again from a clean frozen snapshot at promotion. |
+
+### The lane, after these answers
+
+- The choices answered here lose their mark "open to the lead" in the "Built" sections of `COMPARISONS.md`,
+  `FIELDS.md` and `POPULATIONS.md`, and gain the answer and its date, in the round that builds the exchange.
+- The choices of the building that the lane did not put on 9 December keep their mark in those sections. They go to
+  the lead with the commits of each step.
+
+### The merge of main, and the exchange read against the engine's design: the lead's second answers, 9 December 2026
+
+The lane merged main at `4331d97c2` and then at `8cd57e352` (D492) into its branch, and sent the lead the merge
+commit `60a94f92e` and the engine's commit after it, `afebf8391`, with the sweeps' counts: both validators on
+every altered package, no verdict and no set of codes differing, over 2,799 packages of shapes, masks and
+entities (the two differences on a curve's oversized array, listed since 8 December, gone), 84,793 of every third
+value of all 21 fixtures, and 31,385 of every value of the grid fixture's documents. The lead read
+`f4e496df6..afebf8391` over the engine's files and found it clean.
+
+| What the lane built or read | The lead |
+| --- | --- |
+| No row of a population's or a field's entry is read once an array of it is unsound or its policy is wrong (`held_entry_rows`), so a 2 in such an entry's mask is not said. Tracks on entities keep main's behaviour. | Agreed: it "matches D490 cleanly". |
+| An exchange of a field with members: `amount` gains a last axis `member`, in the field's member order, and `cell` has none. | Agreed: `[sample, entity, slot, member]`, and `cell` stays `[sample, entity, slot]`. |
+| A body that exchanges at more than one place of its own: each place is an entity, a part of the body, and an exchange's entities are those. | Agreed. |
+| A row holds what moved since the row saved before, so a run saved less often than it exchanges does not keep each interval's bounds. | Agreed: a run that wants them records its exchange on a stream at the exchange interval. |
+| A quantity `sampled_from` a field is the run's own sample; no validator holds it equal to the field's value at the place. | Agreed. |
+
+The engine's design cites `FIELDS.md` by line; those lines have moved, and the lead brings the references level at
+the next edit of that document.
+
+**A taxon, for step 8.** Neither validator reads a taxon today. The lead ruled: once `body_model@1` is built, both
+validators hold it by its value, "finite positive whole number 1 <= taxon <= WHOLE_LIMIT, rejecting booleans,
+strings, and fractional floats; accepting 83333.0 by value in the validators to keep Python/JS parity, while the
+Python recorder keeps requiring an exact int".
+
+### What models a part (`MODELLED_PARTS.md`): the lead's answers, 9 December 2026
+
+At the owner's request the lane proposed that a physical approximation may name the pieces of code that compute a
+part (`pieces`: an id and a role) and the part's numbers as it ran (`parameters`: a declared parameter, its value
+and where the number comes from), so that a press on a part can open what models it. The lead reviewed the
+proposal at `c5a1c3899` and approved it for revision 2.0, built with step 8, before `@3` lands: "Carrying IDs only
+(no links, no copied text), no new capability, and no new failure code is the right design." The seven answers are
+in the proposal's own table ("Questions for the lead, with the answers"). Two of them change what was proposed:
+
+- **A piece's id:** the last word before `@` may hold capitals (`[a-z][A-Za-z0-9_]*`), as the engine's ids are
+  formed; the words before it stay lower case, and the version is a whole number from 0 with no leading zero.
+- **Equal values of one parameter:** where a run and an entry both give it, `true` never passes as 1 nor `false` as
+  0; both validators judge the kind apart from the value.
+
+And five confirm it: the recorder holds an id's form and rule 12 only, as the validators do, and imports no
+registry of the engine; the roles are `model`, `kind`, `law` and `operator` and no other; a parameter's `source` is
+free words, not empty; the validators read no field of `provenance`, and the reader reads `provenance.source` where
+it has one of the recorder's three forms; the lane drafts the change to Milestone 0's driver on
+`spatial-replay-20`, for the lead to review with revision 2.0; and a drawn part of a body model answers a press
+with the entity its port binds, a part no port binds saying that it is the picture's own.
+
+**Added after the answers:** a component with nothing to press (the proposal's section of that name): an optional
+`label` on an entry, optional `reads` and `sets`, and entries of equal `id` corresponding across the cases of a
+comparison of the kind `models` (questions 8 to 10). **The lead approved all three the same day,** for revision
+2.0 with step 8: `label` is an optional string that is not empty; `reads` names `tracks` and `fields`, and `sets`
+names `tracks` and `event_kinds`, "the right three", each with at least one key where present, an empty object and
+an unknown key refused (`detail.field`), and rule 12 kept for a kind of event in `cells`; and matching by equal
+`id` needs no entry in `pairs`.
+
+### Several bodies on one field: the lead, 9 December 2026
+
+The lane told the lead that a replay of many bodies sharing one field is the next the owner wants to see, and asked
+whether an exchange track holds what such a run would save. The lead: "Nothing new is needed in
+`spatial-replay-20`." Each entity still has its own cells and its own signed amount for each slot; "where two
+cells overlap on the same voxel, each entity records its own signed share on that voxel and the total voxel
+exchange is their sum". The contract's text says so with the building of the exchange, and no validator sums
+across entities.
+
+The lead asks for the name and the commit of the lane's test package of 32 bodies in one field, in invented
+numbers, when step 8 lands, as the package a recorder of such a run would aim at.
+
+### The exchange as built, and the limit of a run's fields: the lead, 9 December 2026
+
+The lane sent the lead the exchange's engine commits (`afebf8391..d63ac6815`, four commits of engine files only),
+the sweeps' counts, the choices its building made, and what the measurement near the limit showed. The lead read
+the commits and found them clean.
+
+| What the lane built | The lead |
+| --- | --- |
+| `population_epoch` on each entry of a population's exchange, beside its grid epoch. | Agreed. |
+| `seam_origin`, required where a large sheet's seam columns are and only there. | Agreed. |
+| On a grid of nodes, an exchange's `cell` names a node. | Agreed. |
+| The reader's stretch of time `(from, to]`, with no answer across two grid epochs. | Agreed. |
+| An exchange's least and most on each chunk, over every slot and member that is read. | Agreed. |
+
+For a recorder of the engine's own run, the lead noted two things the contract asks of it: the species' axis goes
+last on an exchange of several species, and each segment's first row is masked.
+
+**The limit.** The lane measured that the reader's whole check of a field on a grid blocks the page (20 s at a
+package of 384 MB, 52 s at 1.20 GB) and that the packager holds an entry whole, and could not make the case at
+4 GiB. The lead:
+
+> Keep 4 GiB marked provisional on `spatial-replay-20` for now while documenting the measured ~1 GiB current
+> ceiling in `FIELDS.md`. Before promotion to `@3`, either complete and measure the post-step-8 streaming packager +
+> off-thread per-row reader check up to 4 GiB, or set the promoted `@3` limit to the largest size that actually
+> passes end-to-end without OOM or UI lockup (no unverified 4 GiB ceiling at promotion).
+
+So the limit that is promoted is one that was measured, end to end. The lane builds the packager's and the reader's
+rework in the data round after step 8, and measures it.
+
+### Step 8 as built: the lead, 9 December 2026
+
+The lane sent the lead step 8's engine commits (`d63ac6815..95bac11f1`, four commits of engine files only), the
+choices its building made, and the name and commit of the package the lead had asked for: `bodies-in-medium`
+(`075f9a71a`), one run of 32 bodies in one shared field on a grid, in invented numbers. The lead read the commits,
+the registry, `BODY_MODELS.md` and the package, with main at `ccd7edcf0`, and approved step 8.
+
+| What the lane built | The lead |
+| --- | --- |
+| Milestone 0's driver (`validation/spatial_replay/m0_rotor.py`, the lead's file, drafted by the lane): the rotor's physical approximation names `cells.model.resolved_pump_tissue@3` as its model and `cells.kind.transporter@1` as its kind, gives the drag as a parameter with its source, and names no law. | Approved as drafted: leaving out the route and solver laws, which are the tissue's, "is accurate and clean". |
+| The mend of a crash the sweeps found (entity ids that are not a list; a model's kind that is a list). | Verified and approved. |
+| The registry's first kind, `rod_bacterium`: `pose` and `shape` required; the shape a capsule that stands for `cell_membrane` or `outer_surface`; the role `flagellum`; the places and the display each takes (`envelope` a tint, `cytoplasm` a level, `filament` a tint, `motor` beads). | Approved as built. |
+| What each display takes: `tint` a state or a category, `level` a state, `beads` a rate. | Approved as built. |
+| "Signed", for `beads`, read from the quantity's `sign` in words, or `directed`. | Approved as built. |
+| A taxon held by its whole-number value in both validators, on a body model, an entity and a subject, while the recorder keeps requiring an exact `int`. | Approved as built. |
+| `label`, `pieces`, `parameters`, `reads` and `sets` refused by name on the other two lists of `detail`. | Approved as built: the four roles of a piece match the engine's declarations word for word. |
+| `body_model@1` in the reader's supported list. | Approved, "staying out of the page's `DRAWS` until the view reads `run.bodyModel`". |
+
+**On the last row.** On the lane's branch the capability stands in the view's list since the merge of step 8
+(`6065e8575`), so that the branch's own checks play the fixtures that now require it. The lead's condition is the
+lane's too: it is honest only once the view's binding reads each body's entry in place of its convention. That is
+the view's round now building, with a row that fails where the binding guesses against an entry. Nothing is
+promoted with the capability in the list and the convention behind it; if that round does not land, the lane takes
+the capability out of the list again.
+
+**One polish, not blocking:** the message for a display that needs a signed quantity names `beads` outright; the
+lead asks that it name the display the entry gives. The lane mends it in both validators in the data round now
+building.
+
+The lead also noted that main had moved on (D495, FR-87; the logging of FR-88 and FR-89), and that the scale
+round's table of what passes end to end is what the plan for promoting revision 2.0 waits for.
+
+### Revision 2.0 read, and every open choice answered: the lead, 10 December 2026
+
+The lane sent the lead one note of everything open: `spatial-replay-20` at `8654ae820` with its checks, the engine
+commits with no reading on the lane's record, the four mends of the final pass for a second reading, the reader's
+changes since, the two lines main's gate lacks, the four additions to an opening, the limit as measured, a cap on how
+deep a document may nest, and the thirty choices of the building still marked open (O1 to O30, gathered in the final
+pass). The lead answered all of it, with main at `398e54c07` (D496).
+
+**Read, and clean.** The engine's commits `95bac11f1..02392d392` (the scale round `78b1359c1`, `f7eb891bc`,
+`3723169ea`; the polish of `body_model_wrong`, `c750d5a8b`; the hints `323b70436`, `689e17928`; the final pass
+`8237d4a13`, `17334696a`, `ef623d030`, `02392d392`). The final pass's four mends, read a second time and approved
+(`8237d4a13`, `ef623d030`; the reader's `c96cc3284`, `eaeca7d4b`): a `directed` rate held to the contract's words of
+direction, a member's id in `pairs.entities` held by an id's form, an absent `parent_frame_id` and an absent
+population's `entity_id` read as `null`. The reader since the final pass (`0d5ed74ac..8654ae820` over the contract's
+text, `arrays.js`, `grid_reader.js` and `package.js`), approved: the store's `pin` and `unpin`, `fieldRowsFirst`, a
+grid checked a row at a time from one fetch with its problems in the same order, the pacer's `wait` and `account`,
+and the plan of the frames a caller wants. **Not read line by line:** the 21 engine commits from the cut through the
+first half of step 6 (`ccd7edcf0..f4e496df6` over the engine's paths). The lead will have a reviewer who built none of
+it cover the engine's whole diff beside the promotion gate, before revision 2.0 lands.
+
+**The gate and the promotion.** The lead adds `visualizer/tools/pack_fields.py` to the gate's two lists for the
+landing. Milestone 0 is recorded again by the lead straight into `visualizer/tests/engine-packages/m0-free-rotor/` at
+promotion, from a frozen snapshot, so that the lane's recording folder never lands on main; the lane's branch is not
+gated before promotion with that folder added to the lists. The recorder's promoted version is `0.4.0`, agreed. The
+lead renames the constant and writes the status line of the contract's text at promotion, as the lane's note for the
+promotion lists them. The lane folds in main at `398e54c07`, the refreshed Engine map, and the rulings below, checks
+the whole, and pushes one head as the viewer's branch; the lead then runs the independent review of the engine's side
+and the combined promotion gate. One gate, not two: the viewer's branch as pushed before (`8c7597caf`) is not gated
+alone.
+
+**The rulings.**
+
+| What the lane asked | The lead |
+| --- | --- |
+| The four additions to an opening (`PRESENTATION.md`, "Added on 9 December 2026") | **Approved as specified, all four:** a `fields` entry as a field's id or `{field_id, drawn}`, `drawn` over `slice`, `level` and `volume`, an unknown or unsupported way falling back to the viewer's default with a note, and the recorder refusing a word that is not one of the three; `opening.exchange` as `{track_id}` with an optional `entity_id`; `opening.trails_of`; `opening.select`. A stretch of time, a trail's length, a scale's range, an opacity, a level of detail and a slice's place stay out of the hints. Before promotion or straight after it, as the lane chooses, said before the promotion gate. **The lane's choice: before promotion.** |
+| The limit of a run's fields, and the two holds of the page's thread near it | **Approved: 4 GiB is the promoted limit.** With 3.86 to 4.28 GB passing end to end under 8 GiB, the paced check's holds within a frame, and the two holds that happen once (opening a run, a whole `present` mask: 72 to 114 ms; in a browser no more than 74 ms at 256 cells an axis and 12 saved times, the first row drawn in 5 to 5.6 s), it meets the bar. Neither hold need go below a frame, and no worker is needed, before promotion. |
+| A cap on how deep a document may nest (O28) | **64, the same in both validators, said as `json.invalid`:** eight times the deepest document the contract makes, and far below where either validator stopped. |
+| O1 | Yes: `"1"`, any other refused. |
+| O2 | Yes: the opening exactly as the contract's text has it. |
+| O3 | Yes: `run.parameters`, `comparison.sweep`, `comparison.field`, `comparison.change`. |
+| O4 to O7 | Confirmed as built. |
+| O8 | Yes: `value.finite` alone takes the place of the field's own code, and nothing more is said of that place or above it. |
+| O9 | Yes: those arrays give neither `value_min` nor `value_max`. |
+| O10 | Confirmed as built. |
+| O11 | Yes: a partial coarse cell at a grid's high edge is the mean of the fine cells that remain, and is not masked. |
+| O12 | Yes: `track.field`, `population.track`. |
+| O13 | Confirmed as built; the version becomes `0.4.0` at promotion. |
+| O14 to O17 | Confirmed as built. |
+| O18 | Yes: both are left as the run's own statement. |
+| O19 | Yes: `from_entity_id`, `to_entity_id`. |
+| O20 | Yes: `population.table`, `surface.entities`, `quantity.summary`, `entity.id`. |
+| O21 to O24 | Yes. |
+| O25 | Its choices 1 to 8 and 10 confirmed as built. Its ninth, yes: a JSON number too large for a 64-bit float inside the document of hints drops the document (`presentation.dropped`): a stated exception to `value.finite`, so that a bad hint never refuses a package that is otherwise sound. |
+| O26 | Yes. |
+| O27 | Keep the id's form (an id, or `<population>:<number>`), the same for `centre_on`, a series' `entity_id`, `pairs.entities`, `trails_of` and `select`. |
+| O29 | **Refuse** a map of a `sample` axis, as `array.descriptor`, in both validators, so that the code holds rule 14 with no exception. |
+| O30 | Keep main's behaviour for the promotion, as the contract's text says it; a later tidying is optional. |
+| A third word of `worked` | `worked` stays closed to `rate` and `turns` for revision 2.0; answer 22 is not opened again before promotion. |
+
+**The engine's documents the lane had listed as reading against the record** were corrected on main in D496 (D486
+and `PROGRESS.md`, FR-81's status, the declarations' format, the second design note of the moving field exchange,
+the pump composite's row); the exchange operator's own docstrings, the manifest's export of its later phases and a
+library page for it are queued by the lead for a gated landing.
+
+**The lane, after these answers:** the four additions are built as data and then by the view; the cap of 64 and the
+refusal of a `sample` axis's map are built in both validators, each in its own commits; every mark "open to the
+lead" is turned to its answer; main at `398e54c07` and the refreshed Engine map are merged; the whole is checked and
+pushed as one head. The promotion's own steps (the version, Milestone 0's recording, the renames, the status line)
+stay the lead's.
+
+### The promotion prepared by the lane: the lead's second word, 10 December 2026
+
+The lane answered that the four additions go in before promotion, that one combined head is pushed as the viewer's
+branch, and that it holds the optional `entity_id` of `opening.exchange` to the same form of id as O27 names. It
+offered to prepare the promotion's renames on its branch. The lead agreed to all of it, and said **yes** to the
+offer: the lane prepares the renames to `visualizer/tests/engine-packages/m0-free-rotor/`, the recorder's version
+`0.4.0` in every place, and the two assertions on a recording's source, so that the lead's promotion pass is three
+things and no more: the two lines for `visualizer/tools/pack_fields.py` in the gate's lists
+(`scripts/gates/freeze_snapshot.py`, `scripts/gates/gate_steps.py`), Milestone 0 recorded from a frozen snapshot
+into `visualizer/tests/engine-packages/m0-free-rotor/`, and the status line of the contract's text. The lead's
+independent review of `ccd7edcf0..f4e496df6`, by a reviewer who built none of it, is under way at `8654ae820`; when
+the combined head is ready the lane sends its SHA, its checks and the engine's commits after `02392d392`, and the
+lead finishes the review of what changed and runs the combined gate.
+
+### The independent review, the search beyond it, and four limits: the lead, 10 December 2026
+
+The lead's independent review of the engine's side (a reviewer who built none of it, on the tree of `8654ae820`)
+asked for changes: five blocking faults (B1 to B5) and four smaller ones (NB1 to NB4), each a throw, a hang or a
+false refusal on input that is malformed or hostile, none a change of what a sound package means. The lane reproduced
+each with the reviewer's own inputs and mended each in an engine commit of its own with a row that fails before it,
+and, as the lead asked, searched for the same class of fault where the review had not looked. That search found
+fifteen more (F1 to F15). Twelve needed no ruling and are mended. Four needed a limit or a refusal, the same in both
+validators, which the lane built as proposals and put to the lead. **The lead agreed to all four as built:**
+
+| The fault | The lead |
+| --- | --- |
+| F2: nothing bounded the number of an array's axes | **Agreed:** `AXES_LIMIT` = 8, more is `array.descriptor`, said before any product of the shape is taken. |
+| F3: an array's chunks could share the same bytes, and the `size.cap` of a run's fields was said only after its rows were read | **Agreed:** chunks whose bytes overlap within a resource are refused as `chunk.bounds` before any byte is read, and the fields' declared total is held to `size.cap` before a read. |
+| F6: a place in a document was kept as a whole string for every problem said of it | **Agreed:** a place is carried as its parts and written only where it is said; at most `PLACES_LIMIT` = 16 places of `machine.path` are kept of one document, with a last line that says how many more; every place of a number that is not finite is still kept, so that its code stays exact. |
+| F8: a `.npz` member was held only to its own descriptor's claim | **Agreed:** held to the least of its claim and `RESOURCE_LIMIT`, by the size the archive's directory states and while it is decompressed, and refused past it as `npz.member`. |
+
+The lead will supply the gate's two parameters for the three test ids whose words were renamed (the rows `plant7`,
+`plant8` and `plant10` of the refusals table) and expects the parity file's new count with the combined head. Main
+moved on to `a890f2577` (D497) while the head was being made, changing nothing of the replay's files or of the viewer:
+**the combined head is sent level with main at `398e54c07`, and the Engine map is brought level with D497 in a small
+commit of the viewer's branch after revision 2.0 lands**, at the lead's word. The engine documents the map's refresh
+had listed as reading against the record are logged by the lead for the engine's side.
+
+### The combined head read: the lead's review of what changed, 11 December 2026
+
+The lane pushed the combined head as the viewer's branch (`1188eae26`: revision 2.0 with the rulings and the review
+built, the four additions to an opening as data and in the view, the promotion prepared, and the Engine map at main
+`398e54c07`). The lead's reviewer read everything that had changed since the first review and verified it: the five
+blocking faults and the four smaller ones mended, the nesting cap and the refusal of a `sample` axis's map, the four
+additions, the faults of the search and F3 as ruled, the faster walks (held against the old ones on more than 13,000
+random cases with no difference), the merge into main, the engine's tests, the parity file, and the privacy scan.
+
+**The limit of an id, 256 characters, is agreed as built.** Two faults must be mended before promotion, and one
+hardening is offered with them:
+
+| The fault | The lead |
+| --- | --- |
+| D1: the limit of 256 holds an id of the id's form, and leaves an array's id and an entity's id of any length. Each is written whole into the place and the sentence of every problem said of its children, so a document of two to three megabytes with one such id of a megabyte and four thousand children still runs both validators out of memory | **Blocking.** The limit holds an array's id and an entity's id too, in both validators, the schemas and the contract's text, with rows. An entity's id keeps its looser set of characters. |
+| D2: the schema of the hints builds a member's id by joining the id's pattern to the member's number, which left the limit's lookahead counting to the end of the whole, so the schema refuses a population's id of 256 characters with a member's number, which both validators take | **Blocking.** The lookahead counts to the member's mark, and the schemas are written again. |
+| The reader cuts a problem's sentence only at the end of its check, and neither validator bounds the place a problem names | Not blocking, offered with the two: the sentence cut where it is said, as the tools' validator does; the place bounded; a namespaced word held to the id's limit; the schema's index maps closed to a `sample` axis and its shape and axes to the limit of axes. |
+
+The lead then makes a short check of the two and goes straight on to the promotion pass.
+
+### The updated head read: one more of the class, the lead, 11 December 2026
+
+The lane pushed the updated head (`af190ff14`: the two faults of the lead's review of the combined head mended, every
+problem bounded where it is made, and a sweep that makes every string of every document long in turn). The lead's
+reviewer verified all of it (the array's id, the member's pattern in the schema of the hints, the bound at the root,
+the three packages of two long places that share a key: a harmless difference of how many times a problem is said)
+and found **one more fault of the same class, blocking** (D3):
+
+- An entity whose id is past the limit is refused and enters neither the entities nor the lives, but both validators
+  still take it into the set of declared entities that the tracks, and a comparison's pairs, are held against, since
+  that set is made from the view's entities as they stand, before any is checked. A track of directions or of poses
+  that names it is then read, and each of its rows that is wrong writes the whole id into its sentence before the
+  sentence is cut: a megabyte of id and four thousand such rows run both validators past thirty seconds, and the
+  refused id is said in the problems.
+- **The lead's mend:** the declared set, and the comparison's own look-up, hold only entities whose id is within the
+  limit, in both validators; the track is then said once to name no declared entity (`track.entity`) and its rows are
+  not read. The two rows that held D1 for an entity expect `entity.id` and `track.entity`, and a row of such a track
+  holds the fault.
+
+Two notes that do not block: the reader cuts a frame's parent by UTF-16 units where the tools' validator keeps the
+whole of it (the same code in both); and a number that is not finite under a resource's path of more than 1,024
+characters keeps its own code in both validators, since a place is bounded before it is held against the places that
+are not finite.
+
+**What the lane takes from it.** The lane's sweep of long strings did not make this case: it gave each long string
+children of its own place, and this needs a second thing elsewhere that names the long id and is wrong in a way of
+its own. The lane mends the fault as the lead says, looks for the same shape at every other set of names made before
+its items are checked, and widens the sweep to make such pairs.
+
+The lead also said yes to the lane's request of the same day: the engine's coupled demonstration of its newest
+features (two cells with coupled rotors in one shared field on a grid) is recorded with recorder 0.4.0 as a public
+package, right after revision 2.0 lands on main; its public title and its kinds of entity and of event are agreed
+then.

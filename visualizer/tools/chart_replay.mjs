@@ -9,8 +9,10 @@
 //   --charts  what is charted, in the grammar of the page's address (src/charts/request.js): each chart a kind and, in
 //             brackets, its tracks, with semicolons between charts, as in 'line(shaft-speed);strip(slow-state);t(0.5,2)'.
 //             A shell reads brackets and semicolons as its own: write the value between single quotes.
-//   --runs    one run's id, or two with a comma between: the runs shown, in that order. Without it, the package's
-//             first two, as the page opens it
+//   --runs    one run's id, or two with a comma between: the runs shown, in that order. Without it, the runs the page
+//             opens on (src/spatial/comparisons.js: the opening): the two arms of the package's first comparison, an arm
+//             that is a refused pick alone left out and said; the first two runs where the package states none
+//   --compare one of the package's comparisons, by its id: its two arms by the same rule, in place of the opening's
 //   --lineup  line two runs up at an exact event of a kind both have, by its id as --list prints it. Without it the
 //             runs are at equal time from each run's own start
 //   --size    the sheet's width and the height of one chart's plot, in pixels (960x120 unless said)
@@ -30,6 +32,7 @@ import { fileURLToPath } from "node:url";
 import { formatCharts, parseCharts } from "../src/charts/request.js";
 import { THEMES } from "../src/charts/scene.js";
 import { contextOf, csvOf, drawSheet, offered, offeredMembers, sheetSvg, specOf } from "../src/charts/sheet.js";
+import { casesOf, comparisonsOf } from "../src/spatial/comparisons.js";
 import { Lineup, lineupsOf } from "../src/spatial/lineup.js";
 import { openPackage } from "../src/spatial/package.js";
 import { Series } from "../src/spatial/series.js";
@@ -46,17 +49,45 @@ class Refusal extends Error {
   }
 }
 
-/** A package's runs opened through the reader: { pkg, runs }, the runs asked for (their ids) or the first two. */
-export async function openRuns(folder, ids = null) {
+/**
+ * The run ids a package is charted with where none are asked for, by the page's own rule (src/spatial/comparisons.js):
+ * the arms of the comparison named (`compare`, its id), or of the opening. { ids, notes }: `notes` says what it opened
+ * on and names an arm that is a refused pick alone, which is no run and is left out. Refuses a comparison the package
+ * does not state, and one, or an opening, of which neither arm is a run.
+ */
+export function armsAsked(pkg, compare = null) {
+  const cases = casesOf(pkg.runs, pkg.refused), named = (arm) => `${arm.case_id}${arm.run_id ? ` (run ${arm.run_id})` : ", a pick a check refused before it ran: it is no run, and is not charted"}`;
+  let comparison = null, arms;
+  if (compare !== null) {
+    const found = comparisonsOf(pkg.manifest, pkg.runs, pkg.refused).find((item) => item.comparison.comparison_id === compare);
+    if (!found) throw new Refusal(2, [`The package states no comparison ${JSON.stringify(compare)}${pkg.manifest.comparisons?.length ? `: its comparisons are ${comparisonsOf(pkg.manifest, pkg.runs, pkg.refused).map((item) => item.comparison.comparison_id).join(", ")}` : ""}.`]);
+    ({ comparison, arms } = found);
+  } else {
+    if (pkg.opening.unread) throw new Refusal(2, ["The package's first comparison cannot be read as one, so it opens on no run: name the runs (--runs) or a comparison (--compare).", ...pkg.problems.filter((problem) => problem.code.startsWith("comparison.")).slice(0, 12).map((problem) => `${problem.code}: ${problem.says}`)]);
+    ({ comparison, arms } = pkg.opening);
+  }
+  const ids = arms.map((arm) => arm.run_id).filter((id) => id !== null);
+  const which = comparison ? `the comparison ${JSON.stringify(comparison.comparison_id)} (${comparison.kind}), ${compare === null ? "the package's first, as the page opens it" : "as asked"}` : null;
+  if (!ids.length) throw new Refusal(2, [`Neither arm of ${which}, is a run: ${arms.map(named).join("; ")}. Name the runs to chart (--runs).`]);
+  // Said only where the runs charted are not simply the arms: an arm that is a refused pick, or a case with repeats.
+  const notes = arms.filter((arm) => arm.run_id === null).map((arm) => `Of the arms of ${which}, ${named(arm)}.`);
+  if (arms.some((arm) => (cases.get(arm.case_id)?.runs.length ?? 0) > 1)) notes.push(`A case of an arm of ${which ?? "the opening"} has repeats: its first run in the manifest is charted, as the page shows it in space (--runs names another).`);
+  return { ids, notes };
+}
+
+/** A package's runs opened through the reader: { pkg, runs, notes }, the runs asked for (their ids), or those of a comparison (its id), or the opening's. */
+export async function openRuns(folder, ids = null, compare = null) {
   const pkg = await openPackage(folderResolver(folder));
   if (!pkg.level || pkg.blocked) throw new Refusal(1, [pkg.blocked || "The package cannot be read.", ...pkg.problems.slice(0, 12).map((problem) => `${problem.code}: ${problem.says}`)]);
-  const wanted = ids ?? pkg.runs.slice(0, 2).map((entry) => entry.run_id);
+  if (ids && compare !== null) throw new Refusal(2, ["Name the runs (--runs) or a comparison (--compare), not both."]);
+  const asked = ids ? { ids, notes: [] } : armsAsked(pkg, compare);
+  const wanted = asked.ids;
   const unknown = wanted.filter((id) => !pkg.runs.some((entry) => entry.run_id === id));
   if (unknown.length || !wanted.length || wanted.length > 2 || new Set(wanted).size !== wanted.length) throw new Refusal(2, [unknown.length ? `The package has no run ${unknown.map((id) => JSON.stringify(id)).join(" or ")}: its runs are ${pkg.runs.map((entry) => entry.run_id).join(", ")}.` : "One run, or two different ones, are charted at a time."]);
   const runs = await Promise.all(wanted.map((id) => pkg.openRun(id)));
   const unread = runs.find((run) => run.blocked);
   if (unread) throw new Refusal(1, [`${unread.label}: ${unread.blocked}`, ...unread.problems.slice(0, 12).map((problem) => `${problem.code}: ${problem.says}`)]);
-  return { pkg, runs };
+  return { pkg, runs, notes: asked.notes };
 }
 
 /**
@@ -90,9 +121,10 @@ export async function chartSheet({ pkg, runs, charts, size = DEFAULT_SIZE, theme
   return { svg: sheetSvg(sheet), csv: () => csvOf(specs, context), specs, charts: formatCharts(request), notes: specs.flatMap((spec) => spec.notes), sheet, context };
 }
 
-/** What a package's runs offer to chart, as lines to print: each quantity with what to write for it. */
-export function listOffered(runs) {
+/** What a package's runs offer to chart, as lines to print: each quantity with what to write for it; and, given the package, the comparisons it states. */
+export function listOffered(runs, pkg = null) {
   const lines = [`Runs: ${runs.map((run) => `${run.id} (${run.label})`).join(", ")}`];
+  for (const { comparison, arms } of pkg ? comparisonsOf(pkg.manifest, pkg.runs, pkg.refused) : []) lines.push(`--compare ${comparison.comparison_id}  ${comparison.label} (${comparison.kind}): ${arms.map((arm) => (arm.run_id ? `${arm.case_id} (run ${arm.run_id})` : `${arm.case_id} (a refused pick: no run)`)).join(" and ")}`);
   for (const item of offered(runs)) {
     const series = item.parts > 1 ? `${item.track_id}@${item.entity_id}` : item.track_id;
     lines.push(`${item.category ? "strip" : "line"}(${series})  ${item.label}${item.unit && item.unit !== "1" ? ` (${item.unit})` : ""}${item.category ? ", a category" : item.held ? ", held" : ""}${item.worked.length ? `; worked out by the viewer: ${item.worked.map((worked) => `line(${series}~${worked})`).join(", ")}` : ""}`);
@@ -102,6 +134,16 @@ export function listOffered(runs) {
   for (const item of offeredMembers(runs)) {
     const series = item.parts > 1 ? `${item.track_id}@${item.entity_id}` : item.track_id, named = item.members.slice(0, 6).map((member) => `${member.member_id} (${member.label})`).join(", ");
     lines.push(`line(${series}/${item.members[0].member_id})  ${item.label}${item.unit && item.unit !== "1" ? ` (${item.unit})` : ""}${item.held ? ", held" : ""}; one member at a time, of ${item.members.length}: ${named}${item.members.length > 6 ? `, and ${item.members.length - 6} more` : ""}`);
+  }
+  // A quantity of a population (populations@1) is charted one member at a time, named by its id: once, with the way its
+  // members' ids are written, never every member.
+  const crowds = new Set();
+  for (const run of runs) {
+    for (const track of run.tracks.values()) {
+      if (!track.population || crowds.has(track.id) || track.kind !== "quantity" || track.members || !(track.layout?.value === 1 && Object.keys(track.layout).length === 1)) continue;
+      crowds.add(track.id);
+      lines.push(`line(${track.id}@${track.population.id}:<number>)  ${track.label}${track.unit && track.unit !== "1" ? ` (${track.unit})` : ""}; one ${track.population.of.label.toLowerCase()} of the population ${track.population.id} at a time, by its id, never every one`);
+    }
   }
   for (const choice of lineupsOf(runs)) lines.push(`--lineup ${choice.id}  at ${choice.events.map((event) => `${event.time} s`).join(" and ")}`);
   return lines;
@@ -117,15 +159,16 @@ const asCommand = (() => {
 })();
 if (asCommand) {
   const args = process.argv.slice(2);
-  const FLAGS = ["--charts", "--out", "--runs", "--lineup", "--size", "--theme", "--csv"];
+  const FLAGS = ["--charts", "--out", "--runs", "--compare", "--lineup", "--size", "--theme", "--csv"];
   const value = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
   const folder = args.find((arg, k) => !arg.startsWith("--") && !FLAGS.includes(args[k - 1]));
-  const usage = "node tools/chart_replay.mjs PACKAGE --charts CHARTS --out FILE.svg [--runs RUN[,RUN]] [--lineup ID] [--size WIDTHxHEIGHT] [--theme light|dark] [--csv FILE.csv] [--list]";
+  const usage = "node tools/chart_replay.mjs PACKAGE --charts CHARTS --out FILE.svg [--runs RUN[,RUN] | --compare ID] [--lineup ID] [--size WIDTHxHEIGHT] [--theme light|dark] [--csv FILE.csv] [--list]";
   try {
     if (!folder || (!args.includes("--list") && (!value("--charts") || !value("--out")))) throw new Refusal(2, [usage]);
-    const { pkg, runs } = await openRuns(path.resolve(folder), value("--runs")?.split(",").filter(Boolean) ?? null);
+    const { pkg, runs, notes } = await openRuns(path.resolve(folder), value("--runs")?.split(",").filter(Boolean) ?? null, value("--compare"));
+    for (const note of notes) console.error(`note: ${note}`);
     if (args.includes("--list")) {
-      for (const line of listOffered(runs)) console.log(line);
+      for (const line of listOffered(runs, pkg)) console.log(line);
       process.exit(0);
     }
     const size = /^(\d+)x(\d+)$/.exec(value("--size") ?? `${DEFAULT_SIZE.width}x${DEFAULT_SIZE.plotHeight}`);

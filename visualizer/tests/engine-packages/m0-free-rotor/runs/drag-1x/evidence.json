@@ -2,21 +2,17 @@
  "run_id": "drag-1x",
  "recorder": {
   "module": "cells.records.spatial_replay",
-  "version": "0.1.0"
+  "version": "0.4.0"
  },
  "source": {
-  "frozen_snapshot": true,
-  "git_revision": "abd21c06f222d54d37ad34f81fb650cacdc1edf1",
-  "clean": true,
-  "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "snapshot_manifest_sha256": "9c35db1dabe5d3d649632f787665f55c3d0a1050425ea17f1201713937e46d80",
-  "snapshot_name": "snap-head-9eb9769ed"
+  "frozen_snapshot": false,
+  "says": "Made from a checkout, not from a frozen snapshot: the engine's source is not named by a snapshot's identity, and the run is for development only."
  },
  "identities": {
   "model": "cells.model.resolved_pump_tissue@3",
   "kind": "cells.kind.transporter@1",
   "definition_sha256": "4e93cc67b7f92f9fdaa29efbbe6bd46edc4c8912ef78c163f9663de0bf3dd063",
-  "run_manifest_sha256": "e6c01dd76218acae54e8283956ffc3028bf6f0c442b38370aa816156c67fd9d8",
+  "run_manifest_sha256": "c030ac495affa7951de255adb65191c4a63b2479d27ca37c846170bfa74a6f44",
   "solver": "cells.solver.imex_ars222_face_electromigration@1",
   "precision": "float64",
   "backend": "cpu",

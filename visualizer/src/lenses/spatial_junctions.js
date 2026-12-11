@@ -19,6 +19,8 @@
 //   - One epoch's bands are two instanced meshes, its bands and its darts, made the first time the epoch is shown, written
 //     once where the sheet stands still and again at each time where it moves, from its vertices, in one loop over typed
 //     arrays: nothing is made for a band at a time.
+//   - A large sheet's junctions are the rows of populations that join its cells (spatial_sheet.js, TableJoins): their
+//     bands are found from the rows' `from` and `to` among the faces' numbers, typed, and drawn as these are.
 //
 // The sizes are the picture's own, in the sheet's cells' size (sheetSize): a band BAND.width wide and BAND.rise proud, its
 // dart BAND.dart long and as wide, BAND.lift above the band's top and below its bottom.
@@ -91,36 +93,49 @@ function holds(junction, time) {
  * is the drawing's to show.
  */
 export class EdgeJunctions {
+  /**
+   * `joins` is the sheet's junctions drawn on edges: the declared junctions (sheetJoins), or, for a large sheet whose
+   * junctions are the rows of populations, those rows (spatial_sheet.js, TableJoins), whose `bands` finds each band's edge
+   * from its `from` and `to` among the faces' numbers. A band's junction is then its place among the rows (`rows`), and
+   * `joins` is null.
+   */
   constructor(found, joins, { mesh, slab, run, size, way, band, arrow, units }) {
     this.run = run;
-    this.joins = joins;
+    this.rows = Array.isArray(joins) ? null : joins;
+    this.joins = this.rows ? null : joins;
     this.mesh = mesh;
     this.way = way;
-    const edges = joins.map((junction) => sharedEdges(found, junction)), count = edges.reduce((sum, list) => sum + list.length, 0);
-    this.count = count;
-    // Each band: its junction (its place in `joins`), the two vertices of its edge, and the faces of its first end and its second.
-    this.joinOf = new Uint32Array(count);
-    this.from = new Uint32Array(count);
-    this.to = new Uint32Array(count);
-    this.fa = new Uint32Array(count);
-    this.fb = new Uint32Array(count);
-    const { twin, face, next } = edgeTwins(found.faceOffsets, found.faceVertices);
-    let n = 0;
-    edges.forEach((list, k) => {
-      for (const c of list) {
-        this.joinOf[n] = k;
-        this.from[n] = found.faceVertices[c];
-        this.to[n] = next[c];
-        this.fa[n] = face[c];
-        this.fb[n] = face[twin[c]];
-        n += 1;
-      }
-    });
-    // Whether each junction holds throughout the run, its life and its intervals: only those that do not are asked at each time.
-    this.always = Uint8Array.from(joins, (junction) => {
-      const life = run.entities?.get(junction.id)?.lifetime;
-      return (!life || (life.birth_s === null && life.death_s === null)) && junction.intervals.some((span) => span.start_s <= run.start && span.end_s === null) ? 1 : 0;
-    });
+    if (this.rows) this.rows.bands(found, this);
+    else {
+      const edges = joins.map((junction) => sharedEdges(found, junction)), count = edges.reduce((sum, list) => sum + list.length, 0);
+      this.count = count;
+      // Each band: its junction (its place in `joins`), the two vertices of its edge, and the faces of its first end and its second.
+      this.joinOf = new Uint32Array(count);
+      this.from = new Uint32Array(count);
+      this.to = new Uint32Array(count);
+      this.fa = new Uint32Array(count);
+      this.fb = new Uint32Array(count);
+      const { twin, face, next } = edgeTwins(found.faceOffsets, found.faceVertices);
+      let n = 0;
+      edges.forEach((list, k) => {
+        for (const c of list) {
+          this.joinOf[n] = k;
+          this.from[n] = found.faceVertices[c];
+          this.to[n] = next[c];
+          this.fa[n] = face[c];
+          this.fb[n] = face[twin[c]];
+          n += 1;
+        }
+      });
+    }
+    // Whether each junction holds throughout the run, its life and its intervals (a row's, its life alone): only those that
+    // do not are asked at each time.
+    this.always = this.rows
+      ? this.rows.always
+      : Uint8Array.from(joins, (junction) => {
+          const life = run.entities?.get(junction.id)?.lifetime;
+          return (!life || (life.birth_s === null && life.death_s === null)) && junction.intervals.some((span) => span.start_s <= run.start && span.end_s === null) ? 1 : 0;
+        });
     this.fixed = this.always.every((flag) => flag === 1); // on a sheet that stands still, placed once
     // Its sizes in the picture.
     const scale = mesh.scale, s = size * scale;
@@ -165,8 +180,18 @@ export class EdgeJunctions {
     mesh.setColorAt(0, new T.Color(1, 1, 1)); // its colours' buffer, written in place from then on
     mesh.instanceColor.setUsage(T.DynamicDrawUsage);
     mesh.frustumCulled = false;
-    mesh.userData.pick = (hit) => (hit.instanceId == null || hit.instanceId >= this.count ? null : entityId(this.run.id, this.joins[this.joinOf[hit.instanceId]].id));
+    mesh.userData.pick = (hit) => (hit.instanceId == null || hit.instanceId >= this.count ? null : entityId(this.run.id, this.idOf(this.joinOf[hit.instanceId])));
     return mesh;
+  }
+
+  /** Junction k's id: a declared junction's, or a row's member id (`joins:4`), made where one is asked for. */
+  idOf(k) {
+    return this.rows ? this.rows.idOf(k) : this.joins[k].id;
+  }
+
+  /** Whether junction k, which does not hold throughout the run, holds and is alive at a time. */
+  holdsAt(k, time, side) {
+    return this.rows ? this.rows.holds(k, time, side) : holds(this.joins[k], time) && this.run.alive(this.joins[k].id, time, side);
   }
 
   /**
@@ -180,7 +205,7 @@ export class EdgeJunctions {
     const cx = centre[0], cy = centre[1], cz = centre[2], c = this.centroid, n = this.normal;
     for (let j = 0; j < this.count; j += 1) {
       const k = this.joinOf[j], u = this.from[j] * 3, v = this.to[j] * 3, at = j * 16;
-      if ((valid && (valid[this.from[j]] === 0 || valid[this.to[j]] === 0)) || (!this.always[k] && !(holds(this.joins[k], time) && this.run.alive(this.joins[k].id, time, side)))) {
+      if ((valid && (valid[this.from[j]] === 0 || valid[this.to[j]] === 0)) || (!this.always[k] && !this.holdsAt(k, time, side))) {
         m.fill(0, at, at + 16);
         if (a) a.fill(0, at, at + 16);
         continue;
@@ -288,8 +313,9 @@ export class EdgeJunctions {
    * no value. The arrows keep their own tone.
    */
   paint(found, { track, scale, memberAt }) {
-    if (!this.slots) {
-      const places = new Map(track.entities.map((id, k) => [id, k]));
+    if (this.rows) this.slots = this.rows.slotsFor(track, found, this.slots ?? new Int32Array(this.rows.count)); // a row's place, where the row read is of its table's epoch
+    else if (!this.slots) {
+      const places = new Map((track.entities ?? []).map((id, k) => [id, k]));
       this.slots = Int32Array.from(this.joins, (junction) => places.get(junction.id) ?? -1);
     }
     const values = found?.values ?? null, valid = found?.valid, width = found?.width;

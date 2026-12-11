@@ -99,12 +99,104 @@
 //     takes the model's body; the member chosen of a quantity colours the model's envelope and the rod's path by the
 //     rule that colours a shape; a value on a surface's faces colours the faces and leaves the model faint; and the
 //     workbench charts two members of one quantity, asked for by the address;
+//   - comparisons (revision 2.0, step 2), on the fixture comparisons and four packages made from it
+//     (tools/lib/spatial_compare_packages.mjs): the opening on the first comparison; the card's list of comparisons, a
+//     choice that sets the arms and the address that carries it; what was changed in the package's words, its event
+//     marked on the timeline and its track charted first; repeats a press away and each a line in its case's tone; the
+//     difference, said to be the viewer's; one space where the package says the runs share their coordinates, each in
+//     its tone named in the legend, a press picking from either, and side by side where it does not; two models named
+//     from their own views with their pairs; a sweep's chart at the playhead with its refused point; no run where
+//     neither arm is one, or where the first comparison cannot be read; the page of a package of an earlier revision;
+//     no cause and no verdict in the card's own words; and the card and the legend on a phone's window in the dark
+//     theme. With a planted fault after each;
+//   - a package's hints (revision 2.0, step 7), on the fixtures bodies-in-medium and comparisons with their documents of
+//     hints, medium-taxon, and two packages made from the first (tools/lib/spatial_hints_packages.mjs): the hinted
+//     opening and what the card says of it, the camera's preset placed and left, the address winning word by word, the
+//     viewer's own opening by a press and by `opening=viewer`, applied once, the way back, a dropped document and one not
+//     read, the whole picture by itself, and the card on a phone's window in the dark look; and the four additions to an
+//     opening (section 18.19: a field's ways, what moved, the trails, a part's card), with field-rule's package of ways it
+//     cannot take, each "never draw" planted, and the whole picture by the hint alone against the address that spells it
+//     out, at 32 bodies and at 256 where a package of them is given; its rows in tools/lib/spatial_hints_rows.mjs.
+//   - a fetch that did not arrive (section 18.10), its rows in tools/lib/spatial_fetch_rows.mjs, on field-grid and two
+//     packages made from it (tools/lib/spatial_fetch_packages.mjs): a field's row file dropped once by the browser
+//     (the protocol's Fetch domain), tried again and said on the card, the run's check ending sound; dropped until
+//     “Try again”, the run not refused, the press bringing it; a file taken away refused at once as not there, and wrong
+//     bytes refused, neither waited for; the card's line on a phone's window in the dark theme. With a planted fault after
+//     each "never draw" row;
+//   - a field given by a rule (revision 2.0, step 3), on the fixture field-rule and five packages made from it
+//     (tools/lib/spatial_field_packages.mjs), its rows in tools/lib/spatial_field_rows.mjs: the page with no field chosen
+//     as it was; the field offered on the card with its unit, its epoch, form and origin at the playhead, and the address;
+//     a slice in the rule's colours, the reader's value at each place read off the picture, only inside a box, moved and
+//     turned on the card and opened again by its address, over the scene in sight where a rule has no edge (a gradient
+//     with no edge, its ends read at that scene's corners), and the look of no value where no epoch holds the time; a
+//     level surface of a gradient, a step's plane as a jump, none for a uniform field or a zero gradient, with the card's
+//     words why; one scale for both runs from the rule's own numbers, shared with the level the bodies met, and ends set
+//     by hand; a probe's panel with the reader's value, place, epoch, form and origin, or its reason for none, in the
+//     world's frame and in a frame of the field's own; the change of epoch at its instant, marked on the timeline; the
+//     level met charted with its field's name, and under its own name where it is not sampled from the field; a
+//     comparison's change, each arm's rule and each arm's picture saying the same, and one run's field at a time in one
+//     space; no fog; bodies coloured by the level met only at its saved samples; and the card and the legend on a phone's
+//     window in the dark theme. With a planted fault after each "never draw" row;
+//   - a population (revision 2.0, step 5), on the fixture populations, the same at 2,000 bodies (its maker's --members),
+//     five packages made from it (tools/lib/spatial_population_packages.mjs) and the check's own bodies in a medium in two
+//     runs (bodies-in-medium), its rows in tools/lib/spatial_population_rows.mjs: one draw for each shape, each body
+//     given where the fixture's rule puts it and heading where it points, every form a population's shape may have, and
+//     a shape not drawn yet named with why; a body followed at a finer step drawn once, by its own shape; a division as
+//     recorded and no process, and nothing between samples past the places' policy; flat marks for bodies of a few
+//     pixels, said to be the picture's detail; colour by a body's quantity on the scale's own map; a press that picks a
+//     body, its panel with its life, its parent and its daughters, kept in the middle, and its path; the list of parts'
+//     one line with the viewer's count, and a body found by its number there and on the card; a chart that names a
+//     body; the viewer's own count and histogram labelled as its own, and a run's words where it saved only some;
+//     lineage off as it opens and labelled as the picture's own; two arms each with a population, side by side and in
+//     one space, and a field under them on one scale; and the card and the legend on a phone's window in the dark
+//     theme. With a planted fault after each "never draw" row;
+//   - a large sheet and a recorded summary (revision 2.0, step 5), their rows in tools/lib/spatial_sheet_rows.mjs: the
+//     fixture junctions-compact is the picture of the fixture junctions' sheet stated entity by entity, pixel for pixel,
+//     at five times, uncoloured and coloured (against the check's own junctions-recorded, whose seam is stated as the
+//     compact form's is), and so is it with its cells numbered apart from their places (sheet-renumbered); a sheet's
+//     cells are members, a press away, in the list, charted and counted by the viewer as its own; the fixture
+//     populations' summaries said as what they are, the recorded count beside the viewer's and the recorded distribution
+//     beside the viewer's histogram, its bins half open; and the card and the legend on a phone's window in the dark
+//     theme. With a planted fault after each "never draw" row;
+//   - a field given on a grid (revision 2.0, step 6), on the fixture field-grid packed with bricks of 4 cells and four
+//     packages made from it (tools/lib/spatial_grid_packages.mjs), its rows in tools/lib/spatial_grid_rows.mjs: the slice
+//     at level 0, each cell's pixel the reader's own value and the look of no value where the medium is left out or
+//     masked, nothing outside the grid, nothing blended between cells; between saved times by the track's policy (a
+//     blend within the largest gap, none past it, a field kept at its saved samples shown as saved with its time);
+//     linear nodes blended and nodes known at their node only not; a coarser level drawn as the reader gives it and
+//     said, the scale's ends level 0's; a late read never painted; what is held flat over a long play; the volume, its
+//     opacity the picture's own and the visitor's, nothing probed in it; the level surface along cell faces, met by the
+//     probe's march where the card draws it; the probe at level 0; a grid's epoch after a rule's; a quantity sampled
+//     from the field on its scale; the field along a body's path; the address; the card on a phone's window in the dark
+//     theme; and each run's whole check, paced on the page: being checked with its rows held, a saved row drawn, probed and
+//     charted along a path only once held, a run refused at a level made wrong and its picture kept down, a late check
+//     painting nothing, the visitor leaving and coming back, the store's budget held, and the card's lines on a phone's
+//     window in the dark theme; the picture drawn last standing, said with its time, where a time's rows are not held
+//     yet, and only where it covers what is drawn (a slice moved: the look of loading); how far a check is, said while the bodies play; and a field's read never holding the bodies (section 18.9:
+//     its rows slowed, every frame of play places every body). With a planted fault after each "never draw" row;
+//   - reads that never hold the bodies (section 18.9), its rows in tools/lib/spatial_reads_rows.mjs: bodies-in-medium by
+//     their models with the medium's level shown and its rows slowed, at 32 bodies and at 256 where a package is given;
+//   - how a part is modelled (MODELLED_PARTS.md, the view's side), on the fixture driven-shaft and five packages made from
+//     it (tools/lib/spatial_modelled_packages.mjs), a run of 32 rods (rods-many) and the engine's own run, its rows in
+//   - an exchange between bodies and a field, drawn, and every body's trail at once (section 16; their rows in
+//     tools/lib/spatial_exchange_rows.mjs): each mark the reader's own sum on its cell over the stretch shown, every body's
+//     or one body's own share, nothing between saved rows, the sign as recorded, no mark from a slot not used, nothing
+//     of the field's values read for them, no late read painted, both scales with the field under them; a body's card's
+//     total and rows; every body's trail joined only where the run has it, its last stretch coloured; a body's card
+//     charting a quantity that lists members; and 32 bodies with five turning parts played, what a frame does counted;
+//     tools/lib/spatial_modelled_rows.mjs: what the pointer is over outlined by its own shapes, and what is chosen, moving
+//     with them; a part's card that says how it is modelled first, every field of each entry under its own name as the
+//     run wrote it, an illustration said before anything, nothing for a part no entry applies to, no link; the source of
+//     the run in the recorder's three forms; the list of what the runs model, an entry's card with what it applies to
+//     marked, and the ways to it from the legend and a chart; two runs' entries side by side under their own names; the
+//     address; a body's charts and its neighbours among 32; the engine's run's card; and the card on a phone's window in
+//     the dark theme. With a planted fault after each "never draw" row;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
@@ -116,6 +208,24 @@ import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
 import { createServer } from "./serve.mjs";
 import { DEFAULT_RUNS, readReplays } from "./lib/build_page.mjs";
 import { writeTestPackages } from "./lib/spatial_test_packages.mjs";
+import { writeComparisonPackages } from "./lib/spatial_compare_packages.mjs";
+import { FIELD_VARIANTS, writeFieldPackages } from "./lib/spatial_field_packages.mjs";
+import { FIELD_PACKAGE, fieldPackage, fieldRows } from "./lib/spatial_field_rows.mjs";
+import { POPULATION_VARIANTS, populationPackage, writePopulationPackages } from "./lib/spatial_population_packages.mjs";
+import { POPULATION_MANY, POPULATION_MEDIUM, POPULATION_PACKAGE, populationRows } from "./lib/spatial_population_rows.mjs";
+import { SHEET_RECORDED, SHEET_RENUMBERED, sheetRows } from "./lib/spatial_sheet_rows.mjs";
+import { GRID_PACKAGE, GRID_VARIANTS, gridPackage, writeGridPackages, writeLevelPair } from "./lib/spatial_grid_packages.mjs";
+import { gridRows } from "./lib/spatial_grid_rows.mjs";
+import { MEDIUM_PACKAGE, MODELLED_PACKAGE, MODELLED_VARIANTS, modelledPackage, writeModelledPackages } from "./lib/spatial_modelled_packages.mjs";
+import { modelledRows } from "./lib/spatial_modelled_rows.mjs";
+import { exchangeRows } from "./lib/spatial_exchange_rows.mjs";
+import { bodiesRows } from "./lib/spatial_bodies_rows.mjs";
+import { readsRows } from "./lib/spatial_reads_rows.mjs";
+import { writeBodyPackages } from "./lib/spatial_body_packages.mjs";
+import { hintsRows } from "./lib/spatial_hints_rows.mjs";
+import { writeHintPackages } from "./lib/spatial_hints_packages.mjs";
+import { fetchRows } from "./lib/spatial_fetch_rows.mjs";
+import { FETCH_VARIANTS, fetchPackage, writeFetchPackages } from "./lib/spatial_fetch_packages.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -146,9 +256,11 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
-const PACKED = ["body-with-part", "curve", "driven-shaft", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "moving-rod", "schematic-mounts", "sheet", "surface", "two-clocks"];
+// A field given on a grid is packed with bricks of 4 cells, as the suite packs it, so that its levels and bricks are read.
+const PACKED_WITH = { [GRID_PACKAGE]: ["--brick", "4"] };
+const PACKED = ["body-with-part", "curve", "driven-shaft", "field-exchange", "field-rule", GRID_PACKAGE, "forms", "gaps", "heading", "interval", "junctions", "junctions-compact", "lives", "many-turns", "moving-rod", "populations", "schematic-mounts", "sheet", "surface", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
-for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
+for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name), ...(PACKED_WITH[name] ?? [])).status !== 0) throw new Error(`${name} could not be packed`);
 // The packages of this check's own, as tests/spatial_view.test.mjs writes them (tools/lib/spatial_test_packages.py):
 // "lined-up", two runs of one body whose value is nought until a switch and then rises by 8 a second, sampled every
 // 1/8 s from 0 to 1 s, the switch, an exact event, at 0.25 s in one run and at 0.5 s in the other (the tool's two-run
@@ -157,12 +269,44 @@ for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py")
 // members (no fixture has members on one part, whose chart is of one member); and "rod-among-kinds", the fixture
 // tool's moving rod with shapes of the newer kinds beside it and on it and two amounts of the rod as a quantity's
 // members (no fixture has a body a model fits together with a surface, a form or glass).
-const OWN = ["lined-up", "flat-sheet", "members-one", "rod-among-kinds"];
+// And "bodies-in-medium", a population of 24 bodies in a medium whose level a rule states, in two runs that share their
+// coordinates (no fixture has a population in two runs, or in a field). And "junctions-recorded", the fixture junctions'
+// sheet alone with its seam stated as recorded, as the compact form's is, and "sheet-renumbered", the fixture
+// junctions-compact with its cells numbered apart from their faces' places (no fixture states one sheet both ways alike).
+const OWN = ["lined-up", "flat-sheet", "members-one", "rod-among-kinds", POPULATION_MEDIUM, SHEET_RECORDED, SHEET_RENUMBERED, "rods-many", "exchange-many"];
 writeTestPackages(ROOT, OWN, fixtures, packages);
 // The engine's real run of Milestone 0, packed here from the source package committed beside the tests: no invented
 // numbers, and nothing of it read from out/ but what this check packs there.
-const ROTOR = "m0-free-rotor";
-if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", "engine-packages", ROTOR), path.join(packages, ROTOR)).status !== 0) throw new Error("the engine's run could not be packed");
+// The committed recording (tests/engine-packages/README.md says which is the latest), served under the run's own name.
+const ROTOR = "m0-free-rotor", ROTOR_SOURCE = "m0-free-rotor";
+if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", "engine-packages", ROTOR_SOURCE), path.join(packages, ROTOR)).status !== 0) throw new Error("the engine's run could not be packed");
+// The fixture of the whole picture, `bodies-in-medium` (step 8: 32 bodies in one medium, each with its model, its five
+// turning parts, an exchange and what models it), written into a folder of its own (the check's own `bodies-in-medium` is
+// another package of the same name) and served as MEDIUM_PACKAGE.
+const mediumFixture = path.join(fixtures, "..", "medium-fixture");
+if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), mediumFixture, "--only", "bodies-in-medium").status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(mediumFixture, "bodies-in-medium"), path.join(packages, MEDIUM_PACKAGE)).status !== 0) throw new Error("the fixture bodies-in-medium could not be packed");
+// The body models' own variants (tools/lib/spatial_body_packages.mjs): a rod whose entry says otherwise than the
+// convention would guess, a taxon with no file, a population placed by a pose track, and one placed by its pose track
+// alone, from the fixtures; and from its own folder the whole picture with a body that does not fit, with a taxon the
+// viewer holds, and with every display a place takes.
+const BODY_WORK = path.join(scratch, "body-variants"), BODY_VARIANTS_SHOWN = ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only", "medium-mixed", "medium-taxon", "medium-displays"];
+writeBodyPackages(ROOT, fixtures, BODY_WORK, packages, ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only"]);
+writeBodyPackages(ROOT, mediumFixture, BODY_WORK, packages, ["medium-mixed", "medium-taxon", "medium-displays"]);
+// A package's hints (tools/lib/spatial_hints_packages.mjs): the fixture bodies-in-medium as served here, its document of
+// hints dropped (its first chart given a scale), and its document's digest given wrong in the manifest (not read); and the
+// fixture field-rule with a document whose field is shown first in ways it cannot take (a volume of a rule, a word no
+// reader knows); and field-exchange's two runs, each giving one run alone what the document names.
+const HINT_VARIANTS_SHOWN = ["medium-dropped", "medium-unread", "rule-drawn", "exchange-pair"];
+const hinted = writeHintPackages(packages, path.join(scratch, "hinted"), HINT_VARIANTS_SHOWN, { sources: { "bodies-in-medium": path.join(packages, MEDIUM_PACKAGE) } });
+for (const name of HINT_VARIANTS_SHOWN) cpSync(hinted[name], path.join(packages, name), { recursive: true });
+// And field-rule's runs with bodies-in-medium's beside them, both giving a field `level`, one on a grid that a volume takes
+// and one by a rule that it does not (tools/lib/spatial_grid_packages.mjs, writeLevelPair; section 18.21).
+writeLevelPair(path.join(packages, "field-rule"), path.join(packages, MEDIUM_PACKAGE), path.join(packages, "level-pair"));
+// And bodies-in-medium at 256 bodies where the check is given one, packed (CELLS_MEDIUM_256: the fixture tool's
+// --medium-bodies 256, then the packager; about 40 s to pack, so not made here), served as bodies-in-medium-256 for the row
+// "bodies: 13"; the row says it is skipped where none is given.
+const MANY = process.env.CELLS_MEDIUM_256 && existsSync(path.join(process.env.CELLS_MEDIUM_256, "experiment_package.json")) ? "bodies-in-medium-256" : null;
+if (MANY) cpSync(process.env.CELLS_MEDIUM_256, path.join(packages, MANY), { recursive: true });
 // The charts' own package (tools/make_chart_fixture.py): two runs of a wheel, a level with one sample that leaps, a
 // total, five parts with states and a gate that opens, 2,049 fast samples a run. Invented numbers, and it says so.
 const BUSY = "busy-parts";
@@ -171,7 +315,43 @@ if (python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures).status !
 // members, part p's member m being (n + 4 p) // (8 (m + 1)) at slow sample n, 1/16 s apart, the same in both runs.
 const STOCK = "busy-stock";
 if (python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures, "--stock", "--samples", "65").status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, STOCK), path.join(packages, STOCK)).status !== 0) throw new Error("the charts' package with a stock could not be written");
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK].sort(); // what the server lists
+// The fixture `comparisons` (revision 2.0, step 2: a control, a sweep with a refused point, repeats, two models) and
+// four packages made from it (tools/lib/spatial_compare_packages.mjs): neither arm of the opening a run; the first
+// comparison of no kind; as-set's runs 12 nm along x; and as-set's lengths in um. And a package of an earlier revision
+// of the contract (the driven shaft's manifest written as @2), which this viewer no longer reads.
+const COMPARED = "comparisons", COMPARED_VARIANTS = ["neither", "unread", "apart", "in-um"];
+if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", COMPARED).status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, COMPARED), path.join(packages, COMPARED)).status !== 0) throw new Error("the comparisons could not be packed");
+writeComparisonPackages(path.join(packages, COMPARED), path.join(scratch, "compared"), COMPARED_VARIANTS);
+for (const name of COMPARED_VARIANTS) cpSync(path.join(scratch, "compared", name), path.join(packages, `${COMPARED}-${name}`), { recursive: true });
+const EARLIER = "earlier-revision";
+cpSync(path.join(packages, "driven-shaft"), path.join(packages, EARLIER), { recursive: true });
+writeFileSync(path.join(packages, EARLIER, "experiment_package.json"), JSON.stringify({ ...JSON.parse(readFileSync(path.join(packages, "driven-shaft", "experiment_package.json"), "utf8")), format: "cells.experiment_package@2", schema_version: "2.0.0" }));
+// And five packages made from the fixture field-rule (tools/lib/spatial_field_packages.mjs): its first epoch begun late
+// and its last ended early, a gradient with no edge, a gradient of zero, a field in a frame of its own, and no quantity
+// sampled from the field.
+writeFieldPackages(path.join(packages, FIELD_PACKAGE), path.join(scratch, "fields"), FIELD_VARIANTS);
+for (const name of FIELD_VARIANTS) cpSync(path.join(scratch, "fields", name), path.join(packages, fieldPackage(name)), { recursive: true });
+// And the fixture populations at 2,000 bodies (its maker's own --members), and five packages made from it
+// (tools/lib/spatial_population_packages.mjs): a shape of every kind a population's may be, places further apart than
+// they allow a value between, places kept at their samples only, a run that says it saved only some, and a see-through shape.
+if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--members", "2000").status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, POPULATION_MANY), path.join(packages, POPULATION_MANY)).status !== 0) throw new Error("the fixture populations at 2,000 bodies could not be written");
+writePopulationPackages(path.join(packages, POPULATION_PACKAGE), path.join(scratch, "populations"), POPULATION_VARIANTS);
+for (const name of POPULATION_VARIANTS) cpSync(path.join(scratch, "populations", name), path.join(packages, populationPackage(name)), { recursive: true });
+// And four packages made from the fixture field-grid (tools/lib/spatial_grid_packages.mjs): its solved level kept at its
+// saved samples only, its largest gap less than its saved times are apart, its nodes known at their node only, and a
+// level of its saved row at 0.75 s made wrong by the reader test's recipe (a fault the reader's whole check refuses).
+writeGridPackages(path.join(packages, GRID_PACKAGE), path.join(scratch, "grids"), GRID_VARIANTS);
+for (const name of GRID_VARIANTS) cpSync(path.join(scratch, "grids", name), path.join(packages, gridPackage(name)), { recursive: true });
+// And two packages made from the fixture field-grid for the view's fetch (tools/lib/spatial_fetch_packages.mjs): a data file
+// of its field's rows taken away (the copy made without it), and that file's first byte changed.
+writeFetchPackages(path.join(packages, GRID_PACKAGE), path.join(scratch, "fetch"), FETCH_VARIANTS);
+for (const name of FETCH_VARIANTS) cpSync(path.join(scratch, "fetch", name), path.join(packages, fetchPackage(name)), { recursive: true });
+// And five packages made from the fixture driven-shaft (tools/lib/spatial_modelled_packages.mjs): its body modelled by no
+// entry, its two runs modelling the shaft at different detail, and its source said in each of the recorder's three
+// forms and in one of none.
+writeModelledPackages(path.join(packages, MODELLED_PACKAGE), path.join(scratch, "modelled"), MODELLED_VARIANTS);
+for (const name of MODELLED_VARIANTS) cpSync(path.join(scratch, "modelled", name), path.join(packages, modelledPackage(name)), { recursive: true });
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...FETCH_VARIANTS.map(fetchPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, ...HINT_VARIANTS_SHOWN, "level-pair", EARLIER, ...(MANY ? [MANY] : [])].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -189,6 +369,7 @@ packagesOnly.on("request", (request) => askedAlone.push(new URL(request.url, "ht
 const base = `http://127.0.0.1:${withPackages.address().port}/`, plain = `http://127.0.0.1:${without.address().port}/`;
 const alone = `http://127.0.0.1:${packagesOnly.address().port}/`, bare = `http://127.0.0.1:${neither.address().port}/`;
 
+const heard = new Set(); // listeners of every message of the protocol, for rows that hear the page's events (tools/lib/spatial_fetch_rows.mjs)
 const outside = [];
 const browser = await launchPage({
   chrome: chromeBinary,
@@ -198,6 +379,7 @@ const browser = await launchPage({
   // What the page's own code fetches (not its fonts, which the page's policy names): never from outside its own server.
   onMessage: (message) => {
     if (message.method === "Network.requestWillBeSent" && ["Fetch", "XHR"].includes(message.params.type) && !/^(http:\/\/127\.0\.0\.1:|data:|blob:|about:)/.test(message.params.request.url)) outside.push(message.params.request.url);
+    for (const listener of heard) listener(message);
   },
 });
 const { page, evaluate } = browser;
@@ -542,8 +724,10 @@ try {
   await openAt("driven-shaft", 1.25);
   await evaluate(`${VIEWER}.select("spatial:drag-1:shaft-0")`);
   await atRest();
-  const declared = await evaluate(`(() => { const terms = [...${VIEWER}.shadowRoot.querySelectorAll(".facts dt")]; return { terms: terms.map((term) => term.textContent).filter((term) => term.startsWith("How it ")), recorded: terms.find((term) => term.textContent === "How it was recorded")?.nextElementSibling?.textContent || "" }; })()`);
-  check("the inspector says how a part is modelled, recorded and drawn, in the run's own words", same(declared.terms, ["How it is modelled", "How it was recorded", "How it is drawn"]) && declared.recorded.startsWith("The mechanics are kept at every step of 0.015625 s in 64-bit numbers"), JSON.stringify(declared));
+  // How it is modelled leads the card (tools/lib/spatial_modelled_rows.mjs holds each of its fields); how it was recorded
+  // and how it is drawn stand among its facts.
+  const declared = await evaluate(`(() => { const root = ${VIEWER}.shadowRoot, terms = [...root.querySelectorAll("cells-panel .facts > dt")]; return { lead: root.querySelector("cells-panel .sp-modelled h3")?.textContent ?? null, entries: [...root.querySelectorAll("cells-panel .sp-modelled-entry")].map((entry) => entry.dataset.entry), terms: terms.map((term) => term.textContent).filter((term) => term.startsWith("How it ")), recorded: terms.find((term) => term.textContent === "How it was recorded")?.nextElementSibling?.textContent || "" }; })()`);
+  check("the inspector says how a part is modelled, recorded and drawn, in the run's own words", declared.lead === "How it is modelled" && same(declared.entries, ["invented", "speed-rule"]) && same(declared.terms, ["How it was recorded", "How it is drawn"]) && declared.recorded.startsWith("The mechanics are kept at every step of 0.015625 s in 64-bit numbers"), JSON.stringify(declared));
   await picture("spatial-detail");
 
   // ---- colour by value, chosen on the card. Its colours are written down by hand from the tones they are made of: the
@@ -653,7 +837,7 @@ try {
 
   // ---- the engine's real run: Milestone 0's package (tests/engine-packages/m0-free-rotor), on the server with packages
   // and no runs of the first path, as on a fresh checkout. Its numbers are the engine's. What the page must show of them
-  // is written here by hand from the package's parameters, as tests/spatial_replay.test.mjs derives them: a torque of
+  // is written here by hand from the package's parameters and its driver's schedule, as tests/spatial_replay.test.mjs derives them: a torque of
   // 8 pN nm from 0 s, -8 from 2 s and 0 from 3 s, on a drag of 0.25 and of 0.5 pN nm s/rad; speed = torque / drag, so
   // 32 and 16 rad/s to 2 s, -32 and -16 to 3 s, then 0; the angle 32 t and 16 t to 2 s (64 and 32 rad there), back to
   // 32 and 16 rad at 3 s, where it stays; the work and the heat 256 t and 128 t pN nm to 2 s, in pJ (1e-9 pJ a pN nm).
@@ -775,18 +959,19 @@ try {
     const axis = new T.Vector3(-Math.sin(lean), Math.cos(around) * Math.cos(lean), Math.sin(around) * Math.cos(lean));
     return { position: new T.Vector3(along, 500 * Math.cos(around), 500 * Math.sin(around)), turn: new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), axis) };
   };
-  /** Where a point of thread k (given in its mount's coordinates at no turn) stands from the rod's middle at step n of its first stretch along its path, in nanometres. */
+  const OUT = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(0, 0, 1)); // a thread's +y, the way it leaves the rod (+axis), in its mount
+  /** Where a point of thread k (given in its own thread's frame, its +y the way out, at no turn) stands from the rod's middle at step n of its first stretch along its path, in nanometres. */
   const threadWanted = (arm, k, point, n) => {
     const rate = RATES[arm], mount = mountOf(k);
-    return new T.Vector3(...point).applyAxisAngle(new T.Vector3(0, 0, 1), (2 * Math.PI * rate * (12 + k) * n) / 16).applyQuaternion(mount.turn).add(mount.position).applyAxisAngle(new T.Vector3(1, 0, 0), (2 * Math.PI * rate * n) / 64).toArray();
+    return new T.Vector3(...point).applyQuaternion(OUT).applyAxisAngle(new T.Vector3(0, 0, 1), (2 * Math.PI * rate * (12 + k) * n) / 16).applyQuaternion(mount.turn).add(mount.position).applyAxisAngle(new T.Vector3(1, 0, 0), (2 * Math.PI * rate * n) / 64).toArray();
   };
   // A point of each thread off its axis: a quarter of a winding out, where its helix has opened. Which point it is is the
   // model's; where it stands at a time is the run's.
-  const threadPoint = (k) => evaluate(`${LENS}.arms[0].scene.body.model.threadOf(${k}).points[6].toArray()`);
-  const threadDrawn = (arm, k, point) => evaluate(`(() => { const lens = ${LENS}, scene = lens.arms[${arm}].scene, model = scene.body.model, at = new (lens.root.position.constructor)(${point.join(", ")}); lens.stage.scene.updateMatrixWorld(true); at.applyMatrix4(model.inMount[${k}].matrixWorld); return [(at.x - scene.group.position.x) / lens.scale, at.y / lens.scale, at.z / lens.scale]; })()`);
+  const threadPoint = (k) => evaluate(`${LENS}.arms[0].scene.body.model.threadLine.points[6].toArray()`);
+  const threadDrawn = (arm, k, point) => evaluate(`(() => { const lens = ${LENS}, scene = lens.arms[${arm}].scene, model = scene.body.model, at = new (lens.root.position.constructor)(${point.join(", ")}); lens.stage.scene.updateMatrixWorld(true); at.applyMatrix4(model.threadMatrix(${k})).applyMatrix4(scene.group.matrixWorld); return [(at.x - scene.group.position.x) / lens.scale, at.y / lens.scale, at.z / lens.scale]; })()`);
   const within = (found, wanted, bound) => Array.isArray(found) && found.every((value, n) => Math.abs(value - wanted[n]) < bound);
   /** What each arm is drawn with: the model's id and whether its body is placed, or "shapes"; and how many of the run's declared shapes are drawn. */
-  const drawnWith = () => evaluate(`${LENS}.arms.map((arm) => [arm.scene.body ? arm.scene.body.model.constructor.id + (arm.scene.body.model.bodyShown ? "" : ":unplaced") : "shapes", arm.scene.forms.size])`);
+  const drawnWith = () => evaluate(`${LENS}.arms.map((arm) => [arm.scene.body ? arm.scene.body.model.constructor.id + (arm.scene.body.model.root.visible ? "" : ":unplaced") : "shapes", arm.scene.body ? arm.scene.modelled[arm.scene.shapeIndex.get("rod-shape")] : arm.scene.forms.size])`);
   const pictureWords = () => evaluate(`(() => { const root = ${VIEWER}.shadowRoot; return { labels: [...root.querySelectorAll(".label, .label-example, .label-model")].filter((label) => !label.classList.contains("is-off")).map((label) => label.textContent), legend: root.querySelector("cells-legend")?.textContent || "", steps: [...root.querySelectorAll("cells-legend .ramp-step")].map((step) => [step.textContent, step.querySelector("i").style.background]), drawn: root.querySelector('select[aria-label="Drawn as"]')?.value ?? null, says: root.querySelector(".sp-drawn-says")?.textContent || "", refused: [...root.querySelectorAll(".sp-refused")].map((line) => line.textContent), address: location.search }; })()`);
   const chooseOn = async (label, value) => {
     await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label=${JSON.stringify(label)}]'); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event("change")); })()`);
@@ -809,7 +994,7 @@ try {
   // lens's own rule (sharpen) and the scene's own placing, as a frame drawn while playing would be: a row that reads how
   // a turning part is drawn never depends on how long a frame takes on this machine.
   // (`framed`, the stretch of the run a drawn frame covers, is the helper declared with the rotor's rows above.)
-  const turningDrawn = () => evaluate(`${LENS}.arms.map((arm) => { const body = arm.scene.body; return { threads: body.model.threads.map((thread) => [thread.line, thread.tube].filter(Boolean).every((object) => object.visible)), swept: body.swept.map((swept) => swept.mesh.visible), solid: body.swept.map((swept) => swept.mesh.visible && swept.mesh.material === swept.solid) }; })`);
+  const turningDrawn = () => evaluate(`${LENS}.arms.map((arm) => { const body = arm.scene.body; return { threads: Array.from({ length: body.model.count }, (_, p) => body.model.threadDrawn(p)), swept: body.swept.map((swept) => swept.mesh.visible), solid: body.swept.map((swept) => swept.mesh.visible && swept.mesh.material === swept.solid) }; })`);
   const all = (list, value) => list.length === 5 && list.every((item) => item === value);
 
   await openAt(ROD, 5 * STEP);
@@ -817,7 +1002,7 @@ try {
   const offered = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.textContent, option.disabled])`);
   check("a package opens drawn with the run's own recorded shapes, and the card offers “Drawn as”: those, or the viewer's model of a species that fits", same(await drawnWith(), [["shapes", 5], ["shapes", 5]]) && onPage.drawn === "" && same(offered, [["", "The run's own recorded shapes", false], [MODEL, "The viewer's model of E. coli, a rod-shaped bacterium with flagella", false]]) && !onPage.legend.includes("The viewer's model") && !onPage.labels.includes(modelWords) && !/body=/.test(onPage.address), JSON.stringify({ offered, drawn: await drawnWith(), address: onPage.address }));
   await picture("spatial-body-recorded");
-  const bothModelled = async () => same(await drawnWith(), [["rod-bacterium", 0], ["rod-bacterium", 0]]);
+  const bothModelled = async () => same(await drawnWith(), [["rod-bacterium", 1], ["rod-bacterium", 1]]);
   const modelledBefore = await bothModelled();
   await chooseOn("Drawn as", MODEL);
   await until(`${LENS}.bodies.id === ${JSON.stringify(MODEL)} && ${LENS}.arms.every((arm) => arm.scene?.body)`, 20000);
@@ -851,13 +1036,13 @@ try {
   // with the outer membrane's middle 27.345 nm out at each end (the species' file: half the cell membrane's 5.84 nm,
   // the 20.99 nm between the two membranes, half the outer one's 6.87 nm): 2,554.69 x 3.2 / 8,950 units long.
   // Each arm's envelope as drawn (the box about its outside, in the picture): how long it is, and where its middle stands from the arm's.
-  const sizedNow = () => evaluate(`(() => { const lens = ${LENS}; lens.stage.scene.updateMatrixWorld(true); return lens.arms.map((arm) => { const model = arm.scene.body.model, shell = model.proxy; shell.geometry.computeBoundingBox(); const box = shell.geometry.boundingBox.clone().applyMatrix4(shell.matrixWorld); return { long: box.max.x - box.min.x, middle: [(box.max.x + box.min.x) / 2 - arm.scene.group.position.x, (box.max.y + box.min.y) / 2, (box.max.z + box.min.z) / 2], thread: model.thread.length, wide: model.thread.radius * 2 }; }); })()`);
+  const sizedNow = () => evaluate(`(() => { const lens = ${LENS}; lens.stage.scene.updateMatrixWorld(true); return lens.arms.map((arm) => { const model = arm.scene.body.model, shell = model.forms[0].proxy, m = new (lens.root.matrixWorld.constructor)(); shell.getMatrixAt(0, m); m.premultiply(shell.matrixWorld); shell.geometry.computeBoundingBox(); const box = shell.geometry.boundingBox.clone().applyMatrix4(m); return { long: box.max.x - box.min.x, middle: [(box.max.x + box.min.x) / 2 - arm.scene.group.position.x, (box.max.y + box.min.y) / 2, (box.max.z + box.min.z) / 2], thread: model.thread.length, wide: model.thread.radius * 2 }; }); })()`);
   const envelopeDrawn = ((2500 + 2 * (5.84 / 2 + 20.99 + 6.87 / 2)) * 3.2) / 8950;
   const toScale = async () => (await sizedNow()).every((arm) => Math.abs(arm.long - envelopeDrawn) < 1e-4 && Math.abs(arm.thread - 7500) < 1e-6 && Math.abs(arm.wide - 30) < 1e-9);
   const inMiddle = async () => (await sizedNow()).every((arm) => arm.middle.every((value) => Math.abs(value) < 1e-5));
   const keeping = await evaluate(`({ follow: ${LENS}.follow, kept: ${VIEWER}.shadowRoot.querySelector('select[aria-label="Keep in the middle"]').value, bar: ${LENS}.scaleInfo() })`);
   check("the model is to scale: each envelope 2,554.69 nm long by the picture's own scale, the rod with the outer membrane where the species' file measures it, and its threads 7,500 nm long and 30 wide; the scale bar gives 8.95 µm to 3.2 units", (await toScale()) && Math.abs(keeping.bar.micronsPerUnit - 8.95 / 3.2) < 1e-9, JSON.stringify(await sizedNow()));
-  await caught("a model drawn a tenth too large", toScale, `${LENS}.arms[1].scene.body.model.cell.scale.multiplyScalar(1.1)`, `${LENS}.arms[1].scene.body.model.cell.scale.multiplyScalar(1 / 1.1)`);
+  await caught("a model drawn a tenth too large", toScale, `(() => { const model = ${LENS}.arms[1].scene.body.model; for (let n = 0; n < 12; n += 1) model.cellPlace[n] *= 1.1; ${LENS}.show(true); })()`, `(() => { const model = ${LENS}.arms[1].scene.body.model; for (let n = 0; n < 12; n += 1) model.cellPlace[n] /= 1.1; ${LENS}.show(true); })()`);
   check("choosing the model keeps its body in the middle: each rod at the middle of its arm, and the scale bar and the card say what is kept there", (await inMiddle()) && keeping.follow === "rod-0" && keeping.kept === "rod-0" && keeping.bar.note === "centred on the part kept in the middle", JSON.stringify(keeping));
   await caught("the rod at the middle of its arm, read with nothing kept in the middle", inMiddle, `${LENS}.setFollow(null)`, `${LENS}.setFollow("rod-0")`);
   // Each thread where the recorded pose and the recorded angle put it, in both arms, each at its own rates: at step 5
@@ -869,11 +1054,11 @@ try {
     return true;
   };
   check("each thread stands where the recorded pose and its part's recorded angle put it, in both runs: 3.75 turns of part 1 and 5 of part 5 in the first, three quarters of each in the second", await turnedRight(), `${JSON.stringify(await threadDrawn(0, 0, points[0]))} for ${JSON.stringify(threadWanted(0, 0, points[0], 5))}`);
-  await caught("a thread turned a twentieth of a turn more than its part's recorded angle", turnedRight, `(() => { const model = ${LENS}.arms[1].scene.body.model; model.inMount[3].rotateOnAxis(model.out[3], Math.PI / 10); })()`, `(() => { const model = ${LENS}.arms[1].scene.body.model; model.inMount[3].rotateOnAxis(model.out[3], -Math.PI / 10); })()`);
+  await caught("a thread turned a twentieth of a turn more than its part's recorded angle", turnedRight, `(() => { const model = ${LENS}.arms[1].scene.body.model, M = ${LENS}.root.matrixWorld.constructor; new M().fromArray(model.threadLocal, 48).multiply(new M().makeRotationY(Math.PI / 10)).toArray(model.threadLocal, 48); ${LENS}.show(true); })()`, `(() => { const model = ${LENS}.arms[1].scene.body.model, M = ${LENS}.root.matrixWorld.constructor; new M().fromArray(model.threadLocal, 48).multiply(new M().makeRotationY(-Math.PI / 10)).toArray(model.threadLocal, 48); ${LENS}.show(true); })()`);
   await picture("spatial-body-two");
   // A recorded state on the part: at 0.8 s part 2 of each run turns in reverse. Its thread takes the second tone of the
   // legend's key, and the others the first; at 0.5 s every one turns forward.
-  const tones = () => evaluate(`${LENS}.arms.map((arm) => arm.scene.body.model.threads.map((thread) => { const c = (thread.tube ?? thread.line).material.color; return [c.r, c.g, c.b]; }))`);
+  const tones = () => evaluate(`${LENS}.arms.map((arm) => Array.from({ length: arm.scene.body.model.count }, (_, p) => Array.from(arm.scene.body.model.tints.array.subarray(3 * p, 3 * p + 3))))`);
   const forward = await linear("#0072b2"), reverse = await linear("#e69f00");
   const stateShown = async () => (await tones()).every((arm) => arm.every((tone, k) => within(tone, k === 1 ? reverse : forward, 1e-4)));
   await evaluate(`${LENS}.seek(0.8)`);
@@ -932,13 +1117,13 @@ try {
   const pressThread = async () => {
     await evaluate(`${VIEWER}.select(null)`);
     await atRest();
-    const at = await evaluate(`(() => { const v = ${VIEWER}, lens = v.current, model = lens.arms[0].scene.body.model, at = model.out[2].clone().multiplyScalar(3000); lens.stage.scene.updateMatrixWorld(true); at.applyMatrix4(model.inMount[2].matrixWorld); v.stage.project(at, at); return { x: at.x, y: at.y }; })()`);
+    const at = await evaluate(`(() => { const v = ${VIEWER}, lens = v.current, model = lens.arms[0].scene.body.model, at = new (lens.root.position.constructor)(0, 3000, 0); lens.stage.scene.updateMatrixWorld(true); at.applyMatrix4(model.threadMatrix(2)).applyMatrix4(lens.arms[0].scene.group.matrixWorld); v.stage.project(at, at); return { x: at.x, y: at.y }; })()`);
     for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
     return until(`${VIEWER}.state.selected === "spatial:rates-1:part-2"`, 4000);
   };
-  const lineLevel = await evaluate(`${LENS}.arms[0].scene.body.model.threads[2].tube === null || !${LENS}.arms[0].scene.body.model.threads[2].tube.parent.visible`);
+  const lineLevel = await evaluate(`!${LENS}.arms[0].scene.body.model.tubes || !${LENS}.arms[0].scene.body.model.tubes.parent.visible`);
   check("a press on a thread chooses its turning part, where the thread is drawn as a line", (await pressThread()) && lineLevel, JSON.stringify({ lineLevel, selected: await evaluate(`${VIEWER}.state.selected`) }));
-  await caught("a press on a thread, with what a press finds it by taken away", pressThread, `${LENS}.arms[0].scene.body.model.threads.forEach((thread) => (thread.proxy.visible = false))`, `${LENS}.arms[0].scene.body.model.threads.forEach((thread) => (thread.proxy.visible = true))`);
+  await caught("a press on a thread, with what a press finds it by taken away", pressThread, `${LENS}.arms[0].scene.body.model.rooms.visible = false`, `${LENS}.arms[0].scene.body.model.rooms.visible = true`);
   await evaluate(`${VIEWER}.select(null)`);
   await atRest();
   // A press on the rod chooses the run's own part, and its panel says what it is drawn as.
@@ -966,7 +1151,7 @@ try {
   await evaluate(`${LENS}.seek(0.5)`);
   await atRest();
   await colourBy("rod-level");
-  const skins = () => evaluate(`${LENS}.arms.map((arm) => { const model = arm.scene.body.model, c = model.skin?.material.color; return { carrier: model.carrier, skin: Boolean(model.skin?.visible), under: model.inner.visible, colour: c ? [c.r, c.g, c.b] : null, finish: model.skin?.material.userData.finish ?? null, faint: model.threads.map((thread) => (thread.tube ?? thread.line).material.opacity) }; })`);
+  const skins = () => evaluate(`${LENS}.arms.map((arm) => { const model = arm.scene.body.model, skin = model.forms[0].skins?.valued, c = skin?.instanceColor && skin.count ? Array.from(skin.instanceColor.array.subarray(0, 3)) : null; return { carrier: model.carrier, skin: Boolean(skin?.visible && skin.count), under: model.inners.some((group) => group.visible), colour: c, finish: skin?.material.userData.finish ?? null, faint: Array.from({ length: model.count }, () => (model.tubeMaterial ?? model.lineMaterial).opacity) }; })`);
   const steps = await evaluate(`["--seq-0", "--seq-1"].map((name) => getComputedStyle(${VIEWER}).getPropertyValue(name).trim())`);
   const parse = (hex) => [1, 3, 5].map((n) => parseInt(hex.slice(n, n + 2), 16) / 255);
   const secondStep = await linear(steps[1]), between = await sRGB(...parse(steps[0]).map((value, n) => (value + parse(steps[1])[n]) / 2));
@@ -998,7 +1183,7 @@ try {
   await atRest();
   await until(`${LENS}.arms[0].scene.body.model.levelId === "near"`, 20000);
   await settled({ moving: "auto" });
-  const nearLevel = await evaluate(`(() => { const model = ${LENS}.arms[0].scene.body.model; let ribosomes = 0, hairs = 0; model.root.traverse((object) => { if (object.isInstancedMesh) (object.count > 1000 ? (ribosomes += object.count) : (hairs += object.count)); }); return { level: model.levelId, ribosomes, hairs, tubes: model.threads.every((thread) => thread.tube?.visible), labels: [...${VIEWER}.shadowRoot.querySelectorAll(".label-example, .label-model")].filter((label) => !label.classList.contains("is-off")).map((label) => label.textContent) }; })()`);
+  const nearLevel = await evaluate(`(() => { const model = ${LENS}.arms[0].scene.body.model; let ribosomes = 0, hairs = 0; model.root.traverse((object) => { if (object.isInstancedMesh && object.count >= 100) (object.count > 1000 ? (ribosomes += object.count) : (hairs += object.count)); }); return { level: model.levelId, ribosomes, hairs, tubes: Boolean(model.tubes?.visible && model.tubes.parent.visible), labels: [...${VIEWER}.shadowRoot.querySelectorAll(".label-example, .label-model")].filter((label) => !label.classList.contains("is-off")).map((label) => label.textContent) }; })()`);
   // The file counts 6,800 ribosomes, each drawn as its two subunits, and 200 to 500 hairs, of which the Scope view draws 120.
   check("near, the model is the whole cell: every ribosome the species' file counts, its hairs, and each thread a tube to scale; the picture's words keep their place on the screen", nearLevel.level === "near" && nearLevel.ribosomes === 2 * 6800 && nearLevel.hairs === 120 && nearLevel.tubes && nearLevel.labels.includes(modelWords) && nearLevel.labels.some((text) => text.includes("Invented numbers")), JSON.stringify(nearLevel));
   await picture("spatial-body-near");
@@ -1043,17 +1228,17 @@ try {
   onPage = await pictureWords();
   const footWanted = (k) => [-750 - 10500 / 29, (10000 / 29) * Math.cos((2 * Math.PI * k) / 5), (10000 / 29) * Math.sin((2 * Math.PI * k) / 5)];
   /** A point given in thread k's mount coordinates, where it is drawn now: in the rod's own frame, in the run's nanometres. */
-  const inRod = (k, point) => evaluate(`(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model, at = new (lens.root.position.constructor)(${point.join(", ")}); lens.stage.scene.updateMatrixWorld(true); return at.applyMatrix4(model.inMount[${k}].matrixWorld).applyMatrix4(model.body.matrixWorld.clone().invert()).toArray(); })()`);
+  const inRod = (k, point) => evaluate(`(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model, at = new (lens.root.position.constructor)(${point.join(", ")}); lens.stage.scene.updateMatrixWorld(true); return at.applyMatrix4(model.threadMatrix(${k})).applyMatrix4(model.bodyMatrix(0).invert()).toArray(); })()`);
   const feetRight = async () => {
     for (let k = 0; k < 5; k += 1) {
       const point = await threadPoint(k), foot = footWanted(k);
-      const turned = new T.Vector3(...point).applyAxisAngle(new T.Vector3(0, 0, 1), (2 * Math.PI * (12 + k) * 5) / 16).applyQuaternion(new T.Quaternion(0, -Math.SQRT1_2, 0, Math.SQRT1_2)).add(new T.Vector3(...foot)).toArray();
+      const turned = new T.Vector3(...point).applyQuaternion(OUT).applyAxisAngle(new T.Vector3(0, 0, 1), (2 * Math.PI * (12 + k) * 5) / 16).applyQuaternion(new T.Quaternion(0, -Math.SQRT1_2, 0, Math.SQRT1_2)).add(new T.Vector3(...foot)).toArray();
       if (!within(await inRod(k, [0, 0, 0]), foot, 1e-3) || !within(await inRod(k, point), turned, 1e-3)) return false;
     }
     return true;
   };
   const footMoves = await evaluate(`[0, 1, 2, 3, 4].map((k) => Math.round(${LENS}.arms[0].scene.body.model.footMoved(k) * 1e6) / 1e6)`);
-  check("a run whose mounts are schematic is drawn with the model: each thread's foot stands at the point of the rod's surface nearest its declared mount, 225 nm from it, and the thread is turned by its part's recorded angle about the axis through that foot", same(await drawnWith(), [["rod-bacterium", 0]]) && onPage.drawn === MODEL && onPage.refused.length === 0 && (await feetRight()) && same(footMoves, [225, 225, 225, 225, 225]), JSON.stringify({ drawn: await drawnWith(), refused: onPage.refused, footMoves, foot0: await inRod(0, [0, 0, 0]) }));
+  check("a run whose mounts are schematic is drawn with the model: each thread's foot stands at the point of the rod's surface nearest its declared mount, 225 nm from it, and the thread is turned by its part's recorded angle about the axis through that foot", same(await drawnWith(), [["rod-bacterium", 1]]) && onPage.drawn === MODEL && onPage.refused.length === 0 && (await feetRight()) && same(footMoves, [225, 225, 225, 225, 225]), JSON.stringify({ drawn: await drawnWith(), refused: onPage.refused, footMoves, foot0: await inRod(0, [0, 0, 0]) }));
   await caught("a thread's foot, read with the model's move taken away, so that it stands on the schematic mount off the rod", feetRight, `(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model; model.keptShift = [...model.shift]; model.shift.fill(0); model.moved.fill(0); lens.show(true); })()`, `(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model; model.shift.set(model.keptShift); model.moved.fill(1); lens.show(true); })()`);
   await evaluate(`${VIEWER}.select("spatial:rates-1:part-3")`);
   await atRest();
@@ -1196,7 +1381,10 @@ try {
   const withoutPath = await pathDrawn();
   await openPath(`&path=backwards&time=${96 * STEP}&still=1`);
   onPage = await pictureWords();
-  check("a link opens the same path; the same address with its path= taken away draws none (the planted fault); and a path the viewer does not draw is refused on the card in words", addressed && same(withoutPath, [null, null]) && same(await pathDrawn(), [null, null]) && same(onPage.refused, ["No path is drawn: this viewer draws a path “so far” or “whole”, not “backwards”."]), JSON.stringify({ addressed, withoutPath, refused: onPage.refused }));
+  // The card's words of refusal: the path's, after the package's own why it opens with its recorded shapes where its
+  // entries name a model and no organism the viewer holds (BodyChoice.opening; section 17.5), read from the page.
+  const openingWhy = await evaluate(`${LENS}.bodies.opening().why`);
+  check("a link opens the same path; the same address with its path= taken away draws none (the planted fault); and a path the viewer does not draw is refused on the card in words", addressed && same(withoutPath, [null, null]) && same(await pathDrawn(), [null, null]) && same(onPage.refused, [...(openingWhy ? [openingWhy] : []), "No path is drawn: this viewer draws a path “so far” or “whole”, not “backwards”."]), JSON.stringify({ addressed, withoutPath, refused: onPage.refused, openingWhy }));
   // The card's two presses, with the run playing no more and the picture free to ease (no still): the whole path, and
   // back to the body. The picture eases from the one to the other, the scale bar follows, and the end is the ordinary state.
   await open(`${base}?lens=experiments&package=${ROD}&path=whole&time=${64 * STEP}`);
@@ -2166,9 +2354,9 @@ try {
   /** What each arm draws: the model, the shapes it stands in place of, the forms drawn with instances, the surfaces, what is lent, and what could not be placed. */
   const amongNow = () => evaluate(`${LENS}.arms.map((arm) => { const scene = arm.scene; return { model: scene.body?.model.constructor.id ?? null, stood: scene.shapes.filter((shape, i) => scene.modelled[i]).map((shape) => shape.representation_id), forms: [...scene.forms.keys()], surfaces: scene.surfaces.length, path: Boolean(scene.path), lent: scene.lent.length, unplaced: scene.unplaced }; })`);
   const GLASS_AND_BLOCK = ["sphere:illustrated:back", "sphere:illustrated:front", "box:illustrated"];
-  const amongModel = async (lent) => (await amongNow()).every((arm) => arm.model === "rod-bacterium" && same(arm.stood, ROD_SHAPES) && same(glassOf(arm.forms), GLASS_AND_BLOCK) && arm.surfaces === 1 && arm.lent === lent && arm.path === (lent === 2) && arm.unplaced === 0);
+  const amongModel = async (lent) => (await amongNow()).every((arm) => arm.model === "rod-bacterium" && same(arm.stood, ROD_SHAPES.filter((id) => id !== "rod-mark" && id !== "rod-band")) && GLASS_AND_BLOCK.every((key) => glassOf(arm.forms).includes(key)) && arm.surfaces === 1 && arm.lent === lent && arm.path === (lent === 2) && arm.unplaced === 0);
   await openAmong(`&body=${MODEL}&time=${5 * STEP}&still=1`);
-  check("a body model among shapes of every kind stands in place of every shape of the rod and of its turning parts, the ring among them, and of no other part's: the see-through shell, the block and the plate are drawn with it", await amongModel(1), JSON.stringify((await amongNow())[0]));
+  check("a body model among shapes of every kind stands in place of the shape its entry names, the rod's capsule, and of every shape of its turning parts, which its entry binds whole, and of no other: the rod's mark and ring are drawn, and the see-through shell, the block and the plate are drawn with it", await amongModel(1), JSON.stringify((await amongNow())[0]));
   await caught(
     "a model that stands in place of every shape of the run",
     () => amongModel(1),
@@ -2211,19 +2399,19 @@ try {
   await openAmong(`&body=${MODEL}&path=whole&time=0.5&still=1`);
   check("the model, the rod's path and the newer kinds in one scene: the path is lent to the scene with the model, and both are drawn with the glass, the block and the plate", await amongModel(2), JSON.stringify((await amongNow())[0]));
   const ramp = await evaluate(`[0, 1, 2, 3, 4].map((n) => getComputedStyle(${VIEWER}).getPropertyValue("--seq-" + n).trim().toLowerCase())`);
-  const memberTones = () => evaluate(`${LENS}.arms.map((arm) => { const scene = arm.scene, model = scene.body.model, c = model.skin?.material.color, trail = scene.path; return { carrier: model.carrier, skin: c ? [c.r, c.g, c.b] : null, key: trail?.valued?.key ?? null, at: trail?.valued ? [0, 64, 128, 192, 256].map((row) => trail.colourAt(row)) : null, values: trail?.valued ? [0, 64, 128, 192, 256].map((row) => trail.valued.values[row]) : null, member: scene.colouring?.memberAt ?? null }; })`);
-  const tonedBy = async (member, stop, stops, values) => { const wanted = await linear(ramp[stop]), now = await memberTones(); return now[0].carrier === "body" && within(now[0].skin, wanted, 1e-4) && now[1].carrier === "body" && within(now[1].skin, wanted, 1e-4) && now[0].key === `rod-amounts\n${member}` && same(now[0].at, stops.map((n) => ramp[n])) && within(now[0].values, values, 1e-9); };
+  const memberTones = () => evaluate(`${LENS}.arms.map((arm) => { const scene = arm.scene, model = scene.body.model, skin = model.forms[0].skins?.valued, trail = scene.path; return { carrier: model.carrier, skin: skin?.visible && skin.count ? Array.from(skin.instanceColor.array.subarray(0, 3)) : null, key: trail?.valued?.key ?? null, at: trail?.valued ? [0, 64, 128, 192, 256].map((row) => trail.colourAt(row)) : null, values: trail?.valued ? [0, 64, 128, 192, 256].map((row) => trail.valued.values[row]) : null, member: scene.colouring?.memberAt ?? null }; })`);
+  const tonedBy = async (member, stop, stops, values) => { const now = await memberTones(); return stop !== null && now[0].carrier === "other" && now[0].skin === null && now[1].carrier === "other" && now[1].skin === null && now[0].key === `rod-amounts\n${member}` && same(now[0].at, stops.map((n) => ramp[n])) && within(now[0].values, values, 1e-9); };
   await colourBy("rod-amounts");
   await memberBy("b");
   await until(`!${LENS}.pending`, 30000);
   await atRest();
   const betaWords = await scaleWords();
-  check("coloured by one member of the rod's amounts, each model's envelope takes that member's colour at the time and the rod's path takes it at each saved place, on the member's own range, which the legend names", (await tonedBy("b", 3, [4, 3, 2, 1, 0], [8, 7, 6, 5, 4])) && betaWords.title.startsWith("Two amounts of the rod: Beta") && same(betaWords.ticks, ["4", "8"]), `${JSON.stringify((await memberTones())[0])} ${JSON.stringify([betaWords.title, betaWords.ticks])}`);
+  check("coloured by one member of the rod's amounts, which the rod's entry shows at no place of its model (a tint takes a quantity of one number), each model is faint and colours nothing by it, and the rod's path takes the member's colour at each saved place, on the member's own range, which the legend names", (await tonedBy("b", 3, [4, 3, 2, 1, 0], [8, 7, 6, 5, 4])) && betaWords.title.startsWith("Two amounts of the rod: Beta") && same(betaWords.ticks, ["4", "8"]), `${JSON.stringify((await memberTones())[0])} ${JSON.stringify([betaWords.title, betaWords.ticks])}`);
   await caught(
-    "an envelope coloured by another member than the one chosen",
+    "an envelope coloured by a quantity its entry shows at no place (the model taking the convention's place for it)",
     () => tonedBy("b", 3, [4, 3, 2, 1, 0], [8, 7, 6, 5, 4]),
-    `(() => { const lens = ${LENS}; for (const arm of lens.arms) { const c = arm.scene.colouring; c.askOwn = c.ask; c.ask = (entity) => ({ entity, member: 1 - c.memberAt }); } lens.show(true); lens.stage.invalidate(); })()`,
-    `(() => { const lens = ${LENS}; for (const arm of lens.arms) { const c = arm.scene.colouring; c.ask = c.askOwn; delete c.askOwn; } lens.show(true); lens.stage.invalidate(); })()`
+    `(() => { const lens = ${LENS}; for (const arm of lens.arms) lens.bodies.of(arm).shownAt = () => ({ place: "envelope", of: "body" }); lens.show(true); lens.stage.invalidate(); })()`,
+    `(() => { const lens = ${LENS}; for (const arm of lens.arms) delete lens.bodies.of(arm).shownAt; lens.show(true); lens.stage.invalidate(); })()`
   );
   await picture("spatial-model-path-member");
   await memberBy("a");
@@ -2259,6 +2447,254 @@ try {
   // (The chart's words are wrapped to its width, line by line: they are read with the breaks taken out.)
   const noMember = await evaluate(`(${VIEWER}.shadowRoot.querySelector(".sp-bench")?.textContent || "").replace(/\\s+/g, "")`);
   check("a quantity that lists members asked for with no member is not charted, and the workbench says which members it has and how one is named", noMember.includes("Two amounts of the rod has 2 members, and one is charted at a time: name one after the quantity, as rod-amounts/a. Its members: a (Alpha), b (Beta).".replace(/\s+/g, "")), noMember.slice(0, 500));
+
+  // ---- comparisons (revision 2.0, step 2; docs/spatial_replay_v2/COMPARISONS.md, "How the view would draw it" and "What
+  // the view must never draw"), on the fixture `comparisons` and the packages made from it. What the page must show is
+  // written here by hand from the fixture's rule: the speed is the setting over the drag, 8 pN nm to 0.5 s and -4 after
+  // it (but in setting-held, 8 throughout), every quarter second to 1 s; so at 0.75 s setting-held turns at 32 rad/s,
+  // as-set (drag 0.25) at -16 and drag-doubled (0.5) at -8. Each row is followed by a planted fault it must catch.
+  // A package opened by its address, at rest: where no run is open (or it cannot be read) there is no picture to wait for.
+  // The fixture comparisons carries a document of hints (revision 2.0, step 7), and so do the packages made from it:
+  // these rows hold the viewer's own opening, which the address asks for by `opening=viewer` (the hints' own rows,
+  // tools/lib/spatial_hints_rows.mjs, hold the hinted opening).
+  const openCompared = async (query) => {
+    await open(`${base}?lens=experiments&package=${query}&still=1&opening=viewer`);
+    await until(`${LENS}.id === "spatial" && (${LENS}.built || Boolean(${LENS}.idle) || Boolean(${LENS}.failed))`, 60000);
+    if (await evaluate(`${LENS}.built`)) await atRest();
+    else await settled({ moving: "auto" });
+  };
+  const ROOT_ = `${VIEWER}.shadowRoot`;
+  const cardText = (selector) => evaluate(`[...${ROOT_}.querySelectorAll(${JSON.stringify(selector)})].map((item) => item.textContent)`);
+  const armsShown = () => evaluate(`${LENS}.arms.map((arm) => arm.run.id)`);
+  // The opening: the package's first comparison, a control: the control, then the first repeat of the other case.
+  await openCompared(`${COMPARED}&time=0.75`);
+  const openingRead = async () => same(await armsShown(), ["setting-held", "as-set-0"]) && same((await values())["Angular speed"], ["32 rad/s", "-16 rad/s"]) && same(await cardText(".sp-opening"), ["Opened on the package's first comparison, “The setting held, and the setting changed” (a control): “The setting never changed”, and “As set up, first repeat”."]);
+  check("comparisons: the package opens on its first comparison, a control: the control beside the first repeat of the changed case, with their own numbers, and the card says what it opened on", await openingRead(), JSON.stringify({ arms: await armsShown(), values: (await values())["Angular speed"], opening: await cardText(".sp-opening") }));
+  planted("the opening read with its two arms the other way round", !(await (async () => { await evaluate(`${LENS}.setArms(["as-set-0", "setting-held"])`); await atRest(); return openingRead(); })()));
+  await openCompared(`${COMPARED}&time=0.75`);
+  await picture("spatial-compare-opening");
+  // 1. The comparisons listed on the card by their labels with their kind; one chosen sets its arms, and the address carries it.
+  const listedComparisons = await evaluate(`[...${ROOT_}.querySelectorAll('select[aria-label="Comparison"] option')].map((option) => [option.value, option.textContent, option.selected])`);
+  await chooseOn("Comparison", "across-drag");
+  await until(`${LENS}.built && ${LENS}.arms.map((arm) => arm.run.id).join() === "as-set-0,drag-doubled"`, 20000);
+  await atRest();
+  const chosenRead = async () => same(await armsShown(), ["as-set-0", "drag-doubled"]) && (await evaluate(`${LENS}.lining.choice?.id`)) === "example.setting_changed#1" && new URL(await evaluate("location.href")).searchParams.get("compare") === "across-drag";
+  check("comparisons: the card lists the comparisons by their labels with their kind; one chosen shows its first two points, lined up at its aligned_at, and the address carries it", same(listedComparisons, [["held-against-changed", "The setting held, and the setting changed · a control", true], ["across-drag", "Across the drag · a sweep", false], ["two-models", "With no inertia, and with inertia · two models", false]]) && (await chosenRead()), JSON.stringify({ listedComparisons, arms: await armsShown(), address: await evaluate("location.search") }));
+  const address = await evaluate("location.search");
+  await open(`${base}${address}`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await atRest();
+  const reopened = await chosenRead();
+  await open(`${base}${address.replace(/&?compare=[^&]*/, "")}`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await atRest();
+  check("comparisons: a link opens on the comparison it names; the same address with its compare= taken away opens on the first (the planted fault)", reopened && !(await chosenRead()) && same(await armsShown(), ["setting-held", "as-set-0"]), JSON.stringify({ reopened, arms: await armsShown() }));
+  // 2. What was changed: the package's words, the parameter's two values and its unit, its event marked on the timeline,
+  // its track charted first.
+  await openCompared(`${COMPARED}&time=0.75`);
+  const changeRead = async () => {
+    const said = await evaluate(`({ lines: [...${ROOT_}.querySelectorAll(".sp-compare-line")].map((line) => line.textContent), marked: [...${ROOT_}.querySelectorAll("cells-timeline .tl-stop.is-marked")].map((stop) => [stop.dataset.time, stop.title]), chart: ${ROOT_}.querySelector(".sp-chart:not(.sp-sweep):not(.sp-difference) figcaption")?.textContent || "" })`);
+    return { said, ok: said.lines.includes("What was changed in As set up, first repeat (as-set), in the package's words: “At 0.5 s the drive's setting goes from 8 to -4 pN nm.”") && said.lines.includes("The drive's setting held all through: false here, true in the control (no unit).") && said.lines.includes("Its event, marked on the timeline: The setting changes at 0.5 s, of As set up, first repeat (as-set)'s run.") && same(said.marked, [["0.5", "The setting changes: in As set up, first repeat, a change the package names: At 0.5 s the drive's setting goes from 8 to -4 pN nm"]]) && said.chart.startsWith("The drive's setting · -4 to 8 pN nm") };
+  };
+  check("comparisons: what was changed stands on the card in the package's words, with the parameter's two values and its unit; its event is marked on the timeline, and its track is charted first", (await changeRead()).ok, JSON.stringify((await changeRead()).said));
+  await caught("the change's event read with its mark on the timeline taken off", async () => (await changeRead()).ok, `${ROOT_}.querySelector("cells-timeline .tl-stop.is-marked").classList.remove("is-marked")`, `${ROOT_}.querySelector('cells-timeline .tl-stop[data-time="0.5"]').classList.add("is-marked")`);
+  // No cause and no verdict: the card's words of the comparison, outside the package's own (quoted), say neither.
+  const claims = async () => {
+    const said = (await cardText(".sp-compare")).join(" ").replace(/“[^”]*”/g, "");
+    return !/\b(because|due to|leads? to|led to|results? in|caus(es|ed|ing)|effect of|explains?)\b/i.test(said) && !/\b(passed|better|worse|wins?|correct|verdict|confirms?|proves?|succeeded)\b/i.test(said);
+  };
+  check("comparisons: the card's own words of the comparison claim no cause and give no verdict", await claims(), (await cardText(".sp-compare")).join(" ").slice(0, 300));
+  await caught("a sentence of the view's own that the change caused what followed", claims, `${ROOT_}.querySelector(".sp-compare-claims").append(" The change caused the speed to fall.")`, `${ROOT_}.querySelector(".sp-compare-claims").textContent = "What was changed is the package's statement: the view repeats it, and concludes nothing from it."`);
+  // 3. Repeats: one in space at a time, the other a press away; on the card's chart every repeat a line in its case's tone.
+  await evaluate(`${LENS}.setPlot("speed")`);
+  await atRest();
+  const repeatsRead = async (inSpace) => {
+    const found = await evaluate(`({ arms: ${LENS}.arms.map((arm) => arm.run.id), pressed: [...${ROOT_}.querySelectorAll(".sp-repeat")].map((button) => [button.textContent, button.getAttribute("aria-pressed")]), lines: [...${ROOT_}.querySelectorAll(".sp-chart:not(.sp-difference):not(.sp-sweep) path.sp-line")].map((line) => line.getAttribute("class")) })`);
+    return { found, ok: same(found.arms, ["setting-held", inSpace]) && same(found.pressed, [["Repeat 0", String(inSpace === "as-set-0")], ["Repeat 1", String(inSpace === "as-set-1")]]) && same(found.lines.map((cls) => cls.replace("sp-line ", "")).sort(), ["sp-arm-0", "sp-arm-1", "sp-arm-1 sp-repeat-line"]) };
+  };
+  const firstRepeat = await repeatsRead("as-set-0");
+  await press('.sp-repeat[aria-pressed="false"]');
+  await until(`${LENS}.built && ${LENS}.arms[1]?.run.id === "as-set-1"`, 20000);
+  await atRest();
+  check("comparisons: a case's repeats: one in space at a time, the other a press away, and every repeat a line in its case's tone on the card's chart, the one in space the wider", firstRepeat.ok && (await repeatsRead("as-set-1")).ok, JSON.stringify({ first: firstRepeat.found, then: (await repeatsRead("as-set-1")).found }));
+  await caught("the card's chart with a repeat's line taken away", async () => (await repeatsRead("as-set-1")).ok, `${ROOT_}.querySelector(".sp-chart path.sp-repeat-line").setAttribute("class", "sp-line-gone")`, `${ROOT_}.querySelector(".sp-chart path.sp-line-gone").setAttribute("class", "sp-line sp-arm-1 sp-repeat-line")`);
+  await picture("spatial-compare-repeats");
+  // 4. The difference, worked out by the viewer and said so: as-set less setting-held, every quarter second: 0, 0, -48, -48, -48.
+  const differenceRead = async () => {
+    const found = await evaluate(`(() => { const figure = ${ROOT_}.querySelector(".sp-difference"); return figure ? { caption: figure.querySelector("figcaption").textContent, said: figure.querySelector(".sp-difference-said").textContent, filled: (figure.querySelector("path.ch-difference:not(.ch-blended)")?.getAttribute("d").match(/M/g) ?? []).length, rings: figure.querySelectorAll("path.ch-blended").length } : null; })()`);
+    return { found, ok: Boolean(found) && found.caption === "Worked out by the viewer: As set up, second repeat less The setting never changed, Angular speed · -48 to 0 rad/s" && found.filled === 5 && found.rings === 0 && found.said.startsWith("5 points: 5 where both runs saved a sample at one time (a filled mark), 0 where only one did") && found.said.includes("it is the viewer's") };
+  };
+  await until(`Boolean(${ROOT_}.querySelector(".sp-difference path.ch-difference"))`, 20000);
+  check("comparisons: the difference of the charted track between the arms is drawn under the card's chart as the viewer's own working out, a mark at each time both runs saved a sample, nothing joined", (await differenceRead()).ok, JSON.stringify((await differenceRead()).found));
+  await caught("the difference with the words that the viewer worked it out taken away, as if it were recorded", async () => (await differenceRead()).ok, `${ROOT_}.querySelector(".sp-difference figcaption").textContent = "As set up, second repeat less The setting never changed, Angular speed · -48 to 0 rad/s"`, `${ROOT_}.querySelector(".sp-difference figcaption").textContent = "Worked out by the viewer: As set up, second repeat less The setting never changed, Angular speed · -48 to 0 rad/s"`);
+  // 6. In one space, where the comparison says same_world: both arms about one origin, each in its tone, named in the legend.
+  await press('.sp-space[aria-pressed="false"]');
+  await until(`${LENS}.built && ${LENS}.comparing.overlaid`, 20000);
+  await atRest();
+  const oneSpaceRead = async () => {
+    const found = await evaluate(`({ offsets: ${LENS}.arms.map((arm) => arm.scene.group.position.x), tones: ${LENS}.arms.map((arm) => "#" + arm.scene.colours.simulated.getHexString()), legend: [...${ROOT_}.querySelectorAll("cells-legend .legend-label")].map((item) => item.textContent.trim()).filter(Boolean), address: new URL(location.href).searchParams.get("space"), why: ${ROOT_}.querySelector(".sp-compare-space-why")?.textContent || "" })`);
+    return { found, ok: same(found.offsets, [0, 0]) && found.tones[0] !== found.tones[1] && found.tones[1] === "#c5771f" && found.legend.some((text) => text.includes("The setting never changed: its tone")) && found.legend.some((text) => text.includes("As set up, second repeat: its tone")) && found.address === "one" && found.why.startsWith("The package says that these runs share their coordinates (same_world): both are drawn about one origin, each in its own tone.") };
+  };
+  check("comparisons: in one space where the package says the runs share their coordinates: both arms about one origin, each in a tone of its own that the legend names, and the address carries it", (await oneSpaceRead()).ok, JSON.stringify((await oneSpaceRead()).found));
+  await picture("spatial-compare-one-space");
+  // A press picks from either: the second arm's mark, at its own place, is the second run's part.
+  await evaluate(`${LENS}.seek(0.25)`);
+  await atRest();
+  const pickAt = await evaluate(`(() => { const lens = ${LENS}, stage = ${VIEWER}.stage, arm = lens.arms[1], at = arm.scene.placeOf("shaft-shape"); if (!at) return null; const world = at.clone().applyMatrix4(arm.scene.group.matrixWorld).project(stage.camera), box = stage.canvas.getBoundingClientRect(); return { x: box.left + ((world.x + 1) / 2) * box.width, y: box.top + ((1 - world.y) / 2) * box.height }; })()`);
+  if (pickAt) for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: pickAt.x, y: pickAt.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+  await atRest();
+  const pickedInOne = await evaluate(`${VIEWER}.state.selected`);
+  check("comparisons: in one space a press picks from either run: the shaft pressed is one run's own part", /^spatial:(as-set-1|setting-held):shaft-0$/.test(pickedInOne ?? ""), String(pickedInOne));
+  await evaluate(`${VIEWER}.select(null)`);
+  // Two models, which do not say they share coordinates: side by side, and the card says why.
+  await chooseOn("Comparison", "two-models");
+  await until(`${LENS}.built && ${LENS}.arms.map((arm) => arm.run.id).join() === "as-set-0,with-inertia"`, 20000);
+  await atRest();
+  const apartRead = async () => {
+    const found = await evaluate(`({ offsets: ${LENS}.arms.map((arm) => arm.scene.group.position.x), why: ${ROOT_}.querySelector(".sp-compare-space-why")?.textContent || "" })`);
+    return { found, ok: found.offsets[0] !== found.offsets[1] && found.why === "The package does not say that these runs share their coordinates: they are drawn side by side." };
+  };
+  check("comparisons: two runs whose package does not say they share their coordinates are drawn side by side, and the card says so", (await apartRead()).ok, JSON.stringify((await apartRead()).found));
+  await caught("two runs drawn in one space where the package does not say they share their coordinates", async () => (await apartRead()).ok, `(() => { const lens = ${LENS}; lens.comparing.overlayable = () => ({ ok: true, factor: 1, units: ["nm", "nm"] }); lens.comparing.space = "one"; lens.build(lens.arms.map((arm) => arm.surveyed)); })()`, `(() => { const lens = ${LENS}; delete lens.comparing.overlayable; lens.comparing.space = "side"; lens.build(lens.arms.map((arm) => arm.surveyed)); })()`);
+  // 7. Two models: each run's model in its own view's words, what they were given alike, and the pairs deciding what is charted against what.
+  await evaluate(`${LENS}.setPlot("speed")`);
+  await atRest();
+  const modelsRead = async () => {
+    const found = await evaluate(`({ lines: [...${ROOT_}.querySelectorAll(".sp-model, .sp-model-same, .sp-model-pairs")].map((line) => line.textContent), lines2: [...${ROOT_}.querySelectorAll(".sp-chart:not(.sp-difference):not(.sp-sweep) path.sp-line")].length, caption: ${ROOT_}.querySelector(".sp-chart:not(.sp-sweep):not(.sp-difference) figcaption")?.textContent || "", diff: ${ROOT_}.querySelector(".sp-difference figcaption")?.textContent || "" })`);
+    return { found, ok: found.lines.length === 4 && found.lines[0].startsWith("As set up, first repeat: its own view says of its model “Invented numbers: no model was solved.") && found.lines[2] === "What they were given alike, in the package's words: “The same drag and the same schedule of the drive's setting.”" && found.lines[3].startsWith("Charted against each other, as the package pairs them: speed with spin.") && found.lines2 === 3 && found.caption === "Angular speed · -16 to 32 rad/s" && found.diff.startsWith("Worked out by the viewer: Another model: with inertia less As set up, first repeat, Angular speed") };
+  };
+  await until(`Boolean(${ROOT_}.querySelector(".sp-difference path.ch-difference"))`, 20000);
+  check("comparisons: two models, each named from its own view, with what they were given alike; the pairs chart spin against speed, each run's own, and the difference is of those", (await modelsRead()).ok, JSON.stringify((await modelsRead()).found));
+  await caught("two models charted with the package's pairs taken away", async () => (await modelsRead()).ok, `(() => { const lens = ${LENS}, shown = lens.comparing.shown(); shown.kept = shown.comparison.pairs; shown.comparison.pairs = { tracks: [] }; lens.onChrome(); })()`, `(() => { const lens = ${LENS}, shown = lens.comparing.shown(); shown.comparison.pairs = shown.kept; lens.onChrome(); })()`);
+  // 5. A sweep's chart: the speed against the drag at the playhead, a mark for each run, the refused point at its place.
+  await chooseOn("Comparison", "across-drag");
+  await until(`${LENS}.built && ${LENS}.arms.map((arm) => arm.run.id).join() === "as-set-0,drag-doubled"`, 20000);
+  await evaluate(`${LENS}.seek(0.75)`);
+  await atRest();
+  await until(`[...${ROOT_}.querySelectorAll(".sp-sweep circle.sp-sweep-mark")].every((mark) => mark.dataset.value)`, 20000);
+  const sweepRead = async () => {
+    const found = await evaluate(`({ values: [...${ROOT_}.querySelectorAll(".sp-sweep circle.sp-sweep-mark")].map((mark) => [mark.querySelector("title").textContent, mark.dataset.value, Number(mark.getAttribute("cx"))]), refused: [...${ROOT_}.querySelectorAll(".sp-sweep path.sp-sweep-refused")].map((mark) => mark.querySelector("title").textContent), notes: [...${ROOT_}.querySelectorAll(".sp-sweep .sp-chart-said")].map((note) => note.textContent).join(" "), head: ${ROOT_}.querySelector(".sp-sweep figcaption")?.textContent || "" })`);
+    const [a, b, c] = found.values;
+    return { found, ok: found.values.length === 3 && same([a[1], b[1], c[1]], ["-16", "-16", "-8"]) && a[2] === b[2] && c[2] > a[2] && same(found.refused, ["drag-quadrupled: refused before it ran (An invented check refused this pick: four times the drag is past the range it allows)"]) && found.notes.includes("drag-quadrupled, at 1: a pick a check refused before it ran (An invented check refused this pick: four times the drag is past the range it allows). It keeps its place, as a cross, and nothing of it is a value.") && found.head === "Angular speed (rad/s) against Drag on the part (pN nm s), at the playhead" };
+  };
+  check("comparisons: a sweep's chart: each run's own speed at the playhead against its drag, two repeats at one place, and the refused point at its own place as a cross, with its reason", (await sweepRead()).ok, JSON.stringify((await sweepRead()).found));
+  await caught("the sweep's marks read at another time of the playhead", async () => (await sweepRead()).ok, `${LENS}.seek(0.25)`, `${LENS}.seek(0.75)`);
+  await picture("spatial-compare-sweep");
+  // 8. Neither arm of the opening is a run: the visitor is told so and chooses among the runs; each refused pick keeps
+  // its place in the card's words with its reason, and is no run to choose.
+  await openCompared(`${COMPARED}-neither`);
+  const neitherRead = async () => {
+    const found = await evaluate(`({ arms: ${LENS}.arms.length, built: ${LENS}.built, idle: ${ROOT_}.querySelector(".sp-idle")?.textContent || "", options: [...${ROOT_}.querySelectorAll('select[aria-label="Run"] option')].map((option) => [option.value, option.disabled]), refused: [...${ROOT_}.querySelectorAll(".sp-refused:not(.sp-idle)")].map((line) => line.textContent.split(" (")[0]) })`);
+    return { found, ok: found.arms === 0 && !found.built && found.idle.startsWith("Neither arm of “Two models, both refused” is a run (drag-quadrupled, a pick a check refused before it ran") && found.idle.endsWith("so no run is open: choose the runs to show.") && same(found.options, [["", true], ["as-set-0", false], ["as-set-1", false], ["drag-doubled", false], ["setting-held", false], ["with-inertia", false]]) && same(found.refused, ["drag-quadrupled: a check refused this pick before it ran", "with-friction: a check refused this pick before it ran"]) };
+  };
+  check("comparisons: where neither arm of the opening is a run, no run is open, the card says why, every run stands in the list to choose from, and each refused pick in the card's words with its reason", (await neitherRead()).ok, JSON.stringify((await neitherRead()).found));
+  await evaluate(`${LENS}.arms.push({ run: { id: "drag-quadrupled" }, k: 0 })`);
+  const withFault = (await neitherRead()).ok;
+  await evaluate(`${LENS}.arms.length = 0`);
+  check("a planted fault is caught: a refused pick shown in an arm as an empty run", !withFault && (await neitherRead()).ok, JSON.stringify({ failedWithTheFault: !withFault }));
+  await picture("spatial-compare-neither");
+  await chooseOn("Run", "with-inertia");
+  await until(`${LENS}.built`, 20000);
+  await atRest();
+  check("comparisons: a run chosen there is drawn", same(await armsShown(), ["with-inertia"]) && (await evaluate(`${LENS}.arms[0].scene.forms.size > 0`)), JSON.stringify(await armsShown()));
+  // The first comparison of a kind the table has not: no run is open, and the reader's problem is said.
+  await openCompared(`${COMPARED}-unread`);
+  const unreadRead = async () => {
+    const found = await evaluate(`({ arms: ${LENS}.arms.length, idle: ${ROOT_}.querySelector(".sp-idle")?.textContent || "", problems: [...${ROOT_}.querySelectorAll(".sp-problems code")].map((code) => code.textContent) })`);
+    return { found, ok: found.arms === 0 && found.idle === "The package's first comparison cannot be read as one (the reader's problems below say why), so it opens on no run: choose the runs to show." && same(found.problems, ["comparison.field"]) };
+  };
+  check("comparisons: a package whose first comparison cannot be read opens on no run and says why, with the reader's problem, never on two runs as if it stated none", (await unreadRead()).ok, JSON.stringify((await unreadRead()).found));
+  // The page of a package of an earlier revision of the contract: it says so, and nothing of it is read on.
+  const earlierRead = async () => {
+    const found = await evaluate(`({ failed: ${ROOT_}.querySelector(".sp-failed")?.textContent || "", arms: ${LENS}.arms.length })`);
+    return { found, ok: found.arms === 0 && found.failed === "This is a package of an earlier revision of the spatial replay (cells.experiment_package@2, of revision 1.6 or 1.7), which this viewer no longer reads." };
+  };
+  await openCompared(EARLIER);
+  const earlierOk = (await earlierRead()).ok, earlierFound = (await earlierRead()).found;
+  await openCompared("driven-shaft");
+  check("comparisons: the page of a package of an earlier revision says that it is of one, which this viewer no longer reads; the same reading of a package of this revision fails (the planted fault)", earlierOk && !(await earlierRead()).ok, JSON.stringify(earlierFound));
+  await openCompared(EARLIER);
+  await picture("spatial-earlier-revision");
+  // On a phone's window, in the dark theme: the card's comparison, its change, and in one space the legend's keys.
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await openCompared(`${COMPARED}&time=0.75&space=one`);
+  await press(".view-toggle");
+  await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
+  await atRest();
+  const narrowCompare = await evaluate(`(() => { const root = ${ROOT_}, seen = (selector) => { const found = root.querySelector(selector); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }; return { choice: seen('select[aria-label="Comparison"]'), change: seen(".sp-change-says"), space: seen(".sp-space-choice"), overlaid: ${LENS}.comparing.overlaid, dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
+  await picture("spatial-compare-narrow-dark");
+  await press(".legend-toggle");
+  await until(`${ROOT_}.querySelector("cells-legend").classList.contains("is-open")`, 10000);
+  const narrowKeys = await evaluate(`[...${ROOT_}.querySelectorAll("cells-legend .legend-label")].map((item) => item.textContent.trim()).filter((text) => text.endsWith("its tone"))`);
+  await picture("spatial-compare-legend-narrow-dark");
+  check("comparisons: on a phone's window in the dark theme, the card's comparison, its change and the choice of space are each in the window, and in one space the legend names each run's tone", narrowCompare.choice && narrowCompare.change && narrowCompare.space && narrowCompare.overlaid && narrowCompare.dark && narrowCompare.wide && same(narrowKeys, ["The setting never changed: its tone", "As set up, first repeat: its tone"]), JSON.stringify({ narrowCompare, narrowKeys }));
+  // And there the difference, the two models' words and the sweep's chart, each whole in the window.
+  const narrowWhole = async (selector) => {
+    if ((await evaluate(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded")`)) !== "true") {
+      await press(".view-toggle");
+      await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
+    }
+    return evaluate(`(() => { const found = ${ROOT_}.querySelector(${JSON.stringify(selector)}); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; })()`);
+  };
+  await press(".legend-toggle"); // the legend folded again, out of the card's way
+  await until(`!${ROOT_}.querySelector("cells-legend").classList.contains("is-open")`, 10000);
+  await evaluate(`${LENS}.setPlot("speed")`);
+  await until(`Boolean(${ROOT_}.querySelector(".sp-difference path.ch-difference"))`, 20000);
+  const narrowDifference = await narrowWhole(".sp-difference");
+  await evaluate(`${LENS}.setComparison("two-models")`);
+  await until(`${LENS}.built && ${LENS}.arms[1]?.run.id === "with-inertia"`, 20000);
+  await atRest();
+  const narrowModels = (await narrowWhole(".sp-model-same")) && (await narrowWhole(".sp-model-pairs"));
+  await evaluate(`${LENS}.setComparison("across-drag")`);
+  await until(`${LENS}.built && ${LENS}.arms[1]?.run.id === "drag-doubled"`, 20000);
+  await atRest();
+  await until(`[...${ROOT_}.querySelectorAll(".sp-sweep circle.sp-sweep-mark")].every((mark) => mark.dataset.value)`, 20000);
+  const narrowSweep = await narrowWhole(".sp-sweep svg");
+  await picture("spatial-compare-sweep-narrow-dark");
+  check("comparisons: on a phone's window in the dark theme, the difference, the two models' words and the sweep's chart each stand whole in the window", narrowDifference && narrowModels && narrowSweep, JSON.stringify({ narrowDifference, narrowModels, narrowSweep }));
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await openCompared(`${COMPARED}-neither`);
+  await press(".view-toggle");
+  await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
+  const narrowNeither = await evaluate(`(() => { const found = ${ROOT_}.querySelector(".sp-idle"); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; })()`);
+  check("comparisons: on a phone's window, where neither arm is a run, the card's words of why stand in the window", narrowNeither);
+  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+
+  // ---- a field given by a rule (revision 2.0, step 3): its rows, in their own module, on this page.
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await fieldRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
+
+  // ---- a population (revision 2.0, step 5): its rows, in their own module, on this page.
+  await populationRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
+
+  // ---- a large sheet and a recorded summary (revision 2.0, step 5): their rows, in their own module, on this page.
+  await sheetRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
+
+  // ---- a field given on a grid (revision 2.0, step 6): its rows, in their own module, on this page.
+  await gridRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
+
+  // ---- how a part is modelled (MODELLED_PARTS.md, the view's side): its rows, in their own module, on this page.
+  await modelledRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, ROTOR, MEDIUM: MEDIUM_PACKAGE, COMPARED });
+
+  // ---- each body drawn by the model its package names; a population turned by its poses (section 17): their rows.
+  await bodiesRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT }, { medium: MEDIUM_PACKAGE, many: MANY });
+
+  // ---- reads that never hold the bodies (VIEWER_AND_PACKAGER.md, section 18.9): bodies in a medium by their models with
+  // the medium's level shown and its rows made slow, at 32 bodies and at 256 where a package of them is served.
+  await readsRows({ page, evaluate, check, until, atRest, picture, base, VIEWER }, { medium: MEDIUM_PACKAGE, many: MANY });
+
+  // ---- an exchange's marks, every body's trail, a body's card among many, 32 bodies played (revision 2.0, section 16):
+  // their rows, in their own module, on this page.
+  await exchangeRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE });
+
+  // ---- a package's hints (revision 2.0, step 7; PRESENTATION.md and VIEWER_AND_PACKAGER.md, section 18): their rows, in
+  // their own module, on this page; and the whole picture opening by itself, as far as the hints reach.
+  await hintsRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE, COMPARED, TAXON: "medium-taxon", DROPPED: "medium-dropped", UNREAD: "medium-unread", RULE: "rule-drawn", PAIR: "exchange-pair", LEVELS: "level-pair", MANY });
+
+  // ---- a fetch that did not arrive (VIEWER_AND_PACKAGER.md, section 18.10): its rows, in their own module, on this page,
+  // the browser's own requests dropped through the protocol's Fetch domain (heard through `hear`).
+  await fetchRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, hear: (listener) => (heard.add(listener), () => heard.delete(listener)) });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));

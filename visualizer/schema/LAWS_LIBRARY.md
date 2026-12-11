@@ -166,10 +166,13 @@ cycle forms' module (`laws/cycles/forms.py`, "What a cycle form is").
   - `kinetics`: which of the five kinetic forms, in the module's words (factored, diagram, net
     flow, monomial, and serial loaded, which main gained with FR-78 on 7 December 2026);
   - `modes`: each mode by its ID, and each row's change per forward cycle, signed: an integer,
-    a parameter's name, which a leading "-" negates, or an exact integer affine expression of an
+    a parameter's name, which a leading "-" negates, an exact integer affine expression of an
     integer parameter (`{parameter, scale, offset}`, which main gained with FR-82 on 8 December
-    2026), said as the engine's library pages write it ("n_H − 1") and signed as a whole
-    ("+(n_H − 1)"); a change under "Changes" says such a count the same way, unsigned;
+    2026), or an exact integer linear combination of several integer parameters (`{terms,
+    offset}`, `terms` a list of `[parameter, scale]`, forms.py's `Linear`, which main gained with
+    FR-86 on 9 December 2026), said as the engine's library pages write it ("n_H − 1",
+    "n_H − n_ATP") and signed as a whole ("+(n_H − 1)", "+(n_H − n_ATP)"; a linear count by its
+    first term); a change under "Changes" says such a count the same way, unsigned;
   - `roles`: each role with the valence it requires of the species it binds, or any valence;
   - `rows`: each a role at the N or P end of its host;
   - the kinetics' own data (`saturation`, `diagram`, `flux_terms`, `monomial` or

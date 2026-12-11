@@ -2,8 +2,7 @@
 
 How v2 could be built in the viewer beside the first replay path, which stays as it is (`DECISIONS.md`, decision 1).
 This is a design put as options, each with a recommendation. The owner left its four choices to the visualizer
-lane, and section 7 says what was chosen. It was written before the build: section 1 describes the code as it stood
-then, and `MILESTONE_0.md` ("Where it stands") says what has been built since, which follows the choices of section 7.
+lane, and section 7 says what was chosen. It was written before the build: section 1 describes the code as it stood then, `MILESTONE_0.md` ("Where it stands") says what Milestone 0 built, which follows the choices of section 7, and sections 8 to 17 below say what has been built since.
 Paths are under `visualizer/`.
 
 ## 1. What was there to build on
@@ -54,8 +53,7 @@ every record, base64 arrays) and `tools/adapt_run.py` (one adapter for each expe
 - Rule 13: a machine's motion is illustration from papers until Cells models the machine; then its run's numbers
   replace the papers'. A recorded phase is such a run.
 - A lens's code names no species and no model (`tests/species_levels.test.mjs`). The v2 view is generic by this
-  rule as well as by the specification's. Since decision 15 (7 December 2026) the view may draw a run's body with a
-  body model, at its user's choice (section 9). The rule's first half still holds there: a model is a kind of body,
+  rule as well as by the specification's. Since decision 15 (7 December 2026) the view may draw a run's body with a body model, at its user's choice or as the package's entries name it (sections 9 and 17.5). The rule's first half still holds there: a model is a kind of body,
   and the code of the view and of the library names no species.
 
 ## 2. The reader
@@ -146,8 +144,7 @@ plain shapes only, is open:
 
 7 December 2026: decision 15 settles the rule the second row waited for. A model of the viewer's may be drawn for an
 entity of a run at the user's choice, as an illustration, and a package names its own at the contract's next
-revision (`BODY_MODELS.md`). The first model is a whole cell (section 9). The motor at a thread's foot is not drawn
-yet; section 9 says what it needs.
+revision (`BODY_MODELS.md`). The first model is a whole cell (section 9). The motor at a thread's foot is drawn since section 17.6, for a body drawn whole and near whose entry names its organism; section 9 says how each of its needs was met.
 
 ## 4. The packager
 
@@ -496,8 +493,8 @@ file the page saved equal to the command line's.
     that they run together to the eye and that a shorter stretch of time shows each.
   - **A track is kept so where any of its entries says so,** as for what is worked out. A track with one segment
     that joins its samples and another that does not is drawn as marks throughout, which draws less than the first
-    segment declares and nothing it does not; the chart says that the track is kept so in part. *The lane's
-    choice, open to the lead,* as the same choice is for `worked`.
+    segment declares and nothing it does not; the chart says that the track is kept so in part. *The lane's choice, as the same choice is for `worked`; approved by the
+    lead on 10 December 2026* (`FOR_THE_LEAD.md`, "Revision 2.0 read, and every open choice answered", O22).
   - **Of one quantity against another,** where either is kept so, no pair is joined to the next: each is a mark of
     its own, and the chart says so.
   - **A mark carries no dash.** With two runs, where the tone is the run's, one quantity drawn as marks among
@@ -603,9 +600,17 @@ and is told which of the two asks, since they differ:
 - **What is wrong only against a run** (a rate of a category or of a track kept at its samples only, a series
   spread over a population) is said where the chart would stand, for an address as for a hint.
 
-Nothing reads a package's hints yet. The reader's side is built, and a test holds it; the workbench and the view
-take who asks (`setCharts`) and hand the breaches back, for the document's reader when there is one. The provisional
-limit of 8 charts opened first, of 8 series each (`PRESENTATION.md`), is the opening's, and is not built.
+**A package's hints are read** (section 18.1). Where a package's document of hints names charts, the view opens those the
+reader opens (the first 8, of at most 8 series each: `pkg.hint()`'s `opened`), in their order, on the workbench, each
+in the one form read with a hint asking (`readCharts`): its id, its label, its kind where the table has it (a word it
+has not is the viewer's default, and the card says which word), and its series as named. It never gives one a scale, a
+stretch of time or a lineup. The rest are listed on the card and not opened, with the reader's words why. What a run
+shown cannot give of a series is left out for that run and said, on the card in the reader's words (`seriesLeft`) and
+under the chart as for any chart; a series on a population's track that names no member gives no row. An address's
+`charts` wins over the hint's, whole. On a phone's window the hint's charts wait on the bench, a press away, and the
+card says so: the bench would lie over the picture and the card the hint has just set. Beside the charts a hint now
+opens the four additions of 9 December 2026 (a field's ways, what moved, the trails, a part's card: section 18.19),
+each in the viewer's one form, as an address gives it; none of them gives a chart a scale or a stretch of time.
 
 **A quantity that lists members** (`quantity_members@1`) is charted one member at a time, the one its `member_id`
 names, in a row named with the member's label. Such a quantity asked for with no member, a member it does not list,
@@ -613,17 +618,19 @@ and a member asked of a quantity that lists none are each answered with a senten
 
 **A population's track** (`POPULATIONS.md`) names its population in place of its entities, and a population may
 have twenty thousand members and more. A series on such a track names one member (`entity_id`); one that names
-none is refused in words, and is never spread over the population. No reader reads a population yet, so the guard
-looks at the track's own declaration, in one function (`populationOf`, `src/charts/sheet.js`), and a series that
-does name a member is said not to be read yet. What is left for when populations are read:
+none is refused in words, and is never spread over the population. Since step 5's view (section 13) a member's series
+is read and charted. What section 8 left for that, and where each stands:
 
-- that function asks the reader's own word for such a track;
-- a member's series is read at the member's row of each epoch's table, with no value where it is not alive, where
-  the series' reader today finds an entity's one place in the track's own list;
-- whether a member is one of the population is asked of the population, not of a list of the track's;
-- a chart of a member is offered where reading the whole track fits the reader's budget (`POPULATIONS.md`), which
-  nothing measures yet;
-- the lists, and the steps' choices, have one line for a population's track, with its member found by its number.
+- the guard (`populationOf`, `src/charts/sheet.js`) asks the reader's own word for such a track, the population it
+  holds, and still knows one made by hand by its declaration;
+- a member's series is the reader's own (`series.read` with the member's id, `src/spatial/series.js`), read at the member's row of each epoch's table by `run.memberRows` and `run.lifeOf`, with no value where it is not alive or where no table lists it, in the form any series has; `src/charts/members.js` keeps what a member's chart reads at most (`memberFits`);
+- whether a member is one of the population is asked of the member's id and of the population's tables, not of a list
+  of the track's;
+- a chart of a member is offered, and read, where reading its whole track fits 32 MiB of the run's resources (the bound
+  of one member's own range, `RANGE_LIMIT`); past it the chart says so in words and reads nothing. Nothing measures
+  yet how long a member's chart takes to read at that bound;
+- the workbench's list has one line for each of a population's quantities, of the member chosen (found by its number on
+  the card or in the list of parts), and the command line's `--list` one, with the way a member's id is written. The steps' choices offer the states of the member of a population chosen on the page, as an entity's: each quantity of its population of one number that is a category or is held, at the member's row, where one member's series of it fits what a member's chart reads (`memberStates`, `src/lenses/spatial_workbench_steps.js`; section 13.1).
 
 The address spells the same charts in its parameter `charts`:
 
@@ -641,9 +648,7 @@ window  = "t(" number "," number ")"
 ?lens=experiments&package=driven-shaft&charts=line(shaft-speed);line(shaft-work,shaft-heat)!y(0,12288);(shaft-phase~turns)!id(turns);t(0.5,2.5)
 ```
 
-- **Its own marks are eight:** `;` `(` `)` `,` `@` `/` `~` `!`. None is a mark an id holds (`.` `_` `-`), nor the
-  colon, which `POPULATIONS.md` proposes for a member of a population (`<domain>:<number>`, an entity's id here),
-  nor one of the address's own (`?` `&` `=` `#` `+` `%`).
+- **Its own marks are eight:** `;` `(` `)` `,` `@` `/` `~` `!`. None is a mark an id holds (`.` `_` `-`), nor the colon, which a member of a population's id holds (`<population>:<number>`, the contract's form since revision 2.0's populations; written here where an entity's id is), nor one of the address's own (`?` `&` `=` `#` `+` `%`).
 - **`t(from,to)`** is the stretch of time shown on every chart, on the playhead's clock, in seconds. It is the
   address's, not a chart's.
 - **A label's words** are written with every character but letters, digits, `.` `_` `-` as `%` and its code.
@@ -654,8 +659,9 @@ window  = "t(" number "," number ")"
 
 ### The workbench on the page
 
-- **It opens from the card** ("Open the charts' workbench"), with the chart the card charts, or by an address that
-  has `charts`. A package opened with neither shows the card's one chart as before.
+- **It opens from the card** ("Open the charts' workbench"), with the chart the card charts; by an address that has
+  `charts`; or with the charts a package's hints name, where the address names none (section 18.1; on a phone's window
+  they wait on the bench, a press away). A package opened with none of these shows the card's one chart as before.
 - **Where it stands.** On a wide window, at the picture's right, and the picture is fitted to the room it leaves;
   "Wide" lays it over the picture. On a phone it lies over the picture. It sets its own foot above the timeline's
   head, wherever the page has put the timeline, so it never covers it.
@@ -719,7 +725,8 @@ node tools/chart_replay.mjs out/packages/driven-shaft --list
 node tools/chart_replay.mjs out/packages/driven-shaft --charts 'line(shaft-speed);(shaft-phase~turns)' --out out/charts/shaft.svg --csv out/charts/shaft.csv
 ```
 
-It reads a play package through the reader, takes one run or two (`--runs`; the first two unless said), a lineup
+It reads a play package through the reader, takes one run or two (`--runs`; unless said, the runs the page opens on,
+or a comparison's arms by `--compare`: section 11), a lineup
 (`--lineup`), a width and a plot's height (`--size`, 960x120 unless said) and a theme, and writes the sheet. It
 refuses what the reader refuses, and what a kind refuses: it ends with 2 and the reasons where what is asked for
 cannot be drawn, and with 1 where the package cannot be read. A sheet carries no cursor: where the playhead stands
@@ -813,9 +820,8 @@ load of 38 to 46, gave 8.0 and 8.5 s to the workbench drawn, and 50 ms between f
 ## 9. Body models
 
 7 December 2026, after decision 15 (`DECISIONS.md`): a replay's body may be drawn with one of the viewer's species
-models. A package declares plain shapes, and every package still opens drawn with them. Under "Drawn as" on the
-card, the view's user may choose a model that fits the runs shown. What a package would declare to name its own
-model is a proposal (`BODY_MODELS.md`); the contract is unchanged.
+models. A package declares plain shapes, and opens drawn with them unless its entries name a model of a kind the viewer has and an organism whose species file it holds, and the model fits every body (section 17.5). Under "Drawn as" on the
+card, the view's user may choose a model that fits the runs shown. What a package declares to name its own model, `body_models` (`BODY_MODELS.md`), is in the contract's text since revision 2.0's step 8, on the lane's branch (section 17.1).
 
 **Where each thing lives.**
 
@@ -846,12 +852,13 @@ named `<model>.<species>`. Today the one model is `rod-bacterium`, and the one s
 - **The pose:** the body's place and turn.
 - **Turning parts:** a number of them, each with a phase and, where the run records one, a categorical state.
 - **Places:** named places where a recorded quantity can be shown, each of the body or of the turning parts, each
-  with the display it is shown by. The displays are one table (`PLACE_DISPLAYS`). `tint` is built: the place takes
-  the colour of the value at the time shown, on the scale the view already makes. `beads` (a flow at a machine)
-  and `level` (a level in a compartment) are entries that are declared and not built.
+  with the display it is shown by. The displays are one table (`PLACE_DISPLAYS`). Each is built: `tint`, the place
+  takes the colour of the value at the time shown, on the scale the view already makes; `beads`, a flow at a
+  machine, and `level`, a level in a compartment (section 17.5).
 
-**The binding** says which entity and which track of a run feed which port. In this round it is made by a
-convention, read from the run's own declarations:
+**The binding** says which entity and which track of a run feed which port. Where a run lists `body_models`, the
+binding is its entries' (section 17.1). A run that lists none is bound by a convention read from its own
+declarations, and the page says it guessed:
 
 - the body is the one entity whose frame a recorded rigid pose moves in the world;
 - the capsule the run declares for that entity says how the body lies in its frame, and how long and wide it is;
@@ -867,7 +874,8 @@ convention, read from the run's own declarations:
 A run that does not fit is refused in words that say why. On the card the model is then listed, not offered,
 with the reason: more than one entity moved by a recorded pose; lengths in a unit the viewer has no size for; no
 capsule for the body; no turning part; a body more than twice away from the size the species' file draws; a
-stated mount that stands off the body's surface by more than a tenth of its radius. The last two bounds are the
+stated mount that stands off the body's surface by more than a tenth of its radius, per body: a body that does not
+fit is drawn with its own shapes, and the card says which. The last two bounds are the
 viewer's own, with no source, and say so. A run in which no entity is moved by a recorded pose has no body at all: its card
 offers no model and lists none, and is as it was before there were models. Where the page's address asks for a
 model all the same, the card says why the run's own shapes are drawn.
@@ -897,7 +905,7 @@ is now drawn, and nothing is measured to a part whose place the run declares an 
 were models. The fixture `schematic-mounts` is such a run: five mounts on a ring of the rod's own radius just
 beyond its rear end, each turning about the rod's long axis, each 225 nm off the rod's surface.
 
-**The levels of detail** are chosen by the body's size on the screen. A layer is built the first time it is
+**The levels of detail** are chosen by each body's own size on the screen (section 17.5). A layer is built the first time it is
 wanted, after the frame that first wants it and not in it, so that no picture waits for it: as a package opens
 with a model, the silhouette is drawn first and the whole cell follows. For the first model:
 
@@ -906,17 +914,19 @@ with a model, the silhouette is drawn first and the whole cell follows. For the 
 | `far` | the start | A silhouette: the envelope's outside as one form in the membrane's tone, each thread a line one pixel wide |
 | `whole` | the rod 36 pixels long | The whole cell as the Scope view draws it to scale, uncut; each thread still a line |
 | `near` | the rod 125 pixels long, where a thread is about a pixel and a half wide | The whole cell, each thread a tube to scale |
+| `motor` | the machine's widest part 24 pixels across, at the body's nearest foot, for a body drawn whole whose entry names its organism (section 17.6) | The whole cell, each thread a tube to scale beginning where the machine ends, and at each foot the machine its species' file names, drawn from the machine's own file in place of the drum |
 
 A level holds its place until the size is clearly another's, by a tenth either way, so that a body at the edge of
 one does not flicker between two. A level for a machine at a turning part's foot is the parent's to give
-(`from: { machine }`); no model has one yet.
+(`from: { machine }`): the first model's fourth, `motor`, judged at the body's foot nearest the camera (section 17.6).
 
 **The first model: a rod-shaped bacterium with flagella.** It is the Scope view's cell drawn whole, by the Scope
 view's own builders, with no size of its own.
 
-- **From the run:** the rod's length and width (its declared capsule, taken as the cell membrane, as the Scope
-  view takes a species' own shape), and for each thread the mount and the axis of a turning part (the axis alone
-  where the mount is schematic).
+- **From the run:** the rod's length and width (its declared capsule, standing for the surface its entry names: the
+  cell membrane, or the outer surface, with the cell membrane drawn inside by the file's envelope; the convention
+  takes the cell membrane), and for each thread the mount and the axis of a turning part (the axis alone where the
+  mount is schematic).
 - **From the species' file,** each with its source: the wall and the outer membrane at their measured places, the
   chromosome's length, the count and the measured shape of its ribosomes, its hairs, and each thread's length and
   width (the middle of the ranges the file gives).
@@ -942,8 +952,9 @@ view's own builders, with no size of its own.
 
 **The choices of the picture that no source settles,** each said in a part's panel:
 
-1. A thread stands straight out along the axis its part turns about, on the side of its mount that faces away
-   from the rod, as one rigid helix. It does not bend at a hook, trail behind the cell or join a bundle.
+1. A thread stands straight out along the axis its part turns about, the way its entry says it leaves (`leaves`);
+   the convention takes the side of its mount that faces away from the rod; as one rigid helix. It does not bend at
+   a hook, trail behind the cell or join a bundle.
 2. A thread whose part is recorded as turning the other way is the same helix turned the other way. Its form does
    not change.
 3. The hand of a thread's helix, with how it waves, is the Scope view's. No source of the species' file states one.
@@ -958,10 +969,11 @@ view's own builders, with no size of its own.
 **In the view.**
 
 - **The choice and the address.** "Drawn as" on the card; `body=<model>.<species>` in the page's address, written
-  with the package's own name when the choice is made, so that a link opens the same picture. Absent, the run's
-  own shapes. A model the address names that is not there, or does not fit, says so on the card.
-- **To scale, and in the middle.** A model is small on a path many times its length. Choosing one keeps its body
-  in the middle, unless the visitor already keeps a part there. While a part the model draws is kept in the
+  with the package's own name when the choice is made, so that a link opens the same picture. Absent, the package
+  opens as its entries name (drawn by its model where they name an organism this viewer holds a file for, section
+  17.5; else with the run's own shapes), and `body=shapes` asks for the run's own shapes. A model the address names
+  that is not there, or does not fit, says so on the card.
+- **To scale, and in the middle.** A model is small on a path many times its length. Choosing one, or opening by the model a package names, keeps its body in the middle where each run has one body, unless the visitor already keeps a part there; where a run has many bodies none is kept, and the picture stays fitted to them all. While a part the model draws is kept in the
   middle, the picture is fitted to the model and not to the whole path. Let go of, the picture is fitted to the
   whole path again.
 - **A part turned by its recorded phase.** Each thread stands in its turning part's own frame, as the reader
@@ -976,33 +988,25 @@ view's own builders, with no size of its own.
   illustration's finish, with the look of no value where it has none. A quantity of the turning parts tints the
   threads. What records none is faint glass, as for any shape.
 - **Following, a press, measuring, the chart.** A press on the rod chooses the run's own body, and a press on a
-  thread its turning part, at every level of detail. Where a thread is a line one pixel wide the press is taken
+  thread its turning part, each by its instance, at every level of detail; a press on a hair, a foot's drum or a
+  part of a foot's machine that stands says it is the picture's own, and a press on a part of the machine that turns
+  chooses its turning part (section 17.6). Where a thread is a line one pixel wide the press is taken
   by the room the thread turns in, a form that draws nothing. Places are read from the reader, never from the
   picture, so measuring and following are unchanged, for a part whose foot the model placed too.
 
-**What a frame costs.** For a body with n turning parts, placing it reads n + 1 frames from the reader and n
-states (or the values of the quantity that colours a place), composes n + 1 matrices, turns one vector with the
-body for each foot the model placed itself, and places a swept body for each part that turns fast. Nothing is
-made at a frame, and the cost does not grow with what the layers hold. Without a browser
+**What a frame costs.** For b bodies with n turning parts in all, placing them reads b + n frames through the
+scene's own slots and one row of each state track, and composes b + n matrices. Nothing is made at a frame. The model draws one object per kind of part, whatever b is, besides a whole cell's objects for each of the few bodies drawn whole (`WHOLE_SLOTS`, four a form at most: section 17.5). Without a browser
 (`tests/body_models.test.mjs`): a body with 96 turning parts, 48 of them on schematic mounts, is placed in about
 0.2 to 0.3 ms a frame, of which the model's own matrices take about 0.01 ms.
 
-**Not built: the motor at a thread's foot.** The Machines side's flagellar motor can be turned by any angle
-(`buildMachine`, `src/lenses/machine_parts.js`), and at a thread's foot it would be turned by the same recorded
-phase. It did not come cleanly from what is there. It needs:
-
-1. **The turn swept in a drawn frame, for each turning frame.** The lens keeps only how sharply one mark is
-   drawn. A ring of like copies (34 blocks round a ring) has its own limit, a share of the copies' spacing, so it
-   needs the turns themselves.
-2. **A motion that is given its angle.** `MachineMotion` turns by a rate and its own clock. Here the angle and
-   the step in a frame would be given from the run.
-3. **One thread, not two.** The machine draws its own hook, which keeps its bend, and the start of its own
-   filament, which leaves off the motor's axis. The model's thread stands on the turning axis. One of the two
-   has to give, which is the first choice above made again at another zoom.
-4. **One envelope, not two.** The machine draws its own patch of the membranes and the wall, opened by a wedge.
-   The model has those shells already.
-5. **The machine's materials.** What each role of a part wears is kept inside the Scope view's machine view
-   (`src/lenses/machine_view.js`), and would move to where both can use it, as the cell's did.
+**Built: the motor at a thread's foot** (section 17.6). Of the five needs: (1) the turn swept is not needed, since the
+machine draws no blur of its own: its marks show as much of themselves as their thread does, and where the thread is
+wholly its swept form they are not drawn; (2) its parts that turn are given the run's angle by standing in the thread's
+own frame, and `MachineMotion` is not used; (3) one thread: the hook is drawn straight along the turning axis and the
+machine file's start of the filament is not drawn, the thread beginning where the file's junction ends; (4) one
+envelope: the file's own patch of the membranes and the wall is not drawn, and how far its rings stand from the model's
+shells is said, never fitted; (5) the materials: what each role wears (`ROLES`) is exported from
+`src/lenses/machine_view.js` and worn by both.
 
 ## 10. The path a body has taken
 
@@ -1042,9 +1046,7 @@ between them:
   the reader's interpolation, which the run did not save, and the path does not reach to it.
 - **Whole** draws all of it, the part still to come fainter.
 
-Each arm has its own path, of its own run. With two arms each path is drawn within its own arm's room in the
-picture, so that no run's path runs through the other's: several paths overlaid in one space wait for what a
-package says of how its runs compare.
+Each arm has its own path, of its own run. With two arms side by side each path is drawn within its own arm's room in the picture, so that no run's path runs through the other's; in one space (section 11), where the package says the runs share their coordinates, both paths are drawn in that one space.
 
 **Colour along it.** Where "Colour by" names a quantity the run records for the path's entity, the path takes
 its colour on the scale the view already made:
@@ -1082,8 +1084,7 @@ the charts use for a part), written with the package's own name when the choice 
 **The words.** The legend has the path's own key, "The path of …: its saved places, joined". The note that
 stays in the legend's view says that the path is the run's saved places joined straight from each to the next
 and, where a quantity colours it, that its colour is that recorded quantity where the body then was; the words
-that scroll say where it breaks, how much of it is drawn, the rule of its colour in full, that each run's path
-is drawn within its own room, and that it is two pixels wide whatever its distance. What could not be read is
+that scroll say where it breaks, how much of it is drawn, the rule of its colour in full, that each run's path is drawn within its own room (in one space, that both are drawn there, as the package says their places share one world), and that it is two pixels wide whatever its distance. What could not be read is
 said on the card: a path whose places did not come draws nothing, and one whose colour's values did not all
 come keeps its own ink, never the look of no value. With a path drawn, as with a
 body model, the note that stays keeps to the marks, so that the keys are read whole.
@@ -1137,3 +1138,3068 @@ What the numbers say:
   A quantity saved at the path's own times could be read from its arrays whole (as a chart's series is), far
   faster; that is not built.
 - **Nothing here was measured on a quiet machine,** and nothing in software.
+
+## 11. A comparison's view
+
+Built on 9 December 2026 on the lane's local branch of revision 2.0 (`spatial-replay-20`), and not promoted: how the
+view shows the comparisons a package states (`COMPARISONS.md`, "How the view would draw it" and "What the view must
+never draw"). It reads what step 2 of revision 2.0 holds (the manifest's `parameters` and `comparisons`, a run's
+`parameters` and `replicate`), and changes nothing in the contract.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| A package's cases and their repeats, the arms of any comparison by the opening's one rule, the opening, the comparisons that can be read, the value a case gives a parameter, a run's model in its own view's words, the track that corresponds | `src/spatial/comparisons.js` (`casesOf`, `armsOf`, `openingOf`, `comparisonsOf`, `valueOf`, `modelWordsOf`, `pairedTrack`) |
+| What is charted of a comparison, with no page: a value read by the reader's own rule without a seek of the run's own, the difference, a sweep's points and their places, its scene, the limits | `src/charts/compare.js` (`sampleAt`, `sampleNow`, `differenceOf`, `differenceScene`, `sweepModel`, `sweepPlace`, `sweepScene`, `LIMITS`) |
+| The choice, held by the lens and read by the card and the legend; what each kind adds, one class each in a table; the card's section; the sweep's chart and the difference's | `src/lenses/spatial_compare.js` (`ComparisonChoice`; `KINDS`: `ControlShown`, `SweepShown`, `ModelsShown`; `SweepChart`, `DifferenceChart`) |
+| The lens's side: a comparison chosen, a repeat in an arm's place, the space, no run open, one origin and one unit in one space | `src/lenses/spatial.js` (`setComparison`, `setRepeat`, `setSpace`, `rest`, `together`, `unitScale`) |
+| The card: the section in its place, the lists of runs with each refused pick, the chart of every repeat | `src/lenses/spatial_card.js`, `src/lenses/spatial_chart.js` |
+| The legend: each arm's tone in one space | `src/lenses/spatial_legend.js`, `src/lenses/spatial_path.js` |
+| The timeline: a change's events marked (`marked`, `is-marked`), and the hatch where any arm shown has no state | `src/ui/timeline.js`, `src/spatial/playhead.js` (`timelineRun`) |
+| The address | `src/ui/viewer.js` |
+| The command line | `tools/chart_replay.mjs` (`--compare`, `armsAsked`) |
+| The packages its checks read, made from the fixture `comparisons` | `tools/lib/spatial_compare_packages.mjs` |
+
+**What the card shows.**
+
+- **The comparisons,** under "Comparison", each by its label with its kind ("The setting held, and the setting
+  changed · a control"). The package opens on its first, unless the address names another (`compare=`) or its document of hints names runs or a comparison to open on (section 18.1). One chosen sets the arms by the rule the opening is: of a
+  control, the control and the first other case; of a sweep or two models, the first two cases; of a case, its first
+  run in the manifest. Its runs are lined up at its `aligned_at` (the lineup the card already offers, its offset said),
+  and a control's changed tracks are charted first. The visitor may still put any run beside any other under "Run" and
+  "Beside it": the comparison stays chosen, and the card then says that the runs shown are not its arms, and draws
+  nothing of what it states on them (no change marked, no difference, no pairs).
+- **What it says,** in the package's words, quoted, and its arms, a refused pick named as one with its reason.
+- **A control:** what was changed in the package's words; the parameter's label and its two values, the case's and the
+  control's, with its unit ("no unit" for `1`); its events, which are marked on the timeline (their stop in the mark's
+  tone, and the change's words in what the stop says, naming the arm whose run has them); its tracks, charted first;
+  and "What was changed is the package's statement: the view repeats it, and concludes nothing from it."
+- **Repeats:** where an arm's case has several runs, "Repeat 0", "Repeat 1", and so on, the one in space pressed. A
+  press puts that repeat in the arm's place and keeps the lining up. On the card's chart every repeat is a line in its
+  case's tone, the one in space the wider. Nothing is worked out across repeats.
+- **The difference,** under the card's chart, where the comparison chosen is a control or two models and the arms are
+  its arms: "Worked out by the viewer: <the later> less <the control>, <the track>". Its points are marks, never joined:
+  filled where both runs saved a sample at one time on the playhead's clock, a ring where only one did and the other's
+  value is its own track's policy's there, read by the reader's `sample` at that run's own time. A run with no value
+  there (a gap, a masked sample, a track kept at its saved samples only, a partial run) gives no point. The words under
+  it count both kinds, say that it is the viewer's and not recorded, which is taken from which, and, lined up, the
+  fixed offset.
+- **A sweep:** "Chart against the parameter" (each quantity of one number the sweep's runs record), and the chart: at
+  the playhead's time, one mark for each run at its parameter's value across and its own value up, by its own track's
+  policy at its own time (lined up, by its own event); the repeats of a case at one place; a run with no value then a
+  ring, its title saying why; a refused pick a cross at its own place, its reason in its title and under the chart.
+  With two parameters, a grid: across and up the two parameters, each mark's fill the value on a scale of tones of the
+  viewer's own, repeats side by side at one place. The marks are made once for a choice and placed at each move of the
+  playhead, with no element made then.
+- **Two models:** each run's model in its own view's words (each physical approximation that applies to the whole run:
+  its `model`, else its `says`), never the manifest's parameters; "What they were given alike", the package's `same`;
+  and the pairs: a track charted, or differenced, against its partner in the other run.
+- **Side by side, or in one space,** under the comparison: offered only where it says `same_world: true`, the arms
+  shown are its arms, both runs give their lengths in units of the contract's table, and the runs' own shapes are drawn.
+  Otherwise the card says why, as "The package does not say that these runs share their coordinates: they are drawn
+  side by side."
+- **Where no run is open:** where neither arm of a comparison is a run, or the first comparison cannot be read, the card
+  says why (with the reader's problems where it cannot be read), lists the comparisons, and offers every run to show;
+  nothing is drawn.
+- **A refused pick** keeps its place, with its reason, in the card's words, in the comparison's words of its cases and
+  on a sweep's axis. It is never offered among the runs to show, which are runs only (a row of the browser check held
+  that before, and still does).
+
+**In one space.** Both arms stand about one origin: the middle of what both runs' shapes pass through, in the first
+arm's unit, the second's lengths brought to it by a power of ten between `m`, `mm`, `um` and `nm`; a part kept in the
+middle is the first arm's, and the second is centred on the same place of the world. Each arm is drawn in its tone (the
+first in the page's accent, the second in the card's orange; an illustration in a paler mix of it, a mark in a deeper
+one), the legend names each ("<run>: its tone") and says that the package says the coordinates are shared. A press
+picks from either. No name stands over the picture, the light falls as on one arm, and the paths of both are drawn in
+one space. Colour by value is not offered there, since each run is told by its tone; chosen, one space lets it go.
+
+**The address's words.** `compare=<comparison_id>`: the comparison shown, written with the package's own name when it
+is chosen; a link opens on it, and one the package does not state is said so on the card, which then opens as it
+always does. `space=one`: the arms drawn in one space, where that may be. Both stand beside `body=`, `path=` and
+`charts=`, each under its own key, and a way back to the landing takes them away.
+
+**The command line.** `tools/chart_replay.mjs` charts the runs the page opens on where `--runs` names none: the arms of
+the first comparison, an arm that is a refused pick alone left out and said (exit 2 where neither is a run); `--compare
+ID` the arms of that comparison by the same rule. `--list` names each comparison with its arms.
+
+**What the view never draws, held by checks** (`tests/spatial_view.test.mjs`, and the browser check's rows that begin
+"comparisons:"), each with a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A refused case as an empty run | No arm, and no valued mark of a sweep, is a refused pick; on the page, the card's words where neither arm is a run and each refused pick in the list | An arm that is a refused pick; a refused point given a value |
+| A partial arm as a whole one | No point of a difference where either run has no state; the timeline hatched where any arm has none | A point where the partial run has none |
+| A difference across units, or between tracks that do not correspond | The difference's second track is the first's partner by the pairs, of one unit | Its partner swapped for another track; units that differ |
+| Time stretched to line runs up | Each arm read at the playhead's time moved by one fixed offset | A lineup that scales time |
+| Two runs in one space without `same_world` | Arms at one place only where the comparison says `same_world` and they are its arms | Two models forced into one space |
+| A mean or a band of repeats as recorded | Every line of a chart is a recorded run; none is worked out across repeats | A mean among the lines |
+| A cause | No word of cause in the card's own words, the package's quoted | A sentence that the change caused what followed |
+| A verdict | No word of a verdict in them | A sentence that one case did better |
+
+**The limits** (`COMPARISONS.md`, "What the reader keeps"; provisional): two arms in space; at most 32 runs on one
+chart. The card's chart gives each arm 16 (its run in space and 15 of its other repeats) and says which, with "Chart
+the next repeats"; a sweep charts 32 runs and says which, with "Chart the next runs"; a refused pick keeps its place
+whichever runs are charted.
+
+**The choices of the view,** each the lane's, confirmed as built by the lead on 10 December 2026 (`FOR_THE_LEAD.md`,
+"Revision 2.0 read, and every open choice answered", O5): side by side is the default where `same_world` is true, and
+one space the visitor's; of two models, the second arm less the first; in one space no colour by value and no body
+model; the comparison chosen stays chosen when other runs are put in space; the grid's scale of tones.
+
+### What it costs: measured, 9 December 2026
+
+With `tools/measure_spatial.mjs` (section 6), which now takes `--compare ID` and `--space one`, on the fixture
+`comparisons` (invented numbers: five runs of one shaft and a body, five saved times each, 32 files and 81,607 bytes
+packed), opened by its address: its control side by side, the same in one space, and its sweep with the card's chart
+of it. Each in a window of 1440 by 900 with one browser on one core (processors 12 and 28), on the graphics card (the
+page reported an L4 through Vulkan each time), with the samples of section 6: 5 openings, 199 seeks in 5 rounds, 5
+plays and 5 more with each frame's cost. Two sessions a few minutes apart, the machine shared with other work (a load
+average of 3 to 10 over 32 processors). No budget is set from them.
+
+| | Side by side, first | In one space, first | The sweep, its chart on the card | In one space, again | Side by side, again |
+| --- | --- | --- | --- | --- | --- |
+| Load average, start to end | 3.2 to 5.6 | 6.4 to 10.0 | 10.0 to 8.9 | 7.1 to 5.6 | 5.6 to 4.3 |
+| First picture, from the navigation's start: median (least to most) | 1.83 s (1.45 to 1.89) | 2.56 s (2.54 to 3.69) | 1.79 s (1.57 to 2.05) | 1.52 s (1.46 to 2.10) | 1.70 s (1.50 to 2.03) |
+| From the page holding the view to that picture, median | 0.45 s | 0.61 s | 0.42 s | 0.41 s | 0.43 s |
+| Fetched while opening | 23 files, 68,024 bytes | 23 files, 68,024 bytes | 24 files, 68,078 bytes | the same as first | the same as first |
+| A seek that needs no fetch, to the end of the frame that draws it: median (95 in 100 under) | 18.5 ms (28 ms) | 27.3 ms (42 ms) | 18.0 ms (19 ms) | 17.8 ms (26 ms) | 18.0 ms (19 ms) |
+| Between frames while playing: median (95 in 100 under) | 33.2 ms (46 ms) | 20.7 ms (45 ms) | 16.7 ms (23 ms) | 16.7 ms (21 ms) | 16.7 ms (22 ms) |
+| The page's own work in a frame, and its draw alone, median | 11.9 ms and 5.8 ms | 5.3 ms and 1.4 ms | 5.8 ms and 1.3 ms | 4.8 ms and 1.3 ms | 4.8 ms and 1.3 ms |
+| The sweep's marks placed for one time of the playhead (3 runs charted, 1 refused point), median (95 in 100 under) | | | 0.2 ms (0.4 ms) | | |
+| More of the page's heap after 200 seeks | 0.85 MB | 0.85 MB | 0.87 MB | 0.85 MB | 0.85 MB |
+| Geometries and textures held, and the reader's stores' bytes, the same after every round | 9, 9, 363 B | 9, 9, 363 B | 9, 9, 390 B | 9, 9, 363 B | 9, 9, 363 B |
+
+Every play reached its run's end (5 of 5 in each column), the look gave up no step, and no column had a script error.
+
+- **Both arms in one scene cost what two side by side cost.** In the second session, with the machine at a load of 4 to
+  7, one space and side by side both played at the screen's rate (16.7 ms between frames), with the same work in a frame
+  (4.8 ms) and the same draw (1.3 ms). The first session's columns differ by more than that, and in no one direction
+  (side by side the slower while playing, one space the slower to open), as the load rose from 3 to 10: one opening and
+  one play of each is no finding.
+- **The sweep's chart costs a fifth of a millisecond at a move of the playhead,** for three runs, a sample read of each
+  by the reader's own rule and four marks placed: no element is made, each mark's place is worked out anew (a small
+  list) and written only where it changed. Its range is read once, when the chart is made. Its
+  opening fetched one file and 54 bytes more than the control's, whose arms and charted runs are others, and it added
+  nothing to a frame that the measurement could tell.
+- **Nothing but the heap grew over the seeks,** and the heap by what it grows for the rotor (section 6).
+- **Not measured:** a package of 32 runs on one chart, which is the limit's own question ("What the reader keeps"); a
+  real package's overlay; anything in software.
+
+## 12. A field given by a rule, drawn
+
+Built on 9 December 2026 on the branch `spatial-replay-20-field-view`, made from the lane's local integration branch
+`spatial-replay-20`, and not promoted: how the view draws a field whose every epoch is a rule (`FIELDS.md`, "How the
+view would draw it" and "What the view must never draw"; the data is step 3's, its "Built"). It reads what the reader
+gives (`run.fields`, `run.field`), and changes nothing in the contract, the reader or the validators. The view now draws `field_rule@1` (it is in the lens's `DRAWS`): before, it refused a package that requires it, by name.
+Its choices (`FIELDS.md`, "How the view would draw it") were confirmed as built by the lead on 10 December 2026 (O7).
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| The choice, held by the lens and read by the card and the legend: the field shown, how it is drawn, the slice's place and turn, the level's value, the scale's ends and how they were found, whose field in one space, the timeline's marks, the address | `src/lenses/spatial_field.js` (`FieldChoice`) |
+| Each way of drawing it, one class each in a table (`DRAWINGS`): build (made with the arm's guest), place at a state (`setEpoch`, `lay`) and release (`dispose`) | `src/lenses/spatial_field.js` (`FieldSlice`, `FieldLevel`) |
+| One arm's field, lent to its scene as a path is, and placed with the shapes at each time: the epoch at the time, the group where the field's frame and the picture's origin put it | `src/lenses/spatial_field.js` (`FieldGuest`), `src/lenses/spatial_scene.js` (`setField`) |
+| A plane cut by a box, a level surface of a rule, a rule's exact ends, the address's words read | `src/lenses/spatial_field.js` (`cutBox`, `levelOf`, `ruleEnds`, `parseField`) |
+| The lens's side: the field chosen, the scale shared with a quantity sampled from the field, the scene in sight, the look while a field is shown | `src/lenses/spatial.js` (`setField`, `fieldChanged`, `shareScale`, `sightOf`, `lendFields`, `dress`) |
+| The card's section, beside "Colour by", and its words at the playhead | `src/lenses/spatial_card.js` (`fieldControl`, `readout`) |
+| The legend: the field's scale, keys and notes | `src/lenses/spatial_legend.js`, `fieldLegend` |
+| A probe: its id and its panel | `src/lenses/spatial_ids.js` (`fieldId`), `src/lenses/spatial_inspector.js` (`PickedField`) |
+| The scale's table and map for the graphics card | `src/lenses/spatial_colour.js` (`continuous`: `map`, `table`) |
+| A quantity's name with its field's | `src/spatial/fields.js` (`sampledFrom`, `sampledName`), read by `src/charts/sheet.js` and the card |
+| The timeline's marks of the epochs, and the address's `field` | `src/ui/timeline.js` (`marks`), `src/ui/viewer.js` |
+| The packages its checks read, made from the fixture `field-rule`; its rows of the browser check; its bench package of 2,000 bodies | `tools/lib/spatial_field_packages.mjs`, `tools/lib/spatial_field_rows.mjs`, `tools/lib/spatial_test_packages.py` (`field-many`) |
+
+**What the card shows.** Under "Field", beside "Colour by": "None", as a package opens unless the address or its hints name a field (section 18.1), and each field any run
+shown states, by its label with its unit ("The level of the medium (no unit)"). Chosen:
+
+- **Each run's epoch at the playhead,** its rule's form and numbers with their units, its region and its origin, in the
+  run's own words where it has any ("Epoch “gradient”: a gradient: 2 at (0, 0, 0) nm, changing by (0.03125, 0, 0)
+  1/nm, in the box from (-64, -64, -16) to (64, 64, 16) nm. Origin: prescribed (fixture): ..."); where no epoch holds
+  the time, that it has no value anywhere.
+- **Drawn as:** "Slice" and "Level surface", pressed or not, one at least. The slice: "Across" x, y or z, "Place" (a
+  slider over where the field's boxes, or the scene in sight, reach along that axis, in the run's length unit) and
+  "Turn" (up to 80 degrees toward the next axis). The level surface: "Level" (a slider over the scale), and, where an
+  arm draws none, why: a uniform field and a gradient of zero have none; a step's plane is drawn as a jump; a value the
+  field never has in its region.
+- **The scale:** "From the rule's own numbers", or "Set by hand" with its least and greatest, as a chart's scale.
+- **In one space,** "Field of": whose field is drawn.
+
+**How it is drawn.**
+
+- **A slice** is the plane cut to its epoch's box (or, for a rule that holds everywhere, to the scene in sight: what
+  the run's shapes pass through at the times the opening view looks at, with a quarter of the fitted extent about it,
+  never past the arm's room), worked out in 64 bits as a polygon of three to six places. Its colour is worked out by the
+  graphics card at each fragment from the epoch's numbers in 32 bits, the place given about a base of the field's frame
+  so that 32 bits hold it, and read from the scale's own table of linear colours: the same table, and the same map from
+  a value to its place on it, as every shape coloured by value. Outside every epoch it has the look of no value. It is
+  unlit and opaque, outside filmic light and contact shade, and its edge is drawn in the page's ink.
+- **A level surface:** for a gradient, the plane where the rule gives the value, `at + ((value - v) / |g|²) g`, across
+  `g`, cut to the box, in that value's colour; for a step, its plane through its point across its normal, cut to the
+  box, each face in its own value's colour and hatched, as a jump; none for a uniform field or a gradient of zero.
+- **Time.** The epoch at a time is the reader's own (`epochAt`, on the playhead's side): at an epoch's first instant
+  the picture changes from one rule to the next, nothing blended; on the side `before`, the earlier rule. The timeline
+  marks where the field's epochs change (`tl-extra`), dashed, beside the run's events, never counted as events.
+- **One scale** (`FIELDS.md`, "Built", the scale's ends for a rule): the least and the most the rule gives over the
+  region in sight, in every epoch of every run shown, read at the eight corners of each box by `run.field`; with a
+  quantity sampled from the field that colours the bodies, its recorded range too, and the bodies and the slice drawn on
+  the one scale object. While a field is shown, "Colour by" offers only such a quantity. The legend gives the field's
+  label and unit, how the ends were found, and that the picture's colours are the graphics card's in 32 bits while
+  every number shown is the reader's own in 64.
+- **A probe:** a press on a slice or a level surface chooses `spatial-field:<run>:<field>:<x>,<y>,<z>`, the place
+  pressed in the field's frame. Its panel gives `run.field` there at the playhead: the value with its unit and in full,
+  the place and the frame, the epoch with its rule, its form, the origin, and how it was got; or "No value" with the
+  reader's reason (`outside_region`, `outside_epochs`, `outside_run`).
+- **In a comparison:** both arms draw their fields on one scale, each within its own room in the row; the card gives
+  each arm's rule beside "What was changed", which say the same where the change names the rule's parameter (the
+  fixture's `rise`: 0.03125 1/nm in the rising run, none in the control's uniform rule). In one space one run's field is
+  drawn at a time, the first's unless chosen, and the legend says whose; the scale stays both runs'.
+- **A quantity sampled from the field** is charted as recorded, by its own track's policy, and named with its field
+  ("The level each body met, sampled from The level of the medium").
+
+**The address's words.** `field=<field id>`, and after it, separated by `;`, each choice that is not the view's own:
+`drawn=slice+level` (or `level`), `across=x` (or `y`; `z` is the view's), `at=<number>` (where the slice crosses its
+axis, in the first run's length unit), `turn=<degrees>`, `value=<number>` (the level surface's), `ends=<least>:<most>`
+(the scale set by hand), `of=<run id>` (whose field in one space). A word the view does not read is said on the card,
+and the field is drawn as the view would draw it. It stands beside `body=`, `path=`, `charts=`, `compare=` and `space=`.
+
+**For a builder who reads the field: `run.field`.** `run.field(fieldId, [x, y, z], time, side = "at")` answers `{
+status: "stated", value, unit, epoch_id, form, origin }` or `{ status: "unavailable", why, reason }` (`no_field`,
+`outside_run`, `outside_epochs`, `outside_region`, `malformed`), synchronously: a rule is JSON alone. The view calls it
+for every number it shows: the scale's ends (at the corners of each box), a probe's value, and the checks' reading of
+each pixel against the scale's colour for that value.
+
+**What the view never draws, held by checks** (`tests/spatial_view.test.mjs`, "a field given by a rule", and the browser
+check's rows that begin "fields:"), each with a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| Anything outside a region, a rule past its box | Each place of a slice of a box's epoch lies in the box; on the page, a place 6 nm past the box's face shows what stands there without the field | The slice laid as if the rule held everywhere |
+| A colour of the scale where the field has no value | Outside every epoch the slice's colour is one of the two tones of no value (read off the picture), and its form is none | A field that keeps its last epoch's rule |
+| Anything between two epochs | Just before the change the gradient's value at a place, at it the step's, each the reader's, read off the picture | A picture read on the side before at every time |
+| A volume's fog as an amount | No volume is drawn, and every drawing of the field is opaque | A slice drawn half see-through |
+| Anything between saved times but by the track's policy | Bodies coloured by the level they met, kept at its saved samples only once the level steps: at a saved time each mark is its recorded value's colour on the field's scale, between two each is painted in the look of no value | A scene that colours them between two saved samples from the one before |
+| Ends read by sampling | No place of 400 in each box and each epoch gives a value past the ends | Ends read at the middle of each box |
+
+### What it costs: measured, 9 December 2026
+
+With `tools/measure_spatial.mjs` (section 6), which now takes `--field WORDS` (the address's `field=`) and `--own NAME`
+(one of the view's own bench packages): the fixture `field-rule` (two runs of three bodies, 11 files and 27,768 bytes
+packed) with no field, a slice and a level surface of 2 (`--field level`, `--field "level;drawn=level"`); and
+`field-many`, the fixture's rising run with 2,000 bodies in a grid moving through the same field (invented numbers, 7
+files and 1,808,360 bytes packed, made by the tool from `tools/lib/spatial_test_packages.py`), the same three ways, in
+two sessions, the second in the other order. Each in a window of 1440 by 900 with one browser on processors 12 to 15
+and 28 to 31, on the graphics card (the page reported the L4 through Vulkan in every run, and the card's log said so
+for each browser), with the samples of section 6: 5 openings, 199 seeks in 5 rounds, 5 plays and 5 more with each
+frame's cost. The machine was shared with other work, at a load average of 2.5 to 11.5 over 32 processors. Revision
+`444fce44c`; the runs after the first were made while comments and these documents were being written in the
+checkout, which the tool records as changes not committed. No budget is set from them.
+
+| | Fixture: no field | Fixture: slice | Fixture: level surface | 2,000 bodies: no field | 2,000 bodies: slice | 2,000 bodies: level surface |
+| --- | --- | --- | --- | --- | --- | --- |
+| Load average, start to end (second session) | 3.3 to 3.8 | 3.6 to 3.1 | 3.1 to 3.4 | 3.4 to 2.5 (9.3 to 6.3) | 2.5 to 8.1 (11.5 to 9.4) | 8.1 to 11.1 (11.5 to 11.5) |
+| First picture, from the navigation's start: median (least to most) | 1.40 s (1.37 to 2.09) | 1.69 s (1.39 to 1.86) | 1.42 s (1.33 to 2.22) | 1.76 s (1.64 to 2.20); 1.89 s | 2.12 s (1.99 to 3.48); 2.47 s | 2.74 s (2.06 to 3.46); 2.02 s |
+| From the page holding the view to that picture, median | 0.27 s | 0.28 s | 0.29 s | 0.55 s; 0.60 s | 0.73 s; 0.67 s | 0.87 s; 0.66 s |
+| A seek that needs no fetch, to the end of the frame that draws it: median (95 in 100 under) | 14.7 ms (18 ms) | 15.2 ms (19 ms) | 18.0 ms (19 ms) | 17.8 ms (19 ms); 17.7 ms (19 ms) | 20.5 ms (28 ms); 20.0 ms (29 ms) | 23.8 ms (40 ms); 19.1 ms (25 ms) |
+| Between frames while playing: median (95 in 100 under) | 16.7 ms (19 ms) | 16.5 ms (20 ms) | 16.5 ms (19 ms) | 17.9 ms (22 ms); 18.9 ms (23 ms) | 21.1 ms (30 ms); 20.5 ms (27 ms) | 25.6 ms (36 ms); 20.2 ms (26 ms) |
+| The page's own work in a frame, and its draw alone, median | 2.1 ms and 0.7 ms | 2.5 ms and 0.8 ms | 3.4 ms and 0.8 ms | 5.1 and 1.0 ms; 5.4 and 1.0 ms | 6.8 and 1.9 ms; 6.4 and 1.8 ms | 7.6 and 1.9 ms; 6.6 and 1.8 ms |
+| More of the page's heap after 200 seeks | 0.73 MB | 0.80 MB | 0.82 MB | 0.59 MB; 0.59 MB | 0.65 MB; 0.66 MB | 0.67 MB; 0.68 MB |
+| Geometries and textures held after the seeks | 3, 9 | 7, 11 | 5, 9 | 2, 9 | 4, 10 | 4, 9 |
+
+Every play reached its run's end (5 of 5 in each), the look gave up no step, and no run had a script error.
+
+- **A field costs a frame little,** and the same whichever way it is drawn. At the fixture's size, a fraction of a
+  millisecond of the page's work and a tenth of a millisecond of its draw; with 2,000 bodies, about a millisecond of
+  work and 0.8 ms of draw in both sessions, the slice and the level surface alike (a slice works the rule out at each
+  fragment, a level surface draws one colour, so the rule's work at a fragment is not what costs: what does is not told
+  apart by these numbers). With 2,000 bodies a field drawn played at 20 to 21 ms between frames where none played at 18
+  to 19, in the second session at a load of 9 to 11.
+- **The first picture** with a field is within the spread of the one without at the fixture's size, and some 0.1 to
+  0.6 s later with 2,000 bodies, as the load rose; a field adds nothing that is read or fetched (a rule is JSON).
+- **What it holds,** in each arm that draws it: a slice two geometries (its polygon and its edge over the same six
+  places) and one texture (the scale's table, 3,073 entries of four 32-bit numbers, 48 KiB); a level surface two
+  geometries, which the graphics library holds only once it has been drawn. Nothing grew over the
+  seeks but the heap, and that by what it grows without a field.
+- **Since measured:** the card's words of each run's rule, which it read at every frame, are now written once for each
+  epoch and kept (`FieldChoice.nowWords`). Nothing else of the drawing changed after these runs.
+- **Not measured:** anything in software; a field in one space or side by side with a comparison's two arms at 2,000
+  bodies; the browser check's own pixel readings, which are checks, not measures.
+
+### For a field given on a grid (step 6)
+
+Built, section 14. What was ready stayed as it was: the choice and everything round it (the card's section, the
+address's words, the one scale shared with a quantity sampled from the field and the visitor's ends, the legend's notes,
+the timeline's marks of the epochs, one space and a comparison's arms, the probe's id and its panel), `FieldGuest`'s
+placing by frame and epoch, `cutBox`, the packages' helper, and the checks' way of reading a pixel against the reader's
+own value. What changed, as this subsection said it would:
+
+- **The slice's colour,** in an epoch on a grid, is a texture of the grid's values at the level read, read by the grid's
+  own `between` (nothing blended between `cell` values or `sample_only` nodes; `linear` nodes blended by hand), and
+  blended in the shader between two saved times by the track's policy, within its `max_gap_s`: the picture now changes
+  between epochs too.
+- **The ends** of a grid are the chunks' least and most at level 0 (`run.fieldRange`), read and not worked out, joined by
+  a rule's epochs' own (`ruleEnds`); the scale's words say which.
+- **Reading:** a guest says what a time needs and asks for it (`FieldGuest.asks`, `GridSource.request`), and the page is
+  not at rest meanwhile (`pending`); since 18.9 nothing waits for it: the bodies are placed at every frame, and the field
+  shows the picture drawn last, said with its time, or the look of loading where its rows are not read, or
+  not yet held by the run's whole check (section 18.2: then nothing is read and nothing waits for them).
+- **The probe's words** give the cell or node, the saved time or the blend, and the level read (`PickedField.gridPanel`),
+  and the coarser level's value while level 0 is read.
+- **An epoch on a grid** is drawn from its values; `boxOf`, `levelOf`, `ruleEnds` and the legend (`gridLegend`) read a
+  grid as well as a rule.
+- **A volume** is drawn of a grid, with the legend's words that its opacity is the picture's own and no amount. The row
+  "no fog" of this section stands for a rule, which is never drawn as a volume; the grid's rows hold the volume's words.
+
+## 13. A population, drawn
+
+Built on 9 December 2026 on the branch `spatial-replay-20-population-view`, made from the lane's local integration branch
+`spatial-replay-20` at `34d229972`, and not promoted: how the view draws a population (`POPULATIONS.md`, "How the view
+would draw it" and "What the view must never draw"; the data is step 5's first half, its "Built"), but a large sheet and
+a recorded summary, which the second round drew (section 13.1, below). It reads what the reader gives (`run.entitiesAt`, `run.population`,
+`run.member`, `run.sample` with a member's id), and changes nothing in the contract, the reader or the validators. The view
+now draws `populations@1` (it is in the lens's `DRAWS`): before, it refused a package that requires it, in words.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| A population's shape as a kind of the scene's (`CrowdKind`, in `KINDS`' place for any shape that names a population): its form's pieces in the shape's frame (`recipe`), its reach, what colours it, and the shapes not drawn yet (`undrawnCrowd`) | `src/lenses/spatial_kinds.js` |
+| Its drawing, one in each arm's scene, with the scene's three calls (build, place at a state, release): its two meshes, its two buffers, the kernel that writes them (`writeMembers`), each member's detail by its size on the screen, a press's ray, its colour; the picture's own lineage (`LineageDrawing`); the viewer's own count and histogram (`aliveCount`, `histogramOf`); what the visitor chose (`PopulationChoice`: lineage, the histogram's quantity, the address's `population`) | `src/lenses/spatial_population.js` (`CrowdDrawing`) |
+| The scene's side: a crowd among its drawings (`crowds`), a followed member's own shape coloured by its population's quantity, read alone by its id | `src/lenses/spatial_scene.js` |
+| A member's panel (`PickedMember`); the population's own entity's (its members alive, each a press away); the list's one line and a member found by its number (`sections`, `membersAsked`) | `src/lenses/spatial_inspector.js` |
+| The card's section (`populationControl`, `crowdReadout`), a member in "Keep in the middle" | `src/lenses/spatial_card.js` |
+| The legend's notes and the lineage key | `src/lenses/spatial_legend.js` |
+| A member's path: its saved places on its population's position track, or its pose track's where it has none (17.5), or its own pose's, read by the reader's own rule (`sourceOf`; `readPlaces`, `src/spatial/places.js`) | `src/lenses/spatial_path.js` |
+| What a member's chart reads at most (`memberFits`; its series is the reader's own, `series.read` with the member's id); a series on a population's track that names none, or a member of no table | `src/charts/members.js`, `src/charts/sheet.js` |
+| The lens's side: the member chosen (`chosenMember`), kept in the middle (`memberPlace`), found by number (`findMember`), the address's `population` (`setPopulation`, `setLineage`, `setHistogram`) | `src/lenses/spatial.js` |
+| The address's `population`, and the list asked again as words are typed in it | `src/ui/viewer.js` |
+| The packages its checks read: variants of the fixture `populations` (every form, a gap past `max_gap_s`, `sample_only`, a run that saved only some, a see-through shape), and two runs of bodies in a medium (`bodies-in-medium`); the browser check's rows | `tools/lib/spatial_population_packages.mjs`, `tools/lib/spatial_test_packages.py`, `tools/lib/spatial_population_rows.mjs` |
+| What a population's drawing costs (`--packed`, `--population`) | `tools/measure_spatial.mjs` |
+| A population's quantity offered to the command line, one member by its id | `tools/chart_replay.mjs` (`--list`) |
+
+**How it is drawn.**
+
+- **One draw for each shape of a population, however many members, and a second for its flat marks.** The form's
+  triangles are made once (the pieces its kind draws an entity with, in the shape's frame and the run's unit: a heading's
+  rod, tail and head; a capsule's shaft and caps; a form's unit form turned and sized from its declaration), and for each member drawn eleven numbers of 32 bits stand in one buffer: its place about the picture's local origin (section 3), its heading in the picture, its value, and its own turn (for a shape placed by a pose track, the frame's turn after the member's recorded one; for any other, none: section 17.1). The graphics card turns each vertex by the frame's turn, sizes it to the
+  picture, turns it by the shortest turn from the form's axis onto the member's heading, and moves it to the member's place. A member of a shape placed by a pose track is turned by the turn in its row in place of those two (section 17.1). The places are composed in 64 bits on the processor, each member's place in the world from its frame and less
+  the origin, and narrowed only as they are written. Nothing is made at a frame and nothing for a member: the reader gives
+  every member's state as one typed array (`run.entitiesAt`, its values and its `valid`), one kernel writes both buffers
+  from it (`writeMembers`), and the drawing keeps nothing else of a member but each one's number beside the buffers, for a
+  press. Both buffers are made once, for the population's largest epoch.
+- **Every form a population's shape may have** (the contract's table, `NAMES.population_shapes`): a marker, a sphere, a
+  capsule, a heading, an ellipsoid, a cylinder, a ring, a cone, a box and a helix. A heading turns to its direction
+  track; a capsule, a cylinder, a ring, a cone and a helix turn to one where the shape names it (from their declared
+  axis, by the shortest turn); a marker is a point, always a flat mark of the screen's six pixels.
+- **One the view does not draw yet**, named with why, and the package is not played, as a kind it has no class for is: a see-through one (its glass would want an order among every member). A shape placed by a pose track of the population is drawn since section 17.1, each member turned by its recorded turn.
+- **Detail by its size on the screen.** A member whose form reaches across fewer than three pixels from its place is
+  drawn as a flat mark: a disc of two triangles of its own size on the screen, never under a pixel in radius, shaded as a
+  bead and in its colour. Each member is judged by its own distance from the camera when it is written, and again where
+  the camera alone moved (`resplit`, with no run read). The legend says that this is the picture's detail and not the
+  recording's.
+- **Only what is recorded.** A member is written where the reader gives its place (and its heading, for a shape that
+  follows one) at the time, on the side: never outside its life, where its mask is 0, or between two saved samples
+  further apart than its track's `max_gap_s` or kept at its samples only. A daughter is there from its first sample, at its
+  parent's last place. Nothing splits, grows or fades: there is no per-member size or opacity at all.
+- **The followed few** are drawn by their own shapes from their own tracks, at their own finer step, and the population's
+  shape leaves them out (each one's number, read once from the run's shapes; a walk beside the table's numbers, both in
+  order). A followed member's own shape takes its value on its population's quantity, read alone by its id.
+- **Colour by a member's quantity:** one rule. The scale is made as any quantity's (`scaleOf`, `src/lenses/spatial_colour.js`,
+  its range from the index over both runs shown); each member's value is written as its place on the scale's table by the
+  scale's own map (`a value + b`), in 64 bits on the processor, and the graphics card reads the scale's own table there,
+  as a field's slice does. A member with no value at the time is written -1 and drawn in the look of no value (its two
+  greys in bands along the form, or a half each of a flat mark). A category is written as its place among its words, its
+  tone the scale's own. With a field shown, a quantity sampled from it is drawn on the field's scale (`shareScale`), as for
+  entities. Neither the form nor its flat marks take part in contact shade, whose stand-in materials would not place each
+  member; the forms cast shadows through a depth material of their own that places each member as the picture does.
+- **A press** meets the member nearest along its ray: a form along its line (its axis turned to its heading, half its
+  length each way) and as round as it is, a flat mark as a ball of its size on the screen. Its id is the member's,
+  `spatial:<run>:<population>:<number>`.
+
+**What the card, the panel and the list say.**
+
+- **A member's panel** (`PickedMember`): its id and its label ("Body 15"), what draws it, its life with the epoch whose
+  table gives it and whether it is alive at the time shown, its parent and its daughters (each a press away; daughters
+  found by a pass over each table's own parent column), and each of its values at the time with how it was got: its
+  population's tracks at its row, and its own where it is one of the followed few. A member is taken by its id's form
+  alone, before any table says whether it stands there, so that a member chosen stays chosen across a change of epoch and
+  from an address.
+- **The population's own entity's panel:** each member is "Body and its number", how many its table gives alive at the
+  time (the viewer's count, said so), and the first sixty alive, each a press away.
+- **The list of parts** has one line for a population, its own entity's, with its count at the playhead ("The bodies: 7
+  alive at 0.75 s (the viewer's count)"), asked again where the count changes while the list is open. A member is found
+  by its number as it is typed ("17", "body 17" or "bodies:17"), where a table read so far lists it.
+- **The card's section,** under "Colour by": what the bodies are and how they are drawn; the viewer's count in each arm
+  ("7 alive at 0.75 s, of the 8 its table (epoch p1) lists: worked out by the viewer from the run's saved lives only, of
+  the bodies the run saved. Not the run's own count."); where the run says how it recorded them (its recording reduction
+  that applies to the population's entity, its shape or the run), its words and that the count is of those saved; "Find a
+  body by its number"; the member chosen, with "Keep it in the middle" and "Chart its …" for each of its population's
+  quantities; "The viewer's own histogram of" a quantity, drawn apart from anything recorded (hatched bars in a dashed box,
+  its words "Worked out by the viewer from the saved row at 0.75 s only, not recorded: …, least …, most …, over 7, in 12
+  equal bins"); and "Lineage: the picture's own lines", off as every package opens.
+- **The viewer's own working out** never reaches past what the reader has read: the count is a pass over the table in
+  force, the histogram a pass over one saved row (between two samples, the saved row before, read alone; its time said).
+- **Lineage:** a line from where a parent was last recorded (its place on the population's position track, or on its pose track where it has none (section 17.5), at its death, on the side before) to where each daughter is now, drawn over the bodies in the page's ink, and labelled in the legend
+  and on the card as the picture's own. A parent's last place is read only where that row is read already: nothing is
+  fetched for lineage, and the card says how many lines are not drawn for that; at most 64 times of death are read for an
+  epoch, and past them the card says so.
+- **A member's path** (section 10's rules): its saved places on its population's position track in the world (or on its pose track where it has none, section 17.5), read at its
+  row of each segment's epoch's table, or, for one of the followed few, its own frame's origin at its own finer step;
+  joined only where its policy joins them. "Path of" offers the member chosen and the member whose path is drawn, never
+  every member.
+- **Charts:** a chart of a member's quantity names the member (`track@bodies:17`), read at its row of each epoch's table (the reader's own `series.read` with the member's id), with no value outside its life or where no table lists it. A series on a population's track that names
+  none is left out and said ("… names one member of the population, by the member's id after the track's (sizes@bodies:…).
+  It is never spread over a population's members."). The workbench offers each of a population's quantities once, for
+  the member chosen; the command line's `--list` gives each once, with the way its members' ids are written.
+- **In a comparison:** two arms each with a population, side by side and in one space, each in its run's tone there; a
+  field drawn under them, and a quantity sampled from it on its scale.
+
+**The address's words.** `population=lineage;of=<quantity>`: lineage drawn, and the quantity of the viewer's own
+histogram, each where chosen (a word the view does not read is said on the card). A member chosen is the page's own
+`select=spatial:<run>:<population>:<number>`; its path `path=sofar@bodies:15` (a member is always named there); its chart
+`charts=line(sizes@bodies:15)`. Each stands beside `body=`, `path=`, `field=`, `charts=`, `compare=` and `space=`.
+
+**What the view never draws, held by checks** (`tests/spatial_view.test.mjs`, "a population drawn" and the tests after it,
+and the browser check's rows that begin "populations:"), each with a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A member outside its life, or where its mask is 0 | Who is written at each time and side is the fixture's by hand (10 from 0.25 s, 6 up to the division's left limit, 15 from 0.5 s, 2 until 0.75 s, 17 from 0.75 s); in a browser at 0.75 s | The reader's answers of who is given replaced by every member of the table |
+| A member between two saved times past its policy and its `max_gap_s` | With places 1/8 s apart and a `max_gap_s` of 1/16 s, or kept at their samples only, no member is written between two samples, and each is at a saved one | Its saved place before held on across the gap |
+| A birth, a death or a division as a process | Just before 0.5 s the parent at (4, 2, 0) and no daughter; at 0.5 s the daughter there and no parent; at 0.4375 s no daughter; one size throughout | The drawing read always on the side before, which keeps the parent on past its division |
+| Lineage unlabelled | Wherever a line of lineage is drawn, the legend keys it and says it is the picture's own, and the card says so | The lens's choice of lineage let go while its lines stay drawn: the legend's key and words, and the card's line, go |
+| Members merged for speed, counted as recorded | One form or one flat mark for each member given, at 2,000 bodies far and near | Every other flat mark dropped |
+| The viewer's count as the run's | The card's count says it is the viewer's, from the saved lives, of the members saved, and not the run's own; a run that saved only some has its words repeated | A bare number in its line |
+| A density as a field | The fields offered and drawn are those the runs record | A field of the viewer's own binning offered beside the recorded one |
+| A smoothed path | A member's path is its saved places, each where it was saved | A place put in between two saved places |
+| A roll | Where a member is placed by a position and turned to a heading, nothing can carry one: a member's heading is three numbers, and a heading, a capsule, a cylinder, a ring and a cone are each the same all the way round their axis. A helix turned to a heading shows a turn about it chosen by the picture (the shortest turn from its declared axis), and the legend says so. A population placed by a pose track carries each member's recorded turn, its roll among it (section 17.1) | None can be planted for a heading: no number of the buffer turns a member about its heading |
+
+**A large sheet and a recorded summary** were left to a second round: until it, a large sheet was named and not played
+(`undrawnSheet`, gone since). Section 13.1 says what it built. The reader's calls the view asked for, each since given, are at the end of section 13.1.
+
+### What it costs: measured, 9 December 2026
+
+With `tools/measure_spatial.mjs` (section 6), which now takes `--packed FOLDER` (a play package packed already, served as
+it is), `--population` (what a population's drawing costs) and `--forms` (every member held drawn whole by the tool, as the
+page never holds it), and which now also counts, in each play, the frames that showed a new state. On the fixture
+`populations` (8 members) and on the same written by its maker's own `--members` at 2,000, 20,000, 65,536, 200,000 and
+2<sup>19</sup> (524,288), each packed with the packager's default target (4 MiB) and not committed. The run is 1 s long
+with nine saved times in two segments, played at its own speed, so a play is one second of the run and a few dozen
+frames. Each in a window of 1440 by 900 with one browser on processors 12 to 15 and 28 to 31, on the graphics card (the
+page reported the L4 through Vulkan in every run, the card's log said so for each browser, and no other process was on the
+card as each run began); 3 openings, 3 rounds of 20 seeks (10 with `--forms`), 3 plays and 3 more with each frame's cost.
+The machine was shared with other work, at a load average of 2.2 to 10.2 over 32 processors (8 to 10 during the two
+largest). Revision `101ce3dbe`, no change uncommitted. Measured once; no budget is set from them. An earlier session of
+the same day, on the code before its last changes, gave numbers of the same size.
+
+| Members (an epoch's most) | 8 | 2,000 | 20,000 | 65,536 | 200,000 | 524,288 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Drawn at the opening view: forms, flat marks | 4, 0 | 0, 1,996 | 0, 19,996 | 0, 65,532 | 0, 199,996 | 0, 524,284 |
+| First picture, from the navigation's start: median (least to most) | 1.85 s (1.81 to 1.85) | 1.86 s (1.75 to 1.97) | 1.93 s (1.78 to 2.22) | 1.95 s (1.81 to 2.20) | 3.03 s (2.99 to 4.46) | 2.99 s (2.29 to 3.15) |
+| Fetched while opening | 8 files, 35.7 kB | 8 files, 1.32 MB | 9 files, 10.6 MB | 7 files, 7.45 MB | 7 files, 22.6 MB | 7 files, 59.3 MB |
+| Between frames while playing: median (95 in 100 under) | 16.6 ms (22.0) | 16.4 ms (20.4) | 18.7 ms (22.6) | 55.8 ms (81.0) | 39.0 ms (102) | 40.5 ms (81.9) |
+| Frames a play drew, and of them those that showed a new state (medians) | 58, 58 | 60, 60 | 52, 52 | 18, 18 | 22, 4 | 18, 1 |
+| Between two new states: median; the longest a play went without one | 16.6 ms; 33 ms | 16.4 ms; 27 ms | 18.7 ms; 32 ms | 55.8 ms; 81 ms | 132 ms; 552 ms | 690 ms; the play's one new state |
+| The page's own work in a playing frame, and its draw (finished), medians | 3.5 and 0.9 ms | 3.7 and 0.8 ms | 9.5 and 1.8 ms | 39.9 and 3.1 ms | 7.3 and 0.9 ms | 9.3 and 0.9 ms |
+| A still frame: each member's detail judged again, and the frame drawn and waited for (a pixel read back): medians (95 in 100 under, both) | 0.0 and 4.5 ms (7.5) | 0.1 and 3.9 ms (7.1) | 0.3 and 4.2 ms (8.2) | 0.9 and 5.3 ms (9.1) | 3.7 and 10.2 ms (18.6) | 7.1 and 14.2 ms (31.7) |
+| A press's ray through the picture: median (most); of 40 rays, those on a member | 0.0 ms (0.8); 1 | 0.1 ms (5.9); 4 | 0.4 ms (7.5); 4 | 1.3 ms (7.7); 4 | 3.6 ms (22.5); 4 | 5.7 ms (14.8); 4 |
+| A seek that needs no fetch, drawn: median (seeks) | 17.8 ms (59) | 17.7 ms (59) | 18.1 ms (58) | 44.5 ms (52) | 37.6 ms (2) | 87.7 ms (1) |
+| A seek that needs a fetch, drawn: median (95 in 100 under) (seeks) | none | none | 77 ms (1) | 182 ms (336) (7) | 293 ms (423) (57) | 579 ms (875) (58) |
+| Held on the processor: the drawing's buffers; the reader's stores at rest; the page's heap | 0.5 kB; 8.6 kB; 16.5 MB | 0.13 MB; 1.29 MB; 16.5 MB | 1.28 MB; 10.5 MB; 16.6 MB | 4.19 MB; 7.41 MB; 16.6 MB | 12.8 MB; 22.6 MB; 16.0 MB | 33.6 MB; 59.3 MB; 16.0 MB |
+| Given to the graphics card | 0.13 MB | 0.18 MB | 1.19 MB | 3.74 MB | 11.3 MB | 29.4 MB |
+| Draw calls and triangles in a frame (the whole stage) | 11; 9,859 | 10; 5,147 | 10; 41,147 | 10; 132,219 | 10; 401,147 | 10; 1,049,723 |
+
+With every member held drawn whole (`--forms`: a heading of 144 triangles at its coarsest level, casting shadows), the same
+session, at a load of 3.7 to 7.5:
+
+| Members, every one a form | 20,000 | 200,000 | 524,288 |
+| --- | --- | --- | --- |
+| Triangles in a frame | 5.76 million | 57.6 million | 151 million |
+| A still frame drawn and waited for: median (95 in 100 under) | 11.0 ms (25.7) | 31.3 ms (42.3) | 79.2 ms (90.9) |
+| Between frames while playing: median (95 in 100 under); frames, and new states | 25.3 ms (30.0); 39, 39 | 70.5 ms (115); 13, 5 | 119 ms (256); 8, 2 |
+
+Every play reached its run's end, the look gave up one step in two of the runs (65,536, and 200,000 with forms), and no
+run had a script error. The heap after the seeks is 16.0 to 16.6 MB at every size, and grew by at most 0.4 MB over 60
+seeks.
+
+- **No object for a member.** The page's heap is the same at 8 members and at 2<sup>19</sup>: what grows is typed, the
+  drawing's two buffers (64 bytes a member of the population's largest epoch: two buffers of seven 32-bit numbers, and a
+  number beside each), what the card is given (the two buffers whole, 56 bytes a member), and the reader's stores.
+- **The draw is not what limits playing.** Drawn as flat marks, as the opening view draws them, 2<sup>19</sup> members are
+  a frame of 14 ms waited for on the card, and the scene's own work at a still frame 7 ms (each member's detail judged
+  again). Held as forms, they are 79 ms, which is why a member of a few pixels is a flat mark: 20,000 forms fit a frame,
+  200,000 do not.
+- **Playing stops being smooth between 20,000 and 65,536 members.** Up to 20,000 every frame of a play shows a new state at
+  the screen's rate (16 to 19 ms). At 65,536 every frame still shows one, but 56 ms apart (30 ms in the earlier session,
+  at a lower load), and the page's own work in a playing frame is 40 ms: each new saved time is a resource of one row
+  (from 35,546 members a row of the three tracks passes half the 4 MiB target), fetched and held to its digest while the
+  run plays, and the reader blends two rows of places and headings between samples, beside the view's writing of its
+  buffers. At 200,000 one frame in five shows a new state, and a play goes half a second without one; at 2<sup>19</sup> a
+  play shows its first state and one more, while each 30.9 MB row arrives (a seek that fetches one takes 0.58 s).
+- **Stepping and seeking work at every size:** a seek that needs no fetch is drawn in 18 to 88 ms, one that needs a fetch
+  in 0.08 to 0.58 s, and each saved time is then shown as saved.
+- **A press's ray** costs a pass over the members drawn: 5.7 ms at 2<sup>19</sup>, never more than 30 ms.
+- **Not measured:** a laptop's card; a fetch over a network; a long run (here nine saved times); the 60 triangles a member
+  that `POPULATIONS.md` names (the coarsest heading is 144); a member's chart at the bound of what it reads.
+
+**The limit of members an epoch** (put to the lead; the lead's word of 9 December 2026 is that it stays provisional). On this machine a population plays smoothly while a resource of the
+packager's 4 MiB holds more than one row of its tracks, about 2<sup>15</sup> = 32,768 members with a place and a heading at
+64 bits and one quantity, and is drawn smoothly at any size up to 2<sup>19</sup> as flat marks. The finding is that 2<sup>19</sup>
+can stay as the most that opens, steps and seeks (each saved time shown as saved, about half a second a step at the
+limit), and that 2<sup>15</sup> is where playing at the run's own speed holds; between them a play skips states, which the
+timeline shows and the picture does not hide. What would move it: rows cut along the entity axis (`POPULATIONS.md`,
+"Past it"), places and headings at 32 bits with a stated error, the next rows fetched further ahead of the playhead, and
+the blend between two rows done on the graphics card. It is measured once, on one card, on a busy machine.
+
+### 13.1 A large sheet and a recorded summary, drawn
+
+Built on 9 December 2026 on the branch `spatial-replay-20-sheet-view`, made from the lane's integration branch
+`spatial-replay-20` at `5a206c60a` (the population's view merged with a large sheet and summaries as data), and not
+promoted: a large sheet drawn as surfaces are, its cells and junctions found in their tables (`POPULATIONS.md`, "A large
+sheet" and the data's "Built ... a large sheet and summaries"), and a summary a run records over a population said as
+what it is ("Summaries"). The refusal of a large sheet (`undrawnSheet`) is gone. It reads what the reader gives
+(`run.surface`'s `facePopulation` and `faceNumbers`, `run.population` of junctions, `run.member` of a junction,
+`track.summary`), and changes nothing in the contract, the reader or the validators.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| A large sheet: whose its faces are (`facesNamed`), face *f*'s member (`faceIdOf`), a face's life (`faceTable`, `faceLives`), its junctions as the rows of the populations that join its cells (`joiningOf`, `joinTables`, `TableJoins`), their seams (`SeamRods`), a cell's junctions (`junctionsOf`, `shareEdge`) | `src/lenses/spatial_sheet.js` |
+| One rule for a straight seam, a segment's and a row's (`seamTurn`, `seamSize`, `ROD`) | `src/lenses/spatial_segment.js` |
+| The sheet's drawing: a slab where its faces are entities or members, its outlines, face *f* coloured by row *f* (`paintMembers`), a face not drawn while its member is not alive (`faceMask`, in `EpochMesh.write`), its bands and seams by the epochs in force of their tables (`joinedAt`, `seamsOf`), a press on a face picking its member | `src/lenses/spatial_surface.js` |
+| The bands found from rows (`EdgeJunctions` given a `TableJoins`: `rows`, `idOf`, `holdsAt`) | `src/lenses/spatial_junctions.js` |
+| What colours a large sheet (a quantity of its cells', or of its junctions', populations: `SurfaceKind.covers`, `colours`), and its seams' ends among its spots | `src/lenses/spatial_kinds.js` |
+| The life rule, stated once (`livingAt`, `lifeOf`, `livesChange`); a member's name (`memberName`); the populations a sheet draws (`PopulationChoice.shown`, its `as`) and the summaries over one (`summaries`) | `src/lenses/spatial_population.js` |
+| A cell's and a junction's panel (`PickedMember`: drawn as, its two ends, its seam, its junctions' quantities with their way, `junctionDrawn`); an entity of several populations; the list's line (`partWords`) | `src/lenses/spatial_inspector.js` |
+| The card: a block for each population (`populationBlock`), a summary said as what it is (`summaryWords`), its value (`recordedWords`), a recorded distribution (`distributionReadout`, `binWords`) | `src/lenses/spatial_card.js` |
+| The steps offer a member's states (`memberStates`) | `src/lenses/spatial_workbench_steps.js` |
+| A chart's row names a member as the page does | `src/charts/sheet.js` |
+| The packages its checks read (`junctions-recorded`, `sheet-renumbered`) and the browser check's rows | `tools/lib/spatial_test_packages.py`, `tools/lib/spatial_sheet_rows.mjs` |
+| What a large sheet's drawing costs (`--sheet`) | `tools/measure_spatial.mjs` |
+
+**How it is drawn.**
+
+- **As a sheet stated entity by entity is.** A large sheet that says it is flat is a slab, its faces' outlines drawn, in
+  its surface's finish. Face *f* is row *f* of the table of the population epoch the surface's epoch names: a quantity of
+  that population colours it from place *f* of the reader's row (`run.entitiesAt`), where that row is of the named epoch,
+  with nothing looked up for a face; a press on it picks `<population>:<number>`.
+- **A face only while its member is alive.** The face's member's life is asked of the table by the life rule
+  (`livingAt`), and a face whose member is not alive is folded to nothing, as a face with a vertex not given is. Both
+  validators hold a face's member alive throughout its surface's epoch; the view holds it too, and where the table gives
+  no member born or retired within the run, nothing is asked at a frame.
+- **A junction on its cells' edge.** A row of a population that joins the sheet's cells, both of whose ends are columns,
+  both faces of the epoch shown, sharing an edge, and that states no seam, is a band on that edge, its cells found by
+  `from` and `to` among the faces' numbers (bisection), in two passes over typed columns: drawn as an explicit junction's
+  band, coloured by a quantity of its population at its row, with its dart where the quantity is directed.
+- **A seam where it is recorded.** A row that states a seam (`has_seam` 1) is drawn as a segment's seam is (one rule,
+  `src/lenses/spatial_segment.js`): a rod from one place to the other, in the frame of the sheet whose cells it joins
+  (the surface's own frame, which the lead agreed on 9 December 2026), one mesh for each
+  population's seams. It is in the finish its population's `seam_origin` states (an illustration's where its kind is `illustrative`, as a shape's origin chooses, else what the run records: `seamsOf`); faint glass where another quantity colours the picture; coloured, with its dart, where a quantity of its population does.
+- **A constant end as the part it is.** A junction with an end that is a declared entity (`from_entity_id`,
+  `to_entity_id`) and no seam is drawn as an explicit junction whose end has no shape: not at all. It is listed and
+  chosen, and its panel names that entity, a press away.
+- **The same picture.** The fixture `junctions-compact` states the sheet of the fixture `junctions` through populations,
+  and the two are drawn alike: pixel for pixel at five times (0, 0.25, 0.375, 0.5 and 1 s), uncoloured and coloured by the
+  cells' amounts, against the check's own `junctions-recorded`, which is `junctions` with its one seam stated as recorded
+  rather than as an illustration. The fixture `junctions` states that seam an illustration (drawn in the illustration's finish and tone), which the compact fixture does not (its population's `seam_origin` says `simulated`): against it, the two pictures differ within the seam's box on the screen alone.
+  Both pictures are taken in the rich look held whole (`look=full`) and with contact shade off, whose noise three.js
+  makes anew at random in each page (`GTAOPass`): one package opened twice is otherwise not one picture.
+
+**Everything a population has, a sheet's cells have** (and its junctions, members of their own populations):
+
+- **A press** on a face picks the cell: its panel says it is drawn as a face of the sheet, its life, its values, and each
+  quantity of its junctions at each of them, with which way it counts positive ("Junction 0 (joins), with Cell 0: 0.5
+  amol/s, counted positive from Cell 0 to Cell 1"); each junction a press away. A junction's panel says where it is drawn
+  (a band, its seam, or not, and why), its two ends by name, each a press away, its seam's places, and the way each of its
+  directed quantities counts.
+- **The list of parts** has one line for an entity of several populations, each one's count by its id ("The sheet's
+  junctions: 5 (joins), 1 (bath-joins), 1 (node-joins) alive at 0.25 s (the viewer's count)"), and finds a cell by its
+  number. Where two populations of a run call their members alike, a member's name carries its population's id ("Junction
+  0 (joins)"), in the panel, the list, the card and a chart.
+- **The card** has a block for each population drawn, with its own count, its own finder, and what the run records over
+  it. A chart of a member's quantity names it; the viewer's own histogram is of any population's quantity of one number;
+  the steps offer a member's states as an entity's. A cell has no recorded place of its own (its face's corners are its
+  sheet's): it is not kept in the middle, and has no path.
+
+**A recorded summary, said as what it is.**
+
+- **Under the population's name, on the card:** each summary's statistic, what it is a statistic of, and its `where` in
+  words (a box with its frame, or those in a state by its category's word), with its origin: "Bodies in the box: recorded
+  by the run, the count of the bodies in a box from (-16, -1, -1) to (0, 9, 1) nm in the frame “world” · simulated
+  (Invented numbers, written as a model's output would be)."
+- **Beside the viewer's own:** a recorded statistic of one number stands as its own line under the viewer's count, its
+  value the reader's at the time shown, "Recorded by the run: ... The run's own number, not worked out by the viewer."; a
+  recorded distribution stands beside the viewer's own histogram, as a figure of its own, its bins in the order the run
+  records them, each said as the half-open bin it is ("[1, 2) nm: 3"), drawn solid where the viewer's histogram is hatched.
+  Where the two disagree, both are shown and nothing more is said: no validator works a summary out again, and the view
+  judges nothing.
+- **A chart of a summary** needs no member: it is a quantity of the population's own entity (`line(count-in-box)`); a
+  distribution is charted a bin at a time, as any quantity's member is.
+- **Where its population is drawn by nothing,** a summary has no block on the card: it is said as what it is in its row's
+  title in the card's table of values, as every summary also is there.
+- **A quantity of junctions that colours nothing drawn** (of a population whose rows each have a declared part for an end
+  and no seam) is not offered as a colour.
+
+**What the view never draws, this round's checks** (`tests/spatial_view.test.mjs`, "a large sheet", and the browser
+check's rows that begin "a large sheet:" and "summaries:"), each with its planted fault:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A large sheet otherwise than the same sheet stated entity by entity | Pixel for pixel, as above; in Node, the bands', the seam's and the darts' matrices and colours equal, uncoloured, by the cells' amounts and by the flow on one scale | The compact sheet's bands found by entity id, as an explicit sheet's are: none |
+| A junction of the compact form drawn between the wrong two cells | The renumbered sheet (cells 10, 13, 17, 20) gives the same picture and the same bands, and its faces pick their own numbers | Each junction's second end the next junction's |
+| A cell of a large sheet drawn outside its life | In Node: a stand-in table in which cell 2 is born at 0.25 s (no sound package can have one; both validators refuse it, and so does the packager): its face folded at 0.125 s, drawn at 0.25 and 0.5 s | The cells' lives taken to change nowhere (the life rule not asked) |
+| A recorded count replaced by the viewer's | At 0.75 s the recorded count in the box is the reader's, and differs from the viewer's 7 | The recorded line given the viewer's count |
+| The two merged into one number | Two lines, each labelled: the viewer's and the run's | The recorded count added into the viewer's line, its own line gone |
+| A bin drawn closed at its high edge | Each bin said "[low, high)", in the run's order, its edges the run's | "]" for ")" |
+
+**What it costs: measured, 9 December 2026.** With `tools/measure_spatial.mjs --packed FOLDER --sheet`, on the large
+sheet the maker's `--cells` writes (`sheet-compact-<cells>`: a flat square of unit cells, its junctions across x and
+across y two populations, an amount in each cell and a flow through each junction, three saved times in 1 s; never
+committed), at 19,881 and 524,176 cells as the brief asks and at 65,536 and 200,704 between them, packed with the
+packager's default target. Each in a window of 1440 by 900, one browser on processors 12 to 15 and 28 to 31, on the
+graphics card (the page reported the L4 through Vulkan in every run, the card's log said so, and no other process was
+on the card as each run began); 3 openings, 3 rounds of 10 seeks, 3 plays and 3 more with each frame's cost. The
+machine was shared, at a load average of 2.4 to 4.6. Revision `4cb2316ca`, no change uncommitted. Measured once.
+
+| Cells | 19,881 | 65,536 | 200,704 | 524,176 |
+| --- | --- | --- | --- | --- |
+| Junctions (bands), seams | 39,480, 0 | 130,560, 0 | 400,512, 0 | 1,046,904, 0 |
+| First picture, from the navigation's start: median (least to most) | 2.15 s (1.79 to 2.60) | 2.64 s (2.22 to 3.01) | 3.18 s (2.83 to 3.43) | 4.67 s (4.57 to 5.74) |
+| Fetched while opening | 2.87 MB | 9.45 MB | 19.3 MB | 50.3 MB |
+| Between frames while playing: median (95 in 100 under); frames, and new states | 19.0 ms (23.8); 52, 52 | 20.4 ms (26.7); 49, 49 | 42.7 ms (45.7); 23, 23 | 121 ms (123); 8, 8 |
+| A still frame, drawn and waited for (a pixel read back): median (95 in 100 under) | 11.7 ms (18.0) | 12.7 ms (42.2) | 59.3 ms (65.0) | 205 ms (209) |
+| A press's ray: median (most) | 22 ms (65) | 65 ms (151) | 173 ms (379) | 411 ms (1,125) |
+| Held on the processor: its own arrays; the reader's stores; the page's heap | 11.3 MB; 2.86 MB; 16.8 MB | 37.2 MB; 9.43 MB; 16.8 MB | 114 MB; 19.3 MB; 16.7 MB | 297 MB; 50.3 MB; 16.3 MB |
+| Given to the graphics card | 10.3 MB | 33.7 MB | 103 MB | 269 MB |
+| Draw calls; triangles in a frame (the whole stage, shadows and contact shade among them) | 16; 1.66 M | 16; 5.49 M | 16; 16.8 M | 16; 44.0 M |
+
+Every play reached its end, with no script error; the look gave up one step at 200,704 cells. A seek that fetches nothing
+is drawn in 15 to 18 ms as the page's own frame times it (`gl.finish`, which does not wait for the card here: the card's
+own frame is the still frame's), one that fetches a resource in 69 ms at 200,704 and 0.40 s at 524,176 cells.
+
+- **No object of the view's own for a cell or a junction,** but one thing three.js makes: where an epoch is first drawn,
+  each face of four or more corners is cut into triangles by three.js's ear cutting (`cutFaces`), which makes
+  short-lived arrays and nodes for each such face, once for the epoch; the view's own points for it are made once for the
+  whole cut. A sheet of squares could be cut without it: the lead said yes on 10 December 2026 (O26); not built yet. The page's heap is 16.3 to 16.8 MB at every size: what grows is typed, the
+  sheet's own arrays (about 570 bytes a cell at 524,176, two fifths of it its junctions' bands, the rest the slab's
+  corners, outlines and walls) and the reader's stores.
+- **Where a large sheet stops playing smoothly, and why.** Up to 65,536 cells every frame of a play shows a new state at
+  the screen's rate (19 to 20 ms). At 200,704 every frame still shows one, but 43 ms apart, and at 524,176, 121 ms apart:
+  the playhead moves on with the clock, so a play shows a seventh of the frames it would. What limits it is the graphics
+  card's draw, not the reader: the sheet does not move, and its three saved times are one resource, read once. Each
+  frame draws every face of the slab twice (its top and its bottom) and every junction's band, a box of 12 triangles, and
+  draws them again for the shadows and for contact shade: 44 million triangles at 524,176 cells, a still frame of 205 ms.
+  The page's own work in a frame is 13 ms there. So a sheet of 65,536 cells (2<sup>16</sup>) plays at the screen's rate on
+  the L4 and one of 200,704 does not; where between them it stops is not measured. Past it the frame is the card's.
+- **A press** costs a ray against every triangle of the slab and every band: 0.41 s at 524,176 cells, at most 1.1 s.
+- **What would move it,** none built here: a band a few pixels across drawn as a flat mark, as a population's member is
+  (section 13), and no shadow cast by a band; a press on a flat sheet found by the cell under it (the plane and a grid of
+  its faces) rather than by every triangle. A coloured play, whose faces' colours change at each new state, is not measured.
+- **Not measured:** a laptop's card; a fetch over a network; a sheet whose vertices move, or with seams; a run of many
+  saved times.
+
+**What the view asked of the reader** (the data's builder built each; the round of an exchange and every body's trail
+turned the view to them, section 16):
+
+- **A population's poses as one typed array:** `run.entitiesAt` on a population's pose track gives them. **Turned in section 17.1:** a population's shape placed by a pose track is drawn: each member's row carries its turn (four numbers) beside its heading, and the shader turns each member by it (`writePosed`, `src/lenses/spatial_population.js`).
+- **A member's rows and life:** `run.memberRows` and `run.lifeOf`. A member's path is read by the reader's own rule
+  (`src/spatial/places.js`, `readPlaces`) and its series by the reader's (`series.read` with its id): the view's own
+  `readMemberPlaces` and `memberSeries` are gone. A member that no table lists keeps its chart's words ("No table of the
+  population … lists …"), found by `memberRows`. The inspector reads an epoch's table by `run.population` at the epoch's
+  start, not the reader's held tables.
+- **`places.js` and `series.js` on a population's track:** both take a member's id.
+- **A seam's frame.** The contract's row of `seam` now says it: the frame of the surface whose faces are the members joined (the surface's own frame, agreed by the lead on 9 December 2026), which the view takes; its places carry the origin `seam_origin` states, whose kind the view's finish follows (`seamsOf`).
+
+## 14. A field given on a grid, drawn
+
+Built on 9 December 2026 on the branch `spatial-replay-20-grid-view`, made from the lane's local integration branch
+`spatial-replay-20` at `1be16510b` (the grid's data, step 6's first half, merged), and not promoted: how the view draws a
+field whose epochs are given on a grid (`FIELDS.md`, "How the view would draw it" and "What the view must never draw";
+the data is the first half's "Built"), but an exchange's marks (drawn since, section 16) and a vector field (only proposed). It reads what the reader gives (`run.field`, `run.fieldNeeds`, `run.prepareField`, `run.fieldRange`, `run.releaseField`, and since the reader gave them `run.fieldRows` and `run.fieldRow`, listed at the end of this section with the reader's grid they replaced); it changes nothing in the contract, the
+reader or the validators. The view now draws `field_grid@1` and `array_bricks@1` (they are in the lens's `DRAWS`):
+before, it refused a package that requires them, in words. No row of the checks held that refusal, so none was turned.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| One arm's grid at the playhead (`GridSource`): the epoch, the level read and why, the box of cells, the saved rows by the track's policy and the weight between them (`want`), what the reader holds (`held`, `keeps`), one read in flight and the latest want after it (`request`), the rows on the card as two 3D textures of 32-bit values keyed by what they hold (`draw`, `readRow`), no rows where there is no value (`forget`), a row its run's whole check has not held never drawn (`draw`, through `RunChecks.held`), the shader's rule on the processor (`valueAt`, `fetch`, `gridRule`) | `src/lenses/spatial_field_grid.js` |
+| The shader's one rule for a value at a place (`GRID_COMMON`: `spGridAt`, `spGrid`), the march through the grid's box (`MARCH_COMMON`), the volume's and the level surface's fragments (`VOLUME_FRAGMENT`, `LEVEL_FRAGMENT`), the level surface's march for a probe (`marchLevel`), a level's words (`levelWords`, `levelNote`) | `src/lenses/spatial_field_grid.js` |
+| The drawings: the slice's grid mode and its look while loading (`FieldSlice.setGrid`), the box a march is drawn in (`MarchedBox`), the volume (`FieldVolume`, a third entry of `DRAWINGS`), the level surface marched on a grid (`FieldLevel`) | `src/lenses/spatial_field.js` |
+| The guest's side: what a time needs and the lens's wait (`waits`), the picture's size (`fit`), the slab or the whole box (`shape`), the level surface's probe (`probeLevel`), what is drawn for a check (`drawn`, with `grid` and `volume`) | `src/lenses/spatial_field.js` (`FieldGuest`) |
+| The choice's side: a volume offered (`volumeOffered`), a grid shown (`gridded`), the opacity, the level read and the member (`opacity`, `factor`, `member`), the body whose path is charted (`along`), the scale's ends from level 0 (`ruleEnds`), the card's words of an epoch on a grid (`gridWords`), the legend (`gridLegend`) | `src/lenses/spatial_field.js` (`FieldChoice`) |
+| The lens's side: `DRAWS`, the wait for a grid's rows (`show`, `pending`), `setFieldOpacity`, `setFieldFactor`, `setFieldMember`, `setFieldAlong` | `src/lenses/spatial.js` |
+| The card: "Volume" where offered, "Member", "Opacity", "Level read", the field along a chosen body's path | `src/lenses/spatial_card.js` (`fieldControl`, `fieldAlong`) |
+| The field along a body's path: the track that records it, or the viewer's own working out within the budget | `src/lenses/spatial_field_path.js` (`recordedAlong`, `workedAlong`) |
+| A probe of a grid: what `run.field` answers at level 0, the coarser level's value while level 0 is read | `src/lenses/spatial_inspector.js` (`PickedField.gridPanel`) |
+| The packages its checks read, made from the fixture `field-grid`; its rows of the browser check; its measures (`--grid`) | `tools/lib/spatial_grid_packages.mjs`, `tools/lib/spatial_grid_rows.mjs`, `tools/measure_spatial.mjs` |
+
+**What the card shows.** Under "Field", each field's title says whether it is given by a rule, on a grid, or both. For a
+field with an epoch on a grid, beside what a rule's has: the card's words of each arm's epoch at the playhead give the
+grid (its cells or nodes, their size and corner, how values lie between them), the saved time or the blend between two,
+or why there is no value, the level read and the origin ("Epoch “g0”: on a grid of 10 by 7 by 5 cells of 10 by 10 by 10
+nm from (-50, -35, -25) nm, each cell's value its own, nothing blended between cells; blended between its saved times
+0.25 s and 0.5 s by the track's policy; read at level 0, the values as saved. Origin: ..."). **Drawn as** offers
+"Volume" beside "Slice" and "Level surface" wherever a grid's values lie on more than one layer along every axis.
+**Member** chooses which of a field's members is drawn. **Opacity**, with a volume: a slider of the picture's own opacity
+for each length unit of the line of sight, said to be the picture's own. **Level read:** "By the picture's size and the
+reader's budget", or a level the visitor chooses ("Level 0: as saved", "Level 1: the packager's, factor 2", ...). **The
+scale:** "From the saved values at level 0", or set by hand. With a body chosen in a run that draws the field: "Chart
+<the quantity> for <the body>, as recorded" where the run records what the body met (a quantity `sampled_from` the field
+that lists it), which adds that chart to the workbench; otherwise "The field along <the body>'s path: worked out by the
+viewer", a chart of the card's own under the field.
+
+**How it is drawn.**
+
+- **The rows on the card.** For each arm, the reader's own rule (`run.fieldRows`) finds from the stream's times alone
+  which saved rows the playhead needs and the weight between them: one row at a saved time or where the track holds,
+  two and a weight where it is linear and the times are no further apart than `max_gap_s`, none past it, and for a
+  `sample_only` field the saved row before, kept on the screen and said with its time. The view asks the reader what they need (`fieldNeeds`), reads it (`prepareField`, awaited: no seek cancels it in the reader, and the view cancels it by its `signal` when a newer want comes, reading that want once it has stopped), and the page is not at rest meanwhile (`pending`); since 18.9 nothing waits for it, and the bodies are placed at every frame. Each row is then written by the reader in 32 bits into the texture's own array for the box drawn, with a value no field has (-3e38) where `valid` is 0 (`run.fieldRow`, `GridSource.readRow`), and given to the card as a 3D texture; each of the two
+  textures carries the key of the row it holds (the epoch, the level, the box, the member, the segment and the row), so
+  that a new pair of saved times reads only the row the card lacks (as play moves on, the later row of the pair before
+  is kept, now the earlier). A frame between the same two saved times changes one number, the weight. What is drawn
+  carries the key of the pair; a key that is not the playhead's is never drawn as the playhead's: until the playhead's rows are
+  read, the picture drawn last of that epoch stands, said with the time it is of on the card and in the legend (18.9), or,
+  where none was drawn, the slice has the look of loading (fine bands across, in the two neutral tones of no value, never
+  no value's own broad bands) and the volume and the level surface draw nothing; the legend keys "Being read". A saved row its run's whole check has not held is
+  never drawn either (section 18.2): the picture drawn last of rows the check held, or the same look of loading, said
+  "being checked" on the card and in the legend,
+  nothing of the row read for the card and nothing waited for.
+- **One rule for a value at a place** (`spGrid`), in the shader and on the processor (`gridRule`, for the probe's march
+  and the checks): every value is read by its index (`texelFetch`), never through the card's filter, so that the
+  texture's filter blends nothing whatever it is set to. A `cell` value is its cell's (the cell that holds the place);
+  a `sample_only` node's value is the nearest node's, drawn about it; `linear` nodes are blended by hand between the
+  eight about the place, and only where all eight have values. Between two saved times the two rows are blended by the
+  weight, and only where both have a value. Where any value the rule reads is not given (not present, masked, outside
+  the grid, or outside the box read), there is no value: the slice has the look of no value there, the volume passes
+  through it, and the level surface crosses nothing.
+- **A slice** is cut to the grid's box by `cutBox`, as a rule's is to its region. Square across an axis, only the slab of
+  cells (or the two layers of linear nodes) it crosses is read; turned, the whole box. Its colour is the scale's own
+  table, as a rule's slice's.
+- **A see-through volume:** the grid's box drawn from its back faces, and along each line of sight a march of 1.5 times
+  the box's diagonal in the level's cells (at most 2,048 steps), each step's opacity `1 - exp(-opacity · step)`, its
+  colour the scale's, composed front to back and stopped at 98%. The opacity is the picture's own: two over the box's
+  diagonal unless the visitor sets it (a line across the whole box is then about 86% opaque), the visitor's to change on
+  the card, and the legend says it is no amount and no fog the run recorded. A field whose values lie on one layer
+  along any axis is not offered as a volume. Nothing is probed in a volume: its box is not among what a press meets.
+- **A level surface** is marched along the line of sight to the first crossing, in the fragment shader, through the
+  same box: across cell faces for `cell` values and `sample_only` nodes (a walk from cell to cell, the crossing on the
+  face between two cells whose values lie on either side of the level, its normal that face's), smooth only through
+  `linear` nodes (steps of a quarter cell, the crossing found by ten halvings, its normal the difference of the field
+  across half a cell each way), lit by that normal, and written at its own depth so that the bodies stand in front of it
+  or behind it as they are. A press marches the same ray on the processor by the same rule from the same 32-bit rows
+  (`marchLevel`) and probes the place it meets. **March, not mesh:** a march costs at each fragment up to the steps
+  along the line of sight (one or eight values read a step) and builds nothing, so a new value of the slider or a new
+  pair of saved times draws at once; a mesh would cost of the order of 2*n*² triangles for one sheet across *n*³ values
+  (about 33,000 at 128) built on the processor for each saved time and each value chosen, and a blend between two saved
+  times would need two meshes or one rebuilt at each frame. The march's cost is in the measures below.
+- **The level read** is chosen by the picture's size and the reader's budget: the finest whose values along the grid's
+  longest side are not more than twice the pixels the grid spans (a finer level shows nothing more), then coarser while
+  what it needs is over the budget. The visitor may choose one. The legend and the card name the level read; a coarser
+  one is "the packager's level of factor 2: each value the mean of the saved values of 2 by 2 by 2 cells, never the
+  recording" (or "every 2nd saved node" for nodes), chosen by the picture's size, by the budget (and how much the finer
+  would read), or by the visitor.
+- **The scale's ends are level 0's,** the least and the most of the chunks' `value_min` and `value_max` at level 0
+  (`fieldRange(id, {level: 0})`), read from the index and not worked out, whichever level is drawn, over every epoch of
+  every run shown, joined by a rule's epochs' own ends and by the recorded range of a quantity sampled from the field
+  that colours the bodies: one scale. The scale's words say so. For a field with members the pair is every member's
+  together (the data's answer 4).
+- **The reader's budget, 256 MiB,** is counted over what one arm's field needs at the time shown at the level read: the
+  bricks of its saved row (or two) for the box drawn, their masks, and the `present` mask's, by the bytes the manifest
+  gives each resource. Each run has its own store, so a page with two arms holds at most 256 MiB of field in each, and
+  one field is shown at a time. Where a level would need more, a coarser level is read and the legend says so, with the
+  bytes the finer would read; never part of the box as if whole. A read the reader refuses (`over_budget`, or failed) is
+  drawn as no value with its reason, never as loading without end. The store keeps up to the budget while a field is
+  shown and goes back to its own when none is. **Rows no longer needed are let go:** before the reader is asked for another want's rows, it is told to keep only what that want needs (`releaseField` with `keep`), and the store lets go of the least lately used past the budget, so that what is held stays flat over a long play (a row of the browser check plays the fixture three times and holds the reader's kept set to one want's).
+- **A late read is never painted.** A read asked for one time and ended after the playhead moved on paints nothing: the
+  read only says that it ended, and the view places the playhead's own time again, which draws its own rows where they are held and, where they are not, the picture drawn last said with its time, or
+  the look of loading (18.9). A change of level, of member, of field or of run makes a new
+  key or a new guest.
+- **A probe** on a slice or a level surface gives what `run.field` answers at level 0, whichever level is drawn: the
+  value with its unit and in full, the place in the field's frame, the cell (or the node, or the eight nodes blended),
+  the saved time, the time it is held from or the two it is blended between, the level read, the origin; or no value
+  and the reader's reason. While level 0's brick is on its way, the coarsest level the reader holds that has a value there is given, said to be the packager's mean, and the brick is asked for; the panel is said again once it is read. A row its run's whole check has not held gives no
+  value at any level: the panel says "Being checked", and is said again as the check holds more.
+- **An epoch on a grid among epochs by rules:** `boxOf`, `levelOf`, `ruleEnds` and the legend serve both; in the run that
+  changes from a rule to a grid each is drawn in its time, the timeline marks the change, and the card and the legend
+  say which is drawn.
+- **With what was built before:** under a population and under entities, the bodies coloured by a quantity sampled from
+  the field on the one scale; a comparison's arms side by side, each in its own room, and in one space one run's field
+  at a time; a field in a frame of its own carried by its frame.
+- **The field along a chosen body's path.** Where the run records what the body met, that is charted on the workbench,
+  as recorded. Where it does not, the viewer works it out: at each of the field's saved times, the field's value at
+  level 0 at the body's recorded place then (`run.field`), nothing between saved times; charted on the card under the
+  field, apart from every recorded series, said to be "Worked out by the viewer, not recorded", and reading no more than
+  the reader's budget: where the bricks its places need would pass it, it stops there and says from which time. It
+  waits for the run's whole check to hold each saved time's row, and charts nothing of a run the check refused.
+
+**The address's words** (after `field=<id>`, each only where it is not the view's own): `drawn=` takes `volume` beside
+`slice` and `level` (`drawn=slice+volume`); `opacity=<number>` (with a volume: the picture's own opacity for each length
+unit of the line of sight, above 0); `factor=<1|2|4|8|16|32|64>` (the level read, by its factor; none: chosen by size and
+budget); `member=<member id>` (the member drawn of a field that lists members; none: its first); `along=<entity id>` (the
+body whose path the field is charted along, worked out by the viewer). A rule's reading is as it was.
+
+**What the view never draws, held by checks** (`tests/spatial_view.test.mjs`, "a field given on a grid", and the browser
+check's rows that begin "grids:"), each with a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| `cell` values blended | Two places in one cell, 4 nm either side of its middle: one pixel, its value's; the view's rule gives the reader's value at every cell's middle and between | The shader's rule for linear nodes given to cells |
+| `sample_only` nodes blended | 8 nm either side of a node, its value's colour, on a scale of 2 to 14 set by hand | The same rule given to nodes known at their node only |
+| A texture's filter blending | The filter set to the card's linear changes no pixel: every value is read by its index | (none can be: the filter is not read; the rule that could blend is the row above's) |
+| A value between saved times against the policy, or past `max_gap_s` | Between two saved times 0.25 s apart, linear: each pixel the reader's own blend; with a largest gap of 0.2 s, the look of no value and the reader's `gap`; kept at its saved samples, the earlier saved values, the legend saying their time | The earlier saved time held past the gap; the next saved time's values drawn for a field kept at its samples |
+| A coarser level shown without its words | At level 1 each pixel the reader's value at level 1, and the legend and the card say the packager's mean | Level 1 drawn and said to be level 0 |
+| A volume's opacity said as an amount | The legend's and the card's words of the opacity: the picture's own, no amount | The legend's words made an amount in uM |
+| A value where `present` or the mask is 0, or outside the grid | The look of no value at every place the reader gives none (not present, masked); 6 nm past the grid's face, what stands there without the field | Every place given to the card as valid; the slice laid 20 nm past the grid's face |
+| A late read painted | The playhead sent to a time whose rows are not held and at once back: once every read has ended, the picture is the playhead's, each pixel the reader's | A read painted when it ends, at the time it was asked for |
+| The scale's ends taken from the level drawn | With level 1 drawn, the ends are level 0's least and most, which differ from level 1's | `fieldRange` read at the level drawn |
+| Rows held that are no longer needed | Played three times through, the reader keeps one want's rows, and the store holds no more on the third time than the first | Nothing let go |
+| A field's row drawn before its run's whole check has held it | The rows 15.1 to 15.5: the look of loading, said "being checked", until the check holds the row; the probe and the path likewise | The check's `held` said true |
+| A run said sound while its check runs | The row 15.1: the card's line "being checked", never "no problem was said" | The card's words those of a check that ended |
+| A late check painting | The row 15.6: a check let go stops without making the card or placing the picture again, and its rows count for nothing | Its rows drawn; every check taken as the arms' |
+
+**What it costs: measured, 9 December 2026**
+
+Taken by the lane's lead in a window when no builder was working, by the lane's scratch script (`measure-grid.sh`), at
+revision `090400216` with nothing uncommitted: twelve runs, in none of which another's pinned process stood on the
+measuring processors or another browser on the card at its start or its end (the machine's load was 15 to 30 from jobs
+on other processors). With `tools/measure_spatial.mjs` (section 6) with `--grid` and `--field`, each run one browser on
+processors 14 and 30 (`CELLS_BROWSER_CPU`), the tool on 14, 15, 30 and 31, a window of 1440 by 900, on the graphics card
+(the page reported the L4 through Vulkan in every run). Four earlier chains were void (two other builders' work pinned
+to the measuring processors, a load generator, a 256 package with no value between its saved times) and are not given.
+
+The packages: the fixture `field-grid` (10 by 7 by 5 cells, five saved times 1/4 s apart, packed with bricks of 4
+cells, three levels), three openings, 20 seeks and plays each; and the maker's `--grid` at 128 an axis with nine
+saved times (1/8 s apart; two levels, the packager's bricks of 64) and at 256 with four (1/3 s apart; three levels),
+three openings, 20 or 10 seeks and plays each. The maker's `--grid` writes no shape, and a run with no shape offers no
+field (section 12), so each was measured with one sphere added for context; and it gives a largest gap of 0.25 s
+whatever the saved times, so that at four saved times 1/3 s apart the 256 grid has no value between them; it was
+measured with a largest gap of 0.5 s. Both changes are of the measuring copies alone, made in scratch, and change
+nothing that is read of the field.
+
+| | Level read: box on the card | What it needs at a saved time (resources, bytes) | On the card (and its copy on the processor), each saved row | First picture (fetched while opening) | Seek that fetches / that does not, median | Between frames while playing, median (95 in 100 under) | New states a play, longest stretch without one | A still frame, median | Held by the reader after the seeks |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Fixture, slice | 0: 10 by 7 by 1 | 2, 2.1 KiB | 280 B | 1.86 s (12 files, 83 KiB) | 29 ms / 18 ms | 19 ms (31) | 51, 32 ms | 4.8 ms | 10 KiB |
+| Fixture, level surface | 0: 10 by 7 by 5 | 2, 2.1 KiB | 1.4 KiB | 2.14 s | 28 ms / 18 ms | 19 ms (23) | 51, 30 ms | 5.4 ms | 10 KiB |
+| Fixture, volume | 0: 10 by 7 by 5 | 2, 2.1 KiB | 1.4 KiB | 1.80 s | 28 ms / 18 ms | 19 ms (22) | 53, 28 ms | 5.3 ms | 10 KiB |
+| 128, slice | 0: 128 by 128 by 1 | 2, 6 MiB | 64 KiB | 2.33 s (7 files, 6 MiB) | 107 ms / 19 ms | 18 ms (26) | 54, 32 ms | 7.8 ms | 38 MiB |
+| 128, level surface | 0: 128 cubed | 3, 10 MiB | 8 MiB | 2.50 s (10 MiB) | 306 ms / 148 ms | 108 ms (169) | 8, 159 ms | 7.6 ms | 74 MiB |
+| 128, volume | 0: 128 cubed | 3, 10 MiB | 8 MiB | 2.41 s (10 MiB) | 310 ms / 138 ms | 143 ms (221) | 8, 149 ms | 8.3 ms | 74 MiB |
+| 128, volume at level 1 | 1: 64 cubed | 1, 1.3 MiB | 1 MiB | 2.11 s (1.3 MiB) | 106 ms / 26 ms | 17 ms (31) | 51, 36 ms | 8.7 ms | 11 MiB |
+| 256, slice | 0: 256 by 256 by 1 | 5, 32 MiB | 256 KiB | 2.80 s (10 files, 32 MiB) | 326 ms / 19 ms | 19 ms (43) | 38, 53 ms | 8.1 ms | 80 MiB |
+| 256, level surface | 0: 256 cubed | 17, 80 MiB | 64 MiB | 4.94 s (22 files, 80 MiB) | 1.58 s / 15 ms | 55 ms (102) | 7, 729 ms | 8.0 ms | 252 MiB |
+| 256, volume | 0: 256 cubed | 17, 80 MiB | 64 MiB | 3.94 s (80 MiB) | 1.47 s / 16 ms | 72 ms (129) | 4, 687 ms | 7.7 ms | 252 MiB |
+| 256, volume at level 1 | 1: 128 cubed | 3, 10 MiB | 8 MiB | 2.45 s (10 MiB) | 373 ms / 22 ms | 18 ms (57) | 42, 81 ms | 8.1 ms | 40 MiB |
+| 256, volume at level 2 | 2: 64 cubed | 1, 1.3 MiB | 1 MiB | 2.11 s (1.4 MiB) | 123 ms / 20 ms | 17 ms (23) | 54, 41 ms | 8.4 ms | 5 MiB |
+
+Between two saved times the card holds two rows (twice the column "on the card"). The level read by the picture's size
+was level 0 in each run that did not ask for one: a 1440 by 900 window draws every grid here at about one value a pixel
+or more. No run went over the budget, and no page error was seen.
+
+- **Where playing stops being smooth, and why.** A frame between the same two saved times costs the draw alone: 17 to 19
+  ms between frames for every slice and for a box of 64 cubed (128 at level 1, 256 at level 2), with 51 to 54 new states
+  in a play. What costs is each new pair of saved times: at 128 cubed at level 0 the view read the new row whole for the
+  box and gave it to the card (8 MiB), and the level surface played at 108 ms between frames and the volume at 143 ms,
+  8 states a play; at 256 cubed at level 0 (64 MiB a row, its bricks fetched, 80 MiB) 4 to 7 states a play, a new one
+  every 690 to 730 ms, and a seek that fetches takes 1.5 s. So a box of 256 an axis plays at level 1 (128 cubed: 18 ms,
+  42 states) or 2, and seeks at level 0; the view's own choice by size reads level 0 in this window, and the visitor's
+  "Level read" plays it. These were taken before the view wrote each row into the card's own array (`fieldRow`, below):
+  the 64-bit box and its copy to 32 bits these runs made at each new pair are gone since.
+- **What would move it further**, none built: reading the next pair's row ahead of the playhead while it plays; and the
+  level chosen by size counting a play's cadence as well as the pixels.
+- **A probe** on a slice or a level surface took a median of 0.1 to 2.0 ms where level 0's bricks were held (the reader's
+  call, and for the level surface the march on the processor), in each run with presses that met the field; none was
+  asked where they were not held. Nothing is probed in a volume: no press of the 40 met one.
+- **Not measured:** a grid in a frame of its own; two arms each with a large grid; a field with members at 128 or more;
+  anything in software; a laptop's card.
+
+**What the view asked of the reader, now its own calls** (revision 2.0, the round of an exchange and every body's
+trail; section 16 says what else changed with them). The data's builder built each, and the view's workarounds went:
+
+- **The saved rows and the weight between them:** `run.fieldRows(fieldId, time, side)`, in place of the reader's own
+  grid (`run.grids`, its `when`, its `entries` and `track`).
+- **A saved row in 32 bits, into the view's buffer:** `run.fieldRow(fieldId, segment, row, { level, box, member, into,
+  none })`, which writes each row into the texture's own `Float32Array` (`GridSource.readRow`), sized first from
+  `fieldLevels` and the box; `fieldBox`'s 64-bit box and the copy to 32 bits are gone.
+- **A read that a newer want cancels:** `prepareField`'s `signal`. The view keeps one read in flight; a newer want stops it
+  (nothing it reads late is kept) and is read once it has stopped. A cancelled read is not kept as the last read, so
+  that its time, asked for again, is read again and never said to have no value.
+- **The levels, and what the budget counts:** `run.fieldLevels(fieldId)` (the factors and each level's shape) and
+  `fieldNeeds`' `total`.
+- **Keep one want:** `run.releaseField(fieldId, { keep })`, with the new want's resources, before its read, never while a
+  read is in flight.
+- **The field's saved times:** `run.fieldTimes(fieldId)`, for the field along a body's path; the origin of the field's
+  samples is read from the package's declaration of its track.
+- **What the reader keeps, for a check:** `run.fieldHeld(fieldId)`; and **a slow read:** `store.delay`, in place of
+  patching the store's `read` in the page.
+
+## 15. How a part is modelled, shown from what a package carries
+
+Built on 9 December 2026 on the branch `spatial-replay-20-part-card`, made from the lane's integration branch
+`spatial-replay-20` at `ab7c99d46`, and not promoted: the view's side of `MODELLED_PARTS.md` that needs no change to the
+contract ("How the view would draw it", "What the view must never draw", "A component with nothing to press"). It reads
+what a package carries today: each view's `detail.physical_approximation` and the manifest's `provenance.source`, as
+the reader keeps them (`run.view`, `pkg.manifest`). It reads none of the fields the proposal adds (`pieces`,
+`parameters`, `label`, `reads`, `sets`), and changes nothing in the contract, the reader or the validators. Section 17.3
+reads them, on the reader's calls.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| A run's physical approximations, those that apply to a part and why, every field of an entry under its own name, what an entry marks, two arms' entries of one id, the list of what the runs model, the source of the run, the card's elements and the places kept for what comes | `src/lenses/spatial_modelled.js` |
+| The outline of what can be pressed: a hull of its own shape for each mesh outlined, kept with the mesh | `src/lenses/spatial_outline.js` (`Outline`) |
+| Each part's card led by how it is modelled (`modelledPart`), then how it was recorded and drawn, its state, and what is drawn for context; an entry's own card (`PickedEntry`); the list of parts with what each run models | `src/lenses/spatial_inspector.js` |
+| The lens's side: what is under the pointer and what is chosen outlined (`setHover`, `outlined`), a body's charts and its neighbours (`partTools`), the next and the one before (`step`, the page's ] and [), the address's `select`, `time` and `side` | `src/lenses/spatial.js` |
+| The list of what the runs model and the source of the run, on the run's card | `src/lenses/spatial_card.js` (`modelledControl`) |
+| How the quantity that colours is modelled, a press in the legend's scale; and of a chart's series, on the workbench | `src/lenses/spatial_legend.js`, `src/lenses/spatial_workbench.js` |
+| A lead the panel draws before its facts; a press at the end of a scale's words that chooses | `src/ui/panel.js`, `src/ui/legend.js` |
+| The packages its checks read (five made from `driven-shaft`; 32 rods, `rods-many`), its rows of the browser check, the outline's measures (`--outline`) | `tools/lib/spatial_modelled_packages.mjs`, `tools/lib/spatial_test_packages.py`, `tools/lib/spatial_modelled_rows.mjs`, `tools/measure_spatial.mjs` |
+
+**A part's card.** A press on a part (an entity, a member of a population, a face, a point of a curve) opens its card.
+It leads with how the part is modelled, as the run says it:
+
+- **An illustration first.** Where the part is drawn as one (a shape the run declares an illustration, a frame drawn
+  for context, a model of the viewer's own), the card says so before anything else.
+- **"How it is modelled":** each entry of the run's physical approximations that applies to the part (to the whole run,
+  to the entity, to one of its tracks or to one of its shapes), by its id, with why it applies ("It speaks of the whole
+  run", "It speaks of its tracks …"), and every field the entry gives, under its own name and as the run wrote it: What
+  it says (`says`), The model (`model`), Its equations (`equations`), What is resolved, What is eliminated, Its
+  assumptions (each a list, one line an item), What it holds for (`validity`) and Its evidence (`evidence`). Where no
+  entry applies: "The package states nothing of how <part> is modelled." Where today's inspector put three of them in
+  one sentence, every field now stands under its name.
+- Then the facts as before, in this order: the run and its time; what the part is; how it was recorded and how it is
+  drawn (the run's other two declarations, as today); how the view draws it; its state at the time shown, each value
+  saved or interpolated, as today; its life; and what of it is drawn for context, last.
+- **A body's charts and its neighbours.** An entity's card offers what a member's offers: "Chart its <quantity>" for
+  each of its quantities, on the workbench; "Chart everything saved of it" where it has more than one; and, where a
+  line chart on the workbench charts that quantity of other bodies, "Add <body> to the chart of <quantity>", each
+  series named by its body. "The one before" and "The next" go to the bodies of the same type in its run, in the run's
+  order and round its ends, and so do ] and [ (or Page Down and Page Up) on the picture; where the one chosen is kept in
+  the middle, the next is. A run of 32 like bodies, each with its parts, is how these are held (`rods-many`). Its rods
+  are drawn by their own recorded shapes: a model of the viewer's binds one posed body a run by its convention
+  (`src/bodies/binding.js`), and refuses a run of 32 ("32 of its entities are each moved by a recorded pose …, and the
+  convention binds one body and cannot tell which"). A body's card charts a quantity that lists members one member at a time: the member chosen, as the workbench starts a series of one (section 16, `memberFor`).
+
+**An entry's card.** A press on an entry's id opens its own card: `spatial-entry:<run>:<entry>`, and `@<entity>` where it
+was opened from a part, which the card names and is a press away. It says what the entry applies to in words and
+counts, marks it in the scene (the outline of each part it names, records or draws), or says that it speaks of the whole
+run and marks nothing; each part it applies to is a press away. **In two runs,** the card sets each run's own entry of
+that id side by side, each under its run's name: what each says, resolves, eliminates, and every other field it gives.
+An entry one run alone states is that run's: the other's column says that it states none of that id, and nothing of
+the first stands in its place. Nothing says which is the better.
+
+**Three ways to a component with no shape.** From the body it belongs to: its card lists every entry that applies to it.
+From what it gives: where the quantity that colours is one an entry applies to, the words under the legend's scale end in "How
+it is modelled", a press on which opens the first run's entry of it (its card sets the runs side by side), there so that
+the legend takes no more room; a chart's series on the workbench says "How it is modelled" beside its name; and the list of parts has a section of what each run models, each entry a press away. From the list of what the
+run models, on the run's card: each entry by its `label`, else its id, with what it applies to in words and counts
+in each run shown. **A press on an event's mark on the timeline** goes to its time, as it does on every replay's timeline: a view that took that press over would turn the timeline into a strip of stages (its dots in place of ticks, `src/ui/timeline.js`). Built since (section 18): the event's own line on the run's card offers "How it is modelled" where an entry models what the event names, which changes nothing of the timeline.
+
+**The source of the run,** on the run's card, where the manifest's `provenance.source` has one of the recorder's three
+forms, and nothing for anything else: "Made from a frozen snapshot of revision <the first twelve of its forty>,
+“<its name>”, with no change of its own" (or "with changes of its own, named by their digest"); "Made from a checkout,
+with no frozen snapshot: the engine's source is not named. The package says: …"; "Made by <name> at revision
+<revision>, which ran no Cells engine, with (no) changes of its own. It says: …". Each form is held to the keys and the
+forms the recorder writes (`src/cells/records/spatial_replay.py`, `source_statement`).
+
+**The outline.** What the pointer is over, what is chosen, and what a chosen entry applies to are outlined: a hull of
+each mesh that draws it, made the first time that mesh is outlined and kept, its own geometry drawn by its back faces in
+the page's ink, pushed out along its normals by 2.5 pixels on the screen. An entity's shapes are instances of the
+scene's forms: the hull holds those instances' matrices, copied from the form's own after each placing. A member of a
+population is drawn by its population's rows: its hull is its form placed by its own row, found by its number after
+each placing (as a flat mark it is outlined at its place all the same). A body model's parts are meshes of their own.
+Only a mesh the page's press would choose the part by is looked at, by its own press's answer, so that what cannot be
+pressed never lights; a see-through volume, a field's slice and anything a press passes through are never outlined.
+With touch, a press chooses, and what is chosen is outlined. Not outlined: a face of a sheet and a point of a curve,
+whose press needs the face or the place pressed (they are chosen and their cards open as before; a sheet's or a curve's
+own entity is outlined whole); and a population drawn only as flat marks, which has no form to outline.
+
+**The places kept for what came are filled (section 17.3).**
+
+- **The pieces resolved in the viewer's own library.** A piece's id (`pieces[].id`) looked up, as it is written, in the
+  Laws library's index of laws, kinds, models and operators: one it holds shown by its label there, with what it
+  declares, a press away from its card in the Laws library and its place on the Engine map; one it does not hold shown as
+  its id, and said not to be held. Nothing is looked up from words (`model`, `says`).
+- **Whose words are whose, and at which revision.** Beside anything taken from the library, that it is the library's, and the revision of the engine's declarations it was read from (its stamp, not the page's build: 17.3); beside the run's, what the run names as its source (the words above).
+- **The way back to the same paused moment.** The address already holds the run, the time, its side and the part or the
+  entry chosen (`package`, `time`, `side`, `select`); a visit to the library from a piece keeps that address, so that the
+  browser's back returns to the same card at the same time.
+
+**The address's words.** `select=<the part or the entry chosen>` (a part's id, or an entry's
+`spatial-entry:<run>:<entry>[@<entity>]`) and `time=<seconds>`, with `side=before` where it was chosen just before an
+event: the time is the one the part was chosen at. The page takes `side` up as it opens, as it takes `time`.
+
+**What the view never draws, held by checks** (`tests/spatial_view.test.mjs`, "how a part is modelled", and the browser
+check's rows that begin "modelled:"), each with a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A link or a name made from words | The card has no anchor; each press opens the run's own entry, the next component the package states, or a piece the run names that the library holds (section 17.3); every field is the run's words as written | A model's words made a link on the card |
+| A model said for a part no entry applies to | A part no entry applies to says the package states nothing of how it is modelled, and shows no entry | The run's first entry made to speak of the whole run |
+| An illustration's shape opening a card that reads as a model of the run | A body drawn as an illustration says so before anything of how the run models it | The card's illustration words taken away |
+| One arm's entry shown under the other arm's name | Each column of an entry's card is the run's own entry under the run's name, and the two differ where the runs do | The two runs' entries swapped under their names |
+| What cannot be pressed lit | Each hull outlined is of a mesh whose own press chooses the part | Every mesh outlined |
+| An outline left where its part was | Each hull's matrices are its instances' own after each placing | The outline not moved with the playhead |
+
+**What it costs: measured, 9 December 2026.** Taken by the lane's lead by the lane's scratch script
+(`part-card/measure-parts.sh`), at revision `11014720a` (this section's code, unchanged since `090400216`), with
+`tools/measure_spatial.mjs --outline`, one browser on processors 14 and 30, the tool on 14, 15, 30 and 31, a window of
+1440 by 900, on the graphics card (the L4 through Vulkan); the machine's load about 25 from other processors.
+
+| | A still frame without / with the outline, median | Finding what to outline | Opening the part's card, median | First picture | Between frames while playing, with the outline, median (95 in 100 under) |
+| --- | --- | --- | --- | --- | --- |
+| 8 bodies (the fixture populations) | 5.10 / 4.75 ms | 1.50 ms | 26 ms | 1.70 s | 20 ms (36) |
+| 2,000 members | 4.80 / 4.75 ms | 1.50 ms | 28 ms | 2.29 s | 21 ms (27) |
+| 2<sup>19</sup> members | 27 / 25 ms | 8.70 ms | 26 ms | 3.60 s | 63 ms (110) |
+| A large sheet of 65,536 cells | 16 / 15 ms | 24 ms | 53 ms | 2.65 s | 25 ms (57) |
+| 32 rods, each with five turning parts: **void** | 21 / 31 ms | 16 ms | 532 ms | 9.89 s | 815 ms (1.18 s) |
+
+The outline costs a still frame nothing that can be told from the spread of these runs. The run of 32 rods is void by
+the script's own rule (two pinned processes of another builder stood on the measuring processors at its end, the load
+rising from 25 to 41), and it is the one that mattered: a frame while playing 815 ms against 21 ms still. Its cause was found and mended in the view (section 16, "32 bodies with turning parts, played"); the lane's lead measured it again with section 16's script: 2.36 s to the first picture and 64 ms between frames while playing (section 16's table).
+
+What it counts: a hull is made once for each mesh outlined (a form of the scene, a population's form,
+a part of a body model) and kept while the view stands; a frame copies the matrices of the instances outlined (16
+numbers each) or a member's row (11 numbers), and draws each hull once more, its fragments only where the hull stands out
+past the shape. Finding what to outline asks each instance of each pickable form for its press's answer once, where the
+pointer moves onto another part: at 2<sup>19</sup> members, a member is found by its population's rows, not by a press's
+answer for each.
+
+**What the view needed of the reader** (given by the reader with step 8 and read since section 17.3; the view's workarounds are gone):
+
+- **The source of the run:** `pkg.source()` giving `{ form: "snapshot", git_revision, clean, patch_sha256,
+  snapshot_manifest_sha256, snapshot_name }`, `{ form: "checkout", says }` or `{ form: "producer", name, revision, clean,
+  patch_sha256, says }`, or null for anything else. The view reads it (`sourceWords`, `src/lenses/spatial_modelled.js`).
+- **What applies to a part:** `run.modelledBy(entityId)` giving the entries of `detail.physical_approximation` that apply
+  to it, to one of its tracks or to one of its shapes, each with which (`{ entry, run, entity, tracks, shapes }`), and `run.modelledEntry(id)`. The view reads them, with `run.physical()` (`entriesOf`, `applying`, `src/lenses/spatial_modelled.js`).
+- **The parts of a type:** `run.entitiesOfType(type)` giving their ids in the run's order. The view reads it for the next body and a body's neighbours (`step`, `partTools`); every body's trail still walks `run.entities` for the bodies of a type (`bodiesLike`, `src/lenses/spatial_trails.js`).
+
+## 16. Many bodies in a medium: what each took from a field, and every body's trail
+
+Built on 9 December 2026 on the branch `spatial-replay-20-many-bodies-1`, made from the lane's integration branch
+`spatial-replay-20` at `090400216` (an exchange between bodies and a field as data, and the reader's calls the view had
+asked for, merged), and not promoted: an exchange drawn (`FIELDS.md`, "An exchange between bodies and a field", "How the
+view would draw it", "What the view must never draw"), every body's trail at once, the view on the reader's own calls
+(sections 13.1 and 14 say which), a body's card charting a quantity that lists members, and 32 bodies with turning parts
+played at the run's speed. The view's capability list now holds `field_exchange@1` (in the lens's `DRAWS`): before, it
+refused a package that requires it, in words. No row of the checks held that refusal (the browser check packed no
+exchange, and no Node test opened one in the view), so none was turned.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| The exchanges a run declares that its reader reads; the stretch, whose, the member; the scale both arms share; a body's total and its rows; the card's and the legend's words (`ExchangeChoice`); one arm's marks (`ExchangeGuest`): the rows of the stretch, the reader's sums, one draw of the marks, its reads in one queue | `src/lenses/spatial_exchange.js` |
+| Every body's trail (`TrailsChoice`, `CrowdTrails`): the bodies of the chosen body's kind, their places read by the reader's rule, one line buffer, the rows drawn by the shader | `src/lenses/spatial_trails.js` |
+| The lens's side: `DRAWS`, the wait for an exchange's rows, `setExchange`, `setExchangeWay`, `setTrails`, the address's `exchange` and `trails`; a body's card's total, rows and member charts (`partTools`); a frame's sharpness read at saved samples (`sweptTurns`) | `src/lenses/spatial.js` |
+| A guest lent to the scene by name (`setGuest`); every frame read at once, typed, into the scene's own buffers (`frameOf`, `readFrames`; section 18.3) | `src/lenses/spatial_scene.js` |
+| "What moved", "Over", "Its length, s", "Whose", "Member" and what the marks show now; "Trails of its kind"; a table of many values written four times a second while playing, its rows on the screen alone | `src/lenses/spatial_card.js` |
+| The marks' scale beside the field's (a second scale) | `src/lenses/spatial_legend.js`, `src/ui/legend.js` |
+| Like swept forms made once, shared | `src/lenses/spatial_swept.js` |
+| The address's `exchange=` and `trails=` | `src/ui/viewer.js` |
+| The check's own 32 bodies side by side (`exchange-many`, and for measuring 256 and 2,000); the rows of the browser check; the measures (`--exchange`, `--trails`) | `tools/lib/spatial_test_packages.py`, `tools/lib/spatial_exchange_rows.mjs`, `tools/measure_spatial.mjs` |
+
+**An exchange, drawn.** "What moved" on the run's card offers each exchange the runs declare and their reader reads.
+Chosen, its marks stand on the cells (or the nodes) the reader names for the stretch: `run.exchangeCells(track, from,
+to, { entity, member })`, the sums of the saved rows whose times lie in (from, to], signed as recorded. **Over** is "The
+whole run so far" or "The last stretch before the playhead", of the length set on the card (a quarter of the run unless
+set). **Whose** is every body together (the reader adds across bodies only then) or one body, "its own share" (each body
+listed where there are 64 or fewer; else the one chosen). **Member** chooses a member of a field that lists members. The
+card says what is drawn now ("what every body together took and gave over (0, 0.75] s, its saved rows from 0 s to 0.75
+s: 506 cells marked") or why nothing is.
+
+- **One draw however many cells.** The marks are one `InstancedMesh` of boxes, each a share (0.62) of its cell, flat, in
+  the colour of its sum; its two buffers are written only where the stretch's rows, whose, the member or the scale
+  change. A frame between the same rows searches the saved times (about twenty steps) and asks the reader nothing. The
+  exchange's saved times are read once, as the charts read a stream's (`exchangeTimes`, below).
+- **Exactly the cells the reader names:** none added, none dropped; a cell whose sum is 0 has a mark in the scale's
+  middle. A slot not used, whose amount is 0, is never named, and has none.
+- **The scale:** two hues about a neutral middle at zero, in the amount's own unit, its ends' words "(taken)" and
+  "(given)" as the track's `positive` says; as far each way as the largest sum of one cell over the whole run, for what
+  is shown, in every arm, read once for each choice and kept as play goes on. A stretch's sum past it is drawn at its
+  end's colour, and the legend says how many there are. With the field drawn under the marks (slice, volume or level
+  surface), the legend holds the field's scale and the marks' own beneath it.
+- **Read and awaited as a grid's rows are:** what the stretch needs is asked of the reader (`exchangeNeeds`, read by
+  `prepareExchange` within the budget, its `signal` cancelling a read a newer want replaced), and the page is not at rest meanwhile; since 18.9 nothing waits for it, and the marks stand down, said "being read",
+  while the bodies are placed. Every read of one exchange in one run goes through one queue (`serial`): the marks', the scale's and a
+  body's rows', so that none lets go of what another is reading. A read that ends after the playhead moved on paints
+  nothing: the playhead's own stretch is placed again. An exchange's rows are not held back for the run's whole check:
+  the reader says which rows of a field its check holds (`fieldRowsHeld`) and nothing of an exchange's, whose rows are
+  held to their digest and finiteness as they are read, as every array's; a run the check refuses takes its marks and
+  its trails down with the rest of its picture (section 18.2).
+- **A stretch over two of the field's grids** has no answer from the reader (`epochs`), and the card says so: "The
+  stretch holds saved rows of two of the field's grids, whose cells are numbered apart: no mark is drawn over it."
+- **In a comparison's arms** each arm's marks are drawn in its own room, the scale shared; in one space they share the
+  picture as the runs' places share the world. A run that does not record the exchange has no marks, and its arm's words
+  say nothing of it.
+- **On a body's card** (an entity of the exchange, or a member of its population), under "What it took and gave": "Over
+  the whole run so far: 0.12 amol taken from the field (its own share, the reader's total of 7 saved rows: 0.12 amol,
+  positive taken from the field)", said again in place where the stretch's rows change; and a chart of each saved row's
+  own amount at its saved time (the reader's total over the stretch from the row before), as marks, never joined and
+  never spread between rows, none at a segment's first row or outside the body's life. A row that moved nothing is a mark at 0; a row the body's mask leaves out has no mark (the reader's `rows_read`,
+  section 18.3).
+
+**Every body's trail at once.** With a body chosen, "Trails of its kind" draws the paths of every body of its type (or
+every member of its population) together, in one draw: "The last 0.25 s" (the exchange's stretch's length), "So far" or
+"The whole run". Every rule of section 10 holds for each: its saved places only (the reader's `readPlaces`, a member's by
+`memberRows` and `lifeOf`), joined straight only within its body's unbroken stretches (`stretchesOf`: never across a gap,
+a masked place, a part not alive or a segment's edge), nothing smoothed. Each place carries its row: the card draws only
+the pairs whose two rows lie in the trail, so a frame sets two numbers and writes no buffer. The chosen body's trail is
+drawn again in full over the others' (at 0.42 of their opacity). Coloured by the quantity that colours the view where it
+is one number of each body, each stretch in the colour of the value at the saved place it ends at, on the shared scale,
+read row by row (`entitiesAt`, every body's at once). The card says how many bodies and places, and what they hold on
+the card: about 27 bytes a place (12 for its point, 3 for its colour, 4 for its row, 8 for the pair that joins it): 32
+bodies of 9 saved places 6.8 KiB; 256 bodies of 1,000 saved places 6.6 MiB; 2,000 bodies of 1,000 places 51 MiB, and
+of 100 places 5.1 MiB. A body saved on another stream than the first's is not drawn among them, and the card says how
+many.
+
+**A body's card charts a quantity that lists members:** "Chart its <quantity>: <member>", the member chosen, as the
+workbench starts a series of one (`memberFor`).
+
+**32 bodies with turning parts, played.** The lane's measure of 32 rods, each with five turning parts (section 15): 815
+ms between frames while playing against 21 ms still, the card 532 ms, the first picture 9.89 s (void by its load, the
+cause the view's). Counted, not timed, in Node and in the page's own profile at 1, 8 and 32 rods:
+
+- **Each part's frame composed from the world down again.** The reader's `frame` reads a frame's parent again for each
+  frame it carries: a body's pose was read once for itself and once for each of its five parts, 192 poses and 544 frames
+  a frame. The scene then composed a turning part's frame from its parent as the same placing found it (`composed`: the
+  phase about its mount by the contract's own rule, `phaseAttachment`): 32 poses and 64 frames a frame. Since section 18 it reads every frame at once (`framesAt`), and since 18.16 the frames it places alone (the
+  scene's list, made once): one read a frame, and no pose or frame asked alone.
+- **Each turning frame's sharpness read at eight even steps** of every drawn frame's stretch (`sharpen`), 9 readings of
+  each of 160 angles a frame: 1,440, and the part then read once more to be placed. Now its angle is read at the saved
+  samples inside the stretch and its end (`sweptTurns`, the reader's `nextTime`; exact for a phase blended between its
+  samples, and a reversal at a saved sample is never lost), the stretch's start kept from the frame before, and the part placed by that reading (since section 18 by the reader's one read of the frames placed, 18.16): at most 2 readings of each angle a frame (320 at 32 rods, 1,600 before; the reader's `valuesAt`
+  352 a frame, 1,792 before). The readings of one frame are a fixed few (at most four), and the stretch's end is read
+  at once once the angle swept reaches what draws the part as its swept form alone: else a slow frame, whose stretch
+  holds many saved samples, read more, and made the next slower still.
+- **Each turning part's swept form made in the frame it is first shown:** all 160 when play starts (a first frame of
+  1.9 s in Node). Bodies of revolution of the same outlines now share one made once (`SHARED`), each with its own colour
+  and look, and rings of one size one torus: one body of revolution for the 160 parts here, and a first playing frame
+  of a quarter of a second.
+- **The card's table of values written at every frame,** one value for each of the 160 parts' angles, each number by a
+  formatter made anew (`toLocaleString` with options): in the 8 rods' profile, 0.24 s of 4 s in that formatter. Numbers
+  are now written by one formatter (`number`), and a table of more than 16 values is written at most four times a second
+  while the run plays, as its lists of members were, and then only its rows on the screen, a row that comes onto the
+  screen as it comes (18.11); paused, every row at once.
+- **The page's layout read after the card was written:** the labels keep clear of the page's panels (`blockedRects`),
+  read after the view wrote its card at each frame, so that each read laid the whole page out again: 0.17 s of 4 s at 8
+  rods, about 100 ms a frame at 32. The panels are now read at the frame's start, before anything is written
+  (`src/ui/viewer.js`).
+
+What a frame asks of the reader is held by a Node test (32 poses, 64 frames, at most 2 readings of each angle; like
+swept forms made once), and a row of the browser check counts, over 30 playing frames of `rods-many`, the geometries
+made (none), the card's writes and the layout's reads. The lane's lead took the frame's time on the card again (`many-bodies-1/measure.sh`, its run `rods-32`): 64 ms between frames while playing, in the table below.
+
+**What is left, with void timings** (the machine shared with three other builders' browsers and the lane's whole check;
+the shares stand, the milliseconds do not): a play of 32 rods, warmed by a play before it, in the page: the view's
+`show` about a third of a frame (its phases' readings and its scene's placing, the reader's calls each making its own
+objects), the draw about a third (866,307 triangles in a still frame: the rods' and their parts' own forms, two arms of
+192 entities; and while playing 320 swept bodies and 320 rings more, each a draw of its own, see-through, sorted), and
+the page's own style and layout the rest. Mended since (section 17.2): the swept forms, drawn in a few draws (`SweptBatch`). Not mended here: the reader's per-call objects (below).
+
+**What the reader still makes at every call:** `RunView.sample`, `frame`, `pose` and `valuesAt` each make several
+objects for one entity's value (an array of its numbers, the rows' objects, the answer); at 32 bodies of five parts a frame asked for 32 poses, 64 frames and up to 320 samples. The reader now gives every
+frame of a run at a time, typed (`framesAt`, and every phase, `phasesAt`), and the scene reads the first (section 18.3): a frame of 32 bodies by their models asks for one read of every frame (since 18.16, of the frames the scene places)
+and up to 320 samples, the lens's sharpness.
+
+**The address's words.** `exchange=<track id>`, with `;last=<seconds>` (the last stretch before the playhead, of that
+length; none: the whole run so far), `;whose=<entity or member id>` (one body's own share; none: every body together)
+and `;member=<member id>` (none: its first). `trails=<last|sofar|whole>@<entity or member id>` (the body whose kind is
+drawn).
+
+**What the view never draws, held by checks** (`tests/spatial_view.test.mjs`, "an exchange drawn" and "32 bodies with
+five turning parts", and the browser check's rows that begin "exchanges:", "trails:" and "rods:"), each with a fault
+planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| An amount drawn between two saved rows, or spread over the time between them | At 0.8 s, between the rows at 0.75 and 0.875 s, each mark the reader's sum of the rows saved so far, and nothing asked of the reader as the playhead moves between them | The marks scaled by the share of the interval elapsed |
+| A mark on a cell from a slot not used | No mark at cell 128, which body-1's unused slots name with 0 | Cell 128 added to the reader's answer |
+| One body's marks holding another body's share | Body-1's mark on cell 186 is its own share, which differs from every body's | Every body's sums drawn for one body |
+| Every body's marks said to be one body's | The card says "every body together" | The words of one body's share given to every body's marks |
+| The sign turned against `positive` | An exchange positive to the field: each node's mark on the side the legend calls given | Every amount's sign turned |
+| A mark taken from the field's values | Drawing the marks reads nothing of the field | The marks' reading asking the field for its rows |
+| A trail joined across a gap, a masked place or a segment's edge | Body-5's trail joined only within its stretches; body-7's from its birth | Every body's places joined as one stretch |
+| A late read painted | Every read slowed by the store's hook; the playhead sent to another stretch and at once back: the marks are the playhead's own | A read's stretch drawn when it ends |
+
+**What it costs: measured, 9 December 2026.** Taken by the lane's lead by the lane's scratch script
+(`many-bodies-1/measure.sh`) at revision `1cfab0f4c`, the machine nearly idle (a load of about 2; the two processes the
+script counted on the measuring processors are the lane's two local viewer servers, which stand idle there, so the runs
+stand), with `tools/measure_spatial.mjs` (`--exchange`, `--trails`, `--outline`), one browser on processors 14 and 30,
+a window of 1440 by 900, on the graphics card (the L4 through Vulkan). The marks were opened at the run's start, whose
+stretch holds only masked first rows, so no cell is marked in the picture they were first drawn in; they are drawn as
+play moves on.
+
+| | Drawn at the opening | On the card | First picture, median | Between frames while playing, median (95 in 100 under) | A still frame, median | A change of the stretch, median |
+| --- | --- | --- | --- | --- | --- | --- |
+| Marks, 32 bodies, every body | none yet | 4.8 KiB | 1.86 s | 17 ms (19) | 4.2 ms | 47 ms |
+| Marks, 32 bodies, one body | none yet | 4.8 KiB | 1.91 s | 17 ms (20) | 3.9 ms | 48 ms |
+| Marks, 32 bodies, the field's slice under them | none yet | 4.8 KiB | 1.97 s | 17 ms (20) | 4.5 ms | 45 ms |
+| Marks, 2<sup>15</sup> bodies, every body | none yet | 4.8 KiB | 2.97 s | 18 ms (240) | 2.7 ms | 48 ms |
+| Marks, 2<sup>15</sup> bodies, one body | none yet | 4.8 KiB | 2.63 s | 17 ms (18) | 2.9 ms | 51 ms |
+| Trails of the last stretch, 32 bodies | 288 places, 187 pairs | 6.8 KiB | 1.80 s | 17 ms (19) | 4.4 ms | - |
+| Trails of the last stretch, 256 bodies | 2,304 places, 1,531 pairs | 55 KiB | 1.93 s | 17 ms (24) | 4.3 ms | - |
+| Trails of the last stretch, 2,000 bodies | 18,000 places, 11,995 pairs | 428 KiB | 3.19 s | 66 ms (80) | 5.8 ms | - |
+| Trails of the whole run, 2,000 bodies | 18,000 places, 11,995 pairs | 428 KiB | 3.88 s | 65 ms (78) | 5.5 ms | - |
+| 32 rods, each with five turning parts | - | - | 2.36 s | 64 ms (80) | 7.4 ms | - |
+
+The marks play at the card's own cadence at 32 bodies and at 2<sup>15</sup>, but for a new stretch every body's sums at
+2<sup>15</sup> take a frame of about a quarter of a second (the 95 in 100); a change of the stretch is drawn in about 50
+ms. Trails of 2,000 bodies cost about 65 ms a frame, the page's own reading of 2,000 bodies' places for the colour and
+the trail rows. 32 rods with five turning parts each, from 815 ms between frames (void) before this section's mends to
+64 ms, and the first picture from 9.9 s to 2.4 s: still twice a frame of the run's speed (section 17 goes on).
+
+**What the view needs of the reader** (with the view's workarounds kept until then):
+
+- **An exchange's saved times:** `run.exchangeTimes(trackId)` giving `{ times: Float64Array, segments: [{ segment, rows,
+  leftLimit }] }`, as `fieldTimes` gives a field's. Now the view reads the stream's segments and the charts' times
+  (`exchangeTimes` in `spatial_exchange.js`).
+- **A body's own amount at each saved row, with its mask:** given as `exchangeTotals`' `read` and `rows_read`
+  (`FIELDS.md`, the scale round's "Built"); the view still asks it over each row's own stretch, and a masked row is no
+  mark and a row that moved nothing a mark at 0 (section 18.3). One call giving every row at once would read the
+  stretch once.
+- **Keep one stretch:** the reader gives `run.releaseExchange(trackId, { budget })`, which lets go of what an exchange's reads asked to keep, back to the store's own budget, with no `keep`; the view calls it before each read, never while one is in flight (`src/lenses/spatial_exchange.js`).
+- **Every turning frame at a time, typed:** given (`framesAt`) and read by the scene (section 18.3).
+- **`pkg.source()`, `run.modelledBy`, `run.modelledEntry`, `run.entitiesOfType`** (section 15): given by the reader and read by the view (section 17.3); every body's trail alone still walks `run.entities` for the bodies of a type (`bodiesLike`, `src/lenses/spatial_trails.js`).
+
+## 17. Many bodies in a medium: each drawn by its model, at the run's speed, and a part's laws
+
+Built on 9 December 2026 on the branch `spatial-replay-20-many-bodies-2`, made from the lane's integration branch
+`spatial-replay-20` at `24a89781c` (step 8 as data merged: `body_models` in the contract, what models a part, the
+reader's calls for both, and the fixture of the whole picture, `bodies-in-medium`), and not promoted: each body drawn by
+the model its package names (17.1), 32 bodies with turning parts at the run's speed (17.2), a part's card with its
+pieces resolved in the viewer's own library, its numbers as it ran and what a component reads and sets (17.3), and the
+whole picture as one address (17.4). Nothing changes in the contract, the reader or the validators. Brought level on
+10 December 2026 on the branch `spatial-replay-20-many-bodies-3`, made from `spatial-replay-20` at `0cdcb25b1`, and not
+promoted: a package opens drawn by the model it names where the viewer holds its organism's file, each body at its own
+level of detail, every display a place takes drawn, the picture's own parts outlined, and a member placed by its pose
+track alone (17.5); the card follows the playhead whole, and a row of a model with no piece of its own is said as what
+it is (17.3). Then, on the branch `spatial-replay-20-motor`, made from `spatial-replay-20` at `fb25a452f`, and not
+promoted: the machine at a turning part's foot drawn from the viewer's own file and pressed (17.6), and the turning
+part's card with what is drawn at its foot and the door to the Machines side (17.7): the owner's sentence whole.
+
+### 17.1 Bodies drawn by the models their packages name; a population turned by its poses
+
+**The binding is the run's.** Where a run's view lists `body_models`, `bindRun` (`src/bodies/binding.js`) reads each entry, and each field replaces one of the convention's guesses:
+- which entity is the body;
+- the frame its pose moves;
+- the one declared shape the model stands in place of, and which surface of the body that shape is;
+- each turning part: its frame, its role, which way along its axis it leaves the body, whether its foot stands on its mount or is placed by the kind's rule, and its state track;
+- which quantity is shown at which place, and how;
+- the taxon.
+
+The convention binds only a run that lists none. The legend and a part's panel then say: "The run names no model of its body: the viewer bound it by its own convention, a guess."
+
+What a viewer holds and a validator does not is said in words, and that body is drawn with its own declared shapes:
+- no model of the kind, or no file for the taxon: listed under "Drawn as", not offered;
+- a foot on its mount that stands off the named shape: that body is drawn with its own shapes, and the card says which body and why. The other bodies are still drawn by the model.
+
+A taxon offers only that organism's file. The factor-of-two size bound applies only where the visitor chose the species.
+
+A package whose entries name a model of a kind the viewer has and an organism (`taxon`) it holds a species file for opens drawn by its model (`BodyChoice.opening`, `src/lenses/spatial_body.js`). One whose entries name no organism, or one the viewer holds no file for, opens with its own recorded shapes, and the card says why ("The run names a model of the kind “rod_bacterium” for its bodies, and no organism whose sizes the picture could take: it opens with its own recorded shapes. “Drawn as” offers the model."). `body=` still chooses, and `body=shapes` asks for the run's own shapes where the package would open drawn by its model: the address keeps the word.
+
+**Many bodies, one drawing per kind of part.** One model draws every body of an arm.
+- Bodies of one form share one layout, built once for the arm. Each body takes its own level of detail by its own size on the screen (a body off the screen takes none); the levels its bodies want are built once for all of them.
+- Each object the Scope view's builders make becomes a single draw for all bodies:
+  - every instance is placed on the graphics card by its row in a texture of matrices (`Placings`, `placed`, `manyOf`);
+  - an instanced form of n pieces (ribosomes, hairs) is drawn n × bodies times from its n matrices;
+  - each frame writes one matrix per body and one per turning part.
+- Every thread is one instance of one line (or of one tube), with its own colour and share of opacity. Each foot's drum is one instance of one form.
+- At 32 bodies with five parts each, the model draws as many objects as for one body, besides a whole cell for each of the few bodies drawn whole (`WHOLE_SLOTS`, four a form at most).
+- A frame reads the frames the scene places once, typed, into the scene's own buffers (`framesAt` with the scene's list made once; sections 18.3 and 18.16), each part's angle at most twice more for its sharpness (the lens's), none for a part of a body a few pixels on the screen or wholly off it (18.11), and the state and the colouring quantity once each for every entity at once. Nothing is made at a frame by the view.
+- The forms the model's turning parts sweep are drawn in the scene's batches of swept forms (`SweptBatch`), as the run's own shapes' are: the bodies of revolution of one outline in two draws (solid and clear) for every body's parts.
+
+**A press, by instance.**
+- What a press finds is instanced on the processor, one matrix per instance: a body by the outside of its envelope, a thread by the room it turns in (from the top of its drum, or where the thread begins above a machine drawn, to its tip). The outline draws the instance pressed.
+- A press on a part the model draws that no port binds (a body's hairs, the drum at a thread's foot, the parts that stand of the machine at a foot) is answered with `spatial-model:<run>:<what>:<entity>`. Its panel says it is the picture's own and that no port of the run binds it. It never opens a card of the run.
+
+**What is the run's.**
+- The legend says which sizes are the run's (each body's declared capsule, and the surface the entry says it stands for). The rest are the species file's.
+- It lists what the run does not record, as illustrations.
+- The declared shapes stay one press away under "Drawn as".
+
+**A population placed by a pose track.**
+- Each member's buffer row has eleven numbers: place, heading, value, and its own turn. For a shape placed by a pose track, that turn is the frame's turn after the member's recorded one, composed in 64 bits, all four numbers kept as written (a turn whose w is below naught is the same turn).
+- The graphics card turns the member's form by it, in the one draw. Its heading, the form's axis turned, serves the press.
+- The outline's hull of a member takes the same row.
+
+**Held by checks:** `tests/spatial_body_models.test.mjs`, and the browser check's rows beginning "bodies:" (`tools/lib/spatial_bodies_rows.mjs`), on the variants made by `tools/lib/spatial_body_packages.mjs`.
+
+### 17.2 32 bodies with turning parts, at the run's speed
+
+**32 bodies with turning parts, at the run's speed** (what section 16 began). The lane's lead measured section 16's five
+mends at 64 ms between frames while playing for 32 rods with five turning parts each (from 815 ms), a still frame 7.4
+ms and the first picture 2.36 s (from 9.9 s). Counted in a playing frame (the graphics library's own count, every pass,
+warmed by a play before it), what was left:
+
+- **The swept forms, each a draw of its own:** 320 rings and 320 bodies of revolution in two arms. They are now drawn
+  in a few draws (`SweptBatch`, `src/lenses/spatial_swept.js`): the rings of one size in one instanced draw, and the
+  bodies of revolution of one outline in two (solid and clear), each instance with its own colour and, where it is
+  clear, its own opacity; each form keeps its own object, which it places and shows as before, and the batch writes it
+  into its instance after each placing; a press on an instance names its part. A body in the look of no value (its rings
+  and tone are its own vertices') is drawn alone, as before. The instances of one draw are not ordered by distance among
+  themselves: like clear bodies of one outline may blend in either order where they overlap (the picture's own, of forms
+  already said to have no angle).
+- **11.3 million triangles a playing frame,** the swept forms' most of them: a body of revolution of 64 segments was
+  10,240 triangles and a ring 1,920, 160 of each an arm, drawn in each pass. A body of revolution is now of 32 segments
+  and a ring of 48 by 6 (5,120 and 576).
+- **What colours the picture has a word in the address** (`colour=<track id>[@<member id>]`): the page took it for its
+  other views, and the spatial view did not.
+
+Held by the Node test "32 bodies with five turning parts" (the swept forms in at most four draws an arm while playing,
+besides its counts of section 16), and by the browser row of section 16. Not measured here: the lane's scratch holds
+`many-bodies-2/measure.sh`.
+
+### 17.3 The part's card, with what step 8 gives
+
+Built on 9 December 2026 on the branch `spatial-replay-20-many-bodies-2`, made from the lane's integration branch `spatial-replay-20` with step 8 as data merged, and not promoted: the places section 15 kept on a part's card are filled (`MODELLED_PARTS.md`, "How the view would draw it", "A component with nothing to press", "What the view must never draw"). The view reads the reader's calls (`run.physical()`, `run.modelledEntry(id)` in its kept form, `run.modelledBy(entity)`, `pkg.source()`, `pkg.modelPairs(id, cases)`), and `run.entitiesOfType` (the bodies of a type, `step` and `partTools` in `spatial.js`); its own workarounds for them are gone. Brought level on the branch `spatial-replay-20-many-bodies-3`: the card follows the playhead whole, and a row of a model with no piece of its own is said as what it is.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| The run's entries on the reader's calls (`entriesOf`, `entryOf`, `applying`); the viewer's own Laws library and Engine map from the page's scene (`libraryOf`) and a piece resolved there (`pieceOf`); the numbers as it ran (`numbersOf`); what a component reads and sets (`readsSetsOf`); a card's words and what step 8 gives (`partOf`); two runs paired (`pairingOf`, `sidesOf`, `listOf`); the source in words (`sourceWords`); the card's elements (`leadOf`, `entryLead`); a turning part's state at the time shown (`turningStateOf`), what the picture draws at its foot (`motorOf`) and the door to the Machines side (`machineDoor`) | `src/lenses/spatial_modelled.js` |
+| Each card's pieces, numbers and picture (`modelledPart`, `PickedEntry`); what follows the playhead on the card drawn now, its picture's values and its facts (`liveFor`, `drawnLead`, `readoutLive`, `followFacts`); the reader's pairing, asked once (`pairingFor`); the list of parts by label; a turning part's card's state and foot (`turningOf`) | `src/lenses/spatial_inspector.js` |
+| The list of what the runs model by label, paired; the source by `pkg.source()`; the readout that says the card's values and facts again | `src/lenses/spatial_card.js` (`modelledControl`, `readoutRest`) |
+| The page's scene handed to a package's view (`pageScene`); a visit kept as an entry of the browser's history (`select`'s `visit`, and its `entry` for a visit to a species' bench; `keepAddress`, with the entry of the switch shown, `entryShown`) and the way back (`followAddress`, on `popstate`, which sets that entry first, or the one the page opened on, `openingEntry`) | `src/ui/viewer.js` |
+| The rows of the browser check and the packages they read | `tools/lib/spatial_modelled_rows.mjs`, `tools/lib/spatial_modelled_packages.mjs` |
+| Its Node test | `tests/spatial_part_card.test.mjs` |
+
+**The pieces.** Each piece of an entry is resolved only from `pieces`, by its id exactly as written, in the viewer's own Laws library (the page's `laws`): it is held where the id is a piece the engine's declarations list, a model, or a row of a model that has no piece of its own (a fuel kind); never through the library's table of moves (an old id the library would turn into a current one is not held), never a piece a design note alone names, never an id from `model`, `says` or `equations`. A piece held is shown under its role with the library's label and kind of piece ("A model · inner model", "Kinds · kind"), the library's words of it, and what it declares (what it reads, owns and writes, its units and signs, where its kind of piece states them; of a model, its type and its rows), as the Laws library's own card says them, with a press to its card in the Laws library and one to each of its places on the Engine map that the page draws. A row with no piece of its own is said as the library says it, "A row of <model> · <its role>", with its words ("a row with no entry of its own in the engine's declarations, so they say nothing more of it"), its model and its role, and a press to its card in the Laws library; it has no place on the Engine map. A piece not held is shown as its id: "This viewer's Laws library does not hold it: it is shown as the run wrote it.", with no press.
+
+**Whose words are whose.** Under "How it is modelled": "The run's own words, as it wrote them." and what the run names as its source (the reader's `pkg.source()`, in section 15's words, or "The package names what made it in none of the recorder's three forms."). Beside each piece held: "The viewer's Laws library says this, read from the engine's declarations at revision <twelve of its forty>: its words, not the run's. The run names the piece; that it names it does not say that the run ran this text." The revision is that of the declarations the library was read from (its stamp), not the page's build.
+
+**The part's numbers as it ran.** "Its numbers as it ran, as the run gives them": each parameter the entry gives, by the manifest's label, its value as the package holds it (a number as JavaScript writes it, not rounded), the manifest's unit, and "from:" its source. No number of the library's stands for one.
+
+**What a component reads and sets.** For an entry that gives `reads` or `sets`: "At <t> s, the time shown:", then what it reads (each track and field, an arrow from each into the component), the component by its label, what it sets (each track and kind of event, an arrow to each), and under a track it sets, "read next by <entry>" for each other entry of the run that reads it, a press away. Each value is the reader's at the time shown, by its track's own policy, with how it was got ("a saved sample", "held from the sample before", "between two saved samples", with the time saved): the card's own part's (its place in the track's list, a member's row); with no part, a track of many parts says "One value for each of its N parts: open a part's card to read its own"; a field read, a field's saved samples and an exchange have no one value and say so; a kind of event says its last event at or before the time shown (of this part where its events name parts). Under the picture: "What the package states this component reads and sets, each with its recorded value at the time shown: no account of cause, and nothing of how much one moved the other." An arrow stands only for a `reads`, a `sets`, or a track one entry sets and another reads.
+
+**The card follows the playhead whole.** Every fact of a part's card, and of an entry's own card, that is a value at the time shown follows the playhead, as the picture of what is read and set does: its run time, its values, its state, its life ("alive at the time shown" or not, and which of its population's tables holds it). At each readout of the card (each drawn frame while the run plays, each move of the playhead while it stands), at most four times a second while the run plays, the part is described again at the time shown and each fact's words are written in place where they changed, and nowhere else: the card is not drawn again, and the panel's scroll stays where the visitor left it. Where the facts themselves are others than those drawn (one came or went), the panel is drawn again and its scroll kept. A part's card was drawn at the time it was chosen, and said that time until it was chosen again.
+
+**The list of what the run models**, on the run's card and in the list of parts, names each entry by its `label`, else its id; where two runs give one id different labels, each run's own is said in its words.
+
+**Two runs of a comparison of the kind `models`.** Where the comparison chosen is of that kind and the arms shown are the two runs the reader pairs (`pkg.modelPairs`, which opens each case's first run), an entry's card sets the two runs' entries as the reader pairs them and says so ("as the reader pairs them for the comparison “two-models”"); an entry only one run has is that run's alone; the run's card's list follows the pairing. Where an arm shows another repeat of its case, and until the reader has answered, each run's entries stand by their ids.
+
+**The way back.** A press on a piece's card in the Laws library, on one of its places on the Engine map, or on a turning part's door to the Machines side (17.7), keeps the page's address as an entry of the browser's history before anything is written, with the part chosen, the playhead's time and its side, and the entry of the switch shown (`keepAddress`); the browser's back returns to the same package, comparison, run, time and part, its card open, the switch on the species it showed, the view as it was (`followAddress`). The time kept is the playhead's own, which a run played before the visit has not written to the address. A package from a folder of this machine, which has no address, comes back the same way. The page follows an entry only once it has kept one: a change of the fragment alone is the hash's, as before.
+
+**What the view never draws, held by checks** (`tests/spatial_part_card.test.mjs` and the browser check's rows that begin "modelled:"), each with a fault planted that its check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A link or a name made from words | No anchor; each press opens the run's own entry, the next component the package states, or a piece the run names in `pieces` that the library holds (and, on a turning part's card, the door to the viewer's Machines side, said to be the viewer's own illustration and not the run's: 17.7); a piece named in an entry's `model` alone, which the library holds, is no piece | An id read from an entry's `model` and added to its pieces |
+| The library's text shown as the run's | Each field is the run's words as written; the library's words of each piece stand under the words that they are the library's, at its revision | A held piece's words put in "What it says"; the words that they are the library's taken away |
+| A library number shown as the run's | Each number as it ran is the entry's own value, with the manifest's label and unit and the entry's source | The model's count of rows shown for the drag |
+| A piece the library does not hold shown as if it did | A piece is drawn held exactly where the library holds its id as written (read from the page's own list) | The driven shaft's invented pieces drawn as held; in Node, ids the library's own lookup would hold |
+| A row of a model with no piece of its own said as a piece not held | The first such row the library lists (the pump tissue's fuel kind today), named by the engine run's entry in the page, said as a row of its model in its role, its card a press away | That row drawn as not held |
+| An arrow the package does not state | Each arrow is a `reads`, a `sets` or a track one entry sets and another reads, and each stated one is drawn | The rule's work, named in its equations' words, drawn as read |
+| One run's entry under the other's name | Each column's fields, pieces and numbers are its run's own entry's, in two models as the reader pairs them | The two runs' entries swapped under their names |
+| A value on the picture of reads and sets that is not the recorded one at the time shown | Each value is the reader's own call at the time shown, and the driven shaft's by hand (speed = torque / drag), at a saved sample, between two, just before an event and at it, as the playhead moves | The picture left as it was drawn as the playhead moves |
+| A fact of the card left at the time the card was drawn | The driven shaft's card at 1.25, 2.5 and 3.25 s by hand (its speed 64, -64, 0 rad/s), each fact written in place and only those whose words changed, the panel's scroll kept; while playing, its run time written at most four times a second; an entry's card's run time; a member's life across its retirement | The facts left as the card was drawn |
+
+Rows turned in the round that built the card: "2. the run's words are words: no anchor, and no press but each entry's own card" (it held that every press was an entry's own card or a body's tool) now holds each press to the run's entries, the stated next component and a held piece's card and places; "6. no row of pieces, of numbers as it ran, or of what is read and set, while the package gives none" (it held that the driven shaft's body's card had none) is now "6. pieces, numbers as it ran and what is read and set stand only where the package gives them, each as it gives them". Last round's plants each still bite. Bringing it level turned no row.
+
+**Held to the library as it is, never to a copy of it.** The library's data moves at every refresh of the engine's declarations: main's merge gave the transporter kind a 33rd unit, and the Node test, which held its count of units as 32 written out, failed. The test and the browser rows now read from the library's own data, as the page reads it, every fact of the library they hold the card to: what a piece is, says and declares, and its places on the Engine map (each held equal to the Laws library's own card of it); which ids it holds; the row with no piece of its own (the first it lists, its model and its role); the doors of the way back (each held piece's card and first place); and that it holds the piece the check's own variant names in words. Only what the run's package states is written out: the pieces' ids and roles, the drag and its source, the run's words. The ids the library must not hold are found in it (an old id its table of moves turns into a declared piece's, a piece a design note alone names) or invented, and the test says that the library does not list the invented one. Where the library no longer holds what a check stands on (the piece the variant's words name), the check fails rather than passes holding nothing.
+
+**What it costs.** Counted, not timed: while the run plays with a part's card open, the part is described again at most four times a second (its facts read by the reader's calls, its pieces looked up in the library already made), and only the words that changed are written; standing still, once for each move of the playhead.
+
+**Not built:** a press on an event's mark of the card's own (a press on a mark on the timeline stays the time's, section 15; since section 18 an event's line on the run's card offers how it is modelled); a probe's card (a place of a field) says its value at the time it was pressed, and the lists a card opens (a population's members alive, a curve's points) are those of the time the card was drawn.
+
+### 17.4 The whole picture, as one address
+
+`bodies-in-medium` (the fixture, as the page lists it) opened with its field as a see-through volume, every body drawn
+by its model and coloured by the level it met on the field's one scale, what moved marked over the last stretch, every
+body's trail of the last stretch, and body-0 chosen with its card open on how it is modelled, at 1 s:
+
+`?lens=experiments&package=bodies-in-medium&body=rod-bacterium.ecoli&field=level%3Bdrawn%3Dvolume&colour=level-met&exchange=uptake%3Blast%3D0.25&trails=last%40body-0&select=spatial%3Aswimming%3Abody-0&time=1`
+
+`colour=<track id>[@<member id>]` is new: the page took the word for its other views, and the spatial view did not (its
+choice of what colours the picture now enters the address, and is taken up as the card's choice is). A row of the
+browser check ("whole: 6.") opens it and reads it against the reader: the model drawn and named, with no guess; the field
+a volume; the colour the level met on the field's scale; the marks of (0.75, 1] the reader's cells, each pixel the
+colour of the reader's sum; 32 trails; body-0 chosen, its card on how it is modelled; and the address keeps every word.
+
+Since section 18 the fixture carries a document of hints, and every word of this address keeps the hint's own from
+being applied, word by word: the time, the colour and the field are the address's. Where it names nothing, the hint
+still gives the camera from above the medium, body-0 kept in the middle and the two charts of body-0 on the
+workbench. `opening=viewer` asks for none of it. The row "whole: 6." holds what it held either way (section 18.5).
+
+**What it costs.** Not measured here: the lane's scratch holds `many-bodies-2/measure.sh` (not run by its builder), which
+packs `bodies-in-medium` as committed and at 256 bodies on a grid of 128 an axis (from the data builder's copy) and
+measures, opened at 1 s, the bodies with their declared shapes, drawn by their models, by their models over the field's
+volume, and the whole picture with a press and its card: the first picture, frames while playing and still, the seeks
+and the memory on the processor and the card; and prints this section's table.
+For this round's cases (17.5) the lane's scratch holds `many-bodies-3/measure.sh`, which replaces it.
+
+### 17.5 Opened by its model, each body at its own size, every display drawn
+
+Built on 9 and 10 December 2026 on the branch `spatial-replay-20-many-bodies-3`, made from `spatial-replay-20` at
+`0cdcb25b1`, and not promoted. Nothing changes in the contract, the reader or the validators.
+
+**The opening.** Where every entry of the runs shown names one kind and one taxon, the viewer has a model of that kind
+and a species file for that taxon, and the model fits every body, the package opens drawn by it; the legend says, as it
+did under "Drawn as", that each rod's length and width are the run's (its declared capsule) and its other sizes the
+species file's. Otherwise it opens with the run's own shapes and the card says which of these failed. The fixtures name
+no organism and stay so; the view's own tools make `medium-taxon`, `bodies-in-medium` with taxon 83333 in each entry
+(`tools/lib/spatial_body_packages.mjs`).
+
+**Each body at its own level of detail.** The level is judged for each body by its own size on the screen, with the same
+give as before against flicker, and a body whose middle lies further outside the window than its whole span takes the
+first level. Of each form, at most `WHOLE_SLOTS` (four) bodies are drawn whole: the nearest of those whose size asks for
+it, a body keeping its place while it still does. Each such slot is a drawing of its own of every object of the whole
+cell, placed by one row; every other body is drawn as its silhouette. A thread is a tube where its body is at the
+nearest level and a line otherwise, the tubes and the drums at the feet packed first to last for the bodies near the
+camera, each with its own colour and share. What a press finds of the picture's own (a body's hairs, the drum at a
+foot) is found only on a body drawn whole, where it is drawn. A level built after the frame that wanted it draws each
+body at the level it asked for in the frame after the build (`BodyChoice.build` assigns the levels again): nothing else
+judges them while the camera and the time stand still, and before this mend the opening's still picture kept every
+body at the first level, though the nearest asked to be drawn whole (the levels' Node test holds it).
+
+**Its costs, by count** (counts, not times: they hold whatever the machine's load). A frame of the model's own objects,
+as the graphics library counts them (instances times triangles, one pass), every level built (the Node test "a level of
+detail for each body"):
+
+| Bodies | Far from all (none whole) | Near one (it alone whole) |
+| --- | --- | --- |
+| 32 | 4 draws, 353,024 triangles | 15 draws, 1,379,252 triangles |
+| 256 | 4 draws, 2,824,192 triangles | 15 draws, 3,850,420 triangles |
+
+One body drawn whole adds 11 draws and 1,026,228 triangles whatever the number of bodies; each form's geometry is built
+once, 16 geometries with 94,959 vertices for 32 bodies as for 256. Of the far frame, the silhouette's two shells are
+5,476 triangles each a body: at 256 bodies they are the cost, and a coarser silhouette for bodies far off is the next
+cut.
+
+A playing frame of the whole page, by `renderer.info` (autoReset off, read inside `stage.draw` while playing, after a
+warm play; the browser row "bodies: 9" prints it at 32 bodies, and the same reading was made in scratch at 256):
+
+| Bodies | Far from all | Near body 9 |
+| --- | --- | --- |
+| 32 (`medium-taxon`, opened by its model) | 8 draws, 557,827 triangles, no body whole | 58 draws, 4,728,451 triangles, body 9 and three neighbours whole |
+| 256 (the data builder's `bodies-in-medium-256-128`, packed in scratch, opened with `body=`) | 8 draws, 4,462,595 triangles, none whole | 22 draws, 5,505,251 triangles, body 9 alone whole (its neighbours stand further off on that grid) |
+
+"Far" is the opening's view, four times as far; "near" keeps body 9 in the middle with the camera asked to 0.5 of the
+picture from it, which the camera's rig then held at its least distance, 1.5 (a package opened drawn by its model kept the
+least distance of one opened with its shapes; mended in section 17.6, where the camera comes to 0.5 and the machines at the
+feet of the bodies drawn whole are drawn). A whole cell is about a million triangles, most
+of them its ribosomes, so the near frame is the cost of `WHOLE_SLOTS`: one constant, which a lower number would bring
+down by a million triangles a slot. The far frame at 256 is the silhouettes' cost, eight times 32's, as the Node count
+says. Against section 16's playing frame (11.3 million triangles, 64 ms between frames for 32 rods on the card), the
+far frame at 32 bodies is about a twentieth and the near one about two fifths; the lane's lead measured both by the
+clock (below). The measuring tool's one run made to
+see that its new options run (its times not taken), 32 bodies with beads near body 9, counted the same: 58 draws and
+4,728,451 triangles a playing frame (the median of 185 frames), four bodies whole in each.
+
+**The opening, profiled by what it builds.** Opened by its model, the page builds 5 geometries of 5,689 vertices (the
+first level), and every level built 16 geometries of 94,959 vertices, for 256 bodies as for 32 (the Node test holds the
+two equal): what is done for each body is a row of placings, done once. Its time (9.9 s before section 16's mends, 2.4 s
+after, for 32 rods with their declared shapes) is measured below.
+
+**Measured, 10 December 2026, by the lane's lead** (`many-bodies-3/measure.sh` at `fb25a452f`, on the graphics card,
+ANGLE on Vulkan, NVIDIA L4; a quiet machine, load 3 to 6; the processes the script counted on the measuring processors
+were the lane's idle local viewer servers and the other builder's, and the lead takes the runs as standing with that
+said; the results in the lane's scratch, `lead-measures/many-3.out` and `many-3/`). Each time is a median of the tool's
+own repeats, 95 in 100 under in brackets:
+
+| | First picture | Every model at its level | Between frames while playing | A still frame | A press's card | Heap after the seeks | Geometries, textures on the card |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 32 bodies, their own recorded shapes (`body=shapes`) | 2.00 s | 2.00 s | 17 ms (27 ms) | 4.35 ms | 59 ms | 18.6 MiB | 3, 9 |
+| 32 bodies, opened drawn by their models, the opening's view | 2.11 s | 2.67 s | 28 ms (42 ms) | 15 ms | 72 ms | 22.5 MiB | 43, 13 |
+| 32 bodies, by their models, four times as far | 2.06 s | 2.70 s | 20 ms (33 ms) | - | - | 20.7 MiB | 43, 13 |
+| 32 bodies, by their models, near body 9 | 2.10 s | 2.71 s | 33 ms (47 ms) | - | - | 21.1 MiB | 44, 14 |
+| 32 bodies, by their models with beads, the opening's view | 2.12 s | 2.68 s | 28 ms (46 ms) | - | - | 21.0 MiB | 43, 13 |
+| 32 bodies, by their models with beads, near body 9 | 2.08 s | 2.65 s | 32 ms (47 ms) | - | - | 21.1 MiB | 44, 14 |
+| 32 bodies, the whole picture, with beads | 2.60 s | 3.06 s | 33 ms (56 ms) | 15 ms | 95 ms | 23.6 MiB | 48, 16 |
+| 256 bodies, their own recorded shapes (`body=shapes`) | 2.78 s | 2.78 s | 48 ms (131 ms) | 4.20 ms | 325 ms | 22.8 MiB | 3, 9 |
+| 256 bodies, opened drawn by their models, the opening's view | 2.96 s | 2.96 s | 113 ms (191 ms) | 10 ms | 365 ms | 33.4 MiB | 5, 11 |
+| 256 bodies, by their models, four times as far | 2.96 s | 2.96 s | 119 ms (296 ms) | - | - | 31.1 MiB | 5, 11 |
+| 256 bodies, by their models, near body 9 | 2.95 s | 2.95 s | 125 ms (377 ms) | - | - | 33.2 MiB | 17, 14 |
+| 256 bodies, by their models with beads, the opening's view | 3.00 s | 3.00 s | 122 ms (354 ms) | - | - | 31.3 MiB | 5, 11 |
+| 256 bodies, by their models with beads, near body 9 | 2.90 s | 2.90 s | 116 ms (258 ms) | - | - | 26.9 MiB | 17, 14 |
+| 256 bodies, the whole picture, with beads | 6.73 s | 6.73 s | 169 ms (292 ms) | 15 ms | 554 ms | 34.9 MiB | 10, 14 |
+
+And its counts, a playing frame's as the renderer counts them (`--far 4` and `--near body-9`; "near" was still held at
+the rig's least distance of 1.5, since a package opened drawn by its model kept the least distance of one opened with
+its shapes):
+
+| | Bodies drawn whole at rest | A playing frame's draw calls, median (most) | Its triangles, median (most) | Bodies drawn whole while playing |
+| --- | --- | --- | --- | --- |
+| 32 bodies, their own recorded shapes | - | 11 (11) | 86,915 | - |
+| 32 bodies, by their models, the opening's view | 4 | 58 (59) | 4,711,847 | 4 |
+| 32 bodies, four times as far | 0 | 9 (9) | 557,827 | 0 |
+| 32 bodies, near body 9 | 4 | 58 (59) | 4,728,451 | 4 |
+| 32 bodies, the whole picture, with beads | 4 | 63 (64) | 4,714,163 | 4 |
+| 256 bodies, their own recorded shapes | - | 11 (11) | 147,651 | - |
+| 256 bodies, by their models, the opening's view | 0 | 9 (10) | 4,468,071 | 0 |
+| 256 bodies, four times as far | 0 | 8 (9) | 4,462,595 | 0 |
+| 256 bodies, near body 9 | 1 | 22 (23) | 5,505,251 | 1 |
+| 256 bodies, the whole picture, with beads | 0 | 10 (14) | 4,504,944 (4,541,811) | 0 |
+
+So 32 bodies drawn by their models play within a frame at the median (28 ms from the opening's view, 20 ms four times
+as far), and at the frame's edge near one body (33 ms) and in the whole picture (33 ms); the first picture is 2.1 s with
+the models, and every body at its level 0.6 s after it. 256 bodies do not play within a frame, with their own shapes
+either (48 ms): that part is the reader's, a typed call for every frame of a run at one time, which the other builder's
+round brings and the view takes when it is merged. The four bodies drawn whole cost about a million triangles each
+(4.7 million against 0.56 million four times as far), which `WHOLE_SLOTS` sets.
+
+**Every display a place may take** (`PLACE_DISPLAYS`, `src/bodies/body_model.js`), drawn where the quantity is chosen
+under "Colour by", on the scale the view makes for it:
+- `level`: the cytoplasm filled along the cell's length to the value's share of the scale, in its colour, inside an
+  envelope that stays glass (`makeFills`). A value past the scale's ends is drawn as no level, and the legend counts them.
+- `beads`: beads crossing the envelope at each motor along the foot's way out, as many as the value's share of the
+  scale's largest magnitude (eight at its end, `MOST_BEADS`), moving out where the value is positive and in where it is
+  negative (the picture's own way of showing the sign, which the legend says), a lap of their path in a fortieth of the
+  run, so they follow the playhead and stand still with it (`placeBeads`). The legend says what one bead stands for,
+  that a bead is not a particle, and quotes the run's words for its sign. A quantity that states no sign (`sign` in
+  words, or `directed`) is drawn with no beads, and the legend says why.
+- The view's own variant `medium-displays` shows all three: the stock as a tint of each envelope, the level each body
+  met as a level of its cytoplasm, and an invented signed rate of each motor as its beads.
+
+**What the view never draws of them, held by checks**, each with a fault planted that its check must catch
+(`tests/spatial_body_models.test.mjs`, "every display a place may take is drawn"; the browser rows "bodies: 10" plant
+faults of their own: every level drawn empty, no bead drawn):
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A level past its scale | On the scale's middle half, each body whose value lies past it has no level, every other a share between 0 and 1, and the legend counts those past | `fillFor` unbounded: the share as the value gives it, past either end |
+| A rate drawn as a count | On a scale twice as wide the same values draw half the beads: a bead is a share of the scale, never a number of things | `beadsFor` counting the value |
+| A direction the package does not state | The same quantity with no sign in words draws no beads, and the legend says why | `signOf` claiming a sign for any quantity |
+
+**What the model draws that no port binds** (a body's hairs, the drum at a foot) is outlined as it is pressed or
+hovered: the outline's hull is that part's own form, placed on the processor by the model (`ownHull`, `ownMatrices`),
+and the outline's state says it is the picture's own. Planted: the model saying it draws no such part (no hull).
+
+**A member placed by its pose track alone.** Where a population has no position track, a member's place is read from
+its pose track's positions (`sourceOf`, `src/lenses/spatial_path.js`; `memberPlace`, `src/lenses/spatial.js`): its
+path, every member's trail, the lineage and the picture kept on it are the same, place for place, as from a position
+track. The view's own variant `populations-pose-only` holds it; planted in its browser row: a place between two saved
+places put in.
+
+**Held by checks:** `tests/spatial_body_models.test.mjs` (the opening; the levels and the counts at 32 and 256 bodies;
+each display with its three never-draws; the picture's own parts outlined; a pose-placed member's path, trail and
+lineage), and the browser rows "bodies: 1", "bodies: 4", "bodies: 7" and "bodies: 9" to "bodies: 11"
+(`tools/lib/spatial_bodies_rows.mjs`).
+
+**Rows and tests turned**, each with what it held before: the browser row "bodies: 1" held that a package naming its
+bodies' models opens with its own recorded shapes and "Drawn as" offers the model; it now holds that a package whose
+entries name no organism does so and the card says why, and two rows beside it hold the opening by the model and
+`body=shapes`. "bodies: 2" held at most 16 objects for 32 bodies; it now allows a whole cell besides for each of the
+four slots. The path's row "a link opens the same path; … and a path the viewer does not draw is refused on the card in
+words" held the card's words of refusal to the path's alone; `moving-rod` names a model and no organism, so its card
+now says first why it opens with its recorded shapes, and the row holds the two, that one read from the page
+(`BodyChoice.opening`). In Node: "32 bodies with five turning parts" held the same count (one body's objects, at most 16) and now
+counts the slots; the registry's ports held `beads` and `level` not built and one place each of the body and of the
+turning parts, and now holds them built with the cytoplasm and the motor as places; the sizes' test counted five tubes
+with no body placed, and now places its one body near; and the levels' test gives its scene a camera that sees the body
+(a body off the screen asks for no level).
+
+**Not built:** a place that shows a quantity that lists members (both validators refuse a display of a quantity of more
+than one number, `src/spatial/check.js`, so no package can carry one; the view's paint already reads the member chosen).
+The motor at a foot, not built here, is built in section 17.6.
+
+### 17.6 The machine at a turning part's foot, drawn and pressed
+
+Built on 10 December 2026 on the branch `spatial-replay-20-motor`, made from `spatial-replay-20` at `fb25a452f`, and not
+promoted. Nothing changes in the contract, the reader or the validators. The owner's request began here: "I'd like to be
+able to be looking at the replay in pause mode then click on different parts like the flagella motor and see how it's
+modelled."
+
+**What is drawn, and from what.** Where a body's entry names its organism (`taxon`) and that organism's species file names
+a machine at a flagellum's foot (`machines[].at.base`, `RodBacterium.preset`'s `machine`), whose own file the viewer has
+read beside the page and which holds by its own rules (`problemsOf`, `src/lenses/machine_parts.js`), a body drawn whole
+and near enough has that machine at each thread's foot in place of the Scope view's plain drum. It is built once, when its
+file is read, by the Machines side's own builder (`buildMachine`, unchanged) at its level "Parts", on a copy of the file
+with no envelope, no start of the filament and no arrow, and its hook straight (`src/bodies/foot_machine.js`):
+
+- every size is the machine file's, in nanometres, turned into the run's length unit and **unscaled**; none is the run's;
+- **not drawn:** the file's own patch of the membranes and the wall (the model's shells are the envelope: one envelope,
+  not two), the swept blurs and the arrow of the Machines side's motion (`MachineMotion` is not used; the arrow's
+  "counter-clockwise" is a paper's direction, not the run's), and the file's start of the filament (the model's thread
+  is the filament);
+- **the hook is drawn straight** along the axis its part turns about, over the 48 nm its file gives it along the motor's
+  axis (`z_nm`): its bend and its 50 nm along its own line are left out, since the model's thread stands on that axis
+  (the picture's own, and the model says so);
+- **its zero** (the middle of the inner membrane, the cell membrane) stands at the foot: on the mount, or where the model
+  places a foot that is its to place. Before this round the thread's first point stood at the foot, so at the machine's
+  zero for a body whose capsule stands for the cell membrane, and 27.345 nm out along the normal (the species file's outer
+  membrane's middle) for one whose capsule stands for the outer surface. The machine's zero now stands where the part's
+  axis crosses the cell membrane as the model draws it: set back along that axis from the foot by the cell membrane's
+  depth inside the declared surface (`membraneOf`'s `inside_um`, never the declared surface) and the foot's own offset
+  from that surface (a stated mount may stand within a tenth of the radius of it), over the cosine of the axis's lean
+  from the surface's normal, its sign kept, since a thread may leave inwards (`motorShift`; an axis leaning past about
+  84 degrees is taken at that, `LEAST_LEAN`, the picture's own bound). For a foot on a capsule that stands for the cell
+  membrane, as on every fixture's, that is the foot itself; the Node test holds it on `rod-contrary`, whose envelope
+  stands for the outer surface, whose feet stand 30 nm inside it and whose threads leave inwards. At the machine's level each thread's row
+  begins where the file's junction ends (86 nm out along the axis at "Parts"), by a translation along the thread's own +y
+  in its row: no new geometry;
+- **the machine stands along the axis its part turns about**, as the thread does. The moving rod's side mounts (and so
+  bodies-in-medium's) turn about an axis that leans an eighth of a turn back from the surface's normal: their machines
+  lean in the envelope as their threads do, and the model says so.
+
+**The envelope's mismatch, said and never fitted.** Along its axis the machine's file puts the P ring's middle 20.75 nm and
+the L ring's 31 nm outside the inner membrane's middle (its envelope measured in hyperosmotic cells, which its own paper
+says widened it); the species' file draws the wall's middle 15.395 nm and the outer membrane's 27.345 nm outside the cell
+membrane. Where the machine stands square to the envelope its P ring stands 5.36 nm outside the drawn wall and its L ring
+3.66 nm outside the drawn outer membrane: the legend and the model's "Its motor" size say so (`envelopeAgainst`), and no
+part is moved or sized to meet a shell.
+
+**One more level of detail** of a body drawn whole and near: `motor`, the fourth of `RodBacterium.levels`, its layers the
+near level's and `motors`, `from: { machine: 24 }`: shown from where the machine's widest part (57.4 nm across, the stator
+units' ring) is 24 pixels across on the screen (the picture's own threshold), judged at the body's foot nearest the camera
+(`BodyScene.nearestFoot`; `levelFor` takes the machine's pixels apart from the body's). Only bodies in the whole-body slots
+(`WHOLE_SLOTS`) reach it, and only a body whose entry names its organism: `assignLevels` holds any other at `near`. Its
+parts are merged at build time by how they are drawn, into five forms: the parts that turn, their marks (a ridge on each
+turning ring, a stripe on the rod, a row of dots on the hook), and the parts that stand by role (the stator units; the
+export gate and its ATPase ring; the P and L rings). Each form is one geometry, however many machines, each machine an
+instance placed by its row (`placed`, as the tubes are), packed first to last for the feet of the bodies at the level;
+each wears its role's colour as the Machines side gives it (`ROLES`, now exported from `src/lenses/machine_view.js`, its
+one change), faint as the threads are while the body's place carries a colour; none casts a shadow. Nothing is made at a
+frame once the machine is first shown.
+
+**Motion.** The parts the file names as the rotor (`motion.rotor.parts`, those drawn: the MS ring, the C ring, the rod,
+the hook and the hook-associated proteins) are placed by each thread's own frame (`turnRow`): they turn rigidly with the
+thread, by the turning part's recorded angle and by nothing else. Every other part (the stator units, the export gate,
+the ATPase ring, the P and L rings) is placed by the foot's frame (`footRow`) and stands still. The marks show as much of
+themselves as their thread does (`partShare`): where a thread is wholly its swept form, they are not drawn; the machine
+has no blur of its own. The model says what stands is still and that which parts turn is its file's word.
+
+**When it is drawn, and why not.** The machine's file is read once for the page, beside it (`loadBeside`, as the
+Machines side reads it), after the frame that first shows a model that wants it and not in it (`BodyChoice.readMachine`),
+so the first picture never waits; the lens is not at rest until it is read. `SpatialLens` takes a `machines` loader (a
+check without a browser reads `data/machines/`). Otherwise the drum stays, and the legend ("At each thread's foot the
+machine is drawn as a plain drum: …") and `model.machine.why` say why, in words: the run names no organism (the species
+is the visitor's choice under "Drawn as"), and the viewer draws an organism's machine only where the run names it, in
+words short enough that the legend opened on a phone stays below the model's own words on the picture; the species' file names no machine at a flagellum's foot; the
+machine's file could not be read (its words); its file does not hold (its problems).
+
+**The camera reaches it.** A package opened drawn by its model kept the least distance of one opened with its shapes
+(1.5 of the picture): the opening's choice did not pass through `setBody`. `SpatialLens.build` now sets the rig's least
+distance from `BodyChoice.closest()` after the opening (0.03), and the machine's level is reached at a distance the rig
+holds (row "bodies: 12").
+
+**A press, and the outline.**
+
+| Pressed | Answered with | Its card |
+| --- | --- | --- |
+| A part that turns (MS ring, C ring, rod, hook, hook-associated proteins) | the turning part's own entity, `spatial:<run>:<part>`, as a press on its thread | the part's card |
+| A part that stands (stator units, export gate, ATPase ring, P ring, L ring) | `spatial-model:<run>:motor:<part>`, the picture's own | "The motor's parts that stand: the picture's own": what they are, by the file's labels; that no port of the run binds them and the run records nothing of them; the turning part they stand at, a press away (`opens`) |
+| The drum, where it stays | `spatial-model:<run>:foot:<part>`, as before | as before |
+
+Each part is met on its own form, in its own frame (`FootMachine.raycast` on the template's parts, bounded first). The
+envelope's form and the thread's room draw nothing and are wider than the machine: where the same ray meets a part of a
+machine drawn of the same body, they give way to it (`pickFilter`, `motorAhead`), so that what is seen through the
+envelope's glass is what a press chooses (and since 18.21 a thread's room gives way to a machine drawn at another body's
+foot behind it too, unless its own thread as drawn lies before it: `roomGivesWay`); at the machine's level the room begins where the thread does. Hovering or
+choosing the turning part outlines the machine's parts that turn (`ownHull("rotor")`) with its thread as it is drawn
+there, a tube to scale (`ownHull("thread")`), in place of the room a press finds it by (`outlineSkip`), which at that
+nearness would cover much of the screen; the parts that stand outline as their own part (`ownHull("motor")`), each one
+merged form placed by its row (`src/lenses/spatial_outline.js` looks for the two forms of a turning part). For the part's card
+(`src/lenses/spatial_inspector.js`): `model.machine` = `{ id, label, called, file, species: { id, label }, taxon, drawn,
+why }` and `model.motorParts(entity)` = `{ turning, still }`, the file's labels drawn at that part's foot.
+
+**Beads stand on the machine as drawn.** At a machine drawn, a flow's beads run along its axis over its drawn span (from
+the C ring's bottom to the junction's top, 105.2 nm), beside it: on the foot's own +x, its widest part's half width and a
+bead's radius off the axis. Each bead is a tenth of that span across (10.5 nm), as a drum's beads are a tenth of their
+path, the rod's width. On the axis every bead would lie inside the machine's solid parts, or hide them: the picture's own
+place, said in the model's words. A bead's size is in its own matrix: one form for every bead. Where the drum stays, as
+before.
+
+**What the view never draws of it, held by checks** (`tests/spatial_body_models.test.mjs`, "the machine at a turning
+part's foot"; the browser rows "bodies: 12"), each with a fault planted:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A machine's part turning that the run did not record | Every machine drawn, by the fixture's own rule at two times: what stands at the foot with the mount's +x, what turns turned about the axis by the part's recorded angle, a nanometre of the file a nanometre of the run; in the page, what turns from what stands by the reader's own sample of the phase, and what stands still on its body | A part that stands placed by the thread's frame; the parts that turn turned 0.4 rad more |
+| A size of the species file or the machine file said as the run's | The legend's and the model's words: "Every size is that file's, none the run's", no size said as the run's, the machine among what the run does not record | The legend's words saying the machine's sizes are the run's |
+| A press on the machine opening the body's card, or a card of the Machines side as if it were the run's | A ray at a stator unit through the envelope's form answers the picture's own, one at the turning C ring the part; in the page a real press on each, the card and its door | The press answering with the body's entity; with a `machine:` id (which the page then opens on the Machines side) |
+| A machine drawn where the viewer holds no machine for the taxon | A species file that names none; a file that cannot be read; a file whose rotor is not its turning parts: no machine at any zoom, the drum kept, the words said | The machine drawn all the same (handed to the model) |
+| A machine drawn for a body whose entry names no taxon | `bodies-in-medium` with the model chosen under "Drawn as": the file not read, and handed to the model, no machine at any zoom | Drawn regardless of the taxon |
+
+**What it costs, by count.** One machine at "Parts": 5 forms and 13,636 triangles (at the Machines side's level 1, 4 forms
+and 7,348). The model's own frame of 32 bodies near body 9, body 9 alone whole (the Node test): 15 draws and 1,379,252
+triangles at the level before, 19 draws and 1,447,152 triangles with its five machines (the machines' five forms in place
+of the drums' one, and their 68,180 triangles in place of the five drums' 280). A playing frame of the whole page near
+body 9 at 32 bodies, by `renderer.info` (autoReset off, read inside `stage.draw` while playing, after a warm play; the
+browser row "bodies: 9", on the card): **63 draws in one run and 64 in another, and 4,932,151 triangles in both (the
+median, and the most), with 15 machines drawn**; the same view with the machines withheld, 58 draws and 4,728,451
+triangles, last round's reading to the triangle. So the machines add five or six draws and 203,700 triangles (15 machines' 204,540, less 15 drums' 840), about four in
+a hundred of the frame. Last round's reading was taken with the camera held at 1.5 of the picture; the camera now comes
+to the 0.5 asked, where the bodies drawn whole have their machines at the feet nearest it. The renderer holds as many
+geometries, textures and programs after the play as before it (51, 16 and 21). The lane's lead took the times near body 9 again (below): 29 ms between frames, 45 ms at 95 in 100, against last round's 33 ms and 47 ms with the camera held at 1.5.
+
+**Rows and tests turned**, each with what it held before: the Node levels test held three levels and no fourth, and now
+holds the fourth, `motor`, which a run the convention binds never asks for however near; the browser row "bodies: 9"
+held its near reading at the rig's least distance of 1.5 (no machine), and now reads it where the camera comes, at 0.5,
+with the machines of the bodies drawn whole, and the same view with the machines withheld beside it; "bodies: 4" found
+any part of the picture's own on the screen to press as a hair (any body's, anywhere below the window's top 20 pixels),
+and now finds a hair of the body near the camera where a real press lands on the picture: at 0.5 the neighbours drawn
+whole stand nearer, and the page's own bar covered the first hair found. In Node the "no species" check of `src/bodies/`
+names `foot_machine.js` too. No row held a press on a drum.
+
+**Not built:** the Machines side's level 3 ("Subunits") at a foot; the export apparatus' flow drawn through the machine's
+own channel (the beads stand beside it); a machine for a part whose role is not a flagellum. While a part turns too fast to be followed, what its thread sweeps begins where the thread does, above the machine
+where it is drawn, and a press on the machine's rings meets the machine (section 18.3; before, it began at the mount and
+stood over the P and L rings).
+
+**Measuring, by a script the lane's lead runs.** `tools/measure_spatial.mjs` takes `--motor BODY[:PART]`: once the
+machine at a turning part's foot is drawn, the body kept in the middle and the camera brought to the machine at that
+part's foot as the rows bring it (`bringToMotor`); and each play with its cost counts the machines drawn in each frame
+beside its draws, triangles and bodies drawn whole. The lane's scratch holds `motor/measure.sh`: last round's cases at 32
+bodies (`medium-taxon` and `medium-displays`: their own shapes, opened by their models from the opening's view, four
+times as far, near body 9, at the machine at body 9's rear foot, with beads near and at the machine, and the whole
+picture), and prints the tables. The tool's one run made to see that `--motor` runs (its times not taken), 32 bodies
+with beads at the machine at body 9's rear foot, counted a playing frame of 62 draws and 5,000,051 triangles (the median
+of 172 frames), four bodies whole and 20 machines drawn in each: against last round's 58 draws and 4,728,451 triangles
+near body 9, the machines of the four bodies drawn whole add 4 draws and 271,600 triangles (20 machines' 272,720,
+less 20 drums' 1,120).
+
+**Measured, 10 December 2026, by the lane's lead** (`motor/measure.sh` at `6b8aa6a8b`, on the graphics card, ANGLE on
+Vulkan, NVIDIA L4; a quiet machine, load 1 to 3; the two processes the script counted on the measuring processors were
+the lane's idle local viewer servers; the results in the lane's scratch, `lead-measures/motor-1.out` and `motor-1/`).
+`medium-taxon` and `medium-displays` at 32 bodies, each time a median of the tool's own repeats, 95 in 100 under in
+brackets:
+
+| | First picture | Every model at its level | Between frames while playing | A still frame | A press's card | Heap after the seeks | Geometries, textures on the card |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Their own recorded shapes (`body=shapes`) | 1.90 s | 1.90 s | 17 ms (28 ms) | 4.50 ms | 61 ms | 18.8 MiB | 3, 9 |
+| Opened drawn by their models, the opening's view | 2.00 s | 2.79 s | 26 ms (45 ms) | 14 ms | 74 ms | 23.3 MiB | 43, 13 |
+| By their models, four times as far | 2.02 s | 2.77 s | 18 ms (30 ms) | - | - | 21.5 MiB | 43, 13 |
+| By their models, near body 9 (0.5) | 2.00 s | 2.77 s | 29 ms (45 ms) | - | - | 22.0 MiB | 49, 16 |
+| By their models, at the machine at body 9's rear foot | 1.96 s | 2.84 s | 30 ms (45 ms) | - | - | 22.0 MiB | 49, 16 |
+| With beads, the opening's view | 2.10 s | 3.01 s | 27 ms (38 ms) | - | - | 21.7 MiB | 43, 13 |
+| With beads, near body 9 (0.5) | 1.98 s | 2.75 s | 30 ms (45 ms) | - | - | 22.0 MiB | 49, 16 |
+| With beads, at the machine at body 9's rear foot | 1.98 s | 3.03 s | 31 ms (44 ms) | - | - | 15.4 MiB | 49, 16 |
+| The whole picture, with beads | 3.15 s | 4.19 s | 29 ms (63 ms) | 15 ms | 98 ms | 24.3 MiB | 48, 16 |
+
+And its counts, a playing frame's as the renderer counts them:
+
+| | Bodies drawn whole at rest | A playing frame's draw calls, median (most) | Its triangles | Machines drawn at rest; while playing |
+| --- | --- | --- | --- | --- |
+| Their own recorded shapes | - | 11 (11) | 86,915 | -; - |
+| Opened by their models, the opening's view | 4 | 58 (59) | 4,711,847 | 0; 0 |
+| Four times as far | 0 | 9 (9) | 557,827 | 0; 0 |
+| Near body 9 (0.5) | 4 | 63 (64) | 4,932,151 | 15; 15 |
+| At the machine at body 9's rear foot | 4 | 62 (63) | 5,000,051 | 20; 20 |
+| With beads, the opening's view | 4 | 57 (58) | 4,706,371 | 0; 0 |
+| With beads, near body 9 (0.5) | 4 | 63 (64) | 4,932,151 | 15; 15 |
+| With beads, at the machine | 4 | 62 (63) | 5,000,051 | 20; 20 |
+| The whole picture, with beads | 4 | 63 (64) | 4,714,163 | 0; 0 |
+
+So the machines keep 32 bodies within the frame: 29 ms near body 9 with 15 machines and 30 ms at a machine with 20,
+against 33 ms near body 9 with none last round (17.5, when the camera was held at 1.5), and 26 ms from the opening's view.
+
+### 17.7 The turning part's card, with the motor drawn, and the door to the Machines side
+
+Built on 10 December 2026 on the branch `spatial-replay-20-motor`, made from `spatial-replay-20` at `fb25a452f`, and not
+promoted: the card's side of the owner's sentence ("looking at the replay in pause mode then click on different parts like
+the flagella motor and see how it's modelled"). Nothing changes in the contract, the reader or the validators.
+
+**The owner's sentence, whole.** On `medium-taxon`, the run played and then paused, the camera brought to the machine at
+a turning part's foot and a real pointer's press made where the part of it that turns is drawn (the models' hand's
+`motorPress`, 17.6), the card that opens is the turning part's own, not its body's: held by the browser row "modelled:
+motor: the owner's sentence", which reads the card against the reader's own calls in the page (`run.modelledBy`, each
+entry as `run.physical()` keeps it, `pkg.source()`), the playhead's own time, and the part's state then.
+
+**A turning part's card.** A part a body model's `turning` port binds (by its body's entry, or by the viewer's
+convention), drawn by the model, opens on a press on its thread, on the part of its motor that turns, or from the
+picture's own panel of a part of the motor that stands. Its card says, as any part's does, how it is modelled in the
+run's own words, with each piece resolved in the viewer's Laws library and Engine map, its numbers as it ran and what it
+reads and sets (17.3). On `bodies-in-medium`'s variants: the run-wide entry and `turning-parts`, whose piece the library
+does not hold, which gives no numbers, reads the drive (a track of the 32 bodies, which on a part's card says "One value
+for each of its 32 parts": the package states that the entry reads the track, not which body's row a part reads) and
+sets this part's state at its own place. Under them, two blocks of its own (`turningStateOf`, `motorOf`, `machineDoor` in
+`src/lenses/spatial_modelled.js`; `turningOf` in `src/lenses/spatial_inspector.js`):
+
+- **"Its state at the time shown"**: "The run's own values, each read at the time shown, with how it was got from what
+  was saved.", the time ("At <t> s, the time shown:"), and a line for each of: its angle (the phase track its frame hangs
+  by), its state (the state track its entry binds, said by its category's word), and each quantity its body's entry
+  places at `motor` that records this part ("At its motor, drawn as beads": `medium-displays`' `motor-rate`). Each is the
+  reader's value at the time shown with how it was got ("between two saved samples, saved at 0.5 s", "held from the
+  sample before, saved at 0.5 s"), and follows the playhead as the rest of the card does (`readoutLive`).
+- **"What the picture draws at its foot"**: where the motor is drawn, "Where its body is drawn whole and near, the picture
+  draws at this part's foot: the viewer's own illustration of <species>'s <machine>, from its own file: every size is the
+  file's and none the run's; what turns turns by this part's recorded phase and by nothing else; the rest stands still.",
+  then "What turns, by this part's recorded phase" and "What stands still", each part by the label its file gives it, as
+  the model draws them there (`model.motorParts`). Where no motor is drawn: "No motor is drawn at its foot:" and why, in
+  the model's own words (`model.machine.why`: the run names no organism, the species being the visitor's choice; the
+  species' file names none; the file is being read, could not be read, or does not hold), or, where the model draws its
+  machine at other bodies' feet and not at this one's, that it draws it only at the feet of bodies whose entries name the
+  organism of its file. Not one number of the machine's file is said on the card. A card open while the machine's file is
+  read is drawn again once it is (the models' hand's `readMachine` asks for the panel again).
+
+**The door to the Machines side, and the way back.** Where the run's entries name the organism (`model.machine.taxon`)
+and the page's own Machines catalogue (the scene's `catalogue`) has a kind with a machine file whose id is the machine's,
+that lists the machine's species, and a bench of that species, the foot's block offers "Open <species>'s <machine> in
+Machines: the viewer's own illustration, not the run's" (read from the page's scene, once for each catalogue; nothing of
+it is written out). Where the species is the visitor's choice, its machine is no organism's of the run's, and no door is
+offered. The press is a visit, as from the Laws library (`select(id, { visit, entry })` in `src/ui/viewer.js`): the
+page's address is kept as an entry of the browser's history before anything is written, with the part chosen, the
+playhead's own time and side, and now the entry of the switch shown (`keepAddress`, `entryShown`); the switch is set to
+the machine's species, written into the visit's address as the switch writes it (`entry=`), and the Machines tab opens on
+that species' bench with the machine chosen. Its address is the Machines side's own (`#machines`, `entry=<species>`,
+`select=machine:<id>`), and opens the same cold. The browser's back returns to the same package, comparison, run, time
+(the playhead's own) and part, its card open, the switch on the species it showed before the visit, and the address as
+it was; forward goes to the Machines side again, its species with it, and back again returns to the run and its species.
+`followAddress` sets the entry first: from what the history entry kept, else from the address's `entry=`, else the entry
+the page opened on (`openingEntry`: an address of the page that names no entry was written before the switch was ever
+chosen, since the switch writes one; the view shown again writes its own address over what was kept). Where the
+catalogue has no such machine of that species, or no bench of it, there is no door, and nothing is said of one.
+
+**What the view never draws, on the card's side, held by checks** (`tests/spatial_part_card.test.mjs`, "a turning part's
+card", and the browser rows "modelled: motor:"), each with a fault planted that its check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A press on the motor opening the body's card | A real press on the part of the motor that turns opens its turning part's card: its heading the part's label, its state's lines that part's, its entries those `run.modelledBy` names for it; a press on a part that stands opens the picture's own panel, from which the turning part's card is a press away | The body's card shown for a press on its motor |
+| A card of the Machines side shown as the run's | The door says the machine is the viewer's own illustration, not the run's; pressed, it opens the Machines tab, and the run's view has no card of the machine's id; no door where the run names no organism | The door labelled as the run's motor; the machine's id answered by a card in the run's panel |
+| The machine file's sizes said as the run's | The numbers as it ran are exactly the run's entries' own; the foot's words say every size is the file's and none the run's | A part's size from the machine's file put among the turning parts' numbers as it ran |
+| A turning part's state left at the time the card was drawn | Each line is the reader's sample at the time shown, with how it was got: just before its body's drive is set to reverse (the run's own event of it), at it, and later | The card's readout of what follows the playhead stopped |
+
+**Rows turned:** "modelled: on a phone's window in the dark theme, an entry's card ... stand in the window" now holds
+inside the window, beside the pieces, pictures, numbers and columns it held, a turning part's state and its foot's block
+with its door (the two cards it opens have none of them: it holds what it held before). No other earlier "modelled:" row
+is turned; the 59 earlier rows of `tools/lib/spatial_modelled_rows.mjs` pass beside the 18 new ones (77 in all, on the
+card).
+
+## 18. A package's hints, each run's whole check, and many bodies read typed: the view's last round of revision 2.0
+
+Built on 10 December 2026 on the branch `spatial-replay-20-last-view`, from `spatial-replay-20` at `6b8aa6a8b`. It reads
+what the reader gives this round: a package's hints (`pkg.hint()`; `PRESENTATION.md`, "Built, 10 December 2026"), each
+run's whole check (`run.verify` with its `slice`, `pause`, `signal` and `onProgress`, `run.check`, `run.fieldRowsHeld`;
+`FIELDS.md`, the scale round's "Built"), every frame of a run at once (`run.framesAt`) and an exchange's rows read
+(`exchangeTotals`' `rows_read`). It changes nothing in the contract, the reader, the validators, the schema or the
+fixtures. **The four additions of 9 December** (a `fields` entry's `drawn`, `opening.exchange`, `opening.trails_of`,
+`opening.select`) were open with the engine's lead as this round was built, and none of their view's side was built here;
+the lead approved them on 10 December 2026, and the view's side is built since (18.19).
+
+### 18.1 A package's hints, read
+
+The view opens a hinted package as its document asks, once, and says that it did. The page asks for a package's hints;
+a lens made by other code (the Node tests of other parts of the view) asks for none and opens every package as the
+viewer's own opening.
+
+| What | Where |
+| --- | --- |
+| The hint read, the arms it asks for, what it applies once to the arms built, what it left and why, the address's word, the card's section | `src/lenses/spatial_hints.js` (`HintChoice`: `read`, `arms`, `settle`, `ask`, `ownOpening`, `words`, `section`; `chartForms`) |
+| The camera's presets: what the card offers, where a preset puts the camera, the camera held there until the visitor moves it | `src/lenses/spatial_presets.js` (`presetsOf`, `presetPose`, `pictureOf`, `PresetCamera`) |
+| The lens's side: the hint read before any arm is shown, its arms, the address's word, the address's camera taken up by the first fit | `src/lenses/spatial.js` (`open`, `setOpening`, `address`, `fit`, and the constructor's `hints`) |
+| The card's section, in its place under the opening's words, and on the card of no run open | `src/lenses/spatial_card.js` (`own`) |
+| The page: hints asked for, the address's word and the camera's words told before the package is read (at its start, and on the way back to another package), the word written and taken away | `src/ui/viewer.js` (`packageWords`, `followAddress`) |
+| The packages its checks read, made from the fixtures; its rows; its Node test | `tools/lib/spatial_hints_packages.mjs`, `tools/lib/spatial_hints_rows.mjs`, `tests/spatial_hints.test.mjs` |
+
+**What it opens.** The runs or the comparison (a comparison chosen as the view chooses one, lined up at its
+`aligned_at` and its changed tracks charted first), the time and its side (paused there, as an address's time is), the
+camera's preset, the part kept in the middle, what colours the picture, the field shown and the charts on the
+workbench, each through the view's own choices, so that every run, track, chart and colour stays offered as it is and
+no honest mark is touched; and since 18.19 the four additions of 9 December 2026 (the field's ways, what moved, the
+trails, a part's card). The view shows one field at a time: of the fields a hint names (with a `colour_by` field
+first) it shows the first a run shown gives, and lists the rest, offered under "Field". A field shown gives the
+picture its one scale, so a hint's colour not sampled from it is not applied, and the card says why. The fixture
+`comparisons`, whose hint is wrong against one of its runs, says so for that run.
+
+**The seven rules, as the view holds them.**
+
+- **A hint is the producer's wish and never the record.** Nothing of it is drawn as the run's. The producer's `says`
+  stands on the card as the package's words, in quotes, under "The package's own words on its opening", never as a
+  finding.
+- **The address wins, word by word.** Each word the address gives keeps the hint's own from being applied: `compare` (the runs), `time` with `side`, the camera (`azimuth`, `polar`, `distance`), `colour`, `field` and `charts`; and since 18.19 the field's
+  ways (in `field`), `exchange`, `trails` and `select`. A part
+  kept in the middle has no word of the address, and the hint's always applies where a run shown has it. The lens
+  knows what the address gave from what the page asked of it as it was made, before the package was read (each
+  setter parks what it asks), and the page tells it the camera's words and the opening's word. A time kept from a
+  visit elsewhere (the browser's back) wins too. With a comparison named by the address, the hint's time is applied
+  only where its run is the first shown; else it is left out and said. The card says which words the address chose
+  itself ("The address chose the time and the colour itself: the package's are not applied."). The camera's words
+  stand where the address gives them: the first fit of the opening view takes them up (`setOpening`, `fit`). Before
+  this round that fit put the opening view in their place, for every package, hinted or not; a row now holds the
+  address's azimuth. Where the browser's back or forward makes the view anew for another package, the page tells it
+  that history entry's own words as at its start (`packageWords`, `followAddress`), so that they keep the hint's own
+  from being applied there too (before, only its time and its part reached the new view, and the hint filled in the
+  rest over the address's words); a row holds it, with a fault planted.
+- **Applied once.** At the first build of the arms the package opens on, and never again: not after the arms change,
+  a comparison chosen, a change of the visitor's, nor the way back from the Laws library or the Machines side, where
+  the lens is kept (it is made anew only for another package) and its hint spent. Where the opening shows no run, the
+  hint is spent with none settled, so runs the visitor chooses later are the visitor's alone.
+- **What a run cannot give** is left out for that run and said where it would stand: "Left out for “Another model:
+  with inertia”: the run records no track 'speed' to colour by; …", in the reader's own words (`openingLeft`,
+  `seriesLeft`), asked of each run actually shown, which with an address's `compare` are not the hint's own.
+- **A dropped document** is said with its note (`presentation.dropped` and the reader's words), and one that could
+  not be read with its problem (its code and words), and the package opens as the viewer opens any.
+- **Nothing is hidden.** Every choice the hint makes is the view's own, and a press undoes it.
+- **One press to the viewer's own opening.** "The viewer's own opening", on the card: the runs the viewer opens any
+  package on, from their start, the opening view, nothing kept in the middle or colouring the picture, no field, the
+  card's one chart. The address's word for it is `opening=viewer` (as `body=shapes` is for the run's own shapes): a
+  link asks for it, the press writes it, and a reload keeps it. A word of `opening` the view does not read is said on
+  the card, and the package opens as it suggests.
+
+**Camera presets.** The card offers each preset by its label under "Look from", in each run shown that declares its
+frame (named by its run where two are shown). The hint's preset is placed at the first frame drawn; a press flies the
+camera there over 0.7 s (at once where the page asks for reduced motion, or for still pictures). With a part kept in
+the middle, the camera looks at the picture's middle, where that part is drawn, from the preset's own direction,
+distance and up; with none, it stands at the preset's place and looks at its target. A preset in a frame that moves
+goes with it. The rig's limits hold: past them, the camera stands at the limit on the preset's line, and the card says
+so. Any move of the camera by the visitor leaves the preset; the card says which one was left and why, and the
+camera's up turns back to the page's over 0.4 s. Leaving the view leaves it too, and gives the other views the page's
+up at once. The camera is driven from a tick of the presets' own on the stage, not through the lens's frame.
+
+**What the view never draws, held by checks** (`tests/spatial_hints.test.mjs`, and the browser check's rows that begin
+"hints:"), each with a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A hint applied over the visitor's address | Each word the address gave holds the address's own (`compare`, `time`, `colour`, `field`, `charts`, the camera); the browser's back to an entry of another package that asks for the viewer's own opening shows no field, colour, preset, part kept in the middle or chart | A hint that ignores what the address gave: its time, colour, charts and preset put over the address's; the entry's words not told to the view made anew on the way back |
+| A hint's chart with a scale or a stretch of time | Every chart the hint put on the bench has no scale, and the bench no window; the form a hint's chart opens in has no place for one | A scale on a hinted chart; a stretch of time on the bench |
+| A series spread over a population's members | Each hinted chart charts the hint's series as named and no more; a series on a population's track that names no member gives no row, and is said for the run | The series spread over the population's members; a row drawn of the series that names none |
+| A dropped document applied | A package whose document is dropped, or could not be read, holds what a lens with no hints holds; on the page, its run from its start, nothing kept in the middle or colouring, no field, no chart, no preset | The dropped document's reading applied (Node); its centre and colour applied (on the page) |
+| A hint applied twice | A settle asked again changes nothing; the visitor's change stands through a comparison chosen, a rebuild and the way back | Its once spent anew: the colour the visitor let go given back |
+| The camera's up as the page's while a preset is held | The camera stands where the preset puts it, its up the preset's | The preset's up turned to the page's |
+
+**The choices of the view,** each the lane's and open to the lead: a lens applies hints only where its maker asks (the
+page does); with a part kept in the middle, a preset is a direction, a distance and an up about the middle; the rig's
+limits hold over a preset's distance; one field at a time; a hinted time applied only where its run is the first
+shown; on a phone's window the hint's charts wait on the bench; a field shown keeps a hint's colour not sampled from
+it, and an address's colour keeps a hint's field not sampling it, off the picture; the address's word is
+`opening=viewer`, and there is no press back to the package's opening (a link without the word opens it); a hinted
+time opens paused there, as an address's time does; and the hint writes nothing into the address by itself, but once the visitor's first change writes the address, what the hint chose (its comparison, its colour, its field, its charts; since 18.19 the field's ways, what moved, the
+trails and the part chosen) stands in it as the view holds it, so that a link opens the same picture with those words
+the address's. (A part the hint chose writes no address at the time it is chosen at, as a part the visitor chooses
+does: 18.19.)
+
+### 18.2 Each run's whole check, paced on the page
+
+It reads what the reader gives (`run.verify` with its `slice`, `pause`, `signal` and `onProgress`; `run.check`;
+`run.fieldRowsHeld`; the contract's text, "When a field's rows are held") and changes nothing in the contract, the
+reader or the validators.
+
+| What | Where |
+| --- | --- |
+| The checks of the runs shown: each begun after the first picture, stopped where the arms change or the visitor leaves, never two on one run, a row held or not, pending, the store's budget held while a check runs, a refused run's picture kept down, the card's lines and a part's card's fact, what a measuring tool reads | `src/lenses/spatial_checks.js` (`RunChecks`: `start`, `begin`, `pause`, `look`, `refuse`, `ended`, `failed`, `stop`, `held`, `until`, `keepDown`, `said`, `cardLines`, `fact`, `measures`) |
+| A saved row drawn only once held: the picture drawn last of rows the check held, said with its time (18.9), or the look of loading, said "being checked", nothing of the row read for the card and nothing waited for meanwhile; a refused run's field drawn not at all | `src/lenses/spatial_field_grid.js` (`GridSource.draw`), `src/lenses/spatial_field.js` (`FieldGuest.waits`, `place`; `FieldChoice.prepare`, `busy`, `gridWords`; `gridLegend`) |
+| A probe given only of a held row, at every level; every part's card saying a check under way or a refusal | `src/lenses/spatial_inspector.js` (`PickedField.gridPanel`, `Picked.head`) |
+| The field along a body's path, waiting for the check | `src/lenses/spatial_field_path.js` (`workedAlong`) |
+| The card's lines | `src/lenses/spatial_card.js` (`own`, `CARD_STYLES`) |
+| The lens's seam | `src/lenses/spatial.js` (`build`, `setArms`, `activate`, `deactivate`, `pending`, `dispose`) |
+| The planted fault's package, and the rows | `tools/lib/spatial_grid_packages.mjs` (`level-wrong`, `WRONG_ROW`), `tools/lib/spatial_grid_rows.mjs` (rows 15.1 to 15.8) |
+
+**When a check begins.** Once the runs are open and their arms built, the page begins each run's whole check after the
+first picture is drawn (after that frame, in a task of its own), with a slice of 8 ms: the reader gives the thread back
+between its steps. `start` is idempotent: a check under way for the arms shown, or one that has ended, is left as it
+is, and a run whose check has ended (sound or refused) is not checked again when it is shown again. A check is never
+begun on a run whose last check has not stopped yet (a stopped check stops only at its next step). A lens with no stage
+(Node's tests and tools) draws on no screen: it begins no check and holds nothing back.
+
+**What the card says.** Under the experiment's standing, one line for each run shown (its label first where there are
+two): while the check runs, "Being checked whole by the reader: 3 of the 10 saved rows of its fields held so far. It is
+not said to be sound until the check ends, and a field's saved row is drawn only once the check has held it." (a run
+with no field: "its data files and arrays are being read"), written again in place as the check holds more, at the
+reader's `onProgress` and pauses and twice a second (18.12), never by making the card again; once it ends, "Checked whole by the reader: every data
+file and array of the run was read and held to the contract, and no problem was said.", below the values (as what the
+runs model is), so that the card's controls and the head of its values stay in sight above the legend; a run refused,
+below. Every
+part's card says, while the check runs or once it refused the run, "The run's check" with the same words. A run is never
+said to be sound before its check has ended: the words come from the reader's own state, and "sound" only from a check
+that ended.
+
+**What stands where a row is not held.** A field's saved row is drawn, probed or charted along a path only where the
+reader's `fieldRowsHeld` is true (the rows the time needs: one at a saved time, both about a blend). Meanwhile the
+picture drawn last of rows the check holds stands, said with the time it is of (18.9), or, where none was drawn, the
+slice has the look of loading (its fine bands in the two neutral tones, never the look of no value's broad bands), the
+volume and the level surface draw nothing, the legend keys "Being checked: drawn once the run's check holds it" with a
+note, and the card's words of the epoch say "being checked". Nothing of the row is read for the card and nothing waits
+for it: the arms are placed, the shapes drawn; the check shows the playhead again as it holds more. A probe gives no
+value at any level ("Being checked: the reader's whole check of this run has not yet held the saved row this time
+needs..."), the coarser levels' neither, and is said again as the check holds more. The field along a body's path,
+worked out by the viewer, waits for the check to hold each saved time's row before it reads it, and charts nothing of a
+run the check refuses. Once a run's check ends sound, every row is held. What a field's row marks is the field's own
+(its slice, volume, level surface, probe and path); an exchange's marks are not a field's rows, and the reader says
+nothing of them held (section 16): they are drawn as read, each array held to its digest and finiteness as it is read,
+and a run refused takes them down with the rest of its picture.
+
+**A run refused.** From the moment its check finds a field's row failing or says a problem (at the reader's next pause,
+before the reader has said its words), the run is refused: its picture is taken down (its arm's scene hidden, before
+every frame the stage draws, so that a scene made again by a colour, a theme or a body model is never drawn, and nothing
+hidden is pressed; a part of it chosen before is no longer outlined, the outline standing apart from the arms' scenes),
+its field draws nothing, and the card says "Refused by the reader's whole check: a field's saved row
+failed its own checks; what is wrong is said once that field's rows are all read. Its picture is taken down, and nothing
+of it is drawn."; as the reader says its problems, "it says a problem so far, each below with its code", and once the
+check ends the list in full (code and words, as the failed package's list). The other arm goes on, and is drawn. A
+refusal is never taken back: a run refused is not checked again.
+
+**Leaving, changing the arms, a late check.** A visitor who leaves the view stops each check under way (the reader's
+`signal`); coming back begins it again, a new check of the reader's (so the rows drawn before go back to the look of
+loading until the new check holds them). The arms changing stops the checks of the arms before. A late check never
+paints: what a check of arms let go says as it goes, ends or stops changes nothing on the page (the card is not made
+again, the picture not placed again), and the rows it held count for nothing until the check under way holds them. A
+check that stops with an error is said so ("the reader's whole check stopped short (...): the run is not said to be
+sound..."), never sound and never left pending.
+
+**At rest.** A check under way is pending for the lens (`RunChecks.pending`, in the lens's `pending`), as a machine's
+file being read is: the page is at rest once every run's check has ended, or waits for a data file of its run that waits
+for the visitor (18.10: the card says so, with its press). So every row of the browser check that waits
+for the page to rest after opening a package reads it checked; no earlier row of "grids:", "fields:" or "exchanges:"
+was turned. A row holds a check part way with a gate it releases (`RunChecks.gate`, set by the browser check's rows
+alone, with `RunChecks.slice` 0 so that the check gives the thread back at every step): a check waiting at the gate is
+not pending, so that the page is read at rest meanwhile.
+
+**The store's budget while a check runs** is the page's own. Since the reader's loose ends (`FIELDS.md`, "The reader's loose
+ends, 10 December 2026") the check sets no limit: it holds beyond the budget only the run's data files that are not
+fields' rows and the files of the rows it is reading, each pinned (`ArrayStore.pin`) so that the page's own reads never
+evict them, unpins them when it ends, is stopped or fails, and lets go of what it alone fetched while the store holds
+more than its budget; a data file let go all the same is read again, by its digest, before the arrays in it are read on.
+Before it, the check set the budget to no limit and took an array whose file was let go for one it could not read, and
+the view held the budget at no limit itself while a check ran (`pin` in `spatial_checks.js`). That stand-in is gone
+(18.15): it lifted the budget the reader now keeps.
+
+**What a check reads.** Since the reader's loose ends, each data file once: those that hold no field's rows first, then
+each file of fields' rows with its rows (its digest and every check of its rows at once), those the page asks for first
+first (18.15); a row asked for first is read once for the check and the picture together. The data builder's counts, by
+the resolver's own calls after one read of the field's saved times: `field-grid`'s run `solved`, 28 data files, 27 fetches
+in its check and none for the picture (before: 67, of which 15 files twice and 10 three or four times, and 1 for the
+picture); the field of 128 cells an axis, 39 data files, 38 fetches of 118.5 MB and none for the picture (before: 98 of
+335.5 MB, and 2 of 8.4 MB). The view reads a held row again only where the check let it go. A published page offers no package (section 5), so
+`tools/check_fetches.mjs`, which loads the published page's addresses, is unchanged; the browser check's rows that hold
+what a package fetches ("thirty seeks over the engine's run fetch nothing more once it is open"; the grid's "what the
+reader keeps stays flat over a long play") read the page at rest, after the check, and hold as before.
+
+**What the view never draws, held by checks** (the browser check's rows 15.1 to 15.8 that begin "grids: 15."), each with
+a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A run said sound while its check runs | With the check held at its first pause: the card's line says "being checked", with the reader's own count of rows held, and nothing of "no problem was said"; the reader's state "checking" | The card's words those of a check that ended while it runs |
+| A field's row drawn before it is held | With the check held before any row (and again part way, the rows of 0 and 0.25 s held): the slice at 0.25 s in the look of loading, said "being checked", nothing on the card's textures (part way, at 0.375 and 0.5 s, the picture of 0.25 s, said with its time, nothing of 0.5 s's row on the card: 18.9); the probe gives no value; the field along a path charts nothing; a planted fault in the level of the saved row at 0.75 s (`level-wrong`): the rows before it drawn, that row never | The check's `held` said true |
+| A late check painting | A check held part way when the arms change: as it stops, the card is not made again and the picture not placed again, and 0.25 s (drawn before) stands in the look of loading until the check under way holds it | The rows a check let go held, drawn; and every check taken as the arms' (its stop makes the card again) |
+| A refused run's picture | At the first pause after the planted row fails, before the reader's words: the arm hidden, nothing of its field at its cells' middles (each pixel what stands there without it), the outline of its body chosen before taken down, the card's refusal; after a recolour (the scenes made anew) all still so | A refused run's picture put up again when its scene is made anew |
+
+**For the lead.** The check's progress is the saved rows its check has held, not the reader's `onProgress`: `done` is the
+check's own work, in its own units, not cells (the reader says so since its loose ends; on `field-grid`'s run `solved`,
+22,850 against a `total` of 2,050 before them), so the card shows no number from it. A run shown again after the visitor left is
+checked again from its start (the reader has no resume): the rows drawn before go back to the look of loading
+meanwhile. Before the polish round, a data file the browser failed to fetch while a check ran was the
+reader's `path.missing`, and the page refused the run for it and never took the refusal back, whatever made the fetch
+fail: on the card, in two of the builder's runs of the measuring tool on a field of 128 an axis, served from the tool's
+own server on the same machine, the last of three or four openings refused a sound run so
+("runs/solved/data/field-0002-0019.bin could not be fetched (Failed to fetch)"); what made those fetches fail is not
+known (the browser's own reason was not recorded then), and 21 later openings, with the reason recorded, did not fail.
+The tool records each failed request with the browser's reason (`fetches_failed`), and its table marks such a case void.
+Since the polish round the page's own fetch tries a fetch that did not arrive again and waits for it, saying so on the
+card, and the run is refused only for a file the server says is not there or whose bytes are wrong (18.10). And before the polish round a field read
+held the arms: while a field's row was read the lens placed no arm (`FieldGuest.waits`, as for shapes), so a play with
+a field shown waited on each saved time's row (at 256 bodies with the hint's field, no arm was placed in 30 frames of
+play); since then it never does (18.9).
+
+### 18.3 Many bodies read typed; what a part sweeps; an exchange's rows
+
+**Many bodies, read typed.** The scene places every body and every turning part of a run from one read of every frame
+(since 18.16, of the frames it places: the reader's `frames`, a list made once), once a placing: `RunView.framesAt(time, side, { positions, orientations, valid })`, into the scene's own buffers, made
+with it (`ArmScene.frameRead`), read the first time a placing asks for a frame (`readFrames`). A frame's slot
+(`ArmScene.frameOf`) is made the first time it is asked for, and its place and turn are views of those buffers, written
+anew at each placing: nothing is made at a frame. The reader reads each pose track and each phase track once for that
+one read, and composes each frame once, along its parents, in the same 64 bits as its `frame()`. The scene's own
+composing of a turning part's frame from its parent and the lens's reading of its phase (`composed`, section 16) is gone:
+the scene reads no phase of its own. Held bit for bit: every buffer the scene and the model place into (each form's
+instances, each shape's place, each body's and each part's place and turn, the model's matrices, the machine's rows, each
+swept form's place and turn) is byte for byte what it was before the change, on bodies-in-medium at 32 and at 256 bodies,
+as their own shapes and by their models, and on the 256 bodies naming the viewer's organism with the machine at the feet
+of four of them, at twelve placings (nine times, three of them on both sides; 10,524 parts of buffers; the twelve that
+differ are the swept forms of the 20 parts at a machine, moved on purpose, below). The scene reading every frame typed
+for the shapes as well (before the choice below) left the same buffers byte for byte too.
+
+*As this round built it (until 18.16):* the typed read read every phase track of the run, and was taken where the scene
+placed a frame a recorded phase turns: a body model's turning parts, or a shape on such a frame or below one. A picture of
+a run's own shapes on its bodies alone (bodies-in-medium as its own shapes) still read each body's frame alone (`frame()`),
+once a placing: there the typed read
+would read 1,280 phase rows a frame at 256 bodies for frames no shape stands on. Counted both ways, the evidence is mixed:
+the typed read makes fewer of the reader's answers (a mean of 191 a frame against 256 at 32 bodies; 1,498 against 2,048
+at 256) but asks more of the reader (one `framesAt`, with 160 and 1,280 `entitiesAt` and 256 and 2,048 `lives` inside
+it, against 32 and 256 `frame`, each with its `pose`), and allocated more (about 0.44 MB a placing against 0.29 MB at 32
+bodies; 2.8 MB against 1.6 to 2.0 MB at 256, the heap's sampling varying by about a quarter from run to run). The reader's `framesAt` for the frames a caller wants settled it (18.16): the scene now reads typed wherever the reader
+has the call, the frames it places given as a list made once, so that a run's own shapes on its bodies alone read the
+pose track and no phase track.
+
+What one placing asks of the reader and makes, counted over 30 frames of play, the scene placed alone (bytes by the
+heap's sampling profiler at an interval of 1 byte, within about a quarter from run to run):
+
+| | Asked by the view, a frame | Asked by the reader of itself | The reader's answers made (mean) | Bytes allocated, one placing |
+| --- | --- | --- | --- | --- |
+| 32 by their models, before | 32 `frame`, 160 `sample`, 1 `entitiesAt`, 224 `alive` | 64 `frame`, 32 `pose`, 192 `evaluate` and `valuesAt`, 576 `lives` | 578 | 1.34 MB |
+| 32 by their models, after | 1 `framesAt`, 1 `entitiesAt`, 224 `alive` | 1 `posesAt`, 160 `entitiesAt`, 163 `entityRows`, 608 `lives` | 193 | 0.43 MB |
+| 256 by their models, before | 256 `frame`, 1,280 `sample`, 1 `entitiesAt`, 1,792 `alive` | 512 `frame`, 256 `pose`, 1,536 `evaluate` and `valuesAt`, 4,608 `lives` | 4,610 | 9.8 MB |
+| 256 by their models, after | 1 `framesAt`, 1 `entitiesAt`, 1,792 `alive` | 1 `posesAt`, 1,280 `entitiesAt`, 1,283 `entityRows`, 4,864 `lives` | 1,500 | 2.8 MB |
+| 32 and 256 as their own shapes, before and after | 32 and 256 `frame` | 32 and 256 `pose` | 256 and 2,048 | 0.29 MB and 1.6 to 2.0 MB |
+
+Playing in the lens, the lens's sharpness of each turning part the scene draws still reads its angle at the saved sample
+inside the drawn frame's stretch and at its end (`sweptTurns`, `spatial.js`): up to 320 samples a frame at 32 bodies and
+2,560 at 256 (a mean of 197 and 1,579) where every part can be seen; none for a frame nothing drawn stands on, nor for a
+part of a body a few pixels on the screen or wholly off it (18.11). `phasesAt` cannot take their place as it stands: the
+sharpness needs each reading's segment and next saved time, which it does not give, so the view reads no `phasesAt`.
+*For the lead:* `phasesAt` giving them (each track's, or its stream's once) would let the sharpness read every part once
+a frame. And `alive` is still asked of each shape, each body and each part (224 at 32 bodies, 1,792 at 256): cheap,
+nothing made, and not the frame's.
+
+Held by the Node test "many bodies placed from one read of every frame" (`tests/spatial_body_models.test.mjs`): every
+frame of bodies-in-medium the scene places, and every body and part the model is given, is the reader's `frame()` bit for
+bit (`Object.is` on each of its numbers) at nine placings (seven times, two of them on both sides, the first and the
+last time of the run among them); planted, the frames read one saved step (1/16 s) off, and every orientation's sign
+turned (the same turn, other bits): each caught. Its counts at 32 bodies, and at 256 where a package of them is given
+(`CELLS_MEDIUM_256`, a packed bodies-in-medium of 256 bodies; it says it is skipped where none is): by their models one
+`framesAt`, no `frame`, `pose` or `sample`, one `entitiesAt` (the reader's own: 5 a body), the scene's buffers and slots
+the same objects after 30 frames; as their own shapes each body's `frame` once (since 18.16, one `framesAt`
+given the scene's list, and no `frame`). And by the browser check's row "bodies:
+13" on the card: 30 frames played by their models at 32 bodies and, where the check serves a package of them, at 256,
+after a short play in which each part's swept form is first made; each placing reads every frame once (since 18.16, the
+frames the scene places) and, while it places, asks for no body's or part's frame, no pose and no phase alone; every frame placed is the reader's `frame()` bit
+for bit; no geometry made; planted, the frames read one step off.
+
+**What a part sweeps, begun where its thread begins.** While a part turns too fast to be followed, what its thread sweeps
+now begins where its thread begins (`BodyModel.sweptFrom`; `RodBacterium.sweptFrom`): at a foot where the machine is
+drawn, where the machine's turning line ends (`threadStart`, along the package's axis the way the thread leaves), and at
+the foot where the drum stands, as before. The sweep's form is the same, made once; only where it stands changes, at each
+placing, once each body's level is known (`BodyScene.place` places the swept forms after the model is fitted to the
+screen). It no longer stands over the machine's P and L rings, and a press there meets the machine: the picture's own.
+The swept forms' batches are tested by a press where their instances are now (`SweptBatch.update` lets each batch's
+bounding sphere go, as the scene's forms do). Held by the Node test of the machine (every sweep at a machine where its
+thread's tube begins, every other at its foot, within a hundredth of a nanometre; a press at the ring that stands in the
+wall, across the axis, is the picture's own; planted, the sweep begun at the mount, where the press chooses the turning
+part) and by the browser check's row "bodies: 12" on the card (each sweep at body 9's rear foot and the others at a
+machine where the thread begins; a press by the page's own pick on each ring that stands outside the cell membrane, on
+its face towards the camera, is the picture's own; planted, the sweep begun at the mount).
+
+**An exchange's rows, a masked one told from one that moved nothing.** A body's chart of its rows of an exchange now reads
+the reader's count of the rows it read of the body's own (`exchangeTotals`' `rows_read`): a row the body's mask leaves out
+while it lives has no mark (no value, never a mark at 0), and a row that moved nothing is a mark at 0. The chart says so in
+its words. Held by the Node test of an exchange drawn (`tests/spatial_view.test.mjs`: field-exchange's body-3, born at
+0.375 s, whose row there is masked, has no mark there and a mark at each row the reader read; a row that moved nothing, the
+reader's answer for body-0's row at 0.5 s given as one, is a mark at 0, no fixture having one; planted, a masked row drawn
+as nought) and by the browser check's row "exchanges: 1" on the card, on a phone in the dark theme (exchange-many's body-5,
+whose row at 0.375 s is masked: one mark for each row the reader read, none there, the words inside the window; planted,
+a masked row drawn as nought).
+
+**What the view never draws, held by checks:** a frame placed from `framesAt` that differs from the reader's `frame()`
+(the Node test above and the row "bodies: 13", each at every frame placed; planted, the frames read one saved step off,
+and every orientation's sign turned); a part's sweep standing over the machine at its foot (planted, the sweep begun at
+the mount); a masked row of an exchange drawn as nought (planted, the reader's count of rows read not looked at).
+
+### 18.4 A press on an event's mark, and how an event is modelled
+
+**A press on an event's mark on the timeline stays the time's.** It goes to the event's time, as a press on any mark of
+the timeline does on every replay's timeline, a stop's among them. The timeline is the page's one strip of times, every
+view's: a press on its marks that opened a card would make it a strip of stages, and one mark at a time can stand for
+several events (its title names them all). So nothing of the timeline changes.
+
+**How an event is modelled is offered from the event's own line on the run's card.** Where an entry models what an event
+names, the event's line offers "How it is modelled" by a press of its own beside the line: one for each entry that models
+one of the event's entities (`entity_ids`: the entries `run.modelledBy` names for that entity) or the tracks the event
+breaks or keeps (its continuity's tracks: the entries naming those tracks), and never an entry of the whole run, which
+models everything and so says nothing of the event (`eventEntries`, `src/lenses/spatial_modelled.js`; `eventModelled`,
+`src/lenses/spatial_card.js`). The press opens the entry's card, as a press on an entry does elsewhere; a press on the
+line itself still goes to the event's time. With two arms, each arm's events offer that arm's own entries. Held by the
+browser check's rows "modelled: an event's line on the run's card offers how it is modelled..." and "modelled: a press
+on how an event is modelled opens that entry's card; a press on the event's line still goes to its time", on the
+fixture driven-shaft's variant `apart` (two arms); planted, an entry of the whole run offered on every event's line;
+and on a phone's window in the dark theme, by "modelled: on a phone's window in the dark theme, each event's press on
+how it is modelled stands whole in the window, inside the run's card".
+
+### 18.5 The whole picture by itself
+
+`medium-taxon` (the fixture `bodies-in-medium` with each body's entry naming the organism of the viewer's own file)
+opens with no word in the address as far as the hints reach: its run at 1 s, the camera above the medium, body-0 kept
+in the middle (and so the picture fitted to its model), every body drawn by its model, coloured by the level it met,
+the level shown, and two charts of body-0 on the workbench. *As this round built it (until 18.19):* while the four
+additions of 9 December were open, the address had to add, for the whole picture of section 17.4: the volume (`field=level;drawn=volume`), what moved over
+the last stretch (`exchange=uptake;last=0.25`), every body's trail (`trails=last@body-0`) and the body's card
+(`select=spatial:swimming:body-0`):
+
+`?lens=experiments&package=medium-taxon&field=level%3Bdrawn%3Dvolume&exchange=uptake%3Blast%3D0.25&trails=last%40body-0&select=spatial%3Aswimming%3Abody-0`
+
+The field is then the address's (drawn as a volume), and the run, the time, the camera, the centre, the colour and the
+charts the hint's. **Since 18.19 nothing is left for the address to add:** with no word in it, the fixture's hint names
+the four, and `medium-taxon` opens on its whole picture by itself, its level seen through, what every body took, every
+body's trail of body-0's kind and body-0's card, as the address that spells them out opens it (the rows of 18.19).
+
+### 18.6 What earlier rounds flagged
+
+- **The swept sheath over the machine** (17.6): mended, 18.3.
+- **Two sentences** brought level with the lead's words of 9 December: the frame of a seam's places is the surface's
+  own (13.1), and the limit of members an epoch stays provisional (13.1).
+- **The checks that would pass holding less.** The fuel row of the part card's browser rows
+  (`tools/lib/spatial_modelled_rows.mjs`) fails where the library lists no such row, where it passed holding nothing.
+  The part card's Node test (`tests/spatial_part_card.test.mjs`) no longer skips its fuel row where it is missing (its
+  `if (row)`) nor filters out the moved and design-note ids it does not find (its `.filter(Boolean)`): it holds that
+  each is in the library, and its plant puts the moved id itself on the card.
+- **A press on an event's mark:** decided, 18.4.
+- **A large sheet's seams** (13.1) are drawn in the finish their population's `seam_origin` states, as a shape's origin
+  chooses: illustrated where the seams are illustrative, recorded otherwise (`seamsOf`, `src/lenses/spatial_surface.js`),
+  held by a row of the large sheet's Node test.
+
+### 18.7 Rows turned
+
+Each held, before this round, what it holds now; the hints made the package open otherwise, so each now asks for the
+viewer's own opening.
+
+- **"bodies:"** (`tools/lib/spatial_bodies_rows.mjs`): five opens begin `opening=viewer` (bodies 1, the organism named;
+  bodies 2, 3 and 4 and their planted faults; the 12. rows after "...distance the rig holds."; the 12. legend on a
+  phone; the 12. drum on a phone). They held the viewer's own opening; opened as hinted, 11 of their checks failed.
+  The open of the row "bodies: 13" (new this round) asks for it too: the hint's field would make the play wait on its
+  rows. The other 9 opens there are left as they were, and their rows pass hinted. One of them, before the sweep's row
+  ("bodies: 12"), holds its press on body 9's rings by the hinted camera's framing: opened as the viewer's own, that
+  press meets body 18's turning part in front, so the row holds only by where the camera stands (for the lead: its
+  press could pick body 9's own rings wherever the camera is).
+- **"comparisons:"** (`tools/check_spatial.mjs`, `openCompared`): the 28 rows open with `opening=viewer`. They held the
+  opening on the first comparison, the `-neither` and `-unread` idle states and the rest; opened as hinted, the first 6
+  failed.
+- **The Node test** "a press on a part of the picture that no port binds ..." (`tests/spatial_body_models.test.mjs`):
+  its count of 32 poses and 64 frames a frame is now one `framesAt`, no pose or frame asked by the scene (18.3).
+- No row of "grids:", "fields:", "exchanges:", "modelled:" or "whole:" was turned. The row "while the picture is
+  coloured, the card keeps its Colour by and the head of its values in sight above the legend" was not turned: the card
+  was mended (a check ended sound is said below the values, 18.2).
+- **A row's own wait.** The hair's planted row ("bodies: a planted fault is caught: a hair, which no port binds,
+  answering a press with its body's own id") now waits for the page at rest before it looks for a hair: with nothing
+  chosen, the page's first-look line (`src/ui/about.js`) takes its place under the bar a frame later, and a hair found
+  where that line then stood was pressed through it, opening About. It failed to hold again in 4 of 9 runs of this
+  round's bodies rows (never in an earlier round's logs) and in none of 4 after; it holds what it held.
+
+### 18.8 What it costs: measured, 10 December 2026
+
+Taken by the lane's lead at `0d5ed74ac`, in a window when no builder was working, by the lane's scratch script
+`last-view/measure.sh` (its table by `last-view/measure-table.mjs`; the results in `lead-measures/last-1`), on the
+graphics card (ANGLE over Vulkan, the NVIDIA L4), at a load of 1 to 3. Its table marks every case void for two
+processes on the measuring processors: they were the lane's two idle local servers of the viewer, moved to other
+processors since; the numbers stand with that said. Each time is a median of the tool's own repeats, the 95 in 100
+under in brackets.
+
+| | Frames read | First picture | Every model at its level | Between frames while playing | A playing frame's draw calls | Its triangles | Heap after the seeks |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 32 bodies, their own recorded shapes, the viewer's own opening | each body's `frame()` | 2.13 s | 2.13 s | 17 ms (27 ms) | 9 | 86,019 | 18.0 MiB |
+| 32 bodies by their models, the viewer's own opening | `framesAt` | 2.04 s | 3.03 s | 29 ms (45 ms) | 57 | 4,706,371 | 22.6 MiB |
+| 32 bodies by their models, opened as the package's hints ask | `framesAt` | 2.95 s | 3.44 s | 21 ms (33 ms) | 10 | 734,178 | 23.5 MiB |
+| 256 bodies, their own recorded shapes | each body's `frame()` | 3.02 s | 3.02 s | 38 ms (115 ms) | 9 | 147,459 | 21.7 MiB |
+| 256 bodies by their models | `framesAt` | 3.22 s | 4.45 s | 108 ms (341 ms) | 8 | 4,462,595 | 33.5 MiB |
+
+A field's check, paced on the page (each a median of three openings; the holds their most; times after the first
+picture):
+
+| | First picture | Check began | First held row drawn | Check ended | The reader's longest hold | The page's longest task, while checking | Rows held | Between frames while playing, after |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A field of 128 cells an axis, 12 saved times | 1.73 s | 12 ms | 3.76 s | 6.26 s | 17 ms | 57 ms | 12 of 12, each opening | 17 ms (29 ms) |
+| A field of 256 cells an axis, 12 saved times | 1.79 s | 15 ms | 27.52 s | 51.26 s | 25 ms | 85 ms | 12 of 12, each opening | 17 ms (20 ms) |
+
+What they say. The 32 bodies opened as their hints ask play at 21 ms, the camera above the medium drawing 10 draws; at
+the viewer's own opening, near enough for bodies drawn whole, 29 ms. 256 bodies by their models play at 108 ms, against
+113 to 125 ms before `framesAt` and 38 ms as their own shapes: a frame's triangles are not the cost (the 32 bodies at the
+viewer's own opening draw more of them within the frame); what is, and its mend, is 18.11. The checks never held the
+page past 85 ms while they ran, and the reader's own slices held it 25 ms at most; but a field of 256 cells an axis
+showed its first held row 27.5 s after the first picture and ended its check at 51 s: what the page says meanwhile, and
+the bodies that play meanwhile, are 18.9 and 18.12. The 128 field was opened from the fixture maker's run (one moving
+body); the 256 one from the scale round's (no body), each with one sphere for context.
+
+### 18.9 A field's read never holds the bodies
+
+The parts 18.9 to 18.14 are the view's polish round, built on 10 December 2026 on the branch
+`spatial-replay-20-polish-view`, from `spatial-replay-20` at `0d5ed74ac`: what the last round found and left, and what
+the lead's measures of it (18.8) show. It changes nothing in the contract, the reader (its resolver included), the
+validators, the schema or the fixtures. Another builder mends the reader beside it (a way to say which rows a check holds
+first; `framesAt` for the frames a caller wants): neither is merged while this round is built, which reads the reader as
+it stands and says, in 18.14, what it would change to use them. Three hands built it: the builder (18.9, 18.12), the
+fetches' hand (18.10) and the bodies' hand (18.11).
+
+**What held what.** The lens placed no arm while any of three things was being read: the run's own rows at the time
+(its tracks and its domains' arrays: what places its bodies, its parts and a population's members), a field's bricks
+(`FieldGuest.waits`) and an exchange's stretch (`ExchangeGuest.waits`). The second and the third are independent of the
+bodies: at 256 bodies with the hint's field shown, no arm was placed in 30 frames of play while the field's rows were
+read. Every other read was looked for: a body model's level of detail and a machine's file (`BodyChoice.owing`), every
+body's trail, the workbench's charts and the paths are pending for the page and hold no placing; the run's own rows hold
+the bodies, as they must (a body is never placed from a row that is not read). A population's rows are among the run's
+own (its tracks): they still hold the bodies' placing, and the bodies theirs, so that the run's state is shown at one time
+and two times never at once. That one was not taken apart this round (placing the bodies while a population's rows are
+read would draw its members at another time, or not at all), and how its rows and the bodies' lie in the run's data files was not counted: for the lead. (A population's rows still
+holding the bodies' placing stands as built, decided by the lane's lead on 10 December 2026.)
+
+**What is built.** `show` (`src/lenses/spatial.js`) waits for the run's own rows only. A field's bricks and an exchange's
+stretch are asked for by their guests (`FieldGuest.asks`, `ExchangeGuest.asks`: what the time needs is asked for and
+kept in the store, never waited for); once a read ends, the playhead is shown again where nothing plays, and by the next
+frame where the run plays (`SpatialLens.guestRead`: a placing between two frames of play would be read as no motion).
+Meanwhile the field shows the picture it drew last, its textures and weight as they were, said with the time it is of,
+or, where none of that epoch and member was drawn, the look of loading (`GridSource.stale`, `heldAt`, `heldSide`); never another time's picture as the playhead's. It stands only where it covers what is drawn now (`sameShape`: the same level, box and slab, and the whole grid where a volume or a level surface needs it): a slice moved or turned, a drawing added or a level chosen since needs places its textures do not hold, which the rule would draw as no value, and there the look of loading stands. The card's words of the epoch say "shown as at 0.25 s, while the saved rows of
+the time shown are being read" (or "not yet held by the reader's whole check"), the legend keys "Shown as at an earlier
+time, said below, until the time shown is held" with its sentence ("The field shown is as at 0.25 s: … The bodies are
+placed at the time shown meanwhile."). Only a picture whose rows the run's check under way holds stands so: rows a check
+let go held count for nothing (18.2). An exchange's marks stand down meanwhile, said "being read", as they did. Nothing
+of the field's drawing, its probe (the time shown's value, or "being read") or its path changed otherwise.
+
+**Held by** the browser check's rows "grids: 16." (on `field-grid`, its check ended, its field's own row files let go and
+made slow by the store's hook, 1.5 s each, then 40 frames of play at a quarter of the run's speed): every frame places
+the three bodies at the playhead from their own rows (the scene's placings counted, at least 30 of them at times apart;
+each body's place at the time placed the reader's own, read), none held; while the field's rows are read it shows the
+picture drawn last or the look of loading; the picture drawn last is said with its time on the card and in the legend; the slice moved (across z at 10 nm) while the rows are read stands in the look of loading, never the slice before's picture.
+And "reads:" (bodies-in-medium by their models with the medium's level shown, its rows slowed the same way: 40 frames at
+32 bodies, and 24 at 256 where the check serves a package of them; every body placed from rows read at each frame, by the
+reader's `framesAt`'s own `valid`). Planted: the bodies held while the field's rows are read (the rule before this round); the picture drawn last said as the time shown's (its stale mark dropped); the picture drawn last standing for a slice moved since (its shape not compared).
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A body placed from a row that is not read | The run's own rows still hold the placing; every body placed at each frame is placed from rows read (the scene's `valid`, the reader's place) | One body's frame not held by the read (its `valid` naught), the scene taking every frame as held (18.11) |
+| A field's last row shown without the time it is of | While the field's rows are read, the picture drawn last is said "shown as at" its time on the card and in the legend, and its state is stale | The picture drawn last said as the time shown's |
+| Bodies held while a field's rows are read | 40 frames of play place every body, at times apart | The rule before this round put back |
+| The picture drawn last standing for places it does not hold (drawn as no value, said as a held picture) | The slice moved while the rows are read stands in the look of loading | Its shape not compared |
+
+**Rows turned.** "grids: 15.2" and "grids: 15.5": a time whose saved rows the run's check has not held yet, once an
+earlier time of the epoch was drawn, now shows that earlier picture, said with its time (each pixel the one it had then,
+its textures unchanged, nothing of the time's own row on the card), where the look of loading stood before; each held
+the look of loading there. Where nothing of the epoch was drawn ("grids: 15.1"), or the rows drawn were a let-go check's
+("grids: 15.6", "15.7"), the look of loading still stands, as before.
+
+### 18.10 A fetch that did not arrive
+
+Built on 10 December 2026 (the view's polish round, point 2). It changes nothing in the contract, the reader (its
+resolver included), the validators, the schema or the fixtures: the reader's `httpResolver(base, { fetch })` already
+takes a `fetch`, and the page now gives it the view's own.
+
+| What | Where |
+| --- | --- |
+| The page's fetch of a play package's files: a fetch that did not arrive tried again and waited for, every other answer handed on at once; the waits, their press and the browser online again; an abort; what the check's rows read (`made`, `ended`, `asked`); the faults the rows plant | `src/lenses/spatial_fetch.js` (`FetchWaits`: `get`, `retry`, `end`, `holds`, `held`, `busy`, `plant`; `PAUSES`, `NOT_ARRIVED`) |
+| The card's line of the waits, written in place, with its press “Try again” | `src/lenses/spatial_fetch.js` (`FetchLine`, `fetchWords`, `FETCH_STYLES`), `src/lenses/spatial_card.js` (`own`: in the card of a package being read, and under the check's lines) |
+| The lens's side: the waits told (`fetches`, as `hints` is), the line made, and on letting go of the package every wait ended with an abort | `src/lenses/spatial.js` (the constructor, `dispose`) |
+| The page: one FetchWaits made for each package its server keeps, its fetch handed to the resolver, and to the lens | `src/ui/viewer.js` (`localPackage`, the line that makes the `SpatialLens`) |
+| Its Node test; its browser rows; the two packages they read | `tests/spatial_fetch.test.mjs`, `tools/lib/spatial_fetch_rows.mjs`, `tools/lib/spatial_fetch_packages.mjs` |
+
+**What it tells apart.** Before this round the page's resolver turned every fetch that did not arrive into the reader's
+`path.missing` ("… could not be fetched (Failed to fetch)"), exactly as a file the server says is not there: the reader
+noted it, the store kept the failure for good (`ArrayStore.failed`), and the page refused the run and took its picture
+down, never to take the refusal back. Now:
+
+- **Handed on at once, as before, and the run refused as the contract says:** a 404 or a 410 (the file is not there:
+  `path.missing`, "… is not there (the server answered 404)"); any other answer of the server that is not one of the
+  three below (`path.missing` with its status, as before); a redirect (refused: a package's files are where its
+  documents say they are; asked for by hand, `redirect: "manual"`, so that it is told apart from a fetch that did not
+  arrive, and refused at once as the resolver's own `redirect: "error"` refused it: `path.missing`, "… could not be
+  fetched (the server answered with a redirect (302), which is refused …)"); a file whose stated length is over the
+  reader's cap (`size.cap`, before any of its body is read, as before); and wrong bytes (the reader's length and digest:
+  `resource.length`, `resource.digest`).
+- **A fetch that did not arrive** — `fetch` rejecting with a TypeError (the network, the server gone, a visitor offline;
+  the browser's own words, "Failed to fetch"), a body that stops part way, or a server answering 5xx, 408 or 429 — is
+  never handed to the resolver as a failure. It is tried again by itself after 1 s, 2 s and 4 s (`PAUSES`: four tries in
+  about 7 s), and past those it waits: until “Try again” is pressed on the card (every waiting fetch tried at once), or
+  the browser says it is online again (its `online` event). A failure after the visitor's press waits again at once.
+- **A body that stops part way** is fetched again (waited for as above) and read on from where it stopped: the answer is
+  handed to the resolver as soon as its head is in, with the head's length (so a file stated over the cap is refused
+  unread, as before), and its bytes come through a stream of the view's own, read only as the resolver reads them. Where
+  the fetch again says the file is not there by then, the body ends in the reader's own `path.missing` ("… is not there
+  (the server answered 404)"), and the run is refused. The answer is a `Response` whose `arrayBuffer` reads that stream
+  with a reader of the view's own (`Arriving`): on the card's Chrome, the browser's own reading of a body of the page's
+  making rejects with a TypeError, "Failed to fetch", whatever the stream's error was (an abort, or the reader's
+  problem), where a reader of the page's gets the error itself; measured on 10 December 2026, and held in Node by the
+  test's rows of an abort.
+- **An abort** (a seek the playhead left: the store's own signal; the view let go) ends a wait at once with the abort, as
+  `fetch` does, in its pause, waiting for the visitor and in a body's wait alike; nothing is refused for it. Letting go
+  of a package's view (`dispose`) ends every wait of it so.
+
+**What the card says.** One line, under the check's lines (and in the card of a package being read, under "Reading the
+experiment."), made with the card where a wait begins and written again in place as it goes (its countdown each second
+in a pause), never by making the card again; the card is made again only where a line must stand where none stood, or
+none where one stood. "A file of the package could not be fetched (runs/solved/data/…bin: Failed to fetch): tried 1
+time; tried again in 1 s. Nothing is refused for it while it is waited for.", then "…: tried 1 time; being tried again
+now. …", and past the pauses "…: tried 4 times; it waits to be tried again: press “Try again”, or it is tried again when
+the browser is online again. …", with the press “Try again” beside the words. Several at once: "3 files of the package
+could not be fetched (the first, …: …): …". The run's whole check is unchanged in what it judges: it reads every data
+file, so it stays "being checked" while one of them waits, and is never said sound before it ends.
+
+**At rest: the view's choice, open to the lead.** A wait adds nothing to the lens's `pending`: what asked for the file
+(the opening, a seek's state, a field's row, a run's check) is pending while it is on its way, as it was, and so while
+it is tried again by itself. Past its pauses, a fetch waits for the visitor, and the page is then at rest, the card
+saying the wait with its press, rather than "not at rest" for ever: `RunChecks.pending` lets go of a check whose run has a
+data file waiting for the visitor (`FetchWaits.holds(run)`), as it lets go of one at a row's gate, and the lens's
+`loading` and its seek's `waiting` (in `pending` and in `update`'s return) let go while a fetch waits for the visitor.
+Held by the row "fetches: a fetch dropped at every try waits past its pauses…": while the file waits for the visitor, the lens is not pending. What is left over: while any fetch of the package waits for the visitor, a seek that waits on another file still on its way is not pending either (the waits know a file, not who waits on it).
+
+**What the view never draws, held by checks** (`tests/spatial_fetch.test.mjs`, and the browser check's rows that begin
+"fetches:"), each with a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A run refused for a fetch that only failed to arrive | A field's row file of field-grid's run `solved` dropped once by the browser itself (the DevTools protocol's `Fetch.failRequest`, `ConnectionReset`): the card says it in its pause and as it is tried again (the try again held while the card is read), with the browser's reason; the run's check ends sound, the run plays, no problem is said. Dropped at every try until the press: past its pauses the card says it waits, with the reason and “Try again”, the check still under way and no problem said; the press brings it, and the check ends sound. In Node: dropped once, three times, until the press and until the browser is online again; a 503, 408, 429 and 500 tried again; a body cut off read on | The view's fetch handing a dropped fetch on at once, as before this round (`FetchWaits.plant = "hand on"`): the run refused, `path.missing` |
+| A retry that hides a file that is not there | A package with that data file taken away (`field-grid-file-gone`): refused at once, `path.missing` for that file listed on the card, no wait made, the server asked once; one with its bytes changed (`field-grid-bytes-wrong`): refused, `resource.digest`, no wait. In Node: a 404 and a 410 handed on at once, one request; a redirect refused at once; a file stated over the cap refused before its body is read | A 404 tried again as a fetch that did not arrive (`FetchWaits.plant = "not there again"`): a wait made, the run not refused |
+
+And on a phone's window (390 px) in the dark theme, the card's line of a waiting fetch and its press stand whole in the
+window, inside the card, its words uncut; the press brings the file.
+
+**Counts** (on the card, 10 December 2026; requests counted at the browser, by the protocol's Fetch domain, and by the
+view's own `asked`). The row's file is `runs/solved/data/field-0002-0002.bin` (1,758 bytes: the run `solved`'s level
+that is solved at its saved row of 0.25 s, its value and its mask). Dropped once: 5 requests of it (the one dropped, its
+try again after 1 s, and the check's reads of it row by row), one wait made, of one try. Dropped until the press: 4 tries
+(the first and three by itself, after 1, 2 and 4 s), then the press's, 8 requests of it in all; one wait, of 4 tries.
+Taken away: 1 request, answered 404, no wait; bytes changed: 1 request, no wait; each refused as said. With the plant
+"not there again", the 404 made a wait (paused, the run still "being checked", no problem said). The Node test: 12
+tests in about 0.2 s. The browser rows: 7 checks in 42 to 54 s on the card, three runs running, all passing. Two probes of P's scratch (not
+rows): the package's manifest dropped until the press stands in the card of a package being read ("Reading the
+experiment.", then the line, 4 tries), and the press opens the package; 24 seeks while playing with field-grid's field
+shown read every file through the view's fetch with no page error, no problem said and no wait. The view's fetch adds 14,972
+bytes to the published page's code (the module alone, as the page's build makes it, not minified).
+
+**At rest, measured.** While a check's file waited for the visitor, before the lines above, the page said it was busy with
+"a run is on its way" (the run's check, `RunChecks.pending`); with the first of them it says nothing: at rest, the card
+saying the wait (a probe of the fetches' hand's scratch, not a row).
+
+**For the lead.** The pauses (1, 2, 4 s, then the visitor) and the rule that a failure after the visitor's press waits
+again at once are the view's choice; the pauses of 1, 2 and 4 s and then the visitor stand as built, decided by the
+lane's lead on 10 December 2026. The view's fetch asks for a redirect by hand (`redirect: "manual"`) so that a
+refused redirect is told apart from a fetch that did not arrive; the resolver's words for it are its own. A body that
+stops part way is read on by fetching the whole file again and passing over what was already given (no range request:
+the contract reserves ranges); where the file changed between, the reader's length or digest refuses it. A published
+page offers no package (section 5): nothing of this reaches it. A folder the visitor chose has no network, and is read as
+before. The data builder's resolver still turns a fetch that rejects into `path.missing` ("could not be fetched");
+on the page only a refused redirect now reaches it so.
+
+### 18.11 256 bodies by their models
+
+**Where a playing frame's time went.** A CPU profile of the page's main thread (the DevTools protocol's sampling
+Profiler, 200 µs) over five seconds of play, on the graphics card (ANGLE on Vulkan, NVIDIA L4), each function named by
+its module from the page's own bundle: shares of the time sampled, never the page's speed (`polish-view/B/profile.mjs`,
+`remap.mjs`). At the opening's view of 256 bodies by their models (the lead's case, the many-bodies-3 round's packed
+`medium-taxon` at 1 s; bodies-in-medium at 256 bodies with `opening=viewer` at 0.25 s gave the same within a per cent),
+each body 3.5 to 5 pixels long on the screen, the share of the time not idle (the page was never idle):
+
+| Part of a playing frame (with what it calls) | 256 by their models, before | after | 256 as their own shapes, before | after |
+| --- | --- | --- | --- | --- |
+| Native work no script is named for ("(program)") | 41 | 44 | 59 | 53 |
+| The lens's sharpness: each turning part's angle read (`sharpen`, `sweptTurns`) | 10.4 | 0.35 | 8.8 | 0.6 |
+| The bodies placed (`BodyScene.place`, all of it) | 21.1 | 5.7 | - | - |
+| of which each sweep's tone written into its vertices (`SweptBody.tint`) | 16.6 | 0.3 | - | - |
+| of which the sweeps shown, placed and batched | 1.3 | 0.2 | - | - |
+| Every frame read at once (the reader's `framesAt`) | 8.1 | 21.4 | - | - |
+| The touch of every track, in the placing and again in the prefetch (`show`, `prefetch`: the builder's) | 6.8 | 16.9 | 8.1 | 29.8 |
+| The card's table of values (`SpatialCard.readout`) | 6.9 | 3.3 | 14.6 | 1.9 |
+| The draw (`Stage.draw`) | 3.0 | 6.1 | 1.0 | 2.4 |
+| The labels | 0.1 | 0.1 | 0.1 | 0.1 |
+
+Each part is counted with what it calls. Where an after column's share is larger, the frame is shorter and the part's own
+work the same: the reader's read and the placing's touches were not touched. The levels assigned, the levels judged, the
+beads (none drawn without a display), the labels and the outline are each under a third of a per cent; the instance rows
+written (`RodBacterium.placed`) about one. Native work stood at two fifths to three fifths in every case, 32 bodies'
+included. With the card hidden it fell from 45 to 35 per cent of the busy time at 256 bodies by their models: about a
+quarter of it is the card's table of 1,536 rows, laid out again after its values are written, and the rest the sampler
+does not name (the browser's own work on the page's thread). With the draw finished on the card at each frame
+(`gl.finish`), the draw is 6 per cent: the graphics card does not hold the frame back.
+
+**A turning frame is read only where something drawn stands on it.** The lens read how sharply every turning frame of a
+run is drawn at every playing frame, whatever stood on it (`sharpen`, `spatial.js`): as their own shapes, bodies-in-medium
+draws nothing on its turning frames, and the lens read their angles all the same. It now reads a frame's angle only
+where the arm's scene draws something on it (`ArmScene.wantsSharpness`): a shape of its own on that frame, or a body
+model's turning part. Every other turning frame is left unread for the placing and drawn sharp
+(`ArmScene.skipSharpness`), never as it was last read. Counted by the lens playing in Node (no screen): as their own
+shapes, the angles read at a playing frame fall from a mean of 1,579 (2,560 at most) to none at 256 bodies, and from 197
+(320) to none at 32, and the reader's answers made at a frame from a mean of 5,205 to 2,048 at 256 and from 651 to 256
+at 32. By their models the counts are as before where there is no screen to judge on.
+
+**A body a few pixels on the screen, or wholly off it.** Such a body is placed whole by the frames read (its body and each
+turning part where the scene's one read of its frames puts them, bit for bit, as before) and drawn as itself at its level:
+its silhouette and each thread a line one pixel wide at its recorded angle, at its whole share. But no turn of its parts
+can be seen there, sharp or blurred, so the lens reads no angle of them for their sharpness, and what they sweep is
+neither shown nor placed (`BodyScene.judge`, `UNSEEN_PIXELS`, `src/lenses/spatial_body.js`). The view judges it at each
+placing, for each body, before its parts:
+- **a few pixels**: the whole room a turning part sweeps (the model's `turnRoom`: a thread's helix across, the thread's
+  own width with it, 0.43 µm for the rod's 0.2 µm wave and 30 nm thread) is no wider than `UNSEEN_PIXELS`, one pixel
+  drawn (the width of the line a far thread is drawn as, which then covers all it sweeps; the stage draws as many pixels
+  as the screen has to the page's, up to two, so on such a screen the bound is half a pixel of the page's), at the body's
+  nearest reach to the camera (its middle's distance less the model's whole reach, its threads and all). For
+  bodies-in-medium's rods, 2.5 µm long, that is a body under about 5.8 pixels drawn: well inside the model's first level
+  ("far", under 36 pixels long), where a thread's helix is up to about 6 pixels across and its turn can still be seen, so
+  the first level alone is not the bound. At the opening's view of 256 bodies (a screen of one drawn pixel to the page's)
+  every body is 3.5 to 5 pixels long, its room 0.6 to 0.85 pixels;
+- **wholly off the screen**: the sphere of the model's whole reach about the body's middle lies outside the camera's view,
+  the camera taken where it stands at the placing (its matrices brought up to date first, not left as the last frame drawn
+  left them).
+A body drawn whole or near (the model's level above the first), and a body the visitor holds (chosen, under the pointer,
+kept in the middle, or marked by an entry chosen; or any of its parts so: `SpatialLens.heldIn`, `BodyScene.hold`), is read
+and swept as before at every size. The lens reads by the judgment of the placing before (`BodyScene.turnUnseen`, from
+`sharpen`, which runs before the scene is placed); the body judges again at this placing, and a part whose body has grown
+past the bound since reads its angle then, from the lens's same stretch, once (`ArmScene.sharpnessOf`), so that no part is
+drawn sharp or swept from an angle not read at the frame drawn. Without a screen (a lens with no stage: the Node tests and
+tools) nothing is judged, and every part is read and swept as before.
+
+**What a placing writes no more.**
+- What a part sweeps took its part's tone (its recorded state's) into every vertex of its own geometry at each change of
+  tone (`SweptBody.tint`), though a batch draws it by its instance's colour: at 256 bodies, 1,280 forms of hundreds of
+  vertices each at every change of the parts' states, the largest single share of the frame (16.6 per cent at the
+  opening's view, 31 near one body). A form now writes its vertices only while it is shown, and the colour last asked as
+  it is shown again (`show`); a hidden form keeps the colour asked.
+- The swept forms' batches looked up each body of revolution's batch by a key written afresh at every placing
+  (`SweptBatch.bodyBatch`, a string for each of up to 1,280 sweeps): each now keeps its two batches once found. The turn
+  of a sweep's own axis onto the turn's axis was worked out at each placing (`SweptForm.place`): it is worked out once.
+- The model's longest body and its whole reach were worked out at each ask (`RodBacterium.span`, `reach`: an array a body
+  a frame for the levels): once, as the model is made.
+- **The card's table of values** has a row for each track: at 256 bodies 1,536 and more (each body's pose, each part's
+  angle). While the run plays it was written whole at most four times a second, and the page then laid the whole table out
+  again. Now, while the run plays, only its rows on the screen are written (an IntersectionObserver over each row's first
+  cell, one for each table made: `SpatialCard.rowsShown`), a row that comes onto the screen is written at once at the
+  playhead, and every row is written as before once the run stands still; a cell's title is written only where it
+  changed (`valueRow`). A row off the screen while the run plays keeps the value it was last written with until it comes
+  onto the screen or the run stops (a reader of the page's text that walks off-screen rows meanwhile reads those values).
+- **The read ahead** (`SpatialLens.prefetch`, the builder's) touched every track of the run at every frame of play, beside
+  the placing's own touch (2,570 calls a frame at 256 bodies, 12 to 17 per cent of the frame after the mends above): it
+  now asks again only once the time ahead has moved on a quarter of a second of play at the speed shown. Held by a row of
+  the view's Node test of 32 bodies played (`tests/spatial_view.test.mjs`): over 30 frames a sixtieth of a second apart, at
+  most three frames touch the tracks twice (each did before). The placing's own touch of every track at every frame
+  stays: it is how the placing learns what the time needs; one call of the reader's over every track would take its place.
+
+**Counted** (counts, not times). In Node (`tests/spatial_body_models.test.mjs`, the lens playing 30 frames a sixtieth of a
+second apart, its screen a camera of the test's own): at 32 bodies, far (every body's room under half a pixel) no angle
+read, no sweep shown or placed, every thread at its whole share; before (planted: the view judging every body seen, as it
+did) 160 angles read, 320 samples, 160 sweeps shown and placed a frame; far with body 5 chosen its 5 parts read, swept and
+placed; near body 9 (1.5 of its lengths off it) 140 read and swept. At 256 (where a package of them is given): far none;
+before 1,280 angles read, 2,560 samples, 1,280 sweeps; body 5 chosen its 5; near body 9 its 5 (the rest off the screen).
+On the card (`bodies: 14.`, 30 playing frames at 256 bodies): at the opening's view no angle read and no sweep, 7 draws
+and 2,824,195 triangles a frame (the silhouettes alone; before, 8 draws and 4,462,595 with 1,280 sweeps drawn); far off the
+same; far with body 5 chosen 5 read and swept, 10 draws and 2,836,071 triangles; near body 9, 25 parts read and swept
+(the bodies near enough to be seen), 2 bodies whole, 35 draws and 4,941,507 triangles. The card's table of 256 bodies'
+values, 1,285 rows, its first five on the screen: over a play of up to 30 frames (stopped before the run's end), 4 rows
+written, each on the screen; paused, 1,280 written, 1,276 of them off the screen (at 32 bodies: 165 rows, 4 written while
+playing, 160 paused). At 32 bodies the row holds the same at the opening's view (bodies about 47 pixels long, none under
+the bound: 160 angles read and swept, as before), far off (32 under the bound, none read, 7 draws and 353,027 triangles)
+and near body 9 (130 read and swept; the bodies whose whole reach lies off the screen not read).
+
+**How many bodies drawn by their models play within a frame.** Reckoned, not measured (the lead measures): the parts of
+the frame this round did not touch (the reader's read of every frame, the touch of every track, the prefetch) took about
+2.6 times the share after that they took before, so the frame is about two fifths of what it was. In the lead's measure
+before (108 ms between frames at 256 bodies) the reader's read of every frame was 8.8 ms and the touches with the
+prefetch 7.3 ms; after, they are 21 to 24 and 17 per cent of the frame (two profiles of the opening's view, one with
+another hand's browser processes beside it and one with none), which puts the frame at about 35 to 46 ms. Of that frame,
+the parts that grow with the bodies (the read of every frame, the touches, the bodies placed, the card's rows, the lives
+asked, the draw of the silhouettes) are about 55 per cent, about 0.08 to 0.1 ms a body, and the rest (16 to 20 ms) is the
+page's whatever the bodies. So 256 bodies a few pixels across play at about 35 to 46 ms between frames, and about 130 to
+200 play within a frame of 33 ms (the lead's mark for 32 bodies, which played in 28); within a frame of 17 ms, the page's
+own part leaves none. The next cuts are not the
+view's bodies': the reader's read of every frame (its 1,280 phase tracks of one entity each, each read as a row of its
+own: `entityRows`, `locate`, `row`), and the touch of every track at every frame in the placing and again in the prefetch
+(2,570 calls a frame at 256 bodies, each entity's id matched against a member's pattern: `memberParts`).
+
+**Held by checks.** The Node test "a body a few pixels on the screen, or wholly off it, ..."
+(`tests/spatial_body_models.test.mjs`) and the browser check's rows "bodies: 14." (`tools/lib/spatial_bodies_rows.mjs`,
+`unseenRows`, run by `bodiesRows` after row 13, at 256 bodies where the check serves a package of them and at 32
+otherwise), each with its faults planted:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A body placed from a row that is not read | At each of 30 playing frames, at the opening's view, far and near: every body shown exactly where the scene's one read of its frames holds its frame (`valid`), at the place that read gives, bit for bit; in Node, every body's and part's turn the reader's `frame()`, bit for bit | One body's frame not held by the read (its `valid` naught), and the scene taking every frame as held |
+| A part's sweep, or its sharpness, from an angle not read at the frame drawn | Every sweep shown or placed is of a part whose phase track the lens read for that frame; each body under the bound (its room worked out by the check from the model's thread and the camera's own numbers), not whole and not held, has no angle read, nothing swept, and its threads at their whole share; each body over it and in view is read | A far body's sweep drawn from an unread phase (the lens leaving its angle unread, the model drawing its sweep as if swept to the full); in Node, the view judging every body seen, as before: every far body's parts read and swept again |
+| A body held, near or whole left unread | Body 5 chosen, far: its parts read and swept at every frame, no other under the bound; near body 9: its parts read and swept | (each held at every frame) |
+| A value on the screen not written while the run plays | The card's table at 256 bodies over 30 frames of play: only rows on the screen written, some of them; paused, every row written at the playhead, those off the screen among them | No row written while the run plays |
+
+No row or test was turned: every earlier "bodies:" row passes as it was (60, and 68 with this part's 8), and so do the
+rows of exchanges, trails, charts, rods and the whole picture (27, among them "rods:", which holds the card's table of
+many values written in at most four frames a second and the layout read at most once a frame), and the Node tests of the
+body models, the bodies' scene and the view (the view's test of a shaft's sweep reads its vertices' colour while it is
+shown, which it still is). Row 13 at 256 bodies holds its bound on the angles read (at most two a part a placing) with
+none read now at the opening's view: it still bites at 32 bodies and in Node.
+
+**With the reader's `framesAt` for the frames a caller wants** (the other builder's, not merged while this was built): the
+lines the view would change.
+- `src/lenses/spatial_scene.js`, the constructor: `this.typedFrames = typeof run.framesAt === "function" && (Boolean(body)
+  || this.shapes.some((shape) => turned(shape.frame_id)))` becomes `this.typedFrames = typeof run.framesAt === "function"`,
+  and beside `this.frameRead` the frames the scene places are listed once (`this.frameWant`: each frame a shape the scene
+  draws stands on, each body's frame and each turning part's frame of the body model; the reader adds their parents, or
+  the list holds them), with the options made once: `this.frameAsk = { ...this.frameRead, frames: this.frameWant }` (by
+  the name the reader gives the list).
+- `readFrames`: `this.run.framesAt(time, side, this.frameRead)` becomes `this.run.framesAt(time, side, this.frameAsk)`.
+- A run's own shapes on its bodies alone then read every frame typed too, the pose tracks alone (no phase track is
+  wanted): the choice of 18.3 settles, and the Node test's count "as their own shapes" (`tests/spatial_body_models.test.mjs`,
+  "many bodies placed from one read of every frame": `[0, n, 0, 0]` for framesAt, frame, pose, sample) turns to one
+  `framesAt` and no `frame`.
+- Bodies under the bound still need their turning parts' frames, to draw each thread at its recorded angle. Drawn instead
+  as what it sweeps at that size (a line along the part's axis from its foot, which no angle turns: the room is under a
+  pixel across, so the two are the same pixels), no phase track of such a body would be wanted: the list would then be
+  written in place at each placing from the judgment of the placing before (`BodyScene.unseen`), and a body grown past the
+  bound read its parts' frames alone that placing (`frame()`), as `sharpnessOf` reads a sharpness. A choice for the lead:
+  it changes what is drawn of a far thread (its line straight rather than its helix at a pixel); at the opening's view of
+  256 bodies it would take the reader's read of every frame from 1,537 frames composed and 1,280 phase rows to 257 frames
+  and none.
+
+**Choices, open to the lead.** `UNSEEN_PIXELS` is one pixel (the line's width); a pixel and a half (where the model draws a
+thread as that line instead of a tube to scale: its "near" level from 125 pixels of a rod's length) would take bodies up
+to about 8.7 pixels long. A body wholly off the screen is judged by the sphere of the model's whole reach, so that a thread
+that reaches into the window from a body outside it is still read. A held body is read at every size. The card's rows off
+the screen are not written while the run plays.
+
+**Not built:** a coarser silhouette for bodies a few pixels long (17.5's next cut: at 256 bodies the silhouettes are all
+the triangles now, 2.8 million); the matrices of the 1,280 hidden sweeps' own meshes are still kept by the scene graph at
+each frame (three.js's `updateMatrixWorld`, about 2 to 3 per cent).
+
+### 18.12 What the page says while a large field is checked
+
+The reader's whole check reads every data file of the run first, each once, then each saved row of its fields; a field
+is drawn at a time only once the check has held that time's rows (18.2). On a field of 256 cells an axis the first held
+row was drawn 27.5 s after the first picture (18.8). Until the reader could be told which rows to hold first (the other builder's work, 18.14; told since
+18.15), the card says how far the check is, in the reader's own counts, and the bodies play meanwhile
+(18.9):
+
+- While no row of its fields is held yet: "Being checked whole by the reader: 0 of the 12 saved rows of its fields held
+  so far, those of the time shown first (the check reads the run's other data files before its fields' rows, and its
+  store has fetched 37 of the run's 120 data files since the check began)." ("…, those of the time shown first" and the
+  other data files read before the rows since 18.15; this round wrote "(the check reads each of the run's data files
+  first, and its store has fetched 37 of the 120 since the check began)".) It is not said to be sound until the check ends. A field is drawn at a time once the check has held that
+  time's saved rows: until then the field drawn last stands, said with the time it is of, or the look of loading, and
+  the bodies play meanwhile." The count of data files is the run's store's own (`store.held().fetched`, since the check
+  began; a file the page fetched to draw counts too, and none is counted past the run's data files), of the run's data
+  files (the reader's index).
+- Once a row is held: "3 of the 12 saved rows of its fields held so far", as before.
+- The line is written again in place twice a second while the check runs (`RunChecks.begin`: the check reads its data
+  files with no pause of its own between them, so that its pauses alone would leave the line still), never by making the
+  card again; the reader's pauses and `onProgress` write it too, as before.
+
+Where a field's rows are held as the check goes, the field shows each time's picture once held, and the picture drawn
+last, with its time, at a time not yet held (18.9). Held by the browser check's row "grids: 15.9" (the run's check held
+at its first pause, before any row: 30 frames of play place its bodies at the playhead, none held; the card's line says that the check reads the run's data files first, with the store's count of them since it began, of all of them (since
+18.15: the rows of the time shown first, the run's other data files before its fields' rows), and that
+a field is drawn once held, the bodies playing meanwhile; the field stands in the look of loading), and by "grids: 15.2"
+as turned (18.9).
+
+### 18.13 The polish round's rows, never-draws and choices
+
+**Rows turned** (each with what it held before): "grids: 15.2" and "grids: 15.5" (18.9: the picture drawn last, said with
+its time, where the look of loading stood); the row "fetches: a fetch dropped at every try…" (18.10, the fetches' hand's
+own, new this round) holds the page at rest while the file waits for the visitor, added by the builder with the rule. None other: every earlier row of "grids:", "fields:", "exchanges:",
+"bodies:", "modelled:", "comparisons:", "hints:" and "whole:" passes as it was. "bodies: 13." at 256 bodies holds its
+bound on the angles read with none read at the opening's view (18.11); it still bites at 32 bodies and in Node.
+
+**Rows and tests added:** "grids: 16." and "grids: 15.9" (18.9, 18.12), "reads:" (18.9), "fetches:" (18.10), "bodies:
+14." (18.11); the Node test of the view's fetch (`tests/spatial_fetch.test.mjs`, 12 tests in about 0.2 s: the fetch is new
+code), a row in the view's test of a field on a grid (18.9) and a test in `tests/spatial_body_models.test.mjs` (18.11,
+about 1.1 s at 32 bodies and 10 s more where `CELLS_MEDIUM_256` is given).
+
+**The brief's four "never draw"s**, each held by a check with its fault planted: a body placed from a row that is not read
+(18.11: one body's frame not held by the read, the scene taking every frame as held; and the run's own rows still hold
+the placing, 18.9); a field's last row shown without the time it is of (18.9: the picture drawn last said as the time
+shown's); a run refused for a fetch that only failed to arrive (18.10: the view's fetch handing a dropped fetch on at
+once); a retry that hides a file that is not there (18.10: a 404 tried again as a fetch that did not arrive).
+
+**Choices, open to the lead:** the picture drawn last stands while a field's rows are read, said with its time, rather
+than the look of loading (18.9: stands as built, decided by the lane's lead on 10 December 2026); the run's own rows (its
+bodies, its parts, a population's members) still hold each other's placing, read together at one time (18.9: stands as
+built, decided by the lane's lead on 10 December 2026); the card's count of a check's data files is the store's own count of fetches since the
+check began (18.12); the fetch's pauses and its rest rule (18.10); `UNSEEN_PIXELS` and what a held body is (18.11).
+
+### 18.14 With the reader's two new calls; what it costs: to be measured
+
+**What the view would change to use the reader's two new calls** (the other builder's, not merged while this round was
+built; both are used since the view's round that followed: 18.15, 18.16):
+
+- *`framesAt` for the frames a caller wants*: the lines of 18.11, "With the reader's `framesAt` for the frames a caller
+  wants" (the scene's `typedFrames`, a list of the frames it places made once, `readFrames` passing it).
+- *A way to say which rows a check holds first* (by the name and form the reader gives; written here as `first`, a list
+  of saved rows as `run.fieldRows` gives them):
+  - `src/lenses/spatial_checks.js`, `RunChecks.begin`: `run.verify({ slice: RunChecks.slice, signal: entry.stop.signal,
+    pause: () => this.pause(entry), onProgress: (step) => this.progress(entry, step) })` becomes the same with `first:
+    this.firstRows(entry.run)`.
+  - A new `RunChecks.firstRows(run)`: for the field the page shows (`this.view.fields.id`) where the run gives it, its
+    saved rows at the playhead and at the saved times either side of it (`run.fieldRows(field, time, side)`), in that
+    order; none where no field is shown.
+  - `RunChecks.place` (or the lens's `seek`, where the visitor moves the playhead while a check runs): the rows of the new
+    time told to the check under way (the reader's call for it, if it gives one), so that they are held next.
+  - `RunChecks.said`, while no row is held: "the rows of the time shown are held first" in place of the count of data
+    files fetched, where the reader holds rows before it has read every data file.
+  - Nothing else: a row is still drawn only where `fieldRowsHeld` is true (18.2), and the picture drawn last still stands
+    meanwhile (18.9).
+- The view's fetch (18.10) changes for neither.
+
+**What it costs: to be measured.** Not measured by the builder: the lane's scratch holds `polish-view/measure.sh`, for the
+lead to run in a window when no builder is working, with `polish-view/measure-table.mjs` for its tables. Its cases, each
+opening named in the address: 256 bodies at 1 s (the many-bodies-3 round's packed copy) by their models and as their own
+shapes; the same by their models with the medium's level shown, its rows let go before each play so that each play reads
+them as it goes (`--read-field`); and a field of 128 and of 256 cells an axis, each of 12 saved times with one moving body
+(the fixture maker's `--grid N --saved 12`, packed by the packager, made by the script the first time), opened at 0 s with
+its level shown and the page asked to play at once (`--play-open`), each run's check measured as the page runs it
+(`--check`): the first picture, when the bodies first moved, when the check began, when its first held row was drawn and
+when it ended, the reader's longest hold and the page's longest task. `tools/measure_spatial.mjs` takes `--opening`,
+`--check`, `--play-open` and `--read-field`, records every failed request with the browser's reason and how each arm
+reads its frames (`frames_read`); the table marks a case void where another's process or browser stood beside it, the
+page logged an error, a request failed, or an opening's check did not end sound.
+
+### 18.15 The rows a check holds first
+
+The view's last round of revision 2.0, built on 10 December 2026 on the branch `spatial-replay-20-two-calls`, from
+`spatial-replay-20` at `5cdd840a5`: the view on the reader's two new calls (`FIELDS.md`, "The reader's loose ends, 10
+December 2026"). It changes nothing in the contract, the reader or the validators.
+
+**What is built** (`src/lenses/spatial_checks.js`). Before a run's check begins, and again wherever the playhead moves or
+the field shown changes while it runs (the lens's `show` calls `RunChecks.asks`), the check is asked to hold first the
+saved rows of the field the page shows, where the run gives it: at the playhead (the arm's own time, on its side), then at
+the field's saved time just after it and the one just before it (`RunChecks.shownAt`, `firstWants`, `ask`; the reader's
+`run.fieldRowsFirst`). It is asked again only where what it asks changed: the field shown, or the playhead's saved rows
+(the reader's `fieldRows`; its time and side while the field's saved times are not read yet), so that a play between two
+saved times asks nothing. The check's own pauses (one after each row it holds, at least) and the card's line, written
+again twice a second while the check runs, ask too, so that the times either side are added once the field's saved times
+are read, though the page stands still. The card says it: "…saved rows of
+its fields held so far, those of the time shown first…". A row is still drawn only where `fieldRowsHeld` is true (18.2),
+and the picture drawn last stands meanwhile (18.9). **The view's budget wrapper is gone** (`pin` and its letting go): it held the store's budget
+at no limit while a check ran, which lifted the budget the reader now keeps itself (18.2).
+
+**Held by** the browser check's row "grids: 15.10" (on `field-grid`, its check held after each step, `solved-level`
+shown at 0.75 s): asked before the check begins, the first row the check holds is 0.75 s's, and the card says the time
+shown is held first; held there (one row of the field held), the playhead sent to 0.25 s, the next row the check holds is
+0.25 s's; the check then ends sound. Planted, each caught and held again: the rows shown not asked for (the check's own
+order: its first row another); the ask not moved with the playhead (the next row another than 0.25 s's).
+
+**Rows turned:** "grids: 15.1" (the store's budget while the check runs: it held the budget at no limit, the view's
+wrapper's; it holds now that the budget is the page's own, no limit set, and that the page letting the field go evicts
+nothing the check reads on in, the reader keeping it pinned); "grids: 15.9" (the card's words: it held "the check reads
+each of the run's data files first, and its store has fetched N of the M since the check began"; it holds "…held so far,
+those of the time shown first (the check reads the run's other data files before its fields' rows, and its store has
+fetched N of the run's M data files since the check began)"). And three rows' set-up, their claims unchanged: "grids:
+15.2" (the rows of 0 and 0.25 s held and not 0.5 s's: the check now holds the time shown, 0.25 s, first, then 0.5 s, so
+the time shown is 0 s while the check goes on to them, and 0.25 s again once it is held there); "grids: 15.5" (the rows
+before the planted one held: its gate held the check once 0.5 s's row was held, which was its third; it holds it now once
+0 s's is held too, the check taking 0.25, 0.5 and 0 s first, in that order); and "grids: 9." (the probe while level 0's brick is
+on its way: the check now holds the time shown's rows first, at every level, and reads them with the picture, so level 0
+was held before the press, and the coarsest level held was factor 4's; the row now lets go of every level's files of the
+time shown but the drawn level's, factor 2's, before it presses, as the page alone left them).
+
+### 18.16 The frames the scene places, read by `framesAt`
+
+**What is built** (`src/lenses/spatial_scene.js`). The scene reads typed wherever the reader has the call
+(`typedFrames`), a run's own shapes on its bodies alone among them: the frames it places, given as a list made once as the
+scene is made (`frameWant`: each shape's frame, each body's frame and each turning part's frame of the body model, each
+field's frame), and every frame they hang from (`frameWanted`), the options given to `framesAt` made once too (`frameAsk`,
+so that the reader works out what the list needs once). The reader composes only those frames and reads only the pose and
+phase tracks that place them: a run's own shapes on its bodies alone read the pose track, and no phase track. A frame
+asked for that is not on the list (a guest's own) is read alone, once a placing (`frame()`), as every frame is where the
+reader has no typed read.
+
+**Counted** (the Node test "many bodies placed from one read of every frame", `tests/spatial_body_models.test.mjs`, 30
+playing frames of the scene placed alone, the most a frame asks of the reader; "before" counted on the same code with
+the old path taken, `typedFrames` false for the shapes and the list not given for the models, by a script in the lane's
+scratch, `two-calls/me/count_frames.mjs`):
+
+| A frame of | Before | After |
+| --- | --- | --- |
+| 32 bodies as their own shapes (192 frames in the run, 32 on the list) | 32 `frame`, with 32 `frame` and 32 `pose` inside them and 64 `lives` in all; 32 `alive` | 1 `framesAt`, with the pose track once (`posesAt`), no phase track, and 96 `lives` in all; 32 `alive` |
+| 256 bodies as their own shapes (1,536 frames, 256 on the list) | 256 `frame`, with 256 `frame` and 256 `pose` inside them and 512 `lives`; 256 `alive` | 1 `framesAt`, the pose track once, no phase track, 768 `lives`; 256 `alive` |
+| 32 bodies by their models (192 frames, all 192 on the list) | 1 `framesAt`: the pose track once, 160 phase tracks (`entitiesAt`), 608 `lives`; 1 `entitiesAt` and 224 `alive` | the same |
+| 256 bodies by their models (1,536 frames, all on the list) | 1 `framesAt`: the pose track once, 1,280 phase tracks, 4,864 `lives`; 1 `entitiesAt` and 1,792 `alive` | the same |
+
+As their own shapes a frame now asks one call of the reader in place of n, and no `frame`, `pose` or `sample`; the reader
+answers from one read of the pose track, in which it asks `lives` twice a body where `frame()` asked it once. By their
+models every frame of the run is on the list (each body's and each of its five turning parts'), so nothing changes there.
+Each shape is placed where the reader's `frame()` puts it, bit for bit, at three times on both sides, and every body and
+part by their models as before (at the test's nine times, on both sides). On the
+card, the row "bodies: 13." as their own shapes (at 32 bodies, and at 256 where the check serves them): each of 20
+placings reads the frames the scene places at once, asks for no frame alone and no phase track, and places each shape
+where the reader's `frame()` puts it, bit for bit; planted, the scene's list given up (every frame and phase track read).
+
+**Rows turned:** the Node test's count "as their own shapes" (it held each body's frame asked alone, n a placing, and no
+read of every frame; it holds one `framesAt` with no phase track read, the pose track once).
+
+### 18.17 What it costs: to be measured
+
+Not measured by the builder: the lane's scratch holds `two-calls/measure.sh`, for the lead to run in a window when no
+builder is working, with `two-calls/measure-table.mjs` for its tables. Its cases: a field of 128 and of 256 cells an axis
+(the polish round's packages, 12 saved times from 0 to 1 s and one moving body) opened paused at 0.5 s, in the run's
+middle (between its sixth and seventh saved times, which the check's own order takes sixth and seventh), with its level
+shown, each run's check measured as the page runs it (when the first held row was drawn, whether the first row the check
+held was the time shown's, as the measuring tool now records it: `checks.first_held_the_time_shown`, from
+`RunChecks.measures`; when the check ended, the reader's longest hold and the page's longest task); and 256 bodies at
+1 s, as their own shapes and by their models.
+
+### 18.18 What it costs: measured, 10 December 2026, after the polish round and with the reader's two new calls
+
+Taken by the lane's lead with the builders' two scratch scripts, on the graphics card (ANGLE over Vulkan, the NVIDIA
+L4). Each time is a median of the tool's own repeats, the 95 in 100 under in brackets; a field's times are medians of
+three openings, counted from the first picture, and its holds are their most. The scripts mark every case void for
+processes of others seen on the measuring processors; what they were is said with each table, and the numbers stand
+with that said.
+
+**After the polish round** (`polish-view/measure.sh` at `5cdd840a5`, results in `lead-measures/polish-1`; load 1 to
+2.4; the two processes seen were idle sessions at under one hundredth of a processor):
+
+| | Frames read | First picture | Between frames while playing | A playing frame's draw calls | Its triangles | Heap after the seeks |
+| --- | --- | --- | --- | --- | --- | --- |
+| 256 bodies by their models | `framesAt` | 3.38 s | 36 ms (63 ms) | 7 | 2,824,195 | 34.0 MiB |
+| 256 bodies, their own recorded shapes | each body's `frame()` | 2.97 s | 27 ms (50 ms) | 9 | 147,459 | 21.8 MiB |
+| 256 bodies by their models, the medium's level shown, its rows read during each play | `framesAt` | 3.59 s | 62 ms (438 ms) | 9 | 2,824,197 | 34.6 MiB |
+
+| | First picture | Bodies first moved | Check began | First held row drawn | Check ended | The reader's longest hold | The page's longest task, while checking | Between frames while playing, after |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A field of 128 cells an axis, 12 saved times, played at once | 1.55 s | 41 ms | 15 ms | 3.63 s | 3.56 s | 32 ms | 73 ms | 17 ms (23 ms) |
+| A field of 256 cells an axis, 12 saved times, played at once | 1.80 s | 39 ms | 14 ms | 26.63 s | 26.56 s | 24 ms | 63 ms | 17 ms (21 ms) |
+
+What they say. 256 bodies by their models play at 36 ms where 18.8 measured 108 ms, and as their own shapes at 27 ms
+where it measured 38 ms: 18.11's reckoning of 35 to 46 ms held. With the medium's level shown and its rows read during
+the play the bodies move throughout, at 62 ms, the slowest frames in twenty at 438 ms. A field's check ends in half the
+time (26.6 s where 18.8 measured 51.3 s at 256 cells an axis), the reader fetching each row's file once; the bodies
+move 39 to 41 ms after the first picture, whatever the field; and the first held row was still drawn only as the check
+ended, which 18.15 mends.
+
+**With the reader's two new calls** (`two-calls/measure.sh` at `c0e370294`, run twice, results in
+`lead-measures/two-calls-1` and `two-calls-2`, the first run's number before the second's; load 3 to 16 and 5 to 12,
+the engine's tests running on the machine's other processors, two to five processes of others seen on the measuring
+ones):
+
+| | Frames read | First picture | Between frames while playing | A playing frame's draw calls | Its triangles | Heap after the seeks |
+| --- | --- | --- | --- | --- | --- | --- |
+| 256 bodies, their own recorded shapes | `framesAt`, the frames placed | 3.49 s, 3.25 s | 24 ms (47 ms), 26 ms (47 ms) | 9 | 147,459 | 22.2 MiB |
+| 256 bodies by their models | `framesAt`, the frames placed | 3.42 s, 3.80 s | 37 ms (70 ms), 38 ms (66 ms) | 7 | 2,824,195 | 34.1 MiB |
+
+| | First picture | Check began | First held row drawn | The first row held was the time shown's | Check ended | The reader's longest hold | The page's longest task, while checking | Between frames while playing, after |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A field of 128 cells an axis, 12 saved times, opened paused at 0.5 s | 1.56 s, 1.53 s | 14 ms, 16 ms | 831 ms, 818 ms | 3 of 3, 3 of 3 | 3.06 s, 3.09 s | 29 ms, 22 ms | 60 ms, 59 ms | 17 ms (21 ms), 17 ms (21 ms) |
+| A field of 256 cells an axis, 12 saved times, opened paused at 0.5 s | 1.74 s, 1.71 s | 13 ms, 13 ms | 5.62 s, 4.95 s | 3 of 3, 3 of 3 | 26.85 s, 26.48 s | 23 ms, 28 ms | 74 ms, 71 ms | 16 ms (21 ms), 17 ms (22 ms) |
+
+What they say. The row a visitor looks at is the first the check holds, in every opening, and it is drawn 0.8 s after
+the first picture at 128 cells an axis (3.6 s before) and 5 to 5.6 s after it at 256 (26.6 s before); the check's whole
+length is as it was. The page was never held past 74 ms while a check ran. 256 bodies play as before by their models
+(37 to 38 ms) and a little sooner as their own shapes (24 to 26 ms, one `framesAt` a placing), on a busier machine than
+the table above was taken on. Not measured: a field read during play with the two new calls, and anything on a machine
+without a graphics card.
+
+### 18.19 The four additions to an opening, and the whole picture by a package's hint alone
+
+Built on 10 December 2026 on the branch `spatial-replay-20-opening-view`, from `spatial-replay-20` at `fdc327cad` (the
+lead's answers of 10 December 2026, and the data builder's round that built the four as data). It reads what the reader
+gives (`pkg.hint()`'s `opening.fields_drawn`, `exchange`, `trails_of` and `select`, each `left` with it; and
+`drawnLeft`, `exchangeLeft`, `trailsLeft` and `selectLeft` of `src/spatial/presentation.js`, asked of the runs actually
+shown: `PRESENTATION.md`, "Built, the four additions") and changes nothing in the contract, the reader, the validators,
+the schema or the fixtures.
+
+| What | Where |
+| --- | --- |
+| The four applied once, each in the viewer's one form; the address's words that keep them; what each run shown cannot give, said; the card's head | `src/lenses/spatial_hints.js` (`HintChoice.settle`, `given`, `read`, `ask`; `ADDRESS_WORDS`, `TRAIL_MODE`) |
+| What of a hint fell back or was left out, said where the field's, the exchange's and the trails' lines stand | `src/lenses/spatial_field.js`, `spatial_exchange.js`, `spatial_trails.js` (`hinted`, let go at the next choice), `src/lenses/spatial_card.js` (`hintNotes`) |
+| The part's card opened as the page opens any; the address's `select` told to the lens before the package is read | `src/ui/viewer.js` (`onSelect`, `packageWords`), `src/lenses/spatial.js` (`setOpening`) |
+| What the measuring tool records of what a hint opened | `tools/measure_spatial.mjs` (`hinted`) |
+| The packages of a field shown first in ways it cannot take, and of two runs each giving alone what the document names; the rows; the Node test | `tools/lib/spatial_hints_packages.mjs` (`rule-drawn`, `exchange-pair`), `tools/lib/spatial_hints_rows.mjs` (the rows "four:" and "whole:"), `tests/spatial_hints.test.mjs` |
+
+**What it opens, each in the viewer's one form** (the form the address and the card's controls give it, so that the
+address the page then writes is the picture's own and a visitor can change every word of it):
+
+- **A field's ways** (`fields_drawn`): the field shown (the first a run shown gives, as before) is chosen as
+  `field=<id>;drawn=<ways>` would choose it, in the ways its entry names that the reader knows, or as the viewer's
+  default (a slice) where it names none. A way no run shown can take falls back as the address's would: a volume of a
+  field given by a rule, or on a grid of one layer along an axis, is not drawn, and where no way named is left the slice
+  is. A word the reader does not know (its `said`), and a way a run shown cannot take (`drawnLeft`, asked of that run),
+  are said where the field's line stands on the card, in the reader's words ("The package's opening: …"); the word is
+  also listed in the card's section of the hints.
+- **What moved** (`exchange`): chosen as `exchange=<track>;whose=<entity>` would choose it, for every body or the one
+  named, over the viewer's own stretch (the whole run so far; a stretch's length is never a hint's), where a run shown
+  records the track as an exchange of what it names; else nothing is chosen. What a run shown cannot give
+  (`exchangeLeft`) is said where the exchange's line stands, and in the card's section.
+- **The trails** (`trails_of`): every body's trail of the named one's kind, chosen as `trails=<mode>@<entity>` would
+  choose it, in the viewer's own way (`TRAIL_MODE`, the last stretch before the playhead, as long as the exchange's
+  stretch: a trail's length is never a hint's), where a run shown declares the entity with a recorded place in the
+  world; what a run cannot give (`trailsLeft`) is said where the trails' line stands, and in the section.
+- **The part's card** (`select`): the part, in the first run shown that declares it (`selectLeft`), chosen as the page
+  chooses any part (`onSelect`: the page's own `select`, without a flight, so that the hint's camera and the part it
+  keeps in the middle stand), and its card opens; a lens with no page chooses it itself. A part no run shown declares
+  is never chosen, and the reader's words say why in the section.
+- **Said.** The card's head names each: "Opened as the package suggests: the run “…”, at 1 s, the camera from “From
+  above the medium”, “…” kept in the middle, coloured by “…”, the field “…” shown as a volume, what moved, “…”, of every
+  body, the trails of every body of the kind of “…”, the card of “…” open, …" (each part by its label).
+
+**How the line is kept, for the four as for the rest.** The address wins word by word: its `field` (with or without
+ways), `exchange`, `trails` and `select` each keep the hint's own from being applied, and the card says so ("The address
+chose the field, what moved, the trails and the part chosen itself: the package's are not applied."). The page tells the
+lens, before the package is read, that the address chooses a part (`setOpening`'s `select`), since the page chooses it
+only once the runs are read. What a run shown cannot give is left out for that run and said where it would stand. A
+dropped document, or one that could not be read, applies none of the four. `opening=viewer` opens as the viewer would with
+no hint, and the press for the viewer's own opening lets them go with the rest. `centre_on`, `select` and `trails_of` are
+three things and may name three parts. Applied once: none of the four comes back after the visitor lets it go, through a
+seek, the arms built anew, a second arm opened, or a comparison chosen. A stretch of time, a trail's length, a scale's
+range, an opacity, a level of detail and a slice's place are never taken from a hint.
+
+**Two runs shown** (`exchange-pair`, from the fixture `field-exchange`: what moved of body-1, an exchange of the second
+run alone; the trails of the swarm's member 0 and the card of its member 1, of the first run alone): each is applied where
+a run gives it, and left out for the other run, said where the exchange's and the trails' lines stand and, for the part,
+in the card's section, in the reader's words.
+
+**The whole picture opens by itself.** `bodies-in-medium` (and `medium-taxon`, its bodies naming the organism of the
+viewer's own file, so drawn by their models) opens with no word in the address on its whole picture: its run at 1 s,
+the camera from above, body-0 kept in the middle and coloured by the level it met, the level seen through, what every
+body took, every body's trail of body-0's kind (body-0's own standing out), and body-0's card. Nothing is left for the
+address to add (18.5): the picture the hint alone opens is the one the address that spells the four out opens
+(`field=level;drawn=volume&exchange=uptake&trails=last@body-0&select=spatial:swimming:body-0`), the same field drawn the
+same ways, the same marks (their count and their sum in each arm), the same trails and the same card, at 32 bodies and
+at 256.
+
+**What the view never draws, held by checks** (`tests/spatial_hints.test.mjs`, "the four additions to an opening", and
+the browser check's rows that begin "four:" and "whole:"), each with a fault planted that its check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| One of the four applied over the visitor's address | An address naming the field (no ways), what moved of body-1, the whole trails of body-2's kind and body-3's card keeps each; the card says the address chose them | The hint's once spent anew with nothing the address gave, the four laid over |
+| Marks of a track the run does not declare as an exchange | `comparisons` (its hint's `speed` no exchange in one run, absent in the other): no exchange chosen, no marks, each run's reason said | The exchange chosen all the same |
+| A trail of an entity with no recorded place | `comparisons` (its hint's trails of a body no run places): no trails, the reason said | The trails chosen all the same |
+| A card opened on a part the run does not have | `comparisons` (its hint's part no run declares): no part chosen, the reason said | The part chosen on the page all the same |
+| A way of drawing a field that the reader left out, drawn all the same | `rule-drawn` (a volume of a rule, and "glow"): the slice, both said at the field's line | The volume added to the field's ways |
+| A dropped document's four applied | `medium-dropped`: no field, no exchange, no trails, no card (with the rest of a lens with no hints) | The document's four applied through the view's setters |
+| Anything of the four applied twice | Let go by the visitor: none back after a seek, the run shown anew and a second arm opened | The hint's once spent anew as the arms change |
+
+**Choices of the view, the lane's and open to the lead:** the trails a hint opens are drawn the last stretch before the
+playhead (`TRAIL_MODE`; the card's other ways are so far and the whole run); the trail that stands out is the part
+chosen where one is, as for a visitor's trails, else the one the hint names (with `select` and `trails_of` naming two
+parts, the card's part stands out); of the ways a hint names, those a run can take are drawn and the rest fall back, as
+the address's `drawn` does (a volume and a level surface of a rule: its level surface); the part is the first run's
+shown that declares it; the hint's card opens without a flight; the words of what fell back are said at a line until the
+visitor's next choice there; an unknown word is said at the field's line and also listed in the section; the press for
+the viewer's own opening lets go of any part chosen, not only the hint's, as it lets go of any field or colour. *As this round left it (mended in 18.21):* with two arms of which one cannot take a way the hint names (a volume of one
+run's field given on a grid, of the other's by a rule), the view's one choice of ways kept that way, and the second arm
+drew none of the field while it was the only way chosen, though the reader's words said that run draws the viewer's
+default (a slice). And the lead's yes to
+a sheet of four-cornered faces cut without ear cutting (O26) is not built yet.
+
+**The address the hint leaves.** A part a visitor chooses writes the address at each time the playhead settles at
+(`onTime`), so a chosen part carries its time; the part the hint chose does not (`HintChoice.part`), so that the hint
+writes nothing into the address by itself (18.1). The press for the viewer's own opening lets go of the part first,
+then of the field, the exchange and the trails, so that no time is left behind in the address.
+
+**Rows turned.** "hints: medium-models opens as its hint asks…" and "whole: medium-taxon opens by itself…" held the field
+shown against the document's first entry, an id; the fixture's entry is now an object (`{field_id, drawn}`), and they
+hold it against the reader's own `opening.fields`, the ids of either form (at `fdc327cad`, before this round, both
+failed: 631 of 633 rows passed there, with the hinted package of 256 bodies served). "whole: the whole picture's address
+adds only what the hints cannot name yet (the volume, the marks, the trails, the card)…" held that the address
+`field=level;drawn=volume&exchange=uptake;last=0.25&trails=last@body-0&select=spatial:swimming:body-0` drew the four
+with the rest the hint's; it is turned to "whole: nothing is left for the address to add…" (the hint alone draws the
+four) and to the two rows of the same picture by the hint alone and by the address that spells it out, at 32 bodies and
+at 256. The Node test "a dropped document is said with its note…": its planted fault (the fixture's reading put in place
+of the dropped document) now applies the four too, and the list of what differs gains "the four". The row "bodies: a planted fault is caught: a part of the machine that stands answering with a card of
+the Machines side" opened its package again with no word in the address, where the row began with the viewer's own
+opening; the hint's four then drew over the press (in the first whole check of this round its fault was caught and the
+row did not hold again). It opens again hinted, as before, with what the four add let go as a visitor would (its level
+the address's slice, as the hint drew it before; no exchange, no trails, no part chosen), its claim unchanged: opened as
+the viewer's own instead, the sweep's row after it lost the hinted camera's framing of body 9's rings (18.7) and did not
+hold, in the second whole check. The rows that begin "modelled: motor:" (`tools/lib/spatial_modelled_rows.mjs`, the
+owner's sentence and the machine at the foot, with their three planted faults) open `medium-taxon` hinted and press body
+9's machine by the hint's framing; they now open it with the four let go in the same way, so that they press on the
+picture they pressed on before this round, their claims unchanged. Their press met nothing (no place of 361 on the
+machine answered) in the third and the fourth whole checks of this round, the fourth with that set-up, while the machine
+was busy with others' work; it held in the first, the second and the fifth (on a quiet machine), and in the rows run
+alone twice. What made the press find nothing on a busy machine was found in the round that followed (18.21): a fault of the page. The rows the data
+builder expected to turn with the fixture's new hint (the card of `comparisons` with a line for each run, the
+`says` of `bodies-in-medium`, the package of 256 bodies opening hinted) passed at `fdc327cad` as they stood.
+
+### 18.20 What it costs: to be measured
+
+Not measured by the builder: the lane's scratch holds `opening-view/measure.sh`, for the lead to run in a window when no
+builder is working, with `opening-view/measure-table.mjs` for its table and `opening-view/make-packages.mjs`, which made
+its packages at the branch's head (`opening-view/pk`). Its cases: `bodies-in-medium` opened by its hint alone (no word in
+the address but the package), at 32 bodies and at 256, drawn by their models (`medium-taxon`) and as their own shapes:
+the first picture; with the models, when every model stood at its level; and the plays with the volume, the marks and
+the trails drawn and the card open, between frames and with each frame's cost. The measuring tool now records what the
+hint opened (`hinted`: the card's head, the field and its ways, what moved, the trails, the part chosen, and what each
+arm drew of them), and the table marks a case void where the hint did not open the whole picture.
+
+### 18.21 A press on a machine behind another body's thread; an arm that cannot take a way chosen; Milestone 0's source
+
+Built on 10 December 2026 on the branch `spatial-replay-20-motor-rows`, from `spatial-replay-20` at `92ac5d4c6`. It
+changes nothing in the contract, the reader or the validators.
+
+**The owner's press that found nothing: the cause.** Found by slowing the page and then sweeping what the slowing moved.
+Under the protocol's CPU throttle (six times, and twenty times with the card kept busy by a second page playing 256 bodies
+by their models) the press still met body 9's machine in seven tries out of seven, but at fewer places (17 to 154 of
+361): what moved was the time the run paused at, since a slower page's play goes past 0.55 s further before the pause
+(the failing whole checks had paused at 0.6688 and 0.6812 s). Paused by hand at each time from 0.55 s, the press met the
+machine at 0.55, 0.58, 0.61, 0.70 and 0.73 s and nowhere at 0.64 and 0.67 s, every time. There the machine was drawn
+(body 9 at the machine's level, 20 machines drawn) and in what a press is tested against (the model's own raycast met its
+hook, part 45), and nothing covered the picture; but along every ray the first thing met was body 8's part 3's room, the
+cylinder about a thread's axis by which a thread too thin to press is pressed, which draws nothing, between the camera and
+body 9's machine. A room gave way to the machine at its own body's foot alone (`src/bodies/rod_bacterium.js`,
+`rooms.userData.pickFilter = (hit) => !(… && this.motorAhead(hit, this.partBody[hit.instanceId]))`, whose `motorAhead`
+returns false where `met.body !== b`), so the press chose body 8's thread, which is not drawn there. So a visitor on any
+machine who paused there and pressed the motor drawn before them would have opened another body's thread's card: the
+page's fault, not the row's. The row pressed at the right place; it held on a quiet machine because its pause landed
+before 0.64 s.
+
+**The mend** (`src/bodies/rod_bacterium.js`, `roomGivesWay`, `threadOnRay`, `onMetRay`): a thread's room gives way to the
+machine at its own body's foot, as before, and to one drawn at another body's foot behind it on the same ray, unless its
+own thread, as it is drawn (its middle line, a tube of its own radius, begun above a machine at its foot), lies on that
+ray before the machine: what is drawn first along the ray is what the press chooses. The envelope's form is unchanged: it
+is drawn (glass), and gives way to its own body's machine alone, as before.
+
+**Held by** the browser check's row "modelled: motor: under a slowed page, paused where another body's thread's room
+(which draws nothing) lies between the camera and body 9's machine, …" (`tools/lib/spatial_modelled_rows.mjs`): under the
+CPU throttle (four times, or the run's own where it is slower), paused at 0.64 s, the press on the machine as drawn meets
+what turns and what stands, and at every place of the machine's box whose ray meets the machine, a press that chooses
+another body's thread does so only where that thread, as drawn, lies before the machine. Planted: the room giving way to
+its own body's machine alone (the code as it was): no place of the machine answers. The modelled motor rows, the new one
+among them, were run eight times on one page under the CPU throttle (four times), from 19:21:45 to 20:14:43 UTC: 160
+of 160 checks held (20 a run). (The field's fallback of the next paragraph was written into the source while they ran;
+those rows draw one arm, its field a slice, which it does not touch.)
+
+**Two arms, and a way one cannot take** (`src/lenses/spatial_field.js`, `FieldChoice.drawnIn`, `fallbackOf`, `drawsAny`;
+`src/lenses/spatial_card.js`, the field's line). The ways chosen are one choice for every arm; each arm draws those its
+own field can take (the reader's `fieldWays`), and in place of each it cannot, the viewer's default for it, a slice; its
+field's line says so in the reader's words (`drawnLeft`): "In “…”, the field 'level' cannot be drawn as volume in the
+run: it is drawn as the viewer's default." The legend keys a slice where any arm draws one. A hint's note of the same is
+said once: at the field's line where the choice keeps the way for another arm, in the hint's section where it is left out
+for every arm (18.19). Held by a package made for it (`tools/lib/spatial_grid_packages.mjs`, `writeLevelPair`: field-rule's
+two runs, which give `level` by a rule, with bodies-in-medium's `swimming`, which gives `level` on a grid, beside them;
+both validators read it), by the Node test of the four (`tests/spatial_hints.test.mjs`) and by the browser rows "four:
+two arms and a volume chosen that one alone can take…" and its planted fault (the arms given the choice as it is: the
+second draws none of the field), and on a phone's window in the dark look.
+
+**Milestone 0's source** (`tests/spatial_part_card.test.mjs`). The recording is a checkout's while the lane's stand-in
+stands and a frozen snapshot's once the lead records it at promotion: the test holds either form in full, a checkout with
+its words as now, a snapshot with the words `sourceWords` gives for one (its revision's first twelve figures, its name,
+and whether it was clean), neither form's fields missing; planted sources that name neither, and each form with a field
+taken away, fail.
+
+**The card's run time while the run plays** (found by the round's second whole check). The row "modelled: while the run
+plays, the card's run time follows it, written at most four times a second, …" read 230.2 ms between two writes in the
+second whole check, run while the data builder's validator was on the lane's processors (the load about 7; the graphics
+card held this check's browser alone). Probed with the page's own clock beside the row's, in 40 plays (8 quiet, 8 under
+the CPU throttle at four times, 12 with the card kept busy by a second page playing 256 bodies, 12 with both): the page
+never decided to write nearer than 250 ms apart, but its writes, timed where the words change, came as near as 243.3 ms
+(the work before a write, the values read and the part described again, differs from frame to frame, and the quarter
+second was timed from the start of the writing), and the row's observer, which hears of a write only after the rest of
+the frame's work, as near as 226.6 ms (three plays of twelve under the throttle with the card busy). Two mends: the page
+keeps its quarter second from the end of its writing (`src/lenses/spatial_inspector.js`, `readoutLive`), so that two
+writes are never nearer than a quarter second where they are made; and the row times each write where it is made (the run
+time's words given a setter of their own that notes the time and writes through), every write the observer hears having
+gone through it, the writes taken before the pause (whose own write, made at once, the observer hears later), its bound
+kept at 240 ms; planted, the quarter second not kept (written at every drawn frame). Still a row timed by the clock, as it
+was. Held so by the round's last whole check (below), and by the
+follow rows run eight times on one page under the throttle (four times) with the card kept busy, the machine's load
+about 20: 71 of 72 checks, the one failure the row's own count of writes in a play (two, 1,730 ms apart, in a play timed at
+1.5 s; its cause not examined), not its quarter second. The card's table of many values and its
+lists (`src/lenses/spatial_card.js`, `readout`, `valueRow`) still keep their quarter second from the start of their
+writing, and are not mended here; no row times a gap between two of their writes (the row of the table of many values,
+in `tools/lib/spatial_exchange_rows.mjs`, counts the frames written against four a second over thirty frames).
+
+**Rows turned:** the part card test's line of what made Milestone 0's package (it held the checkout's form alone); the
+row "four: on a phone's window in the dark look, …" (it now holds an arm's line of the default it draws too); the comment
+of the modelled motor rows' set-up (the four let go so that the press is on the picture it was on before them; the reason
+given in 18.19 was not the cause); the row of the card's run time while the run plays (timed where each write is made,
+not by the observer, with a planted fault of its own).
+
+**Counts** (10 December 2026, UTC). `npm test`: 1,142 tests, 1,136 passed, 6 skipped, none failed, at `e56edbf39` and
+again at `2c48f9965`. The whole spatial browser check, with a package of 256 bodies made at the head
+(`bodies-in-medium-256-128`), its browser on the graphics card (Vulkan): at `e56edbf39`, 656 of 656 (20:15:58 to
+20:38:36, the processors quiet), and 655 of 656 (20:38:52 to 21:09:46, the data builder's validator on the lane's
+processors from 20:43:57, the load about 7; the card held this check's browser alone), its one failure the run time row
+above; at `2c48f9965`, 657 of 657 (21:40:27 to 22:12:18, the machine's load between 14 and 29). The four rows with the
+pair package: 19 of 19. The modelled motor rows eight times on one page under the throttle (four times): at `2c48f9965`,
+160 of 160 (22:12:43 to 22:56:33), as in the first such run (160 of 160, begun at `6fa7449f0` with the next commit's
+source written under it, as said above). `check_fetches`: 29 of 30, the page 6,218,876 bytes against the bound of
+6,210,000 set at the last merge (8,876 over; this round adds 4,920 bytes net to the page's source, and the page's size at the round's base was not
+measured; the bound is the merge's, and is left as it is).
+
+### 18.22 What it costs: the whole picture by a package's hint alone, measured, 11 December 2026
+
+Taken by the lane's lead at `679747678` with the scratch script of 18.20 (`opening-view/measure.sh`, results in
+`lead-measures/opening-1`), on the graphics card (ANGLE over Vulkan, the NVIDIA L4), at a load of 2 to 4, after the
+lane's whole check of that head and with no builder working. The script marks every case void for two processes seen
+on the measuring processors; the load says how little they took, and the numbers stand with that said. Each time is a
+median of the tool's own repeats, the 95 in 100 under in brackets. Each case is `bodies-in-medium` opened with no word
+in the address: its level seen through as a volume, what every body took marked, every body's trail, and the first
+body's card open. The page at this head is 6,236,694 bytes against its bound of 6,860,000, re-set at the merge.
+
+| | First picture | Every model at its level | Between frames while playing | A playing frame's draw calls | Its triangles | Heap after the seeks |
+| --- | --- | --- | --- | --- | --- | --- |
+| 32 bodies by their models | 3.07 s | 4.28 s | 30 ms (43 ms) | 12 | 741,584 | 25.2 MiB |
+| 32 bodies, their own recorded shapes | 3.01 s | | 22 ms (27 ms) | 10 | 60,172 | 21.2 MiB |
+| 256 bodies by their models, on a grid of 128 cells an axis | 10.87 s | 15.39 s | 88 ms (114 ms) | 13 | 4,343,256 | 40.8 MiB |
+| 256 bodies, their own recorded shapes, on that grid | 10.13 s | | 67 ms (83 ms) | 10 | 521,100 | 27.8 MiB |
+
+What they say. The picture the owner asked for, 32 bodies in a medium opened by the package alone with everything
+drawn, plays at 30 ms between frames by the bodies' models and 22 ms as their own shapes, three seconds after the page
+is asked for. At 256 bodies on the larger grid the whole picture plays at 88 ms by their models and 67 ms as shapes,
+where the bodies alone play at 37 to 38 ms and 24 to 26 ms (18.18): the volume, the marks and the trails of 256
+bodies are what the difference is made of, and the first picture waits on the larger field (10 to 11 s). Not measured:
+which of the three costs most at 256 bodies, and anything on a machine without a graphics card.

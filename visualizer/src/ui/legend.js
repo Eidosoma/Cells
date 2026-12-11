@@ -92,7 +92,7 @@ class CellsLegend extends HTMLElement {
     this.letGo = null;
     this.pressed = false;
   }
-  draw({ title, items = [], isolate, open, filter, findings, note, scale, keys, layers, folded = false, layersFirst = false, colour = null, lead = null, example = null }) {
+  draw({ title, items = [], isolate, open, filter, findings, note, scale, scales = [], keys, layers, folded = false, layersFirst = false, colour = null, lead = null, example = null }) {
     // Drawn again while its Colour select has the keyboard, the new select takes it back, so that a second key reaches it.
     const hadColour = this.getRootNode()?.activeElement?.id === "cells-own-colour";
     this.replaceChildren();
@@ -126,7 +126,7 @@ class CellsLegend extends HTMLElement {
         item.count === undefined ? null : h("span", { class: "legend-count" }, String(item.count))
       )
     );
-    const body = h("div", { class: "legend-body" }, lead ? h("p", { class: "legend-lead" }, lead) : null, chooser, chooser ? h("p", { class: "legend-title legend-colour-title" }, title) : null, scale ? this.scale(scale) : null, rows);
+    const body = h("div", { class: "legend-body" }, lead ? h("p", { class: "legend-lead" }, lead) : null, chooser, chooser ? h("p", { class: "legend-title legend-colour-title" }, title) : null, scale ? this.scale(scale) : null, ...scales.map((more) => h("div", { class: "legend-scale-more-block" }, this.scale(more))), rows);
     if (layers?.rows?.length || layers?.cannot?.length) {
       const block = this.layers(layers);
       if (layersFirst) body.prepend(block);
@@ -220,6 +220,9 @@ CellsLegend.prototype.notes = function ({ swatch, text }) {
 
 /** The ramp of a magnitude: the colours, the limits in the shown unit, and any marked value. */
 CellsLegend.prototype.scale = function (scale) {
+  // A scale whose quantity a view can say more of (the spatial replay: how the run models it) has a press for it at the end
+  // of its words, so that the legend takes no more room.
+  const more = scale.select ? h("button", { class: "link-button legend-scale-more", type: "button", dataset: { select: scale.select }, onclick: () => emit(this, "cells-select", { id: scale.select }) }, scale.selectWords || "More") : null;
   const head = h("p", { class: "legend-scale-title" }, scale.label, scale.unit ? h("span", { class: "legend-unit" }, scale.unit) : null);
   if (scale.steps) {
     // A count: one swatch per step, not a continuous ramp.
@@ -229,7 +232,7 @@ CellsLegend.prototype.scale = function (scale) {
   const ticks = h("div", { class: "ramp-ticks" }, scale.ticks.map((tick) => h("span", { style: `left:${(tick.at * 100).toFixed(2)}%` }, tick.text)));
   const marks = (scale.marks || []).map((mark) => h("p", { class: "legend-key" }, h("span", { class: "key key-mark", "aria-hidden": "true" }), mark.text));
   // Whose the quantity is, where the view says (a quantity an experiment states beside its run, not a field of the engine).
-  return [head, ramp, ticks, marks, scale.said ? h("p", { class: "legend-scale-said" }, scale.said) : null].filter(Boolean);
+  return [head, ramp, ticks, marks, scale.said ? h("p", { class: "legend-scale-said" }, scale.said, more ? [" ", more] : null) : more ? h("p", { class: "legend-scale-said" }, more) : null].filter(Boolean);
 };
 
 /**

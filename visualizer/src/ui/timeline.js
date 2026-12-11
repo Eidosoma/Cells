@@ -107,12 +107,15 @@ class CellsTimeline extends HTMLElement {
   }
 
   /** Follow a player. `words` names the run's events ("replacement"). */
-  bind(player, { eventWord = "event", stops = false, play = true, label = RANGE_LABEL, read = null, onStop = null, named = false, slack = 1e-3 } = {}) {
+  bind(player, { eventWord = "event", stops = false, play = true, label = RANGE_LABEL, read = null, onStop = null, named = false, slack = 1e-3, marks = null } = {}) {
     // How far past the playhead an event must lie to be the next one. A spatial replay gives 0: its times are compared exactly.
     this.slack = slack;
+    // Marks a view adds that are no events of the run (the spatial view's epochs of a field shown): [{ time, title }],
+    // drawn as lines of their own, never counted, stepped to or named among the events.
+    this.extra = marks ?? [];
     // What a binding may change while it follows the same player (a life stage's strip: whether play shows here).
     const same = this.player === player && this.eventWord === eventWord && this.run === player.run && this.withStops === stops;
-    const looks = `${play}|${label}|${named}`;
+    const looks = `${play}|${label}|${named}|${this.extra.map((mark) => `${mark.time} ${mark.title}`).join("\n")}`;
     this.read = read;
     this.onStop = onStop;
     if (same && looks === this.looks) return;
@@ -254,7 +257,10 @@ class CellsTimeline extends HTMLElement {
         }
       }
     }
-    for (const event of run.events) this.marks.append(svg("line", { class: "tl-tick", x1: x(event.time), x2: x(event.time), y1: 15, y2: 22 }));
+    // An event a view marks (`marked`: the spatial view's change of a comparison) carries `is-marked`, for the view's own style.
+    for (const event of run.events) this.marks.append(svg("line", { class: `tl-tick${event.marked ? " is-marked" : ""}`, x1: x(event.time), x2: x(event.time), y1: 15, y2: 22 }));
+    // A view's own marks (`marks` of bind): taller and dashed, with their words, no events.
+    for (const mark of this.extra ?? []) this.marks.append(svg("line", { class: "tl-extra", "data-time": String(mark.time), x1: x(mark.time), x2: x(mark.time), y1: 2, y2: 22 }, svg("title", {}, mark.title)));
     // Stops: each event that has words becomes a mark to press, named by its words.
     this.stops.hidden = !this.withStops;
     this.stops.replaceChildren(
@@ -263,7 +269,7 @@ class CellsTimeline extends HTMLElement {
         const said = String(event.says || event.label).replace(/\.+$/, "");
         return h(
           "button",
-          { class: `tl-stop${named ? " is-named" : ""}`, type: "button", dataset: { time: String(event.time), ...(event.stage ? { stage: event.stage } : {}) }, style: `left:${(this.fraction(event.time) * 100).toFixed(2)}%`, "aria-label": named ? `${said}. Opens what is known of it` : `Go to ${event.label}`, title: said, onclick: () => (this.onStop ? this.onStop(event) : (this.player?.pause(), this.player?.seek(event.time))) },
+          { class: `tl-stop${named ? " is-named" : ""}${event.marked ? " is-marked" : ""}`, type: "button", dataset: { time: String(event.time), ...(event.stage ? { stage: event.stage } : {}) }, style: `left:${(this.fraction(event.time) * 100).toFixed(2)}%`, "aria-label": named ? `${said}. Opens what is known of it` : `Go to ${event.label}`, title: said, onclick: () => (this.onStop ? this.onStop(event) : (this.player?.pause(), this.player?.seek(event.time))) },
           this.named ? h("span", { class: "tl-stop-name", "aria-hidden": "true" }, event.short || event.label) : null
         );
       })
