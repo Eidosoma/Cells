@@ -842,7 +842,14 @@ def presentation_schema():
     comparison or a preset that is declared, a preset's tests, and a hinted time against its run are the validators'. A
     field the document does not name drops it (the lane's choice), so each object is closed."""
     defs = common_defs()
-    member = C.ID_PATTERN.rstrip("$") + C.MEMBER_MARK + C.MEMBER_NUMBER_PATTERN.lstrip("^")
+    # The population's id, its lookahead counting to the member's mark and not to the end of the whole (D2 of the lead's
+    # review of the combined head, 11 December 2026: the id's limit counted the mark and the number too, and refused a
+    # population's id of 256 characters with a number, which both validators take), then the mark and the number. The
+    # one place a pattern of the contract is built by joining patterns.
+    mark = re.escape(C.MEMBER_MARK)
+    head = C.ID_PATTERN.replace("$)", f"{mark})", 1)
+    assert head != C.ID_PATTERN and head.startswith("^(?="), C.ID_PATTERN
+    member = head.rstrip("$") + mark + C.MEMBER_NUMBER_PATTERN.lstrip("^")
     defs["entity"] = {"description": "An entity's id, or a member of a population: the population's id, a colon and its number in decimal digits written the one way.", "anyOf": [ref("id"), {"type": "string", "pattern": member}]}
     nothing = {"type": "null"}
     series = obj(

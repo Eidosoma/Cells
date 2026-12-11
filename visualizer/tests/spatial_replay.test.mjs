@@ -33,7 +33,7 @@ import { DIMENSIONS, HANDS, SHAPES, bricksWrong } from "../src/spatial/check.js"
 import { brickPlace } from "../src/spatial/arrays.js";
 import { checkPackage, openPackage } from "../src/spatial/package.js";
 import { openingOf } from "../src/spatial/comparisons.js";
-import { addedLeft, chartWrong, fieldWays, hasPlace, openingWrong, presentationWrong } from "../src/spatial/presentation.js";
+import { addedLeft, chartWrong, fieldWays, hasPlace, isEntityId, openingWrong, presentationWrong } from "../src/spatial/presentation.js";
 import { BOUNDED, hasEnds, rangeOf } from "../src/spatial/range.js";
 import { placeSource, readPlaces } from "../src/spatial/places.js";
 import { Series } from "../src/spatial/series.js";
@@ -3634,6 +3634,20 @@ const SOURCE_SCHEMA_BREACHES = {
   "a source array that still maps its entity axis": ["source_arrays", "runs/turns-a/source_arrays.json"],
   "a source array that gives bricks, which only a packager would cut": ["source_arrays", "runs/turns-a/source_arrays.json"],
 };
+
+// D2 of the lead's review of the combined head, 11 December 2026: the schema of the hints builds a member's id by joining
+// the id's pattern to the member's number, and its lookahead counted to the end of the whole; it counts to the member's
+// mark now. At the edge, 256 and 257 characters of a population's id before the mark (and an entity's id of the id's form
+// of 256 and 257), the schema takes what both validators take and refuses what both refuse.
+test("a member's id at the limit of an id is taken by the schema of the hints as by both validators (D2)", () => {
+  const schema = schemaOf("presentation"), values = ["p".repeat(256) + ":1", "p".repeat(257) + ":1", "p".repeat(256), "p".repeat(257)];
+  const tools = python(["-c", `import sys; sys.path.insert(0, ${JSON.stringify(TOOLS)}); from lib import replay_contract as C; print([C.is_entity_id(v) for v in ${JSON.stringify(values)}])`]);
+  assert.equal(tools.status, 0, tools.stderr);
+  const taken = values.map((value) => schemaErrors(schema.$defs.entity, value, schema).length === 0);
+  assert.deepEqual(taken, [true, false, true, false]);
+  assert.deepEqual(values.map(isEntityId), taken);
+  assert.equal(tools.stdout.trim(), JSON.stringify(taken).replaceAll("true", "True").replaceAll("false", "False").replaceAll(",", ", "));
+});
 
 test("every document of every sound package fits its schema at both levels, and a structural breach does not", () => {
   // The sound packages: the fixtures at the source level, their play packages, and the sound variants made above.
