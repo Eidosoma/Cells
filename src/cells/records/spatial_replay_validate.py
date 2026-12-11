@@ -621,10 +621,31 @@ class Report:
         self.infinite = {}
 
     def add(self, code, says, file=None, field=None):
+        # What a problem holds is bounded where it is made: its sentence cut at SENTENCE_LIMIT,
+        # and its place at bounded_place (the root of D1 of the lead's review of the combined
+        # head, 11 December 2026: a word of a document written whole into each of many problems).
         if len(says) > SENTENCE_LIMIT:
             says = says[:SENTENCE_LIMIT] + " ..."
-        item = {"code": code, "file": file, "field": field, "says": says}
+        item = {"code": code, "file": file, "field": bounded_place(field), "says": says}
         (self.problems if CODES[code][0] == "problem" else self.notes).append(item)
+
+
+def bounded_place(field):
+    """The place a problem names, each of its parts (between dots) longer than C.ID_LIMIT
+    characters cut to its first and last C.ID_LIMIT // 2 with its length said between them
+    (``<first 128>...(1,000,000 characters)...<last 128>``), so that what a problem holds is
+    bounded where it is made; a place of no part so long is as it was. Two places stay apart
+    wherever their parts differ outside a long part's middle or in its length, an index after it
+    among them (the reader's keys of its problems, F11, are made of the place so bounded, as its
+    validator bounds it alike: contract.js, boundedPlace). Every place of every fixture is as it
+    was: none has a part near the limit."""
+    if not isinstance(field, str) or len(field) <= C.ID_LIMIT:
+        return field
+    half = C.ID_LIMIT // 2
+    cut = "{}\u2026({:,} characters)\u2026{}"
+    parts = field.split(".")
+    long = C.ID_LIMIT
+    return ".".join(p if len(p) <= long else cut.format(p[:half], len(p), p[-half:]) for p in parts)
 
 
 def is_text(value):

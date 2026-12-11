@@ -1359,7 +1359,10 @@ NESTING = re.compile(r'[\\"\[\]{}]')
 # schemas' patterns read alike. One line, and names()' limits.
 ID_LIMIT = 256
 ID_PATTERN = rf"^(?=.{{1,{ID_LIMIT}}}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
-NAMESPACED_PATTERN = r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$"  # <namespace>.<word>: one dot, each part from a letter
+# <namespace>.<word>: one dot, each part from a letter, at most ID_LIMIT characters in all (the root
+# of D1 of the lead's review of the combined head, 11 December 2026: no word a problem quotes is
+# longer than an id).
+NAMESPACED_PATTERN = rf"^(?=.{{1,{ID_LIMIT}}}$)[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$"
 CAPABILITY_PATTERN = r"^[a-z][a-z0-9_]*@[1-9][0-9]*$"  # <name>@<major>, the major a whole number from 1
 PATH_PATTERN = r"^(?!\.\.?(/|$))(?!.*/\.\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
 SHA256_PATTERN = r"^[0-9a-f]{64}$"
