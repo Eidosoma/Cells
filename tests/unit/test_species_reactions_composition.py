@@ -1281,7 +1281,7 @@ def test_fr89_stage_rates_halfstep_and_xla_reassociation_float64_overflow():
     h_j = jnp.asarray(h, dtype=jnp.float64)
     h2_j = jnp.asarray(2 * h, dtype=jnp.float64)
 
-    # 1. Exact Lean Bug 2 reproducer in compiled CPU JAX + resolved_pump_composite@1 ledger closure.
+    # 1. Exact Lean Bug 2 reproducer in compiled CPU JAX + cells.model.resolved_pump_composite@1 ledger closure.
     spec, model, st, p = bind_ab(100.0, 100.0, 1e306, share=1, stoich=1, h=h)
     st_cls, p_cls = type(st), type(p)
     st_j = st_cls(*(jnp.asarray(v) for v in st))
