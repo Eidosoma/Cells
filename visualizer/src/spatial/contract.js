@@ -603,6 +603,18 @@ const SHA256 = new RegExp(NAMES.patterns.sha256);
 /** Whether a path of a package is relative, with forward slashes, no `..` part, no empty part and no drive letter. */
 export const safePath = (text) => typeof text === "string" && PATH.test(text);
 export const isId = (value) => typeof value === "string" && ID.test(value);
+/** How many characters a string holds, as the tools' validator counts them (code points: a pair of surrogates is one). */
+export function codePoints(value) {
+  let count = 0;
+  for (let k = 0; k < value.length; k += 1) {
+    const unit = value.charCodeAt(k), before = k > 0 ? value.charCodeAt(k - 1) : 0;
+    if (!(unit >= 0xdc00 && unit <= 0xdfff && before >= 0xd800 && before <= 0xdbff)) count += 1;
+  }
+  return count;
+}
+/** Whether an id of any words (an array's, an entity's) is at most LIMITS.id characters long (D1 of the lead's review of
+ *  the combined head, 11 December 2026), counted as the tools' validator counts them. */
+export const withinIdLimit = (value) => value.length <= LIMITS.id || (value.length <= 2 * LIMITS.id && codePoints(value) <= LIMITS.id);
 export const isNamespaced = (value) => typeof value === "string" && NAMESPACED.test(value);
 /** Whether a capability is written <name>@<major>. */
 export const isCapability = (value) => typeof value === "string" && CAPABILITY.test(value);

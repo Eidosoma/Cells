@@ -690,7 +690,7 @@ def view_schema():
     entity = obj(
         ["id", "label", "type", "instance_kind", "lifetime"],
         {
-            "id": {"description": "An entity's id is words (not held to the id form).", **ref("words")},
+            "id": {"description": "An entity's id is words (not held to the id form), at most the id's limit of characters (D1 of the lead's review of the combined head).", **ref("words"), "maxLength": C.ID_LIMIT},
             "label": ref("words"),
             "type": {"allOf": [ref("namespaced"), engine_name(C.CELLS_ENTITY_TYPES)]},
             "instance_kind": {"enum": list(C.INSTANCE_KINDS)},
@@ -796,7 +796,7 @@ def index_schema(level):
     descriptor = obj(
         ["array_id", "dtype", "byte_order", "order", "shape", "axes", "chunks"],
         {
-            "array_id": {"description": "The array's id, the same as its key.", "type": "string"},
+            "array_id": {"description": "The array's id, the same as its key: any words, at most the id's limit of characters (D1 of the lead's review of the combined head).", "type": "string", "maxLength": C.ID_LIMIT},
             "dtype": {"enum": list(C.DTYPES)},
             "byte_order": {"const": C.BYTE_ORDER},
             "order": {"const": C.ARRAY_ORDER},
@@ -813,7 +813,7 @@ def index_schema(level):
             **top,
             "schema_version": ref("version"),
             "run_id": ref("id"),
-            "arrays": obj(additionalProperties=descriptor),
+            "arrays": obj(additionalProperties=descriptor, propertyNames={"maxLength": C.ID_LIMIT}),
             "resources": resources,
         },
     )

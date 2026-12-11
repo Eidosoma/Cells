@@ -133,8 +133,8 @@ The tables below give each field's type as one of these forms.
 | --- | --- |
 | words | A string with at least one character other than space, tab, line feed and carriage return (`[^ \t\n\r]`). |
 | id | A string of the form `^(?=.{1,256}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$`: letters and digits, joined by single dots, underscores or hyphens, at most 256 characters (the names' `id`; the lane's proposal, put to the lead on 10 December 2026 and not yet answered). |
-| entity id | Words. An entity's id is not held to the id form. |
-| array id | A string: a key of the index's `arrays`. An array's id is not held to the id form. |
+| entity id | Words, at most 256 characters (the names' `id`). An entity's id is not held to the id form; one past the limit is refused once as `entity.id`, its id not written, and enters neither the entities nor the lives (D1 of the lead's review of the combined head, 11 December 2026). |
+| array id | A string of at most 256 characters (the names' `id`): a key of the index's `arrays`. An array's id is not held to the id form; one past the limit is refused once as `array.descriptor`, its id not written, before any of its chunks, maps or bytes is looked at (D1 of the lead's review of the combined head, 11 December 2026). |
 | path | A string of the form `^(?!\.\.?(/\|$))(?!.*/\.\.?(/\|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`: relative, with forward slashes, no empty part, no `.` or `..` part, and only letters, digits, dot, dash and underscore (so no drive letter). It is resolved against the folder of the document that names it. |
 | namespaced | A string of the form `^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$`: `<namespace>.<word>`. |
 | capability | A string of the form `^[a-z][a-z0-9_]*@[1-9][0-9]*$`: `<name>@<major>`. |

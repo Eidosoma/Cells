@@ -25,7 +25,7 @@
 // (SurfaceDomain.checkFaces, PopulationDomain.checkJoins) and a summary over a population (summaryProblem,
 // quantity.summary); and body models and what models a part. It names a track of a kind it does not read as a problem.
 
-import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, SENTENCE_LIMIT, brickCounts, brickExtent, cutSentence, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, SENTENCE_LIMIT, brickCounts, brickExtent, codePoints, cutSentence, withinIdLimit, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";
 import { isEntityId } from "./presentation.js";
 
@@ -772,8 +772,15 @@ export function checkIndex(add, data, file, runId, view = null) {
   // The arrays whose descriptor gives bricks, whatever it gives: they need array_bricks@1 (revision 2.0, step 4).
   const bricked = Object.values(data.arrays).filter((d) => isObject(d) && own(d, "bricks")).length;
   for (const [key, d] of Object.entries(data.arrays)) {
-    const field = `arrays.${key}`;
     broken.add(key); // until it is read on
+    // An array's id is at most NAMES.limits.id characters, of any words (D1 of the lead's review of the combined head, 11
+    // December 2026: an id of a megabyte was written into the place and the sentence of each problem of its 4,000 chunks,
+    // maps or shared bytes): past it the array is refused once, its id not written, before any loop over them.
+    if (!withinIdLimit(key)) {
+      add("array.descriptor", `${file}: an array's id is ${codePoints(key).toLocaleString("en-US")} characters long: an id has at most ${NAMES.limits.id}.`, file, "arrays");
+      continue;
+    }
+    const field = `arrays.${key}`;
     const shape = isObject(d) ? d.shape : null, axes = isObject(d) ? d.axes : null;
     let ok = isObject(d) && d.array_id === key && typeof d.dtype === "string" && own(DTYPES, d.dtype) && d.byte_order === NAMES.byte_order && d.order === NAMES.array_order;
     ok = ok && Array.isArray(shape) && shape.length > 0 && shape.every(isCount);
@@ -3168,6 +3175,12 @@ export function checkView(add, view, index, file, runId, { example = false, aske
   const entities = new Known([], populations), lives = new Lives();
   for (const [e, entity] of (Array.isArray(view.entities) ? view.entities : []).entries()) {
     const at = `entities[${e}]`;
+    // An entity's id is at most NAMES.limits.id characters, of its looser words (D1 of the lead's review of the combined
+    // head): past it the entity is refused once, its id not written, and enters neither the entities nor the lives.
+    if (isObject(entity) && typeof entity.id === "string" && !withinIdLimit(entity.id)) {
+      add("entity.id", `${file}: the entity at ${at} has an id ${codePoints(entity.id).toLocaleString("en-US")} characters long: an id has at most ${NAMES.limits.id}.`, file, at);
+      continue;
+    }
     if (!(isObject(entity) && isText(entity.id) && !entities.declared(entity.id))) {
       add("entity.id", `${file}: the entity at ${at} has no id of its own.`, file, at);
       continue;

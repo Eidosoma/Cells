@@ -40,8 +40,9 @@
     ],
     "properties": {
      "array_id": {
-      "description": "The array's id, the same as its key.",
-      "type": "string"
+      "description": "The array's id, the same as its key: any words, at most the id's limit of characters (D1 of the lead's review of the combined head).",
+      "type": "string",
+      "maxLength": 256
      },
      "dtype": {
       "enum": [
@@ -192,6 +193,9 @@
       "maxItems": 3
      }
     }
+   },
+   "propertyNames": {
+    "maxLength": 256
    }
   },
   "resources": {

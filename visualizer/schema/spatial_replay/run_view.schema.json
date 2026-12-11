@@ -272,8 +272,9 @@
     ],
     "properties": {
      "id": {
-      "description": "An entity's id is words (not held to the id form).",
-      "$ref": "#/$defs/words"
+      "description": "An entity's id is words (not held to the id form), at most the id's limit of characters (D1 of the lead's review of the combined head).",
+      "$ref": "#/$defs/words",
+      "maxLength": 256
      },
      "label": {
       "$ref": "#/$defs/words"
