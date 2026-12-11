@@ -1720,6 +1720,11 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
       v.tracks.push({ track_id: "et", kind: "quantity", label: "E", stream_id: "es", entity_ids: [named], quantity: { meaning: "m", unit: "1", role: "state" }, origin: v.tracks[0].origin, segments: entries });
     });
   };
+  // The root of D1 of the lead's review of the combined head: what a problem holds is bounded where it is made, in both
+  // validators alike. A key that is a path of a machine, 300 characters outside the basic plane and then a megabyte of
+  // dots: its place cut to its first and last 448 characters with its length said, counted alike (a megabyte in both
+  // before), its sentence cut at 2,000 characters alike; each problem the same in both, word for word.
+  const root = (b) => b.view((v) => (v[`/home/${"\u{1F600}".repeat(300)}${"x.".repeat(500_000)}`] = 1));
   const noted = (b) => {
     // Each as small as an event is (an id, its kind, its time, its origin, one break), so that 40,000 fit the cap of 8 MiB.
     const file = path.join(b.viewFile(), "..", "events.json"), events = readJson(file);
@@ -1727,8 +1732,8 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     events.events = Array.from({ length: 40000 }, (_, k) => small(k));
     writeFileSync(file, JSON.stringify(events));
   };
-  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]], ["ties", SHAFT, ties], ["entries", SHAFT, entries], ["times", HEADING, timesMany], ["stop", TURNS, stop, ["frame.parent"]], ["longid", HEADING, longId], ["arrayid", TURNS, arrayId, ["array.descriptor"]], ["entityid", TURNS, entityId, ["entity.id"]]];
-  for (const [name, row, change, expected] of planted) {
+  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]], ["ties", SHAFT, ties], ["entries", SHAFT, entries], ["times", HEADING, timesMany], ["stop", TURNS, stop, ["frame.parent"]], ["longid", HEADING, longId], ["arrayid", TURNS, arrayId, ["array.descriptor"]], ["entityid", TURNS, entityId, ["entity.id"]], ["root", TURNS, root, null, true]];
+  for (const [name, row, change, expected, whole] of planted) {
     const at = path.join(scratch, "bounded", name);
     cpSync(path.join(play, row.of), at, { recursive: true });
     change(breaker(at, row.run));
@@ -1742,6 +1747,8 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     assert.ok(JSON.stringify(ours).length < 256 << 20, `the reader's report of ${name} is past 256 MiB`);
     assert.deepEqual(codesOf(ours), codesOf([JSON.parse(theirs.stdout)].flat()[0]), name);
     if (expected) assert.deepEqual(codesOf(ours), expected, name);
+    if (whole) assert.deepEqual(ours.problems, [JSON.parse(theirs.stdout)].flat()[0].problems, name);
+    if (whole) assert.ok(JSON.stringify(ours.problems).length < 16_000, `${name}: ${JSON.stringify(ours.problems).length} characters`);
   }
   // C1 of the bounds round's search: only a document that holds a number not finite is kept, its places found where a
   // problem is said of it. The view, the index and the evidence each given 1.3 million such numbers under a key read by
