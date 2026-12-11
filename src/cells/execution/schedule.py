@@ -1,7 +1,8 @@
 """Host-side, right-continuous experiment controls; never physical fluxes."""
 
 from bisect import bisect_right
-from typing import NamedTuple
+from dataclasses import dataclass
+from typing import Any, NamedTuple
 
 import numpy as np
 
@@ -22,12 +23,16 @@ class SurfaceKineticControl(NamedTuple):
     pump: object
 
 
-def event_index(spec, time):
+def event_index(spec, time, *, change_times=None):
     """The schedule position at `time`: the last change at or before it, a change within the
     clock's same-instant tolerance after it counting as at it (D283's one predicate)."""
     from cells.execution.grid import same_instant
 
-    times = [change.time for change in spec.experiment.changes]
+    times = (
+        [change.time for change in spec.experiment.changes]
+        if change_times is None
+        else change_times
+    )
     k = bisect_right(times, time)
     while k < len(times) and same_instant(times[k], time):
         k += 1
@@ -83,6 +88,164 @@ def control_values(spec, times):
     if isinstance(first, GraphContactChange):
         return held("open_fractions", x.edge_capacity)
     raise ConfigError(f"No control schedule for {type(first).__name__}")
+
+
+_DEFAULT_CONTROL_VALUES = control_values
+
+# Built-in composite operators whose control_values is provably right-continuous piecewise-constant
+# on spec.experiment.changes (cells.operator.neutral_arrival_labels@1 is excluded because derived
+# producer window boundaries and arrival_index's same_instant matching read times directly).
+_PIECEWISE_OPERATOR_LAWS = frozenset(
+    (
+        "cells.operator.cell_owned_compartments@1",
+        "cells.operator.continuum_field_exchange@1",
+        "cells.operator.cytoplasmic_bridge_closure@1",
+        "cells.operator.electrode_current_injection@1",
+        "cells.operator.ideal_osmosis_linear_compliance_water@1",
+        "cells.operator.integer_unit_population@1",
+        "cells.operator.isopotential_partition@1",
+        "cells.operator.k_anion_symport_mass_action@1",
+        "cells.operator.liquid_routing@1",
+        "cells.operator.local_species_reactions@1",
+        "cells.operator.membrane_entity_state@1",
+        "cells.operator.population_unit_turnover@1",
+        "cells.operator.restricted_cleft_lumen@1",
+        "cells.operator.restricted_cleft_lumen@2",
+        "cells.operator.scheduled_bath_composition@1",
+        "cells.operator.scheduled_cell_replacement@1",
+        "cells.operator.scheduled_cell_replacement@2",
+        "cells.operator.scheduled_membrane_insertion@1",
+        "cells.operator.scheduled_membrane_insertion@2",
+        "cells.operator.scheduled_membrane_trafficking@1",
+        "cells.operator.scheduled_species_exchange@1",
+        "cells.operator.scheduled_species_turnover@1",
+        "cells.operator.site_occupancy@1",
+        "cells.operator.site_occupant_replacement@1",
+        "cells.operator.species_regulated_availability@1",
+        "cells.operator.species_regulated_availability@2",
+        "cells.operator.templated_polymerisation@1",
+    )
+)
+
+
+@dataclass(frozen=True)
+class PiecewiseControlTable:
+    """Pre-evaluated change-time controls for O(1)/vectorized per-window indexing."""
+
+    clock: np.ndarray
+    clock_tuple: tuple[float, ...]
+    base_arrays: tuple[np.ndarray, ...]
+    control_type: Any  # NamedTuple subclass, or None for single-ndarray controls.
+
+    def single_regime_index(self, times) -> int | None:
+        """Return the single change index governing all of strictly-increasing `times`, or None."""
+        if not len(times):
+            return None
+        t0 = float(times[0])
+        if t0 < self.clock_tuple[0]:
+            return None
+        idx0 = bisect_right(self.clock_tuple, t0) - 1
+        if idx0 == len(self.clock_tuple) - 1 or float(times[-1]) < self.clock_tuple[idx0 + 1]:
+            return idx0
+        return None
+
+    def constant_padded(self, idx: int, real_steps: int, width: int):
+        """Controls for `real_steps` sharing change `idx`, zero-padded to `width`."""
+        arrays = []
+        if real_steps == width:
+            for arr in self.base_arrays:
+                out = np.empty((width, *arr.shape[1:]), dtype=arr.dtype)
+                out[:] = arr[idx]
+                arrays.append(out)
+        else:
+            for arr in self.base_arrays:
+                out = np.zeros((width, *arr.shape[1:]), dtype=arr.dtype)
+                out[:real_steps] = arr[idx]
+                arrays.append(out)
+        return self.control_type(*arrays) if self.control_type is not None else arrays[0]
+
+    def slice_padded(self, times, width: int):
+        """Controls for `times`, zero-padded to `width`; returns None if out of clock range."""
+        real_steps = len(times)
+        if real_steps == 0:
+            arrays = [
+                np.zeros((width, *arr.shape[1:]), dtype=arr.dtype) for arr in self.base_arrays
+            ]
+            return self.control_type(*arrays) if self.control_type is not None else arrays[0]
+        if float(times[0]) < self.clock_tuple[0]:
+            return None
+        indices = np.searchsorted(self.clock, times, side="right") - 1
+        if real_steps == width:
+            arrays = [arr[indices] for arr in self.base_arrays]
+        else:
+            arrays = []
+            for arr in self.base_arrays:
+                out = np.zeros((width, *arr.shape[1:]), dtype=arr.dtype)
+                out[:real_steps] = arr[indices]
+                arrays.append(out)
+        return self.control_type(*arrays) if self.control_type is not None else arrays[0]
+
+
+def prepare_control_table(spec) -> PiecewiseControlTable | None:
+    """Build a fail-closed PiecewiseControlTable when `control_values(spec, times)` is provably
+    right-continuous piecewise-constant on `spec.experiment.changes`; otherwise return None."""
+    if control_values is not _DEFAULT_CONTROL_VALUES:
+        return None
+    changes = getattr(spec.experiment, "changes", None)
+    if not changes:
+        return None
+    clock_tuple = tuple(float(c.time) for c in changes)
+    clock = np.asarray(clock_tuple, dtype=np.float64)
+    if len(clock) > 1 and not bool(np.all(clock[1:] > clock[:-1])):
+        return None
+
+    from cells.definitions import (
+        apical_vertex_spec,
+        cell_replacement_spec,
+        pump_composite_spec,
+        surface_pump_v2_spec,
+        surface_pump_v3_spec,
+        surface_pump_water_spec,
+        surface_pump_water_v2_spec,
+    )
+
+    model = spec.model
+    if isinstance(model, pump_composite_spec.CompositeModel):
+        for op, _, _ in pump_composite_spec.entries(spec):
+            cv = getattr(type(op), "control_values", None)
+            if (
+                op.LAW_ID not in _PIECEWISE_OPERATOR_LAWS
+                or "control_values" in op.__dict__
+                or cv is None
+                or not getattr(cv, "__module__", "").startswith("cells.operators.")
+            ):
+                return None
+    elif not isinstance(
+        model,
+        (
+            apical_vertex_spec.ApicalVertexModel,
+            cell_replacement_spec.CellReplacementModel,
+            surface_pump_v2_spec.SurfacePumpModel,
+            surface_pump_v3_spec.SurfacePumpChannelModel,
+            surface_pump_water_spec.SurfacePumpWaterModel,
+            surface_pump_water_v2_spec.SurfacePumpRegulatedWaterModel,
+        ),
+    ):
+        first = changes[0]
+        if not isinstance(first, (SurfaceKineticChange, SurfaceChange, GraphContactChange)):
+            return None
+
+    base = control_values(spec, clock)
+    if isinstance(base, np.ndarray):
+        if base.ndim < 1 or base.shape[0] != len(clock):
+            return None
+        return PiecewiseControlTable(clock, clock_tuple, (base,), None)
+    if isinstance(base, tuple) and hasattr(base, "_fields"):
+        arrays = tuple(np.asarray(v) for v in base)
+        if any(arr.ndim < 1 or arr.shape[0] != len(clock) for arr in arrays):
+            return None
+        return PiecewiseControlTable(clock, clock_tuple, arrays, type(base))
+    return None
 
 
 def array_signature(value):

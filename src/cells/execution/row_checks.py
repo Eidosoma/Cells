@@ -245,12 +245,17 @@ class DeviceRowChecks:
 
     @classmethod
     def build(cls, spec, checkpoint, device):
-        from cells.execution.runner import check_steps
+        from cells.execution.runner import check_steps, takes_layout
 
         admit(spec)
         model = get_model(spec.model)
         row = model.STATE_TYPE(*(np.asarray(v)[None] for v in checkpoint.state))
-        host = model.check_values(row, spec, **check_steps(model, checkpoint.step_index, 1))
+        check_kw = check_steps(model, checkpoint.step_index, 1)
+        if takes_layout(model):
+            check_kw["layout"] = type(checkpoint.layout)(
+                *(np.asarray(v) for v in checkpoint.layout)
+            )
+        host = model.check_values(row, spec, **check_kw)
         if set(host) != set(model.DEVICE_DIAGNOSTICS):
             raise ConfigError(
                 "row_checks device requires the model's device diagnostics to be its host "

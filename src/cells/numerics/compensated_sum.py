@@ -24,9 +24,75 @@ so XLA cannot contract or algebraically fold TwoSum error terms. Consequently:
 All helpers in this module sum strictly over entity axes (never the species axis).
 """
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 import numpy as np
 
 TOTAL_PAIR_KEY = "_total_pair"
+
+# Pure-host flag set while an enclosing host check loop already holds np.errstate(all="ignore").
+# Never read on traced JAX paths (xp is not np).
+_HOST_ERRSTATE_IGNORED: ContextVar[bool] = ContextVar(
+    "_cells_compensated_sum_host_errstate_ignored", default=False
+)
+
+
+@contextmanager
+def host_errstate_ignored():
+    """Run host compensated reductions under a single outer ``np.errstate(all='ignore')``."""
+    if _HOST_ERRSTATE_IGNORED.get():
+        yield
+        return
+    with np.errstate(all="ignore"):
+        token = _HOST_ERRSTATE_IGNORED.set(True)
+        try:
+            yield
+        finally:
+            _HOST_ERRSTATE_IGNORED.reset(token)
+
+
+def _two_sum_np(a, b):
+    s = a + b
+    v = s - a
+    e = (a - (s - v)) + (b - v)
+    return s, e
+
+
+def _pair_add_np(a, b):
+    sa, ca = a
+    sb, cb = b
+    s, e = _two_sum_np(sa, sb)
+    c = (ca + cb) + e
+    return _two_sum_np(s, c)
+
+
+def _compensated_axis_pair_np(arr):
+    n = arr.shape[-1]
+    if n == 0:
+        z = np.zeros(arr.shape[:-1], dtype=arr.dtype)
+        return z, z
+    if n == 1:
+        s0 = arr[..., 0]
+        return s0, np.zeros_like(s0)
+    half = n // 2
+    s, c = _two_sum_np(arr[..., : 2 * half : 2], arr[..., 1 : 2 * half : 2])
+    if n % 2 == 1:
+        tail = arr[..., -1:]
+        s = np.concatenate((s, tail), axis=-1)
+        c = np.concatenate((c, np.zeros_like(tail)), axis=-1)
+    while s.shape[-1] > 1:
+        w = s.shape[-1]
+        half = w // 2
+        sn, cn = _pair_add_np(
+            (s[..., : 2 * half : 2], c[..., : 2 * half : 2]),
+            (s[..., 1 : 2 * half : 2], c[..., 1 : 2 * half : 2]),
+        )
+        if w % 2 == 1:
+            sn = np.concatenate((sn, s[..., -1:]), axis=-1)
+            cn = np.concatenate((cn, c[..., -1:]), axis=-1)
+        s, c = sn, cn
+    return s[..., 0], c[..., 0]
 
 
 def _barrier(value, xp):
@@ -46,11 +112,10 @@ def _check_sign(sign):
 def two_sum(a, b, *, xp):
     """Knuth's error-free transformation (s, e) with s + e == a + b for finite binary64."""
     if xp is np:
+        if _HOST_ERRSTATE_IGNORED.get():
+            return _two_sum_np(a, b)
         with np.errstate(invalid="ignore", over="ignore"):
-            s = a + b
-            v = s - a
-            e = (a - (s - v)) + (b - v)
-        return s, e
+            return _two_sum_np(a, b)
     s = _barrier(a + b, xp)
     v = _barrier(s - a, xp)
     e = _barrier(_barrier(a - _barrier(s - v, xp), xp) + _barrier(b - v, xp), xp)
@@ -59,14 +124,15 @@ def two_sum(a, b, *, xp):
 
 def pair_add(a, b, *, xp):
     """Add two compensated (s, c) pairs into a renormalized compensated (s, c) pair."""
+    if xp is np:
+        if _HOST_ERRSTATE_IGNORED.get():
+            return _pair_add_np(a, b)
+        with np.errstate(invalid="ignore", over="ignore"):
+            return _pair_add_np(a, b)
     sa, ca = a
     sb, cb = b
     s, e = two_sum(sa, sb, xp=xp)
-    if xp is np:
-        with np.errstate(invalid="ignore", over="ignore"):
-            c = (ca + cb) + e
-    else:
-        c = _barrier(_barrier(ca + cb, xp) + e, xp)
+    c = _barrier(_barrier(ca + cb, xp) + e, xp)
     return two_sum(s, c, xp=xp)
 
 
@@ -81,6 +147,11 @@ def compensated_axis_pair(values, *, axis=1, xp):
         raise ValueError(f"axis {axis} out of range for array with {arr.ndim} dimensions")
     if norm_axis != arr.ndim - 1:
         arr = xp.moveaxis(arr, norm_axis, -1)
+    if xp is np:
+        if _HOST_ERRSTATE_IGNORED.get():
+            return _compensated_axis_pair_np(arr)
+        with np.errstate(invalid="ignore", over="ignore"):
+            return _compensated_axis_pair_np(arr)
     n = arr.shape[-1]
     if n == 0:
         z = xp.zeros(arr.shape[:-1], dtype=arr.dtype)
@@ -124,6 +195,30 @@ def compensated_axis_sum(values, *, axis=1, xp):
 
 def compensated_total_pair(arrays, *, xp):
     """Chained compensated (s, c) sum over axis=1 across a sequence of [S, N_k] arrays."""
+    if xp is np:
+        pair = None
+        if _HOST_ERRSTATE_IGNORED.get():
+            for arr in arrays:
+                a = np.asarray(arr, dtype=np.float64)
+                if a.ndim < 2:
+                    raise ValueError(f"axis 1 out of range for array with {a.ndim} dimensions")
+                if a.ndim != 2:
+                    a = np.moveaxis(a, 1, -1)
+                term = _compensated_axis_pair_np(a)
+                pair = term if pair is None else _pair_add_np(pair, term)
+        else:
+            with np.errstate(invalid="ignore", over="ignore"):
+                for arr in arrays:
+                    a = np.asarray(arr, dtype=np.float64)
+                    if a.ndim < 2:
+                        raise ValueError(f"axis 1 out of range for array with {a.ndim} dimensions")
+                    if a.ndim != 2:
+                        a = np.moveaxis(a, 1, -1)
+                    term = _compensated_axis_pair_np(a)
+                    pair = term if pair is None else _pair_add_np(pair, term)
+        if pair is None:
+            raise ValueError("compensated_total_pair requires at least one array")
+        return pair
     pair = None
     for arr in arrays:
         term = compensated_axis_pair(arr, axis=1, xp=xp)
@@ -136,6 +231,26 @@ def compensated_total_pair(arrays, *, xp):
 def add_total_pair(result, pair, *, xp, sign=1):
     """Fold a compensated (s, c) [S] pair into result['total'] with full pair chaining."""
     _check_sign(sign)
+    if xp is np:
+        s = np.asarray(pair[0], dtype=np.float64)
+        c = np.asarray(pair[1], dtype=np.float64)
+        term = (-s, -c) if sign < 0 else (s, c)
+        if TOTAL_PAIR_KEY in result:
+            acc = (
+                _pair_add_np(result[TOTAL_PAIR_KEY], term)
+                if _HOST_ERRSTATE_IGNORED.get()
+                else pair_add(result[TOTAL_PAIR_KEY], term, xp=np)
+            )
+            result[TOTAL_PAIR_KEY] = acc
+        else:
+            base = np.asarray(result["total"], dtype=np.float64)
+            acc = (
+                _pair_add_np((base, np.zeros_like(base)), term)
+                if _HOST_ERRSTATE_IGNORED.get()
+                else pair_add((base, np.zeros_like(base)), term, xp=np)
+            )
+        result["total"] = acc[0] + acc[1]
+        return result["total"]
     s = xp.asarray(pair[0], dtype=xp.float64)
     c = xp.asarray(pair[1], dtype=xp.float64)
     term = (-s, -c) if sign < 0 else (s, c)

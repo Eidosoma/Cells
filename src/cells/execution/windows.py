@@ -2,6 +2,7 @@
 
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
+from functools import partial
 from time import perf_counter
 
 import numpy as np
@@ -23,6 +24,7 @@ from cells.execution.runner import (
     CheckedRunResult,
     _run_segment,
     _WindowExecution,
+    takes_layout,
     takes_steps,
     validate_checkpoint,
     with_energy_record,
@@ -152,7 +154,7 @@ def _validate_window_plan(plan, checkpoint, *, energy_check=False):
     # or completed suffix must not turn that full-history check into one call
     # per historical step. checked_grid still caps its chunks to the storage
     # budget; this width changes neither the clock nor the execution window.
-    checked_grid(plan.spec)
+    checked_grid(plan.spec, grid=plan.grid)
     if checkpoint is not None:
         validate_checkpoint(plan.spec, checkpoint, plan.grid, energy_check=energy_check)
 
@@ -165,7 +167,55 @@ def plan_windows(spec, policy=DEFAULT_POLICY, checkpoint=None):
     return plan
 
 
-def _observation_tail(model, spec, observations, previous, grid):
+def _can_defer_host_history(spec, model):
+    """Whether clean device-decided windows in run_windowed (no sink, recording != 'full') may
+    skip full host history concatenation because the model's unpatched observe_history inspects
+    only requested accepted timestamps (exact 0-ULP parity). Uses exact import-time function
+    identity checks so @functools.wraps monkeypatches also fail closed."""
+    if energy.selected(spec):
+        return False
+    obs_fn = getattr(model, "observe_history", None)
+    if obs_fn is None:
+        return False
+    from cells.models import pump_composite, surface_pump, surface_pump_v2, surface_pump_v3
+
+    if isinstance(model, pump_composite.Composition):
+        return (
+            "observe_history" not in model.__dict__
+            and type(model).observe_history is pump_composite._DEFAULT_OBSERVE_HISTORY
+        )
+    if isinstance(model, pump_composite.FamilyModel):
+        return (
+            "observe_history" not in model.__dict__
+            and type(model).observe_history is pump_composite._DEFAULT_FAMILY_OBSERVE_HISTORY
+            and "observe_history" not in model.composition.__dict__
+            and type(model.composition).observe_history is pump_composite._DEFAULT_OBSERVE_HISTORY
+        )
+    if isinstance(model, surface_pump_v3.InnerImplementation):
+        return (
+            isinstance(obs_fn, partial)
+            and obs_fn.func is surface_pump_v3._DEFAULT_OBSERVE_HISTORY
+            and obs_fn.args == ()
+            and obs_fn.keywords == {"structure": model.structure}
+            and surface_pump_v3.observe_history is surface_pump_v3._DEFAULT_OBSERVE_HISTORY
+        )
+    if model is surface_pump_v3:
+        return obs_fn is surface_pump_v3._DEFAULT_OBSERVE_HISTORY
+    if model is surface_pump:
+        return obs_fn is surface_pump._DEFAULT_OBSERVE_HISTORY
+    if model is surface_pump_v2:
+        return (
+            obs_fn is surface_pump_v2.observe_history
+            and not hasattr(obs_fn, "__wrapped__")
+            and getattr(obs_fn, "__module__", None) == "cells.models.surface_pump_v2"
+            and getattr(obs_fn, "__qualname__", None) == "observe_history"
+        )
+    return False
+
+
+def _observation_tail(
+    model, spec, observations, previous, grid, *, counting=None, host_layout=None, pass_layout=False
+):
     """Read-only sampled-state continuity shared by scalar and cohort windows.
 
     previous is the last sampled row of the earlier windows and, for models whose
@@ -174,32 +224,52 @@ def _observation_tail(model, spec, observations, previous, grid):
     """
     if len(observations.times):
         sampled = model.STATE_TYPE(*(getattr(observations, k) for k in model.STATE_TYPE._fields))
-        counting = takes_steps(model)
+        counting = takes_steps(model) if counting is None else counting
         steps = [grid.exact_index(float(t)) for t in observations.times] if counting else None
         if previous is not None:
             row, step = previous
             joined = model.STATE_TYPE(
                 *(np.concatenate((a, b)) for a, b in zip(row, sampled, strict=True))
             )
-            model.check_values(joined, spec, **({"steps": [step, *steps]} if counting else {}))
+            check_kw = {"steps": [step, *steps]} if counting else {}
+            if pass_layout and host_layout is not None:
+                check_kw["layout"] = host_layout
+            model.check_values(joined, spec, **check_kw)
         previous = model.STATE_TYPE(*(v[-1:].copy() for v in sampled)), steps and steps[-1]
     for value in vars(observations).values():
         value.setflags(write=False)
     return previous
 
 
-def _iter_windows(plan, checkpoint):
+def _iter_windows(plan, checkpoint, *, defer_host_history=False):
     spec = plan.spec
-    checkpoint = initialise(spec) if checkpoint is None else checkpoint
-    checkpoint = with_energy_record(spec, checkpoint)  # Unchanged without the energy check.
-    validate_checkpoint(spec, checkpoint, plan.grid, energy_check=True)
+    created = initialise(spec) if checkpoint is None else None
+    checkpoint = created if checkpoint is None else checkpoint
+    checkpoint = with_energy_record(spec, checkpoint, initial=created)  # Unchanged without X2.
+    validate_checkpoint(spec, checkpoint, plan.grid, initial=created, energy_check=True)
     requested = spec.experiment.observation_times
     observation_index = bisect_left(requested, checkpoint.time)
     previous_observed = None
     model = get_model(spec.model)
+    counting = takes_steps(model)
+    pass_layout = takes_layout(model)
+    host_layout = (
+        type(checkpoint.layout)(*(np.asarray(v) for v in checkpoint.layout))
+        if pass_layout
+        else None
+    )
     remaining = len(plan.grid) - 1 - plan.start_step
     execution = (
-        _WindowExecution(spec, min(plan.policy.window_steps, remaining))
+        _WindowExecution(
+            spec,
+            min(plan.policy.window_steps, remaining),
+            defer_host_history=(
+                defer_host_history
+                and plan.policy.row_checks == "device"
+                and plan.policy.recording != "full"
+                and _can_defer_host_history(spec, model)
+            ),
+        )
         if spec.execution.jit and remaining
         else None
     )
@@ -217,7 +287,14 @@ def _iter_windows(plan, checkpoint):
             window_execution=execution,
         )
         previous_observed = _observation_tail(
-            model, spec, result.observations, previous_observed, plan.grid
+            model,
+            spec,
+            result.observations,
+            previous_observed,
+            plan.grid,
+            counting=counting,
+            host_layout=host_layout,
+            pass_layout=pass_layout,
         )
         observation_index = stop
         checkpoint = result.final
@@ -277,7 +354,13 @@ def _consume_windows(plan, checkpoint, sink, *, started, preparation_seconds):
     sink_seconds = 0.0
     device = plan.policy.row_checks == "device"
     report = row_checks.new_report() if device else None
-    for window in _iter_windows(plan, checkpoint):
+    for window in _iter_windows(
+        plan,
+        checkpoint,
+        defer_host_history=(
+            sink is None and device and plan.policy.recording != "full"
+        ),
+    ):
         merge_diagnostics(diagnostics, window.diagnostics)
         if device and isinstance(window, CheckedRunResult):
             row_checks.merge_outcomes(report, window.row_checks)

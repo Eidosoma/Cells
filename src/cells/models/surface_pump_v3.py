@@ -7161,9 +7161,16 @@ def exact_patch_heat(start, end, explicit, finish, dt, p, structure, *, xp=jnp):
     return heat, excess, scale, positive & within
 
 
-def check_values(state, spec, steps=None, *, structure=None):
+def check_values(state, spec, steps=None, *, structure=None, layout=None):
     """The family's host checks (surface_pump.checked_rows) with the channel ledgers."""
-    _, p = initial_values(spec, structure=structure)
+    if layout is None:
+        _, p = initial_values(spec, structure=structure)
+    else:
+        p = (
+            layout
+            if all(isinstance(v, np.ndarray) for v in layout)
+            else type(layout)(*(np.asarray(v) for v in layout))
+        )
     kinds = structure is not None and bool(
         structure.kinds or structure.forms_faces or exact_patches(structure)
     )  # FR-59: the identity's ledger is the structure's too.
@@ -8851,3 +8858,4 @@ def model_for(model):
 
 
 _MODULE = sys.modules[__name__]
+_DEFAULT_OBSERVE_HISTORY = observe_history
