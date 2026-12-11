@@ -6,7 +6,7 @@ Each row names one Cells assumption and two public primary experimental records.
 
 | Outcome | Reviewed pairs |
 | --- | ---: |
-| Supported by both studies | 47 |
+| Supported by both studies | 48 |
 | Challenged by both studies | 11 |
 | Different experimental results | 6 |
 | Comparison unresolved | 21 |
@@ -21,7 +21,7 @@ The last column records what Cells predicts for the observable the studies share
 | Replay discrepancy | 8 |
 | Shared observable reproduced | 17 |
 | Representable with declared inputs | 11 |
-| Partial replay or missing inputs | 27 |
+| Partial replay or missing inputs | 28 |
 | Replicated target unresolved | 25 |
 | Awaiting replay | 2 |
 
@@ -44,6 +44,7 @@ D351 requires at least two independent labs to measure the same quantity on the 
 
 | Assumption and claim | Measurements and scope | Independence and sources | Cells replay |
 | --- | --- | --- | --- |
+| <a id="pair-saturable-pgi-haldane-equilibrium"></a>Rabbit-muscle phosphoglucose isomerase approaches the same equilibrium from either reaction direction at 30 °C. [A saturable passive reaction keeps its Haldane equilibrium and flux direction](claims/saturable-reaction-balance.md#biological-evidence) | Direct F6P/G6P ratios were 0.298 and 0.300. The corresponding Haldane predictions using the published kinetic fits were 0.404 and 0.317. pH and assay additives differ between series. | Separate laboratories purified and assayed rabbit-muscle enzyme. Each measured directional kinetics and a separate equilibrium endpoint. [Kahana et al. (1960)](https://doi.org/10.1016/S0021-9258(18)64594-6) · [Dyson and Noltmann (1968)](https://doi.org/10.1016/S0021-9258(18)93559-3) | **Partial replay or missing inputs.** The compiled law stalls at each kinetic prediction. At both measured ratios it still gives a small forward affinity, +0.304 and +0.0557 in RT units. A common quantitative tolerance and evidence discriminating the two saturation denominators remain open. |
 | <a id="pair-cav12-calcium-conditioned-peak"></a>Conditioning at −20 mV reduces the next peak calcium test current compared with conditioning at −40 mV. [CaV1.2 gates and peak test current after conditioning](claims/cav12-test-current.md#biological-evidence) | The measured peak ratios are about 0.63 and 0.75. Both compare peaks at a common test voltage within their own preparation. | Separate laboratories and expression preparations. Li suppresses calcium-dependent inactivation using modified calmodulin. Lacinová and Hofmann use intracellular calcium buffering. [Li et al. (2010)](https://doi.org/10.1007/s00232-009-9221-1) · [Lacinová and Hofmann (2005)](https://doi.org/10.1016/j.abb.2005.02.025) | **Partial replay or missing inputs.** The immediate-test Li replay gives 0.055 and depends strongly on an unreported recovery interval. With Lacinová and Hofmann’s 5 ms recovery, Cells gives 0.992–0.993 across the reported population peak region. The central measurements decline appreciably more in that preparation. |
 | <a id="pair-cav12-barium-conditioned-peak"></a>Conditioning at −20 mV reduces the next peak barium test current through CaV1.2 compared with conditioning at −40 mV. [CaV1.2 gates and peak test current after conditioning](claims/cav12-test-current.md#biological-evidence) | With 10 mM barium and 10 s conditioning both studies show a decrease, to roughly 0.39 and 0.73 of the peak after −40 mV. | Disjoint author groups using different auxiliary subunits and peak-current normalization. The Li barium arm shares a publication with its calcium comparison. [Li et al. (2010)](https://doi.org/10.1007/s00232-009-9221-1) · [Shin et al. (2021)](https://doi.org/10.1007/s10571-021-01095-2) | **Partial replay or missing inputs.** At each paper’s test voltage the immediate-test calcium proxy gives about 0.055 and 0.053. Both experiments lack a panel-specific recovery interval. The compiled law has no barium-specific kinetics or permeability. |
 | <a id="pair-pts-forward-phosphate-transfer"></a>Forward accumulation of a neutral sugar analogue is coupled to transfer of PEP phosphate into sugar phosphate. [Chemical stall and material balance of PEP-dependent sugar transport](claims/sugar-phosphotransfer.md#biological-evidence) | The whole-cell initial-rate ratio was 9.9/10.7. The vesicle study recovered donor label in sugar phosphate. Only the whole-cell study measured the corresponding absolute rates. | Separate groups, organisms and preparations, with matched uptake and fuel depletion in whole cells and a phosphate-label balance in vesicles. [Thompson and Thomas (1977)](https://doi.org/10.1128/jb.130.2.583-595.1977) · [Kaback (1968)](https://doi.org/10.1016/S0021-9258(19)34196-1) | **Shared observable reproduced.** The compiled forward material rows consume external sugar and PEP together and produce sugar phosphate, reproducing the common direction. Cells gives 1.00 sugar per PEP against 0.925 in the one quantitative comparison. |
@@ -174,7 +175,7 @@ Claims with at least two datasets awaiting their first paired review (12). Sever
 
 ## Seeking a second dataset
 
-<details><summary>Claims with one recorded dataset (26)</summary>
+<details><summary>Claims with one recorded dataset (27)</summary>
 
 - [A fixed-gate current curve identifies the product of channel abundance and availability](claims/clamped-channel-current.md#biological-evidence)
 - [A held bath can return to its original composition after supplying solute and work to tissue](claims/scheduled-bath-exchange.md#biological-evidence)
@@ -184,6 +185,7 @@ Claims with at least two datasets awaiting their first paired review (12). Sever
 - [Charge carriers reconcile daughter volume and membrane shares at division](claims/isopotential-division.md#biological-evidence)
 - [Each compartment belongs to one cell and its charge sets its lumen voltage](claims/owned-compartment-inventory.md#biological-evidence)
 - [Electroneutral symport reverses when endpoint concentration products are equal](claims/reversible-electroneutral-symport.md#biological-evidence)
+- [Eliminating a force-free body preserves positive shaft resistance and power](claims/force-free-shaft-resistance.md#biological-evidence)
 - [Finite molecule counts set stochastic encounter rates and paired event heat](claims/assembly-stochastic-encounter.md#biological-evidence)
 - [Independent channel counts determine relative availability from fixed-gate currents](claims/channel-density-availability.md#biological-evidence)
 - [Label remaining in a closed cell and clearance since the pulse account for the original cohort](claims/regional-pulse-balance.md#biological-evidence)
