@@ -59,6 +59,18 @@
 //     name (the page refuses it unread), the local server's word written into the release's pages (the public page does
 //     not turn local: no folder offered, the private package still refused), and the artifact's page (the release's page
 //     without its host profile, as the artifact's is: no package offered or opened).
+// And unlisted experiments (section 11; the owner's decision of 11 December 2026), on a scratch folder of them beside the
+// site, made by the owner's tool (tools/unlisted_experiment.mjs), each a copy of the first carried package's own files: one
+// marked private, one public, one marked private that states no licence. The route /experiments/<UUID>/ is served as the
+// example server serves it (the release's unlisted.html, as --unlisted would copy it; the package's files from its folder;
+// anything else as a missing page). Held: the tool says the page would play each; the release's unlisted page has its base,
+// its profile, `noindex, nofollow` and `no-referrer`, and no analytics script; the route's headers; twelve addresses that
+// must answer as missing; no file of the release names an unlisted experiment; each opens cold and plays, its card says
+// what it is, no analytics of any kind, its package from its own folder alone; a word of the address is not taken; its
+// other tabs keep its path; the landing's place says what it is; the unlisted page elsewhere opens nothing; the public
+// pages refuse its package however asked. Planted, each caught: the analytics script on the unlisted page; the experiment
+// named in a list; the unlisted page taking a package from a word of its address; a public page playing a private
+// manifest; the route answering an address above a package's folder.
 // The browser's own request for /favicon.ico (no page asks for it) is said apart. --id is the release the pointer on disk
 // names unless given. Into DIR (out/check-site unless given) goes site-check.json; the planted copies are made in a folder
 // of their own under DIR and removed at the end.
