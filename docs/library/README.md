@@ -67,6 +67,7 @@ how to write one, the [glossary](GLOSSARY.md) defines the words, and
 
 | Page | In one sentence | Status |
 | --- | --- | --- |
+| [`cells.operator.continuum_field_exchange@1`](cells/operators/operator.continuum_field_exchange@1.md) | Moving or stationary cells exchange dissolved solutes with a three-dimensional diffusing grid through finite staging spaces, conserving matter and free energy across depletion, overlap, buffers, and boundary reservoirs. | Not stated |
 | [`cells.operator.ideal_osmosis_linear_compliance_water@1`](cells/operators/operator.ideal_osmosis_linear_compliance_water@1.md) | Water crosses each cell membrane toward the side with more dissolved particles, so cells swell or shrink until an elastic back-pressure balances that pull. | Not stated |
 | [`cells.operator.integer_unit_population@1`](cells/operators/operator.integer_unit_population@1.md) | A few membrane machines switch on and off one at a time, each working machine moves a dissolved substance across the membrane, and switching depends on how much is there. | Not stated |
 | [`cells.operator.neutral_arrival_labels@1`](cells/operators/operator.neutral_arrival_labels@1.md) | It follows when material of one substance arrived, by keeping each pool's shares of older and newer material, without changing how the substance behaves. | Not stated |
