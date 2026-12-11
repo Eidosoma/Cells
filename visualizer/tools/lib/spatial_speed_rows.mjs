@@ -95,23 +95,25 @@ export async function speedRows(t) {
       await readied();
       const said = await play();
       // At rest after the play (the field's rows read again while it played, and every chrome asked for soon built): the
-      // chrome built again at once says what the page says, word for word (the card, the legend, the bar): nothing the
-      // whole chrome once wrote at a field's change is left unsaid.
+      // chrome built again at once says what the page says, word for word (the card, the legend, the bar), and its parts
+      // stand where they stood, to a thousandth of a pixel (the cards, the legend, the bar, the button back to the list):
+      // nothing the whole chrome once wrote or fitted at a field's change is left unsaid or unfitted.
       const rest = await evaluate(`(async () => {
         const v = ${VIEWER};
         for (let k = 0; k < 600 && (v.chromeLater || v.current.waiting); k += 1) await new Promise((resolve) => setTimeout(resolve, 10));
         for (let k = 0; k < 3; k += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
         const text = () => [...v.shadowRoot.querySelectorAll("cells-legend, cells-panel, .card")].map((element) => element.textContent).join("\\n");
-        const before = text();
+        const places = () => [...v.shadowRoot.querySelectorAll("cells-legend, cells-panel, .card, .bar, .switch, .exp-back")].map((element) => { const r = element.getBoundingClientRect(); return [element.tagName, r.left, r.top, r.width, r.height].map((n) => (typeof n === "number" ? n.toFixed(3) : n)).join(","); }).join(" | ");
+        const before = text(), stood = places();
         v.renderChrome();
         // The card's cells and lines are filled once it stands (its readout, after the build), as the page's were.
         for (let k = 0; k < 3; k += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
-        const after = text();
+        const after = text(), stands = places();
         let at = 0;
         while (at < before.length && before[at] === after[at]) at += 1;
-        return { same: before === after, length: before.length, at, before: before.slice(Math.max(0, at - 60), at + 80), after: after.slice(Math.max(0, at - 60), at + 80) };
+        return { same: before === after && stood === stands, words: before === after, places: stood === stands, length: before.length, at, before: before.slice(Math.max(0, at - 60), at + 80), after: after.slice(Math.max(0, at - 60), at + 80), stood: stood === stands ? null : stood.slice(0, 400), stands: stood === stands ? null : stands.slice(0, 400) };
       })()`);
-      check(`speed: rest: at ${n} bodies, after the play, the chrome built again at once says what the page says, word for word (nothing the whole chrome wrote at a field's change is left unsaid)`, rest.same, JSON.stringify(rest));
+      check(`speed: rest: at ${n} bodies, after the play, the chrome built again at once says what the page says, word for word, its parts where they stood (nothing the whole chrome wrote or fitted at a field's change is left undone)`, rest.same, JSON.stringify(rest));
       check(`speed: frame: at ${n} bodies, over a play of the whole picture opened by its hint (its field's rows let go first, so that its words change as it plays), the page's chrome is built at no playing frame (the field's words are the legend's, drawn again alone), and the reader's tracks are touched again only where the chunks about the time changed (half the placings and more touch nothing)`, good(said), JSON.stringify(said));
       if (n === 32) {
         // Planted: a field's guest that asks for the whole chrome where its words change, as before this round.
