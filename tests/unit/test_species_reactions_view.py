@@ -108,8 +108,16 @@ def test_a_missing_declaration_is_refused_again(written, monkeypatch, tmp_path, 
 def test_the_declarations_manifest_reads_the_same_units_and_signs():
     (entry,) = (e for e in declarations.manifest()["pieces"] if e["declared_id"] == LAW)
     op = OPERATORS[LAW]
+    ext = sr.EXTENDED_OPERATOR
     assert {name: entry["units"][name] for name in READOUTS} == {
         name: unit for name, (unit, _) in READOUTS.items()
     }
+    assert entry["units"]["reaction_route_heat_pJ"] == ext.UNITS["reaction_route_heat_pJ"]
+    assert (
+        entry["units"]["reaction_dissipation_rate_pJ_per_s"]
+        == ext.UNITS["reaction_dissipation_rate_pJ_per_s"]
+    )
     assert entry["signs"] == json.loads(json.dumps(op.ORIENTATION))
-    assert entry["fields"]["record_kinds"] == dict(op.RECORD_KINDS)
+    assert entry["fields"]["record_kinds"] == {**op.RECORD_KINDS, **ext.RECORD_KINDS}
+    assert "reaction_route_heat_pJ" not in op.RECORD_KINDS
+    assert "reaction_dissipation_rate_pJ_per_s" not in op.RECORD_KINDS

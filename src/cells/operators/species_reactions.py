@@ -3448,3 +3448,9 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
 
 
 EXTENDED_OPERATOR = check_declarations(ExtendedLocalSpeciesReactions)()
+
+
+# Static subclass variant surfaced ONLY by cells.registry.declarations (cells.declarations@3);
+# runtime LocalSpeciesReactions / EXTENDED_OPERATOR declarations stay minimal per world for
+# exact D148 static-absence (0-diff jaxprs).
+LocalSpeciesReactions.MANIFEST_VARIANTS = (ExtendedLocalSpeciesReactions,)
