@@ -1478,6 +1478,15 @@ class Index:
         """An array's descriptor held to the contract: the descriptor with its whole numbers as integers, or None where it
         cannot be read on (the problem is said)."""
         report, file, field = self.package.report, self.file, f"arrays.{key}"
+        # An array's id is at most C.ID_LIMIT characters, of any words (D1 of the lead's review of
+        # the combined head, 11 December 2026: an id of a megabyte was written into the place and
+        # the sentence of each problem said of its 4,000 chunks, maps or shared bytes, and both
+        # validators ran out of memory). Past it the array is refused once, its id not written,
+        # before any loop over its chunks, maps or bytes.
+        if isinstance(key, str) and len(key) > C.ID_LIMIT:
+            said = f"an array's id is {len(key):,} characters long: an id has at most {C.ID_LIMIT}"
+            report.add("array.descriptor", f"{file}: {said}.", file, "arrays")
+            return None
         ok = isinstance(d, dict) and d.get("array_id") == key and isinstance(d.get("dtype"), str) and d["dtype"] in C.DTYPES and d.get("byte_order") == C.BYTE_ORDER and d.get("order") == C.ARRAY_ORDER
         shape, axes = (d.get("shape"), d.get("axes")) if isinstance(d, dict) else (None, None)
         ok = ok and isinstance(shape, list) and shape and all(C.count(n) for n in shape)
@@ -3001,6 +3010,13 @@ def check_entities(report, view, frames, file, required, example):
     for e, entity in enumerate(section(view, "entities")):
         at = f"entities[{e}]"
         named = entity.get("id") if isinstance(entity, dict) else None
+        # An entity's id is at most C.ID_LIMIT characters, of its looser words (D1 of the lead's
+        # review of the combined head): past it the entity is refused once, its id not written,
+        # and enters neither the entities nor the lives.
+        if isinstance(named, str) and len(named) > C.ID_LIMIT:
+            said = f"has an id {len(named):,} characters long: an id has at most {C.ID_LIMIT}"
+            report.add("entity.id", f"{file}: the entity at {at} {said}.", file, at)
+            continue
         if not (is_text(named) and not entities.declared(named)):
             report.add("entity.id", f"{file}: the entity at {at} has no id of its own.", file, at)
             continue

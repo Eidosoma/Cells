@@ -2286,7 +2286,7 @@ def checked_in_child(folder, memory=2 << 30, seconds=10.0):
 WALKS_LIMIT = 2.0
 
 
-def walked_in_child(folders, seconds=WALKS_LIMIT):
+def walked_in_child(folders, seconds=WALKS_LIMIT, memory=2 << 30):
     """V.check of each of `folders` in one bounded child, each held to `seconds` of its own (a
     signal, raising what the validator's handlers do not catch): for each, its codes, how many
     problems, and the last words of the last; or "late", or "memory"."""
@@ -2311,7 +2311,7 @@ def walked_in_child(folders, seconds=WALKS_LIMIT):
         "    signal.setitimer(signal.ITIMER_REAL, 0)\n"
         "    print(said)\n"
     )
-    said = bounded(code, seconds=seconds * len(folders) + 10)
+    said = bounded(code, seconds=seconds * len(folders) + 10, memory=memory)
     return None if said is None else said.splitlines()
 
 
@@ -2492,6 +2492,74 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     many = ",".join(["1e400"] * 1_000_000)
     path.write_text(f'{path.read_text().rstrip()[:-1]},"zz":[{many}]}}\n')
     assert checked_in_child(tmp_path / "kept", memory=144 << 20) == "[] 0\n"
+
+
+def test_an_id_past_the_limit_is_refused_once_and_written_nowhere(tmp_path):
+    # D1 of the lead's review of the combined head, 11 December 2026 (about 0.6 s, one child of
+    # 512 MiB, each toy given 2 s of its own): an array's id and an entity's id are held to
+    # C.ID_LIMIT characters too, each of its own looser words, and past it are refused once,
+    # neither written into the place or the sentence of the problems of its children. An array
+    # whose id is a megabyte and whose 1,000 chunks locate nothing is array.descriptor once (each
+    # chunk's place held the id: past the child's memory); an entity whose id is a megabyte and
+    # whose track's 1,000 entries each sample it outside its life is entity.id once, and enters
+    # neither the entities nor the lives, so its track names no declared entity (each entry's
+    # place held the id: past the child's memory).
+    write(tmp_path / "array")
+    index_path = next((tmp_path / "array" / "runs").glob("*/source_arrays.json"))
+    index = json.loads(index_path.read_bytes())
+    key = "a" * 1_000_000
+    index["arrays"][key] = {
+        "array_id": key, "dtype": "uint8", "byte_order": "little", "order": "C", "shape": [1000],
+        "axes": ["x"], "index_maps": {},
+        "chunks": [{"row_start": k, "row_count": 1} for k in range(1000)],
+    }
+    index_path.write_text(json.dumps(index, separators=(",", ":")) + "\n")
+    write(tmp_path / "entity")
+    run = next((tmp_path / "entity" / "runs").glob("*"))
+    names = ("view.json", "source_arrays.json")
+    view, index = (json.loads((run / name).read_bytes()) for name in names)
+    named = "e" * 1_000_000
+    life = {"birth_s": 0.9, "death_s": 1.0}
+    view["entities"].append(
+        {"id": named, "label": "Big", "type": "example.body", "instance_kind": "individual",
+         "lifetime": life}
+    )
+    if "lifetimes@1" not in view["required_capabilities"]:
+        view["required_capabilities"].append("lifetimes@1")
+    data, segments, entries = bytearray(), [], []
+    for k in range(1000):
+        time = k * 1e-4
+        for name, shape, value in ((f"et{k}", [1], time), (f"ev{k}", [1, 1], 1.0)):
+            source = {"kind": "raw", "resource": "data/e.bin", "byte_offset": len(data)}
+            source["byte_length"] = 8
+            data += struct.pack("<d", value)
+            axes = ["sample", "entity"][: len(shape)]
+            chunk = {"source": source, "row_start": 0, "row_count": 1}
+            chunk.update(time_min_s=time, time_max_s=time)
+            if name.startswith("ev"):
+                chunk.update(value_min=1.0, value_max=1.0)
+            index["arrays"][name] = {
+                "array_id": name, "dtype": "float64", "byte_order": "little", "order": "C",
+                "shape": shape, "axes": axes, "index_maps": {}, "chunks": [chunk],
+            }
+        support = {"start_s": time, "end_s": time, "end_inclusive": True}
+        segments.append({"segment_id": f"es{k}", "support": support, "time": f"et{k}"})
+        entry = {"segment_id": f"es{k}", "arrays": {"value": f"ev{k}"}}
+        entries.append({**entry, "interpolation": {"value": "hold"}})
+    (run / "data" / "e.bin").write_bytes(bytes(data))
+    digest = hashlib.sha256(data).hexdigest()
+    index["resources"]["data/e.bin"] = {"byte_length": len(data), "sha256": digest}
+    view["streams"].append({"stream_id": "es", "segments": segments})
+    quantity = {"meaning": "m", "unit": "1", "role": "state"}
+    view["tracks"].append(
+        {"track_id": "et", "kind": "quantity", "label": "E", "stream_id": "es",
+         "entity_ids": [named], "quantity": quantity, "origin": INVENTED, "segments": entries}
+    )
+    for name, document in (("view.json", view), ("source_arrays.json", index)):
+        (run / name).write_text(json.dumps(document, separators=(",", ":")) + "\n")
+    said = walked_in_child([tmp_path / "array", tmp_path / "entity"], memory=512 << 20)
+    once = "1, ': an id has at most 256.')"
+    assert said == [f"(['array.descriptor'], {once}", f"(['entity.id'], {once}"], said
 
 
 def test_chunks_that_share_bytes_are_refused_before_any_is_read(tmp_path):
