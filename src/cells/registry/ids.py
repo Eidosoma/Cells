@@ -20,6 +20,7 @@ registries and the parsers may both import it.
 """
 
 import re
+from functools import lru_cache
 from types import MappingProxyType
 from typing import NamedTuple
 
@@ -133,9 +134,27 @@ def own_word(value):
     return isinstance(value, str) and bool(re.fullmatch(_PART, value)) and value not in FAMILIES
 
 
+@lru_cache(maxsize=4096)
+def _reason_not_renamed(value, family, what):
+    match = _match(value)
+    if match is None:
+        shaped = _PIECE.fullmatch(value)
+        if shaped is not None:
+            return f"{value}: {shaped[2]} is not a family of the {NAMESPACE} namespace (D345)"
+        return f"{value} is not namespace.family.name@major (D345)"
+    if family not in (None, match[2]):
+        return f"{what}'s ID is {match[1]}.{family}.<name>@major"
+    return None
+
+
 def reason(value, *, family=None, what="a piece"):
     """Why `value` is not the ID of `what` (of `family`, where given), or None where it is: the one
     wording of a refusal."""
+    if type(value) is str:
+        if value in RENAMED:
+            return f"{value} was renamed {RENAMED[value]} (D345)"
+        if (family is None or type(family) is str) and type(what) is str:
+            return _reason_not_renamed(value, family, what)
     if isinstance(value, str) and value in RENAMED:
         return f"{value} was renamed {RENAMED[value]} (D345)"
     match = _match(value)

@@ -144,33 +144,39 @@ def admit(spec):
 
 
 def _window_checks(start, history, count, first_step, parameters, constants, *, checks):
-    """Every accepted row of one window through the model's device checks, by a scan.
+    """Every accepted row of one window through the model's device checks.
 
     Row 0 is the window's start, its own predecessor; history row k - 1 is row k, with
-    predecessor row k - 1. Rows past count (the window's real steps) are masked. Row k's
-    accepted-step count is first_step + k, the host check's value for it. Returns each check's
-    first failing row (-1: none), each diagnostic's maximum and each ledger's largest ratio to
-    its bound, over rows 0..count.
+    predecessor row k - 1. Rows past count (the window's real steps) are skipped without calling
+    `checks`. Row k's accepted-step count is first_step + k, the host check's value for it.
+    Returns each check's first failing row (-1: none), each diagnostic's maximum and each ledger's
+    largest ratio to its bound, over rows 0..count.
     """
     failed, maxima, ratios = checks(start, start, parameters, constants, first_step, margins=True)
     first = jnp.where(failed, 0, -1).astype(jnp.int64)
+    width = jax.tree.leaves(history)[0].shape[0]
+    limit = jnp.minimum(jnp.asarray(count, dtype=jnp.int64), jnp.int64(width))
 
-    def advance(carry, inputs):
-        previous, first, maxima, ratios = carry
-        row, index = inputs
+    def cond_fn(carry):
+        return carry[0] < limit
+
+    def body_fn(carry):
+        slot, previous, cur_first, cur_maxima, cur_ratios = carry
+        row = jax.tree.map(
+            lambda values: jax.lax.dynamic_index_in_dim(values, slot, axis=0, keepdims=False),
+            history,
+        )
+        index = slot + jnp.int64(1)
         failed, values, rate = checks(
             previous, row, parameters, constants, first_step + index, margins=True
         )
-        live = index <= count
-        first = jnp.where(live & (first < 0) & failed, index, first)
-        maxima = jnp.where(live, jnp.maximum(maxima, values), maxima)
-        ratios = jnp.where(live, jnp.maximum(ratios, rate), ratios)
-        return (row, first, maxima, ratios), None
+        nxt_first = jnp.where((cur_first < 0) & failed, index, cur_first)
+        nxt_maxima = jnp.maximum(cur_maxima, values)
+        nxt_ratios = jnp.maximum(cur_ratios, rate)
+        return (index, row, nxt_first, nxt_maxima, nxt_ratios)
 
-    width = jax.tree.leaves(history)[0].shape[0]
-    indices = jnp.arange(1, width + 1, dtype=jnp.int64)
-    (_, first, maxima, ratios), _ = jax.lax.scan(
-        advance, (start, first, maxima, ratios), (history, indices)
+    _, _, first, maxima, ratios = jax.lax.while_loop(
+        cond_fn, body_fn, (jnp.int64(0), start, first, maxima, ratios)
     )
     return first, maxima, ratios
 

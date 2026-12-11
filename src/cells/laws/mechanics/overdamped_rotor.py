@@ -456,7 +456,18 @@ def solve_coupled(eval_motor, w0, r_tilde, w_init, active_mask, *, xp=jnp):
         # If residual already at zero, best_w stays w; otherwise take best decreasing alpha.
         return xp.where(best_norm <= f_norm, best_w, w)
 
-    w = _loop(COUPLED_NEWTON_STEPS, step, xp.where(active_mask, w_init, 0.0), xp=xp)
+    w = xp.where(active_mask, w_init, 0.0)
+    if xp is np:
+        # Host-only exact bitwise fixed-point break: step(w) is pure and deterministic, so
+        # exact IEEE-754 bit identity guarantees step^k(w) == w to 0 ULP for all remaining steps.
+        for _ in range(COUPLED_NEWTON_STEPS):
+            next_w = step(w)
+            if np.array_equal(next_w, w) and next_w.tobytes() == w.tobytes():
+                w = next_w
+                break
+            w = next_w
+    else:
+        w = _loop(COUPLED_NEWTON_STEPS, step, w, xp=xp)
     plus, minus, j_net, d_neg = eval_motor(w)
     j_act = xp.where(active_mask, j_net, 0.0)
     res = xp.where(active_mask, w - w0_act - r_act @ j_act, 0.0)

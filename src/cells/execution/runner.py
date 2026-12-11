@@ -467,6 +467,7 @@ def _segment(spec, checkpoint, times, requested, record, *, started=None, window
     record.end("preparation", debug=later, steps=len(times) - 1, seconds=prepared - started)
     compile_seconds = 0.0
     window_history = None  # The window rollout's full-width device history (row checks).
+    history_steps = None  # Slice length on host view when a padded window has real_steps < width.
     # The step-doubled energy check (execution/energy_check.py): the model's checked step taken
     # whole and as two half steps, its per-step values beside the history. Without it every
     # rollout below is today's.
@@ -495,10 +496,19 @@ def _segment(spec, checkpoint, times, requested, record, *, started=None, window
             final_state, history, valid = outputs[:3]
             window_history = history
             real_steps = len(times) - 1
-            history = jax.tree.map(lambda values: values[:real_steps], history)
+            if real_steps < window_execution.width:
+                history_steps = real_steps
             if doubled:
-                energy_values = tuple(np.asarray(v)[:real_steps] for v in outputs[3])
-            failed = np.flatnonzero(~np.asarray(valid[:real_steps]))
+                energy_values = tuple(
+                    np.asarray(v)
+                    if real_steps == window_execution.width
+                    else np.asarray(v)[:real_steps]
+                    for v in outputs[3]
+                )
+            valid_host = np.asarray(valid)
+            failed = np.flatnonzero(
+                ~(valid_host if real_steps == window_execution.width else valid_host[:real_steps])
+            )
             if len(failed):
                 index = int(failed[0])
                 label = spec.execution.solver if hasattr(model, "checked_step") else "RK4"
@@ -593,10 +603,18 @@ def _segment(spec, checkpoint, times, requested, record, *, started=None, window
             )
             launched = (checks, pending, launch_started)
         transfer_started = perf_counter()
-        arrays = tuple(
-            np.concatenate((np.asarray(start)[None, :], np.asarray(values)), axis=0)
-            for start, values in zip(state, history, strict=True)
-        )
+        if history_steps is not None:
+            arrays = tuple(
+                np.concatenate(
+                    (np.asarray(start)[None, :], np.asarray(values)[:history_steps]), axis=0
+                )
+                for start, values in zip(state, history, strict=True)
+            )
+        else:
+            arrays = tuple(
+                np.concatenate((np.asarray(start)[None, :], np.asarray(values)), axis=0)
+                for start, values in zip(state, history, strict=True)
+            )
     else:
         launched = None
         transfer_started = perf_counter()
