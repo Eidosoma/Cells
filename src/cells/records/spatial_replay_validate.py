@@ -6604,7 +6604,16 @@ def check_detail(report, view, file, level, manifest=None, run=None):
             if stray:
                 what = {"tracks": "track", "entities": "entity", "representations": "shape"}.get(stray[0], stray[0])
                 report.add("detail.applies", f"{file}: the entry {entry['id']!r} of {name} applies to the {what} {stray[1]!r}, which the view does not declare.", file, f"{at}.applies_to.{stray[0]}")
-    physical = [track.get("track_id") for track in view.get("tracks") or [] if isinstance(track, dict) and isinstance(track.get("origin"), dict) and track["origin"].get("kind") in C.DETAIL_PHYSICAL_ORIGINS] if isinstance(view.get("tracks"), list) else []
+    # A track whose id is past ID_LIMIT is refused where it is declared (track.id) and is counted
+    # here neither: its id was quoted by detail.physical (the table of sets of the D3 round).
+    physical = [
+        track.get("track_id")
+        for track in view.get("tracks") or []
+        if isinstance(track, dict)
+        and isinstance(track.get("origin"), dict)
+        and track["origin"].get("kind") in C.DETAIL_PHYSICAL_ORIGINS
+        and not (isinstance(track.get("track_id"), str) and len(track["track_id"]) > C.ID_LIMIT)
+    ] if isinstance(view.get("tracks"), list) else []
     if physical and not detail["physical_approximation"]:
         report.add("detail.physical", f"{file}: the track {physical[0]!r} is {' or '.join(C.DETAIL_PHYSICAL_ORIGINS)}, and the view declares no physical approximation.", file, "detail.physical_approximation")
 
