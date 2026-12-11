@@ -114,7 +114,7 @@ $$\Delta g_r^\circ = \sum_s \nu_{r,s}\frac{\mu_s^\circ(c_0)}{RT}, \qquad X_r(\ma
 Hill modulation product $\Phi_r(\mathbf{c}) \in (0, 1]$ (1, activating
 $x^n/(K^n + x^n)$ or inhibiting $K^n/(K^n + x^n)$ with $K > 0$ mM and $n > 0$):
 
-1. *Driven `mass_action`* ($\sum_s \alpha_{r,s} \le 3$, rate constant $k_r \ge 0$
+1. *Driven `mass_action`* (order $q = \sum_s \alpha_{r,s} \le 3$, rate constant $k_r \ge 0$
    $\text{mM}^{1-q}/\text{s}$): $J_r = m_r \Phi_r k_r V_i \prod_s c_s^{\alpha_{r,s}}$ (fmol/s).
 2. *Driven `michaelis_menten`* (reactants $\{S: 1\}$, $K_M > 0$ mM):
    $J_r = m_r \Phi_r \kappa_r c_S / (K_M + c_S)$ (fmol/s), with catalytic scale
@@ -126,11 +126,12 @@ $x^n/(K^n + x^n)$ or inhibiting $K^n/(K^n + x^n)$ with $K > 0$ mM and $n > 0$):
    (fmol/s).
 4. *FR-89 passive `cells.species_reaction.reversible_saturable_detailed_balance@1`* (dispatched
    statically to `ExtendedLocalSpeciesReactions`; closed, $1 \le \sum\alpha, \sum\beta \le 12$,
-   optional read-only catalyst $E$, per-species Michaelis saturation map `saturation_mM`
-   $K_{r,s} > 0$ mM over any subset $\mathcal{S}_r$ of participating species, `denominator`
-   $\in \{\text{"common\_modular"}, \text{"independent"}\}$, integer Horiuti–Boreskov
-   `affinity_share` $m \in [1, 8]$, and strictly positive Hill or leaky basal-Hill factors
-   $\Phi_{\text{mod},r} \in (0, 1]$ with $b_f \in [0, 1)$). With per-share exponents
+   strictly positive rate parameter $k_{\text{cat}} > 0$ $\text{s}^{-1}$ with read-only catalyst $E$
+   or $V_{\max} > 0$ mM/s when uncatalysed giving $\kappa_r > 0$ fmol/s, per-species Michaelis
+   saturation map `saturation_mM` $K_{r,s} > 0$ mM over any subset $\mathcal{S}_r$ of participating
+   species, `denominator` $\in \{\text{"common\_modular"}, \text{"independent"}\}$, integer
+   Horiuti–Boreskov `affinity_share` $m \in [1, 8]$, and strictly positive Hill or leaky basal-Hill
+   factors $\Phi_{\text{mod},r} \in (0, 1]$ with $b_f \in [0, 1)$). With per-share exponents
    $\tilde\alpha_{r,s} = \alpha_{r,s}/m$, $\tilde\beta_{r,s} = \beta_{r,s}/m$,
    $y_r = X_r / m$, log-space ratios $u_{r,s} = \ln c_s - \ln K_{r,s}^{\text{eff}}$ (using
    $K_{r,s}$ for $s \in \mathcal{S}_r$ and $c_0$ otherwise), and bind-time static Haldane log-ratio
@@ -142,8 +143,9 @@ $$J_r = \frac{m_r \kappa_r \Phi_{\text{mod},r}}{D_r}\bigl(N_{+,r} - N_{-,r}\bigr
    (`common_modular`) or
    $D_r = \prod_{s \in \mathcal{S}_r}(1 + c_s/K_{r,s})^{\tilde\alpha_{r,s} + \tilde\beta_{r,s}}$
    (`independent`), evaluated in log space via $\operatorname{logaddexp}$, $\operatorname{expm1}$,
-   and $\operatorname{log1p}$ so $J_r = 0 \iff X_r = 0$ and the exact unidirectional split
-   $(J_r^+, J_r^-)$ closes both one-way labels and detailed balance.
+   and $\operatorname{log1p}$ so $J_r = 0 \iff X_r = 0$ on active routes ($m_r > 0$, with
+   $J_r = J_r^+ = J_r^- = 0$ when $m_r = 0$) and the exact unidirectional split $(J_r^+, J_r^-)$
+   closes both one-way labels and detailed balance.
 
 **Strang-split SSPRK(3,3) half-step and stage bounds.** Around each transport step of length
 $\Delta t$ (s), each half-step of duration $h = \Delta t / 2$ (s) advances every node by
@@ -151,12 +153,19 @@ three-stage SSPRK(3,3):
 
 $$Y_1 = n, \qquad Y_2 = n + h\,\nu J(Y_1), \qquad Y_3 = n + \tfrac{h}{4}\,\nu\bigl(J(Y_1) + J(Y_2)\bigr), \qquad \Delta\xi = \tfrac{h}{6}\bigl(J(Y_1) + J(Y_2) + 4 J(Y_3)\bigr), \qquad \Delta n = \nu\,\Delta\xi.$$
 
-Every stage enforces unidirectional SSP positivity $h \max_{s,i} L_{s,i}(Y_k) \le 1/2$ and strict
-positivity of all stages and endpoints. `ExtendedLocalSpeciesReactions` additionally enforces the
-$O(\text{entries})$ equilibrium spectral contraction bound $h \max_i \rho_{\text{bound}, i}(Y_k) \le 1$
-(where $\rho_{\text{bound}, i} = \min(\sum_{r\text{ at }i}\Lambda_r,\; \max_s G_{s,i})$) and the
-rapid proton-buffer lag envelope at routed buffered nodes. Inactive routes and idle steps preserve
-state arrays bit for bit.
+Every stage enforces unidirectional SSP positivity $h \max_{s,i} L_{s,i}(Y_k) \le 1/2$ (with
+unidirectional depletion load $L_{s,i}$ in $\text{s}^{-1}$), the rapid proton-buffer lag envelope
+on buffered nodes (restricted to routed buffered nodes via `reaction_routed_node_mask` on
+`ExtendedLocalSpeciesReactions` so unrouted buffered outside nodes such as exterior continuum ports
+are skipped), and strict positivity of all stages and endpoints (except on declared neutral
+`initially_empty` finite extracellular rows under legacy driven `mass_action`, where exact zero is
+admitted). `ExtendedLocalSpeciesReactions` additionally enforces the $O(\text{entries})$ spectral
+bound $h \max_i \rho_{\text{bound}, i}(Y_k) \le 1$, where
+$\rho_{\text{bound}, i} = \min(\sum_{r\text{ at }i}\Lambda_r,\; \max_s G_{s,i})$ (with
+$\Lambda_r, G_{s,i}, \rho_{\text{bound}, i}$ in $\text{s}^{-1}$); monotone contraction is proved in
+the equilibrium-linearization domain ($X_r = 0$), while away from equilibrium the bound acts as an
+$O(\text{entries})$ stiffness guard backed by the direct fail-closed per-half-step passive-heat
+checks below. Inactive routes and idle steps preserve state arrays bit for bit.
 
 **Free-energy, heat, work, and per-route diagnostics.** Over each half-step, the exact free-energy
 change on touched rows at node $i$ is
@@ -173,15 +182,17 @@ checks raw passive-only $-\Delta G_i^* \ge -10^{-12}$ pJ and per-route $H_r \ge 
 fail-closed with zero silent clamping, books cumulative diagnostic per-route heat in
 `reaction_route_heat_pJ` (outside `HEAT_FIELDS`, summing to $H_i$ without double-counting the
 energy ledger), and reports instantaneous dissipation
-`reaction_dissipation_rate_pJ_per_s` $= RT\,J_r A_r \ge 0$ (pJ/s).
+`reaction_dissipation_rate_pJ_per_s` $= J_r A_r = RT\,J_r(A_r/RT) = -RT\,J_r X_r \ge 0$ (pJ/s) on
+active passive routes ($0$ on driven or inactive routes).
 
 **Refused, never repaired ([refusal](../../GLOSSARY.md#refusal)):** charge-changing reactions,
 moiety-violating closed reactions (local or model-level), open passive reactions, held-bath sites,
 RK4, non-CPU or driven/open/template networks beside proton buffers or rotors, molecularity above
 3 (legacy) or 12 (FR-89), `affinity_share` outside `1..8`, denominators other than
 `"common_modular"` or `"independent"`, invalid `saturation_mM` or `basal_fraction`, conflicting
-`catalyst`/rate keys, turnover co-writers, volume changers other than water or on buffered/routed
-nodes, multi-ligand reacting buffers, direct reaction routes on continuum staging ports, and any
+`catalyst`/rate keys, turnover co-writers, non-water volume changers on read or routed nodes, water
+ordered after the reaction network, any volume changer (including water) beside proton buffers or
+rotors, multi-ligand reacting buffers, direct reaction routes on continuum staging ports, and any
 runtime positivity, stage-bound, spectral-bound, buffer-lag, or passive-heat violation.
 
 **Assumptions and what it leaves out:** well-mixed local nodes, ideal dilute or monoprotic
@@ -237,9 +248,10 @@ Declared test: not yet extracted; the composite's operator contract has no test 
 - **Static absence:** legacy and non-FR-89 worlds dispatch to minimal `LocalSpeciesReactions` with
   zero compiled-graph diff and zero extra state or layout arrays.
 - **Recorded evidence, with its scope:** initial shared-inventory reactions (D152, `mg0c-turing-v1`),
-  sparse per-entry scaling (FR-43 / D315 / D466), exchangeable-label stages (FR-58), and FR-89
-  reversible saturable metabolic networks (D497) are logged in [Progress](../../../../PROGRESS.md).
-  No qualification status level is claimed on this page.
+  FR-43 / D315, and exchangeable-label stages (FR-58) are logged in
+  [the November 2026 progress archive](../../../history/PROGRESS_2026-11-08_TO_2026-11-25.md), and
+  sparse per-entry scaling (D466) and FR-89 reversible saturable metabolic networks (D497) in
+  [Progress](../../../../PROGRESS.md). No qualification status level is claimed on this page.
 
 ## Status
 
