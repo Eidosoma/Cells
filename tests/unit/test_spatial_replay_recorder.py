@@ -2566,14 +2566,15 @@ def test_what_a_problem_holds_is_bounded_where_it_is_made(tmp_path):
     # The root of D1 of the lead's review of the combined head, 11 December 2026 (about 0.1 s): a
     # word of a document written whole into each of many problems has cost its length times their
     # count four times. What a problem holds is now bounded where it is made: its sentence cut at
-    # SENTENCE_LIMIT (as it was) and its place too, each part longer than C.ID_LIMIT cut to its ends
-    # with its length said (bounded_place); and a namespaced word is held to C.ID_LIMIT. A key of a
-    # megabyte that is a path of a machine: its place 293 characters (a megabyte before); an
+    # SENTENCE_LIMIT (as it was), its place and its file at PLACE_LIMIT, cut to their ends with
+    # their length said (bounded_place, which leaves a place so cut as it is); and a namespaced
+    # word is held to C.ID_LIMIT. A key of a megabyte of dots that is a path of a machine: its
+    # place 920 characters (a megabyte before, and after a cut of each long part alone); an
     # event's kind of 301 characters: event.field (taken before).
     write(tmp_path / "toy")
     view_path = next((tmp_path / "toy" / "runs").glob("*/view.json"))
     text = view_path.read_text().rstrip()
-    view_path.write_text(f'{text[:-1]},"/home/{"x" * 1_000_000}":1}}\n')
+    view_path.write_text(f'{text[:-1]},"/home/{"x." * 500_000}":1}}\n')
     events_path = next((tmp_path / "toy" / "runs").glob("*/events.json"))
     events = json.loads(events_path.read_bytes())
     events["events"][0]["kind"] = "a" * 150 + "." + "b" * 150
@@ -2581,9 +2582,9 @@ def test_what_a_problem_holds_is_bounded_where_it_is_made(tmp_path):
     problems = V.check(tmp_path / "toy")["problems"]
     places = {item["code"]: item["field"] for item in problems}
     assert set(places) == {"machine.path", "event.field"}, problems
-    cut = "…(1,000,006 characters)…"
-    assert len(places["machine.path"]) == 2 * (C.ID_LIMIT // 2) + len(cut)
-    assert places["machine.path"].endswith("x" * (C.ID_LIMIT // 2))
+    place = places["machine.path"]
+    assert place == f"/home/{'x.' * 221}…(1,000,006 characters)…{'x.' * 224}", place[:500]
+    assert V.bounded_place(place) == place
 
 
 def test_chunks_that_share_bytes_are_refused_before_any_is_read(tmp_path):

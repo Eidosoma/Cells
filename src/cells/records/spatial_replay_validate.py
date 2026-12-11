@@ -114,6 +114,11 @@ def member_bytes(archive, info, claim):
 
 
 SENTENCE_LIMIT = 2_000
+# The place and the file a problem names are said in at most PLACE_LIMIT characters: a longer one
+# is cut to its first and last PLACE_ENDS with its length said between them (bounded_place). The
+# reader's validator holds the same (contract.js, PLACE_LIMIT).
+PLACE_LIMIT = 4 * C.ID_LIMIT
+PLACE_ENDS = 448
 # A path of a machine: a home, a mount or another root folder of one, or a drive letter (ASCII classes: the reader's
 # validator matches the same strings).
 MACHINE = re.compile(C.MACHINE_PATTERN, re.ASCII)
@@ -622,30 +627,33 @@ class Report:
 
     def add(self, code, says, file=None, field=None):
         # What a problem holds is bounded where it is made: its sentence cut at SENTENCE_LIMIT,
-        # and its place at bounded_place (the root of D1 of the lead's review of the combined
-        # head, 11 December 2026: a word of a document written whole into each of many problems).
-        if len(says) > SENTENCE_LIMIT:
-            says = says[:SENTENCE_LIMIT] + " ..."
-        item = {"code": code, "file": file, "field": bounded_place(field), "says": says}
+        # its place and its file at PLACE_LIMIT (the root of D1 of the lead's review of the
+        # combined head, 11 December 2026: a word of a document written whole into each of many
+        # problems).
+        says, file, field = cut_sentence(says), bounded_place(file), bounded_place(field)
+        item = {"code": code, "file": file, "field": field, "says": says}
         (self.problems if CODES[code][0] == "problem" else self.notes).append(item)
 
 
-def bounded_place(field):
-    """The place a problem names, each of its parts (between dots) longer than C.ID_LIMIT
-    characters cut to its first and last C.ID_LIMIT // 2 with its length said between them
-    (``<first 128>...(1,000,000 characters)...<last 128>``), so that what a problem holds is
-    bounded where it is made; a place of no part so long is as it was. Two places stay apart
-    wherever their parts differ outside a long part's middle or in its length, an index after it
-    among them (the reader's keys of its problems, F11, are made of the place so bounded, as its
-    validator bounds it alike: contract.js, boundedPlace). Every place of every fixture is as it
-    was: none has a part near the limit."""
-    if not isinstance(field, str) or len(field) <= C.ID_LIMIT:
-        return field
-    half = C.ID_LIMIT // 2
-    cut = "{}\u2026({:,} characters)\u2026{}"
-    parts = field.split(".")
-    long = C.ID_LIMIT
-    return ".".join(p if len(p) <= long else cut.format(p[:half], len(p), p[-half:]) for p in parts)
+def cut_sentence(says):
+    """A sentence as a report says it: its first SENTENCE_LIMIT characters, the rest as " ..."."""
+    return says[:SENTENCE_LIMIT] + " ..." if len(says) > SENTENCE_LIMIT else says
+
+
+def bounded_place(words):
+    """The place or the file a problem names, as it is said: at most PLACE_LIMIT characters, a
+    longer one cut to its first and last PLACE_ENDS with its length said between them
+    (``<first 448>\u2026(1,000,017 characters)\u2026<last 448>``), so that what a problem holds is
+    bounded where it is made, however its words are made (a part between dots cut alone left a
+    megabyte of dots whole). What is so cut is shorter than PLACE_LIMIT, so a place bounded twice
+    is bounded once. Two places stay apart wherever they differ in their first or last 448
+    characters or in their length, an index at the end among them (the reader's keys of its
+    problems, F11, are made of the place so bounded, as its validator bounds it alike:
+    contract.js, boundedPlace). Every place and file of every fixture is as it was: none is near
+    the limit."""
+    if not isinstance(words, str) or len(words) <= PLACE_LIMIT:
+        return words
+    return f"{words[:PLACE_ENDS]}\u2026({len(words):,} characters)\u2026{words[-PLACE_ENDS:]}"
 
 
 def is_text(value):
@@ -806,7 +814,7 @@ def finite_said(report):
         if item["code"] != "value.finite" and isinstance(field, str) and field in over:
             said = "holds a number of JSON that is not finite (too large for a 64-bit number),"
             item["code"] = "value.finite"
-            item["says"] = f"{item['file']}: {field} {said} where a number is read."
+            item["says"] = cut_sentence(f"{item['file']}: {field} {said} where a number is read.")
 
 
 def machine_paths(data, at=None, walk=dict.items):
