@@ -742,6 +742,9 @@ def run_and_record(
     source: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run the coupled bioenergetic swimmers live session and export a checked @3 package."""
+    import jax
+
+    jax.config.update("jax_enable_x64", True)
     out = Path(out_dir)
     if created_utc is None:
         created_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -848,7 +851,7 @@ def run_and_record(
         ],
     )
 
-    policy = WindowPolicy(window_steps=8, row_checks="device")
+    policy = WindowPolicy(window_steps=8, row_checks="device" if jit else "host")
     total_wraps = 0
     total_reflections = 0
     min_sigma = 1.0
@@ -1067,9 +1070,6 @@ def main(argv: list[str] | None = None) -> int:
         help="storage dtype for 3D field arrays",
     )
     args = parser.parse_args(argv)
-    import jax
-
-    jax.config.update("jax_enable_x64", True)
     if args.out.exists():
         print(f"{args.out} is there already: nothing is written over", file=sys.stderr)
         return 2

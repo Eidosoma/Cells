@@ -1059,6 +1059,10 @@ class _StreamingArrays:
         self._offset += nbytes
         return rec.data_file(self._file_number), byte_offset, nbytes
 
+    def _require_open(self) -> None:
+        if self._closed:
+            raise RecordingRefused("streaming array sink is already closed")
+
     def open_streamed(
         self,
         array_id: str,
@@ -1070,6 +1074,7 @@ class _StreamingArrays:
         chunk_bytes: int,
         track_range: bool = True,
     ) -> str:
+        self._require_open()
         _checked_id(array_id, "streamed array_id")
         if array_id in self._taken_ids:
             raise RecordingRefused(f"array id {array_id!r} used twice")
@@ -1096,6 +1101,7 @@ class _StreamingArrays:
         return array_id
 
     def append_row(self, array_id: str, values: np.ndarray, time_s: float) -> None:
+        self._require_open()
         buf = self._streamed[array_id]
         arr = np.asarray(values)
         if arr.shape != buf.tail_shape:
@@ -1168,6 +1174,7 @@ class _StreamingArrays:
         range_needed: bool = False,
         mask: np.ndarray | None = None,
     ) -> str:
+        self._require_open()
         _checked_id(array_id, "array_id")
         if array_id in self._taken_ids:
             raise RecordingRefused(f"array id {array_id!r} used twice")
@@ -1245,6 +1252,7 @@ class _StreamingArrays:
         return bool(self._descriptors or self._streamed)
 
     def finish(self, run_id: str) -> dict[str, Any]:
+        self._require_open()
         for buf in self._streamed.values():
             self._flush_streamed(buf)
             self._descriptors[buf.array_id] = {
@@ -1283,7 +1291,6 @@ class _StreamingArrays:
 class _ParsedContinuumSpec:
     """Host-only summary extracted from a SimulationSpec dict without importing engine modules."""
 
-    raw_dict: dict[str, Any]
     model_id: str
     inner_model_id: str
     definition_sha256: str | None
@@ -1298,28 +1305,21 @@ class _ParsedContinuumSpec:
     grid_low_m: tuple[float, float, float]
     grid_spacing_m: tuple[float, float, float]
     voxel_volume_pL: float
-    boundaries: dict[str, dict[str, Any]]
     face_flux_readout: str
     overlap_mode: str
     electrolyte: dict[str, Any] | None
     grid_species_ids: tuple[str, ...]
     all_species_ids: tuple[str, ...]
     port_ids: tuple[str, ...]
-    port_outside_nodes: tuple[str, ...]
     port_initial_positions_m: dict[str, tuple[float, float, float]]
-    port_footprints: tuple[str, ...]
     k_exch: int
     cell_ids: tuple[str, ...]
     cell_volumes_pL: np.ndarray
     cell_initial_amount_fmol: np.ndarray  # [S_all, C]
-    membrane_ids: tuple[str, ...]
-    membrane_inside: tuple[str, ...]
-    membrane_outside: tuple[str, ...]
     cell_primary_membrane_idx: dict[str, int]
     port_owner_cells: tuple[tuple[str, ...], ...]
     collapse_ports_to_cells: bool
     rotor_ids: tuple[str, ...]
-    rotor_hosts: tuple[str, ...]
     rotor_owner_cell: dict[str, str]
     rotor_initial_directions: dict[str, int]
     rotor_initial_torques: dict[str, float]
@@ -1333,7 +1333,6 @@ class _ParsedContinuumSpec:
     piece_ids_bio: tuple[tuple[str, str], ...]
     piece_ids_rotors: tuple[tuple[str, str], ...]
     piece_ids_field: tuple[tuple[str, str], ...]
-    has_reactions: bool
 
 
 def _spec_to_dict(spec: Any) -> tuple[dict[str, Any], str | None]:
@@ -1405,7 +1404,6 @@ def _extract_spec_info(spec: Any) -> _ParsedContinuumSpec:
         raise RecordingRefused("continuum_field_exchange@1 declares no ports")
     port_ids = tuple(str(pt["id"]) for pt in ports)
     port_outside_nodes = tuple(str(pt["outside_node"]) for pt in ports)
-    port_footprints = tuple(str(pt["footprint"]["law"]) for pt in ports)
     k_set = {int(pt["exchange_interval_steps"]) for pt in ports}
     if len(k_set) != 1 or next(iter(k_set)) < 1:
         raise RecordingRefused(f"unsupported exchange_interval_steps set: {sorted(k_set)}")
@@ -1445,9 +1443,6 @@ def _extract_spec_info(spec: Any) -> _ParsedContinuumSpec:
             cell_init_amt[si, ci] = float(init_map.get(sname, 0.0))
 
     membranes_raw = list(model.get("membranes", ()))
-    membrane_ids = tuple(str(m["id"]) for m in membranes_raw)
-    membrane_inside = tuple(str(m["inside"]) for m in membranes_raw)
-    membrane_outside = tuple(str(m["outside"]) for m in membranes_raw)
     mem_by_id = {str(m["id"]): m for m in membranes_raw}
 
     # Map each port to owning cell(s) via membranes
@@ -1564,7 +1559,6 @@ def _extract_spec_info(spec: Any) -> _ParsedContinuumSpec:
                 _add_piece(rotor_pieces, seen_r, pop.get("law"), "law")
 
     return _ParsedContinuumSpec(
-        raw_dict=raw,
         model_id=model_id,
         inner_model_id=inner_model_id,
         definition_sha256=fp,
@@ -1579,28 +1573,21 @@ def _extract_spec_info(spec: Any) -> _ParsedContinuumSpec:
         grid_low_m=(low_m[0], low_m[1], low_m[2]),
         grid_spacing_m=(spacing_m[0], spacing_m[1], spacing_m[2]),
         voxel_volume_pL=v_vox,
-        boundaries=boundaries,
         face_flux_readout=face_flux_readout,
         overlap_mode=overlap_mode,
         electrolyte=electrolyte,
         grid_species_ids=grid_species_ids,
         all_species_ids=all_species_ids,
         port_ids=port_ids,
-        port_outside_nodes=port_outside_nodes,
         port_initial_positions_m=port_init_pos,
-        port_footprints=port_footprints,
         k_exch=k_exch,
         cell_ids=cell_ids,
         cell_volumes_pL=cell_vols,
         cell_initial_amount_fmol=cell_init_amt,
-        membrane_ids=membrane_ids,
-        membrane_inside=membrane_inside,
-        membrane_outside=membrane_outside,
         cell_primary_membrane_idx=cell_primary_mem,
         port_owner_cells=port_owner_cells,
         collapse_ports_to_cells=collapse,
         rotor_ids=rotor_ids,
-        rotor_hosts=rotor_hosts,
         rotor_owner_cell=rotor_owner_cell,
         rotor_initial_directions=r_init_dir,
         rotor_initial_torques=r_init_trq,
@@ -1614,7 +1601,6 @@ def _extract_spec_info(spec: Any) -> _ParsedContinuumSpec:
         piece_ids_bio=tuple(bio_pieces),
         piece_ids_rotors=tuple(rotor_pieces),
         piece_ids_field=tuple(field_pieces),
-        has_reactions=has_rxns,
     )
 
 
@@ -1695,6 +1681,55 @@ def _validate_options(
             raise RecordingRefused(
                 f"include_intracellular_species names unknown model species {sp!r}"
             )
+    if len(set(options.include_intracellular_species)) != len(
+        options.include_intracellular_species
+    ):
+        raise RecordingRefused(
+            "options.include_intracellular_species contains duplicate species IDs"
+        )
+
+    ext_cl = parsed.exterior_closure
+    will_emit_field_pH = bool(
+        ext_cl is not None
+        and options.include_derived_pH
+        and ext_cl.proton_name is not None
+        and ext_cl.proton_name in parsed.grid_species_ids
+    )
+    if options.primary_field_species is not None:
+        if not isinstance(options.primary_field_species, str) or not options.primary_field_species:
+            raise RecordingRefused(
+                f"options.primary_field_species must be None or a non-empty string, "
+                f"got {options.primary_field_species!r}"
+            )
+        if options.primary_field_species == "pH":
+            if not will_emit_field_pH and "pH" not in exported_species:
+                raise RecordingRefused(
+                    "options.primary_field_species='pH' requires a buffered exterior proton "
+                    "closure with include_derived_pH=True"
+                )
+        elif options.primary_field_species not in exported_species:
+            hint_ph = " (or 'pH')" if will_emit_field_pH else ""
+            raise RecordingRefused(
+                f"options.primary_field_species={options.primary_field_species!r} is not in "
+                f"exported grid species {list(exported_species)!r}{hint_ph}"
+            )
+
+    if options.focal_cell_id is not None:
+        if not isinstance(options.focal_cell_id, str) or not options.focal_cell_id:
+            raise RecordingRefused(
+                f"options.focal_cell_id must be None or a non-empty string, "
+                f"got {options.focal_cell_id!r}"
+            )
+        _replay_id(options.focal_cell_id)
+        valid_focal = set(parsed.cell_ids) | set(parsed.port_ids)
+        if not parsed.collapse_ports_to_cells:
+            valid_focal |= {f"port-{_replay_id(pid)}" for pid in parsed.port_ids}
+        if options.focal_cell_id not in valid_focal:
+            raise RecordingRefused(
+                f"options.focal_cell_id={options.focal_cell_id!r} does not match any "
+                f"declared cell ID {list(parsed.cell_ids)!r} or port ID "
+                f"{list(parsed.port_ids)!r}"
+            )
 
     for cid, geom in options.body_geometry.items():
         if cid not in parsed.cell_ids or geom.cell_id != cid:
@@ -1720,10 +1755,31 @@ def _validate_options(
                 raise RecordingRefused(
                     f"body_geometry[{cid!r}]: rod_bacterium requires shape_kind='capsule'"
                 )
+            if not parsed.collapse_ports_to_cells:
+                raise RecordingRefused(
+                    f"body_geometry[{cid!r}]: body_model_kind={geom.body_model_kind!r} "
+                    "requires a 1-port-per-cell layout"
+                )
             if geom.stands_for not in C.BODY_KINDS["rod_bacterium"]["surfaces"]:
                 raise RecordingRefused(f"invalid stands_for {geom.stands_for!r}")
             if geom.taxon is not None:
                 rec.check_taxon(geom.taxon, f"body_geometry[{cid!r}].taxon")
+            if geom.envelope_track_species is not None and (
+                geom.envelope_track_species not in exported_species
+                and not (geom.envelope_track_species == "pH" and will_emit_field_pH)
+            ):
+                raise RecordingRefused(
+                    f"body_geometry[{cid!r}].envelope_track_species="
+                    f"{geom.envelope_track_species!r} is not an exported sampled species"
+                )
+            if geom.cytoplasm_track_species is not None and (
+                geom.cytoplasm_track_species not in options.include_intracellular_species
+                and geom.cytoplasm_track_species != "pH"
+            ):
+                raise RecordingRefused(
+                    f"body_geometry[{cid!r}].cytoplasm_track_species="
+                    f"{geom.cytoplasm_track_species!r} is not in include_intracellular_species"
+                )
         for rid, (mpos, mquat) in geom.rotor_mounts.items():
             if rid not in parsed.rotor_ids:
                 raise RecordingRefused(f"rotor_mounts names unknown rotor {rid!r}")
@@ -1799,14 +1855,16 @@ class _RunBuilder:
         *,
         run_manifest_sha256: str | None = None,
         resource_limit: int = C.RESOURCE_LIMIT,
+        parsed: _ParsedContinuumSpec | None = None,
+        validated: tuple[str, str, tuple[str, ...]] | None = None,
     ):
         self._run_folder = Path(run_folder)
-        self._parsed = _extract_spec_info(spec)
+        self._parsed = _extract_spec_info(spec) if parsed is None else parsed
         self._options = options
         self._source_statement = dict(source_statement)
         self._run_manifest_sha256 = run_manifest_sha256
-        self._run_id, self._case_id, self._exported_species = _validate_options(
-            options, self._parsed
+        self._run_id, self._case_id, self._exported_species = (
+            _validate_options(options, self._parsed) if validated is None else validated
         )
         self._scale_L = _LENGTH_SCALE[options.length_unit]
         self._effective_fields_budget = min(int(options.fields_byte_budget), C.FIELDS_LIMIT)
@@ -1855,8 +1913,15 @@ class _RunBuilder:
         all_sp_index = {s: i for i, s in enumerate(self._parsed.all_species_ids)}
         self._intra_all_idx = [all_sp_index[s] for s in options.include_intracellular_species]
 
-        # Derived Phase 2b fields
+        # Derived Phase 2b fields & grid positivity partitions (binders allow >= 0.0)
         ext_cl = self._parsed.exterior_closure
+        binder_idx_set = set(ext_cl.bind_indices) if ext_cl is not None else set()
+        self._grid_nonneg_rows = tuple(
+            i for i in range(len(self._parsed.grid_species_ids)) if i in binder_idx_set
+        )
+        self._grid_pos_rows = tuple(
+            i for i in range(len(self._parsed.grid_species_ids)) if i not in binder_idx_set
+        )
         self._derived_free_species: tuple[str, ...] = ()
         self._emit_field_pH = False
         if ext_cl is not None:
@@ -1943,7 +2008,7 @@ class _RunBuilder:
         self._initialized = False
         self._has_orientations: bool | None = None
         self._pose_origin_kind: str = "prescribed"
-        self._prev_quats: list[np.ndarray | None] = [None] * len(self._parsed.port_ids)
+        self._prev_cell_quats: dict[str, np.ndarray] = {}
         self._last_positions_m: np.ndarray = np.array(
             [self._parsed.port_initial_positions_m[pid] for pid in self._parsed.port_ids],
             dtype=np.float64,
@@ -1952,7 +2017,8 @@ class _RunBuilder:
         # Bodies stream buffers
         self._bodies_times: list[float] = []
         self._bodies_positions: list[np.ndarray] = []  # [P, 3] in length_unit
-        self._bodies_quats: list[np.ndarray] = []  # [P, 4] xyzw
+        self._bodies_quats: list[np.ndarray] = []  # [P, 4] xyzw (port-ordered)
+        self._bodies_cell_quats: list[dict[str, np.ndarray]] = []  # {cell_id: [4] xyzw}
         self._bodies_sampled: list[np.ndarray] = []  # [S_exp, P]
         self._bodies_sampled_pH: list[np.ndarray] = []  # [P]
         self._bodies_sigma: list[np.ndarray] = []  # [P]
@@ -1982,13 +2048,13 @@ class _RunBuilder:
 
         # Field stream scalar buffers (3D voxels go directly into self._arrays)
         self._field_times: list[float] = []
-        self._field_totals: list[np.ndarray] = []  # [S_exp]
         self._res_amounts: list[np.ndarray] = []  # [S_exp, R]
         self._res_concs: list[np.ndarray] = []  # [S_exp, R]
         self._res_deltas: list[np.ndarray] = []  # [S_exp, R]
         self._has_res_data = False
         self._bflux_rows: list[np.ndarray] = []  # [S_exp, 6]
         self._bflux_valid: list[int] = []
+        self._bflux_stride_accum: np.ndarray | None = None
         self._has_bflux = False
 
         # Exchange stream buffers
@@ -2002,6 +2068,7 @@ class _RunBuilder:
 
         # Exchange-interval tracking
         self._last_field_step: int = -1
+        self._last_exch_boundary_time: float = 0.0
         self._interval_index: int = 0
         self._prev_interval_grid: np.ndarray | None = None
 
@@ -2033,7 +2100,7 @@ class _RunBuilder:
         fallback_positions_m: np.ndarray,
         *,
         is_initial: bool,
-    ) -> tuple[np.ndarray, np.ndarray | None]:
+    ) -> tuple[np.ndarray, np.ndarray | None, dict[str, np.ndarray] | None]:
         pos_m = fallback_positions_m.copy()
         if context is not None and context.port_positions_m is not None:
             for pi, pid in enumerate(self._parsed.port_ids):
@@ -2058,37 +2125,51 @@ class _RunBuilder:
                 "(or omitted at every step)"
             )
         if not provided_orient:
-            return pos_m, None
+            return pos_m, None, None
 
         assert context is not None
-        quats = np.zeros((len(self._parsed.port_ids), 4), dtype=np.float64)
-        for pi in range(len(self._parsed.port_ids)):
-            owners = self._parsed.port_owner_cells[pi]
-            cid = owners[0] if owners else self._parsed.port_ids[pi]
+
+        def _resolve_key_quat(key: str) -> np.ndarray:
+            prev_q = self._prev_cell_quats.get(key)
             if has_so3:
                 assert context.cell_orientations_so3 is not None
-                if cid not in context.cell_orientations_so3:
-                    raise RecordingRefused(f"missing SO(3) orientation for {cid!r}")
+                if key not in context.cell_orientations_so3:
+                    raise RecordingRefused(f"missing SO(3) orientation for {key!r}")
                 q = _so3_to_quat_xyzw(
-                    context.cell_orientations_so3[cid],
-                    f"cell_orientations_so3[{cid!r}]",
-                    prev_q=self._prev_quats[pi],
+                    context.cell_orientations_so3[key],
+                    f"cell_orientations_so3[{key!r}]",
+                    prev_q=prev_q,
                 )
             else:
                 assert context.cell_quaternions_xyzw is not None
-                if cid not in context.cell_quaternions_xyzw:
-                    raise RecordingRefused(f"missing quaternion xyzw for {cid!r}")
+                if key not in context.cell_quaternions_xyzw:
+                    raise RecordingRefused(f"missing quaternion xyzw for {key!r}")
                 q = _check_quaternion_xyzw(
-                    context.cell_quaternions_xyzw[cid], f"cell_quaternions_xyzw[{cid!r}]"
+                    context.cell_quaternions_xyzw[key], f"cell_quaternions_xyzw[{key!r}]"
                 )
-                if (
-                    self._prev_quats[pi] is not None
-                    and float(np.dot(q, self._prev_quats[pi])) < 0.0
-                ):
+                if prev_q is not None and float(np.dot(q, prev_q)) < 0.0:
                     q = -q
-            self._prev_quats[pi] = q
-            quats[pi] = q
-        return pos_m, quats
+            self._prev_cell_quats[key] = q
+            return q
+
+        cell_quats: dict[str, np.ndarray] = {}
+        port_quats = np.zeros((len(self._parsed.port_ids), 4), dtype=np.float64)
+        for pi in range(len(self._parsed.port_ids)):
+            owners = self._parsed.port_owner_cells[pi]
+            key = owners[0] if owners else self._parsed.port_ids[pi]
+            if key not in cell_quats:
+                cell_quats[key] = _resolve_key_quat(key)
+            port_quats[pi] = cell_quats[key]
+
+        orient_map = (
+            context.cell_orientations_so3 if has_so3 else context.cell_quaternions_xyzw
+        )
+        assert orient_map is not None
+        for cid in self._parsed.cell_ids:
+            if cid not in cell_quats and cid in orient_map:
+                cell_quats[cid] = _resolve_key_quat(cid)
+
+        return pos_m, port_quats, cell_quats
 
     def _extract_vm(self, observations: Any, time_s: float) -> tuple[np.ndarray, np.ndarray]:
         c_cnt = len(self._parsed.cell_ids)
@@ -2175,7 +2256,9 @@ class _RunBuilder:
         return vals, valid
 
     def _extract_propulsion(
-        self, propulsion: Mapping[str, Any] | None, quats: np.ndarray | None
+        self,
+        propulsion: Mapping[str, Any] | None,
+        cell_quats: Mapping[str, np.ndarray] | None,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         c_cnt = len(self._parsed.cell_ids)
         speed = np.zeros(c_cnt, dtype=np.float64)
@@ -2190,9 +2273,14 @@ class _RunBuilder:
             if bp is None:
                 continue
             v_vec = _check_vec3(bp.linear_velocity_m_per_s, f"propulsion[{cid!r}].linear_velocity")
-            if getattr(bp, "frame", "body") == "body" and quats is not None:
+            if getattr(bp, "frame", "body") == "body" and cell_quats is not None:
+                q_cell = cell_quats.get(cid)
+                if q_cell is None:
+                    raise RecordingRefused(
+                        f"missing orientation for cell {cid!r} when rotating body-frame propulsion"
+                    )
                 # Rotate body-frame velocity into world frame using unit quaternion xyzw
-                v_world = _quat_rotate(quats[ci], v_vec)
+                v_world = _quat_rotate(q_cell, v_vec)
             else:
                 v_world = v_vec
             v_scaled = v_world * self._scale_L
@@ -2245,6 +2333,7 @@ class _RunBuilder:
         pos_m: np.ndarray,
         quats: np.ndarray | None,
         *,
+        cell_quats: Mapping[str, np.ndarray] | None,
         field_readout: Any | None,
         observations: Any | None,
         propulsion: Mapping[str, Any] | None,
@@ -2255,6 +2344,8 @@ class _RunBuilder:
         self._bodies_positions.append(_norm_zero_array(pos_m * self._scale_L))
         if quats is not None:
             self._bodies_quats.append(quats.copy())
+        if cell_quats is not None:
+            self._bodies_cell_quats.append({k: v.copy() for k, v in cell_quats.items()})
 
         sampled_full = np.asarray(state.field_sampled_concentration_mM, dtype=np.float64)
         if not bool(np.all(np.isfinite(sampled_full))):
@@ -2305,12 +2396,59 @@ class _RunBuilder:
             self._bodies_rotor_speed.append(rs)
             self._bodies_rotor_speed_valid.append(rs_v)
 
-        ps, pv, pp, pvalid = self._extract_propulsion(propulsion, quats)
+        ps, pv, pp, pvalid = self._extract_propulsion(propulsion, cell_quats)
         self._bodies_prop_speed.append(ps)
         self._bodies_prop_vel.append(pv)
         self._bodies_prop_power.append(pp)
         self._bodies_prop_valid.append(pvalid)
         return row_idx
+
+    def _extract_interval_boundary_flux(self, state: Any) -> np.ndarray | None:
+        if not self._options.include_reservoirs_and_fluxes:
+            return None
+        readout = self._parsed.face_flux_readout
+        if readout not in ("axis_totals", "full_faces"):
+            return None
+        bf = np.zeros((len(self._exported_species), 6), dtype=np.float64)
+        if readout == "full_faces" and hasattr(state, "field_last_interval_face_transfer_x_fmol"):
+            fx = np.asarray(state.field_last_interval_face_transfer_x_fmol, dtype=np.float64)[
+                self._exp_grid_idx
+            ]
+            fy = np.asarray(state.field_last_interval_face_transfer_y_fmol, dtype=np.float64)[
+                self._exp_grid_idx
+            ]
+            fz = np.asarray(state.field_last_interval_face_transfer_z_fmol, dtype=np.float64)[
+                self._exp_grid_idx
+            ]
+            bf[:, 0] = np.sum(fx[:, :, :, 0], axis=(1, 2))
+            bf[:, 1] = np.sum(fx[:, :, :, -1], axis=(1, 2))
+            bf[:, 2] = np.sum(fy[:, :, 0, :], axis=(1, 2))
+            bf[:, 3] = np.sum(fy[:, :, -1, :], axis=(1, 2))
+            bf[:, 4] = np.sum(fz[:, 0, :, :], axis=(1, 2))
+            bf[:, 5] = np.sum(fz[:, -1, :, :], axis=(1, 2))
+        elif readout == "axis_totals" and hasattr(
+            state, "field_last_interval_plane_transfer_x_fmol"
+        ):
+            px = np.asarray(state.field_last_interval_plane_transfer_x_fmol, dtype=np.float64)[
+                self._exp_grid_idx
+            ]
+            py = np.asarray(state.field_last_interval_plane_transfer_y_fmol, dtype=np.float64)[
+                self._exp_grid_idx
+            ]
+            pz = np.asarray(state.field_last_interval_plane_transfer_z_fmol, dtype=np.float64)[
+                self._exp_grid_idx
+            ]
+            bf[:, 0] = px[:, 0]
+            bf[:, 1] = px[:, -1]
+            bf[:, 2] = py[:, 0]
+            bf[:, 3] = py[:, -1]
+            bf[:, 4] = pz[:, 0]
+            bf[:, 5] = pz[:, -1]
+        else:
+            return None
+        if not bool(np.all(np.isfinite(bf))):
+            raise RecordingRefused("non-finite Phase 2c boundary face transfers")
+        return bf
 
     def _append_field_slice(self, time_s: float, state: Any, *, is_initial: bool) -> None:
         # Proactive projected play-level 4 GiB cap guard BEFORE writing a single byte!
@@ -2327,13 +2465,32 @@ class _RunBuilder:
             raise RecordingRefused(
                 f"field_amount_fmol shape {grid_amt.shape} != expected {expected_shape}"
             )
-        if not bool(np.all(np.isfinite(grid_amt))) or not bool(np.all(grid_amt > 0.0)):
+        if not bool(np.all(np.isfinite(grid_amt))):
+            raise RecordingRefused("field_amount_fmol contains non-finite voxel inventories")
+        if self._grid_pos_rows and not bool(np.all(grid_amt[list(self._grid_pos_rows)] > 0.0)):
             raise RecordingRefused(
-                "field_amount_fmol contains non-finite or non-positive voxel inventories"
+                "field_amount_fmol contains non-positive voxel inventories on positive-stock "
+                "species"
+            )
+        if self._grid_nonneg_rows and not bool(
+            np.all(grid_amt[list(self._grid_nonneg_rows)] >= 0.0)
+        ):
+            raise RecordingRefused(
+                "field_amount_fmol contains negative voxel inventories on buffered binder species"
             )
         c_tot = grid_amt / self._parsed.voxel_volume_pL  # [S_g, Nz, Ny, Nx] in mM
-        if not bool(np.all(np.isfinite(c_tot))) or not bool(np.all(c_tot > 0.0)):
-            raise RecordingRefused("voxel total concentrations are non-finite or non-positive")
+        if not bool(np.all(np.isfinite(c_tot))):
+            raise RecordingRefused("voxel total concentrations are non-finite")
+        if self._grid_pos_rows and not bool(np.all(c_tot[list(self._grid_pos_rows)] > 0.0)):
+            raise RecordingRefused(
+                "voxel total concentrations are non-positive on positive-stock species"
+            )
+        if self._grid_nonneg_rows and not bool(
+            np.all(c_tot[list(self._grid_nonneg_rows)] >= 0.0)
+        ):
+            raise RecordingRefused(
+                "voxel total concentrations are negative on buffered binder species"
+            )
 
         if self._options.field_layout == "per_species":
             for sp, gidx in zip(self._exported_species, self._exp_grid_idx, strict=True):
@@ -2356,8 +2513,6 @@ class _RunBuilder:
 
         self._projected_fields_bytes = next_proj
         self._field_times.append(float(time_s))
-        totals = np.sum(grid_amt[self._exp_grid_idx], axis=(1, 2, 3))
-        self._field_totals.append(_norm_zero_array(totals))
 
         # Phase 2c reservoirs
         if self._options.include_reservoirs_and_fluxes and self._parsed.reservoir_faces:
@@ -2378,59 +2533,24 @@ class _RunBuilder:
                 self._res_deltas.append(_norm_zero_array(r_inc))
                 self._has_res_data = True
 
-        # Phase 2c box boundary face transfers (scalar totals across each of the 6 outer faces)
+        # Phase 2c box boundary face transfers (accumulated across field_stride_intervals)
         if self._options.include_reservoirs_and_fluxes and self._parsed.face_flux_readout in (
             "axis_totals",
             "full_faces",
         ):
-            bf = np.zeros((len(self._exported_species), 6), dtype=np.float64)
-            if not is_initial:
-                if self._parsed.face_flux_readout == "full_faces" and hasattr(
-                    state, "field_last_interval_face_transfer_x_fmol"
-                ):
-                    fx = np.asarray(
-                        state.field_last_interval_face_transfer_x_fmol, dtype=np.float64
-                    )[self._exp_grid_idx]
-                    fy = np.asarray(
-                        state.field_last_interval_face_transfer_y_fmol, dtype=np.float64
-                    )[self._exp_grid_idx]
-                    fz = np.asarray(
-                        state.field_last_interval_face_transfer_z_fmol, dtype=np.float64
-                    )[self._exp_grid_idx]
-                    bf[:, 0] = np.sum(fx[:, :, :, 0], axis=(1, 2))
-                    bf[:, 1] = np.sum(fx[:, :, :, -1], axis=(1, 2))
-                    bf[:, 2] = np.sum(fy[:, :, 0, :], axis=(1, 2))
-                    bf[:, 3] = np.sum(fy[:, :, -1, :], axis=(1, 2))
-                    bf[:, 4] = np.sum(fz[:, 0, :, :], axis=(1, 2))
-                    bf[:, 5] = np.sum(fz[:, -1, :, :], axis=(1, 2))
-                    self._has_bflux = True
-                elif self._parsed.face_flux_readout == "axis_totals" and hasattr(
-                    state, "field_last_interval_plane_transfer_x_fmol"
-                ):
-                    px = np.asarray(
-                        state.field_last_interval_plane_transfer_x_fmol, dtype=np.float64
-                    )[self._exp_grid_idx]
-                    py = np.asarray(
-                        state.field_last_interval_plane_transfer_y_fmol, dtype=np.float64
-                    )[self._exp_grid_idx]
-                    pz = np.asarray(
-                        state.field_last_interval_plane_transfer_z_fmol, dtype=np.float64
-                    )[self._exp_grid_idx]
-                    bf[:, 0] = px[:, 0]
-                    bf[:, 1] = px[:, -1]
-                    bf[:, 2] = py[:, 0]
-                    bf[:, 3] = py[:, -1]
-                    bf[:, 4] = pz[:, 0]
-                    bf[:, 5] = pz[:, -1]
-                    self._has_bflux = True
-                if not bool(np.all(np.isfinite(bf))):
-                    raise RecordingRefused("non-finite Phase 2c boundary face transfers")
-            else:
+            if is_initial:
                 if (
                     hasattr(state, "field_last_interval_face_transfer_x_fmol")
                     or hasattr(state, "field_last_interval_plane_transfer_x_fmol")
                 ):
                     self._has_bflux = True
+                bf = np.zeros((len(self._exported_species), 6), dtype=np.float64)
+            else:
+                if self._bflux_stride_accum is not None:
+                    bf = self._bflux_stride_accum
+                    self._bflux_stride_accum = None
+                else:
+                    bf = np.zeros((len(self._exported_species), 6), dtype=np.float64)
             self._bflux_rows.append(_norm_zero_array(bf))
             self._bflux_valid.append(0 if is_initial else 1)
 
@@ -2459,6 +2579,7 @@ class _RunBuilder:
         self._exchange_valid.append(np.zeros(p_cnt, dtype=np.uint8))
 
     def _ingest_exchange_interval(self, time_s: float, state: Any) -> None:
+        self._last_exch_boundary_time = float(time_s)
         if not self._options.include_exchange:
             return
         cells_u32 = self._validate_voxel_indices(state.field_anchored_voxels)
@@ -2527,6 +2648,43 @@ class _RunBuilder:
         self._exch_stride_accum = []
         self._exch_stride_count = 0
 
+    def _check_step_cadence(self, step_count: int) -> bool:
+        """Enforce exact exchange-boundary cadence (fail-closed on skipped boundaries).
+
+        Returns True iff ``step_count`` lands on the exact next exchange-interval boundary.
+        """
+        delta = step_count - self._last_field_step
+        if delta < 0:
+            raise RecordingRefused(
+                f"non-monotonic field_step_count: got {step_count} < last exchange boundary "
+                f"{self._last_field_step}"
+            )
+        if delta > self._parsed.k_exch:
+            raise RecordingRefused(
+                f"skipped exchange-interval boundary: field_step_count jumped from "
+                f"{self._last_field_step} to {step_count} (delta={delta} > k_exch="
+                f"{self._parsed.k_exch}); record every exchange boundary so field and "
+                f"exchange streams remain conserved"
+            )
+        return delta == self._parsed.k_exch
+
+    def _ingest_exchange_boundary(self, time_s: float, state: Any, step_count: int) -> None:
+        """Ingest one exact exchange-interval boundary into field, boundary-flux, and exchange."""
+        self._interval_index += 1
+        bf_step = self._extract_interval_boundary_flux(state)
+        if bf_step is not None:
+            self._has_bflux = True
+            if self._bflux_stride_accum is None:
+                self._bflux_stride_accum = bf_step.copy()
+            else:
+                self._bflux_stride_accum = self._bflux_stride_accum + bf_step
+        if self._interval_index % self._options.field_stride_intervals == 0:
+            self._append_field_slice(time_s, state, is_initial=False)
+        self._ingest_exchange_interval(time_s, state)
+        self._prev_interval_grid = np.asarray(state.field_amount_fmol, dtype=np.float64).copy()
+        self._last_field_step = step_count
+        self._last_exch_boundary_time = float(time_s)
+
     def _record_control_point(
         self,
         time_s: float,
@@ -2585,7 +2743,18 @@ class _RunBuilder:
         if self._initialized:
             raise RecordingRefused("record_initial() has already been called")
         t0 = _check_finite_real(time_s, "record_initial.time_s")
-        pos_m, quats = self._extract_positions_and_orientations(
+        init_step = (
+            int(np.asarray(state.field_step_count).reshape(-1)[0])
+            if hasattr(state, "field_step_count")
+            else 0
+        )
+        if init_step < 0 or init_step % self._parsed.k_exch != 0:
+            raise RecordingRefused(
+                f"record_initial() requires an exchange-interval boundary "
+                f"(field_step_count={init_step} is not a non-negative multiple of "
+                f"k_exch={self._parsed.k_exch})"
+            )
+        pos_m, quats, cell_quats = self._extract_positions_and_orientations(
             context, self._last_positions_m, is_initial=True
         )
         self._last_positions_m = pos_m.copy()
@@ -2596,6 +2765,7 @@ class _RunBuilder:
             state,
             pos_m,
             quats,
+            cell_quats=cell_quats,
             field_readout=field_readout,
             observations=observations,
             propulsion=prop,
@@ -2604,11 +2774,8 @@ class _RunBuilder:
         self._append_field_slice(t0, state, is_initial=True)
         self._append_exchange_initial(t0, state)
         self._prev_interval_grid = np.asarray(state.field_amount_fmol, dtype=np.float64).copy()
-        self._last_field_step = (
-            int(np.asarray(state.field_step_count).reshape(-1)[0])
-            if hasattr(state, "field_step_count")
-            else 0
-        )
+        self._last_field_step = init_step
+        self._last_exch_boundary_time = t0
         if controls is not None:
             self._record_control_point(
                 t0,
@@ -2639,6 +2806,7 @@ class _RunBuilder:
         port_snapshot: Any | None,
         control_snapshot: Any | None,
         right_quats: np.ndarray | None,
+        right_cell_quats: Mapping[str, np.ndarray] | None,
         propulsion: Mapping[str, Any] | None,
         rotor_speeds_override: Mapping[str, float] | None,
         from_same_step_context: bool,
@@ -2843,39 +3011,50 @@ class _RunBuilder:
                         None, time_s, propulsion, rotor_speeds_override
                     )
                     overrides["rotor-speed"] = (rs_r, rs_rv, from_same_step_context)
+                elif from_same_step_context:
+                    # Preserve already-ingested right-limit observation in
+                    # _bodies_rotor_speed[row_idx] while masking the left limit at the cut.
+                    overrides["rotor-speed"] = (None, None, True)
                 else:
                     w_cnt = len(self._parsed.rotor_ids)
                     overrides["rotor-speed"] = (
                         np.zeros(w_cnt, dtype=np.float64),
                         np.zeros(w_cnt, dtype=np.uint8),
-                        from_same_step_context,
+                        False,
                     )
                 if propulsion is not None:
-                    q_use = right_quats if right_quats is not None else (
-                        self._bodies_quats[row_idx] if self._has_orientations else None
+                    q_use = (
+                        right_cell_quats
+                        if right_cell_quats is not None
+                        else (self._bodies_cell_quats[row_idx] if self._has_orientations else None)
                     )
                     ps, pv, pp, pvalid = self._extract_propulsion(propulsion, q_use)
                     overrides["prop-speed"] = (ps, pvalid, from_same_step_context)
                     overrides["prop-vel"] = (pv, pvalid, from_same_step_context)
                     overrides["prop-power"] = (pp, pvalid, from_same_step_context)
                 elif self._any_prop_valid:
-                    c_cnt = len(self._parsed.cell_ids)
-                    z_v = np.zeros(c_cnt, dtype=np.uint8)
-                    overrides["prop-speed"] = (
-                        np.zeros(c_cnt, dtype=np.float64),
-                        z_v,
-                        from_same_step_context,
-                    )
-                    overrides["prop-vel"] = (
-                        np.zeros((c_cnt, 3), dtype=np.float64),
-                        z_v,
-                        from_same_step_context,
-                    )
-                    overrides["prop-power"] = (
-                        np.zeros(c_cnt, dtype=np.float64),
-                        z_v,
-                        from_same_step_context,
-                    )
+                    if from_same_step_context:
+                        overrides["prop-speed"] = (None, None, True)
+                        overrides["prop-vel"] = (None, None, True)
+                        overrides["prop-power"] = (None, None, True)
+                    else:
+                        c_cnt = len(self._parsed.cell_ids)
+                        z_v = np.zeros(c_cnt, dtype=np.uint8)
+                        overrides["prop-speed"] = (
+                            np.zeros(c_cnt, dtype=np.float64),
+                            z_v,
+                            False,
+                        )
+                        overrides["prop-vel"] = (
+                            np.zeros((c_cnt, 3), dtype=np.float64),
+                            z_v,
+                            False,
+                        )
+                        overrides["prop-power"] = (
+                            np.zeros(c_cnt, dtype=np.float64),
+                            z_v,
+                            False,
+                        )
 
                 self._event_counter += 1
                 self._pending_events.append(
@@ -2922,6 +3101,7 @@ class _RunBuilder:
             if hasattr(state, "field_step_count")
             else int(segment.end_step)
         )
+        is_exch_boundary = self._check_step_cadence(step_count)
 
         # Resolve fallback positions from segment.port_positions or last recorded
         fallback_pos = self._last_positions_m.copy()
@@ -2932,7 +3112,7 @@ class _RunBuilder:
                     fallback_pos[pi] = _check_vec3(
                         seg_ports.positions_m[pid], f"segment.port_positions[{pid!r}]"
                     )
-        pos_m, quats = self._extract_positions_and_orientations(
+        pos_m, quats, cell_quats = self._extract_positions_and_orientations(
             context, fallback_pos, is_initial=False
         )
         self._last_positions_m = pos_m.copy()
@@ -2948,6 +3128,7 @@ class _RunBuilder:
             state,
             pos_m,
             quats,
+            cell_quats=cell_quats,
             field_readout=getattr(segment, "field_readout", None),
             observations=getattr(segment, "observations", None),
             propulsion=prop,
@@ -2964,19 +3145,15 @@ class _RunBuilder:
                 port_snapshot=context.boundary_event,
                 control_snapshot=context.control_event,
                 right_quats=quats,
+                right_cell_quats=cell_quats,
                 propulsion=prop,
                 rotor_speeds_override=rs_ovr,
                 from_same_step_context=True,
             )
 
-        # Rule 5: record field & exchange STRICTLY at exchange-interval boundaries!
-        if step_count > self._last_field_step and step_count % self._parsed.k_exch == 0:
-            self._interval_index += 1
-            if self._interval_index % self._options.field_stride_intervals == 0:
-                self._append_field_slice(end_time, state, is_initial=False)
-            self._ingest_exchange_interval(end_time, state)
-            self._prev_interval_grid = np.asarray(state.field_amount_fmol, dtype=np.float64).copy()
-            self._last_field_step = step_count
+        # Rule 5: record field & exchange STRICTLY at exact exchange-interval boundaries!
+        if is_exch_boundary:
+            self._ingest_exchange_boundary(end_time, state, step_count)
 
     def record_live_control_event(
         self,
@@ -2999,12 +3176,13 @@ class _RunBuilder:
             )
         row_idx = len(self._bodies_times) - 1
         right_quats: np.ndarray | None = None
+        right_cell_quats: dict[str, np.ndarray] | None = None
         if cell_orientations_so3 is not None or cell_quaternions_xyzw is not None:
             ctx = LiveStepContext(
                 cell_orientations_so3=cell_orientations_so3,
                 cell_quaternions_xyzw=cell_quaternions_xyzw,
             )
-            _, right_quats = self._extract_positions_and_orientations(
+            _, right_quats, right_cell_quats = self._extract_positions_and_orientations(
                 ctx, self._last_positions_m, is_initial=False
             )
         self._register_boundary_and_control_events(
@@ -3013,6 +3191,7 @@ class _RunBuilder:
             port_snapshot=port_snapshot,
             control_snapshot=control_snapshot,
             right_quats=right_quats,
+            right_cell_quats=right_cell_quats,
             propulsion=propulsion,
             rotor_speeds_override=rotor_speeds_rad_s,
             from_same_step_context=False,
@@ -3074,6 +3253,14 @@ class _RunBuilder:
                 t_k,
             )
             if not self._initialized:
+                if (
+                    not hasattr(row_state, "field_step_count")
+                    and (start_step + k < 0 or (start_step + k) % self._parsed.k_exch != 0)
+                ):
+                    raise RecordingRefused(
+                        f"initial window step {start_step + k} is not a non-negative multiple "
+                        f"of k_exch={self._parsed.k_exch}"
+                    )
                 self._last_positions_m = prescribed_pos
                 self.record_initial(
                     t_k,
@@ -3081,9 +3268,18 @@ class _RunBuilder:
                     context=ctx,
                     observations=observations,
                 )
+                if not hasattr(row_state, "field_step_count"):
+                    self._last_field_step = start_step + k
                 continue
 
-            pos_m, quats = self._extract_positions_and_orientations(
+            step_count = (
+                int(np.asarray(row_state.field_step_count).reshape(-1)[0])
+                if hasattr(row_state, "field_step_count")
+                else start_step + k
+            )
+            is_exch_boundary = self._check_step_cadence(step_count)
+
+            pos_m, quats, cell_quats = self._extract_positions_and_orientations(
                 ctx, prescribed_pos, is_initial=False
             )
             self._last_positions_m = pos_m.copy()
@@ -3094,6 +3290,7 @@ class _RunBuilder:
                 row_state,
                 pos_m,
                 quats,
+                cell_quats=cell_quats,
                 field_readout=None,
                 observations=observations,
                 propulsion=prop,
@@ -3125,6 +3322,7 @@ class _RunBuilder:
                     port_snapshot=None,
                     control_snapshot=_OfflineCtrlSnap(),
                     right_quats=quats,
+                    right_cell_quats=cell_quats,
                     propulsion=prop,
                     rotor_speeds_override=rs_ovr,
                     from_same_step_context=True,
@@ -3139,39 +3337,36 @@ class _RunBuilder:
                     port_snapshot=ctx.boundary_event,
                     control_snapshot=ctx.control_event,
                     right_quats=quats,
+                    right_cell_quats=cell_quats,
                     propulsion=prop,
                     rotor_speeds_override=rs_ovr,
                     from_same_step_context=True,
                 )
 
-            step_count = (
-                int(np.asarray(row_state.field_step_count).reshape(-1)[0])
-                if hasattr(row_state, "field_step_count")
-                else start_step + k
-            )
-            if step_count > self._last_field_step and step_count % self._parsed.k_exch == 0:
-                self._interval_index += 1
-                if self._interval_index % self._options.field_stride_intervals == 0:
-                    self._append_field_slice(t_k, row_state, is_initial=False)
-                self._ingest_exchange_interval(t_k, row_state)
-                self._prev_interval_grid = np.asarray(
-                    row_state.field_amount_fmol, dtype=np.float64
-                ).copy()
-                self._last_field_step = step_count
+            if is_exch_boundary:
+                self._ingest_exchange_boundary(t_k, row_state, step_count)
 
     # ------------------------------------------------------------ segment writing helpers
 
     def _bodies_spans(self) -> tuple[np.ndarray, list[tuple[int, int]], set[int]]:
         times = np.asarray(self._bodies_times, dtype=np.float64)
         rec.stream_times(times, "bodies stream")
+        last_idx = len(times) - 1
+        if last_idx in self._cut_overrides and "position" in self._cut_overrides[last_idx]:
+            raise RecordingRefused(
+                f"port position/boundary update at terminal time end_s={float(times[-1])!r} "
+                "has no subsequent segment to carry the updated right-limit position; "
+                "only stage record_live_control_event(..., port_snapshot=...) before a "
+                "subsequent segment"
+            )
         # Only strictly interior indices can cut a stream
-        valid_cuts = sorted(c for c in self._bodies_cuts if 0 < c < len(times) - 1)
+        valid_cuts = sorted(c for c in self._bodies_cuts if 0 < c < last_idx)
         spans: list[tuple[int, int]] = []
         prev = 0
         for c in valid_cuts:
             spans.append((prev, c))
             prev = c
-        spans.append((prev, len(times) - 1))
+        spans.append((prev, last_idx))
         return times, spans, set(valid_cuts)
 
     def _write_bodies_track_entries(
@@ -3201,8 +3396,13 @@ class _RunBuilder:
                 if base_valid is None
                 else base_valid[first : last + 1].astype(np.uint8).copy()
             )
-            # Apply right-limit override at segment start (cut index == first, g > 0)
-            if g > 0 and override_key is not None and first in self._cut_overrides:
+            # Apply right-limit override at segment start (cut index == first, or t == start_s
+            # when followed by at least one subsequent sample)
+            if (
+                (g > 0 or (first == 0 and len(times) > 1))
+                and override_key is not None
+                and first in self._cut_overrides
+            ):
                 ovr = self._cut_overrides[first].get(override_key)
                 if ovr is not None:
                     r_val, r_mask, _ = ovr
@@ -3254,7 +3454,7 @@ class _RunBuilder:
         if not self._initialized:
             raise RecordingRefused("cannot finalize: no samples were recorded")
         if self._exch_stride_count > 0:
-            self._flush_exchange_stride(self._bodies_times[-1])
+            self._flush_exchange_stride(self._last_exch_boundary_time)
 
         p = self._parsed
         opt = self._options
@@ -3666,7 +3866,10 @@ class _RunBuilder:
                 p_rows = pos_stack[first : last + 1].copy()
                 q_rows = quat_stack[first : last + 1].copy()
                 mask = np.ones((len(seg_times), len(self._port_entity_ids)), dtype=np.uint8)
-                if g > 0 and first in self._cut_overrides:
+                if (
+                    (g > 0 or (first == 0 and len(bodies_times) > 1))
+                    and first in self._cut_overrides
+                ):
                     po = self._cut_overrides[first].get("position")
                     if po is not None and po[0] is not None:
                         p_rows[0] = po[0]
@@ -4770,7 +4973,14 @@ class _RunBuilder:
                             "quantity": {
                                 "meaning": (
                                     f"Net {sp} transferred across outer box face {fk} over "
-                                    "the preceding exchange interval"
+                                    + (
+                                        "the preceding exchange interval"
+                                        if opt.field_stride_intervals == 1
+                                        else (
+                                            f"the preceding {opt.field_stride_intervals} "
+                                            "exchange intervals"
+                                        )
+                                    )
                                 ),
                                 "unit": "fmol",
                                 "role": "diagnostic",
@@ -5240,6 +5450,14 @@ class _RunBuilder:
             }
         )
         seen_entry = {"view": view_base, "events": events_json}
+        focal_entity_id: str | None = None
+        if opt.focal_cell_id is not None:
+            if opt.focal_cell_id in p.cell_ids:
+                focal_entity_id = self._entity_ids.get(opt.focal_cell_id)
+            elif opt.focal_cell_id in p.port_ids:
+                focal_entity_id = self._port_entity_ids[p.port_ids.index(opt.focal_cell_id)]
+            else:
+                focal_entity_id = opt.focal_cell_id
         hints_ctx = {
             "run_id": self._run_id,
             "view": view_base,
@@ -5259,6 +5477,7 @@ class _RunBuilder:
             "port_entity_ids": self._port_entity_ids,
             "primary_field_species": opt.primary_field_species,
             "focal_cell_id": opt.focal_cell_id,
+            "focal_entity_id": focal_entity_id,
             "exported_species": self._exported_species,
             "species_ids": self._species_ids,
             "res_track_ids": res_track_ids,
@@ -5351,12 +5570,14 @@ def _auto_presentation(
     if primary_exchange is None and hints_ctx["exchange_track_ids"]:
         primary_exchange = hints_ctx["exchange_track_ids"][0]
 
-    focal_raw = hints_ctx["focal_cell_id"]
+    focal_cand: str | None = hints_ctx.get("focal_entity_id")
+    if focal_cand is None and hints_ctx["focal_cell_id"] is not None:
+        focal_cand = _replay_id(hints_ctx["focal_cell_id"])
     port_eids: tuple[str, ...] = hints_ctx["port_entity_ids"]
     cell_eids: tuple[str, ...] = hints_ctx["cell_entity_ids"]
     focal_eid = (
-        _replay_id(focal_raw)
-        if (focal_raw is not None and C.view_declares(view, _replay_id(focal_raw)))
+        focal_cand
+        if (focal_cand is not None and C.view_declares(view, focal_cand))
         else (port_eids[0] if port_eids else (cell_eids[0] if cell_eids else None))
     )
 
@@ -5610,7 +5831,8 @@ class ContinuumReplayRecorder:
         self._source_statement = _validate_metadata(metadata)
         res_limit = C.RESOURCE_LIMIT if _resource_limit is None else int(_resource_limit)
         parsed_preview = _extract_spec_info(spec)
-        run_id, _, _ = _validate_options(options, parsed_preview)
+        validated_preview = _validate_options(options, parsed_preview)
+        run_id = validated_preview[0]
 
         self._building, self._made = _prepare_staging_dir(self._directory)
         try:
@@ -5621,6 +5843,8 @@ class ContinuumReplayRecorder:
                 self._source_statement,
                 run_manifest_sha256=run_manifest_sha256,
                 resource_limit=res_limit,
+                parsed=parsed_preview,
+                validated=validated_preview,
             )
             if initial_state is not None:
                 self._builder.record_initial(0.0, initial_state, context=initial_context)
@@ -5682,7 +5906,11 @@ class ContinuumReplayRecorder:
         propulsion: Mapping[str, Any] | None = None,
         rotor_speeds_rad_s: Mapping[str, float] | None = None,
     ) -> None:
-        """Record an explicit control or boundary-mapping update staged at ``time_s``."""
+        """Record an explicit control or boundary-mapping update staged at ``time_s``.
+
+        Note: ``port_snapshot`` updates stage the right-limit position for a subsequent segment
+        and are refused at ``finalize()`` if no subsequent segment follows (``time_s == end_s``).
+        """
         builder = self._require_open()
         try:
             builder.record_live_control_event(
@@ -5797,12 +6025,23 @@ def export_continuum_comparison(
     res_limit = C.RESOURCE_LIMIT if _resource_limit is None else int(_resource_limit)
 
     seen_run_ids: set[str] = set()
-    for opt, spec, _ in arms:
+    prepared_arms: list[
+        tuple[
+            ContinuumReplayOptions,
+            Any,
+            Any,
+            _ParsedContinuumSpec,
+            tuple[str, str, tuple[str, ...]],
+        ]
+    ] = []
+    for opt, spec, windows_or_result in arms:
         parsed_preview = _extract_spec_info(spec)
-        rid, _, _ = _validate_options(opt, parsed_preview)
+        validated_preview = _validate_options(opt, parsed_preview)
+        rid = validated_preview[0]
         if rid in seen_run_ids:
             raise RecordingRefused(f"duplicate run_id {rid!r} across comparison arms")
         seen_run_ids.add(rid)
+        prepared_arms.append((opt, spec, windows_or_result, parsed_preview, validated_preview))
 
     building, made = _prepare_staging_dir(target)
     builders: list[_RunBuilder] = []
@@ -5812,13 +6051,15 @@ def export_continuum_comparison(
         needs: list[set[str]] = []
         first_hints: Mapping[str, Any] | None = None
         emit_pres = False
-        for opt, spec, windows_or_result in arms:
+        for opt, spec, windows_or_result, parsed_arm, validated_arm in prepared_arms:
             builder = _RunBuilder(
                 building / "runs" / opt.run_id,
                 spec,
                 opt,
                 source_statement,
                 resource_limit=res_limit,
+                parsed=parsed_arm,
+                validated=validated_arm,
             )
             builders.append(builder)
             for window in _iter_results(windows_or_result):
