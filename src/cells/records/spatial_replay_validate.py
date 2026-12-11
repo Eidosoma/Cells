@@ -7130,9 +7130,11 @@ def declares(view, given):
     """Whether a run's view declares an entity of an id, or (revision 2.0, step 5) one of a
     member's form for a population it declares: taken by its form, its number not held here."""
     listed = [entity for entity in section(view, "entities") if isinstance(entity, dict)]
-    ids = {entity.get("id") for entity in listed}
-    if given in {name for name in ids if isinstance(name, str) and len(name) <= C.ID_LIMIT}:
-        return True  # an entity whose id is past the limit is declared nowhere (D3)
+    # Ids that are strings within the limit alone: an entity whose id is past it is declared
+    # nowhere (D3), and one whose id is a list or an object is no name (and no key of a set).
+    named = (entity.get("id") for entity in listed)
+    if given in {name for name in named if isinstance(name, str) and len(name) <= C.ID_LIMIT}:
+        return True
     return population_of(given, declared_populations(view)) is not None
 
 

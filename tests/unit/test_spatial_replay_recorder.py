@@ -2495,7 +2495,7 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
 
 
 def test_an_id_past_the_limit_is_refused_once_and_written_nowhere(tmp_path):
-    # D1 of the lead's review of the combined head, 11 December 2026 (about 0.6 s, one child of
+    # D1 of the lead's review of the combined head, 11 December 2026 (about 1.1 s, one child of
     # 512 MiB, each toy given 2 s of its own): an array's id and an entity's id are held to
     # C.ID_LIMIT characters too, each of its own looser words, and past it are refused once,
     # neither written into the place or the sentence of the problems of its children. An array
