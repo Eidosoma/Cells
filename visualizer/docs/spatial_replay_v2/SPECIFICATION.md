@@ -1191,6 +1191,8 @@ Where a package may be opened depends on the page:
 - The page served by the local server provides an Open experiment action for a local package directory and for a package address on that server. It loads no analytics script.
 - The public page provides neither. It plays the packages staged with it, and writes a run's ID in its address only for those. A reader on a public page refuses a manifest marked private, whatever else is true of it.
 
+An unlisted page, a third kind beside these two (the owner's decision of 11 December 2026), plays exactly one package: the one at its own address, `/experiments/<UUID>/package/`, its UUID of version 4 in lower case read from the page's own path. It may play a manifest marked private, where the owner has put the package's files in the folder of unlisted experiments on the server. It takes no package from a word of its address, offers no open action, lists nothing, loads no analytics script, and asks not to be indexed. It is an unlisted link, not a login: whoever has the address can open the experiment.
+
 Load the manifest and capability requirements first. Show the experiment question, cases, completion/validation status, and available views before fetching large arrays.
 
 If required capabilities are missing, identify them by name and explain which view is unavailable. Optional omissions remain inspectable. Do not replace unsupported spatial motion with an invented sheet layout.
@@ -1275,7 +1277,7 @@ Private provider code need not be distributed for a recorded replay to play. Its
 
 Follow the existing `visibility`/`licence` convention: local/private playback may use private packages; public staging must not publish a package marked private or lacking publishable terms, and the staging tools refuse both. That refusal is built in Milestone 0, before any such package exists. The viewer does not infer sharing authorization from the existence of a URL.
 
-The size budget of a public v2 package is set from the first real one, measured. Fixtures kept in the repository stay small.
+The size a public v2 package may have on the site is capped at 256 MiB, and the packages of one release at 1 GiB together (`visualizer/tools/lib/site_packages.mjs`; `visualizer/docs/HOSTING_AND_API.md`, section 11); the cap is to be measured again against the first real package. Fixtures kept in the repository stay small.
 
 This specification authorizes no publication or messaging action. It defines the behavior of tools the agents will implement.
 
