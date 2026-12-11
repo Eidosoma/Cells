@@ -517,7 +517,8 @@ def test_event_grid_slice_array_matches_scalar_across_extras_end_and_fine_window
 
 def test_piecewise_control_table_parity_and_fail_closed_guards(monkeypatch):
     """PiecewiseControlTable matches control_values + zero-padding bit for bit on ndarray and
-    NamedTuple controls and fails closed on monkeypatches and neutral_arrival_labels@1."""
+    NamedTuple controls and fails closed on monkeypatches and
+    cells.operator.neutral_arrival_labels@1."""
     from cells.execution import schedule
     from tests.unit.test_neutral_labels_events import replaced_world
     from validation.tissue import bath_schedule_fixtures as bfx
@@ -555,7 +556,7 @@ def test_piecewise_control_table_parity_and_fail_closed_guards(monkeypatch):
     monkeypatch.setattr(schedule, "control_values", lambda s, t: orig_cv(s, t))
     assert schedule.prepare_control_table(specs[0]) is None
     monkeypatch.undo()
-    # Fail closed on neutral_arrival_labels@1.
+    # Fail closed on cells.operator.neutral_arrival_labels@1.
     assert schedule.prepare_control_table(parse_spec(replaced_world())) is None
     # Mismatched window_execution.spec fails closed even on a 1-row terminal segment.
     from cells.execution.state import initialise

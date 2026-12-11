@@ -93,8 +93,8 @@ def control_values(spec, times):
 _DEFAULT_CONTROL_VALUES = control_values
 
 # Built-in composite operators whose control_values is provably right-continuous piecewise-constant
-# on spec.experiment.changes (neutral_arrival_labels@1 is excluded because derived producer window
-# boundaries and arrival_index's same_instant matching are evaluated directly against times).
+# on spec.experiment.changes (cells.operator.neutral_arrival_labels@1 is excluded because derived
+# producer window boundaries and arrival_index's same_instant matching read times directly).
 _PIECEWISE_OPERATOR_LAWS = frozenset(
     (
         "cells.operator.cell_owned_compartments@1",
