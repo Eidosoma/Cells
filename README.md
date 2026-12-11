@@ -8,18 +8,25 @@ function lives in the relationships between those parts across scales. Cells
 builds molecules, compartments, cells and tissues from explicit physical laws,
 from electrodiffusion, chemistry and gene expression to mechanics and molecular
 assembly, with matter, charge, volume and free energy accounted for at every
-step. A growing set of properties of its laws, such as the direction of a flux
-and the conservation of what it moves, is proved in Lean
-([`lean/`](lean/README.md)) and checked numerically against the engine. It is
-GPU-native, written in **Python and JAX**, so the same models compile for NVIDIA
-GPUs (from a single workstation GPU to multi-GH200 supercomputer nodes) and for
-CPUs, which serve as independent references. Its first questions are how
-cross-scale relationships shape self-maintenance, cellular memory, inheritance
-and tissue organisation. We are building toward integrated whole-cell models,
-whole organs and interacting organ systems. A
-[3D visualizer](#the-visualizer-and-its-replays) shows the engine, the proteins
-it models and replays of saved runs. [Progress](PROGRESS.md) holds the detailed
-current status and evidence.
+step.
+
+- **Formally checked laws:** A growing set of properties of its laws, such as
+  the direction of a flux and the conservation of what it moves, is proved in
+  Lean ([`lean/`](lean/README.md)) and checked numerically against the engine.
+- **GPU-native in Python and JAX:** The same models compile for NVIDIA GPUs
+  (from a single workstation GPU to multi-GH200 supercomputer nodes) and for
+  CPUs, which serve as independent references.
+- **First questions and horizon:** Its first questions are how cross-scale
+  relationships shape self-maintenance, cellular memory, inheritance and tissue
+  organisation. We are building toward integrated whole-cell models, whole
+  organs and interacting organ systems.
+- **3D viewer and live records:** A
+  [3D visualizer](#the-visualizer-and-its-replays) shows the engine, the
+  proteins it models and replays of saved runs. [Progress](PROGRESS.md) holds
+  the detailed current status and evidence.
+
+**Contents:** [Why Cells](#why-we-are-building-cells) · [Ambition](#ambition) · [Current status](#current-status) · [What Cells can do](#what-cells-can-do-as-of-26-november-2026) · [3D visualizer](#the-visualizer-and-its-replays) ·
+[Roadmap](#roadmap) · [References](#references-and-calibration) · [Get started](#get-started) · [Verify](#verify) · [Documents](#documents)
 
 [**Open the 3D visualizer at cells.eidosoma.ai**](https://cells.eidosoma.ai/)
 
@@ -27,8 +34,8 @@ current status and evidence.
 
 ![A cutaway animal cell maps its membrane to bioelectricity, cytoplasm to chemistry and transport, ER to calcium signalling, Golgi apparatus to protein modification, sorting and packaging, mitochondria to organelle physiology, regulatory machinery to regulatory cell state, protein complexes to molecular assembly, ATP and volume to fuel and water, and cell contacts to tissue communication.](docs/assets/cells-biology-map.png)
 
-This schematic links cell structures and biological processes;
-whole-cell integration is ongoing.
+*This schematic links cell structures and biological processes; whole-cell
+integration is ongoing.*
 
 ## Why we are building Cells
 
@@ -36,17 +43,23 @@ We are building Cells as an instrument of science: a way to explore and
 understand biology by building cells and tissues from explicit physical
 mechanisms, running them, and asking what they do and why.
 
+### A virtual, multidimensional microscope
+
 In a way, it is a virtual, multidimensional microscope of the AI age. A real
 microscope, even with voltage dyes and live imaging, sees a few quantities at a
-time and cannot replay a moment with one thing changed. Cells shows them together and in physical units: the membrane voltage
-of every cell, the ions crossing each channel and junction, the energy each
-process dissipates, and the state a cell carries from its past. Its models span
-molecular assembly, cells and tissues, and a run can be replayed, paused, or
-branched into alternative futures. Its [3D viewer](#the-visualizer-and-its-replays)
-is the eyepiece. It also belongs to this age in how it is made and used: AI
-agents help write and check its models, and its experiments are declared
-definitions with machine-readable records, so people and AI systems alike can
-design, run and read them.
+time and cannot replay a moment with one thing changed. Cells shows them
+together and in physical units: the membrane voltage of every cell, the ions
+crossing each channel and junction, the energy each process dissipates, and the
+state a cell carries from its past.
+
+Its models span molecular assembly, cells and tissues, and a run can be
+replayed, paused, or branched into alternative futures. Its
+[3D viewer](#the-visualizer-and-its-replays) is the eyepiece. It also belongs to
+this age in how it is made and used: AI agents help write and check its models,
+and its experiments are declared definitions with machine-readable records, so
+people and AI systems alike can design, run and read them.
+
+### Conserved physics across scales
 
 Unlike a real microscope, it shows a model, not the cell itself, so it is only
 as true as what goes into it. Most multiscale biology stitches together separate
@@ -54,12 +67,15 @@ models that speak incompatible languages, hiding errors in the glue between
 them. In Cells, scales meet through conserved physical currencies, matter,
 charge, volume and chemical free energy, so a molecular assembly, an acidifying
 compartment, a dividing cell and a coupled tissue pay into the same ledgers.
+
 Every law names its source, every result traces back to the code, parameters and
 measurements behind it, and a mechanism is qualified before a judged experiment
 relies on it. In return, batched GPU runs let us do at scale what a laboratory
 often cannot: branch one state into thousands of parallel worlds with a single
 feedback severed, give two cells the same visible voltage but different chemical
 histories, or replace every molecule or cell and watch what survives.
+
+### Built in the open
 
 We also think a project like Cells can only be done through collective
 intelligence and open source. A cell is a puzzle of a great many pieces: the law
@@ -70,6 +86,8 @@ source under the MIT licence, with its code, tests and decisions in public, so
 that the people and AI systems who know each piece can check it, correct it, add
 what is missing and help assemble the whole.
 
+### First research questions
+
 Its first questions are our own. Cells began as a way to test the ideas in our
 [*Plastic Heredity*](https://doi.org/10.5281/zenodo.22143269) and
 [*How Patterns Return*](https://doi.org/10.5281/zenodo.23327869) (early draft)
@@ -79,19 +97,20 @@ preprints, and they remain its first experiments:
 
 - **Plastic Heredity:** When does inherited organisation break, recover or
   persist? What lets an acquired state pass to new carriers and be renewed?
-- **How Patterns Return:** How do experience, retained cellular
-  state and tissue organisation affect which patterns and functions can be
-  expressed, repaired or reconstructed?
+- **How Patterns Return:** How do experience, retained cellular state and tissue
+  organisation affect which patterns and functions can be expressed, repaired or
+  reconstructed?
 
-We are building toward experiments that disrupt candidate memory mechanisms
-and change cell membership, to identify what carries history, what it changes,
-and when it survives replacement.
+We are building toward experiments that disrupt candidate memory mechanisms and
+change cell membership, to identify what carries history, what it changes, and
+when it survives replacement.
 
 Bioelectricity, chemistry and assembly were the starting point. Water and cell
 volume, cell replacement, prescribed division and 2-D tissue mechanics have
 joined them, and metabolism and growth are planned. Cells' purpose is to study
-how these processes work together in the same evolving cells and tissues. We
-never force a model to look alive with ad-hoc fixes: when every part is
+how these processes work together in the same evolving cells and tissues.
+
+We never force a model to look alive with ad-hoc fixes: when every part is
 physically honest and every ledger closes, a failure to renew, escape or
 remember is not a simulator bug, but evidence showing which cross-scale
 relationship is missing. When an experiment exposes that gap, we add the missing
@@ -110,38 +129,47 @@ independent references and, where we can run them, the tools its authors used.
 Larger tissues and whole organs come later, built from parts that have already
 held up at the smaller scale. The [roadmap](#roadmap) shows the order.
 
+### Modular laws and external modules
+
 The simulator is modular. New mechanisms are added as separate, versioned models
-or options. Each is checked on its own and stays off unless an experiment selects
-it, so the biology can grow one piece at a time. The tissue model at the centre
-of the engine was restructured in November 2026, so that its laws and
+or options. Each is checked on its own and stays off unless an experiment
+selects it, so the biology can grow one piece at a time. The tissue model at the
+centre of the engine was restructured in November 2026, so that its laws and
 transporters are declared modules, built only where a world declares them;
-declared solvers come with their first users. A
-[design for external modules](docs/MODULE_SYSTEM_DESIGN.md) is proposed,
-so that independently maintained packages can extend Cells under the same
-contracts as built-in models. Its open choices were settled on 16 November: new
-physics enters the engine as declared modules, and contributors will add a module
-by pull request, in its own namespace and checked by a conformance kit that Cells
+declared solvers come with their first users.
+
+A [design for external modules](docs/MODULE_SYSTEM_DESIGN.md) is proposed, so
+that independently maintained packages can extend Cells under the same contracts
+as built-in models. Its open choices were settled on 16 November: new physics
+enters the engine as declared modules, and contributors will add a module by
+pull request, in its own namespace and checked by a conformance kit that Cells
 is to ship. The kit, the example module and the contributor guide are not built
 yet. Every law, operator and model is to have its own
 [plain-language page](docs/library/README.md), which opens in words that a
 scientist from any field can follow before it reaches the equations.
 
+### Selectable level of detail
+
 Different research needs different levels of detail, so we aim to make the level
-part of the setup: a mechanism modelled individually or in aggregate, with each run
-declaring which. A cell's mitochondria could then be one population or individual
-organelles that divide, fuse and are inherited, and a molecular machine one copy
-stepping through its cycle or a count with rates. The levels are to meet at their
-physical interfaces and keep the same accounting, with the finer one as the
-reference for the coarser. The first declared pair, continuous rate equations
-beside exact stochastic events in the assembly family, is on `main`; the general
-contract across families is designed and queued.
+part of the setup: a mechanism modelled individually or in aggregate, with each
+run declaring which. A cell's mitochondria could then be one population or
+individual organelles that divide, fuse and are inherited, and a molecular
+machine one copy stepping through its cycle or a count with rates.
+
+The levels are to meet at their physical interfaces and keep the same
+accounting, with the finer one as the reference for the coarser. The first
+declared pair, continuous rate equations beside exact stochastic events in the
+assembly family, is on `main`; the general contract across families is designed
+and queued.
+
+### Molecular scope and the origin of life
 
 On the molecular side, the one level we skip is protein folding itself. Beneath
 it, we aim to simulate the gene regulation that sets how much of each protein is
 made. Above it, we aim to simulate the assembly of proteins into complexes and
-[molecular machines](docs/MOLECULAR_MACHINES_DESIGN.md), from protein cages today
-toward ATP synthase, the proteasome and larger, and how those machines are used
-in cells and tissues.
+[molecular machines](docs/MOLECULAR_MACHINES_DESIGN.md), from protein cages
+today toward ATP synthase, the proteasome and larger, and how those machines are
+used in cells and tissues.
 
 Before the first cell, Cells is building its own
 [engine for the origin of life](docs/ORIGIN_OF_LIFE_ENGINE_DESIGN.md) from
@@ -150,7 +178,10 @@ form membranes, which grow, split and pass on their composition, with every
 molecule and every unit of energy accounted for. The published GARD model of
 compositional inheritance is implemented beside it for comparison.
 
+### Four relationships tracked across scales
+
 Across scales, a simulation in Cells tracks four relationships at once:
+
 - **Coupling and dependence:** which process drives, feeds or constrains another
   right now, through shared pools, membranes, fields and forces;
 - **Material provenance:** which molecules were inherited from a founder and
@@ -166,50 +197,33 @@ These relationships are written as plain [tables](docs/RELATIONSHIPS_DESIGN.md),
 so that lineage trees, material flows and dependency graphs come straight from
 the raw data.
 
-Our goal is a complete and faithful simulation of a real cell, and in time of the
-tissues and organs it builds. Each qualified mechanism is a step toward it, and we
-believe progress in AI and in mathematics can bring that goal closer than it
-seems today. As a first whole cell we have taken up the minimal bacterium
-JCVI-syn3A as a [track](docs/SYN3A_MINIMAL_CELL_TRACK.md): it holds an evidence
-audit, capability probes, and general engine features motivated by whole-cell
-renewal (neutral origin labels, 1,024-species inventories, shared-pool coupling
-and low-count integer units, all on `main`), while no
-organism-specific code lives in the engine. Beyond it, the organisms in view are
-the mouse, the planarian and the human, beginning with the human heart's muscle
-cells and their mitochondria.
+### Target organisms: toward whole cells, tissues and organs
 
-## Where things stand (26 November 2026)
+Our goal is a complete and faithful simulation of a real cell, and in time of
+the tissues and organs it builds. Each qualified mechanism is a step toward it,
+and we believe progress in AI and in mathematics can bring that goal closer than
+it seems today.
 
-Plain-language summary. Details, numbers and evidence are in
-[Progress](PROGRESS.md), the order of work is in the
-[current plan](docs/CURRENT_PLAN.md), and choices are in
-[Decisions](docs/DECISIONS.md). Status words follow the plan's levels:
-*implemented* (on main), *guarded* (held by tests), *numerically qualified*, or
-qualified for short (a registered protocol passed, within its stated scope),
-and *judged* (a model used in a registered experiment). A *judged run* is
-something else: a run of a registered protocol or experiment, made once and
-scored as registered. Development runs are evidence for development, not
-judged results.
+As a first whole cell we have taken up the minimal bacterium JCVI-syn3A as a
+[track](docs/SYN3A_MINIMAL_CELL_TRACK.md): it holds an evidence audit,
+capability probes, and general engine features motivated by whole-cell renewal
+(neutral origin labels, 1,024-species inventories, shared-pool coupling and
+low-count integer units, all on `main`), while no organism-specific code lives
+in the engine. Beyond it, the organisms in view are the mouse, the planarian and
+the human, beginning with the human heart's muscle cells and their mitochondria.
 
-| Track | In simple terms | State |
-| --- | --- | --- |
-| **Checking the physics against BETSE** | We run the established BETSE simulator separately and compare its saved outputs with Cells' own physics, under rules fixed before each run. | Passes for every mechanism tested so far (one rung only after a revised method): BETSE's default tissue, calcium and its pump, extracellular barriers, scheduled interventions (pump block, sodium and potassium permeability, junction block), and voltage-gated channels including the heredity channels NaV1.2 and Kir2.1. These later rungs also pass on the L4 GPU, and parity stays on the live pump-tissue model's three versions. Still open: several intervention types, noise, networks and channel time constants. See the [current results](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md#plan-betse-parity-on-cpu-and-l4-then-jupiter-from-8-november), the [coverage map](docs/BETSE_CAPABILITY_ROADMAP.md) (which also records the earlier, superseded comparison track) and the [comparison tools](validation/betse/README.md) |
-| **First heredity experiment** | Can a brief signal write a voltage pattern into a tissue, and does the pattern survive while its cells are replaced? | **Judged (13–14 November): when its cells were replaced one at a time by copies of neighbours, the written disc did not renew.** The pattern followed neutral copying closely, and 8 of 15 scored predictions held. In earlier development runs a brief cue wrote a depolarised disc and freshly written discs held for 70 minutes, but no disc renewed when newcomers arrived uncoupled and formed junctions over time, as the literature describes. A successor that writes, clears and then challenges the pattern is proposed. See the [registered design](docs/E07_V1_DESIGN.md), the [results](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md#runs) and the [proposal](docs/E07_V2_DESIGN.md) |
-| **New biology in the engine** | Mechanisms that experiments showed were missing, and requested features, each added as a general model. | Qualified and on main from 11 November: osmotic water and cell volume, and cell replacement in which new cells form junctions over time. Volume regulation is on main with its stationary states judged. Numerically qualified since, on the composite tissue model: membrane added during cleavage, current injection and the partition of a dividing cell (division is prescribed, not yet set off by the cell's own state; [plan](docs/CELL_DIVISION_PLAN.md)); the transport of secreted species outside cells, with decay and clearance (their production and exchange across membranes are guarded only); and, on CPU only, reactions on the shared species inventory and species that regulate a channel's availability. Judged on CPU from 17 to 24 November, each within its registered scope: a closed internal compartment with its pH and transfer across its damaged membrane, binding to sites, scheduled bath changes, abundance setting a cell's function in a closed loop, a pool shared by separate processes, low-count integer units on continuous chemistry, one-way transfer records and two blocking modes on one channel population. Gene expression: a one-gene unit scored inconclusive (30 of 32 pass, none failed), and its RNA release passed a second registered comparison, beside the first one's fail. Landed for development, not judged: membrane taken into the cell (its comparison passed on a second run, after a failed first), inventories of up to 1,024 species, a calcium store, and turnover beside a changing volume. In development: conduction in excitable tissue. See the [feature requests](docs/FEATURE_REQUESTS.md) |
-| **Engine restructure** | One tissue model whose laws, transporters and fuel are declared modules, compiled only where a world declares them; declared solvers follow with their first users. | **Landed on 16 November** (tag `d172-landed-2026-11-16`) in one merge, after a results gate, crossrev of the compiled programs, the test tiers, the affected registered protocols and a block of GPU runs. The law and operator registries, a static model table, the declarations manifest (now `cells.declarations@3`) and the first plain-language pages followed on 17 November. **The legacy cleanup landed on 26 November** (tag `legacy-cleanup-landed-2026-11-26`): the older legacy code was deleted whole once the live engine no longer needed it; the calcium ensemble was re-expressed in the live engine on CPUs, and the first part of its port check, which validates no physics, passed on 25 November; and every live piece's ID now has the form `cells.<family>.<name>@major`. In its one full gate, crossrev, tiers 1 and 2 and G1 passed, and two defects of the ID move that tier 3 found were fixed. A separately installed external module (stage 1 of the module system) is not built yet. See the [design](docs/INNER_MODEL_V4_DESIGN.md) and the [ID note](docs/ID_HIERARCHY_DESIGN.md) |
-| **Long-run time modes** | Faster ways to study hours to months, all optional. | A fixed-point and continuation analysis is qualified. Projective time-stepping failed its qualification. A long-duration mode is being qualified rung by rung: a fine-window executor passed on 20 November (about 20 times fewer steps than 1 ms steps over a simulated hour), as did implicit conductances with it at a 100 ms step on 21 November. A quasi-steady electrical mode is planned |
-| **Morphogenesis** | How tissues take and repair shape. | A morphogen gradient and a bistable voltage domain wall passed, and Turing patterning at its predicted wavelength passed on CPU (15 November). 2-D cell mechanics (a vertex model) is qualified and on main, after a revised second judged run. See the [morphogenesis plan](docs/MORPHOGENESIS_PLAN.md) |
-| **Origin of life** | Cells' own engine for molecular assemblies that grow, split and pass on their composition, with the published GARD model alongside for comparison. | GARD runs on Cells' stochastic assembly family and is registered as a model (17 November): development runs, not judged. Independent references pass all ten of their checks on its final runs. The first-principles engine's laws (OL1) landed on 18 November, verified against independent references, followed by geometry, an osmotic lumen and division (OL2 and OL3), and by vesicle pores and rupture under tension, whose blind test passed on 22 November (one set one-sided and weak). A deterministic representation (OL6) runs beside the exact events: its GARD limit passed on 23 November, and its comparison with exact events passed in version 2 on 24 November, after the first registration failed on one criterion. See the [engine design](docs/ORIGIN_OF_LIFE_ENGINE_DESIGN.md) and [GARD's design](docs/GARD_DESIGN.md) |
-| **Replications** | Published experiments rebuilt in Cells and compared with what the papers report. | The gap-junction study of Grodstein, Mathews and Levin (bioRxiv, 2026): its linear model passed its registered comparison (57 of 57 entries, 23 November), and the "neither" threshold of the preprint's model passed on a line and a 2-D field against a code-blind integration (25 November), an indication for that model on those geometries. The 3-D field was not run, and the paper's tissue tables need new junction features. A Cx43 junction law's registered benchmark on Revilla et al. (1999) failed, 4 of 6, and the law stays development-only. See the [note](docs/GAP_JUNCTION_CANCER_REPLICATION.md) |
-| **Papers to test** | Published models we review and test in Cells. | Nine reviewed: three with test plans (Cortés-Poza, Deb et al., Shin et al.); the Myc–cyclin T1 heart papers, at high priority, which led to species regulating channels and to an excitable-tissue track; and five as notes (partial reprogramming, granzyme K and tissue ageing, kinetochore protein counts, bone mechanosensing and ageing, and a whole-cell model of the minimal cell). Secreted-species transport was promoted from the granzyme K review. A track of gene-network models validated against wet-lab experiments is logged for the gene-regulation layer. See the [paper backlog](docs/PAPER_BACKLOG.md) and [GRN wet-lab validations](docs/GRN_WETLAB_VALIDATION.md) |
-| **Seeing the runs** | A 3D viewer of the engine, the proteins it models and replays of saved runs. | The viewer and its reader of saved runs are on main under `visualizer/`, and so are the engine's run-view writer and its relationship tables (`cells.relations@1`). The viewer's Experiments show GARD and the gap-junction replication as development runs. See [the visualizer and its replays](#the-visualizer-and-its-replays) |
-| **Computing** | Where it runs. | Local CPUs and one NVIDIA L4 GPU, with many independent worlds batched on the GPU. The composite tissue model's own device checks failed their GPU qualification (24 November), so it runs on a GPU only through the plain runner, with host checks; the re-expressed calcium ensemble runs on CPUs until a GPU qualification passes. JUPITER (GH200) throughput is not yet measured. See [GPU execution](docs/GPU_ENSEMBLES.md) and the [JUPITER runbook](docs/JUPITER_RUNBOOK.md) |
+## Current status
+
+- **[Status overview](docs/STATUS.md):** plain-language summary by track and status-level definitions.
+- **[Progress](PROGRESS.md):** live status, recent landings and per-run evidence.
+- **[Current plan](docs/CURRENT_PLAN.md):** active order of work and open gates.
+- **[Decisions](docs/DECISIONS.md):** dated design and governance choices.
 
 ## What Cells can do (as of 26 November 2026)
 
 ![Cells today, 11 November 2026: cell electricity; tissue preparation and interventions; calcium, reactions, fuel and water; simple gene control circuits; protein cage assembly; and saving, restarting and comparing runs. Material, charge and energy checks, with CPU and L4 GPU execution. Capabilities vary by model; whole-cell integration is ongoing.](docs/assets/cells-current.png)
 
-The picture is of 11 November 2026; the list below is current.
+*The picture is of 11 November 2026; the list below is current.*
 
 - **Electrical cells and tissues:**
   - ion transport, membrane voltage and pumps;
@@ -259,11 +273,14 @@ Each capability's scope and limits are in its model guide; see the
 Cells has a 3D viewer in [`visualizer/`](visualizer/README.md), built with
 three.js and web components. It is tooling, not part of the engine: it reads a
 checkout and saved run outputs, and the engine never imports it. It has four
-views: **Cell and scales** (a cell opened by a cut, its sheet, and placeholder
-outlines of an organ and a body), the **Protein atlas** (the molecular machines
-the engine's laws act on, and each species' own proteins), **Experiments**
-(replays of saved runs) and **Engine** (the simulator's layers, mapped from the
-code).
+views:
+
+- **Cell and scales:** a cell opened by a cut, its sheet, and placeholder
+  outlines of an organ and a body.
+- **Protein atlas:** the molecular machines the engine's laws act on, and each
+  species' own proteins.
+- **Experiments:** replays of saved runs.
+- **Engine:** the simulator's layers, mapped from the code.
 
 ![A replay of the judged experiment E07-v1 in the viewer: a hexagonal sheet of cells, each standing as high as its membrane voltage, with the written disc outlined, a timeline at 19 min 30 s and the record's verdict, "the disc did not renew", beside it](visualizer/docs/screenshots/replay-e07v1-voltage-as-height.webp)
 
@@ -279,13 +296,17 @@ the viewer from them.*
 space that leaks to a held bath. Beads show what crosses each border (one bead is 50,000
 molecules), and a glow shows where energy is dissipated. A development run with no verdict.*
 
+### Representation labels and species views
+
 Every picture keeps a part's status apart from how the engine represents it:
 simulated, modelled in aggregate, prescribed, or illustration only, labelled as
-such. The species list is the viewer's, not the engine's. Human, planarian,
-fruit fly and thale cress lend names and outlines to the generic cell and sheet
-that Cells models; JCVI-syn3A, *M. pneumoniae* and *E. coli* are proposed, with
-nothing of them in the engine. A review of the viewer's statuses against the
-record is still owed, so [Progress](PROGRESS.md) remains the record.
+such.
+
+The species list is the viewer's, not the engine's. Human, planarian, fruit fly
+and thale cress lend names and outlines to the generic cell and sheet that Cells
+models; JCVI-syn3A, *M. pneumoniae* and *E. coli* are proposed, with nothing of
+them in the engine. A review of the viewer's statuses against the record is still
+owed, so [Progress](PROGRESS.md) remains the record.
 
 ![The viewer's Cell view of a generic animal cell under the human's names: a six-sided cell cut open, with a nucleus opened like a globe, purple endoplasmic reticulum, a pink Golgi stack, orange mitochondria, and named parts with status dots](visualizer/docs/screenshots/cell-view-human-structures.webp)
 
@@ -302,6 +323,8 @@ membranes and the wall between them, flagella, fimbriae, ribosomes and its free 
 is proposed, not modelled: nothing of it is in the engine, and the picture shows where the
 capabilities of Cells would have a place in it.*
 
+### Parts, replays, quantity layers and loops
+
 | Part | Where | Status |
 | --- | --- | --- |
 | The viewer, with its quantity layers and flux in the Cell view | [`visualizer/`](visualizer/README.md) | On main |
@@ -315,24 +338,24 @@ capabilities of Cells would have a place in it.*
 membrane voltage, a timeline, events such as cell replacement, and the class
 and readouts that the experiment's own record gives. The viewer computes no
 verdict. The catalogue keeps experiments, development runs and examples apart,
-and shows whether each experiment was judged beside its answer. The project's
-own catalogue, made from saved runs that stay outside the repository, holds
-E07-v1's 38 judged runs (the disc did not renew), 21 arms of a turnover
-pre-screen (development, not judged), the engine's first run made for the viewer
-(synthetic values; a development run with no verdict) and an example sheet with
-invented numbers, marked as such. A checkout can make only the example, whose
-fixture is in the repository.
-The runs save no positions, so the sheet is laid out from its junctions, and
-the replay says so.
+and shows whether each experiment was judged beside its answer.
+
+The project's own catalogue, made from saved runs that stay outside the
+repository, holds E07-v1's 38 judged runs (the disc did not renew), 21 arms of a
+turnover pre-screen (development, not judged), the engine's first run made for
+the viewer (synthetic values; a development run with no verdict) and an example
+sheet with invented numbers, marked as such. A checkout can make only the
+example, whose fixture is in the repository. The runs save no positions, so the
+sheet is laid out from its junctions, and the replay says so.
 
 **Quantity layers** draw what cannot be seen: voltage as colour and height, the
 drop across each junction, the push and pull on each ion, membrane charge,
 transfers and ion traffic as beads, dissipated energy as a glow, and a secreted
 species as a fog. Their numbers are saved records or one of four declared
-derivations, shown as worked out by the viewer, which computes no physics of
-its own. A direction is drawn only where a sign stands behind it, declared by
-the run's view or confirmed as the engine's convention, and the legend says
-which; what a run did not save is said
+derivations, shown as worked out by the viewer, which computes no physics of its
+own. A direction is drawn only where a sign stands behind it, declared by the
+run's view or confirmed as the engine's convention, and the legend says which;
+what a run did not save is said
 ([rules](visualizer/schema/QUANTITY_LAYERS.md)).
 
 **How a run reaches the viewer.** The engine's **run view** is one small file
@@ -340,37 +363,41 @@ beside a run's definition, `view.json` (`cells.run_view@1`). It states every
 entity's identity, every unit, time base, event, layer and representation, and
 each record's sign where it is known, so that a viewer infers nothing from a
 driver's conventions. The arrays stay in the run's own files, and what the view
-cannot state is refused or listed as unstated, with the reason. The viewer's
-**reader** (`npm run adapt:runs`) packages each run for the browser and writes
-the catalogue. It uses the run's `view.json` alone where there is one;
-otherwise, as for every replay so far, it derives what it needs with its own
-adapters and lists each derived piece.
+cannot state is refused or listed as unstated, with the reason.
+
+The viewer's **reader** (`npm run adapt:runs`) packages each run for the browser
+and writes the catalogue. It uses the run's `view.json` alone where there is
+one; otherwise, as for every replay so far, it derives what it needs with its
+own adapters and lists each derived piece.
 
 **Flux in the Cell view.** A Flux switch, off as the page opens, shows what
-flows as beads. No looping run reaches the Cell view yet, so this is illustration,
-marked "Illustration: not a run", with direction only. Pumps and secreted
-signals are drawn one way, as the engine's own law declarations give it, and
-only for a species shown as the generic cell; channels, junctions and water are
-drawn both ways with neither claimed; fuel draws nothing.
+flows as beads. No looping run reaches the Cell view yet, so this is
+illustration, marked "Illustration: not a run", with direction only. Pumps and
+secreted signals are drawn one way, as the engine's own law declarations give it,
+and only for a species shown as the generic cell; channels, junctions and water
+are drawn both ways with neither claimed; fuel draws nothing.
 
-**Looping replays per species.** The feature request asks the engine for a
-short run of one cell of each of four cell types (human, planarian, Syn3A and
+**Looping replays per species.** The feature request asks the engine for a short
+run of one cell of each of four cell types (human, planarian, Syn3A and
 *M. pneumoniae*), packaged to loop as the cell's resting state. It is output,
-not new physics: laws the engine has or gains through their own milestones, at
-a declared low level of detail, written by the run-view writer and labelled an
-illustration, never an experiment or a qualified result. The choices recorded
-with it are periodic loops (a periodic drive, one period played and its seam
-checked), a paced heart cell for human (it waits for the human cardiac laws, whose
-[design](docs/HUMAN_CARDIAC_LAWS_DESIGN.md) is proposed with the user's choices made, and
-nothing of them is built yet), the cell cycle in scope for Syn3A and
-*M. pneumoniae*, and the planarian's loop first. Its design note, the writer's
-loop block and the planarian builder are on main since 16 November. The loop reader on main refuses a run that
-does not declare its loop and say that it closes, names no engine model or
-revision, or is an example.
+not new physics: laws the engine has or gains through their own milestones, at a
+declared low level of detail, written by the run-view writer and labelled an
+illustration, never an experiment or a qualified result.
 
-**Build, run and test it** with Node 20 or later (tested on Node 24), and
-Python 3 for the extractor and the reader (standard library only; tested on
-3.13):
+The choices recorded with it are periodic loops (a periodic drive, one period
+played and its seam checked), a paced heart cell for human (it waits for the
+human cardiac laws, whose [design](docs/HUMAN_CARDIAC_LAWS_DESIGN.md) is
+proposed with the user's choices made, and nothing of them is built yet), the
+cell cycle in scope for Syn3A and *M. pneumoniae*, and the planarian's loop
+first. Its design note, the writer's loop block and the planarian builder are on
+main since 16 November. The loop reader on main refuses a run that does not
+declare its loop and say that it closes, names no engine model or revision, or
+is an example.
+
+### Build, run and test the visualizer
+
+Requires Node 20 or later (tested on Node 24), and Python 3 for the extractor
+and the reader (standard library only; tested on 3.13):
 
 ```bash
 cd visualizer
@@ -401,7 +428,7 @@ cross-sections to whole-cell simulations.
 
 ![Cells roadmap as of 11 November 2026, in three stages: build the missing biology (water and cell size, cell replacement and tissue mechanics), test memory and scale (memory through cell replacement; more physics checks, then Jupiter), and connect the scales (integrated whole-cell models, organs and organ systems).](docs/assets/cells-roadmap.png)
 
-The picture is of 11 November 2026. See the [roadmap](docs/ROADMAP.md) for
+*The picture is of 11 November 2026.* See the [roadmap](docs/ROADMAP.md) for
 priorities, the [current plan](docs/CURRENT_PLAN.md) for the order of work and
 [progress](PROGRESS.md) for current results.
 
@@ -459,6 +486,7 @@ in `visualizer/`.
 
 | Document | Purpose |
 | --- | --- |
+| [Status overview](docs/STATUS.md) | Plain-language summary by track and status-level definitions (moved from the README) |
 | [Progress](PROGRESS.md) | Current status, per-run summaries and evidence |
 | [Decisions](docs/DECISIONS.md) | Choices made with the user, with dates |
 | [Roadmap](docs/ROADMAP.md) and [current plan](docs/CURRENT_PLAN.md) | Development priorities and completion criteria; the current order of work and the evidence that closes each gate |

@@ -13,6 +13,7 @@ the [project README](../README.md) gives the short feature overview.
 | [Scoped composition (door S)](SCOPED_COMPOSITION_DESIGN.md) | How operators change and read slots of one view field, admitted per slot and merged in declared order. Landed with D172's round |
 | [Module system design](MODULE_SYSTEM_DESIGN.md) | External and contributed modules: one registration path, a conformance kit and stages set by real consumers. Proposed, with its five decisions made by the user (D185) |
 | [Run view design](RUN_VIEW_DESIGN.md) | The `view.json` record that makes every run visualizable (D154). Proposed; its writer is on main since 16 November |
+| [Status overview](STATUS.md) | Plain-language summary by track and status-level definitions (26 November 2026 snapshot moved from the project README; see [PROGRESS.md](../PROGRESS.md) for live updates) |
 | [Current plan](CURRENT_PLAN.md) | Single operational view as of 30 November 2026 (D454): active science order (B1–B3), parallel engineering/process tracks (A1–A4), and paused queues |
 | [Validation harness design](VALIDATION_HARNESS_DESIGN.md) | Shared `validation/harness/` architecture cutting driver boilerplate while preserving independent reference calculations, code-blind separation and durable evidence (D454 A4) |
 | [Composite tissue model](PUMP_COMPOSITE.md) | `resolved_pump_composite@1`: `@3`'s step plus declared operators (water, symport, replacement), its contract and its bitwise guards |
