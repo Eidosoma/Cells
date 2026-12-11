@@ -232,7 +232,9 @@ proton kernel's inputs per patch), `patch_voltage`, `static_head_V`, `role_rows`
 src/cells) composes from them, never from private names.
 """
 
+import hashlib
 import math
+import threading
 from dataclasses import dataclass
 from decimal import Decimal
 from types import MappingProxyType, SimpleNamespace
@@ -373,12 +375,28 @@ class Population:
 # ---------------------------------------------------------------------------- definition
 
 
+_HOSTED_LAWS_CACHE: tuple[tuple, MappingProxyType] | None = None
+
+
 def hosted_laws():
     """{namespaced law ID: declaration} of the cycle laws this kind hosts, in canonical order:
     found in the active law registry by interface and host (CORE_SEAMS §8.3)."""
+    global _HOSTED_LAWS_CACHE
     from cells.modules import hosted_laws as lookup
 
-    return {qualified(law.law_id): law for law in lookup(CYCLE_LAW, KIND_ID)}
+    found = lookup(CYCLE_LAW, KIND_ID)
+    cached = _HOSTED_LAWS_CACHE
+    if cached is not None and (
+        cached[0] is found
+        or (
+            len(cached[0]) == len(found)
+            and all(a is b for a, b in zip(cached[0], found, strict=True))
+        )
+    ):
+        return dict(cached[1])
+    mapping = {qualified(law.law_id): law for law in found}
+    _HOSTED_LAWS_CACHE = (tuple(found), MappingProxyType(mapping))
+    return dict(mapping)
 
 
 def _taken_ids(m):
@@ -3866,10 +3884,57 @@ def _flat_scatter(values, species, nodes, shape, *, xp):
     return scatter(values, xp.zeros(shape), (species, nodes), xp=xp)
 
 
+_HOST_EVAL_LOCAL = threading.local()
+
+
+def _host_eval_key(read, potentials, control, p):
+    """Exact bitwise input key for host-only `_evaluate` reuse between rates and readouts."""
+    h = hashlib.blake2b(digest_size=16)
+
+    def feed(arr):
+        a = np.asarray(arr)
+        h.update(str(a.shape).encode())
+        h.update(b":")
+        h.update(a.dtype.str.encode())
+        h.update(b":")
+        if a.dtype == object:
+            h.update(repr(a).encode())
+        elif a.flags.c_contiguous:
+            h.update(memoryview(a.ravel().view(np.uint8)))
+        else:
+            h.update(a.tobytes())
+
+    feed(read.amount_increment)
+    feed(read.extracellular_amount_increment)
+    if potentials is None:
+        h.update(b"\x00")
+    else:
+        h.update(b"\x01")
+        feed(potentials)
+    for name in type(control)._fields:
+        if name.startswith(("cycle_", "rotor_")):
+            feed(getattr(control, name))
+    for v in p:
+        feed(v)
+    return (
+        type(read),
+        type(control),
+        type(p),
+        _evaluate,
+        rotor.solve_coupled,
+        rotor.solve,
+        rotor.solve_serial_scalar,
+        forms.sign_exact_flux,
+        h.digest(),
+    )
+
+
 def _population_rates(state, potentials, control, p, *, xp):
     from cells.modules import KindRates
 
     e = _evaluate(state, potentials, control, p, xp=xp)
+    if xp is np:
+        _HOST_EVAL_LOCAL.last = (_host_eval_key(state, potentials, control, p), e)
     n, o = p.active.size, p.outside_active.size
     species = state.amount_increment.shape[0]
     moved = p.cycle_row_present & ~p.cycle_row_held
@@ -3930,7 +3995,14 @@ def _population_rates(state, potentials, control, p, *, xp):
 
 
 def _population_readouts(read, potentials, control, p, *, xp):
-    e = _evaluate(read, potentials, control, p, xp=xp)
+    e = None
+    if xp is np:
+        cached = getattr(_HOST_EVAL_LOCAL, "last", None)
+        if cached is not None and cached[0] == _host_eval_key(read, potentials, control, p):
+            e = cached[1]
+            _HOST_EVAL_LOCAL.last = None
+    if e is None:
+        e = _evaluate(read, potentials, control, p, xp=xp)
     rt = R * p.temperature
     modes = p.cycle_mode_present & e.active[None, :]  # An absent population reads zero (Q2).
     out = (

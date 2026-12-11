@@ -164,22 +164,27 @@ from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one pre
 from cells.numerics.compensated_sum import add_total_term
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import species_common as common
-from cells.operators.contract import ConversionStages, Operator, Read
+from cells.operators.contract import ConversionStages, Operator, Read, check_declarations
 from cells.operators.species_turnover import ROW_BARRIER, set_rows
 
 LAW_ID = "cells.operator.local_species_reactions@1"
 STEP_ID = "ssprk33_unidirectional_stage_condition_exact_bookings@1"
 THETA = 0.5  # The stage condition h max L <= THETA at every stage (dt L <= 1 at one sub-step).
+THETA_STAB = 1.0  # FR-89: O(entries) equilibrium spectral contraction stage bound h max rho <= 1.
+PASSIVE_HEAT_TOL_PJ = 1e-12  # Explicit fail-closed rounding tolerance on passive half-step heat.
 SERIES_BELOW = 1e-6  # |x| below which mu-bar's ratio (1 + x) log1p(x) / x takes its series.
 CONTROLS_KEY = "reaction_controls"
 TURNOVER_LAW = "cells.operator.scheduled_species_turnover@1"
 PASSIVE_LAW = "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+PASSIVE_SATURABLE_LAW = "cells.species_reaction.reversible_saturable_detailed_balance@1"
+PASSIVE_LAWS = (PASSIVE_LAW, PASSIVE_SATURABLE_LAW)
 MASS_ACTION, MICHAELIS_MENTEN = "mass_action", "michaelis_menten"
-LAWS = (PASSIVE_LAW, MASS_ACTION, MICHAELIS_MENTEN)
+LAWS = (PASSIVE_LAW, PASSIVE_SATURABLE_LAW, MASS_ACTION, MICHAELIS_MENTEN)
 # Route law codes (layout) and factor kinds (layout; 0 pads a reaction's unused factor slots).
-PASSIVE, DRIVEN_MASS_ACTION, DRIVEN_MICHAELIS_MENTEN = range(3)
+PASSIVE, DRIVEN_MASS_ACTION, DRIVEN_MICHAELIS_MENTEN, PASSIVE_SATURABLE = range(4)
 CODES = {
     PASSIVE_LAW: PASSIVE,
+    PASSIVE_SATURABLE_LAW: PASSIVE_SATURABLE,
     MASS_ACTION: DRIVEN_MASS_ACTION,
     MICHAELIS_MENTEN: DRIVEN_MICHAELIS_MENTEN,
 }
@@ -188,6 +193,7 @@ LAW_KEYS = {PASSIVE_LAW: {"forward_rate_per_s"}, MASS_ACTION: {"rate_constant"}}
 # Each law as a word, for the run view's set of routes (a set's kinds are words, never IDs).
 LAW_WORDS = {
     PASSIVE_LAW: "passive",
+    PASSIVE_SATURABLE_LAW: "passive_saturable",
     MASS_ACTION: "mass_action",
     MICHAELIS_MENTEN: "michaelis_menten",
 }
@@ -195,6 +201,11 @@ LAW_WORDS = {
 CATALYTIC_RATE, MAX_RATE = "catalytic_rate_per_s", "max_rate_mM_per_s"
 REACTION_KEYS = {"id", "sites", "reactants", "products", "law", "factors"}
 MAX_MOLECULARITY = 3
+EXTENDED_MAX_MOLECULARITY = 12
+MAX_AFFINITY_SHARE = 8
+DENOMINATOR_COMMON_MODULAR = "common_modular"
+DENOMINATOR_INDEPENDENT = "independent"
+DENOMINATORS = (DENOMINATOR_COMMON_MODULAR, DENOMINATOR_INDEPENDENT)
 # D150's statement (secreted-species design §7, the lead's ruling 4), adapted to these bookings
 # with C2's measured ratios (this note §3.4, §10.4; tests/unit/test_species_reactions_guards.py).
 ENERGY_GUARD_STATEMENT = (
@@ -279,6 +290,27 @@ LAYOUT_FIELDS = (
     "reaction_standard_mu_RT",  # [species rows]: mu°/RT at c0.
     "reaction_standard_concentration_mM",  # []: c0.
 )
+# FR-89 extended static state, readouts, and layout (used only by ExtendedLocalSpeciesReactions,
+# leaving legacy LocalSpeciesReactions bit-for-bit untouched under D148).
+# Per operators/contract.py (HEAT_SUFFIX), diagnostic per-route heat outside HEAT_FIELDS ends in
+# _heat_pJ (matching templated_polymerisation.py's poly_*_heat_pJ) so it never double-counts in
+# ENERGY_FLOW_FIELDS while remaining unclamped in EXTENDED_SIGNED_FIELDS.
+EXTENDED_STATE_AXES = {
+    **STATE_AXES,
+    "reaction_route_heat_pJ": ["reaction_route"],
+}
+EXTENDED_SIGNED_FIELDS = (*SIGNED_FIELDS, "reaction_route_heat_pJ")
+EXTENDED_READOUT_COLUMNS = (*READOUT_COLUMNS, "reaction_dissipation_rate_pJ_per_s")
+EXTENDED_LAYOUT_FIELDS = (
+    *LAYOUT_FIELDS,
+    "reaction_entry_km_mM",  # [route, entry]: K_M where saturated, 1.0 elsewhere (benign).
+    "reaction_entry_saturated",  # [route, entry] bool: True where species has finite K_M.
+    "reaction_route_affinity_share",  # [route] int64: integer m in 1..8 (1 on other laws).
+    "reaction_route_denom_independent",  # [route] bool: True for independent, False common_modular.
+    "reaction_route_gamma0",  # [route]: precomputed static Haldane log-ratio gamma_0.
+    "reaction_factor_basal",  # [route, factor]: basal_fraction in [0, 1) (0 where none).
+    "reaction_routed_node_mask",  # [node] bool: True iff at least one route acts on that node.
+)
 
 
 @dataclass(frozen=True)
@@ -297,6 +329,7 @@ class Factor:
     species: str
     half_saturation_mM: float
     hill_coefficient: float
+    basal_fraction: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -307,10 +340,13 @@ class Reaction:
     products: tuple
     law: str
     rate_constant: float  # k, k_cat or V_max, or k_f (passive).
-    saturation_mM: float | None  # Michaelis-Menten K_M.
-    catalyst: str | None  # Michaelis-Menten catalyst.
+    saturation_mM: float | None  # Michaelis-Menten K_M (scalar) or None.
+    catalyst: str | None  # Michaelis-Menten or passive_saturable read-only catalyst.
     factors: tuple
     kind: str  # "closed", "source" or "sink" (§3.1).
+    saturation_map: tuple = ()  # ((species, K_M), ...) for PASSIVE_SATURABLE_LAW.
+    denominator: str | None = None  # "common_modular" or "independent" for PASSIVE_SATURABLE_LAW.
+    affinity_share: int = 1  # Integer m in [1, 8] for PASSIVE_SATURABLE_LAW (1 on others).
 
 
 @dataclass(frozen=True)
@@ -477,7 +513,10 @@ def _factors(raw, listed, name, law):
         )
     out = []
     for entry in raw:
-        _fields(entry, {"law", "species", "half_saturation_mM", "hill_coefficient"}, "factor")
+        keys = {"law", "species", "half_saturation_mM", "hill_coefficient"}
+        if law == PASSIVE_SATURABLE_LAW and isinstance(entry, dict) and "basal_fraction" in entry:
+            keys.add("basal_fraction")
+        _fields(entry, keys, "factor")
         if entry["law"] not in FACTOR_LAWS:
             raise ConfigError(f"{LAW_ID}: a factor's law is one of " + ", ".join(FACTOR_LAWS))
         if entry["species"] not in listed:
@@ -485,6 +524,13 @@ def _factors(raw, listed, name, law):
                 f"{LAW_ID}: a factor of reaction {name} reads {entry['species']!r}, not a listed "
                 "species of the network"
             )
+        basal = 0.0
+        if "basal_fraction" in entry:
+            basal = _number(entry["basal_fraction"], "a factor's basal_fraction", low=0)
+            if basal >= 1.0:
+                raise ConfigError(
+                    f"{LAW_ID}: a factor's basal_fraction must lie in [0, 1) (got {basal!r})"
+                )
         out.append(
             Factor(
                 entry["law"],
@@ -495,6 +541,7 @@ def _factors(raw, listed, name, law):
                 _number(
                     entry["hill_coefficient"], "a factor's hill_coefficient", low=0, strict=True
                 ),
+                basal,
             )
         )
     return tuple(out)
@@ -534,27 +581,39 @@ def _kind(reactants, products, species, name, valence):
 
 
 def _law_keys(raw, law):
-    """The law's parameter keys; Michaelis-Menten's rate key follows its catalyst (ruling Q8)."""
-    if law != MICHAELIS_MENTEN:
+    """The law's parameter keys; catalysed laws' rate key follows their catalyst (ruling Q8)."""
+    if law not in (MICHAELIS_MENTEN, PASSIVE_SATURABLE_LAW):
         return LAW_KEYS[law]
     if "catalyst" not in raw:
         raise ConfigError(
-            f"{LAW_ID}: a michaelis_menten reaction declares its catalyst (a listed species, or "
-            "null)"
+            f"{LAW_ID}: a {law} reaction declares its catalyst (a listed species, or null)"
         )
     catalysed = raw["catalyst"] is not None
     key, other = (CATALYTIC_RATE, MAX_RATE) if catalysed else (MAX_RATE, CATALYTIC_RATE)
     if other in raw:
+        if law == MICHAELIS_MENTEN:
+            raise ConfigError(
+                f"{LAW_ID}: michaelis_menten reaction {raw.get('id')!r} "
+                + (
+                    "declares a catalyst, so its rate is catalytic_rate_per_s (k_cat, 1/s: J = V "
+                    "k_cat c_E c_S / (K_M + c_S)), not max_rate_mM_per_s"
+                    if catalysed
+                    else "declares no catalyst, so its rate is max_rate_mM_per_s (V_max, mM/s: "
+                    "J = V V_max c_S / (K_M + c_S)), not catalytic_rate_per_s"
+                )
+            )
         raise ConfigError(
-            f"{LAW_ID}: michaelis_menten reaction {raw.get('id')!r} "
+            f"{LAW_ID}: {PASSIVE_SATURABLE_LAW} reaction {raw.get('id')!r} "
             + (
-                "declares a catalyst, so its rate is catalytic_rate_per_s (k_cat, 1/s: J = V k_cat "
-                "c_E c_S / (K_M + c_S)), not max_rate_mM_per_s"
+                "declares a catalyst, so its rate is catalytic_rate_per_s (k_cat, 1/s), not "
+                "max_rate_mM_per_s"
                 if catalysed
-                else "declares no catalyst, so its rate is max_rate_mM_per_s (V_max, mM/s: J = V "
-                "V_max c_S / (K_M + c_S)), not catalytic_rate_per_s"
+                else "declares no catalyst, so its rate is max_rate_mM_per_s (V_max, mM/s), not "
+                "catalytic_rate_per_s"
             )
         )
+    if law == PASSIVE_SATURABLE_LAW:
+        return {"catalyst", "saturation_mM", "denominator", "affinity_share", key}
     return {"catalyst", "saturation_mM", key}
 
 
@@ -573,6 +632,7 @@ def _reaction(raw, base, species):
     kind = _kind(reactants, products, species, name, valence)
     alpha, beta = sum(c for _, c in reactants), sum(c for _, c in products)
     catalyst, saturation = None, None
+    saturation_map, denominator, affinity_share = (), None, 1
     if law == PASSIVE_LAW:
         if kind != "closed":
             raise ConfigError(
@@ -587,6 +647,64 @@ def _reaction(raw, base, species):
         rate = _number(
             raw["forward_rate_per_s"], f"{name}'s forward_rate_per_s", low=0, strict=True
         )
+    elif law == PASSIVE_SATURABLE_LAW:
+        if kind != "closed":
+            raise ConfigError(
+                f"{LAW_ID}: passive reaction {name} must be closed in its declared moieties (an "
+                "open passive reaction needs a chemostat, a later door)"
+            )
+        if not reactants or not products:
+            raise ConfigError(
+                f"{LAW_ID}: passive reaction {name} requires non-empty reactants and products"
+            )
+        if alpha > EXTENDED_MAX_MOLECULARITY or beta > EXTENDED_MAX_MOLECULARITY:
+            raise ConfigError(
+                f"{LAW_ID}: passive reaction {name} has side molecularity above "
+                f"{EXTENDED_MAX_MOLECULARITY} (reactants={alpha}, products={beta})"
+            )
+        catalyst = raw["catalyst"]
+        if catalyst is not None:
+            if type(catalyst) is not str or catalyst not in listed:
+                raise ConfigError(
+                    f"{LAW_ID}: reaction {name}'s catalyst {catalyst!r} is not a listed species"
+                )
+            if any(catalyst == s for s, _ in (*reactants, *products)):
+                raise ConfigError(
+                    f"{LAW_ID}: reaction {name}'s catalyst is read, never written (it is not a "
+                    "reactant or a product)"
+                )
+        key = CATALYTIC_RATE if catalyst is not None else MAX_RATE
+        rate = _number(raw[key], f"{name}'s {key}", low=0, strict=True)
+        denominator = raw["denominator"]
+        if denominator not in DENOMINATORS:
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s denominator must be one of "
+                + ", ".join(DENOMINATORS)
+                + f" (got {denominator!r})"
+            )
+        affinity_share = raw["affinity_share"]
+        if type(affinity_share) is not int or not (1 <= affinity_share <= MAX_AFFINITY_SHARE):
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s affinity_share must be an integer in "
+                f"[1, {MAX_AFFINITY_SHARE}] (got {affinity_share!r})"
+            )
+        raw_sat = raw["saturation_mM"]
+        if not isinstance(raw_sat, dict):
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s saturation_mM must be a mapping {{species: K_M}}"
+            )
+        participating = {s for s, _ in (*reactants, *products)}
+        sat_pairs = []
+        for sp, km_val in raw_sat.items():
+            if sp not in participating:
+                raise ConfigError(
+                    f"{LAW_ID}: reaction {name}'s saturation_mM names {sp!r}, which does not "
+                    "participate as a reactant or product"
+                )
+            sat_pairs.append(
+                (sp, _number(km_val, f"{name}'s saturation_mM[{sp!r}]", low=0, strict=True))
+            )
+        saturation_map = tuple(sat_pairs)
     elif law == MASS_ACTION:
         if alpha > MAX_MOLECULARITY:
             raise ConfigError(
@@ -615,7 +733,19 @@ def _reaction(raw, base, species):
         rate = _number(raw[key], f"{name}'s {key}", low=0)
         saturation = _number(raw["saturation_mM"], f"{name}'s saturation_mM", low=0, strict=True)
     reaction = Reaction(
-        name, sites, reactants, products, law, rate, saturation, catalyst, factors, kind
+        name,
+        sites,
+        reactants,
+        products,
+        law,
+        rate,
+        saturation,
+        catalyst,
+        factors,
+        kind,
+        saturation_map,
+        denominator,
+        affinity_share,
     )
     return reaction, routes
 
@@ -694,12 +824,24 @@ def reactions_to_dict(declaration):
                     species=f.species,
                     half_saturation_mM=f.half_saturation_mM,
                     hill_coefficient=f.hill_coefficient,
+                    **({"basal_fraction": f.basal_fraction} if f.basal_fraction != 0.0 else {}),
                 )
                 for f in r.factors
             ],
         )
         if r.law == PASSIVE_LAW:
             entry["forward_rate_per_s"] = r.rate_constant
+        elif r.law == PASSIVE_SATURABLE_LAW:
+            key = CATALYTIC_RATE if r.catalyst is not None else MAX_RATE
+            entry.update(
+                {
+                    "catalyst": r.catalyst,
+                    key: r.rate_constant,
+                    "saturation_mM": dict(r.saturation_map),
+                    "denominator": r.denominator,
+                    "affinity_share": r.affinity_share,
+                }
+            )
         elif r.law == MASS_ACTION:
             entry["rate_constant"] = r.rate_constant
         else:
@@ -739,6 +881,21 @@ def parameters(reaction):
         units = {key: "1/s" if reaction.catalyst is not None else "mM/s", "saturation_mM": "mM"}
         if reaction.catalyst is not None:
             values["catalyst"] = reaction.catalyst
+    elif reaction.law == PASSIVE_SATURABLE_LAW:
+        key = CATALYTIC_RATE if reaction.catalyst is not None else MAX_RATE
+        values = {
+            key: reaction.rate_constant,
+            "saturation_mM": dict(reaction.saturation_map),
+            "denominator": reaction.denominator,
+            "affinity_share": reaction.affinity_share,
+        }
+        units = {
+            key: "1/s" if reaction.catalyst is not None else "mM/s",
+            "saturation_mM": "mM",
+            "affinity_share": "1",
+        }
+        if reaction.catalyst is not None:
+            values["catalyst"] = reaction.catalyst
     else:
         values = {"forward_rate_per_s": reaction.rate_constant}
         units = {"forward_rate_per_s": "1/s"}
@@ -748,6 +905,7 @@ def parameters(reaction):
             species=f.species,
             half_saturation_mM=f.half_saturation_mM,
             hill_coefficient=f.hill_coefficient,
+            **({"basal_fraction": f.basal_fraction} if f.basal_fraction != 0.0 else {}),
         )
         for f in reaction.factors
     ]
@@ -1855,6 +2013,8 @@ def stage_report(state, control, p, dt, volumes=None):
     state and control (h = dt/2), the condition's verdict, and the largest dt that the start state's
     own rates admit (dt L <= 1 at the first stage; the later stages can bind sooner). volumes: the
     row's current volumes where they change (network()), else the declared ones."""
+    if hasattr(p, "reaction_entry_km_mM"):
+        return _extended_stage_report(state, control, p, dt, volumes=volumes)
     multiplier = np.asarray(control.reaction_multiplier)
     step = half_step_terms(state, multiplier, 0.5 * dt, p, xp=np, volumes=volumes)
     net = network(p, multiplier, xp=np, volumes=volumes)
@@ -2136,7 +2296,7 @@ class LocalSpeciesReactions(Operator):
                 nu[s] -= c
             for s, c in r.products:
                 nu[s] += c
-            if r.law == PASSIVE_LAW:
+            if r.law in PASSIVE_LAWS:
                 made = {s: math.inf for s, v in nu.items() if v}
             else:
                 bounded = (r.law == MASS_ACTION and not r.reactants) or (
@@ -2153,6 +2313,23 @@ class LocalSpeciesReactions(Operator):
         check_potentials: the registry's, where it gives one, must agree; F2)."""
         c0 = declaration.standard_concentration_mM
         return tuple((s.identity.id, s.standard_mu_RT, c0) for s in declaration.species)
+
+    def species_moieties(self, declaration):
+        """Net row changes of closed reactions (registry/species_registry.py, check_moieties;
+        FR-89 admission correctness tightening: closed reactions must conserve model-level moieties
+        while open sources/sinks are excluded)."""
+        out = []
+        for r in declaration.reactions:
+            if r.kind != "closed":
+                continue
+            nu = {}
+            for s, c in r.reactants:
+                nu[s] = nu.get(s, 0) - int(c)
+            for s, c in r.products:
+                nu[s] = nu.get(s, 0) + int(c)
+            pairs = tuple((s, v) for s, v in nu.items() if v != 0)
+            out.append((r.id, pairs))
+        return tuple(out)
 
     def batch_signature(self, declaration):
         """The static network: species, stoichiometry, laws, catalysts, factor kinds and species,
@@ -2349,3 +2526,931 @@ class LocalSpeciesReactions(Operator):
         )
         magnitudes[6] = energy if magnitudes[6] is None else magnitudes[6] + energy
         return magnitudes
+
+
+# ------------------------------------------------------------------ FR-89 extended passive kinetics
+
+
+def uses_extended_passive_kinetics(model) -> bool:
+    """True iff ``cells.operator.local_species_reactions@1`` declares any FR-89 passive saturable
+    reaction (``cells.species_reaction.reversible_saturable_detailed_balance@1``). False on every
+    legacy and FR-84 Phase 2b non-FR-89 world, guaranteeing 0-diff D148 jaxprs."""
+    for decl in getattr(model, "operators", ()):
+        if getattr(decl, "law", None) == LAW_ID:
+            return any(r.law == PASSIVE_SATURABLE_LAW for r in getattr(decl, "reactions", ()))
+    return False
+
+
+def bind_extended(spec, declaration):
+    """Bind FR-89 extended layout and state on top of legacy ``bind`` (used only by
+    ``ExtendedLocalSpeciesReactions``)."""
+    state, layout = bind(spec, declaration)
+    m, x = spec.model, spec.execution
+    names = [s.identity.id for s in declaration.species]
+    row = {n: i for i, n in enumerate(names)}
+    mu_by_name = {s.identity.id: float(s.standard_mu_RT) for s in declaration.species}
+    cell_index = {c.id: i for i, c in enumerate(m.cells)}
+    outside_index = {c.id: i for i, c in enumerate(m.extracellular)}
+    by_id = {r.id: r for r in declaration.reactions}
+    routes = declaration.routes
+    count = len(routes)
+    entry_width = _entry_width(declaration.reactions)
+    width = max((len(r.factors) for r in declaration.reactions), default=0)
+    log_c0 = math.log(declaration.standard_concentration_mM)
+
+    route_catalyst = layout["reaction_route_catalyst"].copy()
+    route_has_catalyst = layout["reaction_route_has_catalyst"].copy()
+    entry_km = np.ones((count, entry_width), dtype=np.float64)
+    entry_sat = np.zeros((count, entry_width), dtype=bool)
+    route_share = np.ones(count, dtype=np.int64)
+    route_denom_ind = np.zeros(count, dtype=bool)
+    route_gamma0 = np.zeros(count, dtype=np.float64)
+    factor_basal = np.zeros((count, width), dtype=np.float64)
+    routed_node_mask = np.zeros(x.capacity + x.extracellular_capacity, dtype=bool)
+
+    meta_by_reaction = {}
+    for r in declaration.reactions:
+        reactants = dict(r.reactants)
+        products = dict(r.products)
+        touched = sorted({row[s] for s in (*reactants, *products)})
+        sat_dict = dict(r.saturation_map)
+        km_vals = [float(sat_dict[names[s]]) if names[s] in sat_dict else 1.0 for s in touched]
+        sat_vals = [names[s] in sat_dict for s in touched]
+        gamma0 = 0.0
+        if r.law == PASSIVE_SATURABLE_LAW:
+            dg0 = sum(
+                (float(products.get(names[s], 0)) - float(reactants.get(names[s], 0)))
+                * mu_by_name[names[s]]
+                for s in touched
+            )
+            log_k_shift = sum(
+                (float(products.get(names[s], 0)) - float(reactants.get(names[s], 0)))
+                * (math.log(sat_dict[names[s]]) - log_c0)
+                for s in touched
+                if names[s] in sat_dict
+            )
+            gamma0 = (dg0 + log_k_shift) / float(r.affinity_share)
+        meta_by_reaction[r.id] = (km_vals, sat_vals, gamma0)
+
+    n_cap = x.capacity
+    for j, route in enumerate(routes):
+        r = by_id[route.reaction]
+        idx_node = (
+            cell_index[route.node]
+            if route.kind == "cell"
+            else n_cap + outside_index[route.node]
+        )
+        routed_node_mask[idx_node] = True
+        if r.law == PASSIVE_SATURABLE_LAW:
+            km_vals, sat_vals, gamma0 = meta_by_reaction[r.id]
+            n_entries = len(km_vals)
+            entry_km[j, :n_entries] = km_vals
+            entry_sat[j, :n_entries] = sat_vals
+            route_share[j] = int(r.affinity_share)
+            route_denom_ind[j] = r.denominator == DENOMINATOR_INDEPENDENT
+            route_gamma0[j] = gamma0
+            if r.catalyst is not None:
+                route_catalyst[j] = row[r.catalyst]
+                route_has_catalyst[j] = True
+        for i, f in enumerate(r.factors):
+            factor_basal[j, i] = f.basal_fraction
+
+    layout["reaction_route_catalyst"] = route_catalyst
+    layout["reaction_route_has_catalyst"] = route_has_catalyst
+    layout["reaction_entry_km_mM"] = entry_km
+    layout["reaction_entry_saturated"] = entry_sat
+    layout["reaction_route_affinity_share"] = route_share
+    layout["reaction_route_denom_independent"] = route_denom_ind
+    layout["reaction_route_gamma0"] = route_gamma0
+    layout["reaction_factor_basal"] = factor_basal
+    layout["reaction_routed_node_mask"] = routed_node_mask
+    state["reaction_route_heat_pJ"] = np.zeros(count, dtype=np.float64)
+    return state, layout
+
+
+class ExtendedNetwork(NamedTuple):
+    """FR-89 extended network arrays on the combined node axis [cells, then outside]."""
+
+    node: object
+    rows: int
+    size: int
+    mask: object
+    volume: object
+    route_volume: object
+    entry_row: object
+    entry_alpha: object
+    entry_beta: object
+    entry_nu: object
+    catalyst: object
+    has_catalyst: object
+    passive: object  # [route] bool: PASSIVE or PASSIVE_SATURABLE.
+    passive_ideal: object  # [route] bool: PASSIVE only.
+    passive_saturable: object  # [route] bool: PASSIVE_SATURABLE only.
+    saturable: object  # [route] bool: DRIVEN_MICHAELIS_MENTEN.
+    on: object  # [route] bool: multiplier > 0.
+    multiplier: object  # [route]: scheduled multiplier >= 0.
+    driven_scale: object
+    passive_scale: object
+    delta_mu_RT: object
+    standard_pJ: object
+    sigma: object  # [route]: sum_s |nu_{r,s}| for the O(entries) spectral bound.
+    RT: object
+
+
+def _extended_network(p, multiplier, *, xp, volumes=None):
+    n = p.active.shape[0]
+    size = n + p.outside_active.shape[0]
+    rows = p.reaction_rows.shape[0]
+    node = xp.where(p.reaction_route_outside, n + p.reaction_route_node, p.reaction_route_node)
+    mask = xp.concatenate((p.active, p.outside_active & ~p.reservoir))
+    cell, outside = (p.volume, p.extracellular_volume) if volumes is None else volumes
+    volume = xp.concatenate((cell, outside))
+    route_volume = volume[node]
+    entry_row = p.reaction_entry_row
+    entry_alpha, entry_beta = p.reaction_entry_alpha, p.reaction_entry_beta
+    entry_nu = entry_beta - entry_alpha
+    law = p.reaction_route_law
+    c0, rate = p.reaction_standard_concentration_mM, p.reaction_rate_constant
+    RT = 1e-3 * R * p.temperature
+    entry_mu = p.reaction_standard_mu_RT[entry_row]
+    delta_mu_RT = species_sum(xp.moveaxis(entry_nu * entry_mu, 1, 0), xp=xp)
+    sigma = species_sum(xp.moveaxis(xp.abs(entry_nu), 1, 0), xp=xp)
+    passive_ideal = law == PASSIVE
+    passive_saturable = law == PASSIVE_SATURABLE
+    return ExtendedNetwork(
+        node=node,
+        rows=rows,
+        size=size,
+        mask=mask,
+        volume=volume,
+        route_volume=route_volume,
+        entry_row=entry_row,
+        entry_alpha=entry_alpha,
+        entry_beta=entry_beta,
+        entry_nu=entry_nu,
+        catalyst=p.reaction_route_catalyst,
+        has_catalyst=p.reaction_route_has_catalyst,
+        passive=passive_ideal | passive_saturable,
+        passive_ideal=passive_ideal,
+        passive_saturable=passive_saturable,
+        saturable=law == DRIVEN_MICHAELIS_MENTEN,
+        on=multiplier > 0,
+        multiplier=multiplier,
+        driven_scale=multiplier * rate * route_volume,
+        passive_scale=multiplier * route_volume * c0 * rate,
+        delta_mu_RT=delta_mu_RT,
+        standard_pJ=RT * (p.reaction_standard_mu_RT - xp.log(c0)),
+        sigma=sigma,
+        RT=RT,
+    )
+
+
+def _log_sum_exp_share(y, m_share, *, xp):
+    """[route] log(sum_{j=0}^{m-1} exp(j * y)), overflow-free for all real y and m in 1..8."""
+    j = xp.arange(MAX_AFFINITY_SHARE, dtype=xp.float64)[None, :]
+    active = j < m_share[:, None]
+    m_minus_1 = (m_share - 1).astype(xp.float64)
+    shift = xp.where(m_share > 1, xp.maximum(0.0, m_minus_1 * y), 0.0)
+    terms = xp.where(
+        active & (j > 0.0),
+        j * y[:, None] - shift[:, None],
+        xp.where(active, -shift[:, None], 0.0),
+    )
+    exp_terms = xp.where(active, xp.exp(terms), 0.0)
+    total = entity_sum(exp_terms, axis=1, xp=xp)
+    return shift + xp.log(total)
+
+
+def _extended_route_rates(amounts, net, p, *, xp):
+    """Evaluate FR-89 extended route rates and unidirectional (forward, reverse) fluxes in log
+    space (using log(c) - log(K) and logaddexp(0, log(c) - log(K)) with zero c/K divisions)."""
+    node_col = net.node[:, None]
+    safe_amounts = xp.where(amounts > 0.0, amounts, 1.0)
+    log_n = xp.log(safe_amounts)
+    safe_vol = xp.where(net.route_volume > 0.0, net.route_volume, 1.0)
+    log_vol = xp.log(safe_vol)
+    log_c0 = xp.log(p.reaction_standard_concentration_mM)
+    entry_log_c = log_n[net.entry_row, node_col] - log_vol[:, None]
+    entry_log_a = entry_log_c - log_c0
+
+    # Ideal passive branch (masked to passive_ideal so non-ideal routes cannot overflow exp).
+    ideal_log_a = xp.where(net.passive_ideal[:, None], entry_log_a, 0.0)
+    ideal_dmu = xp.where(net.passive_ideal, net.delta_mu_RT, 0.0)
+    ideal_scale = xp.where(net.passive_ideal, net.passive_scale, 0.0)
+    ideal_rate, ideal_affinity = reversible_flux_entries(
+        ideal_log_a, net.entry_alpha, net.entry_beta, ideal_dmu, ideal_scale, xp=xp
+    )
+    ideal_fwd_log = xp.where(
+        net.passive_ideal,
+        species_sum(xp.moveaxis(net.entry_alpha * ideal_log_a, 1, 0), xp=xp),
+        0.0,
+    )
+    ideal_rev_log = xp.where(
+        net.passive_ideal,
+        species_sum(xp.moveaxis(net.entry_beta * ideal_log_a, 1, 0), xp=xp) + ideal_dmu,
+        0.0,
+    )
+    ideal_forward = ideal_scale * xp.exp(ideal_fwd_log)
+    ideal_reverse = ideal_scale * xp.exp(ideal_rev_log)
+
+    # Allosteric Hill / basal-Hill factors in log space.
+    kind, slots = p.reaction_factor_kind, p.reaction_factor_slots
+    route = slots // max(kind.shape[1], 1)
+    factor_species = p.reaction_factor_species.reshape(-1)[slots]
+    x_fac = log_n[factor_species, net.node[route]] - log_vol[route]
+    z = p.reaction_factor_coefficient.reshape(-1)[slots] * (
+        x_fac - xp.log(p.reaction_factor_half_saturation_mM.reshape(-1)[slots])
+    )
+    sign = xp.where(kind.reshape(-1)[slots] == 1, -1.0, 1.0)
+    log_f0 = -xp.logaddexp(0.0, sign * z)
+    basal = p.reaction_factor_basal.reshape(-1)[slots]
+    has_basal = basal > 0.0
+    safe_basal = xp.where(has_basal, basal, 0.5)
+    log_f_slot = xp.where(
+        has_basal,
+        xp.logaddexp(xp.log(safe_basal), xp.log1p(-safe_basal) + log_f0),
+        log_f0,
+    )
+    log_f = _placed(log_f_slot, slots, kind.shape, xp=xp)
+    log_phi_all = entity_sum(log_f, axis=1, xp=xp)
+
+    # FR-89 passive saturable detailed-balance branch (log-space ratios, common_modular / independent).
+    is_ps = net.passive_saturable
+    ps_active = is_ps & net.on
+    entry_sat = p.reaction_entry_saturated
+    entry_log_k_eff = xp.where(entry_sat, xp.log(p.reaction_entry_km_mM), log_c0)
+    entry_log_ratio = entry_log_c - entry_log_k_eff
+    m_share = p.reaction_route_affinity_share
+    m_f = m_share.astype(xp.float64)
+    a_tilde = net.entry_alpha / m_f[:, None]
+    b_tilde = net.entry_beta / m_f[:, None]
+    ps_x = net.delta_mu_RT + species_sum(xp.moveaxis(net.entry_nu * entry_log_a, 1, 0), xp=xp)
+    ps_affinity = -ps_x
+    ps_y = ps_x / m_f
+    log_n_plus = species_sum(
+        xp.moveaxis(xp.where(net.entry_alpha > 0.0, a_tilde * entry_log_ratio, 0.0), 1, 0),
+        xp=xp,
+    )
+    log_n_minus = p.reaction_route_gamma0 + species_sum(
+        xp.moveaxis(xp.where(net.entry_beta > 0.0, b_tilde * entry_log_ratio, 0.0), 1, 0),
+        xp=xp,
+    )
+    log1p_ratio = xp.logaddexp(0.0, entry_log_ratio)
+    log_pi_r = species_sum(
+        xp.moveaxis(xp.where(entry_sat, a_tilde * log1p_ratio, 0.0), 1, 0),
+        xp=xp,
+    )
+    log_pi_p = species_sum(
+        xp.moveaxis(xp.where(entry_sat, b_tilde * log1p_ratio, 0.0), 1, 0),
+        xp=xp,
+    )
+    m_max = xp.maximum(log_pi_r, log_pi_p)
+    m_min = xp.minimum(log_pi_r, log_pi_p)
+    log_d_cm = m_max + xp.log1p(xp.exp(m_min - m_max) * (-xp.expm1(-m_min)))
+    log_d = xp.where(p.reaction_route_denom_independent, log_pi_r + log_pi_p, log_d_cm)
+    log_c_cat = log_n[net.catalyst, net.node] - log_vol
+    safe_rate_ps = xp.where(is_ps, p.reaction_rate_constant, 1.0)
+    safe_mult_ps = xp.where(ps_active, net.multiplier, 1.0)
+    log_pref = (
+        xp.log(safe_mult_ps)
+        + log_vol
+        + xp.log(safe_rate_ps)
+        + xp.where(net.has_catalyst & is_ps, log_c_cat, 0.0)
+        + log_phi_all
+    )
+    use_fwd = ps_active & (ps_y <= 0.0)
+    use_rev = ps_active & (ps_y > 0.0)
+    ps_net_fwd = xp.exp(xp.where(use_fwd, log_pref + log_n_plus - log_d, 0.0)) * (
+        -xp.expm1(xp.where(use_fwd, ps_y, 0.0))
+    )
+    ps_net_rev = -xp.exp(xp.where(use_rev, log_pref + log_n_minus - log_d, 0.0)) * (
+        -xp.expm1(xp.where(use_rev, -ps_y, 0.0))
+    )
+    ps_net = xp.where(ps_active, xp.where(ps_y <= 0.0, ps_net_fwd, ps_net_rev), 0.0)
+    lse_pos = _log_sum_exp_share(xp.where(ps_active, ps_y, 0.0), m_share, xp=xp)
+    lse_neg = _log_sum_exp_share(xp.where(ps_active, -ps_y, 0.0), m_share, xp=xp)
+    ps_forward = xp.where(
+        ps_active,
+        xp.exp(xp.where(ps_active, log_pref + log_n_plus - log_d - lse_pos, 0.0)),
+        0.0,
+    )
+    ps_reverse = xp.where(
+        ps_active,
+        xp.exp(xp.where(ps_active, log_pref + log_n_minus - log_d - lse_neg, 0.0)),
+        0.0,
+    )
+
+    # Driven branch (mass_action and michaelis_menten, masked to ~net.passive).
+    is_driven = ~net.passive
+    factor_driven = xp.exp(xp.where(is_driven, log_phi_all, 0.0))
+    substrate = safe_amounts[p.reaction_route_substrate, net.node]
+    c_s = substrate / safe_vol
+    saturation = xp.where(net.saturable, p.reaction_saturation_mM + c_s, 1.0)
+    driven_log_c = xp.where(is_driven[:, None], entry_log_c, 0.0)
+    catalysis_log = species_sum(
+        xp.moveaxis(net.entry_alpha * driven_log_c, 1, 0), xp=xp
+    ) + xp.where(net.has_catalyst & net.saturable, log_c_cat, 0.0)
+    driven = xp.where(
+        is_driven, net.driven_scale * factor_driven * xp.exp(catalysis_log) / saturation, 0.0
+    )
+
+    rate = xp.where(is_ps, ps_net, xp.where(net.passive_ideal, ideal_rate, driven))
+    affinity = xp.where(is_ps, ps_affinity, xp.where(net.passive_ideal, ideal_affinity, 0.0))
+    forward = xp.where(is_ps, ps_forward, xp.where(net.passive_ideal, ideal_forward, driven))
+    reverse = xp.where(is_ps, ps_reverse, xp.where(net.passive_ideal, ideal_reverse, 0.0))
+    consumed, produced = xp.maximum(-net.entry_nu, 0.0), xp.maximum(net.entry_nu, 0.0)
+    consumption = xp.where(
+        net.passive[:, None],
+        consumed * forward[:, None] + produced * reverse[:, None],
+        consumed * driven[:, None],
+    )
+    return Rates(rate, affinity, consumption), (forward, reverse)
+
+
+def _extended_buffer_context(state, net, p, *, xp):
+    """Routed-node monoprotic buffer context: masks ``_buffer_context`` by
+    ``p.reaction_routed_node_mask`` so unrouted buffered outside nodes (e.g. exterior continuum
+    ports) do not trigger ``free_proton``, ``envelope_valid``, or ``_buffer_energy_change``."""
+    buf = _buffer_context(state, net, p, xp=xp)
+    if buf is None:
+        return None
+    routed_buffered = buf.buffered & p.reaction_routed_node_mask
+    return buf._replace(
+        buffered=routed_buffered,
+        member=buf.member & routed_buffered[None, :],
+        binder_mM=xp.where(routed_buffered[None, :], buf.binder_mM, 0.0),
+    )
+
+
+def _spectral_bound(net, forward, reverse, safe_denom, *, xp):
+    """O(entries) equilibrium spectral upper bound rho_bound [node] = min(sum_r Lambda_r, max_s G_s)."""
+    j_bar = xp.where(net.passive & net.on, 0.5 * (forward + reverse), 0.0)
+    entry_denom = safe_denom[net.entry_row, net.node[:, None]]
+    lambda_r = j_bar * species_sum(
+        xp.moveaxis((net.entry_nu * net.entry_nu) / entry_denom, 1, 0), xp=xp
+    )
+    sum_lambda = _node_sum(lambda_r, net.node, net.size, xp=xp)
+    g_entries = (net.sigma * j_bar)[:, None] * xp.abs(net.entry_nu)
+    g_species = (
+        _scatter_entries(g_entries, net.entry_row, net.node, net.rows, net.size, xp=xp)
+        / safe_denom
+    )
+    max_g = xp.max(xp.where(net.mask[None, :], g_species, 0.0), axis=0)
+    return xp.where(net.mask, xp.minimum(sum_lambda, max_g), 0.0)
+
+
+def _extended_stage_rates(amounts, net, p, h, *, xp):
+    pos_ok = xp.all(xp.where(net.mask[None, :], xp.isfinite(amounts) & (amounts > 0.0), True))
+    rates, gross = _extended_route_rates(amounts, net, p, xp=xp)
+    safe_denom = xp.where(amounts > 0.0, amounts, 1.0)
+    consumed = _scatter_entries(
+        rates.consumption, net.entry_row, net.node, net.rows, net.size, xp=xp
+    )
+    hl = xp.where(net.mask[None, :], h * (consumed / safe_denom), 0.0)
+    h_rho = h * _spectral_bound(net, gross[0], gross[1], safe_denom, xp=xp)
+    finite_ok = (
+        xp.all(xp.isfinite(rates.rate))
+        & xp.all(xp.isfinite(gross[0]))
+        & xp.all(xp.isfinite(gross[1]))
+        & xp.all(xp.isfinite(hl))
+        & xp.all(xp.isfinite(h_rho))
+    )
+    ok = pos_ok & finite_ok & xp.all(hl <= THETA) & xp.all(h_rho <= THETA_STAB)
+    return rates, ok, xp.max(hl, initial=0.0), xp.max(h_rho, initial=0.0), gross
+
+
+def _extended_stage_rates_buffered(amounts, net, p, h, buf, *, xp):
+    pos_ok = xp.all(xp.where(net.mask[None, :], xp.isfinite(amounts) & (amounts > 0.0), True))
+    safe_amounts = xp.where(amounts > 0.0, amounts, 1.0)
+    effective, h_mM, free_ok = _free_proton_amounts(safe_amounts, buf, net, xp=xp)
+    rates, gross = _extended_route_rates(effective, net, p, xp=xp)
+    safe_vol = xp.where(net.mask, net.volume, 1.0)
+    positive_h = buf.buffered & (h_mM > 0.0)
+    safe_h = xp.where(positive_h, h_mM, 1.0)
+    dh_dh = rapid_proton_buffer.free_per_total(safe_h, buf.binder_mM, buf.k_mM[:, None], xp=xp)
+    eff_proton_fmol = xp.where(positive_h, safe_vol * safe_h / dh_dh, 1.0)
+    safe_denom = xp.where(
+        buf.has_proton_row[:, None] & positive_h[None, :],
+        xp.minimum(safe_amounts, eff_proton_fmol[None, :]),
+        safe_amounts,
+    )
+    consumed = _scatter_entries(
+        rates.consumption, net.entry_row, net.node, net.rows, net.size, xp=xp
+    )
+    hl = xp.where(net.mask[None, :], h * (consumed / safe_denom), 0.0)
+    h_rho = h * _spectral_bound(net, gross[0], gross[1], safe_denom, xp=xp)
+    net_change = _change(rates.rate, net, xp=xp)
+    proton_rate_mM_s = xp.where(buf.buffered, net_change[buf.proton_row] / safe_vol, 0.0)
+    env_ok = rapid_proton_buffer.envelope_valid(
+        safe_h,
+        buf.binder_mM,
+        buf.k_mM[:, None],
+        buf.k_on[:, None],
+        proton_rate_mM_s,
+        buf.member,
+        xp=xp,
+    )
+    lag_ok = xp.all(xp.where(buf.buffered, env_ok, True))
+    finite_ok = (
+        xp.all(xp.isfinite(rates.rate))
+        & xp.all(xp.isfinite(gross[0]))
+        & xp.all(xp.isfinite(gross[1]))
+        & xp.all(xp.isfinite(hl))
+        & xp.all(xp.isfinite(h_rho))
+    )
+    ok = pos_ok & finite_ok & free_ok & lag_ok & xp.all(hl <= THETA) & xp.all(h_rho <= THETA_STAB)
+    return rates, ok, xp.max(hl, initial=0.0), xp.max(h_rho, initial=0.0), h_mM, gross
+
+
+class ExtendedStep(NamedTuple):
+    """One FR-89 extended half-step with spectral contraction diagnostic and exact per-route heat."""
+
+    dn: object
+    extent: object
+    written: object
+    touched: object
+    mixed: object
+    passive_only: object
+    driven_only: object
+    free_energy: object
+    standard: object
+    magnitude: object
+    heat: object
+    work: object
+    nonreversing: object
+    route_heat: object  # [route] exact per-route heat (passive-only & mixed; 0 on driven/idle).
+    raw_share: object  # [route] raw AVF endpoint divided-potential share (diagnostic).
+    quadrature: object  # [route] nonnegative SSPRK(3,3) stage quadrature (diagnostic).
+    rates: object
+    affinities: object
+    end_affinity: object
+    max_hl: object
+    max_h_rho: object
+    valid: object
+
+
+def _extended_half_step_terms(
+    state, multiplier, h, p, *, xp, one_way=False, volumes=None, stages=False
+):
+    net = _extended_network(p, multiplier, xp=xp, volumes=volumes)
+    n = node_amounts(state, p, xp=xp)
+    buf = _extended_buffer_context(state, net, p, xp=xp)
+    if buf is None:
+        s1, ok1, l1, rho1, g1 = _extended_stage_rates(n, net, p, h, xp=xp)
+        y2 = n + h * _change(s1.rate, net, xp=xp)
+        s2, ok2, l2, rho2, g2 = _extended_stage_rates(y2, net, p, h, xp=xp)
+        y3 = n + h * _change(0.25 * (s1.rate + s2.rate), net, xp=xp)
+        s3, ok3, l3, rho3, g3 = _extended_stage_rates(y3, net, p, h, xp=xp)
+    else:
+        s1, ok1, l1, rho1, h_start, g1 = _extended_stage_rates_buffered(n, net, p, h, buf, xp=xp)
+        y2 = n + h * _change(s1.rate, net, xp=xp)
+        s2, ok2, l2, rho2, _, g2 = _extended_stage_rates_buffered(y2, net, p, h, buf, xp=xp)
+        y3 = n + h * _change(0.25 * (s1.rate + s2.rate), net, xp=xp)
+        s3, ok3, l3, rho3, _, g3 = _extended_stage_rates_buffered(y3, net, p, h, buf, xp=xp)
+    extent = h * (s1.rate + s2.rate + 4.0 * s3.rate) / 6.0
+    dn = _change(extent, net, xp=xp)
+    end = n + dn
+    rows = net.mask[None, :]
+    valid = ok1 & ok2 & ok3
+    for amounts in (y2, y3, end):
+        valid &= xp.all(xp.where(rows, xp.isfinite(amounts) & (amounts > 0.0), True))
+
+    on = xp.where(net.on, 1.0, 0.0)
+    driven_on = _node_sum(xp.where(net.passive, 0.0, on), net.node, net.size, xp=xp) > 0
+    passive_on = _node_sum(xp.where(net.passive, on, 0.0), net.node, net.size, xp=xp) > 0
+    touched = (driven_on | passive_on) & net.mask
+    mixed = driven_on & passive_on & net.mask
+    passive_only = passive_on & ~driven_on & net.mask
+    driven_only = driven_on & ~passive_on & net.mask
+    written = (
+        _scatter_entries(
+            xp.abs(net.entry_nu) * on[:, None],
+            net.entry_row,
+            net.node,
+            net.rows,
+            net.size,
+            xp=xp,
+        )
+        > 0
+    ) & rows
+
+    change = xp.where(written, dn, 0.0)
+    # Guard invalid rejected steps where end <= 0 so log1p never raises under np.errstate.
+    safe_n = xp.where(n > 0.0, n, 1.0)
+    safe_change = xp.where(
+        (n > 0.0) & xp.isfinite(change) & ((n + change) > 0.0), change, 0.0
+    )
+    chemical = adapter.species_chemical_free_energy_pJ(
+        safe_n, safe_change, net.volume[None, :], p.temperature, xp=xp
+    )
+    chemical_terms = adapter.species_chemical_magnitude_pJ(
+        safe_n, safe_change, net.volume[None, :], p.temperature, xp=xp
+    )
+    standard_rows = net.standard_pJ[:, None] * safe_change
+    free_energy = species_sum(chemical + standard_rows, xp=xp, barrier=ROW_BARRIER)
+    standard = species_sum(standard_rows, xp=xp, barrier=ROW_BARRIER)
+    magnitude = species_sum(chemical_terms + xp.abs(standard_rows), xp=xp, barrier=ROW_BARRIER)
+
+    potential = divided_potential(safe_n, safe_change, net, xp=xp)
+    if buf is None:
+        end_for_affinity = xp.where(end > 0.0, end, 1.0)
+    else:
+        safe_end_total = xp.where(end > 0.0, end, 1.0)
+        end_for_affinity, h_end, end_free_ok = _free_proton_amounts(
+            safe_end_total, buf, net, xp=xp
+        )
+        valid &= end_free_ok
+        binding_change = _buffer_energy_change(
+            h_start, h_end, safe_n[buf.proton_row], safe_change[buf.proton_row], buf, net, xp=xp
+        )
+        free_energy = free_energy + binding_change
+        magnitude = magnitude + xp.abs(binding_change)
+        # Exact buffered divided potential for the proton row: mu_bar_H_ideal + dS_c / dn_H.
+        n_h = safe_n[buf.proton_row]
+        dn_h = safe_change[buf.proton_row]
+        safe_vol = xp.where(net.mask, net.volume, 1.0)
+        safe_H0 = xp.where(buf.buffered, n_h / safe_vol, 1.0)
+        safe_h0 = xp.where(buf.buffered & (h_start > 0.0), h_start, 1.0)
+        big_dn = xp.abs(dn_h) > 1e-30 * n_h
+        safe_dn_h = xp.where(big_dn, dn_h, 1.0)
+        mu_h_corr = xp.where(
+            buf.buffered,
+            xp.where(big_dn, binding_change / safe_dn_h, net.RT * (xp.log(safe_h0) - xp.log(safe_H0))),
+            0.0,
+        )
+        potential = potential + xp.where(buf.has_proton_row[:, None], mu_h_corr[None, :], 0.0)
+
+    log_vol = xp.log(xp.where(net.route_volume > 0.0, net.route_volume, 1.0))
+    log_c0 = xp.log(p.reaction_standard_concentration_mM)
+    safe_end_aff = xp.where(end_for_affinity > 0.0, end_for_affinity, 1.0)
+    end_log_a = xp.log(safe_end_aff[net.entry_row, net.node[:, None]]) - log_vol[:, None] - log_c0
+    end_affinity = -(
+        net.delta_mu_RT + species_sum(xp.moveaxis(net.entry_nu * end_log_a, 1, 0), xp=xp)
+    )
+
+    sign = xp.sign(s1.rate)
+    nonreversing = (
+        (sign != 0)
+        & (xp.sign(s2.rate) == sign)
+        & (xp.sign(s3.rate) == sign)
+        & (xp.sign(end_affinity) == sign)
+    )
+    entry_potential = potential[net.entry_row, net.node[:, None]]
+    share = -extent * species_sum(xp.moveaxis(net.entry_nu * entry_potential, 1, 0), xp=xp)
+    quadrature = (
+        h
+        * net.RT
+        * (s1.rate * s1.affinity + s2.rate * s2.affinity + 4.0 * s3.rate * s3.affinity)
+        / 6.0
+    )
+
+    # Single explicit energy-rounding policy (Adviser Amendments 3 & 4; zero silent clamping):
+    # 1. Fail-closed pre-allocation energy check on passive-only nodes: -dG* >= -1e-12 pJ.
+    valid &= xp.all(xp.where(passive_only, -free_energy >= -PASSIVE_HEAT_TOL_PJ, True))
+    # 2. Mixed nodes (Adviser Amendment 3): use endpoint share ONLY when nonreversing & share >= 0,
+    #    else nonnegative stage quadrature, keeping W = dG + H exact.
+    mixed_route_heat = xp.where(
+        net.passive & net.on,
+        xp.where(nonreversing & (share >= 0.0), share, quadrature),
+        0.0,
+    )
+    mixed_heat = _node_sum(mixed_route_heat, net.node, net.size, xp=xp)
+    # 3. Passive-only per-route allocation: exact AVF share when every active passive route at
+    #    node i satisfies nonreversing & (share >= 0); otherwise normalized quadrature (or equal
+    #    split at exact zero quadrature), preserving rounding-sized residuals faithfully with zero
+    #    clamping and exact node sum sum_{r at i} H_r == -dG*_i.
+    unclean_route = xp.where(
+        net.passive & net.on & ~(nonreversing & (share >= 0.0)), 1.0, 0.0
+    )
+    all_clean_node = _node_sum(unclean_route, net.node, net.size, xp=xp) == 0.0
+    quad_passive = xp.where(net.passive & net.on, quadrature, 0.0)
+    quad_node_sum = _node_sum(quad_passive, net.node, net.size, xp=xp)
+    passive_count_node = _node_sum(
+        xp.where(net.passive & net.on, 1.0, 0.0), net.node, net.size, xp=xp
+    )
+    route_at_passive_only = passive_only[net.node]
+    route_all_clean = all_clean_node[net.node]
+    route_node_heat = (-free_energy)[net.node]
+    route_quad_sum = quad_node_sum[net.node]
+    route_passive_count = passive_count_node[net.node]
+    safe_quad_sum = xp.where(route_quad_sum > 0.0, route_quad_sum, 1.0)
+    safe_count = xp.where(route_passive_count > 0.0, route_passive_count, 1.0)
+    passive_only_route_heat = xp.where(
+        route_all_clean,
+        share,
+        xp.where(
+            route_quad_sum > 0.0,
+            route_node_heat * (quad_passive / safe_quad_sum),
+            route_node_heat / safe_count,
+        ),
+    )
+    route_heat = xp.where(
+        net.passive & net.on,
+        xp.where(route_at_passive_only, passive_only_route_heat, mixed_route_heat),
+        0.0,
+    )
+    # 4. Fail-closed per-route energy check: H_r >= -1e-12 pJ on every active passive route.
+    valid &= xp.all(xp.where(net.passive & net.on, route_heat >= -PASSIVE_HEAT_TOL_PJ, True))
+
+    heat = xp.where(mixed, mixed_heat, xp.where(passive_only, -free_energy, 0.0))
+    work = xp.where(mixed, free_energy + heat, xp.where(driven_only, free_energy, 0.0))
+    magnitude = magnitude + xp.where(mixed, xp.abs(heat), 0.0)
+    for value in (free_energy, heat, work, magnitude):
+        valid &= xp.all(xp.where(net.mask, xp.isfinite(value), True))
+    valid &= xp.all(xp.isfinite(route_heat))
+    max_hl = xp.maximum(xp.maximum(l1, l2), l3)
+    max_h_rho = xp.maximum(xp.maximum(rho1, rho2), rho3)
+    step = ExtendedStep(
+        dn,
+        extent,
+        written,
+        touched,
+        mixed,
+        passive_only,
+        driven_only,
+        free_energy,
+        standard,
+        magnitude,
+        heat,
+        work,
+        nonreversing,
+        route_heat,
+        share,
+        quadrature,
+        (s1.rate, s2.rate, s3.rate),
+        (s1.affinity, s2.affinity, s3.affinity),
+        end_affinity,
+        max_hl,
+        max_h_rho,
+        valid,
+    )
+    if stages:
+        return step, (g1, g2, g3), (n, y2, y3)
+    return (step, (g1, g2, g3)) if one_way else step
+
+
+def _extended_own_valid(state, p, *, xp):
+    valid = xp.asarray(True)
+    for name in NON_NEGATIVE_FIELDS:
+        value = getattr(state, name)
+        valid &= xp.all(xp.isfinite(value)) & xp.all(value >= 0)
+    for name in EXTENDED_SIGNED_FIELDS:
+        valid &= xp.all(xp.isfinite(getattr(state, name)))
+    driven = (p.reaction_route_law != PASSIVE) & (p.reaction_route_law != PASSIVE_SATURABLE)
+    return valid & xp.all(xp.where(driven, state.reaction_extent_fmol >= 0, True))
+
+
+def _extended_reactions_domain_valid(state, p, *, xp):
+    valid = _extended_own_valid(state, p, xp=xp)
+    rows = p.reaction_rows
+    listed = _species_mask(rows, state.amount_increment.shape[0], xp=xp)
+    finite = p.outside_active & ~p.reservoir
+    for names, mask in ((CELL_FIELDS, p.active), (OUTSIDE_FIELDS, finite)):
+        for name in names:
+            value = getattr(state, name)
+            where = mask if value.ndim == 1 else listed[:, None] & mask[None, :]
+            valid &= xp.all(xp.where(where, True, value == 0))
+    cells = p.amount_reference[rows] + state.amount_increment[rows]
+    nodes = p.extracellular_amount_reference[rows] + state.extracellular_amount_increment[rows]
+    valid &= xp.all(xp.where(p.active[None, :], xp.isfinite(cells) & (cells > 0), True))
+    valid &= xp.all(xp.where(finite[None, :], xp.isfinite(nodes) & (nodes > 0), True))
+    return valid
+
+
+def _extended_reactions_half_step(
+    state, multiplier, h, p, *, xp=jnp, labels=None, volumes=None, stages=False
+):
+    if labels is None:
+        step = _extended_half_step_terms(state, multiplier, h, p, xp=xp, volumes=volumes)
+    elif stages:
+        step, gross, amounts = _extended_half_step_terms(
+            state, multiplier, h, p, xp=xp, one_way=True, volumes=volumes, stages=True
+        )
+    else:
+        step, gross = _extended_half_step_terms(
+            state, multiplier, h, p, xp=xp, one_way=True, volumes=volumes
+        )
+    rows = p.reaction_rows
+    n = p.active.shape[0]
+    cell_rows, outside_rows = _split(step.written, n)
+    cell_dn, outside_dn = _split(step.dn, n)
+    cell_on, outside_on = _split(step.touched, n)
+
+    def rows_update(full, written, values):
+        old = full[rows]
+        return set_rows(full, rows, xp.where(written, old + values, old), xp=xp)
+
+    def nodes_update(old, touched, values):
+        return xp.where(touched, old + values, old)
+
+    heat, work = _split(step.heat, n), _split(step.work, n)
+    standard, magnitude = _split(step.standard, n), _split(step.magnitude, n)
+    new = state._replace(
+        amount_increment=rows_update(state.amount_increment, cell_rows, cell_dn),
+        extracellular_amount_increment=rows_update(
+            state.extracellular_amount_increment, outside_rows, outside_dn
+        ),
+        reaction_extent_fmol=xp.where(
+            multiplier > 0, state.reaction_extent_fmol + step.extent, state.reaction_extent_fmol
+        ),
+        reaction_route_heat_pJ=xp.where(
+            multiplier > 0,
+            state.reaction_route_heat_pJ + step.route_heat,
+            state.reaction_route_heat_pJ,
+        ),
+        reaction_produced_fmol=rows_update(
+            state.reaction_produced_fmol, cell_rows, xp.maximum(cell_dn, 0.0)
+        ),
+        reaction_consumed_fmol=rows_update(
+            state.reaction_consumed_fmol, cell_rows, xp.maximum(-cell_dn, 0.0)
+        ),
+        reaction_outside_produced_fmol=rows_update(
+            state.reaction_outside_produced_fmol, outside_rows, xp.maximum(outside_dn, 0.0)
+        ),
+        reaction_outside_consumed_fmol=rows_update(
+            state.reaction_outside_consumed_fmol, outside_rows, xp.maximum(-outside_dn, 0.0)
+        ),
+        reaction_dissipated_energy_pJ=nodes_update(
+            state.reaction_dissipated_energy_pJ, cell_on, heat[0]
+        ),
+        reaction_outside_dissipated_energy_pJ=nodes_update(
+            state.reaction_outside_dissipated_energy_pJ, outside_on, heat[1]
+        ),
+        reaction_work_pJ=nodes_update(state.reaction_work_pJ, cell_on, work[0]),
+        reaction_outside_work_pJ=nodes_update(state.reaction_outside_work_pJ, outside_on, work[1]),
+        reaction_standard_energy_pJ=nodes_update(
+            state.reaction_standard_energy_pJ, cell_on, standard[0]
+        ),
+        reaction_outside_standard_energy_pJ=nodes_update(
+            state.reaction_outside_standard_energy_pJ, outside_on, standard[1]
+        ),
+        reaction_energy_magnitude_pJ=nodes_update(
+            state.reaction_energy_magnitude_pJ, cell_on, magnitude[0]
+        ),
+        reaction_outside_energy_magnitude_pJ=nodes_update(
+            state.reaction_outside_energy_magnitude_pJ, outside_on, magnitude[1]
+        ),
+    )
+    valid = step.valid & _extended_own_valid(new, p, xp=xp)
+    if labels is None:
+        return new, valid
+    moves = one_way_moves(gross, multiplier, h, p, labels, xp=xp)
+    if not stages:
+        return new, valid, moves
+    return new, valid, moves, conversion_stages(gross, amounts, h, p, labels, xp=xp)
+
+
+def _extended_stage_report(state, control, p, dt, volumes=None):
+    multiplier = np.asarray(control.reaction_multiplier)
+    step = _extended_half_step_terms(state, multiplier, 0.5 * dt, p, xp=np, volumes=volumes)
+    net = _extended_network(p, multiplier, xp=np, volumes=volumes)
+    n = node_amounts(state, p, xp=np)
+    buf = _extended_buffer_context(state, net, p, xp=np)
+    if buf is None:
+        rates, gross = _extended_route_rates(n, net, p, xp=np)
+        denom = np.where(n > 0.0, n, 1.0)
+    else:
+        effective, h_mM, _ = _free_proton_amounts(n, buf, net, xp=np)
+        rates, gross = _extended_route_rates(effective, net, p, xp=np)
+        safe_vol = np.where(net.mask, net.volume, 1.0)
+        positive_h = buf.buffered & (h_mM > 0.0)
+        safe_h = np.where(positive_h, h_mM, 1.0)
+        dh_dh = rapid_proton_buffer.free_per_total(safe_h, buf.binder_mM, buf.k_mM[:, None], xp=np)
+        eff_proton_fmol = np.where(positive_h, safe_vol * safe_h / dh_dh, 1.0)
+        safe_n = np.where(n > 0.0, n, 1.0)
+        denom = np.where(
+            buf.has_proton_row[:, None] & positive_h[None, :],
+            np.minimum(safe_n, eff_proton_fmol[None, :]),
+            safe_n,
+        )
+    consumed = _scatter_entries(
+        rates.consumption, net.entry_row, net.node, net.rows, net.size, xp=np
+    )
+    load = np.where(net.mask[None, :], consumed / denom, 0.0)
+    largest_load = float(np.max(load, initial=0.0))
+    largest_rho = float(np.max(_spectral_bound(net, gross[0], gross[1], denom, xp=np), initial=0.0))
+    limit_rate = max(largest_load, 0.5 * largest_rho)
+    return dict(
+        max_hL=float(step.max_hl),
+        max_h_rho=float(step.max_h_rho),
+        admitted=bool(step.max_hl <= THETA and step.max_h_rho <= THETA_STAB),
+        valid=bool(step.valid),
+        start_rate_per_s=largest_load,
+        start_rho_per_s=largest_rho,
+        admissible_dt_at_start_s=math.inf if limit_rate == 0.0 else 1.0 / limit_rate,
+    )
+
+
+class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
+    """FR-89 static subclass of ``LocalSpeciesReactions`` dispatched ONLY when a model declares
+    ``cells.species_reaction.reversible_saturable_detailed_balance@1``. Keeps legacy
+    ``LocalSpeciesReactions`` (``OPERATORS[LAW_ID]``) bit-for-bit untouched for D148
+    static-absence across all legacy and non-FR-89 FR-84 Phase 2b worlds."""
+
+    STATE_AXES = EXTENDED_STATE_AXES
+    LAYOUT_FIELDS = EXTENDED_LAYOUT_FIELDS
+    READOUT_COLUMNS = EXTENDED_READOUT_COLUMNS
+    OBSERVATION_AXES = {
+        **LocalSpeciesReactions.OBSERVATION_AXES,
+        "reaction_dissipation_rate_pJ_per_s": ("reaction_route",),
+    }
+    UNITS = {
+        **LocalSpeciesReactions.UNITS,
+        "reaction_route_heat_pJ": "pJ",
+        "reaction_dissipation_rate_pJ_per_s": "pJ/s",
+    }
+    RECORD_KINDS = {
+        **LocalSpeciesReactions.RECORD_KINDS,
+        "reaction_route_heat_pJ": "cumulative",
+        "reaction_dissipation_rate_pJ_per_s": "rate",
+    }
+
+    def batch_signature(self, declaration):
+        return (
+            *super().batch_signature(declaration),
+            tuple(
+                (
+                    r.affinity_share,
+                    r.denominator,
+                    tuple(sorted(sp for sp, _ in r.saturation_map)),
+                    tuple(f.basal_fraction > 0.0 for f in r.factors),
+                )
+                for r in declaration.reactions
+            ),
+        )
+
+    def working_size(self, spec):
+        x, s = spec.execution, len(spec.model.species_ids)
+        (declaration,) = (d for op, d, _ in composite_spec.entries(spec) if op.LAW_ID == LAW_ID)
+        count = len(declaration.routes)
+        return 8 * ((4 * s + 8) * (x.capacity + x.extracellular_capacity) + 2 * count)
+
+    def fixed_working_size(self, spec):
+        x = spec.execution
+        (declaration,) = (d for op, d, _ in composite_spec.entries(spec) if op.LAW_ID == LAW_ID)
+        k, count = len(declaration.species), len(declaration.routes)
+        nodes = x.capacity + x.extracellular_capacity
+        if not count:
+            return 8 * nodes
+        entry_width = _entry_width(declaration.reactions)
+        width = max((len(r.factors) for r in declaration.reactions), default=0)
+        by_id = {r.id: r for r in declaration.reactions}
+        factors = sum(len(by_id[route.reaction].factors) for route in declaration.routes)
+        return 8 * (2 * k + 1 + nodes + count * (5 * entry_width + 5 * width + 19) + factors)
+
+    def summary(self, spec, declaration, schedule, history):
+        out = super().summary(spec, declaration, schedule, history)
+        out["reaction_step"] = (
+            "SSPRK(3,3) half-steps under h max L <= 1/2 and O(entries) spectral bound "
+            "h max rho_bound <= 1, exact dG* bookings with buffered divided potentials and "
+            "per-route heat attribution"
+        )
+        return out
+
+    def initial_values(self, spec, declaration, schedule, inner_state, inner_layout):
+        return bind_extended(spec, declaration)
+
+    def half_step(self, state, h, control, p, *, xp, labels=None, view=None, stages=False):
+        m = control.reaction_multiplier
+        volumes = None if view is None else (view.volume, view.extracellular_volume)
+        if labels is None:
+            return _extended_reactions_half_step(state, m, h, p, xp=xp, volumes=volumes)
+        if stages:
+            return _extended_reactions_half_step(
+                state, m, h, p, xp=xp, labels=labels, volumes=volumes, stages=True
+            )
+        return _extended_reactions_half_step(state, m, h, p, xp=xp, labels=labels, volumes=volumes)
+
+    def rate_checks(self, state, control, p, valid, *, xp):
+        return valid & _extended_reactions_domain_valid(state, p, xp=xp)
+
+    def domain_valid(self, state, p, valid, *, xp):
+        own = _extended_reactions_domain_valid(state, p, xp=xp)
+        return own if valid is None else valid & own
+
+    def observe(self, row, state, control, p, view, model, spec):
+        columns = {k: getattr(state, k) for k in self.STATE_AXES}
+        multiplier = np.asarray(control.reaction_multiplier)
+        net = _extended_network(p, multiplier, xp=np, volumes=row_volumes(self, view, model))
+        n = node_amounts(state, p, xp=np)
+        buf = _extended_buffer_context(state, net, p, xp=np)
+        if buf is not None:
+            n, _, _ = _free_proton_amounts(n, buf, net, xp=np)
+        rates, _ = _extended_route_rates(n, net, p, xp=np)
+        rate = np.asarray(rates.rate)
+        affinity = np.where(net.passive, np.asarray(rates.affinity), 0.0)
+        columns["reaction_rate_fmol_per_s"] = rate
+        columns["reaction_affinity_RT"] = affinity
+        columns["reaction_dissipation_rate_pJ_per_s"] = np.where(
+            net.passive & net.on, net.RT * rate * affinity, 0.0
+        )
+        return columns
+
+
+EXTENDED_OPERATOR = check_declarations(ExtendedLocalSpeciesReactions)()
+
+
+# Static subclass variant surfaced ONLY by cells.registry.declarations (cells.declarations@3);
+# runtime LocalSpeciesReactions / EXTENDED_OPERATOR declarations stay minimal per world for
+# exact D148 static-absence (0-diff jaxprs).
+LocalSpeciesReactions.MANIFEST_VARIANTS = (ExtendedLocalSpeciesReactions,)

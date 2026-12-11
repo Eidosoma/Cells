@@ -1,6 +1,6 @@
 # FR-84 Phase 2: Multi-Cell Overlapping Continuum Field Exchange & Buffered/Charged Exterior Voxels
 
-**Status:** D142 Architectural Design Specification (Phase 2a Landed `d3339c177`, D494; Phase 2b Landed `20f074ad2`, D496; Phase 2c Building)  
+**Status:** D142 Architectural Design Specification (Phase 2a Landed `d3339c177`, D494; Phase 2b Landed `20f074ad2`, D496; Phase 2c Landed `f0ad458b4`, D497)  
 **Date:** 2026-12-09 (UTC)  
 **Baseline grounded:** `main` (`d7788d4c4`) + FR-84 Phase 1 (`2730fb2f3`, D491) + Phase 1 endpoint-hardening (`d8d1a717b`, D493: `ideal_dF_endpoints_pJ`, `ideal_dF_endpoints_magnitude_pJ`, `phi_ratio` huge-ratio guard)  
 **Engine models run:** `cells.model.resolved_pump_composite@1` over `cells.model.resolved_pump_tissue@3` (CPU FP64, `ARS(2,2,2)` and IMEX Euler) with `cells.operator.continuum_field_exchange@1`  
@@ -340,7 +340,7 @@ Strang-split 1D ADI Crank-Nicolson (`X(h/2) o Y(h/2) o Z(h) o Y(h/2) o X(h/2)`, 
   - **Fail-closed admission (`multi_gauge_coupled_components`):** Admitted **only** when every grounded component is completely disconnected from every other component in membranes, junctions, and extracellular faces (zero cross-component current paths), with exactly one finite outside gauge node per component.
   - **Exact physics & D148 0-diff:** Each grounded component $g$ keeps `offset_free = False`, $\phi_{o_g} \equiv 0$, and exact per-component charge conservation $Q_{c_g} + Q_{o_g} \equiv 0$ (zero virtual electrode!). Because `surface_field.solve` and `surface_pump_v3.imex_step` already accept a boolean `gauge_mask` of arbitrary popcount, **only** `surface_field.bind` (host-only binding) and `surface_tissue.py` (host-only `gauge_mask` setup) change — **exact 0-diff jaxprs** on every existing single-`gauge_reference` and reservoir world!
 - **Multi-route shared exterior ports on one cell:** A cell may place any combination of compatible membrane routes — e.g., `proton_constant_field_leak@1`/`@2`, `ion_rotary_step@1`, `ion_rotary_serial@1`, proton pumps/synthases, and passive neutral permeation — on the **same** membrane patch facing one finite buffered staging node $o_p$. `@3` sums all route fluxes into $o_p$'s single inventory and single capacitor plate charge, prices every proton route at the single live equilibrium free $h_{o_p}(t)$, and the grid is debited **once** by net $\Delta S_{H,p}$.
-- **Single charged continuum port per cell (`multi_charged_ports_same_cell_phase2`):** Declaring two distinct charged/buffered continuum ports on the same cell is refused fail-closed in Phase 2b because transcellular current between them physically generates a nonzero exterior voltage difference $\Delta\phi_o \neq 0$ outside the uniform-$\phi_o = 0$ gauge. (A cell may still combine 1 buffered/charged port with additional neutral-only continuum ports, since neutral ports carry $Q_{o_p} \equiv 0$.)
+- **Single continuum port per cell in buffered/charged mode (`multi_charged_ports_same_cell_phase2`):** Declaring more than one continuum port on the same cell in buffered/charged (`electrolyte`) mode is refused fail-closed in `_check_phase2b_definition` because transcellular current between multiple continuum ports physically generates a nonzero exterior voltage difference $\Delta\phi_o \neq 0$ outside the uniform-$\phi_o = 0$ gauge, and every declared port must be an isolated `0 V` gauge reference (`unsupported_composition` if floating or coupled to a `reservoir=True` bath or another grounded node).
 
 #### 2. Electroneutral Bulk Re-Staging via Declared Unmoved Monovalent Counter-Ion
 When `apply_event` re-stages a charged/buffered port $o_p$ from $(n_{s,o_p}^{\text{prev}})$ to $(n_{s,o_p}^{\text{in}})$, changing only charged grid species would shift $Q_{o_p}$ by $\delta Q = F\sum_{s \in \mathcal{S}_{\text{grid}}} z_s \delta n_{s,o_p}^{\text{restage}} \neq 0$, breaking $Q_c + Q_{o_p} = 0$ and failing `@3`'s `charge` ledger!
@@ -373,13 +373,25 @@ Both extensions fit cleanly into `src/cells/numerics/continuum_grid.py` as **opt
 
 ### 4.2 Opt-In Finite End-Reservoirs (`kind: "finite_reservoir"` on Box Faces)
 
-Any non-periodic box face $b \in \{x^-, x^+, y^-, y^+, z^-, z^+\}$ may declare `{"kind": "finite_reservoir", "volume_pL": V_b, "initial_concentration_mM": {...}}`, coupling a well-mixed finite chamber of conserved inventory $N_{s,b}(t) > 0$ (concentration $C_{s,b} = N_{s,b} / V_b$) to all $M_b = \prod_{d' \neq d} N_{d'}$ boundary voxels on face $b$ via half-cell conductance $\kappa_{s,d}^{\text{bc}} = 2\kappa_{s,d}$:
+Any non-periodic box face $b \in \{x^-, x^+, y^-, y^+, z^-, z^+\}$ may declare:
+```json
+{"kind": "finite_reservoir", "volume_pL": V_b, "initial_concentration_mM": {"S": 2.0, "...": "..."}}
+```
+coupling a well-mixed finite chamber of conserved inventory $N_{s,b}(t) = N_{s,b}^{(0)} + \Delta N_{s,b}(t) > 0$ (`field_reservoir_amount_increment_fmol` authoritative conserved increment over `field_reservoir_initial_amount_fmol` via `RECORD_REFERENCES`, mirroring `@3`'s `extracellular_amount_increment` to eliminate $O(V_b \varepsilon)$ bulk cancellation for macroscopic $V_b \ge 10^3$–$10^{15}\text{ pL}$, with `field_reservoir_amount_fmol = N_{s,b}^{(0)} + \Delta N_{s,b}` kept in sync on `["field_species", "field_reservoir"]` in canonical `FACE_KEYS` order; concentration $C_{s,b} = N_{s,b} / V_b$) to all $M_b = \prod_{d' \neq d} N_{d'}$ boundary voxels on face $b$ via half-cell conductance $\kappa_{s,d}^{\text{bc}} = 2\kappa_{s,d}$:
 
-- **Explicit half-sweep `EE(sigma)`:** Combined CFL enforces both voxel stability and reservoir convexity $r_{\text{res},b} = \frac{M_b V_{\text{vox}}}{V_b}(2 r_d) \le 1$, booking exact manifestly non-negative reservoir mixing heat $\Delta Q_{\text{EE,res},b} = 10^{-3} RT V_b C_{s,b}^{\star}\bigl[(1 - r_{\text{res},b})\phi(C_{s,b}^{(0)}/C_{s,b}^{\star}) + \frac{2 r_d V_{\text{vox}}}{V_b}\sum_{j,k}\phi(C_{s,\mathbf{v}_b}^{(0)}/C_{s,b}^{\star})\bigr] \ge 0$.
+- **Explicit half-sweep `EE(sigma)`:** Combined CFL enforces both voxel stability and reservoir convexity $r_{\text{res},b} = \frac{M_b V_{\text{vox}}}{V_b}(2 r_d) \le 1$, stepping $\Delta N_{s,b}^{\star} = \Delta N_{s,b}^{(0)} - \sum m_{\text{EE}}$ directly and booking exact manifestly non-negative reservoir mixing heat $\Delta Q_{\text{EE,res},b} = 10^{-3} RT V_b C_{s,b}^{\star}\bigl[(1 - r_{\text{res},b})\phi(C_{s,b}^{(0)}/C_{s,b}^{\star}) + \frac{2 r_d V_{\text{vox}}}{V_b}\sum_{j,k}\phi(C_{s,\mathbf{v}_b}^{(0)}/C_{s,b}^{\star})\bigr] \ge 0$ (implemented cancellation-free and overflow-free via `_n_dst_phi_delta` / `_n_dst_phi_ratio`).
 - **Implicit half-sweep `BE(sigma)` (Exact Host-Precomputed Rank-2 Schur / Sherman-Morrison Solve):**
-  Because $(I - \sigma L_d)$ is constant along every 1D line, precompute $z_l = (I - \sigma L_d)^{-1}(2 r_d V_{\text{vox}}\mathbf{e}_0)$ and $z_h = (I - \sigma L_d)^{-1}(2 r_d V_{\text{vox}}\mathbf{e}_{n-1})$ **once on host**. At runtime, solve all lines with `thomas_solve_last_axis` once to obtain $y$, then solve the exact $1\times 1$ or $2\times 2$ scalar linear system for $(C_l^{(1)}, C_h^{(1)})$ in closed form ($O(1)$!) and form $N^{(1)} = y + C_l^{(1)} z_l + C_h^{(1)} z_h$ — **exact implicit solve in $O(S_g V)$ with zero iteration**, closing mass with zero boundary work ($W_{\text{bc}} \equiv 0$, $N_{s,b}$ included in `field_material`, $F_{V_b}(N_{s,b})$ included in `field_grid_energy`) and manifestly non-negative rate + voxel/reservoir Bregman heat!
+  Because $A_d = I - \sigma L_d$ is constant along every 1D line, precompute dimensionless $\tilde z_l = A_d^{-1}(2 r_d \mathbf{e}_0)$, $\tilde z_h = A_d^{-1}(2 r_d \mathbf{e}_{n-1})$, and the exact overflow-free $2 \times 2$ Schur complement inverse $S^{-1}$ **once on host**. At runtime, solve all lines with `thomas_solve_last_axis` once to obtain $y$, evaluate the closed-form $O(1)$ linear system for $(u_l^{(1)}, u_h^{(1)}) = (V_{\text{vox}} C_l^{(1)}, V_{\text{vox}} C_h^{(1)})$, form $N^{(1)} = y + u_l^{(1)} \tilde z_l + u_h^{(1)} \tilde z_h$, reconstruct face fluxes via D266 single-expression conservation, and update $\Delta N_{s,b}^{(1)} = \Delta N_{s,b}^{\star} - \sum m_{\text{BE}}$ — **exact implicit solve in $O(S_g V)$ with zero iteration**, closing mass with zero boundary work ($W_{\text{bc}} \equiv 0$ on `finite_reservoir` faces, $\Delta N_{s,b}$ included in `field_material`, $F_{V_b}(N_{s,b}^{(0)} + \Delta N_{s,b}) - F_{V_b}(N_{s,b}^{(0)})$ included in `field_grid_energy` via cancellation-free `ideal_dF_anchor_change_pJ`) and manifestly non-negative rate + voxel/reservoir Bregman heat (`_n_dst_phi_delta`)!
 
-**Scheduling placement:** Both extensions are self-contained and orthogonal to multi-cell overlap and buffering; we assign them to an optional fast follow-on (**Phase 2c**) so Phase 2a lands rapidly with minimal review surface.
+#### Phase 2c Supported Combinations Matrix (Fail-Closed)
+
+| Grid / Exchange Mode | `grid.face_flux_readout` (`"none"` / `"axis_totals"` / `"full_faces"`) | `finite_reservoir` Box Faces (Single, Opposing 2-Face, Multi-Axis, or Mixed w/ Neumann/Dirichlet) |
+| --- | --- | --- |
+| **Phase 1 neutral (`disjoint_only`)** | **Supported** (0-diff when `"none"`) | **Supported** (refused if paired with `"periodic"` on same axis or CFL `substeps > 32`) |
+| **Phase 2a neutral (`volume_partitioned`, multi-cell, hybrid rotors/reactions)** | **Supported** (0-diff when `"none"`) | **Supported** (full Law A\* + `row_checks="device"` + `LiveMotorSession` + checkpoint restart) |
+| **Phase 2b charged / buffered (`electrolyte` declared, equal-$D$, immobile-$B$, facilitated)** | **Supported** (exact buffered slab & 3D divergence; 0-diff when `"none"`) | **Refused fail-closed** at definition time (`unsupported_finite_reservoir_buffered_phase2c`) |
+
+**Scheduling placement:** Phase 2c ships **only** these two orthogonal opt-in features (`grid.face_flux_readout` and neutral `finite_reservoir` box faces), dispatched statically via `phase2c_variant_key` / `phase2c_operator` so every non-field, Phase 1, Phase 2a, and Phase 2b world retains exact 0-diff jaxprs and 0 extra bytes. Prescribed advection velocity fields remain explicitly deferred outside Phase 2c.
 
 ---
 
@@ -445,10 +457,16 @@ All carry canonical prefix `"cells.operator.continuum_field_exchange@1: <name>: 
 5. `missing_electrolyte_spec` (def-time): Charged or `stage_read` grid species declared without `electrolyte` block (`counter_ion`, `background_ionic_strength_mM`).
 6. `invalid_counter_ion` (def-time): Declared `counter_ion` unknown, $|z_{\text{bg}}| \neq 1$, listed in $\mathcal{S}_{\text{grid}}$, held by a `stage_read`, or moved by any membrane route on a continuum port patch.
 7. `buffered_port_closure_mismatch` (def-time): A grid species is held by `rapid_proton_buffer@1` / `rapid_binding@1`, yet some continuum port `o_p` is not declared in that `stage_read` closure (or declares a different binder set than the grid).
-8. `multi_charged_ports_same_cell_phase2` (def-time): One cell attaches membrane patches to more than one charged/buffered continuum port (requires nonzero exterior $\Delta\phi_o$).
-9. `unsupported_buffered_diffusivity_phase2` (def-time): General multi-ligand `rapid_binding@1` with unequal mobile binder diffusivities not yet qualified in Phase 2b.
-10. `buffered_voxel_closure` (runtime): Any voxel fails $|g_L| \le 10^{-13} A_L$, $N_{L,\mathbf{v}} > 0$, $t^* > 0$, kinetic lag $\le 10^{-3}\text{ pX}$, or facilitated `BE` Newton residual tolerance.
-11. `liquid_junction_envelope` (runtime): $|\Delta\phi_{\text{LJ}}| > \Delta\phi_{\max}$ or post-restage counter-ion $n_{s_{\text{bg}},o_p} \le 0$.
+8. `multi_charged_ports_same_cell_phase2` (def-time): One cell attaches membrane patches to more than one continuum port in buffered/charged (`electrolyte`) mode (requires nonzero exterior $\Delta\phi_o$).
+9. `unsupported_composition` (def-time, grounding/topology guard): Any charged/buffered continuum port is not a declared `0 V` gauge reference or shares an electrically coupled component with a `reservoir=True` bath or another grounded node.
+10. `unsupported_buffered_diffusivity_phase2` (def-time): General multi-ligand `rapid_binding@1` with unequal mobile binder diffusivities not yet qualified in Phase 2b.
+11. `buffered_voxel_closure` (bind-time & runtime): Any voxel or initial sampled port fails $|g_L| \le 10^{-13} A_L$, $N_{L,\mathbf{v}} > 0$, $t^* > 0$, kinetic lag $\le 10^{-3}\text{ pX}$, or facilitated `BE` Newton residual tolerance.
+12. `liquid_junction_envelope` (runtime): $|\Delta\phi_{\text{LJ}}| > \Delta\phi_{\max}$ or post-restage counter-ion $n_{s_{\text{bg}},o_p} \le 0$.
+
+**Phase 2c Additions (`ConfigError`):**
+13. `unsupported_finite_reservoir_buffered_phase2c` (def-time): Any `finite_reservoir` box face declared on a charged/buffered (`electrolyte`) continuum grid.
+14. `invalid_grid` (def-time): Unknown `grid.face_flux_readout` value; `finite_reservoir` paired with `"periodic"` on the opposite face of the same axis; non-positive/non-finite `volume_pL`; missing/unknown species or non-positive/non-finite `initial_concentration_mM`.
+15. `stiff_diffusion_substeps` (bind-time): Combined voxel + `finite_reservoir` convexity CFL requires `substeps > MAX_DIFFUSION_SUBSTEPS = 32`.
 
 ---
 
@@ -462,7 +480,7 @@ All carry canonical prefix `"cells.operator.continuum_field_exchange@1: <name>: 
 - `src/cells/definitions/pump_composite_spec.py` & `src/cells/models/pump_composite.py`: Static `OVERLAP_OPERATOR` selection + widened `admitted_beside_rotors` for multi-cell neutral continuum.
 - `src/cells/registry/buffered_proton_composition.py`: Scoped `_volume_changing_operator` admission for `continuum_field_exchange@1` ports disjoint from reaction/buffered nodes.
 - `src/cells/numerics/surface_field.py`, `src/cells/models/surface_tissue.py`, `src/cells/models/surface_pump.py`, `src/cells/definitions/surface_pump_v3_spec.py`: Optional host-only multi-component `gauge_references` (for pure finite multi-cell worlds without a dummy bath, strictly D148 0-diff).
-- Parametrized tests in `tests/unit/test_species_exchange.py` (Tier 1) and `tests/unit/test_exchange_current_area_runs.py` / `tests/unit/test_species_reactions_view.py` (Tier 2, zero new test files under D224, with explicit cold 1-core runtime reporting).
+- Parametrized tests in `tests/unit/test_species_exchange.py` (Tier 1) and `tests/unit/test_secreted_species_runs.py` / `tests/unit/test_species_reactions_composition.py` (Tier 3, relocated from Tier 2 for nightly `strace` headroom; zero new test files under D224, with explicit cold 1-core runtime reporting).
 
 **Quantitative Independent Acceptance Criteria (Phase 2a):**
 1. **Two-Cell Overlapping Energy, Mass & Permutation Invariance:**
@@ -490,7 +508,7 @@ All carry canonical prefix `"cells.operator.continuum_field_exchange@1: <name>: 
 - `src/cells/numerics/continuum_grid.py`: Add vectorized buffered voxel equilibrium wrapper (`rapid_proton_buffer` / `rapid_binding`), buffered fractional-volume unstaging (`unstage_ports_buffered` with $\Phi_{\text{spec}}$ heat), buffered `EE`/`BE` facilitated diffusion (equal-$D$ Thomas + unequal-$D$ 1D tridiagonal M-matrix Newton), and liquid-junction diagnostic $|\Delta\phi_{\text{LJ}}|$.
 - `src/cells/operators/continuum_field_exchange.py`: Add `BufferedContinuumFieldExchange(OverlappingContinuumFieldExchange)` (`BUFFERED_OPERATOR`) with electroneutral counter-ion re-staging, exact buffered $\Psi_{\text{vol}}$ volume-gauge bridge, $\Delta S_{c,\text{vox}}$ in `field_grid_energy`, and all Phase 2b fail-closed checks.
 - `src/cells/registry/species_registry.py` & `src/cells/models/pump_composite.py`: Guarded admission in `check_stage_read_rows` and `rotor_errors` for Phase 2b buffered continuum worlds.
-- Parametrized tests + independent SciPy BDF / analytical verification harness in `validation/continuum_field_exchange/`.
+- Parametrized tests + SciPy BDF / analytical verification inside existing unit files (`tests/unit/test_species_exchange.py` [Tier 1], `tests/unit/test_proton_buffer_kind.py` [Tier 3], and `tests/unit/test_rotary_load_restart.py` [Tier 3]; zero new test files under D224).
 
 **Quantitative Independent Acceptance Criteria (Phase 2b):**
 1. **Buffered Exterior Equivalence & Deep Depletion (Invariant 3):**
@@ -507,7 +525,8 @@ All carry canonical prefix `"cells.operator.continuum_field_exchange@1: <name>: 
 
 ---
 
-### Optional Phase 2c (Clean Follow-On)
-- Opt-in `grid.face_flux_readout` (`"axis_totals"` / `"full_faces"`) in `(x, y, z)` order (§4.1);
-- Opt-in `finite_reservoir` boundary faces with exact host-precomputed rank-2 Sherman-Morrison `BE` solve (§4.2);
-- Prescribed divergence-free velocity field ($\nabla \cdot \mathbf{u} = 0$) with upwind FVM + $\phi$-form mixing heat (deferred from Phase 1 §5).
+### Phase 2c: Opt-In Face-Flux Readouts & Finite End-Reservoirs (Approved Scope)
+- Opt-in `grid.face_flux_readout` (`"none"` default / `"axis_totals"` / `"full_faces"`) in canonical `(x, y, z)` order across neutral Phase 1/2a and buffered Phase 2b diffusion (§4.1), bounded by `max_working_bytes`;
+- Opt-in `finite_reservoir` box boundary faces on neutral Phase 1/2a grids with exact host-precomputed Rank-2 Schur / Sherman-Morrison `BE` solve, combined voxel + reservoir `EE` convexity CFL, `W_bc == 0.0`, `< 1e-12 pJ` closure, and fail-closed `unsupported_finite_reservoir_buffered_phase2c` on charged/buffered grids (§4.2);
+- Exact D148 static-absence (`0`-diff jaxprs vs Phase 2b) whenever `face_flux_readout == "none"` and no `finite_reservoir` face is declared.
+- *(Explicitly deferred outside Phase 2c: prescribed divergence-free advection velocity fields $\nabla \cdot \mathbf{u} = 0$.)*

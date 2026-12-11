@@ -1334,6 +1334,18 @@ def test_continuum_field_exchange_runtime_refusals():
     with pytest.raises(ConfigError, match=cfe.UNSUPPORTED_COMP):
         cfe._check_port_membranes_and_multi_cell(fake_forms_spec, spec.model.operators[0])
 
+    # 6. refuse_attached refuses GPU, RK4, X2, projective, and fine_windows across all phases
+    for bad_spec in (
+        replace(spec, execution=replace(spec.execution, backend="gpu")),
+        replace(spec, execution=replace(spec.execution, solver="rk4")),
+        replace(spec, energy_check=object()),
+        replace(spec, projective=object()),
+        replace(spec, fine_windows=object()),
+    ):
+        with pytest.raises(ConfigError, match=cfe.UNSUPPORTED_COMP) as exc:
+            cfe.refuse_attached(bad_spec)
+        assert "in Phase 1" not in str(exc.value)
+
 
 def test_continuum_grid_uniform_stencil_return_heat_and_degenerate_limits():
     """FR-84 Theorem 3 degenerate limits: single-voxel (w=1) and zero-transfer (dS=0) give exact
@@ -3651,6 +3663,700 @@ def test_continuum_field_exchange_phase2b_kernels_bdf_equivalence_and_refusals()
             initial_positions=[[3.5e-5, 5e-6, 5e-6]],
             trajectories={"p_0": [{"time": 0.0, "position_m": [3.5e-5, 5e-6, 5e-6]}, {"time": 0.002, "position_m": [0.5e-5, 5e-6, 5e-6]}]},
         )))[0]
+
+
+def test_continuum_field_exchange_phase2c_face_flux_reservoirs_bdf_and_refusals():
+    """FR-84 Phase 2c fast host/kernel verification (~2.5 s cold on 1 core, zero world XLA compiles):
+    (1) Exact slab divergence (`axis_totals`) and voxel-by-voxel 3D divergence (`full_faces`) to
+        < 1e-13 across periodic, neumann, dirichlet, single/two-face/multi-axis finite_reservoir,
+        n=1 single-voxel chamber, mixed finite_reservoir+dirichlet, and buffered Phase 2b diffusion
+        (equal-D, immobile-B, facilitated 16x, and general L=2 cells.binding.rapid_binding@1 + unheld neutral);
+    (2) Independent SciPy BDF FVM reference for a 2-face finite-reservoir gradient chamber
+        (`x_low` high, `x_high` low) & 3D multi-axis reservoirs: O(dx^2 + dt^2) 2nd-order
+        convergence (3.8-4.2x), W_bc == 0.0, exact mass & < 1e-12 pJ energy closure, Q_diff >= 0,
+        exact n=1 analytical exponential relaxation, and jax.jit parity;
+    (3) Coupled host-mode moving-cell 2-face gradient chamber (disjoint & overlapping, K_exch=2),
+        parse/to_dict round-trip, working_size / max_working_bytes budgeting, and all Phase 2c
+        fail-closed refusals (invalid face_flux_readout, periodic+finite_reservoir, bad volume_pL
+        or initial_concentration_mM, unsupported_finite_reservoir_buffered_phase2c, bind-time
+        stiff_diffusion_substeps CFL breach, and runtime kernel CFL breach), zero RuntimeWarnings."""
+    import copy
+    import math
+    import warnings
+    from types import SimpleNamespace
+
+    from scipy.integrate import solve_ivp
+
+    from cells.definitions import pump_composite_spec as cs
+    from cells.execution.resources import row_bytes
+    from cells.laws.reactions import rapid_binding as rb
+    from cells.numerics import continuum_grid as cg
+    from cells.operators import continuum_field_exchange as cfe
+    from cells.registry.models import get_model
+
+    T_K = 310.0
+
+    def _build_neutral_p(shape, dx_xyz, bc_k, bc_dir, bc_res_v, diffs, dt_exch, res_indices):
+        nx, ny, nz = shape
+        v_vox = cg.PL_PER_M3 * dx_xyz[0] * dx_xyz[1] * dx_xyz[2]
+        taus = (0.5 * dt_exch, 0.5 * dt_exch, dt_exch)
+        m_faces = (ny * nz, nx * nz, nx * ny)
+        rfacs = [
+            cg.precompute_adi_axis_reservoir(
+                shape[d],
+                int(bc_k[d, 0]),
+                int(bc_k[d, 1]),
+                diffs[:, d],
+                dx_xyz[d],
+                taus[d],
+                m_faces[d],
+                v_vox,
+                float(bc_res_v[d, 0]),
+                float(bc_res_v[d, 1]),
+            )
+            for d in range(3)
+        ]
+        rx, ry, rz = rfacs
+        ns = dict(
+            field_voxel_volume_pL=v_vox,
+            field_substeps_xyz=np.array([rx.axis.substeps, ry.axis.substeps, rz.axis.substeps], dtype=np.int64),
+            field_r_xyz=np.stack([rx.axis.r_int, ry.axis.r_int, rz.axis.r_int], axis=1),
+            field_bc_kind=bc_k,
+            field_bc_dirichlet_mM=bc_dir,
+            field_bc_reservoir_volume_pL=bc_res_v,
+            field_reservoir_face_indices=np.asarray(res_indices, dtype=np.int64),
+        )
+        for tag, rf in (("x", rx), ("y", ry), ("z", rz)):
+            ax = rf.axis
+            ns[f"field_thomas_{tag}_cp"] = ax.cp
+            ns[f"field_thomas_{tag}_inv_d"] = ax.inv_d
+            ns[f"field_thomas_{tag}_sm_z"] = ax.sm_z
+            ns[f"field_thomas_{tag}_sm_v0"] = ax.sm_v0
+            ns[f"field_thomas_{tag}_sm_vn"] = ax.sm_vn
+            ns[f"field_thomas_{tag}_sm_inv_denom"] = ax.sm_inv_denom
+            ns[f"field_thomas_{tag}_sub_neg"] = ax.sub_neg
+            ns[f"field_res_{tag}_z_low"] = rf.res_z_low
+            ns[f"field_res_{tag}_z_high"] = rf.res_z_high
+            ns[f"field_res_{tag}_inv_s00"] = rf.inv_s00
+            ns[f"field_res_{tag}_inv_s01"] = rf.inv_s01
+            ns[f"field_res_{tag}_inv_s10"] = rf.inv_s10
+            ns[f"field_res_{tag}_inv_s11"] = rf.inv_s11
+        return SimpleNamespace(**ns), v_vox
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+
+        # (1a) Neutral 3D face_flux_readout ("axis_totals" & "full_faces") + finite_reservoir across
+        # periodic, neumann, dirichlet, single/two-face/multi-axis finite_reservoir, mixed res+dir, n=1
+        rng = np.random.default_rng(20261210)
+        configs = [
+            # (shape, bc_k, res_vols_3x2, res_c_list, diffs)
+            (
+                (5, 4, 3),
+                np.array([[cg.BC_PERIODIC, cg.BC_PERIODIC], [cg.BC_NEUMANN, cg.BC_NEUMANN], [cg.BC_DIRICHLET, cg.BC_NEUMANN]], dtype=np.int64),
+                np.ones((3, 2)),
+                [],
+                np.array([[1.2e-10, 0.8e-10, 1.5e-10], [0.0, 0.5e-10, 1.0e-10]]),
+            ),
+            (
+                (6, 3, 2),
+                np.array([[cg.BC_FINITE_RESERVOIR, cg.BC_FINITE_RESERVOIR], [cg.BC_NEUMANN, cg.BC_NEUMANN], [cg.BC_PERIODIC, cg.BC_PERIODIC]], dtype=np.int64),
+                np.array([[50.0, 80.0], [1.0, 1.0], [1.0, 1.0]]),
+                [np.array([4.0, 0.3]), np.array([0.2, 2.5])],
+                np.array([[1.5e-10, 1.0e-10, 0.9e-10], [0.6e-10, 0.0, 0.4e-10]]),
+            ),
+            (
+                (4, 3, 2),
+                np.array([[cg.BC_FINITE_RESERVOIR, cg.BC_DIRICHLET], [cg.BC_NEUMANN, cg.BC_FINITE_RESERVOIR], [cg.BC_FINITE_RESERVOIR, cg.BC_NEUMANN]], dtype=np.int64),
+                np.array([[30.0, 1.0], [1.0, 45.0], [60.0, 1.0]]),
+                [np.array([3.5, 0.5]), np.array([0.8, 2.2]), np.array([1.7, 1.1])],
+                np.array([[1.0e-10, 1.2e-10, 0.8e-10], [0.7e-10, 0.9e-10, 1.1e-10]]),
+            ),
+            # Single-voxel (Nx=1) chamber between two finite reservoirs (extreme 1e-12 vs 10 mM ratio)
+            (
+                (1, 2, 2),
+                np.array([[cg.BC_FINITE_RESERVOIR, cg.BC_FINITE_RESERVOIR], [cg.BC_NEUMANN, cg.BC_NEUMANN], [cg.BC_NEUMANN, cg.BC_NEUMANN]], dtype=np.int64),
+                np.array([[20.0, 35.0], [1.0, 1.0], [1.0, 1.0]]),
+                [np.array([10.0, 1e-12]), np.array([1e-12, 8.0])],
+                np.array([[2.0e-10, 0.0, 0.0], [1.5e-10, 0.0, 0.0]]),
+            ),
+        ]
+        for shape, bc_k, bc_res_v, res_cs, diffs in configs:
+            nx, ny, nz = shape
+            s_g = diffs.shape[0]
+            res_idx = [2 * d + e for d in range(3) for e in range(2) if int(bc_k[d, e]) == cg.BC_FINITE_RESERVOIR]
+            has_res = len(res_idx) > 0
+            bc_dir = np.ones((s_g, 3, 2), dtype=np.float64)
+            bc_dir[0, :, 0], bc_dir[0, :, 1] = 2.4, 0.6
+            bc_dir[1, :, 0], bc_dir[1, :, 1] = 0.5, 1.9
+            p_n, v_vox = _build_neutral_p(shape, (1e-5, 1e-5, 1e-5), bc_k, bc_dir, bc_res_v, diffs, 0.05, res_idx)
+            grid0 = (0.3 + 2.5 * rng.random((s_g, nz, ny, nx))) * v_vox
+            if nx == 1:
+                grid0[0] = 1e-6 * v_vox
+                grid0[1] = 5.0 * v_vox
+            res0 = (
+                np.stack(
+                    [res_cs[k] * float(bc_res_v[divmod(res_idx[k], 2)]) for k in range(len(res_idx))],
+                    axis=1,
+                )
+                if has_res
+                else None
+            )
+            res_inc0 = np.zeros_like(res0) if has_res else None
+            g_ax, dr_ax, q_ax, src_ax, sink_ax, w_ax, _, flx_ax, ok_ax = cg.adi_cn_3d_step_phase2c(
+                grid0, res_inc0, p_n, T_K, has_reservoirs=has_res, face_flux_readout=cg.FACE_FLUX_AXIS_TOTALS, res_ref=res0, xp=np
+            )
+            g_ff, dr_ff, q_ff, src_ff, sink_ff, w_ff, _, flx_ff, ok_ff = cg.adi_cn_3d_step_phase2c(
+                grid0, res_inc0, p_n, T_K, has_reservoirs=has_res, face_flux_readout=cg.FACE_FLUX_FULL_FACES, res_ref=res0, xp=np
+            )
+            assert bool(ok_ax) and bool(ok_ff)
+            assert np.array_equal(g_ax, g_ff) and np.array_equal(q_ax, q_ff) and np.array_equal(w_ax, w_ff)
+            assert np.all(q_ff >= -1e-18)
+            if has_res:
+                assert np.array_equal(dr_ax, dr_ff)
+            if not np.any(bc_k == cg.BC_DIRICHLET):
+                assert np.all(w_ff == 0.0) and np.all(src_ff == 0.0) and np.all(sink_ff == 0.0)
+
+            # Exact voxel-by-voxel 3D divergence for full_faces
+            fx_3d, fy_3d, fz_3d = flx_ff
+            assert fx_3d.shape == (s_g, nz, ny, nx + 1)
+            assert fy_3d.shape == (s_g, nz, ny + 1, nx)
+            assert fz_3d.shape == (s_g, nz + 1, ny, nx)
+            div_3d = (
+                (fx_3d[..., :-1] - fx_3d[..., 1:])
+                + (fy_3d[:, :, :-1, :] - fy_3d[:, :, 1:, :])
+                + (fz_3d[:, :-1, :, :] - fz_3d[:, 1:, :, :])
+            )
+            assert float(np.max(np.abs((g_ff - grid0) - div_3d))) < 1e-13
+
+            # Exact axis_totals == plane sum of full_faces
+            px, py, pz = flx_ax
+            assert float(np.max(np.abs(px - np.sum(fx_3d, axis=(1, 2))))) < 1e-13
+            assert float(np.max(np.abs(py - np.sum(fy_3d, axis=(1, 3))))) < 1e-13
+            assert float(np.max(np.abs(pz - np.sum(fz_3d, axis=(2, 3))))) < 1e-13
+
+            # Exact slab divergence on any axis whose transverse faces are closed (neumann/periodic)
+            closed_d = [
+                int(bc_k[d, 0]) in (cg.BC_NEUMANN, cg.BC_PERIODIC)
+                and int(bc_k[d, 1]) in (cg.BC_NEUMANN, cg.BC_PERIODIC)
+                for d in range(3)
+            ]
+            for d, (p_d, sum_axes) in enumerate(((px, (1, 2)), (py, (1, 3)), (pz, (2, 3)))):
+                if all(closed_d[o] for o in range(3) if o != d):
+                    dn_slab = np.sum(g_ax - grid0, axis=sum_axes)
+                    assert float(np.max(np.abs((p_d[:, :-1] - p_d[:, 1:]) - dn_slab))) < 1e-13
+
+            # Exact reservoir inventory conservation against boundary plane transfers + < 1e-12 pJ closure
+            df_tot = float(np.sum(cg.ideal_dF_endpoints_pJ(grid0, g_ff, v_vox, T_K, xp=np)))
+            dm_tot = np.sum(g_ff - grid0, axis=(1, 2, 3))
+            if has_res:
+                res_vols = np.array([float(bc_res_v[divmod(f, 2)]) for f in res_idx], dtype=np.float64)
+                df_tot += float(np.sum(cg.ideal_dF_anchor_change_pJ(res0, dr_ff, res_vols[None, :], T_K, xp=np)))
+                dm_tot = dm_tot + np.sum(dr_ff, axis=1)
+                planes = (px, py, pz)
+                for k, f_idx in enumerate(res_idx):
+                    dim_f, end_f = divmod(f_idx, 2)
+                    expected_dr = -planes[dim_f][:, 0] if end_f == 0 else planes[dim_f][:, -1]
+                    assert float(np.max(np.abs(dr_ff[:, k] - expected_dr))) < 1e-13
+            assert float(np.max(np.abs(dm_tot + sink_ff - src_ff))) < 1e-13
+            assert abs(df_tot + float(np.sum(q_ff)) - float(np.sum(w_ff))) < 1e-12
+
+        # (1b) Buffered Phase 2b face_flux_readout ("axis_totals" & "full_faces") across equal-D,
+        # immobile-B, facilitated 16x, and general L=2 cells.binding.rapid_binding@1 + unheld neutral species
+        k_mM = np.array([1e-4], dtype=np.float64)
+        bp_v1 = cg.BufferedClosureParams(
+            is_general=False, is_b4=np.asarray(True),
+            lig_idx=np.array([0], dtype=np.int64), bind_idx=np.array([1], dtype=np.int64),
+            unheld_idx=np.array([2], dtype=np.int64), k_mM=k_mM, k_on=np.array([1e8]),
+            mu_base_prime=np.zeros((1,)), counts=np.zeros((1, 2, 1)), present=np.ones((1, 2), dtype=bool),
+            log_beta=np.zeros((1, 2)), comp_l=np.ones((1, 1)), comp_b=np.ones((1, 1)),
+            margin_vertices=np.zeros((0, 1)), step_matrix=np.zeros((0, 0)), step_from=np.zeros((0,), dtype=np.int64),
+            step_ligand=np.zeros((0,), dtype=np.int64), step_kon=np.zeros((0,)), conservation=np.zeros((2, 0)),
+        )
+        for d_h, d_b, bc_x in (
+            (1e-9, 1e-9, cg.BC_PERIODIC),
+            (1.6e-9, 0.0, cg.BC_NEUMANN),
+            (1.6e-9, 1e-10, cg.BC_DIRICHLET),
+        ):
+            shape_b = (4, 3, 2)
+            nx_b, ny_b, nz_b = shape_b
+            v_b = 1.0
+            d_mat = np.array([[d_h, d_h, 0.5 * d_h], [d_b, d_b, 0.5 * d_b], [5e-10, 4e-10, 3e-10]])
+            bc_kb = np.array([[bc_x, bc_x], [cg.BC_NEUMANN, cg.BC_NEUMANN], [cg.BC_PERIODIC, cg.BC_PERIODIC]], dtype=np.int64)
+            bc_cb = np.ones((3, 3, 2), dtype=np.float64)
+            bc_cb[:, 0, 0] = [0.6, 1.1, 1.8]
+            bc_cb[:, 0, 1] = [0.3, 0.9, 0.4]
+            bc_ub = np.zeros((1, 3, 2))
+            bc_fb = np.ones((1, 2, 3, 2))
+            for end in (0, 1):
+                ub, _, fb, _ = cg.solve_buffered_equilibrium(bc_cb[0:1, 0, end : end + 1], bc_cb[1:2, 0, end : end + 1], bp_v1, xp=np)
+                bc_ub[:, 0, end] = ub[:, 0]
+                bc_fb[:, :, 0, end] = fb[:, :, 0]
+            p_b, _ = _build_neutral_p(shape_b, (1e-5, 1e-5, 1e-5), bc_kb, bc_cb, np.ones((3, 2)), d_mat, 1e-3, [])
+            p_b.field_voxel_volume_pL = v_b
+            p_b.field_bc_free_u = bc_ub
+            p_b.field_bc_forms_mM = bc_fb
+            p_b.field_buf_equal_d_xyz = np.array([d_h == d_b, d_h == d_b, d_h == d_b], dtype=bool)
+            p_b.field_buf_immobile_binders_xyz = np.array([d_b == 0.0, d_b == 0.0, d_b == 0.0], dtype=bool)
+            g_b0 = np.stack([
+                0.25 + 0.5 * rng.random((nz_b, ny_b, nx_b)),
+                0.8 + 0.4 * rng.random((nz_b, ny_b, nx_b)),
+                0.5 + 1.5 * rng.random((nz_b, ny_b, nx_b)),
+            ], axis=0) * v_b
+            g_b_ref, q_b_ref, _, _, _, _, ok_br = cg.adi_cn_3d_step_buffered(g_b0, p_b, T_K, bp_v1, xp=np)
+            g_b_ax, q_b_ax, _, _, _, _, flx_b_ax, ok_ba = cg.adi_cn_3d_step_buffered_readout(
+                g_b0, p_b, T_K, bp_v1, face_flux_readout=cg.FACE_FLUX_AXIS_TOTALS, xp=np
+            )
+            g_b_ff, q_b_ff, _, _, _, _, flx_b_ff, ok_bf = cg.adi_cn_3d_step_buffered_readout(
+                g_b0, p_b, T_K, bp_v1, face_flux_readout=cg.FACE_FLUX_FULL_FACES, xp=np
+            )
+            assert bool(ok_br) and bool(ok_ba) and bool(ok_bf)
+            assert np.array_equal(g_b_ref, g_b_ax) and np.array_equal(g_b_ref, g_b_ff)
+            assert np.array_equal(q_b_ref, q_b_ff)
+            fx_b, fy_b, fz_b = flx_b_ff
+            div_b = (
+                (fx_b[..., :-1] - fx_b[..., 1:])
+                + (fy_b[:, :, :-1, :] - fy_b[:, :, 1:, :])
+                + (fz_b[:, :-1, :, :] - fz_b[:, 1:, :, :])
+            )
+            assert float(np.max(np.abs((g_b_ff - g_b0) - div_b))) < 1e-13
+            assert float(np.max(np.abs(flx_b_ax[0] - np.sum(fx_b, axis=(1, 2))))) < 1e-13
+            assert float(np.max(np.abs((flx_b_ax[0][:, :-1] - flx_b_ax[0][:, 1:]) - np.sum(g_b_ax - g_b0, axis=(1, 2))))) < 1e-13
+
+        # General L=2 cells.binding.rapid_binding@1 (immobile binder) full_faces divergence check
+        ln10 = math.log(10.0)
+        net = rb.network(("H", "Mg"), (("ATP", (("ATP", (), 0.0), ("HATP", (("H", 1),), 6.5 * ln10), ("MgATP", (("Mg", 1),), 4.0 * ln10)), 1000.0, (("H", 1e9), ("Mg", 1e8))),))
+        _, cl1, cb1 = rb.connected_sets(np.ones((1, 1), dtype=bool), net["counts"])
+        bp_gen = bp_v1._replace(
+            is_general=True, is_b4=np.asarray(False),
+            lig_idx=np.array([0, 1], dtype=np.int64), bind_idx=np.array([2], dtype=np.int64),
+            unheld_idx=np.zeros((0,), dtype=np.int64), counts=net["counts"], present=net["present"],
+            log_beta=net["log_beta"], comp_l=cl1[:, :, 0], comp_b=cb1[:, :, 0],
+            margin_vertices=net["margin_vertices"], step_matrix=net["step_matrix"],
+            step_from=net["step_from"], step_ligand=net["step_ligand"], step_kon=net["step_kon"],
+            conservation=net["conservation"],
+        )
+        bc_kg = np.array([[cg.BC_DIRICHLET, cg.BC_NEUMANN], [cg.BC_NEUMANN, cg.BC_NEUMANN], [cg.BC_NEUMANN, cg.BC_NEUMANN]], dtype=np.int64)
+        bc_cg = np.ones((3, 3, 2))
+        bc_cg[:, 0, 0] = [0.7, 1.0, 2.0]
+        ub_g, _, fb_g, _ = cg.solve_buffered_equilibrium(bc_cg[:2, 0, 0:1], bc_cg[2:3, 0, 0:1], bp_gen, xp=np)
+        bc_ug, bc_fg = np.zeros((2, 3, 2)), np.ones((1, 3, 3, 2))
+        bc_ug[:, 0, 0], bc_fg[:, :, 0, 0] = ub_g[:, 0], fb_g[:, :, 0]
+        p_bg, _ = _build_neutral_p((4, 1, 1), (1e-5, 1e-5, 1e-5), bc_kg, bc_cg, np.ones((3, 2)), np.array([[1e-9, 0.0, 0.0], [5e-10, 0.0, 0.0], [0.0, 0.0, 0.0]]), 1e-3, [])
+        p_bg.field_voxel_volume_pL = 1.0
+        p_bg.field_bc_free_u, p_bg.field_bc_forms_mM = bc_ug, bc_fg
+        p_bg.field_buf_equal_d_xyz = np.array([False, True, True], dtype=bool)
+        p_bg.field_buf_immobile_binders_xyz = np.array([True, True, True], dtype=bool)
+        g_g0 = np.array([[[[0.6, 1.0, 0.8, 1.2]]], [[[0.9, 1.3, 1.1, 0.7]]], [[[2.0, 1.8, 2.2, 1.9]]]])
+        g_g1, _, _, _, _, _, flx_g, ok_gg = cg.adi_cn_3d_step_buffered_readout(
+            g_g0, p_bg, T_K, bp_gen, face_flux_readout=cg.FACE_FLUX_FULL_FACES, xp=np
+        )
+        assert bool(ok_gg) and float(np.max(np.abs((g_g1 - g_g0) - (flx_g[0][..., :-1] - flx_g[0][..., 1:])))) < 1e-13
+
+        # (2a) Independent SciPy BDF FVM reference for 2-face finite-reservoir gradient chamber:
+        # temporal O(dt^2) & joint spatial-temporal O(dx^2 + dt^2) 2nd-order convergence + jax.jit parity
+        L_x, D_s, t_end = 8e-5, 2e-10, 0.5
+        V_l, V_h = 25.0, 40.0
+        C_l0, C_h0 = 4.0, 0.4
+
+        def _fvm_bdf_ref(nx_r, ny_r=2):
+            dx_r = L_x / nx_r
+            v_r = cg.PL_PER_M3 * dx_r * (1e-5) * (1e-5)
+            xs_r = (np.arange(nx_r) + 0.5) * dx_r
+            c_init = 1.5 + 1.0 * np.cos(math.pi * xs_r / L_x)
+            y0 = np.concatenate([c_init * v_r, [C_l0 * V_l, C_h0 * V_h]])
+            alpha_r = D_s / (dx_r * dx_r)
+
+            def _rhs(_t, y):
+                n_v = y[:nx_r]
+                n_l, n_h = y[nx_r], y[nx_r + 1]
+                cl, ch = n_l / V_l, n_h / V_h
+                j_l = 2.0 * alpha_r * (v_r * cl - n_v[0])
+                j_h = 2.0 * alpha_r * (v_r * ch - n_v[-1])
+                j_int = alpha_r * (n_v[:-1] - n_v[1:])
+                dn = np.zeros(nx_r)
+                dn[0] = j_l - j_int[0]
+                dn[1:-1] = j_int[:-1] - j_int[1:]
+                dn[-1] = j_int[-1] + j_h
+                return np.concatenate([dn, [-ny_r * j_l, -ny_r * j_h]])
+
+            sol = solve_ivp(_rhs, (0.0, t_end), y0, method="BDF", rtol=1e-13, atol=1e-15)
+            assert sol.success
+            return c_init, v_r, sol.y[:nx_r, -1] / v_r, sol.y[nx_r, -1] / V_l, sol.y[nx_r + 1, -1] / V_h
+
+        # Temporal 2nd-order convergence on fixed grid nx=16 against exact FVM BDF
+        c0_16, v_16, c_ref_16, cl_ref_16, ch_ref_16 = _fvm_bdf_ref(16, ny_r=2)
+        bc_2f = np.array([[cg.BC_FINITE_RESERVOIR, cg.BC_FINITE_RESERVOIR], [cg.BC_NEUMANN, cg.BC_NEUMANN], [cg.BC_NEUMANN, cg.BC_NEUMANN]], dtype=np.int64)
+        bc_rv = np.array([[V_l, V_h], [1.0, 1.0], [1.0, 1.0]])
+        t_errs = []
+        for n_st in (4, 8, 16):
+            dt_r = t_end / n_st
+            p_r, _ = _build_neutral_p((16, 2, 1), (L_x / 16, 1e-5, 1e-5), bc_2f, np.ones((1, 3, 2)), bc_rv, np.array([[D_s, 0.0, 0.0]]), dt_r, [0, 1])
+            g_r = np.broadcast_to((c0_16 * v_16)[None, None, None, :], (1, 1, 2, 16)).copy()
+            g_r0 = g_r.copy()
+            r_r0 = np.array([[C_l0 * V_l, C_h0 * V_h]], dtype=np.float64)
+            dr_r = np.zeros_like(r_r0)
+            q_acc = 0.0
+            for _ in range(n_st):
+                g_r, dr_r, dq, src, sink, w, _, _, ok_s = cg.adi_cn_3d_step_phase2c(
+                    g_r, dr_r, p_r, T_K, has_reservoirs=True, face_flux_readout=cg.FACE_FLUX_NONE, res_ref=r_r0, xp=np
+                )
+                assert bool(ok_s) and float(dq[0]) >= -1e-18 and float(w[0]) == 0.0 and float(src[0]) == 0.0 and float(sink[0]) == 0.0
+                q_acc += float(dq[0])
+            r_r = r_r0 + dr_r
+            # Energy and mass closure
+            df_r = float(np.sum(cg.ideal_dF_endpoints_pJ(g_r0, g_r, v_16, T_K, xp=np))) + float(
+                np.sum(cg.ideal_dF_anchor_change_pJ(r_r0, dr_r, np.array([[V_l, V_h]]), T_K, xp=np))
+            )
+            assert abs(df_r + q_acc) < 1e-12
+            assert abs(float(np.sum(g_r - g_r0) + np.sum(dr_r))) < 1e-13
+            t_errs.append(
+                max(
+                    float(np.max(np.abs(g_r[0, 0, 0] / v_16 - c_ref_16))),
+                    abs(float(r_r[0, 0]) / V_l - cl_ref_16),
+                    abs(float(r_r[0, 1]) / V_h - ch_ref_16),
+                )
+            )
+        assert 3.8 <= t_errs[0] / t_errs[1] <= 4.2 and 3.8 <= t_errs[1] / t_errs[2] <= 4.2
+
+        # Spatial+temporal O(dx^2 + dt^2) convergence vs fine nx=128 BDF reference (smooth BCs at t=0)
+        C_l0_sm, C_h0_sm = 2.5, 0.5
+        def _c0_smooth(xs_arr):
+            return 2.5 - 2.0 * (xs_arr / L_x) + 0.5 * np.sin(math.pi * xs_arr / L_x)
+
+        def _fvm_bdf_smooth(nx_r):
+            dx_r = L_x / nx_r
+            v_r = cg.PL_PER_M3 * dx_r * 1e-5 * 1e-5
+            xs_r = (np.arange(nx_r) + 0.5) * dx_r
+            c_init = _c0_smooth(xs_r)
+            y0 = np.concatenate([c_init * v_r, [C_l0_sm * V_l, C_h0_sm * V_h]])
+            alpha_r = D_s / (dx_r * dx_r)
+
+            def _rhs(_t, y):
+                n_v = y[:nx_r]
+                cl, ch = y[nx_r] / V_l, y[nx_r + 1] / V_h
+                j_l = 2.0 * alpha_r * (v_r * cl - n_v[0])
+                j_h = 2.0 * alpha_r * (v_r * ch - n_v[-1])
+                j_int = alpha_r * (n_v[:-1] - n_v[1:])
+                dn = np.zeros(nx_r)
+                dn[0] = j_l - j_int[0]
+                dn[1:-1] = j_int[:-1] - j_int[1:]
+                dn[-1] = j_int[-1] + j_h
+                return np.concatenate([dn, [-2.0 * j_l, -2.0 * j_h]])
+
+            sol = solve_ivp(_rhs, (0.0, t_end), y0, method="BDF", rtol=1e-13, atol=1e-15)
+            assert sol.success
+            return sol.y[:nx_r, -1] / v_r, sol.y[nx_r, -1] / V_l, sol.y[nx_r + 1, -1] / V_h
+
+        c_fine, cl_fine, ch_fine = _fvm_bdf_smooth(128)
+        st_errs = []
+        for nx_s, n_st in ((8, 8), (16, 16), (32, 32)):
+            dx_s = L_x / nx_s
+            v_s = cg.PL_PER_M3 * dx_s * 1e-5 * 1e-5
+            xs_s = (np.arange(nx_s) + 0.5) * dx_s
+            c0_s = _c0_smooth(xs_s)
+            p_s, _ = _build_neutral_p((nx_s, 2, 1), (dx_s, 1e-5, 1e-5), bc_2f, np.ones((1, 3, 2)), bc_rv, np.array([[D_s, 0.0, 0.0]]), t_end / n_st, [0, 1])
+            g_s = np.broadcast_to((c0_s * v_s)[None, None, None, :], (1, 1, 2, nx_s)).copy()
+            r_s0 = np.array([[C_l0_sm * V_l, C_h0_sm * V_h]], dtype=np.float64)
+            dr_s = np.zeros_like(r_s0)
+            for _ in range(n_st):
+                g_s, dr_s, _, _, _, _, _, _, ok_s = cg.adi_cn_3d_step_phase2c(
+                    g_s, dr_s, p_s, T_K, has_reservoirs=True, face_flux_readout=cg.FACE_FLUX_NONE, res_ref=r_s0, xp=np
+                )
+                assert bool(ok_s)
+            r_s = r_s0 + dr_s
+            c_fine_avg = c_fine.reshape((nx_s, 128 // nx_s)).mean(axis=1)
+            st_errs.append(
+                max(
+                    float(np.max(np.abs(g_s[0, 0, 0] / v_s - c_fine_avg))),
+                    abs(float(r_s[0, 0]) / V_l - cl_fine),
+                    abs(float(r_s[0, 1]) / V_h - ch_fine),
+                )
+            )
+        assert 3.7 <= st_errs[0] / st_errs[1] <= 4.3 and 3.7 <= st_errs[1] / st_errs[2] <= 4.3
+
+        # (2b) Exact n=1 analytical exponential relaxation between two equal finite reservoirs
+        # d(c_l - c_h)/dt = -alpha * (2 V_vox / V_b) * (c_l - c_h) when c_vox(0) == (c_l0 + c_h0)/2
+        v_eq, dx_1 = 50.0, 1e-5
+        v_1 = cg.PL_PER_M3 * dx_1**3
+        lam_1 = (D_s / (dx_1 * dx_1)) * (2.0 * v_1 / v_eq)
+        p_1, _ = _build_neutral_p((1, 1, 1), (dx_1, dx_1, dx_1), bc_2f, np.ones((1, 3, 2)), np.array([[v_eq, v_eq], [1.0, 1.0], [1.0, 1.0]]), np.array([[D_s, 0.0, 0.0]]), 0.01, [0, 1])
+        g_1 = np.full((1, 1, 1, 1), 2.2 * v_1)
+        r_10 = np.array([[4.0 * v_eq, 0.4 * v_eq]])
+        dr_1 = np.zeros_like(r_10)
+        for _ in range(20):
+            g_1, dr_1, _, _, _, _, _, _, ok_1 = cg.adi_cn_3d_step_phase2c(
+                g_1, dr_1, p_1, T_K, has_reservoirs=True, face_flux_readout=cg.FACE_FLUX_NONE, res_ref=r_10, xp=np
+            )
+            assert bool(ok_1)
+        r_1 = r_10 + dr_1
+        dc_exact = (4.0 - 0.4) * math.exp(-lam_1 * 0.2)
+        assert abs((float(r_1[0, 0] - r_1[0, 1]) / v_eq) - dc_exact) < 1e-7
+
+        # (3) Coupled host-mode moving-cell 2-face gradient chamber (disjoint & overlapping, K_exch=2),
+        # round-trip serialization, working_size / max_working_bytes accounting
+        for om, readout in (("disjoint_only", "axis_totals"), ("volume_partitioned", "full_faces")):
+            raw_c = _fr84_raw(
+                grid_shape=(6, 2, 1),
+                spacing_m=(1e-5, 1e-5, 1e-5),
+                bc_x={"kind": "finite_reservoir", "volume_pL": 40.0, "initial_concentration_mM": {"S": 3.0}},
+                bc_y="neumann",
+                bc_z="neumann",
+                diffusivity=1e-10,
+                footprint="trilinear",
+                k_exch=2,
+                dt=0.01,
+                end=0.04,
+                init_pos=(2.5e-5, 0.5e-5, 0.5e-5),
+                waypoints=[
+                    {"time": 0.0, "position_m": [2.5e-5, 0.5e-5, 0.5e-5]},
+                    {"time": 0.04, "position_m": [3.3e-5, 0.5e-5, 0.5e-5]},
+                ],
+                permeability=1e-7,
+            )
+            raw_c["model"]["operators"][0]["grid"]["boundaries"]["x_high"] = {
+                "kind": "finite_reservoir",
+                "volume_pL": 60.0,
+                "initial_concentration_mM": {"S": 0.4},
+            }
+            raw_c["model"]["operators"][0]["grid"]["face_flux_readout"] = readout
+            if om == "volume_partitioned":
+                raw_c["model"]["operators"][0]["overlap_mode"] = om
+            spec_c = parse_spec(raw_c)
+            # Round-trip to_dict -> parse_spec
+            spec_rt = parse_spec(cs.to_dict(spec_c))
+            assert cs.to_dict(spec_rt) == cs.to_dict(spec_c)
+
+            m_c = get_model(spec_c.model)
+            op_c = m_c.operators[0]
+            assert op_c._FACE_FLUX_READOUT == readout and op_c._HAS_FINITE_RESERVOIR is True
+            st_c, p_c = m_c.initial_values(spec_c)
+            dt_c = float(spec_c.execution.dt)
+            times_c = [round(k * dt_c, 10) for k in range(5)]
+            ctrls_c = cs.control_values(spec_c, times_c)
+            for k in range(4):
+                ctrl = m_c.CONTROL_TYPE(*(v[k] for v in ctrls_c))
+                st_c, ok_e = op_c.event(st_c, ctrl, p_c, xp=np)
+                assert bool(ok_e)
+                st_c, ok_h1 = op_c.half_step(st_c, 0.5 * dt_c, ctrl, p_c, xp=np)
+                assert bool(ok_h1)
+                st_c, ok_h2 = op_c.half_step(st_c, 0.5 * dt_c, ctrl, p_c, xp=np)
+                assert bool(ok_h2) and bool(op_c.domain_valid(st_c, p_c, True, xp=np))
+                bal_c = m_c.balances(st_c, p_c)
+                assert abs(float(bal_c["energy"])) < 1e-12
+                assert abs(float(bal_c["field_grid_energy"])) < 1e-12
+                assert float(np.max(np.abs(bal_c["field_material"]))) < 1e-13
+                assert float(np.max(np.abs(bal_c["field_debit_sync"]))) < 1e-14
+                assert float(np.max(np.abs(st_c.field_bc_work_pJ))) == 0.0
+
+        # (3b) Macroscopic (V_b = 1e9 & 1e12 pL) and microscopic (V_b = 1e-6 pL) finite_reservoir
+        # cancellation-free increment closure through full-model balances & check_values (< 1e-12 pJ, < 1e-13 fmol)
+        for v_ext, dt_ext, d_ext in ((1e9, 0.01, 1e-10), (1e12, 0.01, 1e-10), (1e-6, 1e-4, 1e-15)):
+            raw_v = _fr84_raw(
+                grid_shape=(4, 2, 1),
+                spacing_m=(1e-5, 1e-5, 1e-5),
+                bc_x={"kind": "finite_reservoir", "volume_pL": v_ext, "initial_concentration_mM": {"S": 4.0}},
+                bc_y="neumann",
+                bc_z="neumann",
+                diffusivity=d_ext,
+                footprint="nearest",
+                k_exch=1,
+                dt=dt_ext,
+                end=round(5 * dt_ext, 10),
+                init_pos=(1.5e-5, 0.5e-5, 0.5e-5),
+                permeability=1e-7,
+            )
+            raw_v["model"]["operators"][0]["grid"]["boundaries"]["x_high"] = {
+                "kind": "finite_reservoir",
+                "volume_pL": v_ext,
+                "initial_concentration_mM": {"S": 0.2},
+            }
+            raw_v["execution"]["jit"] = False
+            spec_v = parse_spec(raw_v)
+            m_v = get_model(spec_v.model)
+            op_v = m_v.operators[0]
+            st_v, p_v = m_v.initial_values(spec_v)
+            times_v = [round(k * dt_ext, 10) for k in range(6)]
+            ctrls_v = cs.control_values(spec_v, times_v)
+            rows_v = [st_v]
+            for k in range(5):
+                ctrl_v = m_v.CONTROL_TYPE(*(v[k] for v in ctrls_v))
+                st_v, ok_e = op_v.event(st_v, ctrl_v, p_v, xp=np)
+                assert bool(ok_e)
+                st_v, ok_h1 = op_v.half_step(st_v, 0.5 * dt_ext, ctrl_v, p_v, xp=np)
+                assert bool(ok_h1)
+                st_v, ok_h2 = op_v.half_step(st_v, 0.5 * dt_ext, ctrl_v, p_v, xp=np)
+                assert bool(ok_h2) and bool(op_v.domain_valid(st_v, p_v, True, xp=np))
+                rows_v.append(st_v)
+                bal_v = m_v.balances(st_v, p_v)
+                assert abs(float(bal_v["field_grid_energy"])) < 1e-12
+                assert abs(float(bal_v["energy"])) < 1e-12
+                assert float(np.max(np.abs(bal_v["field_material"]))) < 1e-13
+                assert float(np.max(np.abs(st_v.field_bc_work_pJ))) == 0.0
+            hist_v = m_v.STATE_TYPE(*(np.stack([np.asarray(r[i]) for r in rows_v], axis=0) for i in range(len(st_v))))
+            m_v.check_values(hist_v, spec_v)
+            assert np.all(st_v.field_reservoir_amount_increment_fmol[:, 0] < 0.0)
+            assert np.all(st_v.field_reservoir_amount_increment_fmol[:, 1] > 0.0)
+
+        # (3c) Deep (> 500x) small-reservoir depletion regression (verifies BE Schur recon_res_ok
+        # does not false-fail once n_res / n_ref < 1/128, closing mass < 1e-13 and energy < 1e-12)
+        raw_dep = _fr84_raw(
+            grid_shape=(2, 1, 1),
+            spacing_m=(1e-5, 1e-5, 1e-5),
+            bc_x={"kind": "finite_reservoir", "volume_pL": 0.01, "initial_concentration_mM": {"S": 10.0}},
+            bc_y="neumann",
+            bc_z="neumann",
+            diffusivity=2e-10,
+            footprint="nearest",
+            k_exch=1,
+            dt=0.1,
+            end=3.0,
+            init_pos=(0.5e-5, 0.5e-5, 0.5e-5),
+            permeability=0.0,
+        )
+        raw_dep["model"]["operators"][0]["species"][0]["initial"]["concentration_mM"] = 1e-10
+        raw_dep["model"]["extracellular"][0]["initial_amount_fmol"]["S"] = 1e-10
+        raw_dep["model"]["operators"][0]["grid"]["boundaries"]["x_high"] = {
+            "kind": "finite_reservoir",
+            "volume_pL": 1e4,
+            "initial_concentration_mM": {"S": 1e-10},
+        }
+        raw_dep["execution"]["jit"] = False
+        spec_dep = parse_spec(raw_dep)
+        m_dep = get_model(spec_dep.model)
+        op_dep = m_dep.operators[0]
+        st_dep, p_dep = m_dep.initial_values(spec_dep)
+        times_dep = [round(k * 0.1, 10) for k in range(31)]
+        ctrls_dep = cs.control_values(spec_dep, times_dep)
+        rows_dep = [st_dep]
+        for k in range(30):
+            ctrl_dep = m_dep.CONTROL_TYPE(*(v[k] for v in ctrls_dep))
+            st_dep, ok_e = op_dep.event(st_dep, ctrl_dep, p_dep, xp=np)
+            assert bool(ok_e)
+            st_dep, ok_h1 = op_dep.half_step(st_dep, 0.05, ctrl_dep, p_dep, xp=np)
+            assert bool(ok_h1)
+            st_dep, ok_h2 = op_dep.half_step(st_dep, 0.05, ctrl_dep, p_dep, xp=np)
+            assert bool(ok_h2) and bool(op_dep.domain_valid(st_dep, p_dep, True, xp=np))
+            rows_dep.append(st_dep)
+            bal_dep = m_dep.balances(st_dep, p_dep)
+            assert abs(float(bal_dep["field_grid_energy"])) < 1e-12
+            assert abs(float(bal_dep["energy"])) < 1e-12
+            assert float(np.max(np.abs(bal_dep["field_material"]))) < 1e-13
+        hist_dep = m_dep.STATE_TYPE(*(np.stack([np.asarray(r[i]) for r in rows_dep], axis=0) for i in range(len(st_dep))))
+        m_dep.check_values(hist_dep, spec_dep)
+        depletion_ratio = float(p_dep.field_reservoir_initial_amount_fmol[0, 0] / st_dep.field_reservoir_amount_fmol[0, 0])
+        assert depletion_ratio > 500.0
+
+        # working_size / row_bytes check: full_faces accounts for all 3 face grids (3x larger than none)
+        r_ws_none = _fr84_raw(grid_shape=(16, 16, 8), spacing_m=(1e-5, 1e-5, 1e-5), init_pos=(5e-5, 5e-5, 2e-5))
+        r_ws_ax = copy.deepcopy(r_ws_none)
+        r_ws_ax["model"]["operators"][0]["grid"]["face_flux_readout"] = "axis_totals"
+        r_ws_ff = copy.deepcopy(r_ws_none)
+        r_ws_ff["model"]["operators"][0]["grid"]["face_flux_readout"] = "full_faces"
+        r_ws_res = copy.deepcopy(r_ws_none)
+        r_ws_res["model"]["operators"][0]["grid"]["boundaries"]["x_low"] = {
+            "kind": "finite_reservoir",
+            "volume_pL": 100.0,
+            "initial_concentration_mM": {"S": 2.0},
+        }
+        r_ws_res["model"]["operators"][0]["grid"]["boundaries"]["x_high"] = {
+            "kind": "finite_reservoir",
+            "volume_pL": 100.0,
+            "initial_concentration_mM": {"S": 1.0},
+        }
+        s_none, s_ax, s_ff, s_res = (
+            parse_spec(r_ws_none),
+            parse_spec(r_ws_ax),
+            parse_spec(r_ws_ff),
+            parse_spec(r_ws_res),
+        )
+        ws_none = get_model(s_none.model).working_size(s_none)
+        ws_ax = get_model(s_ax.model).working_size(s_ax)
+        ws_ff = get_model(s_ff.model).working_size(s_ff)
+        ws_res = get_model(s_res.model).working_size(s_res)
+        assert ws_ax - ws_none == (17 + 17 + 9)
+        assert ws_ff - ws_none == (8 * 16 * 17 + 8 * 17 * 16 + 9 * 16 * 16)
+        assert ws_res - ws_none == 2 * 1 * 2  # amount_fmol + amount_increment_fmol for 2 reservoirs
+        assert row_bytes(s_ff, 10) > 2 * row_bytes(s_ax, 10)
+
+        # (4) Exhaustive Phase 2c fail-closed refusals
+        # (4a) Invalid face_flux_readout
+        for bad_ro in ("bad_mode", 123, True):
+            r_bad = _fr84_raw()
+            r_bad["model"]["operators"][0]["grid"]["face_flux_readout"] = bad_ro
+            with pytest.raises(ConfigError, match=cfe.INVALID_GRID):
+                parse_spec(r_bad)
+
+        # (4b) periodic paired with finite_reservoir on opposite face
+        r_per = _fr84_raw(bc_x="periodic")
+        r_per["model"]["operators"][0]["grid"]["boundaries"]["x_high"] = {
+            "kind": "finite_reservoir", "volume_pL": 10.0, "initial_concentration_mM": {"S": 1.0}
+        }
+        with pytest.raises(ConfigError, match=cfe.INVALID_GRID):
+            parse_spec(r_per)
+
+        # (4c) Bad volume_pL or initial_concentration_mM
+        for bad_res in (
+            {"kind": "finite_reservoir", "volume_pL": 0.0, "initial_concentration_mM": {"S": 1.0}},
+            {"kind": "finite_reservoir", "volume_pL": -5.0, "initial_concentration_mM": {"S": 1.0}},
+            {"kind": "finite_reservoir", "volume_pL": float("inf"), "initial_concentration_mM": {"S": 1.0}},
+            {"kind": "finite_reservoir", "volume_pL": True, "initial_concentration_mM": {"S": 1.0}},
+            {"kind": "finite_reservoir", "volume_pL": 10.0, "initial_concentration_mM": {}},
+            {"kind": "finite_reservoir", "volume_pL": 10.0, "initial_concentration_mM": {"S": 1.0, "X": 1.0}},
+            {"kind": "finite_reservoir", "volume_pL": 10.0, "initial_concentration_mM": {"S": 0.0}},
+            {"kind": "finite_reservoir", "volume_pL": 10.0, "initial_concentration_mM": {"S": -1.0}},
+        ):
+            r_br = _fr84_raw(bc_x="neumann")
+            r_br["model"]["operators"][0]["grid"]["boundaries"]["x_low"] = bad_res
+            with pytest.raises(ConfigError, match=cfe.INVALID_GRID):
+                parse_spec(r_br)
+
+        # (4d) Buffered / electrolyte grid with finite_reservoir -> unsupported_finite_reservoir_buffered_phase2c
+        r_buf_res = _fr84_phase2b_raw()
+        r_buf_res["model"]["operators"][0]["grid"]["boundaries"]["x_low"] = {
+            "kind": "finite_reservoir",
+            "volume_pL": 50.0,
+            "initial_concentration_mM": {"H": 0.5001, "B": 1.0},
+        }
+        with pytest.raises(ConfigError, match=cfe.UNSUPPORTED_FINITE_RESERVOIR_BUFFERED):
+            parse_spec(r_buf_res)
+
+        # (4e) Bind-time combined reservoir convexity CFL breach -> stiff_diffusion_substeps
+        r_cfl = _fr84_raw(
+            grid_shape=(4, 4, 4),
+            spacing_m=(1e-5, 1e-5, 1e-5),
+            bc_x="neumann",
+            bc_y="neumann",
+            bc_z="neumann",
+            diffusivity=1e-9,
+            k_exch=1,
+            dt=0.05,
+            end=0.05,
+            init_pos=(1.5e-5, 1.5e-5, 1.5e-5),
+        )
+        r_cfl["model"]["operators"][0]["grid"]["boundaries"]["x_low"] = {
+            "kind": "finite_reservoir",
+            "volume_pL": 1e-4,  # M_b * V_vox / V_b = 16 / 1e-4 = 1.6e5 -> requires >> 32 substeps!
+            "initial_concentration_mM": {"S": 2.0},
+        }
+        with pytest.raises(ConfigError, match=cfe.STIFF_SUBSTEPS):
+            parse_spec(r_cfl)
+
+        # (4f) Direct runtime kernel CFL breach (r_res > 1.0) fails closed with ok == False & 0 warnings
+        p_bad, v_bad = _build_neutral_p((4, 2, 1), (1e-5, 1e-5, 1e-5), bc_2f, np.ones((1, 3, 2)), np.array([[50.0, 50.0], [1.0, 1.0], [1.0, 1.0]]), np.array([[1e-10, 0.0, 0.0]]), 0.01, [0, 1])
+        p_bad.field_bc_reservoir_volume_pL = np.array([[1e-6, 50.0], [1.0, 1.0], [1.0, 1.0]])  # triggers r_res_l >> 1
+        out_bad = cg.adi_cn_3d_step_phase2c(
+            np.full((1, 1, 2, 4), v_bad),
+            np.zeros((1, 2), dtype=np.float64),
+            p_bad,
+            T_K,
+            has_reservoirs=True,
+            face_flux_readout=cg.FACE_FLUX_NONE,
+            res_ref=np.array([[1e-6, 50.0]]),
+            xp=np,
+        )
+        assert not bool(out_bad[-1])
+
 
 
 

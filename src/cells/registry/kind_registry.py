@@ -17,6 +17,7 @@ experiment's change times, so each is a step boundary and the change records car
 """
 
 import importlib
+import itertools
 import math
 from collections.abc import Callable, Mapping
 from contextlib import contextmanager
@@ -1568,12 +1569,27 @@ def label_refusal_errors(declared, species, *, carriers=()):
     return out
 
 
+_NEXT_KIND_REGISTRY_ID = itertools.count(1)
+
+
 class KindRegistry:
     """Registered kinds by namespaced ID. A registered kind that a definition does not declare
     changes nothing: no field, no hook call, no change to types, compile key or snapshot."""
 
     def __init__(self):
         self._kinds = {}
+        self._registry_id = next(_NEXT_KIND_REGISTRY_ID)
+        self._version = 0
+        self._snap = {}
+
+    def _state_key(self):
+        """Stable cache token for this registry's exact current kind mapping."""
+        kinds = self._kinds
+        snap = self._snap
+        if len(snap) != len(kinds) or any(k not in kinds or kinds[k] is not v for k, v in snap.items()):
+            self._version += 1
+            self._snap = kinds.copy()
+        return (self._registry_id, self._version)
 
     def register(self, kind):
         key = kind.kind_id
@@ -1608,6 +1624,8 @@ class KindRegistry:
         if taken:
             raise ValueError(f"Kind {key}'s experiment key {taken[0][0]!r} is {taken[0][1]}'s")
         self._kinds[key] = kind
+        self._version += 1
+        self._snap = self._kinds.copy()
         return kind
 
     def lookup(self, kind_id):

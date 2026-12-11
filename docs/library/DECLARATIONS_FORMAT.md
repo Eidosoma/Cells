@@ -289,6 +289,11 @@ A route law declares nothing it changes: a definition chooses the species of mos
 - `experiment_keys`: its keys in a definition's experiment;
 - `record_kinds` and `record_layers`, as for kinds; `class_name`, its class.
 
+Where an operator dispatches static subclass variants under one `LAW_ID` (keeping runtime state
+minimal when optional features are absent), its manifest entry merges the declared state fields,
+reads, writes, views, readouts, controls, units, signs and record kinds across its registered class
+and its declared `MANIFEST_VARIANTS`.
+
 ### Family interfaces
 
 A model family's own interface, declared in its row of the static model table. A law of one is a

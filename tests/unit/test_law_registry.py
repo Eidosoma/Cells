@@ -689,3 +689,65 @@ def test_cycle_changes_reads_a_cycle_law_s_declared_rows_from_one_source():
         ):
             with pytest.raises(ValueError, match=re.escape(words)):
                 read_it(planted)
+
+
+def test_registry_and_structure_caches_invalidate_on_scope_and_monkeypatch(monkeypatch):
+    """Item 5 #5: ids.reason, transporter.hosted_laws(), and surface_pump_v3.structure(model)
+    cache safely and never return stale entries across scopes, mutations, or unhashable inputs."""
+    from types import SimpleNamespace
+
+    from cells.definitions.specs import parse_spec
+    from cells.models import surface_pump_v3
+    from validation.tissue import pump_water_fixtures as water_fixtures
+
+    # 1. ids.reason: caches valid strings, tolerates unhashable values, respects RENAMED patches.
+    assert ids.reason("cells.kind.transporter@1") is None
+    assert ids.reason("cells.kind.transporter@1") is None
+    assert "namespace.family.name@major" in ids.reason(["not", "a", "string"])
+    assert "namespace.family.name@major" in ids.reason({"bad": 1})
+    assert "namespace.family.name@major" in ids.reason("temp_old_id@1")
+    with monkeypatch.context() as patch:
+        patch.setitem(ids.RENAMED, "temp_old_id@1", "tests.kind.temp_new_id@1")
+        assert (
+            ids.reason("temp_old_id@1")
+            == "temp_old_id@1 was renamed tests.kind.temp_new_id@1 (D345)"
+        )
+    assert "namespace.family.name@major" in ids.reason("temp_old_id@1")
+
+    # 2. transporter.hosted_laws(): returns fresh dict, invalidates on scope and direct _laws edit.
+    base_hosted = transporter.hosted_laws()
+    mutated = transporter.hosted_laws()
+    mutated["tests.cycle.mutated_caller@1"] = None
+    assert "tests.cycle.mutated_caller@1" not in transporter.hosted_laws()
+    _, planted_cycle, _, _ = planted_laws()
+    extended = laws.BUILTIN.extended(planted_cycle)
+    with laws.scope(extended):
+        scoped = transporter.hosted_laws()
+        assert planted_cycle.law_id in scoped
+        assert scoped[planted_cycle.law_id] is planted_cycle
+    assert planted_cycle.law_id not in transporter.hosted_laws()
+    with monkeypatch.context() as patch:
+        patch.setitem(laws.BUILTIN._laws, planted_cycle.law_id, planted_cycle)
+        assert planted_cycle.law_id in transporter.hosted_laws()
+    assert transporter.hosted_laws() == base_hosted
+    assert laws.BUILTIN.laws(["unhashable"], transporter.KIND_ID) == ()
+
+    # 3. surface_pump_v3.structure(model): caches equal frozen models and invalidates across scopes.
+    spec = parse_spec(water_fixtures.heredity_cell("D", end_time=0.004))
+    s1 = surface_pump_v3.structure(spec.model)
+    s2 = surface_pump_v3.structure(dataclasses.replace(spec.model))
+    assert s1 == s2 and s1 is s2
+    with laws.scope(extended):
+        s_scoped = surface_pump_v3.structure(spec.model)
+        assert s_scoped == s1
+    # Non-frozen / unhashable stub bypasses the cache cleanly.
+    stub = SimpleNamespace(
+        channels=(),
+        membranes=(),
+        junctions=(),
+        junction_heat_booking=spec.model.junction_heat_booking,
+        cells=spec.model.cells,
+        extracellular=spec.model.extracellular,
+        faces=(),
+    )
+    assert surface_pump_v3.structure(stub).declared_channel_laws == ()

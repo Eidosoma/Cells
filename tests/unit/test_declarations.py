@@ -367,3 +367,134 @@ def test_operator_representation_is_registered_and_listed_in_manifest():
         (dataclasses.replace(law, lower=None), "lower hook is callable"),
     ):
         assert any(match in e for e in broken.errors()), (match, broken.errors())
+
+
+def test_operator_manifest_variants_surface_union_without_altering_runtime():
+    """Static subclass variants (MANIFEST_VARIANTS) merge into cells.declarations@3 while keeping
+    runtime operator declarations minimal (D148), and planted invalid/conflicting variants fail."""
+    from cells.operators import continuum_field_exchange as cfe
+    from cells.operators import species_reactions as sr
+
+    doc = declarations.manifest()
+    assert declarations.format_errors(doc) == [] and declarations.coverage_errors(doc) == []
+    entry = next(e for e in doc["pieces"] if e["id"] == cfe.LAW_ID)
+    # Phase 2a, 2b, and 2c fields, views, writes, signs, units, and record kinds appear in manifest.
+    expected_variant_fields = {
+        "field_stage_volume_scale": ("1", "level"),
+        "field_volume_gauge_energy_pJ": ("pJ", "cumulative"),
+        "field_last_interval_slot_debit_fmol": ("fmol", "level"),
+        "field_counter_ion_restage_delta_fmol": ("fmol", "cumulative"),
+        "field_max_lj_potential_V": ("V", "level"),
+        "field_last_interval_plane_transfer_x_fmol": ("fmol", "level"),
+        "field_last_interval_plane_transfer_y_fmol": ("fmol", "level"),
+        "field_last_interval_plane_transfer_z_fmol": ("fmol", "level"),
+        "field_last_interval_face_transfer_x_fmol": ("fmol", "level"),
+        "field_last_interval_face_transfer_y_fmol": ("fmol", "level"),
+        "field_last_interval_face_transfer_z_fmol": ("fmol", "level"),
+        "field_reservoir_amount_fmol": ("fmol", "amount"),
+        "field_reservoir_amount_increment_fmol": ("fmol", "amount"),
+    }
+    for field, (unit, kind) in expected_variant_fields.items():
+        assert field in entry["owns"], field
+        assert entry["units"][field] == unit, field
+        assert entry["fields"]["record_kinds"][field] == kind, field
+    assert entry["provides"] == ["extracellular_volume"]
+    assert entry["writes"]["extracellular_amount_increment"] == [
+        "field_restage_delta_fmol",
+        "field_counter_ion_restage_delta_fmol",
+    ]
+    assert {
+        "field_last_interval_slot_debit_fmol",
+        "field_last_interval_plane_transfer_x_fmol",
+        "field_last_interval_plane_transfer_y_fmol",
+        "field_last_interval_plane_transfer_z_fmol",
+    } <= set(entry["signs"])
+    # Runtime operator classes remain minimal (D148 static-absence untouched).
+    base_op = OPERATORS[cfe.LAW_ID]
+    assert set(base_op.STATE_AXES) == set(cfe.STATE_AXES)
+    assert base_op.VIEW_FIELDS == ()
+    assert base_op.ENTITY_WRITES == {
+        "extracellular_amount_increment": ("field_restage_delta_fmol",)
+    }
+    assert set(cfe.OVERLAP_OPERATOR.STATE_AXES) == set(cfe.OVERLAP_STATE_AXES)
+    assert set(cfe.BUFFERED_OPERATOR.STATE_AXES) == set(cfe.BUFFERED_STATE_AXES)
+
+    # FR-89 ExtendedLocalSpeciesReactions variant merges cleanly without mutating runtime classes.
+    sr_entry = next(e for e in doc["pieces"] if e["id"] == sr.LAW_ID)
+    assert set(sr_entry["owns"]) == set(sr.EXTENDED_STATE_AXES)
+    assert sr_entry["owns"]["reaction_route_heat_pJ"] == ["reaction_route"]
+    assert sr_entry["provides"] == list(sr.EXTENDED_READOUT_COLUMNS)
+    for field in (*sr.EXTENDED_STATE_AXES, *sr.EXTENDED_READOUT_COLUMNS):
+        assert sr_entry["units"][field] is not None, field
+    for field, unit in sr.ExtendedLocalSpeciesReactions.UNITS.items():
+        assert sr_entry["units"][field] == unit, field
+    assert sr_entry["fields"]["record_kinds"] == dict(sr.ExtendedLocalSpeciesReactions.RECORD_KINDS)
+    assert sr_entry["energy"]["heat"] == list(sr.LocalSpeciesReactions.HEAT_FIELDS)
+    assert "reaction_route_heat_pJ" not in sr_entry["energy"]["heat"]
+    assert sr_entry["signs"] == json.loads(json.dumps(sr.LocalSpeciesReactions.ORIENTATION))
+    sr_base = OPERATORS[sr.LAW_ID]
+    assert set(sr_base.STATE_AXES) == set(sr.STATE_AXES)
+    assert "reaction_route_heat_pJ" not in sr_base.STATE_AXES
+    assert sr_base.READOUT_COLUMNS == sr.READOUT_COLUMNS
+    assert "reaction_dissipation_rate_pJ_per_s" not in sr_base.READOUT_COLUMNS
+    assert dict(sr_base.RECORD_KINDS) == dict(sr.LocalSpeciesReactions.RECORD_KINDS)
+    assert "reaction_route_heat_pJ" not in sr_base.RECORD_KINDS
+    assert set(sr.EXTENDED_OPERATOR.STATE_AXES) == set(sr.EXTENDED_STATE_AXES)
+    assert sr.EXTENDED_OPERATOR.READOUT_COLUMNS == sr.EXTENDED_READOUT_COLUMNS
+    assert dict(sr.EXTENDED_OPERATOR.RECORD_KINDS) == dict(
+        sr.ExtendedLocalSpeciesReactions.RECORD_KINDS
+    )
+    assert dict(sr.EXTENDED_OPERATOR.UNITS) == dict(sr.ExtendedLocalSpeciesReactions.UNITS)
+
+    # Planted: valid variant merges owns/provides/controls/writes/units/signs/record_kinds,
+    # while non-subclass and conflicting variants are refused.
+    class BasePlanted(contract.Operator):
+        LAW_ID = "tests.operator.planted_variant_base@1"
+        EVENT = True
+        STATE_AXES = {"base_amount_fmol": ["cell_slot"]}
+        ENTITY_WRITES = {"amount_increment": ("base_amount_fmol",)}
+        RECORD_KINDS = {"base_amount_fmol": "cumulative"}
+
+    class ExtendedPlanted(BasePlanted):
+        STATE_AXES = {**BasePlanted.STATE_AXES, "extra_level": ["cell_slot"]}
+        VIEW_FIELDS = ("extracellular_volume",)
+        READOUT_COLUMNS = ("extra_rate_pJ_per_s",)
+        OBSERVATION_AXES = {"extra_rate_pJ_per_s": ("cell_slot",)}
+        CONTROL_FIELDS = ("extra_scale",)
+        ENTITY_WRITES = {"amount_increment": ("base_amount_fmol", "extra_level")}
+        UNITS = {"extra_level": "1", "extra_rate_pJ_per_s": "pJ/s"}
+        RECORD_KINDS = {
+            **BasePlanted.RECORD_KINDS,
+            "extra_level": "level",
+            "extra_rate_pJ_per_s": "rate",
+        }
+
+    BasePlanted.MANIFEST_VARIANTS = (ExtendedPlanted,)
+    with operator_registry.scope(operator_registry.BUILTIN.extended(BasePlanted)):
+        planted = next(
+            e for e in declarations.manifest()["pieces"] if e["id"] == BasePlanted.LAW_ID
+        )
+    assert set(planted["owns"]) == {"base_amount_fmol", "extra_level"}
+    assert planted["provides"] == ["extracellular_volume", "extra_rate_pJ_per_s"]
+    assert planted["controls"] == ["extra_scale"]
+    assert planted["writes"]["amount_increment"] == ["base_amount_fmol", "extra_level"]
+    assert planted["units"]["extra_level"] == "1"
+    assert planted["units"]["extra_rate_pJ_per_s"] == "pJ/s"
+    assert planted["fields"]["record_kinds"]["extra_rate_pJ_per_s"] == "rate"
+    assert "extra_level" not in BasePlanted.STATE_AXES
+
+    class WrongLawPlanted(BasePlanted):
+        LAW_ID = "tests.operator.other@1"
+
+    BasePlanted.MANIFEST_VARIANTS = (WrongLawPlanted,)
+    with operator_registry.scope(operator_registry.BUILTIN.extended(BasePlanted)):
+        with pytest.raises(ValueError, match="must subclass .*BasePlanted with the same LAW_ID"):
+            declarations.manifest()
+
+    class ConflictingPlanted(BasePlanted):
+        STATE_AXES = {"base_amount_fmol": ["extracellular_slot"]}
+
+    BasePlanted.MANIFEST_VARIANTS = (ConflictingPlanted,)
+    with operator_registry.scope(operator_registry.BUILTIN.extended(BasePlanted)):
+        with pytest.raises(ValueError, match="redefines STATE_AXES"):
+            declarations.manifest()

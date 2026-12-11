@@ -583,3 +583,193 @@ def test_fixed_working_size_scales_with_factor_width():
     )
     assert op.fixed_working_size(spec_wide_m) == 8 * (2 * 9 + 1 + 1 * (3 * 9 + 16))
     assert resources.fixed_bytes(spec_wide_m) >= 8 * wide_m_bytes
+
+
+# ------------------------------------------------------------------ FR-89 extended operator & D148
+
+
+def _fr89_extended_world(
+    *,
+    denominator="common_modular",
+    affinity_share=2,
+    saturation_mM=None,
+    basal_fraction=0.1,
+    catalyst="E",
+    rate=2.0,
+):
+    raw = rfx.species_world(("P", "E", "R"), faces=False, dt=0.01, end=0.02)
+    listed = [
+        rfx.species("S", moieties={"m": 1}, mu=0.5),
+        rfx.species("P", moieties={"m": 1}, mu=-0.5),
+        rfx.species("E", moieties={"e": 1}, mu=0.0),
+        rfx.species("R", moieties={"r": 1}, mu=0.0),
+    ]
+    key = species_reactions.CATALYTIC_RATE if catalyst is not None else species_reactions.MAX_RATE
+    rxn = {
+        "id": "rev_enz",
+        "sites": {"cells": ["cell_0"]},
+        "reactants": {"S": 1},
+        "products": {"P": 1},
+        "law": species_reactions.PASSIVE_SATURABLE_LAW,
+        "catalyst": catalyst,
+        key: rate,
+        "saturation_mM": {"S": 0.5, "P": 0.5} if saturation_mM is None else saturation_mM,
+        "denominator": denominator,
+        "affinity_share": affinity_share,
+        "factors": [
+            {
+                "law": "hill_inhibition",
+                "species": "R",
+                "half_saturation_mM": 1.0,
+                "hill_coefficient": 2.0,
+                **({"basal_fraction": basal_fraction} if basal_fraction > 0.0 else {}),
+            }
+        ],
+    }
+    return rfx.with_reactions(raw, listed, [rxn], [("rev_enz", None, [(0.0, 1.0)])], c0=1.0)
+
+
+def test_fr89_extended_operator_contract_field_owners_and_working_sizes():
+    """ExtendedLocalSpeciesReactions passes check_declarations, keeps reaction_route_heat_pJ out
+    of HEAT_FIELDS/ENERGY_FLOW_FIELDS/DISSIPATION_FIELDS, exposes reaction_dissipation_rate_pJ_per_s,
+    prices working_size and fixed_working_size with >= 8x margin, and preserves bitwise idleness."""
+    op = species_reactions.EXTENDED_OPERATOR
+    assert type(op) is species_reactions.ExtendedLocalSpeciesReactions
+    check_declarations(type(op))
+    spec = parse_spec(_fr89_extended_world())
+    assert species_reactions.uses_extended_passive_kinetics(spec.model)
+    model = get_model(spec.model)
+    assert model.operators[0] is op
+    assert ("extended_species_reactions", True) in model.structure_key
+
+    fields = model.field_owners(spec)
+    assert fields["state"]["reaction_route_heat_pJ"] == {"owner": LAW, "writers": []}
+    assert "reaction_route_heat_pJ" not in model.ENERGY_FLOW_FIELDS
+    assert "reaction_route_heat_pJ" not in model.DISSIPATION_FIELDS
+    assert "reaction_route_heat_pJ" not in op.HEAT_FIELDS
+    for name in species_reactions.EXTENDED_LAYOUT_FIELDS:
+        assert fields["layout"][name] == LAW
+    assert fields["observations"]["reaction_dissipation_rate_pJ_per_s"] == [LAW]
+
+    state, p = model.initial_values(spec)
+    layout_bytes = sum(
+        np.asarray(getattr(p, f)).nbytes for f in species_reactions.EXTENDED_LAYOUT_FIELDS
+    )
+    assert resources.fixed_bytes(spec) >= 8 * layout_bytes
+    assert op.working_size(spec) > OPERATORS[LAW].working_size(spec)
+
+    # Bitwise idleness at multiplier=0 (including planted -0.0 in reaction_route_heat_pJ).
+    neg_zero = state._replace(reaction_route_heat_pJ=np.array([-0.0]))
+    ctrl0 = SimpleNamespace(reaction_multiplier=np.array([0.0]))
+    idle, ok = op.half_step(neg_zero, 0.005, ctrl0, p, xp=np)
+    assert bool(ok)
+    for a, b in zip(neg_zero, idle, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+
+    # Observe reports consistent instantaneous dissipation rate RT * rate * affinity >= 0.
+    ctrl1 = SimpleNamespace(reaction_multiplier=np.array([1.0]))
+    cols = op.observe({}, state, ctrl1, p, None, model, spec)
+    rt = 1e-3 * float(R_SI) * float(p.temperature)
+    expected_diss = rt * float(cols["reaction_rate_fmol_per_s"][0]) * float(
+        cols["reaction_affinity_RT"][0]
+    )
+    assert float(cols["reaction_dissipation_rate_pJ_per_s"][0]) == pytest.approx(
+        expected_diss, rel=1e-14
+    )
+    assert float(cols["reaction_dissipation_rate_pJ_per_s"][0]) >= 0.0
+    cols0 = op.observe({}, state, ctrl0, p, None, model, spec)
+    assert float(cols0["reaction_rate_fmol_per_s"][0]) == 0.0
+    assert float(cols0["reaction_dissipation_rate_pJ_per_s"][0]) == 0.0
+    assert float(cols0["reaction_affinity_RT"][0]) == pytest.approx(
+        float(cols["reaction_affinity_RT"][0]), rel=1e-14
+    )
+
+    # Run-view metadata resolves every extended state and readout column cleanly.
+    from cells.records import run_view
+
+    plan = run_view.Plan(spec, None, p)
+    for col in ("reaction_route_heat_pJ", "reaction_dissipation_rate_pJ_per_s"):
+        assert col in plan.fields, plan.problems
+    assert not plan.problems
+
+
+def test_fr89_batch_signature_separates_static_structure():
+    """affinity_share, denominator, saturation pattern, and basal_fraction > 0 enter batch_signature,
+    while numeric parameter values (rate, K_M value, nonzero basal value) stay per-world bindings."""
+    base = parse_spec(_fr89_extended_world())
+    sig = get_model(base.model).batch_signature(base.model)
+    same_struct = parse_spec(
+        _fr89_extended_world(rate=5.0, saturation_mM={"S": 2.0, "P": 3.0}, basal_fraction=0.25)
+    )
+    assert get_model(same_struct.model).batch_signature(same_struct.model) == sig
+    for diff in (
+        _fr89_extended_world(affinity_share=3),
+        _fr89_extended_world(denominator="independent"),
+        _fr89_extended_world(saturation_mM={"S": 0.5}),
+        _fr89_extended_world(basal_fraction=0.0),
+    ):
+        other = parse_spec(diff)
+        assert get_model(other.model).batch_signature(other.model) != sig
+
+
+def test_fr89_d148_static_absence_keeps_legacy_operator_and_jaxpr():
+    """Legacy cells.operator.local_species_reactions@1 worlds never trigger
+    ExtendedLocalSpeciesReactions and keep exact legacy LAYOUT_FIELDS, STATE_AXES,
+    READOUT_COLUMNS, and traced jaxpr."""
+    import jax
+    import jax.numpy as jnp
+
+    spec = parse_spec(rfx.enzyme_network(c0=0.5))
+    assert not species_reactions.uses_extended_passive_kinetics(spec.model)
+    model = get_model(spec.model)
+    op = model.operators[0]
+    assert op is OPERATORS[LAW]
+    assert type(op) is species_reactions.LocalSpeciesReactions
+    assert ("extended_species_reactions", True) not in model.structure_key
+    state, p = model.initial_values(spec)
+    assert not hasattr(state, "reaction_route_heat_pJ")
+    assert not hasattr(p, "reaction_entry_km_mM")
+    mult_j = jnp.ones(len(spec.model.operators[0].routes), dtype=jnp.float64)
+    st_j = type(state)(*(jnp.asarray(v) for v in state))
+    p_j = type(p)(*(jnp.asarray(v) for v in p))
+    jaxpr = jax.make_jaxpr(
+        lambda s, m: op.half_step(s, 0.005, SimpleNamespace(reaction_multiplier=m), p_j, xp=jnp)
+    )(st_j, mult_j)
+    assert len(jaxpr.jaxpr.outvars) == len(state) + 1
+
+
+def test_fr89_one_way_labels_and_conversion_stages_close_for_affinity_share():
+    """FR-42 / FR-58 compatibility: ExtendedLocalSpeciesReactions returns exact unidirectional
+    (J+, J-) moves for m > 1 so into - out equals booked dn to machine rounding."""
+    spec = parse_spec(_fr89_extended_world(affinity_share=4))
+    model = get_model(spec.model)
+    op = model.operators[0]
+    state, p = model.initial_values(spec)
+    ctrl = SimpleNamespace(reaction_multiplier=np.array([1.0]))
+    rows = np.array([row(spec, "S"), row(spec, "P")], dtype=np.int64)
+    arrival = np.array([[1.0, 0.0], [1.0, 0.0]], dtype=np.float64)
+    st_plain, ok_plain = op.half_step(state, 0.005, ctrl, p, xp=np)
+    st_lbl, ok_lbl, moves, conv = op.half_step(
+        state, 0.005, ctrl, p, xp=np, labels=(rows, arrival), stages=True
+    )
+    assert bool(ok_plain) and bool(ok_lbl)
+    for a, b in zip(st_plain, st_lbl, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    out, into, transfers = moves
+    assert transfers == ()
+    assert np.all(out >= 0.0) and np.all(into >= 0.0)
+    assert (
+        conv.amounts.shape[0] == 3
+        and conv.forward.shape == (3, 1)
+        and conv.reverse.shape == (3, 1)
+    )
+    assert np.all(conv.forward > 0.0) and np.all(conv.reverse > 0.0)
+    # Booked change at cell_0 equals into - out to FP64 rounding.
+    net_lbl = np.sum(into, axis=1)[:, 0] - out[:, 0]
+    booked = np.array(
+        [
+            float(st_lbl.amount_increment[row(spec, "S"), 0] - state.amount_increment[row(spec, "S"), 0]),
+            float(st_lbl.amount_increment[row(spec, "P"), 0] - state.amount_increment[row(spec, "P"), 0]),
+        ]
+    )
+    np.testing.assert_allclose(net_lbl, booked, rtol=1e-13, atol=1e-15)
