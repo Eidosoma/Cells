@@ -13,6 +13,8 @@ import CellsProofs.Chemistry.GardRange
 import CellsProofs.Chemistry.HillProduct
 import CellsProofs.Chemistry.RateEquations
 import CellsProofs.Chemistry.ReactionCycles
+import CellsProofs.Chemistry.ReactionSpectralBound
+import CellsProofs.Chemistry.SaturableReaction
 import CellsProofs.Chemistry.RosenbrockInventory
 import CellsProofs.Chemistry.SharedWriter
 import CellsProofs.Chemistry.ArrivalCohort
@@ -62,6 +64,7 @@ import CellsProofs.Tissue.CellReplacement
 import CellsProofs.Tissue.ChargeAnchor
 import CellsProofs.Tissue.CompartmentWash
 import CellsProofs.Tissue.ContinuumFieldExchange
+import CellsProofs.Tissue.ReservoirFaceBalance
 import CellsProofs.Tissue.BufferedFieldMixing
 import CellsProofs.Tissue.OverlappingFieldExchange
 import CellsProofs.Tissue.OverlappingFieldHeat
@@ -82,6 +85,7 @@ import CellsProofs.Transport.ConditionedVoltage
 import CellsProofs.Transport.ConstantField
 import CellsProofs.Transport.ElectrogenicPumps
 import CellsProofs.Transport.FormsFace
+import CellsProofs.Transport.GrandResistance
 import CellsProofs.Transport.InwardRectifier
 import CellsProofs.Transport.IonChannels
 import CellsProofs.Transport.OpenChannelBlock

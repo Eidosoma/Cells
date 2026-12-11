@@ -1,0 +1,118 @@
+{
+  "denominators": [
+    "common_modular",
+    "independent"
+  ],
+  "affinity_shares": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "basal_fractions": [
+    0,
+    0.25
+  ],
+  "factor_kinds": [
+    "hill_activation",
+    "hill_inhibition"
+  ],
+  "product_to_reactant": [
+    0.25,
+    1,
+    4
+  ],
+  "regulator_mM": [
+    0.5,
+    2
+  ],
+  "range_probe": {
+    "capacity_mM_s": "1e308",
+    "share": 2,
+    "reactant_mM": 4,
+    "product_mM": [
+      3.96,
+      4,
+      4.04
+    ]
+  },
+  "mixed_node": {
+    "h_s": 1,
+    "standard_mu_RT": [
+      0,
+      0,
+      -3.15,
+      0
+    ],
+    "amount_fmol": [
+      0.2040836628907579,
+      0.2641417585238525,
+      0.0599052425476627,
+      18.3039462501608
+    ],
+    "driven_matrix": [
+      [
+        -0.0877650964586264,
+        0.1382447307581076,
+        0.20802501486099645,
+        0.04865943922441259
+      ],
+      [
+        0.018003132974609475,
+        -0.3414044407634149,
+        0.25968913819404515,
+        0.08282119448951432
+      ],
+      [
+        0.04260440815372779,
+        0.11073818621476413,
+        -0.4835422910634544,
+        0.15958591271082495
+      ],
+      [
+        0.02715755533028914,
+        0.0924215237905432,
+        0.01582813800841282,
+        -0.2910665464247518
+      ]
+    ]
+  },
+  "fumarase": {
+    "id": "kitahara1960_phosphate_fumarase",
+    "doi": "10.2323/jgam.6.108",
+    "locator": "Fig. 3 and Table 3, sodium fumarate, 30 °C, pH 5.8",
+    "phosphate_mM": [0, 47.6],
+    "fraction_consumed_at_2h_approx": [0.40, 0.63],
+    "graph_read_precision_fraction": 0.03,
+    "plateau_malate_per_fumarate": [4.4, 4.4],
+    "scope": "The phosphate-arm quotient uses residual fumarate. The two experiments started at different substrate loads. The graph-reading precision gives no experimental uncertainty."
+  },
+  "pgi": [
+    {
+      "id": "kahana1960_pgi_recovery",
+      "citation": "Kahana et al. (1960)",
+      "doi": "10.1016/S0021-9258(18)64594-6",
+      "table": "Tables I and II, 30 °C. The concentration quotient is F6P/G6P. The rate fits have different assay additives.",
+      "km_forward_mM": 0.104,
+      "km_reverse_mM": 0.031,
+      "v_forward": 132,
+      "v_reverse": 97.5,
+      "assayed_quotient": 0.2976190476190476
+    },
+    {
+      "id": "dyson1968_pgi_equilibrium",
+      "citation": "Dyson and Noltmann (1968)",
+      "doi": "10.1016/S0021-9258(18)93559-3",
+      "table": "Table I and Fig. 13, purified rabbit muscle at 30 °C. Concentration quotient F6P/G6P.",
+      "km_forward_mM": 0.31,
+      "km_reverse_mM": 0.174,
+      "v_forward": 586,
+      "v_reverse": 1037,
+      "assayed_quotient": 0.3
+    }
+  ]
+}

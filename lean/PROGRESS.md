@@ -1,5 +1,40 @@
 # Cells proof comparisons
 
+<a id="fr89-saturable-kinetics"></a>
+
+## 11 December 2026 · Reversible saturable reaction rates and heat
+
+For an enabled reaction at positive concentrations and capacity, the sign of its flux is opposite to the sign of its forward free-energy change. Either saturation denominator, a positive basal-Hill factor and every allowed affinity share preserve the same Haldane equilibrium and nonnegative instantaneous dissipation. Lean also bounds the equilibrium relaxation rate by the smaller of the trace and the maximum species-row bound. On the permitted step interval the SSPRK gain is one for a neutral mode and strictly below one for a positive relaxation rate and positive step. The spectral proof applies at equilibrium. [Rate and heat proofs](CellsProofs/Chemistry/SaturableReaction.lean) · [Spectral bound](CellsProofs/Chemistry/ReactionSpectralBound.lean) · [Cells operator and public law](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/docs/library/cells/operators/operator.local_species_reactions@1.md#L127)
+
+On published engine `37c5629f4`, NumPy and compiled CPU JAX passed 768 active observations and 128 disabled-route observations. The largest absolute difference from the 80-digit rate and affinity calculation was 2.23 × 10⁻¹⁶ or less. The five-route Jacobian at unit equilibrium matched the independent dense matrix entry by entry. Its largest relaxation rate was 2.47134 s⁻¹ against the sparse bound 3.58333 s⁻¹. In the four-species mixed-node example, the endpoint heat share was −1.56789 × 10⁻⁵ pJ. The engine booked the positive stage integral of 2.13334 × 10⁻⁵ pJ and closed the energy balance within 1.11 × 10⁻¹⁵ pJ. [CPU replay](checks/saturable_reaction.py) · [Cases and measurements](checks/data/saturable_reaction.json)
+
+Two controls expose distinct float64 failures on this engine. Both use a 1 pL compartment, A ⇌ B, zero standard-potential difference, unit activity standard, and empty saturation and factor maps.
+
+| Control | Exact or high-precision reference | NumPy and compiled CPU JAX |
+| --- | --- | --- |
+| A = 4 mM, B = 3.96, 4.00, 4.04 mM, capacity 10³⁰⁸ mM/s, share 2 | Net +1.003 × 10³⁰⁶, 0, −9.975 × 10³⁰⁵ fmol/s. Both complete one-way fluxes are finite. | Net +∞, NaN, −∞. The dominant exponential overflows before multiplication by the small difference. Halving capacity restores all three results. |
+| A = B = 100 mM, capacity 10³⁰⁶ mM/s, share 1, half-step 10⁻³⁰⁷ s | Net zero, both one-way fluxes 10³⁰⁸ fmol/s, consumption number 0.1, spectral number 0.2. | Fluxes are finite. The spectral midpoint adds the two rates before halving. The stage returns a nonfinite bound and the public operator refuses the step. The row product can also overflow before division by stock. |
+
+Both are extreme-range robustness findings. The failed numerical statuses are tracked separately from the exact proofs. [Net-rate expressions](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/src/cells/operators/species_reactions.py#L2823) · [Spectral arithmetic](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/src/cells/operators/species_reactions.py#L2885)
+
+Two independent labs measured rabbit-muscle phosphoglucose isomerase equilibrium from both directions at 30 °C. Using only their published forward and reverse kinetic fits, the Haldane predictions for F6P/G6P are 0.404 and 0.317. The separately assayed ratios are 0.298 and 0.300. The first study used different additives in the kinetic and endpoint assays. Neither study establishes a common quantitative tolerance or chooses between the two Cells denominators. In a separate fumarase experiment, adding phosphate increased the fraction of sodium fumarate consumed by two hours from about 40% to 63%. The plateau malate/fumarate ratio was 4.4 in both arms to the printed precision. The phosphate-arm ratio was inferred from residual fumarate. [Kahana et al., Tables I–II](https://doi.org/10.1016/S0021-9258(18)64594-6) · [Dyson and Noltmann, Table I and Fig. 13](https://doi.org/10.1016/S0021-9258(18)93559-3) · [Kitahara et al., Fig. 3 and Table 3](https://doi.org/10.2323/jgam.6.108)
+
+<a id="fr84-reservoir-faces"></a>
+
+## 11 December 2026 · Face transfers and finite reservoirs
+
+Lean sums the signed transfers at each voxel across all directional sweeps and port debits. For a closed neutral grid, explicit convex mixing and implicit diffusion both dissipate ideal free energy. The implicit identity follows from the local inventory equations, including the reservoir endpoints. The total energy drop equals the heat with zero outer-boundary work. The two-face elimination proof requires a nonzero Schur determinant. [Face and reservoir proofs](CellsProofs/Tissue/ReservoirFaceBalance.lean) · [Native reservoir sweep](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/src/cells/numerics/continuum_grid.py#L1030)
+
+The composite operator’s three-dimensional neutral and buffered readouts closed each voxel balance within 6.53 × 10⁻¹⁶ fmol. The neutral case includes a prescribed 0.125 fmol port debit. Reversing the x-face orientation fails the balance on both grids. On a one-voxel neutral chamber between 4 and 7 pL reservoirs, NumPy and compiled CPU JAX gave 0.25774269 pJ of heat and exactly zero boundary work. An independent dense Crank–Nicolson solve agreed within 1.57 × 10⁻¹⁶ fmol, and a 90-digit energy inventory agreed within 2.78 × 10⁻¹⁶ pJ. With two 10¹² pL reservoirs, both signed increments survived even when adding them to the displayed total rounded back to the starting inventory. A simultaneous experimental measurement of reservoirs, voxel stocks and signed face transfers remains open. [Replay](checks/reservoir_faces.py)
+
+<a id="fr88-force-free-resistance"></a>
+
+## 11 December 2026 · Resistance and power of a force-free body
+
+Given a symmetric positive-definite body-and-shaft resistance in consistent units, solving the body coordinates at zero applied load leaves a positive-definite shaft resistance. For every shaft speed the reduced dissipation equals the mechanical power of the full body and shafts. The proof specializes Mathlib’s Schur-complement identity. [Lean proof](CellsProofs/Transport/GrandResistance.lean) · [Mathlib identity](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/SchurComplement.lean#L458)
+
+The public CPU coupling recovered a prescribed Schur complement for one and two shafts, under ordinary scaling and with body diagonal scales differing by about 10¹⁴. Across ten directions and scale cases the largest relative difference between full and reduced power was 4.45 × 10⁻¹⁶ or less. The constructor refused each indefinite control with positive diagonal. Rodenborn et al. measured thrust and torque while translation was constrained and drag in a separate towing test. Measuring both the body and shaft power during the same freely translating run remains open. [CPU replay](checks/grand_resistance.py) · [Native solve](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/src/cells/execution/live_session.py#L195) · [Rodenborn et al., Fig. 7](https://pmc.ncbi.nlm.nih.gov/articles/PMC3562768/#fig07)
+
 <a id="fr84-buffered-field-mixing"></a>
 
 ## 10 December 2026 · Mixing heat in a buffered field
