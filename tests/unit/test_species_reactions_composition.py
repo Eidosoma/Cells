@@ -1217,3 +1217,237 @@ def test_continuum_field_exchange_phase2a_32_cell_hybrid_overlapping_device_and_
         assert np.asarray(x_val).tobytes() == np.asarray(y_val).tobytes()
 
 
+# ------------------------------------------------------------------ FR-89 float64 overflow (Tier 3)
+
+
+def test_fr89_stage_rates_halfstep_and_xla_reassociation_float64_overflow():
+    """Compiled CPU JAX regression for FR-89 Bug 2, BLOCKER-1 (XLA FTZ/DAZ + reciprocal-constant
+    folding + finite grad at denom=1e-200), and BLOCKER-2 (compile-time-constant extent,
+    quadrature, and _extended_one_way_moves zero-flush + h=1e308 quadrature overflow guard)."""
+    import math
+    from types import SimpleNamespace
+
+    op = sr.EXTENDED_OPERATOR
+
+    def bind_ab(a_mM, b_mM, capacity, *, share=1, stoich=1, h=1e-307, sat=None):
+        dt = 2 * h if 2 * h <= 1e307 else 1e-2
+        raw = rfx.species_world(("A", "B"), faces=False, dt=dt, end=dt)
+        cell = raw["model"]["cells"][0]
+        cell["volume_pL"] = 1.0
+        cell["initial_amount_fmol"]["A"] = float(a_mM)
+        cell["initial_amount_fmol"]["B"] = float(b_mM)
+        listed = [
+            rfx.species("A", moieties={"m": 1}, mu=0.0),
+            rfx.species("B", moieties={"m": 1}, mu=0.0),
+        ]
+        rxn = {
+            "id": "ab",
+            "sites": {"cells": ["cell_0"]},
+            "reactants": {"A": int(stoich)},
+            "products": {"B": int(stoich)},
+            "law": sr.PASSIVE_SATURABLE_LAW,
+            "catalyst": None,
+            "max_rate_mM_per_s": float(capacity),
+            "saturation_mM": {} if sat is None else dict(sat),
+            "denominator": "common_modular",
+            "affinity_share": int(share),
+            "factors": [],
+        }
+        spec = parse_spec(
+            rfx.with_reactions(raw, listed, [rxn], [("ab", None, [(0.0, 1.0)])], c0=1.0)
+        )
+        model = get_model(spec.model)
+        assert model.MODEL_ID == "cells.model.resolved_pump_composite@1"
+        assert model.operators[0] is op
+        state, p = model.initial_values(spec)
+        return spec, model, state, p
+
+    @jax.jit
+    def stage_and_step_j(st, mult, pj, hj):
+        net = sr._extended_network(pj, mult, xp=jnp)
+        n = sr.node_amounts(st, pj, xp=jnp)
+        rates, ok_s, max_hl, max_hrho, (fwd, rev) = sr._extended_stage_rates(
+            n, net, pj, hj, xp=jnp
+        )
+        new_st, ok_hs = op.half_step(
+            st, hj, SimpleNamespace(reaction_multiplier=mult), pj, xp=jnp
+        )
+        return rates.rate[0], fwd[0], rev[0], ok_s, max_hl, max_hrho, new_st, ok_hs
+
+    h = 1e-307
+    m_np = np.array([1.0])
+    m_j = jnp.array([1.0], dtype=jnp.float64)
+    ctrl = SimpleNamespace(reaction_multiplier=m_np)
+    h_j = jnp.asarray(h, dtype=jnp.float64)
+    h2_j = jnp.asarray(2 * h, dtype=jnp.float64)
+
+    # 1. Exact Lean Bug 2 reproducer in compiled CPU JAX + resolved_pump_composite@1 ledger closure.
+    spec, model, st, p = bind_ab(100.0, 100.0, 1e306, share=1, stoich=1, h=h)
+    st_cls, p_cls = type(st), type(p)
+    st_j = st_cls(*(jnp.asarray(v) for v in st))
+    p_j = p_cls(*(jnp.asarray(v) for v in p))
+    r_j, f_j, rv_j, ok_j, hl_j, hrho_j, st_out_j, hs_ok_j = stage_and_step_j(st_j, m_j, p_j, h_j)
+    assert bool(ok_j) and bool(hs_ok_j)
+    assert float(r_j) == 0.0
+    assert float(f_j) == pytest.approx(1e308, rel=1e-12)
+    assert float(rv_j) == pytest.approx(1e308, rel=1e-12)
+    assert float(hl_j) == pytest.approx(0.1, rel=1e-12)
+    assert float(hrho_j) == pytest.approx(0.2, rel=1e-12)
+    stepped = st_cls(*(np.asarray(v) for v in st_out_j))
+    assert bool(op.domain_valid(stepped, p, None, xp=np))
+    bal = model.balances(stepped, p)
+    for name in ("local", "outside", "total"):
+        assert float(np.max(np.abs(bal[name]))) == 0.0
+    assert float(abs(bal["energy"])) == 0.0
+    model.check_values(stepped, spec, steps=[1])
+
+    # 2. Stoichiometric 2A <-> 2B overflow control (admit) & stiff h*rho > 1 refusal control.
+    _, _, st2, p2 = bind_ab(100.0, 100.0, 1e304, stoich=2, h=h)
+    st2_j = st_cls(*(jnp.asarray(v) for v in st2))
+    p2_j = p_cls(*(jnp.asarray(v) for v in p2))
+    _, _, _, ok2_j, hl2_j, hrho2_j, _, hs2_j = stage_and_step_j(st2_j, m_j, p2_j, h_j)
+    assert bool(ok2_j) and bool(hs2_j)
+    assert float(hl2_j) == pytest.approx(0.2, rel=1e-12)
+    assert float(hrho2_j) == pytest.approx(0.8, rel=1e-12)
+    _, _, _, ok2_s, hl2_s, hrho2_s, _, hs2_s = stage_and_step_j(st2_j, m_j, p2_j, h2_j)
+    assert (not bool(ok2_s)) and (not bool(hs2_s))
+    assert float(hl2_s) == pytest.approx(0.4, rel=1e-12)
+    assert float(hrho2_s) == pytest.approx(1.6, rel=1e-12)
+
+    # Combined Bug 1 + Bug 2 off-equilibrium dissipating step in compiled CPU JAX.
+    _, model_c, st_c, p_c = bind_ab(400.0, 396.0, 1e307, share=2, h=h)
+    st_c_np, ok_c_np = op.half_step(st_c, h, ctrl, p_c, xp=np)
+    _, _, _, _, _, _, st_c_j, ok_c_j = stage_and_step_j(
+        st_cls(*(jnp.asarray(v) for v in st_c)),
+        m_j,
+        p_cls(*(jnp.asarray(v) for v in p_c)),
+        h_j,
+    )
+    assert bool(ok_c_np) and bool(ok_c_j)
+    assert float(st_c_j.reaction_dissipated_energy_pJ[0]) == pytest.approx(
+        float(st_c_np.reaction_dissipated_energy_pJ[0]), rel=1e-12
+    )
+    assert abs(float(model_c.balances(st_c_np, p_c)["energy"])) <= 1e-12
+
+    # 3. BLOCKER-1 runtime & compile-time-constant JAX refusals + finite grad at denom=1e-200.
+    _, _, st_b1a, p_b1a = bind_ab(1e308, 1e308, 4.0, h=1e-2, sat={"A": 1.0, "B": 1.0})
+    _, _, st_b1b, p_b1b = bind_ab(1e308, 1e308, 1.2, h=1e-2, sat={"A": 1.0, "B": 1.0})
+    _, _, st_b1c, p_b1c = bind_ab(2.5e-308, 2.5e-308, 8e159, h=1e-2, sat={})
+    b1_rt = [
+        (st_b1a, p_b1a, 1e308, 2.0, 4.0),
+        (st_b1b, p_b1b, 1e308, 0.6, 1.2),
+        (st_b1c, p_b1c, 1e-160, 0.8, 1.6),
+    ]
+    for st_k, p_k, h_k, exp_hl, exp_hrho in b1_rt:
+        _, _, _, ok_k, hl_k, hrho_k, _, hs_k = stage_and_step_j(
+            st_cls(*(jnp.asarray(v) for v in st_k)),
+            m_j,
+            p_cls(*(jnp.asarray(v) for v in p_k)),
+            jnp.asarray(h_k, dtype=jnp.float64),
+        )
+        assert (not bool(ok_k)) and (not bool(hs_k))
+        assert float(hl_k) == pytest.approx(exp_hl, rel=1e-12)
+        assert float(hrho_k) == pytest.approx(exp_hrho, rel=1e-12)
+
+    st_b1a_j = st_cls(*(jnp.asarray(v) for v in st_b1a))
+    p_b1a_j = p_cls(*(jnp.asarray(v) for v in p_b1a))
+    st_b1b_j = st_cls(*(jnp.asarray(v) for v in st_b1b))
+    p_b1b_j = p_cls(*(jnp.asarray(v) for v in p_b1b))
+    st_b1c_j = st_cls(*(jnp.asarray(v) for v in st_b1c))
+    p_b1c_j = p_cls(*(jnp.asarray(v) for v in p_b1c))
+
+    @jax.jit
+    def const_stage_suite():
+        def eval_const(s_in, p_in, h_in):
+            net_k = sr._extended_network(p_in, m_j, xp=jnp)
+            n_k = sr.node_amounts(s_in, p_in, xp=jnp)
+            _, ok_k, hl_k, hrho_k, _ = sr._extended_stage_rates(n_k, net_k, p_in, h_in, xp=jnp)
+            return ok_k, hl_k, hrho_k
+
+        return (
+            eval_const(st_j, p_j, h),
+            eval_const(st_j, p_j, 6.0 * h),
+            eval_const(st_b1a_j, p_b1a_j, 1e308),
+            eval_const(st_b1b_j, p_b1b_j, 1e308),
+            eval_const(st_b1c_j, p_b1c_j, 1e-160),
+        )
+
+    c_admit, c_ref6, c_b1a, c_b1b, c_b1c = const_stage_suite()
+    assert bool(c_admit[0])
+    assert float(c_admit[1]) == pytest.approx(0.1, rel=1e-12)
+    assert float(c_admit[2]) == pytest.approx(0.2, rel=1e-12)
+    for res_c, exp_hl, exp_hrho in (
+        (c_ref6, 0.6, 1.2),
+        (c_b1a, 2.0, 4.0),
+        (c_b1b, 0.6, 1.2),
+        (c_b1c, 0.8, 1.6),
+    ):
+        assert not bool(res_c[0])
+        assert float(res_c[1]) == pytest.approx(exp_hl, rel=1e-12)
+        assert float(res_c[2]) == pytest.approx(exp_hrho, rel=1e-12)
+
+    grad_d = jax.jit(
+        jax.grad(
+            lambda d: sr._scaled_rate_over_denom(jnp.float64(1e-200), d, jnp.float64(1e-2), xp=jnp)
+        )
+    )(jnp.float64(1e-200))
+    assert math.isfinite(float(grad_d)) and float(grad_d) == pytest.approx(-1e198, rel=1e-12)
+
+    # 4. BLOCKER-2 compile-time-constant extent, one_way_moves, quadrature, and h=1e308 guard.
+    _, _, st_e, p_e = bind_ab(2.0, 1.0, 1e300, h=1e-2)
+    spec_ow, _, st_ow, p_ow = bind_ab(1.0, 0.5, 1e300, h=1e-2)
+    _, _, st_q, p_q = bind_ab(2.0, 1.0, 1e289, h=1e-2)
+    st_e_j = st_cls(*(jnp.asarray(v) for v in st_e))
+    p_e_j = p_cls(*(jnp.asarray(v) for v in p_e))
+    st_ow_j = st_cls(*(jnp.asarray(v) for v in st_ow))
+    p_ow_j = p_cls(*(jnp.asarray(v) for v in p_ow))
+    st_q_j = st_cls(*(jnp.asarray(v) for v in st_q))
+    p_q_j = p_cls(*(jnp.asarray(v) for v in p_q))
+    rows_ow = np.array(
+        [list(spec_ow.model.species_ids).index("A"), list(spec_ow.model.species_ids).index("B")],
+        dtype=np.int64,
+    )
+    arrival_ow = np.array([[1.0, 0.0], [1.0, 0.0]], dtype=np.float64)
+
+    @jax.jit
+    def const_b2_suite():
+        t_e = sr._extended_half_step_terms(st_e_j, m_j, h, p_e_j, xp=jnp)
+        _, ok_ow, moves_ow, conv_ow = op.half_step(
+            st_ow_j,
+            h,
+            SimpleNamespace(reaction_multiplier=m_j),
+            p_ow_j,
+            xp=jnp,
+            labels=(rows_ow, arrival_ow),
+            stages=True,
+        )
+        t_q = sr._extended_half_step_terms(st_q_j, m_j, 5e-308, p_q_j, xp=jnp)
+        t_hi = sr._extended_half_step_terms(st_b1b_j, m_j, 1e308, p_b1b_j, xp=jnp)
+        return (
+            t_e.valid,
+            t_e.extent[0],
+            ok_ow,
+            moves_ow[0][:, 0],
+            conv_ow.forward[:, 0],
+            t_q.valid,
+            t_q.extent[0],
+            t_q.quadrature[0],
+            t_hi.valid,
+            t_hi.quadrature[0],
+        )
+
+    v_e, ext_e, ok_ow, out_ow, conv_ow, v_q, ext_q, quad_q, v_hi, quad_hi = const_b2_suite()
+    t_e_np = sr._extended_half_step_terms(st_e, m_np, h, p_e, xp=np)
+    t_q_np = sr._extended_half_step_terms(st_q, m_np, 5e-308, p_q, xp=np)
+    assert bool(v_e) and float(ext_e) == pytest.approx(float(t_e_np.extent[0]), rel=1e-12)
+    assert float(ext_e) == pytest.approx(1e-7, rel=1e-6)
+    assert bool(ok_ow)
+    assert float(out_ow[0]) == pytest.approx(1e-7, rel=1e-6)
+    assert float(out_ow[1]) == pytest.approx(5e-8, rel=1e-6)
+    assert float(conv_ow[0]) == pytest.approx(1e-7, rel=1e-6)
+    assert bool(v_q) and float(ext_q) == pytest.approx(float(t_q_np.extent[0]), rel=1e-12)
+    assert float(quad_q) == pytest.approx(float(t_q_np.quadrature[0]), rel=1e-12)
+    assert float(quad_q) == pytest.approx(8.932877e-19, rel=1e-3)
+    assert (not bool(v_hi)) and math.isfinite(float(quad_hi)) and float(quad_hi) == 0.0
+
+

@@ -1,7 +1,8 @@
 """Tier-1 smoke of cells.operator.local_species_reactions@1: its contract (D152 version 1, milestones 1 and 2).
 
 docs/SHARED_INVENTORY_REACTIONS_DESIGN.md §1.4, §2.1-§2.5, §3.3, §4.5, §4.6, §10.4 (C1) and §11.
-Host side, no compile, on the canonical enzyme network (species_reactions_fixtures):
+Host side, no compile on the canonical enzyme network (species_reactions_fixtures), plus one
+compiled CPU JAX value+grad regression for FR-89 float64 overflow / equilibrium slopes:
 * the registration and the contract's declarations; the field map (one owner per row: @3 owns both
   amount fields and the operator writes them, booked in its own accumulators); the energy roles
   (heat and work fields in the flows and the dissipation check; the standard-potential term and the
@@ -928,43 +929,118 @@ def test_fr89_ps_net_float64_overflow_and_equilibrium_zero():
             assert np_out[0] == pytest.approx(expected, rel=1e-12)
             assert jax_out[0] == pytest.approx(expected, rel=1e-12)
 
-
-def test_fr89_spectral_bound_and_stage_rates_float64_overflow():
-    """Lean Bug 2 regression: A=B=100 mM, capacity=1e306, share=1, h=1e-307 s has finite one-way
-    rates 1e308, net 0, h*L=0.1 <= 0.5, and h*rho_bound=0.2 <= 1.0 (overflowed 0.5*(fwd+rev) and
-    sigma*j_bar before *h / denom). Covers both _extended_stage_rates and the public
-    ExtendedLocalSpeciesReactions / resolved_pump_composite@1 half_step (NumPy & compiled CPU JAX),
-    plus 2A <-> 2B overflow control, stiff h*rho > 1 refusal control, and combined Bug 1+2 step."""
-    import jax
-    import jax.numpy as jnp
-
-    jax.config.update("jax_enable_x64", True)
-    op = species_reactions.EXTENDED_OPERATOR
-
-    @jax.jit
-    def stage_and_step_j(st, mult, pj, hj):
-        net = species_reactions._extended_network(pj, mult, xp=jnp)
-        n = species_reactions.node_amounts(st, pj, xp=jnp)
-        rates, ok_s, max_hl, max_hrho, (fwd, rev) = species_reactions._extended_stage_rates(
-            n, net, pj, hj, xp=jnp
-        )
-        new_st, ok_hs = op.half_step(
-            st, hj, SimpleNamespace(reaction_multiplier=mult), pj, xp=jnp
-        )
-        return rates.rate[0], fwd[0], rev[0], ok_s, max_hl, max_hrho, new_st, ok_hs
-
-    def bind_case(a_mM, b_mM, capacity, *, affinity_share=1, stoich=1, h=1e-307):
-        spec = parse_spec(
-            _fr89_ab_world(
-                a_mM,
-                b_mM,
-                capacity,
-                affinity_share=affinity_share,
-                stoich=stoich,
-                dt=2 * h,
-                end=2 * h,
+        # Sibling guards: (E1) MM V_max=1e200, c_S=1e200, K_M=1 -> 1e200 (not +Inf);
+        # (E2/E3) disabled ideal_passive & driven at c=1e200, alpha=2 -> rate=0, finite affinity.
+        raw_sib = rfx.species_world(("A", "B"), faces=False, dt=1e-2, end=1e-2)
+        raw_sib["model"]["cells"][0]["volume_pL"] = 1.0
+        raw_sib["model"]["cells"][0]["initial_amount_fmol"]["A"] = 1e200
+        raw_sib["model"]["cells"][0]["initial_amount_fmol"]["B"] = 2e200
+        listed_sib = [
+            rfx.species("A", moieties={"m": 1}, mu=0.0),
+            rfx.species("B", moieties={"m": 1}, mu=0.0),
+        ]
+        rxns_sib = [
+            {
+                "id": "ps_ref",
+                "sites": {"cells": ["cell_0"]},
+                "reactants": {"A": 1},
+                "products": {"B": 1},
+                "law": species_reactions.PASSIVE_SATURABLE_LAW,
+                "catalyst": None,
+                "max_rate_mM_per_s": 1.0,
+                "saturation_mM": {"A": 1.0, "B": 1.0},
+                "denominator": "common_modular",
+                "affinity_share": 1,
+                "factors": [],
+            },
+            {
+                "id": "mm_big",
+                "sites": {"cells": ["cell_0"]},
+                "reactants": {"A": 1},
+                "products": {"B": 1},
+                "law": species_reactions.MICHAELIS_MENTEN,
+                "catalyst": None,
+                "max_rate_mM_per_s": 1e200,
+                "saturation_mM": 1.0,
+                "factors": [],
+            },
+            {
+                "id": "ideal_hi",
+                "sites": {"cells": ["cell_0"]},
+                "reactants": {"A": 2},
+                "products": {"B": 2},
+                "law": species_reactions.PASSIVE_LAW,
+                "forward_rate_per_s": 1.0,
+                "factors": [],
+            },
+            {
+                "id": "driven_hi",
+                "sites": {"cells": ["cell_0"]},
+                "reactants": {"A": 2},
+                "products": {"B": 2},
+                "law": species_reactions.MASS_ACTION,
+                "rate_constant": 1.0,
+                "factors": [],
+            },
+        ]
+        spec_sib = parse_spec(
+            rfx.with_reactions(
+                raw_sib,
+                listed_sib,
+                rxns_sib,
+                [(r["id"], None, [(0.0, 1.0)]) for r in rxns_sib],
+                c0=1.0,
             )
         )
+        st_sib, p_sib = get_model(spec_sib.model).initial_values(spec_sib)
+        n_sib = species_reactions.node_amounts(st_sib, p_sib, xp=np)
+        net_on = species_reactions._extended_network(p_sib, np.array([1.0, 1.0, 0.0, 0.0]), xp=np)
+        r_sib, (f_sib, rv_sib) = species_reactions._extended_route_rates(
+            n_sib, net_on, p_sib, xp=np, include_consumption=False
+        )
+        assert float(r_sib.rate[1]) == pytest.approx(1e200, rel=1e-12)
+        assert float(r_sib.rate[2]) == 0.0 and float(r_sib.rate[3]) == 0.0
+        assert float(f_sib[2]) == 0.0 and float(rv_sib[2]) == 0.0 and float(f_sib[3]) == 0.0
+        assert float(r_sib.affinity[2]) == pytest.approx(-2.0 * math.log(2.0), rel=1e-12)
+
+
+def test_fr89_spectral_bound_and_stage_rates_float64_overflow_host():
+    """Host (NumPy) regression for Lean Bug 2, BLOCKER-1 normal-float64 high/small stock scaling,
+    and BLOCKER-2 extreme-h extent / quadrature / one_way_moves (compiled CPU JAX & XLA barrier
+    counterparts live in Tier-3 test_species_reactions_composition.py to preserve Tier-1 cost)."""
+    op = species_reactions.EXTENDED_OPERATOR
+
+    with np.errstate(all="raise"):
+        for r_v, d_v, h_v, exp_v in (
+            (2.0, 1e308, 1e308, 2.0),
+            (0.6, 1e308, 1e308, 0.6),
+            (2e-148, 2.5e-308, 1e-160, 0.8),
+            (1e308, 100.0, 1e-307, 0.1),
+            (1e308, 100.0, 6e-307, 0.6),
+            (0.0, 1e308, 1e308, 0.0),
+            (1e-200, 1.0, 1e-200, 0.0),
+            (1e308, 1.0, 1e308, math.inf),
+        ):
+            got = float(
+                species_reactions._scaled_rate_over_denom(
+                    np.array([r_v]), np.array([d_v]), h_v, xp=np
+                )[0]
+            )
+            if math.isinf(exp_v):
+                assert math.isinf(got) and got > 0.0
+            elif exp_v == 0.0:
+                assert got == 0.0
+            else:
+                assert got == pytest.approx(exp_v, rel=1e-12)
+
+    def bind_case(a_mM, b_mM, capacity, *, affinity_share=1, stoich=1, h=1e-307, sat=None):
+        dt = 2 * h if 2 * h <= 1e307 else 1e-2
+        raw = _fr89_ab_world(
+            a_mM, b_mM, capacity, affinity_share=affinity_share, stoich=stoich, dt=dt, end=dt
+        )
+        if sat is not None:
+            raw["model"]["operators"][0]["reactions"][0]["saturation_mM"] = dict(sat)
+        spec = parse_spec(raw)
         model = get_model(spec.model)
         assert model.MODEL_ID == "cells.model.resolved_pump_composite@1"
         assert model.operators[0] is op
@@ -973,63 +1049,28 @@ def test_fr89_spectral_bound_and_stage_rates_float64_overflow():
 
     h = 1e-307
     m_np = np.array([1.0])
-    m_j = jnp.array([1.0], dtype=jnp.float64)
     ctrl = SimpleNamespace(reaction_multiplier=m_np)
 
     with np.errstate(divide="raise", invalid="raise", over="raise"):
-        # 1. Exact Lean Bug 2 reproducer (A=B=100, capacity=1e306, share=1, h=1e-307).
+        # 1. Exact Lean Bug 2 reproducer + stage_report + observe + closed ledgers.
         spec, model, state, p = bind_case(100.0, 100.0, 1e306, affinity_share=1, stoich=1, h=h)
-        st_cls, p_cls = type(state), type(p)
         net_np = species_reactions._extended_network(p, m_np, xp=np)
         n_np = species_reactions.node_amounts(state, p, xp=np)
-        rates_np, ok_np, hl_np, hrho_np, (fwd_np, rev_np) = species_reactions._extended_stage_rates(
-            n_np, net_np, p, h, xp=np
+        rates_np, ok_np, hl_np, hrho_np, (fwd_np, rev_np) = (
+            species_reactions._extended_stage_rates(n_np, net_np, p, h, xp=np)
         )
         st_np, step_ok_np = op.half_step(state, h, ctrl, p, xp=np)
-
-        st_j = st_cls(*(jnp.asarray(v) for v in state))
-        p_j = p_cls(*(jnp.asarray(v) for v in p))
-        h_j = jnp.asarray(h, dtype=jnp.float64)
-        h2_j = jnp.asarray(2 * h, dtype=jnp.float64)
-        r_j, f_j, rv_j, ok_j, hl_j, hrho_j, st_out_j, step_ok_j = stage_and_step_j(
-            st_j, m_j, p_j, h_j
-        )
-
-        for rate_v, fwd_v, rev_v, ok_v, hl_v, hrho_v, step_ok_v in (
-            (
-                float(rates_np.rate[0]),
-                float(fwd_np[0]),
-                float(rev_np[0]),
-                bool(ok_np),
-                float(hl_np),
-                float(hrho_np),
-                bool(step_ok_np),
-            ),
-            (
-                float(r_j),
-                float(f_j),
-                float(rv_j),
-                bool(ok_j),
-                float(hl_j),
-                float(hrho_j),
-                bool(step_ok_j),
-            ),
-        ):
-            assert ok_v and step_ok_v
-            assert rate_v == 0.0
-            assert fwd_v == pytest.approx(1e308, rel=1e-12)
-            assert rev_v == pytest.approx(1e308, rel=1e-12)
-            assert hl_v == pytest.approx(0.1, rel=1e-12)
-            assert hrho_v == pytest.approx(0.2, rel=1e-12)
-
-        for stepped in (st_np, st_cls(*(np.asarray(v) for v in st_out_j))):
-            assert bool(op.domain_valid(stepped, p, None, xp=np))
-            bal = model.balances(stepped, p)
-            for name in ("local", "outside", "total"):
-                assert float(np.max(np.abs(bal[name]))) == 0.0
-            assert float(abs(bal["energy"])) == 0.0
-            model.check_values(stepped, spec, steps=[1])
-
+        assert bool(ok_np) and bool(step_ok_np) and bool(op.domain_valid(st_np, p, None, xp=np))
+        assert float(rates_np.rate[0]) == 0.0
+        assert float(fwd_np[0]) == pytest.approx(1e308, rel=1e-12)
+        assert float(rev_np[0]) == pytest.approx(1e308, rel=1e-12)
+        assert float(hl_np) == pytest.approx(0.1, rel=1e-12)
+        assert float(hrho_np) == pytest.approx(0.2, rel=1e-12)
+        bal = model.balances(st_np, p)
+        for name in ("local", "outside", "total"):
+            assert float(np.max(np.abs(bal[name]))) == 0.0
+        assert float(abs(bal["energy"])) == 0.0
+        model.check_values(st_np, spec, steps=[1])
         rep = species_reactions.stage_report(state, ctrl, p, 2 * h)
         assert rep["admitted"] and rep["valid"]
         assert rep["max_hL"] == pytest.approx(0.1, rel=1e-12)
@@ -1039,81 +1080,42 @@ def test_fr89_spectral_bound_and_stage_rates_float64_overflow():
         assert float(cols["reaction_rate_fmol_per_s"][0]) == 0.0
         assert float(cols["reaction_dissipation_rate_pJ_per_s"][0]) == 0.0
 
-        # 2. Stoichiometric 2A <-> 2B overflow control (fwd=rev=1e308 -> 2*fwd overflows load):
-        #    h=1e-307 gives h*L=0.2 <= 0.5, h*rho=0.8 <= 1.0 (admitted);
-        #    h=2e-307 gives h*L=0.4 <= 0.5, h*rho=1.6 > 1.0 (genuinely stiff -> refused!).
-        _, model2, state2, p2 = bind_case(100.0, 100.0, 1e304, affinity_share=1, stoich=2, h=h)
+        # 2. Stoichiometric 2A <-> 2B overflow control & stiff h*rho > 1 refusal control.
+        _, model2, state2, p2 = bind_case(100.0, 100.0, 1e304, stoich=2, h=h)
         net2 = species_reactions._extended_network(p2, m_np, xp=np)
         n2 = species_reactions.node_amounts(state2, p2, xp=np)
-        _, ok2_np, hl2_np, hrho2_np, _ = species_reactions._extended_stage_rates(
-            n2, net2, p2, h, xp=np
-        )
-        st2_np, step_ok2_np = op.half_step(state2, h, ctrl, p2, xp=np)
-        st2_j = st_cls(*(jnp.asarray(v) for v in state2))
-        p2_j = p_cls(*(jnp.asarray(v) for v in p2))
-        _, _, _, ok2_j, hl2_j, hrho2_j, _, step_ok2_j = stage_and_step_j(st2_j, m_j, p2_j, h_j)
-        assert bool(ok2_np) and bool(step_ok2_np) and bool(ok2_j) and bool(step_ok2_j)
-        assert float(hl2_np) == pytest.approx(0.2, rel=1e-12)
-        assert float(hrho2_np) == pytest.approx(0.8, rel=1e-12)
-        assert float(hl2_j) == pytest.approx(0.2, rel=1e-12)
-        assert float(hrho2_j) == pytest.approx(0.8, rel=1e-12)
-        assert float(abs(model2.balances(st2_np, p2)["energy"])) == 0.0
-
-        # Stiff h*rho > 1 refusal control (h*L = 0.4 <= 0.5 passes, h*rho = 1.6 > 1.0 refuses):
-        _, ok2_s_np, hl2_s_np, hrho2_s_np, _ = species_reactions._extended_stage_rates(
+        _, ok2, hl2, hrho2, _ = species_reactions._extended_stage_rates(n2, net2, p2, h, xp=np)
+        st2, step_ok2 = op.half_step(state2, h, ctrl, p2, xp=np)
+        assert bool(ok2) and bool(step_ok2)
+        assert float(hl2) == pytest.approx(0.2, rel=1e-12)
+        assert float(hrho2) == pytest.approx(0.8, rel=1e-12)
+        assert float(abs(model2.balances(st2, p2)["energy"])) == 0.0
+        _, ok2_s, hl2_s, hrho2_s, _ = species_reactions._extended_stage_rates(
             n2, net2, p2, 2 * h, xp=np
         )
-        _, step_ok2_s_np = op.half_step(state2, 2 * h, ctrl, p2, xp=np)
-        _, _, _, ok2_s_j, hl2_s_j, hrho2_s_j, _, step_ok2_s_j = stage_and_step_j(
-            st2_j, m_j, p2_j, h2_j
-        )
-        assert not (bool(ok2_s_np) or bool(step_ok2_s_np) or bool(ok2_s_j) or bool(step_ok2_s_j))
-        assert float(hl2_s_np) == pytest.approx(0.4, rel=1e-12)
-        assert float(hrho2_s_np) == pytest.approx(1.6, rel=1e-12)
-        assert float(hl2_s_j) == pytest.approx(0.4, rel=1e-12)
-        assert float(hrho2_s_j) == pytest.approx(1.6, rel=1e-12)
+        _, step_ok2_s = op.half_step(state2, 2 * h, ctrl, p2, xp=np)
+        assert not (bool(ok2_s) or bool(step_ok2_s))
+        assert float(hl2_s) == pytest.approx(0.4, rel=1e-12)
+        assert float(hrho2_s) == pytest.approx(1.6, rel=1e-12)
 
-        # 3. Combined Bug 1 + Bug 2 off-equilibrium step (log_scale = log(2e308), h=1e-307):
-        _, model_c, st_c, p_c = bind_case(400.0, 396.0, 1e307, affinity_share=2, stoich=1, h=h)
+        # 3. High/small normal stock refusals & extreme-h quadrature zero-warning check.
+        for a_v, cap_v, sat_v, h_v, exp_hl, exp_hrho in (
+            (1e308, 4.0, {"A": 1.0, "B": 1.0}, 1e308, 2.0, 4.0),
+            (1e308, 1.2, {"A": 1.0, "B": 1.0}, 1e308, 0.6, 1.2),
+            (2.5e-308, 8e159, {}, 1e-160, 0.8, 1.6),
+        ):
+            _, _, st_b, p_b = bind_case(a_v, a_v, cap_v, h=1e-2, sat=sat_v)
+            terms_b = species_reactions._extended_half_step_terms(st_b, m_np, h_v, p_b, xp=np)
+            assert not bool(terms_b.valid)
+            assert float(terms_b.max_hl) == pytest.approx(exp_hl, rel=1e-12)
+            assert float(terms_b.max_h_rho) == pytest.approx(exp_hrho, rel=1e-12)
+            assert math.isfinite(float(terms_b.quadrature[0]))
+            assert float(terms_b.quadrature[0]) == 0.0
+
+        # 4. Combined Bug 1 + Bug 2 off-equilibrium step (log_scale = log(2e308), h=1e-307).
+        _, model_c, st_c, p_c = bind_case(400.0, 396.0, 1e307, affinity_share=2, h=h)
         st_c_np, ok_c_np = op.half_step(st_c, h, ctrl, p_c, xp=np)
-        _, _, _, _, _, _, st_c_j, ok_c_j = stage_and_step_j(
-            st_cls(*(jnp.asarray(v) for v in st_c)),
-            m_j,
-            p_cls(*(jnp.asarray(v) for v in p_c)),
-            h_j,
-        )
-        assert bool(ok_c_np) and bool(ok_c_j)
+        assert bool(ok_c_np)
         assert float(st_c_np.reaction_dissipated_energy_pJ[0]) > 0.0
         assert float(st_c_np.reaction_work_pJ[0]) == 0.0
         assert abs(float(model_c.balances(st_c_np, p_c)["energy"])) <= 1e-12
-        assert float(st_c_j.reaction_dissipated_energy_pJ[0]) == pytest.approx(
-            float(st_c_np.reaction_dissipated_energy_pJ[0]), rel=1e-12
-        )
-
-        # 4. Compile-time-constant XLA reassociation guard (h and amounts fixed at compile time):
-        #    without optimization_barrier, XLA folds (h * rate) / 100 into (h / 100) * rate -> 0.
-        _, ok_6_np, hl_6_np, hrho_6_np, _ = species_reactions._extended_stage_rates(
-            n_np, net_np, p, 6.0 * h, xp=np
-        )
-        assert not bool(ok_6_np)
-        assert float(hl_6_np) == pytest.approx(0.6, rel=1e-12)
-        assert float(hrho_6_np) == pytest.approx(1.2, rel=1e-12)
-
-        @jax.jit
-        def const_stage_pair():
-            net_k = species_reactions._extended_network(p_j, m_j, xp=jnp)
-            n_k = species_reactions.node_amounts(st_j, p_j, xp=jnp)
-            _, ok_admit, hl_a, hrho_a, _ = species_reactions._extended_stage_rates(
-                n_k, net_k, p_j, h, xp=jnp
-            )
-            _, ok_refuse, hl_r, hrho_r, _ = species_reactions._extended_stage_rates(
-                n_k, net_k, p_j, 6.0 * h, xp=jnp
-            )
-            return ok_admit, hl_a, hrho_a, ok_refuse, hl_r, hrho_r
-
-        ok_ca, hl_ca, hrho_ca, ok_cr, hl_cr, hrho_cr = const_stage_pair()
-        assert bool(ok_ca) and not bool(ok_cr)
-        assert float(hl_ca) == pytest.approx(0.1, rel=1e-12)
-        assert float(hrho_ca) == pytest.approx(0.2, rel=1e-12)
-        assert float(hl_cr) == pytest.approx(0.6, rel=1e-12)
-        assert float(hrho_cr) == pytest.approx(1.2, rel=1e-12)

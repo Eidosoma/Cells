@@ -2766,8 +2766,8 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
         | (xp.abs(ideal_rev_log) > 700.0)
         | ((log_ideal_scale + ideal_max_log) > 700.0)
     )
-    ideal_norm = net.passive_ideal & ~ideal_high
-    norm_ideal_rate, ideal_affinity = reversible_flux_entries(
+    ideal_norm = ideal_active & ~ideal_high
+    norm_ideal_rate, norm_ideal_affinity = reversible_flux_entries(
         xp.where(ideal_norm[:, None], ideal_log_a, 0.0),
         net.entry_alpha,
         net.entry_beta,
@@ -2775,7 +2775,11 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
         xp.where(ideal_norm, ideal_scale, 0.0),
         xp=xp,
     )
-    ideal_affinity = xp.where(ideal_high, ideal_fwd_log - ideal_rev_log, ideal_affinity)
+    ideal_affinity = xp.where(
+        ideal_norm,
+        norm_ideal_affinity,
+        xp.where(net.passive_ideal, ideal_fwd_log - ideal_rev_log, 0.0),
+    )
     ideal_forward = xp.where(
         ideal_high,
         xp.exp(xp.where(ideal_high, log_ideal_scale + ideal_fwd_log, 0.0)),
@@ -2791,7 +2795,7 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
     high_ideal_fwd = -ideal_forward * xp.expm1(xp.where(ideal_use_fwd, -ideal_affinity, 0.0))
     high_ideal_rev = ideal_reverse * xp.expm1(xp.where(ideal_use_rev, ideal_affinity, 0.0))
     high_ideal_rate = xp.where(ideal_affinity >= 0.0, high_ideal_fwd, high_ideal_rev)
-    ideal_rate = xp.where(ideal_high, high_ideal_rate, norm_ideal_rate)
+    ideal_rate = xp.where(ideal_high, high_ideal_rate, xp.where(ideal_norm, norm_ideal_rate, 0.0))
 
     # Allosteric Hill / basal-Hill factors in log space.
     kind, slots = p.reaction_factor_kind, p.reaction_factor_slots
@@ -2879,37 +2883,35 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
     # Driven branch (mass_action and michaelis_menten, masked to ~net.passive).
     is_driven = ~net.passive
     driven_active = is_driven & net.on & (p.reaction_rate_constant > 0.0)
-    factor_driven = xp.exp(xp.where(is_driven, log_phi_all, 0.0))
+    factor_driven = xp.exp(xp.where(driven_active, log_phi_all, 0.0))
     substrate = safe_amounts[p.reaction_route_substrate, net.node]
-    c_s = substrate / safe_vol
-    saturation = xp.where(net.saturable, p.reaction_saturation_mM + c_s, 1.0)
-    driven_log_c = xp.where(is_driven[:, None], entry_log_c, 0.0)
+    c_s = xp.where(driven_active & net.saturable, substrate, 0.0) / safe_vol
+    saturation = xp.where(driven_active & net.saturable, p.reaction_saturation_mM + c_s, 1.0)
+    driven_log_c = xp.where(driven_active[:, None], entry_log_c, 0.0)
     catalysis_log = species_sum(
         xp.moveaxis(net.entry_alpha * driven_log_c, 1, 0), xp=xp
-    ) + xp.where(net.has_catalyst & net.saturable, log_c_cat, 0.0)
+    ) + xp.where(driven_active & net.has_catalyst & net.saturable, log_c_cat, 0.0)
+    safe_mult_dr = xp.where(driven_active, net.multiplier, 1.0)
+    safe_rate_dr = xp.where(driven_active, p.reaction_rate_constant, 1.0)
+    log_driven_scale = xp.where(
+        driven_active, xp.log(safe_mult_dr) + xp.log(safe_rate_dr) + log_vol, 0.0
+    )
     driven_high = driven_active & (
         ~xp.isfinite(net.driven_scale)
         | ~xp.isfinite(saturation)
         | (xp.abs(catalysis_log) > 700.0)
         | (log_phi_all < -700.0)
+        | ((log_driven_scale + catalysis_log) > 700.0)
+        | ((log_driven_scale + catalysis_log) < -700.0)
     )
-    driven_norm = is_driven & ~driven_high
-    safe_mult_dr = xp.where(driven_high, net.multiplier, 1.0)
-    safe_rate_dr = xp.where(driven_high, p.reaction_rate_constant, 1.0)
+    driven_norm = driven_active & ~driven_high
     log_sub_c = log_n[p.reaction_route_substrate, net.node] - log_vol
     log_sat_dr = xp.where(
         driven_high & net.saturable,
         xp.logaddexp(xp.log(p.reaction_saturation_mM), log_sub_c),
         0.0,
     )
-    log_driven_high = (
-        xp.log(safe_mult_dr)
-        + xp.log(safe_rate_dr)
-        + log_vol
-        + log_phi_all
-        + catalysis_log
-        - log_sat_dr
-    )
+    log_driven_high = log_driven_scale + log_phi_all + catalysis_log - log_sat_dr
     driven = xp.where(
         driven_high,
         xp.exp(xp.where(driven_high, log_driven_high, 0.0)),
@@ -2959,16 +2961,49 @@ def _barrier(x, *, xp):
 
 
 def _scaled_rate_over_denom(rate, denom, h, *, xp):
-    """Compute h * rate / denom without intermediate overflow, spurious underflow, or XLA
-    compile-time reassociation of (h * rate) / denom into subnormal (h / denom) * rate."""
-    mul_first = xp.logical_xor(h <= 1.0, rate <= 1.0) | (
-        (h <= 1.0) & (rate > 1e-150) & (denom < 1e-150)
+    """Compute h * rate / denom without intermediate overflow, subnormal FTZ flush, or XLA
+    compile-time reassociation / reciprocal-constant folding."""
+    is_zero = (rate == 0.0) & xp.isfinite(h) & (h >= 0.0) & xp.isfinite(denom) & (denom > 0.0)
+    ord_box = (
+        (rate >= 1e-100)
+        & (rate <= 1e100)
+        & (denom >= 1e-100)
+        & (denom <= 1e100)
+        & (h >= 1e-100)
+        & (h <= 1e100)
     )
-    r_mul = xp.where(mul_first, rate, 0.0)
-    r_div = xp.where(mul_first, 0.0, rate)
-    h_r_mul = _barrier(h * r_mul, xp=xp)
-    r_div_over_d = _barrier(r_div / denom, xp=xp)
-    return xp.where(mul_first, h_r_mul / denom, h * r_div_over_d)
+    use_ord = is_zero | ord_box
+    finite_pos = (
+        xp.isfinite(rate)
+        & (rate > 0.0)
+        & xp.isfinite(denom)
+        & (denom > 0.0)
+        & xp.isfinite(h)
+        & (h > 0.0)
+    )
+    use_log = (~use_ord) & finite_pos
+    use_raw = ~(use_ord | use_log)
+
+    h_ord = xp.where(ord_box, h, 1.0)
+    r_ord = xp.where(ord_box, rate, 0.0)
+    d_ord = xp.where(ord_box, denom, 1.0)
+    ord_val = h_ord * (r_ord / d_ord)
+
+    h_log = xp.where(use_log, h, 1.0)
+    r_log = xp.where(use_log, rate, 1.0)
+    d_log = xp.where(use_log, denom, 1.0)
+    log_arg = (xp.log(h_log) + xp.log(r_log)) - xp.log(d_log)
+    log_over = use_log & (log_arg > 709.782712893384)
+    log_in = use_log & (log_arg >= -708.0) & (log_arg <= 709.782712893384)
+    log_val = xp.where(
+        log_over, xp.inf, xp.where(log_in, xp.exp(xp.where(log_in, log_arg, 0.0)), 0.0)
+    )
+
+    h_raw = xp.where(use_raw, h, 0.0)
+    r_raw = xp.where(use_raw, rate, 0.0)
+    d_raw = xp.where(use_raw, denom, 1.0)
+    raw_val = h_raw * (r_raw / d_raw)
+    return xp.where(use_ord, ord_val, xp.where(use_log, log_val, raw_val))
 
 
 def _h_consumption_load(net, forward, reverse, safe_denom, h, *, xp):
@@ -3112,20 +3147,23 @@ def _extended_half_step_terms(
     net = _extended_network(p, multiplier, xp=xp, volumes=volumes)
     n = node_amounts(state, p, xp=xp)
     buf = _extended_buffer_context(state, net, p, xp=xp)
+    extreme_h = (h < 1e-290) | (h > 1e290)
+    h_stage = xp.where(extreme_h, 0.0, h)
+
     def stage_dn_single(rate):
-        big = xp.abs(rate) > 1e300
-        return h * _change(xp.where(big, 0.0, rate), net, xp=xp) + _change(
+        big = (xp.abs(rate) > 1e300) | extreme_h
+        return h_stage * _change(xp.where(big, 0.0, rate), net, xp=xp) + _change(
             _barrier(h * xp.where(big, rate, 0.0), xp=xp), net, xp=xp
         )
 
     def stage_dn_pair(r1, r2):
-        big = (xp.abs(r1) > 1e300) | (xp.abs(r2) > 1e300)
+        big = (xp.abs(r1) > 1e300) | (xp.abs(r2) > 1e300) | extreme_h
         norm = 0.25 * (xp.where(big, 0.0, r1) + xp.where(big, 0.0, r2))
         scaled = 0.25 * (
             _barrier(h * xp.where(big, r1, 0.0), xp=xp)
             + _barrier(h * xp.where(big, r2, 0.0), xp=xp)
         )
-        return h * _change(norm, net, xp=xp) + _change(scaled, net, xp=xp)
+        return h_stage * _change(norm, net, xp=xp) + _change(scaled, net, xp=xp)
 
     if buf is None:
         s1, ok1, l1, rho1, g1 = _extended_stage_rates(n, net, p, h, xp=xp)
@@ -3139,7 +3177,13 @@ def _extended_half_step_terms(
         s2, ok2, l2, rho2, _, g2 = _extended_stage_rates_buffered(y2, net, p, h, buf, xp=xp)
         y3 = n + stage_dn_pair(s1.rate, s2.rate)
         s3, ok3, l3, rho3, _, g3 = _extended_stage_rates_buffered(y3, net, p, h, buf, xp=xp)
-    big123 = (xp.abs(s1.rate) > 1e300) | (xp.abs(s2.rate) > 1e300) | (xp.abs(s3.rate) > 1e300)
+    big123 = (
+        (xp.abs(s1.rate) > 1e300)
+        | (xp.abs(s2.rate) > 1e300)
+        | (xp.abs(s3.rate) > 1e300)
+        | extreme_h
+    )
+    h_ext_norm = xp.where(big123, 0.0, h)
     extent = xp.where(
         big123,
         (
@@ -3148,7 +3192,7 @@ def _extended_half_step_terms(
             + 4.0 * _barrier(h * xp.where(big123, s3.rate, 0.0), xp=xp)
         )
         / 6.0,
-        h
+        h_ext_norm
         * (
             xp.where(big123, 0.0, s1.rate)
             + xp.where(big123, 0.0, s2.rate)
@@ -3245,7 +3289,13 @@ def _extended_half_step_terms(
     )
     entry_potential = potential[net.entry_row, net.node[:, None]]
     share = -extent * species_sum(xp.moveaxis(net.entry_nu * entry_potential, 1, 0), xp=xp)
-    q_big = (xp.abs(s1.rate) > 1e290) | (xp.abs(s2.rate) > 1e290) | (xp.abs(s3.rate) > 1e290)
+    q_big = (
+        (xp.abs(s1.rate) > 1e290)
+        | (xp.abs(s2.rate) > 1e290)
+        | (xp.abs(s3.rate) > 1e290)
+        | extreme_h
+    )
+    h_q_norm = xp.where(q_big, 0.0, h)
     quadrature = xp.where(
         q_big,
         net.RT
@@ -3258,7 +3308,7 @@ def _extended_half_step_terms(
             * xp.where(q_big, s3.affinity, 0.0)
         )
         / 6.0,
-        h
+        h_q_norm
         * net.RT
         * (
             xp.where(q_big, 0.0, s1.rate) * s1.affinity
@@ -3468,7 +3518,9 @@ def _extended_one_way_moves(gross, multiplier, h, p, labels, *, xp=jnp):
     """Overflow-safe FR-89 counterpart of ``one_way_moves`` on large unidirectional fluxes."""
     net = _extended_network(p, multiplier, xp=xp)
     (f1, r1), (f2, r2), (f3, r3) = gross
-    f_big = (f1 > 1e300) | (f2 > 1e300) | (f3 > 1e300)
+    extreme_h = (h < 1e-290) | (h > 1e290)
+    f_big = (f1 > 1e300) | (f2 > 1e300) | (f3 > 1e300) | extreme_h
+    h_f_norm = xp.where(f_big, 0.0, h)
     forward = xp.where(
         f_big,
         (
@@ -3477,11 +3529,12 @@ def _extended_one_way_moves(gross, multiplier, h, p, labels, *, xp=jnp):
             + 4.0 * _barrier(h * xp.where(f_big, f3, 0.0), xp=xp)
         )
         / 6.0,
-        h
+        h_f_norm
         * (xp.where(f_big, 0.0, f1) + xp.where(f_big, 0.0, f2) + 4.0 * xp.where(f_big, 0.0, f3))
         / 6.0,
     )
-    r_big = (r1 > 1e300) | (r2 > 1e300) | (r3 > 1e300)
+    r_big = (r1 > 1e300) | (r2 > 1e300) | (r3 > 1e300) | extreme_h
+    h_r_norm = xp.where(r_big, 0.0, h)
     reverse = xp.where(
         r_big,
         (
@@ -3490,7 +3543,7 @@ def _extended_one_way_moves(gross, multiplier, h, p, labels, *, xp=jnp):
             + 4.0 * _barrier(h * xp.where(r_big, r3, 0.0), xp=xp)
         )
         / 6.0,
-        h
+        h_r_norm
         * (xp.where(r_big, 0.0, r1) + xp.where(r_big, 0.0, r2) + 4.0 * xp.where(r_big, 0.0, r3))
         / 6.0,
     )
