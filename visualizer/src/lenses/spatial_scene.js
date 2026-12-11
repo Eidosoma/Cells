@@ -606,6 +606,7 @@ export class ArmScene {
 
   setColours(colours) {
     this.colours = colours;
+    this.paintedAt?.fill(-1); // every tone written again here: the value's colours with it at the next placing
     for (const form of this.forms.values()) {
       form.parts.forEach((item, k) => form.mesh.setColorAt(k, this.toneOf(item.shape, item.part)));
       if (form.mesh.instanceColor) form.mesh.instanceColor.needsUpdate = true;
@@ -620,6 +621,7 @@ export class ArmScene {
   setTheme(dark) {
     this.dark = dark;
     this.blankColour.set(BLANK[dark ? "dark" : "light"][0]);
+    this.paintedAt?.fill(-1); // every shape painted again at the next placing: the look of no value is another grey
     for (const material of this.materials.values()) setTheme(material, dark);
     for (const body of this.bodies) setTheme(body.clear, dark);
     for (const drawing of this.drawings) drawing.setTheme(dark);
@@ -628,6 +630,7 @@ export class ArmScene {
   /** The scale that colours the picture, made again for the page's theme (src/lenses/spatial_colour.js). */
   setScale(scale) {
     if (this.colouring) this.colouring.scale = scale;
+    this.paintedAt?.fill(-1); // every shape painted again on the new scale
   }
 
   /**
@@ -638,7 +641,13 @@ export class ArmScene {
    * (`colourSlots`) and, for a quantity of members, the member's (`memberAt`): nothing is read for a member not shown.
    */
   paint(time, side) {
-    const { run, rgb } = this, { trackId, scale, memberAt } = this.colouring;
+    const { run, rgb } = this, { trackId, scale, memberAt } = this.colouring, n = this.shapes.length;
+    // What each shape was painted with last (its colour, or the look of no value: -1 where it was never painted), and
+    // which shapes take another now: only those are written, and a form's colours are sent to the card only where one of
+    // its parts changed (section 18.23). Between two saved rows of a quantity held as it was, nothing is written.
+    // In 64 bits, as the scale gives them: a colour held in 32 would never be found the same again.
+    const painted = (this.paintedRGB ??= new Float64Array(3 * n)), at = (this.paintedAt ??= new Int8Array(n).fill(-1)), changed = (this.paintChanged ??= new Uint8Array(n));
+    changed.fill(0);
     for (let i = 0; i < this.shapes.length; i += 1) {
       if (!this.covered[i] || !this.shown[i] || this.drawingOf[i]) continue; // a drawing of its own colours itself
       const all = this.colourRow(time, side), values = all?.values ?? null;
@@ -655,14 +664,21 @@ export class ArmScene {
         ok = found.value !== undefined && scale.at(found.value, rgb) !== null;
       }
       this.blankAt[i] = ok ? 0 : 1;
-      if (ok) this.valueColour[i].setRGB(rgb[0], rgb[1], rgb[2], T.SRGBColorSpace);
+      const same = ok ? at[i] === 0 && painted[3 * i] === rgb[0] && painted[3 * i + 1] === rgb[1] && painted[3 * i + 2] === rgb[2] : at[i] === 1;
+      if (same) continue;
+      changed[i] = 1;
+      at[i] = ok ? 0 : 1;
+      if (ok) {
+        painted.set(rgb, 3 * i);
+        this.valueColour[i].setRGB(rgb[0], rgb[1], rgb[2], T.SRGBColorSpace);
+      }
     }
     for (const form of this.forms.values()) {
       if (form.finish === "faded") continue;
       let painted = false, looked = false;
       for (let k = 0; k < form.parts.length; k += 1) {
         const item = form.parts[k], i = item.si;
-        if (!this.covered[i] || item.part === "tick" || item.own || !this.shown[i]) continue; // a part of its own tone keeps it
+        if (!changed[i] || !this.covered[i] || item.part === "tick" || item.own || !this.shown[i]) continue; // a part of its own tone keeps it
         const blank = this.blankAt[i];
         if (form.look.getZ(k) !== blank) {
           form.look.setZ(k, blank);
@@ -672,17 +688,18 @@ export class ArmScene {
         form.mesh.setColorAt(k, blank ? this.blankColour : this.valueColour[i]);
         painted = true;
       }
-      if (painted) form.mesh.instanceColor.needsUpdate = true;
+      if (painted) (form.mesh.instanceColor.needsUpdate = true), (this.colourUploads = (this.colourUploads ?? 0) + 1);
       if (looked) form.look.needsUpdate = true;
     }
     for (let k = 0; k < this.rings.length; k += 1) {
       const i = this.rings[k].index;
+      if (this.covered[i] && !changed[i]) continue;
       this.rings[k].tint(!this.covered[i] ? this.colours.mark : this.blankAt[i] ? this.blankColour : this.valueColour[i]);
     }
     // A shape's swept form takes its colour, or the look of no value; one the quantity does not cover keeps its tone.
     for (let k = 0; k < this.bodies.length; k += 1) {
       const body = this.bodies[k], i = body.index;
-      if (this.covered[i] && this.shown[i]) body.tint(this.blankAt[i] ? null : this.valueColour[i]);
+      if (changed[i] && this.covered[i] && this.shown[i]) body.tint(this.blankAt[i] ? null : this.valueColour[i]);
     }
     for (let k = 0; k < this.drawings.length; k += 1) {
       const drawing = this.drawings[k];

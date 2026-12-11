@@ -880,6 +880,8 @@ export class SpatialCard {
     const fill = Boolean(all?.open) && (!view.player.playing || now - (all.filled ?? -Infinity) > 250), lists = [];
     const chosen = track.members ? view.memberOf(track.id)?.member_id : null;
     view.arms.forEach((arm, k) => {
+      // A card made for other arms (the arms changed, its chrome not yet built again): nothing written in it.
+      if (!cells[k]) return;
       const mine = arm.run.tracks.get(track.id);
       // A track of many entities has no one value: each part's own is in its panel. A population's track has one for
       // each of its members, which are never counted here as the run's: each member's own is in its panel.

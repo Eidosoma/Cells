@@ -273,7 +273,8 @@ class CellsViewer extends HTMLElement {
       // their places: read after those writes, each frame's read laid the whole page out again (100 ms a frame at 32
       // bodies of five parts, 9 December 2026). Where none was read this frame (a layout asked outside one), at once.
       this.labels.blocked = () => this.blockedNow ?? this.blockedRects();
-      this.stage.onTick(() => ((this.blockedNow = this.blockedRects()), false));
+      // Only where a label stands to be placed: with none, nothing of the page's layout is read at a frame (section 18.23).
+      this.stage.onTick(() => ((this.blockedNow = this.labels.wanted() ? this.blockedRects() : null), false));
       this.stage.afterRender.add(() => (this.labels.layout(), (this.blockedNow = null)));
       this.stage.afterRender.add(() => this.updateScaleBar());
       this.stage.onTick((dt, time, real) => this.current?.update(dt, time, real) || false);
@@ -503,6 +504,14 @@ class CellsViewer extends HTMLElement {
         const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: this.localPage(), unlisted: pack.unlisted === true, root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still"), species: this.model.raw.species || [], hints: true, fetches: pack.fetches ?? null }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
         lens.onChrome = () => {
           if (this.current === lens) this.renderChrome();
+        };
+        // What a read that ended asks of the page (a field's row, an exchange's stretch, every body's trail, a check's verdict):
+        // the chrome built once, after the next frame is drawn, however many such reads end before it, so that a picture
+        // waits for no chrome and no read's words are built twice (VIEWER_AND_PACKAGER.md, section 18.23). A chrome built in
+        // between takes its place. The field's words of what is drawn are the legend's alone: the legend is drawn again.
+        lens.onChromeSoon = () => this.current === lens && this.chromeSoon();
+        lens.onLegend = () => {
+          if (this.current === lens) this.renderLegend();
         };
         // The page's own scene, in which a play package's cards find the viewer's Laws library and Engine map, to resolve the
         // pieces a run names and to address their cards and places (src/lenses/spatial_modelled.js, libraryOf).
@@ -1309,7 +1318,28 @@ class CellsViewer extends HTMLElement {
 
   // ------------------------------------------------------------ rendering the interface
 
+  /**
+   * The chrome built once after the next frame is drawn (a read's notification: lens.onChromeSoon): asked for any number of
+   * times before then, it is built once; a chrome built meanwhile (renderChrome) takes its place.
+   */
+  chromeSoon() {
+    if (this.chromeLater) return;
+    this.chromesAsked = (this.chromesAsked ?? 0) + 1;
+    const later = (this.chromeLater = { frame: requestAnimationFrame(() => (later.timer = setTimeout(() => {
+      if (this.chromeLater !== later) return;
+      this.chromeLater = null;
+      this.renderChrome();
+    }, 0))) });
+  }
+
   renderChrome() {
+    // A chrome asked for soon is this one.
+    if (this.chromeLater) {
+      cancelAnimationFrame(this.chromeLater.frame);
+      clearTimeout(this.chromeLater.timer);
+      this.chromeLater = null;
+    }
+    this.chromesBuilt = (this.chromesBuilt ?? 0) + 1;
     // While a press is held on the species switch, its pill or a row of its list, the chrome waits to be drawn again until the
     // press is let go (start(), above): a button or a row replaced between a press and its release never receives the click.
     // A slow machine draws the chrome again at moments no press foresees: when the look steps down after slow frames

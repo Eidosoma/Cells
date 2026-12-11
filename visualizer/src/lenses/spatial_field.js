@@ -690,7 +690,10 @@ export class FieldGuest {
    * nothing of the scene's own changes.
    */
   fit(scene) {
-    const pixels = scene.pixelsPerUnit?.() ?? 0;
+    // The picture's pixels to one of the run's units: the scene's pixels to one of the picture's, at the scene's scale (as a
+    // body's own: spatial_body.js). Without the scale (until 11 December 2026) a grid small on the screen was read finer
+    // than the document's rule asks (section 18.23).
+    const pixels = (scene.pixelsPerUnit?.() ?? 0) * (scene.scale ?? 1);
     if (Math.abs(pixels - this.source.pixels) > 1e-9 * Math.max(1, pixels)) {
       this.source.pixels = pixels;
       if (this.epoch?.grid) queueMicrotask(() => this.onRead?.()); // placed again: the level may change with the size
@@ -1034,7 +1037,8 @@ export class FieldChoice {
       guest.source.asked = this.factor;
       guest.source.member = this.memberOf(field);
       guest.onRead = () => view.guestRead?.(); // the playhead shown again once a read is done (never waited for)
-      guest.onSaid = () => view.onChrome?.();
+      // What the guest says of what it draws (a row being read, the time a picture is of) is the legend's: drawn again alone.
+      guest.onSaid = () => (view.onLegend ? view.onLegend() : view.onChrome?.());
       guest.checks = view.checks ?? null; // a saved row is drawn only once its run's whole check holds it (spatial_checks.js)
       guest.set({ room: this.rooms.get(arm.run), point: this.pointFor(arm), normal: sliceNormal(this.axis, this.turn), value: this.value });
       guest.paint(this.scale, dark);

@@ -453,7 +453,12 @@ export class SpatialLens {
       this.show(true);
     }
     this.checks.start(); // each run's whole check, once its first picture is drawn
-    this.onChrome?.();
+    // The package's first picture: its chrome after it is drawn, so that the bodies wait for no card (section 18.23). Arms
+    // the visitor chose since (a comparison, a run): at once, as before, so that no frame reads a card of the arms before
+    // (its table has a cell for each arm that was shown).
+    if (this.builtOnce) this.onChrome?.();
+    else this.chromeSoon();
+    this.builtOnce = true;
   }
 
   /**
@@ -572,7 +577,13 @@ export class SpatialLens {
   /** A path's colours are read: the frame is drawn again, and the legend's words follow. */
   pathPainted() {
     this.stage?.invalidate?.();
-    this.onChrome?.();
+    this.chromeSoon();
+  }
+
+  /** The chrome after a read that ended: once, after the next frame (the page's onChromeSoon); at once where the page gives none. */
+  chromeSoon() {
+    if (this.onChromeSoon) this.onChromeSoon();
+    else this.onChrome?.();
   }
 
   /**
@@ -697,7 +708,7 @@ export class SpatialLens {
       return Promise.resolve();
     }
     this.reading = true;
-    this.onChrome?.();
+    this.chromeSoon(); // "being read", after the next frame: the picture waits for no card
     const arms = this.arms, member = this.memberOf(id);
     this.colourRefusal = null;
     // Each arm's range (src/spatial/range.js): of a quantity of one number from the index, of the member chosen its own,
@@ -724,7 +735,7 @@ export class SpatialLens {
         this.colouring = { trackId: id, track, member, ranges, scale: this.scaleFor(track, ranges, member) };
         this.recolour();
       }
-      this.onChrome?.();
+      this.chromeSoon(); // a read that ended: once, after the next frame
     });
   }
 
@@ -1053,10 +1064,7 @@ export class SpatialLens {
     const time = this.player.time, side = this.player.side;
     const moved = this.player.playing && !jumped && this.shown.time !== null && this.shown.side === "at" && side === "at" ? { from: this.shown.time, to: time } : null;
     const ready = this.arms.map((arm) => {
-      const needs = new Set(), keep = new Set(), at = this.timeOf(arm);
-      for (const id of arm.run.tracks.keys()) arm.run.touch(id, at, side, needs, keep);
-      // And the static arrays of each domain's epoch then (a surface's: what joins what, its vertices where they stand still).
-      for (const domain of arm.run.domains.values()) domain.touch(at, side, needs, keep);
+      const at = this.timeOf(arm), { needs, keep } = this.touched(arm, at, side);
       // And a field on a grid's bricks (spatial_field.js, FieldGuest.asks) and an exchange's stretch's rows
       // (spatial_exchange.js, ExchangeGuest.asks): asked for there, their resources kept, and never waited for here.
       this.fields.of(arm)?.asks(at, side, keep);
@@ -1088,6 +1096,80 @@ export class SpatialLens {
     if (this.exchanges.id) this.exchanges.sayTotals(); // a body's card says its total again where the stretch's rows changed
     this.readout();
     this.stage?.invalidate?.();
+  }
+
+  /**
+   * What an arm's own rows need at a time: every track's resources and the static arrays of each domain's epoch (a
+   * surface's: what joins what, its vertices where they stand still), as the reader's touch finds them: { needs, keep }.
+   * Asked of the reader again only where they can have changed (section 18.23). What a track touches is, of each array of
+   * its entry in the segment its stream stands in, the chunks of the saved rows the time stands on or between (the row
+   * before too, where a value held from it is asked just before a sample), and the chunks of its stream's times; and its
+   * entry's statics. So where every stream stands in the same segment, on a saved row or between two as it stood, and each
+   * of those arrays' chunks of the rows about the time (the row the time stands on or after, the one before and the one
+   * after) are the chunks they were, on the same side, and every domain is in the same epoch, the tracks touch what they
+   * touched: the resources kept then are kept
+   * again, once each is found still read (one let go meanwhile, by another read's eviction, asks the reader again: a frame
+   * is never placed from rows let go). A run of populations (whose members' tables are touched by their lives) is asked
+   * every time, and so is a time outside what a stream recorded.
+   */
+  touched(arm, at, side) {
+    const run = arm.run, key = this.rowsKey(run, at, side), last = arm.touched;
+    if (key !== null && last?.key === key) {
+      let held = true;
+      for (const name of last.keep) if (!run.store.isRead(name)) held = false;
+      if (held) {
+        this.touchesSpared = (this.touchesSpared ?? 0) + 1;
+        return { needs: new Set(), keep: new Set(last.keep) };
+      }
+    }
+    const needs = new Set(), keep = new Set();
+    for (const id of run.tracks.keys()) run.touch(id, at, side, needs, keep);
+    for (const domain of run.domains.values()) domain.touch(at, side, needs, keep);
+    arm.touched = key !== null && !needs.size ? { key, keep: new Set(keep) } : null;
+    return { needs, keep };
+  }
+
+  /**
+   * Where each of a run's streams stands at a time, as the chunks its touch reads (touched, above), in one string; null
+   * where that cannot be said without reading (a stream's times not read yet), outside what a stream recorded, or where
+   * the run has populations. Read through the reader's own segmentAt, locate and the store's chunkOf, which read nothing.
+   */
+  rowsKey(run, at, side) {
+    if (run.populations?.size || typeof run.segmentAt !== "function" || typeof run.locate !== "function") return null;
+    const streams = this.streamArrays(run);
+    let key = side;
+    for (const [stream, bySegment] of streams) {
+      const segment = run.segmentAt(stream, at, side);
+      if (!segment) {
+        key += "|-";
+        continue;
+      }
+      const where = run.locate(segment, at);
+      if (!where || where.outside) return null;
+      // On a saved row, or between it and the next: the touch reads the one row, or the two (turned on 11 December 2026:
+      // a time just past a chunk's last row kept the touch of the row alone, without the next row's chunk).
+      key += `|${segment.id}${where.next === undefined ? "=" : "~"}`;
+      for (const id of [segment.timeId, ...(bySegment.get(segment.id) ?? [])]) key += `:${run.store.chunkOf(id, where.row - 1)},${run.store.chunkOf(id, where.row)},${run.store.chunkOf(id, where.row + 1)}`;
+    }
+    for (const domain of run.domains.values()) key += `|${domain.epochAt?.(at, side)?.epoch_id ?? "-"}`;
+    return key;
+  }
+
+  /** A run's streams, each with the arrays of its tracks' entries in each of its segments: Map(stream → Map(segment id → [array id])), made once. */
+  streamArrays(run) {
+    const made = (this.arraysOfStreams ??= new WeakMap());
+    if (made.has(run)) return made.get(run);
+    const streams = new Map();
+    for (const track of run.tracks.values()) {
+      const bySegment = streams.get(track.stream) ?? streams.set(track.stream, new Map()).get(track.stream);
+      for (const [segmentId, entry] of track.entries ?? []) {
+        const ids = bySegment.get(segmentId) ?? bySegment.set(segmentId, new Set()).get(segmentId);
+        for (const id of Object.values(entry?.arrays ?? {})) ids.add(id);
+      }
+    }
+    for (const bySegment of streams.values()) for (const [segmentId, ids] of bySegment) bySegment.set(segmentId, [...ids]);
+    made.set(run, streams);
+    return streams;
   }
 
   /**
@@ -1543,7 +1625,7 @@ export class SpatialLens {
   exchangeRead() {
     if (!this.built) return;
     this.guestRead();
-    this.onChrome?.();
+    this.chromeSoon();
   }
 
   /**
@@ -1854,7 +1936,7 @@ export class SpatialLens {
     this.trail();
     if (this.active) this.show(true);
     this.stage?.invalidate?.();
-    this.onChrome?.();
+    this.chromeSoon();
   }
 
   /** The page laid its cards out again: where the workbench stands at the picture's right, the picture is fitted to the room it leaves. */

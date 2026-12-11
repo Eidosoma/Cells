@@ -4203,3 +4203,208 @@ is asked for. At 256 bodies on the larger grid the whole picture plays at 88 ms 
 where the bodies alone play at 37 to 38 ms and 24 to 26 ms (18.18): the volume, the marks and the trails of 256
 bodies are what the difference is made of, and the first picture waits on the larger field (10 to 11 s). Not measured:
 which of the three costs most at 256 bodies, and anything on a machine without a graphics card.
+
+### 18.23 What a frame costs, and why: the view's first speed round, 11 December 2026
+
+The owner chose a first round of four things, all the view's own, none of which changes what is drawn: the page's own
+work off a playing frame's path, the bodies coloured by a quantity, the first picture waiting for nothing but the
+bodies, and the volume's march. The reader, its contract and the packager are not changed in this round (revision 2.0
+is with the engine's lead); what the rest would ask of the reader is written down at the end, call by call.
+
+**Where the round began.** The lane's lead measured `bodies-in-medium` as its own shapes, the viewer's own opening with
+one thing added at a time, on a busy machine (load 14 to 21: a difference under about 3 ms is noise), the median
+between frames:
+
+| | 256 bodies, a grid of 128 cells an axis | 32 bodies, a grid of 16 by 8 by 4 |
+| --- | --- | --- |
+| The bodies alone | 26.9 ms (first picture 1.3 s) | 17.8 ms (0.5 s) |
+| With the field as a volume | 40.0 ms | 18.2 ms |
+| With what moved marked | 36.1 ms (first picture 3.3 s) | 19.0 ms (1.4 s) |
+| With the bodies coloured by a quantity | 48.7 ms | 17.9 ms |
+| The whole, opened by the hint alone | 95.3 ms, the page's own work in a frame 57.5 ms; first picture 15.5 s (10.1 s on a quiet machine) | 24.1 ms; first picture 2.5 s |
+
+He profiled the whole picture's playing frames: at 256 bodies by their models, the page's chrome built again while
+playing (`renderChrome`, `lengthWords`, `width`, `addable`, `caveatInLegend`, `append`: about 19 % of the sampled
+time) and the grid's reads (`boxOf`, `rowInto`, 8 %); at 256 as shapes, the reader's `touch` (2,570 calls a frame) and
+the exchange's sums. The lead's script, with the whole by the bodies' models and the counts below beside it, is the
+round's `measure.sh` (scratch, `agent-speed-1/`): run on the tree before the round and on the round's, its tables stand
+side by side. Nothing in this section is a time taken for the record; the counts are counts.
+
+**What a playing frame asked, counted** (60 playing frames of the whole picture by its hint, played from 0.25 s and
+begun again where the run ends, on the tree before the round and on the round's head; the round's scratch tool
+`counts.mjs`, which wraps the page's and the reader's calls and counts them; each a call a frame):
+
+| A playing frame | 256 as shapes, before | after | 256 by their models, before | after | 32 by their models, before | after |
+| --- | --- | --- | --- | --- | --- | --- |
+| The reader's `touch` | 2,013 | 493 | 2,120 | 707 | 209 | 36 |
+| The reader's `sample` | 390 | 283 | 536 | 473 | 323 | 326 |
+| The reader's `alive` | 350 | 333 | 2,569 | 2,569 | 261 | 261 |
+| The reader's `entitiesAt` (inside its `framesAt`) | 1.4 | 1.3 | 1,836 | 1,836 | 188 | 188 |
+| The page's chrome built in the 60 frames | 10 | 0 | 10 | 0 | 6 | 0 |
+| The page's layout read for what covers the picture | 9.7 | 9.6 | 9.9 | 9.9 | 9.3 | 9.3 |
+
+Each chrome built before was the whole card, its workbench's lists and the layout they read, asked by the field's guest
+where its words changed; after, the legend alone is drawn where they change (about one frame in fifteen). What covers
+the picture is read at a frame where a label stands to be placed, as in all of these (the package's note of invented
+numbers is one); where none stands it is no longer read. The `alive` and `entitiesAt` calls are the reader's own
+(`framesAt` calls `entitiesAt` for each track; each body's life is asked of the reader): the asks below.
+
+**What was built, each with its rule.**
+
+1. *The chrome off the frame's path* (`src/ui/viewer.js`, `src/lenses/spatial.js`, `spatial_field.js`,
+   `spatial_checks.js`, `spatial_presets.js`, `spatial_card.js`). A read that ends (a path's colours, an exchange's
+   stretch, every body's trail, the colour's range, a check begun, a preset's camera clamped, the package's first
+   picture drawn) asks for the chrome *soon* (`lens.onChromeSoon`, the viewer's `chromeSoon`): it is built once, after
+   the next frame is drawn, however many such reads end before it, and a chrome built meanwhile takes its place. So the
+   first picture waits for no card. The field's words (a row being read or checked, the time a picture drawn last is
+   of, the level read) are the legend's: where they change, the legend alone is drawn again (`lens.onLegend`); the
+   card's line of the field is written in place by the readout at each placing, as it was. What still builds the whole
+   chrome at once is what the visitor does (a choice, a press, a seek; arms chosen after the first picture, so that no
+   frame reads a card made for the arms before, and a card's row written for an arm it has no cell for is left alone)
+   and a check's end.
+2. *The reader's touch, asked again only where the rows a frame needs can have changed* (`SpatialLens.touched`,
+   `rowsKey`). What a track's touch finds at a time is the chunks of the saved rows its stream's segment stands between
+   (the reader's `locate`) and its entry's statics; a domain's, its epoch's. So the view keys a time by each stream's
+   segment and the chunks of the rows before, at and after the time in each of the segment's arrays, each domain's
+   epoch, and the side; where the key is the last touch's and every resource kept then is still read
+   (`store.isRead`), the resources are kept again and nothing is asked. A resource let go meanwhile (by another read's
+   eviction) asks the reader again: a frame is never placed from rows let go. A run of populations is asked every
+   time. Held by a Node test (three packages packed into small chunks, swept through every saved time, the middle after
+   it and just before the next, on each side, forwards and back: the view's needs and keeps are the whole touch's at
+   every one; a key planted blind to whether the time is on a saved row or between two, as it was first written, is
+   found by the sweep; a resource let go asks again; a touch planted to keep without looking is found by the never-draw
+   rule "a frame placed from rows let go") and by the browser row `speed: frame`.
+3. *The labels' layout* (`src/core/labels.js`, `viewer.js`): what covers the picture is read at a frame's start, and
+   the labels placed, only where a label stands to be placed.
+4. *The bodies coloured by a quantity* (`ArmScene.paint`, `spatial_scene.js`): a shape's colour is written only where
+   it changed (each shape's last colour kept in 64 bits, as the scale gives it), and a form's instance colours are sent
+   to the graphics card only where one of its parts changed. Between two saved rows of a quantity held as it was,
+   nothing is written. Held by a Node test (placed twice at one time, nothing is sent the second time; placed at
+   another, what is sent is what a whole repaint writes; planted, a colour kept from before is found).
+5. *The volume's march* (`VOLUME_FRAGMENT`, `spatial_field_grid.js`). The rule: each pixel's ray takes
+   `min(uSpSteps, max(1, ceil(1.5 x its chord through the box, in cells of the level drawn)))` steps, where `uSpSteps`
+   is, as before, 1.5 times the box's diagonal in those cells (at most 2,048). A ray that crosses a corner of the box
+   takes a few steps where it took the diagonal's count; the step along a ray is never longer than two thirds of a cell.
+   Said plainly: the steps follow the ray's own length through the box, in cells of the level drawn; they reach the
+   screen only through that level, which the box's size on the screen chooses (a box small on the screen is drawn at a
+   coarser level, of fewer cells, and so of fewer steps). A step finer than a pixel's depth is not taken away by this
+   rule. How opaque a length of the volume is stays the picture's own; only the sum along a ray moves with its step.
+6. *The level's choice* (`FieldGuest.fit`, `spatial_field.js`). The case was built: the guest was told the scene's
+   pixels to one of the picture's units, without the scene's scale, where the bodies' own code multiplies by it; a grid
+   ten pixels to a picture's unit drawn at a thousandth of its size was read at its finest level where the rule asks for
+   its coarsest. Mended: the pixels to one of the run's units are the scene's pixels to a picture's unit times its
+   scale. Held by a row of the Node test of a field on a grid (planted, the scale left out reads level 0 again). The
+   scene's scale in `bodies-in-medium` is about 0.0002 of a picture's unit to a nanometre, so the mend is not idle there:
+   it reads a coarser level only where the box spans fewer pixels than half its cells (fewer than 64 at 128 cells), where
+   a cell is under half a pixel. At the fixtures' openings, and with the camera four times further, the level read is the
+   finest in both trees (the pictures below). It is the one mend of the round that can change what is drawn, built
+   because the brief asked for it: the rule in the document is what it now follows.
+
+**What is drawn: the pictures** (the round's scratch `pictures.mjs` and `picdiff.mjs`, beside `measure.sh`, run again
+by anyone with two trees). Each case was pictured by the tree before the round (`702176cf1`) and by the round's,
+the same address at the same time, reached by a seek from another time (so that what a frame reads, keeps and paints
+after another frame is what is pictured), served by each tree's own server to one browser on the graphics card, and
+compared pixel for pixel: the bodies, the slice, the volume, the marks, the trails, the card, the colour and the whole
+picture by its hint, at 32 bodies and at 256. The tree before was pictured twice, so that its own noise between two
+loads stands beside (the 32 bodies stacked in the middle of `bodies-in-medium` are drawn a little differently at each
+load: a band six pixels about what differs between its two loads is left out). And two more trees were pictured to
+part the causes: the round's with the march as before, and the round's with the march and the page's file
+(`viewer.js`) as before. What they say:
+
+- *The picture itself* (the bodies, the slice, the marks, the trails, the card, the colour, at 32 and at 256 bodies) is
+  the same pixel for pixel outside the band, but for one to three pixels within a pixel or two of the band at 256
+  bodies (at most 5 of 255).
+- *The volume* differs by the march's step alone (the round's tree with the march as before draws the volume pixel for
+  pixel as before): at most 6 of 255 in a channel at 32 bodies (fewer than 300 pixels by more than 4), 8 at 256 bodies
+  (7 pixels by more than 4), 6 and 2 in the whole picture at 32 and at 256 bodies. The level read is the same in both
+  trees (the finest, at every case), and so are the steps a ray may take at most (28 at 32 bodies, 333 at 256).
+- *The page's own edges.* Where the chrome is built after the first frame, as it now is, the anti-aliased rounded edges
+  of the button back to the experiments, of the banner and, at times, of the tab of experiments are drawn differently
+  by the browser: on up to 104 pixels, at most 8 of 255 at 32 bodies and 18 of 255 at 256 (two pixels by more than 8),
+  where the tree before agrees with itself. The words, the places and the sizes of the chrome's parts are the same, to
+  a thousandth of a pixel, with the same classes and the same properties of the frame (read from the page at rest in
+  both trees); the round's tree with the page's file (`viewer.js`) as before draws them pixel for pixel as before, and
+  one that builds the chrome at the build's end at once (as before) leaves 17 pixels of the button's lower edge. So it
+  follows when the page builds its chrome; why the browser then draws those edges otherwise is not traced. The lead may
+  judge it: building the chrome at once at the build's end would take back most of it, and give the first picture one
+  card's build to wait for again.
+
+**The stated bounds: 8 of 255 in a channel where a volume is drawn; 18 of 255 on the anti-aliased edges of the page's
+own buttons; elsewhere none beyond the tree before's own noise (a stray pixel or three within two pixels of its band, at
+most 5 of 255, and 19 pixels of at most 2 of 255 once in the card's case).** A fault planted in the round's page (the camera a thousandth further, the volume's steps
+halved) is found by the same comparison (54 of 255 in the volume, 46 at the bodies' edges).
+
+**Where the colour's 22 ms went.** It was not found. In a run of the lead's own tool on a machine as loaded as his,
+the bodies coloured played no slower than the bodies alone (both within the noise of that load); in a profile of the
+coloured case the colour's own work (`ArmScene.paint`) is 1.3 % of the sampled time, with one typed read of every
+entity's value (`entitiesAt`) and one upload of 256 colours a frame, and the reader's `touch` (14 %) is common to every
+case. The lead's 22 ms is most likely the machine's load at the moment of that one case; his script, run again on a quiet
+machine, says. The colour was mended all the same (point 4): where the quantity's saved row has not changed, nothing is
+written.
+
+**Where the first picture's 10 s went** (the whole picture by its hint at 256 bodies, profiled from the address to the
+first frame drawn after the view is built; the profile's shares, never a measure). Before the round the chrome was built
+17 times before the first frame was drawn, and those builds were most of the sampled time: the card (the workbench's
+head and its list of what can be added, the events modelled, the paths' entities), then the chrome's own building and
+the layout it read. After the round it is built 6 times before the first frame, none of them asked by a read of the
+package: the page's own start (its lens set, the About part, the page's width seen twice, the list of experiments) and
+the package opened (its words). Between the view built and its first frame drawn the profile shows the renderer's own
+work and native time (shaders made for the first draw, most likely; not traced). The lead's script measures the first
+picture before and after. The waits found, and what each is now:
+
+- *The chrome before the first frame* (17 builds): after it, once, soon (point 1).
+- *Every body's trail, read one body after another; the marks' whole-run sum; the charts' series*: none is waited for
+  by the bodies; each is said as being read meanwhile ("Their places are being read", "Marks: being read").
+- *The field's first row and the check before it*: the field waits for the run's check to hold its row, said "Being
+  checked: drawn once the run's check holds it"; the bodies wait for neither.
+- *A model's file*: the body models are the page's own code, read with it; nothing waits on a file of theirs.
+- *The hint held against its runs*: the hint is read once every run is open and holds no read of its own; reading it
+  beside the runs would save one round trip (not done: small).
+- *The run's evidence*: the reader reads the document a run's provenance names as it opens the run, before the run can
+  be placed, though nothing of it is drawn; the bodies wait for it (the reader's, below).
+- *The fit of a small run*: a run of less than 16 MiB of arrays is read at five times to fit the picture to the whole
+  run, before the first picture; at 256 bodies only its start is read. Not changed: it is the framing.
+
+Held by the browser rows `speed: first`, at 32 bodies and at 256: the field's bricks held at the browser, and then every
+data file but the opening's own rows (the marks' whole-run sum, the trails, the charts' series, the field, the check),
+and the bodies drawn while they are held, each held thing said as being read, never as absent (planted: a field said
+absent while its bricks are held); and the run's evidence held, the page saying it is reading while the bodies wait.
+And by the row `speed: rest`: at rest after a play in which the field's words changed, the chrome built again at once
+says, word for word, what the page says (nothing the whole chrome once wrote at a field's change is left unsaid).
+
+**The two rows that failed now and then.** The card's follow row asked three writes of the run time in every play of
+1.5 s; a page starved of frames under the throttle with the card busy (two frames 1,730 ms apart) cannot give them.
+Reproduced with the page slowed twentyfold (the protocol's CPU throttle): the row as it was failed, two writes 1,565 ms
+apart; turned, it holds. (At that pace a frame comes less than four times a second, so its planted fault, a write at
+every frame, cannot be seen there: it is caught at the check's own pace.)
+The page was right (it writes at most four times a second, at a frame drawn, the quarter second counted from the end of
+its last writing); the row is now held to the frames the page drew: every frame that begins a third of a second or more
+after the end of the page's last writing, and moves the time shown, writes. The Node test of two runs
+lined up at an event waited a fixed 60 ms for the view to be built: under a slow reader (each read held back 40 ms) the
+lineups were none, as they are before the view is built; it now waits for the view's own word that it is built.
+
+**What was not done because it would be seen**, each with what it would gain: a volume marched at a step coarser than
+two thirds of a cell (fewer steps a pixel at 128 cells; a grainier volume); the fit of a small run read at its start
+alone (four reads fewer before the first picture; the picture framed on the start, which moving bodies may leave);
+shadows drawn once and kept while nothing moves (a frame's shadow pass; while playing everything moves, so little);
+trails of a long run thinned (fewer vertices drawn; a coarser trail).
+
+**What the reader would have to give**, call by call, for the round that follows:
+
+1. *One call over every track of a run* (`touch` given every track, or a call of its own), with a word of whether what
+   it finds is what it found at the last call: the view's key (`rowsKey`) and its look at every kept resource would go.
+2. *`framesAt` in one pass*: it calls `entitiesAt` for each track (1,836 calls a frame at 256 bodies by their models).
+3. *Each entity's life as an interval* (its birth and death in the run's times), so that `alive` is a comparison the
+   view makes once, not a call a body a frame (333 a frame at 256 bodies as shapes, 2,569 by their models).
+4. *The exchange's sums kept as they go*: a mark is summed from the run's start at every saved row, and `readEnds` sums
+   the whole run before a mark is drawn; a running sum, read once, would do for both.
+5. *Every body's places in one read* for the trails (one array of every body's positions over the run, or a stride of
+   it), in place of one read a body after another.
+6. *The grid's box without a copy*: `boxOf` and `rowInto` copy every cell of the box at a row's change, and the view
+   uploads it whole as 32-bit floats (8 MiB at 128 cells); a view of the chunk's own bytes, and which cells changed,
+   would let the view send only those.
+7. *The evidence read after the run opens* (or when it is asked for): it is read and parsed before the first picture,
+   and nothing of it is drawn.
+8. *The resolver's cache*: `src/spatial/resolver.js` fetches with `cache: "no-store"`, so a visitor fetches the whole
+   package again on every visit; a package's data files are named with their digests in its index, so they could be
+   kept.
