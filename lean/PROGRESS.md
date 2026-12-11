@@ -1,5 +1,30 @@
 # Cells proof comparisons
 
+<a id="moving-port-inventory"></a>
+
+## 11 December 2026 · Moving ports at a division boundary
+
+A staging node holds a copy of stock still present on the grid. For one conserved species, add the cells, other finite non-port nodes and grid. Between exchange boundaries **subtract** the sum of `field_interval_uptake_fmol`. Its sign is positive for uptake, so the correction to exterior inventory is `live − sampled`. Returning the old footprints replaces that correction by the change in the grid. After diffusion, the only extra term is signed boundary supply. Lean then splits the mother’s stock with opposite carrier corrections and permits an entirely different set of freshly sampled ports. The proof assumes the stated diffusion balance. It also recovers cumulative signed debits from the restage ledger and the change of a persistent slot. [Inventory proof](CellsProofs/Tissue/MovingPortInventory.lean) · [Exchange design, Theorem 2](../docs/MOVING_FIELD_EXCHANGE_DESIGN.md)
+
+On [published Cells 3e5d73939](https://github.com/Eidosoma/Cells/commit/3e5d73939b752fededc3cee89dc75f74eef877db), the neutral operator ran six steps on four sealed 1 pL voxels with diffusion off. Two ports moved from disjoint to shared footprints and back. We supplied balanced, exactly representable transfers between cells and slots. NumPy and compiled CPU JAX agreed exactly on all grid stocks, pending transfers, cumulative debits and restage balances. The two ports finished at +0.3125 and −0.0625 fmol cumulative uptake. The grid lost 0.25 fmol. Deliberately adding the pending uptake gave +0.25 and −0.125 fmol errors at the two midpoints with nonzero transfer.
+
+In separate zero-transfer kernel calls, one port, two disjoint ports and two coincident ports each left two 2 fmol voxels intact. Including the copies would give 6, 8 and 6 fmol. These calls exercise the accounting on each side of an activation. An integrated division event with changing active ports and matched experimental measurements remain open. [Replay](checks/moving_port_inventory.py)
+
+<a id="field-increment"></a>
+
+## 11 December 2026 · Increment storage and a near-unit concentration control
+
+[Lean](CellsProofs/Tissue/FieldIncrement.lean) proves the exact relation between a sampled increment and a partitioned stock, both return formulas and the signed ideal free-energy difference at the effective volume. The logarithm uses the full positive stock when the baseline is zero or the increment exceeds half the baseline in magnitude. Mask both arguments in the unused split branch before evaluating it. With a baseline of 4 and increment of −3.5, replacing only the denominator with 1 causes an invalid `log1p` even when the correct branch is selected. Storing the target directly separates it from rounding of the booked difference. A previous increment of −27,500 fmol and target of 10⁻¹² fmol give a booked difference of 27,500 fmol in binary64. Adding it back gives zero. Lean proves the loss for nearest rounding at spacing 2⁻³⁸ fmol and bounds the error of a single booked difference by half a spacing.
+
+[Seven arithmetic controls](checks/field_increment.py) use published Cells log and mixing helpers with proposed increment formulas. A 100-digit reference subtracts endpoint energies using the binary64 inputs. Zero baseline, half allocation, a large negative increment, a small increment and a 55,000 mM background agreed within 10⁻¹³ relative error in NumPy and compiled CPU JAX. Two controls begin exactly at the minimum of `n (ln(n/V) − 1)` with `V = 1 pL`. Each moves the increment by one representable step.
+
+| Baseline and initial increment (fmol) | Direction | Reference ΔF/RT (fmol) | Two logs (fmol) | Centered log (fmol) |
+| --- | --- | ---: | ---: | ---: |
+| 15/16 and 1/16 | up | +9.63 × 10⁻³⁵ | −9.63 × 10⁻³⁵ | +9.63 × 10⁻³⁵ |
+| 13/16 and 3/16 | down | +3.85 × 10⁻³⁴ | −3.85 × 10⁻³⁴ | +3.85 × 10⁻³⁴ |
+
+Here the rounded terms in `log(B/V) + log1p(d/B)` leave a small residual. On the small-increment branch with `V/2 ≤ B ≤ 2V` and `|(B − V) + d| ≤ V/2`, we also tested the equivalent `log1p(((B − V) + d)/V)` in the same numerical units. It restored the positive sign in both backends. These results apply to a signed stage term in the proposed arithmetic. The increment-grid operator and its full energy ledger await implementation.
+
 <a id="fr84-reservoir-solvability"></a>
 
 ## 11 December 2026 · Invertibility of the two-reservoir diffusion solve

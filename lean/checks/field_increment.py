@@ -44,9 +44,10 @@ def arithmetic(b, d, end, v, scale, *, xp):
     change = end - d
     use_split = (b > 0) & (xp.abs(d) <= b / 2)
     safe_b = xp.where(use_split, b, 1.0)
+    safe_d = xp.where(use_split, d, 0.0)
     log_c = xp.where(
         use_split,
-        continuum_grid._safe_log_ratio(safe_b, v, xp=xp) + xp.log1p(d / safe_b),
+        continuum_grid._safe_log_ratio(safe_b, v, xp=xp) + xp.log1p(safe_d / safe_b),
         continuum_grid._safe_log_ratio(n, v, xp=xp),
     )
     # Only test the alternative near unit concentration, with an exactly
