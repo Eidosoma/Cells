@@ -6,8 +6,14 @@
 // words are the page's own (its scene's About words, its script's views), its head carries the link-preview tags and the
 // structured data (no author, no publisher), its text without script stands ahead of the page, and its root files (robots.txt
 // that never closes /r/, the sitemap, llms.txt) go to the root with the pointer. Also the host profile's reader
-// (src/core/host.js), and the deploy example's content policy against the staging's own.
-// No browser and no world: about 1 second.
+// (src/core/host.js), and the deploy example's content policy against the staging's own. And the play packages a release
+// carries (docs/HOSTING_AND_API.md, section 11): exactly the site's list's, each the packager's own (a fixture packed by
+// tools/make_site_packages.mjs), its files the same bytes, their list made as the local server makes one, the host profile
+// naming their folder; and each way a package is refused by the staging, by name, with nothing written. And the page of an
+// unlisted experiment each release writes (no analytics, not to be indexed, no referrer), its pointer's step of its own,
+// the owner's tool of its folders (tools/unlisted_experiment.mjs), and the example server's route of it.
+// No browser and no world: about 1 second, and some 10 seconds more for the packages (the packager, and the two validators
+// on each case that reaches them).
 //
 //   node --test tests/stage_site.test.mjs
 
@@ -15,15 +21,18 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { THREE_CDN, wrap } from "../tools/lib/build_page.mjs";
-import { COVER_WAIT, DESCRIPTION, NOSCRIPT_STYLE, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SITE, TITLE, inlineScripts, jpegSize, movePointerTo, pageColours, pageWords, retain, sharePicture, siteCover, siteHead, sitePolicy, siteStyle, siteText, stageRelease, structuredData } from "../tools/stage_site.mjs";
-import { HOST_DEFAULTS, hostProfile, readHost } from "../src/core/host.js";
+import { COVER_WAIT, DESCRIPTION, NOSCRIPT_STYLE, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SITE, TITLE, UNLISTED_POINTER, inlineScripts, jpegSize, moveUnlistedTo, movePointerTo, packageAddress, unlistedHead, pageColours, pageWords, retain, sharePicture, siteCover, siteHead, sitePolicy, siteStyle, siteText, stageRelease, structuredData, verifyRelease } from "../tools/stage_site.mjs";
+import { HOST_DEFAULTS, UUID_V4, hostProfile, readHost, unlistedIdOf } from "../src/core/host.js";
+import { checkUnlisted, newUnlisted, rootRefusal } from "../tools/unlisted_experiment.mjs";
+import { LIST_FORMAT, makeSitePackages, readPackageList } from "../tools/lib/site_packages.mjs";
+import { listPackages } from "../tools/serve.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const quiet = () => {};
@@ -202,9 +211,13 @@ test("a release is written once: a second staging into the same id is refused an
     await stageRelease({ staged, site, id: "v1", three, log: quiet });
     const before = await snapshot(site);
     await assert.rejects(stageRelease({ staged, site, id: "v1", three, log: quiet }), /exists.*written once/);
-    const cli = spawnSync(process.execPath, [path.join(ROOT, "tools", "stage_site.mjs"), "--staged", staged, "--site", site, "--id", "v1", "--three", three], { encoding: "utf8" });
+    const cli = spawnSync(process.execPath, [path.join(ROOT, "tools", "stage_site.mjs"), "--staged", staged, "--site", site, "--id", "v1", "--three", three, "--no-packages"], { encoding: "utf8" });
     assert.equal(cli.status, 1);
     assert.match(cli.stderr, /^refused: the release v1 exists/);
+    // Where the site's list names packages, the command asks for them (--packages) or for none (--no-packages), and writes nothing.
+    const unsaid = spawnSync(process.execPath, [path.join(ROOT, "tools", "stage_site.mjs"), "--staged", staged, "--site", site, "--id", "v2", "--three", three], { encoding: "utf8" });
+    assert.equal(unsaid.status, 1);
+    assert.match(unsaid.stderr, /^refused: the site's list names replay packages: give --packages DIR/);
     assert.deepEqual(await snapshot(site), before);
   } finally {
     await rm(folder, { recursive: true, force: true });
@@ -281,7 +294,7 @@ test("a page, a folder or node_modules other than expected stops the staging, an
     // name and by reason; a public one is not staged yet either.
     [{ beside: { ...BESIDE, "packages/kept/experiment_package.json": JSON.stringify({ format: "cells.experiment_package@3", visibility: "private", licence: "MIT" }) } }, /packages\/kept is marked private: only a package marked public is staged, and a private one is played through the local server only\.$/],
     [{ beside: { ...BESIDE, "packages/bare/experiment_package.json": JSON.stringify({ format: "cells.experiment_package@3", visibility: "public" }) } }, /packages\/bare states no licence/],
-    [{ beside: { ...BESIDE, "packages/open/experiment_package.json": JSON.stringify({ format: "cells.experiment_package@3", visibility: "public", licence: "MIT" }) } }, /packages\/open is a play package of the spatial replay: the site does not stage one yet/],
+    [{ beside: { ...BESIDE, "packages/open/experiment_package.json": JSON.stringify({ format: "cells.experiment_package@3", visibility: "public", licence: "MIT" }) } }, /packages\/open is a play package of the spatial replay standing in the staged folder: a package enters a release by the site's list \(data\/site\/packages\.json\) and --packages alone/],
     // A package of an earlier revision of the contract (@2), which this viewer no longer reads, is a file the export
     // does not publish, and is refused as one.
     [{ beside: { ...BESIDE, "packages/older/experiment_package.json": JSON.stringify({ format: "cells.experiment_package@2", visibility: "public", licence: "MIT" }) } }, /1 file\(s\) the export does not publish, for one packages\/older\/experiment_package\.json/],
@@ -352,18 +365,193 @@ test("the host profile: no block gives the artifact's defaults, a release's bloc
   const page = (element) => ({ getElementById: (id) => (id === "cells-host" ? element : null) });
   const block = (text, type = "application/json") => ({ textContent: text, getAttribute: (name) => (name === "type" ? type : null) });
   assert.equal(readHost(page(null)), HOST_DEFAULTS);
-  assert.deepEqual({ ...readHost(undefined) }, { format: null, release: null, links: "hash", api: null, problem: null });
-  assert.deepEqual({ ...readHost(page(block('{"format":"cells.visualizer.host@1","release":"v49","links":"query","api":null,"later":1}'))) }, { format: "cells.visualizer.host@1", release: "v49", links: "query", api: null, problem: null });
-  for (const text of ["{", "[]", '{"format":"cells.visualizer.host@2"}', '{"format":"cells.visualizer.host@1","links":"all"}']) {
+  assert.deepEqual({ ...readHost(undefined) }, { format: null, release: null, links: "hash", api: null, packages: null, kind: null, problem: null });
+  assert.deepEqual({ ...readHost(page(block('{"format":"cells.visualizer.host@1","release":"v49","links":"query","api":null,"later":1}'))) }, { format: "cells.visualizer.host@1", release: "v49", links: "query", api: null, packages: null, kind: "public", problem: null });
+  // The page of an unlisted experiment says so in its profile; an unlisted page that names packages, or a kind of no page, is no profile.
+  assert.equal(hostProfile('{"format":"cells.visualizer.host@1","release":"v50","kind":"unlisted"}').kind, "unlisted");
+  for (const text of ['{"format":"cells.visualizer.host@1","kind":"private"}', '{"format":"cells.visualizer.host@1","kind":"unlisted","packages":"packages/"}']) assert.ok(hostProfile(text).problem, text);
+  // Its experiment's id, read from its own path alone: a version 4 UUID in lower case, the path exactly /experiments/<UUID>/.
+  const id = "3f1c9a6e-2b7d-4e8f-9a1b-0c2d3e4f5a6b";
+  assert.equal(unlistedIdOf(`/experiments/${id}/`), id);
+  for (const pathname of [`/experiments/${id}`, `/experiments/${id}/x`, `/experiments/${id.toUpperCase()}/`, `/experiments/${id.replace("-4e8f", "-1e8f")}/`, `/r/v50/experiments/${id}/`, "/experiments/../", "/"]) assert.equal(unlistedIdOf(pathname), null, pathname);
+  // A release that carries packages names their folder, relative to its page; nothing else is taken for one.
+  assert.equal(hostProfile('{"format":"cells.visualizer.host@1","release":"v50","links":"query","api":null,"packages":"packages/"}').packages, "packages/");
+  for (const text of ["{", "[]", '{"format":"cells.visualizer.host@2"}', '{"format":"cells.visualizer.host@1","links":"all"}', ...["/packages/", "../packages/", "packages", "https://elsewhere.example/packages/", "a/b/"].map((place) => JSON.stringify({ format: "cells.visualizer.host@1", packages: place }))]) {
     const read = hostProfile(text);
-    assert.deepEqual([read.release, read.links, read.api], [null, "hash", null], text);
+    assert.deepEqual([read.release, read.links, read.api, read.packages], [null, "hash", null, null], text);
     assert.ok(read.problem, text);
   }
   assert.ok(readHost(page(block("{}", "text/javascript"))).problem);
+});
+
+test("a release carries exactly the site's list's packages, each the packager's own, their list made as the local server makes one; each package refused by name stops the staging", async () => {
+  const { folder, staged, three, site } = await setUp();
+  try {
+    // The list (a test's own: one fixture of the packager's), and the packages made from it by the new step.
+    const listFile = path.join(folder, "packages.json");
+    await writeFile(listFile, JSON.stringify({ format: LIST_FORMAT, packages: [{ id: "shaft", from: { fixture: "driven-shaft" } }] }));
+    const made = path.join(folder, "made");
+    await makeSitePackages({ list: readPackageList(listFile), out: made, log: quiet });
+    assert.deepEqual(await readdir(made), ["shaft"], "the folder holds exactly the list's packages");
+    await assert.rejects(makeSitePackages({ list: readPackageList(listFile), out: made, log: quiet }), /made is not empty/);
+    const { record } = await stageRelease({ staged, site, id: "v1", three, log: quiet, compress: true, packages: made, packageList: listFile });
+    const release = path.join(site, "r", "v1");
+    // Its files, the same bytes at packages/<id>/ (each JSON document with its compressed copies beside it), and nothing else.
+    const own = await snapshot(path.join(made, "shaft")), carried = await snapshot(path.join(release, "packages", "shaft"));
+    assert.deepEqual(Object.fromEntries(Object.entries(carried).filter(([name]) => !/\.(?:br|gz)$/.test(name))), own);
+    // Each JSON document and each binary resource with its compressed copies beside it, where smaller, each unpacking to its file.
+    for (const name of Object.keys(own).filter((file) => /\.(?:json|bin)$/.test(file))) {
+      const raw = await readFile(path.join(release, "packages", "shaft", name));
+      if (carried[`${name}.br`]) assert.deepEqual(zlib.brotliDecompressSync(await readFile(path.join(release, "packages", "shaft", `${name}.br`))), raw, name);
+      if (carried[`${name}.gz`]) assert.deepEqual(zlib.gunzipSync(await readFile(path.join(release, "packages", "shaft", `${name}.gz`))), raw, name);
+    }
+    assert.ok(Object.keys(own).some((name) => name.endsWith(".bin") && carried[`${name}.br`]), "a binary resource has its copy too");
+    assert.deepEqual((await readdir(path.join(release, "packages"))).sort(), ["index.json", "index.json.br", "index.json.gz", "shaft"]);
+    // Their list, as the local server lists a folder of packages, and the host profile that names their folder.
+    const index = JSON.parse(await readFile(path.join(release, "packages", "index.json"), "utf8"));
+    assert.deepEqual(index, { packages: await listPackages(path.join(release, "packages")) });
+    assert.deepEqual(index.packages.map((item) => [item.id, item.level]), [["shaft", "play"]]);
+    for (const page of ["index.html", "root.html"]) {
+      const profile = JSON.parse(/<script type="application\/json" id="cells-host">([\s\S]*?)<\/script>/.exec(await readFile(path.join(release, page), "utf8"))[1]);
+      assert.deepEqual(hostProfile(JSON.stringify(profile)).packages, "packages/", page);
+      assert.ok(!(await readFile(path.join(release, page), "utf8")).includes('name="cells-packages"'), `${page}: no word of a local server`);
+    }
+    // What release.json says of them, and that every file of them is one of its files, with its bytes and SHA-256.
+    assert.deepEqual([record.packages.list.format, record.packages.cap_bytes, record.packages.release_cap_bytes, record.packages.index], [LIST_FORMAT, 256 * 1024 * 1024, 1024 * 1024 * 1024, "packages/index.json"]);
+    assert.deepEqual(record.packages.carried.map((pack) => [pack.id, pack.level, pack.visibility, pack.files]), [["shaft", "play", "public", Object.keys(own).length]]);
+    for (const name of Object.keys(own)) assert.ok(record.files.some((file) => file.path === `packages/shaft/${name}` && file.sha256 === own[name]), name);
+    assert.deepEqual(await verifyRelease(release), []);
+    const llms = await readFile(path.join(release, "llms.txt"), "utf8");
+    assert.ok(llms.includes("## Replay packages") && llms.includes(`(${packageAddress("shaft")})`) && llms.includes(`[packages/shaft/experiment_package.json](${SITE}r/v1/packages/shaft/experiment_package.json)`), "llms.txt says each package, as it says the cards");
+    // A release staged with none says so, and its pages name no packages.
+    const { record: none } = await stageRelease({ staged, site, id: "v2", three, log: quiet });
+    assert.deepEqual([none.packages, none.host.packages, existsSync(path.join(site, "r", "v2", "packages"))], [null, undefined, false]);
+
+    // Each refused by name, before anything is written: a copy of the packages made, changed in one way.
+    const source = path.join(folder, "source");
+    assert.equal(spawnSync("python3", ["-I", path.join(ROOT, "tools", "make_replay_fixtures.py"), source, "--only", "driven-shaft"]).status, 0);
+    const manifest = JSON.parse(await readFile(path.join(made, "shaft", "experiment_package.json"), "utf8"));
+    const rewrite = async (file, text) => {
+      await rm(file, { force: true });
+      await writeFile(file, text);
+    };
+    const resource = Object.keys(own).find((name) => name.endsWith(".bin"));
+    const cases = [
+      ["a folder the list does not name", (dir) => cp(path.join(dir, "shaft"), path.join(dir, "other"), { recursive: true }), /packages\/other is not on the site's list of packages/],
+      ["a file beside the packages", (dir) => writeFile(path.join(dir, "notes.txt"), "x"), /packages\/notes\.txt belongs to no package on the site's list/],
+      ["a file of no package in its folder", (dir) => writeFile(path.join(dir, "shaft", "notes.json"), "{}"), /packages\/shaft\/notes\.json belongs to no package: the reader's whole check of shaft reads no such file/],
+      ["a package marked private", (dir) => rewrite(path.join(dir, "shaft", "experiment_package.json"), JSON.stringify({ ...manifest, visibility: "private" })), /packages\/shaft is marked private/],
+      ["a package that states no licence", (dir) => rewrite(path.join(dir, "shaft", "experiment_package.json"), JSON.stringify({ ...manifest, licence: "" })), /packages\/shaft states no licence/],
+      ["a source package, not packed", async (dir) => {
+        await rm(path.join(dir, "shaft"), { recursive: true, force: true });
+        await cp(path.join(source, "driven-shaft"), path.join(dir, "shaft"), { recursive: true });
+      }, /packages\/shaft is a package of the level "source"/],
+      ["a resource changed after it was made", async (dir) => {
+        const bytes = await readFile(path.join(dir, "shaft", resource));
+        bytes[0] ^= 1;
+        await rewrite(path.join(dir, "shaft", resource), bytes);
+      }, /the tools' validator does not find packages\/shaft sound/],
+      ["a package the list names that was not made", (dir) => rm(path.join(dir, "shaft"), { recursive: true, force: true }), /the site's list names shaft, and the folder of packages holds no such package/],
+      ["a package over the cap", () => {}, /packages\/shaft is [0-9,]+ bytes, over the cap of 10 bytes a package may have on the site/, { packageCap: 10 }],
+      ["the release's packages over their cap", () => {}, /over the cap of 10 bytes for one release's packages together/, { packagesCap: 10 }],
+    ];
+    for (const [k, [name, change, refusal, options = {}]] of cases.entries()) {
+      const dir = path.join(folder, `plant-${k}`), into = path.join(folder, `site-${k}`);
+      await cp(made, dir, { recursive: true });
+      await change(dir);
+      await assert.rejects(stageRelease({ staged, site: into, id: "v1", three, log: quiet, packages: dir, packageList: listFile, ...options }), refusal, name);
+      assert.deepEqual(await snapshot(into), {}, `nothing is written (${name})`);
+    }
+    // The list itself, held to its form.
+    for (const [list, refusal] of [
+      [{ format: "cells.visualizer.site_packages@2", packages: [] }, /is not cells\.visualizer\.site_packages@1/],
+      [{ format: LIST_FORMAT, packages: [{ id: "a", from: { fixture: "driven-shaft" } }, { id: "a", from: { fixture: "driven-shaft" } }] }, /names a twice/],
+      [{ format: LIST_FORMAT, packages: [{ id: "a", from: { source: "../elsewhere" } }] }, /made from neither a source package under tests\/engine-packages\/ nor a fixture/],
+      [{ format: LIST_FORMAT, packages: [{ id: "a", from: { source: "tests/engine-packages/m0-free-rotor", fixture: "driven-shaft" } }] }, /made from neither/],
+      [{ format: LIST_FORMAT, packages: [{ id: "../a", from: { fixture: "driven-shaft" } }] }, /has no id that is a folder's name/],
+    ]) {
+      await writeFile(listFile, JSON.stringify(list));
+      assert.throws(() => readPackageList(listFile), refusal);
+    }
+    // The tracked list, as it ships: Milestone 0's run from its folder, and the fixture of the whole picture.
+    assert.deepEqual(readPackageList().packages.map((item) => [item.id, item.from]), [["m0-free-rotor", { source: "tests/engine-packages/m0-free-rotor" }], ["bodies-in-medium", { fixture: "bodies-in-medium" }]]);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 });
 
 test("the deploy example sends the content policy the staging and the acceptance check name", () => {
   const site = readFileSync(path.join(ROOT, "deploy", "caddy", "site.caddy"), "utf8");
   assert.ok(site.includes(`Content-Security-Policy "${sitePolicy()}"`), "deploy/caddy/site.caddy and tools/stage_site.mjs (sitePolicy) state one policy");
   assert.ok(!/frame-ancestors/.test(sitePolicy()), "other sites may frame the viewer");
+  // An unlisted experiment's route: a policy that allows no analytics, not indexed, no referrer; its page from the unlisted
+  // page's pointer, its files from the folder of unlisted experiments, each UUID in the reader's one form.
+  assert.ok(site.includes(`Content-Security-Policy "${sitePolicy({ unlisted: true })}"`) && !/plausible/.test(sitePolicy({ unlisted: true })));
+  for (const line of ['X-Robots-Tag "noindex, nofollow"', 'Referrer-Policy "no-referrer"', `rewrite * /${UNLISTED_POINTER}`, "root /srv/unlisted", 'header Cache-Control "no-store"', "request>uri regexp ^/experiments/[^/?]+ /experiments/-"]) assert.ok(site.includes(line), line);
+  const uuid = UUID_V4.source.slice(1, -1);
+  assert.equal(site.split(`^/experiments/(${uuid})/`).length - 1, 2, "the page's and the files' matchers hold the one form of a UUID");
+  assert.ok(!/\bbrowse\b/.test(site), "no folder is listed");
+  const compose = readFileSync(path.join(ROOT, "deploy", "compose.yaml"), "utf8");
+  assert.match(compose, /source: \$\{CELLS_UNLISTED:\?[^}]*\}\n\s+target: \/srv\/unlisted\n\s+read_only: true/, "the folder of unlisted experiments is mounted read-only");
+});
+
+test("an unlisted experiment: each release writes its page (no analytics, not to be indexed, no referrer), whose pointer moves by a step of its own; the owner's tool makes its folder and says whether the page would play what stands there", async () => {
+  const { folder, staged, three, site } = await setUp();
+  try {
+    const { record } = await stageRelease({ staged, site, id: "v1", date: "2026-11-01", three, log: quiet, compress: true });
+    const release = path.join(site, "r", "v1");
+    const page = await readFile(path.join(release, "unlisted.html"), "utf8"), index = await readFile(path.join(release, "index.html"), "utf8");
+    const words = pageWords(await readFile(path.join(staged, "cells-architecture.html"), "utf8"));
+    assert.ok(page.includes(unlistedHead("v1", words)), "its head, as the staging writes it");
+    assert.equal(page.slice(page.indexOf("</head>")), index.slice(index.indexOf("</head>")), "the same page after its head");
+    for (const part of ['<base href="/r/v1/">', '<meta name="robots" content="noindex, nofollow">', '<meta name="referrer" content="no-referrer">']) assert.ok(page.includes(part), part);
+    assert.ok(!page.includes(PLAUSIBLE_SCRIPT) && !page.includes("plausible.io") && !/rel="canonical"|og:|ld\+json/.test(page.slice(0, page.indexOf("</head>"))), "no analytics, no canonical address, no link preview");
+    const profile = hostProfile(/<script type="application\/json" id="cells-host">([\s\S]*?)<\/script>/.exec(page)[1]);
+    assert.deepEqual([profile.kind, profile.release, profile.packages, profile.problem], ["unlisted", "v1", null, null]);
+    assert.equal(record.unlisted.page, "unlisted.html");
+    assert.ok(record.files.some((file) => file.path === "unlisted.html"));
+    // Its pointer: a step of its own, the public pointer left as it is; the retention keeps the release it names.
+    await moveUnlistedTo({ site, id: "v1", log: quiet });
+    assert.equal(await readFile(path.join(site, UNLISTED_POINTER), "utf8"), page);
+    assert.ok(!existsSync(path.join(site, "index.html")), "the public pointer is not moved by it");
+    for (const [id, date] of [["v2", "2026-11-02"], ["v3", "2026-11-03"]]) await stageRelease({ staged, site, id, date, three, log: quiet });
+    await movePointerTo({ site, id: "v3", log: quiet });
+    assert.deepEqual(await retain({ site, keep: 1, log: quiet }), { kept: ["v3"], beyond: ["v2"] }, "v1 is kept: the unlisted page names it");
+    // The owner's tool: a fresh version 4 UUID and its empty folder; never in the checkout, a release or a site's folder.
+    const root = path.join(folder, "unlisted");
+    const made = await newUnlisted({ root });
+    assert.ok(UUID_V4.test(made.id) && made.address === `${SITE}experiments/${made.id}/`);
+    assert.deepEqual(await readdir(made.folder), []);
+    for (const place of [path.join(ROOT, "out", "unlisted"), path.join(release, "unlisted"), path.join(site, "unlisted")]) assert.ok(await rootRefusal(place), place);
+    assert.equal(await rootRefusal(root), null);
+    const empty = await checkUnlisted({ root, id: made.id });
+    assert.equal(empty.plays, false);
+    assert.match(empty.says[0], /the folder is empty/);
+    await assert.rejects(checkUnlisted({ root, id: made.id.toUpperCase() }), /not a version 4 UUID in lower case/);
+    // A packed fixture marked private: the page would play it, and the tool says what its manifest says. Stating no licence
+    // as well, it would not: the contract asks every manifest to state one, and both validators refuse it.
+    const fixtures = path.join(folder, "fixtures");
+    assert.equal(spawnSync("python3", ["-I", path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft"]).status, 0);
+    await rm(made.folder, { recursive: true });
+    assert.equal(spawnSync("python3", ["-I", path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "driven-shaft"), made.folder]).status, 0);
+    const manifest = JSON.parse(await readFile(path.join(made.folder, "experiment_package.json"), "utf8"));
+    await rm(path.join(made.folder, "experiment_package.json"));
+    await writeFile(path.join(made.folder, "experiment_package.json"), JSON.stringify({ ...manifest, visibility: "private" }));
+    const played = await checkUnlisted({ root, id: made.id });
+    assert.equal(played.plays, true, played.says.join("; "));
+    assert.deepEqual([played.visibility, played.licence], ["private", manifest.licence]);
+    assert.ok(played.says.some((said) => said.startsWith(`its manifest marks it private, and states the licence ${manifest.licence}: an unlisted page plays it`)));
+    const { licence, ...unlicensed } = manifest;
+    await rm(path.join(made.folder, "experiment_package.json"));
+    await writeFile(path.join(made.folder, "experiment_package.json"), JSON.stringify({ ...unlicensed, visibility: "private" }));
+    const refusedHere = await checkUnlisted({ root, id: made.id });
+    assert.equal(refusedHere.plays, false);
+    assert.ok(refusedHere.says.some((said) => /the tools' validator does not find it sound \(manifest\.licence\)/.test(said)) && refusedHere.says.some((said) => /states no licence \(the contract asks every manifest to state one/.test(said)), refusedHere.says.join("; "));
+    // A source package (not packed) would not play.
+    await rm(made.folder, { recursive: true });
+    await cp(path.join(fixtures, "driven-shaft"), made.folder, { recursive: true });
+    assert.equal((await checkUnlisted({ root, id: made.id })).plays, false);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 });

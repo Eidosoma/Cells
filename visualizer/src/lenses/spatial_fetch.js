@@ -1,5 +1,5 @@
 // A fetch that did not arrive is not a check that failed (VIEWER_AND_PACKAGER.md, section 18, "A fetch that did not
-// arrive"). The page's fetch of a play package's files over HTTP (src/ui/viewer.js, `localPackage`, handed to the
+// arrive"). The page's fetch of a play package's files over HTTP (src/ui/viewer.js, `pagePackage`, handed to the
 // reader's `httpResolver` as its `fetch`), and the card's line that says what it waits for.
 //
 // A file the server says is not there (404, 410), a redirect (refused: a package's files are where its documents say
@@ -20,7 +20,7 @@
 //
 // Why here and not in src/ui: it serves the spatial view's play packages alone, and the card's line is the lens's
 // (src/lenses/spatial.js makes the line from the `fetches` the page hands it; src/lenses/spatial_card.js, `own`, puts it
-// under the experiment's standing). The page makes one FetchWaits for each package it opens (`localPackage`). A folder
+// under the experiment's standing). The page makes one FetchWaits for each package it opens (`pagePackage`). A folder
 // the visitor chose has no network, and is read as before (`filesResolver`).
 
 import { h } from "../ui/dom.js";

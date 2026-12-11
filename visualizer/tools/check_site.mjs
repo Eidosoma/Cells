@@ -38,21 +38,48 @@
 //   - the root files, served as --release will put them at the root (the release's own, before the pointer moves):
 //     robots.txt lets every reader read everything and never closes /r/, and names the sitemap; the sitemap lists the
 //     root; llms.txt names the release's files, its cards, the contracts and the source.
+// The play packages of the spatial replay the release carries (docs/HOSTING_AND_API.md, section 11), where it carries some:
+//   - without a browser: packages/index.json as served is the local server's own list of the folders that stand
+//     (tools/serve.mjs, listPackages), and names exactly the packages release.json says were carried; both pages' host
+//     profile names the folder; llms.txt names each package's address; the release matches its release.json;
+//   - each package opened cold at the root and at /r/<id>/ (?lens=experiments&package=<id>), its first picture drawn, every
+//     run's whole check ended sound, played; every file of it a player reads (all but the packager's report) fetched from
+//     the release's own folder (from the root page too, through the base address), nothing of another package; no host but the site's own, no file missing, no
+//     console error; and the address the page writes names that package. The bytes and requests to the first picture
+//     and to the check's end, raw and as sent, are recorded (what a visit costs). bodies-in-medium opens on its whole
+//     picture by its hint alone: the level seen through, the marks of what moved, every body's trail, a body's card;
+//   - the Experiments landing at both lists exactly the carried packages, and offers neither open action (no folder of
+//     this machine, nothing of "this machine"), and the page says it is not a local page;
+//   - planted faults, each caught: by the staging (sitePackages, on copies of the release's own packages): a package
+//     marked private, one that states no licence, one over the cap (the cap given smaller than the package), one not on
+//     the list, a stray file in a package's folder and one beside the folders; and on a copy of the release (its files
+//     linked, then changed): a file of a package changed after staging (the release's own check, verifyRelease, and the
+//     page's reader, which refuses the run), a private package and one with no licence put into packages/ and its list by
+//     hand (the page refuses each in its own words: the second door), a package put beside them that the list does not
+//     name (the page refuses it unread), the local server's word written into the release's pages (the public page does
+//     not turn local: no folder offered, the private package still refused), and the artifact's page (the release's page
+//     without its host profile, as the artifact's is: no package offered or opened).
 // The browser's own request for /favicon.ico (no page asks for it) is said apart. --id is the release the pointer on disk
-// names unless given. Into DIR (out/check-site unless given) goes site-check.json.
+// names unless given. Into DIR (out/check-site unless given) goes site-check.json; the planted copies are made in a folder
+// of their own under DIR and removed at the end.
 //
 // One browser: it takes a place of the lock in tools/lib/browser_lock.mjs. Start Chrome through tools/chrome_gpu.sh
 // (CHROME=$PWD/tools/chrome_gpu.sh), as every browser run here; the first page of the fresh browser is not judged.
 
 import { spawn } from "node:child_process";
 import { createReadStream, existsSync } from "node:fs";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { chmod, copyFile, cp, link, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import zlib from "node:zlib";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { ROOT } from "./lib/build_page.mjs";
-import { COMPRESSIBLE, COVER_WAIT, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SHARE_SIZE, SITE, contentType, jpegSize, pageColours, sitePolicy } from "./stage_site.mjs";
+import { COMPRESSIBLE, TEXTUAL, COVER_WAIT, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SHARE_SIZE, SITE, UNLISTED_PAGE, UNLISTED_ROBOTS, contentType, jpegSize, packageAddress, pageColours, sitePolicy, verifyRelease } from "./stage_site.mjs";
+import { UUID_V4 } from "../src/core/host.js";
+import { checkUnlisted, newUnlisted } from "./unlisted_experiment.mjs";
+import { LIST_FORMAT, PACKAGES_FOLDER, sitePackages } from "./lib/site_packages.mjs";
+import { listPackages } from "./serve.mjs";
+import { MANIFEST_FILE } from "../src/spatial/contract.js";
 const CREDIT = JSON.parse(await readFile(path.join(ROOT, "data", "site", "about.json"), "utf8")).credit; // what names anyone
 
 const args = process.argv.slice(2);
@@ -75,6 +102,66 @@ if (!ID || !existsSync(path.join(SITE_DIR, "r", ID, "release.json"))) {
 // over SITE/index.html byte for byte, sent as its compressed copy where the release has one. So a release is checked before
 // the pointer moves to it, and the pointer on disk, whatever it names, is not read.
 const ROOT_PAGE = path.join(SITE_DIR, "r", ID, "root.html");
+// The folder the server serves: the site, or a planted copy of it (the faults planted after staging, below).
+let serving = SITE_DIR;
+// An unlisted experiment's route (deploy/caddy/site.caddy, its route; docs/HOSTING_AND_API.md, section 11): the folder of
+// unlisted experiments (a scratch one, made below), the pages served in place of the release's own where a fault is
+// planted, and whether the route joins a package's path without holding it inside the package's folder (a fault planted).
+let unlistedRoot = null, unlistedPageOverride = null, rootPageOverride = null, unlistedNaive = false;
+const UNLISTED_HEADERS = { "x-robots-tag": UNLISTED_ROBOTS, "referrer-policy": "no-referrer" };
+const missing = (response) => response.writeHead(404, { "content-type": "text/plain" }).end("not found");
+/**
+ * The route of an unlisted experiment, as the example server answers it: /experiments/<UUID>/ is the release's unlisted
+ * page (the candidate's own, as --unlisted would copy it over SITE/.unlisted.html) where the folder of that UUID holds a
+ * manifest; /experiments/<UUID>/package/<file> is that folder's file, a plain file inside it reached through no link;
+ * anything else under /experiments/ (a UUID not in its form, or with no folder, a folder's own address, any path that
+ * leaves the package's folder) is answered exactly as a missing page. Returns whether it answered.
+ */
+async function serveUnlisted(request, response, name, row) {
+  if (!name.startsWith("/experiments/")) return false;
+  const send = async (file, headers) => {
+    const found = await stat(file).catch(() => null);
+    if (!found?.isFile()) return missing(response);
+    const accept = String(request.headers["accept-encoding"] || "");
+    row.status = 200;
+    row.raw = found.size;
+    if (TEXTUAL.test(file) && /(^|[\s,])gzip($|[\s,;])/.test(accept)) {
+      const body = zlib.gzipSync(await readFile(file), { level: 6 });
+      row.encoding = "gzip, as sent";
+      row.sent = body.length;
+      return response.writeHead(200, { ...headers, "content-type": contentType(file), "content-encoding": "gzip", "content-length": body.length, vary: "Accept-Encoding" }).end(body);
+    }
+    row.sent = found.size;
+    response.writeHead(200, { ...headers, "content-type": contentType(file), "content-length": found.size });
+    createReadStream(file).pipe(response);
+  };
+  const page = /^\/experiments\/([^/]+)\/$/.exec(name), file = /^\/experiments\/([^/]+)\/package\/(.+)$/.exec(name);
+  if (page && unlistedRoot && UUID_V4.test(page[1]) && (await stat(path.join(unlistedRoot, page[1], MANIFEST_FILE)).catch(() => null))?.isFile()) {
+    await send(unlistedPageOverride ?? path.join(serving, "r", ID, UNLISTED_PAGE), { ...UNLISTED_HEADERS, "content-security-policy": sitePolicy({ unlisted: true }), "cache-control": "no-cache", "x-content-type-options": "nosniff" });
+    return true;
+  }
+  if (file && unlistedRoot && UUID_V4.test(file[1])) {
+    const parts = file[2].split("/");
+    if (unlistedNaive) {
+      // Planted: the path joined as it came, and whatever it reaches sent.
+      await send(path.join(unlistedRoot, file[1], file[2]), { ...UNLISTED_HEADERS, "cache-control": "no-store" });
+      return true;
+    }
+    if (!file[2].endsWith("/") && !parts.some((part) => !part || part === "." || part === ".." || part.startsWith(".") || part.includes("\\")) && !name.includes("\0")) {
+      let here = path.join(unlistedRoot, file[1]), linked = false;
+      for (const part of parts) {
+        here = path.join(here, part);
+        if ((await lstat(here).catch(() => null))?.isSymbolicLink()) linked = true;
+      }
+      if (!linked) {
+        await send(here, { ...UNLISTED_HEADERS, "cache-control": "no-store", "x-content-type-options": "nosniff" });
+        return true;
+      }
+    }
+  }
+  missing(response);
+  return true;
+}
 const WIDTH = 1280, HEIGHT = 720;
 const QUIET_MS = 3000, LEAST_MS = 4000; // as tools/check_fetches.mjs: settled when nothing more is asked for this long
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -99,11 +186,16 @@ const server = http.createServer(async (request, response) => {
   } catch {
     return response.writeHead(400).end();
   }
-  if (name.split("/").some((part) => part === ".." || part.startsWith(".")) || name.includes("\0")) return response.writeHead(404).end();
+  if (name.startsWith("/experiments/")) {
+    const row = { path: url.pathname, query: url.search, status: 404, raw: 0, sent: 0, encoding: null, br: null, gz: null };
+    asked.push(row);
+    return serveUnlisted(request, response, name, row);
+  }
+  if (name.split("/").some((part) => part === ".." || part.startsWith(".")) || name.includes("\0")) return missing(response); // answered as any missing page
   if (name.endsWith("/")) name += "index.html";
   const isPointer = name === "/index.html";
   // The root files as --release will put them beside the pointer: the release's own.
-  const file = isPointer ? ROOT_PAGE : ROOT_FILES.includes(name.slice(1)) ? path.join(SITE_DIR, "r", ID, name.slice(1)) : path.join(SITE_DIR, name);
+  const file = isPointer ? (rootPageOverride ?? path.join(serving, "r", ID, "root.html")) : ROOT_FILES.includes(name.slice(1)) ? path.join(serving, "r", ID, name.slice(1)) : path.join(serving, name);
   const found = await stat(file).catch(() => null);
   const row = { path: url.pathname, query: url.search, status: 404, raw: 0, sent: 0, encoding: null, br: null, gz: null };
   asked.push(row);
@@ -133,7 +225,7 @@ const server = http.createServer(async (request, response) => {
       return;
     }
   }
-  if (COMPRESSIBLE.test(name) && accepts("gzip")) {
+  if (TEXTUAL.test(name) && accepts("gzip")) {
     // No copy beside it (a release staged without --compress): compressed as it is sent, as a server's own compression does.
     const body = zlib.gzipSync(await readFile(file), { level: 6 });
     row.encoding = "gzip, as sent";
@@ -188,6 +280,176 @@ check("llms.txt: the About words, the views, every card's title, the release's f
 said.root = Object.fromEntries(Object.entries(served).map(([name, item]) => [name, { status: item.status, type: item.type, bytes: Buffer.byteLength(item.text) }]));
 note(`the release's files: ${releaseFiles.files.length}; the root files as served: ${JSON.stringify(said.root)}`);
 
+// ---------------------------------------------------------------- the release's play packages, as served (no browser)
+const carried = releaseFiles.packages?.carried ?? [];
+const RELEASE_DIR = path.join(SITE_DIR, "r", ID);
+let plants = null; // the folder of the planted copies, made below and removed at the end
+let packagesRecord = null; // what the checks of the packages found, for site-check.json
+const unlistedShared = {}; // what the unlisted experiments' checks without a browser made, for those in the browser
+const fileOf = (name) => releaseFiles.files.find((file) => file.path === name) ?? null;
+/**
+ * Copy a package's folder, each file written new (so that a planted change never reaches the release it was copied
+ * from), and its own files alone: the release's compressed copies (.br, .gz) are the server's, not the package's.
+ */
+const copyFolder = async (from, to) => {
+  await cp(from, to, { recursive: true, filter: (source) => !/\.(?:br|gz)$/.test(source) });
+  const chmodAll = async (folder) => {
+    for (const entry of await readdir(folder, { withFileTypes: true })) {
+      const at = path.join(folder, entry.name);
+      if (entry.isDirectory()) await chmodAll(at);
+      else await chmod(at, 0o644);
+    }
+  };
+  await chmodAll(to);
+};
+/**
+ * Write a file anew in a planted copy: the copy's link to the release's file is undone first, so the release keeps its
+ * own; and its compressed copies are taken away, so that the server sends the planted file and not the release's copy.
+ */
+const rewrite = async (file, bytes) => {
+  for (const name of [file, `${file}.br`, `${file}.gz`]) await rm(name, { force: true });
+  await writeFile(file, bytes);
+};
+const manifestOf = async (folder) => JSON.parse(await readFile(path.join(folder, MANIFEST_FILE), "utf8"));
+if (carried.length) {
+  const index = await fetch(`${origin}/r/${ID}/${PACKAGES_FOLDER}/index.json`);
+  const served = index.status === 200 ? await index.json().catch(() => null) : null;
+  const own = await listPackages(path.join(RELEASE_DIR, PACKAGES_FOLDER));
+  check(`${PACKAGES_FOLDER}/index.json, as served, is the local server's own list of the folders that stand in the release (tools/serve.mjs, listPackages), and names exactly the packages release.json says were carried`, JSON.stringify(served?.packages) === JSON.stringify(own) && JSON.stringify(own.map((item) => item.id).sort()) === JSON.stringify(carried.map((pack) => pack.id).sort()), JSON.stringify({ status: index.status, served: served?.packages?.map((item) => item.id), own: own.map((item) => item.id), carried: carried.map((pack) => pack.id) }));
+  const profiles = [];
+  for (const at of ["/", `/r/${ID}/`]) profiles.push(JSON.parse(/<script type="application\/json" id="cells-host">([\s\S]*?)<\/script>/.exec(await (await fetch(`${origin}${at}`)).text())?.[1] || "null"));
+  check(`both pages' host profile names the release's folder of packages (${PACKAGES_FOLDER}/), and no page of the release carries the local server's word`, profiles.every((profile) => profile?.packages === `${PACKAGES_FOLDER}/`) && !(await readFile(path.join(RELEASE_DIR, "index.html"), "utf8")).includes('name="cells-packages"') && !(await readFile(ROOT_PAGE, "utf8")).includes('name="cells-packages"'), JSON.stringify(profiles));
+  check("llms.txt names each package by its title and its address on the site, and its manifest", carried.every((pack) => llms.includes(packageAddress(pack.id)) && llms.includes(pack.title) && llms.includes(`${PACKAGES_FOLDER}/${pack.id}/${MANIFEST_FILE}`)), JSON.stringify(carried.map((pack) => ({ id: pack.id, address: llms.includes(packageAddress(pack.id)), title: llms.includes(pack.title) }))));
+  const sound = await verifyRelease(RELEASE_DIR);
+  check("the release matches its release.json, every file of every package with its bytes and SHA-256 among them", !sound.length && carried.every((pack) => releaseFiles.files.some((file) => file.path === `${PACKAGES_FOLDER}/${pack.id}/${MANIFEST_FILE}`)) && Boolean(fileOf(`${PACKAGES_FOLDER}/index.json`)), sound.slice(0, 3).join("; "));
+  note(`the release carries ${carried.length} packages: ${carried.map((pack) => `${pack.id} (${pack.files} files, ${pack.bytes.toLocaleString("en-US")} bytes, ${pack.example ? "an example" : "no example"}, ${pack.licence}, ${pack.visibility})`).join("; ")}; the cap ${releaseFiles.packages.cap_bytes.toLocaleString("en-US")} bytes a package, ${releaseFiles.packages.release_cap_bytes.toLocaleString("en-US")} a release`);
+  // What the server sends of a package's files: its JSON documents compressed (the release's copies), its binary resources as they are.
+  const kinds = { documents: [0, 0, 0], resources: [0, 0, 0] };
+  for (const pack of carried) {
+    for (const file of releaseFiles.files.filter((item) => item.path.startsWith(`${PACKAGES_FOLDER}/${pack.id}/`))) {
+      const row = kinds[file.path.endsWith(".json") ? "documents" : "resources"];
+      row[0] += 1;
+      row[1] += file.bytes;
+      row[2] += file.br?.bytes ?? file.bytes;
+    }
+  }
+  note(`the packages' files: ${kinds.documents[0]} JSON documents, ${kinds.documents[1].toLocaleString("en-US")} bytes raw, ${kinds.documents[2].toLocaleString("en-US")} as their brotli copies; ${kinds.resources[0]} binary resources, ${kinds.resources[1].toLocaleString("en-US")} bytes raw, ${kinds.resources[2].toLocaleString("en-US")} as their brotli copies (each arrives as its own bytes, held to its digest by the reader)`);
+  packagesRecord = { carried, kinds, staging: [], visits: [], plants: [], bodies: null };
+
+  // Planted, each caught by the staging (sitePackages): copies of the release's own packages, each changed in one way.
+  await mkdir(OUT, { recursive: true });
+  plants = await mkdtemp(path.join(OUT, "plants-"));
+  const list = { format: LIST_FORMAT, packages: carried.map((pack) => ({ id: pack.id, from: pack.from })) };
+  const first = carried[0];
+  const plantStaging = async (name, change, refusal, options = {}) => {
+    const dir = path.join(plants, "staging", name);
+    for (const pack of carried) await copyFolder(path.join(RELEASE_DIR, PACKAGES_FOLDER, pack.id), path.join(dir, pack.id));
+    await change(dir);
+    let said = null;
+    try {
+      await sitePackages({ dir, list, ...options });
+    } catch (error) {
+      said = String(error.message || error);
+    }
+    check(`planted, the staging refuses it: ${name}`, said !== null && refusal.test(said), said ?? "nothing was refused");
+    packagesRecord.staging.push({ name, said });
+  };
+  await plantStaging("a package marked private", async (dir) => rewrite(path.join(dir, first.id, MANIFEST_FILE), JSON.stringify({ ...(await manifestOf(path.join(dir, first.id))), visibility: "private" })), new RegExp(`packages/${first.id} is marked private`));
+  await plantStaging("a package that states no licence", async (dir) => {
+    const manifest = await manifestOf(path.join(dir, first.id));
+    delete manifest.licence;
+    await rewrite(path.join(dir, first.id, MANIFEST_FILE), JSON.stringify(manifest));
+  }, new RegExp(`packages/${first.id} states no licence`));
+  await plantStaging("a package over the cap (the cap given one byte less than the package)", async () => {}, new RegExp(`packages/${first.id} is [0-9,]+ bytes, over the cap of`), { cap: first.bytes - 1 });
+  await plantStaging("a package not on the list", async (dir) => copyFolder(path.join(dir, first.id), path.join(dir, "unlisted-package")), /packages\/unlisted-package is not on the site's list of packages/);
+  await plantStaging("a stray file in a package's folder", async (dir) => writeFile(path.join(dir, first.id, "notes.json"), "{}"), new RegExp(`packages/${first.id}/notes\\.json belongs to no package`));
+  await plantStaging("a stray file beside the packages", async (dir) => writeFile(path.join(dir, "notes.json"), "{}"), /packages\/notes\.json belongs to no package on the site's list/);
+
+  // ---------------------------------------------------------------- unlisted experiments (no browser)
+  // A scratch folder of unlisted experiments beside the site, made by the owner's own tool (tools/unlisted_experiment.mjs),
+  // each a copy of the first carried package's own files (the packager's play package, a packed fixture or run): the first
+  // with its manifest marked private, the second as it was staged (public), both of which the page must play; and a third
+  // marked private that states no licence, which the contract refuses (both validators), and the page with them.
+  unlistedRoot = path.join(plants, "unlisted");
+  await mkdir(unlistedRoot, { recursive: true });
+  const placed = async (made, { visibility = null, licence = true } = {}) => {
+    await rm(made.folder, { recursive: true, force: true });
+    await copyFolder(path.join(RELEASE_DIR, PACKAGES_FOLDER, first.id), made.folder);
+    const manifest = await manifestOf(made.folder);
+    const changed = { ...manifest, ...(visibility ? { visibility } : {}) };
+    if (!licence) delete changed.licence;
+    await rewrite(path.join(made.folder, MANIFEST_FILE), JSON.stringify(changed));
+    return made;
+  };
+  const unlistedA = await placed(await newUnlisted({ root: unlistedRoot }), { visibility: "private" });
+  const unlistedB = await placed(await newUnlisted({ root: unlistedRoot }));
+  const unlistedC = await placed(await newUnlisted({ root: unlistedRoot }), { visibility: "private", licence: false });
+  const toolSays = [unlistedA, unlistedB, unlistedC].map(async (made) => checkUnlisted({ root: unlistedRoot, id: made.id }));
+  for (let k = 0; k < toolSays.length; k++) toolSays[k] = await toolSays[k];
+  check("unlisted: the owner's tool made three fresh version 4 UUIDs and their folders, and says the page would play the package marked private and the one marked public there, and not the one that states no licence", [unlistedA, unlistedB, unlistedC].every((made) => UUID_V4.test(made.id)) && new Set([unlistedA.id, unlistedB.id, unlistedC.id]).size === 3 && toolSays[0].plays && toolSays[0].visibility === "private" && toolSays[0].licence === first.licence && toolSays[1].plays && toolSays[1].visibility === "public" && !toolSays[2].plays, JSON.stringify(toolSays.map((said) => ({ plays: said.plays, visibility: said.visibility, licence: said.licence }))));
+  // The release's unlisted page: its head, as staged.
+  const unlistedHtml = await readFile(path.join(RELEASE_DIR, UNLISTED_PAGE), "utf8");
+  const unlistedHead = unlistedHtml.slice(0, unlistedHtml.indexOf("</head>"));
+  const unlistedProfile = JSON.parse(/<script type="application\/json" id="cells-host">([\s\S]*?)<\/script>/.exec(unlistedHead)?.[1] || "null");
+  /** Whether a page holds an analytics script or a word of one. */
+  const holdsAnalytics = (html) => html.includes(PLAUSIBLE_SCRIPT) || html.includes("plausible.io") || html.includes("window.plausible");
+  check(`unlisted: the release's ${UNLISTED_PAGE} has the release's folder as its base, a host profile of the kind unlisted that names no packages, \`${UNLISTED_ROBOTS}\` and \`no-referrer\` in its head, no canonical address or link preview, and no analytics script at all`, unlistedHead.includes(`<base href="/r/${ID}/">`) && unlistedHead.includes(`<meta name="robots" content="${UNLISTED_ROBOTS}">`) && unlistedHead.includes('<meta name="referrer" content="no-referrer">') && unlistedProfile?.kind === "unlisted" && unlistedProfile.release === ID && !("packages" in unlistedProfile) && !/rel="canonical"|og:/.test(unlistedHead) && !holdsAnalytics(unlistedHtml), JSON.stringify({ profile: unlistedProfile, analytics: holdsAnalytics(unlistedHtml) }));
+  // The route, as the example server answers it: its page and its files with their headers; anything else as missing.
+  const raw = (address) =>
+    new Promise((resolve) => {
+      const request = http.request({ host: "127.0.0.1", port: server.address().port, path: address, method: "GET", headers: { "accept-encoding": "identity" } }, (response) => {
+        let body = "";
+        response.on("data", (chunk) => (body += chunk));
+        response.on("end", () => resolve({ status: response.statusCode, headers: response.headers, body }));
+      });
+      request.on("error", (error) => resolve({ status: 0, error: error.message }));
+      request.end();
+    });
+  const missingAnswer = await raw(`/r/${ID}/no-such-file.json`);
+  const answeredAsMissing = (answer) => answer.status === missingAnswer.status && answer.body === missingAnswer.body && answer.headers?.["content-type"] === missingAnswer.headers?.["content-type"];
+  const pageAnswer = await raw(`/experiments/${unlistedA.id}/`), fileAnswer = await raw(`/experiments/${unlistedA.id}/package/${MANIFEST_FILE}`);
+  check("unlisted: its address is answered with the release's unlisted page, with `noindex, nofollow`, `no-referrer`, a content policy that allows no analytics, and no caching beyond a check; its package's files with the same and `no-store`", pageAnswer.status === 200 && pageAnswer.body === unlistedHtml && pageAnswer.headers["x-robots-tag"] === UNLISTED_ROBOTS && pageAnswer.headers["referrer-policy"] === "no-referrer" && pageAnswer.headers["content-security-policy"] === sitePolicy({ unlisted: true }) && !/plausible/.test(pageAnswer.headers["content-security-policy"]) && pageAnswer.headers["cache-control"] === "no-cache" && fileAnswer.status === 200 && fileAnswer.headers["cache-control"] === "no-store" && fileAnswer.headers["x-robots-tag"] === UNLISTED_ROBOTS && fileAnswer.headers["referrer-policy"] === "no-referrer", JSON.stringify({ page: [pageAnswer.status, pageAnswer.headers?.["x-robots-tag"], pageAnswer.headers?.["referrer-policy"], pageAnswer.headers?.["cache-control"]], file: [fileAnswer.status, fileAnswer.headers?.["cache-control"]] }));
+  const otherId = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f";
+  const notThere = {
+    "a UUID in its form with no folder": `/experiments/${otherId}/`,
+    "a malformed UUID": "/experiments/not-a-uuid/",
+    "the UUID in capitals": `/experiments/${unlistedA.id.toUpperCase()}/`,
+    "a UUID of another version": `/experiments/${unlistedA.id.slice(0, 14)}1${unlistedA.id.slice(15)}/`,
+    "the address without its last slash": `/experiments/${unlistedA.id}`,
+    "the prefix alone": "/experiments/",
+    "the package folder's own address": `/experiments/${unlistedA.id}/package/`,
+    "a folder of the package": `/experiments/${unlistedA.id}/package/runs/`,
+    "a file of another unlisted experiment, reached from inside one": `/experiments/${unlistedA.id}/package/..%2F${unlistedB.id}%2F${MANIFEST_FILE}`,
+    "a file above the package's folder, its slashes spelt out": `/experiments/${unlistedA.id}/package/..%2F${MANIFEST_FILE}`,
+    "a file above the package's folder, by a backslash": `/experiments/${unlistedA.id}/package/..%5C..%5C${unlistedB.id}%5C${MANIFEST_FILE}`,
+    "the pointer of unlisted pages by its own name": "/.unlisted.html",
+  };
+  const answers = {};
+  for (const [label, address] of Object.entries(notThere)) answers[label] = await raw(address);
+  const notMissing = Object.entries(answers).filter(([, answer]) => !answeredAsMissing(answer)).map(([label, answer]) => `${label}: ${answer.status}`);
+  check(`unlisted: a wrong UUID, a malformed one, a folder's own address and any address above a package's folder are answered as any missing page (${Object.keys(notThere).length} addresses)`, !notMissing.length, notMissing.join("; "));
+  // Nothing of the release names an unlisted experiment: no file of it, no root file, nor the list of its packages.
+  const namesOf = async (folder) => {
+    const named = [];
+    const walk = async (at, prefix = "") => {
+      for (const entry of await readdir(at, { withFileTypes: true })) {
+        const name = prefix ? `${prefix}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) await walk(path.join(at, entry.name), name);
+        else if (/\.(?:html|json|txt|xml|js|css)$/.test(entry.name)) {
+          const text = await readFile(path.join(at, entry.name), "utf8");
+          if ([unlistedA.id, unlistedB.id, unlistedC.id].some((id) => text.includes(id)) || /\/experiments\/[0-9a-f]{8}-/.test(text)) named.push(name);
+        }
+      }
+    };
+    await walk(folder);
+    return named;
+  };
+  const named = await namesOf(RELEASE_DIR);
+  check("unlisted: nothing of the release names an unlisted experiment: not its packages' list, release.json, the sitemap, llms.txt, robots.txt or any page", !named.length, named.slice(0, 4).join(", "));
+  Object.assign(unlistedShared, { unlistedA, unlistedB, unlistedC, unlistedHtml, first, raw, notThere, answeredAsMissing, namesOf });
+  packagesRecord.unlisted = { ids: "two, made by the owner's tool in a scratch folder", tool: toolSays, answers: Object.fromEntries(Object.entries(answers).map(([label, answer]) => [label, answer.status])) };
+}
+
 // ---------------------------------------------------------------- the browser
 const release = await acquireBrowser({ wait: Number(process.env.WAIT_MINUTES || 30) * 60 * 1000 });
 const chrome = spawn(
@@ -195,7 +457,7 @@ const chrome = spawn(
   ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--hide-scrollbars", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", `--window-size=${WIDTH},${HEIGHT}`, "--remote-debugging-port=0", "about:blank"],
   { stdio: ["ignore", "ignore", "pipe"] }
 );
-const record = { format: "cells.visualizer.site_check@1", site: path.basename(SITE_DIR), release: ID, pictures: savePictures, policy: sitePolicy(), said, visits: [], text: [] };
+const record = { format: "cells.visualizer.site_check@1", site: path.basename(SITE_DIR), release: ID, pictures: savePictures, policy: sitePolicy(), said, visits: [], text: [], packages: packagesRecord };
 let failed = null, socket = null;
 try {
   const endpoint = await new Promise((resolve, reject) => {
@@ -522,6 +784,321 @@ try {
     check(`${which}, with script: the page put the text away once it had drawn`, ready && away.present && away.hidden && away.drawn, JSON.stringify(away));
     record.text.push({ page: which, address: at, without_script: text, with_script: away });
   }
+  // ---------------------------------------------------------------- the play packages, in the browser
+  if (carried.length) {
+    const LENS = `${V}.current`;
+    const listed = carried.map((pack) => pack.id).sort();
+    const sumOf = (rows, key) => rows.reduce((total, row) => total + (row[key] ?? 0), 0);
+    const costOf = (rows) => ({ requests: rows.length, raw: sumOf(rows, "raw"), sent: sumOf(rows, "sent") });
+    /** The view of the package an address opens, read in one go: its id, built, failed (its words), each run's check. */
+    const packageState = () =>
+      evaluate(`(() => { const v = ${V}, lens = v?.current; if (!lens || lens.id !== "spatial") return { lens: lens?.id ?? null, chosen: v?.state?.package?.id ?? null }; return { lens: "spatial", chosen: v.state.package?.id ?? null, built: Boolean(lens.built), failed: lens.failed ? String(lens.failed.words ?? lens.failed) : null, problems: (lens.failed?.problems ?? []).map((item) => item.says ?? item.code ?? String(item)).slice(0, 4), checks: (lens.arms ?? []).map((arm) => arm.run.check?.state ?? null), time: lens.player?.time ?? null, local: v.localPage(), base: v.packagesBase() }; })()`).catch(() => null);
+    /** Open a package's address cold: the requests to its first picture, then to the end of every run's check (or its refusal). */
+    const openPackage = async (address, { until = 180000 } = {}) => {
+      await tab("Page.navigate", { url: "about:blank" });
+      await sleep(300);
+      for (const list of [asked, hosts, outside, errors]) list.length = 0;
+      await tab("Page.navigate", { url: `${origin}${address}` });
+      let first = null, state = null;
+      const opened = Date.now();
+      while (Date.now() - opened < until) {
+        state = await packageState();
+        if (state?.lens === "spatial" && state.built && !first) first = asked.filter((row) => row.path !== "/favicon.ico").map((row) => ({ ...row }));
+        if (state?.failed) break;
+        if (state?.built && state.checks.length && state.checks.every((item) => item === "sound" || item === "refused")) break;
+        if (state && state.lens !== "spatial" && Date.now() - opened > 30000) break;
+        await sleep(250);
+      }
+      // Then quiet: nothing more asked for a while.
+      let count = -1, since = Date.now();
+      while (Date.now() - opened < until + 30000) {
+        if (asked.length !== count) {
+          count = asked.length;
+          since = Date.now();
+        } else if (Date.now() - since >= QUIET_MS) break;
+        await sleep(250);
+      }
+      return { state: await packageState(), first, end: asked.filter((row) => row.path !== "/favicon.ico").map((row) => ({ ...row })) };
+    };
+    const packagePath = (id) => `/r/${ID}/${PACKAGES_FOLDER}/${id}/`;
+
+    // The landing at both pages: exactly the carried packages, and nothing to open besides.
+    for (const [which, at] of pages) {
+      await open(`${at}?lens=experiments`);
+      let landing = null;
+      for (let tries = 0; tries < 120; tries++) {
+        landing = await evaluate(`(() => { const v = ${V}, root = v.shadowRoot; return { staged: [...root.querySelectorAll(".landing-staged-open")].map((item) => item.dataset.package).sort(), says: [...root.querySelectorAll(".landing-staged-open")].map((item) => item.textContent), local: Boolean(root.querySelector(".landing-local")), folder: Boolean(root.querySelector(".landing-local-folder")), input: Boolean(root.querySelector('input[type="file"]')), words: root.querySelector(".landing")?.textContent ?? "", isLocal: v.localPage(), base: v.packagesBase(), lens: v.state.lens }; })()`).catch(() => null);
+        if (landing?.staged?.length) break;
+        await sleep(250);
+      }
+      const examples = carried.filter((pack) => pack.example);
+      check(`${which}, the Experiments landing: it lists exactly the packages the release carries, each by its title and its example's words where its manifest says so`, JSON.stringify(landing?.staged) === JSON.stringify(listed) && carried.every((pack) => landing.says.some((said) => said.startsWith(pack.title))) && examples.every((pack) => landing.says.some((said) => said.includes(pack.example))), JSON.stringify({ staged: landing?.staged, says: landing?.says }));
+      check(`${which}, the Experiments landing: no open action (no folder of this machine, no file input, no words of this machine), and the page says it is no local page`, landing && !landing.local && !landing.folder && !landing.input && !/this machine|Open a folder/i.test(landing.words) && landing.isLocal === false && landing.base === `${PACKAGES_FOLDER}/`, JSON.stringify({ local: landing?.local, folder: landing?.folder, input: landing?.input, isLocal: landing?.isLocal, base: landing?.base }));
+      await picture(`packages-landing-${at === "/" ? "root" : "release"}`);
+      // A press on the first listed: that package opens in the tab's place; what the address then names is said.
+      const target = listed[0];
+      const pressed = await press(`.landing-staged-open[data-package="${target}"]`);
+      let opened = null;
+      for (let tries = 0; tries < 240 && pressed; tries++) {
+        opened = await packageState();
+        if (opened?.lens === "spatial" && opened.built) break;
+        await sleep(250);
+      }
+      const address = await evaluate("({ pathname: location.pathname, search: location.search })").catch(() => null);
+      check(`${which}, the Experiments landing: a press on “${target}” opens it in the tab's place`, pressed && opened?.lens === "spatial" && opened.chosen === target && opened.built && !opened.failed, JSON.stringify(opened));
+      note(`  ${which}: after a press on “${target}” on the landing, the address is ${address?.pathname}${address?.search}`);
+      packagesRecord.pressed = [...(packagesRecord.pressed ?? []), { page: which, package: target, address }];
+    }
+
+    // Each package, cold, at both pages. The one whose document of hints opens on the four additions (bodies-in-medium as
+    // the list ships) is held to its whole picture by its hint alone.
+    const wholes = [];
+    for (const pack of carried) {
+      const files = releaseFiles.files.filter((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${pack.id}/`)).map((file) => file.path.slice(`${PACKAGES_FOLDER}/${pack.id}/`.length));
+      for (const [which, at] of pages) {
+        const label = `${which}, the package ${pack.id}`;
+        const visit = await openPackage(`${at}?lens=experiments&package=${encodeURIComponent(pack.id)}`);
+        const state = visit.state;
+        check(`${label}: opened cold, its first picture drawn, and every run's whole check ended sound`, state?.lens === "spatial" && state.chosen === pack.id && state.built && !state.failed && state.checks.length > 0 && state.checks.every((item) => item === "sound"), JSON.stringify(state));
+        const rows = visit.end, mine = rows.filter((row) => row.path.startsWith(packagePath(pack.id)));
+        const fetched = new Map();
+        for (const row of mine) fetched.set(row.path.slice(packagePath(pack.id).length), (fetched.get(row.path.slice(packagePath(pack.id).length)) ?? 0) + 1);
+        const foreign = rows.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`);
+        // Every file a player reads: all of the package's but the packager's report (packaging_report.json), which the
+        // staging's whole check reads and no player does.
+        const played = files.filter((name) => name !== "packaging_report.json");
+        check(`${label}: every file of it a player reads fetched from the release's own folder${at === "/" ? " (through the root page's base address)" : ""}, nothing of another package, no file missing`, played.every((name) => fetched.has(name)) && [...fetched.keys()].every((name) => files.includes(name)) && !foreign.length && rows.every((row) => row.status === 200), JSON.stringify({ files: played.length, fetched: fetched.size, missing: played.filter((name) => !fetched.has(name)).slice(0, 3), foreign: foreign.slice(0, 3).map((row) => row.path), failed: rows.filter((row) => row.status !== 200).slice(0, 3).map((row) => `${row.status} ${row.path}`) }));
+        const unexpected = outside.filter((url) => at !== "/" || url !== PLAUSIBLE_SCRIPT);
+        check(`${label}: no host asked but the site's own, no console error and no exception`, !unexpected.length && !errors.length, [...unexpected, ...errors].slice(0, 3).join(" | "));
+        // Played: the playhead moves, and the address the page writes names this package.
+        const playing = await evaluate(`(async () => { const lens = ${LENS}; const before = lens.player.time; lens.player.play(); await new Promise((done) => setTimeout(done, 1500)); lens.player.pause(); return { before, after: lens.player.time, package: new URLSearchParams(location.search).get("package"), pathname: location.pathname }; })()`).catch((error) => ({ error: error.message }));
+        check(`${label}: it plays (the playhead moves), and the page's address names this package and stays at ${at}`, playing && !playing.error && playing.after !== playing.before && playing.package === pack.id && playing.pathname === at, JSON.stringify(playing));
+        const first = visit.first ?? [], ownFirst = first.filter((row) => row.path.startsWith(packagePath(pack.id))), cost = { first: costOf(first), end: costOf(rows), packageFirst: costOf(ownFirst), packageEnd: costOf(mine), twice: [...fetched].filter(([, n]) => n > 1).map(([name, n]) => `${name} x${n}`), encodings: [...new Set(mine.map((row) => row.encoding ?? "none"))] };
+        note(`  ${label}: to the first picture ${cost.first.requests} requests, raw ${kb(cost.first.raw)}, as sent ${kb(cost.first.sent)} (the package's own ${cost.packageFirst.requests}, raw ${kb(cost.packageFirst.raw)}, sent ${kb(cost.packageFirst.sent)}); to the check's end ${cost.end.requests} requests, raw ${kb(cost.end.raw)}, as sent ${kb(cost.end.sent)} (the package's own ${cost.packageEnd.requests}, raw ${kb(cost.packageEnd.raw)}, sent ${kb(cost.packageEnd.sent)}; sent as ${cost.encodings.join(", ")}${cost.twice.length ? `; fetched more than once: ${cost.twice.slice(0, 4).join(", ")}` : ""})`);
+        packagesRecord.visits.push({ package: pack.id, page: which, address: `${at}?lens=experiments&package=${pack.id}`, state, played: playing, cost, files: rows.map((row) => [row.path, row.status, row.raw, row.sent, row.encoding]) });
+        await picture(`package-${pack.id}-${at === "/" ? "root" : "release"}`);
+        // The whole picture by its hint alone: what the package's own document of hints opens on.
+        if (at === "/" && (await evaluate(`Boolean(${LENS}.hints?.found?.opening?.fields_drawn?.length)`).catch(() => false))) {
+          wholes.push(pack.id);
+          let whole = null;
+          for (let tries = 0; tries < 120; tries++) {
+            whole = await evaluate(`(() => {
+              const lens = ${LENS}, hinted = lens.hints.found.opening, arm = lens.arms[0], guest = lens.exchanges.guests.get(arm.run), trails = lens.trails.held.get(arm.run)?.trails;
+              return { field: lens.fields.id, wanted: hinted.fields_drawn[0].field_id, volume: lens.fields.of(arm)?.drawn?.()?.volume ?? null, exchange: lens.exchanges.id, exchangeWanted: hinted.exchange?.track_id ?? null, marks: guest?.cells?.cells.length ?? 0, trails: trails ? trails.bodies.length : 0, selected: ${V}.state.selected, selectWanted: hinted.select ? "spatial:" + hinted.run_id + ":" + hinted.select.entity_id : null, card: (${V}.shadowRoot.querySelector("cells-panel")?.textContent ?? "").length, preset: lens.hints.camera.chosen?.preset.preset_id ?? null, presetWanted: hinted.camera_preset_id ?? null, address: location.search };
+            })()`).catch(() => null);
+            if (whole && whole.volume === true && whole.marks > 0 && whole.trails > 0 && whole.selected === whole.selectWanted && whole.card > 0) break;
+            await sleep(250);
+          }
+          check(`${label}: it opens on its whole picture by its hint alone (no word in the address but the package): the level seen through, the marks of what moved, every body's trail, a body's card, its camera`, whole && whole.field === whole.wanted && whole.volume === true && whole.exchange === whole.exchangeWanted && whole.marks > 0 && whole.trails > 0 && whole.selectWanted !== null && whole.selected === whole.selectWanted && whole.card > 0 && whole.preset === whole.presetWanted, JSON.stringify(whole));
+          await picture(`package-${pack.id}-whole`);
+          // What the page offers of the bodies' picture (said, not judged: the owner decides): the body switch's choices,
+          // the words it opens with, and what the page says once a visitor chooses an organism's model by the address.
+          const bodies = await evaluate(`(() => { const lens = ${LENS}; return { choices: lens.bodies.choices(), opening: lens.bodies.opening(), drawn: lens.bodies.id ?? null }; })()`).catch((error) => ({ error: error.message }));
+          const offered = (bodies?.choices ?? []).find((choice) => choice.offered);
+          let chosen = null;
+          if (offered) {
+            const again = await openPackage(`/?lens=experiments&package=${encodeURIComponent(pack.id)}&body=${encodeURIComponent(offered.id)}`);
+            chosen = await evaluate(`(() => { const lens = ${LENS}, root = ${V}.shadowRoot; return { drawn: lens.bodies.id ?? null, says: lens.bodies.says?.() ?? null, card: (root.querySelector("cells-panel")?.textContent ?? "").slice(0, 600) }; })()`).catch((error) => ({ error: error.message }));
+            chosen.checks = again.state?.checks ?? null;
+            await picture(`package-${pack.id}-body`);
+          }
+          packagesRecord.bodies = { package: pack.id, ...bodies, chosen: offered ? { id: offered.id, label: offered.label, ...chosen } : null };
+          note(`  the bodies' picture (said, not judged): offered ${JSON.stringify((bodies?.choices ?? []).map((choice) => `${choice.label}${choice.offered ? "" : " (not offered)"}`))}; it opens ${bodies?.opening?.id ? `drawn by ${bodies.opening.id}` : `with its own shapes: ${bodies?.opening?.why}`}${offered ? `; chosen by the address (body=${offered.id}): ${JSON.stringify(chosen?.says ?? null)}` : ""}`);
+        }
+      }
+    }
+
+    const fixtures = carried.filter((pack) => pack.from?.fixture === "bodies-in-medium").map((pack) => pack.id);
+    if (fixtures.length) check("the whole picture's package (the fixture bodies-in-medium) was held to its whole picture by its hint alone", fixtures.every((id) => wholes.includes(id)), JSON.stringify({ fixtures, held: wholes }));
+
+    // ---------------------------------------------------------------- faults planted after staging: a copy of the release
+    const plantedSite = path.join(plants, "site"), planted = path.join(plantedSite, "r", ID), plantedPackages = path.join(planted, PACKAGES_FOLDER);
+    const linkTree = async (from, to) => {
+      await mkdir(to, { recursive: true });
+      for (const entry of await readdir(from, { withFileTypes: true })) {
+        const a = path.join(from, entry.name), b = path.join(to, entry.name);
+        if (entry.isDirectory()) await linkTree(a, b);
+        else await link(a, b).catch(() => copyFile(a, b));
+      }
+    };
+    await linkTree(RELEASE_DIR, planted);
+    // A file of a package changed after staging: one byte of a binary resource of the last package (or of its manifest).
+    const changedPack = carried[carried.length - 1];
+    const changedName = releaseFiles.files.find((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${changedPack.id}/`) && file.path.endsWith(".bin"))?.path ?? `${PACKAGES_FOLDER}/${changedPack.id}/${MANIFEST_FILE}`;
+    const changedBytes = Buffer.from(await readFile(path.join(RELEASE_DIR, changedName)));
+    changedBytes[changedBytes.length - 1] ^= 0x01;
+    await rewrite(path.join(planted, changedName), changedBytes);
+    // Two packages put into packages/ and its list by hand: one marked private, one that states no licence (copies of the
+    // first package); and one put beside them that the list does not name.
+    const firstPack = carried[0];
+    const plantedManifest = {
+      kept: (manifest) => ({ ...manifest, visibility: "private" }),
+      bare: (manifest) => Object.fromEntries(Object.entries(manifest).filter(([key]) => key !== "licence")),
+      unlisted: (manifest) => manifest,
+    };
+    for (const [name, change] of Object.entries(plantedManifest)) {
+      await copyFolder(path.join(RELEASE_DIR, PACKAGES_FOLDER, firstPack.id), path.join(plantedPackages, name));
+      await rewrite(path.join(plantedPackages, name, MANIFEST_FILE), JSON.stringify(change(await manifestOf(path.join(plantedPackages, name)))));
+    }
+    const plantedList = (await listPackages(plantedPackages)).filter((item) => item.id !== "unlisted");
+    await rewrite(path.join(plantedPackages, "index.json"), `${JSON.stringify({ packages: plantedList })}\n`);
+    // The local server's word written into the release's root page; and the artifact's page beside it (the release's page
+    // without its host profile: no profile and no word of a server, as the artifact's page is).
+    const rootHtml = await readFile(path.join(RELEASE_DIR, "root.html"), "utf8");
+    await rewrite(path.join(planted, "root.html"), rootHtml.replace("</head>", '<meta name="cells-packages" content="/packages/"></head>'));
+    const indexHtml = await readFile(path.join(RELEASE_DIR, "index.html"), "utf8");
+    await writeFile(path.join(planted, "artifact.html"), indexHtml.replace(/<script type="application\/json" id="cells-host">[\s\S]*?<\/script>/, ""));
+    const problems = await verifyRelease(planted);
+    check("planted after staging, the release's own check finds each: a file of a package changed, the packages put into packages/ by hand, their list changed, the root page changed", problems.includes(`${changedName} is not the file its release.json lists`) && Object.keys(plantedManifest).every((name) => problems.some((problem) => problem.startsWith(`${PACKAGES_FOLDER}/${name}/`) && problem.endsWith("stands in the release and its release.json does not list it"))) && problems.includes(`${PACKAGES_FOLDER}/index.json is not the file its release.json lists`) && problems.includes("root.html is not the file its release.json lists"), problems.slice(0, 6).join("; "));
+    serving = plantedSite;
+    try {
+      const refusedBy = async (address, wanted, label) => {
+        const visit = await openPackage(address, { until: 60000 });
+        const words = `${visit.state?.failed ?? ""} ${(visit.state?.problems ?? []).join(" ")}`;
+        check(`planted after staging, the page refuses it: ${label}`, Boolean(visit.state?.failed) && wanted.test(words) && !visit.state.built, JSON.stringify({ failed: visit.state?.failed, problems: visit.state?.problems, built: visit.state?.built }));
+        packagesRecord.plants.push({ label, address, state: visit.state });
+        return visit;
+      };
+      await refusedBy(`/r/${ID}/?lens=experiments&package=kept`, /is marked private/, "a package marked private, put into packages/ and its list by hand (the page's own refusal: the second door)");
+      await refusedBy(`/r/${ID}/?lens=experiments&package=bare`, /states no licence/, "a package that states no licence, put into packages/ and its list by hand");
+      const unlisted = await refusedBy(`/r/${ID}/?lens=experiments&package=unlisted`, /carries no package “unlisted”/, "a package standing in packages/ that the release's list does not name (refused unread)");
+      check("planted after staging, a package the list does not name: nothing of it is fetched", !unlisted.end.some((row) => row.path.startsWith(`/r/${ID}/${PACKAGES_FOLDER}/unlisted/`)), unlisted.end.filter((row) => row.path.includes("/unlisted/")).map((row) => row.path).slice(0, 3).join(", "));
+      const changed = await openPackage(`/r/${ID}/?lens=experiments&package=${encodeURIComponent(changedPack.id)}`);
+      check(`planted after staging, a file of a package changed (${changedName}): the page's reader refuses the run`, Boolean(changed.state?.failed) || (changed.state?.checks ?? []).includes("refused"), JSON.stringify(changed.state));
+      packagesRecord.plants.push({ label: "a file of a package changed", address: changedName, state: changed.state });
+      // The local server's word in the release's root page: the page is not local for it.
+      await open("/?lens=experiments");
+      let turned = null;
+      for (let tries = 0; tries < 120; tries++) {
+        turned = await evaluate(`(() => { const v = ${V}, root = v.shadowRoot; return { meta: Boolean(document.querySelector('meta[name="cells-packages"]')), isLocal: v.localPage(), base: v.packagesBase(), local: Boolean(root.querySelector(".landing-local")), folder: Boolean(root.querySelector(".landing-local-folder")), input: Boolean(root.querySelector('input[type="file"]')), staged: [...root.querySelectorAll(".landing-staged-open")].map((item) => item.dataset.package).sort() }; })()`).catch(() => null);
+        if (turned?.staged?.length) break;
+        await sleep(250);
+      }
+      check("planted after staging, the local server's word written into the release's root page: the page does not turn local (no folder of this machine offered, its packages still the release's own)", turned?.meta === true && turned.isLocal === false && turned.base === `${PACKAGES_FOLDER}/` && !turned.local && !turned.folder && !turned.input && JSON.stringify(turned.staged) === JSON.stringify(plantedList.map((item) => item.id).sort()), JSON.stringify(turned));
+      await refusedBy("/?lens=experiments&package=kept", /is marked private/, "with the local server's word in the root page, the package marked private is still refused");
+      // The artifact's page: no host profile and no word of a server, so no package is offered or opened.
+      await open(`/r/${ID}/artifact.html?lens=experiments&package=${encodeURIComponent(firstPack.id)}`);
+      await sleep(1500);
+      const artifact = await evaluate(`(() => { const v = ${V}, root = v.shadowRoot; return { host: v.host.format, base: v.packagesBase(), isLocal: v.localPage(), chosen: v.state.package?.id ?? null, lens: v.current?.id ?? null, staged: Boolean(root.querySelector(".landing-staged")), local: Boolean(root.querySelector(".landing-local")) }; })()`).catch((error) => ({ error: error.message }));
+      const artifactRows = asked.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`));
+      check("the artifact's page (the release's page without its host profile): no package offered or opened, and nothing of packages fetched", artifact && artifact.host === null && artifact.base === null && artifact.isLocal === false && artifact.chosen === null && artifact.lens !== "spatial" && !artifact.staged && !artifact.local && !artifactRows.length, JSON.stringify({ ...artifact, fetched: artifactRows.map((row) => row.path).slice(0, 3) }));
+    } finally {
+      serving = SITE_DIR;
+    }
+
+    // ---------------------------------------------------------------- unlisted experiments, in the browser
+    const { unlistedA, unlistedB, unlistedC, unlistedHtml, first, raw, notThere, answeredAsMissing, namesOf } = unlistedShared;
+    const unlistedPath = (made) => `/experiments/${made.id}/`;
+    /** The page's own state of an unlisted address: its kind, the package it chose, the card's words, the head's words, any analytics. */
+    const unlistedState = () =>
+      evaluate(`(() => { const v = ${V}; return { kind: v.pageKind(), chosen: v.state.package?.id ?? null, base: v.state.package?.resolver ? null : null, card: [...v.shadowRoot.querySelectorAll(".sp-unlisted")].map((item) => item.textContent).join(" "), robots: document.querySelector('meta[name="robots"]')?.content ?? null, referrer: document.querySelector('meta[name="referrer"]')?.content ?? null, analytics: Boolean(document.querySelector('script[src*="plausible"]')) || typeof window.plausible !== "undefined", lens: v.state.lens, path: location.pathname, hash: location.hash, landing: { unlisted: v.shadowRoot.querySelector(".landing-unlisted")?.textContent ?? null, button: Boolean(v.shadowRoot.querySelector(".landing-unlisted-open")), staged: Boolean(v.shadowRoot.querySelector(".landing-staged")), local: Boolean(v.shadowRoot.querySelector(".landing-local")) } }; })()`).catch((error) => ({ error: error.message }));
+    /** No analytics script in the page and no request of analytics of any kind (the check's stub sees none), and no host but the site's own. */
+    const noAnalytics = (visit, state) => !visit.outside.length && !visit.hosts.some((host) => host !== new URL(origin).host) && !state.analytics;
+    /** Every request of a package made under the unlisted experiment's own folder, and none of the release's packages. */
+    const ownFolderOnly = (rows, made) => rows.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(`/experiments/`)).length === 0 && rows.some((row) => row.path.startsWith(`${unlistedPath(made)}package/`)) && rows.filter((row) => row.path.startsWith("/experiments/")).every((row) => row.path === unlistedPath(made) || row.path.startsWith(`${unlistedPath(made)}package/`));
+    const visitUnlisted = async (address) => {
+      const visit = await openPackage(address);
+      return { ...visit, outside: [...outside], hosts: [...hosts], errors: [...errors], page: await unlistedState() };
+    };
+    const playsHere = (visit) => visit.state?.lens === "spatial" && visit.state.chosen === "unlisted" && visit.state.built && !visit.state.failed && visit.state.checks.length > 0 && visit.state.checks.every((item) => item === "sound");
+    for (const [made, licence, visibility] of [[unlistedA, first.licence, "private"], [unlistedB, first.licence, "public"]]) {
+      const visit = await visitUnlisted(unlistedPath(made));
+      const label = `unlisted: a package marked ${visibility}, at its own address`;
+      check(`${label}: it opens cold, its first picture drawn, every run's check ended sound`, playsHere(visit), JSON.stringify(visit.state));
+      check(`${label}: its card says what it is, an unlisted experiment opened by its link and not part of the public site, and its visibility and licence as its manifest gives them`, /An unlisted experiment, opened by its link: it is not part of the public site/.test(visit.page.card) && visit.page.card.includes(`marks it ${visibility}`) && visit.page.card.includes(`states the licence ${licence}`), visit.page.card);
+      check(`${label}: no analytics script in the page and no analytics request of any kind, no host but the site's own, no console error`, noAnalytics(visit, visit.page) && !visit.errors.length, JSON.stringify({ outside: visit.outside, hosts: [...new Set(visit.hosts)], analytics: visit.page.analytics, errors: visit.errors.slice(0, 2) }));
+      check(`${label}: its head says \`${UNLISTED_ROBOTS}\` and \`no-referrer\`, and it fetched its package from its own folder alone (nothing of the release's packages)`, visit.page.robots === UNLISTED_ROBOTS && visit.page.referrer === "no-referrer" && ownFolderOnly(visit.end, made), JSON.stringify({ robots: visit.page.robots, referrer: visit.page.referrer, packages: visit.end.filter((row) => row.path.includes("/package")).slice(0, 3).map((row) => row.path) }));
+      const playing = await evaluate(`(async () => { const lens = ${LENS}; const before = lens.player.time; lens.player.play(); await new Promise((done) => setTimeout(done, 1500)); lens.player.pause(); return { before, after: lens.player.time, path: location.pathname, search: location.search }; })()`).catch((error) => ({ error: error.message }));
+      check(`${label}: it plays, and the address it writes stays at its own path and names no package`, playing && !playing.error && playing.after !== playing.before && playing.path === unlistedPath(made) && !new URLSearchParams(playing.search).has("package"), JSON.stringify(playing));
+      packagesRecord.unlisted.visits = [...(packagesRecord.unlisted.visits ?? []), { visibility, state: visit.state, page: visit.page, cost: { first: costOf(visit.first ?? []), end: costOf(visit.end) } }];
+      await picture(`unlisted-${visibility}`);
+    }
+    // A package that states no licence: the reader refuses it on the unlisted page too (the contract asks every manifest for one).
+    const unlicensed = await visitUnlisted(unlistedPath(unlistedC));
+    check("unlisted: a package marked private that states no licence is refused by the page's reader there too, in its words (the contract asks every manifest to state a licence)", Boolean(unlicensed.state?.failed) && !unlicensed.state.built && /states no licence/.test(`${unlicensed.state.failed} ${(unlicensed.state.problems ?? []).join(" ")}`), JSON.stringify(unlicensed.state));
+    // A word of the address names a package of the release: the page plays its own all the same.
+    const worded = await visitUnlisted(`${unlistedPath(unlistedA)}?lens=experiments&package=${encodeURIComponent(first.id)}`);
+    const takesNoWord = (visit) => playsHere(visit) && ownFolderOnly(visit.end, unlistedA);
+    check(`unlisted: a word of the address that names a package (package=${first.id}) is not taken: the page plays its own, from its own folder`, takesNoWord(worded), JSON.stringify({ state: worded.state, rows: worded.end.filter((row) => row.path.includes("package")).slice(0, 3).map((row) => row.path) }));
+    // Its other tabs work as on the site, and the address stays under its own path.
+    const pressedTab = await press('.switch [data-lens="engine"]');
+    let tabbed = null;
+    for (let tries = 0; tries < 80 && pressedTab; tries++) {
+      tabbed = await unlistedState();
+      if (tabbed?.lens === "engine" && tabbed.hash === "#engine") break;
+      await sleep(250);
+    }
+    check("unlisted: a press on the Engine tab works as on the site, and the address stays at the experiment's own path", pressedTab && tabbed?.lens === "engine" && tabbed.path === unlistedPath(unlistedA) && tabbed.hash === "#engine", JSON.stringify(tabbed));
+    await open(`${unlistedPath(unlistedA)}?lens=engine`);
+    const cold = await unlistedState();
+    check("unlisted: a shared address with the viewer's words (?lens=engine) opens cold at the experiment's path, an unlisted page", cold.kind === "unlisted" && cold.lens === "engine" && cold.path === unlistedPath(unlistedA), JSON.stringify(cold));
+    // In the landing's place: what the page is, its one experiment to open again, nothing listed.
+    await open(unlistedPath(unlistedA));
+    await evaluate(`(${V}.showLanding(), true)`).catch(() => null);
+    let landed = null;
+    for (let tries = 0; tries < 40; tries++) {
+      landed = await unlistedState();
+      if (landed?.landing?.unlisted) break;
+      await sleep(250);
+    }
+    check("unlisted: in the landing's place it says what it is (an unlisted experiment, opened by its link, not part of the public site), offers its one experiment again, and lists no package", /An unlisted experiment/.test(landed?.landing?.unlisted ?? "") && /not part of the public site/.test(landed.landing.unlisted) && landed.landing.button && !landed.landing.staged && !landed.landing.local, JSON.stringify(landed?.landing));
+    // The release's unlisted page at an address that is no experiment's (its own file): nothing is opened, and it says so.
+    const astray = await visitUnlisted(`/r/${ID}/${UNLISTED_PAGE}?lens=experiments&package=${encodeURIComponent(first.id)}`);
+    check("unlisted: the unlisted page at an address that is not an experiment's opens nothing (not even a package a word names), and says so", astray.page.kind === "unlisted" && astray.page.chosen === null && /names no unlisted experiment/.test(astray.page.landing.unlisted ?? "") && !astray.end.some((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) || row.path.startsWith("/experiments/")), JSON.stringify({ page: astray.page, rows: astray.end.filter((row) => row.path.includes("package")).map((row) => row.path).slice(0, 3) }));
+    // The public pages refuse the same package however it is asked for, and fetch nothing of the folder of unlisted experiments.
+    const publicAsks = [`/?lens=experiments&package=${unlistedA.id}`, `/r/${ID}/?lens=experiments&package=${unlistedA.id}`, "/?lens=experiments&package=unlisted", `/?lens=experiments&package=${encodeURIComponent(`../../experiments/${unlistedA.id}/package`)}`];
+    const publicRefusals = [];
+    for (const address of publicAsks) {
+      const visit = await openPackage(address, { until: 45000 });
+      publicRefusals.push({ address, state: visit.state, reached: visit.end.filter((row) => row.path.startsWith("/experiments/")).map((row) => row.path) });
+    }
+    const refusedAll = (list) => list.every((item) => !item.state?.built && !item.reached.length);
+    check("unlisted: the public pages refuse the unlisted experiment's package however it is asked for (its UUID, the word unlisted, a path to its folder), and fetch nothing of the folder of unlisted experiments", refusedAll(publicRefusals), JSON.stringify(publicRefusals.map((item) => ({ address: item.address, lens: item.state?.lens, failed: item.state?.failed, reached: item.reached }))));
+
+    // Faults planted on the unlisted page and its route, each caught by the judgement above it.
+    serving = plantedSite;
+    try {
+      // The analytics script on the unlisted page.
+      const plantedAnalytics = path.join(plants, "unlisted-analytics.html");
+      await writeFile(plantedAnalytics, unlistedHtml.replace("</head>", `<script async src="${PLAUSIBLE_SCRIPT}"></script></head>`));
+      unlistedPageOverride = plantedAnalytics;
+      const tracked = await visitUnlisted(unlistedPath(unlistedA));
+      check("planted: the analytics script on the unlisted page is caught (the page holds a script of analytics)", !noAnalytics(tracked, tracked.page), JSON.stringify({ analytics: tracked.page.analytics, outside: tracked.outside, errors: tracked.errors.slice(0, 1) }));
+      // The unlisted page taking its package from a word of its address.
+      const plantedWord = path.join(plants, "unlisted-word.html");
+      const ownBase = "const base = `/experiments/${id}/package`;";
+      if (!unlistedHtml.includes(ownBase)) check("planted: the unlisted page's own address line is found in the page, to plant its fault", false, ownBase);
+      await writeFile(plantedWord, unlistedHtml.replace(ownBase, 'const base = new URLSearchParams(location.search).get("package") ? "packages/" + new URLSearchParams(location.search).get("package") : `/experiments/${id}/package`;'));
+      unlistedPageOverride = plantedWord;
+      const wordTaken = await visitUnlisted(`${unlistedPath(unlistedA)}?lens=experiments&package=${encodeURIComponent(first.id)}`);
+      check("planted: the unlisted page opening a package named by a word of its address is caught (it fetched the release's package)", !takesNoWord(wordTaken), JSON.stringify({ state: wordTaken.state, rows: wordTaken.end.filter((row) => row.path.includes("package")).slice(0, 2).map((row) => row.path) }));
+      unlistedPageOverride = null;
+      // A public page that plays a private manifest: the root page with its reader's refusal taken out, asked for the private package put into packages/.
+      const refusalLine = 'const refused = this.local || this.unlisted ? null : stagingRefusal(this.pkg.manifest, "This package");';
+      const plantedRoot = path.join(plants, "root-no-refusal.html");
+      if (!rootHtml.includes(refusalLine)) check("planted: the public page's refusal line is found in the page, to plant its fault", false, refusalLine);
+      await writeFile(plantedRoot, rootHtml.replace(refusalLine, "const refused = null;"));
+      rootPageOverride = plantedRoot;
+      const playedPrivate = await openPackage("/?lens=experiments&package=kept");
+      const refusesPrivate = (state) => Boolean(state?.failed) && /is marked private/.test(state.failed) && !state.built;
+      check("planted: a public page that plays a manifest marked private is caught (the package marked private was played)", !refusesPrivate(playedPrivate.state), JSON.stringify(playedPrivate.state));
+      rootPageOverride = null;
+      // The route answering an address above a package's folder.
+      unlistedNaive = true;
+      const above = await raw(notThere["a file of another unlisted experiment, reached from inside one"]);
+      check("planted: the route answering an address above a package's folder is caught (another experiment's manifest was sent)", !answeredAsMissing(above), `${above.status}`);
+      unlistedNaive = false;
+      // The experiment named in a list: its UUID written into the planted release's list of packages.
+      await rewrite(path.join(plantedPackages, "index.json"), `${JSON.stringify({ packages: [...plantedList, { id: unlistedA.id, title: "An unlisted experiment", level: "play", example: null }] })}\n`);
+      const plantedNames = await namesOf(planted);
+      check("planted: the experiment named in a list is caught (a file of the release names its UUID)", plantedNames.length > 0, plantedNames.join(", "));
+    } finally {
+      serving = SITE_DIR;
+      unlistedPageOverride = rootPageOverride = null;
+      unlistedNaive = false;
+    }
+  }
+
   record.accept_encoding = [...encodings];
   note(`the browser asked with Accept-Encoding: ${[...encodings].join(" | ")}`);
 } catch (error) {
@@ -537,6 +1114,8 @@ try {
   });
   release();
   server.close();
+  // The planted copies (links to the release's files, and the few files planted): the check's own, removed.
+  if (plants) await rm(plants, { recursive: true, force: true });
 }
 record.seconds = Math.round((Date.now() - began) / 1000);
 await mkdir(OUT, { recursive: true });

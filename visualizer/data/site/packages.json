@@ -1,0 +1,16 @@
+{
+ "format": "cells.visualizer.site_packages@1",
+ "says": "The play packages of the spatial replay that the site carries, each by its id on the site and where it is made from in the checkout. A package enters a release by this list alone: tools/make_site_packages.mjs makes each one with the packager, and tools/stage_site.mjs --packages carries exactly these into the release (docs/HOSTING_AND_API.md, section 11).",
+ "packages": [
+  {
+   "id": "m0-free-rotor",
+   "from": { "source": "tests/engine-packages/m0-free-rotor" },
+   "why": "The engine's own run of Milestone 0, packed at staging time from the folder the lead records it into at promotion: the site carries whatever stands there then."
+  },
+  {
+   "id": "bodies-in-medium",
+   "from": { "fixture": "bodies-in-medium" },
+   "why": "The whole picture of revision 2.0 as the fixtures' maker writes it: 32 bodies in one medium, invented numbers, said to be an example by its own manifest."
+  }
+ ]
+}

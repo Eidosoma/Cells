@@ -35,13 +35,19 @@ export class LandingLens {
    * `sourceUrl(source)` and `door(part)` are the scene's, for the detail; `statuses` the map's status ids.
    * `local` is given only on a page its own server serves, never on a published one: the spatial replay's play
    * packages that server keeps (`list()`, `open(item)`) and a folder of this machine (`folder(files)`, `show(pack)`).
+   * `staged` is given only on a site's release that carries play packages: those packages (`list()`, `open(item)`), and
+   * nothing else to open (docs/HOSTING_AND_API.md, section 11). Never both. `unlisted` is given only on an unlisted
+   * experiment's page: what it is, and the one experiment at its own address (`open()`, none where its address names
+   * none); it lists nothing.
    * `cards` false: the page carries none of the experiments the cards are of, so none is fetched or drawn (a local page
    * whose server keeps packages offers the landing for them alone).
    */
-  constructor({ replays = null, cards = true, open = () => {}, choose = () => {}, openLens = () => {}, sourceUrl = () => null, door = () => null, statuses = null, lensLabel = () => null, local = null, loader = loadBeside, document = globalThis.document } = {}) {
+  constructor({ replays = null, cards = true, open = () => {}, choose = () => {}, openLens = () => {}, sourceUrl = () => null, door = () => null, statuses = null, lensLabel = () => null, local = null, staged = null, unlisted = null, loader = loadBeside, document = globalThis.document } = {}) {
     this.id = "landing";
     this.cards = cards;
     this.local = local;
+    this.staged = local ? null : staged;
+    this.unlisted = local || staged ? null : unlisted;
     this.replays = replays;
     this.open = open;
     this.choose = choose;
@@ -65,7 +71,7 @@ export class LandingLens {
     this.dark = false;
     this.box = h("section", { class: "landing", "aria-label": "All experiments", hidden: true });
     this.status = h("div", { class: "landing-status", hidden: !cards });
-    this.localBox = local ? this.localSection() : null;
+    this.localBox = local ? this.localSection() : this.staged ? this.stagedSection() : this.unlisted ? this.unlistedSection() : null;
     this.inner = h("div", { class: "landing-inner" }, this.status, this.localBox);
     this.box.append(this.inner);
     this.box.addEventListener("scroll", () => this.active && (this.scrolled = this.box.scrollTop), { passive: true });
@@ -201,6 +207,48 @@ export class LandingLens {
       note,
       h("button", { class: "pill-button landing-local-folder", type: "button", onclick: () => input.click() }, "Open a folder…"),
       input
+    );
+  }
+
+  /**
+   * What a site's release carries of the spatial replay: the play packages published with it, each by its own title and,
+   * where its manifest says it is an example, its words of that. Nothing else is offered: no folder of this machine and
+   * no package by an address (the published page plays only what was staged with it, SPECIFICATION.md, section 13.1).
+   */
+  stagedSection() {
+    const list = h("div", { class: "landing-staged-list" });
+    const note = h("p", { class: "landing-note", role: "status" }, "Reading the list of replays…");
+    this.staged.list().then((items) => {
+      list.replaceChildren(
+        ...items.map((item) =>
+          h("button", { class: "pill-button landing-staged-open", type: "button", dataset: { package: item.id }, disabled: item.level !== "play", title: item.title, onclick: () => this.staged.open(item) }, item.title, item.example ? h("span", { class: "landing-staged-says" }, ` · ${item.example}`) : null)
+        )
+      );
+      note.textContent = items.length ? "" : "The list of replays could not be read.";
+      note.hidden = Boolean(items.length);
+    });
+    return h(
+      "section",
+      { class: "landing-staged", "aria-label": "Replays in 3D" },
+      h("h2", { class: "landing-staged-title" }, "Replays in 3D"),
+      h("p", { class: "landing-staged-words" }, "Runs recorded for the spatial replay and published with this page. Each opens in 3D, and the page checks every file of it as it plays."),
+      list,
+      note
+    );
+  }
+
+  /**
+   * On an unlisted experiment's page, in the landing's place: what the page is, and the one experiment its own address
+   * names, to open again; where the address names none, it says that nothing is opened. Nothing is listed.
+   */
+  unlistedSection() {
+    const open = this.unlisted.open;
+    return h(
+      "section",
+      { class: "landing-unlisted", "aria-label": "An unlisted experiment" },
+      h("h2", { class: "landing-staged-title" }, "An unlisted experiment"),
+      h("p", { class: "landing-staged-words" }, open ? "This page plays one experiment, opened by its link: it is not part of the public site, and nothing on the site leads to it." : "This address names no unlisted experiment, so nothing is opened. An unlisted experiment is opened by its own link alone."),
+      open ? h("button", { class: "pill-button landing-unlisted-open", type: "button", onclick: () => open() }, "Open the experiment") : null
     );
   }
 
@@ -475,11 +523,12 @@ export class LandingLens {
 
 /** The landing's look, in the page's own tokens (src/page.css): its cards are the page's cards, its levels the map's swatches. */
 export const LANDING_CSS = /* css */ `
-.landing-local{margin:0 0 22px;padding:14px 16px;border:1px dashed var(--line);border-radius:12px;display:grid;gap:8px;justify-items:start}
-.landing-local-title{margin:0;font-size:15px;font-weight:650}
-.landing-local-words{margin:0;font-size:12px;color:var(--muted)}
-.landing-local-list{display:flex;flex-wrap:wrap;gap:8px}
-.landing-local-says{color:var(--muted);font-weight:400}
+.landing-local,.landing-staged,.landing-unlisted{margin:0 0 22px;padding:14px 16px;border:1px dashed var(--line);border-radius:12px;display:grid;gap:8px;justify-items:start}
+.landing-staged{border-style:solid}
+.landing-local-title,.landing-staged-title{margin:0;font-size:15px;font-weight:650}
+.landing-local-words,.landing-staged-words{margin:0;font-size:12px;color:var(--muted)}
+.landing-local-list,.landing-staged-list{display:flex;flex-wrap:wrap;gap:8px}
+.landing-local-says,.landing-staged-says{color:var(--muted);font-weight:400}
 /* Under the bar, never over it: the bar's tabs and the List stay in reach, and the keyboard reaches them before the cards. */
 .landing { position: absolute; left: 0; right: 0; bottom: 0; top: var(--bar-height, 60px); padding-top: 4px; overflow-y: auto; overflow-x: hidden; background: var(--bg); overscroll-behavior: contain; }
 .landing-inner { max-width: 1180px; margin: 0 auto; padding: 8px max(16px, env(safe-area-inset-right, 0px)) calc(32px + var(--sheet, 0px)) max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: 26px; }
