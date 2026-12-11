@@ -2900,6 +2900,10 @@ export class RunView {
     // round's search: each break walked every entry of the track; the tools' validator's HeldSamples).
     const heldOf = new Map(); // a track -> its held segments' times, their first times and the furthest last so far
     const heldSamples = (track) => {
+      // A track on no declared stream holds no samples, and no key of its stream's words is made for each of its entries
+      // (the pairs of the D3 round: a stream refused for an id of a megabyte, named by a track of 4,000 entries that an
+      // event breaks, made a key of a megabyte for each entry; the tools' HeldSamples is given no segments).
+      if (!this.streams.has(track.stream_id)) return { held: [], firsts: [], reach: [] };
       const roles = Object.keys(TRACKS[track.kind](track).policies), seen = new Set(), held = [];
       for (const entry of Array.isArray(track.segments) ? track.segments : []) {
         if (!(isObject(entry) && typeof entry.segment_id === "string" && isObject(entry.interpolation))) continue;

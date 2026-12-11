@@ -1469,6 +1469,9 @@ const BREACHES = [
   // NB1: a pair's member whose number a uint32 does not hold, taken by its form before. NB2: an integer of 4,301 digits,
   // more than Python's int() reads (json.invalid in the tools' validator before, value.finite in the reader).
   { of: "field-exchange-paired", run: "taken", name: "a pair's member whose number a uint32 does not hold (NB1)", code: "comparison.pair", make: (b) => b.manifest((m) => (m.comparisons.at(-1).pairs.entities[0].crowd = "swarm:4294967296")) },
+  // The D3 round: a comparison that pairs entities, looked up in a run whose view declares an entity whose id is a list
+  // (the tools' look-up, declares, took every id into a set, and a list is no key of one: TypeError at bc7debf7f).
+  { of: "field-exchange-paired", run: "taken", name: "a pair looked up in a view with an entity whose id is a list", code: "entity.id", make: (b) => b.view((v) => v.entities.push({ ...v.entities[0], id: [] })) },
   { ...GRID, name: "a grid's spacing of 4,301 digits (NB2)", code: "value.finite", make: (b) => (b.view((v) => (gridOf(v).spacing[2] = "BIG")), asText(b.viewFile(), `1${"0".repeat(4300)}`)) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
@@ -1698,16 +1701,24 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     const key = "a".repeat(1_000_000);
     i.arrays[key] = { array_id: key, dtype: "uint8", byte_order: "little", order: "C", shape: [4000], axes: ["x"], index_maps: {}, chunks: Array.from({ length: 4000 }, (_, k) => ({ row_start: k, row_count: 1 })) };
   });
-  const entityId = (b) => {
-    const named = "e".repeat(1_000_000), data = Buffer.alloc(8 * 2 * 4000), segments = [], entries = [];
+  // D3 of the lead's check of af190ff14, 11 December 2026: nor does such an entity stand among those a track is held
+  // against, so a track on it is track.entity once, which quotes no entity, and its rows are not read; each of its
+  // entries is held to a track of no entities, as for any track that names no declared entity (track.array). The track of
+  // the row above, a quantity sampled outside the entity's life; and a direction track whose 4,000 rows are each
+  // [2, 0, 0], not of unit length (each row's sentence quoted the id: the reader past 10 s at af190ff14).
+  const entityId = (kind) => (b) => {
+    const named = "e".repeat(1_000_000), direction = kind === "direction", width = direction ? 3 : 1;
+    const data = Buffer.alloc(8 * (1 + width) * 4000), segments = [], entries = [];
     b.index((i) => {
       for (let k = 0; k < 4000; k += 1) {
-        const time = k * 1e-4;
-        data.writeDoubleLE(time, 16 * k);
-        data.writeDoubleLE(1, 16 * k + 8);
-        const chunk = (at) => ({ resource: "data/e.bin", byte_offset: at, byte_length: 8, row_start: 0, row_count: 1, time_min_s: time, time_max_s: time });
-        i.arrays[`et${k}`] = { array_id: `et${k}`, dtype: "float64", byte_order: "little", order: "C", shape: [1], axes: ["sample"], index_maps: {}, chunks: [chunk(16 * k)] };
-        i.arrays[`ev${k}`] = { array_id: `ev${k}`, dtype: "float64", byte_order: "little", order: "C", shape: [1, 1], axes: ["sample", "entity"], index_maps: {}, chunks: [{ ...chunk(16 * k + 8), value_min: 1, value_max: 1 }] };
+        const time = k * 1e-4, at = 8 * (1 + width) * k;
+        data.writeDoubleLE(time, at);
+        data.writeDoubleLE(direction ? 2 : 1, at + 8);
+        const chunk = (from, length) => ({ resource: "data/e.bin", byte_offset: from, byte_length: length, row_start: 0, row_count: 1, time_min_s: time, time_max_s: time });
+        i.arrays[`et${k}`] = { array_id: `et${k}`, dtype: "float64", byte_order: "little", order: "C", shape: [1], axes: ["sample"], index_maps: {}, chunks: [chunk(at, 8)] };
+        i.arrays[`ev${k}`] = direction
+          ? { array_id: `ev${k}`, dtype: "float64", byte_order: "little", order: "C", shape: [1, 1, 3], axes: ["sample", "entity", "xyz"], index_maps: { xyz: ["x", "y", "z"] }, chunks: [chunk(at + 8, 24)] }
+          : { array_id: `ev${k}`, dtype: "float64", byte_order: "little", order: "C", shape: [1, 1], axes: ["sample", "entity"], index_maps: {}, chunks: [{ ...chunk(at + 8, 8), value_min: 1, value_max: 1 }] };
         segments.push({ segment_id: `es${k}`, support: { start_s: time, end_s: time, end_inclusive: true }, time: `et${k}` });
         entries.push({ segment_id: `es${k}`, arrays: { value: `ev${k}` }, interpolation: { value: "hold" } });
       }
@@ -1715,10 +1726,12 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
       i.resources["data/e.bin"] = { byte_length: data.length, sha256: digest(data) };
     });
     b.view((v) => {
-      v.entities.push({ id: named, label: "Big", type: "example.body", instance_kind: "individual", lifetime: { birth_s: 0.9, death_s: 1 } });
-      if (!v.required_capabilities.includes("lifetimes@1")) v.required_capabilities.push("lifetimes@1");
+      v.entities.push({ id: named, label: "Big", type: "example.body", instance_kind: "individual", lifetime: direction ? { birth_s: null, death_s: null } : { birth_s: 0.9, death_s: 1 } });
+      const needs = direction ? "direction@1" : "lifetimes@1";
+      if (!v.required_capabilities.includes(needs)) v.required_capabilities.push(needs);
       v.streams.push({ stream_id: "es", segments });
-      v.tracks.push({ track_id: "et", kind: "quantity", label: "E", stream_id: "es", entity_ids: [named], quantity: { meaning: "m", unit: "1", role: "state" }, origin: v.tracks[0].origin, segments: entries });
+      const track = { track_id: "et", kind, label: "E", stream_id: "es", entity_ids: [named], origin: v.tracks[0].origin, segments: entries };
+      v.tracks.push(direction ? { ...track, frame_id: "world" } : { ...track, quantity: { meaning: "m", unit: "1", role: "state" } });
     });
   };
   // The root of D1 of the lead's review of the combined head: what a problem holds is bounded where it is made, in both
@@ -1726,6 +1739,19 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
   // dots: its place cut to its first and last 448 characters with its length said, counted alike (a megabyte in both
   // before), its sentence cut at 2,000 characters alike; each problem the same in both, word for word.
   const root = (b) => b.view((v) => (v[`/home/${"\u{1F600}".repeat(300)}${"x.".repeat(500_000)}`] = 1));
+  // The pairs of the D3 round: a stream refused for an id of a megabyte (stream.id), named by the track the first event
+  // breaks, whose entries are 400 (each a segment of its own), and by every track on it: the reader made a key of the
+  // stream's words for each entry where it looked for a held sample at the event (past 10 s at 69fb90eab); a track on no
+  // declared stream holds none, as in the tools' validator.
+  const streamId = (b) => {
+    let name = null;
+    b.events((e) => (name = e.events[0].continuity.find((item) => item.continuous === false).track_id));
+    b.view((v) => {
+      const track = v.tracks.find((item) => item.track_id === name), stream = track.stream_id, long = `${stream}${".x".repeat(500_000)}`;
+      for (const item of [...v.streams, ...v.tracks]) if (item.stream_id === stream) item.stream_id = long;
+      track.segments = Array.from({ length: 400 }, (_, k) => ({ ...track.segments[0], segment_id: `${track.segments[0].segment_id}-${k}` }));
+    });
+  };
   const noted = (b) => {
     // Each as small as an event is (an id, its kind, its time, its origin, one break), so that 40,000 fit the cap of 8 MiB.
     const file = path.join(b.viewFile(), "..", "events.json"), events = readJson(file);
@@ -1733,7 +1759,7 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     events.events = Array.from({ length: 40000 }, (_, k) => small(k));
     writeFileSync(file, JSON.stringify(events));
   };
-  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]], ["ties", SHAFT, ties], ["entries", SHAFT, entries], ["times", HEADING, timesMany], ["stop", TURNS, stop, ["frame.parent"]], ["longid", HEADING, longId], ["arrayid", TURNS, arrayId, ["array.descriptor"]], ["entityid", TURNS, entityId, ["entity.id"]], ["root", TURNS, root, null, true]];
+  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]], ["ties", SHAFT, ties], ["entries", SHAFT, entries], ["times", HEADING, timesMany], ["stop", TURNS, stop, ["frame.parent"]], ["longid", HEADING, longId], ["arrayid", TURNS, arrayId, ["array.descriptor"]], ["entityid", TURNS, entityId("quantity"), ["entity.id", "track.array", "track.entity"]], ["directionid", TURNS, entityId("direction"), ["entity.id", "track.array", "track.entity"]], ["streamid", SHAFT, streamId], ["root", TURNS, root, null, true]];
   for (const [name, row, change, expected, whole] of planted) {
     const at = path.join(scratch, "bounded", name);
     cpSync(path.join(play, row.of), at, { recursive: true });

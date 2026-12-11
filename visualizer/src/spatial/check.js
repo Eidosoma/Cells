@@ -25,7 +25,7 @@
 // (SurfaceDomain.checkFaces, PopulationDomain.checkJoins) and a summary over a population (summaryProblem,
 // quantity.summary); and body models and what models a part. It names a track of a kind it does not read as a problem.
 
-import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, SENTENCE_LIMIT, brickCounts, brickExtent, codePoints, cutSentence, withinIdLimit, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, SENTENCE_LIMIT, brickCounts, brickExtent, codePoints, cutSentence, firstOf, withinIdLimit, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";
 import { isEntityId } from "./presentation.js";
 
@@ -739,7 +739,7 @@ export function checkComparisonRuns(add, checked, seen) {
             const track = tracksOf(run.view).get(given);
             if (track === undefined) add("comparison.pair", `${file}: the pair at ${here} gives the case ${JSON.stringify(caseId)} the track ${JSON.stringify(given)}, which its run ${JSON.stringify(runId)} does not declare.`, file, here);
             else paired.push(track);
-          } else if (!listOf(run.view, "entities").some((entity) => isObject(entity) && entity.id === given) && !populationOf(given, declaredPopulations(run.view))) add("comparison.pair", `${file}: the pair at ${here} gives the case ${JSON.stringify(caseId)} the entity ${JSON.stringify(given)}, which its run ${JSON.stringify(runId)} does not declare.`, file, here);
+          } else if (!listOf(run.view, "entities").some((entity) => isObject(entity) && typeof entity.id === "string" && withinIdLimit(entity.id) && entity.id === given) && !populationOf(given, declaredPopulations(run.view))) add("comparison.pair", `${file}: the pair at ${here} gives the case ${JSON.stringify(caseId)} the entity ${JSON.stringify(given)}, which its run ${JSON.stringify(runId)} does not declare.`, file, here);
         }
       }
       if (paired.slice(1).some((track) => !one(paired[0], track))) add("comparison.pair", `${file}: the pair at ${here} pairs tracks that are not of one kind, or quantities not of one unit and one role.`, file, here);
@@ -1318,7 +1318,9 @@ function checkDetail(add, view, file, { example = false, declared: params = new 
       if (stray) add("detail.applies", `${file}: the entry ${JSON.stringify(entry.id)} of ${name} applies to the ${words[stray[0]]} ${JSON.stringify(stray[1])}, which the view does not declare.`, file, `${at}.applies_to.${stray[0]}`);
     }
   }
-  const physical = (Array.isArray(view.tracks) ? view.tracks : []).filter((track) => isObject(track) && isObject(track.origin) && NAMES.detail_physical_origins.includes(track.origin.kind));
+  // A track whose id is past the limit is refused where it is declared (track.id) and is counted here neither: its id was
+  // quoted by detail.physical (the table of sets of the D3 round).
+  const physical = (Array.isArray(view.tracks) ? view.tracks : []).filter((track) => isObject(track) && isObject(track.origin) && NAMES.detail_physical_origins.includes(track.origin.kind) && !(typeof track.track_id === "string" && !withinIdLimit(track.track_id)));
   if (physical.length && detail.physical_approximation.length === 0) add("detail.physical", `${file}: the track ${JSON.stringify(physical[0].track_id)} is ${NAMES.detail_physical_origins.join(" or ")}, and the view declares no physical approximation.`, file, "detail.physical_approximation");
 }
 
@@ -2937,8 +2939,11 @@ export function checkView(add, view, index, file, runId, { example = false, aske
 
   // ---- tracks
   // The ids of the declared entities, and (revision 2.0, step 5) every id of a member's form for a declared population.
+  // An entity whose id is past the limit is refused where it is declared and stands here neither: a track that names it
+  // names no declared entity, is said once (track.entity, which quotes no entity) and its rows are not read (D3 of the
+  // lead's check of af190ff14, 11 December 2026: each wrong row of a track on it quoted the id).
   const populations = declaredPopulations(view);
-  const declared = new Known((Array.isArray(view.entities) ? view.entities : []).filter((entity) => isObject(entity) && typeof entity.id === "string").map((entity) => [entity.id, entity]), populations);
+  const declared = new Known((Array.isArray(view.entities) ? view.entities : []).filter((entity) => isObject(entity) && typeof entity.id === "string" && withinIdLimit(entity.id)).map((entity) => [entity.id, entity]), populations);
   const tracks = new Map();
   const points = []; // each entry of a track on a curve's points, held with the curve's domain below
   const members = []; // each entry of a track of a population, held with the population below
@@ -3114,8 +3119,10 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       // Each stop's words written once and shared by every sentence that quotes it (B7 of the bounds round's search: a
       // stop of 3 MB met by 1,000 frames was written 1,000 times, and the reader ran out of memory); the words as they were.
       // Cut as a sentence is (cutSentence), so that the report of 1,000 such sentences can be written. A frame that names
-      // no parent stops at undefined, quoted as before B7 (found by the delta round's maker: the reader threw).
-      if (!quoted.has(stop[0])) quoted.set(stop[0], String(JSON.stringify(stop[0])).slice(0, SENTENCE_LIMIT + 1));
+      // no parent stops at undefined, quoted as before B7 (found by the delta round's maker: the reader threw). Its first
+      // characters counted as the tools' validator slices its quote (firstOf, code points: note 1 of the lead's check of
+      // af190ff14, 11 December 2026, where a stop of characters outside the basic plane was cut at half of them).
+      if (!quoted.has(stop[0])) quoted.set(stop[0], firstOf(String(JSON.stringify(stop[0])), SENTENCE_LIMIT + 1));
       add("frame.parent", cutSentence(`${file}: the frame ${JSON.stringify(name)} does not reach \`world\` through declared parents (at ${quoted.get(stop[0])}).`), file, `${at}.parent_frame_id`);
       read.sound = false;
     }

@@ -6604,7 +6604,16 @@ def check_detail(report, view, file, level, manifest=None, run=None):
             if stray:
                 what = {"tracks": "track", "entities": "entity", "representations": "shape"}.get(stray[0], stray[0])
                 report.add("detail.applies", f"{file}: the entry {entry['id']!r} of {name} applies to the {what} {stray[1]!r}, which the view does not declare.", file, f"{at}.applies_to.{stray[0]}")
-    physical = [track.get("track_id") for track in view.get("tracks") or [] if isinstance(track, dict) and isinstance(track.get("origin"), dict) and track["origin"].get("kind") in C.DETAIL_PHYSICAL_ORIGINS] if isinstance(view.get("tracks"), list) else []
+    # A track whose id is past ID_LIMIT is refused where it is declared (track.id) and is counted
+    # here neither: its id was quoted by detail.physical (the table of sets of the D3 round).
+    physical = [
+        track.get("track_id")
+        for track in view.get("tracks") or []
+        if isinstance(track, dict)
+        and isinstance(track.get("origin"), dict)
+        and track["origin"].get("kind") in C.DETAIL_PHYSICAL_ORIGINS
+        and not (isinstance(track.get("track_id"), str) and len(track["track_id"]) > C.ID_LIMIT)
+    ] if isinstance(view.get("tracks"), list) else []
     if physical and not detail["physical_approximation"]:
         report.add("detail.physical", f"{file}: the track {physical[0]!r} is {' or '.join(C.DETAIL_PHYSICAL_ORIGINS)}, and the view declares no physical approximation.", file, "detail.physical_approximation")
 
@@ -6686,10 +6695,17 @@ def check_run(package, manifest, k, run, ids):
         report.add("capability.undeclared", f"{file}: {said}, {need}.", file, where)
     streams = check_streams(report, view, index, file, used, left_limits, span, valid)
     # The ids of the declared entities, and (revision 2.0, step 5) every id of a member's form for
-    # a declared population.
+    # a declared population. An entity whose id is past ID_LIMIT is refused where it is declared
+    # (check_entities) and stands here neither: a track that names it names no declared entity, is
+    # said once (track.entity, which quotes no entity) and its rows are not read (D3 of the lead's
+    # check of af190ff14, 11 December 2026: each wrong row of a track on it quoted the id).
     populations = declared_populations(view)
     listed = [entity for entity in section(view, "entities") if isinstance(entity, dict)]
-    declared = {item["id"]: item for item in listed if isinstance(item.get("id"), str)}
+    declared = {
+        item["id"]: item
+        for item in listed
+        if isinstance(item.get("id"), str) and len(item["id"]) <= C.ID_LIMIT
+    }
     known = Known(declared, populations)
     ranged = set()  # the arrays named where a scale is read from them (gives_range)
     members = []  # each entry of a track of a population, held once the populations are read
@@ -7114,7 +7130,10 @@ def declares(view, given):
     """Whether a run's view declares an entity of an id, or (revision 2.0, step 5) one of a
     member's form for a population it declares: taken by its form, its number not held here."""
     listed = [entity for entity in section(view, "entities") if isinstance(entity, dict)]
-    if given in {entity["id"] for entity in listed if isinstance(entity.get("id"), str)}:
+    # Ids that are strings within the limit alone: an entity whose id is past it is declared
+    # nowhere (D3), and one whose id is a list or an object is no name (and no key of a set).
+    named = (entity.get("id") for entity in listed)
+    if given in {name for name in named if isinstance(name, str) and len(name) <= C.ID_LIMIT}:
         return True
     return population_of(given, declared_populations(view)) is not None
 
