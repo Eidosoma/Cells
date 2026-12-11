@@ -1,0 +1,260 @@
+// The reader's speed round (the second speed round, its reader's side): each new call held against the call it stands
+// beside, on every fixture at many times, the same answers bit for bit, each with a fault planted that the comparison
+// finds. What a call costs is held by a count (calls, rows summed, chunks read, cells copied), never by the clock.
+//
+//   1. touchAll: every track's touch and every domain's at once, and whether the rows about the time are those of the
+//      last call, against the union of each track's and domain's own touch.
+//   2. framesAt in one pass, against framesAtByTrack (framesAt as it was: a call of entitiesAt for each phase track).
+//   3. lifeSpans and aliveIn, against alive.
+//
+// The packages are the conformance fixtures (tools/make_replay_fixtures.py), each packed as the parity file packs it, and
+// three packed into small chunks (so that rows about a time lie in other chunks often). About a minute under load: it
+// writes and packs the fixtures once.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { RunView, aliveIn, openPackage } from "../src/spatial/package.js";
+import { folderResolver } from "../tools/lib/package_folder.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+mkdirSync(path.join(ROOT, "out"), { recursive: true });
+const scratch = mkdtempSync(path.join(ROOT, "out", "spatial-reader-speed-"));
+test.after(() => rmSync(scratch, { recursive: true, force: true }));
+const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
+const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
+const listed = python(path.join(ROOT, "tools", "make_replay_fixtures.py"), "--list", "x");
+const NAMES = listed.stdout.split("\n").map((line) => line.split(/\s+/)[0]).filter(Boolean);
+const PACKED_WITH = { "field-grid": ["--brick", "4"], "bodies-in-medium": ["--brick", "4"] };
+const SMALL = { "many-turns": ["--target", "4096"], "driven-shaft": ["--target", "4096"], "bodies-in-medium": ["--brick", "4", "--target", "4096"] };
+assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures).status, 0);
+for (const name of NAMES) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name), ...(PACKED_WITH[name] ?? [])).status, 0, name);
+for (const [name, flags] of Object.entries(SMALL)) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, `${name}-small`), ...flags).status, 0, name);
+const PACKAGES = [...NAMES, ...Object.keys(SMALL).map((name) => `${name}-small`)];
+
+/** Every run of a package, opened. */
+async function runsOf(name) {
+  const pkg = await openPackage(folderResolver(path.join(packages, name)));
+  const runs = [];
+  for (const entry of pkg.runs) runs.push(await pkg.openRun(entry.run_id));
+  return runs;
+}
+
+const bits = (a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+const sameBits = (a, b) => a.length === b.length && bits(a).every((byte, n) => byte === bits(b)[n]);
+const sorted = (set) => [...set].sort().join("\n");
+const after = (x) => (x === 0 ? Number.MIN_VALUE : x + Math.abs(x) * Number.EPSILON);
+const before = (x) => (x === 0 ? -Number.MIN_VALUE : x - Math.abs(x) * Number.EPSILON);
+
+/**
+ * The times a run is swept at: every saved time of every stream, the middle of each two, just before each, the run's
+ * start and end and just outside them; in increasing order. `saved` and `middles` are the saved times alone and the
+ * middles alone, each in increasing order (a player stepping by rows: consecutive times on other rows, on the same side
+ * of a row).
+ */
+async function timesOf(run) {
+  const out = new Set([run.start, run.end, before(run.start), after(run.end)]), saves = new Set(), middles = new Set();
+  for (const stream of run.streams.values()) {
+    for (const segment of stream.segments) {
+      const d = run.store.descriptor(segment.timeId), saved = [];
+      for (const [k, chunk] of d.chunks.entries()) {
+        await run.store.read(chunk.resource);
+        saved.push(...run.store.chunk(segment.timeId, k));
+      }
+      for (const [n, time] of saved.entries()) {
+        out.add(time);
+        saves.add(time);
+        out.add(before(time));
+        if (n + 1 < saved.length) out.add((time + saved[n + 1]) / 2), middles.add((time + saved[n + 1]) / 2);
+      }
+    }
+  }
+  const order = (set) => [...set].filter(Number.isFinite).sort((a, b) => a - b);
+  return Object.assign(order(out), { saved: order(saves), middles: order(middles) });
+}
+
+/** Every track's touch and every domain's at a time, as each would put them, in fresh sets. */
+function union(run, time, side) {
+  const needs = new Set(), keep = new Set();
+  for (const id of run.tracks.keys()) run.touch(id, time, side, needs, keep);
+  for (const domain of run.domains.values()) domain.touch(time, side, needs, keep);
+  return { needs, keep };
+}
+
+/** Sweep a run with touchAll, forwards then back, on each side, each time's rows read first: where touchAll's needs and
+ *  keep are not the union of every touch, say so. Returns { wrong, same }. */
+async function sweepTouch(run, times) {
+  let wrong = null, same = 0;
+  for (const side of ["at", "before"]) {
+    for (const order of [times, [...times].reverse(), times.saved, times.middles]) {
+      run.touchedLast = null;
+      for (const time of order) {
+        await run.prepare(time, { side });
+        const needs = new Set(), keep = new Set(), said = run.touchAll(time, side, needs, keep), whole = union(run, time, side);
+        if (said) same += 1;
+        if (sorted(needs) !== sorted(whole.needs) || sorted(keep) !== sorted(whole.keep)) wrong ??= `${run.id} at ${time} (${side}, ${said ? "same" : "touched"})`;
+      }
+    }
+  }
+  return { wrong, same };
+}
+
+test("touchAll gives what every track's and domain's touch gives, at every time, and touches none where the rows about the time are those of the last call (point 1)", async () => {
+  let same = 0, calls = 0;
+  for (const name of PACKAGES) {
+    for (const run of await runsOf(name)) {
+      if (!run.store) continue;
+      const times = await timesOf(run), found = await sweepTouch(run, times);
+      assert.equal(found.wrong, null, `${name}: ${found.wrong}`);
+      same += found.same;
+      calls += 2 * (2 * times.length + times.saved.length + times.middles.length);
+    }
+  }
+  assert.ok(same > calls / 4, `touchAll said the same at ${same} of ${calls} calls`);
+  // A kept resource let go meanwhile is touched again, and needed: a frame is never placed from rows let go. A curve's
+  // static array (its material coordinates, read whole) lies apart from every stream's times, so that the rows about the
+  // time are still found the same, and only the look at what was kept finds it gone.
+  const [run] = await runsOf("curve"), apart = await keptApart(run, 0.37);
+  assert.equal(run.touchAll(0.37, "at", new Set(), new Set()), true);
+  const gone = apart;
+  run.store.release(gone);
+  const needs = new Set(), keep = new Set();
+  assert.equal(run.touchAll(0.37, "at", needs, keep), false);
+  assert.ok(needs.has(gone) && !keep.has(gone), "a resource let go is asked for again");
+});
+
+/** A run made to touch at a time, its rows read: a resource it keeps that holds no stream's times. */
+async function keptApart(run, time) {
+  await run.prepare(time);
+  run.touchedLast = null;
+  run.touchAll(time, "at", new Set(), new Set());
+  const times = new Set();
+  for (const stream of run.streams.values()) for (const segment of stream.segments) for (const chunk of run.store.descriptor(segment.timeId).chunks) times.add(chunk.resource);
+  const apart = [...run.touchedLast.keep].find((name) => !times.has(name));
+  assert.ok(apart, `${run.id} keeps nothing apart from its times at ${time}`);
+  return apart;
+}
+
+test("touchAll's planted faults are found by the sweep: a key blind to the chunks, one blind to whether the time lies between two rows, and one that keeps without looking (point 9)", async () => {
+  const found = [];
+  // Blind to the chunks: every segment one cell.
+  for (const run of await runsOf("bodies-in-medium-small")) {
+    const times = await timesOf(run);
+    run.touchPlan = { streams: (run.touchPlan ?? (run.touchKey(times[0], "at", null), run.touchPlan)).streams.map(({ stream, cuts }) => ({ stream, cuts: new Map([...cuts.keys()].map((id) => [id, Int32Array.of(0)])) })), length: run.touchPlan.length };
+    run.touchKeys = null;
+    found.push((await sweepTouch(run, times)).wrong);
+  }
+  // Blind to between: the flag of each stream written 0.
+  for (const run of await runsOf("many-turns-small")) {
+    const times = await timesOf(run);
+    run.touchKey = (time, side, last) => {
+      const key = RunView.prototype.touchKey.call(run, time, side, null);
+      if (!key) return null;
+      const fresh = Float64Array.from(key);
+      for (let at = 0; at + 5 <= 5 * run.touchPlan.streams.length; at += 5) fresh[at + 1] = 0;
+      return last && last.length === fresh.length && last.every((n, k) => n === fresh[k]) ? last : fresh;
+    };
+    found.push((await sweepTouch(run, times)).wrong);
+  }
+  // Keeps without looking whether what it kept is still read.
+  {
+    const [run] = await runsOf("curve");
+    run.store.release(await keptApart(run, 0.37));
+    // touchAll without its look at what it kept then.
+    run.touchAll = function (time, side, needs, keep) {
+      const last = this.touchedLast, key = this.touchKey(time, side, last?.key ?? null);
+      if (key !== null && last && key === last.key) {
+        for (const name of last.keep) keep.add(name);
+        return true;
+      }
+      return RunView.prototype.touchAll.call(this, time, side, needs, keep);
+    };
+    const needs = new Set(), keep = new Set();
+    run.touchAll(0.37, "at", needs, keep);
+    const whole = union(run, 0.37, "at");
+    found.push(sorted(needs) === sorted(whole.needs) && sorted(keep) === sorted(whole.keep) ? null : "kept without looking");
+  }
+  assert.ok(found.every(Boolean), `a planted fault was not found: ${JSON.stringify(found)}`);
+});
+
+/** framesAt and framesAtByTrack at a time, each into arrays of its own, with what each put in needs and keep. */
+function bothFrames(run, time, side, frames = null) {
+  const out = [];
+  for (const call of ["framesAt", "framesAtByTrack"]) {
+    const count = run.frames.size, needs = new Set(), keep = new Set(), notes = run.problems.length;
+    const found = run[call](time, side, { positions: new Float64Array(3 * count), orientations: new Float64Array(4 * count), valid: new Uint8Array(count), needs, keep, frames });
+    out.push({ found, needs: sorted(needs), keep: sorted(keep), notes: run.problems.length - notes });
+  }
+  return out;
+}
+
+const framesDiffer = ([a, b]) => a.found.status !== b.found.status || !sameBits(a.found.positions, b.found.positions) || !sameBits(a.found.orientations, b.found.orientations) || !sameBits(a.found.valid, b.found.valid) || a.needs !== b.needs || a.keep !== b.keep;
+
+test("framesAt in one pass gives, bit for bit, what framesAt gave with a call of entitiesAt for each track, at every time, with and without a list of frames (point 2)", async () => {
+  let compared = 0;
+  for (const name of PACKAGES) {
+    for (const run of await runsOf(name)) {
+      if (!run.store || !run.frames.size) continue;
+      const times = await timesOf(run), ids = [...run.frames.keys()], some = ids.filter((_, k) => k % 2 === 1);
+      for (const side of ["at", "before"]) {
+        for (const time of times) {
+          // Before its rows are read too: both say loading, and need the same.
+          for (const frames of [null, some]) {
+            const both = bothFrames(run, time, side, frames);
+            assert.ok(!framesDiffer(both), `${name} ${run.id} at ${time} (${side}${frames ? ", some frames" : ""}): ${JSON.stringify(both.map((one) => ({ status: one.found.status, needs: one.needs.split("\n").length, keep: one.keep.split("\n").length })))}`);
+            compared += 1;
+          }
+          await run.prepare(time, { side });
+          const both = bothFrames(run, time, side);
+          assert.ok(!framesDiffer(both), `${name} ${run.id} at ${time} (${side}, read)`);
+          assert.equal(both[0].notes, both[1].notes, `${name} ${run.id} at ${time}: the problems noted`);
+          compared += 1;
+        }
+      }
+    }
+  }
+  assert.ok(compared > 1000, `${compared} comparisons`);
+  // Planted: a phase's value one step of a 64-bit number off is found.
+  const [run] = await runsOf("bodies-in-medium");
+  const real = run.phasesOnce.bind(run);
+  run.phasesOnce = (layout, ...rest) => {
+    const loading = real(layout, ...rest), t = layout.phaseValid.indexOf(1);
+    if (t >= 0) layout.phaseValue[t] = after(layout.phaseValue[t]);
+    return loading;
+  };
+  await run.prepare(0.3);
+  assert.ok(framesDiffer(bothFrames(run, 0.3, "at")), "a phase planted one step off is found");
+});
+
+test("lifeSpans and aliveIn say what alive says, for every entity at every time, at its birth and death and one step either side, on both sides (point 3)", async () => {
+  let compared = 0, members = 0;
+  for (const name of PACKAGES) {
+    for (const run of await runsOf(name)) {
+      const spans = run.lifeSpans(), times = run.store ? await timesOf(run) : [run.start, run.end];
+      const ids = [...run.entities.keys(), ...[...run.populations.keys()].flatMap((id) => [`${id}:0`, `${id}:1`])];
+      for (const id of ids) {
+        const life = run.read?.lives?.get(id), edges = [run.start, run.end, ...(life ? [life.birth_s, life.death_s].filter((x) => x !== null) : [])];
+        const at = [...times, ...edges.flatMap((x) => [before(x), x, after(x)])];
+        for (const side of ["at", "before"]) {
+          for (const time of at) {
+            const said = aliveIn(spans, id, time, side);
+            if (said === null) {
+              members += 1;
+              continue;
+            }
+            assert.equal(said, run.alive(id, time, side), `${name} ${run.id}: ${id} at ${time} (${side})`);
+            compared += 1;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(compared > 10000 && members > 0, `${compared} compared, ${members} members left to alive`);
+  // Planted: a death one step later is found at the death.
+  const [run] = await runsOf("lives");
+  const spans = run.lifeSpans(), k = [...spans.death].findIndex(Number.isFinite), id = spans.ids[k], death = spans.death[k];
+  const planted = { ...spans, death: Float64Array.from(spans.death, (x, n) => (n === k ? after(x) : x)) };
+  assert.notEqual(aliveIn(planted, id, death, "at"), run.alive(id, death, "at"));
+});
