@@ -1,5 +1,27 @@
 # Cells proof comparisons
 
+<a id="fr84-reservoir-solvability"></a>
+
+## 11 December 2026 · Invertibility of the two-reservoir diffusion solve
+
+In concentration coordinates the backward-Euler matrix is `V + Bᵀ W B`. Here `V` is the positive diagonal volume matrix, `B` takes the concentration difference at each face, and `W` contains the nonnegative timestep times each conductance. Mathlib gives positive definiteness of this sum. Eliminating the voxel concentrations preserves positive definiteness, so the two-reservoir determinant is strictly positive and the two-face formula solves both equations for every right-hand side. This includes zero-conductance faces. [Lean proof](CellsProofs/Tissue/ReservoirFaceBalance.lean) · [Engine factorization](https://github.com/Eidosoma/Cells/blob/a028a1385a7ad81a146d6fe6b5976e0c64b42227/src/cells/numerics/continuum_grid.py#L489)
+
+On published engine `a028a1385`, nine CPU factor comparisons covered one, two and five voxels per line, one, three and four parallel lines, unequal reservoirs, and three diffusivities including zero. Both columns of each native inverse agreed with a direct solve retaining all voxels and both reservoirs. The largest entry of the residual `S × native_inverse − I` was below 3.34 × 10⁻¹⁶ in absolute value. Reversing one coupling sign failed the identity control. This comparison checks ordinary float64 coefficients. [Comparison driver](checks/reservoir_faces.py)
+
+<a id="item5-release-history"></a>
+
+## 11 December 2026 · Release windows and disk restarts across the Item 5 host changes
+
+The same three RNA release-window worlds and two unlabelled disk-restart worlds ran on the [pre-Item 5 Lean snapshot](https://github.com/Eidosoma/Cells/commit/ef0bc404b3bb20f8620fe8c10709c12dc10b5727) and the [published merge](https://github.com/Eidosoma/Cells/commit/a028a1385a7ad81a146d6fe6b5976e0c64b42227). All 616 arrays across ten archives matched in dtype, shape and bytes, including time and step arrays. The window comparison retained all 39 shared physical readouts and the separate and reused cohort observations. The unlabelled restart retained all 65 state fields at 4, 6, 8 and 10 seconds under both machine-return policies. These worlds have one occupant throughout. [Capture driver](checks/release_history_arrays.py) · [Window reference](checks/arrival_windows.py) · [Disk checkpoint](checks/release_restart.py)
+
+<a id="fr89-fumarase-modifier"></a>
+
+## 11 December 2026 · Fumarase conversion and equilibrium under added phosphate
+
+Two laboratories recorded greater conversion at two hours with added phosphate. In Kitahara's preparation about 40% of sodium fumarate had reacted in the control and 63% with 47.6 mM added phosphate. In Clutterbuck's muscle preparation the paired polarimetric measurements gave 2.02 and 2.94 g malate at 0 and 52 mM added phosphate. Both muscle time courses were still rising at the last sample. [Kitahara et al., Fig. 3 and Table 3](https://doi.org/10.2323/jgam.6.108) · [Clutterbuck, printed p. 1197](https://cdn.ncbi.nlm.nih.gov/pmc/blobs/327a/1252244/2dc70b818043/biochemj01136-0039.png)
+
+Kitahara reported plateau malate/fumarate of 4.4 in both arms. With crystalline pig-heart enzyme, Bock and Alberty measured about 4.8 across phosphate concentrations at fixed pH 7.3, 25 °C and 0.50 M ionic strength. The apparent quotient changed when ionic strength varied with phosphate. Their fixed-strength endpoint series lacks matching rate measurements under those conditions. A second preparation measuring both the rate change and the plateau in matched arms remains open. [Bock and Alberty, Fig. 1](https://doi.org/10.1021/ja01104a043) · [Companion kinetic study](https://doi.org/10.1021/ja01638a053) · [Measurement records](checks/data/saturable_reaction.json)
+
 <a id="fr89-saturable-kinetics"></a>
 
 ## 11 December 2026 · Reversible saturable reaction rates and heat
@@ -23,7 +45,7 @@ Two independent labs measured rabbit-muscle phosphoglucose isomerase equilibrium
 
 ## 11 December 2026 · Face transfers and finite reservoirs
 
-Lean sums the signed transfers at each voxel across all directional sweeps and port debits. For a closed neutral grid, explicit convex mixing and implicit diffusion both dissipate ideal free energy. The implicit identity follows from the local inventory equations, including the reservoir endpoints. The total energy drop equals the heat with zero outer-boundary work. The two-face elimination proof requires a nonzero Schur determinant. [Face and reservoir proofs](CellsProofs/Tissue/ReservoirFaceBalance.lean) · [Native reservoir sweep](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/src/cells/numerics/continuum_grid.py#L1030)
+Lean sums the signed transfers at each voxel across all directional sweeps and port debits. For a closed neutral grid, explicit convex mixing and implicit diffusion both dissipate ideal free energy. The implicit identity follows from the local inventory equations, including the reservoir endpoints. The total energy drop equals the heat with zero outer-boundary work. The original two-face elimination assumed a nonzero Schur determinant. The [positive-volume proof](#fr84-reservoir-solvability) derives it from the physical inputs. [Face and reservoir proofs](CellsProofs/Tissue/ReservoirFaceBalance.lean) · [Native reservoir sweep](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/src/cells/numerics/continuum_grid.py#L1030)
 
 The composite operator’s three-dimensional neutral and buffered readouts closed each voxel balance within 6.53 × 10⁻¹⁶ fmol. The neutral case includes a prescribed 0.125 fmol port debit. Reversing the x-face orientation fails the balance on both grids. On a one-voxel neutral chamber between 4 and 7 pL reservoirs, NumPy and compiled CPU JAX gave 0.25774269 pJ of heat and exactly zero boundary work. An independent dense Crank–Nicolson solve agreed within 1.57 × 10⁻¹⁶ fmol, and a 90-digit energy inventory agreed within 2.78 × 10⁻¹⁶ pJ. With two 10¹² pL reservoirs, both signed increments survived even when adding them to the displayed total rounded back to the starting inventory. A simultaneous experimental measurement of reservoirs, voxel stocks and signed face transfers remains open. [Replay](checks/reservoir_faces.py)
 

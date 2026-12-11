@@ -208,10 +208,61 @@ def chamber(volumes, diffusion):
     return rows
 
 
+def schur_factors(length, lines, volumes):
+    """Compare both native inverse columns with a dense solve on every voxel and reservoir."""
+    voxel_volume = 2.0
+    tau = 0.5
+    diffusivities = np.array([0.0, 0.25, 1.0])
+    factors = cg.precompute_adi_axis_reservoir(
+        length, cg.BC_FINITE_RESERVOIR, cg.BC_FINITE_RESERVOIR,
+        diffusivities, 1.0, tau, lines, voxel_volume, *volumes,
+    )
+    voxels = length * lines
+    low, high = voxels, voxels + 1
+    edges = []
+    for line in range(lines):
+        first = line * length
+        edges.append((low, first, 2.0))
+        edges.extend((i, i + 1, 1.0) for i in range(first, first + length - 1))
+        edges.append((first + length - 1, high, 2.0))
+    incidence = np.zeros((len(edges), voxels + 2))
+    for e, (left, right, _) in enumerate(edges):
+        incidence[e, left], incidence[e, right] = 1.0, -1.0
+    weights = np.array([w for _, _, w in edges])
+    storage = np.diag(np.r_[np.ones(voxels), np.asarray(volumes) / voxel_volume])
+    rhs = np.eye(voxels + 2)[:, -2:]
+    rows = []
+    for s, diffusion in enumerate(diffusivities):
+        r = (tau / 2) * diffusion / factors.axis.substeps
+        full = storage + incidence.T @ ((r * weights)[:, None] * incidence)
+        columns = np.linalg.solve(full, rhs)[-2:]
+        coupling = full[:voxels, -2:]
+        schur = full[-2:, -2:] - coupling.T @ np.linalg.solve(full[:voxels, :voxels], coupling)
+        native = np.array([[factors.inv_s00[s], factors.inv_s01[s]],
+                           [factors.inv_s10[s], factors.inv_s11[s]]])
+        assert np.all(np.linalg.eigvalsh(schur) > 0)
+        np.testing.assert_allclose(native, columns, rtol=3e-13, atol=0)
+        residual = float(np.max(np.abs(schur @ native - np.eye(2))))
+        assert residual < 2e-14
+        if length == lines == 1 and diffusion == 1.0:
+            reversed_sign = native.copy()
+            reversed_sign[0, 1] *= -1
+            assert np.max(np.abs(schur @ reversed_sign - np.eye(2))) > 1e-3
+        rows.append(dict(length=length, lines=lines, volumes_pL=volumes, diffusivity=diffusion,
+                         substeps=factors.axis.substeps, determinant=float(np.linalg.det(schur)),
+                         inverse_residual=residual))
+    return rows
+
+
 if __name__ == "__main__":
     assert jax.default_backend() == "cpu" and jax.config.x64_enabled
     results = dict(
         faces=[host_faces(False), host_faces(True)],
         chambers=chamber([4.0, 7.0], 1e-10) + chamber([1e12, 1e12], 1e-15),
+        schur=(
+            schur_factors(1, 1, [4.0, 7.0])
+            + schur_factors(2, 3, [0.5, 8.0])
+            + schur_factors(5, 4, [16.0, 2.0])
+        ),
     )
     print(json.dumps(results, indent=2, allow_nan=False))

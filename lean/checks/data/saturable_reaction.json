@@ -91,6 +91,27 @@
     "plateau_malate_per_fumarate": [4.4, 4.4],
     "scope": "The phosphate-arm quotient uses residual fumarate. The two experiments started at different substrate loads. The graph-reading precision gives no experimental uncertainty."
   },
+  "additional_fumarase_measurements": [
+    {
+      "id": "clutterbuck1928_muscle_phosphate",
+      "doi": "10.1042/bj0221193",
+      "locator": "Printed table p. 1197, the control paired with the 0.052 M added phosphate arm",
+      "preparation": "Muscle pulp and sodium fumarate, pH 7.2, 38 °C",
+      "added_phosphate_mM": [0, 52],
+      "malate_g_at_15_min": [0.34, 0.78],
+      "malate_g_at_2_h": [2.02, 2.94],
+      "scope": "Polarimetric product estimates. The table gives examples without replicate errors. Both arms were still accumulating product at the last sample."
+    },
+    {
+      "id": "bock1953_fumarase_ionic_strength",
+      "doi": "10.1021/ja01104a043",
+      "locator": "Fig. 1, fixed ionic strength and varying ionic strength series",
+      "preparation": "Crystalline pig-heart fumarase, pH 7.3, 25 °C",
+      "fixed_ionic_strength_M": 0.50,
+      "apparent_malate_per_fumarate": 4.8,
+      "scope": "Endpoint fumarate was measured by ultraviolet absorbance and malate inferred by mass balance. The quotient changed with phosphate when ionic strength also changed. The fixed-strength series lacks matched speed measurements and endpoint error bars."
+    }
+  ],
   "pgi": [
     {
       "id": "kahana1960_pgi_recovery",
