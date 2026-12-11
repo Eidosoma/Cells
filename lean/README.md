@@ -18,13 +18,15 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [37 of
 | [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 36 of 36 | 34 checked · 2 failed | 27 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 4 of 4 | 3 checked · 1 open | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 63 of 164 claims. Across 91 comparisons, two independent studies support the stated assumption in 48 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 63 of 164 claims. Across 93 comparisons, two independent studies support the stated assumption in 49 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
 Each category opens its detailed claim table on GitHub. The counts describe the registry at this revision. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
 
 FR-89’s public saturable reaction law is declared inside the local species reaction operator. Its proof covers flux direction, equilibrium and dissipation across all eight affinity shares. Two float64 checks fail at extreme rates. Independent rabbit-muscle measurements give equilibrium ratios of 0.298 and 0.300. The Wave 2 claims also cover finite-reservoir conservation and force-free motor power. [FR-89 proof and exceptions](PROGRESS.md#fr89-saturable-kinetics) · [Paired equilibrium measurements](WET_LAB_EVIDENCE.md#pair-saturable-pgi-haldane-equilibrium) · [Reservoir face balance](claims/reservoir-face-balance.md) · [Force-free resistance](claims/force-free-shaft-resistance.md)
+
+The two-reservoir solve now has a proof of invertibility from positive volumes and nonnegative conductances and timestep. Across the Item 5 CPU changes, all 616 saved arrays matched byte for byte in five release-window and restart worlds. Two independent fumarase experiments found greater conversion at two hours with added phosphate. Only one also measured the plateau in both arms. [Reservoir proof and direct solves](PROGRESS.md#fr84-reservoir-solvability) · [Release histories](PROGRESS.md#item5-release-history) · [Fumarase measurements](PROGRESS.md#fr89-fumarase-modifier)
 
 The assembly cycle readout agrees with Mathlib’s finite graph theorem and an independent traversal on 3,963 connected examples. For CaV1.2, the compiled voltage gates agree with the reference equations. In a calcium-current experiment with 5 ms recovery, conditioning at −20 mV left about 75% of the peak measured after −40 mV conditioning. Cells retained about 99% across the experimental peak-voltage range. Two other studies leave recovery timing open. [Assembly proof](claims/root-assembly-cycle.md) · [CaV1.2 proof and protocols](claims/cav12-test-current.md) · [Paired calcium-current measurements](WET_LAB_EVIDENCE.md#pair-cav12-calcium-conditioned-peak)
 
@@ -662,6 +664,14 @@ For FR-31, run the four synthetic cohort-size checks. The FR-38 commands compare
 "$cells_python" -B checks/arrival_windows.py --reference-only
 "$cells_python" -B checks/arrival_windows.py
 JAX_PLATFORMS=cpu "$cells_python" -B checks/arrival_survival.py
+```
+
+To compare release histories across revisions, set `before_snapshot` and `after_snapshot` to frozen Cells checkouts containing `SNAPSHOT.json` and `release_output` to a run directory. Each capture writes ten fresh archives. The comparison checks each array’s shape, dtype and bytes. [Item 5 results](PROGRESS.md#item5-release-history)
+
+```bash
+JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 "$cells_python" -B checks/release_history_arrays.py "$before_snapshot" "$release_output/before"
+JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 "$cells_python" -B checks/release_history_arrays.py "$after_snapshot" "$release_output/after"
+PYTHONPATH="$after_snapshot/src:$after_snapshot" "$cells_python" -B -m validation.tissue.composite_crossrev compare "$release_output/before" "$release_output/after"
 ```
 
 For the GARD v2 two-word cache, replay the reversible event, signed updates and precision guard. The separate range command checks an admitted finite-rate event, upper and lower exponent boundaries, and explicit capacity on both sides of 4,096. It exits with status 1 if any of its nine expectations fails. For templated polymerisation, check the two balances across every saved row of three compiled worlds, including two chains competing for one machine pool. [Cache precision](PROGRESS.md#gard-v2-cache) · [Repaired and historical range checks](PROGRESS.md#gard-v2-range-repair) · [Polymerisation balances and measurements](PROGRESS.md#polymerisation-balances)

@@ -1,4 +1,6 @@
 import CellsProofs.Tissue.ContinuumFieldExchange
+import CellsProofs.Transport.GrandResistance
+import Mathlib.Data.Real.StarOrdered
 
 /-! # Oriented face readout and closed finite reservoirs (FR-84 Phase 2c)
 Face transfers are positive along each axis, including at the low boundary.
@@ -132,6 +134,64 @@ theorem reservoir_schur (a b c d l r : ℝ) (hd : a*d-b*c ≠ 0) :
     a*lo+b*hi = l ∧ c*lo+d*hi = r := by
   dsimp only
   constructor <;> field_simp [hd] <;> ring
+
+section Diffusion
+
+open Matrix
+open scoped Matrix
+
+variable {N E : Type*} [Fintype E] [DecidableEq E]
+
+/-- Backward Euler in concentration coordinates. A row of the face incidence matrix
+subtracts the concentrations at its endpoints. The step scales each face conductance. -/
+def diffusionMatrix [DecidableEq N] (volume : N → ℝ) (g : E → ℝ)
+    (step : ℝ) (incidence : Matrix E N ℝ) : Matrix N N ℝ :=
+  diagonal volume + incidenceᴴ * diagonal (fun e => step * g e) * incidence
+
+theorem diffusion_posDef [Fintype N] [DecidableEq N] {volume : N → ℝ} {g : E → ℝ}
+    {step : ℝ} (incidence : Matrix E N ℝ) (hv : ∀ i, 0 < volume i)
+    (hg : ∀ e, 0 ≤ g e) (ht : 0 ≤ step) :
+    (diffusionMatrix volume g step incidence).PosDef := by
+  exact (PosDef.diagonal hv).add_posSemidef
+    ((posSemidef_diagonal_iff.mpr (fun e => mul_nonneg ht (hg e))).conjTranspose_mul_mul_same incidence)
+
+variable [DecidableEq I]
+
+/-- Eliminate all voxel concentrations, retaining the low and high reservoir faces. -/
+def reservoirSchur (M : Matrix (I ⊕ Fin 2) (I ⊕ Fin 2) ℝ) : Matrix (Fin 2) (Fin 2) ℝ :=
+  M.toBlocks₂₂ - M.toBlocks₂₁ * M.toBlocks₁₁⁻¹ * M.toBlocks₁₂
+
+/-- Strictly positive storage at every voxel and reservoir makes the reduced
+two-face determinant positive, including when faces have zero conductance. -/
+theorem reservoir_det_pos {volume : I ⊕ Fin 2 → ℝ} {g : E → ℝ} {step : ℝ}
+    (incidence : Matrix E (I ⊕ Fin 2) ℝ) (hv : ∀ i, 0 < volume i)
+    (hg : ∀ e, 0 ≤ g e) (ht : 0 ≤ step) :
+    0 < (reservoirSchur (diffusionMatrix volume g step incidence)).det := by
+  let M := diffusionMatrix volume g step incidence
+  have hm : M.PosDef := diffusion_posDef incidence hv hg ht
+  have off : M.toBlocks₁₂ᴴ = M.toBlocks₂₁ := by
+    ext i j
+    exact congrFun (congrFun hm.1 (Sum.inr i)) (Sum.inl j)
+  have blocks : (fromBlocks M.toBlocks₁₁ M.toBlocks₁₂ M.toBlocks₁₂ᴴ M.toBlocks₂₂).PosDef := by
+    rwa [off, fromBlocks_toBlocks]
+  change 0 < (M.toBlocks₂₂ - M.toBlocks₂₁ * M.toBlocks₁₁⁻¹ * M.toBlocks₁₂).det
+  rw [← off]
+  exact (CellsProofs.Transport.GrandResistance.effective_posDef blocks).det_pos
+
+/-- The public two-face formula solves both reservoir equations for any right-hand side. -/
+theorem reservoir_schur_solve {volume : I ⊕ Fin 2 → ℝ} {g : E → ℝ} {step : ℝ}
+    (incidence : Matrix E (I ⊕ Fin 2) ℝ) (hv : ∀ i, 0 < volume i)
+    (hg : ∀ e, 0 ≤ g e) (ht : 0 ≤ step) (l r : ℝ) :
+    let S := reservoirSchur (diffusionMatrix volume g step incidence)
+    let lo := (S 1 1 * l - S 0 1 * r) / S.det
+    let hi := (S 0 0 * r - S 1 0 * l) / S.det
+    S 0 0 * lo + S 0 1 * hi = l ∧ S 1 0 * lo + S 1 1 * hi = r := by
+  let S := reservoirSchur (diffusionMatrix volume g step incidence)
+  have hd : 0 < S.det := reservoir_det_pos incidence hv hg ht
+  rw [det_fin_two] at hd
+  simpa only [det_fin_two] using reservoir_schur (S 0 0) (S 0 1) (S 1 0) (S 1 1) l r hd.ne'
+
+end Diffusion
 
 end
 end CellsProofs.Tissue.ReservoirFaceBalance
