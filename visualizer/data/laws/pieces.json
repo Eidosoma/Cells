@@ -2,12 +2,12 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main 398e54c0",
+  "read": "Read from the engine's declarations at main d88495f1",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "398e54c07e377d8870158b33714415760180dc28",
-   "short": "398e54c0",
+   "revision": "d88495f1a69da226233821a422b359c9ccb0cc96",
+   "short": "d88495f1",
    "dirty": false,
    "origin": "git checkout"
   },
@@ -885,7 +885,7 @@
      "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1"
     ],
     "ledgers": null,
-    "line": 5547,
+    "line": 5619,
     "models": [
      "cells.model.resolved_pump_composite@1",
      "cells.model.resolved_pump_tissue@3"
@@ -12896,21 +12896,34 @@
       "field_bc_sink_fmol": "cumulative",
       "field_bc_source_fmol": "cumulative",
       "field_bc_work_pJ": "cumulative",
+      "field_counter_ion_restage_delta_fmol": "cumulative",
       "field_debited_fmol": "cumulative",
       "field_diff_dissipated_energy_pJ": "cumulative",
       "field_energy_magnitude_pJ": "cumulative",
       "field_half_phase": "level",
       "field_interval_sample_time_s": "level",
       "field_interval_uptake_fmol": "amount",
+      "field_last_interval_face_transfer_x_fmol": "level",
+      "field_last_interval_face_transfer_y_fmol": "level",
+      "field_last_interval_face_transfer_z_fmol": "level",
+      "field_last_interval_plane_transfer_x_fmol": "level",
+      "field_last_interval_plane_transfer_y_fmol": "level",
+      "field_last_interval_plane_transfer_z_fmol": "level",
+      "field_last_interval_slot_debit_fmol": "level",
       "field_last_interval_uptake_fmol": "level",
+      "field_max_lj_potential_V": "level",
       "field_post_exchange_concentration_mM": "level",
+      "field_reservoir_amount_fmol": "amount",
+      "field_reservoir_amount_increment_fmol": "amount",
       "field_restage_delta_fmol": "cumulative",
       "field_restage_free_energy_pJ": "cumulative",
       "field_sampled_concentration_mM": "level",
       "field_stage_in_amount_fmol": "level",
       "field_stage_inner_energy_pJ": "cumulative",
+      "field_stage_volume_scale": "level",
       "field_stencil_dissipated_energy_pJ": "cumulative",
-      "field_step_count": "cumulative"
+      "field_step_count": "cumulative",
+      "field_volume_gauge_energy_pJ": "cumulative"
      },
      "record_layers": {},
      "retires": false,
@@ -12926,7 +12939,7 @@
      "field_debit_sync",
      "field_grid_energy"
     ],
-    "line": 2543,
+    "line": 2760,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -12958,6 +12971,9 @@
      "field_bc_work_pJ": [
       "field_species"
      ],
+     "field_counter_ion_restage_delta_fmol": [
+      "field_port"
+     ],
      "field_debited_fmol": [
       "field_species",
       "field_port"
@@ -12978,13 +12994,59 @@
       "field_species",
       "field_port"
      ],
+     "field_last_interval_face_transfer_x_fmol": [
+      "field_species",
+      "field_z",
+      "field_y",
+      "field_x_face"
+     ],
+     "field_last_interval_face_transfer_y_fmol": [
+      "field_species",
+      "field_z",
+      "field_y_face",
+      "field_x"
+     ],
+     "field_last_interval_face_transfer_z_fmol": [
+      "field_species",
+      "field_z_face",
+      "field_y",
+      "field_x"
+     ],
+     "field_last_interval_plane_transfer_x_fmol": [
+      "field_species",
+      "field_x_face"
+     ],
+     "field_last_interval_plane_transfer_y_fmol": [
+      "field_species",
+      "field_y_face"
+     ],
+     "field_last_interval_plane_transfer_z_fmol": [
+      "field_species",
+      "field_z_face"
+     ],
+     "field_last_interval_slot_debit_fmol": [
+      "field_species",
+      "field_port",
+      "field_stencil"
+     ],
      "field_last_interval_uptake_fmol": [
       "field_species",
       "field_port"
      ],
+     "field_max_lj_potential_V": [
+      "field_clock"
+     ],
      "field_post_exchange_concentration_mM": [
       "field_species",
       "field_port"
+     ],
+     "field_reservoir_amount_fmol": [
+      "field_species",
+      "field_reservoir"
+     ],
+     "field_reservoir_amount_increment_fmol": [
+      "field_species",
+      "field_reservoir"
      ],
      "field_restage_delta_fmol": [
       "field_species",
@@ -13004,16 +13066,24 @@
      "field_stage_inner_energy_pJ": [
       "field_port"
      ],
+     "field_stage_volume_scale": [
+      "field_port"
+     ],
      "field_stencil_dissipated_energy_pJ": [
       "field_port"
      ],
      "field_step_count": [
       "field_clock"
+     ],
+     "field_volume_gauge_energy_pJ": [
+      "field_port"
      ]
     },
     "piece": "operator",
     "provenance": null,
-    "provides": [],
+    "provides": [
+     "extracellular_volume"
+    ],
     "reads": [
      {
       "mode": "fixed",
@@ -13049,6 +13119,26 @@
       "says": "positive for pending mid-interval signed net solute uptake from the staging node into the cell (to be debited from the continuum field footprint at interval end)",
       "to": "cell"
      },
+     "field_last_interval_plane_transfer_x_fmol": {
+      "from": "low_side",
+      "says": "positive for signed net solute transfer across this x-normal face plane in the +x direction over the most recently completed exchange interval",
+      "to": "high_side"
+     },
+     "field_last_interval_plane_transfer_y_fmol": {
+      "from": "low_side",
+      "says": "positive for signed net solute transfer across this y-normal face plane in the +y direction over the most recently completed exchange interval",
+      "to": "high_side"
+     },
+     "field_last_interval_plane_transfer_z_fmol": {
+      "from": "low_side",
+      "says": "positive for signed net solute transfer across this z-normal face plane in the +z direction over the most recently completed exchange interval",
+      "to": "high_side"
+     },
+     "field_last_interval_slot_debit_fmol": {
+      "from": "field",
+      "says": "positive for signed net solute debited from this stencil slot's voxel toward the cell over the most recently completed exchange interval (positive = from_field, summing over stencil slots to field_last_interval_uptake_fmol)",
+      "to": "cell"
+     },
      "field_last_interval_uptake_fmol": {
       "from": "field",
       "says": "positive for signed net solute uptake from the staging node into the cell (and debited from the continuum field footprint) over the most recently completed exchange interval",
@@ -13068,30 +13158,44 @@
      "field_bc_sink_fmol": "fmol",
      "field_bc_source_fmol": "fmol",
      "field_bc_work_pJ": "pJ",
+     "field_counter_ion_restage_delta_fmol": "fmol",
      "field_debited_fmol": "fmol",
      "field_diff_dissipated_energy_pJ": "pJ",
      "field_energy_magnitude_pJ": "pJ",
      "field_half_phase": "1",
      "field_interval_sample_time_s": "s",
      "field_interval_uptake_fmol": "fmol",
+     "field_last_interval_face_transfer_x_fmol": "fmol",
+     "field_last_interval_face_transfer_y_fmol": "fmol",
+     "field_last_interval_face_transfer_z_fmol": "fmol",
+     "field_last_interval_plane_transfer_x_fmol": "fmol",
+     "field_last_interval_plane_transfer_y_fmol": "fmol",
+     "field_last_interval_plane_transfer_z_fmol": "fmol",
+     "field_last_interval_slot_debit_fmol": "fmol",
      "field_last_interval_uptake_fmol": "fmol",
+     "field_max_lj_potential_V": "V",
      "field_port_anchor_position_m": "m",
      "field_port_anchor_time_s": "s",
      "field_port_velocity_m_per_s": "m/s",
      "field_post_exchange_concentration_mM": "mM",
+     "field_reservoir_amount_fmol": "fmol",
+     "field_reservoir_amount_increment_fmol": "fmol",
      "field_restage_delta_fmol": "fmol",
      "field_restage_free_energy_pJ": "pJ",
      "field_sampled_concentration_mM": "mM",
      "field_stage_in_amount_fmol": "fmol",
      "field_stage_inner_energy_pJ": "pJ",
+     "field_stage_volume_scale": "1",
      "field_stencil_dissipated_energy_pJ": "pJ",
      "field_step_count": "1",
+     "field_volume_gauge_energy_pJ": "pJ",
      "outside_active": "1"
     },
     "version": 1,
     "writes": {
      "extracellular_amount_increment": [
-      "field_restage_delta_fmol"
+      "field_restage_delta_fmol",
+      "field_counter_ion_restage_delta_fmol"
      ]
     }
    }
@@ -14361,6 +14465,7 @@
      "record_kinds": {
       "reaction_affinity_RT": "level",
       "reaction_consumed_fmol": "cumulative",
+      "reaction_dissipation_rate_pJ_per_s": "rate",
       "reaction_energy_magnitude_pJ": "cumulative",
       "reaction_extent_fmol": "cumulative",
       "reaction_outside_consumed_fmol": "cumulative",
@@ -14369,6 +14474,7 @@
       "reaction_outside_standard_energy_pJ": "cumulative",
       "reaction_produced_fmol": "cumulative",
       "reaction_rate_fmol_per_s": "rate",
+      "reaction_route_heat_pJ": "cumulative",
       "reaction_standard_energy_pJ": "cumulative"
      },
      "record_layers": {},
@@ -14381,7 +14487,7 @@
     "kernels": null,
     "laws": null,
     "ledgers": [],
-    "line": 1902,
+    "line": 2062,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -14427,6 +14533,9 @@
       "species",
       "cell_slot"
      ],
+     "reaction_route_heat_pJ": [
+      "reaction_route"
+     ],
      "reaction_standard_energy_pJ": [
       "cell_slot"
      ],
@@ -14438,7 +14547,8 @@
     "provenance": null,
     "provides": [
      "reaction_rate_fmol_per_s",
-     "reaction_affinity_RT"
+     "reaction_affinity_RT",
+     "reaction_dissipation_rate_pJ_per_s"
     ],
     "reads": [
      {
@@ -14509,6 +14619,7 @@
      "reaction_affinity_RT": "1",
      "reaction_consumed_fmol": "fmol",
      "reaction_dissipated_energy_pJ": "pJ",
+     "reaction_dissipation_rate_pJ_per_s": "pJ/s",
      "reaction_energy_magnitude_pJ": "pJ",
      "reaction_extent_fmol": "fmol",
      "reaction_multiplier": null,
@@ -14520,6 +14631,7 @@
      "reaction_outside_work_pJ": "pJ",
      "reaction_produced_fmol": "fmol",
      "reaction_rate_fmol_per_s": "fmol/s",
+     "reaction_route_heat_pJ": "pJ",
      "reaction_standard_energy_pJ": "pJ",
      "reaction_work_pJ": "pJ",
      "volume": "pL"
@@ -19391,7 +19503,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "398e54c07e377d8870158b33714415760180dc28",
+  "revision": "d88495f1a69da226233821a422b359c9ccb0cc96",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",

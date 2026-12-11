@@ -191,6 +191,24 @@ selects by declaring an electrolyte for the field, and the two state fields it a
 second-phase variant's are not in it, any more than that variant and its three: the export lists
 the operator's first-phase declaration. Its rename map is the same as the first 10 December one's.
 
+The 11 December refresh uses clean main revision `d88495f1a69da226233821a422b359c9ccb0cc96`, after
+FR-89, FR-88 and the third part of FR-84's second phase (D497) and the merges that followed it. Its
+export lists 75 laws, six kinds, 37 operators and 14 active models, as before, and no piece was added
+or removed. Since 11 December an operator that runs variants of itself under one ID may name them
+(`MANIFEST_VARIANTS`, docs/library/DECLARATIONS_FORMAT.md), and its one entry then merges their
+declared state, reads, writes, readouts, controls, units, signs and record kinds with its own. The
+continuum field exchange names four (the overlapping and buffered ones and two of the third part's),
+so its entry now owns 34 state fields where it owned 21, provides `extracellular_volume`, writes
+`field_counter_ion_restage_delta_fmol` beside `field_restage_delta_fmol`, and gives the signs of the
+plane readouts and the slot debits; the shared-inventory reactions name FR-89's variant, so their
+entry owns `reaction_route_heat_pJ` and provides `reaction_dissipation_rate_pJ_per_s`. These entries
+are unions: no one world holds all of an entry's fields (a finite reservoir and a counter-ion never
+share a field, for one). FR-89's law, `cells.species_reaction.reversible_saturable_detailed_balance@1`,
+is a law that a reaction of the operator names and not a piece of the export, as the first passive
+law is not. Three declaration lines moved (`cells.kind.transporter@1`,
+`cells.operator.continuum_field_exchange@1` and `cells.operator.local_species_reactions@1`). Its
+rename map is the same as the first 10 December one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
