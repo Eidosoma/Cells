@@ -1,0 +1,15 @@
+{
+  "id": "rodenborn2013_helix_coefficients",
+  "citation": "Rodenborn et al. (2013)",
+  "doi": "10.1073/pnas.1219831110",
+  "locator": "Figure 7A–C, rigid helix in silicone oil",
+  "thrust_per_Hz_mN": [
+    242.6,
+    5.5
+  ],
+  "shaft_corrected_torque_per_Hz_mN_m": [
+    11.2,
+    0.4
+  ],
+  "scope": "Rotation with translation constrained and a separate towing test. Reciprocity supplies the unmeasured cross coefficient. The experiment does not measure whole-body force-free power."
+}
