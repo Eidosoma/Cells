@@ -97,6 +97,47 @@
       "driver": "lean/checks/release_history_arrays.py",
       "record": "lean/PROGRESS.md#item5-release-history"
     },
+    "fr84-moving-port-ledger": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "engine_revision": "3e5d73939b752fededc3cee89dc75f74eef877db",
+      "record_revision": "5ba9abf44c3513c73a718dacf2a239a80626d947",
+      "sources": {
+        "Sampling the active footprints": "src/cells/numerics/continuum_grid.py#L2237",
+        "Simultaneous grid return": "src/cells/numerics/continuum_grid.py#L2246",
+        "Interval restaging": "src/cells/operators/continuum_field_exchange.py#L2435",
+        "Sign and timing of pending uptake": "src/cells/operators/continuum_field_exchange.py#L2591",
+        "Field material and debit ledgers": "src/cells/operators/continuum_field_exchange.py#L3069",
+        "Neutral exchange fixture": "tests/unit/test_species_exchange.py#L300"
+      },
+      "record_inputs": {
+        "Inventory identities": "lean/CellsProofs/Tissue/MovingPortInventory.lean"
+      },
+      "driver": "lean/checks/moving_port_inventory.py",
+      "record": "lean/PROGRESS.md#moving-port-inventory"
+    },
+    "fr84-increment-arithmetic": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "engine_revision": "3e5d73939b752fededc3cee89dc75f74eef877db",
+      "record_revision": "5ba9abf44c3513c73a718dacf2a239a80626d947",
+      "sources": {
+        "Logarithm of a positive ratio": "src/cells/numerics/continuum_grid.py#L131",
+        "Ideal mixing function": "src/cells/numerics/ideal_mixing.py#L29"
+      },
+      "record_inputs": {
+        "Increment identities and rounding model": "lean/CellsProofs/Tissue/FieldIncrement.lean"
+      },
+      "driver": "lean/checks/field_increment.py",
+      "record": "lean/PROGRESS.md#field-increment"
+    },
     "fr84-finite-reservoir-faces": {
       "kind": "engine",
       "models": [
@@ -6992,6 +7033,111 @@
             }
           }
         ]
+      }
+    },
+    {
+      "id": "moving-port-inventory",
+      "category": "tissue-and-conservation",
+      "title": "Changing active ports at division preserves total solute",
+      "statement": "A sampled port copies stock from the field. At a boundary count cells, other finite non-port nodes and the grid. During an interval subtract pending uptake, measured as sampled minus live stock. Returning the old footprints, splitting a mother and taking fresh samples preserves the corrected inventory up to net external supply.",
+      "assumptions": [
+        "Track one conserved species in fmol. Inner transfer is balanced between cells and their ports. Positive uptake increases cell inventory. Any other sources or sinks must be counted separately.",
+        "The old active ports use fixed normalized footprints, positive sampled stocks and the simultaneous volume partition. Diffusion changes the grid total by the declared boundary supply.",
+        "Division occurs after return and diffusion. The complementary daughter shares include equal and opposite carrier corrections. New active ports start with their live stock equal to their new sample. The exact identities allow a different finite set of ports after division.",
+        "The accumulated debit identity follows one persistent slot. An inactive interval leaves its stock unchanged and books no transfer."
+      ],
+      "uses": [
+        "overlapping-field-exchange",
+        "isopotential-division"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.MovingPortInventory.restage": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.MovingPortInventory.subtract_pending_uptake": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.MovingPortInventory.pending_balance": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.MovingPortInventory.deposit_balance": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.MovingPortInventory.split_and_resample": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.MovingPortInventory.raw_sum_change": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.MovingPortInventory.disjoint_activation": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.MovingPortInventory.accumulated_debit": "lean/CellsProofs/Tissue/MovingPortInventory.lean"
+        },
+        "sources": {
+          "Imported Cells simultaneous return balance": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/OverlappingFieldExchange.lean#L160",
+          "Imported Cells daughter species balance": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/DivisionBridge.lean#L27",
+          "Imported Mathlib Finset.sum_range_sub for the cumulative restage ledger": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L863"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "fr84-moving-port-ledger"
+        ],
+        "result": "On six prescribed transfer steps the published neutral operator closed exactly in NumPy and compiled CPU JAX. Adding pending uptake with the wrong sign gave errors of +0.25 and −0.125 fmol. In separate kernel calls with zero transfer, the physical grid stayed at 4 fmol when a second disjoint port was sampled. Counting the copies increased the apparent total from 6 to 8 fmol. The integrated division event remains untested."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure the mother, both daughters and the surrounding solute inventory across one division with tracked boundary supply.",
+        "unit": "Amount of the same solute in each region, in fmol",
+        "evidence": []
+      }
+    },
+    {
+      "id": "field-increment",
+      "category": "tissue-and-conservation",
+      "title": "Field increments preserve sampled stocks and ideal stage energy in exact arithmetic",
+      "statement": "With a uniform baseline, the partitioned sample, pending transfer, uptake and secretion parcels and signed ideal stage energy can all be expressed in increments. Nearest rounding of a restage difference can erase a small target on reconstruction. Storing the target directly avoids that reconstruction.",
+      "assumptions": [
+        "Use one conserved quantity with normalized geometric weights and a positive partition scale. Amounts are in fmol and volumes in pL. The baseline is spatially uniform. The port reference stays fixed during an interval.",
+        "The stage has positive initial and final stocks and fixed effective volume. Its ideal energy divided by RT is n (ln(n/V) − 1) with concentration expressed numerically in mM. The minimum at 1 mM is specific to this convention.",
+        "The logarithm splits only for a positive baseline and an increment of magnitude at most half that baseline. The centered expression is an exact alternative near unit concentration.",
+        "The rounding result models one nearest rounding on a locally uniform grid. The strict half-spacing bound avoids ties. It gives no error bound for a sequence of accumulated entries."
+      ],
+      "uses": [
+        "overlapping-field-exchange",
+        "moving-port-inventory"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.FieldIncrement.target_stock": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.partitioned_sample": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.unshared_target": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.pending_from_increments": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.parcel_return": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.guarded_log": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.zero_baseline": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.centered_log": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.stage_log": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.stage_energy": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.unit_minimum": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.booked_error": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.rounded_restage_loss": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.half_to_full_loss": "lean/CellsProofs/Tissue/FieldIncrement.lean"
+        },
+        "sources": {
+          "Imported Cells relative entropy expansion": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/ContinuumFieldExchange.lean#L67",
+          "Imported Cells single-rounding bound": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/ChargeAnchor.lean#L11",
+          "Imported Mathlib Real.log_mul and Real.log_div": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L125",
+          "Imported Mathlib klFun minimum and equality case": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L145",
+          "Imported Mathlib round_sub_intCast and round_eq_zero_iff": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Round.lean#L73"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [
+          "fr84-increment-arithmetic"
+        ],
+        "result": "The replay combines published log and mixing helpers with proposed increment formulas. Two single-step perturbations at 1 mM reversed the sign of a very small stage energy change using split logs. A centered log matched a 100-digit calculation on all seven cases in NumPy and compiled CPU JAX. The full increment-grid implementation and ledger remain open."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure the small change in donor stock and the corresponding field gain against a large background in the same interval. The choice of arithmetic is a separate numerical question.",
+        "unit": "Solute amount in fmol and signed ideal free-energy change in pJ",
+        "evidence": []
       }
     },
     {
