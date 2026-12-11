@@ -230,7 +230,9 @@ export class PresetCamera {
     this.waiting = false;
     if (clamped !== this.clamped || first) {
       this.clamped = clamped;
-      view.onChrome?.();
+      // At a frame's tick: the card's words of the camera, once, after this frame is drawn.
+      if (view.chromeSoon) view.chromeSoon();
+      else view.onChrome?.();
     }
     if (!before || !same(rig, before) || this.flight) stage.invalidate?.();
   }

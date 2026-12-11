@@ -103,8 +103,19 @@ export class LabelLayer {
     }
   }
 
+  /** Whether any label stands to be placed (one not hidden): where none does, nothing of the page's layout is read for them. */
+  wanted() {
+    for (const label of this.labels) if (!label.hidden) return true;
+    return false;
+  }
+
   /** Place every label for the current camera. Call after each rendered frame. */
   layout() {
+    // Nothing to place: each label is put away (as below, a hidden one is), and the panels they keep clear of are not read.
+    if (!this.wanted()) {
+      for (const label of this.labels) this.show(label, false);
+      return;
+    }
     const { stage, scratch } = this;
     const { width, height } = stage;
     const frame = this.calloutFrame ? this.calloutFrame() : null;

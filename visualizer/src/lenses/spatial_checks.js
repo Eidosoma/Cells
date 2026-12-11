@@ -128,7 +128,7 @@ export class RunChecks {
       (error) => (clearInterval(entry.ticker), this.failed(entry, error))
     );
     this.settling.set(run, settled);
-    this.view.onChrome?.(); // the card: being checked
+    this.view.chromeSoon?.(); // the card: being checked (after the next frame: the picture waits for no card)
   }
 
   /** The field shown of a run, at the playhead (the arm's own time, on its side): { fieldId, time, side }, or null. */

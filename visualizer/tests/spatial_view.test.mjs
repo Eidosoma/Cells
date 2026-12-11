@@ -1391,6 +1391,58 @@ test("colour by value: the quantities offered, the range of each over both runs,
   await new Promise((resolve) => setTimeout(resolve, 60));
   for (let k = 0; k < 388 && !lens.built; k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
   await lens.setColour("shaft-speed");
+  // The colours written only where they change (VIEWER_AND_PACKAGER.md, section 18.23): placed twice at one time, the
+  // second sends nothing to the card; placed at another, what is sent is what a whole repaint writes (planted: a paint
+  // that keeps a shape's colour from before, which the comparison with the whole repaint finds).
+  {
+    const scene = lens.arms[0].scene;
+    const placeAt = async (time) => {
+      lens.player.seek(time, "at");
+      await Promise.all(lens.arms.map((arm) => arm.run.prepare(lens.timeOf(arm), { side: "at" })));
+      lens.show(true);
+    };
+    const colours = () => [...scene.forms.values()].map((form) => [...(form.mesh.instanceColor?.array ?? [])].map((value) => Math.round(value * 1e6)).join(",")).join("|");
+    const whole = () => {
+      scene.paintedAt.fill(-1);
+      scene.paint(lens.timeOf(lens.arms[0]), "at");
+      return colours();
+    };
+    await placeAt(0.5);
+    const first = scene.colourUploads ?? 0;
+    await placeAt(0.5);
+    const sent = scene.colourUploads ?? 0;
+    await placeAt(0.5);
+    assert.equal(scene.colourUploads ?? 0, sent, `nothing sent again where nothing changed (${first} sent first, ${sent} after the second placing)`);
+    await placeAt(2.5);
+    const incremental = colours(), after = scene.colourUploads ?? 0, repainted = whole();
+    assert.ok(after > sent, `sent where a colour changed (${sent} before, ${after} after)`);
+    assert.equal(incremental, repainted, "what is sent where a colour changed is what a whole repaint writes");
+    await placeAt(0.5);
+    const kept = scene.paintedRGB.slice();
+    await placeAt(2.5);
+    scene.paintedRGB.set(kept); // the planted fault: each shape taken as painted with its colour of 0.5 s, kept at 2.5 s
+    scene.paintedAt.fill(0);
+    await placeAt(0.5);
+    const planted = colours();
+    assert.notEqual(planted, whole(), "planted: a colour kept from before is found");
+    // The colour taken away and given again at one time: the scenes are made again (recolour), each shape painted whole;
+    // and the theme changed and changed back: every shape written again. Each is what a whole repaint writes.
+    await lens.setColour(null);
+    await lens.setColour("shaft-speed");
+    await placeAt(0.5);
+    const again = lens.arms[0].scene, before = [...again.forms.values()].map((form) => [...(form.mesh.instanceColor?.array ?? [])].join(",")).join("|");
+    again.paintedAt.fill(-1);
+    again.paint(lens.timeOf(lens.arms[0]), "at");
+    assert.equal(before, [...again.forms.values()].map((form) => [...(form.mesh.instanceColor?.array ?? [])].join(",")).join("|"), "the colour given again at one time");
+    again.setTheme(true);
+    await placeAt(0.5);
+    again.setTheme(false);
+    await placeAt(0.5);
+    const themed = [...again.forms.values()].map((form) => [...(form.mesh.instanceColor?.array ?? [])].join(",")).join("|");
+    again.paintedAt.fill(-1);
+    again.paint(lens.timeOf(lens.arms[0]), "at");
+    assert.equal(themed, [...again.forms.values()].map((form) => [...(form.mesh.instanceColor?.array ?? [])].join(",")).join("|"), "the theme changed and changed back");
+  }
   const legend = lens.chrome().legend;
   assert.deepEqual([legend.scale.label, legend.scale.unit, legend.scale.ticks.map((tick) => tick.text), legend.items.map((item) => item.swatch)], ["Angular speed", "rad/s", ["-64", "0", "64"], ["sp-context-form", "sp-mark", "sp-blank", "sp-faded"]]);
   // How the quantity that colours is modelled: a press in the scale's head opens the first run's entry of it.
@@ -2123,7 +2175,9 @@ test("two runs lined up at an event: each read at its own time, the offset said,
   // The test's own package, by hand: the value is 8 max(0, t - s), s the switch, 0.25 s in "early", 0.5 s in "late".
   const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "lined-up")), document: null });
   await lens.ready;
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  // Until the arms are built (their scenes made after the first reads), not a fixed wait: under a slow reader (each read
+  // held back 40 ms) 60 ms passed before them, and the lineups were none (turned on 11 December 2026).
+  await rested(lens);
   const [early, late] = lens.arms;
   const at = async (time, side = "at") => {
     lens.player.seek(time, side);
@@ -2176,7 +2230,7 @@ test("two runs lined up at an event: each read at its own time, the offset said,
   // are offered, each by its order among the events of its kind, and each lines the runs up at offset 0.
   const shaft = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "driven-shaft")), document: null });
   await shaft.ready;
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  await rested(shaft);
   assert.deepEqual(shaft.lineups().map((item) => [item.id, item.n, item.of, item.events.map((event) => event.time)]), [["example.torque_set#1", 0, 2, [2, 2]], ["example.torque_set#2", 1, 2, [3, 3]]]);
   shaft.setLineup("example.torque_set#2");
   assert.deepEqual(shaft.lining.offsets, [0, 0]);
@@ -2511,6 +2565,35 @@ async function rested(lens) {
  * not be (empty where nothing is). Each is planted a fault in the tests below, and must then find it.
  */
 const NEVER = {
+  /**
+   * A frame is never placed from rows let go: every resource a whole touch of each arm's tracks and domains finds at the
+   * time shown is read (VIEWER_AND_PACKAGER.md, section 18.23: the view touches again only where the chunks about the time
+   * changed, and keeps what it kept once each is found still read).
+   */
+  placedFromLetGo(lens) {
+    const found = [];
+    if (lens.shown?.time === null || lens.shown?.time === undefined) return found;
+    for (const arm of lens.arms) {
+      const needs = new Set(), keep = new Set(), at = lens.timeOf(arm);
+      for (const id of arm.run.tracks.keys()) arm.run.touch(id, at, lens.shown.side, needs, keep);
+      for (const domain of arm.run.domains.values()) domain.touch(at, lens.shown.side, needs, keep);
+      for (const name of needs) found.push(`${arm.run.id}: ${name} let go`);
+    }
+    return found;
+  },
+  /** The legend's words as the view gives them now: its items' labels and its note (what the page draws of it). */
+  legendWords(lens) {
+    const legend = legendOfView(lens);
+    return JSON.stringify({ items: (legend.items ?? []).map((item) => item.label), note: legend.note ?? null });
+  },
+  /**
+   * A legend is never left stale: the words the page drew last (each time the view asked for the legend or the chrome) are
+   * the legend's words now (section 18.23: a field's words are drawn again in the legend alone, where they change).
+   */
+  legendStale(lens, drawn) {
+    const now = this.legendWords(lens);
+    return now === drawn ? [] : [`drawn ${drawn.slice(0, 160)}; now ${now.slice(0, 160)}`];
+  },
   /** A refused case is never a run: no arm, and no valued mark of a sweep, is a refused pick. */
   refusedAsRun(lens, marks = []) {
     const refused = new Set(lens.pkg.refused.map((pick) => pick.run_id)), found = [];
@@ -3066,14 +3149,39 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     run.releaseField("solved-level", { budget: 0 });
     run.releaseField("solved-level", { budget });
     run.store.delay = (name) => (files.has(name) ? pause(200) : null);
+    // The page's legend, as the page draws it each time the view asks for the legend or the chrome (never left stale).
+    let drawn = NEVER.legendWords(lens);
+    const draw = () => (drawn = NEVER.legendWords(lens));
+    Object.assign(lens, { onLegend: draw, onChrome: draw, onChromeSoon: draw });
     lens.player.seek(0.375, "at");
     await Promise.all(lens.arms.map((one) => one.run.prepare(lens.timeOf(one), { side: "at" })));
     lens.show(true);
+    await pause(0);
+    assert.ok(/Shown as at an earlier time/.test(drawn) && NEVER.legendStale(lens, drawn).length === 0, drawn.slice(0, 300));
     const meanwhile = guest.drawn().grid;
     assert.deepEqual([lens.waiting, lens.shown.time, meanwhile.status, meanwhile.stale, meanwhile.heldAt, meanwhile.why, lens.pending], [false, 0.375, "drawn", true, 0.25, "reading", true], "placed at once while the field's rows are read, the field shown as at 0.25 s, and not at rest");
     while (lens.pending) (await pause(20), lens.show(true));
-    run.store.delay = null;
+    await pause(0);
+    assert.ok(!/Shown as at an earlier time/.test(drawn) && NEVER.legendStale(lens, drawn).length === 0, "the legend follows once read");
     assert.deepEqual([guest.drawn().grid.status, guest.drawn().grid.stale], ["drawn", false], "once read, drawn at the time shown");
+    await at(0.25);
+    // Planted: a guest that tells no one its words changed; once read, the legend drawn still says the picture is of an
+    // earlier time, and the rule finds it.
+    run.releaseField("solved-level", { budget: 0 });
+    run.releaseField("solved-level", { budget });
+    lens.player.seek(0.375, "at");
+    await Promise.all(lens.arms.map((one) => one.run.prepare(lens.timeOf(one), { side: "at" })));
+    lens.show(true);
+    await pause(0);
+    const said = guest.onSaid;
+    guest.onSaid = () => {};
+    while (lens.pending) (await pause(20), lens.show(true));
+    await pause(0);
+    const planted = NEVER.legendStale(lens, drawn);
+    guest.onSaid = said;
+    run.store.delay = null;
+    Object.assign(lens, { onLegend: null, onChrome: null, onChromeSoon: null });
+    assert.ok(planted.length > 0 && /Shown as at an earlier time/.test(drawn), "planted: the legend left stale is found");
     await at(0.25);
   }
   assert.deepEqual([lens.address().field, source.levels, source.factors, guest.drawn().grid.status, guest.drawn().grid.factor, lens.fields.volumeOffered()], ["solved-level;drawn=slice+volume", 3, [1, 2, 4], "drawn", 1, true]);
@@ -3111,6 +3219,17 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
   assert.equal(source.levelFound(guest.epoch.grid, guest.epoch, 0.25, "at"), 2);
   source.pixels = 10;
   assert.equal(source.levelFound(guest.epoch.grid, guest.epoch, 0.25, "at"), 0);
+  // The picture's pixels to one of the run's units, as the guest is told them by its scene (FieldGuest.fit): the scene's
+  // pixels to one of the picture's units at the scene's scale. A grid ten pixels to a unit of the picture, drawn at a
+  // thousandth of its size, spans a hundredth of a pixel to a unit of its run: read at its coarsest level. (Turned on 11
+  // December 2026: the scale was left out, and such a grid was read at its finest; planted, so it reads 0 again.)
+  guest.fit({ pixelsPerUnit: () => 10, scale: 0.001 });
+  source.levelAsked = null;
+  assert.deepEqual([source.pixels, source.levelFound(guest.epoch.grid, guest.epoch, 0.25, "at")], [0.01, 2]);
+  guest.fit({ pixelsPerUnit: () => 10 }); // planted: a scene that gives no scale, as the guest took it before
+  source.levelAsked = null;
+  assert.deepEqual([source.pixels, source.levelFound(guest.epoch.grid, guest.epoch, 0.25, "at")], [10, 0]);
+  source.pixels = 10;
   // Over the reader's budget (lowered here to 1,000 bytes): a coarser level, and the legend says which and why.
   source.budget = 1000;
   const over = source.levelFound(guest.epoch.grid, guest.epoch, 0.25, "at");
@@ -3555,6 +3674,114 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
   many.dispose();
 });
 
+// A frame's touch of the reader (VIEWER_AND_PACKAGER.md, section 18.23): the view asks the reader again only where the
+// chunks about the time changed. Three packages packed into small chunks (so that a time stands near a chunk's edge
+// often): rods-many, bodies-in-medium (its field's domain, a track of two segments) and the driven shaft (a segment that
+// ends in a left limit), each swept through every saved time, the middle after it and just before the next, on each side, forwards
+// and back, each time read first: what the view needs and keeps is the whole touch's at every one. Then a resource let
+// go asks again, and a touch planted to keep without looking is found by the never-draw rule; a key planted blind to a
+// row or between is found by the sweep. About 10 s (three packages packed, about 4,600 touches compared).
+test("a frame's touch of the reader: asked again only where the chunks about the time changed, what it keeps the whole touch's, and never a frame placed from rows let go (planted: a touch that does not look again)", async () => {
+  const rods = path.join(scratch, "rods");
+  if (!existsSync(path.join(rods, "rods-many"))) writeTestPackages(ROOT, ["rods-many"], fixtures, rods);
+  const wholeOf = (run) => (at, side) => {
+    const needs = new Set(), keep = new Set();
+    for (const id of run.tracks.keys()) run.touch(id, at, side, needs, keep);
+    for (const domain of run.domains.values()) domain.touch(at, side, needs, keep);
+    return { needs, keep };
+  };
+  const sorted = (set) => [...set].sort();
+  const small = path.join(scratch, "small-chunks"), sparedAll = [];
+  for (const [name, target] of [["rods-many", 65536], ["bodies-in-medium", 4096], ["driven-shaft", 1024]]) {
+    if (!existsSync(path.join(small, name))) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(small, name), "--target", String(target)).status, 0);
+    const view = await viewOf(path.join(small, name));
+    const one = view.arms[0], run = one.run, whole = wholeOf(run);
+    // Every saved time of every stream, and the middle between each two.
+    const saved = new Set();
+    for (const stream of run.streams.values()) for (const segment of stream.segments) {
+      const chunks = run.store.descriptor(segment.timeId).chunks;
+      for (const k of chunks.keys()) {
+        await run.store.read(chunks[k].resource);
+        for (const time of run.store.chunk(segment.timeId, k)) saved.add(time);
+      }
+    }
+    // On each side, a saved time, then the middle after it, then the next saved time: the view's last touch is the time
+    // before's, so that a time on a saved row and one between it and the next follow each other.
+    const ordered = [...saved].sort((a, b) => a - b), places = [];
+    for (const side of ["at", "before"]) {
+      for (let k = 0; k < ordered.length; k += 1) {
+        places.push([ordered[k], side]);
+        if (k + 1 < ordered.length) places.push([(ordered[k] + ordered[k + 1]) / 2, side], [ordered[k] + 0.999 * (ordered[k + 1] - ordered[k]), side]);
+      }
+    }
+    const chunked = Object.values(run.store.index.arrays).filter((array) => array.chunks.length > 1).length;
+    assert.ok(chunked > 0 && ordered.length > 8, `${name}: ${chunked} arrays of more than one chunk, ${ordered.length} saved times`);
+    let spared = view.touchesSpared ?? 0;
+    const differ = [];
+    for (const [at, side] of [...places, ...[...places].reverse()]) {
+      await run.prepare(at, { side });
+      const mine = view.touched(one, at, side), all = whole(at, side);
+      if (JSON.stringify([sorted(mine.needs), sorted(mine.keep)]) !== JSON.stringify([sorted(all.needs), sorted(all.keep)])) differ.push({ at, side, mine: [mine.needs.size, mine.keep.size], all: [all.needs.size, all.keep.size] });
+    }
+    spared = (view.touchesSpared ?? 0) - spared;
+    assert.deepEqual(differ.slice(0, 4), [], `${name}: ${differ.length} of ${2 * places.length} times differ`);
+    sparedAll.push(`${name}: ${spared} of ${2 * places.length}`);
+    if (name === "rods-many") {
+      // Planted: a key that does not say whether the time is on a saved row or between two (as it was first written): a
+      // time just past a chunk's last row keeps the row's chunk alone, and the sweep finds it.
+      const realKey = view.rowsKey;
+      view.rowsKey = function (...args) {
+        return realKey.apply(this, args)?.replace(/[=~]/g, "") ?? null;
+      };
+      let planted = 0;
+      for (const [at, side] of places) {
+        await run.prepare(at, { side });
+        const mine = view.touched(one, at, side), all = whole(at, side);
+        if (JSON.stringify(sorted(mine.keep)) !== JSON.stringify(sorted(all.keep))) planted += 1;
+      }
+      view.rowsKey = realKey;
+      assert.ok(planted > 0, "planted: a key blind to a row or between is found");
+    }
+    view.dispose();
+  }
+  // Spared where a chunk holds more than a row or two (rods-many's); bodies-in-medium's and the shaft's chunks, this small,
+  // hold one row or two, and a time on the next row reads another chunk.
+  assert.ok(/^rods-many: [1-9]/.test(sparedAll[0]), sparedAll.join("; "));
+  const lens = await viewOf(path.join(rods, "rods-many"));
+  const arm = lens.arms[0], run = arm.run, whole = wholeOf(run);
+  // A resource kept, let go meanwhile by another read's eviction (the budget set to nothing): the view asks the reader
+  // again, and says the resource is needed; it is never taken for read.
+  const at = run.start + 0.5 * (run.end - run.start);
+  await run.prepare(at);
+  lens.touched(arm, at, "at");
+  assert.ok(lens.touched(arm, at, "at").needs.size === 0, "kept and read");
+  const budget = run.store.budget;
+  run.store.budget = 0;
+  run.store.evict(new Set());
+  run.store.budget = budget;
+  const after = lens.touched(arm, at, "at");
+  assert.ok(after.needs.size > 0 && JSON.stringify(sorted(after.needs)) === JSON.stringify(sorted(whole(at, "at").needs)), JSON.stringify([...after.needs].slice(0, 3)));
+  // Planted: a view that keeps what it kept without looking again (neither where the time stands nor whether what it kept
+  // is still read): its kept rows let go, it asks for nothing, and the rule finds the frame it would place from them.
+  await run.prepare(at);
+  lens.player.seek(at, "at");
+  lens.show(true);
+  assert.deepEqual(NEVER.placedFromLetGo(lens), []);
+  const kept = lens.touched(arm, at, "at").keep, realTouched = lens.touched;
+  lens.touched = function (one, time, side) {
+    return one.touched ? { needs: new Set(), keep: new Set(one.touched.keep) } : realTouched.call(this, one, time, side);
+  };
+  for (const name of kept) run.store.release(name);
+  const planted = lens.touched(arm, at, "at");
+  lens.touched = realTouched;
+  assert.equal(planted.needs.size, 0, "the planted view asks for nothing");
+  lens.shown = { time: at, side: "at" };
+  assert.ok(NEVER.placedFromLetGo(lens).length > 0, "and the frame it would place is found placed from rows let go");
+  // The view as it is: asks again.
+  assert.ok(lens.touched(arm, at, "at").needs.size > 0);
+  lens.dispose();
+});
+
 // 32 bodies, each with five turning parts (the check's own rods-many), played: what one drawn frame asks of the reader is
 // counted, so that a cost that grows with the bodies, or something read again for each part it carries, cannot come back
 // unseen, whatever the machine's load (the lane's measure of 9 December 2026: 815 ms a frame while playing, 21 ms still).
@@ -3602,10 +3829,12 @@ test("32 bodies with five turning parts each, played: a frame reads each body's 
   // pose or frame asked alone, by the view or by the reader for it; the parts' angles at most twice, for their sharpness.
   // (Turned on 10 December 2026, the frames' round: it held 32 poses and 64 frames a frame, counted with the reader's own
   // calls among them, each body's frame read once by its pose and each part's composed in the view.)
-  // The run's tracks touched once a frame by the placing, and again by the read ahead only once the time ahead has moved on
-  // a quarter of a second of play (VIEWER_AND_PACKAGER.md, section 18.11): over 30 frames a sixtieth of a second apart,
-  // at most three frames touch them twice (every frame did before).
-  assert.ok(seen.every((one) => one.touch >= run.tracks.size) && seen.filter((one) => one.touch > run.tracks.size).length <= 3, JSON.stringify(seen.map((one) => one.touch)));
+  // The run's tracks touched by the placing only where the chunks of the rows about the time changed (section 18.23; turned
+  // on 11 December 2026: every frame touched every track before), and by the read ahead only once the time ahead has moved
+  // on a quarter of a second of play (section 18.11): over 30 frames a sixtieth of a second apart, most frames touch none.
+  const touchedFrames = seen.filter((one) => (one.touch ?? 0) > 0).length;
+  assert.ok(touchedFrames <= 6 && seen.every((one) => (one.touch ?? 0) === 0 || one.touch >= run.tracks.size), JSON.stringify(seen.map((one) => one.touch ?? 0)));
+  assert.deepEqual(NEVER.placedFromLetGo(lens), []);
   assert.deepEqual([most("framesAt"), most("pose") + most("inner.pose"), most("frame") + most("inner.frame"), most("sample") + most("inner.sample") <= 2 * 160], [1, 0, 0, true], JSON.stringify(seen.slice(0, 3)));
   // The swept forms shown in a few draws: the rings of one size and the bodies of one outline each instanced, not one draw
   // each (640 at 32 rods in two arms before; spatial_swept.js, SweptBatch).
