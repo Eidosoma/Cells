@@ -1352,11 +1352,12 @@ AXES_LIMIT = 8
 PLACES_LIMIT = 16
 # The characters that shape a JSON text's nesting, a string's quote and its escape among them.
 NESTING = re.compile(r'[\\"\[\]{}]')
-# An id is at most ID_LIMIT characters (the lane's proposal, put to the lead on 10 December 2026
-# and not yet answered: an id of a million characters, quoted in a sentence said for each of
-# 16,000 entries of its track, cost both validators their product; the longest id of every
-# fixture is 64). A lookahead of the pattern, which both validators', the recorder's and the
-# schemas' patterns read alike. One line, and names()' limits.
+# An id is at most ID_LIMIT characters (agreed by the lead on 11 December 2026, as built: an id
+# of a million characters, quoted in a sentence said for each of 16,000 entries of its track,
+# cost both validators their product; the longest id of every fixture is 64). A lookahead of the
+# pattern, which both validators', the recorder's and the schemas' patterns read alike. One
+# line, and names()' limits. An array's id and an entity's id, of looser words, are held to it
+# by their length alone (D1 of the lead's review of the combined head).
 ID_LIMIT = 256
 ID_PATTERN = rf"^(?=.{{1,{ID_LIMIT}}}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
 # <namespace>.<word>: one dot, each part from a letter, at most ID_LIMIT characters in all (the root

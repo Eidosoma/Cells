@@ -2373,8 +2373,8 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     said["events"][0]["timing"] = {"kind": "exact", "time_s": 0.123456789, "sequence": 0}
     events_path.write_text(json.dumps(said) + "\n")
     walks["entries"] = "(['event.boundary', 'track.segment'], 12000, ' boundary is one number.')"
-    # The limit of an id (C.ID_LIMIT, the lane's proposal, put to the lead and not yet answered;
-    # found by the bounds round's final sweep): `setting` named by a million characters, with those
+    # The limit of an id (C.ID_LIMIT, agreed by the lead on 11 December 2026; found by the bounds
+    # round's final sweep): `setting` named by a million characters, with those
     # 6,000 entries, is track.id once (each entry's sentence quoted the id).
     write(tmp_path / "long")
     long_view = next((tmp_path / "long" / "runs").glob("*/view.json"))
