@@ -3923,6 +3923,7 @@ def _host_eval_key(read, potentials, control, p):
         _evaluate,
         rotor.solve_coupled,
         rotor.solve,
+        rotor.solve_serial_scalar,
         forms.sign_exact_flux,
         h.digest(),
     )

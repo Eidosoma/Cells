@@ -1586,7 +1586,7 @@ class KindRegistry:
         """Stable cache token for this registry's exact current kind mapping."""
         kinds = self._kinds
         snap = self._snap
-        if len(snap) != len(kinds) or any(kinds.get(k) is not v for k, v in snap.items()):
+        if len(snap) != len(kinds) or any(k not in kinds or kinds[k] is not v for k, v in snap.items()):
             self._version += 1
             self._snap = kinds.copy()
         return (self._registry_id, self._version)

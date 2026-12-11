@@ -7935,7 +7935,8 @@ def observe_history(times, history, layout, requested, spec, *, structure=None, 
             *(np.empty((0, *v.shape[1:]), dtype=v.dtype) for v in vars(sample).values())
         )
     p = type(layout)(*(np.asarray(v) for v in layout))
-    if controls is None:
+    explicit_controls = controls is not None
+    if not explicit_controls:
         controls = control_values(spec, requested)
     elif len(controls) != len(types.Control._fields) or any(
         np.asarray(v).shape[0] != len(requested) for v in controls
@@ -8030,7 +8031,7 @@ def observe_history(times, history, layout, requested, spec, *, structure=None, 
             )
         )
     result = types.Observations(*(np.stack(v) for v in zip(*records, strict=True)))
-    if schema_key is not None and schema_key not in _EMPTY_OBS_SCHEMA_CACHE:
+    if not explicit_controls and schema_key is not None and schema_key not in _EMPTY_OBS_SCHEMA_CACHE:
         if len(_EMPTY_OBS_SCHEMA_CACHE) >= _EMPTY_OBS_SCHEMA_LIMIT:
             del _EMPTY_OBS_SCHEMA_CACHE[next(iter(_EMPTY_OBS_SCHEMA_CACHE))]
         _EMPTY_OBS_SCHEMA_CACHE[schema_key] = tuple(

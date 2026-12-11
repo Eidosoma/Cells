@@ -3199,7 +3199,11 @@ class Composition:
         result = self.Observations(
             *(np.stack([r[k] for r in records]) for k in self.OBSERVATION_FIELDS)
         )
-        if schema_key is not None and schema_key not in self._empty_obs_schema_cache:
+        if (
+            not explicit_controls
+            and schema_key is not None
+            and schema_key not in self._empty_obs_schema_cache
+        ):
             if len(self._empty_obs_schema_cache) >= 64:
                 del self._empty_obs_schema_cache[next(iter(self._empty_obs_schema_cache))]
             self._empty_obs_schema_cache[schema_key] = tuple(

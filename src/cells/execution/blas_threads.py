@@ -85,16 +85,26 @@ _DEFAULT_PIN = pin
 _DEFAULT_LIBRARIES = libraries
 _DEFAULT_REQUIRE_PINNED = require_pinned
 _CACHED_BLAS_CONTROLLERS = None
+_CACHED_TCTL_IDENTITY = None
 
 
 def _unpatched_threadpoolctl(mod):
     info = getattr(mod, "threadpool_info", None)
     limits = getattr(mod, "threadpool_limits", None)
+    mod_file = getattr(mod, "__file__", None)
+    info_code = getattr(info, "__code__", None)
+    limits_code = getattr(limits, "__code__", None) or getattr(
+        getattr(limits, "__init__", None), "__code__", None
+    )
     return (
         getattr(info, "__module__", None) == "threadpoolctl"
         and getattr(info, "__name__", None) == "threadpool_info"
+        and not hasattr(info, "__wrapped__")
         and getattr(limits, "__module__", None) == "threadpoolctl"
         and getattr(limits, "__name__", None) == "threadpool_limits"
+        and not hasattr(limits, "__wrapped__")
+        and (mod_file is None or (info_code is not None and info_code.co_filename == mod_file))
+        and (mod_file is None or (limits_code is not None and limits_code.co_filename == mod_file))
     )
 
 
@@ -110,12 +120,14 @@ def verify_pinned(where):
     thread counts directly via each cached handle's C getter (`get_num_threads`) without re-parsing
     `/proc/self/maps`. Falls back fail-closed to full `require_pinned(where)` whenever uncached,
     if any BLAS library reads back != THREADS, if `OPENBLAS_NUM_THREADS` changed, or if
-    `blas_threads` / `threadpoolctl` hooks have been monkeypatched.
+    `blas_threads` / `threadpoolctl` hooks have been monkeypatched (including `@functools.wraps`).
     """
-    global _CACHED_BLAS_CONTROLLERS
+    global _CACHED_BLAS_CONTROLLERS, _CACHED_TCTL_IDENTITY
     controllers = _CACHED_BLAS_CONTROLLERS
+    tctl_id = _CACHED_TCTL_IDENTITY
     if (
         controllers
+        and tctl_id is not None
         and pin is _DEFAULT_PIN
         and libraries is _DEFAULT_LIBRARIES
         and require_pinned is _DEFAULT_REQUIRE_PINNED
@@ -123,7 +135,11 @@ def verify_pinned(where):
     ):
         import threadpoolctl
 
-        if _unpatched_threadpoolctl(threadpoolctl):
+        if (
+            threadpoolctl is tctl_id[0]
+            and getattr(threadpoolctl, "threadpool_info", None) is tctl_id[1]
+            and getattr(threadpoolctl, "threadpool_limits", None) is tctl_id[2]
+        ):
             try:
                 if all(lc.get_num_threads() == THREADS for lc in controllers):
                     return [
@@ -131,6 +147,7 @@ def verify_pinned(where):
                     ]
             except Exception:
                 _CACHED_BLAS_CONTROLLERS = None
+                _CACHED_TCTL_IDENTITY = None
     found = require_pinned(where)
     import threadpoolctl
 
@@ -143,6 +160,12 @@ def verify_pinned(where):
         captured = _capture_blas_controllers(threadpoolctl)
         if captured and all(lc.get_num_threads() == THREADS for lc in captured):
             _CACHED_BLAS_CONTROLLERS = captured
+            _CACHED_TCTL_IDENTITY = (
+                threadpoolctl,
+                threadpoolctl.threadpool_info,
+                threadpoolctl.threadpool_limits,
+            )
         else:
             _CACHED_BLAS_CONTROLLERS = None
+            _CACHED_TCTL_IDENTITY = None
     return found

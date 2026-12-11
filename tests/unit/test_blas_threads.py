@@ -123,3 +123,18 @@ def test_verify_pinned_caches_handles_detects_unpinned_and_fails_closed(monkeypa
         )
         assert blas_threads.verify_pinned("unit-hook") == first
     assert seen == ["unit-hook"]
+
+    # Round 2 regression (D190): @functools.wraps around threadpool_info preserves __module__ and
+    # __name__ but must NEVER stay on the cached fast path; a planted 4-thread library must refuse.
+    import functools
+
+    real_info = threadpoolctl.threadpool_info
+
+    @functools.wraps(real_info)
+    def wrapped_bad_info():
+        return [{**entry, "num_threads": 4} for entry in real_info()]
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(threadpoolctl, "threadpool_info", wrapped_bad_info)
+        with pytest.raises(ConfigError, match="D190"):
+            blas_threads.verify_pinned("unit-wrapped-d190")

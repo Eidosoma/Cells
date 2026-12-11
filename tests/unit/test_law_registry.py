@@ -730,6 +730,7 @@ def test_registry_and_structure_caches_invalidate_on_scope_and_monkeypatch(monke
         patch.setitem(laws.BUILTIN._laws, planted_cycle.law_id, planted_cycle)
         assert planted_cycle.law_id in transporter.hosted_laws()
     assert transporter.hosted_laws() == base_hosted
+    assert laws.BUILTIN.laws(["unhashable"], transporter.KIND_ID) == ()
 
     # 3. surface_pump_v3.structure(model): caches equal frozen models and invalidates across scopes.
     spec = parse_spec(water_fixtures.heredity_cell("D", end_time=0.004))

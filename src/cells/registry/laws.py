@@ -724,7 +724,7 @@ class LawRegistry:
         """Stable cache token for this registry's exact current law mapping."""
         laws = self._laws
         snap = self._snap
-        if len(snap) != len(laws) or any(laws.get(k) is not v for k, v in snap.items()):
+        if len(snap) != len(laws) or any(k not in laws or laws[k] is not v for k, v in snap.items()):
             self._version += 1
             self._snap = laws.copy()
             self._hosted_cache.clear()
@@ -795,7 +795,10 @@ class LawRegistry:
         host = qualified(host)
         self._state_key()
         cache_key = (interface, host)
-        cached = self._hosted_cache.get(cache_key)
+        try:
+            cached = self._hosted_cache.get(cache_key)
+        except TypeError:
+            return ()
         if cached is not None:
             return cached
         found = tuple(

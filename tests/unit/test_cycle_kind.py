@@ -8404,6 +8404,18 @@ def test_host_observe_single_evaluate_empty_fastpath_and_coupled_fixed_point(mon
         v0 = getattr(obs0, k)
         assert v0.shape == (0, *v1.shape[1:]) and v0.dtype == v1.dtype
 
+    # Round 2 regression: explicit non-float64 controls must NOT pollute the empty-window schema cache.
+    from cells.models import surface_pump_v3 as v3_mod
+
+    v3_mod._EMPTY_OBS_SCHEMA_CACHE.clear()
+    int_ctrl = type(ctrl5)(*(np.asarray(v, dtype=np.int64)[None] for v in ctrl5))
+    obs_int = impl5.observe_history(t1, hist1, p5, t1, spec5, controls=int_ctrl)
+    assert obs_int.membrane_availability.dtype == np.int64
+    obs0_after = impl5.observe_history(t1, hist1, p5, np.array([], dtype=np.float64), spec5)
+    assert obs0_after.membrane_availability.dtype == np.float64
+    for k, v1 in vars(obs1).items():
+        assert getattr(obs0_after, k).dtype == v1.dtype
+
     # 3. Direct uncached transporter.readouts matches observe_history bitwise & detects edits.
     volts = np.array(
         [float(obs1.cell_potential_V[0, 0]), float(obs1.extracellular_potential_V[0, 0])]
