@@ -1688,6 +1688,38 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     v.tracks[0].segments.push(...Array(16000).fill({ segment_id: "zz" }));
     delete v.events;
   });
+  // D1 of the lead's review of the combined head, 11 December 2026: an array's id and an entity's id are held to
+  // NAMES.limits.id characters too, and past it are refused once, the id written nowhere. An array whose id is a megabyte
+  // over 4,000 chunks that locate nothing; an entity whose id is a megabyte, a track's 4,000 entries sampling it outside its
+  // life (the reviewer's D1a and D1d: each chunk's or entry's place and sentence held the id, and both validators ran out
+  // of memory).
+  const arrayId = (b) => b.index((i) => {
+    const key = "a".repeat(1_000_000);
+    i.arrays[key] = { array_id: key, dtype: "uint8", byte_order: "little", order: "C", shape: [4000], axes: ["x"], index_maps: {}, chunks: Array.from({ length: 4000 }, (_, k) => ({ row_start: k, row_count: 1 })) };
+  });
+  const entityId = (b) => {
+    const named = "e".repeat(1_000_000), data = Buffer.alloc(8 * 2 * 4000), segments = [], entries = [];
+    b.index((i) => {
+      for (let k = 0; k < 4000; k += 1) {
+        const time = k * 1e-4;
+        data.writeDoubleLE(time, 16 * k);
+        data.writeDoubleLE(1, 16 * k + 8);
+        const chunk = (at) => ({ resource: "data/e.bin", byte_offset: at, byte_length: 8, row_start: 0, row_count: 1, time_min_s: time, time_max_s: time });
+        i.arrays[`et${k}`] = { array_id: `et${k}`, dtype: "float64", byte_order: "little", order: "C", shape: [1], axes: ["sample"], index_maps: {}, chunks: [chunk(16 * k)] };
+        i.arrays[`ev${k}`] = { array_id: `ev${k}`, dtype: "float64", byte_order: "little", order: "C", shape: [1, 1], axes: ["sample", "entity"], index_maps: {}, chunks: [{ ...chunk(16 * k + 8), value_min: 1, value_max: 1 }] };
+        segments.push({ segment_id: `es${k}`, support: { start_s: time, end_s: time, end_inclusive: true }, time: `et${k}` });
+        entries.push({ segment_id: `es${k}`, arrays: { value: `ev${k}` }, interpolation: { value: "hold" } });
+      }
+      writeFileSync(path.join(path.dirname(b.viewFile()), "data", "e.bin"), data);
+      i.resources["data/e.bin"] = { byte_length: data.length, sha256: digest(data) };
+    });
+    b.view((v) => {
+      v.entities.push({ id: named, label: "Big", type: "example.body", instance_kind: "individual", lifetime: { birth_s: 0.9, death_s: 1 } });
+      if (!v.required_capabilities.includes("lifetimes@1")) v.required_capabilities.push("lifetimes@1");
+      v.streams.push({ stream_id: "es", segments });
+      v.tracks.push({ track_id: "et", kind: "quantity", label: "E", stream_id: "es", entity_ids: [named], quantity: { meaning: "m", unit: "1", role: "state" }, origin: v.tracks[0].origin, segments: entries });
+    });
+  };
   const noted = (b) => {
     // Each as small as an event is (an id, its kind, its time, its origin, one break), so that 40,000 fit the cap of 8 MiB.
     const file = path.join(b.viewFile(), "..", "events.json"), events = readJson(file);
@@ -1695,7 +1727,7 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     events.events = Array.from({ length: 40000 }, (_, k) => small(k));
     writeFileSync(file, JSON.stringify(events));
   };
-  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]], ["ties", SHAFT, ties], ["entries", SHAFT, entries], ["times", HEADING, timesMany], ["stop", TURNS, stop, ["frame.parent"]], ["longid", HEADING, longId]];
+  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]], ["ties", SHAFT, ties], ["entries", SHAFT, entries], ["times", HEADING, timesMany], ["stop", TURNS, stop, ["frame.parent"]], ["longid", HEADING, longId], ["arrayid", TURNS, arrayId, ["array.descriptor"]], ["entityid", TURNS, entityId, ["entity.id"]]];
   for (const [name, row, change, expected] of planted) {
     const at = path.join(scratch, "bounded", name);
     cpSync(path.join(play, row.of), at, { recursive: true });
@@ -3335,7 +3367,7 @@ test("bricks, built for step 6: the packager's cut read back through the reader'
 const SCHEMAS = path.join(ROOT, "schema", "spatial_replay");
 const SCHEMA_NAMES = ["experiment_package", "run_view", "source_arrays", "replay", "events", "refused", "presentation"];
 const schemaOf = (name) => readJson(path.join(SCHEMAS, `${name}.schema.json`));
-const KEYWORDS = new Set(["$schema", "$comment", "$defs", "title", "description", "$ref", "type", "const", "enum", "pattern", "minLength", "minimum", "maximum", "exclusiveMinimum", "items", "minItems", "maxItems", "uniqueItems", "required", "properties", "additionalProperties", "propertyNames", "minProperties", "allOf", "anyOf", "oneOf", "not", "if", "then", "else"]);
+const KEYWORDS = new Set(["$schema", "$comment", "$defs", "title", "description", "$ref", "type", "const", "enum", "pattern", "minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum", "items", "minItems", "maxItems", "uniqueItems", "required", "properties", "additionalProperties", "propertyNames", "minProperties", "allOf", "anyOf", "oneOf", "not", "if", "then", "else"]);
 const isPlain = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const canonical = (value) => (Array.isArray(value) ? value.map(canonical) : isPlain(value) ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value);
 const sameJson = (a, b) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
@@ -3377,6 +3409,7 @@ function schemaErrors(schema, value, root = schema, at = "$") {
   if (typeof value === "string") {
     if ("pattern" in schema && !new RegExp(schema.pattern, "u").test(value)) fail(`pattern ${schema.pattern}`);
     if ("minLength" in schema && [...value].length < schema.minLength) fail(`minLength ${schema.minLength}`);
+    if ("maxLength" in schema && [...value].length > schema.maxLength) fail(`maxLength ${schema.maxLength}`);
   }
   if (typeof value === "number") {
     if ("minimum" in schema && !(value >= schema.minimum)) fail(`minimum ${schema.minimum}`);
