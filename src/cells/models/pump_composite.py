@@ -62,7 +62,7 @@ from cells.models import surface_pump
 from cells.models.surface_pump import DOMAIN_MESSAGE
 from cells.models.surface_pump_checks import row_checks
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
-from cells.numerics.compensated_sum import finalize_total
+from cells.numerics.compensated_sum import finalize_total, host_errstate_ignored
 from cells.numerics.fixed_step import rk4_checked_step
 from cells.numerics.surface_field import SPARSE_SOLVER_ID
 from cells.operators.contract import (
@@ -552,8 +552,10 @@ class FamilyModel:
     def bind_step_checks(self, spec):
         return self.composition.bind_step_checks(self.module.composite(spec))
 
-    def check_values(self, state, spec, steps=None):
-        return self.composition.check_values(state, self.module.composite(spec), steps=steps)
+    def check_values(self, state, spec, steps=None, *, layout=None):
+        return self.composition.check_values(
+            state, self.module.composite(spec), steps=steps, layout=layout
+        )
 
     def observe_history(self, times, history, layout, requested, spec):
         return self.composition.observe_history(
@@ -2882,6 +2884,27 @@ class Composition:
         named = self._with_writers(op, named, row, p, xp=xp, magnitudes=True)
         return tuple(named[k] for k in op.LEDGERS)
 
+    def _host_ledgers_split(self, state, p, *, adjust=True):
+        """Host-only (xp=np) equivalent of _ledgers returning (inner_result, own_extra) so
+        check_values evaluates operator own_ledgers once per row instead of three times."""
+        row = self._adjusted(state, p, xp=np) if adjust else state
+        result = self.inner.balances(
+            self.inner.inner_state(row), self.inner.inner_layout(p), keep_total_pair=True
+        )
+        extra = {}
+        for op in self.operators:
+            result, ledgers = op.ledger_terms(result, row, p, xp=np)
+            extra |= ledgers
+        finalize_total(result)
+        if self.owns_view_energy and self._live_closers(p):
+            energy, electrode = self._view_energy_terms(row, p, xp=np)[:2]
+            result["energy"] = result["energy"] + energy
+            result["electrode"] = result["electrode"] - electrode
+        for op in self.operators:
+            if op.LAW_ID in self.writers_of:
+                extra |= self._with_writers(op, {k: extra[k] for k in op.LEDGERS}, row, p, xp=np)
+        return result, extra
+
     def inner_balances(self, state, p, *, adjust=True):
         """The inner ledgers with the operators' terms (host; the inner row checks)."""
         return self._ledgers(state, p, xp=np, own=False, adjust=adjust)
@@ -2939,22 +2962,55 @@ class Composition:
             offset += k
         return flows, (*bounds, *extra)
 
-    def check_values(self, state, spec, steps=None):
+    def check_values(self, state, spec, steps=None, *, layout=None):
         """Host checks of every accepted row (one row or a [time, ...] history).
 
         The inner model's row checks with the operators' terms, then each
         operator's own ledgers against their bounds (in declared order).
         """
-        _, p = self.initial_values(spec)
+        if layout is None:
+            _, p = self.initial_values(spec)
+        else:
+            p = (
+                layout
+                if all(isinstance(v, np.ndarray) for v in layout)
+                else type(layout)(*(np.asarray(v) for v in layout))
+            )
         domain = self.domain_valid
-        if self._live_retiring(p):  # S5 design §3.5: every check reads the record added back.
+        retiring = self._live_retiring(p)
+        if retiring:  # S5 design §3.5: every check reads the record added back.
             self._check_actual_domains(state, p)
             domain = _checked_above
             state = self._adjusted(state, p, xp=np)
+        adjust_flag = not retiring
+        magnitudes = (
+            (lambda r, q, *, xp=np: self.inner_magnitudes(r, q, xp=xp, adjust=False))
+            if retiring
+            else self.inner_magnitudes
+        )
+        # Reuse operator own_ledgers computed during ledger_terms when unpatched (eliminates
+        # 3x own_ledgers evaluation per row with exact 0-ULP identity).
+        reuse_own = (
+            bool(self.own_ledger_operators)
+            and "_own_ledgers" not in self.__dict__
+            and "inner_balances" not in self.__dict__
+            and all("own_ledgers" not in op.__dict__ for op in self.own_ledger_operators)
+        )
+        captured_list = []
+        captured_by_id = {}
+        if reuse_own:
+
+            def balances(r, q):
+                inner_res, own_res = self._host_ledgers_split(r, q, adjust=adjust_flag)
+                captured_list.append(own_res)
+                captured_by_id[id(r)] = own_res
+                return inner_res
+
+        elif retiring:
             balances = lambda s, q: self.inner_balances(s, q, adjust=False)  # noqa: E731
-            magnitudes = lambda r, q, *, xp=np: self.inner_magnitudes(r, q, xp=xp, adjust=False)  # noqa: E731
         else:
-            balances, magnitudes = self.inner_balances, self.inner_magnitudes
+            balances = self.inner_balances
+
         diagnostics = self.inner.checked_rows(
             state,
             spec,
@@ -2965,7 +3021,12 @@ class Composition:
             dissipation=self.DISSIPATION_FIELDS,
             steps=steps,
             ledgers=self.inner,  # The inner ledgers' lists, from its object (§7.4 (p)).
-            also=lambda row, count: [f[1:] for f in self._own_failures(row, p, count)],
+            also=lambda row, count: [
+                f[1:]
+                for f in self._own_failures(
+                    row, p, count, precomputed=captured_by_id.get(id(row)) if reuse_own else None
+                )
+            ],
         )
         if not self.own_ledger_operators:
             return diagnostics
@@ -2978,29 +3039,50 @@ class Composition:
         )
         counts = [0] * len(rows) if steps is None else list(steps)
         extra = {"max_" + k: 0.0 for op in self.own_ledger_operators for k in op.LEDGER_DIAGNOSTICS}
-        with np.errstate(all="ignore"):
-            for row, count in zip(rows, counts, strict=True):
-                failing = self._own_failures(row, p, count)
+        use_captured = reuse_own and len(captured_list) == len(rows)
+        with host_errstate_ignored():
+            for idx, (row, count) in enumerate(zip(rows, counts, strict=True)):
+                pre = captured_list[idx] if use_captured else None
+                failing = []
+                row_max = []
+                for op in self.own_ledger_operators:
+                    values = (
+                        {k: pre[k] for k in op.LEDGERS}
+                        if pre is not None and all(k in pre for k in op.LEDGERS)
+                        else self._own_ledgers(op, row, p, xp=np)
+                    )
+                    bounds = op.own_bounds(self._own_magnitudes(op, row, p, xp=np), count)
+                    for (name, value), key, bound in zip(
+                        values.items(), op.LEDGER_DIAGNOSTICS, bounds, strict=True
+                    ):
+                        if (
+                            not np.isfinite(value).all()
+                            or not np.isfinite(bound).all()
+                            or np.any(np.abs(value) > bound)
+                        ):
+                            failing.append((op, name, value, bound, ledger_unit(key)))
+                        else:
+                            row_max.append(("max_" + key, float(np.max(np.abs(value), initial=0))))
                 if failing:  # FR-54, item 2: the first one's head, then every failing ledger.
                     op, name = failing[0][0], failing[0][1]
                     clauses = [surface_pump.failure_clause(spec, *f[1:]) for f in failing]
                     head = op.LEDGER_MESSAGE + name
                     raise NumericalError(stop_message(head, clauses, step=count))
-                for op in self.own_ledger_operators:
-                    values = self._own_ledgers(op, row, p, xp=np)
-                    named = zip(values.values(), op.LEDGER_DIAGNOSTICS, strict=True)
-                    for value, key in named:
-                        key = "max_" + key
-                        extra[key] = max(extra[key], float(np.max(np.abs(value), initial=0)))
+                for key, val in row_max:
+                    extra[key] = max(extra[key], val)
         return diagnostics | extra
 
-    def _own_failures(self, row, p, count):
+    def _own_failures(self, row, p, count, *, precomputed=None):
         """((operator, name, value, bound, unit), ...): every operator's own ledger that fails on
         a row, in declared order (a value or bound not finite, or |value| above its bound)."""
         found = []
-        with np.errstate(all="ignore"):
+        with host_errstate_ignored():
             for op in self.own_ledger_operators:
-                values = self._own_ledgers(op, row, p, xp=np)
+                values = (
+                    {k: precomputed[k] for k in op.LEDGERS}
+                    if precomputed is not None and all(k in precomputed for k in op.LEDGERS)
+                    else self._own_ledgers(op, row, p, xp=np)
+                )
                 bounds = op.own_bounds(self._own_magnitudes(op, row, p, xp=np), count)
                 for (name, value), key, bound in zip(
                     values.items(), op.LEDGER_DIAGNOSTICS, bounds, strict=True

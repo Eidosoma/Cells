@@ -473,3 +473,83 @@ def test_clock_validation_still_rejects_tampering_and_new_reducers_require_contr
         windows.merge_diagnostics({}, {"sum_work": 1.0})
     with pytest.raises(ConfigError, match="fields"):
         windows.merge_diagnostics({"max_error": 1.0}, {"max_new": 1.0})
+
+
+def test_event_grid_slice_array_matches_scalar_across_extras_end_and_fine_windows(config_data):
+    """Vectorized EventGrid.slice_array / windows matches scalar EventGrid[i] bit for bit
+    across nominal runs, multiple adjacent/boundary extras, extreme float64 scales, non-multiple
+    end_time, terminal continuations, and fine windows."""
+    from tests.unit.test_fine_windows import block, network
+
+    motionless(config_data)
+    for scale in (float.fromhex("0x0.0000000000001p-1022"), 0.03, 2.0**400):
+        raw = json.loads(json.dumps(config_data))
+        end = 13.7 * scale
+        raw["execution"]["dt"] = scale
+        raw["experiment"].update(end_time=end, observation_times=[0.0, end])
+        raw["experiment"]["contact"]["schedule"] = [
+            {"time": float(t), "open_fractions": [0.0]}
+            for t in sorted({0.0, 0.37 * scale, 2.13 * scale, 2.61 * scale, 13.25 * scale, end})
+        ]
+        grid = EventGrid(parse_spec(raw))
+        scalar = np.fromiter((grid[i] for i in range(len(grid))), dtype=np.float64, count=len(grid))
+        assert grid.slice_array(0, len(grid) - 1).tobytes() == scalar.tobytes()
+        for width in (1, 3, 5, 64):
+            for start in (0, 1, 2, len(grid) - 1):
+                got = list(grid.windows(start, width))
+                idx = start
+                for chunk in got:
+                    stop = min(idx + width, len(grid) - 1)
+                    assert chunk.tobytes() == scalar[idx : stop + 1].tobytes()
+                    idx = stop
+                assert idx == len(grid) - 1
+    fine = EventGrid(parse_spec(network(0.02, 1802.0, window=block(0.001, (1799.98, 1802.0)))))
+    for start, stop in ((0, 50), (89990, 90030), (len(fine) - 40, len(fine) - 1)):
+        expected = np.fromiter(
+            (fine[i] for i in range(start, stop + 1)), dtype=np.float64, count=stop - start + 1
+        )
+        assert fine.slice_array(start, stop).tobytes() == expected.tobytes()
+
+
+def test_piecewise_control_table_parity_and_fail_closed_guards(monkeypatch):
+    """PiecewiseControlTable matches control_values + zero-padding bit for bit on ndarray and
+    NamedTuple controls and fails closed on monkeypatches and neutral_arrival_labels@1."""
+    from cells.execution import schedule
+    from tests.unit.test_neutral_labels_events import replaced_world
+    from validation.tissue import bath_schedule_fixtures as bfx
+
+    specs = [
+        short_spec("reaction_transport_pair", 0.5),
+        parse_spec(bfx.dosed_world()),
+    ]
+    for spec in specs:
+        table = schedule.prepare_control_table(spec)
+        assert table is not None
+        grid = EventGrid(spec)
+        width = 7
+        for times in grid.windows(0, width):
+            step_times = times[:-1]
+            if not len(step_times):
+                continue
+            ref = schedule.control_values(spec, step_times)
+            pad = width - len(step_times)
+            ref_leaves = (ref,) if isinstance(ref, np.ndarray) else tuple(ref)
+            ref_padded = tuple(
+                np.pad(v, ((0, pad), *((0, 0) for _ in v.shape[1:]))) for v in ref_leaves
+            )
+            regime = table.single_regime_index(step_times)
+            got = (
+                table.constant_padded(regime, len(step_times), width)
+                if regime is not None
+                else table.slice_padded(step_times, width)
+            )
+            got_leaves = (got,) if isinstance(got, np.ndarray) else tuple(got)
+            for a, b in zip(got_leaves, ref_padded, strict=True):
+                assert a.shape == b.shape and a.dtype == b.dtype and a.tobytes() == b.tobytes()
+    # Fail closed on monkeypatched schedule.control_values.
+    orig_cv = schedule.control_values
+    monkeypatch.setattr(schedule, "control_values", lambda s, t: orig_cv(s, t))
+    assert schedule.prepare_control_table(specs[0]) is None
+    monkeypatch.undo()
+    # Fail closed on neutral_arrival_labels@1.
+    assert schedule.prepare_control_table(parse_spec(replaced_world())) is None

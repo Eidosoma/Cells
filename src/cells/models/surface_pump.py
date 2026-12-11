@@ -30,6 +30,7 @@ from cells.models import surface_tissue as tissue
 from cells.numerics import surface_field as field
 from cells.numerics import surface_imex as imex
 from cells.numerics import surface_transport as surface
+from cells.numerics.compensated_sum import host_errstate_ignored
 from cells.numerics.extracellular_field import scatter
 from cells.numerics.fixed_step import rk4_checked_step
 
@@ -941,7 +942,7 @@ def checked_rows(
         late = dissipation_failure(state, dissipation, index)
         return found + ([] if late is None else [late])
 
-    with np.errstate(all="ignore"):
+    with host_errstate_ignored():
         for index, (row, count) in enumerate(zip(rows, steps, strict=True)):
             if not domain(row, p, p.active, xp=np):
                 raise NumericalError(DOMAIN_MESSAGE)
@@ -987,14 +988,21 @@ def checked_rows(
     return diagnostics
 
 
-def check_values(state, spec, steps=None):
+def check_values(state, spec, steps=None, *, layout=None):
     """Family ledgers and tolerances; energy also allows the declared IMEX bound.
 
     The global-charge bound scales with the charge moved (global_charge_bound) and
     with the net charge of components grounded through a held bath; running ledgers
     allow their rounding over the row's accepted steps.
     """
-    _, p = kinetic.initial_values(spec)
+    if layout is None:
+        _, p = kinetic.initial_values(spec)
+    else:
+        p = (
+            layout
+            if all(isinstance(v, np.ndarray) for v in layout)
+            else type(layout)(*(np.asarray(v) for v in layout))
+        )
     return checked_rows(
         state,
         spec,

@@ -24,7 +24,11 @@ from cells.execution.grid import (
     require_scalar_path,
 )
 from cells.execution.resources import trace_bytes
-from cells.execution.schedule import control_values
+from cells.execution.schedule import (
+    _DEFAULT_CONTROL_VALUES,
+    control_values,
+    prepare_control_table,
+)
 from cells.execution.schedule import event_index as event_index
 from cells.execution.state import Checkpoint, initialise
 from cells.numerics.fixed_step import rk4_checked_step, rk4_step
@@ -59,7 +63,7 @@ def timeline(spec: SimulationSpec, *, energy_check=False) -> np.ndarray:
     require_scalar_path(spec, energy_check)
     grid = EventGrid(spec)
     _trace_budget(spec, len(grid) - 1)
-    times = np.fromiter(grid, dtype=np.float64, count=len(grid))
+    times = grid.slice_array(0, len(grid) - 1)
     applied = applied_definition(spec)[0]  # D283: the controls at the instants the clock steps at.
     get_model(spec.model).check_steps(spec, np.diff(times), control_values(applied, times[:-1]))
     return times
@@ -115,14 +119,20 @@ def validate_checkpoint(
         if array.shape != target.shape or array.dtype != target.dtype:
             raise ConfigError(f"Checkpoint {name} has incompatible shape or precision")
     expected = initial.layout
+    host_expected = []
     for name, values, target in zip(expected._fields, checkpoint.layout, expected, strict=True):
         array = np.asarray(values)
-        if array.dtype != target.dtype or not np.array_equal(array, np.asarray(target)):
+        target_arr = np.asarray(target)
+        if array.dtype != target_arr.dtype or not np.array_equal(array, target_arr):
             raise ConfigError(f"Checkpoint layout {name} does not match the model definition")
+        host_expected.append(target_arr)
+    check_kw = check_steps(model, checkpoint.step_index, 1)
+    if takes_layout(model):
+        check_kw["layout"] = type(expected)(*host_expected)
     model.check_values(
         model.STATE_TYPE(*(np.asarray(v) for v in checkpoint.state)),
         spec,
-        **check_steps(model, checkpoint.step_index, 1),
+        **check_kw,
     )
     if checkpoint.step_index == initial.step_index and any(
         not np.array_equal(a, b) for a, b in zip(checkpoint.state, initial.state, strict=True)
@@ -148,14 +158,15 @@ def _validate_energy_record(spec, checkpoint, admitted):
         raise ConfigError("A checkpoint of a step-doubled run carries its energy record")
 
 
-def with_energy_record(spec, checkpoint):
+def with_energy_record(spec, checkpoint, *, initial=None):
     """The checkpoint with the step-doubled check's first record, at the run's initial row: its
     state's residual and empty sums. Unchanged without the check, or with a record."""
     if not energy.selected(spec) or checkpoint.energy_check is not None:
         return checkpoint
     model = get_model(spec.model)
     energy.require_support(model)
-    if checkpoint.step_index != initialise(spec).step_index:
+    initial_step = initialise(spec).step_index if initial is None else initial.step_index
+    if checkpoint.step_index != initial_step:
         raise ConfigError("A step-doubled run resumed after its first row needs its energy record")
     record = energy.initial_record(energy.residual_at(model, spec, checkpoint))
     return replace(checkpoint, energy_check=record)
@@ -291,18 +302,89 @@ def _window_rollout(state, steps, controls, parameters, active, enabled, rhs, do
 _compiled_window_rollout = jax.jit(_window_rollout, static_argnums=(6, 7, 8))
 
 
+_UNSET = object()
+
+
 @dataclass
 class _WindowExecution:
     """One iterator owns one compiled shape and its complete fixed definition.
 
     row_checks: the run's compiled device row checks (core.row_checks.DeviceRowChecks) under
     WindowPolicy row_checks="device", else None (every row checked by check_values).
+    Static per-run host/device objects (model, device, resident layout/parameters, piecewise
+    control table, and bounded enabled/constant-control caches) are hoisted here so later
+    windows skip redundant host reconstruction and device_put traffic with exact 0-ULP parity.
     """
 
     spec: SimulationSpec
     width: int
     compiled: Any = None
     row_checks: Any = None
+    defer_host_history: bool = False
+    model: Any = None
+    device: Any = None
+    step_fn: Any = _UNSET
+    takes_steps: bool | None = None
+    takes_layout: bool | None = None
+    doubled: bool | None = None
+    control_table: Any = _UNSET
+    change_times: tuple[float, ...] | None = None
+    layout_source: Any = None
+    device_layout: Any = None
+    host_layout: Any = None
+    device_parameters: Any = None
+    last_device_state: Any = None
+    enabled_by_steps: dict[int, Any] = field(default_factory=dict)
+    const_dev_controls: dict[tuple[int, int], Any] = field(default_factory=dict)
+
+
+def _pad_host_array(value, width: int):
+    arr = np.asarray(value)
+    if arr.shape[0] == width:
+        return arr
+    out = np.zeros((width, *arr.shape[1:]), dtype=arr.dtype)
+    out[: arr.shape[0]] = arr
+    return out
+
+
+def _bind_window_execution(window_execution, spec, checkpoint):
+    """Lazily populate static run objects and resident layout/parameters on _WindowExecution."""
+    if window_execution.model is None:
+        model = get_model(spec.model)
+        window_execution.model = model
+        window_execution.device = execution_device(spec.execution.backend)
+        window_execution.step_fn = getattr(model, "integration_steps", None)
+        window_execution.takes_steps = takes_steps(model)
+        window_execution.takes_layout = takes_layout(model)
+        window_execution.doubled = energy.selected(spec)
+        changes = getattr(spec.experiment, "changes", None)
+        window_execution.change_times = (
+            tuple(float(c.time) for c in changes) if changes is not None else None
+        )
+        window_execution.control_table = (
+            prepare_control_table(spec) if control_values is _DEFAULT_CONTROL_VALUES else None
+        )
+    model = window_execution.model
+    device = window_execution.device
+    if (
+        checkpoint.layout is not window_execution.device_layout
+        and checkpoint.layout is not window_execution.layout_source
+    ):
+        dev_layout = jax.device_put(checkpoint.layout, device)
+        host_layout = type(dev_layout)(*(np.asarray(v) for v in dev_layout))
+        dev_params = jax.device_put(model.parameters(spec, dev_layout), device)
+        jax.block_until_ready((dev_layout, dev_params))
+        window_execution.layout_source = checkpoint.layout
+        window_execution.device_layout = dev_layout
+        window_execution.host_layout = host_layout
+        window_execution.device_parameters = dev_params
+    return (
+        model,
+        device,
+        window_execution.device_layout,
+        window_execution.host_layout,
+        window_execution.device_parameters,
+    )
 
 
 def _checked_eager_rollout(state, steps, controls, parameters, active, rhs, domain):
@@ -397,9 +479,10 @@ def run(spec: SimulationSpec, checkpoint: Checkpoint | None = None) -> RunResult
         result = run_projective(spec, checkpoint, started=started)
     else:
         grid = timeline(spec, energy_check=True)
-        checkpoint = initialise(spec) if checkpoint is None else checkpoint
-        checkpoint = with_energy_record(spec, checkpoint)  # Unchanged without the check.
-        validate_checkpoint(spec, checkpoint, grid, energy_check=True)
+        created = initialise(spec) if checkpoint is None else None
+        checkpoint = created if checkpoint is None else checkpoint
+        checkpoint = with_energy_record(spec, checkpoint, initial=created)  # Unchanged without X2.
+        validate_checkpoint(spec, checkpoint, grid, initial=created, energy_check=True)
         times = grid[checkpoint.step_index :]
         requested = [t for t in spec.experiment.observation_times if t >= checkpoint.time]
         result = _run_segment(spec, checkpoint, times, requested, started=started)
@@ -437,32 +520,107 @@ def _segment(spec, checkpoint, times, requested, record, *, started=None, window
     record.start("preparation", debug=later, steps=len(times) - 1)
     _refuse_projective(spec)
     started = perf_counter() if started is None else started
-    model = get_model(spec.model)
-    controls = control_values(spec, times[:-1])
-    device = execution_device(spec.execution.backend)
-    state = jax.device_put(checkpoint.state, device)
-    layout = jax.device_put(checkpoint.layout, device)
-    step_values = integration_steps(spec, times)
     enabled = None
-    if window_execution is not None and len(times) > 1:
-        if (
+    host_layout = None
+    takes_steps_flag = None
+    takes_layout_flag = None
+    change_times = None
+    if window_execution is not None:
+        if len(times) > 1 and (
             window_execution.spec is not spec
             or not spec.execution.jit
             or type(window_execution.width) is not int
-            or window_execution.width < len(step_values)
         ):
             raise ConfigError("Prepared window execution differs from its definition or width")
-        padding = window_execution.width - len(step_values)
-        enabled = jax.device_put(np.arange(window_execution.width) < len(step_values), device)
-        step_values = np.pad(step_values, (0, padding))
-        controls = jax.tree.map(
-            lambda value: np.pad(value, ((0, padding), *((0, 0) for _ in value.shape[1:]))),
-            controls,
+        model, device, layout, host_layout, parameters = _bind_window_execution(
+            window_execution, spec, checkpoint
         )
-    steps, controls, parameters = jax.device_put(
-        (step_values, controls, model.parameters(spec, layout)), device
-    )
-    jax.block_until_ready((state, steps, controls, parameters))
+        takes_steps_flag = window_execution.takes_steps
+        takes_layout_flag = window_execution.takes_layout
+        change_times = window_execution.change_times
+        doubled = window_execution.doubled
+        step_fn = window_execution.step_fn
+        step_values = np.diff(times) if step_fn is None else step_fn(spec, times)
+        if len(times) > 1 and window_execution.width < len(step_values):
+            raise ConfigError("Prepared window execution differs from its definition or width")
+        state_resident = checkpoint.state is window_execution.last_device_state
+        state = checkpoint.state if state_resident else jax.device_put(checkpoint.state, device)
+        if len(times) > 1:
+            real_steps = len(step_values)
+            width = window_execution.width
+            padding = width - real_steps
+            enabled = window_execution.enabled_by_steps.get(real_steps)
+            if enabled is None:
+                enabled = jax.device_put(np.arange(width) < real_steps, device)
+                jax.block_until_ready(enabled)
+                if len(window_execution.enabled_by_steps) >= 16:
+                    del window_execution.enabled_by_steps[
+                        next(iter(window_execution.enabled_by_steps))
+                    ]
+                window_execution.enabled_by_steps[real_steps] = enabled
+            if padding:
+                padded_steps = np.zeros(width, dtype=step_values.dtype)
+                padded_steps[:real_steps] = step_values
+            else:
+                padded_steps = step_values
+            table = (
+                window_execution.control_table
+                if control_values is _DEFAULT_CONTROL_VALUES
+                else None
+            )
+            step_times = times[:-1]
+            controls = None
+            controls_resident = False
+            if table is not None:
+                regime = table.single_regime_index(step_times)
+                if regime is not None:
+                    cache_key = (regime, real_steps)
+                    cached_ctrl = window_execution.const_dev_controls.get(cache_key)
+                    if cached_ctrl is not None:
+                        controls = cached_ctrl
+                        controls_resident = True
+                    else:
+                        host_ctrl = table.constant_padded(regime, real_steps, width)
+                        steps, controls = jax.device_put((padded_steps, host_ctrl), device)
+                        if len(window_execution.const_dev_controls) >= 8:
+                            del window_execution.const_dev_controls[
+                                next(iter(window_execution.const_dev_controls))
+                            ]
+                        window_execution.const_dev_controls[cache_key] = controls
+                else:
+                    host_ctrl = table.slice_padded(step_times, width)
+                    if host_ctrl is not None:
+                        steps, controls = jax.device_put((padded_steps, host_ctrl), device)
+            if controls is None:
+                host_ctrl = control_values(spec, step_times)
+                if padding:
+                    host_ctrl = jax.tree.map(lambda v: _pad_host_array(v, width), host_ctrl)
+                steps, controls = jax.device_put((padded_steps, host_ctrl), device)
+            elif controls_resident:
+                steps = jax.device_put(padded_steps, device)
+            if controls_resident:
+                jax.block_until_ready(steps if state_resident else (state, steps))
+            else:
+                jax.block_until_ready(
+                    (steps, controls) if state_resident else (state, steps, controls)
+                )
+        else:
+            if not state_resident:
+                jax.block_until_ready(state)
+            steps = None
+            controls = None
+    else:
+        model = get_model(spec.model)
+        controls = control_values(spec, times[:-1])
+        device = execution_device(spec.execution.backend)
+        state = jax.device_put(checkpoint.state, device)
+        layout = jax.device_put(checkpoint.layout, device)
+        step_values = integration_steps(spec, times)
+        steps, controls, parameters = jax.device_put(
+            (step_values, controls, model.parameters(spec, layout)), device
+        )
+        jax.block_until_ready((state, steps, controls, parameters))
+        doubled = energy.selected(spec)
     prepared = perf_counter()
     record.end("preparation", debug=later, steps=len(times) - 1, seconds=prepared - started)
     compile_seconds = 0.0
@@ -471,7 +629,6 @@ def _segment(spec, checkpoint, times, requested, record, *, started=None, window
     # The step-doubled energy check (execution/energy_check.py): the model's checked step taken
     # whole and as two half steps, its per-step values beside the history. Without it every
     # rollout below is today's.
-    doubled = energy.selected(spec)
     energy_values = None
     if len(times) > 1:
         if window_execution is not None:
@@ -587,6 +744,8 @@ def _segment(spec, checkpoint, times, requested, record, *, started=None, window
                 state, steps, controls, parameters, layout.active, model.rhs
             )
         jax.block_until_ready((final_state, history))
+        if window_execution is not None:
+            window_execution.last_device_state = final_state
         execute_seconds = perf_counter() - execute_started
         record.end("execute", debug=later, steps=len(times) - 1, seconds=execute_seconds)
         launched = None
@@ -602,21 +761,33 @@ def _segment(spec, checkpoint, times, requested, record, *, started=None, window
                 state, window_history, len(times) - 1, checkpoint.step_index, parameters
             )
             launched = (checks, pending, launch_started)
+        defer_history = (
+            launched is not None
+            and not doubled
+            and window_execution is not None
+            and window_execution.defer_host_history
+        )
         transfer_started = perf_counter()
-        if history_steps is not None:
+        if defer_history:
+            arrays = None
+            raw_history = (state, history, history_steps)
+        elif history_steps is not None:
             arrays = tuple(
                 np.concatenate(
                     (np.asarray(start)[None, :], np.asarray(values)[:history_steps]), axis=0
                 )
                 for start, values in zip(state, history, strict=True)
             )
+            raw_history = None
         else:
             arrays = tuple(
                 np.concatenate((np.asarray(start)[None, :], np.asarray(values)), axis=0)
                 for start, values in zip(state, history, strict=True)
             )
+            raw_history = None
     else:
         launched = None
+        raw_history = None
         transfer_started = perf_counter()
         final_state = state
         arrays = tuple(np.array(v, copy=True)[None, :] for v in state)
@@ -624,11 +795,35 @@ def _segment(spec, checkpoint, times, requested, record, *, started=None, window
     analysis_started = perf_counter()
     if launched is None:
         accepted_history, observations, final, diagnostics = _analyse_segment(
-            spec, checkpoint, times, arrays, final_state, layout, requested
+            spec,
+            checkpoint,
+            times,
+            arrays,
+            final_state,
+            layout,
+            requested,
+            model=model,
+            host_layout=host_layout,
+            takes_steps_flag=takes_steps_flag,
+            takes_layout_flag=takes_layout_flag,
+            change_times=change_times,
         )
     else:
         (accepted_history, observations, final, diagnostics), checked = _analyse_checked_segment(
-            spec, checkpoint, times, arrays, final_state, layout, requested, launched
+            spec,
+            checkpoint,
+            times,
+            arrays,
+            final_state,
+            layout,
+            requested,
+            launched,
+            model=model,
+            host_layout=host_layout,
+            takes_steps_flag=takes_steps_flag,
+            takes_layout_flag=takes_layout_flag,
+            change_times=change_times,
+            raw_history=raw_history,
         )
     if energy.selected(spec):  # After the model's checks; the analysis calls stay today's.
         final, diagnostics = _energy_segment(
@@ -673,6 +868,14 @@ def takes_steps(model):
         return False
 
 
+def takes_layout(model):
+    """Whether check_values accepts an already-bound host layout (layout=...)."""
+    try:
+        return "layout" in inspect.signature(model.check_values).parameters
+    except (TypeError, ValueError):
+        return False
+
+
 def check_steps(model, first, rows):
     """check_values keywords for rows at consecutive global step indices from first."""
     return {"steps": first + np.arange(rows)} if takes_steps(model) else {}
@@ -708,20 +911,93 @@ def _energy_segment(spec, model, checkpoint, times, energy_values, final, diagno
     return final, {**diagnostics, **extra}
 
 
-def _analyse_segment(spec, checkpoint, times, arrays, final_state, layout, requested):
+def _materialize_host_arrays(raw_history):
+    state, history, history_steps = raw_history
+    if history_steps is not None:
+        return tuple(
+            np.concatenate((np.asarray(start)[None, :], np.asarray(values)[:history_steps]), axis=0)
+            for start, values in zip(state, history, strict=True)
+        )
+    return tuple(
+        np.concatenate((np.asarray(start)[None, :], np.asarray(values)), axis=0)
+        for start, values in zip(state, history, strict=True)
+    )
+
+
+def _check_keywords(model, first, rows, host_layout, takes_steps_flag, takes_layout_flag):
+    use_steps = takes_steps(model) if takes_steps_flag is None else takes_steps_flag
+    use_layout = takes_layout(model) if takes_layout_flag is None else takes_layout_flag
+    kw = {"steps": first + np.arange(rows)} if use_steps else {}
+    if use_layout and host_layout is not None:
+        kw["layout"] = host_layout
+    return kw
+
+
+def _analyse_segment(
+    spec,
+    checkpoint,
+    times,
+    arrays,
+    final_state,
+    layout,
+    requested,
+    *,
+    model=None,
+    host_layout=None,
+    takes_steps_flag=None,
+    takes_layout_flag=None,
+    change_times=None,
+):
     """Shared ordinary model checks/observers on already computed accepted states."""
-    model = get_model(spec.model)
+    model = get_model(spec.model) if model is None else model
     accepted_history = model.STATE_TYPE(*arrays)
+    if host_layout is None and (
+        takes_layout(model) if takes_layout_flag is None else takes_layout_flag
+    ):
+        host_layout = type(layout)(*(np.asarray(v) for v in layout))
     diagnostics = model.check_values(
-        accepted_history, spec, **check_steps(model, checkpoint.step_index, len(times))
+        accepted_history,
+        spec,
+        **_check_keywords(
+            model,
+            checkpoint.step_index,
+            len(times),
+            host_layout,
+            takes_steps_flag,
+            takes_layout_flag,
+        ),
     )
     return _accept_segment(
-        model, spec, checkpoint, times, arrays, accepted_history, final_state, layout, requested
+        model,
+        spec,
+        checkpoint,
+        times,
+        arrays,
+        accepted_history,
+        final_state,
+        layout,
+        requested,
+        host_layout=host_layout,
+        change_times=change_times,
     ) + (diagnostics,)
 
 
 def _analyse_checked_segment(
-    spec, checkpoint, times, arrays, final_state, layout, requested, launched
+    spec,
+    checkpoint,
+    times,
+    arrays,
+    final_state,
+    layout,
+    requested,
+    launched,
+    *,
+    model=None,
+    host_layout=None,
+    takes_steps_flag=None,
+    takes_layout_flag=None,
+    change_times=None,
+    raw_history=None,
 ):
     """_analyse_segment for a window whose rows the device checked (execution/row_checks.py).
 
@@ -733,28 +1009,144 @@ def _analyse_checked_segment(
     checks, pending, launched_at = launched
     summary, outcome = checks.outcome(pending)
     device_seconds = perf_counter() - launched_at
-    model = get_model(spec.model)
-    accepted_history = model.STATE_TYPE(*arrays)
+    model = get_model(spec.model) if model is None else model
     host_seconds = 0.0
     if outcome.decided_by == "host":
+        if arrays is None:
+            arrays = _materialize_host_arrays(raw_history)
+        accepted_history = model.STATE_TYPE(*arrays)
+        if host_layout is None and (
+            takes_layout(model) if takes_layout_flag is None else takes_layout_flag
+        ):
+            host_layout = type(layout)(*(np.asarray(v) for v in layout))
         began = perf_counter()
         diagnostics = model.check_values(
-            accepted_history, spec, **check_steps(model, checkpoint.step_index, len(times))
+            accepted_history,
+            spec,
+            **_check_keywords(
+                model,
+                checkpoint.step_index,
+                len(times),
+                host_layout,
+                takes_steps_flag,
+                takes_layout_flag,
+            ),
         )
         host_seconds = perf_counter() - began
-    else:
-        diagnostics = checks.diagnostics(summary)
+        accepted = _accept_segment(
+            model,
+            spec,
+            checkpoint,
+            times,
+            arrays,
+            accepted_history,
+            final_state,
+            layout,
+            requested,
+            host_layout=host_layout,
+            change_times=change_times,
+        )
+        return accepted + (diagnostics,), (outcome, device_seconds, host_seconds)
+
+    diagnostics = checks.diagnostics(summary)
+    if arrays is None:
+        # Profile #9: clean device-decided run_windowed (no sink, recording != "full", exact-grid
+        # unpatched observer) materializes only the requested observation rows (or 1-row template).
+        state, history, _ = raw_history
+        obs_layout = layout if host_layout is None else host_layout
+        if len(requested) == 0:
+            obs_times = times[:1]
+            obs_arrays = tuple(np.asarray(start)[None, :] for start in state)
+            obs_history = model.STATE_TYPE(*obs_arrays)
+            observations = model.observe_history(
+                obs_times, obs_history, obs_layout, requested, spec
+            )
+            for values in (times, *obs_arrays):
+                values.setflags(write=False)
+            final = Checkpoint(
+                final_state,
+                layout,
+                float(times[-1]),
+                checkpoint.step_index + len(times) - 1,
+                event_index(spec, float(times[-1]), change_times=change_times),
+            )
+            return (obs_history, observations, final, diagnostics), (
+                outcome,
+                device_seconds,
+                host_seconds,
+            )
+        matched = []
+        all_found = True
+        for t in requested:
+            pos = int(np.searchsorted(times, t))
+            if pos < len(times) and times[pos] == t:
+                matched.append(pos)
+            else:
+                all_found = False
+                break
+        if all_found:
+            uniq_idx = sorted(set(matched))
+            obs_times = times[uniq_idx]
+            obs_arrays = tuple(
+                np.stack(
+                    [np.asarray(s) if i == 0 else np.asarray(h)[i - 1] for i in uniq_idx], axis=0
+                )
+                for s, h in zip(state, history, strict=True)
+            )
+            obs_history = model.STATE_TYPE(*obs_arrays)
+            observations = model.observe_history(
+                obs_times, obs_history, obs_layout, requested, spec
+            )
+            for values in (times, *obs_arrays):
+                values.setflags(write=False)
+            final = Checkpoint(
+                final_state,
+                layout,
+                float(times[-1]),
+                checkpoint.step_index + len(times) - 1,
+                event_index(spec, float(times[-1]), change_times=change_times),
+            )
+            return (obs_history, observations, final, diagnostics), (
+                outcome,
+                device_seconds,
+                host_seconds,
+            )
+        arrays = _materialize_host_arrays(raw_history)
+    accepted_history = model.STATE_TYPE(*arrays)
     accepted = _accept_segment(
-        model, spec, checkpoint, times, arrays, accepted_history, final_state, layout, requested
+        model,
+        spec,
+        checkpoint,
+        times,
+        arrays,
+        accepted_history,
+        final_state,
+        layout,
+        requested,
+        host_layout=host_layout,
+        change_times=change_times,
     )
     return accepted + (diagnostics,), (outcome, device_seconds, host_seconds)
 
 
 def _accept_segment(
-    model, spec, checkpoint, times, arrays, accepted_history, final_state, layout, requested
+    model,
+    spec,
+    checkpoint,
+    times,
+    arrays,
+    accepted_history,
+    final_state,
+    layout,
+    requested,
+    *,
+    host_layout=None,
+    change_times=None,
 ):
     """(history, observations, final checkpoint) of a segment whose rows passed their checks."""
-    observations = model.observe_history(times, accepted_history, layout, requested, spec)
+    observations = model.observe_history(
+        times, accepted_history, layout if host_layout is None else host_layout, requested, spec
+    )
     for values in (times, *arrays):
         values.setflags(write=False)
     final = Checkpoint(
@@ -762,6 +1154,6 @@ def _accept_segment(
         layout,
         float(times[-1]),
         checkpoint.step_index + len(times) - 1,
-        event_index(spec, float(times[-1])),
+        event_index(spec, float(times[-1]), change_times=change_times),
     )
     return accepted_history, observations, final

@@ -8436,3 +8436,110 @@ def test_host_observe_single_evaluate_empty_fastpath_and_coupled_fixed_point(mon
     assert after_mut[-2].tobytes() != direct_cols[-2].tobytes()
 
 
+def test_live_session_padded_dev_input_cache_and_vectorized_segment_times():
+    """LiveMotorSession Phase 2 prep caches match uncached _build_controls_batch + np.pad bit
+    for bit across padded/full chunks, single/multi-regime intervals, unchanged/updated overlays,
+    and vectorized _segment_times (no XLA rollout compile)."""
+    from cells.execution.live_session import LiveMotorSession
+    from cells.execution.windows import WindowPolicy
+    from cells.laws.cycles import ion_rotary_serial
+
+    r_diag, r_off = 0.151965111605, -0.005838638395
+    r_mat = [[r_diag if i == j else r_off for j in range(5)] for i in range(5)]
+    r_mat2 = [[1.5 * r_diag if i == j else 0.5 * r_off for j in range(5)] for i in range(5)]
+    pops5 = [
+        dict(
+            id=f"m{i}",
+            host="membrane_0",
+            law=ion_rotary_serial.DECLARED_ID,
+            orientation={"N": "a"},
+            capacity_fmol_s=3.612854493341793e-5,
+            roles={"ion": "X"},
+            parameters={
+                "steps_per_turn": 60,
+                "intermediate_energy_kT": 3.200827785449053,
+                "inhibition_k_mM": 6.705810166865249e-4,
+            },
+            held_rows=[],
+            one_way=True,
+        )
+        for i in range(5)
+    ]
+    rotors5 = [shaft(f"r{i}", f"m{i}", (r_diag, "rad_per_s"), 1) for i in range(5)]
+    raw = rotor_world(
+        pops5,
+        rotors5,
+        [torque("r0", (0.0, 0.0))],
+        end=0.01,
+        x=(3.981069147e-5, 1.0e-4),
+    )
+    raw["model"]["temperature_K"] = 310.15
+    raw["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
+        dict(
+            id="coupled_5",
+            rotors=[f"r{i}" for i in range(5)],
+            resistance=dict(per="rad_per_s", matrix=r_mat),
+        )
+    ]
+    raw["experiment"]["membrane_controls"][0]["schedule"].append(
+        {"time": 0.005, "availability": 0.5}
+    )
+    spec = parse_spec(raw)
+    dt = spec.execution.dt
+
+    with LiveMotorSession(spec, policy=WindowPolicy(8, "checkpoints", "host")) as sess:
+        # Vectorized _segment_times (no base breakpoint inside) & multi-breakpoint path.
+        for t_mark in (3 * dt, 3.37 * dt, 0.007):
+            t_app, seg_t, seg_s, _ = sess._segment_times(t_mark)
+            nominal = sess._base_grid.last_nominal + 1
+            nom_pts = [k * dt for k in range(nominal) if 0.0 < k * dt < t_app]
+            base_pts = [float(b) for b in sess._base_clock if 0.0 < float(b) < t_app]
+            ref_t = np.asarray(sorted({0.0, *nom_pts, *base_pts, t_app}), dtype=np.float64)
+            assert seg_t.tobytes() == ref_t.tobytes()
+            assert seg_s.tobytes() == np.diff(ref_t).tobytes()
+
+        def assert_matches_uncached(t_starts, steps, width):
+            real = len(steps)
+            pad = width - real
+            ref_en = np.arange(width) < real
+            ref_st = np.pad(steps, (0, pad))
+            ref_batch = sess._build_controls_batch(t_starts)
+            ref_ctrl = type(ref_batch)(
+                *(np.pad(v, ((0, pad), *((0, 0) for _ in v.shape[1:]))) for v in ref_batch)
+            )
+            got_st, got_ctrl, got_en = sess._prepare_chunk_dev_inputs(t_starts, steps, real, width)
+            assert np.asarray(got_en).tobytes() == ref_en.tobytes()
+            assert np.asarray(got_st).tobytes() == ref_st.tobytes()
+            for a, b in zip(got_ctrl, ref_ctrl, strict=True):
+                aa, bb = np.asarray(a), np.asarray(b)
+                assert aa.shape == bb.shape and aa.dtype == bb.dtype
+                assert aa.tobytes() == bb.tobytes()
+            return got_ctrl
+
+        # Padded single-regime chunk, repeated call (cache hit), full chunk, and overlay switch.
+        t_pad = np.arange(5, dtype=np.float64) * dt
+        s_pad = np.full(5, dt, dtype=np.float64)
+        c1 = assert_matches_uncached(t_pad, s_pad, 8)
+        c2 = assert_matches_uncached(t_pad, s_pad, 8)
+        assert all(a is b for a, b in zip(c1, c2, strict=True))
+
+        # Full chunk (padding == 0) + multi-regime chunk straddling t=0.005.
+        t_full = np.arange(8, dtype=np.float64) * dt
+        assert_matches_uncached(t_full, np.full(8, dt, dtype=np.float64), 8)
+        t_cross = np.array([0.004, 0.0045, 0.005, 0.0055, 0.006], dtype=np.float64)
+        assert_matches_uncached(t_cross, np.full(5, 0.0005, dtype=np.float64), 8)
+
+        # Updating rotor controls refreshes changed overlay leaves while preserving unchanged ones.
+        sess.set_rotor_controls(
+            directions={f"r{i}": (-1 if i % 2 else 1) for i in range(5)},
+            coupling_resistance={"coupled_5": r_mat2},
+        )
+        c3 = assert_matches_uncached(t_pad, s_pad, 8)
+        assert c3.membrane is c1.membrane  # Unchanged base leaf reused from device cache.
+        assert c3.rotor_direction is not c1.rotor_direction
+    assert not sess._enabled_cache
+    assert not sess._base_dev_leaves_cache
+    assert not sess._overlay_dev_cache
+
+
+

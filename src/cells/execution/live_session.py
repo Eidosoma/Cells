@@ -1261,7 +1261,7 @@ class LiveMotorSession:
             raise ConfigError("Estimated window working storage exceeds max_trace_bytes")
 
         # Validate complete base clock & bind step checks once.
-        event_grid.checked_grid(base_spec)
+        event_grid.checked_grid(base_spec, grid=base_grid)
         model = get_model(base_spec.model)
         step_checks = model.bind_step_checks(base_spec)
 
@@ -1280,10 +1280,12 @@ class LiveMotorSession:
             )
 
         host_layout = type(ckpt.layout)(*(np.asarray(v) for v in ckpt.layout))
-        base_clock = np.asarray([c.time for c in base_spec.experiment.changes], dtype=np.float64)
-        base_change_controls = schedule.control_values(base_spec, base_clock)
-        control_type = type(base_change_controls)
+        base_clock_tuple = tuple(float(c.time) for c in base_spec.experiment.changes)
+        base_clock = np.asarray(base_clock_tuple, dtype=np.float64)
+        raw_base_controls = schedule.control_values(base_spec, base_clock)
+        control_type = type(raw_base_controls)
         control_fields = control_type._fields
+        base_change_controls = control_type(*(np.asarray(v) for v in raw_base_controls))
 
         self._base_spec: SimulationSpec = base_spec
         self._policy: WindowPolicy = policy
@@ -1376,6 +1378,7 @@ class LiveMotorSession:
         self._window_width: int = window_width
         self._base_grid: event_grid.EventGrid = base_grid
         self._base_clock: np.ndarray = base_clock
+        self._base_clock_tuple: tuple[float, ...] = base_clock_tuple
         self._base_change_controls: Any = base_change_controls
         self._control_type: type = control_type
         self._control_fields: tuple[str, ...] = control_fields
@@ -1383,8 +1386,18 @@ class LiveMotorSession:
 
         self._checkpoint: Checkpoint = ckpt
         self._host_layout: Any = host_layout
+        self._inner_host_layout: Any = (
+            model.inner.inner_layout(host_layout) if self._is_composite else host_layout
+        )
+        self._takes_steps: bool = runner.takes_steps(model)
+        self._takes_layout: bool = runner.takes_layout(model)
         self._parameters: Any = jax.device_put(model.parameters(base_spec, ckpt.layout), device)
         self._active: Any = ckpt.layout.active
+        self._enabled_cache: dict[int, Any] = {}
+        self._base_dev_leaves_cache: dict[tuple[int, int], tuple[Any, ...]] = {}
+        self._overlay_dev_cache: dict[
+            str, tuple[tuple[int, tuple[int, ...], str, bytes], Any]
+        ] = {}
 
         self._compiled_rollout: Any = None
         self._compile_count: int = 0
@@ -1466,6 +1479,9 @@ class LiveMotorSession:
         """Release compiled executables and mark the session closed."""
         self._compiled_rollout = None
         self._row_checks = None
+        self._enabled_cache.clear()
+        self._base_dev_leaves_cache.clear()
+        self._overlay_dev_cache.clear()
         self._closed = True
 
     def __enter__(self) -> LiveMotorSession:
@@ -1713,7 +1729,11 @@ class LiveMotorSession:
     def _build_controls_batch(
         self, times: np.ndarray, *, overlay: Mapping[str, np.ndarray] | None = None
     ) -> Any:
-        ov = (self._rotor_overlay | self._port_overlay) if overlay is None else overlay
+        ov = (
+            ((self._rotor_overlay | self._port_overlay) if self._port_overlay else self._rotor_overlay)
+            if overlay is None
+            else overlay
+        )
         t_arr = np.asarray(times, dtype=np.float64)
         n = len(t_arr)
         idx = np.searchsorted(self._base_clock, t_arr, side="right") - 1
@@ -1722,19 +1742,153 @@ class LiveMotorSession:
         for k, name in enumerate(self._control_fields):
             if name in ov:
                 arr = ov[name]
-                fields.append(np.broadcast_to(arr, (n, *arr.shape)).copy())
+                out = np.empty((n, *arr.shape), dtype=arr.dtype)
+                out[:] = arr
+                fields.append(out)
             else:
-                fields.append(np.asarray(self._base_change_controls[k])[idx])
+                fields.append(self._base_change_controls[k][idx])
         return self._control_type(*fields)
+
+    def _prepare_chunk_dev_inputs(
+        self, chunk_times_start: np.ndarray, chunk_steps: np.ndarray, real_steps: int, width: int
+    ) -> tuple[Any, Any, Any]:
+        """Build/reuse device-resident (dev_steps, dev_controls, enabled) for one JIT chunk
+        without np.pad or redundant device_put on unchanged leaves (exact 0-ULP parity)."""
+        enabled = self._enabled_cache.get(real_steps)
+        if enabled is None:
+            enabled = jax.device_put(np.arange(width) < real_steps, self._device)
+            jax.block_until_ready(enabled)
+            if len(self._enabled_cache) >= 64:
+                del self._enabled_cache[next(iter(self._enabled_cache))]
+            self._enabled_cache[real_steps] = enabled
+
+        padding = width - real_steps
+        if padding:
+            padded_steps = np.zeros(width, dtype=chunk_steps.dtype)
+            padded_steps[:real_steps] = chunk_steps
+        else:
+            padded_steps = chunk_steps
+
+        ov = (
+            (self._rotor_overlay | self._port_overlay)
+            if self._port_overlay
+            else self._rotor_overlay
+        )
+        t0 = float(chunk_times_start[0])
+        base_idx = bisect_right(self._base_clock_tuple, t0) - 1
+        base_idx = max(0, min(base_idx, len(self._base_clock_tuple) - 1))
+        single_regime = (
+            base_idx == len(self._base_clock_tuple) - 1
+            or float(chunk_times_start[-1]) < self._base_clock_tuple[base_idx + 1]
+        )
+        if single_regime:
+            base_key = (base_idx, real_steps)
+            base_dev = self._base_dev_leaves_cache.get(base_key)
+            fields: list[Any] = [None] * len(self._control_fields)
+            pending_indices: list[int] = []
+            pending_host: list[np.ndarray] = []
+            pending_ov_keys: list[tuple[str, tuple[int, tuple[int, ...], str, bytes]]] = []
+            build_base = base_dev is None
+            base_indices_to_put: list[int] = []
+
+            for k, name in enumerate(self._control_fields):
+                if name in ov:
+                    arr = ov[name]
+                    sig = (real_steps, arr.shape, arr.dtype.str, arr.tobytes())
+                    cached_ov = self._overlay_dev_cache.get(name)
+                    if cached_ov is not None and cached_ov[0] == sig:
+                        fields[k] = cached_ov[1]
+                    else:
+                        if padding:
+                            out = np.zeros((width, *arr.shape), dtype=arr.dtype)
+                            out[:real_steps] = arr
+                        else:
+                            out = np.empty((width, *arr.shape), dtype=arr.dtype)
+                            out[:] = arr
+                        pending_indices.append(k)
+                        pending_host.append(out)
+                        pending_ov_keys.append((name, sig))
+                elif not build_base and base_dev[k] is not None:
+                    fields[k] = base_dev[k]
+                else:
+                    row = self._base_change_controls[k][base_idx]
+                    if padding:
+                        out = np.zeros((width, *row.shape), dtype=row.dtype)
+                        out[:real_steps] = row
+                    else:
+                        out = np.empty((width, *row.shape), dtype=row.dtype)
+                        out[:] = row
+                    base_indices_to_put.append(k)
+                    pending_indices.append(k)
+                    pending_host.append(out)
+                    pending_ov_keys.append(("", (0, (), "", b"")))
+
+            if pending_host:
+                put_results = jax.device_put((padded_steps, *pending_host), self._device)
+                jax.block_until_ready(put_results)
+                dev_steps = put_results[0]
+                for idx_p, (k, (ov_name, sig)) in enumerate(
+                    zip(pending_indices, pending_ov_keys, strict=True), start=1
+                ):
+                    dev_arr = put_results[idx_p]
+                    fields[k] = dev_arr
+                    if ov_name:
+                        self._overlay_dev_cache[ov_name] = (sig, dev_arr)
+            else:
+                dev_steps = jax.device_put(padded_steps, self._device)
+                jax.block_until_ready(dev_steps)
+
+            if build_base or base_indices_to_put:
+                new_base = (
+                    list(base_dev)
+                    if base_dev is not None
+                    else [None] * len(self._control_fields)
+                )
+                for k in base_indices_to_put:
+                    new_base[k] = fields[k]
+                if (
+                    base_key not in self._base_dev_leaves_cache
+                    and len(self._base_dev_leaves_cache) >= 16
+                ):
+                    del self._base_dev_leaves_cache[next(iter(self._base_dev_leaves_cache))]
+                self._base_dev_leaves_cache[base_key] = tuple(new_base)
+
+            return dev_steps, self._control_type(*fields), enabled
+
+        idx = np.searchsorted(self._base_clock, chunk_times_start, side="right") - 1
+        idx = np.clip(idx, 0, len(self._base_clock) - 1)
+        host_fields = []
+        for k, name in enumerate(self._control_fields):
+            if name in ov:
+                arr = ov[name]
+                if padding:
+                    out = np.zeros((width, *arr.shape), dtype=arr.dtype)
+                    out[:real_steps] = arr
+                else:
+                    out = np.empty((width, *arr.shape), dtype=arr.dtype)
+                    out[:] = arr
+                host_fields.append(out)
+            else:
+                sliced = self._base_change_controls[k][idx]
+                if padding:
+                    out = np.zeros((width, *sliced.shape[1:]), dtype=sliced.dtype)
+                    out[:real_steps] = sliced
+                    host_fields.append(out)
+                else:
+                    host_fields.append(sliced)
+        dev_steps, dev_controls = jax.device_put(
+            (padded_steps, self._control_type(*host_fields)), self._device
+        )
+        jax.block_until_ready((dev_steps, dev_controls))
+        return dev_steps, dev_controls, enabled
 
     def _verify_control_domain(self, overlay: Mapping[str, np.ndarray], at_time: float) -> None:
         ctrl_row = self._build_control_row(at_time, overlay=overlay)
         if self._is_composite:
             inner_ctrl = self._model.inner.inner_control(ctrl_row)
-            inner_layout = self._model.inner.inner_layout(self._host_layout)
         else:
             inner_ctrl = ctrl_row
-            inner_layout = self._host_layout
+        inner_layout = self._inner_host_layout
         with np.errstate(all="ignore"):
             ok = bool(transporter.control_domain(inner_ctrl, inner_layout, xp=np))
         if not ok:
@@ -2895,15 +3049,21 @@ class LiveMotorSession:
             else:
                 hi_stop = mid
 
-        nominal_pts = [k * dt for k in range(lo_start, lo_stop)]
-
         # Collect base breakpoints strictly inside (t_cur, t_applied).
         b_lo = bisect_right(self._base_clock, t_cur)
         b_hi = bisect_left(self._base_clock, t_applied)
-        base_pts = [float(self._base_clock[i]) for i in range(b_lo, b_hi)]
-
-        pts = sorted({float(t_cur), *nominal_pts, *base_pts, float(t_applied)})
-        seg_times = np.asarray(pts, dtype=np.float64)
+        if b_lo == b_hi:
+            n_nom = max(0, lo_stop - lo_start)
+            seg_times = np.empty(n_nom + 2, dtype=np.float64)
+            seg_times[0] = float(t_cur)
+            if n_nom:
+                seg_times[1:-1] = np.arange(lo_start, lo_stop, dtype=np.float64) * dt
+            seg_times[-1] = float(t_applied)
+        else:
+            nominal_pts = [k * dt for k in range(lo_start, lo_stop)]
+            base_pts = [float(self._base_clock[i]) for i in range(b_lo, b_hi)]
+            pts = sorted({float(t_cur), *nominal_pts, *base_pts, float(t_applied)})
+            seg_times = np.asarray(pts, dtype=np.float64)
         seg_steps = np.diff(seg_times)
 
         if self.step_index + len(seg_steps) > int(self._base_spec.execution.max_steps):
@@ -3023,18 +3183,11 @@ class LiveMotorSession:
             real_steps = c_stop - c_start
             chunk_times = seg_times[c_start : c_stop + 1]
             chunk_steps = seg_steps[c_start:c_stop]
-            chunk_controls = self._build_controls_batch(chunk_times[:-1])
 
             if use_jit:
-                padding = width - real_steps
-                enabled = jax.device_put(np.arange(width) < real_steps, self._device)
-                padded_steps = np.pad(chunk_steps, (0, padding))
-                padded_controls = jax.tree.map(
-                    lambda v, pad=padding: np.pad(v, ((0, pad), *((0, 0) for _ in v.shape[1:]))),
-                    chunk_controls,
+                dev_steps, dev_controls, enabled = self._prepare_chunk_dev_inputs(
+                    chunk_times[:-1], chunk_steps, real_steps, width
                 )
-                dev_steps, dev_controls = jax.device_put((padded_steps, padded_controls), self._device)
-                jax.block_until_ready((chunk_state, dev_steps, dev_controls))
                 prep_seconds += perf_counter() - t_p0
 
                 args = (chunk_state, dev_steps, dev_controls, self._parameters, self._active, enabled)
@@ -3099,10 +3252,17 @@ class LiveMotorSession:
                         chunk_accepted = self._model.STATE_TYPE(*arrays)
                         transfer_seconds += perf_counter() - t_tr0
                         t_hc0 = perf_counter()
+                        check_kw = (
+                            {"steps": chunk_step + np.arange(real_steps + 1)}
+                            if self._takes_steps
+                            else {}
+                        )
+                        if self._takes_layout:
+                            check_kw["layout"] = self._host_layout
                         chunk_diag = self._model.check_values(
                             chunk_accepted,
                             self._base_spec,
-                            **runner.check_steps(self._model, chunk_step, real_steps + 1),
+                            **check_kw,
                         )
                         host_check_seconds += perf_counter() - t_hc0
                     else:
@@ -3124,10 +3284,17 @@ class LiveMotorSession:
                     chunk_accepted = self._model.STATE_TYPE(*arrays)
                     transfer_seconds += perf_counter() - t_tr0
                     t_hc0 = perf_counter()
+                    check_kw = (
+                        {"steps": chunk_step + np.arange(real_steps + 1)}
+                        if self._takes_steps
+                        else {}
+                    )
+                    if self._takes_layout:
+                        check_kw["layout"] = self._host_layout
                     chunk_diag = self._model.check_values(
                         chunk_accepted,
                         self._base_spec,
-                        **runner.check_steps(self._model, chunk_step, real_steps + 1),
+                        **check_kw,
                     )
                     host_check_seconds += perf_counter() - t_hc0
 
@@ -3158,6 +3325,7 @@ class LiveMotorSession:
                         transfer_seconds += perf_counter() - t_tr0
             else:
                 # Eager CPU mode (jit=False, host row checks).
+                chunk_controls = self._build_controls_batch(chunk_times[:-1])
                 dev_steps, dev_controls = jax.device_put((chunk_steps, chunk_controls), self._device)
                 prep_seconds += perf_counter() - t_p0
                 t_e0 = perf_counter()
@@ -3187,10 +3355,15 @@ class LiveMotorSession:
                 chunk_accepted = self._model.STATE_TYPE(*arrays)
                 transfer_seconds += perf_counter() - t_tr0
                 t_hc0 = perf_counter()
+                check_kw = (
+                    {"steps": chunk_step + np.arange(real_steps + 1)} if self._takes_steps else {}
+                )
+                if self._takes_layout:
+                    check_kw["layout"] = self._host_layout
                 chunk_diag = self._model.check_values(
                     chunk_accepted,
                     self._base_spec,
-                    **runner.check_steps(self._model, chunk_step, real_steps + 1),
+                    **check_kw,
                 )
                 host_check_seconds += perf_counter() - t_hc0
                 if need_non_end_states:
