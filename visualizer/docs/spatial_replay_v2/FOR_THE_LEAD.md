@@ -1593,3 +1593,23 @@ moved on to `a890f2577` (D497) while the head was being made, changing nothing o
 **the combined head is sent level with main at `398e54c07`, and the Engine map is brought level with D497 in a small
 commit of the viewer's branch after revision 2.0 lands**, at the lead's word. The engine documents the map's refresh
 had listed as reading against the record are logged by the lead for the engine's side.
+
+### The combined head read: the lead's review of what changed, 11 December 2026
+
+The lane pushed the combined head as the viewer's branch (`1188eae26`: revision 2.0 with the rulings and the review
+built, the four additions to an opening as data and in the view, the promotion prepared, and the Engine map at main
+`398e54c07`). The lead's reviewer read everything that had changed since the first review and verified it: the five
+blocking faults and the four smaller ones mended, the nesting cap and the refusal of a `sample` axis's map, the four
+additions, the faults of the search and F3 as ruled, the faster walks (held against the old ones on more than 13,000
+random cases with no difference), the merge into main, the engine's tests, the parity file, and the privacy scan.
+
+**The limit of an id, 256 characters, is agreed as built.** Two faults must be mended before promotion, and one
+hardening is offered with them:
+
+| The fault | The lead |
+| --- | --- |
+| D1: the limit of 256 holds an id of the id's form, and leaves an array's id and an entity's id of any length. Each is written whole into the place and the sentence of every problem said of its children, so a document of two to three megabytes with one such id of a megabyte and four thousand children still runs both validators out of memory | **Blocking.** The limit holds an array's id and an entity's id too, in both validators, the schemas and the contract's text, with rows. An entity's id keeps its looser set of characters. |
+| D2: the schema of the hints builds a member's id by joining the id's pattern to the member's number, which left the limit's lookahead counting to the end of the whole, so the schema refuses a population's id of 256 characters with a member's number, which both validators take | **Blocking.** The lookahead counts to the member's mark, and the schemas are written again. |
+| The reader cuts a problem's sentence only at the end of its check, and neither validator bounds the place a problem names | Not blocking, offered with the two: the sentence cut where it is said, as the tools' validator does; the place bounded; a namespaced word held to the id's limit; the schema's index maps closed to a `sample` axis and its shape and axes to the limit of axes. |
+
+The lead then makes a short check of the two and goes straight on to the promotion pass.
