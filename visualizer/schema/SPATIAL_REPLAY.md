@@ -132,7 +132,7 @@ The tables below give each field's type as one of these forms.
 | Form | What it is |
 | --- | --- |
 | words | A string with at least one character other than space, tab, line feed and carriage return (`[^ \t\n\r]`). |
-| id | A string of the form `^(?=.{1,256}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$`: letters and digits, joined by single dots, underscores or hyphens, at most 256 characters (the names' `id`; the lane's proposal, put to the lead on 10 December 2026 and not yet answered). |
+| id | A string of the form `^(?=.{1,256}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$`: letters and digits, joined by single dots, underscores or hyphens, at most 256 characters (the names' `id`; agreed by the lead on 11 December 2026). |
 | entity id | Words, at most 256 characters (the names' `id`). An entity's id is not held to the id form; one past the limit is refused once as `entity.id`, its id not written, and enters neither the entities nor the lives (D1 of the lead's review of the combined head, 11 December 2026). |
 | array id | A string of at most 256 characters (the names' `id`): a key of the index's `arrays`. An array's id is not held to the id form; one past the limit is refused once as `array.descriptor`, its id not written, before any of its chunks, maps or bytes is looked at (D1 of the lead's review of the combined head, 11 December 2026). |
 | path | A string of the form `^(?!\.\.?(/\|$))(?!.*/\.\.?(/\|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`: relative, with forward slashes, no empty part, no `.` or `..` part, and only letters, digits, dot, dash and underscore (so no drive letter). It is resolved against the folder of the document that names it. |
@@ -2038,8 +2038,9 @@ the three equal. Its entries:
   `axes` 8, how many axes an array has at most (`array.descriptor`, said before any product of its shape is taken);
   `places` 16, how many paths of a machine are said of one document (those past them said in one last line, the 16
   those the reader walks first; every place of a number that is not finite is kept), these two agreed by the lead on 10
-  December 2026; and `id` 256, how many characters an id has at most (the pattern's lookahead), the lane's proposal,
-  put to the lead and not yet answered. Each is one line in the engine's table and the reader's copy.
+  December 2026; and `id` 256, how many characters an id has at most (the pattern's lookahead; an array's id and an
+  entity's id by their length alone), agreed by the lead on 11 December 2026. Each is one line in the engine's table
+  and the reader's copy.
 - **`patterns`**: `id`, `namespaced`, `capability`, `path`, `sha256` and `words`, as "Forms" gives them; `version`
   (`schema_version`), `created` (`created_utc`), `category` (a category's number, `^(0|[1-9][0-9]*)$`) and `machine`
   (rule 11).
@@ -2690,9 +2691,13 @@ have it, with a row of the engine's tests and of the parity file that fails befo
   each new problem against those before it, and each frame's chain are each looked up once (F12, F14, F10, B5, B6,
   F13, F11, F5), and each frame's stop quoted once (B7), every report as it was, sentence for sentence; a sentence of
   either validator's report says at most 2,000 characters, the rest as " ..." (the tools' as before, the reader's
-  now as theirs, so that its report can be written), and an id has at most 256 characters, so that no sentence said
-  for each of many items quotes a long word they do not hold (found by the last sweep: a track named by a million
-  characters, quoted for each of its 16,000 entries).
+  now as theirs, so that its report can be written), and the place and the file a problem names at most 1,024, a
+  longer one cut to its first and last 448 with its length said between them, each bounded where its problem is made
+  and counted alike in both (the root of D1 of the lead's review of the combined head, 11 December 2026); and an id
+  has at most 256 characters, an array's and an entity's among them (agreed by the lead on 11 December 2026), so that
+  no sentence said for each of many items quotes a long word they do not hold (found by the last sweep: a track named
+  by a million characters, quoted for each of its 16,000 entries; and by that review: an array and an entity so
+  named over 4,000 chunks or entries).
 - **Places and what is kept:** a place in a document is carried as its parts and written only where it is said; at
   most 16 paths of a machine are said of a document, the 16 the reader walks first, those past them in one last line
   (F6, A3); every place of a number that is not finite is held against the fields said part by part, never written

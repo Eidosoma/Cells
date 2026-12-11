@@ -553,6 +553,7 @@ const BREACHES = [
   { ...TURNS, name: "an axis that is not a unit vector", code: "unit.norm", make: (b) => b.view((v) => (v.frames[1].phase_attachment.axis_in_mount = [0, 0, 1.001])) },
   { ...TURNS, name: "a frame driven twice", code: "frame.transform", make: (b) => b.view((v) => (v.frames[1].static = { position: [0, 0, 0], orientation: [0, 0, 0, 1] })) },
   { ...TURNS, name: "a frame whose parents form a ring", code: "frame.parent", make: (b) => b.view((v) => (v.frames[0].parent_frame_id = "shaft-frame")) },
+  { ...TURNS, name: "a frame that names no parent (the delta round's maker: the reader threw)", code: "frame.parent", make: (b) => b.view((v) => delete v.frames[0].parent_frame_id) },
   { ...TURNS, name: "an entity type with no namespace", code: "entity.field", make: (b) => b.view((v) => (v.entities[1].type = "shaft")) },
   // A sphere may say where it stands in its frame; what it says is three numbers, as a marker's place is.
   { ...SHAFT, name: "a shape whose position is not three numbers", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].position = "here")) },
@@ -1680,7 +1681,7 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     const still = { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, origin = v.frames[0].origin, far = "p".repeat(3_000_000);
     v.frames = [...v.frames, ...Array.from({ length: 2000 }, (_, k) => ({ frame_id: `s${k}`, parent_frame_id: k ? `s${k - 1}` : far, static: still, origin }))];
   });
-  // An id is at most NAMES.limits.id characters (the lane's proposal, not yet answered; found by the bounds round's final
+  // An id is at most NAMES.limits.id characters (agreed by the lead on 11 December 2026; found by the bounds round's final
   // sweep): a track named by a million characters with 16,000 entries naming no segment, each of whose sentences quoted
   // the id (the tools 47 s, the reader out of memory), is that track's id refused once.
   const longId = (b) => b.view((v) => {
