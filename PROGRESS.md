@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-10 UTC (post-D497).
+Last updated: 2026-12-11 UTC (post-D498).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D497; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D498; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-10 (D497)
+## Active tracks as of 2026-12-11 (D498)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -29,10 +29,20 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A4:** Landed (`6b82af179`).
 - **Spatial replay v2 M0, Recorder `0.3.0` (rev `1.7`) & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`, `14ad28e87`, `22d9621ef`, `1314336f7`, `622bfd90e`, `076fda0bb`, `65f08d4cf`, `215458355`, `ce2e02d62`, `221237864`; D458, D461, D465, D467, D468, D470, D471, D474, D477, D480, D483, D484, D487, D490, D491, D494):**
   Revision `1.7` engine/contract/validator/recorder `0.3.0` (`076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`, D484; Q2/Q4 cross-validator alignment `215458355`, D490; automated Node parity gate guard `2f38e015d`, D492) and the paired `visualizer` revision `1.7` viewer, B1–B3 breach rows, charts workbench, body models, path trails, uncapped Cell view card measurement, and Engine map refresh through D492 (`65f08d4cf` D487, `ce2e02d62` D491, `221237864` D494) are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
-- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`; D471, D480, D493, D494, D496):**
-  Merged through `9d7e29def` (`d7c7821c8`, 22 `lean/` files; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`158`** verified claims (`61/158` with paired wet-lab evidence across `89` comparisons; **`75/75` laws & `37/37` operators — 100% coverage**).
+- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`; D471, D480, D493, D494, D496, D498):**
+  Merged through `ef0bc404b` (`a028a1385`, plus `85939f3d9` at `37c5629f4`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`164`** verified claims (`63/164` with paired wet-lab evidence across `91` comparisons; **`75/75` standalone laws & `37/37` operators — 100% coverage**), covering FR-84 Phase 2b/2c, FR-88 `GrandResistance`, and FR-89 `SaturableReaction` + `ReactionSpectralBound`.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 11 December 2026
+
+- **Coupled Wave 2 demo, nightly `strace` recovery (`d056818c6`), operator `MANIFEST_VARIANTS` & library pages (`7604394c3`, `44fc47090`), Item 5 strictly 0-ULP CPU overhead speedups (`3e065a73f`, `15075d163`), README cleanup (`d88495f1a`), and Lean Wave 2 formal proofs (`37c5629f4`, `a028a1385`) landed (D498):**
+  - **Coupled Wave 2 end-to-end demonstration (`/mnt/workspaces/Cells/wave2-coupled-demo-20261210/DEMO_REPORT.md`):** Demo A ran two autonomous bioenergetic swimmers on a `6×4×4` buffered, charged 3D continuum (`1 fL` bacterial scale, `D_Water = 0.0`, `15 <= 31` device checks, FR-84 Phase 2b/2c `full_faces` + FR-89 + FR-82/FR-86 + coupled `ion_rotary_serial@1` `8×8` `GrandResistanceCoupling` + FR-88 `LiveMotorSession` with wrap, reflection & reversal): `compile_count = 1`, `max |field_grid_energy|/mag = 8.00e-13`, `max |Q_c + Q_o| = 3.92e-29 C`, `reaction_work_pJ = 0.0`, 3D divergence `1.09e-17 fmol`, `0/85` ULP mismatches across split-checkpoint/replay/device, cold JIT `171.61 s`, warm segment `536.0 ms` median; quantified the `55,000 mM Water` 1-ULP total-inventory limit (`2.05e-10 pJ` per ULP at `1 pL`). Companion Demo B (`finite_reservoir` `30 pL` vs `10^9 pL` + `full_faces` + `LiveMotorSession`) closed with `W_bc = 0.0`, `field_grid_energy = 3.55e-15 pJ`, `1.25e-16 fmol` reservoir-vs-face closure, `0` replay mismatches.
+  - **Nightly `strace` Tier-2 hygiene (`4b985fde8` → `d056818c6`) & `20261211` cold nightly green:** relocated 5 heavy FR-84 Phase 1/2a compiled tests from Tier 2 to Tier 3 (`12,145 → 12,145` IDs), regenerated `docs/PUMP_COMPOSITE.md`, passed [Lane A gate](/mnt/workspaces/Cells/gate-nightly-hygiene-20261210/out/gate/gate.log) (`done = 0`, `527/527` `0 changed`), and passed scheduled cold nightly `/mnt/workspaces/Cells/nightly/20261211/verdict.json` (`527/527` `0 changed` in `2,238 s` with `strace`, fresh `scope-map.json` published, `selection-stopped` cleared).
+  - **Operator `MANIFEST_VARIANTS` & library pages (`7604394c3`, `44fc47090`):** added generic `MANIFEST_VARIANTS` merging in `declarations.py` and opted in `cells.operator.continuum_field_exchange@1` (`18` variants → `34` fields, `operator.continuum_field_exchange@1.md`, [review](/mnt/workspaces/Cells/viz-item-g-review-20261210/REVIEW.md) **`APPROVE`**, [Lane A gate](/mnt/workspaces/Cells/stack-item5-vizg-20261211/out/restack/gate/gate.log) `done = 0`, `11/11` `crossrev`, `527/527`, `113/113` G1) and `cells.operator.local_species_reactions@1` (`ExtendedLocalSpeciesReactions`, `operator.local_species_reactions@1.md`, `0 findings over 23 pages`, [review](/mnt/workspaces/Cells/species-reactions-manifest-review-20261211/REVIEW.md) Round 2 **`APPROVE`**, [Lane A gate](/mnt/workspaces/Cells/stack-species-manifest-20261211/out/gate/gate.log) `done = 0`, `11/11` `crossrev`, `527/527`, `113/113` G1 in `153 s`).
+  - **Item 5 strictly 0-ULP CPU overhead speedups — Phase 1 (`3e065a73f`) & Phase 2 (`15075d163`):** Phase 1 (`#1, #2, #4, #5, #6, #7`; Round 2 [review](/mnt/workspaces/Cells/item5-review-20261210/REVIEW.md) **`APPROVE`**; [solo Lane A gate](/mnt/workspaces/Cells/gate-item5-solo-20261211/out/gate.log) `done = 0` with `CROSSREV_EXPECTED` for `replication`'s 5 `window_checks.txt` `while_loop` skips, `527/527` in `1,040 s`, `113/113` G1 equal in `175 s` down from `270 s`); Phase 2 (`#3` `10–20×` warm window prep, `#8` `3×` fewer `own_ledgers` + pure-host `compensated_sum.host_errstate_ignored()`, `#9` `617–1,045×` deferred host history transfer incl. `@3` `InnerImplementation`, `#10` `31–38×` vectorized `EventGrid`; Round 2 [review](/mnt/workspaces/Cells/item5-phase2-review-20261211/REVIEW.md) **`APPROVE`**, `20/20` `0`-diff jaxprs, `7/7` `0-ULP` parity; [Lane A stack gate v3](/mnt/workspaces/Cells/stack-item5-phase2-20261211/out3/gate/gate.log) `done = 0`, `11/11` `crossrev` identical `0` declared, `527/527` `0 changed`, `113/113` G1 equal in `160 s`).
+  - **README cleanup (`d88495f1a`):** extracted the 1,446-word status table into `docs/STATUS.md` behind a compact pointer (`-21.4%` words, `0` dropped non-status words, all images/links/code blocks verified).
+  - **Lean Wave 2 formal proof merges (`37c5629f4` `85939f3d9`, `a028a1385` `ef0bc404b`):** `12 + 21` `lean/`-only files (both `Lane B done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`), reaching **`164` verified claims** (`63/164` wet-lab across `91` comparisons).
 
 ## 10 December 2026
 
