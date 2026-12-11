@@ -1469,6 +1469,9 @@ const BREACHES = [
   // NB1: a pair's member whose number a uint32 does not hold, taken by its form before. NB2: an integer of 4,301 digits,
   // more than Python's int() reads (json.invalid in the tools' validator before, value.finite in the reader).
   { of: "field-exchange-paired", run: "taken", name: "a pair's member whose number a uint32 does not hold (NB1)", code: "comparison.pair", make: (b) => b.manifest((m) => (m.comparisons.at(-1).pairs.entities[0].crowd = "swarm:4294967296")) },
+  // The D3 round: a comparison that pairs entities, looked up in a run whose view declares an entity whose id is a list
+  // (the tools' look-up, declares, took every id into a set, and a list is no key of one: TypeError at bc7debf7f).
+  { of: "field-exchange-paired", run: "taken", name: "a pair looked up in a view with an entity whose id is a list", code: "entity.id", make: (b) => b.view((v) => v.entities.push({ ...v.entities[0], id: [] })) },
   { ...GRID, name: "a grid's spacing of 4,301 digits (NB2)", code: "value.finite", make: (b) => (b.view((v) => (gridOf(v).spacing[2] = "BIG")), asText(b.viewFile(), `1${"0".repeat(4300)}`)) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
