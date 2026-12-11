@@ -1613,3 +1613,37 @@ hardening is offered with them:
 | The reader cuts a problem's sentence only at the end of its check, and neither validator bounds the place a problem names | Not blocking, offered with the two: the sentence cut where it is said, as the tools' validator does; the place bounded; a namespaced word held to the id's limit; the schema's index maps closed to a `sample` axis and its shape and axes to the limit of axes. |
 
 The lead then makes a short check of the two and goes straight on to the promotion pass.
+
+### The updated head read: one more of the class, the lead, 11 December 2026
+
+The lane pushed the updated head (`af190ff14`: the two faults of the lead's review of the combined head mended, every
+problem bounded where it is made, and a sweep that makes every string of every document long in turn). The lead's
+reviewer verified all of it (the array's id, the member's pattern in the schema of the hints, the bound at the root,
+the three packages of two long places that share a key: a harmless difference of how many times a problem is said)
+and found **one more fault of the same class, blocking** (D3):
+
+- An entity whose id is past the limit is refused and enters neither the entities nor the lives, but both validators
+  still take it into the set of declared entities that the tracks, and a comparison's pairs, are held against, since
+  that set is made from the view's entities as they stand, before any is checked. A track of directions or of poses
+  that names it is then read, and each of its rows that is wrong writes the whole id into its sentence before the
+  sentence is cut: a megabyte of id and four thousand such rows run both validators past thirty seconds, and the
+  refused id is said in the problems.
+- **The lead's mend:** the declared set, and the comparison's own look-up, hold only entities whose id is within the
+  limit, in both validators; the track is then said once to name no declared entity (`track.entity`) and its rows are
+  not read. The two rows that held D1 for an entity expect `entity.id` and `track.entity`, and a row of such a track
+  holds the fault.
+
+Two notes that do not block: the reader cuts a frame's parent by UTF-16 units where the tools' validator keeps the
+whole of it (the same code in both); and a number that is not finite under a resource's path of more than 1,024
+characters keeps its own code in both validators, since a place is bounded before it is held against the places that
+are not finite.
+
+**What the lane takes from it.** The lane's sweep of long strings did not make this case: it gave each long string
+children of its own place, and this needs a second thing elsewhere that names the long id and is wrong in a way of
+its own. The lane mends the fault as the lead says, looks for the same shape at every other set of names made before
+its items are checked, and widens the sweep to make such pairs.
+
+The lead also said yes to the lane's request of the same day: the engine's coupled demonstration of its newest
+features (two cells with coupled rotors in one shared field on a grid) is recorded with recorder 0.4.0 as a public
+package, right after revision 2.0 lands on main; its public title and its kinds of entity and of event are agreed
+then.
