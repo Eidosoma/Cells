@@ -11,8 +11,9 @@
 // `new` makes a version 4 UUID from the system's randomness (crypto.randomUUID) and the empty folder, and prints the
 // address and where the package's files go. `check` runs both validators (the tools' validator and the reader's whole
 // check) on DIR/<UUID>/ and says in words whether the page would play it, and what its manifest says of its visibility
-// and its licence (an unlisted page plays a package marked private as well as one marked public; one that states no
-// licence is refused by both validators, as the contract asks every manifest to state one). It copies nothing
+// and its licence. An unlisted page plays a package marked private as well as one marked public, and one whose manifest
+// states no licence: both validators say that much of it (the contract asks every manifest to state one, and the public
+// staging refuses it), and the page plays it all the same, saying so on its card. It copies nothing
 // and reads nothing but that folder. A root inside the checkout, inside a release or inside a site's folder is refused;
 // no path of a machine is written into any file.
 
@@ -87,13 +88,17 @@ export async function checkUnlisted({ root, id, python = "python3" }) {
     codes = [...new Set([JSON.parse(tools.stdout)].flat().flatMap((report) => (report.problems ?? []).map((item) => item.code)))].sort();
   } catch {}
   says.push(tools.status === 0 ? "the tools' validator finds it sound" : `the tools' validator does not find it sound (${codes.join(", ") || "it could not run"})`);
-  const whole = await checkPackage(folderResolver(folder));
-  says.push(whole.readable ? "the reader's whole check finds it sound" : `the reader's whole check does not find it sound (${[...new Set(whole.problems.map((problem) => problem.code))].sort().slice(0, 6).join(", ")})`);
+  const whole = await checkPackage(folderResolver(folder)), wholeCodes = [...new Set(whole.problems.map((problem) => problem.code))].sort();
+  says.push(whole.readable ? "the reader's whole check finds it sound" : `the reader's whole check does not find it sound (${wholeCodes.slice(0, 6).join(", ")})`);
+  // A manifest that states no licence is all either says: the unlisted page plays it (its terms are the public staging's
+  // concern, and the owner's here).
+  const termsAlone = (list) => list.length > 0 && list.every((code) => code === "manifest.licence");
+  const sound = (tools.status === 0 || termsAlone(codes)) && (whole.readable || termsAlone(wholeCodes));
   const level = manifest?.level ?? null;
   if (manifest && level !== "play") says.push(`it is a package of the level ${JSON.stringify(level)}: the page plays a play package (tools/pack_replay.py makes one)`);
   const visibility = typeof manifest?.visibility === "string" ? manifest.visibility : null, licence = typeof manifest?.licence === "string" && manifest.licence.trim() ? manifest.licence : null;
-  if (manifest) says.push(`its manifest marks it ${visibility ?? "with no visibility"}, and ${licence ? `states the licence ${licence}` : "states no licence (the contract asks every manifest to state one, and both validators refuse it)"}${licence ? ": an unlisted page plays it, private or public, and says so on its card" : ""}`);
-  return { plays: Boolean(manifest) && tools.status === 0 && whole.readable && level === "play", says, visibility, licence };
+  if (manifest) says.push(`its manifest marks it ${visibility ?? "with no visibility"}, and ${licence ? `states the licence ${licence}` : "states no licence (the contract asks every manifest to state one: both validators say so, and the public staging refuses such a package)"}: an unlisted page plays it all the same, and says so on its card`);
+  return { plays: Boolean(manifest) && sound && level === "play", says, visibility, licence };
 }
 
 if (process.argv[1]?.endsWith("unlisted_experiment.mjs")) {

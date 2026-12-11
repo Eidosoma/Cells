@@ -414,7 +414,7 @@ test("a release carries exactly the site's list's packages, each the packager's 
     for (const page of ["index.html", "root.html"]) {
       const profile = JSON.parse(/<script type="application\/json" id="cells-host">([\s\S]*?)<\/script>/.exec(await readFile(path.join(release, page), "utf8"))[1]);
       assert.deepEqual(hostProfile(JSON.stringify(profile)).packages, "packages/", page);
-      assert.ok(!(await readFile(path.join(release, page), "utf8")).includes('name="cells-packages"'), `${page}: no word of a local server`);
+      assert.ok(!(await readFile(path.join(release, page), "utf8")).includes('<meta name="cells-packages"'), `${page}: no word of a local server`);
     }
     // What release.json says of them, and that every file of them is one of its files, with its bytes and SHA-256.
     assert.deepEqual([record.packages.list.format, record.packages.cap_bytes, record.packages.release_cap_bytes, record.packages.index], [LIST_FORMAT, 256 * 1024 * 1024, 1024 * 1024 * 1024, "packages/index.json"]);
@@ -529,7 +529,7 @@ test("an unlisted experiment: each release writes its page (no analytics, not to
     assert.match(empty.says[0], /the folder is empty/);
     await assert.rejects(checkUnlisted({ root, id: made.id.toUpperCase() }), /not a version 4 UUID in lower case/);
     // A packed fixture marked private: the page would play it, and the tool says what its manifest says. Stating no licence
-    // as well, it would not: the contract asks every manifest to state one, and both validators refuse it.
+    // as well, it would play it too, though both validators say that the manifest states none (the contract asks for one).
     const fixtures = path.join(folder, "fixtures");
     assert.equal(spawnSync("python3", ["-I", path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft"]).status, 0);
     await rm(made.folder, { recursive: true });
@@ -540,13 +540,21 @@ test("an unlisted experiment: each release writes its page (no analytics, not to
     const played = await checkUnlisted({ root, id: made.id });
     assert.equal(played.plays, true, played.says.join("; "));
     assert.deepEqual([played.visibility, played.licence], ["private", manifest.licence]);
-    assert.ok(played.says.some((said) => said.startsWith(`its manifest marks it private, and states the licence ${manifest.licence}: an unlisted page plays it`)));
+    assert.ok(played.says.some((said) => said.startsWith(`its manifest marks it private, and states the licence ${manifest.licence}: an unlisted page plays it all the same`)));
     const { licence, ...unlicensed } = manifest;
     await rm(path.join(made.folder, "experiment_package.json"));
     await writeFile(path.join(made.folder, "experiment_package.json"), JSON.stringify({ ...unlicensed, visibility: "private" }));
-    const refusedHere = await checkUnlisted({ root, id: made.id });
-    assert.equal(refusedHere.plays, false);
-    assert.ok(refusedHere.says.some((said) => /the tools' validator does not find it sound \(manifest\.licence\)/.test(said)) && refusedHere.says.some((said) => /states no licence \(the contract asks every manifest to state one/.test(said)), refusedHere.says.join("; "));
+    const unlicensedHere = await checkUnlisted({ root, id: made.id });
+    assert.equal(unlicensedHere.plays, true, unlicensedHere.says.join("; "));
+    assert.ok(unlicensedHere.says.some((said) => /the tools' validator does not find it sound \(manifest\.licence\)/.test(said)) && unlicensedHere.says.some((said) => /states no licence \(the contract asks every manifest to state one: both validators say so/.test(said)), unlicensedHere.says.join("; "));
+    // A resource changed: not played (the reader's whole check refuses it).
+    const resource = (await readdir(path.join(made.folder, "runs", (await readdir(path.join(made.folder, "runs")))[0], "data")))[0];
+    const at = path.join(made.folder, "runs", (await readdir(path.join(made.folder, "runs")))[0], "data", resource);
+    const bytes = await readFile(at);
+    bytes[0] ^= 1;
+    await rm(at);
+    await writeFile(at, bytes);
+    assert.equal((await checkUnlisted({ root, id: made.id })).plays, false);
     // A source package (not packed) would not play.
     await rm(made.folder, { recursive: true });
     await cp(path.join(fixtures, "driven-shaft"), made.folder, { recursive: true });

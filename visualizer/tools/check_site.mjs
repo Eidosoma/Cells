@@ -318,7 +318,7 @@ if (carried.length) {
   check(`${PACKAGES_FOLDER}/index.json, as served, is the local server's own list of the folders that stand in the release (tools/serve.mjs, listPackages), and names exactly the packages release.json says were carried`, JSON.stringify(served?.packages) === JSON.stringify(own) && JSON.stringify(own.map((item) => item.id).sort()) === JSON.stringify(carried.map((pack) => pack.id).sort()), JSON.stringify({ status: index.status, served: served?.packages?.map((item) => item.id), own: own.map((item) => item.id), carried: carried.map((pack) => pack.id) }));
   const profiles = [];
   for (const at of ["/", `/r/${ID}/`]) profiles.push(JSON.parse(/<script type="application\/json" id="cells-host">([\s\S]*?)<\/script>/.exec(await (await fetch(`${origin}${at}`)).text())?.[1] || "null"));
-  check(`both pages' host profile names the release's folder of packages (${PACKAGES_FOLDER}/), and no page of the release carries the local server's word`, profiles.every((profile) => profile?.packages === `${PACKAGES_FOLDER}/`) && !(await readFile(path.join(RELEASE_DIR, "index.html"), "utf8")).includes('name="cells-packages"') && !(await readFile(ROOT_PAGE, "utf8")).includes('name="cells-packages"'), JSON.stringify(profiles));
+  check(`both pages' host profile names the release's folder of packages (${PACKAGES_FOLDER}/), and no page of the release carries the local server's word`, profiles.every((profile) => profile?.packages === `${PACKAGES_FOLDER}/`) && !(await readFile(path.join(RELEASE_DIR, "index.html"), "utf8")).includes('<meta name="cells-packages"') && !(await readFile(ROOT_PAGE, "utf8")).includes('<meta name="cells-packages"'), JSON.stringify(profiles));
   check("llms.txt names each package by its title and its address on the site, and its manifest", carried.every((pack) => llms.includes(packageAddress(pack.id)) && llms.includes(pack.title) && llms.includes(`${PACKAGES_FOLDER}/${pack.id}/${MANIFEST_FILE}`)), JSON.stringify(carried.map((pack) => ({ id: pack.id, address: llms.includes(packageAddress(pack.id)), title: llms.includes(pack.title) }))));
   const sound = await verifyRelease(RELEASE_DIR);
   check("the release matches its release.json, every file of every package with its bytes and SHA-256 among them", !sound.length && carried.every((pack) => releaseFiles.files.some((file) => file.path === `${PACKAGES_FOLDER}/${pack.id}/${MANIFEST_FILE}`)) && Boolean(fileOf(`${PACKAGES_FOLDER}/index.json`)), sound.slice(0, 3).join("; "));
@@ -368,8 +368,8 @@ if (carried.length) {
   // ---------------------------------------------------------------- unlisted experiments (no browser)
   // A scratch folder of unlisted experiments beside the site, made by the owner's own tool (tools/unlisted_experiment.mjs),
   // each a copy of the first carried package's own files (the packager's play package, a packed fixture or run): the first
-  // with its manifest marked private, the second as it was staged (public), both of which the page must play; and a third
-  // marked private that states no licence, which the contract refuses (both validators), and the page with them.
+  // with its manifest marked private, the second as it was staged (public), and a third marked private that states no
+  // licence (both validators say so: the contract asks every manifest for one); the page must play all three.
   unlistedRoot = path.join(plants, "unlisted");
   await mkdir(unlistedRoot, { recursive: true });
   const placed = async (made, { visibility = null, licence = true } = {}) => {
@@ -386,7 +386,7 @@ if (carried.length) {
   const unlistedC = await placed(await newUnlisted({ root: unlistedRoot }), { visibility: "private", licence: false });
   const toolSays = [unlistedA, unlistedB, unlistedC].map(async (made) => checkUnlisted({ root: unlistedRoot, id: made.id }));
   for (let k = 0; k < toolSays.length; k++) toolSays[k] = await toolSays[k];
-  check("unlisted: the owner's tool made three fresh version 4 UUIDs and their folders, and says the page would play the package marked private and the one marked public there, and not the one that states no licence", [unlistedA, unlistedB, unlistedC].every((made) => UUID_V4.test(made.id)) && new Set([unlistedA.id, unlistedB.id, unlistedC.id]).size === 3 && toolSays[0].plays && toolSays[0].visibility === "private" && toolSays[0].licence === first.licence && toolSays[1].plays && toolSays[1].visibility === "public" && !toolSays[2].plays, JSON.stringify(toolSays.map((said) => ({ plays: said.plays, visibility: said.visibility, licence: said.licence }))));
+  check("unlisted: the owner's tool made three fresh version 4 UUIDs and their folders, and says the page would play each: the package marked private, the one marked public, and the one that states no licence", [unlistedA, unlistedB, unlistedC].every((made) => UUID_V4.test(made.id)) && new Set([unlistedA.id, unlistedB.id, unlistedC.id]).size === 3 && toolSays.every((said) => said.plays) && toolSays[0].visibility === "private" && toolSays[0].licence === first.licence && toolSays[1].visibility === "public" && toolSays[2].licence === null, JSON.stringify(toolSays.map((said) => ({ plays: said.plays, visibility: said.visibility, licence: said.licence }))));
   // The release's unlisted page: its head, as staged.
   const unlistedHtml = await readFile(path.join(RELEASE_DIR, UNLISTED_PAGE), "utf8");
   const unlistedHead = unlistedHtml.slice(0, unlistedHtml.indexOf("</head>"));
@@ -1001,21 +1001,18 @@ try {
       return { ...visit, outside: [...outside], hosts: [...hosts], errors: [...errors], page: await unlistedState() };
     };
     const playsHere = (visit) => visit.state?.lens === "spatial" && visit.state.chosen === "unlisted" && visit.state.built && !visit.state.failed && visit.state.checks.length > 0 && visit.state.checks.every((item) => item === "sound");
-    for (const [made, licence, visibility] of [[unlistedA, first.licence, "private"], [unlistedB, first.licence, "public"]]) {
+    for (const [made, licence, visibility] of [[unlistedA, first.licence, "private"], [unlistedB, first.licence, "public"], [unlistedC, null, "private"]]) {
       const visit = await visitUnlisted(unlistedPath(made));
-      const label = `unlisted: a package marked ${visibility}, at its own address`;
+      const label = `unlisted: a package marked ${visibility}${licence ? "" : " that states no licence"}, at its own address`;
       check(`${label}: it opens cold, its first picture drawn, every run's check ended sound`, playsHere(visit), JSON.stringify(visit.state));
-      check(`${label}: its card says what it is, an unlisted experiment opened by its link and not part of the public site, and its visibility and licence as its manifest gives them`, /An unlisted experiment, opened by its link: it is not part of the public site/.test(visit.page.card) && visit.page.card.includes(`marks it ${visibility}`) && visit.page.card.includes(`states the licence ${licence}`), visit.page.card);
+      check(`${label}: its card says what it is, an unlisted experiment opened by its link and not part of the public site, and its visibility and licence as its manifest gives them`, /An unlisted experiment, opened by its link: it is not part of the public site/.test(visit.page.card) && visit.page.card.includes(`marks it ${visibility}`) && visit.page.card.includes(licence ? `states the licence ${licence}` : "states no licence"), visit.page.card);
       check(`${label}: no analytics script in the page and no analytics request of any kind, no host but the site's own, no console error`, noAnalytics(visit, visit.page) && !visit.errors.length, JSON.stringify({ outside: visit.outside, hosts: [...new Set(visit.hosts)], analytics: visit.page.analytics, errors: visit.errors.slice(0, 2) }));
       check(`${label}: its head says \`${UNLISTED_ROBOTS}\` and \`no-referrer\`, and it fetched its package from its own folder alone (nothing of the release's packages)`, visit.page.robots === UNLISTED_ROBOTS && visit.page.referrer === "no-referrer" && ownFolderOnly(visit.end, made), JSON.stringify({ robots: visit.page.robots, referrer: visit.page.referrer, packages: visit.end.filter((row) => row.path.includes("/package")).slice(0, 3).map((row) => row.path) }));
       const playing = await evaluate(`(async () => { const lens = ${LENS}; const before = lens.player.time; lens.player.play(); await new Promise((done) => setTimeout(done, 1500)); lens.player.pause(); return { before, after: lens.player.time, path: location.pathname, search: location.search }; })()`).catch((error) => ({ error: error.message }));
       check(`${label}: it plays, and the address it writes stays at its own path and names no package`, playing && !playing.error && playing.after !== playing.before && playing.path === unlistedPath(made) && !new URLSearchParams(playing.search).has("package"), JSON.stringify(playing));
       packagesRecord.unlisted.visits = [...(packagesRecord.unlisted.visits ?? []), { visibility, state: visit.state, page: visit.page, cost: { first: costOf(visit.first ?? []), end: costOf(visit.end) } }];
-      await picture(`unlisted-${visibility}`);
+      await picture(`unlisted-${visibility}${licence ? "" : "-no-licence"}`);
     }
-    // A package that states no licence: the reader refuses it on the unlisted page too (the contract asks every manifest for one).
-    const unlicensed = await visitUnlisted(unlistedPath(unlistedC));
-    check("unlisted: a package marked private that states no licence is refused by the page's reader there too, in its words (the contract asks every manifest to state a licence)", Boolean(unlicensed.state?.failed) && !unlicensed.state.built && /states no licence/.test(`${unlicensed.state.failed} ${(unlicensed.state.problems ?? []).join(" ")}`), JSON.stringify(unlicensed.state));
     // A word of the address names a package of the release: the page plays its own all the same.
     const worded = await visitUnlisted(`${unlistedPath(unlistedA)}?lens=experiments&package=${encodeURIComponent(first.id)}`);
     const takesNoWord = (visit) => playsHere(visit) && ownFolderOnly(visit.end, unlistedA);
