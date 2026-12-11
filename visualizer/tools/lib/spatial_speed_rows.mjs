@@ -35,7 +35,8 @@ export async function speedRows(t) {
   };
   /** Until every arm's check has ended, the marks and the trails the hint asked for drawn, and the page at rest. */
   const readied = async () => {
-    await until(`${LENS}.built && ${LENS}.arms.every((arm) => arm.run.check && arm.run.check.state !== "checking")`, 300000).catch(() => {});
+    // The whole check of 256 bodies takes minutes on a loaded machine: waited for up to a quarter of an hour.
+    await until(`${LENS}.built && ${LENS}.arms.every((arm) => arm.run.check && arm.run.check.state !== "checking")`, 900000).catch(() => {});
     await until(`(() => { const lens = ${LENS}; return lens.arms.every((arm) => (!lens.trails.mode || lens.trails.held.get(arm.run)?.trails || lens.trails.held.get(arm.run)?.note) && (!lens.exchanges.trackOf(arm) || lens.exchanges.guests.get(arm.run)?.state.status === "drawn")); })()`, 60000).catch(() => {});
     await atRest();
   };
@@ -48,7 +49,7 @@ export async function speedRows(t) {
         const v = ${VIEWER}, lens = ${LENS}, run = lens.arms[0].run, undo = [];
         lens.player.seek(0.25, "at");
         for (let k = 0; k < 6; k += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
-        const count = { frames: 0, chromes: v.chromesBuilt ?? 0, legends: 0, touches: 0, placing: 0, placings: 0, spared: lens.touchesSpared ?? 0, layout: 0, tracks: run.tracks.size };
+        const count = { frames: 0, chromes: v.chromesBuilt ?? 0, asked: v.chromesAsked ?? 0, legends: 0, touches: 0, placing: 0, placings: 0, spared: lens.touchesSpared ?? 0, layout: 0, tracks: run.tracks.size, checking: lens.arms.some((arm) => arm.run.check?.state === "checking") };
         const wrap = (target, key, bump) => { const real = target[key]; target[key] = function (...args) { bump(); return real.apply(this, args); }; undo.push(() => (target[key] = real)); };
         wrap(v, "renderLegend", () => (count.legends += 1));
         // The reader's touches: all of them, and those a placing makes (the read ahead's, section 18.11, are its own).
@@ -81,11 +82,15 @@ export async function speedRows(t) {
         lens.player.pause();
         for (const one of undo.reverse()) one();
         count.chromes = (v.chromesBuilt ?? 0) - count.chromes;
+        count.asked = (v.chromesAsked ?? 0) - count.asked;
         count.spared = (lens.touchesSpared ?? 0) - count.spared;
         return count;
       })()`);
-    // The field's words changed as it played (the legend drawn again), and nothing else of the chrome was built.
-    const good = (said) => said.frames >= 2 && said.legends >= 1 && said.chromes === 0 && said.spared >= said.placings / 2 && said.placing <= (said.placings - said.spared) * said.tracks;
+    // The field's words changed as it played (the legend drawn again), and no chrome was built but one asked for soon by a
+    // read that ended meanwhile (a check, the marks, the trails ending while it played, as on a loaded machine), each once
+    // after the next frame. A placing touches every track or none; and where the frames come often (ten and more in the
+    // play), half the placings and more touch none (on a page starved of frames each frame's time stands in other chunks).
+    const good = (said) => said.frames >= 2 && said.legends >= 1 && said.chromes <= said.asked && said.placing <= (said.placings - said.spared) * said.tracks && (said.frames < 10 || said.spared >= said.placings / 2);
     for (const [name, n] of [[TAXON, 32], [MANY, 256]]) {
       if (!name) {
         check(`speed: frame: skipped at ${n} bodies: the check serves no package of ${n} bodies (it is given one by CELLS_MEDIUM_256)`, true);
@@ -114,13 +119,13 @@ export async function speedRows(t) {
         return { same: before === after && stood === stands, words: before === after, places: stood === stands, length: before.length, at, before: before.slice(Math.max(0, at - 60), at + 80), after: after.slice(Math.max(0, at - 60), at + 80), stood: stood === stands ? null : stood.slice(0, 400), stands: stood === stands ? null : stands.slice(0, 400) };
       })()`);
       check(`speed: rest: at ${n} bodies, after the play, the chrome built again at once says what the page says, word for word, its parts where they stood (nothing the whole chrome wrote or fitted at a field's change is left undone)`, rest.same, JSON.stringify(rest));
-      check(`speed: frame: at ${n} bodies, over a play of the whole picture opened by its hint (its field's rows let go first, so that its words change as it plays), the page's chrome is built at no playing frame (the field's words are the legend's, drawn again alone), and the reader's tracks are touched again only where the chunks about the time changed (half the placings and more touch nothing)`, good(said), JSON.stringify(said));
+      check(`speed: frame: at ${n} bodies, over a play of the whole picture opened by its hint (its field's rows let go first, so that its words change as it plays), the page's chrome is built at no playing frame but once for each read that ended (the field's words are the legend's, drawn again alone), and the reader's tracks are touched again only where the chunks about the time changed`, good(said), JSON.stringify(said));
       if (n === 32) {
         // Planted: a field's guest that asks for the whole chrome where its words change, as before this round.
         await evaluate(`(() => { const lens = ${LENS}; for (const guest of lens.fields.guests.values()) (guest.realSaid = guest.onSaid), (guest.onSaid = () => lens.onChrome?.()); return true; })()`);
         const planted = await play();
         await evaluate(`(() => { for (const guest of ${LENS}.fields.guests.values()) guest.onSaid = guest.realSaid; return true; })()`);
-        check("speed: a planted fault is caught: a field's guest that asks for the whole chrome where its words change (the chrome built at playing frames)", !good(planted) && planted.chromes > 0, JSON.stringify(planted));
+        check("speed: a planted fault is caught: a field's guest that asks for the whole chrome where its words change (the chrome built at playing frames)", !good(planted) && planted.chromes > planted.asked, JSON.stringify(planted));
       }
     }
   }

@@ -4252,14 +4252,16 @@ numbers is one); where none stands it is no longer read. The `alive` and `entiti
 **What was built, each with its rule.**
 
 1. *The chrome off the frame's path* (`src/ui/viewer.js`, `src/lenses/spatial.js`, `spatial_field.js`,
-   `spatial_checks.js`, `spatial_presets.js`). A read that ends (a path's colours, an exchange's stretch, every body's
-   trail, the colour's range, a check begun, a preset's camera clamped, the view built) asks for the chrome *soon*
-   (`lens.onChromeSoon`, the viewer's `chromeSoon`): it is built once, after the next frame is drawn, however many such
-   reads end before it, and a chrome built meanwhile takes its place. So the first picture waits for no card. The
-   field's words (a row being read or checked, the time a picture drawn last is of, the level read) are the legend's:
-   where they change, the legend alone is drawn again (`lens.onLegend`); the card's line of the field is written in
-   place by the readout at each placing, as it was. What still builds the whole chrome is what the visitor does (a
-   choice, a press, a seek) and a check's end.
+   `spatial_checks.js`, `spatial_presets.js`, `spatial_card.js`). A read that ends (a path's colours, an exchange's
+   stretch, every body's trail, the colour's range, a check begun, a preset's camera clamped, the package's first
+   picture drawn) asks for the chrome *soon* (`lens.onChromeSoon`, the viewer's `chromeSoon`): it is built once, after
+   the next frame is drawn, however many such reads end before it, and a chrome built meanwhile takes its place. So the
+   first picture waits for no card. The field's words (a row being read or checked, the time a picture drawn last is
+   of, the level read) are the legend's: where they change, the legend alone is drawn again (`lens.onLegend`); the
+   card's line of the field is written in place by the readout at each placing, as it was. What still builds the whole
+   chrome at once is what the visitor does (a choice, a press, a seek; arms chosen after the first picture, so that no
+   frame reads a card made for the arms before, and a card's row written for an arm it has no cell for is left alone)
+   and a check's end.
 2. *The reader's touch, asked again only where the rows a frame needs can have changed* (`SpatialLens.touched`,
    `rowsKey`). What a track's touch finds at a time is the chunks of the saved rows its stream's segment stands between
    (the reader's `locate`) and its entry's statics; a domain's, its epoch's. So the view keys a time by each stream's

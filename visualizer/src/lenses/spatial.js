@@ -453,7 +453,12 @@ export class SpatialLens {
       this.show(true);
     }
     this.checks.start(); // each run's whole check, once its first picture is drawn
-    this.chromeSoon(); // after the first picture is drawn: the bodies wait for no card (section 18.23)
+    // The package's first picture: its chrome after it is drawn, so that the bodies wait for no card (section 18.23). Arms
+    // the visitor chose since (a comparison, a run): at once, as before, so that no frame reads a card of the arms before
+    // (its table has a cell for each arm that was shown).
+    if (this.builtOnce) this.onChrome?.();
+    else this.chromeSoon();
+    this.builtOnce = true;
   }
 
   /**
