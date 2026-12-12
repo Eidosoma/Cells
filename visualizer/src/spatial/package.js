@@ -145,7 +145,7 @@ const problemKey = (item) => JSON.stringify([item.code, item.file, item.field].m
 /**
  * Whether an entity is alive at a time, on a side, from a run's `lifeSpans()`: what `run.alive(entityId, time, side)`
  * says, compared here with no call of the run (the reader's speed round, point 3); null for a member of a population of
- * the run, whose life only `run.alive` reads.
+ * the run, whose life is its row of the table in force (`run.alive`, or memberSpans and memberAliveIn).
  */
 export function aliveIn(spans, entityId, time, side = "at") {
   const parts = memberParts(entityId);
@@ -538,8 +538,9 @@ export class ReplayPackage {
    * and its bodies drawn first, and the evidence read when `readEvidence` is asked, or by the run's whole check (verify)
    * before it says anything. What is said of the evidence is the same in the end (the same problems, word for word);
    * meanwhile `evidenceState` says "later" or "reading". The first call's choice holds for the run. A run that cannot be
-   * read (`readable` false) is never given with its evidence left for later: its evidence is read before it is given,
-   * so that it says every problem the opening as before says, in that order (readRun).
+   * played (`blocked`: it cannot be read, or it needs what this reader does not play) is never given with its evidence
+   * left for later: its evidence is read before it is given, so that it says every problem the opening as before says,
+   * in that order, and is blocked as that opening is (readRun).
    */
   openRun(runId, { evidence = "now" } = {}) {
     if (!this.opened.has(runId)) this.opened.set(runId, this.readRun(runId, { evidence }));
@@ -547,12 +548,13 @@ export class ReplayPackage {
   }
 
   /**
-   * A run read (openRun). With its evidence "later", it is read first without it; where the run so read cannot be read
-   * (`readable` false: a problem in its view, its index, its events or another document, or no view or index), it is read
-   * again as before, its evidence with the rest, so that it says every problem the opening as before says, in the same
-   * order, and is given with its evidence read ("now"). Each document is fetched once for both: the second read takes the
-   * first's bytes (and its failures) as they came, and fetches the evidence alone. A run that can be read is given as the
-   * first read made it, its evidence left for later.
+   * A run read (openRun). With its evidence "later", it is read first without it; where the run so read cannot be played
+   * (`blocked`: a problem in its view, its index, its events or another document, no view or index, or a capability this
+   * reader does not play), it is read again as before, its evidence with the rest, so that it says every problem the
+   * opening as before says, in the same order, is blocked as that opening is, and is given with its evidence read
+   * ("now"). Each document is fetched once for both: the second read takes the first's bytes (and its failures) as they
+   * came, and fetches the evidence alone. A run that can be played is given as the first read made it, its evidence left
+   * for later.
    */
   async readRun(runId, { evidence = "now" } = {}) {
     const entry = this.runs.find((run) => run.run_id === runId);
@@ -572,7 +574,7 @@ export class ReplayPackage {
     };
     try {
       const run = await this.buildRun(entry, runId, "later", documents);
-      if (run.readable || !run.evidenceLater) return run;
+      if (!run.blocked || !run.evidenceLater) return run;
       return await this.buildRun(entry, runId, "now", documents);
     } finally {
       opening = false;
@@ -2449,7 +2451,7 @@ export class RunView {
    * point 3), so that whether a body is alive at a time is a comparison its caller makes (`aliveIn`) and not a call a
    * body a frame: { start, end, ids, index: Map(id -> place), birth: Float64Array, death: Float64Array }, a null birth
    * -Infinity and a null death Infinity. A member of a population has none here (its life is its row of the table in
-   * force, read by `alive`): `aliveIn` says null of it, and of an id the run does not hold as an entity, false.
+   * force: `alive`, or memberSpans and memberAliveIn): `aliveIn` says null of it, and of an id the run does not hold, false.
    */
   lifeSpans() {
     if (this.spans) return this.spans;

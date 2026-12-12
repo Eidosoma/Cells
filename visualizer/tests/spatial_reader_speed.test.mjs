@@ -23,8 +23,18 @@
 //      by path); anything kept when the page did not ask (a default keep); and a check that says sound before the
 //      evidence is read.
 //
+// Then the further round, three asks of the view builder:
+//   1. framesAtOnce's own lives by the run's spans, against framesAt, at every birth and death a step either side
+//      (planted: a death a step later in the spans).
+//   2. A run that cannot be played, opened with its evidence later, against the opening as before: the same problems in
+//      the same order, in the view builder's three cases and a run needing what the page does not play (planted: the
+//      run as the first read made it).
+//   3. Populations: memberSpans and memberAliveIn against alive; readPlacesMany of members against readPlaces; touchAll
+//      on a run of populations against every touch (planted: a member's death a step later, a member's place a step
+//      off, a key blind to a population's stream).
+//
 // The packages are the conformance fixtures (tools/make_replay_fixtures.py), each packed as the parity file packs it, and
-// three packed into small chunks (so that rows about a time lie in other chunks often). About a minute and a half on two
+// four packed into small chunks (so that rows about a time lie in other chunks often). About a minute and a half on two
 // loaded processors: it writes and packs the fixtures once.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -731,6 +741,27 @@ test("a run that cannot be read, opened with its evidence later, says every prob
     await b.verify();
     assert.deepEqual(inOrder(b), inOrder(a));
     assert.deepEqual(b.problems.map((item) => item.code), ["document.digest", "resource.digest"]);
+    // Played before its check (a page reads the rows it draws first): the data file's problem is said as it is read, and
+    // the evidence's after it, when the evidence is read; the run, given as it opened, is unchanged by this round.
+    const played = (await opened(made.data, "later")).runs[0];
+    await played.prepare(played.start);
+    assert.deepEqual(played.problems.map((item) => item.code), ["resource.digest"]);
+    await played.readEvidence();
+    assert.deepEqual(played.problems.map((item) => item.code), ["resource.digest", "document.digest"]);
+  }
+  // A run that can be read but needs what the page does not play, its evidence wrong: the opening as before says it cannot
+  // be read, with the evidence's problem; so does the opening with the evidence later (the run is blocked, so its
+  // evidence is read before it is given). Planted: the first read alone says it does not play a capability, and no problem.
+  {
+    const narrow = async (evidence) => {
+      const pkg = await openPackage(folderResolver(made.alone), { supports: [] });
+      return pkg.openRun(run, { evidence });
+    };
+    const [a, b] = [await narrow("now"), await narrow("later")];
+    assert.deepEqual([a.blocked, b.blocked, b.evidenceState], ["The run cannot be read.", "The run cannot be read.", "now"]);
+    assert.deepEqual(inOrder(b), inOrder(a));
+    const pkg = await openPackage(folderResolver(made.alone), { supports: [] }), planted = await pkg.buildRun(pkg.runs.find((one) => one.run_id === run), run, "later", pkg.resolver);
+    assert.ok(planted.blocked !== a.blocked && planted.problems.length === 0, "the run blocked by a capability, its evidence not read, is found");
   }
 });
 
@@ -757,20 +788,27 @@ test("a population's members: each life as a span of the table in force, their p
   for (const name of PACKAGES) {
     for (const run of await runsOf(name)) {
       if (!run.populations.size || !run.store) continue;
+      const ask = (id, time, side, ids) => {
+        for (const member of ids) {
+          const spans = run.memberSpans(id, time, side);
+          assert.equal(memberAliveIn(spans, memberRow(spans, member), time, side), run.alive(member, time, side), `${name} ${run.id} ${member} at ${time} (${side})`);
+          compared += 1;
+        }
+      };
+      // Nothing of the run read yet (its opening reads no data file): no table, undefined, and both say not alive.
+      for (const id of run.populations.keys()) {
+        for (const side of ["at", "before"]) {
+          const middle = (run.start + run.end) / 2;
+          assert.equal(run.memberSpans(id, middle, side), undefined, `${name} ${run.id}: no table read yet`);
+          ask(id, middle, side, [memberId(id, 0), memberId(id, 1)]);
+        }
+      }
       const times = await timesOf(run);
       for (const [id, population] of run.populations) {
         populations += 1;
-        const ask = (time, side, ids) => {
-          for (const member of ids) {
-            const spans = run.memberSpans(id, time, side);
-            assert.equal(memberAliveIn(spans, memberRow(spans, member), time, side), run.alive(member, time, side), `${name} ${run.id} ${member} at ${time} (${side})`);
-            compared += 1;
-          }
-        };
-        for (const side of ["at", "before"]) ask(times[Math.floor(times.length / 2)], side, [memberId(id, 0), memberId(id, 1)]);
         const { numbers, marks } = await numbersOf(run, population), ids = [...numbers.map((n) => memberId(id, n)), `${id}:01`, "another"];
         const sweep = [...new Set([...times, ...marks.flatMap((time) => [before(time), time, after(time)])])].sort((x, y) => x - y);
-        for (const side of ["at", "before"]) for (const time of [...sweep, NaN]) ask(time, side, ids);
+        for (const side of ["at", "before"]) for (const time of [...sweep, NaN]) ask(id, time, side, ids);
         // Planted: a member's death a step later in the spans in force at it is found there.
         for (const time of marks) {
           const spans = run.memberSpans(id, time, "at");
