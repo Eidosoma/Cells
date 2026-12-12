@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-11 UTC (post-D498).
+Last updated: 2026-12-12 UTC (post-D499).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D498; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D499; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-11 (D498)
+## Active tracks as of 2026-12-12 (D499)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -27,12 +27,21 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A1:** Complete (+25–26 GiB initially freed, 119 finished worktrees removed, `agent-work/` verified & removed, `git gc`).
   - **A2/A3:** Landed (`d9615afe0`, `a2-r4-cost-stack-landed-2026-12-01`); warm full gates measured `1,525–3,267 s` (`1,877 s` on D466).
   - **A4:** Landed (`6b82af179`).
-- **Spatial replay v2 M0, Recorder `0.3.0` (rev `1.7`) & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`, `14ad28e87`, `22d9621ef`, `1314336f7`, `622bfd90e`, `076fda0bb`, `65f08d4cf`, `215458355`, `ce2e02d62`, `221237864`; D458, D461, D465, D467, D468, D470, D471, D474, D477, D480, D483, D484, D487, D490, D491, D494):**
-  Revision `1.7` engine/contract/validator/recorder `0.3.0` (`076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`, D484; Q2/Q4 cross-validator alignment `215458355`, D490; automated Node parity gate guard `2f38e015d`, D492) and the paired `visualizer` revision `1.7` viewer, B1–B3 breach rows, charts workbench, body models, path trails, uncapped Cell view card measurement, and Engine map refresh through D492 (`65f08d4cf` D487, `ce2e02d62` D491, `221237864` D494) are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
-- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`; D471, D480, D493, D494, D496, D498):**
-  Merged through `ef0bc404b` (`a028a1385`, plus `85939f3d9` at `37c5629f4`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`164`** verified claims (`63/164` with paired wet-lab evidence across `91` comparisons; **`75/75` standalone laws & `37/37` operators — 100% coverage**), covering FR-84 Phase 2b/2c, FR-88 `GrandResistance`, and FR-89 `SaturableReaction` + `ReactionSpectralBound`.
+- **Spatial replay v2 revision `2.0` (`@3` / `3.0.0`, recorder `0.4.0`, `da7a19d4f`, tag `spatial-replay-v2-rev20-landed-2026-12-11`; D499) & `visualizer` — LANDED ON `main` (D458–D494, D499):**
+  Breaking revision `2.0` (`@3`, `schema_version 3.0.0`, recorder `0.4.0`, refusing `@2` packages) landed at `da7a19d4f` (`tag spatial-replay-v2-rev20-landed-2026-12-11`, `158` files, `60/60` automated Node parity in `gate.sh`, Milestone 0 re-recorded from a clean frozen snapshot of `ec30e32a2`, Engine map/Laws library/cards at `398e54c07`, comparisons, 3D rule & grid fields up to `4 GiB`, populations, exchanges, body models, modelled parts, opening presentation hints, `ID_LIMIT = 256` & hostile-input bounds). Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
+- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`, `3e5d73939`, `c20be5a24`; D471, D480, D493, D494, D496, D498, D499):**
+  Merged through `16e93dadc` (`c20be5a24`, plus `c1f67d03f` at `3e5d73939`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`166`** verified claims (`63/166` with paired wet-lab evidence across `93` comparisons; **`75/75` standalone laws & `37/37` operators — 100% coverage**), covering FR-84 Phase 2b/2c, FR-88 `GrandResistance`, FR-89 `SaturableReaction` + `ReactionSpectralBound`, reservoir solvability, moving-port inventory across division, and field increment arithmetic.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 12 December 2026
+
+- **Spatial Replay v2 revision `2.0` (`da7a19d4f`, tag `spatial-replay-v2-rev20-landed-2026-12-11`), FR-89 float64 overflow/XLA FTZ repair (`2fa76c45e`), and Lean proofs (`3e5d73939`, `c20be5a24`) landed (D499):**
+  - **Spatial Replay v2 revision `2.0` (`spatial-replay-20-promote` `9569d9ad3` → `da7a19d4f`, `158` files, `0` new test files):** breaking cut to `@3` / `schema_version 3.0.0` / recorder `0.4.0` from `origin/visualizer` `2d6b120ca` (closing Round 1 B1–B5/NB1–NB4, F1–F15, O28/O29, `ID_LIMIT = 256`, Round 2 D1–D2, and D3 pre-scanned entity/stream ID bounds), four opening presentation hints, `visualizer/tools/pack_fields.py` added to gate parity watch/freeze lists, Milestone 0 re-recorded from a clean frozen snapshot of `ec30e32a2` (`frozen_snapshot: true`, `readable: true`), `SPATIAL_REPLAY.md` frozen at rev `2.0`, `143/143` replay tests (`8.85 s` cold 1-core), `60/60` Node parity.
+  - **FR-89 float64 overflow & XLA FTZ repair (`fr89-float64-overflow-fix` `a1093da8c` → `2fa76c45e`, `3` files, `0` new test files):** fixes both Lean-reproduced extreme float64 cases in `ExtendedLocalSpeciesReactions` (`ps_net` via `expm1` preserving exact JAX slope `±1/m`, safe box + log-space `_scaled_rate_over_denom`, `jax.lax.optimization_barrier` on `h * rate`, `extreme_h` guards; Round 2 [review](/mnt/workspaces/Cells/fr89-float64-overflow-review-20261211/REVIEW.md) **`APPROVE`**, `test_species_reactions.py` `23 passed in 7.44 s` cold 1-core, Lean independently reproduced `43380ee66` across 6 controls & 5 execution modes).
+  - **[2-head Lane A full `src/` stack gate v2](/mnt/workspaces/Cells/stack-rev20-fr89-20261211/out2/gate/gate.log) PASS (`done = 0`, `44.0 min`, `PRELOCK=lane`, both trees `83f247d408bc`/`2f2f3fd16fc0` exact match):** `ruff` 0 (`15` `.py` files), IDs `12,157 → 12,274` (`+120`, `3` declared rev `1.7 → 2.0` renames, `0` missing), pre-lock `9/9` + `60/60` Node parity (`fail 0`), `crossrev` `11/11` identical (`0` declared), Tiers 1+2 `527/527` `0 changed`, G1 `113/113` equal, cold `0`, privacy `0/0/0/0`.
+  - **Lean proof merges (`3e5d73939` `c1f67d03f`, `c20be5a24` `16e93dadc`):** `13 + 11` `lean/`-only files (both `Lane B done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`), reaching **`166` verified claims** (`63/166` wet-lab across `93` comparisons).
+  - **Hygiene:** retired `37` clean old Main worktrees from `.claude/worktrees/` (~`6.6 GiB` freed off `/`, logged in `/mnt/datasets/Cells/workspace-archive/retired-main-worktrees-2026-12-11.tsv`).
 
 ## 11 December 2026
 
