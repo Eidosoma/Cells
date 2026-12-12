@@ -51,8 +51,12 @@ export const PARTS = Object.freeze({
   many: ["bodies-256", "reads-256", "hints-256", "speed-256"],
 });
 
-/** A rough length of each part alone on one core, in minutes, used only to start the longest first (tools/check_all.mjs). */
-export const PART_MINUTES = Object.freeze({ pages: 8, models: 8, charts: 6, shapes: 7, fields: 6, grids: 7, modelled: 8, bodies: 7, hints: 7, many: 9 });
+/**
+ * A rough length of each part, in minutes, used only to start the longest first (tools/check_all.mjs): each part's time
+ * in the round's first run of them, four at a time at a load of about 35 (12 December 2026: modelled 577 s, grids 333,
+ * fields 310, hints 277, many 257, bodies 186, models 156, pages 120, shapes 118, charts 44), rounded up.
+ */
+export const PART_MINUTES = Object.freeze({ modelled: 10, grids: 6, fields: 6, hints: 5, many: 5, bodies: 4, models: 3, pages: 2, shapes: 2, charts: 1 });
 
 /** The rows every part says of its own page at its end (or where it stops): one in the whole, one in each part. */
 export const CLOSING = Object.freeze(["no script error and nothing blocked", "nothing was fetched from outside the page's own server", "the check ran to its end"]);
