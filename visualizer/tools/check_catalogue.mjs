@@ -507,7 +507,7 @@ try {
     // dropped it, unsent, as the document finished. A fetch of a probe's own, made beside it, was dropped with it in 5 of 8
     // slowed rounds and answered in the other 3. What in the browser holds the request and drops it is not identified. The
     // page asked again and read the bench once, and this row, which counted every ask as a read, failed. The same two
-    // entries in a whole check (120 scenarios, run four at a time) are read the same way: loadBeside's ask again is the
+    // entries in a whole check (129 scenarios, run four at a time) are read the same way: loadBeside's ask again is the
     // page's only path to a second one.
     const benchAsks = () => evaluate(`performance.getEntriesByType("resource").filter((entry) => /\\/catalogue\\/[a-z0-9]+\\.json$/.test(entry.name)).sort((a, b) => a.startTime - b.startTime).map((entry) => ({ file: entry.name.slice(location.origin.length + 1), status: entry.responseStatus }))`);
     const readOnce = (asks, file) => asks.length > 0 && asks.length <= 3 && asks.every((ask) => ask.file === file) && asks.at(-1).status === 200 && asks.slice(0, -1).every((ask) => ask.status === 0);

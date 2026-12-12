@@ -4408,3 +4408,138 @@ trails of a long run thinned (fewer vertices drawn; a coarser trail).
 8. *The resolver's cache*: `src/spatial/resolver.js` fetches with `cache: "no-store"`, so a visitor fetches the whole
    package again on every visit; a package's data files are named with their digests in its index, so they could be
    kept.
+
+### 18.24 The reader's calls for speed: the reader's round, 12 December 2026
+
+The data builder's round (branch `visualizer-speed-2-reader`, head `a631b9fa0`; its write-up is the lane's scratch
+`agent-speed-2/WRITE_UP.md`) answered the eight asks of 18.23 with calls beside the old ones. Every call the view made
+before keeps its name and its answers; nothing of a format, the schema, the contract's documents, the packager or the
+parity file changed. The new calls, each held against the call it stands beside, bit for bit, by
+`tests/spatial_reader_speed.test.mjs`:
+
+1. *`run.touchAll(time, side, needs, keep, slot = "frame")`*: every track's and domain's touch at once, into `needs` and
+   `keep` as each touch would put them. It returns true where nothing about the time changed since the slot's last call
+   (each stream in the segment, on a saved row or between two, as it stood; the rows before, at and after in the same
+   cell of the segment's chunk cuts; each domain in the same epoch; the same side; every resource kept then still read):
+   then nothing is touched and `keep` is given what was kept then. Its key is numbers written in place (`touchKey`). A
+   run of populations is touched whole every time. A slot of its own (the prefetch's, `"ahead"`) keeps its own last call.
+2. *`run.framesAtOnce(time, side, options)`*: `framesAt` in one pass (each phase track's stream found once, no
+   `entitiesAt` for each), the same arguments, arrays, rows read, needs, keep, problems and bits. It stands beside
+   `framesAt`, which is as it was: the parity file counts `framesAt`'s calls of `entitiesAt`. One call: `entitiesAt`
+   160 and `locate` 162 at 32 bodies, 1,280 and 1,282 at 256, for `framesAt`; none and 3 for `framesAtOnce`.
+3. *`run.lifeSpans()` and `aliveIn(spans, id, time, side)`*: every declared entity's birth and death, made once a run,
+   and the comparison `alive` makes, with no call of the run; `null` for a member of a population (its life is its row of
+   the table in force: `run.alive` reads it) and `false` for an id the run does not hold.
+4. *The exchange's sums kept as they go* (`ExchangeReader.cells`, so the run's `exchangeCells`, changed in place, the
+   same bits): rows summed while playing 1,036 before, 58 after. The view changes nothing for it.
+5. *`readPlacesMany(run, sources)`* (`places.js`): every body's places in one call, the bodies one array holds read
+   together, each chunk once; a member read by `readPlaces`, one after another. Chunk views asked: 65 and 513 before, 2
+   after, at 32 and 256 bodies.
+6. *`run.fieldRowView` and `run.fieldRowChanges`*: a field's saved row as views of its chunks' own numbers, and the cells
+   that changed between two rows. Not taken by the view yet (the field's upload is a later round's).
+7. *`pkg.openRun(runId, { evidence: "later" })`, `run.readEvidence()`, `run.evidenceState`*: the run given without the
+   document its provenance names, read when asked or by the run's whole check (`verify`), which reads it before it says
+   anything; `evidenceState` is "now", "later", "reading", "read" or "failed"; its problems are said at the end of the
+   run's list.
+8. *`httpResolver(base, { fetch, keep })`, `memoryKeep()`, `cacheKeep(name)`*: a package's data files kept under their
+   digests, in memory or in the browser's Cache Storage. Built and turned on nowhere: no page passes a keep, and none
+   may until the owner says so (never the local page or an unlisted page).
+
+And `placeSource` mended: on a run with a population's position track it threw for the population's whole; it now says
+the whole has no place of its own (`tests/spatial_path.test.mjs`).
+
+### 18.25 The view takes the reader's calls: the view's third speed round, 12 December 2026
+
+The view asks the reader's new calls of 18.24 (but the field's, 6, and the keep, 8), and nothing it draws is to change:
+the pictures are to be the first round's (`dcd728f08`) pixel for pixel, with no new bound. No file of `src/spatial/`
+changed. And the browser check of the spatial replay, which alone had reached its scenario's limit of 40 minutes, is cut
+into parts that run side by side.
+
+**The check in parts** (`tools/lib/spatial_parts.mjs`, `tools/check_spatial.mjs`, `tools/check_all.mjs`). The check's
+rows already fell into groups; each group is a section (`section(name)` in the check), and a part is a list of sections,
+each its own scenario `spatial-<part>` with its own browser. The rows that need the package of 256 bodies are in a part
+of their own (`many`), the row modules running at the sizes their part asks. `--only '^spatial'` runs them all. The
+whole check now has 129 scenarios (120 before: the one `spatial` taken out, its ten parts put in).
+
+| Part | Sections | Rows at `dcd728f08` |
+| --- | --- | ---: |
+| `spatial-pages` | the landing, the values, playing, the look, a press, seeks, the middle, the way back, the address, poses and lives, colour by value, measuring, two runs lined up, the engine's run | 81 |
+| `spatial-models` | a body drawn by the viewer's model, a slow speed, following, mounts, a part's path, marks and the trace view on a phone | 73 |
+| `spatial-charts` | the charts' workbench | 41 |
+| `spatial-shapes` | surfaces, the forms, a slab, junctions and members, a member's chart, a model among every kind of shape, comparisons | 72 |
+| `spatial-fields` | a field given by a rule; a population; a large sheet and a recorded summary | 86 |
+| `spatial-grids` | a field given on a grid; a fetch that did not arrive | 74 |
+| `spatial-modelled` | how a part is modelled; an exchange's marks, every body's trail, a body's card among many | 111 |
+| `spatial-bodies` | each body drawn by its model at 32 bodies, the machines; reads that never hold the bodies at 32 | 63 |
+| `spatial-hints` | a package's hints, the whole picture at 32; the whole picture's speed at 32 | 52 |
+| `spatial-many` | the same rows at 256 bodies: the frames read at once, the bodies a few pixels on the screen, the reads, the whole by its hint, the speed | 20 |
+
+And the closing rows (no script error, nothing fetched from outside), one in each part: 2 in the whole, 675 rows in
+all. *Each part's start cost*: a browser, the check's servers and its warm-up of 6 s, and nothing made or packed again:
+the 74 packages the check plays are made once, before every part, by `check_spatial.mjs --packages` (a minute or two on
+one core), and each part reads them (`SPATIAL_PACKAGES`). The helpers two sections share are made before every section;
+no section takes a name another section made (read off the check's source by scope). *The account*: when the parts have
+run, the whole check holds their rows against `tools/references/spatial_rows.json` (the 675 rows at `dcd728f08`, each
+with its part, and each change since said row by row with why: renamed, added or taken away): every row in exactly one
+part, none twice and none lost; a row lost or said twice fails the whole check. Held by a Node row in
+`tests/check_all_measures.test.mjs`: every section in exactly one part; the parts' rows the whole's, none twice and none
+lost; planted, a section dropped, one in two parts and one unknown, a row dropped from every part, a row said by two
+parts and a row the reference has not, each found; and a renamed row whose change is not said, found as lost.
+The rows this round renamed or added: row 13's two kinds of reading at 32 and at 256 (`framesAt` to `framesAtOnce`);
+the first picture's evidence case at 32 and 256 (the bodies now drawn while the evidence is held); a planted fault of
+the speed rows (sound said while the evidence is read); and the local page's no-keep row and its plant.
+
+**What the view asks now, call by call** (what it asked at `dcd728f08`, and now):
+
+| Where | Before | Now |
+| --- | --- | --- |
+| The touch of a frame (`SpatialLens.touched`, `spatial.js`) | The view's own key of each stream's segment and chunks (`rowsKey`, `streamArrays`), its look at every kept resource, and a touch of each track and domain where the key changed | `run.touchAll(at, side, needs, keep)`; `touchesSpared` counted from its true. The view's key and its look are gone |
+| The prefetch (`SpatialLens.prefetch`) | A touch of each track and domain ahead | `run.touchAll(ahead, "at", needs, keep, "ahead")`, its own slot |
+| The frames the scene places (`ArmScene.readFrames`, `spatial_scene.js`) | `run.framesAt(time, side, frameAsk)` | `run.framesAtOnce(time, side, frameAsk)`, where the reader has it |
+| Each shape's, body's and turning part's life (`ArmScene.place`, `SpatialBody.place`) | `run.alive(entity, time, side)` for each, each frame | Each one's place in `run.lifeSpans()` found once (`lifeIndex`), and the comparison `aliveIn` makes done in the frame (`livesWith`); a member of a population still asks `run.alive` |
+| Every body's trail (`CrowdTrails.read`, `spatial_trails.js`) | `readPlaces(run, source)` for each body, one after another | `readPlacesMany(run, sources)`, in one call, each body's own source in the sources' order |
+| A run opened (`spatial.js`) | `pkg.openRun(id)`: the evidence read and parsed before the run can be placed | `pkg.openRun(id, { evidence: "later" })`: the bodies are drawn first, and the run's whole check reads the evidence before it says anything |
+
+Counted in Node, a frame of 32 bodies by their models (`tests/spatial_body_models.test.mjs`): one `framesAtOnce`, no
+`framesAt`, no `alive`, and none of the reader's `entitiesAt` inside it (160 before, inside `framesAt`); at *n* bodies,
+5*n* before and none now. Thirty-two rods with five turning parts (`tests/spatial_view.test.mjs`): one `framesAtOnce`
+a frame, no `framesAt`, `entitiesAt` or `alive`. *The counts in the page* (a playing frame of the whole picture by its
+hint, at 32 and 256 bodies, as shapes and by models: `touch`, `touchAll`, `entitiesAt`, `alive`, `sample`, the reads one
+read of the trails asks, and the files read before the first picture), before and after, are taken by the round's
+scratch `counts.mjs` in the lane's `measure.sh` (`agent-speed-1/`, brought level to run on this tree and on
+`dcd728f08`): to be measured, on a quiet machine.
+
+**What the page says of the evidence.** While a run's `evidenceState` is "later" or "reading", its check line says
+"being checked whole by the reader: its evidence (the document its provenance names) is being read first, and nothing
+else of the check is said before it is. It is not said to be sound until the check ends." It is never absent and never
+sound before it is read. A read that fails is said as such: "the run's evidence (the document its provenance names)
+could not be read (…): the reader's whole check stopped there, the run is not said to be sound". The words a wrong
+evidence gives, before and after (a package whose one run's evidence has a byte changed after its digest was written,
+and one whose events are changed too):
+
+| Case | Before (`dcd728f08`) | Now |
+| --- | --- | --- |
+| The evidence wrong | The view not built: "Drag 1 pN nm s/rad: The run cannot be read.", with `document.digest: runs/drag-1/evidence.json is not the 465 bytes with the SHA-256 that experiment_package.json gives.` | The view built and the bodies drawn; then the check refuses the run: "Drag 1 pN nm s/rad: refused by the reader's whole check: it says a problem, each below with its code. Its picture is taken down, and nothing of it is drawn.", with the same problem |
+| The evidence and the events wrong | "The run cannot be read.", with the events' `document.digest` and then the evidence's | "The run cannot be read.", with the events' `document.digest` alone: the evidence, left for later, is never read |
+
+No words change order: where the evidence's problem is said, it was the last in both. Two things differ: a run whose
+evidence alone is wrong is now drawn for as long as its check takes, then taken down as any run its check refuses; and a
+run that cannot be read for another reason no longer says its evidence's problem.
+
+**What the view must never draw** (each a rule of `tests/spatial_view.test.mjs`, each found with its fault planted):
+a body drawn outside its life or not drawn inside it (`lifeWrong`, every saved time, birth and death and between, both
+sides; planted, a death a step late); a trail drawn for another body (`trailOfAnother`, every body's trail against its
+own source read alone; planted, two bodies' places swapped); the evidence said sound or absent while it is read
+(`evidenceSaidWrong`; planted, "sound" said while it is read, and a failed read); a keep passed by a page (`keepPassed`,
+on `src/ui/viewer.js`'s resolvers; planted, a keep put in); and a frame placed from rows let go (`placedFromLetGo`,
+held as before; planted, `touchAll` giving back its last keep without looking, and a key that never changes). The rows
+in the browser: on each of the three kinds of page (the local page in `spatial-pages`; the public listed page and the
+unlisted page in `tools/check_site.mjs`), a package opened twice to the end of its checks fetches every data file again
+at the second visit, and Cache Storage holds nothing of the page's; planted on each, a cache opened by the page, found.
+And the pictures, held against the first round's at the same time and address (the lane's scratch `pictures.mjs` and
+`picdiff.mjs`): to be run with the browser parts.
+
+**What would be asked of the reader next**: the evidence of a run that cannot be read for another reason read all the
+same (or said as not read), so that the failure says every problem as before; a population's members' lives as spans
+(each still asks `run.alive`), and their places in one read; `touchAll` for a run of populations (touched whole every
+time); and the field's upload by `fieldRowView` and `fieldRowChanges`, the round after this.
