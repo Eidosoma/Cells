@@ -49,7 +49,7 @@ open solution, and the effect of temperature on permeability.
 
 | Field | Role | Axes | Unit | Which way is positive |
 | --- | --- | --- | --- | --- |
-| `membrane_area` | Reads (fixed, at the split stage) | | m2 | |
+| `membrane_area` | Reads (current, at the split stage) | | m2 | |
 | `volume_increment_pL` | Owns | cell_slot | pL | Not stated |
 | `extracellular_volume_increment_pL` | Owns | extracellular_slot | pL | Not stated |
 | `water_transferred_pL` | Owns | membrane_slot | pL | Not stated |
