@@ -1572,7 +1572,9 @@ export class RodBacterium extends BodyModel {
     const filament = this.filament;
     if (!filament) {
       const given = Boolean(filamentOf(this.params.flagellum, 1));
-      return { live: false, why: given ? "the visitor asked for the threads rigid, as the run turns them" : `the species' file of ${file} gives no forms for its flagella`, size: null, choices: null, unrecorded: null, legend: given ? "Threads: rigid, as the run turns them (the visitor's choice): each the one helix of before, turned by its part's recorded angle." : `Threads: rigid: the species' file of ${file} gives no forms for its flagella, so each is the one helix of before, turned by its part's recorded angle.` };
+      // The legend keeps to a line where the file gives no forms (why the threads are rigid); where the visitor chose them
+      // rigid, the card's "Threads" says so and the legend is as it was before the forms.
+      return { live: false, why: given ? "the visitor asked for the threads rigid, as the run turns them" : `the species' file of ${file} gives no forms for its flagella`, size: null, choices: null, unrecorded: null, legend: given ? null : `Threads: rigid: the species' file of ${file} gives no forms for its flagella, so each is the one helix of before, turned by its part's recorded angle.` };
     }
     const um = (value) => `${Number((value / this.perMicron).toPrecision(3))} µm`, formWords = (form) => `${form.label}, ${form.hand > 0 ? "right" : "left"}-handed, of helical radius ${um(form.radius)} and pitch ${um(form.pitch)}${sourced(form.sources)}`;
     const swim = filament.forms[filament.swims.form], reversed = filament.reversed.forms.map((k) => filament.forms[k].label), { leave, dwell, join, basis } = filament.changes;
@@ -1590,7 +1592,11 @@ export class RodBacterium extends BodyModel {
         `Where a thread turns too fast to be followed, the room its helix turns in is drawn about its own centreline in its place, as the view draws a swept form for a rigid thread.`,
       ],
       unrecorded: "each thread's form, the bend at its hook, the bundle and how long a change of form takes",
-      legend: `Each thread's form and the bundle follow its motor's recorded turning: the forms (${swim.label} while it turns the way ${file} swims; ${reversed.join(", then ")} while it turns the other way), the hook and the bundle are the picture's own, from the species' file; the times of a change are ${basis === "assumed" ? "a model's assumption in that file's source" : "the file's"}. The motor's turning is the run's.${this.formsLive ? "" : " The motors' turning is being read: until it is, each thread is drawn as one rigid helix."}`,
+      // In a sentence, short enough that a phone's opened legend still leaves the model's words in view: the legend's note
+      // says already that the run records each part's angle and that each thread is turned by it; the forms, their
+      // sizes, sources and times are in a turning part's panel. Until the motors' turning is read the threads are rigid,
+      // and the legend says nothing of forms.
+      legend: this.formsLive ? "Each thread's form, hook and bundle are the picture's own." : null,
     };
   }
 

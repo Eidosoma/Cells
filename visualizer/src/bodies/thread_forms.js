@@ -186,11 +186,9 @@ export class ThreadForms {
       if (about.lengthSq() < 1e-18) about.copy(away).cross(o);
       about.normalize();
       for (let k = 0; k <= 16; k += 1) {
-        const f = k / 16, dir = o.clone().applyAxisAngle(about, turnAngle * f);
-        // The arc's point at length h f: the integral of its direction, done by the arc's own formula.
-        const chord = turnAngle > 1e-9 ? new T.Vector3().copy(o).multiplyScalar(Math.sin(turnAngle * f) / turnAngle).add(new T.Vector3().crossVectors(about, o).multiplyScalar((1 - Math.cos(turnAngle * f)) / turnAngle)) : o.clone().multiplyScalar(f);
+        // The arc's point at length h f: the integral of its direction (the way out turned by f of the angle about `about`).
+        const f = k / 16, chord = turnAngle > 1e-9 ? new T.Vector3().copy(o).multiplyScalar(Math.sin(turnAngle * f) / turnAngle).add(new T.Vector3().crossVectors(about, o).multiplyScalar((1 - Math.cos(turnAngle * f)) / turnAngle)) : o.clone().multiplyScalar(f);
         points.push(F.clone().addScaledVector(chord, this.hook));
-        void dir;
       }
       const curve = new T.CatmullRomCurve3([points.at(-1).clone().addScaledVector(heading, -this.hook), points.at(-1), points.at(-1).clone().addScaledVector(heading, Math.min(this.hook * 4, this.length / 8)), ...marks], false, "centripetal");
       const dense = curve.getSpacedPoints(800);

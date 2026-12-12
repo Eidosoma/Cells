@@ -4884,6 +4884,18 @@ Built on the same branch as designed above, with these choices made in the build
   rigid helix, and the model's choices and the legend say the forms wait for it.
 - **The view's swept forms about the parts' axes** are not shown, pressed or outlined while the threads are in their forms
   (the model's room about each thread stands in their place); with the threads rigid they are as before.
+- **The Scope view's thread builder is unchanged** (`cell_scenery.js`: `threadSizes`, `threadPoints`): the forms are
+  built beside it (`thread_forms.js`), so that the rigid way back is the helix of before exactly, and the Scope view's
+  still cell, which has no motors, keeps its own helix as before (about 0.4 µm across, once in 2.3 µm: the picture's
+  choice, said there). Drawing that still cell's threads in the file's normal form instead is left for later.
+- **The legend's line is one sentence, shorter than 19.6 gives it,** so that on a phone's window the opened legend still
+  leaves the picture's own words of the model in view (the models' row on a phone holds it; the line of 19.6 raised the
+  opened legend's top from 174 to 120 pixels, over those words at 116 to 146; this one to 156): "Each thread's form, hook
+  and bundle are the picture's own." The legend's note says already that the run records each turning part's angle and
+  that each thread is turned by it, by the amount recorded and no more. The forms, their sizes, hands and sources and the
+  times of a change are said in a turning part's panel. Until the motors' turning is read, and with the threads rigid by
+  the visitor's choice, the legend is as it was before the forms (the card's "Threads" says the choice); where the
+  species' file gives no forms, the legend's line says why.
 
 **What it costs, counted** (`tests/flagella_forms.test.mjs`, the model's own objects with every level built, a frame
 placed; nothing by the clock):
@@ -4916,5 +4928,7 @@ spares the view's swept forms; the model's rooms are spared by the same rule, he
 of section 19.6 (the motor's sense read from its angle, forward before the drive's reversal at 0.875 s and back at it).
 In the browser: the bodies' rows 2 and 3 (one drawing for each kind of part; a press on a thread by the room it turns in
 about its part's axis), the sweep's row of 12 and the rows of 14 (a body a few pixels on the screen) now open their
-packages with the threads rigid (`;threads=rigid`), as they were written for, their words unchanged; rows 15 to 17 hold
-the threads in their forms (`tools/references/spatial_rows.json` adds them).
+packages with the threads rigid (`;threads=rigid`), as they were written for, their words unchanged; in the models' part,
+the rows after the model is chosen on the card (to scale, each thread where its part's angle puts it, the recorded state's
+tone, the slowed and swept threads) set "Threads" to rigid first, and the schematic mounts' rows open with the threads
+rigid; rows 15 to 17 hold the threads in their forms (`tools/references/spatial_rows.json` adds them).

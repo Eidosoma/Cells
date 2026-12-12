@@ -314,8 +314,8 @@ test("a press on a thread in the bundle answers with its own turning part, by th
   outline.dispose();
   // The picture's own said as the picture's own, and the motor's turning as the run's.
   const says = model.says(), legend = says.threads;
-  assert.match(legend, /the hook and the bundle are the picture's own, from the species' file/);
-  assert.match(legend, /The motor's turning is the run's\./);
+  assert.equal(legend, "Each thread's form, hook and bundle are the picture's own.");
+  assert.match(says.moved, /The run records .* the angle .* each thread is turned by its part's angle, by the amount recorded and no more\./);
   assert.ok(says.choices.some((line) => /the run records none of them/.test(line)) && says.unrecorded.some((item) => /each thread's form, the bend at its hook, the bundle/.test(item)));
   const said = (text) => /picture's own/.test(text) && !/forms? (?:is|are) (?:the run's|recorded)/.test(text);
   assert.ok(said(legend));

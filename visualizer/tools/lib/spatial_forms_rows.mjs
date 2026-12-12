@@ -73,16 +73,17 @@ export async function formsRows(t, named = FORMS_ROW_PACKAGES, sizes = [32]) {
       stage.scene.traverse((o) => { if ((o.isMesh || o.isLine || o.isPoints || o.isSprite) && o.visible && !under(o)) (hidden.push(o), (o.visible = false)); });
       stage.scene.updateMatrixWorld(true);
       const p = new (lens.root.position.constructor)(${point[0]}, ${point[1]}, ${point[2]}).applyMatrix4(lens.arms[0].scene.group.matrixWorld).project(stage.camera);
-      const gl = stage.renderer.getContext(), x = Math.round(((p.x + 1) / 2) * gl.drawingBufferWidth), y = Math.round(((p.y + 1) / 2) * gl.drawingBufferHeight), out = new Uint8Array(4);
+      const gl = stage.renderer.getContext(), x = Math.round(((p.x + 1) / 2) * gl.drawingBufferWidth), y = Math.round(((p.y + 1) / 2) * gl.drawingBufferHeight), out = new Uint8Array(4 * 25);
       stage.draw();
       stage.renderer.setRenderTarget(null);
-      let best = [255, 255, 255];
-      // The darkest of the pixels a step round the point: a thread a few pixels wide is met where its helix passes.
-      for (let dx = -2; dx <= 2; dx += 1) for (let dy = -2; dy <= 2; dy += 1) { gl.readPixels(x + dx, y + dy, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out); if (out[0] + out[1] + out[2] < best[0] + best[1] + best[2]) best = [out[0], out[1], out[2]]; }
+      // The 5 by 5 pixels about the point, each with its alpha (the canvas is clear where nothing is drawn): a thread a few
+      // pixels wide is met where its helix passes.
+      gl.readPixels(x - 2, y - 2, 5, 5, gl.RGBA, gl.UNSIGNED_BYTE, out);
       for (const o of hidden) o.visible = true;
       stage.invalidate?.();
-      return best;
+      return Array.from(out);
     })()`);
+  /** Whether any of the pixels about a point differs from the same pixel drawn bare (every channel and alpha). */
   const differs = (a, b) => Boolean(a && b) && a.some((value, n) => Math.abs(value - b[n]) > 12);
   /** Bring the camera to body b's middle, `distance` picture units off, from its side (its own +z, turned with it). */
   const near = async (b, distance, lift = 0.5) => {
@@ -103,7 +104,7 @@ export async function formsRows(t, named = FORMS_ROW_PACKAGES, sizes = [32]) {
     // the organism of the viewer's own file): its threads in their forms once its motors' turning is read.
     await open(`package=${P.rod}&time=0.47`);
     const opened = await evaluate(`({ body: ${LENS}.bodies.id, live: ${MODEL_}.formsLive, threads: ${ROOT_}.querySelector('select[aria-label="Threads"]')?.value ?? null, address: ${LENS}.address().body, legend: JSON.stringify(${LENS}.chrome().legend) })`);
-    check("bodies: 15. a rod whose motors stop, reverse and start again opens drawn by its model with its threads in their forms once its motors' turning is read, “Threads” on the card says so, and the legend says the forms, the hook and the bundle are the picture's own and the motor's turning the run's", opened.body === MODEL && opened.live && opened.threads === "forms" && opened.address === MODEL && opened.legend.includes("the hook and the bundle are the picture's own") && opened.legend.includes("The motor's turning is the run's."), JSON.stringify({ ...opened, legend: opened.legend.length }));
+    check("bodies: 15. a rod whose motors stop, reverse and start again opens drawn by its model with its threads in their forms once its motors' turning is read, “Threads” on the card says so, and the legend says the forms, the hook and the bundle are the picture's own and the motor's turning the run's", opened.body === MODEL && opened.live && opened.threads === "forms" && opened.address === MODEL && opened.legend.includes("Each thread's form, hook and bundle are the picture's own.") && opened.legend.includes("each thread is turned by its part's angle, by the amount recorded and no more"), JSON.stringify({ ...opened, legend: opened.legend.length }));
     // At times past each recorded change, by the variant's rule (rodMotor): each part's sense, its forms and its weight in
     // the bundle. The rod moves along its +x and stands while it turns; its parts lean back: its bundle at its -x end.
     const rodParts = [0, 1, 2, 3, 4].map((k) => [0, k]), rodRule = (b, k, time) => rodMotor(k, Math.floor(time / DT + 1e-9));
@@ -113,11 +114,14 @@ export async function formsRows(t, named = FORMS_ROW_PACKAGES, sizes = [32]) {
       return n * DT;
     };
     const rodTimes = [0.2, 0.3, 0.47, 0.6, 0.73, 0.8, 0.9, 1.05, 1.3, 1.62, 1.8];
+    // The file's times as the page holds them before any fault is planted: the judge's, kept (a fault planted in the
+    // page's own times must not move the judge with it).
+    const fileTimes = await evaluate(`(() => { const c = ${MODEL_}.filament.changes; return { leave: c.leave, dwell: c.dwell, join: c.join }; })()`);
     const rodRead = async () => {
       const wrong = [];
       for (const time of rodTimes) {
         await at(time + DT / 2);
-        const read = await states();
+        const read = { ...(await states()), ...fileTimes };
         wrong.push(...wrongOf(read, rodRule, rodParts, rodChange).map((line) => `${time}: ${line}`));
         if (read.ends[0] !== -1) wrong.push(`${time}: the bundle's end ${read.ends[0]}`);
       }
@@ -217,9 +221,12 @@ export async function formsRows(t, named = FORMS_ROW_PACKAGES, sizes = [32]) {
         const lens = ${LENS}, info = lens.stage.renderer.info, frame = () => new Promise((resolve) => requestAnimationFrame(resolve)), run = lens.arms[0].run;
         lens.player.pause();
         for (let k = 0; k < 4; k += 1) await frame();
-        const before = { geometries: info.memory.geometries, textures: info.memory.textures }, calls = [], triangles = [];
+        // Ten frames played first, which make what a part's sweep needs the first time it is shown; then 30 counted.
+        const calls = [], triangles = [];
+        let before = null;
         info.autoReset = false;
-        for (let k = 1; k <= 30; k += 1) {
+        for (let k = -9; k <= 30; k += 1) {
+          if (k === 1) before = { geometries: info.memory.geometries, textures: info.memory.textures };
           const time = 0.6 + k / 60;
           await run.prepare(time);
           info.reset();
@@ -228,8 +235,7 @@ export async function formsRows(t, named = FORMS_ROW_PACKAGES, sizes = [32]) {
           lens.show();
           lens.stage.draw();
           lens.player.playing = false;
-          calls.push(info.render.calls);
-          triangles.push(info.render.triangles);
+          if (k >= 1) (calls.push(info.render.calls), triangles.push(info.render.triangles));
           await frame();
         }
         info.autoReset = true;

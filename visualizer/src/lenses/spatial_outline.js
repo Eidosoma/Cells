@@ -5,7 +5,8 @@
 //   Outline      the lens's one: what is outlined now ({ hover, chosen, marked }), found among the arms' meshes by the
 //                page's id, each by the meshes that draw it: an entity's instances of the scene's forms (and of a junction's
 //                bands), a body model's parts (a turning part with the parts of the machine at its foot that turn with
-//                it), a population's member (or all of its members) by its own place and heading
+//                it; a thread in its forms by its own form, moved by the model's own shader: VIEWER_AND_PACKAGER.md,
+//                section 19.5), a population's member (or all of its members) by its own place and heading
 //   a hull       one for each mesh outlined, made once for that mesh and kept: the mesh's own geometry, drawn by its back
 //                faces in the page's ink, pushed out along its normals by a few pixels on the screen. A hull of instances
 //                holds their matrices, copied from the mesh's own after each placing; a member's, its one row
