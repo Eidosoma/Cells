@@ -3156,7 +3156,10 @@ the view held the budget at no limit itself while a check ran (`pin` in `spatial
 
 **What a check reads.** Since the reader's loose ends, each data file once: those that hold no field's rows first, then
 each file of fields' rows with its rows (its digest and every check of its rows at once), those the page asks for first
-first (18.15); a row asked for first is read once for the check and the picture together. The data builder's counts, by
+first (18.15); a row asked for first is read once for the check and the picture together. Since 12 December 2026 the rows
+asked for first are held as soon as the check can take them: once the data files that hold no field's rows are read,
+before the population tables and every track's rows, and asked for again after each track's step; the rest of the fields'
+rows after the tracks, as before (18.15). The data builder's counts, by
 the resolver's own calls after one read of the field's saved times: `field-grid`'s run `solved`, 28 data files, 27 fetches
 in its check and none for the picture (before: 67, of which 15 files twice and 10 three or four times, and 1 for the
 picture); the field of 128 cells an axis, 39 data files, 38 fetches of 118.5 MB and none for the picture (before: 98 of
@@ -3842,6 +3845,38 @@ shown at 0.75 s): asked before the check begins, the first row the check holds i
 shown is held first; held there (one row of the field held), the playhead sent to 0.25 s, the next row the check holds is
 0.25 s's; the check then ends sound. Planted, each caught and held again: the rows shown not asked for (the check's own
 order: its first row another); the ask not moved with the playhead (the next row another than 0.25 s's).
+
+**Before the tracks (the reader, 12 December 2026).** The check took the rows asked for first only when it came to the
+fields, after the population tables and every track's rows, so on a run of many tracks a page that shows a field showed
+the look of loading long after its first picture (the lead measured, on the demonstration package of 32 bodies and 108
+turning parts with one field of 241 saved rows, the first picture at 5.0 s and the first row of the field held at
+40.6 s, the tracks done at about 18 s). The reader's whole check (`RunView.verify`, `verifyHeld`; the fields' part in
+`grid_reader.js`, `gridCheck`, of which `verifyGrids` is the whole) now holds them as soon as it can take them: once
+the run's data files that hold no field's rows are read, before the tables and the tracks' rows, and asked for again
+after each track's step (a page changes what it asks as its playhead moves); then it goes on in its own order. A
+segment's saved times the tracks' loop has not reached yet are read for them as that loop reads them, saying nothing.
+
+What does not change: the verdict, every code and word, and their order (what the rows asked for first would say, a
+present mask's words or a data file that cannot be read, is kept and said where the check has always said it, after the
+tracks; the fields' words are said once every row is read, in the order of the rows, as before); "sound" still means
+every row held; a row asked for first whose own checks fail is failed at once; `fieldRowsHeld`, `fieldRowsFirst`,
+`firstRowsNow` and `check.held`, their meaning and shape; the store's budget and the pins. A check asked for nothing first
+takes the same steps in the same order as before.
+
+Counted by the check's own steps, in Node with a pacer that gives the thread back at every step, on the demonstration
+package (the data builder's counts): asked for the row at 0 s before the check, that row was held after 124 of the
+check's 846 steps and 1,852,538 of its 2,927,738 units of work, with every one of its 115 tracks' rows checked before;
+now after 8 steps and 4,480 units, with none. Asked for a saved row further on at every pause (as a play at 1x asks):
+before, none of the 241 rows was held before the last track's step; now 80. The check's whole work is the same in both:
+846 steps, 2,927,738 units. Held by rows of `tests/spatial_replay.test.mjs` (the paced check's test: on `field-grid` and
+`bodies-in-medium`, the row asked for first held before any track's step, a row asked for between the tracks' steps held
+before the next, the steps asked for nothing as before; planted, the old order put back fails the first; a bad row asked
+for first, not finite or of a mask's value 2, is never held and the run refused in the words of the check asked for
+nothing; and the breaches' test: on every package with a field on a grid, sound and broken, each run's words and their
+order the same asked for rows first or not).
+
+The card's line in `src/lenses/spatial_checks.js` ("the check reads the run's other data files before its fields'
+rows") is still true as it stands: those files are still read first.
 
 **Rows turned:** "grids: 15.1" (the store's budget while the check runs: it held the budget at no limit, the view's
 wrapper's; it holds now that the budget is the page's own, no limit set, and that the page letting the field go evicts
