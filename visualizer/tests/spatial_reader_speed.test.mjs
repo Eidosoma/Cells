@@ -15,10 +15,16 @@
 //      before: the same problems in the end, and the whole check (verify) says nothing before the evidence is read.
 //   8. The HTTP resolver's keep: nothing kept unless the page gives one; with one, data files kept by their digests and
 //      every document fetched, a changed package's changed files fetched, a kept copy that is not its digest's let go.
+//   9. What the reader must never do, each planted and found: an answer that differs from the old call's (a key blind to
+//      the chunks or to between, a phase, a death, a place a step off, changes compared as numbers); a row let go that a
+//      frame needs (touchAll keeping without looking); a kept sum or interval left standing from another run (another
+//      run's sums, another run's spans) or a kept mark a step off; a kept file served after the package changed (a keep
+//      by path); anything kept when the page did not ask (a keep given unasked); and a check that says sound before the
+//      evidence is read.
 //
 // The packages are the conformance fixtures (tools/make_replay_fixtures.py), each packed as the parity file packs it, and
-// three packed into small chunks (so that rows about a time lie in other chunks often). About a minute under load: it
-// writes and packs the fixtures once.
+// three packed into small chunks (so that rows about a time lie in other chunks often). About a minute and a half on two
+// loaded processors: it writes and packs the fixtures once.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -269,6 +275,11 @@ test("lifeSpans and aliveIn say what alive says, for every entity at every time,
   const spans = run.lifeSpans(), k = [...spans.death].findIndex(Number.isFinite), id = spans.ids[k], death = spans.death[k];
   const planted = { ...spans, death: Float64Array.from(spans.death, (x, n) => (n === k ? after(x) : x)) };
   assert.notEqual(aliveIn(planted, id, death, "at"), run.alive(id, death, "at"));
+  // Planted: another run's spans left standing (a run's spans are its own, kept by it): heading's entities asked of the
+  // spans of lives' run are said otherwise somewhere.
+  const [a] = await runsOf("lives"), [b] = await runsOf("heading"), other = a.lifeSpans(), times = await timesOf(b);
+  assert.ok([...b.entities.keys()].some((entity) => times.some((time) => aliveIn(other, entity, time, "at") !== b.alive(entity, time, "at"))), "another run's spans are found");
+  assert.notEqual(a.lifeSpans(), b.lifeSpans(), "each run keeps its own spans");
 });
 
 /** Two answers of `cells` alike, their arrays bit for bit. */
