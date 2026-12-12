@@ -3564,7 +3564,7 @@ test("two arms each with a population, side by side and in one space, and a fiel
 // ---------------------------------------------------------------- how a part is modelled (MODELLED_PARTS.md)
 //
 // The card "How it is modelled" from what a package carries today (src/lenses/spatial_modelled.js): the fixture
-// driven-shaft and five packages made from it (tools/lib/spatial_modelled_packages.mjs), and a run of 32 rods
+// driven-shaft and six packages made from it (tools/lib/spatial_modelled_packages.mjs), and a run of 32 rods
 // (tools/lib/spatial_test_packages.py, rods-many). About 3 s: the variants are copies of a packed fixture, the rods are
 // written and packed once (2 MB), and each lens is opened once with nothing drawn.
 test("how a part is modelled: every field of each entry that applies, nothing for a part none applies to, an entry's card side by side in two runs, the source of the run in its three forms, the list of what the run models, the next body of a type", async () => {
@@ -3599,7 +3599,9 @@ test("how a part is modelled: every field of each entry that applies, nothing fo
   apart.dispose();
   // What made the package, in the recorder's three forms; anything else passed over.
   const made = (name) => madeFrom(JSON.parse(readFileSync(path.join(variants, name, "experiment_package.json"), "utf8")));
-  assert.deepEqual(["snapshot", "producer", "odd"].map((name) => made(name)?.form ?? null), ["snapshot", "producer", null]);
+  assert.deepEqual(["snapshot", "checkout", "producer", "odd"].map((name) => made(name)?.form ?? null), ["snapshot", "checkout", "producer", null]);
+  // The checkout form in the recorder's own words (its example since the engine's rotor is a frozen snapshot's).
+  assert.equal(made("checkout").words, "Made from a checkout, with no frozen snapshot: the engine's source is not named. The package says: Made from a checkout, not from a frozen snapshot: the engine's source is not named by a snapshot's identity, and the run is for development only.");
   assert.match(made("snapshot").words, /^Made from a frozen snapshot of revision [0-9a-f]{12}, “an-invented-snapshot”, with no change of its own\.$/);
   assert.equal(made("producer").words, "Made by an invented producer at revision v0.1.2, which ran no Cells engine, with changes of its own. It says: Invented words of a producer that ran no Cells engine.");
   assert.ok(["checkout", "snapshot"].includes(madeFrom(JSON.parse(readFileSync(path.join(ROOT, "tests", "engine-packages", "m0-free-rotor", "experiment_package.json"), "utf8")))?.form)); // a run of the engine: a checkout's or a frozen snapshot's, its fields in full
