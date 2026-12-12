@@ -45,6 +45,7 @@ client name and nothing about who asks. Standard library only.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import sys
@@ -117,9 +118,26 @@ PAPERS = {
                         "holds": [r"a single 7\.5 µm long \( ?Turner et al\., 2000 ?\) flagellum", r"With an average number of 3\.4 flagella per E\. coli cell", r"The maximum number of stators, per flagellum, is at least 11",
                                   r"a single E\. coli flagellum contains 1 FliJ protein \(part of exporter\), 10 FliD.s \(filament cap\), 100 FlgE.s \(hook\), and 10 4 FliCs \(filament\)"]},
     "dvoriashyna2021": {"pmc": "PMC8291660", "doi": "10.1371/journal.pone.0254551", "licence": "CC BY",
-                        "holds": [r"which is peritrichous, meaning that it has several flagella distributed over the cell body", r"typically O\(5–10\) μ ?m in length and 40 nm in diameter"]},
+                        "holds": [r"which is peritrichous, meaning that it has several flagella distributed over the cell body", r"typically O\(5–10\) μ ?m in length and 40 nm in diameter",
+                                  # A flagellum's forms and how they follow its motor (schema/SPECIES.md, "A flagellum's forms").
+                                  r"its filaments are gathered in a helical bundle behind the cell body, which rotates in a counter-clockwise \(CCW\) fashion when viewed from behind the cell",
+                                  r"from the normal to the semi-coiled polymorphic form, which occurs gradually from the base of the filament to its distal end, during which the filament separates from the bundle",
+                                  r"After spending a time t ?s in a semi-coiled form, the filament transforms to the curly 1 form, keeping its CW rotation",
+                                  r"the motor reverses back to its CCW direction and the filament transforms back to the normal polymorph while returning into the bundle",
+                                  r"We assume that a tumble lasts a total time of 0\.12 s, comparable with the mean value reported in Ref\. and that each stage of it, i\.e\. unbundling, semi-coiled rotation and bundling, take a third of this time, so that t ?u = t ?s = t ?b = 0\.04 s",
+                                  r"for normal left-handed helix β ?i > 0 and ω ?i > 0, whereas for a semi-coiled right-handed helix",
+                                  r"The values of R, P and l for the different polymorphic shapes of flagellar filaments for E\. coli are taken from Ref\."],
+                        # Its Table 1, read apart from the running text (paper_tables): each form's helical radius and pitch.
+                        "tables": [r"Type Normal Semi-coiled Radius, R 0\.175 μ ?m 0\.25 μ ?m Pitch, P 2\.3 μ ?m 1\.1 μ ?m"]},
     "zhuang2025": {"pmc": "PMC11853445", "doi": "10.3390/biom15020170", "licence": "CC BY",
-                   "holds": [r"a long extracellular filament approximately 20 nm in diameter, a hook about 50 nm in length"]},
+                   "holds": [r"a long extracellular filament approximately 20 nm in diameter, a hook about 50 nm in length",
+                             r"approximately 4–8 left-handed flagellar filaments per cell, which form a bundle when the flagellar motor rotates counterclockwise",
+                             r"transitioning from a left-handed .normal. state to a right-handed .semi-coiled. or .curly. state"]},
+    # The curly I form's helical width and pitch: an average over values for E. coli or Salmonella, measured or worked out.
+    "htet2025": {"pmc": "PMC12423649", "doi": "10.1098/rsta.2024.0260", "licence": "CC BY",
+                 "holds": [r"the \(dimensional\) helical diameter 2 ?a and helical pitch 2 ?π ?b are averages over multiple values from the literature",
+                           r"experimentally measured for E\. coli or Salmonella or theorized"],
+                 "tables": [r"5 \(curly I\) 0\.29 1\.11"]},
     "jahnke2016": {"pmc": "PMC6274349", "doi": "10.3390/molecules21080985", "licence": "CC BY",
                    "holds": [r"extend from the cellular outer membrane \(in Gram-negative bacteria\) with prevalence of 200–500 copies per cell", r"fimbriae reach up to 1 μ ?m in length and are approximately 7–10 nm in diameter"]},
     # Read for the note's list of the motor's parts (docs/ECOLI.md); no fact of the species file rests on it.
@@ -313,6 +331,20 @@ def fetch(datasets, refresh=False):
 listed, plural = P.listed, P.plural
 paper_text = lambda d, key: P.paper_text(d, PAPERS_AT, PAPERS, key)
 paper_cite = lambda d, key: P.paper_cite(d, PAPERS_AT, PAPERS, key)
+
+
+def paper_tables(d, key):
+    """A paper's tables as one text (the running text leaves them out: P.paper_text), held to what a number of the species
+    file rests on (`tables`): the build stops if a row it takes is gone."""
+    patterns = PAPERS[key].get("tables", [])
+    if not patterns:
+        return ""
+    raw = d.text(PAPERS_AT, f"{key}_fulltext.xml")
+    text = " ".join(re.sub(r"\s+", " ", html.unescape(re.sub(r"(?s)<[^>]+>", " ", table))).strip() for table in re.findall(r"(?s)<table-wrap\b.*?</table-wrap>", raw))
+    for pattern in patterns:
+        if not re.search(pattern, text):
+            raise SystemExit(f"{key}: the saved tables no longer hold what a number rests on ({pattern})")
+    return text
 
 
 def check_terms(d):
@@ -652,6 +684,7 @@ def build(datasets_folder, snapshot):
     genome_length = int(record["slen"])
     for paper in PAPERS:
         paper_text(d, paper)
+        paper_tables(d, paper)
     description = proteome["description"]
     for sentence in ("Gram-negative straight rod, which either uses peritrichous flagella for mobility or is nonmotile", "facultatively anaerobic chemoorganotroph capable of both respiratory and fermentative metabolism", "colonizes the lower gut of animals and survives when released to the natural environment"):
         if sentence not in description:
@@ -693,8 +726,22 @@ def build(datasets_folder, snapshot):
         if placed[by_name[needed]]["shelf"] != "inner" or placed[by_name[needed]]["side"] != "in":
             raise SystemExit(f"{needed} is not stated to be in the inner membrane; the species file says the motor sits there")
     f_plasmid = sorted(name for name in by_name if re.fullmatch(r"tra[A-Z]", name))
+    # A flagellum's forms and how they follow its motor (schema/SPECIES.md, "A flagellum's forms"): each number held above
+    # by its paper's own sentence or table row. The times of a change are that paper's assumption for its model, not a
+    # measurement (`basis`), and the page says so.
+    turning = {
+        "hook": {"length_nm": 50, "sources": ["zhuang2025"]},
+        "forms": [
+            {"id": "normal", "label": "normal", "hand": "left", "radius_um": 0.175, "pitch_um": 2.3, "sources": ["dvoriashyna2021", "zhuang2025"]},
+            {"id": "semi-coiled", "label": "semi-coiled", "hand": "right", "radius_um": 0.25, "pitch_um": 1.1, "sources": ["dvoriashyna2021", "zhuang2025"]},
+            {"id": "curly-1", "label": "curly I", "hand": "right", "across_um": 0.29, "pitch_um": 1.11, "sources": ["htet2025", "zhuang2025"]},
+        ],
+        "swims": {"turning": "counter-clockwise", "seen_from": "far end", "form": "normal", "sources": ["dvoriashyna2021", "zhuang2025"]},
+        "reversed": {"forms": ["semi-coiled", "curly-1"], "sources": ["dvoriashyna2021"]},
+        "changes": {"leave_s": 0.04, "dwell_s": 0.04, "join_s": 0.04, "from": "foot", "basis": "assumed", "sources": ["dvoriashyna2021"]},
+    }
     appendages = [
-        {"kind": "flagellum", "label": "Flagella", "count": [1, 5], "length_um": [5, 10], "width_nm": [20, 40], "where": "all over", "from": "inner membrane", "base": base, "sources": ["mears2014", "schavemaker2022", "dvoriashyna2021", "zhuang2025", "uniprot"]},
+        {"kind": "flagellum", "label": "Flagella", "count": [1, 5], "length_um": [5, 10], "width_nm": [20, 40], "where": "all over", "from": "inner membrane", "base": base, **turning, "sources": ["mears2014", "schavemaker2022", "dvoriashyna2021", "zhuang2025", "uniprot"]},
         {"kind": "pilus", "label": "Type 1 fimbriae", "count": [200, 500], "length_um": 1, "width_nm": [7, 10], "where": "all over", "from": "outer membrane", "sources": ["jahnke2016"]},
     ]
     capabilities = {
@@ -750,6 +797,7 @@ def build(datasets_folder, snapshot):
                 {"label": "Movement", "value": "swims with flagella that grow all over its surface, or does not move", "sources": ["uniprot"]},
                 {"label": "Flagella", "value": "1 to 5 on a cell in one study of single cells, and 3.4 on average by another paper; each a thread typically 5 to 10 µm long (7.5 µm by one measurement). Of the width the sources disagree: about 20 nm by one, 40 nm by another", "sources": ["mears2014", "schavemaker2022", "dvoriashyna2021", "zhuang2025"]},
                 {"label": "Where the flagella stand", "value": f"all over the cell body; the motor at the foot of each sits in the inner membrane, where its ring protein FliF and its stator proteins MotA and MotB are stated to be. {len(complexes_said['flagellum'])} proteins are parts of the flagellum by the Gene Ontology terms UniProt gives them", "sources": ["dvoriashyna2021", "uniprot"]},
+                {"label": "Flagella's forms and turning", "value": "each thread is a helix in one of a few forms: normal, left-handed, of helical radius 0.175 µm and pitch 2.3 µm; semi-coiled, right-handed, 0.25 µm and 1.1 µm; curly I, right-handed, 0.29 µm across with a pitch of 1.11 µm (that one an average over values for E. coli and Salmonella, measured or worked out). While the cell runs, its motors turn counter-clockwise seen from behind the cell and its normal threads turn in a bundle behind it; a motor that turns clockwise changes its thread, from the foot to the tip, to semi-coiled and then to curly I, and the thread leaves the bundle; turning counter-clockwise again, it changes back to normal as it rejoins. One model of a tumble takes each of its three stages (leaving, semi-coiled, joining) as 0.04 s, a third of a tumble of 0.12 s: the model's own assumption. The hook between the motor and the thread is about 50 nm long", "sources": ["dvoriashyna2021", "zhuang2025", "htet2025"]},
                 {"label": "Type 1 fimbriae", "value": "200 to 500 on a cell by one paper's summary, each up to 1 µm long and about 7 to 10 nm wide, standing out from the outer membrane", "sources": ["jahnke2016"]},
                 {"label": "Chemotaxis", "value": f"{len(chemotaxis)} of its proteins carry UniProt's keyword for chemotaxis ({listed(by_gene(chemotaxis))}), and {len(complexes_said['flagellum'])} are parts of the flagellum by the Gene Ontology terms UniProt gives them", "sources": ["uniprot"]},
                 {"label": "Energy", "value": "respiration and fermentation: it lives with or without oxygen", "sources": ["uniprot"]},

@@ -7856,6 +7856,15 @@
       ]
      },
      {
+      "label": "Flagella's forms and turning",
+      "value": "each thread is a helix in one of a few forms: normal, left-handed, of helical radius 0.175 µm and pitch 2.3 µm; semi-coiled, right-handed, 0.25 µm and 1.1 µm; curly I, right-handed, 0.29 µm across with a pitch of 1.11 µm (that one an average over values for E. coli and Salmonella, measured or worked out). While the cell runs, its motors turn counter-clockwise seen from behind the cell and its normal threads turn in a bundle behind it; a motor that turns clockwise changes its thread, from the foot to the tip, to semi-coiled and then to curly I, and the thread leaves the bundle; turning counter-clockwise again, it changes back to normal as it rejoins. One model of a tumble takes each of its three stages (leaving, semi-coiled, joining) as 0.04 s, a third of a tumble of 0.12 s: the model's own assumption. The hook between the motor and the thread is about 50 nm long",
+      "sources": [
+       "dvoriashyna2021",
+       "zhuang2025",
+       "htet2025"
+      ]
+     },
+     {
       "label": "Type 1 fimbriae",
       "value": "200 to 500 on a cell by one paper's summary, each up to 1 µm long and about 7 to 10 nm wide, standing out from the outer membrane",
       "sources": [
@@ -7935,6 +7944,75 @@
         "label": "Flagellar motor",
         "mark": "complex",
         "value": "flagellum"
+       },
+       "hook": {
+        "length_nm": 50,
+        "sources": [
+         "zhuang2025"
+        ]
+       },
+       "forms": [
+        {
+         "id": "normal",
+         "label": "normal",
+         "hand": "left",
+         "radius_um": 0.175,
+         "pitch_um": 2.3,
+         "sources": [
+          "dvoriashyna2021",
+          "zhuang2025"
+         ]
+        },
+        {
+         "id": "semi-coiled",
+         "label": "semi-coiled",
+         "hand": "right",
+         "radius_um": 0.25,
+         "pitch_um": 1.1,
+         "sources": [
+          "dvoriashyna2021",
+          "zhuang2025"
+         ]
+        },
+        {
+         "id": "curly-1",
+         "label": "curly I",
+         "hand": "right",
+         "across_um": 0.29,
+         "pitch_um": 1.11,
+         "sources": [
+          "htet2025",
+          "zhuang2025"
+         ]
+        }
+       ],
+       "swims": {
+        "turning": "counter-clockwise",
+        "seen_from": "far end",
+        "form": "normal",
+        "sources": [
+         "dvoriashyna2021",
+         "zhuang2025"
+        ]
+       },
+       "reversed": {
+        "forms": [
+         "semi-coiled",
+         "curly-1"
+        ],
+        "sources": [
+         "dvoriashyna2021"
+        ]
+       },
+       "changes": {
+        "leave_s": 0.04,
+        "dwell_s": 0.04,
+        "join_s": 0.04,
+        "from": "foot",
+        "basis": "assumed",
+        "sources": [
+         "dvoriashyna2021"
+        ]
        },
        "sources": [
         "mears2014",
@@ -8211,6 +8289,13 @@
      "licence": "CC BY",
      "class": "permissive",
      "accessed": "2026-11-15"
+    },
+    "htet2025": {
+     "text": "Htet PH, Lauga E (2025) Load-dependent resistive-force theory for helical filaments. Philosophical transactions. Series A, Mathematical, physical, and engineering sciences 383:20240260.",
+     "doi": "10.1098/rsta.2024.0260",
+     "licence": "CC BY",
+     "class": "permissive",
+     "accessed": "2026-12-12"
     },
     "jahnke2016": {
      "text": "Jahnke JP, Terrell JL, Smith AM, Cheng X, Stratis-Cullum DN (2016) Influences of Adhesion Variability on the \"Living\" Dynamics of Filamentous Bacteria in Microfluidic Channels. Molecules (Basel, Switzerland) 21:E985.",
