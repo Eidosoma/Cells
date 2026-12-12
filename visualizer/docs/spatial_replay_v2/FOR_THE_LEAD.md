@@ -1683,9 +1683,10 @@ The lead is asked for a gate and a merge, and for no decision: nothing of a form
 a validator's verdict, a tool, the fixtures' maker or the engine changes. What was built and what it gains, by counts
 in the page, is in `VIEWER_AND_PACKAGER.md`, 18.23 to 18.25.
 
-**The watched files that change: six, all under `visualizer/src/spatial/`.** `package.js`, `places.js`,
-`exchange_reader.js`, `grid_reader.js`, `resolver.js` and `arrays.js`. `check.js`, `contract.js`, the parity test and
-the schemas are as main has them.
+**The watched files that change: seven.** Six under `visualizer/src/spatial/`: `package.js`, `places.js`,
+`exchange_reader.js`, `grid_reader.js`, `resolver.js` and `arrays.js`. And the parity test,
+`visualizer/tests/spatial_replay.test.mjs`, at the lead's word of 12 December 2026 (its bounds by the clock, below).
+`check.js`, `contract.js` and the schemas are as main has them.
 
 | What changes | How |
 | --- | --- |
@@ -1705,6 +1706,32 @@ the sweeps of the promotion:
 
 No reader file changed after the head the sweeps ran on. No time by the clock is claimed: the machine was loaded
 throughout, so the gains are stated as counts and the clock's measures are owed.
+
+**The parity test's bounds by the clock, at the lead's word.** The lane said that the test's 10-second bounds miss
+under this machine's load (a load of 40 to 67 through 12 December; D499 records the same of the gate's own run), and
+the lead answered: "prefer deterministic complexity/problem-count assertions plus a generous safety wall cap (e.g.
+>= 30 s) so loaded cores don't false-fail", and that the stale comment on the rotor may be brought level while the file
+is open. As built, in the one file, with the 60 tests keeping their names:
+
+| What | Before | Now |
+| --- | --- | --- |
+| Every bound by the clock | The reader 10 s; the tools' validator 20 s or 30 s | A cap of 120 s for each, as a safety net. At a load of 45 the planted package `many` took 40 s by the clock and 7 s of the process's own time, so a cap of 30 s would still miss. |
+| Counts, on each of the 17 planted packages | The codes equal in both validators | Also: both say as many problems; each report is at most 8 KiB a problem or note and 64 KiB more (a sentence or a place that quotes a megabyte breaks it, whatever the clock says); and at most 16 problems where the fault said one for each of thousands of entries (`longid`, `arrayid`). |
+| The two tests' own timeouts | 120 s and 180 s | Thirty minutes flat and 8 minutes: whole, the first took 42 to 76 s at a load of 35 to 50 and 327 s at a load of 60. |
+| The comment on the rotor | "the lane's development recording … from a checkout" | The lead's recording from a clean frozen snapshot since the promotion (D499); no row was false. |
+
+**What it costs, said plainly.** Eight rows hold a fault of time alone, which no count the test can see holds without
+a hook in the reader or the tools (none was added: the reader is as the sweeps ran on it): F5, F10, F11, F12, F13, B5,
+B6 and the key of a stream's words. Their faults took 10 to 35 s on a quiet machine, which is under the new cap, so
+the return of one of them is now caught only where it takes more than two minutes. The rows whose faults walked
+billions of places (B2, B3) are still caught by the cap. And the new counts are argued from each fault's own account
+in the file's comments: none was shown to fail with its fault planted, since the faults are mended in the reader and
+no old reader was built for it.
+
+**Offered, not built:** a bound on the process's own CPU time (`process.cpuUsage()`) around the reader's checks that
+run in the test's process. `many` used 7.2 to 7.8 s of it while the clock ranged from 19 to 40 s, so such a bound
+would give the eight rows their sensitivity back without the clock's misses. It would come through the gate, in the
+same file, if the lead wants it.
 
 **One proposal, built nowhere:** a thinned copy of every body's places, for the trails of a long run (a coarser level
 of a pose or position array, as a grid has levels). It would be new data in a package and would change what is drawn,
