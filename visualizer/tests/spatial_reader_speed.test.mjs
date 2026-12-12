@@ -32,7 +32,8 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { RunView, aliveIn, openPackage } from "../src/spatial/package.js";
+import { RunView, aliveIn, memberAliveIn, memberRow, openPackage } from "../src/spatial/package.js";
+import { memberId } from "../src/spatial/contract.js";
 import { pathEntities, placeSource, readPlaces, readPlacesMany } from "../src/spatial/places.js";
 import { cacheKeep, httpResolver, memoryKeep } from "../src/spatial/resolver.js";
 import { checkPackage } from "../src/spatial/package.js";
@@ -47,7 +48,7 @@ const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "
 const listed = python(path.join(ROOT, "tools", "make_replay_fixtures.py"), "--list", "x");
 const NAMES = listed.stdout.split("\n").map((line) => line.split(/\s+/)[0]).filter(Boolean);
 const PACKED_WITH = { "field-grid": ["--brick", "4"], "bodies-in-medium": ["--brick", "4"] };
-const SMALL = { "many-turns": ["--target", "4096"], "driven-shaft": ["--target", "4096"], "bodies-in-medium": ["--brick", "4", "--target", "4096"] };
+const SMALL = { "many-turns": ["--target", "4096"], "driven-shaft": ["--target", "4096"], "bodies-in-medium": ["--brick", "4", "--target", "4096"], populations: ["--target", "1024"] };
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures).status, 0);
 for (const name of NAMES) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name), ...(PACKED_WITH[name] ?? [])).status, 0, name);
 for (const [name, flags] of Object.entries(SMALL)) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, `${name}-small`), ...flags).status, 0, name);
@@ -730,6 +731,95 @@ test("a run that cannot be read, opened with its evidence later, says every prob
     await b.verify();
     assert.deepEqual(inOrder(b), inOrder(a));
     assert.deepEqual(b.problems.map((item) => item.code), ["document.digest", "resource.digest"]);
+  }
+});
+
+/** Every member number a run's population's tables list, each table read; and one number none lists. */
+async function numbersOf(run, population) {
+  const numbers = new Set(), marks = [];
+  for (const epoch of population.epochs) {
+    const table = await run.tableAt(population, epoch.epoch_id);
+    if (!table) continue;
+    for (let k = 0; k < table.count; k += 1) {
+      numbers.add(table.numbers[k]);
+      if (table.born?.[k]) marks.push(table.birth_s[k]);
+      if (table.retired?.[k]) marks.push(table.death_s[k]);
+    }
+  }
+  return { numbers: [...numbers, Math.max(-1, ...numbers) + 1], marks };
+}
+
+test("a population's members: each life as a span of the table in force, their places in one read, and touchAll on a run of populations, each as the call it stands beside says, bit for bit (the speed round, again: point 3)", async () => {
+  // Lives: memberSpans, memberRow and memberAliveIn against alive, for every member every table lists and a number none
+  // lists, at every time, every birth and death and a step either side, on both sides: before any table is read (both
+  // say not alive) and after.
+  let compared = 0, populations = 0, plantedFound = false;
+  for (const name of PACKAGES) {
+    for (const run of await runsOf(name)) {
+      if (!run.populations.size || !run.store) continue;
+      const times = await timesOf(run);
+      for (const [id, population] of run.populations) {
+        populations += 1;
+        const ask = (time, side, ids) => {
+          for (const member of ids) {
+            const spans = run.memberSpans(id, time, side);
+            assert.equal(memberAliveIn(spans, memberRow(spans, member), time, side), run.alive(member, time, side), `${name} ${run.id} ${member} at ${time} (${side})`);
+            compared += 1;
+          }
+        };
+        for (const side of ["at", "before"]) ask(times[Math.floor(times.length / 2)], side, [memberId(id, 0), memberId(id, 1)]);
+        const { numbers, marks } = await numbersOf(run, population), ids = [...numbers.map((n) => memberId(id, n)), `${id}:01`, "another"];
+        const sweep = [...new Set([...times, ...marks.flatMap((time) => [before(time), time, after(time)])])].sort((x, y) => x - y);
+        for (const side of ["at", "before"]) for (const time of [...sweep, NaN]) ask(time, side, ids);
+        // Planted: a member's death a step later in the spans in force at it is found there.
+        for (const time of marks) {
+          const spans = run.memberSpans(id, time, "at");
+          if (!spans || plantedFound) continue;
+          for (let row = 0; row < spans.count && !plantedFound; row += 1) {
+            if (spans.death[row] !== time) continue;
+            const member = memberId(id, spans.numbers[row]);
+            spans.death[row] = after(time);
+            plantedFound = memberAliveIn(spans, row, time, "at") !== run.alive(member, time, "at");
+            spans.death[row] = time;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(populations >= 2 && compared > 2000, `${populations} populations, ${compared} comparisons`);
+  assert.ok(plantedFound, "a member's death planted a step later in the spans is found");
+
+  // Places: readPlacesMany against readPlaces for every member of the population on a position track, and one no table
+  // lists, every field bit for bit; each chunk read once for all of them.
+  for (const name of ["populations", "populations-small"]) {
+    const [run] = await runsOf(name), population = [...run.populations.values()][0];
+    const { numbers } = await numbersOf(run, population), sources = numbers.map((n) => placeSource(run, memberId(population.id, n)));
+    assert.ok(sources.every((source) => !source.none && source.member !== undefined), name);
+    const views = { count: 0 }, chunk = run.store.chunk.bind(run.store);
+    run.store.chunk = (...args) => ((views.count += 1), chunk(...args));
+    const many = await readPlacesMany(run, sources), together = views.count;
+    views.count = 0;
+    const one = [];
+    for (const source of sources) one.push(await readPlaces(run, source));
+    for (const [k, source] of sources.entries()) assert.ok(samePlaces(many[k], one[k]), `${name}: ${source.entity}`);
+    assert.ok(together < views.count, `${name}: ${together} chunk views together, ${views.count} one by one`);
+    // Planted: one member's place a step off is found.
+    const k = many.findIndex((places) => places.ok === null || places.ok.some(Boolean)), row = many[k].ok ? many[k].ok.indexOf(1) : 0;
+    many[k].xyz[3 * row] = after(many[k].xyz[3 * row]);
+    assert.ok(!samePlaces(many[k], one[k]), `${name}: a member's place planted a step off is found`);
+  }
+
+  // touchAll on a run of populations: keyed as any other (the sweep of every package, populations among them, holds it
+  // to every touch); here it says the same at some calls, and a key blind to a population's stream is found.
+  {
+    const [run] = await runsOf("populations-small"), times = await timesOf(run), found = await sweepTouch(run, times);
+    assert.equal(found.wrong, null);
+    assert.ok(found.same > 0, "touchAll says the same on a run of populations");
+    const [blind] = await runsOf("populations-small"), streams = new Set([...blind.tracks.values()].filter((track) => track.population).map((track) => track.stream));
+    blind.touchKey(times[0], "at", null);
+    blind.touchPlan = { streams: blind.touchPlan.streams.filter(({ stream }) => !streams.has(stream)), length: blind.touchPlan.length - 5 * streams.size };
+    blind.touchKeys = null;
+    assert.notEqual((await sweepTouch(blind, times)).wrong, null, "a key blind to a population's stream is found");
   }
 });
 

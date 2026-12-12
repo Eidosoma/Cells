@@ -157,6 +157,27 @@ export function aliveIn(spans, entityId, time, side = "at") {
 }
 
 /**
+ * Whether a member of a population is alive at a time, on a side, from its population's spans then (RunView.memberSpans)
+ * and its row of them (memberRow): what `run.alive(memberId, time, side)` says, compared with no call of the run (the
+ * reader's speed round, again). False where the spans are null or undefined (no epoch in force, as outside the run; a
+ * table that cannot be read; one not read yet: `alive` says false of each) or the member is not in the table (row -1).
+ */
+export function memberAliveIn(spans, row, time, side = "at") {
+  if (!spans || !(row >= 0)) return false;
+  return side === "before" ? spans.birth[row] < time && time <= spans.death[row] : spans.birth[row] <= time && time < spans.death[row];
+}
+
+/**
+ * A member's row of its population's spans (RunView.memberSpans): its place in the table in force, or -1 where the id is
+ * no member of that population written the one way, or the table does not list it. A caller works it out once for each
+ * member and each spans: they are the same object for as long as one table is in force.
+ */
+export function memberRow(spans, memberId) {
+  const parts = spans ? memberParts(memberId) : null, number = parts && parts[0] === spans.population ? memberNumber(parts[1]) : null;
+  return number === null ? -1 : standsIn(spans.numbers, number);
+}
+
+/**
  * Whether a declared entity lives at a time, from a run's spans (lifeSpans) at its place in them (RunView.lifePlacesOf):
  * what `lives` says, by the same comparisons, a null birth or death being -Infinity or Infinity there (the same answer at
  * every number; a time that is no number is asked of `lives` by the caller). `place` -1 is an entity whose life the run
@@ -1208,6 +1229,26 @@ class PopulationReader extends DomainReader {
     if (k < 0) return false;
     const birth = table.born && table.born[k] ? table.birth_s[k] : null, death = table.retired && table.retired[k] ? table.death_s[k] : null;
     return side === "before" ? (birth === null || birth < time) && (death === null || time <= death) : (birth === null || birth <= time) && (death === null || time < death);
+  }
+
+  /**
+   * A table's lives as spans (the reader's speed round, again): { population, epoch, count, numbers, birth, death }, its
+   * numbers the table's own column, and each member's birth and death as row k gives them (aliveAt), -Infinity for one
+   * there from the run's start and Infinity for one there to its end. Made once for each table, and the same object after.
+   */
+  spansOf(table) {
+    const kept = (this.tableSpans ??= new WeakMap());
+    let spans = kept.get(table);
+    if (!spans) {
+      const birth = new Float64Array(table.count), death = new Float64Array(table.count);
+      for (let k = 0; k < table.count; k += 1) {
+        birth[k] = table.born && table.born[k] ? table.birth_s[k] : -Infinity;
+        death[k] = table.retired && table.retired[k] ? table.death_s[k] : Infinity;
+      }
+      spans = Object.freeze({ population: this.id, epoch: table.epoch, count: table.count, numbers: table.numbers, birth, death });
+      kept.set(table, spans);
+    }
+    return spans;
   }
 
   /** The member of a number as the first epoch in order that lists it gives it, once the whole check holds the population:
@@ -2423,6 +2464,21 @@ export class RunView {
   }
 
   /**
+   * The lives of a population's members at a time, on a side, as spans of the table of the epoch in force then (the
+   * reader's speed round, again: a member's life a comparison its caller makes, memberAliveIn, and not a call a member a
+   * frame): PopulationReader.spansOf that table, the same object for as long as it is in force; null where the run has
+   * no such population, no epoch is in force (outside the run) or its table cannot be read; undefined while the table is
+   * not read (what it needs is put in `needs`, what it reads in `keep`). A member's row of them is memberRow's.
+   */
+  memberSpans(populationId, time, side = "at", needs = null, keep = null) {
+    const population = this.populations.get(populationId);
+    const epoch = population ? population.epochAt(time, side) : null;
+    if (!epoch) return null;
+    const table = population.tableOf(epoch, needs, keep);
+    return table ? population.spansOf(table) : table;
+  }
+
+  /**
    * Each entity of a list (a track's `entities`) by its place in the run's life spans (lifeSpans), made once for the list:
    * its place; -1 where the run records no life for it (`lives` says false of it); -2 for a member of a population of the
    * run, whose life `lives` reads from its population's table.
@@ -2779,7 +2835,8 @@ export class RunView {
    * kept then is still read: then no track is touched, and `keep` is given the resources kept then. Else every track and
    * domain is touched, and `false`. A touch of a row's chunks reads only rows about the time, and only by which chunk
    * holds them; so two times with the same rows' chunks touch the same resources (the rule is written out in
-   * touchKey). A run of populations (whose members' tables are touched by their lives), a time outside what a stream
+   * touchKey). A run of populations is keyed as any other, with each population's tables read (the reader's speed round,
+   * again: a population's track touches its entry's epoch's table until it is read). A time outside what a stream
    * recorded, and a time whose stream's times are not read yet, are touched whole every time. Nothing is let go here:
    * a resource kept then and let go since is touched again, and needed. `slot` names whose last call it is: "frame" (the
    * default) for the time placed; another (the view's prefetch, "ahead") keeps a last call of its own, so that asking
@@ -2813,11 +2870,12 @@ export class RunView {
    * each stream: its segment's place among its segments (-1: none), whether the time lies between two saved rows, and the
    * cell of the segment's cuts (every chunk's first row, of its times and of every array of its tracks' entries in it)
    * that holds the row before, the row, and the row after. Rows in one cell lie in one chunk of every such array, so a
-   * touch that reads rows about the time reads the same chunks. For each domain: its epoch's place, and how many static
-   * arrays it holds read whole (a domain touches only those it does not hold). Then the side.
+   * touch that reads rows about the time reads the same chunks. For each domain: its epoch's place, how many static
+   * arrays it holds read whole (a domain touches only those it does not hold), and for a population how many of its
+   * epochs' tables it holds (a population's track touches its entry's epoch's table until it is held). Then the side.
    */
   touchKey(time, side, last, slot = null) {
-    if (this.populations.size || !this.store) return null;
+    if (!this.store) return null;
     const plan = (this.touchPlan ??= touchPlanOf(this));
     const pair = () => [new Float64Array(plan.length), new Float64Array(plan.length)];
     const keys = slot ? (slot.keys ??= pair()) : (this.touchKeys ??= pair());
@@ -2850,7 +2908,8 @@ export class RunView {
       const epoch = domain.epochAt(time, side);
       key[at] = epoch ? domain.epochs.indexOf(epoch) : -1;
       key[at + 1] = domain.wholes.size;
-      at += 2;
+      key[at + 2] = domain.tables?.size ?? 0;
+      at += 3;
     }
     key[at] = side === "before" ? 1 : 0;
     // The same as the last only where every number is: compared here, so that the caller compares the arrays by identity.
@@ -3393,7 +3452,7 @@ function frameLayoutOf(run) {
 /**
  * What `touchKey` reads of a run, made once: for each of its streams, each segment's cuts (an Int32Array, in increasing
  * order, of the first row of every chunk of the segment's times and of every array of every track's entry in that
- * segment); and the length of the key (five numbers a stream, two a domain, and the side).
+ * segment); and the length of the key (five numbers a stream, three a domain, and the side).
  */
 function touchPlanOf(run) {
   const streams = [];
@@ -3414,7 +3473,7 @@ function touchPlanOf(run) {
     }
     streams.push({ stream, cuts });
   }
-  return { streams, length: 5 * streams.length + 2 * run.domains.size + 1 };
+  return { streams, length: 5 * streams.length + 3 * run.domains.size + 1 };
 }
 
 /** Which cell of a segment's cuts holds a row: the place of the last cut at or before it (-1 before the first). */
