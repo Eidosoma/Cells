@@ -138,7 +138,9 @@ under 0.01 s, and none compiles or runs a world: the whole file, 46 tests (9 Dec
 The four additions to an opening (approved by the lead on 10 December 2026) add nine ids: a test
 of their writing (0.03 s), and twelve rows of refusal in place of the four that refused them as
 fields the document does not name (each under 0.005 s); none compiles or runs a world
-(10 December 2026).
+(10 December 2026). Claim 16 (continuum replay v2 @3 / 0.4.0 pure-host exporter, conservation,
+hints, and B1-B5 regressions) adds four ids (< 0.9 s total cold 1-core, 0 JAX imports/compilations;
+12 December 2026).
 """
 
 import ast
@@ -149,10 +151,13 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
+from typing import NamedTuple
 
 import numpy as np
 import pytest
 
+from cells.records import continuum_replay as crep
 from cells.records import spatial_replay as rec
 from cells.records import spatial_replay_contract as C
 from cells.records import spatial_replay_validate as V
@@ -1558,6 +1563,9 @@ def test_the_recorder_and_the_validator_import_no_engine_code():
     recorder = (here / "spatial_replay.py").read_text()
     allowed = {"numpy", "cells.records.spatial_replay_validate", *SIBLINGS}
     assert outside(recorder, allowed) == set()
+    continuum = (here / "continuum_replay.py").read_text()
+    allowed_continuum = allowed | {"cells.records.spatial_replay"}
+    assert outside(continuum, allowed_continuum) == set()
     for name in ("spatial_replay_validate", "spatial_replay_contract", "spatial_replay_npy"):
         assert outside((here / f"{name}.py").read_text(), SIBLINGS) == set(), name
     for plant in ("import jax", "from cells.models import x", "from cells.records import io"):
@@ -1568,6 +1576,7 @@ def test_the_recorder_and_the_validator_import_no_engine_code():
         "import cells.records.spatial_replay_validate\n"
         "first = sorted(m for m in ('numpy', 'jax') if m in sys.modules)\n"
         "import cells.records.spatial_replay\n"
+        "import cells.records.continuum_replay\n"
         "engine = sorted(m for m in sys.modules if m.startswith('cells.') and not m.startswith("
         "('cells.records', 'cells.execution.blas_threads')) and m != 'cells.execution')\n"
         "print(first, 'jax' in sys.modules, engine)\n"
@@ -3304,3 +3313,518 @@ def test_a_large_sheet_is_written_through_its_populations(tmp_path):
     # its retirement; 2 and 3 from their birth).
     masks = [entry["arrays"].get("validity") for entry in tracks["cell-area"]]
     assert masks == [None, None] and cells["epochs"][1]["member_count"] == 3
+
+
+# ------------------------------------------------------------------ 16. continuum replay (@3)
+
+
+class _SynthContinuumState(NamedTuple):
+    field_step_count: np.ndarray
+    field_amount_fmol: np.ndarray
+    field_sampled_concentration_mM: np.ndarray
+    field_anchored_voxels: np.ndarray
+    field_last_interval_slot_debit_fmol: np.ndarray
+    amount: np.ndarray
+    rotor_angle_rad: np.ndarray
+
+
+def _continuum_spec(*, k_exch=2, swap_ports=False, rotor_controls=None):
+    """Minimal pure-dict 3D continuum spec (3x2x2 grid, 2 cells, 2 ports, 2 rotors; zero JAX)."""
+    mems = (
+        [
+            {"id": "mem_0", "inside": "cell_1", "outside": "port_0"},
+            {"id": "mem_1", "inside": "cell_0", "outside": "port_1"},
+        ]
+        if swap_ports
+        else [
+            {"id": "mem_0", "inside": "cell_0", "outside": "port_0"},
+            {"id": "mem_1", "inside": "cell_1", "outside": "port_1"},
+        ]
+    )
+    bounds = {
+        fk: {"kind": "neumann"} for fk in ("x_low", "x_high", "y_low", "y_high", "z_low", "z_high")
+    }
+    return {
+        "model": {
+            "id": "cells.model.resolved_pump_composite@1",
+            "inner_model": "cells.model.resolved_pump_tissue@3",
+            "species": [{"id": "Sugar"}, {"id": "Water"}, {"id": "ATP"}],
+            "cells": [
+                {
+                    "id": f"cell_{i}",
+                    "volume_pL": 1e-3,
+                    "initial_amount_fmol": {"Sugar": 1e-3, "Water": 55.0, "ATP": 4e-3},
+                }
+                for i in range(2)
+            ],
+            "membranes": mems,
+            "transporters": {
+                "populations": [
+                    {"id": f"mot_{i}", "host": f"mem_{i}", "law": "cells.cycle.ion_rotary_serial@1"}
+                    for i in range(2)
+                ],
+                "rotors": [
+                    {"id": f"rot_{i}", "host": f"mem_{i}", "turned_by": f"mot_{i}"}
+                    for i in range(2)
+                ],
+            },
+            "operators": [
+                {
+                    "law": "cells.operator.continuum_field_exchange@1",
+                    "overlap_mode": "volume_partitioned",
+                    "grid": {
+                        "shape": [3, 2, 2],
+                        "low_m": [0.0, 0.0, 0.0],
+                        "spacing_m": [1e-6, 1e-6, 1e-6],
+                        "boundaries": bounds,
+                    },
+                    "species": [{"id": "Sugar"}, {"id": "Water"}],
+                    "ports": [
+                        {
+                            "id": "p_0",
+                            "outside_node": "port_0",
+                            "exchange_interval_steps": k_exch,
+                            "initial_position_m": [0.5e-6, 0.5e-6, 0.5e-6],
+                        },
+                        {
+                            "id": "p_1",
+                            "outside_node": "port_1",
+                            "exchange_interval_steps": k_exch,
+                            "initial_position_m": [2.5e-6, 1.5e-6, 1.5e-6],
+                        },
+                    ],
+                }
+            ],
+        },
+        "experiment": {
+            "end_time": 2e-4,
+            "rotor_controls": rotor_controls
+            if rotor_controls is not None
+            else [
+                {"rotor_id": f"rot_{i}", "direction": [{"time": 0.0, "direction": 1}]}
+                for i in range(2)
+            ],
+        },
+        "execution": {
+            "dt": 5e-5,
+            "solver": "cells.solver.imex_ars222_face_electromigration@1",
+            "precision": "float64",
+            "backend": "cpu",
+            "jit": False,
+        },
+    }
+
+
+def _continuum_metadata():
+    return crep.ContinuumPackageMetadata(
+        experiment={
+            "id": "synthetic-continuum",
+            "title": "Synthetic pure-host continuum test",
+            "question": "Does ContinuumReplayRecorder preserve conservation and @3 contracts?",
+            "description": "Synthetic pure-NumPy 3D continuum history with invented numbers.",
+            "status": "Synthetic unit test fixture: not judged",
+            "judgement": {"judged": False},
+        },
+        subjects=[{"id": "synth-cells", "label": "Two synthetic cells", "taxon": 83333}],
+        provenance={"says": "Written by tests/unit/test_spatial_replay_recorder.py."},
+        visibility="public",
+        licence="MIT",
+        created_utc=CREATED,
+        source=rec.producer_source("Synthetic continuum test", "1.0", clean=True),
+    )
+
+
+def _continuum_state(step, *, grid_amt=None, sampled=None, voxels=None, debits=None, angle=None):
+    base_grid = np.empty((2, 2, 2, 3), dtype=np.float64)
+    base_grid[0] = 4e-3 + 1e-4 * step
+    base_grid[1] = 55.0
+    return _SynthContinuumState(
+        field_step_count=np.int64(step),
+        field_amount_fmol=base_grid if grid_amt is None else np.asarray(grid_amt, np.float64),
+        field_sampled_concentration_mM=(
+            np.array([[4.125 + 0.25 * step, 4.375 + 0.25 * step], [55000.0, 55000.0]])
+            if sampled is None
+            else np.asarray(sampled, np.float64)
+        ),
+        field_anchored_voxels=(
+            np.array([[0, 1], [10, 11]], dtype=np.int64)
+            if voxels is None
+            else np.asarray(voxels, np.int64)
+        ),
+        field_last_interval_slot_debit_fmol=(
+            np.zeros((2, 2, 2), dtype=np.float64)
+            if debits is None
+            else np.asarray(debits, np.float64)
+        ),
+        amount=np.array([[1e-3, 1e-3], [55.0, 55.0], [4e-3 + 1e-4 * step, 4e-3]]),
+        rotor_angle_rad=(
+            np.array([0.25 * step, 0.125 * step], dtype=np.float64)
+            if angle is None
+            else np.asarray(angle, np.float64)
+        ),
+    )
+
+
+def _continuum_segment(end_time, state, *, propulsion=None, observations=None):
+    return SimpleNamespace(
+        end_time=end_time,
+        end_step=int(state.field_step_count),
+        checkpoint=SimpleNamespace(state=state),
+        propulsion=propulsion,
+        observations=observations,
+        field_readout=None,
+        port_positions=None,
+    )
+
+
+def test_continuum_replay_pure_host_package_conservation_and_hints(tmp_path):
+    """Pure-host 3D continuum export: @3 schema/capabilities, bit-for-bit exchange & sampled_from,
+    rod_bacterium + phase_attachment@1 + events@1, presentation@3 hints, and check_replay_package.
+    """
+    spec = _continuum_spec(k_exch=2)
+    geoms = {
+        f"cell_{i}": crep.BodyGeometrySpec(
+            cell_id=f"cell_{i}",
+            shape_kind="capsule",
+            radius_m=0.35e-6,
+            length_m=1.1e-6,
+            axis=(1.0, 0.0, 0.0),
+            body_model_kind="rod_bacterium",
+            taxon=83333,
+            stands_for="cell_membrane",
+            envelope_track_species="Sugar",
+            cytoplasm_track_species="ATP",
+        )
+        for i in range(2)
+    }
+    opts = crep.ContinuumReplayOptions(
+        run_id="synth-run",
+        run_label="Synthetic pure-host continuum run",
+        include_intracellular_species=("ATP",),
+        primary_field_species="Sugar",
+        focal_cell_id="cell_0",
+        body_geometry=geoms,
+    )
+    rot_i = {"cell_0": np.eye(3), "cell_1": np.eye(3)}
+    voxels_1 = np.array([[0, 1], [10, 11]], dtype=np.int64)
+    voxels_2 = np.array([[1, 2], [9, 10]], dtype=np.int64)
+    debits_1 = np.array(
+        [[[0.125, -0.0625], [0.25, 0.03125]], [[0.0, 0.0], [-0.015625, 0.015625]]],
+        dtype=np.float64,
+    )
+    debits_2 = np.array(
+        [[[-0.25, 0.5], [0.0625, -0.125]], [[0.03125, -0.03125], [0.0, 0.0]]],
+        dtype=np.float64,
+    )
+    # Intentionally distinct from grid_amt / v_vox (4.0, 4.2, 4.4 mM) to prove zero recomputation.
+    samp_0 = np.array([[7.25, 8.5], [55000.0, 55000.0]], dtype=np.float64)
+    samp_1 = np.array([[6.75, 9.125], [55000.0, 55000.0]], dtype=np.float64)
+    samp_2 = np.array([[5.875, 9.625], [55000.0, 55000.0]], dtype=np.float64)
+    s0 = _continuum_state(0, sampled=samp_0, voxels=voxels_1)
+    s2 = _continuum_state(2, sampled=samp_1, voxels=voxels_1, debits=debits_1)
+    s4 = _continuum_state(4, sampled=samp_2, voxels=voxels_2, debits=debits_2)
+
+    pkg = tmp_path / "continuum-pkg"
+    with crep.ContinuumReplayRecorder(pkg, spec, metadata=_continuum_metadata(), options=opts) as r:
+        r.record_initial(
+            0.0,
+            s0,
+            context=crep.LiveStepContext(
+                cell_orientations_so3=rot_i, rotor_speeds_rad_s={"rot_0": 12.0, "rot_1": 8.0}
+            ),
+        )
+        r.record_live_segment(
+            _continuum_segment(1e-4, s2),
+            context=crep.LiveStepContext(
+                port_positions_m={"p_0": [0.7e-6, 0.5e-6, 0.5e-6]},
+                cell_orientations_so3=rot_i,
+                rotor_speeds_rad_s={"rot_0": 12.0, "rot_1": 8.0},
+            ),
+        )
+        r.record_live_control_event(
+            1e-4,
+            control_snapshot=SimpleNamespace(
+                directions={"rot_0": -1, "rot_1": 1},
+                torque={"rot_0": 0.0, "rot_1": 0.0},
+                locked={"rot_0": 0, "rot_1": 0},
+            ),
+            cell_orientations_so3=rot_i,
+            rotor_speeds_rad_s={"rot_0": -12.0, "rot_1": 8.0},
+        )
+        r.record_live_segment(
+            _continuum_segment(2e-4, s4),
+            context=crep.LiveStepContext(
+                port_positions_m={"p_0": [0.9e-6, 0.5e-6, 0.5e-6]},
+                cell_orientations_so3=rot_i,
+                rotor_speeds_rad_s={"rot_0": -12.0, "rot_1": 8.0},
+            ),
+        )
+        report = r.finalize()
+
+    assert [report["readable"], report["problems"], report["notes"]] == [True, [], []]
+    checked = V.check(pkg)
+    assert [checked["readable"], checked["problems"], checked["notes"]] == [True, [], []]
+    cli = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(ROOT / "visualizer/tools/check_replay_package.py"),
+            str(pkg),
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert cli.returncode == 0, cli.stderr
+    cli_report = json.loads(cli.stdout)
+    assert [cli_report["readable"], cli_report["problems"], cli_report["notes"]] == [True, [], []]
+
+    manifest = json.loads((pkg / C.MANIFEST_FILE).read_bytes())
+    assert manifest["format"] == C.PACKAGE_FORMAT
+    assert manifest["schema_version"] == C.SCHEMA_VERSION
+    assert manifest["level"] == "source"
+    assert manifest["provenance"]["recorder"] == {
+        "module": "cells.records.continuum_replay",
+        "version": "0.4.0",
+    }
+
+    tracks, view = entries(pkg, "synth-run")
+    needed = {
+        "field_grid@1",
+        "field_exchange@1",
+        "body_model@1",
+        "phase_attachment@1",
+        "events@1",
+        "raw_binary@1",
+    }
+    assert needed <= set(view["required_capabilities"])
+    assert [bm["kind"] for bm in view["body_models"]] == ["rod_bacterium", "rod_bacterium"]
+    assert any("phase_attachment" in frame for frame in view["frames"])
+
+    # Bit-for-bit exchange cells and debits (row 0 masked, rows 1..2 exact synthetic debits).
+    for si, sp in enumerate(("Sugar", "Water")):
+        ex_arr = tracks[f"exchange-{sp}"][0]["arrays"]
+        assert stored(pkg, ex_arr["validity"], "synth-run").tolist() == [[0, 0], [1, 1], [1, 1]]
+        got_cells = stored(pkg, ex_arr["cell"], "synth-run")
+        got_amts = stored(pkg, ex_arr["amount"], "synth-run")
+        assert got_cells[1].tobytes() == voxels_1.astype(np.uint32).tobytes()
+        assert got_cells[2].tobytes() == voxels_2.astype(np.uint32).tobytes()
+        assert got_amts[0].tolist() == [[0.0, 0.0], [0.0, 0.0]]
+        assert got_amts[1].tobytes() == debits_1[si].tobytes()
+        assert got_amts[2].tobytes() == debits_2[si].tobytes()
+
+    # sampled_from matches raw recorded samples bit-for-bit without recomputation from the grid.
+    samp_track = next(t for t in view["tracks"] if t["track_id"] == "sampled-conc-Sugar")
+    assert samp_track["quantity"]["sampled_from"] == {"field_id": "field-conc-Sugar"}
+    s0_vals = stored(pkg, tracks["sampled-conc-Sugar"][0]["arrays"]["value"], "synth-run")
+    s1_vals = stored(pkg, tracks["sampled-conc-Sugar"][1]["arrays"]["value"], "synth-run")
+    assert s0_vals.tobytes() == np.stack([samp_0[0], samp_1[0]], axis=0).tobytes()
+    assert s1_vals.tobytes() == np.stack([samp_1[0], samp_2[0]], axis=0).tobytes()
+
+    # presentation.json @3 opening hints (fields, exchange, trails_of, select) + charts.
+    pres = json.loads((pkg / C.PRESENTATION_FILE).read_bytes())
+    assert pres["format"] == C.PRESENTATION_FORMAT
+    opening = pres["opening"]
+    assert opening["fields"] == [{"field_id": "field-conc-Sugar", "drawn": ["volume"]}]
+    assert opening["exchange"] == {"track_id": "exchange-Sugar"}
+    assert opening["trails_of"] == "cell_0"
+    assert opening["select"] == "cell_0"
+    assert len(pres["charts"]) >= 2
+
+    # wave2_coupled_swimmers.py imports engine modules (loading JAX), so verify syntax via AST only.
+    driver_src = (ROOT / "validation/spatial_replay/wave2_coupled_swimmers.py").read_text()
+    assert "cells.records.continuum_replay" in imported(driver_src)
+
+
+def test_continuum_replay_refuses_skipped_exchange_boundary_and_mid_interval_start(tmp_path):
+    """B1 / Lean Finding 1: skipping an exchange boundary (steps 0,2,3,4 -> 8 skipping 6) or
+    starting mid-interval (step 1) must fail closed and delete staging."""
+    spec = _continuum_spec(k_exch=2)
+    meta = _continuum_metadata()
+    dt = 5e-5
+
+    # Case 1: steps 0, 2, 3, 4 succeed, then jumping to step 8 (skipping boundary 6) fails closed.
+    pkg_skip = tmp_path / "skip-6"
+    reached = []
+    with pytest.raises(crep.RecordingRefused, match="skipped exchange-interval boundary"):
+        with crep.ContinuumReplayRecorder(pkg_skip, spec, metadata=meta) as r:
+            r.record_initial(0.0, _continuum_state(0))
+            for step in (2, 3, 4, 8):
+                r.record_live_segment(_continuum_segment(step * dt, _continuum_state(step)))
+                reached.append(step)
+    assert reached == [2, 3, 4]
+    assert list(tmp_path.iterdir()) == []
+
+    # Case 2: mid-interval record_initial (step 1 when k_exch == 2) fails closed.
+    pkg_mid = tmp_path / "mid-init"
+    with pytest.raises(crep.RecordingRefused, match="exchange-interval boundary"):
+        with crep.ContinuumReplayRecorder(pkg_mid, spec, metadata=meta) as r:
+            r.record_initial(dt, _continuum_state(1))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_continuum_replay_partial_exchange_stride_flush_timestamp_and_parity(tmp_path):
+    """B2 / Lean Finding 2: finalizing mid-stride stamps the last exchange boundary time (NEVER
+    the trailing mid-interval bodies time) and matches dense cumulative exchange bit-for-bit."""
+    spec = _continuum_spec(k_exch=2)
+    meta = _continuum_metadata()
+    dt = 5e-5
+    d2 = np.array([[[0.5, -0.25], [0.125, 0.0625]], [[0.0, 0.0], [0.25, -0.125]]], np.float64)
+    d4 = np.array([[[0.25, 0.125], [-0.0625, 0.5]], [[0.0625, 0.0], [0.0, 0.125]]], np.float64)
+    d6 = np.array([[[-0.125, 0.25], [0.25, -0.25]], [[0.0, -0.0625], [0.125, 0.0]]], np.float64)
+    vox_a = np.array([[0, 1], [10, 11]], dtype=np.int64)
+    vox_b = np.array([[1, 2], [9, 10]], dtype=np.int64)
+
+    def _record(folder, steps_and_states, stride):
+        opts = crep.ContinuumReplayOptions(exchange_stride_intervals=stride)
+        with crep.ContinuumReplayRecorder(folder, spec, metadata=meta, options=opts) as r:
+            t0, st0 = steps_and_states[0]
+            r.record_initial(t0, st0)
+            for t_s, st in steps_and_states[1:]:
+                r.record_live_segment(_continuum_segment(t_s, st))
+            rep = r.finalize()
+        assert [rep["readable"], rep["problems"], rep["notes"]] == [True, [], []]
+
+    def _cumulative_by_port_voxel(folder, species):
+        tracks, _ = entries(folder, "run-0")
+        arrs = tracks[f"exchange-{species}"][0]["arrays"]
+        cells = stored(folder, arrs["cell"], "run-0")
+        amts = stored(folder, arrs["amount"], "run-0")
+        valid = stored(folder, arrs["validity"], "run-0")
+        totals = [{}, {}]
+        for row in range(cells.shape[0]):
+            for p in range(cells.shape[1]):
+                if not valid[row, p]:
+                    continue
+                for k in range(cells.shape[2]):
+                    v = int(cells[row, p, k])
+                    totals[p][v] = totals[p].get(v, 0.0) + float(amts[row, p, k])
+        return [{v: val for v, val in sorted(d.items()) if val != 0.0} for d in totals]
+
+    # Single completed interval + trailing mid-interval body step: steps 0, 2, 3 (stride=2).
+    short_seq = [
+        (0.0, _continuum_state(0, voxels=vox_a)),
+        (2 * dt, _continuum_state(2, voxels=vox_a, debits=d2)),
+        (3 * dt, _continuum_state(3, voxels=vox_a, debits=d2)),
+    ]
+    _record(tmp_path / "short-dense", short_seq, stride=1)
+    _record(tmp_path / "short-strided", short_seq, stride=2)
+    assert stored(tmp_path / "short-strided", "bodies-time-s0", "run-0").tolist() == [
+        0.0,
+        2 * dt,
+        3 * dt,
+    ]
+    assert stored(tmp_path / "short-strided", "field-time-s0", "run-0").tolist() == [0.0, 2 * dt]
+    assert stored(tmp_path / "short-strided", "exchange-time-s0", "run-0").tolist() == [0.0, 2 * dt]
+    for sp in ("Sugar", "Water"):
+        got = _cumulative_by_port_voxel(tmp_path / "short-strided", sp)
+        ref = _cumulative_by_port_voxel(tmp_path / "short-dense", sp)
+        assert [
+            {v: bits(val) for v, val in d.items()} for d in got
+        ] == [{v: bits(val) for v, val in d.items()} for d in ref]
+
+    # Full 2-interval stride + trailing 1-interval partial stride + mid-interval step: 0,2,4,6,7.
+    long_seq = [
+        (0.0, _continuum_state(0, voxels=vox_a)),
+        (2 * dt, _continuum_state(2, voxels=vox_a, debits=d2)),
+        (4 * dt, _continuum_state(4, voxels=vox_b, debits=d4)),
+        (6 * dt, _continuum_state(6, voxels=vox_a, debits=d6)),
+        (7 * dt, _continuum_state(7, voxels=vox_a, debits=d6)),
+    ]
+    _record(tmp_path / "long-dense", long_seq, stride=1)
+    _record(tmp_path / "long-strided", long_seq, stride=2)
+    assert stored(tmp_path / "long-strided", "exchange-time-s0", "run-0").tolist() == [
+        0.0,
+        4 * dt,
+        6 * dt,
+    ]
+    for sp in ("Sugar", "Water"):
+        got = _cumulative_by_port_voxel(tmp_path / "long-strided", sp)
+        ref = _cumulative_by_port_voxel(tmp_path / "long-dense", sp)
+        assert [
+            {v: bits(val) for v, val in d.items()} for d in got
+        ] == [{v: bits(val) for v, val in d.items()} for d in ref]
+
+
+def test_continuum_replay_b3_b4_b5_regressions(tmp_path):
+    """Regressions for B3 (swapped port ownership propulsion rotation), B4 (offline scheduled
+    rotor control switch preserving right-limit rotor_speed), and B5 (up-front option checks)."""
+    meta = _continuum_metadata()
+    dt = 5e-5
+
+    # B3: p_0 -> cell_1 (+90 deg about z), p_1 -> cell_0 (identity); body v = [1, 0, 0] um/s.
+    spec_b3 = _continuum_spec(k_exch=2, swap_ports=True)
+    rot_z90 = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    orients = {"cell_0": np.eye(3), "cell_1": rot_z90}
+    prop = {
+        cid: SimpleNamespace(
+            linear_velocity_m_per_s=np.array([1e-6, 0.0, 0.0], dtype=np.float64),
+            frame="body",
+            total_viscous_power_pJ_s=0.5,
+            rotor_ids=(),
+            rotor_speed_rad_s=None,
+        )
+        for cid in ("cell_0", "cell_1")
+    }
+    b3_dir = tmp_path / "b3"
+    with crep.ContinuumReplayRecorder(b3_dir, spec_b3, metadata=meta) as r:
+        r.record_initial(
+            0.0,
+            _continuum_state(0),
+            context=crep.LiveStepContext(cell_orientations_so3=orients, propulsion=prop),
+        )
+        r.record_live_segment(
+            _continuum_segment(2 * dt, _continuum_state(2), propulsion=prop),
+            context=crep.LiveStepContext(cell_orientations_so3=orients, propulsion=prop),
+        )
+        assert r.finalize()["problems"] == []
+    vel = stored(b3_dir, "body-velocity-value-s0", "run-0")
+    assert np.allclose(vel[:, 0], [1.0, 0.0, 0.0], atol=1e-15, rtol=0.0)
+    assert np.allclose(vel[:, 1], [0.0, 1.0, 0.0], atol=1e-15, rtol=0.0)
+
+    # B4: offline record_window at scheduled rotor switch preserves observed right-limit speed.
+    spec_b4 = _continuum_spec(
+        k_exch=2,
+        rotor_controls=[
+            {
+                "rotor_id": "rot_0",
+                "direction": [{"time": 0.0, "direction": 1}, {"time": 2 * dt, "direction": -1}],
+            },
+            {"rotor_id": "rot_1", "direction": [{"time": 0.0, "direction": 1}]},
+        ],
+    )
+    states = [_continuum_state(step) for step in (0, 2, 4)]
+    history = _SynthContinuumState(
+        *(np.stack([getattr(st, f) for st in states], axis=0) for f in _SynthContinuumState._fields)
+    )
+    win_times = np.array([0.0, 2 * dt, 4 * dt], dtype=np.float64)
+    obs = SimpleNamespace(
+        times=win_times,
+        rotor_speed_rad_s=np.array([[10.0, 5.0], [-10.0, 5.0], [-10.0, 5.0]], dtype=np.float64),
+    )
+    win = SimpleNamespace(times=win_times, history=history, observations=obs, start_step=0)
+    b4_dir = tmp_path / "b4"
+    assert crep.export_continuum_replay(b4_dir, spec_b4, win, metadata=meta)["problems"] == []
+    tracks_b4, _ = entries(b4_dir, "run-0")
+    rs_s0, rs_s1 = (entry["arrays"] for entry in tracks_b4["rotor-speed"])
+    assert stored(b4_dir, rs_s0["value"], "run-0").tolist() == [[10.0, 5.0], [0.0, 0.0]]
+    assert stored(b4_dir, rs_s0["validity"], "run-0").tolist() == [[1, 1], [0, 0]]
+    assert stored(b4_dir, rs_s1["value"], "run-0").tolist() == [[-10.0, 5.0], [-10.0, 5.0]]
+    assert "validity" not in rs_s1
+
+    # B5: unvalidated primary_field_species / focal_cell_id refused up front before staging.
+    spec_b5 = _continuum_spec(k_exch=2)
+    b5_root = tmp_path / "b5"
+    b5_root.mkdir()
+    for bad_opts, match in (
+        (crep.ContinuumReplayOptions(primary_field_species="pH"), "primary_field_species='pH'"),
+        (
+            crep.ContinuumReplayOptions(primary_field_species="Sugra"),
+            "primary_field_species='Sugra'",
+        ),
+        (crep.ContinuumReplayOptions(focal_cell_id="cell_999"), "focal_cell_id='cell_999'"),
+        (crep.ContinuumReplayOptions(focal_cell_id=""), "focal_cell_id"),
+    ):
+        with pytest.raises(crep.RecordingRefused, match=match):
+            crep.ContinuumReplayRecorder(b5_root / "bad", spec_b5, metadata=meta, options=bad_opts)
+    assert list(b5_root.iterdir()) == []

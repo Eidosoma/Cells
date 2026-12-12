@@ -6,8 +6,9 @@ Engine models run (AGENTS.md): ``cells.model.resolved_pump_composite@1`` wrappin
 ``cells.operator.local_species_reactions@1`` (extended reversible saturable kinetics),
 ``cells.binding.rapid_binding@1``, ``cells.kind.passive_routes@1``, and
 ``cells.kind.transporter@1`` (coupled two-shaft ``cells.cycle.ion_rotary_serial@1`` rotors with
-``trapezoid_nonnegative@1`` heat booking), advanced via ``LiveMotorSession`` with an 8x8 SI
-``GrandResistanceCoupling`` and exported incrementally via ``cells.records.continuum_replay``.
+``cells.heat.trapezoid_nonnegative@1`` heat booking), advanced via ``LiveMotorSession`` with
+an 8x8 SI ``GrandResistanceCoupling`` and exported incrementally via
+``cells.records.continuum_replay``.
 
 Usage:
     PYTHONPATH=src python -m validation.spatial_replay.wave2_coupled_swimmers OUT \\
