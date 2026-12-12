@@ -5551,11 +5551,14 @@ def _diffusion_1d_cn_substep_increment(
     has_dir_low = bc_low == BC_DIRICHLET
     has_dir_high = bc_high == BC_DIRICHLET
 
-    in_vox_ok = xp.all(_increment_pos_ok(nb, d_arr, xp=xp))
+    n0_pos_mask = _increment_pos_ok(nb, d_arr, xp=xp)
+    in_vox_ok = xp.all(n0_pos_mask)
     n0_raw = nb + d_arr
-    safe_n0 = xp.where(_increment_pos_ok(nb, d_arr, xp=xp), n0_raw, 1.0)
-    safe_n_bc_l = xp.where(has_dir_low & xp.isfinite(n_bc_l) & (n_bc_l > 0.0), n_bc_l, 1.0)
-    safe_n_bc_h = xp.where(has_dir_high & xp.isfinite(n_bc_h) & (n_bc_h > 0.0), n_bc_h, 1.0)
+    safe_n0 = xp.where(n0_pos_mask, n0_raw, 1.0)
+    dir_l_ok = has_dir_low & xp.isfinite(n_bc_l) & (n_bc_l > 0.0)
+    dir_h_ok = has_dir_high & xp.isfinite(n_bc_h) & (n_bc_h > 0.0)
+    safe_n_bc_l = xp.where(dir_l_ok, n_bc_l, 1.0)
+    safe_n_bc_h = xp.where(dir_h_ok, n_bc_h, 1.0)
 
     if has_reservoirs:
         has_res_low = bc_low == BC_FINITE_RESERVOIR
@@ -5611,6 +5614,22 @@ def _diffusion_1d_cn_substep_increment(
         u_ext_h0_d = xp.where(has_res_high, u_res_h0_d[:, None, None, None], d_bc_h)
         n_ext_l0 = xp.where(has_res_low, n_res_eq_l0[:, None, None, None], safe_n_bc_l)
         n_ext_h0 = xp.where(has_res_high, n_res_eq_h0[:, None, None, None], safe_n_bc_h)
+        res_l0_ok = (
+            has_res_low
+            & xp.isfinite(n_res_l0)
+            & (n_res_l0 > 0.0)
+            & xp.isfinite(v_res_low)
+            & (v_res_low > 0.0)
+        )
+        res_h0_ok = (
+            has_res_high
+            & xp.isfinite(n_res_h0)
+            & (n_res_h0 > 0.0)
+            & xp.isfinite(v_res_high)
+            & (v_res_high > 0.0)
+        )
+        ext_l0_ok = xp.where(has_res_low, res_l0_ok[:, None, None, None], dir_l_ok)
+        ext_h0_ok = xp.where(has_res_high, res_h0_ok[:, None, None, None], dir_h_ok)
     else:
         has_res_low = False
         has_res_high = False
@@ -5621,6 +5640,8 @@ def _diffusion_1d_cn_substep_increment(
         u_ext_h0_d = d_bc_h
         n_ext_l0 = safe_n_bc_l
         n_ext_h0 = safe_n_bc_h
+        ext_l0_ok = dir_l_ok
+        ext_h0_ok = dir_h_ok
 
     r_bc_l = xp.where(has_ext_low, 2.0 * r, 0.0)
     r_bc_h = xp.where(has_ext_high, 2.0 * r, 0.0)
@@ -5635,10 +5656,39 @@ def _diffusion_1d_cn_substep_increment(
         star_pos_mask = _increment_pos_ok(nb, d_star, xp=xp)
         safe_n_star = xp.where(star_pos_mask, nb + d_star, 1.0)
         w_self = 1.0 - r_bc_l - r_bc_h
+        ee_self_ok = n0_pos_mask & star_pos_mask
+        ee_low_ok = ext_l0_ok & star_pos_mask
+        ee_high_ok = ext_h0_ok & star_pos_mask
         q_ee_vox = (
-            xp.maximum(0.0, w_self) * _n_dst_phi_delta(safe_n0, safe_n_star, -delta_ee, xp=xp)
-            + r_bc_l * _n_dst_phi_delta(n_ext_l0, safe_n_star, u_ext_l0_d - d_star, xp=xp)
-            + r_bc_h * _n_dst_phi_delta(n_ext_h0, safe_n_star, u_ext_h0_d - d_star, xp=xp)
+            xp.maximum(0.0, w_self)
+            * _n_dst_phi_delta(
+                xp.where(ee_self_ok, safe_n0, 1.0),
+                xp.where(ee_self_ok, safe_n_star, 1.0),
+                xp.where(ee_self_ok, -delta_ee, 0.0),
+                xp=xp,
+            )
+            + xp.where(
+                has_ext_low,
+                r_bc_l
+                * _n_dst_phi_delta(
+                    xp.where(ee_low_ok, n_ext_l0, 1.0),
+                    xp.where(ee_low_ok, safe_n_star, 1.0),
+                    xp.where(ee_low_ok, u_ext_l0_d - d_star, 0.0),
+                    xp=xp,
+                ),
+                0.0,
+            )
+            + xp.where(
+                has_ext_high,
+                r_bc_h
+                * _n_dst_phi_delta(
+                    xp.where(ee_high_ok, n_ext_h0, 1.0),
+                    xp.where(ee_high_ok, safe_n_star, 1.0),
+                    xp.where(ee_high_ok, u_ext_h0_d - d_star, 0.0),
+                    xp=xp,
+                ),
+                0.0,
+            )
         )
         m_int_ee = None
         m_wrap_ee = xp.zeros_like(m_low_ee)
@@ -5668,31 +5718,66 @@ def _diffusion_1d_cn_substep_increment(
         )
         n_right = xp.concatenate((safe_n0[..., 1:], n_right_n), axis=-1)
 
+        n_left_0_ok = xp.where(
+            is_periodic, n0_pos_mask[..., -1:], xp.where(has_ext_low, ext_l0_ok, n0_pos_mask[..., :1])
+        )
+        n_left_ok = xp.concatenate((n_left_0_ok, n0_pos_mask[..., :-1]), axis=-1)
+        n_right_n_ok = xp.where(
+            is_periodic, n0_pos_mask[..., :1], xp.where(has_ext_high, ext_h0_ok, n0_pos_mask[..., -1:])
+        )
+        n_right_ok = xp.concatenate((n0_pos_mask[..., 1:], n_right_n_ok), axis=-1)
+
         idx_line = xp.arange(n)[None, None, None, :]
         w_left = xp.where(idx_line == 0, xp.where(is_periodic, r, r_bc_l), r)
         w_right = xp.where(idx_line == (n - 1), xp.where(is_periodic, r, r_bc_h), r)
         w_self = 1.0 - w_left - w_right
+        ee_self_ok = n0_pos_mask & star_pos_mask
+        ee_left_ok = n_left_ok & star_pos_mask
+        ee_right_ok = n_right_ok & star_pos_mask
         q_ee_vox = (
-            xp.maximum(0.0, w_self) * _n_dst_phi_delta(safe_n0, safe_n_star, -delta_ee, xp=xp)
-            + w_left * _n_dst_phi_delta(n_left, safe_n_star, d_left - d_star, xp=xp)
-            + w_right * _n_dst_phi_delta(n_right, safe_n_star, d_right - d_star, xp=xp)
+            xp.maximum(0.0, w_self)
+            * _n_dst_phi_delta(
+                xp.where(ee_self_ok, safe_n0, 1.0),
+                xp.where(ee_self_ok, safe_n_star, 1.0),
+                xp.where(ee_self_ok, -delta_ee, 0.0),
+                xp=xp,
+            )
+            + w_left
+            * _n_dst_phi_delta(
+                xp.where(ee_left_ok, n_left, 1.0),
+                xp.where(ee_left_ok, safe_n_star, 1.0),
+                xp.where(ee_left_ok, d_left - d_star, 0.0),
+                xp=xp,
+            )
+            + w_right
+            * _n_dst_phi_delta(
+                xp.where(ee_right_ok, n_right, 1.0),
+                xp.where(ee_right_ok, safe_n_star, 1.0),
+                xp.where(ee_right_ok, d_right - d_star, 0.0),
+                xp=xp,
+            )
         )
 
     w_self_ok = xp.all(xp.isfinite(w_self) & (w_self >= 0.0))
+    ee_bc_l_ok = dir_l_ok & n0_pos_mask[..., :1]
+    ee_bc_h_ok = dir_h_ok & n0_pos_mask[..., -1:]
     q_ee_bc = xp.where(
         has_dir_low,
         r_bc_l
         * _n_dst_phi_delta(
-            safe_n0[..., :1], safe_n_bc_l, xp.where(has_dir_low, d_arr[..., :1] - d_bc_l, 0.0), xp=xp
+            xp.where(ee_bc_l_ok, safe_n0[..., :1], 1.0),
+            xp.where(ee_bc_l_ok, safe_n_bc_l, 1.0),
+            xp.where(ee_bc_l_ok, d_arr[..., :1] - d_bc_l, 0.0),
+            xp=xp,
         ),
         0.0,
     ) + xp.where(
         has_dir_high,
         r_bc_h
         * _n_dst_phi_delta(
-            safe_n0[..., -1:],
-            safe_n_bc_h,
-            xp.where(has_dir_high, d_arr[..., -1:] - d_bc_h, 0.0),
+            xp.where(ee_bc_h_ok, safe_n0[..., -1:], 1.0),
+            xp.where(ee_bc_h_ok, safe_n_bc_h, 1.0),
+            xp.where(ee_bc_h_ok, d_arr[..., -1:] - d_bc_h, 0.0),
             xp=xp,
         ),
         0.0,
@@ -5848,11 +5933,16 @@ def _diffusion_1d_cn_substep_increment(
         m_int_be = r * (d1[..., :-1] - d1[..., 1:])
         m_wrap_be = xp.where(is_periodic, r * (d1[..., -1:] - d1[..., :1]), 0.0)
         d_new = d_star + _divergence_1d(m_int_be, m_wrap_be, m_low_be, m_high_be, n, xp=xp)
+        rate_int_ok = d1_pos_mask[..., :-1] & d1_pos_mask[..., 1:]
+        rate_wrap_ok = is_periodic & d1_pos_mask[..., -1:] & d1_pos_mask[..., :1]
         q_rate_int = rt * (
             r_int
             * xp.sum(
                 _rate_heat_pair_delta(
-                    safe_n1[..., :-1], safe_n1[..., 1:], d1[..., :-1] - d1[..., 1:], xp=xp
+                    xp.where(rate_int_ok, safe_n1[..., :-1], 1.0),
+                    xp.where(rate_int_ok, safe_n1[..., 1:], 1.0),
+                    xp.where(rate_int_ok, d1[..., :-1] - d1[..., 1:], 0.0),
+                    xp=xp,
                 ),
                 axis=(1, 2, 3),
             )
@@ -5861,7 +5951,10 @@ def _diffusion_1d_cn_substep_increment(
                 r_int
                 * xp.sum(
                     _rate_heat_pair_delta(
-                        safe_n1[..., -1:], safe_n1[..., :1], d1[..., -1:] - d1[..., :1], xp=xp
+                        xp.where(rate_wrap_ok, safe_n1[..., -1:], 1.0),
+                        xp.where(rate_wrap_ok, safe_n1[..., :1], 1.0),
+                        xp.where(rate_wrap_ok, d1[..., -1:] - d1[..., :1], 0.0),
+                        xp=xp,
                     ),
                     axis=(1, 2, 3),
                 ),
@@ -5960,15 +6053,36 @@ def _diffusion_1d_cn_substep_increment(
             ),
             True,
         )
+        res_l1_ok = (
+            has_res_low
+            & xp.isfinite(n_res_l_new)
+            & (n_res_l_new > 0.0)
+            & xp.isfinite(v_res_low)
+            & (v_res_low > 0.0)
+        )
+        res_h1_ok = (
+            has_res_high
+            & xp.isfinite(n_res_h_new)
+            & (n_res_h_new > 0.0)
+            & xp.isfinite(v_res_high)
+            & (v_res_high > 0.0)
+        )
+        ext_l1_ok = xp.where(has_res_low, res_l1_ok[:, None, None, None], dir_l_ok)
+        ext_h1_ok = xp.where(has_res_high, res_h1_ok[:, None, None, None], dir_h_ok)
     else:
         dn_res_l_new = dn_res_low
         dn_res_h_new = dn_res_high
         n_ext_l1 = safe_n_bc_l
         n_ext_h1 = safe_n_bc_h
+        ext_l1_ok = dir_l_ok
+        ext_h1_ok = dir_h_ok
         q_breg_res = 0.0
         recon_res_ok = xp.asarray(True)
         res_pos_ok = xp.asarray(True)
 
+    rate_bc_l_ok = ext_l1_ok & d1_pos_mask[..., :1]
+    rate_bc_h_ok = ext_h1_ok & d1_pos_mask[..., -1:]
+    breg_ok = star_pos_mask & d1_pos_mask
     q_rate_bc = rt * (
         xp.where(
             has_ext_low,
@@ -5976,7 +6090,10 @@ def _diffusion_1d_cn_substep_increment(
             * r_int
             * xp.sum(
                 _rate_heat_pair_delta(
-                    n_ext_l1, safe_n1[..., :1], xp.where(has_ext_low, u_ext_l1_d - d1[..., :1], 0.0), xp=xp
+                    xp.where(rate_bc_l_ok, n_ext_l1, 1.0),
+                    xp.where(rate_bc_l_ok, safe_n1[..., :1], 1.0),
+                    xp.where(rate_bc_l_ok, u_ext_l1_d - d1[..., :1], 0.0),
+                    xp=xp,
                 ),
                 axis=(1, 2, 3),
             ),
@@ -5988,14 +6105,29 @@ def _diffusion_1d_cn_substep_increment(
             * r_int
             * xp.sum(
                 _rate_heat_pair_delta(
-                    n_ext_h1, safe_n1[..., -1:], xp.where(has_ext_high, u_ext_h1_d - d1[..., -1:], 0.0), xp=xp
+                    xp.where(rate_bc_h_ok, n_ext_h1, 1.0),
+                    xp.where(rate_bc_h_ok, safe_n1[..., -1:], 1.0),
+                    xp.where(rate_bc_h_ok, u_ext_h1_d - d1[..., -1:], 0.0),
+                    xp=xp,
                 ),
                 axis=(1, 2, 3),
             ),
             0.0,
         )
     )
-    q_breg = rt * xp.sum(_n_dst_phi_delta(safe_n_star, safe_n1, d_star - d1, xp=xp), axis=(1, 2, 3)) + q_breg_res
+    q_breg = (
+        rt
+        * xp.sum(
+            _n_dst_phi_delta(
+                xp.where(breg_ok, safe_n_star, 1.0),
+                xp.where(breg_ok, safe_n1, 1.0),
+                xp.where(breg_ok, d_star - d1, 0.0),
+                xp=xp,
+            ),
+            axis=(1, 2, 3),
+        )
+        + q_breg_res
+    )
     q_tot_s = q_ee_s + q_rate_int + q_rate_bc + q_breg
 
     # Boundary source, sink, and work strictly on Dirichlet faces (W_bc == 0 on finite_reservoir faces)
@@ -6525,13 +6657,20 @@ def unstage_ports_overlapping_increment(
 
     # Cancellation-free pre-mixing heat: ds_up * phi(n0 / n_samp) = (ds_up / n_samp) * [n_samp * phi(n0 / n_samp)]
     safe_n_samp_up = xp.where(is_up, safe_n_samp, 1.0)
+    mask_up_w = is_up[:, :, None] & active_w
     q_pre_up = (
         rt
         * (ds_up / safe_n_samp_up)
         * xp.sum(
             xp.where(
-                is_up[:, :, None] & active_w,
-                w * _n_dst_phi_delta(safe_n0, safe_n_samp_up[:, :, None], d0 - safe_d_samp[:, :, None], xp=xp),
+                mask_up_w,
+                w
+                * _n_dst_phi_delta(
+                    xp.where(mask_up_w, safe_n0, 1.0),
+                    xp.where(mask_up_w, safe_n_samp_up[:, :, None], 1.0),
+                    xp.where(mask_up_w, d0 - safe_d_samp[:, :, None], 0.0),
+                    xp=xp,
+                ),
                 0.0,
             ),
             axis=2,
@@ -6591,18 +6730,34 @@ def unstage_ports_overlapping_increment(
         secretion_jensen_f_e(e_for_jensen, u_for_jensen, eta[:, :, None], xp=xp),
     )
     term_sec_normal = safe_in_sec[:, :, None] * f_sec_normal
-    dm_sec_sig = safe_sigma[None, :, None] * (d0 - safe_d_samp[:, :, None])
+    mask_sec_w = is_sec[:, :, None] & active_w
+    mask_sec_huge_u = mask_sec_w & (~huge_eta[:, :, None]) & huge_u_sec
+    mask_sec_huge = mask_sec_w & huge_eta[:, :, None]
+    dm_sec_sig_raw = safe_sigma[None, :, None] * (d0 - safe_d_samp[:, :, None])
+    dm_sec_huge_u = xp.where(mask_sec_huge_u, dm_sec_sig_raw, 0.0)
+    dm_sec_huge = xp.where(mask_sec_huge, dm_sec_sig_raw, 0.0)
+    safe_out_sec = xp.where(is_sec, safe_out, 1.0)[:, :, None]
     term_sec_huge_u = xp.maximum(
         0.0,
-        _n_dst_phi_delta(sig_n0_sec, safe_in_sec[:, :, None], dm_sec_sig, xp=xp)
+        _n_dst_phi_delta(
+            xp.where(mask_sec_huge_u, sig_n0_sec, 1.0),
+            xp.where(mask_sec_huge_u, safe_in_sec[:, :, None], 1.0),
+            dm_sec_huge_u,
+            xp=xp,
+        )
         - _n_dst_phi_delta(
-            sig_n0_sec + m_sec[:, :, None],
-            xp.where(is_sec, safe_out, 1.0)[:, :, None],
-            dm_sec_sig,
+            xp.where(mask_sec_huge_u, sig_n0_sec + m_sec[:, :, None], 1.0),
+            xp.where(mask_sec_huge_u, safe_out_sec, 1.0),
+            dm_sec_huge_u,
             xp=xp,
         ),
     )
-    term_sec_huge = _n_dst_phi_delta(sig_n0_sec, safe_in_sec[:, :, None], dm_sec_sig, xp=xp)
+    term_sec_huge = _n_dst_phi_delta(
+        xp.where(mask_sec_huge, sig_n0_sec, 1.0),
+        xp.where(mask_sec_huge, safe_in_sec[:, :, None], 1.0),
+        dm_sec_huge,
+        xp=xp,
+    )
     term_sec = xp.where(
         huge_eta[:, :, None],
         term_sec_huge,
@@ -6677,10 +6832,21 @@ def unstage_ports_overlapping_increment(
     tilde_ok = xp.all(
         xp.where(is_up[:, :, None] & active_w, xp.isfinite(tilde_n) & (tilde_n >= 0.0), True)
     ) & xp.all(xp.where(is_sec[:, :, None] & active_w, tilde_pos, True))
-    safe_tilde_n = xp.where(nonzero[:, :, None] & active_w & tilde_pos, tilde_n, 1.0)
+    ret_active = nonzero[:, :, None] & active_w & vox1_pos & tilde_pos
+    safe_tilde_n = xp.where(ret_active, tilde_n, 1.0)
+    dm_ret = xp.where(
+        ret_active,
+        xp.where(is_up[:, :, None] & deep_up, safe_tilde_n - safe_n1_vox, tilde_d - d1_vox),
+        0.0,
+    )
     n1_phi_port = xp.where(
         tilde_pos,
-        _n_dst_phi_delta(safe_tilde_n, safe_n1_vox, tilde_d - d1_vox, xp=xp),
+        _n_dst_phi_delta(
+            safe_tilde_n,
+            xp.where(ret_active, safe_n1_vox, 1.0),
+            dm_ret,
+            xp=xp,
+        ),
         safe_n1_vox,
     )
     q_ret_port_sp = rt * xp.sum(
@@ -6693,9 +6859,17 @@ def unstage_ports_overlapping_increment(
     safe_w_act_vox = xp.where(act_vox, w_tilde_act_vox, 1.0)
     flat_new_pos = _increment_pos_ok(nb_2d, flat_d_new, xp=xp)
     safe_flat_n_new = xp.where(act_vox & flat_new_pos, nb_2d + flat_d_new, 1.0)
+    rem_active = act_vox & flat_new_pos & (w_rem_vox > 0.0)
     q_rem_vox = xp.where(
         act_vox & (w_rem_vox > 0.0),
-        rt * w_rem_vox * _n_dst_phi_delta(safe_flat_n, safe_flat_n_new, -delta_total, xp=xp),
+        rt
+        * w_rem_vox
+        * _n_dst_phi_delta(
+            xp.where(rem_active, safe_flat_n, 1.0),
+            xp.where(rem_active, safe_flat_n_new, 1.0),
+            xp.where(rem_active, -delta_total, 0.0),
+            xp=xp,
+        ),
         0.0,
     )
     share_sp = xp.where(

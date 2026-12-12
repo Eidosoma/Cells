@@ -4791,6 +4791,188 @@ def test_continuum_field_exchange_phase2d_increment_grid_precision_equivalence_a
         assert e_ov <= 1e-22, f"Law A* v={v_w}: e_ov={e_ov}"
         assert abs(float(np.sum(d_new - d_g)) + float(np.sum(slot_d))) <= 1e-25
 
+    # Regression checks for n==1 mixed-BC n_base=0.0, unmasked inactive branches, and deep-uptake FMA parity
+    bc_n1_dir = np.array(
+        [[cg.BC_NEUMANN, cg.BC_NEUMANN], [cg.BC_NEUMANN, cg.BC_NEUMANN], [cg.BC_DIRICHLET, cg.BC_NEUMANN]],
+        dtype=np.int64,
+    )
+    dir_inc_n1 = np.zeros((1, 3, 2), dtype=np.float64)
+    dir_inc_n1[0, 2, 0] = 2.5
+    p_n1_dir, v_n1, nb_n1 = _make_inc_p(
+        (4, 2, 1),
+        (1e-5, 1e-5, 1e-5),
+        bc_n1_dir,
+        np.array([0.0]),
+        dir_inc_n1,
+        np.ones((3, 2), dtype=np.float64),
+        np.zeros((1, 3, 2), dtype=np.float64),
+        np.array([[1e-10, 1e-10, 1e-10]]),
+        1e-3,
+    )
+    d0_n1 = np.full((1, 1, 2, 4), 1.0, dtype=np.float64)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        d1_n1, q_n1, _, _, wb_n1, _, ok_n1 = cg.adi_cn_3d_step_increment(d0_n1, p_n1_dir, T_K, xp=np)
+    assert bool(ok_n1) and np.isfinite(float(q_n1[0])) and float(q_n1[0]) > 0.0
+    df_n1 = float(
+        np.sum(cg.ideal_dF_increment_change_pJ(nb_n1[:, None, None, None], d0_n1, d1_n1, v_n1, T_K, xp=np))
+    )
+    assert abs(df_n1 - float(wb_n1[0]) + float(q_n1[0])) < 1e-13
+    # Compiled JAX verification of the n==1 Dirichlet+Neumann substep with n_base=0.0
+    ax_n1 = cg.precompute_adi_axis(1, cg.BC_DIRICHLET, cg.BC_NEUMANN, np.array([1e-10]), 1e-5, 1e-3)
+    z1_j = jnp.zeros((1,), dtype=jnp.float64)
+    o1_j = jnp.ones((1,), dtype=jnp.float64)
+    d_n1_1d = np.full((1, 2, 4, 1), 1.0, dtype=np.float64)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        sub_np = cg._diffusion_1d_cn_substep_increment(
+            d_n1_1d, np.zeros((1,)), np.ones((1,)), np.zeros((1,)), np.zeros((1,)),
+            np.ones((1,)), np.zeros((1,)), np.zeros((1,)), 1.0, 1.0,
+            ax_n1.r_int, cg.BC_DIRICHLET, cg.BC_NEUMANN,
+            np.array([2.5]), np.zeros((1,)), np.array([2.5]), np.zeros((1,)),
+            ax_n1.cp, ax_n1.inv_d, ax_n1.sm_z, ax_n1.sm_v0, ax_n1.sm_vn,
+            ax_n1.sm_inv_denom, ax_n1.sub_neg, np.zeros((1, 1)), np.zeros((1, 1)),
+            np.zeros((1,)), np.zeros((1,)), np.zeros((1,)), np.zeros((1,)),
+            1.0, T_K, has_reservoirs=False, face_flux_readout=cg.FACE_FLUX_NONE, xp=np,
+        )
+    sub_j = jax.jit(
+        lambda d_in: cg._diffusion_1d_cn_substep_increment(
+            d_in, z1_j, o1_j, z1_j, z1_j, o1_j, z1_j, z1_j, 1.0, 1.0,
+            jnp.asarray(ax_n1.r_int, dtype=jnp.float64), cg.BC_DIRICHLET, cg.BC_NEUMANN,
+            jnp.array([2.5], dtype=jnp.float64), z1_j, jnp.array([2.5], dtype=jnp.float64), z1_j,
+            jnp.asarray(ax_n1.cp, dtype=jnp.float64), jnp.asarray(ax_n1.inv_d, dtype=jnp.float64),
+            jnp.asarray(ax_n1.sm_z, dtype=jnp.float64), jnp.asarray(ax_n1.sm_v0, dtype=jnp.float64),
+            jnp.asarray(ax_n1.sm_vn, dtype=jnp.float64), jnp.asarray(ax_n1.sm_inv_denom, dtype=jnp.float64),
+            jnp.asarray(ax_n1.sub_neg, dtype=jnp.float64), jnp.zeros((1, 1), dtype=jnp.float64),
+            jnp.zeros((1, 1), dtype=jnp.float64), z1_j, z1_j, z1_j, z1_j,
+            1.0, T_K, has_reservoirs=False, face_flux_readout=cg.FACE_FLUX_NONE, xp=jnp,
+        )
+    )(jnp.asarray(d_n1_1d, dtype=jnp.float64))
+    assert bool(sub_np[-1]) and bool(sub_j[-1])
+    assert np.isfinite(float(sub_j[3][0])) and abs(float(sub_j[3][0]) - float(sub_np[3][0])) <= 1e-14
+    assert np.array_equal(np.asarray(sub_j[0]), sub_np[0])
+
+    bc_n1_res = np.array(
+        [[cg.BC_NEUMANN, cg.BC_NEUMANN], [cg.BC_NEUMANN, cg.BC_NEUMANN], [cg.BC_FINITE_RESERVOIR, cg.BC_NEUMANN]],
+        dtype=np.int64,
+    )
+    res_vol_n1 = np.full((3, 2), 100.0, dtype=np.float64)
+    p_n1_res, _, _ = _make_inc_p(
+        (4, 2, 1),
+        (1e-5, 1e-5, 1e-5),
+        bc_n1_res,
+        np.array([0.0]),
+        np.zeros((1, 3, 2), dtype=np.float64),
+        res_vol_n1,
+        dir_inc_n1,
+        np.array([[1e-10, 1e-10, 1e-10]]),
+        1e-3,
+        res_slots=[4],
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        _, _, q_n1r, _, _, _, _, _, ok_n1r = cg.adi_cn_3d_step_phase2c_increment(
+            d0_n1,
+            np.zeros((1, 1), dtype=np.float64),
+            p_n1_res,
+            T_K,
+            has_reservoirs=True,
+            face_flux_readout=cg.FACE_FLUX_NONE,
+            res_ref=p_n1_res.field_reservoir_initial_amount_fmol,
+            xp=np,
+        )
+    assert bool(ok_n1r) and np.isfinite(float(q_n1r[0])) and float(q_n1r[0]) > 0.0
+
+    # Single compiled jax.value_and_grad covering inactive-branch masking (gradient secretion,
+    # gradient uptake, padding w==0) AND deep 1-voxel uptake exact q_stencil==0.0 FMA parity
+    @jax.jit
+    def _unstage_vg_k2(dg, nb_v, ix_v, wt_v, sg_v, nin_v, ds_v):
+        def _loss(d_in):
+            out = cg.unstage_ports_overlapping_increment(
+                d_in, nb_v, ix_v, wt_v, sg_v, nin_v, ds_v, 1.0, T_K, xp=jnp
+            )
+            return jnp.sum(out[1]), (out[1], out[-1])
+
+        (_, (qp, ok_v)), grad_d = jax.value_and_grad(_loss, has_aux=True)(dg)
+        return qp, ok_v, grad_d
+
+    nb_b2 = np.array([5.0], dtype=np.float64)
+    idx_b2 = np.array([[0, 1]], dtype=np.int64)
+    sig_b2 = np.array([1.0], dtype=np.float64)
+    for d_vals, w_vals, ds_val in (
+        ([0.0, 4.0], [0.5, 0.5], -0.5),  # gradient secretion (q_pre_up inactive)
+        ([0.0, 4.0], [0.5, 0.5], 0.5),   # gradient uptake (term_sec_huge* inactive)
+        ([0.0, 0.0], [0.0, 1.0], 2.0),   # inactive padding slot w==0 (n1_phi_port)
+    ):
+        dg_b2 = np.array([[[d_vals]]], dtype=np.float64)
+        w_b2 = np.array([w_vals], dtype=np.float64)
+        nin_b2, _ = cg.sample_ports_partitioned_increment(dg_b2, nb_b2, idx_b2, w_b2, sig_b2, xp=np)
+        ds_b2 = np.array([[ds_val]], dtype=np.float64)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            _, q_np_b2, _, _, _, ok_np_b2 = cg.unstage_ports_overlapping_increment(
+                dg_b2, nb_b2, idx_b2, w_b2, sig_b2, nin_b2, ds_b2, 1.0, T_K, xp=np
+            )
+        q_j_b2, ok_j_b2, g_j_b2 = _unstage_vg_k2(
+            jnp.asarray(dg_b2, dtype=jnp.float64),
+            jnp.asarray(nb_b2, dtype=jnp.float64),
+            jnp.asarray(idx_b2, dtype=jnp.int64),
+            jnp.asarray(w_b2, dtype=jnp.float64),
+            jnp.asarray(sig_b2, dtype=jnp.float64),
+            jnp.asarray(nin_b2, dtype=jnp.float64),
+            jnp.asarray(ds_b2, dtype=jnp.float64),
+        )
+        assert bool(ok_np_b2) and bool(ok_j_b2)
+        assert np.isfinite(float(q_np_b2[0])) and np.all(np.isfinite(np.asarray(g_j_b2)))
+        assert abs(float(q_j_b2[0]) - float(q_np_b2[0])) <= 1e-14
+
+    # Mixed 55,000 mM Water + 0.0-baseline trace gradient secretion (zero warnings)
+    nb_mix = np.array([55000.0, 0.0], dtype=np.float64)
+    dg_mix = np.array([[[[0.0, 0.0]]], [[[0.5, 2.5]]]], dtype=np.float64)
+    w_mix = np.array([[0.5, 0.5]], dtype=np.float64)
+    nin_mix, _ = cg.sample_ports_partitioned_increment(dg_mix, nb_mix, idx_b2, w_mix, sig_b2, xp=np)
+    ds_mix = np.array([[-1e-10], [-0.5]], dtype=np.float64)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        _, q_mix, _, _, _, ok_mix = cg.unstage_ports_overlapping_increment(
+            dg_mix, nb_mix, idx_b2, w_mix, sig_b2, nin_mix, ds_mix, 1.0, T_K, xp=np
+        )
+    assert bool(ok_mix) and np.isfinite(float(q_mix[0]))
+
+    # Deep 1-voxel uptake (reusing _unstage_vg_k2 via [1.0, 0.0] weights — zero recompile):
+    # exact q_stencil == 0.0 parity between NumPy and compiled JAX
+    wt_deep = np.array([[1.0, 0.0]], dtype=np.float64)
+    for nb_val, n0_val, k_ulp in (
+        (0.0, 3.0, 1),
+        (0.0, 1.3, 1),
+        (0.0, 7.0, 3),
+        (1.0, 3.0, 1),
+        (55000.0, 55000.0, 1),
+    ):
+        d0_v = n0_val - nb_val
+        ds_v = n0_val - k_ulp * np.spacing(n0_val)
+        dg_1 = np.full((1, 1, 1, 2), d0_v, dtype=np.float64)
+        nb_1 = np.array([nb_val], dtype=np.float64)
+        nin_1 = np.array([[n0_val]], dtype=np.float64)
+        ds_1 = np.array([[ds_v]], dtype=np.float64)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            _, q_np_1, _, _, _, ok_np_1 = cg.unstage_ports_overlapping_increment(
+                dg_1, nb_1, idx_b2, wt_deep, sig_b2, nin_1, ds_1, 1.0, T_K, xp=np
+            )
+        q_j_1, ok_j_1, g_j_1 = _unstage_vg_k2(
+            jnp.asarray(dg_1, dtype=jnp.float64),
+            jnp.asarray(nb_1, dtype=jnp.float64),
+            jnp.asarray(idx_b2, dtype=jnp.int64),
+            jnp.asarray(wt_deep, dtype=jnp.float64),
+            jnp.asarray(sig_b2, dtype=jnp.float64),
+            jnp.asarray(nin_1, dtype=jnp.float64),
+            jnp.asarray(ds_1, dtype=jnp.float64),
+        )
+        assert bool(ok_np_1) and bool(ok_j_1)
+        assert float(q_np_1[0]) == 0.0 and float(q_j_1[0]) == 0.0
+        assert np.all(np.isfinite(np.asarray(g_j_1)))
+
     # ------------------------------------------------------------------
     # (3) Moderate-concentration total vs increment equivalence & round-trip & sizing
     # ------------------------------------------------------------------
@@ -5131,25 +5313,23 @@ def test_continuum_field_exchange_phase2d_increment_grid_precision_equivalence_a
         "buffered", cfe.FACE_FLUX_FULL_FACES, False
     )
     assert m2c_t.operators[0] is cfe.phase2c_operator("disjoint", cfe.FACE_FLUX_FULL_FACES, True)
-    # Omitted vs explicit storage_mode="total" trace to literally identical operator jaxprs
+    # Omitted vs explicit storage_mode="total" resolve to the identical cached model/state/layout
     sp1_et = parse_spec(raw_exp_tot)
     m1_et = get_model(sp1_et.model)
-    assert m1_et is m1_t
+    assert m1_et is m1_t and m1_et.operators[0] is m1_t.operators[0]
     st_j, p_j = m1_t.initial_values(sp1_t)
+    st_et, p_et = m1_et.initial_values(sp1_et)
+    assert all(np.array_equal(a, b) for a, b in zip(st_j, st_et))
+    assert all(np.array_equal(a, b) for a, b in zip(p_j, p_et))
     ctrls_t = control_values(sp1_t, [0.0])
     ctrl_j = m1_t.CONTROL_TYPE(*(v[0] for v in ctrls_t))
-    op_omit, op_expl = m1_t.operators[0], m1_et.operators[0]
+    op_omit = m1_t.operators[0]
     jaxpr_omit = str(
         jax.make_jaxpr(
             lambda s: op_omit.half_step(op_omit.event(s, ctrl_j, p_j, xp=jnp)[0], 0.005, ctrl_j, p_j, xp=jnp)
         )(st_j)
     )
-    jaxpr_expl = str(
-        jax.make_jaxpr(
-            lambda s: op_expl.half_step(op_expl.event(s, ctrl_j, p_j, xp=jnp)[0], 0.005, ctrl_j, p_j, xp=jnp)
-        )(st_j)
-    )
-    assert jaxpr_omit == jaxpr_expl
+    assert "field_amount_increment_fmol" not in jaxpr_omit
 
 
 
