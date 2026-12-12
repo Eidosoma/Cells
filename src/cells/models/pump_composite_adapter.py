@@ -18,12 +18,18 @@ layout. This adapter is the only place that knows @3's names:
   refresh_field recomputes them on the device and selects them only where an input
   differs from the bound one in that step, so an unchanged step uses the bound
   arrays bitwise. The recomputation runs every step (a select by value), so a
-  field-input provider is refused above FIELD_INPUT_NODE_CAP field nodes (option (a)
-  of v2 design §3). It covers held-bath topologies (every capacitor component holds
-  a reservoir, so the floating basis is empty); a definition with floating
-  components and a field-input provider is refused (topology epochs are later work,
-  §3.8). cells.operator.membrane_entity_state@1 and cells.operator.scheduled_membrane_insertion@1 (S2) are the
-  first field-input providers;
+  coupled field-input provider is refused above FIELD_INPUT_NODE_CAP field nodes
+  (option (a) of v2 design §3). It covers held-bath topologies (every capacitor
+  component holds a reservoir, keeping its exact dense Cholesky program bitwise)
+  and grounded finite-gauge topologies (every capacitor component holds a declared
+  gauge reference, `field_offset_free == False`); a definition with genuinely
+  floating components (`any(field_offset_free)`) and a field-input provider is
+  refused. For decoupled single-cell grounded multi-gauge topologies (each active
+  cell paired with its own grounded finite outside node, zero junctions/faces),
+  field refresh takes an O(N) elementwise diagonal factor path lifting
+  FIELD_INPUT_NODE_CAP cleanly. cells.operator.membrane_entity_state@1 and
+  cells.operator.scheduled_membrane_insertion@1 (S2) are the first field-input
+  providers;
 * @3's free energy and its capacitor field at a view: chemical_free_energy_pJ and
   capacitor_free_energy_pJ (balances' own terms), view_capacitor_terms (the energy
   rule: @3's term on the declared layout brought to the physical capacitor energy at
@@ -760,20 +766,8 @@ def _host_control_validator(inner_state, view):
     return ionic._HostInitialValidator(inner_state, view, structure=None)
 
 
-def field_arrays(q, *, xp=jnp):
-    """The capacitor reduction of a held-bath topology from q's capacitances and masks.
-
-    surface_field.bind's construction without its host graph search: the
-    capacitor matrix sums C_k e_k e_k^T over active patches; fixed nodes are the
-    inactive ones and the reservoirs (every capacitor component holds one, so no
-    representative is added); the solve matrix is the scaled free block plus the
-    fixed identity, and its lower Cholesky factor. Also returns whether the
-    factor is finite (a component that lost its reservoir is singular).
-    """
-    n, o = q.active.size, q.outside_active.size
-    size = n + o
-    i, j = q.membrane_cell, n + q.membrane_outside
-    c = xp.where(q.membrane_active, q.membrane_capacitance, 0.0)
+def _build_capacitor_matrix(i, j, c, size, *, xp):
+    """Assemble the (n + o) x (n + o) capacitor matrix from active patch capacitances `c`."""
     if xp is np:
         matrix = np.zeros((size, size))
         for a, b, value in zip(i, j, c, strict=True):
@@ -781,25 +775,99 @@ def field_arrays(q, *, xp=jnp):
             matrix[b, b] += value
             matrix[a, b] -= value
             matrix[b, a] -= value
-    else:
-        matrix = (
-            jnp.zeros((size, size))
-            .at[i, i]
-            .add(c)
-            .at[j, j]
-            .add(c)
-            .at[i, j]
-            .add(-c)
-            .at[j, i]
-            .add(-c)
-        )
-    active = xp.concatenate((q.active, q.outside_active))
-    fixed = ~active | xp.concatenate((xp.zeros(n, dtype=bool), q.reservoir))
+        return matrix
+    return (
+        jnp.zeros((size, size))
+        .at[i, i]
+        .add(c)
+        .at[j, j]
+        .add(c)
+        .at[i, j]
+        .add(-c)
+        .at[j, i]
+        .add(-c)
+    )
+
+
+def _dense_solve_factor(matrix, fixed, *, xp):
+    """Dense Cholesky reduction matching surface_field.bind bit for bit."""
     scale = xp.max(xp.abs(matrix))
     free = ~fixed
     solve = xp.where(free[:, None] & free[None, :], matrix / scale, 0.0)
     solve = solve + xp.diag(fixed.astype(solve.dtype))
     factor = np.linalg.cholesky(solve) if xp is np else jnp.linalg.cholesky(solve)
+    return scale, solve, factor, xp.all(xp.isfinite(factor))
+
+
+def _diagonal_solve_factor(matrix, fixed, c, n, *, xp):
+    """O(N) elementwise diagonal block factor when every outside node is fixed (decoupled
+    grounded single-cell components: K_ff is strictly diagonal over free cells, zero dense
+    Cholesky). Fails closed (finite=False) if any outside node is free, any capacitance is
+    negative/non-finite, scale <= 0, or any free cell loses all capacitance."""
+    free = ~fixed
+    diag = xp.diagonal(matrix)
+    all_nonneg = xp.all(xp.isfinite(c) & (c >= 0.0))
+    scale = xp.max(diag)
+    scale_ok = xp.isfinite(scale) & (scale > 0.0)
+    safe_scale = xp.where(scale_ok, scale, 1.0)
+    solve_diag = xp.where(free, diag / safe_scale, 1.0)
+    diag_ok = xp.all(xp.where(free, xp.isfinite(solve_diag) & (solve_diag > 0.0), True))
+    safe_diag = xp.where(solve_diag > 0.0, solve_diag, 1.0)
+    factor_diag = xp.where(solve_diag > 0.0, xp.sqrt(safe_diag), xp.nan)
+    solve = xp.diag(solve_diag)
+    factor = xp.diag(factor_diag)
+    finite = (
+        all_nonneg
+        & scale_ok
+        & diag_ok
+        & xp.all(xp.isfinite(factor_diag))
+        & xp.all(fixed[n:])
+    )
+    return scale, solve, factor, finite
+
+
+def field_arrays(q, *, xp=jnp):
+    """The capacitor reduction of a held-bath or grounded-finite topology from q's capacitances
+    and masks.
+
+    surface_field.bind's construction without its host graph search: the capacitor matrix sums
+    C_k e_k e_k^T over active patches; fixed nodes are the inactive ones plus reservoirs and
+    (when grounded components are present, `field_offset_free.shape[0] > 0`) declared gauge
+    references (`field_gauge_mask`); the solve matrix is the scaled free block plus the fixed
+    identity, and its lower Cholesky factor. On reservoir-only worlds (`field_offset_free`
+    empty), the traced dense Cholesky program is bitwise identical to before (D148). When every
+    outside node is fixed (decoupled single-cell grounded components), the free-node block is
+    strictly diagonal and factored elementwise in O(N) without dense Cholesky (and above
+    FIELD_INPUT_NODE_CAP on multi-gauge worlds, dense Cholesky is not traced at all). Also
+    returns whether the factor is finite (a singular or invalid reduction gives finite=False).
+    """
+    n, o = q.active.size, q.outside_active.size
+    size = n + o
+    i, j = q.membrane_cell, n + q.membrane_outside
+    c = xp.where(q.membrane_active, q.membrane_capacitance, 0.0)
+    matrix = _build_capacitor_matrix(i, j, c, size, xp=xp)
+    active = xp.concatenate((q.active, q.outside_active))
+    if q.field_offset_free.shape[0] == 0:
+        fixed = ~active | xp.concatenate((xp.zeros(n, dtype=bool), q.reservoir))
+        scale, solve, factor, finite = _dense_solve_factor(matrix, fixed, xp=xp)
+    else:
+        gauge_or_res = q.reservoir | q.field_gauge_mask
+        fixed = ~active | xp.concatenate((xp.zeros(n, dtype=bool), gauge_or_res))
+        if q.field_offset_free.shape[0] >= 2 and (n + o) > FIELD_INPUT_NODE_CAP:
+            scale, solve, factor, finite = _diagonal_solve_factor(matrix, fixed, c, n, xp=xp)
+        elif xp is np:
+            if bool(np.all(fixed[n:])):
+                scale, solve, factor, finite = _diagonal_solve_factor(matrix, fixed, c, n, xp=np)
+            else:
+                scale, solve, factor, finite = _dense_solve_factor(matrix, fixed, xp=np)
+        else:
+            all_outside_fixed = xp.all(fixed[n:])
+            scale, solve, factor, finite = jax.lax.cond(
+                all_outside_fixed,
+                lambda args: _diagonal_solve_factor(args[0], args[1], args[2], n, xp=jnp),
+                lambda args: _dense_solve_factor(args[0], args[1], xp=jnp),
+                (matrix, fixed, c),
+            )
     arrays = dict(
         field_capacitor_matrix=matrix,
         field_capacitor_scale=scale,
@@ -809,7 +877,7 @@ def field_arrays(q, *, xp=jnp):
     )
     if hasattr(q, "field_capacitor_factor"):
         arrays["field_capacitor_factor"] = factor
-    return arrays, xp.all(xp.isfinite(factor))
+    return arrays, finite
 
 
 def refresh_field(q, bound, *, xp=jnp):
@@ -840,27 +908,33 @@ def refuse_sparse_field_inputs():
 
 
 def check_field_inputs(p, nodes):
-    """Refuse a field-input provider above the node cap or with floating capacitor components.
+    """Refuse a field-input provider on sparse fields, floating components, or coupled fields
+    above FIELD_INPUT_NODE_CAP.
 
     nodes: the definition's padded field size (cell plus outside capacity). Under the sparse field
     (surface_field.SPARSE_SOLVER_ID) every field-input provider is refused: refresh_field rebuilds
-    the dense field arrays, and the sparse layout has none (FR-17 stage 1).
+    the dense field arrays, and the sparse layout has none (FR-17 stage 1). Any genuinely floating
+    capacitor component (`np.any(p.field_offset_free)`) is refused. Grounded finite components
+    (`field_offset_free == False`) are admitted, and decoupled single-cell multi-gauge topologies
+    lift FIELD_INPUT_NODE_CAP via the O(N) diagonal refresh path.
     """
     if hasattr(p, "field_capacitor_values"):
         refuse_sparse_field_inputs()
-    if nodes > FIELD_INPUT_NODE_CAP:
+    offset_free = np.asarray(p.field_offset_free, dtype=bool)
+    if offset_free.size and np.any(offset_free):
+        raise ConfigError(
+            "An operator that changes capacitances or activity masks requires every "
+            "capacitor component to hold a reservoir or declared gauge reference "
+            "(no floating components)"
+        )
+    decoupled = ionic.field_is_decoupled_single_cell_multi_gauge(p)
+    if not decoupled and nodes > FIELD_INPUT_NODE_CAP:
         raise ConfigError(
             f"An operator that changes capacitances or activity masks refactorises the field "
             f"every step, so it is limited to {FIELD_INPUT_NODE_CAP} field nodes (cell plus "
             f"outside capacity; this definition has {nodes}). Larger worlds need option (b), "
             "refactorising only at declared insertion epochs, or (c), a rank-k update of the "
             "factor (docs/PUMP_COMPOSITE_V2_DESIGN.md §3)"
-        )
-    basis = np.asarray(p.field_floating_basis)
-    if basis.size and basis.shape[1]:
-        raise ConfigError(
-            "An operator that changes capacitances or activity masks requires every "
-            "capacitor component to hold a reservoir (no floating components)"
         )
 
 

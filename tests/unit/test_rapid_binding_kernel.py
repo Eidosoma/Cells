@@ -775,3 +775,509 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
     u_dev, valid_dev = run(jnp.asarray(tl), jnp.asarray(tb))
     assert np.asarray(valid_dev).all()
     assert np.allclose(np.asarray(u_dev), u, rtol=0, atol=1e-12)
+
+
+# ------------------------------------------------------------------ Phase A0 buffered_volume_gauge
+
+
+def _decimal_monoprotic_feq_pJ(n_u, n_h, n_b, k_mM, vol, temp_K, *, n_imp=0.0):
+    """Independent 80-digit Decimal equilibrium free energy F_eq(n, V) in pJ (monoprotic)."""
+    from decimal import Decimal, localcontext
+
+    with localcontext() as ctx:
+        ctx.prec = 80
+        d_f = lambda x: Decimal.from_float(float(x))  # noqa: E731
+        d_rt = Decimal("1e-3") * d_f(R) * d_f(temp_K)
+        d_v = d_f(vol)
+        d_th = d_f(n_h) / d_v
+        d_tb = [d_f(b) / d_v for b in n_b]
+        d_k = [d_f(k) for k in k_mM]
+
+        # Fast 80-digit Decimal Newton after 12 bisection steps for h + sum B_b h / (h + K_b) = T_H
+        lo = Decimal("0")
+        hi = d_th
+        for _ in range(12):
+            mid = (lo + hi) / 2
+            val = mid + sum(b * mid / (mid + k) for b, k in zip(d_tb, d_k, strict=True))
+            if val < d_th:
+                lo = mid
+            else:
+                hi = mid
+        h = (lo + hi) / 2
+        for _ in range(25):
+            f_val = h + sum(b * h / (h + k) for b, k in zip(d_tb, d_k, strict=True)) - d_th
+            if abs(f_val) <= Decimal("1e-70") * (d_th + Decimal("1e-70")):
+                break
+            df = Decimal("1") + sum(
+                b * k / ((h + k) * (h + k)) for b, k in zip(d_tb, d_k, strict=True)
+            )
+            h_next = h - f_val / df
+            if h_next <= lo or h_next >= hi:
+                h_next = (lo + hi) / 2
+            if f_val < 0:
+                lo = h
+            else:
+                hi = h
+            h = h_next
+        u = h.ln()
+
+        feq = Decimal("0")
+        for nu in n_u:
+            dn = d_f(nu)
+            if dn > 0:
+                feq += dn * ((dn / d_v).ln() - Decimal("1"))
+        d_imp = d_f(n_imp)
+        if d_imp > 0:
+            feq += d_imp * ((d_imp / d_v).ln() - Decimal("1"))
+        feq += d_f(n_h) * u - d_v * h
+        for nb_i, k_i in zip(n_b, d_k, strict=True):
+            d_nb = d_f(nb_i)
+            if d_nb > 0:
+                p_b = Decimal("1") + h / k_i
+                feq += d_nb * ((d_nb / d_v).ln() - Decimal("1") - p_b.ln())
+        return d_rt * feq, float(h)
+
+
+def _decimal_general_feq_pJ(n_u, n_l, n_b, log_beta, counts, present, vol, temp_K, u_seed=None):
+    """Independent 80-digit Decimal equilibrium free energy F_eq(n, V) in pJ for
+    cells.binding.rapid_binding@1."""
+    from decimal import Decimal, localcontext
+
+    with localcontext() as ctx:
+        ctx.prec = 80
+        d_f = lambda x: Decimal.from_float(float(x))  # noqa: E731
+        d_rt = Decimal("1e-3") * d_f(R) * d_f(temp_K)
+        d_v = d_f(vol)
+        l_cnt = len(n_l)
+        b_cnt, f_cnt = present.shape
+        d_tl = [d_f(x) / d_v for x in n_l]
+        d_tb = [d_f(x) / d_v for x in n_b]
+        d_lb = [[d_f(log_beta[b, f]) for f in range(f_cnt)] for b in range(b_cnt)]
+        d_cnt = [
+            [[d_f(counts[b, f, lig]) for lig in range(l_cnt)] for f in range(f_cnt)]
+            for b in range(b_cnt)
+        ]
+
+        if u_seed is None:
+            held, cl, cb = kernel.connected_sets(np.ones((b_cnt, 1), dtype=bool), counts)
+            u_f64, ok = kernel.free_ligands(
+                np.asarray(n_l, dtype=float)[:, None] / vol,
+                np.asarray(n_b, dtype=float)[:, None] / vol,
+                log_beta,
+                counts,
+                present,
+                held,
+                cl,
+                cb,
+                xp=np,
+            )
+            assert bool(ok[0])
+            u = [d_f(u_f64[lig, 0]) for lig in range(l_cnt)]
+        else:
+            u = [d_f(u_seed[lig]) for lig in range(l_cnt)]
+
+        def eval_res_jac(u_vec):
+            x = [ui.exp() for ui in u_vec]
+            g = [x[lig] - d_tl[lig] for lig in range(l_cnt)]
+            jac = [[Decimal("0") for _ in range(l_cnt)] for _ in range(l_cnt)]
+            for lig in range(l_cnt):
+                jac[lig][lig] += x[lig]
+            log_p = []
+            for b in range(b_cnt):
+                a = []
+                for f in range(f_cnt):
+                    if present[b, f]:
+                        s = d_lb[b][f] + sum(d_cnt[b][f][lig] * u_vec[lig] for lig in range(l_cnt))
+                        a.append((f, s))
+                m = max(s for _, s in a)
+                w = [(f, (s - m).exp()) for f, s in a]
+                z = sum(v for _, v in w)
+                log_p.append(m + z.ln())
+                p = {f: v / z for f, v in w}
+                mean = [sum(p[f] * d_cnt[b][f][lig] for f, _ in w) for lig in range(l_cnt)]
+                for lig in range(l_cnt):
+                    g[lig] += d_tb[b] * mean[lig]
+                for l1 in range(l_cnt):
+                    for l2 in range(l_cnt):
+                        sec = sum(p[f] * d_cnt[b][f][l1] * d_cnt[b][f][l2] for f, _ in w)
+                        jac[l1][l2] += d_tb[b] * (sec - mean[l1] * mean[l2])
+            return x, g, jac, log_p
+
+        def solve_small(mat, rhs):
+            n = len(rhs)
+            aug = [mat[r][:] + [rhs[r]] for r in range(n)]
+            for c in range(n):
+                piv = max(range(c, n), key=lambda r: abs(aug[r][c]))
+                aug[c], aug[piv] = aug[piv], aug[c]
+                for r in range(c + 1, n):
+                    fac = aug[r][c] / aug[c][c]
+                    for k in range(c, n + 1):
+                        aug[r][k] -= fac * aug[c][k]
+            sol = [Decimal("0")] * n
+            for r in range(n - 1, -1, -1):
+                rhs_r = aug[r][n] - sum(aug[r][k] * sol[k] for k in range(r + 1, n))
+                sol[r] = rhs_r / aug[r][r]
+            return sol
+
+        scale_tl = max(Decimal("1"), max(abs(t) for t in d_tl))
+        for _ in range(30):
+            x, g, jac, log_p = eval_res_jac(u)
+            if max(abs(gi) for gi in g) <= Decimal("1e-65") * scale_tl:
+                break
+            step = solve_small(jac, [-gi for gi in g])
+            u = [u[lig] + step[lig] for lig in range(l_cnt)]
+
+        x, g, _, log_p = eval_res_jac(u)
+        assert max(abs(gi) for gi in g) <= Decimal("1e-60")
+        feq = Decimal("0")
+        for nu in n_u:
+            dn = d_f(nu)
+            if dn > 0:
+                feq += dn * ((dn / d_v).ln() - Decimal("1"))
+        for lig in range(l_cnt):
+            feq += d_f(n_l[lig]) * u[lig] - d_v * x[lig]
+        for b in range(b_cnt):
+            d_nb = d_f(n_b[b])
+            if d_nb > 0:
+                feq += d_nb * ((d_nb / d_v).ln() - Decimal("1") - log_p[b])
+        return d_rt * feq, [float(xi) for xi in x]
+
+
+def test_buffered_volume_gauge_matches_quadrature_and_80_digit_decimal():
+    """FR-65/FR-73 Phase A0: buffered_volume_change_pJ and buffered_osmotic_pressure_Pa match
+    both independent scipy.integrate.quad (rtol=1e-13) and 80-digit Decimal equilibrium free
+    energy to relative error < 1e-12 across sigma in {0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0} for
+    cells.kind.rapid_proton_buffer@1 (1 & 2 buffers) and cells.binding.rapid_binding@1
+    (multi-ligand + multi-binder)."""
+    from scipy.integrate import quad
+    from scipy.optimize import brentq
+
+    from cells.numerics import buffered_volume_gauge as bvg
+
+    sigmas = (0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0)
+    temp_K = 310.0
+    v0 = 1.2
+    rt_pJ = 1e-3 * R * temp_K
+
+    # --- Case 1 & 2: cells.kind.rapid_proton_buffer@1 with 1 & 2 buffers (+ unheld + impermeant)
+    monoprotic_cases = [
+        ("rpb_1buf", [12.0, 8.0], 4.5, [10.0], [1e-4], 2.5),
+        ("rpb_2buf", [15.0], 9.0, [8.0, 12.0], [1e-4, 5e-3], 0.0),
+    ]
+    for label, n_u, n_h, n_b, k_mM, n_imp in monoprotic_cases:
+        u_idx = list(range(len(n_u)))
+        h_idx = [len(n_u)]
+        b_idx = list(range(len(n_u) + 1, len(n_u) + 1 + len(n_b)))
+        bp = bvg.monoprotic_params(h_idx, b_idx, u_idx, k_mM)
+        n_vec = np.asarray([*n_u, n_h, *n_b], dtype=float)[:, None]
+        n_col = np.repeat(n_vec, len(sigmas), axis=1)
+        v0_arr = np.full(len(sigmas), v0)
+        v1_arr = v0_arr * np.asarray(sigmas)
+        imp_arr = np.full(len(sigmas), n_imp) if n_imp > 0 else None
+
+        psi, mag, ok = bvg.buffered_volume_change_pJ(
+            n_col, v0_arr, v1_arr, temp_K, bp, n_imp_m=imp_arr, xp=np
+        )
+        assert ok.all() and np.all(mag >= 0.0)
+
+        f0_dec, _ = _decimal_monoprotic_feq_pJ(n_u, n_h, n_b, k_mM, v0, temp_K, n_imp=n_imp)
+
+        def indep_integrand(v_val, n_u=n_u, n_h=n_h, n_b=n_b, k_mM=k_mM, n_imp=n_imp):
+            th = n_h / v_val
+            tb = [b / v_val for b in n_b]
+            h = brentq(
+                lambda x: x + sum(b * x / (x + k) for b, k in zip(tb, k_mM, strict=True)) - th,
+                0.0,
+                th,
+                xtol=1e-16,
+                rtol=4 * EPS,
+            )
+            c_tot = (sum(n_u) + sum(n_b) + n_imp) / v_val + h
+            return -rt_pJ * c_tot
+
+        for idx, sig in enumerate(sigmas):
+            if sig == 1.0:
+                assert psi[idx] == 0.0 and mag[idx] == 0.0
+                continue
+            f1_dec, h1_dec = _decimal_monoprotic_feq_pJ(
+                n_u, n_h, n_b, k_mM, v0 * sig, temp_K, n_imp=n_imp
+            )
+            psi_dec = float(f1_dec - f0_dec)
+            psi_quad, _ = quad(indep_integrand, v0, v0 * sig, epsabs=0.0, epsrel=1e-13, limit=200)
+            assert abs(psi[idx] - psi_dec) / abs(psi_dec) < 1e-12, (label, sig, psi[idx], psi_dec)
+            rel_q = abs(psi[idx] - psi_quad) / abs(psi_quad)
+            assert rel_q < 1e-12, (label, sig, psi[idx], psi_quad)
+
+            # Verify exact envelope-theorem osmotic pressure Pi_buf at V1 = sigma * V0
+            pi_pa, ok_pi = bvg.buffered_osmotic_pressure_Pa(
+                n_vec, v0 * sig, temp_K, bp, n_imp_m=(n_imp if n_imp > 0 else None), xp=np
+            )
+            assert bool(ok_pi[0])
+            pi_ref = R * temp_K * ((sum(n_u) + sum(n_b) + n_imp) / (v0 * sig) + h1_dec)
+            assert abs(float(pi_pa[0]) - pi_ref) / pi_ref < 1e-13
+
+        # Tiny-step cancellation-freedom check (sigma = 1 +/- 1e-12) against 80-digit Decimal
+        for eps_sig in (1e-12, -1e-12):
+            v1_tiny = v0 * (1.0 + eps_sig)
+            psi_tiny, _, ok_tiny = bvg.buffered_volume_change_pJ(
+                n_vec, v0, v1_tiny, temp_K, bp, n_imp_m=(n_imp if n_imp > 0 else None), xp=np
+            )
+            assert bool(ok_tiny[0])
+            f1_t, _ = _decimal_monoprotic_feq_pJ(n_u, n_h, n_b, k_mM, v1_tiny, temp_K, n_imp=n_imp)
+            ref_t = float(f1_t - f0_dec)
+            assert abs(float(psi_tiny[0]) - ref_t) / abs(ref_t) < 1e-11, (label, eps_sig)
+
+    # --- Case 3: cells.binding.rapid_binding@1 multi-ligand (H, Mg, Ca) + multi-binder (S6)
+    ligands, binders, v_ref, net = system("S6")
+    st0 = INPUTS["manufactured_states"]["S6"][0]
+    n_u_g = [6.0]
+    n_l_g = [float(st0["totals"]["ligands_fmol"][s]) for s in ligands]
+    n_b_g = [float(st0["totals"]["binders_fmol"][b]) for b in binders]
+    u_idx_g = [0]
+    l_idx_g = list(range(1, 1 + len(ligands)))
+    b_idx_g = list(range(1 + len(ligands), 1 + len(ligands) + len(binders)))
+    bp_g = bvg.general_params(
+        lig_idx=l_idx_g,
+        bind_idx=b_idx_g,
+        unheld_idx=u_idx_g,
+        log_beta=net["log_beta"],
+        counts=net["counts"],
+        present=net["present"],
+        margin_vertices=net["margin_vertices"],
+    )
+    n_vec_g = np.asarray([*n_u_g, *n_l_g, *n_b_g], dtype=float)[:, None]
+    n_col_g = np.repeat(n_vec_g, len(sigmas), axis=1)
+    v0_g = np.full(len(sigmas), v_ref)
+    v1_g = v0_g * np.asarray(sigmas)
+    psi_g, mag_g, ok_g = bvg.buffered_volume_change_pJ(n_col_g, v0_g, v1_g, T_K, bp_g, xp=np)
+    assert ok_g.all() and np.all(mag_g >= 0.0)
+
+    f0_g, _ = _decimal_general_feq_pJ(
+        n_u_g, n_l_g, n_b_g, net["log_beta"], net["counts"], net["present"], v_ref, T_K
+    )
+
+    # Independent damped Newton solver in float64 (adaptive early stop, independent of engine)
+    lb_g, cnt_g, pres_g = net["log_beta"], net["counts"], net["present"]
+    n_l_arr, n_b_arr = np.asarray(n_l_g, dtype=float), np.asarray(n_b_g, dtype=float)
+    u_cache = [np.log(np.maximum(n_l_arr / v_ref, 1e-12))]
+
+    def indep_general_integrand(v_val):
+        tl = n_l_arr / v_val
+        tb = n_b_arr / v_val
+        u_v = u_cache[0].copy()
+        for _ in range(30):
+            x = np.exp(u_v)
+            a = np.where(pres_g, lb_g + np.einsum("bfl,l->bf", cnt_g, u_v), -np.inf)
+            top = np.max(a, axis=1, keepdims=True)
+            w = np.where(pres_g, np.exp(a - top), 0.0)
+            p = w / np.sum(w, axis=1, keepdims=True)
+            mean = np.einsum("bf,bfl->bl", p, cnt_g)
+            g = x + tb @ mean - tl
+            if np.max(np.abs(g)) <= 1e-15 * max(1.0, float(np.max(np.abs(tl)))):
+                break
+            sec = np.einsum("bf,bfl,bfm->blm", p, cnt_g, cnt_g)
+            cov = sec - mean[:, :, None] * mean[:, None, :]
+            jac = np.diag(x) + np.einsum("b,blm->lm", tb, cov)
+            step = np.linalg.solve(jac, -g)
+            # Simple backtracking line search on dual objective
+            alpha = 1.0
+            norm0 = float(np.dot(g, g))
+            for _ in range(12):
+                u_try = u_v + alpha * step
+                x_t = np.exp(u_try)
+                a_t = np.where(pres_g, lb_g + np.einsum("bfl,l->bf", cnt_g, u_try), -np.inf)
+                w_t = np.where(pres_g, np.exp(a_t - np.max(a_t, axis=1, keepdims=True)), 0.0)
+                p_t = w_t / np.sum(w_t, axis=1, keepdims=True)
+                g_t = x_t + tb @ np.einsum("bf,bfl->bl", p_t, cnt_g) - tl
+                if float(np.dot(g_t, g_t)) < norm0:
+                    u_v = u_try
+                    break
+                alpha *= 0.5
+            else:
+                u_v = u_v + alpha * step
+        u_cache[0] = u_v
+        x_v = np.exp(u_v)
+        c_tot = (sum(n_u_g) + sum(n_b_g)) / v_val + float(np.sum(x_v))
+        return -1e-3 * R * T_K * c_tot
+
+    for idx, sig in enumerate(sigmas):
+        if sig == 1.0:
+            assert psi_g[idx] == 0.0 and mag_g[idx] == 0.0
+            continue
+        ref_quad, _ = quad(
+            indep_general_integrand, v_ref, v_ref * sig, epsabs=0.0, epsrel=1e-13, limit=200
+        )
+        indep_general_integrand(v_ref * sig)  # Warm seed for 80-digit Decimal Newton
+        f1_g, x1_g = _decimal_general_feq_pJ(
+            n_u_g,
+            n_l_g,
+            n_b_g,
+            net["log_beta"],
+            net["counts"],
+            net["present"],
+            v_ref * sig,
+            T_K,
+            u_seed=u_cache[0],
+        )
+        ref_dec = float(f1_g - f0_g)
+        assert abs(psi_g[idx] - ref_dec) / abs(ref_dec) < 1e-12, ("S6", sig, psi_g[idx], ref_dec)
+        assert abs(psi_g[idx] - ref_quad) / abs(ref_quad) < 1e-12, ("S6", sig, psi_g[idx], ref_quad)
+
+        pi_g, ok_pg = bvg.buffered_osmotic_pressure_Pa(n_vec_g, v_ref * sig, T_K, bp_g, xp=np)
+        assert bool(ok_pg[0])
+        pi_ref_g = R * T_K * ((sum(n_u_g) + sum(n_b_g)) / (v_ref * sig) + sum(x1_g))
+        assert abs(float(pi_g[0]) - pi_ref_g) / pi_ref_g < 1e-12
+
+    # Telescoping / path-independence:
+    # Psi(V0 -> 0.4 V0) + Psi(0.4 V0 -> 3.5 V0) == Psi(V0 -> 3.5 V0)
+    v_mid, v_hi = 0.4 * v_ref, 3.5 * v_ref
+    p_a, _, ok_a = bvg.buffered_volume_change_pJ(n_vec_g, v_ref, v_mid, T_K, bp_g, xp=np)
+    p_b, _, ok_b = bvg.buffered_volume_change_pJ(n_vec_g, v_mid, v_hi, T_K, bp_g, xp=np)
+    p_c, _, ok_c = bvg.buffered_volume_change_pJ(n_vec_g, v_ref, v_hi, T_K, bp_g, xp=np)
+    assert bool(ok_a[0] and ok_b[0] and ok_c[0])
+    assert abs((float(p_a[0]) + float(p_b[0])) - float(p_c[0])) / abs(float(p_c[0])) < 1e-14
+
+
+def test_buffered_volume_gauge_planted_double_counted_osmolarity_fails():
+    """Planted failure (docs/GROWTH_DIVISION_MOVING_FIELD_DESIGN.md §4.3 plant 1): using total
+    proton concentration H_tot instead of free proton concentration x_H in osmotic pressure
+    double-counts bound HB complexes and fails against buffered_volume_change_pJ and exact
+    80-digit Decimal free energy decisively."""
+    from scipy.integrate import quad
+
+    from cells.numerics import buffered_volume_gauge as bvg
+
+    temp_K, v0, v1 = 310.0, 1.0, 2.0
+    n_u, n_h, n_b, k_mM = [5.0], 10.0, [20.0], [1e-4]
+    bp = bvg.monoprotic_params([1], [2], [0], k_mM)
+    n_vec = np.asarray([n_u[0], n_h, n_b[0]], dtype=float)[:, None]
+
+    psi_exact, _, ok = bvg.buffered_volume_change_pJ(n_vec, v0, v1, temp_K, bp, xp=np)
+    assert bool(ok[0])
+    f0, _ = _decimal_monoprotic_feq_pJ(n_u, n_h, n_b, k_mM, v0, temp_K)
+    f1, _ = _decimal_monoprotic_feq_pJ(n_u, n_h, n_b, k_mM, v1, temp_K)
+    psi_dec = float(f1 - f0)
+    assert abs(float(psi_exact[0]) - psi_dec) / abs(psi_dec) < 1e-13
+
+    # Planted: double-counted osmolarity sums H_tot + B + C_u instead of x_H + B + C_u
+    def pi_planted(v):
+        return R * temp_K * (n_u[0] + n_h + n_b[0]) / v
+
+    psi_planted, _ = quad(lambda v: -1e-3 * pi_planted(v), v0, v1, epsabs=0.0, epsrel=1e-13)
+    rel_err_planted = abs(psi_planted - psi_dec) / abs(psi_dec)
+    assert rel_err_planted > 0.35, rel_err_planted
+
+
+def test_buffered_volume_gauge_jax_parity_masking_and_invalid_inputs():
+    """FR-65/FR-73 Phase A0: JAX/NumPy dual-backend parity, zero warnings/NaNs on masked dormant
+    slots, zero-binder ideal limit, and fail-closed invalid domain checks."""
+    import warnings
+
+    import jax
+    import jax.numpy as jnp
+
+    from cells.numerics import buffered_volume_gauge as bvg
+
+    jax.config.update("jax_enable_x64", True)
+
+    # Monoprotic batch: [shrink, unchanged, grow, zero-binder, dormant(0/0)]
+    bp_m = bvg.monoprotic_params([1], [2], [0], [1e-4])
+    n_m = np.array(
+        [
+            [10.0, 10.0, 10.0, 10.0, 0.0],
+            [5.0, 5.0, 5.0, 5.0, 0.0],
+            [12.0, 12.0, 12.0, 0.0, 0.0],
+        ],
+        dtype=float,
+    )
+    v0_m = np.array([1.0, 1.0, 1.0, 1.0, 0.0])
+    v1_m = np.array([0.25, 1.0, 4.0, 2.0, 0.0])
+    act_m = np.array([True, True, True, True, False])
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        psi_np, mag_np, ok_np = bvg.buffered_volume_change_pJ(
+            n_m, v0_m, v1_m, 310.0, bp_m, active_mask=act_m, xp=np
+        )
+        pi_np, ok_pi_np = bvg.buffered_osmotic_pressure_Pa(
+            n_m, v1_m, 310.0, bp_m, active_mask=act_m, xp=np
+        )
+
+    assert ok_np.all() and ok_pi_np.all()
+    assert psi_np[1] == 0.0 and psi_np[4] == 0.0 and mag_np[4] == 0.0 and pi_np[4] == 0.0
+    # Zero-binder ideal limit: -(n_u + n_H) * 1e-3 RT ln(2)
+    ideal_ref = -1e-3 * R * 310.0 * (10.0 + 5.0) * math.log(2.0)
+    assert abs(psi_np[3] - ideal_ref) / abs(ideal_ref) < 1e-14
+
+    @jax.jit
+    def run_monoprotic(n, a, b, m):
+        p_val, m_val, ok_val = bvg.buffered_volume_change_pJ(
+            n, a, b, 310.0, bp_m, active_mask=m, xp=jnp
+        )
+        pi_val, ok_pi_val = bvg.buffered_osmotic_pressure_Pa(
+            n, b, 310.0, bp_m, active_mask=m, xp=jnp
+        )
+        return p_val, m_val, ok_val, pi_val, ok_pi_val
+
+    psi_j, mag_j, ok_j, pi_j, ok_pi_j = run_monoprotic(
+        jnp.asarray(n_m), jnp.asarray(v0_m), jnp.asarray(v1_m), jnp.asarray(act_m)
+    )
+    assert np.asarray(ok_j).all() and np.asarray(ok_pi_j).all()
+    np.testing.assert_allclose(np.asarray(psi_j), psi_np, rtol=1e-14, atol=0.0)
+    np.testing.assert_allclose(np.asarray(mag_j), mag_np, rtol=1e-14, atol=0.0)
+    np.testing.assert_allclose(np.asarray(pi_j), pi_np, rtol=1e-14, atol=0.0)
+
+    # General cells.binding.rapid_binding@1 JAX parity + dormant masking (S6: 3 ligands, 2 binders)
+    ligands, binders, v_ref, net = system("S6")
+    st0 = INPUTS["manufactured_states"]["S6"][0]
+    n_l0 = [float(st0["totals"]["ligands_fmol"][s]) for s in ligands]
+    n_b0 = [float(st0["totals"]["binders_fmol"][b]) for b in binders]
+    n_g0 = np.array([4.0, *n_l0, *n_b0], dtype=float)
+    n_g = np.column_stack([n_g0, n_g0, np.zeros_like(n_g0)])
+    v0_g = np.array([v_ref, v_ref, 0.0])
+    v1_g = np.array([0.5 * v_ref, 2.5 * v_ref, 0.0])
+    act_g = np.array([True, True, False])
+    bp_g = bvg.general_params(
+        list(range(1, 1 + len(ligands))),
+        list(range(1 + len(ligands), 1 + len(ligands) + len(binders))),
+        [0],
+        net["log_beta"],
+        net["counts"],
+        net["present"],
+        margin_vertices=net["margin_vertices"],
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        psi_gnp, _, ok_gnp = bvg.buffered_volume_change_pJ(
+            n_g, v0_g, v1_g, T_K, bp_g, active_mask=act_g, xp=np
+        )
+        pi_gnp, ok_pgnp = bvg.buffered_osmotic_pressure_Pa(
+            n_g, v1_g, T_K, bp_g, active_mask=act_g, xp=np
+        )
+
+    @jax.jit
+    def run_general_psi(n, a, b, m):
+        return bvg.buffered_volume_change_pJ(n, a, b, T_K, bp_g, active_mask=m, xp=jnp)
+
+    psi_gj, _, ok_gj = run_general_psi(
+        jnp.asarray(n_g), jnp.asarray(v0_g), jnp.asarray(v1_g), jnp.asarray(act_g)
+    )
+    assert ok_gnp.all() and ok_pgnp.all() and np.asarray(ok_gj).all()
+    assert psi_gnp[2] == 0.0 and pi_gnp[2] == 0.0
+    np.testing.assert_allclose(np.asarray(psi_gj), psi_gnp, rtol=1e-13, atol=0.0)
+
+    # Invalid active inputs fail closed without warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _, _, ok_neg_v = bvg.buffered_volume_change_pJ(n_m[:, :1], 1.0, -0.5, 310.0, bp_m, xp=np)
+        _, _, ok_neg_b = bvg.buffered_volume_change_pJ(
+            np.array([[10.0], [5.0], [-1.0]]), 1.0, 2.0, 310.0, bp_m, xp=np
+        )
+        _, _, ok_zero_h = bvg.buffered_volume_change_pJ(
+            np.array([[10.0], [0.0], [1.0]]), 1.0, 2.0, 310.0, bp_m, xp=np
+        )
+        _, ok_pi_bad = bvg.buffered_osmotic_pressure_Pa(n_m[:, :1], 0.0, 310.0, bp_m, xp=np)
+    assert not bool(ok_neg_v[0])
+    assert not bool(ok_neg_b[0])
+    assert not bool(ok_zero_h[0])
+    assert not bool(ok_pi_bad[0])

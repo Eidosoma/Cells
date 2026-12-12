@@ -8210,7 +8210,8 @@ def crossing_junctions(model):
             parent[root(membrane.outside)] = root(membrane.inside)
     held = {root(node.id) for node in outside if getattr(node, "reservoir", False)}
     gauge = getattr(model, "gauge_reference", None)
-    fixed = held | ({root(gauge)} if gauge in parent else set())
+    gauges = gauge if isinstance(gauge, tuple) else ((gauge,) if gauge is not None else ())
+    fixed = held | {root(g) for g in gauges if g in parent}
     return tuple(
         sorted(
             j.id
@@ -8221,6 +8222,14 @@ def crossing_junctions(model):
             and (root(j.sender) not in fixed or root(j.receiver) not in fixed)
         )
     )
+
+
+def field_is_decoupled_single_cell_multi_gauge(p):
+    """Host static predicate: True iff @3 layout `p` binds a decoupled single-cell grounded
+    multi-gauge topology with no forms faces."""
+    if _has_forms(p):
+        return False
+    return field.is_decoupled_single_cell_multi_gauge(tissue.field_layout(p))
 
 
 SERIES_RK4_REFUSAL = (
