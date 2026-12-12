@@ -386,15 +386,16 @@ export class BodyScene {
 
   /**
    * Each thread's state and each body's bundle at a time (section 19): from the motors' turning and the bodies' places
-   * read once (readMotors) and the time alone, into the model's own arrays. A body none of whose turns can be seen, and
-   * that the visitor does not hold, is left as it was.
+   * read once (readMotors) and the time alone, into the model's own arrays: every shown body and every shown part, those
+   * whose turn cannot be seen too (judge): a thread's form and its place in the bundle are seen at sizes where its turn is
+   * not, and they ask for no read of the run.
    */
   formsAt(time, side = "at") {
     const model = this.model, motors = this.motors, filament = model.filament;
     if (!model.formsLive || motors?.state !== "read") return;
-    const { unseen, held } = this, window = filament.changes.join, axis = (this.axisAt ??= [0, 0, 0]), q = model.bodyTurn, a = model.axisOf;
+    const window = filament.changes.join, axis = (this.axisAt ??= [0, 0, 0]), q = model.bodyTurn, a = model.axisOf;
     for (let b = 0; b < model.bodies; b += 1) {
-      if (!model.bodyShown[b] || (unseen[b] === 1 && held[b] === 0)) continue;
+      if (!model.bodyShown[b]) continue;
       // The rod's long axis in the world at the time: its axis in the body's frame turned by the body's recorded turn.
       const x = a[3 * b], y = a[3 * b + 1], z = a[3 * b + 2], qx = q[4 * b], qy = q[4 * b + 1], qz = q[4 * b + 2], qw = q[4 * b + 3];
       const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
@@ -405,8 +406,7 @@ export class BodyScene {
     }
     const length = model.filamentLength;
     for (let p = 0; p < model.count; p += 1) {
-      const b = model.partBody[p];
-      if (!model.partShown[p] || (unseen[b] === 1 && held[b] === 0)) continue;
+      if (!model.partShown[p] || !model.bodyShown[model.partBody[p]]) continue;
       threadState(motors.runs[p], time, filament, length, model.formStates[p], side);
     }
   }

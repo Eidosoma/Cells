@@ -4884,6 +4884,10 @@ Built on the same branch as designed above, with these choices made in the build
   rigid helix, and the model's choices and the legend say the forms wait for it.
 - **The view's swept forms about the parts' axes** are not shown, pressed or outlined while the threads are in their forms
   (the model's room about each thread stands in their place); with the threads rigid they are as before.
+- **A body so small on the screen that no turn of its threads can be seen** (the view's rule, `BodyScene.judge`: its angles
+  are left unread, and its room not drawn) still has each thread's form and its bundle placed at every frame: they are
+  seen at sizes where a turn is not, and they ask for no read of the run. Row 17 holds it at 256 bodies, most of them
+  that small; planted, those threads left in the forms of the time the fault is planted.
 - **The Scope view's thread builder is unchanged** (`cell_scenery.js`: `threadSizes`, `threadPoints`): the forms are
   built beside it (`thread_forms.js`), so that the rigid way back is the helix of before exactly, and the Scope view's
   still cell, which has no motors, keeps its own helix as before (about 0.4 µm across, once in 2.3 µm: the picture's

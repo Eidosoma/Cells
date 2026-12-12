@@ -13,9 +13,10 @@ const MODEL = "rod-bacterium.ecoli";
 const DT = 1 / 128;
 
 /** The rule's judge of the threads' states read from the page ({ senses: [...], forms: [[...]], joins: [...], ends: [...], swim, reversed: [...], leave, dwell, join }): the faults, or []. */
-function wrongOf(read, rule, partsOf, changeOf) {
+function wrongOf(read, rule, partsOf, changeOf, onlyDrawn = false) {
   const wrong = [], { swim, reversed, leave, dwell, join } = read, last = reversed.at(-1);
   for (const [p, [b, k]] of partsOf.entries()) {
+    if (onlyDrawn && !read.drawn[p]) continue;
     const sense = rule(b, k, read.time), since = read.time - changeOf(b, k, read.time), forms = new Set(read.forms[p]), weight = read.joins[p] * Math.abs(read.ends[b]);
     if (read.senses[p] !== sense) wrong.push(`${b}.${k}: sense ${read.senses[p]} for ${sense}`);
     if (sense === -1 && since > leave + 1e-6 && (forms.has(swim) || weight > 1e-6)) wrong.push(`${b}.${k}: reversed ${since.toFixed(3)} s, yet ${[...forms]} weight ${weight.toFixed(2)}`);
@@ -52,7 +53,8 @@ export async function formsRows(t, named = FORMS_ROW_PACKAGES, sizes = [32]) {
   const states = () =>
     evaluate(`(() => {
       const lens = ${LENS}, model = ${MODEL_}, f = model.filament;
-      return { time: lens.player.time, live: model.formsLive, senses: model.formStates.map((s) => s.sense), forms: model.formStates.map((s) => [...s.forms]), joins: model.formStates.map((s) => s.join), ends: [...model.bodyEnd], swim: f.swims.form, reversed: [...f.reversed.forms], leave: f.changes.leave, dwell: f.changes.dwell, join: f.changes.join };
+      const scene = lens.arms[0].scene.body;
+      return { time: lens.player.time, live: model.formsLive, drawn: Array.from(model.partShown, (shown, p) => shown === 1 && model.bodyShown[model.partBody[p]] === 1), unseen: Array.from(scene.unseen, (one, b) => one === 1 && scene.held[b] === 0), senses: model.formStates.map((s) => s.sense), forms: model.formStates.map((s) => [...s.forms]), joins: model.formStates.map((s) => s.join), ends: [...model.bodyEnd], swim: f.swims.form, reversed: [...f.reversed.forms], leave: f.changes.leave, dwell: f.changes.dwell, join: f.changes.join };
     })()`);
   /** A point of thread p's helix as it is drawn now, `s` along it, on the screen and in the arm's group: { x, y, point }. */
   const helixOnScreen = (p, s) =>
@@ -259,18 +261,31 @@ export async function formsRows(t, named = FORMS_ROW_PACKAGES, sizes = [32]) {
     await open(`package=${P.many}&time=1&body=${MODEL}`);
     const fixtureRule = (b, k, time) => (time >= 0.5 + (b % 4) / 8 - 1e-9 && time < 1.25 + (b % 4) / 8 - 1e-9 ? -1 : 1);
     const fixtureChange = (b, k, time) => (fixtureRule(b, k, time) === -1 ? 0.5 + (b % 4) / 8 : time >= 1.25 + (b % 4) / 8 ? 1.25 + (b % 4) / 8 : 0);
+    // Every thread drawn is judged, those of bodies so small on the screen that no turn of theirs can be seen too (most
+    // of the 256 here: the view leaves their angles unread, and their threads' forms and bundles are still drawn).
+    const counted = [];
     const manyRead = async () => {
       const wrong = [];
+      counted.length = 0;
       for (const time of [0.45, 1.0, 1.7]) {
         await at(time + 1 / 64);
         const read = await states(), parts = Array.from({ length: read.senses.length }, (_, p) => [Math.floor(p / 5), p % 5]);
+        const drawn = read.drawn.filter(Boolean).length, small = read.drawn.filter((one, p) => one && read.unseen[Math.floor(p / 5)]).length;
+        counted.push({ time, drawn, small });
         if (!read.live) wrong.push(`${time}: not in their forms`);
-        wrong.push(...wrongOf(read, fixtureRule, parts, fixtureChange).map((line) => `${time}: ${line}`));
+        if (drawn < 5 || small < 5) wrong.push(`${time}: ${drawn} threads drawn, ${small} of them on bodies whose turn cannot be seen`);
+        wrong.push(...wrongOf(read, fixtureRule, parts, fixtureChange, true).map((line) => `${time}: ${line}`));
       }
       return wrong;
     };
     const manyWrong = await manyRead();
-    check("bodies: 17. 256 bodies drawn by their models with their threads in their forms: at three times, every thread's sense, form and place in the bundle by the rule for its motor as its angle records it (the fixture's)", manyWrong.length === 0, manyWrong.slice(0, 4).join("; "));
+    check("bodies: 17. 256 bodies drawn by their models with their threads in their forms: at three times, every thread drawn, on a body whose turn can be seen or not, takes its sense, form and place in the bundle by the rule for its motor as its angle records it (the fixture's)", manyWrong.length === 0, manyWrong.length ? manyWrong.slice(0, 4).join("; ") : JSON.stringify(counted));
+    await caught(
+      "the threads of bodies whose turn cannot be seen left in their forms of the time the fault is planted",
+      async () => (await manyRead()).length === 0,
+      `(() => { const scene = ${LENS}.arms[0].scene.body, model = scene.model, kept = model.formStates.map((one) => JSON.parse(JSON.stringify(one))); scene.keptForms = scene.formsAt; scene.formsAt = function (...args) { scene.keptForms.apply(this, args); for (let p = 0; p < model.count; p += 1) { const b = model.partBody[p]; if (scene.unseen[b] === 1 && scene.held[b] === 0) Object.assign(model.formStates[p], JSON.parse(JSON.stringify(kept[p]))); } }; return true; })()`,
+      `(() => { const scene = ${LENS}.arms[0].scene.body; scene.formsAt = scene.keptForms; delete scene.keptForms; return true; })()`
+    );
     await picture("spatial-forms-256");
   }
 }
