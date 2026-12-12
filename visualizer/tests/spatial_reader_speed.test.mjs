@@ -670,6 +670,69 @@ test("a run whose evidence is read later says, once it is read, what a run opene
   await assert.rejects(brokenLater.verify(), TypeError);
 });
 
+/** A run's problems and notes in the order it says them: each as its words. */
+const inOrder = (run) => [...run.problems, ...run.notes].map((item) => JSON.stringify([item.code, item.file, item.field, item.says]));
+
+test("a run that cannot be read, opened with its evidence later, says every problem the opening as before says, in its order; one that can is given with its evidence left for later (the speed round, again: point 2)", async () => {
+  // The view builder's three cases, on bodies-in-medium (its events and its evidence each a file of their own): the
+  // evidence alone wrong; the evidence and the events; the evidence and a data file. Each wrong by its digest.
+  const source = path.join(packages, "bodies-in-medium"), run = "swimming";
+  const edit = (file, change) => writeFileSync(file, JSON.stringify(change(JSON.parse(readFileSync(file, "utf8")))));
+  const wrongs = {
+    evidence: (at) => edit(path.join(at, "runs", run, "evidence.json"), (data) => ({ ...data, kept_at: "another place" })),
+    events: (at) => edit(path.join(at, "runs", run, "events.json"), (data) => ({ ...data, noted: "another word" })),
+    data: (at) => {
+      const index = JSON.parse(readFileSync(path.join(at, "runs", run, "replay.json"), "utf8"));
+      const file = path.join(at, "runs", run, Object.keys(index.resources).find((name) => name.endsWith(".bin"))), bytes = readFileSync(file);
+      bytes[bytes.length - 1] ^= 1;
+      writeFileSync(file, bytes);
+    },
+  };
+  const made = {};
+  for (const [name, which] of Object.entries({ alone: ["evidence"], events: ["evidence", "events"], data: ["evidence", "data"] })) {
+    const at = path.join(scratch, `evidence-${name}`);
+    cpSync(source, at, { recursive: true });
+    for (const one of which) wrongs[one](at);
+    made[name] = at;
+  }
+  // The evidence alone: the opening as before fails on it; with the evidence later the run is given, its evidence not
+  // read, and its whole check says what the check of the run opened as before says, in the same order, refused.
+  {
+    const now = await opened(made.alone, "now"), later = await opened(made.alone, "later"), [a, b] = [now.runs[0], later.runs[0]];
+    assert.deepEqual([a.readable, b.readable, b.evidenceState], [false, true, "later"]);
+    assert.deepEqual(later.files, now.files.filter((name) => !name.endsWith("evidence.json")), "the evidence is not read as the run opens");
+    await a.verify();
+    await b.verify();
+    assert.deepEqual(inOrder(b), inOrder(a));
+    assert.deepEqual([a.check.state, b.check.state], ["refused", "refused"]);
+  }
+  // The evidence and the events: the opening fails both ways, and says the same problems in the same order, the
+  // evidence's among them; it is given with its evidence read ("now"). Each document is read once, in the same order.
+  {
+    const now = await opened(made.events, "now"), later = await opened(made.events, "later"), [a, b] = [now.runs[0], later.runs[0]];
+    assert.deepEqual([a.readable, b.readable, b.evidenceState], [false, false, "now"]);
+    assert.deepEqual(inOrder(b), inOrder(a));
+    assert.ok(b.problems.some((item) => item.file.endsWith("evidence.json")) && b.problems.some((item) => item.file.endsWith("events.json")));
+    assert.deepEqual(later.files, now.files, "each document read once, as the opening as before reads them");
+    // Planted: the run as the first read made it (its evidence left for later, not read again) is found: it says the
+    // events' problem alone.
+    const pkg = await openPackage(folderResolver(made.events)), entry = pkg.runs.find((one) => one.run_id === run);
+    const planted = await pkg.buildRun(entry, run, "later", pkg.resolver);
+    assert.notDeepEqual(inOrder(planted), inOrder(a), "the run given without its evidence read is found");
+  }
+  // The evidence and a data file: nothing read as the run opens is wrong but its evidence, so with the evidence later the
+  // run is given; the data file is found wrong when it is read, and the whole check says both, the evidence first, as the
+  // check of the run opened as before says them.
+  {
+    const now = await opened(made.data, "now"), later = await opened(made.data, "later"), [a, b] = [now.runs[0], later.runs[0]];
+    assert.deepEqual([a.readable, b.readable, b.evidenceState], [false, true, "later"]);
+    await a.verify();
+    await b.verify();
+    assert.deepEqual(inOrder(b), inOrder(a));
+    assert.deepEqual(b.problems.map((item) => item.code), ["document.digest", "resource.digest"]);
+  }
+});
+
 /** An HTTP resolver over a package's folder, its fetch answered from the files: { resolver, fetched } (each path fetched). */
 function served(folder, options = {}, make = httpResolver) {
   const fetched = [], base = "https://example.invalid/package";

@@ -516,16 +516,51 @@ export class ReplayPackage {
    * the run is given; or "later" (the reader's speed round, point 7), the run given without it, so that it can be placed
    * and its bodies drawn first, and the evidence read when `readEvidence` is asked, or by the run's whole check (verify)
    * before it says anything. What is said of the evidence is the same in the end (the same problems, word for word);
-   * meanwhile `evidenceState` says "later" or "reading". The first call's choice holds for the run.
+   * meanwhile `evidenceState` says "later" or "reading". The first call's choice holds for the run. A run that cannot be
+   * read (`readable` false) is never given with its evidence left for later: its evidence is read before it is given,
+   * so that it says every problem the opening as before says, in that order (readRun).
    */
   openRun(runId, { evidence = "now" } = {}) {
     if (!this.opened.has(runId)) this.opened.set(runId, this.readRun(runId, { evidence }));
     return this.opened.get(runId);
   }
 
+  /**
+   * A run read (openRun). With its evidence "later", it is read first without it; where the run so read cannot be read
+   * (`readable` false: a problem in its view, its index, its events or another document, or no view or index), it is read
+   * again as before, its evidence with the rest, so that it says every problem the opening as before says, in the same
+   * order, and is given with its evidence read ("now"). Each document is fetched once for both: the second read takes the
+   * first's bytes (and its failures) as they came, and fetches the evidence alone. A run that can be read is given as the
+   * first read made it, its evidence left for later.
+   */
   async readRun(runId, { evidence = "now" } = {}) {
     const entry = this.runs.find((run) => run.run_id === runId);
     if (!entry) throw new ReplayProblem("run.entry", `${MANIFEST_FILE} has no readable run ${JSON.stringify(runId)}.`, MANIFEST_FILE, "runs");
+    if (evidence !== "later") return this.buildRun(entry, runId, "now", this.resolver);
+    // The documents fetched while the run is opened, kept by path for the second read, and let go once it is given (the
+    // evidence read later is fetched then, and kept by no one here).
+    const reads = new Map();
+    let opening = true;
+    const documents = {
+      kind: this.resolver.kind,
+      read: (path, options) => {
+        if (!opening) return this.resolver.read(path, options);
+        if (!reads.has(path)) reads.set(path, this.resolver.read(path, options));
+        return reads.get(path);
+      },
+    };
+    try {
+      const run = await this.buildRun(entry, runId, "later", documents);
+      if (run.readable || !run.evidenceLater) return run;
+      return await this.buildRun(entry, runId, "now", documents);
+    } finally {
+      opening = false;
+      reads.clear();
+    }
+  }
+
+  /** A run read from its documents (`documents`, a resolver of them), its evidence "now" or "later" (readRun). */
+  async buildRun(entry, runId, evidence, documents) {
     const problems = [], notes = [];
     // A problem said of a track's rows against its segment's declared times is kept by that segment (check.js, its head).
     const rowsHeld = new Map();
@@ -537,7 +572,7 @@ export class ReplayPackage {
     const at = `runs[${this.manifest.runs.indexOf(entry)}]`;
     const listed = isObject(entry.documents) ? entry.documents : {};
     const held = async (path) => {
-      const raw = await readDocument(this.resolver, path, LIMITS.json, add, `${at}.documents`);
+      const raw = await readDocument(documents, path, LIMITS.json, add, `${at}.documents`);
       const stated = ownValue(listed, path);
       if (!(isObject(stated) && isCount(stated.byte_length) && typeof stated.sha256 === "string")) {
         add("document.missing", `${MANIFEST_FILE}: the run ${JSON.stringify(runId)} does not give the length and SHA-256 of ${path}.`, MANIFEST_FILE, `${at}.documents`);
