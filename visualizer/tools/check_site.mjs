@@ -883,7 +883,11 @@ try {
 
     // Each package, cold, at both pages. The one whose document of hints opens on the four additions (bodies-in-medium as
     // the list ships) is held to its whole picture by its hint alone.
-    const wholes = [];
+    // What a package's own document of hints opens on, held to what that hint names and to no more of it: the level seen
+    // through always (the row is reached only where a hint names a field drawn); the marks of what moved only where it
+    // names an exchange, every body's trail only where it names one, a part chosen with its card only where it names one.
+    const heldToHint = (w) => Boolean(w) && w.volume === true && (w.exchangeWanted !== null ? w.marks > 0 : w.marks === 0) && (w.trailsWanted ? w.trails > 0 : w.trails === 0) && w.selected === w.selectWanted && (w.selectWanted === null || w.card > 0);
+    const wholes = [], fullWholes = [];
     for (const pack of carried) {
       const files = releaseFiles.files.filter((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${pack.id}/`)).map((file) => file.path.slice(`${PACKAGES_FOLDER}/${pack.id}/`.length));
       for (const [which, at] of pages) {
@@ -915,12 +919,13 @@ try {
           for (let tries = 0; tries < 120; tries++) {
             whole = await evaluate(`(() => {
               const lens = ${LENS}, hinted = lens.hints.found.opening, arm = lens.arms[0], guest = lens.exchanges.guests.get(arm.run), trails = lens.trails.held.get(arm.run)?.trails;
-              return { field: lens.fields.id, wanted: hinted.fields_drawn[0].field_id, volume: lens.fields.of(arm)?.drawn?.()?.volume ?? null, exchange: lens.exchanges.id, exchangeWanted: hinted.exchange?.track_id ?? null, marks: guest?.cells?.cells.length ?? 0, trails: trails ? trails.bodies.length : 0, selected: ${V}.state.selected, selectWanted: hinted.select ? "spatial:" + hinted.run_id + ":" + hinted.select.entity_id : null, card: (${V}.shadowRoot.querySelector("cells-panel")?.textContent ?? "").length, preset: lens.hints.camera.chosen?.preset.preset_id ?? null, presetWanted: hinted.camera_preset_id ?? null, address: location.search };
+              return { field: lens.fields.id, wanted: hinted.fields_drawn[0].field_id, volume: lens.fields.of(arm)?.drawn?.()?.volume ?? null, exchange: lens.exchanges.id, exchangeWanted: hinted.exchange?.track_id ?? null, marks: guest?.cells?.cells.length ?? 0, trails: trails ? trails.bodies.length : 0, trailsWanted: Boolean(hinted.trails_of), selected: ${V}.state.selected, selectWanted: hinted.select ? "spatial:" + hinted.run_id + ":" + hinted.select.entity_id : null, card: (${V}.shadowRoot.querySelector("cells-panel")?.textContent ?? "").length, preset: lens.hints.camera.chosen?.preset.preset_id ?? null, presetWanted: hinted.camera_preset_id ?? null, address: location.search };
             })()`).catch(() => null);
-            if (whole && whole.volume === true && whole.marks > 0 && whole.trails > 0 && whole.selected === whole.selectWanted && whole.card > 0) break;
+            if (heldToHint(whole)) break;
             await sleep(250);
           }
-          check(`${label}: it opens on its whole picture by its hint alone (no word in the address but the package): the level seen through, the marks of what moved, every body's trail, a body's card, its camera`, whole && whole.field === whole.wanted && whole.volume === true && whole.exchange === whole.exchangeWanted && whole.marks > 0 && whole.trails > 0 && whole.selectWanted !== null && whole.selected === whole.selectWanted && whole.card > 0 && whole.preset === whole.presetWanted, JSON.stringify(whole));
+          check(`${label}: it opens on what its hint names of the whole picture, and on no more of it (no word in the address but the package): the level seen through, its camera, and those its hint names of the marks of what moved, every body's trail and a body's card`, heldToHint(whole) && whole.field === whole.wanted && whole.exchange === whole.exchangeWanted && whole.preset === whole.presetWanted, JSON.stringify(whole));
+          if (heldToHint(whole) && whole.exchangeWanted !== null && whole.trailsWanted && whole.selectWanted !== null) fullWholes.push(pack.id);
           await picture(`package-${pack.id}-whole`);
           // What the page offers of the bodies' picture (said, not judged: the owner decides): the body switch's choices,
           // the words it opens with, and what the page says once a visitor chooses an organism's model by the address.
@@ -940,7 +945,7 @@ try {
     }
 
     const fixtures = carried.filter((pack) => pack.from?.fixture === "bodies-in-medium").map((pack) => pack.id);
-    if (fixtures.length) check("the whole picture's package (the fixture bodies-in-medium) was held to its whole picture by its hint alone", fixtures.every((id) => wholes.includes(id)), JSON.stringify({ fixtures, held: wholes }));
+    if (fixtures.length) check("the whole picture's package (the fixture bodies-in-medium) was held to its whole picture by its hint alone: all four, the level seen through, the marks of what moved, every body's trail and a body's card", fixtures.every((id) => fullWholes.includes(id)), JSON.stringify({ fixtures, held: wholes, all_four: fullWholes }));
 
     // ---------------------------------------------------------------- faults planted after staging: a copy of the release
     const plantedSite = path.join(plants, "site"), planted = path.join(plantedSite, "r", ID), plantedPackages = path.join(planted, PACKAGES_FOLDER);

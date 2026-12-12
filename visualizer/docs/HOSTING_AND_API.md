@@ -1194,8 +1194,10 @@ holds them too:
   address: its first picture drawn, every run's whole check ended sound, played (the playhead moves, and the address
   names the package and stays where it was); every file a player reads fetched from the release's own folder, the root
   page's through its base address, nothing of another package, no file missing; no host but the site's own, no console
-  error. `bodies-in-medium` opens on its whole picture by its hint alone. The bytes and requests to the first picture and
-  to the check's end are recorded.
+  error. A package whose document of hints names a field drawn opens on what its hint names of the whole picture and
+  on no more of it (the marks of what moved, every body's trail and a body's card only where the hint names them);
+  `bodies-in-medium` opens on all four by its hint alone. The bytes and requests to the first picture and to the
+  check's end are recorded.
 - **Faults planted, each caught.**
 
   | Planted | Caught by |
