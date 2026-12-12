@@ -103,7 +103,6 @@ SCRIPT = (
     (2, 560, 8, -1),  # a reversal shorter than a change of form takes
 )
 SCRIPT_STEPS, QUIET = 640, 96
-OPENING_AFTER = 60  # steps after the schedule's start the package opens at: just before its first reversal
 
 FULL = {"id": PACKAGE_ID, "swimmers": 32, "seconds": 30, "script_at": 1280}
 SMALL = {"id": SMALL_ID, "swimmers": 4, "seconds": 6, "script_at": 64}
@@ -717,8 +716,8 @@ def write(folder, plan, swimmers, motors, positions, orientations, phases, motor
 
     run_parameters = {"swimmers": count, "run_s": end, "sample_interval_s": DT, "uptake_interval_s": UPTAKE_EVERY * DT, "field_interval_s": FIELD_EVERY * DT, "seed": SEED}
     run = F.run_entry(RUN_ID, RUN_ID, f"{count} swimmers in a glucose field, invented", run_parameters)
-    # How it opens: paused just before swimmer 1's first written reversal, among the swimmers, swimmer 1 in the middle.
-    opening_step = plan["script_at"] + OPENING_AFTER
+    # How it opens: paused at the run's start, among the swimmers, swimmer 1 in the middle.
+    opening_step = 0  # it opens at the run's start, the chamber full and dark, so that playing shows the draining from the beginning
     # The camera above swimmer 1, leaning out to the side away from the chamber's middle, so that it looks down on the
     # swimmer with the coloured floor (the slice across the middle plane) under and around it, the chamber beyond.
     at = positions[3 * (opening_step * count) : 3 * (opening_step * count) + 3]
@@ -734,7 +733,7 @@ def write(folder, plan, swimmers, motors, positions, orientations, phases, motor
     ]
     first = swimmers[0]
     hints = {
-        "says": "Opens on the picture, among the swimmers just before swimmer 1's first motor reverses, swimmer 1 kept in the middle, the glucose drawn as a slice across the chamber's middle plane (a floor under the swimmers) and seen through as a volume, and nothing over it. A part's card, the trails, the charts and what each swimmer took (\"What moved\") are each a press away. Invented numbers: an illustration, not a result.",
+        "says": "Opens on the picture at the run's start, the chamber full, among the swimmers, swimmer 1 kept in the middle, the glucose drawn as a slice across the chamber's middle plane (a floor under the swimmers) and seen through as a volume, and nothing over it. A part's card, the trails, the charts and what each swimmer took (\"What moved\") are each a press away. Invented numbers: an illustration, not a result.",
         "opening": {"run_ids": [RUN_ID], "time_s": opening_step * DT, "camera_preset_id": "among", "centre_on": first.entity, "fields": [{"field_id": "glucose", "drawn": ["volume", "slice"]}]},
         "camera_presets": presets,
     }

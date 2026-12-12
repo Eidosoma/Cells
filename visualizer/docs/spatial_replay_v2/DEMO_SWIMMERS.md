@@ -81,7 +81,7 @@ The toy steps every 1/128 s, and each step is a saved row of the swimmers and th
   - **Falling level:** a falling level does not make it tumble more.
   - It reads the toy's own level about its middle in each step (the cells it takes from, by their shares).
 - **Swimmer 1's schedule.** Swimmer 1's motors follow a written schedule for 5 s (from 10 s, or from 0.5 s in the
-  small make), so that the opening shows each kind of change for certain:
+  small make), so that the run shows each kind of change for certain:
   - one motor reversed;
   - two reversed;
   - all four reversed, staggered;
@@ -211,9 +211,10 @@ One run, `swimming`, from 0 to 30 s, three streams: `bodies` (every 1/128 s), `u
 
 ## How it opens
 
-The document of hints (`cells.presentation@3`) opens the run paused 0.47 s into swimmer 1's schedule. Its first motor
-reversal is due a few rows later. It opens on the picture: the swimmers are what one sees first, over the glucose
-drawn as a floor.
+The document of hints (`cells.presentation@3`) opens the run paused at its start, 0 s, with the chamber full and dark:
+a visitor who presses play watches the tracks appear and the floor drain from the beginning, with nothing to scrub back
+for. Swimmer 1's written schedule begins at 10 s; a visitor finds it by its events on the timeline. It opens on the
+picture: the swimmers are what one sees first, over the glucose drawn as a floor.
 
 - **What it sets:** `run_ids`, `time_s`, `camera_preset_id` ("Among the swimmers"), `centre_on` (swimmer 1, kept in
   the middle) and `fields` (the glucose, `drawn: ["volume", "slice"]`). It names no chart (below).
