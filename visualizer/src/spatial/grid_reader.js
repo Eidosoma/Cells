@@ -838,12 +838,29 @@ function rowReader(store, id, pacer, used, said) {
  * `failed(field, segment, row)` each row whose own checks did not, at once. `done(names, kept)` is told the resources no
  * row left to read needs, once a row is done: in `kept`, those a row `first()` names needs (the page reads those held),
  * in `names` the rest. `used` and `said` are rowReader's. `pacer` cuts the work into steps (Pacer).
+ *
+ * It is gridCheck(...).all(). A whole check that takes the rows a page asks for first before it comes to the fields
+ * (RunView.verify: before the tracks' rows, and between their steps) calls gridCheck's first() there: it reads the rows
+ * `first()` names and no other (nothing, and no step, where it names none). What it would say (a present mask's words, a
+ * data file that cannot be read) is kept, and said at the start of all(), where it was always said, so that no word moves.
  */
-export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), done = () => {}, held = () => {}, failed = () => {}, first = () => [], used = () => {}, said = null } = {}) {
+export async function verifyGrids(run, touch, timesOf, options = {}) {
+  await gridCheck(run, touch, timesOf, options).all();
+}
+
+/** verifyGrids in two calls: first(), the rows asked first alone, as often as asked; then all(), the rest (verifyGrids). */
+export function gridCheck(run, touch, timesOf, { pacer = new Pacer(), done = () => {}, held = () => {}, failed = () => {}, first = () => [], used = () => {}, said = null } = {}) {
   const read = run.read, grids = read?.grids, store = run.store, file = run.entry.view;
-  if (!grids) return;
-  const note = (code, says, at, where = file) => run.note(new ReplayProblem(code, says, where, at));
-  const tell = said ?? ((problem) => run.note(problem));
+  if (!grids) return { first: async () => {}, all: async () => {} };
+  // What is said while rows asked first are read (first()), kept until all() says it in its place.
+  let early = null, begun = false;
+  const speak = (problem, name) => {
+    if (early) early.push([problem, name]);
+    else if (name === undefined || !said) run.note(problem);
+    else said(problem, name);
+  };
+  const note = (code, says, at, where = file) => speak(new ReplayProblem(code, says, where, at));
+  const tell = (problem, name) => speak(problem, name);
   const timeBounds = (id, times) => {
     for (const [k, chunk] of store.descriptor(id).chunks.entries()) {
       for (const [name, theirs] of [["time_min_s", times[chunk.row_start]], ["time_max_s", times[chunk.row_start + chunk.row_count - 1]]]) {
@@ -856,9 +873,12 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), do
   const readWhole = async (id) => {
     if (!run.index?.sound?.has(id)) return null;
     const got = await rowReader(store, id, pacer, used, tell)(0);
-    if (got.problem) run.note(got.problem);
+    if (got.problem) speak(got.problem);
     return got.values ?? null;
   };
+  // Each grid's present mask, and each entry's state: made once, by the first of first() and all() to need them.
+  let states = null, left = null, byPlace = null, taken = null;
+  const setUp = async () => {
   const presents = new Map();
   for (const [key, present] of grids.presents) {
     if (!present.key) presents.set(key, { ok: true, values: null });
@@ -874,7 +894,7 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), do
   // its epoch), as the tools' validator reads them (held_entry_rows): its arrays (its values, its mask) read through a
   // row at a time; and, where its present mask, its entry and its times allow, the rest of check_on_fields over the
   // same rows (`gated`).
-  const states = grids.entries.map((item) => {
+  states = grids.entries.map((item) => {
     const found = read.tracks.get(item.track), entry = found?.entries?.get(item.segment) ?? null;
     const times = found ? timesOf(found.track.stream_id, item.segment) : undefined;
     const roles = Object.entries(entry?.arrays ?? {}).map(([role, id]) => {
@@ -900,6 +920,12 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), do
     }
     return state;
   });
+  left = new Map();
+  for (const state of states) for (let row = 0; row < state.rows; row += 1) for (const name of needs(state, row)) left.set(name, (left.get(name) ?? 0) + 1);
+  byPlace = new Map(states.map((state, k) => [`${state.item.field}\n${state.item.segment}`, k]));
+  taken = states.map((state) => new Uint8Array(state.rows));
+  };
+  let ready = null;
   // The resources a row needs, and how many rows still to read need each: once none does, it is done.
   const needs = (state, row) => {
     const names = new Set();
@@ -910,10 +936,6 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), do
     }
     return names;
   };
-  const left = new Map();
-  for (const state of states) for (let row = 0; row < state.rows; row += 1) for (const name of needs(state, row)) left.set(name, (left.get(name) ?? 0) + 1);
-  const byPlace = new Map(states.map((state, k) => [`${state.item.field}\n${state.item.segment}`, k]));
-  const taken = states.map((state) => new Uint8Array(state.rows));
   // The rows `first()` names that are still to read, as [state, row].
   const wanted = () => {
     const out = [];
@@ -1034,6 +1056,29 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), do
     // A step once a row is done, so that a page may draw it, and ask for other rows first, before the next is chosen.
     await pacer.step(0, "a row held");
   };
+  return {
+    /** The rows `first()` names now and still to read, each read and held (or failed) at once; nothing where it names none. */
+    async first() {
+      if (begun || !(first() ?? []).some((want) => Array.isArray(want?.rows) && want.rows.length)) return;
+      early ??= [];
+      await (ready ??= setUp());
+      for (let pick = wanted()[0]; pick; pick = wanted()[0]) {
+        taken[pick[0]][pick[1]] = 1;
+        await readRow(states[pick[0]], pick[1]);
+      }
+    },
+    /** The rest: what first() kept, said; then every row not read yet, as verifyGrids reads them; then what they say. */
+    async all() {
+      begun = true;
+      await (ready ??= setUp());
+      const kept = early ?? [];
+      early = null;
+      for (const [problem, name] of kept) speak(problem, name);
+      await rest();
+    },
+  };
+
+  async function rest() {
   // Every row of every entry, once: those `first()` names as soon as they are named, then the rest in order.
   let at = 0, row = 0;
   for (;;) {
@@ -1129,6 +1174,7 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), do
       }
       for (const [k, words] of one.of.ranges.wrong()) note("chunk.range", `${store.file}: chunk ${k} of ${JSON.stringify(level.value)} ${words}.`, `arrays.${level.value}.chunks[${k}]`, store.file);
     }
+  }
   }
 }
 
