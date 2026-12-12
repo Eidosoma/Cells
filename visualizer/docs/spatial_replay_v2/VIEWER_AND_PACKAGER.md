@@ -4448,6 +4448,21 @@ parity file changed. The new calls, each held against the call it stands beside,
 And `placeSource` mended: on a run with a population's position track it threw for the population's whole; it now says
 the whole has no place of its own (`tests/spatial_path.test.mjs`).
 
+*The reader's further round* (the same branch at `29f9f014c`, answering the view's asks of 18.25; only `package.js` and
+`places.js` changed under `src/spatial/`), each held against the call it stands beside with a planted fault:
+
+1. *`framesAtOnce` asks no life of the run*: each entity of each pose row and each phase track's first entity is
+   compared with the run's spans at its place in them (`lifePlacesOf`, made once a list; a member still asks `lives`).
+   `lives` asked by one call: 224 and 1,792 before at 32 and 256 bodies, none after.
+2. *A run that cannot be played, opened with its evidence later*, is read again with its evidence and given as the
+   opening as before gives it: every problem, in the same order, and the same words. A run that can be played is given
+   as before, its evidence left for later.
+3. *Populations*: `run.memberSpans(population, time, side, needs, keep)` gives the table in force as spans (one object
+   for as long as it is in force; null outside the run or for a table that cannot be read, undefined while it is not
+   read), `memberRow(spans, id)` a member's row of them, and `memberAliveIn(spans, row, time, side)` the comparison
+   `alive` makes; `readPlacesMany` reads the members of a population on one track together; `touchAll` keys a run of
+   populations as any other (touched whole every time before).
+
 ### 18.25 The view takes the reader's calls: the view's third speed round, 12 December 2026
 
 The view asks the reader's new calls of 18.24 (but the field's, 6, and the keep, 8), and nothing it draws is to change:
@@ -4505,8 +4520,9 @@ placings (20 of 20 at 32 and at 256), and the plant is found by the list it no l
 | The touch of a frame (`SpatialLens.touched`, `spatial.js`) | The view's own key of each stream's segment and chunks (`rowsKey`, `streamArrays`), its look at every kept resource, and a touch of each track and domain where the key changed | `run.touchAll(at, side, needs, keep)`; `touchesSpared` counted from its true. The view's key and its look are gone |
 | The prefetch (`SpatialLens.prefetch`) | A touch of each track and domain ahead | `run.touchAll(ahead, "at", needs, keep, "ahead")`, its own slot |
 | The frames the scene places (`ArmScene.readFrames`, `spatial_scene.js`) | `run.framesAt(time, side, frameAsk)` | `run.framesAtOnce(time, side, frameAsk)`, where the reader has it |
-| Each shape's, body's and turning part's life (`ArmScene.place`, `SpatialBody.place`) | `run.alive(entity, time, side)` for each, each frame | Each one's place in `run.lifeSpans()` found once (`lifeIndex`), and the comparison `aliveIn` makes done in the frame (`livesWith`); a member of a population still asks `run.alive` |
-| Every body's trail (`CrowdTrails.read`, `spatial_trails.js`) | `readPlaces(run, source)` for each body, one after another | `readPlacesMany(run, sources)`, in one call, each body's own source in the sources' order |
+| Each shape's, body's and turning part's life (`ArmScene.place`, `SpatialBody.place`) | `run.alive(entity, time, side)` for each, each frame | Each one's place in `run.lifeSpans()` found once (`lifeIndex`), and the comparison `aliveIn` makes done in the frame (`livesWith`) |
+| A member's life (`ArmScene.memberLives`; the reader's further round) | `run.alive(member, time, side)` for each, each frame | Its population's spans once a placing (`run.memberSpans`; spans not read yet asked again, never kept), its row again only where the spans are another object (`memberRow`), and the comparison (`memberAliveIn`) |
+| Every body's trail (`CrowdTrails.read`, `spatial_trails.js`) | `readPlaces(run, source)` for each body, one after another | `readPlacesMany(run, sources)`, in one call, each body's own source in the sources' order; members among them, read in one pass since the reader's further round (the view's code the same) |
 | A run opened (`spatial.js`) | `pkg.openRun(id)`: the evidence read and parsed before the run can be placed | `pkg.openRun(id, { evidence: "later" })`: the bodies are drawn first, and the run's whole check reads the evidence before it says anything |
 
 Counted in Node, a frame of 32 bodies by their models (`tests/spatial_body_models.test.mjs`): one `framesAtOnce`, no
@@ -4545,20 +4561,23 @@ else of the check is said before it is. It is not said to be sound until the che
 sound before it is read. A read that fails is said as such: "the run's evidence (the document its provenance names)
 could not be read (…): the reader's whole check stopped there, the run is not said to be sound". The words a wrong
 evidence gives, before and after (a package whose one run's evidence has a byte changed after its digest was written;
-one whose events are changed too; and one with a byte of a data file changed too):
+one whose events are changed too; and one with a byte of a data file changed too), said again on the reader's further
+round: the first and the third the same as at `9f6cb3edb`, the second now as at `dcd728f08` (the run cannot be read, and
+is read again with its evidence: both problems, the events' then the evidence's, in the same words):
 
-| Case | Before (`dcd728f08`) | Now |
+| Case | Before (`dcd728f08`) | Now (`9f6cb3edb` and after the reader's further round, but where said) |
 | --- | --- | --- |
 | The evidence wrong | The view not built: "Drag 1 pN nm s/rad: The run cannot be read.", with `document.digest: runs/drag-1/evidence.json is not the 465 bytes with the SHA-256 that experiment_package.json gives.` | The view built and the bodies drawn; then the check refuses the run: "Drag 1 pN nm s/rad: refused by the reader's whole check: it says a problem, each below with its code. Its picture is taken down, and nothing of it is drawn.", with the same problem |
-| The evidence and the events wrong | "The run cannot be read.", with the events' `document.digest` and then the evidence's | "The run cannot be read.", with the events' `document.digest` alone: the evidence, left for later, is never read |
+| The evidence and the events wrong | "The run cannot be read.", with the events' `document.digest` and then the evidence's | The same, after the reader's further round (at `9f6cb3edb`: the events' `document.digest` alone, the evidence left for later never read) |
 | The evidence and a data file wrong | "The run cannot be read.", with the evidence's `document.digest` alone (the data file is not read before) | The view built and the bodies drawn; then "refused by the reader's whole check: it says 4 problems, …", in this order: the data file's `resource.digest` (said as the run opened, its fit read), the evidence's `document.digest`, and two `event.boundary` the check said after it |
 
-Three things differ. A run whose evidence is wrong, and which can be read otherwise, is now drawn for as long as its
-check takes, then taken down as any run its check refuses. A run that cannot be read for another reason no longer says
-its evidence's problem. And the order: the reader puts the evidence's problems at the end of the run's list as it reads
-the evidence, so what the run said before then (as it opened) stands before them, and what the check says after reading
-it stands after them; before the round the evidence's problem was said as the run opened, among its documents' (the
-last of them), and a run with it was never checked.
+What still differs from `dcd728f08`, and why: a run whose evidence is wrong and which can be played otherwise is
+drawn for as long as its check takes, then taken down as any run its check refuses (the lead's word: a run that opens
+keeps its evidence for later); and where it says more than that one problem, the order: the reader puts the evidence's
+problems at the end of the run's list as it reads the evidence, so what the run said before then (as it opened, a data
+file read for the picture's fit) stands before them, and what the check says after reading it stands after them. Before
+the round the evidence's problem was said as the run opened, and such a run was never drawn or checked. A run that
+cannot be played says, since the reader's further round, what it said at `dcd728f08`, word for word.
 
 **What the view must never draw** (each a rule of `tests/spatial_view.test.mjs`, each found with its fault planted):
 a body drawn outside its life or not drawn inside it (`lifeWrong`, every saved time, birth and death and between, both
@@ -4576,6 +4595,22 @@ files not fetched again.) Lives through the body models' own path (`SpatialBody.
 part's place in the spans found once) are held by a row of `tests/spatial_body_models.test.mjs`: a body dying at 0.5 s
 and a turning part of another born at 1 s, given alike to the scene and to the test's judge (`run.alive`), each shown
 only inside its life at nine times on both sides; planted, the scene's death a step late, found.
+
+**The members** (the reader's further round). A member of a population that the scene draws as its own shape (the
+fixture `populations`: `bodies:4`, there throughout, and `bodies:13`, in no table before 0.5 s and born there, the table
+in force changing at 0.5 s) is alive by its population's spans (`memberLives`, above). Held by the reader's-calls test of
+`tests/spatial_view.test.mjs`: at every saved time, each birth, death and epoch's edge and a step either side, on both
+sides, each member drawn exactly where `run.alive` says (`lifeWrong`); while placing, no `run.alive` asked of a member and
+`memberSpans` once a placing at most. Planted, each found: `bodies:13`'s birth a step late in the spans the scene reads
+(not drawn inside its life); a member's row kept across a change of the table in force (its row of the second table
+used in the first: drawn at 0.3 s, where no table lists it). The members' trails: every member's in one read, each its
+own (`trailOfAnother`), with fewer chunk views than one read a member; planted, two members' places swapped, found.
+Counted in Node, 60 placings at fixed times from a quarter of the run: `run.alive` asked of a member 120 before (two
+member shapes a placing), none now, and `memberSpans` 60; one read of the members' trails (7 members) 39 chunk views at
+`9f6cb3edb`, 9 now. The crowd run of `field-exchange` draws no shape of its own (its population has no position track):
+there only `touchAll` changes, keyed now where it touched whole at every call. The counts in the page and the pictures
+against `9f6cb3edb` on these fixtures wait for a browser run.
+
 **What is drawn: the pictures**, held against the first round's head (`dcd728f08`) at the same address and time,
 reached by a seek, each tree served by its own server to one browser on the graphics card (the lane's scratch
 `pictures.mjs` and `picdiff.mjs`, the first round's own, unchanged): the bodies, the slice, the volume, the marks, the
@@ -4590,9 +4625,8 @@ fault planted in this round's page after it stands (each body's colour moved, th
 the same comparison: 611 pixels up to 122 of 255 in the bodies at 256, and 28,000 to 39,000 pixels up to 42 of 255 in
 the volume at 32.
 
-**What would be asked of the reader next**: the evidence of a run that cannot be read for another reason read all the
-same (or said as not read), so that the failure says every problem as before; `framesAtOnce`'s own lives by its spans
-(it asks the reader's `lives` for each pose row and each phase track it reads: 384 a frame at 32 bodies by their
-models, 64 as shapes, counted in Node); a population's members' lives as spans
-(each still asks `run.alive`), and their places in one read; `touchAll` for a run of populations (touched whole every
-time); and the field's upload by `fieldRowView` and `fieldRowChanges`, the round after this.
+**What was asked of the reader, and answered** (its further round, 18.24): the evidence of a run that cannot be read
+for another reason read all the same, so that the failure says every problem as before; `framesAtOnce`'s own lives by
+its spans (it asked the reader's `lives` for each pose row and each phase track it read: 384 a frame at 32 bodies by
+their models, 64 as shapes, counted in Node); a population's members' lives as spans, and their places in one read;
+`touchAll` for a run of populations. Still to come: the field's upload by `fieldRowView` and `fieldRowChanges`.

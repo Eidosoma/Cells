@@ -31,7 +31,7 @@ import { BLANK, SEE_ORDER } from "../src/lenses/spatial_finish.js";
 import { CATEGORY, colourChoices, divergingStops, scaleOf, sequenceStops } from "../src/lenses/spatial_colour.js";
 import { BOUNDED, RANGE_LIMIT, rangeOf } from "../src/spatial/range.js";
 import { KINDS, THRESHOLDS as TH, distance, leastDeficient } from "../tools/lib/colour_vision.mjs";
-import { checkPackage, openPackage } from "../src/spatial/package.js";
+import { checkPackage, memberRow, openPackage } from "../src/spatial/package.js";
 import { armsOf, casesOf, openingOf, pairedTrack } from "../src/spatial/comparisons.js";
 import { LIMITS, differenceOf, differenceRefusal, sweepModel, sweepPlace, sweepScene } from "../src/charts/compare.js";
 import { THEMES, svgOf } from "../src/charts/scene.js";
@@ -57,7 +57,7 @@ import { writeTestPackages } from "../tools/lib/spatial_test_packages.mjs";
 import { POPULATION_VARIANTS as CROWD_VARIANTS, writePopulationPackages } from "../tools/lib/spatial_population_packages.mjs";
 import { STRIDE, aliveCount, histogramOf, livingAt } from "../src/lenses/spatial_population.js";
 import { undrawnCrowd } from "../src/lenses/spatial_kinds.js";
-import { NAMES } from "../src/spatial/contract.js";
+import { NAMES, memberParts } from "../src/spatial/contract.js";
 import { createServer, listPackages } from "../tools/serve.mjs";
 import { barLength } from "../src/ui/dom.js";
 
@@ -3844,8 +3844,12 @@ test("a frame's touch of the reader: asked again only where the chunks about the
 // birth and death and between, on both sides (planted: a death a step late); every body's trail read at once
 // (readPlacesMany) and each its own (planted: two bodies' places swapped); each run opened with its evidence read later,
 // the check's words saying it is being read until it is, and failed where its read failed (planted: a check said sound
-// while it is read); and no page passing a keep (planted: one that does). About 3 s.
-test("the reader's calls the view takes: lives by their spans, every trail in one read and each its own, the evidence read later and said so, and no keep passed (planted: a death a step late, two trails swapped, sound said too soon, a keep)", async () => {
+// while it is read); and no page passing a keep (planted: one that does). And the members of a population (the reader's
+// further round): each member's life by its population's spans (memberSpans once a population a placing, memberRow again
+// only where the spans change, memberAliveIn), no run.alive asked of a member while placing (planted: a birth a step
+// late; a member's row kept across a change of the table in force), and the members' trails in one read, each its own
+// (planted: two members' places swapped). About a second (1.1 s with the members, on two loaded processors).
+test("the reader's calls the view takes: lives by their spans, members' by their population's, every trail in one read and each its own, the evidence read later and said so, and no keep passed (planted: a death and a member's birth a step late, a member's row kept across tables, two trails swapped, sound said too soon, a keep)", async () => {
   // Lives: the fixture lives, each entity at every saved time of its run, at each birth and death and just before.
   const lens = await viewOf(path.join(packages, "lives"));
   const arm = lens.arms[0], run = arm.run, scene = arm.scene;
@@ -3880,6 +3884,104 @@ test("the reader's calls the view takes: lives by their spans, every trail in on
   await placeAt(death + 1 / 1024, "at");
   assert.deepEqual(NEVER.lifeWrong(lens), []);
   lens.dispose();
+
+  // Members: the fixture populations, whose shapes stand on two members of its population (bodies:4, there throughout;
+  // bodies:13, in no table before 0.5 s and born there), its table in force changing at 0.5 s. At every saved time, each
+  // birth, death and epoch's edge and a step either side, on both sides, each member drawn exactly where run.alive says;
+  // while placing, no run.alive asked of a member and memberSpans once a population a placing.
+  const crowd = await viewOf(path.join(packages, "populations"));
+  const crowdRun = crowd.arms[0].run, crowdScene = crowd.arms[0].scene, population = [...crowdRun.populations.keys()][0];
+  const memberShapes = crowdScene.shapes.filter((shape, i) => !crowdScene.kinds[i].crowd && memberParts(shape.entity_id)?.[0] === population).map((shape) => shape.entity_id);
+  assert.deepEqual(memberShapes.sort(), ["bodies:13", "bodies:4"]);
+  const crowdTimes = new Set([crowdRun.start, crowdRun.end]);
+  for (const epoch of crowdRun.populations.get(population).epochs) {
+    await crowdRun.prepare(epoch.start_s);
+    const spans = crowdRun.memberSpans(population, epoch.start_s, "at");
+    for (const time of [epoch.start_s, ...spans.birth, ...spans.death]) if (Number.isFinite(time)) for (const at of [time - 1 / 1024, time, time + 1 / 1024]) if (at >= crowdRun.start && at <= crowdRun.end) crowdTimes.add(at);
+  }
+  for (let k = 0; k <= 16; k += 1) crowdTimes.add(crowdRun.start + (k * (crowdRun.end - crowdRun.start)) / 16);
+  const asked = { alive: 0, spans: 0, placings: 0 }, realAlive = crowdRun.alive, realSpans = crowdRun.memberSpans;
+  let placing = false;
+  crowdRun.alive = function (...args) { if (placing) asked.alive += 1; return realAlive.apply(this, args); };
+  crowdRun.memberSpans = function (...args) { if (placing) asked.spans += 1; return realSpans.apply(this, args); };
+  const placeCrowd = async (at, side) => {
+    crowd.player.seek(at, side);
+    await crowdRun.prepare(crowd.timeOf(crowd.arms[0]), { side });
+    placing = true;
+    asked.placings += 1;
+    crowd.show(true);
+    placing = false;
+  };
+  const crowdWrong = [];
+  for (const at of [...crowdTimes].sort((a, b) => a - b)) for (const side of ["at", "before"]) {
+    await placeCrowd(at, side);
+    crowdWrong.push(...NEVER.lifeWrong(crowd));
+  }
+  assert.deepEqual(crowdWrong, []);
+  assert.ok(asked.alive === 0 && asked.spans > 0 && asked.spans <= asked.placings, JSON.stringify(asked));
+  // Planted: bodies:13's birth a step late in the spans the scene reads (a copy of each table's, made once for it): just
+  // after its birth it is not drawn, though alive, and the rule finds it.
+  const late = new WeakMap();
+  crowdRun.memberSpans = function (...args) {
+    const spans = realSpans.apply(this, args);
+    if (!spans) return spans;
+    if (!late.has(spans)) {
+      const birth = Float64Array.from(spans.birth), row = memberRow(spans, "bodies:13");
+      if (row >= 0) birth[row] += 1 / 512;
+      late.set(spans, Object.freeze({ ...spans, birth }));
+    }
+    return late.get(spans);
+  };
+  await placeCrowd(0.5 + 1 / 1024, "at");
+  assert.ok(NEVER.lifeWrong(crowd).some((one) => one.includes("bodies:13")), "planted: a member's birth a step late is found");
+  crowdRun.memberSpans = realSpans;
+  await placeCrowd(0.5 + 1 / 1024, "at");
+  assert.deepEqual(NEVER.lifeWrong(crowd), []);
+  // Planted: a member's row kept across a change of the table in force (its row of the second table, where it is born
+  // at 0.5 s, used in the first, where no row is its own): at 0.3 s it is drawn, though no table then lists it.
+  await placeCrowd(0.75, "at");
+  const kept = new Map(crowdScene.memberRowOf);
+  crowdScene.memberRowOf = { get: (id) => kept.get(id) && { ...kept.get(id), spans: crowdScene.memberSpansOf.get(memberParts(id)[0]) }, set: () => {} };
+  await placeCrowd(0.3, "at");
+  const stale = NEVER.lifeWrong(crowd);
+  crowdScene.memberRowOf = new Map();
+  assert.ok(stale.some((one) => one.includes("bodies:13")), "planted: a member's row kept across tables is found");
+  await placeCrowd(0.3, "at");
+  assert.deepEqual(NEVER.lifeWrong(crowd), []);
+  crowdRun.alive = realAlive;
+  // The members' trails, every member's in one read (readPlacesMany, members among the sources), each its own; fewer
+  // chunk views than one read a member (readPlaces, one after another). Planted: two members' places swapped: found.
+  crowd.setSelection(`spatial:${crowdRun.id}:bodies:4`);
+  const memberTrails = async () => {
+    crowd.setTrails("whole");
+    for (let k = 0; k < 400 && (crowd.trails.busy || ![...crowd.trails.held.values()][0]?.trails); k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    crowd.show(true);
+  };
+  const chunk = crowdRun.store.chunk;
+  let views = 0;
+  crowdRun.store.chunk = function (...args) { views += 1; return chunk.apply(this, args); };
+  await memberTrails();
+  const together = views;
+  const trailMembers = [...crowd.trails.held.values()][0].trails.bodies.map((one) => one.id);
+  views = 0;
+  for (const id of trailMembers) await readPlaces(crowdRun, sourceOf(crowdRun, id));
+  const oneByOne = views;
+  crowdRun.store.chunk = chunk;
+  assert.ok(trailMembers.length >= 2 && trailMembers.every((id) => memberParts(id)?.[0] === population), JSON.stringify(trailMembers));
+  assert.ok(together < oneByOne, JSON.stringify({ together, oneByOne }));
+  assert.deepEqual(await NEVER.trailOfAnother(crowd, readPlaces, sourceOf), []);
+  const realTrails = crowd.trails.read;
+  crowd.trails.read = async function (...args) {
+    const out = await realTrails.apply(this, args);
+    [out[0].places, out[1].places] = [out[1].places, out[0].places];
+    return out;
+  };
+  crowd.setTrails(null);
+  await memberTrails();
+  const swappedMembers = await NEVER.trailOfAnother(crowd, readPlaces, sourceOf);
+  crowd.trails.read = realTrails;
+  assert.ok(swappedMembers.length >= 2, "planted: two members' trails swapped are found");
+  crowd.dispose();
 
   // Every body's trail at once, each its own: exchange-many's 32 bodies, the whole of each.
   const folder = path.join(scratch, "exchange-trails");

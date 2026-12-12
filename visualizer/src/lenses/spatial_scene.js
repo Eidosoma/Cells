@@ -62,6 +62,7 @@
 import * as T from "../three.js";
 import { apply } from "../spatial/math.js";
 import { memberParts } from "../spatial/contract.js";
+import { memberAliveIn, memberRow } from "../spatial/package.js";
 import { levelFor, toPicture, unitForm } from "./spatial_forms.js";
 import { BLANK, SEE_ORDER, finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { entityId, pointId } from "./spatial_ids.js";
@@ -920,8 +921,8 @@ export class ArmScene {
 
   /**
    * An entity's place in the reader's life spans, made once a run (RunView.lifeSpans; the view's third speed round): its
-   * index there; LIFE_ASK for a member of a population, whose life is its row of the table in force (only run.alive reads
-   * it), and where the reader gives no spans; LIFE_NONE for an entity the run does not hold.
+   * index there; LIFE_ASK for a member of a population, whose life is its row of the table in force (memberLives), and
+   * where the reader gives no spans; LIFE_NONE for an entity the run does not hold.
    */
   lifeIndex(entityId) {
     const run = this.run;
@@ -936,14 +937,41 @@ export class ArmScene {
   /**
    * Whether an entity whose place in the spans is `k` (lifeIndex) is alive at a time, on a side: the comparison the reader's
    * aliveIn makes (within the run's stretch; on the side `before`, the limit from the left), made here with no call; a
-   * place LIFE_ASK asks run.alive (a reader with neither says alive).
+   * place LIFE_ASK is a member's (memberLives), or asks run.alive (a reader with neither says alive).
    */
   livesWith(k, entityId, time, side) {
-    if (k === LIFE_ASK) return !this.run.alive || this.run.alive(entityId, time, side);
+    if (k === LIFE_ASK) return this.memberLives(entityId, time, side);
     if (k < 0) return false;
     const spans = this.spans;
     if (side === "before") return spans.start < time && time <= spans.end && spans.birth[k] < time && time <= spans.death[k];
     return spans.start <= time && time <= spans.end && spans.birth[k] <= time && time < spans.death[k];
+  }
+
+  /**
+   * Whether a member of a population lives at a time, on a side (the view's third speed round, the reader's further round):
+   * its population's spans asked once a population a placing (RunView.memberSpans: the table in force then, one object for
+   * as long as it is in force), the member's row of them worked out again only where the spans are another object
+   * (memberRow), and the comparison made here (memberAliveIn): what run.alive says, with no call of the run a member a
+   * frame. Spans not read yet (undefined) are asked again at the next call, never kept: the member is not drawn meanwhile,
+   * as run.alive says. Where the reader has no memberSpans, or the id is no member of a population of the run, run.alive
+   * is asked as before (a reader with neither says alive).
+   */
+  memberLives(entityId, time, side) {
+    const run = this.run, parts = typeof run.memberSpans === "function" ? memberParts(entityId) : null;
+    if (!parts || !run.populations?.has(parts[0])) return !run.alive || run.alive(entityId, time, side);
+    const held = (this.memberSpansOf ??= new Map()), rows = (this.memberRowOf ??= new Map());
+    if (this.memberStamp !== this.stamp || this.memberTime !== time || this.memberSide !== side) {
+      (this.memberStamp = this.stamp), (this.memberTime = time), (this.memberSide = side);
+      held.clear();
+    }
+    let spans = held.get(parts[0]);
+    if (spans === undefined) {
+      spans = run.memberSpans(parts[0], time, side);
+      if (spans !== undefined) held.set(parts[0], spans);
+    }
+    let row = rows.get(entityId);
+    if (!row || row.spans !== spans) rows.set(entityId, (row = { spans, row: memberRow(spans, entityId) }));
+    return memberAliveIn(spans, row.row, time, side);
   }
 
   /**
