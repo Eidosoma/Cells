@@ -1015,12 +1015,13 @@ A package enters a release by a tracked list, never by standing in a folder.
 
   An entry may also say `"listed": false` (below, "A package carried and not listed"); absent, it is listed. A `listed`
   that is not `true` or `false`, or a maker anywhere but directly under `tools/`, is refused as the list is read. As it
-  ships the list names two, both listed:
+  ships the list names three, two listed and one carried and not listed:
 
   | Id on the site | Made from | What it is |
   | --- | --- | --- |
   | `m0-free-rotor` | `tests/engine-packages/m0-free-rotor` | The engine's own run of Milestone 0, packed at staging time. After promotion that folder holds the lead's recording, and the site carries it with no change here |
   | `bodies-in-medium` | the fixture `bodies-in-medium` | The whole picture: 32 bodies in one medium, its document of hints with the four additions to an opening, invented numbers, said to be an example by its own manifest. It is the fixture as the maker writes it, not the variant that names an organism |
+  | `demo-swimmers` | the maker `tools/make_demo_swimmers.py` | A demonstration of the viewer's whole picture on many whole cells: 32 swimmers in a glucose field, drawn as the viewer's model of a rod-shaped bacterium, every number invented and said to be by its own manifest (`docs/spatial_replay_v2/DEMO_SWIMMERS.md`). **Carried and not listed** (the owner's decision of 12 December 2026): it plays at `?lens=experiments&package=demo-swimmers` and is on no list a visitor is led to |
 
 - **The step that makes them**: `node tools/make_site_packages.mjs --out DIR` (`tools/lib/site_packages.mjs`,
   `makeSitePackages`). Each package is packed by the packager (`tools/pack_replay.py`), from its source package, from
