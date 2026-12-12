@@ -1676,3 +1676,36 @@ Making it two would have been a new rule (a track whose entities are refused has
 with main after the landing, the site's play packages, the unlisted links, and the view's first speed round. The
 reader's speed round and the view's use of it change files under `visualizer/src/spatial/`, so they come after it as
 a second head, through the gate, with the old-against-new sweeps and the values sweeps run on it.
+
+### The second head: the reader's speed round and the view's use of it, for the gate, 12 December 2026
+
+The lead is asked for a gate and a merge, and for no decision: nothing of a format, a schema, the contract's documents,
+a validator's verdict, a tool, the fixtures' maker or the engine changes. What was built and what it gains, by counts
+in the page, is in `VIEWER_AND_PACKAGER.md`, 18.23 to 18.25.
+
+**The watched files that change: six, all under `visualizer/src/spatial/`.** `package.js`, `places.js`,
+`exchange_reader.js`, `grid_reader.js`, `resolver.js` and `arrays.js`. `check.js`, `contract.js`, the parity test and
+the schemas are as main has them.
+
+| What changes | How |
+| --- | --- |
+| The reader's calls | Every call that stood keeps its name and its answers; `framesAt` is word for word as it was, since the parity file counts its calls. The new calls stand beside the old (`touchAll`, `framesAtOnce`, `lifeSpans` and `aliveIn`, `readPlacesMany`, `fieldRowView` and `fieldRowChanges`, the members' spans), each held against the call it stands beside, bit for bit, with a planted fault (`tests/spatial_reader_speed.test.mjs`). The exchange's sums are kept as they go, in the same order and so the same bits. `placeSource` no longer throws on a population's position track. |
+| The evidence read later | `openRun(id, { evidence: "later" })`: a run is placed and its bodies drawn before the document its provenance names is read; the run's whole check reads it before it says anything. In the end the same problems are said in the same words. What a visitor sees differently: a run whose evidence alone is wrong was not drawn and is now drawn and then refused by its check; the page says the evidence is being read meanwhile, never that it is absent and never that the run is sound. A run that cannot be played is read again with its evidence and given as before. |
+| A keep of a package's files | The resolver can keep a package's data files under their digests, in memory or in the browser's own store. It is built and **turned on nowhere**: no page passes a keep, the browser checks hold that on each kind of page (the public page, an unlisted page, the local page) with a planted fault, and it is the owner's to turn on, for the public page alone. |
+| The browser check | The `spatial` scenario, alone at its limit of forty minutes, is ten scenarios that run side by side; a Node test holds that their rows are the rows the whole had, none twice and none lost. |
+
+**How the lane held it.** Main's tree (the reader and the tools of the head the lead landed) against this head's, by
+the sweeps of the promotion:
+
+| Sweep | Result |
+| --- | --- |
+| Old against new: 23 fixtures, 37,678 variants | The tools' validator says the same on all 37,678; the reader says the same on all 37,016 it is given; no difference of any kind; the two validators agree on all 37,016 in the new tree. |
+| The values, and the exchange's values: 364 and 3,900 variants | No difference. |
+| The hostile set: 3,244 variants | Each as before, no failure. |
+
+No reader file changed after the head the sweeps ran on. No time by the clock is claimed: the machine was loaded
+throughout, so the gains are stated as counts and the clock's measures are owed.
+
+**One proposal, built nowhere:** a thinned copy of every body's places, for the trails of a long run (a coarser level
+of a pose or position array, as a grid has levels). It would be new data in a package and would change what is drawn,
+so it is written down only.
