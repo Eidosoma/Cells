@@ -1,0 +1,279 @@
+// The demonstration package of swimmers in a glucose field, invented numbers (docs/spatial_replay_v2/DEMO_SWIMMERS.md;
+// tools/make_demo_swimmers.py), on its small make: the same bytes on every make, sound to both validators and to the
+// site's staging, glucose kept, each stopped motor's angle the same number, the sense the flagella's own reader reads of
+// every motor (src/bodies/filament_forms.js, through the view's BodyScene.readMotors) the toy's own at every saved
+// interval, the motion by its one rule, the bundle behind each running swimmer, the written schedule's cases there, and
+// the package's words that it is invented, not a result and not the engine's.
+//
+// About 15 s: two small makes and a pack (Python), both validators, and one lens built in Node on the packed package.
+// Its reason: the package is reached by no other test, and what the flagella's picture reads of it is held only here.
+// No engine is run and no browser is started.
+//
+//   node --test tests/demo_swimmers.test.mjs
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { senseAt, sideOf } from "../src/bodies/filament_forms.js";
+import { SpatialLens } from "../src/lenses/spatial.js";
+import { openPackage, checkPackage } from "../src/spatial/package.js";
+import { stagingRefusal } from "../src/spatial/staging.js";
+import { folderResolver } from "../tools/lib/package_folder.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+mkdirSync(path.join(ROOT, "out"), { recursive: true });
+const scratch = mkdtempSync(path.join(ROOT, "out", "demo-swimmers-"));
+test.after(() => rmSync(scratch, { recursive: true, force: true }));
+const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8", maxBuffer: 1 << 26 });
+const ID = "demo-swimmers-small", RUN = "swimming";
+const first = path.join(scratch, "a"), second = path.join(scratch, "b"), packed = path.join(scratch, "packed", ID);
+for (const folder of [first, second]) {
+  const made = python(path.join(ROOT, "tools", "make_demo_swimmers.py"), folder, "--small");
+  assert.equal(made.status, 0, made.stderr);
+}
+const source = path.join(first, ID);
+const packing = python(path.join(ROOT, "tools", "pack_replay.py"), source, packed);
+assert.equal(packing.status, 0, packing.stderr || packing.stdout);
+const SCENE = JSON.parse(readFileSync(path.join(ROOT, "data", "architecture", "architecture.scene.json"), "utf8"));
+const json = (file) => JSON.parse(readFileSync(file, "utf8"));
+const MANIFEST = json(path.join(source, "experiment_package.json")), VIEW = json(path.join(source, "runs", RUN, "view.json"));
+const EVENTS = json(path.join(source, "runs", RUN, "events.json")).events;
+
+/** Every file under a folder, by its path from it. */
+const filesOf = (folder, at = "") => readdirSync(path.join(folder, at)).sort().flatMap((name) => (statSync(path.join(folder, at, name)).isDirectory() ? filesOf(folder, path.join(at, name)) : [path.join(at, name)]));
+
+/** The source package's arrays as the toy wrote them, read from its own index and data file: { values, shape }. */
+const INDEX = json(path.join(source, "runs", RUN, "source_arrays.json"));
+const TYPED = { float64: Float64Array, uint8: Uint8Array, uint32: Uint32Array };
+function raw(id) {
+  const entry = INDEX.arrays[id], chunk = entry.chunks[0].source, bytes = readFileSync(path.join(source, "runs", RUN, chunk.resource));
+  const Kind = TYPED[entry.dtype], copy = bytes.buffer.slice(bytes.byteOffset + chunk.byte_offset, bytes.byteOffset + chunk.byte_offset + chunk.byte_length);
+  return { values: new Kind(copy), shape: entry.shape };
+}
+const track = (id) => VIEW.tracks.find((item) => item.track_id === id);
+const valueOf = (id) => raw(track(id).segments[0].arrays.value);
+const times = raw("bodies-time").values, DT = times[1] - times[0];
+const swimmers = track("swimmer-pose").entity_ids, motors = track("motor-state").entity_ids;
+const motorsOf = Object.fromEntries(VIEW.body_models.map((model) => [model.entity_id, model.ports.turning.map((part) => part.entity_id)]));
+const motorState = valueOf("motor-state").values, swimmerState = valueOf("swimmer-state").values;
+const position = raw("swimmer-position").values, orientation = raw("swimmer-orientation").values;
+const phaseOf = (motor) => valueOf(`${motor}-phase`).values;
+/** The motion rule's numbers, as the package states them in its physical approximation. */
+const motion = Object.fromEntries(VIEW.detail.physical_approximation.find((entry) => entry.id === "motion").parameters.map((item) => [item.parameter_id, item.value]));
+const rotate = (q, v) => {
+  const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
+  return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx];
+};
+const headingAt = (n, b) => rotate(orientation.subarray(4 * (n * swimmers.length + b), 4 * (n * swimmers.length + b) + 4), [1, 0, 0]);
+
+/** A lens on the packed package, drawn by the model its entries name, its motors' turning read by the view. */
+let viewed = null;
+async function lensOn() {
+  if (viewed) return viewed;
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(packed), document: null, species: SCENE.species, autoplay: false });
+  await lens.ready;
+  for (let n = 0; n < 3000 && !lens.built && !lens.failed; n += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(lens.built, lens.failed?.words ?? "the lens did not build");
+  const scene = lens.bodies.of(lens.arms[0]);
+  await scene.readMotors();
+  viewed = { lens, scene, model: scene.model };
+  return viewed;
+}
+
+test("the tool writes one source package into a folder of its own, the same bytes on every make", () => {
+  for (const folder of [first, second]) assert.deepEqual(readdirSync(folder), [ID]);
+  const a = filesOf(path.join(first, ID)), b = filesOf(path.join(second, ID));
+  assert.deepEqual(a, b);
+  for (const name of a) assert.ok(readFileSync(path.join(first, ID, name)).equals(readFileSync(path.join(second, ID, name))), name);
+  // A second make into a folder that holds it already is refused, and leaves it as it was.
+  const again = python(path.join(ROOT, "tools", "make_demo_swimmers.py"), first, "--small");
+  assert.equal(again.status, 2);
+  assert.deepEqual(filesOf(path.join(first, ID)), a);
+});
+
+test("both validators find it sound, and the site's staging would take it: public, a licence, play, only files the whole check reads", async () => {
+  const tools = python(path.join(ROOT, "tools", "check_replay_package.py"), packed, "--json");
+  assert.equal(tools.status, 0, tools.stdout.slice(-2000));
+  assert.equal(JSON.parse(tools.stdout).readable, true);
+  const read = [];
+  const whole = await checkPackage(folderResolver(packed, { log: read }));
+  assert.ok(whole.readable, JSON.stringify(whole.problems.slice(0, 5)));
+  assert.deepEqual(whole.notes, []);
+  const manifest = json(path.join(packed, "experiment_package.json"));
+  assert.equal(stagingRefusal(manifest), null);
+  assert.equal(manifest.level, "play");
+  assert.deepEqual([...new Set(read)].sort(), filesOf(packed).sort(), "every file of the package is read by the whole check, and no other");
+  // Its document of hints is read whole, not dropped, and opens where the package says.
+  const hint = await (await openPackage(folderResolver(packed))).hint();
+  assert.equal(hint.status, "read");
+  assert.deepEqual([hint.opening.run_id, hint.opening.centre_on, hint.opening.left], [RUN, "swimmer-0", []]);
+});
+
+test("the glucose is kept: the medium's plus what the swimmers hold is constant to rounding, each row of the exchange is what the stocks gained, and the glucose left is the saved field's", () => {
+  const field = valueOf("glucose-samples"), stock = valueOf("stock"), left = valueOf("glucose-left");
+  const exchange = track("uptake").segments[0].arrays, amount = raw(exchange.amount), valid = raw(exchange.validity).values;
+  const grid = VIEW.fields.find((item) => item.field_id === "glucose").epochs[0].grid;
+  // A µM is 0.001 amol in a µm³; the grid's spacing is in nm.
+  const perCell = (grid.spacing[0] / 1000) * (grid.spacing[1] / 1000) * (grid.spacing[2] / 1000) * 1e-3;
+  const [rows, width] = [field.shape[0], field.shape[1] * field.shape[2] * field.shape[3]], count = swimmers.length, slots = amount.shape[2];
+  const uptakeTimes = raw("uptake-time").values, fieldTimes = raw("medium-time").values;
+  const sum = (values, from, to) => {
+    let total = 0, carry = 0; // Kahan's sum
+    for (let k = from; k < to; k += 1) {
+      const y = values[k] - carry, t = total + y;
+      carry = t - total - y;
+      total = t;
+    }
+    return total;
+  };
+  const start = sum(field.values, 0, width) * perCell;
+  for (let k = 0; k < rows; k += 1) {
+    const r = uptakeTimes.indexOf(fieldTimes[k]), inField = sum(field.values, k * width, (k + 1) * width) * perCell;
+    assert.ok(r >= 0);
+    const held = sum(stock.values, r * count, (r + 1) * count);
+    assert.ok(Math.abs(inField + held - start) <= 1e-10 * start, `at ${fieldTimes[k]} s: ${inField} + ${held} against ${start}`);
+    assert.ok(Math.abs(left.values[r] - inField) <= 1e-10 * start, `the glucose left at ${fieldTimes[k]} s`);
+  }
+  for (let r = 0; r < uptakeTimes.length; r += 1) {
+    for (let b = 0; b < count; b += 1) {
+      assert.equal(valid[r * count + b], r === 0 ? 0 : 1, "only the exchange's first row is masked");
+      if (r === 0) continue;
+      const moved = sum(amount.values, (r * count + b) * slots, (r * count + b + 1) * slots), gained = stock.values[r * count + b] - stock.values[(r - 1) * count + b];
+      assert.ok(moved > 0 && Math.abs(moved - gained) <= 1e-12 * Math.max(1, stock.values[r * count + b]), `swimmer ${b} row ${r}: ${moved} moved, ${gained} gained`);
+    }
+    if (r) assert.ok(left.values[r] < left.values[r - 1], "the medium's glucose only falls");
+  }
+  // The depletion is plain within the run: what the swimmers took is a share of the start a reader can see on a chart.
+  assert.ok(left.values.at(-1) < 0.995 * left.values[0], `${left.values.at(-1)} left of ${left.values[0]}`);
+});
+
+test("every motor's sense, as the flagella's own reader reads it from its saved angle, is the toy's recorded state at every saved interval; a stopped motor's angle is the same number row after row; nothing breaks a phase track", async () => {
+  const { scene, model } = await lensOn();
+  // The view's own read: senseRuns over each part's angle read whole (BodyScene.readMotors), with the way the model takes
+  // from the entry's `leaves` and the breaks the run's events give.
+  const judge = (runsOf) => {
+    const wrong = [];
+    for (let p = 0; p < model.count; p += 1) {
+      const motor = model.turning[p].entity, k = motors.indexOf(motor), runs = runsOf(p);
+      for (let n = 0; n + 1 < times.length; n += 1) {
+        const state = motorState[n * motors.length + k], want = state === 0 ? 1 : state === 1 ? -1 : 0;
+        for (const [time, side] of [[times[n] + DT / 2, "at"], [times[n], "at"], [times[n + 1], "before"]]) if (senseAt(runs, time, side) !== want) wrong.push(`${motor} step ${n} at ${time} ${side}: ${senseAt(runs, time, side)} for ${want}`);
+      }
+    }
+    return wrong;
+  };
+  assert.deepEqual(judge((p) => scene.motors.runs[p]).slice(0, 10), []);
+  // Planted: the likeliest mistake, every motor's angle written the other way round, so that every motor reads as reversed.
+  assert.ok(judge((p) => ({ ...scene.motors.runs[p], sense: scene.motors.runs[p].sense.map((s) => -s) })).length > 0, "planted: the sign turned");
+  let stoppedRows = 0;
+  const moved = [];
+  for (const [k, motor] of motors.entries()) {
+    const angle = phaseOf(motor);
+    for (let n = 0; n + 1 < times.length; n += 1) {
+      if (motorState[n * motors.length + k] !== 2) continue;
+      stoppedRows += 1;
+      if (!Object.is(angle[n + 1], angle[n])) moved.push(`${motor} stopped through step ${n}, yet its angle moved from ${angle[n]} to ${angle[n + 1]}`);
+    }
+  }
+  assert.deepEqual(moved.slice(0, 10), []);
+  assert.ok(stoppedRows > 0, "a motor stands still somewhere");
+  // Turning the swimming way is an increasing angle: the thread leaves along +axis (the sign is the reader's, not a literal here).
+  assert.ok(model.turning.every((part, p) => model.wayOf(p) === 1));
+  // No break: one segment, no mask, no event that says a phase track is not continuous.
+  for (const id of motors.map((motor) => `${motor}-phase`)) {
+    const one = track(id);
+    assert.deepEqual([one.segments.length, Object.keys(one.segments[0].arrays)], [1, ["value"]], id);
+  }
+  assert.ok(EVENTS.every((event) => !(event.continuity ?? []).length), "no event breaks a track");
+  const keys = EVENTS.map((event) => `${event.timing.time_s}/${event.timing.sequence}`);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.ok(EVENTS.every((event) => event.timing.kind === "exact" && Number.isInteger(Math.round(event.timing.time_s / DT)) && Math.abs(event.timing.time_s / DT - Math.round(event.timing.time_s / DT)) < 1e-9), "every event on a saved row");
+});
+
+test("the motion follows its one rule at every saved interval, from the motors' senses as the view reads them; the bundle stands behind each running swimmer", async () => {
+  const { scene, model } = await lensOn();
+  const least = motion.run_speed_least_um_s * 1000, most = motion.run_speed_most_um_s * 1000;
+  const partOf = new Map(model.turning.map((part, p) => [part.entity, p]));
+  const wrong = [];
+  for (const [b, swimmer] of swimmers.entries()) {
+    const mine = motorsOf[swimmer].map((motor) => scene.motors.runs[partOf.get(motor)]), total = mine.length;
+    for (let n = 0; n + 1 < times.length; n += 1) {
+      const senses = mine.map((runs) => senseAt(runs, times[n] + DT / 2)), ccw = senses.filter((s) => s === 1).length, cw = senses.filter((s) => s === -1).length;
+      const at = 3 * (n * swimmers.length + b), next = at + 3 * swimmers.length, step = [0, 1, 2].map((a) => position[next + a] - position[at + a]);
+      const heading = headingAt(n, b), along = step[0] * heading[0] + step[1] * heading[1] + step[2] * heading[2];
+      const across = Math.hypot(...step.map((d, a) => d - along * heading[a])), speed = along / DT, slack = 1e-9 * least;
+      const state = swimmerState[n * swimmers.length + b];
+      let ok;
+      if (cw) ok = state === 1 && step.every((d) => d === 0);
+      else if (ccw === total) ok = state === 0 && speed >= least - slack && speed <= most + slack;
+      else if (ccw === 0) ok = state === 3 && step.every((d) => d === 0);
+      else ok = state === 2 && speed >= (least * ccw) / total - slack && speed <= (most * ccw) / total + slack;
+      if (!ok || across > 1e-6) wrong.push(`${swimmer} step ${n}: ${ccw} of ${total} turning the swimming way and ${cw} the other, state ${state}, ${speed} nm/s along and ${across} nm across`);
+    }
+  }
+  assert.deepEqual(wrong.slice(0, 10), []);
+  // The bundle's end by the flagella's own rule (sideOf, from the swimmer's saved places over the joining time): behind
+  // every swimmer that has run through the whole window, the end at -x.
+  const join = model.filament.changes.join, misplaced = [];
+  let held = 0;
+  for (const [b, swimmer] of swimmers.entries()) {
+    for (let n = 8; n < times.length; n += 1) {
+      const window = Math.ceil(join / DT) + 1;
+      if (![...Array(window).keys()].every((k) => swimmerState[(n - 1 - k) * swimmers.length + b] === 0)) continue;
+      const end = sideOf(scene.motors.places[b], times[n], join, headingAt(n, b), model.lean[b]);
+      held += 1;
+      if (end !== -1) misplaced.push(`${swimmer} at ${times[n]} s: ${end}`);
+    }
+  }
+  assert.ok(held > 100);
+  assert.deepEqual(misplaced.slice(0, 5), []);
+});
+
+test("the written schedule's cases are there, and the package says that it is invented, not a result and not the engine's", async () => {
+  const count = swimmers.length, found = { one: false, some: false, all: false, stopStart: false, short: 0, long: 0 };
+  for (const [b, swimmer] of swimmers.entries()) {
+    const mine = motorsOf[swimmer].map((motor) => motors.indexOf(motor)), total = mine.length;
+    for (let n = 0; n + 1 < times.length; n += 1) {
+      const cw = mine.filter((k) => motorState[n * motors.length + k] === 1).length;
+      if (total >= 2 && cw === 1) found.one = true;
+      if (cw > 1 && cw < total) found.some = true;
+      if (total >= 2 && cw === total) found.all = true;
+    }
+    for (const k of mine) {
+      let spell = 0;
+      for (let n = 0; n + 1 < times.length; n += 1) {
+        const state = motorState[n * motors.length + k], before = n ? motorState[(n - 1) * motors.length + k] : 0;
+        if (before === 2 && state === 0) found.stopStart = true;
+        if (state === 1) spell += 1;
+        else if (spell) {
+          found[spell * DT < 0.12 ? "short" : "long"] += 1;
+          spell = 0;
+        }
+      }
+    }
+    void count;
+  }
+  assert.deepEqual([found.one, found.some, found.all, found.stopStart, found.short > 0, found.long > 0], [true, true, true, true, true, true], JSON.stringify(found));
+  // The words: invented, an illustration, not a result, not a run of the engine; no piece of the engine's namespace.
+  assert.equal(MANIFEST.example.says, "Invented numbers · no run of Cells' engine");
+  assert.match(MANIFEST.experiment.status, /invented numbers/i);
+  assert.match(MANIFEST.experiment.status, /not a run of Cells' engine and not a result/);
+  assert.match(MANIFEST.experiment.description, /not a run of Cells' engine and not a result/);
+  assert.match(MANIFEST.experiment.title, /invented numbers/);
+  assert.deepEqual([MANIFEST.visibility, MANIFEST.licence, MANIFEST.experiment.judgement.judged], ["public", "MIT", false]);
+  const approximations = VIEW.detail.physical_approximation;
+  assert.match(approximations.find((entry) => entry.applies_to === "run").says, /^Invented numbers: .*not a run of Cells' engine.*not a result/);
+  for (const entry of approximations) {
+    assert.match(entry.says, /^Invented/, entry.id);
+    for (const piece of entry.pieces ?? []) assert.match(piece.id, /^example\./, piece.id);
+    for (const item of entry.parameters ?? []) assert.match(item.source, /^Invented: /, item.parameter_id);
+  }
+  const ids = [...VIEW.entities.map((item) => item.type), ...EVENTS.map((event) => event.kind), ...approximations.flatMap((entry) => entry.sets?.event_kinds ?? [])];
+  assert.ok(ids.every((id) => id.startsWith("example.")), ids.find((id) => !id.startsWith("example.")));
+  // Drawn by the viewer's model of the organism its entries name, opened so with nobody choosing.
+  const { lens } = await lensOn();
+  assert.deepEqual([lens.bodies.address(), lens.bodies.opening().why], ["rod-bacterium.ecoli", null]);
+});
