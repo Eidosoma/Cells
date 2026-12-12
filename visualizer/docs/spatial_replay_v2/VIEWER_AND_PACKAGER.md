@@ -4608,8 +4608,27 @@ own (`trailOfAnother`), with fewer chunk views than one read a member; planted, 
 Counted in Node, 60 placings at fixed times from a quarter of the run: `run.alive` asked of a member 120 before (two
 member shapes a placing), none now, and `memberSpans` 60; one read of the members' trails (7 members) 39 chunk views at
 `9f6cb3edb`, 9 now. The crowd run of `field-exchange` draws no shape of its own (its population has no position track):
-there only `touchAll` changes, keyed now where it touched whole at every call. The counts in the page and the pictures
-against `9f6cb3edb` on these fixtures wait for a browser run.
+there only `touchAll` changes, keyed now where it touched whole at every call.
+
+*Counted in the page* (`counts.mjs --steps`, 60 frames at fixed times, on `9f6cb3edb` and after; each a call a frame,
+and in brackets the reader's own touches inside `touchAll`): on `populations`, `run.alive` 2 before and none after,
+`memberSpans` 1 after; `touchAll` 1 (7 touches) before and 1 (1.05) after, its placings spared 0 of 60 before and 51
+after; `sample` 5, `entitiesAt` 3 and `framesAtOnce` 1 in both; one read of the members' trails 39 chunk views before
+and 9 after. On `field-exchange`, both its runs side by side (`taken` and `crowd`): `touchAll` 2 in both, its touches
+inside 60 in all before and 8 after, its placings spared 60 of 120 before and 112 after. The files asked before the first
+picture are the same in both trees on both packages (8 and 9).
+
+*What is drawn*, held against `9f6cb3edb` at the same address and time (the lane's scratch `pictures.mjs`, its cases
+given in a file, and `picdiff.mjs`, the tree before pictured twice): `populations` at 0.25, 0.3, 0.5 and 0.75 s,
+`field-exchange` at 0.25 and 0.75 s, and the whole picture by its hint at 32 and 256 bodies as shapes and by models, 12
+pictures. Nine are the same pixel for pixel with no band at all, both 256 cases and both of `field-exchange` among
+them. Three differ, outside the tree before's own noise, only at the page's own rounded edges, where the first round's
+stated bound holds (at most 18 of 255 on at most 104 pixels): the button back to the experiments' rounded ends
+(25 pixels, at most 8 of 255) in `populations` at 0.75 s and in the whole by models at 32 bodies at 0.25 s, and three
+small rounded corners at the top of the page (24 pixels, at most 2 of 255) in the whole as shapes at 32 bodies at
+0.25 s. The bodies, the members and the fields are the same pixel for pixel; no new bound. A fault planted in this
+round's page after it stands (each body's colour moved) is found in every `populations` picture: 1,343 to 1,459 pixels,
+up to 92 of 255.
 
 **What is drawn: the pictures**, held against the first round's head (`dcd728f08`) at the same address and time,
 reached by a seek, each tree served by its own server to one browser on the graphics card (the lane's scratch
