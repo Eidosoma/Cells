@@ -3,12 +3,16 @@
 // are written, what a track holds for each entity, and what a track says at a time, in words. Functions only: nothing
 // here holds state, and nothing here draws.
 
+import { numberOf, rowOf } from "./spatial_population.js";
+
+/** The one formatter of five significant figures, made once: `toLocaleString` with options makes one at every call. */
+const FIVE = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 5 });
 /** How a number is written: up to five significant figures, and as a power of ten where it is very large or very small. */
 export const number = (value) => {
   if (!Number.isFinite(value)) return "";
   if (value === 0) return "0";
   const size = Math.abs(value);
-  return size >= 1e5 || size < 1e-3 ? value.toExponential(3) : value.toLocaleString("en-US", { maximumSignificantDigits: 5 });
+  return size >= 1e5 || size < 1e-3 ? value.toExponential(3) : FIVE.format(value);
 };
 export const seconds = (value) => `${number(value)} s`;
 /** A sentence ended with a full stop, where it has none. */
@@ -120,8 +124,11 @@ export function lineupNote(lining, arms) {
   return `Lined up at ${name}: ${each.join(", ")}. Nothing is stretched.`;
 }
 
-/** Whether the card can chart a track: one number (of one of its members, where it lists members), of one entity. */
-export const charts = (track) => (holds(track) === "number" || holds(track) === "members") && track.entities.length === 1;
+/**
+ * Whether the card can chart a track: one number (of one of its members, where it lists members), of one entity. A
+ * population's track lists no entities: a member of it is charted where the member is named (spatial_card.js).
+ */
+export const charts = (track) => (holds(track) === "number" || holds(track) === "members") && track.entities?.length === 1;
 
 /**
  * What a track says at a time and on a side of one of its entities (its place in the track's list, or its id), in
@@ -136,7 +143,8 @@ export function valueWords(run, track, time, side, entity = 0, chosen = null) {
   let sample, text;
   if (what === "members") {
     // Every entity's members at once, typed (RunView.entitiesAt), and this one's read from its place: only those said.
-    const found = run.entitiesAt(track.id, time, side), k = typeof entity === "number" ? entity : track.entities.indexOf(entity);
+    // A member of a population is at its row of the table of the time's epoch, which the answer's numbers give.
+    const found = run.entitiesAt(track.id, time, side), k = typeof entity === "number" ? entity : track.population ? (found.numbers ? rowOf(found.numbers, numberOf(entity)) : -1) : track.entities.indexOf(entity);
     if (found.status === "loading") return { text: "…", title: "Being read" };
     if (!found.values || k < 0 || found.valid[k] === 0) return { text: "No value", title: found.reason ?? "It has no value at this time." };
     const words = memberWords(track, found.values, k * found.width, chosen);

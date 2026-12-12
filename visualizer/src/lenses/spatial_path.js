@@ -31,6 +31,57 @@ import * as T from "../three.js";
 import { pathEntities, placeSource, readPlaces, rowAt } from "../spatial/places.js";
 import { colourRead } from "./spatial_colour.js";
 import { BLANK } from "./spatial_finish.js";
+import { isMemberOf, numberOf } from "./spatial_population.js";
+
+// A member of a population (populations@1) has a path too (POPULATIONS.md, "How the view would draw it": a chosen member
+// may show its trail): its saved places on its population's position track in the world, read at its row of each
+// epoch's table (the reader's readPlaces, by `run.memberRows` and `run.lifeOf`), or, for one of the followed few, the origin of its own frame where its own pose moves
+// that frame in the world (placeSource's rule, its finer step). The same rules as an entity's: saved places only,
+// joined only where its policy joins them. A population's tracks list no entities: the entities' own rule
+// (src/spatial/places.js) is given the run without them, and a member's places are read here.
+
+/** The run as src/spatial/places.js reads an entity's places: its entities, its frames and the tracks that list entities. */
+const LISTED = new WeakMap();
+function listedOf(run) {
+  if (!LISTED.has(run)) LISTED.set(run, { entities: run.entities, frames: run.frames, tracks: new Map([...run.tracks].filter(([, track]) => Array.isArray(track.entities))) });
+  return LISTED.get(run);
+}
+
+/** What a member is called: what its population calls one, and its number ("Body 17"). */
+export function memberLabel(run, id) {
+  const parts = id?.split?.(":") ?? [], population = run.populations?.get(parts[0]);
+  return population ? `${population.of.label} ${numberOf(id)}` : id;
+}
+
+/** A part's name on the card and in the legend: an entity's label, or a member's. */
+export const partLabel = (run, id) => run.entities.get(id)?.label ?? memberLabel(run, id);
+
+/**
+ * Which track records where a part is in the world: an entity's by its own rule (placeSource), or a member's: its own
+ * pose, where one of the followed few has one that moves its frame in the world; else its population's position track
+ * in the world's frame, or the positions of its pose track where it has none. { entity, track, role, place, label,
+ * member? } or { none } with the reason.
+ */
+export function sourceOf(run, id) {
+  const parts = typeof id === "string" ? id.split(":") : [], population = parts.length === 2 ? run.populations?.get(parts[0]) : null;
+  if (!population || !isMemberOf(id, population.id)) return placeSource(listedOf(run), id);
+  const said = `“${memberLabel(run, id)}”`;
+  // One of the followed few: the origin of its own frame, moved in the world by its own pose.
+  for (const track of run.tracks.values()) {
+    if (track.kind !== "rigid_pose" || !track.frames || !track.entities?.includes(id)) continue;
+    const frameId = track.frames[track.entities.indexOf(id)], frame = run.frames.get(frameId)?.frame;
+    if (!frame || frame.parent_frame_id !== "world" || frame.origin?.kind === "illustrative" || track.declared.origin?.kind === "illustrative") continue;
+    return { entity: id, track, role: "position", place: track.frames.indexOf(frameId), label: track.label };
+  }
+  const position = [...run.tracks.values()].find((track) => track.kind === "position" && track.population === population) ?? [...run.tracks.values()].find((track) => track.kind === "rigid_pose" && track.population === population);
+  if (!position) return { none: `the run records no place of ${said}: its population has no position track and no pose track` };
+  if (position.declared.origin?.kind === "illustrative") return { none: `the position of ${said}, “${position.label}”, is an illustration` };
+  if (position.frame && position.frame !== "world") return { none: `the position of ${said} is given in the frame “${position.frame}”, not in the world: its places in the world are not saved as they stand` };
+  return { entity: id, track: position, role: position.kind === "rigid_pose" ? "position" : "value", place: -1, member: numberOf(id), label: position.label };
+}
+
+/** A part's saved places, read whole: an entity's (src/spatial/places.js), or a member's. */
+const placesOf = (run, source) => readPlaces(run, source);
 
 /** How a path is drawn: `sofar`, up to the playhead; `whole`, all of it, the part still to come fainter. */
 export const PATH_MODES = Object.freeze([Object.freeze({ id: "sofar", label: "So far" }), Object.freeze({ id: "whole", label: "Whole" })]);
@@ -241,11 +292,18 @@ export class PathChoice {
     return this.reading > 0;
   }
 
-  /** The entities a path can be drawn of: those with a recorded place in the world in every run shown. [{ id, label }]. */
+  /**
+   * The parts a path can be drawn of: the entities with a recorded place in the world in every run shown, and a member of
+   * a population where one is chosen (or its path is drawn): a population's members are never listed one by one.
+   * [{ id, label }].
+   */
   entities() {
     const arms = this.view.arms;
     if (!arms.length) return [];
-    return pathEntities(arms[0].run).filter((entity) => arms.every((arm) => !placeSource(arm.run, entity.id).none));
+    const found = pathEntities(listedOf(arms[0].run)).filter((entity) => arms.every((arm) => !sourceOf(arm.run, entity.id).none));
+    const members = [this.view.chosenMember?.()?.member, this.entity].filter((id, k, all) => id && all.indexOf(id) === k && !arms[0].run.entities.get(id)); // the reader's `has` takes a member's form too: `get` is of declared entities
+    for (const id of members) if (arms.every((arm) => !sourceOf(arm.run, id).none)) found.push({ id, label: memberLabel(arms[0].run, id) });
+    return found;
   }
 
   /** Whose path is drawn where none is named: the part kept in the middle if it has one, else the first that has. */
@@ -270,7 +328,7 @@ export class PathChoice {
     else {
       const id = entity ?? this.entity ?? this.first(), run = this.view.arms[0]?.run;
       const known = PATH_MODES.some((item) => item.id === mode);
-      const why = !known ? `this viewer draws a path “so far” or “whole”, not “${mode}”` : !id ? "no part of this run has a recorded place in the world" : (this.view.arms.map((arm) => placeSource(arm.run, id).none).find(Boolean) ?? null);
+      const why = !known ? `this viewer draws a path “so far” or “whole”, not “${mode}”` : !id ? "no part of this run has a recorded place in the world" : (this.view.arms.map((arm) => sourceOf(arm.run, id).none).find(Boolean) ?? null);
       // The part is named where the reason is the part's: not where the way of drawing asked for is none of the viewer's.
       if (why) this.refusal = `No path is drawn${known && id && run?.entities.get(id) ? ` of ${run.entities.get(id).label}` : ""}: ${why}.`;
       this.mode = why ? null : mode;
@@ -303,7 +361,7 @@ export class PathChoice {
       const held = { entity: this.entity, trail: null, note: null }, token = this.token;
       this.trails.set(run, held);
       this.reading += 1;
-      readPlaces(run, placeSource(run, this.entity))
+      placesOf(run, sourceOf(run, this.entity))
         .then(
           (places) => {
             if (this.trails.get(run) !== held || token !== this.token) return;
@@ -336,7 +394,9 @@ export class PathChoice {
       // One number of the path's own entity at each saved place: a quantity of one number, or the member chosen of one
       // that lists members, by the rule every coloured thing keeps (spatial_colour.js, colourRead).
       const asked = colourRead(track, colouring?.member), each = track?.members ? track.members.length : 1;
-      const records = track && track.kind === "quantity" && !track.onPoints && (track.axis ?? "entity") === "entity" && asked.at >= 0 && track.entities.includes(held.entity) && track.layout?.value === each && Object.keys(track.layout).length === 1;
+      // A member's value is its population's quantity at its row (the reader's `sample` by its id).
+      const recorded = track?.population ? isMemberOf(held.entity, track.population.id) : Boolean(track?.entities?.includes(held.entity));
+      const records = track && track.kind === "quantity" && !track.onPoints && (track.axis ?? "entity") === "entity" && asked.at >= 0 && recorded && track.layout?.value === each && Object.keys(track.layout).length === 1;
       if (!records) {
         held.unpainted = null;
         trail.paint(null, null);
@@ -410,7 +470,9 @@ export class PathChoice {
   /** What the page's address carries of the path: "sofar" or "whole", with "@<entity>" where more than one part has a path; null for none. */
   address() {
     if (!this.mode) return null;
-    return this.entities().length > 1 ? `${this.mode}@${this.entity}` : this.mode;
+    // A member of a population is always named: it is listed only while it is chosen, so the address alone keeps it.
+    const member = this.entity && !this.view.arms[0]?.run.entities.get(this.entity);
+    return member || this.entities().length > 1 ? `${this.mode}@${this.entity}` : this.mode;
   }
 
   /** What went unread, in words, for the card: an arm's places, or the values a colour needs. Each said once. */
@@ -433,7 +495,7 @@ export class PathChoice {
 export function pathLegend(view) {
   const paths = view.paths;
   if (!paths?.mode || !view.arms.length) return null;
-  const run = view.arms[0].run, label = run.entities.get(paths.entity)?.label ?? paths.entity, colouring = view.colouring;
+  const run = view.arms[0].run, label = partLabel(run, paths.entity), colouring = view.colouring;
   const track = colouring ? run.tracks.get(colouring.trackId) : null, coloured = Boolean(track && [...paths.trails.values()].some((held) => held.trail?.valued?.trackId === track.id));
   return {
     items: [{ label: `The path of ${label}: its saved places, joined`, swatch: "sp-path", passive: true }],
@@ -443,7 +505,7 @@ export function pathLegend(view) {
     notes: [
       "Nothing is drawn between two saved places but the straight line that joins them, and the line breaks where the run has no place between two: a missing place, a part not alive, or a boundary where its state may jump.",
       paths.mode === "whole" ? "All of the path is drawn: the part still to come is fainter." : "The path is drawn up to the last saved place at or before the playhead.",
-      ...(view.arms.length > 1 ? ["Each run's path is drawn within its own run's room in the picture."] : []),
+      ...(view.arms.length > 1 ? [view.comparing?.overlaid ? "Both runs' paths are drawn in one space, as the package says their places share one world." : "Each run's path is drawn within its own run's room in the picture."] : []),
       "A path is two pixels wide whatever its distance: it has no width in the run.",
     ],
   };

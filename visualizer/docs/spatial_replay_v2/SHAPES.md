@@ -241,3 +241,21 @@ branch before the removal; commit `fc8b46b2d` is the removal, whole, and `git sh
 | The camera's flight, the ride with a frame, leaving a preset | `setPreset`, `aim`, `leavePreset` and `easeUp` in `visualizer/src/lenses/spatial.js`; `presetChoice` in `visualizer/src/lenses/spatial_card.js` |
 | The view's test, by hand from the fixture's numbers | "a camera preset stands where its frame puts it at the playhead, rides with a frame that moves, and is left by a move of the camera" in `visualizer/tests/spatial_view.test.mjs` |
 | The browser check's two rows | "the card offers the presets by their labels..." and "a drag leaves the preset..." in `visualizer/tools/check_spatial.mjs` |
+
+**Where they are since 10 December 2026** (revision 2.0, step 7, on the lane's branch `spatial-replay-20-hints`;
+`PRESENTATION.md`, "Built, 10 December 2026"). A camera preset is the document of hints' and no view's: the
+document's `camera_presets`, each `{preset_id, label, frame_id, position, target, up}`, held to the tests above in the
+same order and with the same tolerances, its frame looked up in each run shown. A preset that fails one is no
+problem: the validators and the reader give the note `presentation.dropped` and drop the document whole, and the
+recorder refuses it (`RecordingRefused`). A view's `camera_presets` is still passed over, and the recorder still
+refuses it in a view. The view offers them on the card again since the view's last round of revision 2.0, under "Look from", in each run shown that declares the preset's frame, and a hint's preset is where the camera opens (`VIEWER_AND_PACKAGER.md`, section 18).
+
+| What | Where it stands now |
+| --- | --- |
+| The checks, in Python | `preset_wrong`, `one_place`, `along` and `unit_norm` in `src/cells/records/spatial_replay_contract.py` |
+| The checks, in JavaScript | `presetWrong`, `onePlace` and `along` in `visualizer/src/spatial/presentation.js` |
+| The schema of a preset | `presentation_schema` in `visualizer/tools/replay_schema.py` (`presentation.schema.json`) |
+| The fixtures | `bodies-in-medium` (`above`, looking down on the medium) and `comparisons` (`side`, as `PRESENTATION.md`'s worked example) |
+| The breaches | Rows of the table of what drops a document of hints (`DROPPED`) in `visualizer/tests/spatial_replay.test.mjs`, and of the recorder's refusals in `tests/unit/test_spatial_replay_recorder.py` |
+| Where a preset puts the camera, and the card | The view's, in its next round: nothing draws a preset yet |
+

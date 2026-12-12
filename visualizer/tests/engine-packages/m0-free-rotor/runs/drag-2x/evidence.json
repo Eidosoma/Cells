@@ -2,21 +2,21 @@
  "run_id": "drag-2x",
  "recorder": {
   "module": "cells.records.spatial_replay",
-  "version": "0.1.0"
+  "version": "0.4.0"
  },
  "source": {
   "frozen_snapshot": true,
-  "git_revision": "abd21c06f222d54d37ad34f81fb650cacdc1edf1",
+  "git_revision": "ec30e32a2bde9048e8fbd5a5dbcadda7ecf99abd",
   "clean": true,
   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "snapshot_manifest_sha256": "9c35db1dabe5d3d649632f787665f55c3d0a1050425ea17f1201713937e46d80",
-  "snapshot_name": "snap-head-9eb9769ed"
+  "snapshot_manifest_sha256": "9cee0ff07bb00090814864a74fb36d5a4217e3a1f3371f6fd76a6509693dcd20",
+  "snapshot_name": "m0-snap"
  },
  "identities": {
   "model": "cells.model.resolved_pump_tissue@3",
   "kind": "cells.kind.transporter@1",
   "definition_sha256": "e55c1180c90ca252d50186904588b7b31720042e4261069d2dc89c52d003c560",
-  "run_manifest_sha256": "c62f7680f9f3d3bf6d4b4a963d91bf0ba19728a14be6ae4b99b7e0ea5181843f",
+  "run_manifest_sha256": "55db61228f45b3c8afb1d92f4e265a7251c62b3281f61ce1373b7029869304b8",
   "solver": "cells.solver.imex_ars222_face_electromigration@1",
   "precision": "float64",
   "backend": "cpu",

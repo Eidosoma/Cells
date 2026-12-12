@@ -36,6 +36,7 @@ import { makeEntryLens, entryTab } from "./entry_views.js";
 import { SpatialLens } from "../lenses/spatial.js";
 import { MANIFEST_FILE } from "../spatial/contract.js";
 import { filesOfFolder, filesResolver, httpResolver } from "../spatial/resolver.js";
+import { FetchWaits } from "../lenses/spatial_fetch.js";
 import { makeTissueLens } from "../lenses/tissue_line.js";
 import { isPart, partDoors, openingPart } from "./tissue_part.js";
 import { LandingLens, LANDING_CSS } from "./landing.js";
@@ -198,6 +199,8 @@ class CellsViewer extends HTMLElement {
     root.append(h("style", {}, css + ABOUT_CSS + LENSES.map((lens) => lens.styles || "").join("")), this.frame);
     const listen = (name, handler) => root.addEventListener(name, handler, { signal: this.connection.signal });
     listen("cells-select", (event) => this.select(event.detail.id, event.detail));
+    // Words typed in the list, where the view finds a part by them (a member of a population by its number): the list is asked again.
+    this.index.addEventListener("input", () => this.current?.sectionsByWords && this.renderIndex(), { signal: this.connection.signal });
     listen("cells-isolate", (event) => this.setIsolate(event.detail));
     listen("cells-together", (event) => this.current?.setTogether?.(event.detail));
     listen("cells-finding", (event) => this.current?.setFinding?.(event.detail));
@@ -265,8 +268,12 @@ class CellsViewer extends HTMLElement {
     }
     if (this.stage) {
       this.labels = new LabelLayer(this.labelBox, this.stage, (id) => this.select(id, { fly: false }));
-      this.labels.blocked = () => this.blockedRects();
-      this.stage.afterRender.add(() => this.labels.layout());
+      // The panels the labels keep clear of, read at the frame's start, before the view writes its card and the labels
+      // their places: read after those writes, each frame's read laid the whole page out again (100 ms a frame at 32
+      // bodies of five parts, 9 December 2026). Where none was read this frame (a layout asked outside one), at once.
+      this.labels.blocked = () => this.blockedNow ?? this.blockedRects();
+      this.stage.onTick(() => ((this.blockedNow = this.blockedRects()), false));
+      this.stage.afterRender.add(() => (this.labels.layout(), (this.blockedNow = null)));
       this.stage.afterRender.add(() => this.updateScaleBar());
       this.stage.onTick((dt, time, real) => this.current?.update(dt, time, real) || false);
       this.stage.onPalette((palette) => {
@@ -308,6 +315,33 @@ class CellsViewer extends HTMLElement {
       // The Experiments tab's landing stands under the bar with no 3D stage too.
     }
     observe(this.bar, () => this.style.setProperty("--bar-height", `${this.bar.offsetHeight}px`));
+    // A press held on the species switch holds the chrome's drawing (renderChrome): the press is taken at its pointer's
+    // pressing, let go at its release or cancel, after which what waited is drawn once the click has been dealt with. A
+    // release the page never sees (outside the window) lets it go after two seconds.
+    const letGo = () => {
+      clearTimeout(this.chromeHeldTimer);
+      if (!this.chromeHeld) return;
+      this.chromeHeld = false;
+      if (!this.chromeWaiting) return;
+      this.chromeWaiting = false;
+      setTimeout(() => this.isConnected && this.renderChrome(), 0);
+    };
+    this.shadowRoot.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (!event.composedPath().some((element) => element.classList?.contains("species-pick") || element.classList?.contains("species-option"))) return;
+        this.chromeHeld = true;
+        clearTimeout(this.chromeHeldTimer);
+        this.chromeHeldTimer = setTimeout(letGo, 2000);
+      },
+      { capture: true, signal }
+    );
+    window.addEventListener("pointerup", letGo, { signal });
+    window.addEventListener("pointercancel", letGo, { signal });
+    signal.addEventListener("abort", () => {
+      clearTimeout(this.chromeHeldTimer);
+      this.chromeHeld = this.chromeWaiting = false;
+    }, { once: true });
     const query = new URLSearchParams(location.search);
     // "still" turns transitions off, so a screenshot shows the settled state.
     if (query.get("still")) {
@@ -317,6 +351,8 @@ class CellsViewer extends HTMLElement {
     // An entry of the switch (schema/ENTRIES.md): `entry=`, or `species=` and `atlas=` as before; `cell=` a cell type of the species shown.
     const entered = query.get("entry") || query.get("species") || query.get("atlas") || (query.get("cell") ? this.state.species : null);
     if (entered) this.setEntry(query.get("cell") && !entered.includes(".") && this.speciesChoices().includes(entered) ? `${entered}.${query.get("cell")}` : entered);
+    // The entry the page opened on: what an address of this page that names none showed (the switch writes one when chosen).
+    this.openingEntry = this.entryShown();
     // A life stage of the species (`stage=`, schema/SPECIES_STAGES.md), shown when the Scope view is.
     this.state.stage = query.get("stage") || null;
     // The resting look (core/look.js): "look=plain" is the look as it was, "look=full" holds every
@@ -355,13 +391,8 @@ class CellsViewer extends HTMLElement {
     if (query.get("together")) this.current?.setTogether?.(query.get("together"));
     if (query.get("finding")) this.current?.setFinding?.(query.get("finding"));
     // A replay: which run, where the playhead stands, which record colours the sheet.
-    if (query.get("time")) this.current?.seek?.(Number(query.get("time")));
-    // A package's view: the body model its runs' bodies are drawn with (`body=`; absent, the runs' own recorded shapes).
-    if (query.get("body")) this.current?.setBody?.(query.get("body"));
-    // And the path of one of its parts (`path=`: "sofar" or "whole", with "@<entity>" where it names one; src/lenses/spatial_path.js).
-    if (query.get("path")) this.current?.setPath?.(query.get("path"));
-    // A play package's charts (src/lenses/spatial_workbench.js): `charts=`, in the grammar of src/charts/request.js.
-    if (query.get("charts")) this.current?.setCharts?.(query.get("charts"));
+    if (query.get("time")) this.current?.seek?.(Number(query.get("time")), query.get("side") === "before" ? "before" : "at");
+    this.packageWords(query);
     const navigation = this.navigation;
     const stillOpening = () => !signal.aborted && this.navigation === navigation;
     const settle = () => {
@@ -409,6 +440,8 @@ class CellsViewer extends HTMLElement {
       const name = this.addressLens();
       if (name && name !== this.state.lens) this.setLens(name);
     }, { signal });
+    // The browser's back and forward between two entries of this page's own history (keepAddress): what the address names.
+    window.addEventListener("popstate", () => this.followAddress(), { signal });
     this.about.start();
     this.dispatchEvent(new CustomEvent("cells-ready", { bubbles: true, composed: true }));
   }
@@ -458,10 +491,13 @@ class CellsViewer extends HTMLElement {
         });
         // From a part, its networks: the whole's opening run, not whatever run the runs' view held last (another card's).
         const whole = part ? (this.model.raw.replays?.experiments || []).find((item) => item.id === part)?.part_of : null;
-        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: Boolean(this.packagesBase()), root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still"), species: this.model.raw.species || [] }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
+        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: Boolean(this.packagesBase()), root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still"), species: this.model.raw.species || [], hints: true, fetches: pack.fetches ?? null }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
         lens.onChrome = () => {
           if (this.current === lens) this.renderChrome();
         };
+        // The page's own scene, in which a play package's cards find the viewer's Laws library and Engine map, to resolve the
+        // pieces a run names and to address their cards and places (src/lenses/spatial_modelled.js, libraryOf).
+        if (pack) lens.pageScene = this.model.raw;
         if (lens.address && id === "laws") lens.onAddress = () => {
           if (this.current === lens) this.writeAddress({ laws: lens.address(), select: lens.selected });
         };
@@ -471,7 +507,14 @@ class CellsViewer extends HTMLElement {
         // folder the visitor chose has no address.
         if (pack && pack.resolver?.kind === "http" && lens.address) lens.onAddress = () => {
           const own = lens.address();
-          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path ? pack.id : undefined } });
+          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path || own.colour || own.field || own.exchange || own.trails || own.compare || own.space || own.population || own.opening || own.select ? pack.id : undefined } });
+        };
+        // A package's hint that opens a part's card (spatial_hints.js, `select`): the part is chosen as the page chooses any,
+        // without a flight (the hint's camera and the part it keeps in the middle stand).
+        if (pack) lens.onSelect = (chosen) => this.current === lens && this.select(chosen);
+        // A view whose list of parts says something of the playhead's time (a population's members alive then) asks for the list again.
+        lens.onIndex = () => {
+          if (this.current === lens) this.renderIndex();
         };
         // A view whose parts change under an open panel (another run is loaded) asks for it again.
         lens.onPanel = () => {
@@ -558,7 +601,8 @@ class CellsViewer extends HTMLElement {
   }
 
   sections() {
-    if (this.current) return this.current.sections();
+    // A view that finds a part by the words typed in the list (a member of a population by its number: src/lenses/spatial.js) is given them.
+    if (this.current) return this.current.sectionsByWords ? this.current.sections(this.index?.search?.value ?? "") : this.current.sections();
     if (this.state.lens === "experiments") return this.replays.sections();
     const text = this.views.find((view) => view.id === this.state.lens)?.textSections;
     if (text) return text(this.model.raw, this.lensSpecies());
@@ -629,7 +673,13 @@ class CellsViewer extends HTMLElement {
 
   // ------------------------------------------------------------ state changes
 
-  select(id, { fly = false, waited = false } = {}) {
+  select(id, { fly = false, waited = false, visit = false, entry = null } = {}) {
+    // A visit from a card to another view (a piece's card in the Laws library, its place on the Engine map): the address
+    // it leaves is kept as an entry of the browser's history before anything is written, so that its back returns to it.
+    if (visit && id) this.keepAddress();
+    // A visit that shows an entry of the switch (a machine on its species' bench, from a turning part's card): the entry
+    // is shown first, and written into the visit's own address, as the switch writes it.
+    if (visit && id && entry && entry !== this.entryShown()) this.setEntry(entry, { user: true });
     id = canonicalAddress(id, this.model.raw.laws?.viewer_ids?.aliases);
     if (id?.startsWith("laws:")) id = this.lenses.get("laws")?.canonical?.(id) || id;
     if (this.state.about) this.about.toggle(false, { from: false }); // a choice closes About, as it closes any panel
@@ -767,7 +817,11 @@ class CellsViewer extends HTMLElement {
   /** A package this page's server keeps, by its folder's name, as `showPackage` takes it; null where there is no such server or the name is not a folder's. */
   localPackage(id, title = null) {
     const base = this.packagesBase();
-    return base && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(id || "") ? { id, name: title || id, resolver: httpResolver(`${base}${id}`) } : null;
+    if (!(base && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(id || ""))) return null;
+    // Its files fetched by the view's own fetch: one that does not arrive is tried again and waited for, never taken for a
+    // file that is not there (src/lenses/spatial_fetch.js); the lens says each wait on its card.
+    const fetches = new FetchWaits({ base: `${base}${id}` });
+    return { id, name: title || id, resolver: httpResolver(`${base}${id}`, { fetch: fetches.fetch }), fetches };
   }
 
   /** The packages the local server keeps, for the landing's list: [{ id, title, level, example }]; none where it cannot say. */
@@ -899,7 +953,7 @@ class CellsViewer extends HTMLElement {
         url.searchParams.delete("lens");
         url.hash = lens;
       }
-      if (views) for (const key of ["run", "part", "example", "package", "body", "path", "time", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
+      if (views) for (const key of ["run", "part", "example", "package", "body", "path", "field", "exchange", "trails", "population", "compare", "space", "opening", "time", "side", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
       // A view's own keys (a play package's `body` and `charts`): set where the view gives a value, taken away where it gives
       // none, left where it says nothing; a way back to the landing takes them away with the rest of a view's address.
       if (views) url.searchParams.delete("charts");
@@ -923,6 +977,93 @@ class CellsViewer extends HTMLElement {
       // A frame that keeps its address: the choice holds while the page is open.
       if (lens && location.hash.slice(1) !== lens) location.hash = lens;
     }
+  }
+
+  /** The entry of the switch shown, as `setEntry` takes it: a model system, or a species with the cell type chosen of it. */
+  entryShown() {
+    return this.state.model || (this.state.cellType ? `${this.state.species}.${this.state.cellType}` : this.state.species);
+  }
+
+  /**
+   * Keep the page's address as it stands as an entry of the browser's history, so that what is written next is a new entry
+   * and the browser's back returns here (a visit from a card to the Laws library or the Engine map: `select`'s `visit`).
+   * The part chosen and the time it was read at are kept with the entry as well, for a package with no address of its own
+   * (a folder of this machine's), and the entry of the switch shown, which a visit to a species' bench changes.
+   */
+  keepAddress() {
+    try {
+      const player = this.current?.player;
+      history.replaceState({ ...(history.state ?? {}), cells: { selected: this.state.selected, time: player ? player.time : null, side: player?.side ?? null, entry: this.entryShown() } }, "", location.href);
+      history.pushState(null, "", location.href);
+      this.keptAddress = true;
+    } catch {
+      // A frame that keeps its address: no entry is kept, and the visit is made all the same.
+    }
+  }
+
+  /**
+   * A play package's words of the address, told to its view as it is made, before the package is read (each of its
+   * setters parks what it asks): at the page's start, and where the browser's back or forward makes a view anew for
+   * another package (followAddress), so that the address's words keep a package's hints from being applied there too.
+   */
+  packageWords(query) {
+    // A package's view: the body model its runs' bodies are drawn with (`body=`; absent, the runs' own recorded shapes).
+    if (query.get("body")) this.current?.setBody?.(query.get("body"));
+    // And the path of one of its parts (`path=`: "sofar" or "whole", with "@<entity>" where it names one; src/lenses/spatial_path.js).
+    if (query.get("path")) this.current?.setPath?.(query.get("path"));
+    // And a field the runs give by a rule, with how it is drawn (`field=`: src/lenses/spatial_field.js, parseField).
+    if (query.get("field")) this.current?.setField?.(query.get("field"));
+    // And what the bodies took from a field and gave to it (`exchange=`: src/lenses/spatial_exchange.js, parseExchange).
+    if (query.get("exchange")) this.current?.setExchange?.(query.get("exchange"));
+    // And every body's trail at once (`trails=`: src/lenses/spatial_trails.js, parseTrails).
+    if (query.get("trails")) this.current?.setTrails?.(query.get("trails"));
+    // And what was chosen of its populations (`population=`: "lineage" and "of=<quantity>"; src/lenses/spatial_population.js).
+    if (query.get("population")) this.current?.setPopulation?.(query.get("population"));
+    // A play package's charts (src/lenses/spatial_workbench.js): `charts=`, in the grammar of src/charts/request.js.
+    if (query.get("charts")) this.current?.setCharts?.(query.get("charts"));
+    // And the comparison it states that is shown (`compare=<comparison id>`), its arms in one space (`space=one`; src/lenses/spatial_compare.js).
+    if (query.get("compare")) this.current?.setComparison?.(query.get("compare"));
+    if (query.get("space")) this.current?.setSpace?.(query.get("space"));
+    // And how it is first shown: `opening=viewer` asks for the viewer's own opening, whatever the package's hints suggest;
+    // and whether the address states the camera, which a hint's camera preset then leaves as it is (spatial_hints.js).
+    // The camera's words are told as numbers: a view fitted once its runs are built takes them up then (spatial.js, fit).
+    // And whether it chooses a part (`select`, chosen once the runs are read), which a hint's part then leaves as it is.
+    const camera = Object.fromEntries(["azimuth", "polar", "distance"].filter((key) => query.get(key)).map((key) => [key, Number(query.get(key))]));
+    this.current?.setOpening?.(query.get("opening"), { camera: Object.keys(camera).length ? camera : null, select: Boolean(query.get("select")) });
+  }
+
+  /**
+   * Show what an entry of this page's own history names, after the browser's back or forward between two of them
+   * (keepAddress): the entry of the switch shown, its view, the package its view plays, the time that view was read at and
+   * its side, and the part chosen. What the entry kept as it was left comes first (the playhead's own time then, which a
+   * run played before the visit has not written to the address), else what the address says (`entry`, `time`, `side`,
+   * `select`; the view shown again writes its own address over what was kept, and an address that names no entry is of
+   * the entry the page opened on). Read once, before anything is shown; the view shown again writes its own address as
+   * the part is chosen.
+   * Only once this page has kept an entry of its own: a change of the fragment alone (a frame that keeps its address
+   * writes one) is the hash's, as before.
+   */
+  followAddress() {
+    if (!this.model || !this.keptAddress) return;
+    const query = new URLSearchParams(location.search), kept = history.state?.cells ?? null;
+    const lens = this.addressLens() || this.state.lens, select = kept ? kept.selected : query.get("select");
+    const time = kept ? kept.time : query.get("time") !== null ? Number(query.get("time")) : null, side = (kept ? kept.side : query.get("side")) === "before" ? "before" : "at";
+    const named = query.get("package"), pack = named && named !== this.state.package?.id ? this.localPackage(named) : null;
+    // The entry of the switch it showed (a visit to a species' bench of machines shows another), before its view: what it
+    // kept, else what its address names, else the one the page opened on (an address of this page that names none was
+    // written before the switch was ever chosen, which writes one).
+    const entered = query.get("entry") || query.get("species") || query.get("atlas");
+    const entry = (kept?.entry ?? (entered ? (query.get("cell") && !entered.includes(".") ? `${entered}.${query.get("cell")}` : entered) : this.openingEntry)) ?? null;
+    if (entry && entry !== this.entryShown()) this.setEntry(entry);
+    if (pack) Object.assign(this.state, { package: pack, example: null, part: null, landing: false });
+    if (pack || lens !== this.state.lens) this.setLens(lens);
+    // A view made anew for another package takes the entry's own words of it, as at the page's start (its colour too).
+    if (pack && this.current?.id === "spatial") {
+      if (query.get("colour")) this.current.setColourBy?.(query.get("colour"));
+      this.packageWords(query);
+    }
+    if (time !== null && Number.isFinite(time) && this.current?.id === "spatial") this.current.seek(time, side);
+    this.select(select ?? null);
   }
 
   // ------------------------------------------------------------ the switch's entries (schema/ENTRIES.md)
@@ -1077,6 +1218,16 @@ class CellsViewer extends HTMLElement {
   // ------------------------------------------------------------ rendering the interface
 
   renderChrome() {
+    // While a press is held on the species switch, its pill or a row of its list, the chrome waits to be drawn again until the
+    // press is let go (start(), above): a button or a row replaced between a press and its release never receives the click.
+    // A slow machine draws the chrome again at moments no press foresees: when the look steps down after slow frames
+    // (src/core/look.js, through the Cell view), when a view's file arrives late (the Cell view's flux run), or when the page's
+    // own font arrives; a press made then was lost (9 December 2026: the list did not open, or a row pressed was not chosen,
+    // on a loaded machine). The legend holds its own drawing for a press in the same way (src/ui/legend.js).
+    if (this.chromeHeld) {
+      this.chromeWaiting = true;
+      return;
+    }
     this.renderLegend();
     this.renderIndex();
     const chrome = this.withEntries(this.current?.chrome?.() || {});
@@ -1443,8 +1594,19 @@ class CellsViewer extends HTMLElement {
       const id = event.target.closest?.("[data-species]")?.dataset.species;
       if (id && id !== this.speciesMenu.active) this.moveSpecies(id, { scroll: false });
     });
-    list.addEventListener("click", (event) => {
+    // A row pressed is kept until its click. Should the rows move under a pointer that has not moved (the page's own font
+    // arriving during the press lays them out again), the release falls on another row and the click reaches only what the
+    // two rows share: the row pressed is the one meant, and it is chosen (9 December 2026, seen on a loaded machine). A
+    // pointer that moved to another row before its release chooses nothing, as before.
+    list.addEventListener("pointerdown", (event) => {
       const id = event.target.closest?.("[data-species]")?.dataset.species;
+      this.speciesPress = id ? { id, x: event.x, y: event.y } : null;
+    });
+    list.addEventListener("click", (event) => {
+      const press = this.speciesPress;
+      this.speciesPress = null;
+      let id = event.target.closest?.("[data-species]")?.dataset.species;
+      if (!id && press && Math.hypot(event.x - press.x, event.y - press.y) <= 8) id = press.id;
       if (id) this.chooseSpecies(id);
     });
     // While the list is open a clear sheet lies over the rest of the page: a press beside the

@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "title": "cells.source_arrays@2: a source run's array index",
+ "title": "cells.source_arrays@3: a source run's array index",
  "$comment": "Written by tools/replay_schema.py from the name table (tools/lib/replay_contract.py) and the validator's tables (tools/check_replay_package.py); do not edit by hand. schema/SPATIAL_REPLAY.md is the readable contract.",
  "description": "A source run's array index (the manifest's runs[].source_arrays). The validators (tools/check_replay_package.py at both levels, src/spatial/check.js and src/spatial/package.js at the play level) hold the rest: every rule that needs an array's values or another document, such as an id that is declared, a time that is a boundary, or a length and a digest.",
  "type": "object",
@@ -13,7 +13,7 @@
  ],
  "properties": {
   "format": {
-   "const": "cells.source_arrays@2"
+   "const": "cells.source_arrays@3"
   },
   "schema_version": {
    "$ref": "#/$defs/version"
@@ -36,8 +36,9 @@
     ],
     "properties": {
      "array_id": {
-      "description": "The array's id, the same as its key.",
-      "type": "string"
+      "description": "The array's id, the same as its key: any words, at most the id's limit of characters (D1 of the lead's review of the combined head).",
+      "type": "string",
+      "maxLength": 256
      },
      "dtype": {
       "enum": [
@@ -59,17 +60,19 @@
       "items": {
        "$ref": "#/$defs/count"
       },
-      "minItems": 1
+      "minItems": 1,
+      "maxItems": 8
      },
      "axes": {
       "type": "array",
       "items": {
        "$ref": "#/$defs/words"
       },
-      "uniqueItems": true
+      "uniqueItems": true,
+      "maxItems": 8
      },
      "index_maps": {
-      "description": "For an axis of `axes`: one id for each place along it, each in words, no two the same.",
+      "description": "For an axis of `axes`: one id for each place along it, each in words, no two the same. A component axis is mapped to its components and a curve's points to their ids; an entity axis never (revision 2.0 removed index_maps.entity: a place along an entity axis is the track's own entity_ids, in order).",
       "type": "object",
       "additionalProperties": {
        "type": "array",
@@ -77,6 +80,14 @@
         "$ref": "#/$defs/words"
        },
        "uniqueItems": true
+      },
+      "propertyNames": {
+       "not": {
+        "enum": [
+         "entity",
+         "sample"
+        ]
+       }
       }
      },
      "chunks": {
@@ -158,6 +169,7 @@
          ]
         },
         "resource": false,
+        "brick": false,
         "row_start": {
          "$ref": "#/$defs/count"
         },
@@ -176,11 +188,49 @@
         },
         "time_max_s": {
          "description": "As time_min_s, its last row's time."
+        },
+        "value_min": {
+         "description": "On a chunk of an array a scale is read from (a quantity's values that are numbers), with value_max, the least of its values read (where the mask is 1), compared as numbers; neither where none is read, and neither on any other array. Held by the validators.",
+         "$ref": "#/$defs/number"
+        },
+        "value_max": {
+         "description": "With value_min: the most of the chunk's values read.",
+         "$ref": "#/$defs/number"
         }
-       }
+       },
+       "allOf": [
+        {
+         "if": {
+          "required": [
+           "value_min"
+          ]
+         },
+         "then": {
+          "required": [
+           "value_max"
+          ]
+         }
+        },
+        {
+         "if": {
+          "required": [
+           "value_max"
+          ]
+         },
+         "then": {
+          "required": [
+           "value_min"
+          ]
+         }
+        }
+       ]
       }
-     }
+     },
+     "bricks": false
     }
+   },
+   "propertyNames": {
+    "maxLength": 256
    }
   },
   "resources": {
@@ -203,12 +253,16 @@
   "id": {
    "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
    "type": "string",
-   "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+   "pattern": "^(?=.{1,256}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
   },
   "path": {
    "description": "A path inside the package: relative, with forward slashes, no `.` or `..` part, no empty part, no drive letter, and only letters, digits, dot, dash and underscore.",
    "type": "string",
    "pattern": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+  },
+  "number": {
+   "description": "A finite 64-bit number. JSON holds no NaN or Infinity, the validators refuse a document that writes one, and a number too large for 64 bits is refused by its field's own code.",
+   "type": "number"
   },
   "count": {
    "description": "A whole number from 0, judged by its value (1.0 is one; true is none), no larger than 2**53 - 1.",
@@ -222,9 +276,9 @@
    "pattern": "^[0-9a-f]{64}$"
   },
   "version": {
-   "description": "The schema version: 2.x.y, in ASCII digits.",
+   "description": "The schema version: 3.x.y, in ASCII digits.",
    "type": "string",
-   "pattern": "^2\\.[0-9]+\\.[0-9]+$"
+   "pattern": "^3\\.[0-9]+\\.[0-9]+$"
   },
   "document": {
    "description": "The length and the SHA-256 of one document's exact bytes.",

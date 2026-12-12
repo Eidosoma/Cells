@@ -15,8 +15,10 @@
 import { placeOf } from "../bodies/binding.js";
 import { bodyLegend } from "./spatial_body.js";
 import { pathLegend } from "./spatial_path.js";
+import { fieldLegend } from "./spatial_field.js";
 import { kindOf } from "./spatial_kinds.js";
 import { lineupNote } from "./spatial_words.js";
+import { entriesOf, entryCardId } from "./spatial_modelled.js";
 
 /** A shape of a curve: a tube or a polyline. */
 const curved = (shape) => shape.kind === "tube" || shape.kind === "polyline";
@@ -36,8 +38,9 @@ const NOTES = [
   { when: (p) => p.carried || p.colouredShapes.some((shape) => shape.origin?.kind === "illustrative" && !kindOf(shape).mark), says: "A coloured illustration: its colour is the recorded quantity, its form an illustration.", coloured: true },
   { when: (p) => p.all.some((shape) => shape.origin?.kind === "illustrative"), says: "An illustration is drawn for context: the run records its motion and quantities, not its form.", plain: true },
   { when: (p) => p.view.traced, says: "No shape is recorded: the card traces each value, broken at a missing sample or a boundary.", plain: true },
+  { when: (p) => p.overlaid, says: (p) => `The two runs are drawn in one space, about one origin, each in its own tone: the package says that their coordinates are shared.${p.overlaid.factor !== 1 ? ` The second run's lengths are brought from ${p.overlaid.units[1]} to ${p.overlaid.units[0]}.` : ""}`, plain: true },
   { when: (p) => p.lined, says: (p) => p.lined, plain: true, coloured: true },
-  { when: (p) => p.arms.length > 1 && !p.lined, says: "The runs are side by side at equal time from each run's start.", plain: true },
+  { when: (p) => p.arms.length > 1 && !p.lined, says: (p) => (p.overlaid ? "The runs are at equal time from each run's start." : "The runs are side by side at equal time from each run's start."), plain: true },
   { when: (p) => p.unplaced, says: "A part with no recorded state at this time is not drawn.", plain: true, coloured: true },
   { when: (p) => p.colouring?.track.onPoints && p.colouredShapes.some(curved), says: "Along a tube, each point's value colours the half of each link beside it.", coloured: true },
   { when: (p) => p.colouring?.track.axis === "vertex" && !p.colouring.track.categories, says: "A value at a surface's vertices blends across each face; a face with a corner that has none has no value.", coloured: true },
@@ -55,6 +58,12 @@ const NOTES = [
   { when: (p) => p.junctions, says: "A junction is drawn as a band on the edge its two cells share, or as the line the run states; one with an end that has no shape is listed, not drawn.", plain: true },
   { when: (p) => p.arrows, says: "Each junction's arrow points the way its quantity counts positive; it does not change with the value.", plain: true, coloured: true },
   { when: (p) => p.arms.some((arm) => [...arm.run.entities.values()].some((entity) => entity.lifetime.birth_s !== null || entity.lifetime.death_s !== null)), says: "A part is drawn only while it is alive in the run.", plain: true },
+  // A population (populations@1; spatial_population.js): what each member's mark is, and what it is not.
+  { when: (p) => p.crowds.length, says: (p) => `Each ${p.member} is drawn where the run records its place at the time shown, by its population's one shape: never outside its life or where its sample is missing, and a daughter from its first saved sample. Nothing splits, grows or fades.`, plain: true, coloured: true },
+  { when: (p) => p.crowds.some((drawing) => !drawing.recipe.mark), says: (p) => `A ${p.member} that covers a few pixels is drawn as a flat disc of its size on the screen: the picture's detail, not the recording's.`, plain: true, coloured: true },
+  { when: (p) => p.crowds.some((drawing) => drawing.followed.length), says: (p) => `A ${p.member} followed at a finer step is drawn from its own tracks, not again as one of its population.`, plain: true },
+  { when: (p) => p.crowds.some((drawing) => drawing.recipe.turns && ["helix"].includes(drawing.shape.kind)), says: "A helix turned to a recorded heading takes the shortest turn from its declared axis: how it turns about the heading is the picture's own.", plain: true },
+  { when: (p) => p.lineage, says: "Lineage lines are the picture's own, drawn over the bodies: from where a parent was last recorded to where each of its daughters is now. Descent is no thing in space.", plain: true, coloured: true },
   { when: (p) => !p.view.traced, says: "Light and shadow are the picture's own.", plain: true },
   { when: (p) => p.look, says: (p) => p.look, plain: true, coloured: true },
 ];
@@ -63,7 +72,7 @@ const NOTES = [
 export function legendOf(view) {
   const pkg = view.pkg, arms = view.arms;
   // A body model drawn, and a part's path: each with its own key and words (spatial_body.js, spatial_path.js).
-  const model = bodyLegend(view), path = pathLegend(view);
+  const model = bodyLegend(view), path = pathLegend(view), field = fieldLegend(view), marks = view.exchanges?.legend() ?? null;
   // The shapes that are in the picture: not those of the entities a model draws in their place.
   const all = arms.flatMap((arm) => [...arm.run.shapes.values()].filter((shape, i) => !arm.scene?.modelled[i]));
   const recorded = all.some((shape) => !kindOf(shape).mark && shape.origin?.kind !== "illustrative");
@@ -75,15 +84,20 @@ export function legendOf(view) {
   const seeThrough = arms.some((arm) => arm.scene?.seeing.some(Boolean));
   // Junctions drawn: on a sheet's edges (spatial_junctions.js), or as a segment; and, coloured by a quantity that is
   // directed, the darts that say which way it counts positive (a band's, or a segment's, the scene's form "dart:ink").
-  const junctions = arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.joins.length)) || all.some((shape) => shape.kind === "segment");
-  const arrows = Boolean(colouring) && arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.way && surface.joins.length) || arm.scene?.forms.has("dart:ink"));
+  const junctions = arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.drawsJunctions)) || all.some((shape) => shape.kind === "segment");
+  const arrows = Boolean(colouring) && arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.way && surface.drawsJunctions) || arm.scene?.forms.has("dart:ink"));
   // A mark that keeps its own tone while its part is coloured keeps its own swatch too.
   const kept = colouring && arms.some((arm) => arm.scene?.shapes.some((shape, i) => arm.scene.kinds[i].mark && !arm.scene.covered[i] && !arm.scene.modelled[i]));
   const markForm = colouring && !kept ? "-form" : "";
+  // In one space each run is told by its tone (spatial_compare.js): a key for each, named by its run.
+  const overlaid = view.comparing?.overlaid ? view.comparing.overlayable() : null;
   // While colour carries a quantity the scale takes the legend's room: each key keeps to one short line there.
   const items = [
+    ...(overlaid ? arms.map((arm, k) => ({ label: `${arm.label}: its tone`, swatch: `sp-arm-${k}`, passive: true })) : []),
     ...(model ? model.items : []),
     ...(path ? path.items : []),
+    ...(marks ? marks.items : []),
+    ...(field ? field.items : []),
     ...(recorded ? [{ label: colouring ? "Recorded shape: glossy" : "A shape the run records: smooth and glossy", swatch: `sp-simulated${form}`, passive: true }] : []),
     ...(drawnAs ? [{ label: colouring ? "Illustration: not a run" : "Illustration: not a run. Matte, with fine rings", swatch: `sp-context${form}`, passive: true }] : []),
     ...(all.some((shape) => shape.kind === "surface") ? [{ label: colouring ? "A surface: flat faces" : "A surface: flat faces between recorded vertices", swatch: `sp-surface${form}`, passive: true }] : []),
@@ -93,10 +107,13 @@ export function legendOf(view) {
     // A mark that keeps its own tone on a coloured part says so by its swatch, which keeps the mark's tone.
     ...(arms.some((arm) => arm.scene?.rings.length) ? [{ label: colouring ? "A turning mark" : "A mark that turns with a recorded angle", swatch: `sp-mark${markForm}`, passive: true }] : []),
     ...(points ? [{ label: colouring ? "A point: no size in the run" : "A point: it has no size in the run", swatch: `sp-mark${markForm}`, passive: true }] : []),
+    // A population's lineage, where the visitor drew it: the picture's own lines, never the run's.
+    ...(view.crowd?.lineage && arms.some((arm) => arm.scene?.crowds.some((drawing) => drawing.lineage)) ? [{ label: "Lineage: the picture's own, not recorded", swatch: "sp-lineage", passive: true }] : []),
   ];
   const scenes = arms.map((arm) => arm.scene).filter(Boolean);
   if (colouring) {
     items.push({ label: "No value at this time", swatch: "sp-blank", passive: true });
+
     // A model is faint glass wherever the quantity is not recorded for the place that takes its colour.
     if (Boolean(model) || scenes.some((scene) => scene.shapes.some((shape, i) => !scene.covered[i] && !scene.kinds[i].mark && !scene.modelled[i]))) items.push({ label: "Glass: not recorded here", swatch: "sp-faded", passive: true });
   }
@@ -113,17 +130,35 @@ export function legendOf(view) {
     junctions,
     arrows,
     example: pkg.example ? pkg.example.says : null,
+    overlaid,
     // Runs lined up at an event say their offsets wherever the legend says anything (section 13.3).
     lined: lineupNote(view.lining, arms),
     unplaced: arms.reduce((sum, arm) => sum + (arm.scene?.unplaced ?? 0), 0) > 0,
     look: view.stage?.look?.says?.() ?? null,
+    // The populations' shapes drawn, and what one member is called ("body"), and whether lineage is drawn.
+    crowds: arms.flatMap((arm) => arm.scene?.crowds ?? []),
+    member: (arms.flatMap((arm) => [...(arm.run.populations?.values() ?? [])])[0]?.of.label ?? "member").toLowerCase(),
+    lineage: Boolean(view.crowd?.lineage) && arms.some((arm) => arm.scene?.crowds.some((drawing) => drawing.lineage)),
   };
   const said = NOTES.filter((note) => (colouring ? note.coloured : note.plain) && note.when(picture)).map((note) => (typeof note.says === "function" ? note.says(picture) : note.says));
+  // A field shown: its own notes, after the words that the numbers are invented (spatial_field.js, fieldLegend).
+  if (field) said.splice(picture.example ? 1 : 0, 0, ...field.notes);
+  // An exchange's marks: their own notes, after the field's (spatial_exchange.js, ExchangeChoice.legend).
+  if (marks) said.push(...marks.notes);
   // That the numbers are invented is said in the legend's own box, first, as on the picture (rule 6); `example` gives
   // the same words to the card where a narrow window folds the legend away. The notes are a list: each on its own line.
   // With nothing chosen to colour by, the legend's scale is the key to a recorded state's tones on a model's turning parts.
+  // A field shown takes the picture's one scale, which a quantity sampled from it shares (spatial.js, shareScale).
   const legend = { title: "Reading the picture", items, note: model || path ? withBody(said) : { text: said }, example: picture.example };
-  return colouring ? { ...legend, scale: colouring.scale.legend } : model?.scale ? { ...legend, scale: model.scale } : legend;
+  // How the quantity that colours is modelled, as the first run that states an entry of it says (its card sets the runs
+  // side by side): a press at the end of the scale's words opens that entry's card (MODELLED_PARTS.md, "Three ways to reach
+  // it": from what it gives), there so that the legend takes no more room.
+  const modelledBy = colouring ? arms.map((arm) => ({ arm, entry: entriesOf(arm.run).find((one) => Array.isArray(one.applies_to?.tracks) && one.applies_to.tracks.includes(colouring.track.id)) })).find((item) => item.entry) : null;
+  const colourScale = colouring ? { ...colouring.scale.legend, ...(modelledBy ? { select: entryCardId(modelledBy.arm.run.id, modelledBy.entry.id), selectWords: "How it is modelled" } : {}) } : null;
+  const drawn = field ? { ...legend, scale: view.fields.scale.legend } : colouring ? { ...legend, scale: colourScale } : model?.scale ? { ...legend, scale: model.scale } : legend;
+  // The marks' scale, the amount's own: the legend's one where nothing else holds it, else a second under it.
+  if (!marks?.scale) return drawn;
+  return drawn.scale ? { ...drawn, scales: [marks.scale] } : { ...drawn, scale: marks.scale };
 
   /**
    * The legend's note where a body model or a part's path is drawn: not the list of short notes, but one note that
@@ -157,6 +192,7 @@ export const LEGEND_STYLES = `
 .swatch-sp-mark-form{background:radial-gradient(circle at 35% 32%,#fff 0 14%,var(--muted) 56%);border-radius:50%}
 .swatch-sp-surface{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 70%,#fff) 0 50%,var(--accent) 50% 100%);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
 .swatch-sp-surface-form{background:linear-gradient(135deg,var(--plate-edge) 0 50%,var(--muted) 50% 100%);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
+.legend-scale-more{font-size:11.5px}
 .swatch-sp-blank{background:repeating-linear-gradient(90deg,var(--muted) 0 3px,color-mix(in srgb,var(--muted) 55%,var(--bg)) 3px 6px)}
 .swatch-sp-faded{background:color-mix(in srgb,var(--ghost) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 70%,transparent)}
 .swatch-sp-model{background:radial-gradient(circle at 36% 32%,color-mix(in srgb,var(--bio-membrane,var(--accent)) 30%,#fff) 0 20%,color-mix(in srgb,var(--bio-membrane,var(--accent)) 55%,transparent) 62%);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--bio-membrane,var(--accent)) 80%,transparent);border-radius:40%}
@@ -169,5 +205,6 @@ export const LEGEND_STYLES = `
 .swatch-sp-junction{background:linear-gradient(90deg,var(--accent) 0 36%,#eef3f6 36% 64%,var(--accent) 64%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 25%,transparent)}
 .swatch-sp-junction-form{background:linear-gradient(90deg,var(--plate-edge) 0 36%,#fff 36% 64%,var(--plate-edge) 64%);box-shadow:inset 0 0 0 1px var(--muted)}
 .swatch-sp-way{background:var(--fg);clip-path:polygon(8% 6%,96% 50%,8% 94%,34% 50%)}
+.swatch-sp-lineage{background:linear-gradient(135deg,transparent 0 44%,var(--fg) 44% 56%,transparent 56%);border-radius:0}
 .swatch-sp-see{border-radius:50%;background:radial-gradient(circle at 50% 56%,var(--fg) 0 18%,transparent 21%),radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--ghost) 45%,transparent) 0 30%,color-mix(in srgb,var(--ghost) 18%,transparent) 62%);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 80%,transparent)}
 `;

@@ -390,6 +390,8 @@ cells-timeline { position: absolute; left: 268px; right: 244px; bottom: calc(16p
 .tl-fill { width: 0; height: 100%; background: var(--accent); }
 .tl-marks { position: absolute; left: 0; top: 7px; width: 100%; height: 24px; overflow: visible; pointer-events: none; }
 .tl-tick { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+/* A view's own marks that are no events (the spatial view's epochs of a field): taller, dashed. */
+.tl-extra { stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
 /* Stops (a binding's events with words, src/ui/timeline.js): a mark to press for each, and the previous and next beside play. */
 cells-timeline.has-stops { grid-template-columns: auto auto auto minmax(0, 1fr) auto; }
 .tl-step { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg-raised); color: var(--fg); }

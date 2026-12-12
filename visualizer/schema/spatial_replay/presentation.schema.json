@@ -1,0 +1,338 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "cells.presentation@3: how a spatial replay package is first shown, at either level",
+ "$comment": "Written by tools/replay_schema.py from the name table (tools/lib/replay_contract.py) and the validator's tables (tools/check_replay_package.py); do not edit by hand. schema/SPATIAL_REPLAY.md is the readable contract.",
+ "description": "The document of hints the manifest's `presentation` names (presentation.json as the recorder writes it), at most 262,144 bytes. A document this schema refuses is dropped whole with the note presentation.dropped, and the package stays sound. The validators (tools/check_replay_package.py at both levels, src/spatial/check.js and src/spatial/package.js at the play level) hold the rest: every rule that needs an array's values or another document, such as an id that is declared, a time that is a boundary, or a length and a digest.",
+ "type": "object",
+ "required": [
+  "format",
+  "schema_version"
+ ],
+ "properties": {
+  "format": {
+   "const": "cells.presentation@3"
+  },
+  "schema_version": {
+   "$ref": "#/$defs/version"
+  },
+  "says": {
+   "$ref": "#/$defs/words"
+  },
+  "opening": {
+   "type": "object",
+   "properties": {
+    "run_ids": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/id"
+     },
+     "minItems": 1,
+     "maxItems": 2,
+     "uniqueItems": true
+    },
+    "comparison_id": {
+     "$ref": "#/$defs/id"
+    },
+    "time_s": {
+     "$ref": "#/$defs/number"
+    },
+    "side": {
+     "enum": [
+      "at",
+      "before"
+     ]
+    },
+    "camera_preset_id": {
+     "$ref": "#/$defs/id"
+    },
+    "centre_on": {
+     "$ref": "#/$defs/entity"
+    },
+    "colour_by": {
+     "oneOf": [
+      {
+       "type": "object",
+       "required": [
+        "track_id"
+       ],
+       "properties": {
+        "track_id": {
+         "$ref": "#/$defs/id"
+        },
+        "member_id": {
+         "$ref": "#/$defs/id"
+        }
+       },
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "required": [
+        "field_id"
+       ],
+       "properties": {
+        "field_id": {
+         "$ref": "#/$defs/id"
+        }
+       },
+       "additionalProperties": false
+      }
+     ]
+    },
+    "fields": {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/id"
+       },
+       {
+        "type": "object",
+        "required": [
+         "field_id"
+        ],
+        "properties": {
+         "field_id": {
+          "$ref": "#/$defs/id"
+         },
+         "drawn": {
+          "description": "Words of the viewer's table of ways to draw a field (slice, level, volume); another word, and a way the field cannot take in a run (a volume of a field with no epoch on a grid of more than one value along each axis), is drawn as the viewer's default, and is no breach. The recorder refuses both.",
+          "anyOf": [
+           {
+            "type": "array",
+            "items": {
+             "$ref": "#/$defs/words"
+            }
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "additionalProperties": false
+       }
+      ]
+     },
+     "uniqueItems": true,
+     "description": "The fields shown first, each once (by its id, or {field_id, drawn}): that a field is given once across both forms is the validators'."
+    },
+    "exchange": {
+     "type": "object",
+     "required": [
+      "track_id"
+     ],
+     "properties": {
+      "track_id": {
+       "$ref": "#/$defs/id"
+      },
+      "entity_id": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/entity"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "additionalProperties": false,
+     "description": "What moved between bodies and a field, shown first: an exchange's track, for every body or for the one entity or member named."
+    },
+    "trails_of": {
+     "description": "The trails shown first: of every body of that entity's type, or of every member of that member's population, its own standing out.",
+     "$ref": "#/$defs/entity"
+    },
+    "select": {
+     "description": "The part whose card is open first.",
+     "$ref": "#/$defs/entity"
+    }
+   },
+   "additionalProperties": false,
+   "not": {
+    "required": [
+     "run_ids",
+     "comparison_id"
+    ]
+   }
+  },
+  "charts": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "chart_id",
+     "series"
+    ],
+    "properties": {
+     "chart_id": {
+      "$ref": "#/$defs/id"
+     },
+     "label": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "kind": {
+      "description": "A word of the viewer's table of kinds (line, strip, rows, pair); another word is drawn as the viewer's default, and is no breach. The recorder refuses it.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "series": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "track_id"
+       ],
+       "properties": {
+        "track_id": {
+         "$ref": "#/$defs/id"
+        },
+        "entity_id": {
+         "anyOf": [
+          {
+           "$ref": "#/$defs/entity"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "member_id": {
+         "anyOf": [
+          {
+           "$ref": "#/$defs/id"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "worked": {
+         "anyOf": [
+          {
+           "enum": [
+            "rate",
+            "turns"
+           ]
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "additionalProperties": false
+      },
+      "minItems": 1
+     }
+    },
+    "additionalProperties": false,
+    "allOf": [
+     {
+      "if": {
+       "required": [
+        "kind"
+       ],
+       "properties": {
+        "kind": {
+         "const": "pair"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "series": {
+         "minItems": 2,
+         "maxItems": 2
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  "camera_presets": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "preset_id",
+     "label",
+     "frame_id",
+     "position",
+     "target",
+     "up"
+    ],
+    "properties": {
+     "preset_id": {
+      "$ref": "#/$defs/id"
+     },
+     "label": {
+      "$ref": "#/$defs/words"
+     },
+     "frame_id": {
+      "$ref": "#/$defs/id"
+     },
+     "position": {
+      "$ref": "#/$defs/triple"
+     },
+     "target": {
+      "$ref": "#/$defs/triple"
+     },
+     "up": {
+      "$ref": "#/$defs/triple"
+     }
+    },
+    "additionalProperties": false
+   }
+  }
+ },
+ "additionalProperties": false,
+ "$defs": {
+  "words": {
+   "description": "Words: a string with at least one character other than space, tab, line feed and carriage return.",
+   "type": "string",
+   "pattern": "[^ \\t\\n\\r]"
+  },
+  "id": {
+   "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
+   "type": "string",
+   "pattern": "^(?=.{1,256}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+  },
+  "number": {
+   "description": "A finite 64-bit number. JSON holds no NaN or Infinity, the validators refuse a document that writes one, and a number too large for 64 bits is refused by its field's own code.",
+   "type": "number"
+  },
+  "version": {
+   "description": "The schema version: 3.x.y, in ASCII digits.",
+   "type": "string",
+   "pattern": "^3\\.[0-9]+\\.[0-9]+$"
+  },
+  "triple": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/number"
+   },
+   "minItems": 3,
+   "maxItems": 3
+  },
+  "entity": {
+   "description": "An entity's id, or a member of a population: the population's id, a colon and its number in decimal digits written the one way.",
+   "anyOf": [
+    {
+     "$ref": "#/$defs/id"
+    },
+    {
+     "type": "string",
+     "pattern": "^(?=.{1,256}:)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*:(0|[1-9][0-9]*)$"
+    }
+   ]
+  }
+ }
+}

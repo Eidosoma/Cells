@@ -279,9 +279,12 @@ test("a page, a folder or node_modules other than expected stops the staging, an
     [{ beside: { ...BESIDE, "notes.txt": "not published" } }, /1 file\(s\) the export does not publish, for one notes\.txt/],
     // A package of the spatial replay (docs/spatial_replay_v2/, decision 5): a private one and one with no licence are refused by
     // name and by reason; a public one is not staged yet either.
-    [{ beside: { ...BESIDE, "packages/kept/experiment_package.json": JSON.stringify({ format: "cells.experiment_package@2", visibility: "private", licence: "MIT" }) } }, /packages\/kept is marked private: only a package marked public is staged, and a private one is played through the local server only\.$/],
-    [{ beside: { ...BESIDE, "packages/bare/experiment_package.json": JSON.stringify({ format: "cells.experiment_package@2", visibility: "public" }) } }, /packages\/bare states no licence/],
-    [{ beside: { ...BESIDE, "packages/open/experiment_package.json": JSON.stringify({ format: "cells.experiment_package@2", visibility: "public", licence: "MIT" }) } }, /packages\/open is a play package of the spatial replay: the site does not stage one yet/],
+    [{ beside: { ...BESIDE, "packages/kept/experiment_package.json": JSON.stringify({ format: "cells.experiment_package@3", visibility: "private", licence: "MIT" }) } }, /packages\/kept is marked private: only a package marked public is staged, and a private one is played through the local server only\.$/],
+    [{ beside: { ...BESIDE, "packages/bare/experiment_package.json": JSON.stringify({ format: "cells.experiment_package@3", visibility: "public" }) } }, /packages\/bare states no licence/],
+    [{ beside: { ...BESIDE, "packages/open/experiment_package.json": JSON.stringify({ format: "cells.experiment_package@3", visibility: "public", licence: "MIT" }) } }, /packages\/open is a play package of the spatial replay: the site does not stage one yet/],
+    // A package of an earlier revision of the contract (@2), which this viewer no longer reads, is a file the export
+    // does not publish, and is refused as one.
+    [{ beside: { ...BESIDE, "packages/older/experiment_package.json": JSON.stringify({ format: "cells.experiment_package@2", visibility: "public", licence: "MIT" }) } }, /1 file\(s\) the export does not publish, for one packages\/older\/experiment_package\.json/],
     [{ beside: { ...BESIDE, "cards.json": JSON.stringify({ cards: [
       { id: "tissue", kind: "replay", replay: { opens: { experiment: "missing-tissue" } } },
     ] }) } }, /replay cards have no opening view in this export: tissue/],

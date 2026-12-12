@@ -2,12 +2,12 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main 8cd57e35",
+  "read": "Read from the engine's declarations at main 398e54c0",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "8cd57e352b263754abc5ebe2b27cf44c184d3263",
-   "short": "8cd57e35",
+   "revision": "398e54c07e377d8870158b33714415760180dc28",
+   "short": "398e54c0",
    "dirty": false,
    "origin": "git checkout"
   },
@@ -879,12 +879,13 @@
      "cells.cycle.proton_atp_mass_action_positive@1",
      "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
      "cells.cycle.proton_coupled_atp_synthesis_cycle@1",
+     "cells.cycle.proton_coupled_multi_atp_synthase@1",
      "cells.cycle.quinol_oxygen_proton_cycle@1",
      "cells.cycle.sodium_calcium_exchange_symmetric_barrier@1",
      "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1"
     ],
     "ledgers": null,
-    "line": 5441,
+    "line": 5547,
     "models": [
      "cells.model.resolved_pump_composite@1",
      "cells.model.resolved_pump_tissue@3"
@@ -9011,6 +9012,328 @@
    }
   },
   {
+   "id": "cells.cycle.proton_coupled_multi_atp_synthase@1",
+   "family": "cycle",
+   "where": "declared",
+   "box": {
+    "id": "laws.transporters",
+    "label": "Transporters and proton buffer"
+   },
+   "declared": {
+    "changes": [
+     {
+      "mode": "synthesis",
+      "per_cycle": "-n_ATP",
+      "role": "ADP@N"
+     },
+     {
+      "mode": "synthesis",
+      "per_cycle": "-n_ATP",
+      "role": "Pi@N"
+     },
+     {
+      "mode": "synthesis",
+      "per_cycle": "n_ATP",
+      "role": "ATP@N"
+     },
+     {
+      "mode": "synthesis",
+      "per_cycle": {
+       "offset": 0,
+       "terms": [
+        [
+         "n_H",
+         1
+        ],
+        [
+         "n_ATP",
+         -1
+        ]
+       ]
+      },
+      "role": "H@N"
+     },
+     {
+      "mode": "synthesis",
+      "per_cycle": "-n_H",
+      "role": "H@P"
+     },
+     {
+      "mode": "synthesis",
+      "per_cycle": "n_ATP",
+      "role": "Water@P"
+     }
+    ],
+    "controls": null,
+    "declared_host": "cells.kind.transporter@1",
+    "declared_id": "cells.cycle.proton_coupled_multi_atp_synthase@1",
+    "doc": null,
+    "energy": null,
+    "family": "cells.model.resolved_pump_tissue@3",
+    "fields": {
+     "charge_bound": null,
+     "cycle": {
+      "diagram": null,
+      "flux_terms": [],
+      "fuel_roles": [],
+      "kinetics": "monomial",
+      "modes": [
+       [
+        "synthesis",
+        [
+         "-n_ATP",
+         "-n_ATP",
+         "n_ATP",
+         {
+          "offset": 0,
+          "terms": [
+           [
+            "n_H",
+            1
+           ],
+           [
+            "n_ATP",
+            -1
+           ]
+          ]
+         },
+         "-n_H",
+         "n_ATP"
+        ]
+       ]
+      ],
+      "monomial": {
+       "rates": [
+        {
+         "constants": [],
+         "factors": [
+          {
+           "power": 1.0,
+           "terms": [
+            {
+             "eta": 0.0,
+             "k": "K_ADP_mM",
+             "orders": [
+              [
+               {
+                "end": "N",
+                "form": "free",
+                "role": "ADP"
+               },
+               -1.0
+              ]
+             ]
+            }
+           ]
+          },
+          {
+           "power": 1.0,
+           "terms": [
+            {
+             "eta": 0.0,
+             "k": "K_Pi_mM",
+             "orders": [
+              [
+               {
+                "end": "N",
+                "form": "free",
+                "role": "Pi"
+               },
+               -1.0
+              ]
+             ]
+            }
+           ]
+          }
+         ],
+         "log_k": 0.0,
+         "orders": [],
+         "share": "affinity_share",
+         "zeta": 0.0
+        }
+       ],
+       "read_roles": [],
+       "standard_state_mM": 1.0
+      },
+      "parameters": [
+       {
+        "high": 24,
+        "integer": true,
+        "low": 1,
+        "name": "n_H",
+        "positive": true,
+        "unit": "1"
+       },
+       {
+        "high": 6,
+        "integer": true,
+        "low": 1,
+        "name": "n_ATP",
+        "positive": true,
+        "unit": "1"
+       },
+       {
+        "high": 8,
+        "integer": true,
+        "low": 1,
+        "name": "affinity_share",
+        "positive": true,
+        "unit": "1"
+       },
+       {
+        "high": null,
+        "integer": false,
+        "low": null,
+        "name": "K_ADP_mM",
+        "positive": true,
+        "unit": "mM"
+       },
+       {
+        "high": null,
+        "integer": false,
+        "low": null,
+        "name": "K_Pi_mM",
+        "positive": true,
+        "unit": "mM"
+       }
+      ],
+      "ph_bands": [],
+      "roles": [
+       [
+        "ADP",
+        -3
+       ],
+       [
+        "Pi",
+        -2
+       ],
+       [
+        "ATP",
+        -4
+       ],
+       [
+        "H",
+        1
+       ],
+       [
+        "Water",
+        0
+       ]
+      ],
+      "rotation": null,
+      "rows": [
+       [
+        "ADP",
+        "N"
+       ],
+       [
+        "Pi",
+        "N"
+       ],
+       [
+        "ATP",
+        "N"
+       ],
+       [
+        "H",
+        "N"
+       ],
+       [
+        "H",
+        "P"
+       ],
+       [
+        "Water",
+        "P"
+       ]
+      ],
+      "saturation": [],
+      "serial_loaded": null,
+      "temperature_K": null
+     },
+     "domain_valid": null,
+     "electroneutral": false,
+     "forms": "base",
+     "fuel_kinds": [],
+     "kinetics": null,
+     "material_bound": null,
+     "material_term": "material_term",
+     "moves": [],
+     "stage_term": "stage_term"
+    },
+    "host": "cells.kind.transporter@1",
+    "id": "cells.cycle.proton_coupled_multi_atp_synthase@1",
+    "interface": "cells.cycle_law@1",
+    "kernels": {},
+    "laws": null,
+    "ledgers": null,
+    "line": 114,
+    "models": [
+     "cells.model.resolved_pump_composite@1",
+     "cells.model.resolved_pump_tissue@3"
+    ],
+    "module": "cells.laws.cycles.proton_coupled_multi_atp_synthase",
+    "module_path": "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py",
+    "name": "proton_coupled_multi_atp_synthase",
+    "namespace": "cells",
+    "owns": null,
+    "piece": "law",
+    "provenance": {
+     "citation": {
+      "departures": [
+       "the ADP and Pi Michaelis saturation prefactor with integer Horiuti-Boreskov stoichiometric number m is a general detailed-balance kinetic form, not a measured elementary sub-step scheme of a specific enzyme",
+       "tight integer coupling of n_H protons per n_ATP ATP; uncoupled proton slip is another law's mode",
+       "reads free base-form concentrations directly, relying on cells.binding.rapid_binding@1 where speciation is declared"
+      ],
+      "licence": "no biochemical number is taken: n_H, n_ATP, affinity_share, K_ADP_mM, K_Pi_mM and capacity are declared by the population, and all standard potentials come from species_registry",
+      "place": "docs/MULTI_ATP_SYNTHASE_DESIGN.md §3; stoichiometric number in Horiuti (1957) pp. 339-342 and Boreskov (1945); local detailed balance as in Seifert (2012) §9.4.5",
+      "source": "general reversible multi-ATP proton-coupled rotary synthase stoichiometry in Frame B with explicit water, local detailed balance, and Horiuti-Boreskov affinity-share kinetics",
+      "works": [
+       {
+        "authors": [
+         "Horiuti J"
+        ],
+        "doi": "10.1016/S0360-0564(08)60183-2",
+        "title": "A theorem on the relation between rate constants and equilibrium constant",
+        "url": null,
+        "year": 1957
+       },
+       {
+        "authors": [
+         "Seifert U"
+        ],
+        "doi": "10.1088/0034-4885/75/12/126001",
+        "title": "Stochastic thermodynamics, fluctuation theorems and molecular machines",
+        "url": null,
+        "year": 2012
+       }
+      ]
+     },
+     "source": null,
+     "tag": "cited"
+    },
+    "provides": null,
+    "reads": [
+     {
+      "mode": "current",
+      "name": "cells.binding.rapid_binding@1",
+      "scoped": false,
+      "stage": "inner"
+     }
+    ],
+    "requires": null,
+    "signs": {
+     "moves": "inward-positive, per forward cycle"
+    },
+    "status": null,
+    "status_source": null,
+    "test": "tests/unit/test_cycle_kind.py::test_multi_atp_synthase_thermodynamics_invariance_and_plants",
+    "units": {},
+    "version": 1,
+    "writes": null
+   }
+  },
+  {
    "id": "cells.cycle.quinol_oxygen_proton_cycle@1",
    "family": "cycle",
    "where": "declared",
@@ -12432,7 +12755,7 @@
     "kernels": null,
     "laws": null,
     "ledgers": [],
-    "line": 759,
+    "line": 771,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -12603,7 +12926,7 @@
      "field_debit_sync",
      "field_grid_energy"
     ],
-    "line": 1618,
+    "line": 2543,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -12718,18 +13041,18 @@
     "signs": {
      "field_debited_fmol": {
       "from": "field",
-      "says": "cumulative signed net solute debited from the continuum footprint into the staging node",
-      "to": "staging"
+      "says": "positive for cumulative signed net solute uptake from the staging node into the cell (and debited from the continuum field footprint)",
+      "to": "cell"
      },
      "field_interval_uptake_fmol": {
-      "from": "field",
-      "says": "pending mid-interval uptake from the staging node into the cell",
-      "to": "staging"
+      "from": "staging",
+      "says": "positive for pending mid-interval signed net solute uptake from the staging node into the cell (to be debited from the continuum field footprint at interval end)",
+      "to": "cell"
      },
      "field_last_interval_uptake_fmol": {
       "from": "field",
-      "says": "signed net transfer committed over the most recently completed exchange interval",
-      "to": "staging"
+      "says": "positive for signed net solute uptake from the staging node into the cell (and debited from the continuum field footprint) over the most recently completed exchange interval",
+      "to": "cell"
      }
     },
     "status": null,
@@ -14058,7 +14381,7 @@
     "kernels": null,
     "laws": null,
     "ledgers": [],
-    "line": 1866,
+    "line": 1902,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -19068,7 +19391,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "8cd57e352b263754abc5ebe2b27cf44c184d3263",
+  "revision": "398e54c07e377d8870158b33714415760180dc28",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",
@@ -19686,10 +20009,10 @@
   }
  },
  "counts": {
-  "pieces": 117,
+  "pieces": 118,
   "by_piece": {
    "kind": 6,
-   "law": 74,
+   "law": 75,
    "operator": 37
   },
   "by_interface": {
@@ -19702,7 +20025,7 @@
    "cells.binding_law@1": 1,
    "cells.channel_block_law@1": 1,
    "cells.channel_law@1": 12,
-   "cells.cycle_law@1": 26,
+   "cells.cycle_law@1": 27,
    "cells.exchange_law@1": 1,
    "cells.free_energy_term@1": 3,
    "cells.junction_law@1": 2,
@@ -19719,7 +20042,7 @@
   },
   "by_family": {
    "channel": 12,
-   "cycle": 26,
+   "cycle": 27,
    "route": 8,
    "junction": 2,
    "binding": 1,

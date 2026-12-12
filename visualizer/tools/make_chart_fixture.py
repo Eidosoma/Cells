@@ -72,24 +72,23 @@ def write(out, samples=2049, name=None, stock=False):
         arrays = F.Arrays(run_id)
         times = [n * dt for n in range(samples)]
         half = times[middle]
-        one = {"entity": ["shaft-0"]}
         arrays.add("fast-time", "float64", ["sample"], [samples], times, times=times)
-        arrays.add("angle-values", "float64", ["sample", "entity"], [samples, 1], [2.0 * math.pi * turns * (t if n <= middle else half + 2.0 * (t - half)) for n, t in enumerate(times)], index_maps=one, times=times)
-        arrays.add("level-values", "float64", ["sample", "entity"], [samples, 1], [height if n == spike else math.sin(2.0 * math.pi * t / LENGTH) for n, t in enumerate(times)], index_maps=one, times=times)
-        arrays.add("total-values", "float64", ["sample", "entity"], [samples, 1], [rate * t for t in times], index_maps=one, times=times)
-        arrays.add("mode-values", "uint8", ["sample", "entity"], [samples, 1], [(n // 3) % 2 for n in range(samples)], index_maps=one, times=times)
+        arrays.add("angle-values", "float64", ["sample", "entity"], [samples, 1], [2.0 * math.pi * turns * (t if n <= middle else half + 2.0 * (t - half)) for n, t in enumerate(times)], times=times)
+        arrays.add("level-values", "float64", ["sample", "entity"], [samples, 1], [height if n == spike else math.sin(2.0 * math.pi * t / LENGTH) for n, t in enumerate(times)], times=times)
+        arrays.add("total-values", "float64", ["sample", "entity"], [samples, 1], [rate * t for t in times], times=times)
+        arrays.add("mode-values", "uint8", ["sample", "entity"], [samples, 1], [(n // 3) % 2 for n in range(samples)], times=times)
         steps = int(round(LENGTH / SLOW)) + 1
         slow = [n * SLOW for n in range(steps)]
         ids = [f"part-{p}" for p in range(PARTS)]
         arrays.add("slow-time", "float64", ["sample"], [steps], slow, times=slow)
-        arrays.add("state-values", "uint8", ["sample", "entity"], [steps, PARTS], [((n + p) // (4 + p)) % 3 for n in range(steps) for p in range(PARTS)], index_maps={"entity": ids}, times=slow)
-        arrays.add("load-values", "float64", ["sample", "entity"], [steps, 1], [float(n // 6) for n in range(steps)], index_maps={"entity": ["part-0"]}, times=slow)
+        arrays.add("state-values", "uint8", ["sample", "entity"], [steps, PARTS], [((n + p) // (4 + p)) % 3 for n in range(steps) for p in range(PARTS)], times=slow)
+        arrays.add("load-values", "float64", ["sample", "entity"], [steps, 1], [float(n // 6) for n in range(steps)], times=slow)
         if stock:
-            arrays.add("stock-values", "float64", ["sample", "entity", "member"], [steps, STOCKED, len(STOCK)], [float((n + 4 * p) // (8 * (m + 1))) for n in range(steps) for p in range(STOCKED) for m in range(len(STOCK))], index_maps={"entity": ids[:STOCKED]}, times=slow)
+            arrays.add("stock-values", "float64", ["sample", "entity", "member"], [steps, STOCKED, len(STOCK)], [float((n + 4 * p) // (8 * (m + 1))) for n in range(steps) for p in range(STOCKED) for m in range(len(STOCK))], times=slow)
         segments, times_of = F.cut_stream(arrays, "gate", (range(0, gate + 1), range(gate, steps)), SLOW)
         gates = []
         for g, cut in enumerate(times_of):
-            key = arrays.add(f"gate-values-s{g}", "uint8", ["sample", "entity"], [len(cut), 1], [g] * len(cut), index_maps={"entity": ["body-0"]}, times=cut)
+            key = arrays.add(f"gate-values-s{g}", "uint8", ["sample", "entity"], [len(cut), 1], [g] * len(cut), times=cut)
             gates.append({"segment_id": f"s{g}", "arrays": {"value": key}, "interpolation": {"value": "hold"}})
         frames, entities, shapes = F.shaft_on_body("wheel-angle")
         entities += [{"id": part, "label": f"Part {p + 1}", "type": "example.part", "instance_kind": "individual", "lifetime": F.ALWAYS} for p, part in enumerate(ids)]

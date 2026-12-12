@@ -1,6 +1,6 @@
 # Spatial replay v2: how a package's runs relate, a proposal
 
-From the visualizer lane, 7 December 2026. **A proposal, not part of the frozen contract.**
+From the visualizer lane, 7 December 2026. **A proposal then; part of the contract at revision 2.0.**
 
 **Where it stands.** The engine's lead answered its six questions on 7 December 2026, each as proposed, and four of
 the answers add to it. Each answer stands under its question ("Questions for the lead, with the answers"), what they
@@ -8,13 +8,121 @@ add is listed ("What the answers add"), and each addition is written into the te
 document reads as what is agreed. The lead also gave the number: this proposal is for revision 2.0 of the contract,
 which takes its breaking changes in one cut. A package of revision 2.0 writes its formats as `@3` and its
 `schema_version` as `3.0.0` (the lead's ruling on versions, 7 December 2026; `NEXT_REVISION.md` has it in full).
-Nothing of it is built, and it stays outside the frozen contract until it is promoted. The owner said on 7 December
+Nothing of it was built then; it is built ("Built", below) and is part of revision 2.0. The owner said on 7 December
 2026 that no backward compatibility is owed at this stage, so this proposal changes revision 1.6 where that is
 cleaner, and says where. `NEXT_REVISION.md` places it among the others.
 
 **How the answers are numbered.** The lead numbered them as `NEXT_REVISION.md` gathers the questions, 1 to 23. This
 proposal's six questions are 13 to 18 there, and "answer 13" to "answer 18" in this text are the lead's on them. An
 answer on another document is named with its document.
+
+**Built, 8 December 2026, on the lane's branch of revision 2.0.** Step 2 of `NEXT_REVISION.md` is
+built as this document holds it, with the answers' additions, on the lane's local integration branch
+`spatial-replay-20` (promoted with the rest of revision 2.0). This document stays the proposal's record: its
+text below is as it was agreed, and "Where it stands" above speaks of the day it was written. What is built:
+
+- **The contract's data and both validators** (`src/cells/records/spatial_replay_validate.py`, `src/spatial/check.js`
+  with `src/spatial/package.js`): the manifest's `parameters` and `comparisons`, a run's and a refused pick's
+  `parameters` and `replicate`, the three kinds as a table in the name table (`comparison_kinds`), `changes`,
+  `same_world`, `aligned_at`, `pairs` and `same`, and the six codes, with the same verdict and codes on every package
+  (a table of breaches both read, and the sweeps of every fixture's values made wrong one at a time). What needs only
+  the manifest is held as a reader opens a package; what needs a run's view or events, by the whole check.
+- **The recorder** (version 0.4.0) takes them as "What a producer would write" shows, writes them as given, and
+  refuses what a validator would refuse before anything is written. A producer that states no comparison writes both
+  lists empty, with each run's parameters.
+- **The packager and the reader** carry and keep them; the reader states the opening exactly as "The opening,
+  exactly" has it (`src/spatial/comparisons.js`), and the view opens on it in place of the first two runs, the card
+  saying what it opened on and an arm that is a refused pick alone said to be one.
+- **The fixtures:** `comparisons`, the worked example below with a third comparison of two models and their speeds
+  paired, in invented numbers; every other fixture declares the parameters its runs give. Milestone 0's driver
+  states its own package's arms as a sweep over the drag: neither arm is called a control in the driver or in
+  `MILESTONE_0.md`, so the kind the words support is a sweep: agreed by the lead on 9 December 2026.
+- **The choices that were open to the lead** are built as this document makes them, each answered by the lead on
+  10 December 2026: `"1"` as the unit of a parameter given words or `true` or `false` (O1: yes, `"1"`, any other
+  refused); the opening, arm by arm and repeat by repeat (O2: yes, exactly as the contract's text has it); the codes
+  of the checks no answer names (O3: yes, `run.parameters`, `comparison.sweep`, `comparison.field`,
+  `comparison.change`). **More choices were made in the building, each the lane's, confirmed as built by the lead on
+  10 December 2026 (O4):**
+  - a comparison gives the fields of its own kind only, and another kind's field is `comparison.field`;
+  - an entry of `pairs` names at least two cases;
+  - a manifest whose `parameters` or `comparisons` is missing, or is not a list, is `manifest.field`, as any other
+    required field of the manifest; the entries of `parameters` are held under `run.parameters`;
+  - a run's or a refused pick's `parameters` that is missing or not an object is `run.parameters`, not `run.entry`,
+    and the run is read on;
+  - a number that is not finite is a number to a sweep: it is `value.finite` alone, and not `comparison.sweep` too (the
+    lead, 9 December 2026: `value.finite` wherever a number of JSON is checked for being finite);
+  - `aligned_at.event_kind` is held to the form of an event's kind, `<namespace>.<word>`;
+  - the value a case gives a parameter, for a change or a sweep's point, is its first run's, or its refused pick's
+    where it has no run (the case's runs and picks giving the same is held on its own);
+  - a package whose first comparison cannot be read as one opens on its first two runs, and where neither arm of the
+    first comparison is a run, the view opens no run and says so in words;
+  - in the fixtures: the refused pick of `gaps` gives the parameters of its case, invented to fit its reason (a time
+    step of 0.5 s); the fixture `comparisons` goes beyond the worked example with a parameter of words (`model`), one
+    of `true` or `false` (`setting_held`, the parameter of the control's change) and a third comparison, two models;
+  - Milestone 0's torque schedule, a list, left the run's parameters (see below): agreed by the lead on 9 December
+    2026, and no longer open; and the packager kept its version, 0.2.0, since the bytes it wrote for a given source
+    did not change (it is 0.3.0 since step 4).
+- **Undecided, by this document's own words, and answered by the lead on 9 December 2026** ("What an answer asks of a
+  text this document does not hold"): which code holds a number in JSON that is not finite or too large. It was built as
+  answer 14 names it, `value.finite` for a parameter's number, every other such number keeping its field's own code;
+  the lead answered `value.finite` wherever a number of JSON is checked for being finite, and step 6's second half
+  built it so in both validators (`FIELDS.md`, "Built").
+- **Not built, and left for the builder of the comparison's view:** all of "How the view would draw it" but the
+  opening: the card's list of comparisons by their labels and the choice of one; what was changed on the card with the
+  parameter's two values and their unit; a change's events marked on its arm's timeline and its tracks charted first;
+  repeats a press away and a case's repeats as lines in its colour; differences charted; a sweep's chart of a quantity
+  against its parameter; an overlay in one space where `same_world` says so, with lengths brought to one known unit;
+  two models with `same` and `pairs`; and the limit of 32 runs on a chart. Nothing the view shows now contradicts
+  "What the view must never draw": a refused arm is said and never drawn, runs stand side by side, and nothing is
+  worked out of repeats. Where neither arm of the first comparison is a run, the view opens no run and says so; that
+  builder may let the visitor choose runs there.
+
+**Built, 9 December 2026: the view of a comparison,** on the same branch (`VIEWER_AND_PACKAGER.md`,
+section 11, has what is built, the address's words and the costs measured). All of "How the view would draw it" is
+built: the card's list of comparisons by label and kind, whose choice sets the arms by the opening's one rule (`armsOf`,
+of which the opening is that rule applied to the first) and is carried by the address (`compare=`); what was changed,
+with the parameter's two values and unit, its events marked on the timeline and its tracks charted first; a case's
+repeats one at a time in space and every repeat a line in its case's tone on the card's chart; the difference of two
+tracks that correspond, worked out by the viewer and said so, a point where both runs saved a sample and a blended point
+marked where only one did, the fixed offset stated; a sweep's chart at the playhead, a refused point keeping its place
+with its reason, and with two parameters a grid; an overlay in one space only where `same_world` says so (`space=one`),
+each arm in its tone named in the legend, lengths brought to one known SI unit; two models named from their own views,
+with `same` and `pairs`; no run opened where neither arm is a run, every run offered to choose from and each refused
+pick said with its reason; and the limit of 32 runs on a chart, held and said. Each line of "What the view must never draw" is held by
+a check with a planted fault, in the view's tests and in the browser check. **What is not built as written here, and
+why:**
+
+- **The difference is charted on the card only.** The workbench and the command line chart what the form of a chart
+  holds (`PRESENTATION.md`, "A chart"), whose `worked` has two words; a third, for a difference of two runs, would be
+  a change of that form, and the lead kept it closed (10 December 2026: `worked` stays closed to `rate` and `turns`
+  for revision 2.0, and answer 22 is not opened again).
+- **Repeats as lines in their case's tone: on the card's chart.** The workbench and the command line chart the runs
+  shown in space, one repeat of each case, as before; the command line says so where an arm's case has repeats.
+- **`pairs` decides what is charted against what on the card only,** for its chart and its difference. The workbench
+  and the command line chart a track by its id in every run, so that two models' `speed` is charted in the first run
+  and said not saved in the second, whose partner is `spin`. `pairs.entities` is read by nothing in the view: no chart
+  or part of the view yet sets one run's entity beside another's.
+- **Two arms in space** is held by there being two places in the view and no control that offers a third; the lens
+  keeps the first two runs it is given, and says nothing of a third, which only code can ask for.
+- **One timeline for both arms.** A change's events are marked on the one timeline the view has, named with the arm that
+  has them, and not on a timeline of each arm. Its hatch, which was the first arm's alone, is now where any arm shown
+  has no state, so that a changed case standing second is never shown whole.
+- **Lengths in a unit outside the contract's table** fall back to side by side as written, but the reader refuses such a
+  unit, so no package it opens reaches that: it is held by a test of the function alone.
+- **A sweep of two parameters** is drawn as a grid of marks coloured by the value, on a scale of tones of the viewer's
+  own; no fixture has such a sweep, so it is held by a test of the chart's core and by no browser row.
+- **The first comparison that cannot be read.** "A package whose first comparison cannot be read as one opens on its
+  first two runs" (above) was reached by no package both validators pass: each way of reaching it is a breach both
+  refuse (a test writes each into the fixture). It is taken out. The reader still opens such a package, and it now opens
+  on no run, with the reader's problems, and the visitor chooses runs: never two runs shown as if no comparison stood.
+- **"Every list"** is read as every list of cases: a refused pick keeps its place, with its reason, in the comparison's
+  words of its cases, in the card's words and on a sweep's axis. The lists of runs to show in space hold runs only, as a
+  row of the browser check held before this: a refused pick is no run, and is not offered as one.
+- **Choices the document does not make,** each the lane's, confirmed as built by the lead on 10 December 2026 (O5):
+  of two models, the second arm less the first; in one space each arm is drawn in its tone and colour by value is not
+  offered, nor a body model; side by side
+  stays the default where `same_world` is true, and one space is the visitor's choice; the chosen comparison stays chosen
+  when the visitor puts other runs in space, and the card then says that what it states is not drawn on them.
 
 ## What is missing, and why it is general
 
@@ -24,10 +132,10 @@ What the runs differ in is written in a field no validator reads (`parameters`) 
 
 Almost every experiment is a comparison, whatever it models:
 
-- **A run and its control,** with one thing changed between them. Milestone 0's own package is one: a rotor in two
-  arms that differ in their drag (`MILESTONE_0.md`).
+- **A run and its control,** with one thing changed between them.
 - **Repeats** of one case, which differ in their seed.
-- **A sweep** over a parameter, where each case is a point.
+- **A sweep** over a parameter, where each case is a point. Milestone 0's own package is one, of two points: a
+  rotor in two arms that differ in their drag, neither of them called the control (`MILESTONE_0.md`).
 - **Two models of one thing,** run on the same inputs.
 
 The specification asks for it and gives it no place: "case parameters and replicate/seed identity must be
@@ -71,8 +179,9 @@ Both fields are in every manifest of revision 2.0, empty where a package has not
 
 **A parameter's `unit`.** The unit of its values, as words, as a quantity's is. A parameter with no unit gives
 `"1"`, which the curve's fixture and the example of `POPULATIONS.md` write for a quantity with no dimension. That is
-what a parameter whose values are words or `true` or `false` gives. *The lane's choice, open to the lead:* answer 14
-asks that this be specified and names two candidates, `""` and `"1"`. `"1"` leaves `unit` as words, which the
+what a parameter whose values are words or `true` or `false` gives. *The lane's choice, agreed by the lead on
+10 December 2026 (O1: yes, `"1"`, any other refused):* answer 14 asks that this be specified and names two
+candidates, `""` and `"1"`. `"1"` leaves `unit` as words, which the
 contract holds to at least one character that is not blank; `""` would need a form of its own.
 
 **A run's entry** gains two fields, and a refused pick's entry the same two:
@@ -166,9 +275,9 @@ Both validators, in the manifest and across the documents it names. Six codes ar
 - **`run.parameters`:** the manifest's `parameters` is a list of ids, each once, with a label and a unit; each key of
   a run's or a pick's `parameters` is one of them, and each value a number, words or `true` or `false`; a number is
   finite (`value.finite`, answer 14); a parameter that any run or pick gives words or `true` or `false` for has the
-  unit `"1"` (the lane's choice, above); the runs and picks of one case give the same; `replicate` is a whole number
-  from 0 and never `true` or `false`, there on each where a case has more than one run or pick, allowed where it
-  has one, and once within its case (answer 13).
+  unit `"1"` (the lane's choice, above, agreed by the lead on 10 December 2026); the runs and picks of one case give
+  the same; `replicate` is a whole number from 0 and never `true` or `false`, there on each where a case has more
+  than one run or pick, allowed where it has one, and once within its case (answer 13).
 - **`comparison.field`:** a comparison's id stands once; its kind is of the table, with that kind's fields; its label
   and its words are words; `same_world` is `true` or `false`; `aligned_at` names a kind of event of which every run
   of every case has at least *n* + 1 exact ones. A case that is a refused pick alone has no run and is not held to
@@ -197,9 +306,9 @@ a reader of 2.0 refuses a manifest of `@2`: neither comes to a missing `paramete
 one package (answer 18).
 
 **The codes of the added checks.** Answer 14 names `value.finite` for a parameter's number. Where answers 13, 14 and
-15 add a check and name no code, the code written above is the lane's choice, open to the lead: `run.parameters` for
-`replicate` and for a parameter's `unit`, `comparison.sweep` for `true` or `false` given as a point, and
-`comparison.field` and `comparison.change` for what a refused pick is not held to.
+15 add a check and name no code, the code written above is the lane's choice, agreed by the lead on 10 December 2026
+(O3): `run.parameters` for `replicate` and for a parameter's `unit`, `comparison.sweep` for `true` or `false` given
+as a point, and `comparison.field` and `comparison.change` for what a refused pick is not held to.
 
 **Neither validator would hold:** that a change named is the only difference between two cases; that two `world`
 frames are one, where a package says so; that two models were given the same inputs; that repeats differ in their
@@ -207,7 +316,8 @@ seed alone; that a control is a fair one. A comparison is the producer's stateme
 
 ## What a producer would write
 
-A sketch. No recorder writes this yet. `Run` already takes a run's parameters, and today writes them unread.
+A sketch, written before any recorder wrote this; the recorder now takes it as shown ("Built", above). `Run` then
+took a run's parameters already, and wrote them unread.
 
 ```python
 rec.write(
@@ -248,9 +358,9 @@ place. It works nothing out: it finds no sweep and names no control.
 - **Opening pairs.** A package that declares comparisons opens on its first: the control and the first other case,
   or a sweep's first two points. The card lists the comparisons by their labels, and choosing one sets the arms.
   The visitor may still put any run beside any other.
-- **The opening, exactly,** so that it can be read from the manifest alone. *The lane's choice, open to the lead:*
-  answer 19 holds a hinted time against "the default opening run" (`PRESENTATION.md`), and both validators have to
-  find the same one.
+- **The opening, exactly,** so that it can be read from the manifest alone. *The lane's choice, agreed by the lead on
+  10 December 2026 (O2: the opening exactly as the contract's text has it):* answer 19 holds a hinted time against
+  "the default opening run" (`PRESENTATION.md`), and both validators have to find the same one.
   - **The two arms.** Of a control: the control, then the first of `cases` that is not the control. Of a sweep or of
     two models: the first two of `cases`. Of a package with no comparison: the first two entries of `runs`, as
     today.
@@ -369,7 +479,8 @@ above, in the place named.
 - **Refused cases stay in the lists and on a sweep** (answer 13). Nothing is added: the `cases` field and "What the
   view must never draw" said so, and now name the answer.
 - **A parameter's `unit` where its values are words or `true` or `false`** (answer 14 asks that it be specified):
-  `"1"`. Under the manifest's table and in `run.parameters`. The lane's choice, open to the lead.
+  `"1"`. Under the manifest's table and in `run.parameters`. The lane's choice, agreed by the lead on 10 December 2026
+  (O1).
 - **A parameter's number is finite,** under `value.finite` (answer 14). In the run's table and in `run.parameters`.
 - **`true` and `false` are refused as a sweep's numbers** (answer 14). In the table of kinds and in
   `comparison.sweep`.
@@ -384,18 +495,20 @@ above, in the place named.
   revision 1.6".
 - **Across two packages: words only in revision 2.0** (answer 18). In "One package", under the validators' rules.
 - **From answer 19, on `PRESENTATION.md`:** a hinted time is held against "the default opening run", so the opening
-  is now stated exactly, from the manifest alone. In "The opening, exactly". The lane's choice, open to the lead.
+  is now stated exactly, from the manifest alone. In "The opening, exactly". The lane's choice, agreed by the lead on
+  10 December 2026 (O2).
 - **From the lead's ruling on versions,** later on 7 December 2026: a package of revision 2.0 writes its formats as
   `@3` and `schema_version` as `3.0.0`, so the manifest that holds `parameters` and `comparisons` is a
   `cells.experiment_package@3`. In "Where it stands" and in "No capability". No name of this proposal changes.
 
-**The lane's choices, open to the lead,** gathered:
+**The lane's choices, each answered by the lead on 10 December 2026,** gathered:
 
 - `"1"` as the unit of a parameter that has none, and the check that holds it: a parameter that any run or pick
-  gives words or `true` or `false` for has that unit;
-- what the opening is, arm by arm and repeat by repeat, and so what the default opening run is;
+  gives words or `true` or `false` for has that unit (O1: yes, `"1"`, any other refused);
+- what the opening is, arm by arm and repeat by repeat, and so what the default opening run is (O2: yes, the opening
+  exactly as the contract's text has it);
 - the codes of the checks for which an answer names none: `run.parameters`, `comparison.sweep`, `comparison.field`
-  and `comparison.change`, as listed under the validators' rules.
+  and `comparison.change`, as listed under the validators' rules (O3: yes).
 
 **What the answers do not reach.** `pairs` is held as it was written, over the runs of each case it names. Answer
 15 names `event_ids`, `track_ids` and `aligned_at` and not `pairs`. A refused pick declares no track and no entity,
@@ -404,7 +517,8 @@ so the rule as written asks nothing of a case with no run. That is said here and
 **What an answer asks of a text this document does not hold.** Answer 14 puts `value.finite` on a number written in
 JSON. The contract's sentence for that code speaks of arrays, and a number in JSON that is too large for 64 bits is
 refused today by its field's own code. The code is written here as the answer names it. The contract's text has to
-say which of the two holds when revision 2.0 is written.
+say which of the two holds when revision 2.0 is written. (Answered by the lead on 9 December 2026: `value.finite`
+wherever a number of JSON is checked for being finite; built in step 6's second half.)
 
 ## Not in this proposal
 

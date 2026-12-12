@@ -27,9 +27,15 @@
 // frames are recorded, a tick at each point shows how its material is turned there.
 //
 // A frame's place comes from the reader (src/spatial/package.js) in 64-bit numbers; the scene is drawn about a local
-// origin, so that a small part on a body far from the run's origin keeps its precision on the graphics card. A shape
-// whose frame, place or heading has no state at the time is not drawn, and neither is the shape of an entity outside
-// its life. Placing the scene at a time makes no object of its own: its matrices, vectors and buffers are made once.
+// origin, so that a small part on a body far from the run's origin keeps its precision on the graphics card. Where the
+// scene places a frame a recorded phase turns (a body model's turning parts, or a shape on or below such a frame), every
+// frame of the run is read at once, typed, the first time a placing asks for one (RunView.framesAt: each pose track and
+// each phase track read once for all its frames, each frame composed once along its parents, the same 64 bits as
+// `frame()`), into the scene's own buffers, each frame's slot made once and holding views of them; elsewhere each frame
+// it places is read alone, once a placing (`frameOf`). How sharply a turning frame is drawn is the lens's to read, and it
+// reads it only for a frame something the scene draws stands on (`wantsSharpness`). A shape whose frame,
+// place or heading has no state at the time is not drawn, and neither is the shape of an entity outside its life.
+// Placing the scene at a time makes no object of its own: its matrices, vectors and buffers are made once.
 //
 // Each form is drawn at a tessellation that fits its size on the screen (`setView`), and its finish says what it is
 // (src/lenses/spatial_finish.js): glazed for a shape the run records, unglazed and engraved for an illustration, a
@@ -61,10 +67,16 @@ import { entityId, pointId } from "./spatial_ids.js";
 import { colourRead } from "./spatial_colour.js";
 import { CurveSweep, MARKER_SIZE, StoodFor, kindOf, markPixels } from "./spatial_kinds.js";
 import { wayOf } from "./spatial_junctions.js";
-import { SweptBody, SweptMark } from "./spatial_swept.js";
+import { SweptBatch, SweptBody, SweptMark } from "./spatial_swept.js";
 
 export { MARKER_PIXELS, MARK_FLOOR, markPixels } from "./spatial_kinds.js";
 const ORIGIN = Object.freeze([0, 0, 0]);
+/** The world's own frame, as the reader gives it: always there, at the origin, not turned. */
+const WORLD = Object.freeze({ available: true, position: Object.freeze([0, 0, 0]), orientation: Object.freeze([0, 0, 0, 1]) });
+/** The slot of a frame the run's typed read does not list: never placed (the reader's `frame()` says why). */
+const UNLISTED = Object.freeze({ available: false, k: -1 });
+/** A shape's slot of the colour's row where it is a followed member of the colour's population: its value is read alone, by its id. */
+const MEMBER = -2;
 
 /** Put the first `count` rows of `width` numbers of an array into the order `perm` gives (row k takes row perm[k]), through `scratch`. */
 function gather(array, perm, count, width, scratch) {
@@ -88,7 +100,15 @@ function anchorOf(run, shape, time, side) {
 export function extentOf(run, time) {
   let extent = 0;
   for (const shape of run.shapes.values()) {
-    const frame = run.frame(shape.frame_id, time), anchor = anchorOf(run, shape, time, "at");
+    const frame = run.frame(shape.frame_id, time);
+    if (shape.population_id !== undefined) {
+      // A population's shape: as far as the farthest corner of the box of its members (spatial_kinds.js, CrowdKind.spots).
+      const spots = [];
+      if (frame.available) kindOf(shape).spots(run, frame, null, time, spots);
+      for (let k = 0; k < spots.length; k += 4) extent = Math.max(extent, Math.hypot(spots[k], spots[k + 1], spots[k + 2]) + spots[k + 3]);
+      continue;
+    }
+    const anchor = anchorOf(run, shape, time, "at");
     if (frame.available && anchor) extent = Math.max(extent, Math.hypot(...apply(frame, anchor)) + kindOf(shape).reach());
   }
   return extent;
@@ -103,6 +123,12 @@ export function extentOf(run, time) {
 export function boundsOf(run, time) {
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], spots = [];
   for (const shape of run.shapes.values()) {
+    if (shape.population_id !== undefined) {
+      // A population's shape reaches as far as the box of its members given then (spatial_kinds.js, CrowdKind.spots).
+      const frame = run.frame(shape.frame_id, time);
+      if (frame.available) kindOf(shape).spots(run, frame, null, time, spots);
+      continue;
+    }
     if (run.alive && !run.alive(shape.entity_id, time)) continue;
     const frame = run.frame(shape.frame_id, time), anchor = anchorOf(run, shape, time, "at");
     if (!frame.available || !anchor) continue;
@@ -132,11 +158,12 @@ export class ArmScene {
    * model's scene for this run: the declared shapes of the entities it draws are then not drawn (`modelled`), while
    * their places are still read. The scene's root is `group`.
    */
-  constructor(run, { scale, colours, numbers = null, dark = false, colouring = null, body = null }) {
+  constructor(run, { scale, colours, numbers = null, dark = false, colouring = null, body = null, lineage = false }) {
     this.run = run;
     this.scale = scale;
     this.numbers = numbers;
     this.dark = dark;
+    this.lineage = Boolean(lineage); // whether a population's lineage is drawn: the picture's own lines (spatial_population.js)
     this.group = new T.Group();
     this.shapes = [...run.shapes.values()];
     this.shapeIndex = new Map(this.shapes.map((shape, i) => [shape.representation_id, i]));
@@ -145,11 +172,13 @@ export class ArmScene {
     // Each is fitted to the screen and placed with the shapes (`lent`), and let go of, not disposed, with the scene.
     this.body = body;
     this.path = null;
+    this.field = null; // and a field given by a rule (`setField`; src/lenses/spatial_field.js), lent the same way
+    this.guests = new Map(); // and the lens's other guests by name (`setGuest`): an exchange's marks, every body's trails
     this.lent = body ? [body] : [];
     this.zoom = 1; // how much larger than its scale the lens draws the arm's group just now (an eased change of scale): a size on the screen counts it
     // Each shape's kind (spatial_kinds.js), found once: everything the scene asks of a shape, it asks of its kind. A
     // shape of an entity the body model draws is of the kind that stands for nothing drawn: its place is still read.
-    this.kinds = this.shapes.map((shape) => (body?.draws(shape.entity_id) ? new StoodFor(shape) : kindOf(shape)));
+    this.kinds = this.shapes.map((shape) => (body?.draws(shape.entity_id, shape) ? new StoodFor(shape) : kindOf(shape)));
     this.modelled = Uint8Array.from(this.kinds, (kind) => (kind instanceof StoodFor ? 1 : 0));
     // Which shapes the quantity that colours the picture covers: a shape of an entity its track records, or a curve
     // its values lie on (its kind says). A mark keeps its finish, a mark's look, whether it is coloured or not.
@@ -163,9 +192,11 @@ export class ArmScene {
     this.covered = new Uint8Array(this.shapes.length);
     this.kinds.forEach((kind, i) => (this.covered[i] = track && memberAt >= 0 && kind.covers(track, run) ? 1 : 0));
     // Each shape's entity's place in the list of the quantity that colours the picture, found once, for reading every
-    // entity's value at once (paint); and what the reader is asked of a shape's own value where it is read alone.
-    const places = track ? new Map(track.entities.map((id, k) => [id, k])) : null;
-    this.colourSlots = Int32Array.from(this.shapes, (shape) => places?.get(shape.entity_id) ?? -1);
+    // entity's value at once (paint); and what the reader is asked of a shape's own value where it is read alone. A
+    // quantity of a population lists no entities: a followed member's own shape takes its value alone, by its id
+    // (MEMBER, read one by one: they are few), and the population's own shape every member's at once (its drawing).
+    const places = track?.entities ? new Map(track.entities.map((id, k) => [id, k])) : null;
+    this.colourSlots = Int32Array.from(this.shapes, (shape, i) => (track?.population && this.covered[i] && !this.kinds[i].crowd ? MEMBER : (places?.get(shape.entity_id) ?? -1)));
     this.colourAsked = this.shapes.map((shape) => asked.ask(shape.entity_id));
     // A mark on a part that is coloured keeps its own tone, so that it can still be followed on that part; a point that is
     // all an entity has to show takes the colour.
@@ -199,6 +230,7 @@ export class ArmScene {
     this.drawingOf = new Array(this.shapes.length).fill(null);
     this.sweeps = []; // the curves' tubes among them (spatial_kinds.js, CurveSweep)
     this.surfaces = []; // and the surfaces' faces (spatial_surface.js, SurfaceDrawing)
+    this.crowds = []; // and the populations' shapes (spatial_population.js, CrowdDrawing)
     // The radius in the picture of the thinnest shape of each part that is not a mark and has an inside: no mark of the
     // part is drawn wider.
     const thinnest = new Map();
@@ -213,6 +245,7 @@ export class ArmScene {
       this.drawings.push(drawing);
       this.drawingOf[i] = drawing;
       if (drawing instanceof CurveSweep) this.sweeps.push(drawing);
+      else if (drawing.crowd) this.crowds.push(drawing);
       else this.surfaces.push(drawing);
     });
     // The materials of the finishes, one for the instanced forms and one for the tubes, which carry their colour in their vertices.
@@ -305,7 +338,16 @@ export class ArmScene {
       }
       this.group.add(form.mesh);
     });
+    // Drawn in a few draws: the rings of one size and the bodies of one outline each instanced (spatial_swept.js).
+    this.swept = new SweptBatch(this.rings, this.bodies, this.group, (form) => this.idOf(form.shape));
     this.sharp = new Map(); // frame id -> how sharply its marks are drawn, 0 to 1
+    // The frames something the scene draws stands on, by each frame's own id (a shape's sharpness is its own frame's):
+    // each shape's but those a body model stands in place of, and each turning part's that a body model draws. The lens
+    // reads how sharply a turning frame is drawn only for these (wantsSharpness): a run's own shapes on its bodies alone
+    // stand on no turning frame, and at 256 bodies the lens read 1,280 to 2,560 angles a frame for none of them.
+    this.shapeFrames = new Set(this.shapes.flatMap((shape, i) => (this.kinds[i] instanceof StoodFor ? [] : [shape.frame_id])));
+    this.sharpSkipped = new Map(); // a frame's id -> the placing for which the lens left its sharpness unread (skipSharpness)
+    this.readSharp = null; // the lens's reading of a frame's sharpness over the stretch of the placing to come, for one it left unread and is asked after all (sharpnessOf)
     // What is read once a shape at each time, and the scratch every placing writes into: made here, once.
     const n = this.shapes.length;
     this.at = this.shapes.map(() => new T.Vector3()); // each shape's place in the picture
@@ -318,7 +360,29 @@ export class ArmScene {
     this.headingAt = new Array(n).fill(null);
     this.curveAt = new Array(n).fill(null);
     this.curveIds = new Array(n).fill(null); // the ids of a curve's points at the time placed
-    this.frameSlots = new Map(); // a frame's id -> { stamp, frame }: its place, read once at each time
+    // The frames the scene places, read at once at each placing (RunView.framesAt with `frames`: VIEWER_AND_PACKAGER.md,
+    // section 18.16) into these buffers, made here; a frame's slot (frameOf) is made once and holds views of them. The list
+    // of frames wanted is made here, once: each shape's frame, each body's frame and each turning part's frame of the body
+    // model, and each field's frame; the reader adds every frame they hang from, and reads only the pose and phase tracks
+    // that place them (a run's own shapes on its bodies alone: the pose track, and no phase track). A frame asked for that
+    // is not on the list (a guest's own) is read alone (`frame()`), once a placing; so is every frame where the reader has
+    // no typed read (a stand-in).
+    this.frameSlots = new Map(); // a frame's id -> its slot: { stamp, k, available, loading, position, orientation } (or { stamp, frame } alone)
+    this.typedFrames = typeof run.framesAt === "function";
+    const frames = this.typedFrames ? run.frames.size : 0;
+    this.frameRead = { positions: new Float64Array(3 * frames), orientations: new Float64Array(4 * frames), valid: new Uint8Array(frames) }; // what framesAt writes into
+    const wanted = new Set(this.shapes.map((shape) => shape.frame_id));
+    for (const binding of body?.model?.bindings ?? []) wanted.add(binding.body.frame);
+    for (const part of body?.model?.turning ?? []) wanted.add(part.frame);
+    for (const field of run.fields?.values() ?? []) wanted.add(field.frame_id);
+    this.frameWant = [...wanted].filter((id) => run.frames?.has(id)); // the frames the scene places, by id (given to framesAt)
+    // And every frame they hang from (the reader composes them too, and the scene may ask for one: a swept form's parent).
+    this.frameWanted = new Set();
+    for (const id of this.frameWant) for (let at = id, n = 0; at && at !== "world" && n < 64 && !this.frameWanted.has(at); n += 1) (this.frameWanted.add(at), (at = run.frames.get(at)?.frame.parent_frame_id));
+    this.frameAsk = { ...this.frameRead, frames: this.frameWant }; // made once: the reader works out what the list needs once
+    this.frameIndex = null; // a frame's id -> its place in the reader's list (framesAt's `ids`), from its first answer
+    this.framesStamp = -1; // the placing the buffers were last read at
+    this.framesFound = null; // the reader's last answer (its status)
     this.places = new Map(); // a position track's id -> { stamp, found, slots }: every entity's place, read once at each time
     this.anchors = this.shapes.map(() => new Float64Array(3)); // each shape's place in its frame, where a track gives it
     this.slotOf = new Array(n).fill(undefined); // each shape's entity's place in its position track's list
@@ -359,12 +423,17 @@ export class ArmScene {
     return this.colouring && !this.covered[i] && !this.kinds[i].mark ? "faded" : finishOf(this.shapes[i]);
   }
 
+  /** A unit form at a level (spatial_forms.js), made the first time it is wanted and held for the scene (a sheet's seams take the scene's own). */
+  unit(name, level) {
+    const key = `${name}:${level}`;
+    if (!this.units.has(key)) this.units.set(key, unitForm(name, level));
+    return this.units.get(key);
+  }
+
   /** The geometry of a form at a level: the unit form's, with the form's own look of each instance beside it. */
   formGeometry(form, level) {
     if (form.geometries[level]) return form.geometries[level];
-    const key = `${form.unit}:${level}`;
-    if (!this.units.has(key)) this.units.set(key, unitForm(form.unit, level));
-    const unit = this.units.get(key), geometry = new T.BufferGeometry();
+    const unit = this.unit(form.unit, level), geometry = new T.BufferGeometry();
     if (unit.index) geometry.setIndex(unit.index);
     for (const [name, attribute] of Object.entries(unit.attributes)) geometry.setAttribute(name, attribute);
     geometry.setAttribute("aSpLook", form.look);
@@ -574,7 +643,11 @@ export class ArmScene {
       if (!this.covered[i] || !this.shown[i] || this.drawingOf[i]) continue; // a drawing of its own colours itself
       const all = this.colourRow(time, side), values = all?.values ?? null;
       let ok;
-      if (all) {
+      if (this.colourSlots[i] === MEMBER) {
+        // A followed member's own shape, by its id: its value on its population's quantity, read alone.
+        const found = run.sample(trackId, time, side, this.colourAsked[i]);
+        ok = found.value !== undefined && scale.at(found.value, rgb) !== null;
+      } else if (all) {
         const k = this.colourSlots[i];
         ok = values !== null && k >= 0 && all.valid[k] !== 0 && scale.at(values[k * all.width + memberAt], rgb) !== null;
       } else {
@@ -636,13 +709,46 @@ export class ArmScene {
   /** The number of the quantity that colours the picture of shape `i`'s entity at the time placed (its member's), or undefined. */
   colourValue(i, time, side) {
     const all = this.colourRow(time, side), k = this.colourSlots[i];
-    if (!all) return this.run.sample(this.colouring.trackId, time, side, this.colourAsked[i]).value;
+    if (!all || k === MEMBER) return this.run.sample(this.colouring.trackId, time, side, this.colourAsked[i]).value;
     return all.values && k >= 0 && all.valid[k] !== 0 ? all.values[k * all.width + this.colouring.memberAt] : undefined;
   }
 
   /** How sharply the marks of a frame are drawn (1: followed; 0: only their swept form). */
   setSharpness(frameId, sharp) {
     this.sharp.set(frameId, sharp);
+  }
+
+  /**
+   * Whether the lens is to read how sharply a turning frame is drawn at the placing to come (SpatialLens.sharpen): where a
+   * shape the scene draws stands on it; and where a body model's turning part does, unless the model's scene says that no
+   * turn of that part can be seen (BodyScene.turnUnseen: its body a few pixels on the screen, or wholly off it, as judged
+   * at the placing before, and nothing of it held by the visitor). Every other turning frame is left unread.
+   */
+  wantsSharpness(frameId) {
+    if (this.shapeFrames.has(frameId)) return true;
+    return Boolean(this.body?.drawsTurn(frameId)) && !this.body.turnUnseen(frameId);
+  }
+
+  /**
+   * A turning frame the lens leaves unread for the placing to come: drawn sharp (1), never as it was last read, and marked
+   * so that a part drawn after all at that placing (a body grown past the bound since the placing before) reads it then
+   * (sharpnessOf).
+   */
+  skipSharpness(frameId) {
+    this.sharp.set(frameId, 1);
+    this.sharpSkipped.set(frameId, this.stamp + 1);
+  }
+
+  /**
+   * How sharply a frame is drawn at this placing. A frame the lens left unread for it (skipSharpness) and asked for after
+   * all is read now, once, from the lens's own stretch (`readSharp`); with no stretch given (a pause, a jump) it is sharp.
+   */
+  sharpnessOf(frameId) {
+    if (this.sharpSkipped.get(frameId) === this.stamp) {
+      this.sharpSkipped.delete(frameId);
+      if (this.readSharp) this.sharp.set(frameId, this.readSharp(frameId));
+    }
+    return this.sharp.get(frameId) ?? 1;
   }
 
   /**
@@ -662,7 +768,7 @@ export class ArmScene {
       form.mesh.geometry = this.formGeometry(form, level);
       changed = true;
     }
-    for (const drawing of this.drawings) if (drawing.setView(pixels)) changed = true;
+    for (const drawing of this.drawings) if (drawing.setView(pixels, this)) changed = true;
     this.resizeMarks();
     // What the lens lends: a body model shows the level of detail its size on the screen asks for, a path keeps its width.
     for (const guest of this.lent) if (guest.fit(this)) changed = true;
@@ -678,10 +784,38 @@ export class ArmScene {
     if (this.path === (path ?? null)) return;
     if (this.path) this.group.remove(this.path.group);
     this.path = path ?? null;
-    this.lent = [this.body, this.path].filter(Boolean);
+    this.lent = [this.body, this.path, this.field, ...this.guests.values()].filter(Boolean);
     if (!this.path) return;
     this.group.add(this.path.group);
     if (this.view) this.path.fit(this);
+  }
+
+  /**
+   * Draw a field in this arm (a FieldGuest, src/lenses/spatial_field.js), or none (null): the lens's, kept across scenes
+   * as a path is, placed with the shapes at each time and let go of, not disposed, with the scene.
+   */
+  setField(field) {
+    if (this.field === (field ?? null)) return;
+    if (this.field) this.group.remove(this.field.group);
+    this.field = field ?? null;
+    this.lent = [this.body, this.path, this.field, ...this.guests.values()].filter(Boolean);
+    if (this.field) this.group.add(this.field.group);
+  }
+
+  /**
+   * Lend the scene a guest of the lens's under a name (an exchange's marks, every body's trails), or none (null): placed
+   * with the shapes at each time as a path is, and let go of, not disposed, with the scene.
+   */
+  setGuest(name, guest) {
+    const now = this.guests.get(name) ?? null;
+    if (now === (guest ?? null)) return;
+    if (now) this.group.remove(now.group);
+    if (guest) this.guests.set(name, guest);
+    else this.guests.delete(name);
+    this.lent = [this.body, this.path, this.field, ...this.guests.values()].filter(Boolean);
+    if (!guest) return;
+    this.group.add(guest.group);
+    if (this.view) guest.fit(this);
   }
 
   /** How many pixels of the screen one of the picture's units covers at a place of the arm (a Vector3 in its group; its middle where none). */
@@ -718,15 +852,59 @@ export class ArmScene {
     if (moved) form.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  /** A frame's place at the time, read once for every shape it holds: its slot is made once and read again at each time. */
+  /**
+   * A frame's place in the world at the time placed, as the reader's `frame()` gives it: { available, position,
+   * orientation }. Where the reader has a typed read (`typedFrames`), the frames the scene places are read at once the first
+   * time a placing asks for one (RunView.framesAt with the scene's list, into its own buffers: `readFrames`); a frame's
+   * slot is made the first time it is asked for, and its place and turn are views of those buffers, so that nothing is
+   * made at a frame. A slot is written anew at each placing: it is read while it is placed, and never kept from one
+   * placing to the next. The world's frame is always there; a frame the reader does not list is never placed. A frame not
+   * on the scene's list (nor one a listed frame hangs from), and every frame where the reader has no typed read (a
+   * stand-in), is asked for alone, once a placing.
+   */
   frameOf(id, time, side) {
+    if (id === "world") return WORLD;
+    if (!this.typedFrames) {
+      let slot = this.frameSlots.get(id);
+      if (!slot) this.frameSlots.set(id, (slot = { stamp: -1, frame: null }));
+      if (slot.stamp !== this.stamp) {
+        slot.frame = this.run.frame(id, time, side);
+        slot.stamp = this.stamp;
+      }
+      return slot.frame;
+    }
+    const found = this.readFrames(time, side);
     let slot = this.frameSlots.get(id);
-    if (!slot) this.frameSlots.set(id, (slot = { stamp: -1, frame: null }));
-    if (slot.stamp !== this.stamp) {
-      slot.frame = this.run.frame(id, time, side);
+    if (!slot) {
+      const k = this.frameIndex.get(id) ?? -1, { positions, orientations } = this.frameRead;
+      // A frame not on the list (nor one a listed frame hangs from) is read alone, once a placing: the read at once leaves it unwritten.
+      slot = k < 0 ? UNLISTED : !this.frameWanted.has(id) ? { stamp: -1, frame: null, alone: true } : { stamp: -1, k, available: false, loading: false, position: positions.subarray(3 * k, 3 * k + 3), orientation: orientations.subarray(4 * k, 4 * k + 4) };
+      this.frameSlots.set(id, slot);
+    }
+    if (slot.alone) {
+      if (slot.stamp !== this.stamp) (slot.frame = this.run.frame(id, time, side)), (slot.stamp = this.stamp);
+      return slot.frame;
+    }
+    if (slot.k >= 0 && slot.stamp !== this.stamp) {
+      slot.available = this.frameRead.valid[slot.k] === 1;
+      slot.loading = !slot.available && found.status === "loading";
       slot.stamp = this.stamp;
     }
-    return slot.frame;
+    return slot;
+  }
+
+  /**
+   * The frames the scene places at the time placed (and every frame they hang from), read once a placing (RunView.framesAt,
+   * with the list made once: `frameAsk`) into the scene's own buffers, and the reader's answer. Its list of frames is the
+   * reader's own (`ids`, the same at every call), read once.
+   */
+  readFrames(time, side) {
+    if (this.framesStamp !== this.stamp) {
+      this.framesFound = this.run.framesAt(time, side, this.frameAsk);
+      this.framesStamp = this.stamp;
+      this.frameIndex ??= new Map(this.framesFound.ids.map((id, k) => [id, k]));
+    }
+    return this.framesFound;
   }
 
   /**
@@ -743,13 +921,14 @@ export class ArmScene {
     for (let i = 0; i < this.shapes.length; i += 1) {
       const shape = this.shapes[i], kind = this.kinds[i];
       this.shown[i] = 0;
-      this.alive[i] = !run.alive || run.alive(shape.entity_id, time, side) ? 1 : 0;
+      // A population's shape is no entity's: each of its members is drawn only while it is alive (its drawing reads them).
+      this.alive[i] = kind.crowd || !run.alive || run.alive(shape.entity_id, time, side) ? 1 : 0;
       if (!this.alive[i]) {
         gone += 1; // an entity outside its life is not there to draw, whatever its arrays hold
         continue;
       }
       const frame = (this.frameAt[i] = this.frameOf(shape.frame_id, time, side));
-      this.anchorAt[i] = shape.position_track_id ? this.placeAt(i, shape, time, side) : (shape.position ?? ORIGIN);
+      this.anchorAt[i] = kind.crowd ? ORIGIN : shape.position_track_id ? this.placeAt(i, shape, time, side) : (shape.position ?? ORIGIN);
       const ready = kind.read(this, i, time, side);
       if (!(frame.available && this.anchorAt[i] && ready)) {
         missing += 1;
@@ -818,6 +997,7 @@ export class ArmScene {
   placeSwept(time, side, origin) {
     for (let k = 0; k < this.rings.length; k += 1) this.placeForm(this.rings[k], time, side, origin);
     for (let k = 0; k < this.bodies.length; k += 1) this.placeForm(this.bodies[k], time, side, origin);
+    this.swept.update();
   }
 
   /** One swept form at the time: shown by its frame's sharpness where its part is drawn, about the mount in its parent frame. */
@@ -846,6 +1026,8 @@ export class ArmScene {
     // A body model is its arm's, not this scene's: it is let go of here and kept for the scene made next.
     if (this.body) this.group.remove(this.body.group);
     if (this.path) this.group.remove(this.path.group); // the lens's, as the body model is
+    if (this.field) this.group.remove(this.field.group); // and a field's
+    for (const guest of this.guests.values()) this.group.remove(guest.group); // and the other guests'
     for (const form of this.forms.values()) {
       for (const geometry of form.geometries) geometry?.dispose();
       form.mesh.dispose();
@@ -855,6 +1037,7 @@ export class ArmScene {
     this.ghost?.dispose();
     for (const material of this.materials.values()) material.dispose();
     for (const drawing of this.drawings) drawing.dispose();
+    this.swept?.dispose();
     for (const form of [...this.rings, ...this.bodies]) form.dispose();
   }
 }

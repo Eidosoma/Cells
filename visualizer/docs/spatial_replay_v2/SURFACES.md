@@ -169,6 +169,13 @@ cells.
 > are declared one by one in the view, under its cap of 8 MiB. The compact form is designed in the lane's proposal
 > for populations, which the lead agreed for a later revision.
 
+> 9 December 2026. The compact tables are designed (`POPULATIONS.md`, "A large sheet", with the lead's answers 10
+> and 11) and built, on the lane's branch of revision 2.0: as data in step 5's second half, drawn
+> in the view's side of step 5 (`POPULATIONS.md`, "Built"). A sheet's cells are a population that a surface's epoch
+> names for its faces, and its junctions a population that joins it, each end a column or one declared entity, with
+> a seam where it has one: in the frame of the surface (agreed by the lead on 9 December 2026), with the origin its
+> population states (`seam_origin`, step 6's second half). Declaring each in JSON stays for a small sheet.
+
 ## What the answers add
 
 Proposed by the lane on 1 December 2026, and each point is put to the lead with the next reading (questions 7
@@ -338,7 +345,9 @@ merge `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`). From 
 | Junctions | `junctions@1` | Two kinds of relationship that are held, `junction_from` and `junction_to`; `directed` on a quantity; a shape of the kind `segment`; the code `junction.ends` |
 
 Four codes are new, 91 in all. The view's JSON keeps its cap of 8 MiB, and a large sheet waits for the compact
-form (answer 11).
+form (answer 11). (Built since as data, on the lane's branch of revision 2.0: `POPULATIONS.md`, "A large
+sheet" and "Built", 9 December 2026. A sheet's cells are a population that a surface's epoch names for its faces, and
+its junctions a population that joins it; declaring each in JSON stays for a small sheet.)
 
 **What revision 1.7 holds that revision 1.6 passed over.** Revision 1.7 adds to revision 1.6, and a package that
 revision 1.6 read is read as it was, with these exceptions, each as the lead agreed it:

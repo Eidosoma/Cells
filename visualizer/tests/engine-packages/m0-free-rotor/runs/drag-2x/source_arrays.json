@@ -1,6 +1,6 @@
 {
- "format": "cells.source_arrays@2",
- "schema_version": "2.0.0",
+ "format": "cells.source_arrays@3",
+ "schema_version": "3.0.0",
  "run_id": "drag-2x",
  "arrays": {
   "mechanics-time-s0": {
@@ -124,11 +124,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -157,11 +153,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -190,11 +182,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -223,11 +211,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -239,7 +223,9 @@
      "row_start": 0,
      "row_count": 129,
      "time_min_s": 0.0,
-     "time_max_s": 2.0
+     "time_max_s": 2.0,
+     "value_min": 16.0,
+     "value_max": 16.0
     }
    ]
   },
@@ -256,11 +242,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -289,11 +271,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -305,7 +283,9 @@
      "row_start": 0,
      "row_count": 65,
      "time_min_s": 2.0,
-     "time_max_s": 3.0
+     "time_max_s": 3.0,
+     "value_min": -16.0,
+     "value_max": -16.0
     }
    ]
   },
@@ -322,11 +302,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -355,11 +331,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -371,7 +343,9 @@
      "row_start": 0,
      "row_count": 33,
      "time_min_s": 3.0,
-     "time_max_s": 3.5
+     "time_max_s": 3.5,
+     "value_min": 0.0,
+     "value_max": 0.0
     }
    ]
   },
@@ -388,11 +362,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -404,7 +374,9 @@
      "row_start": 0,
      "row_count": 129,
      "time_min_s": 0.0,
-     "time_max_s": 2.0
+     "time_max_s": 2.0,
+     "value_min": 0.0,
+     "value_max": 2.5599999999999965e-07
     }
    ]
   },
@@ -421,11 +393,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -437,7 +405,9 @@
      "row_start": 0,
      "row_count": 65,
      "time_min_s": 2.0,
-     "time_max_s": 3.0
+     "time_max_s": 3.0,
+     "value_min": 2.5599999999999965e-07,
+     "value_max": 3.839999999999991e-07
     }
    ]
   },
@@ -454,11 +424,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -470,7 +436,9 @@
      "row_start": 0,
      "row_count": 33,
      "time_min_s": 3.0,
-     "time_max_s": 3.5
+     "time_max_s": 3.5,
+     "value_min": 3.839999999999991e-07,
+     "value_max": 3.839999999999991e-07
     }
    ]
   },
@@ -487,11 +455,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -503,7 +467,9 @@
      "row_start": 0,
      "row_count": 129,
      "time_min_s": 0.0,
-     "time_max_s": 2.0
+     "time_max_s": 2.0,
+     "value_min": 0.0,
+     "value_max": 2.5599999999999965e-07
     }
    ]
   },
@@ -520,11 +486,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -536,7 +498,9 @@
      "row_start": 0,
      "row_count": 65,
      "time_min_s": 2.0,
-     "time_max_s": 3.0
+     "time_max_s": 3.0,
+     "value_min": 2.5599999999999965e-07,
+     "value_max": 3.839999999999991e-07
     }
    ]
   },
@@ -553,11 +517,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -569,7 +529,9 @@
      "row_start": 0,
      "row_count": 33,
      "time_min_s": 3.0,
-     "time_max_s": 3.5
+     "time_max_s": 3.5,
+     "value_min": 3.839999999999991e-07,
+     "value_max": 3.839999999999991e-07
     }
    ]
   },
@@ -586,11 +548,7 @@
     "sample",
     "entity"
    ],
-   "index_maps": {
-    "entity": [
-     "rotor"
-    ]
-   },
+   "index_maps": {},
    "chunks": [
     {
      "source": {
@@ -602,7 +560,9 @@
      "row_start": 0,
      "row_count": 4,
      "time_min_s": 0.0,
-     "time_max_s": 3.5
+     "time_max_s": 3.5,
+     "value_min": -8.0,
+     "value_max": 8.0
     }
    ]
   }

@@ -7,7 +7,9 @@
 //     since the start, or a category. One of three numbers is named and not offered. Colour is one channel: one
 //     quantity holds it at a time.
 //   - Its scale is read from the runs shown, both arms together, so that two arms side by side can be compared: the
-//     least and the most of every saved sample (src/spatial/range.js). A level is drawn on one hue from the least to the
+//     least and the most of every saved sample (src/spatial/range.js), a quantity of one number's from the index, one
+//     member's from the arrays, and past a limit of bytes its quantity's from the index, which the legend says. A
+//     range has ends where a value was found (hasEnds). A level is drawn on one hue from the least to the
 //     most (the page's own ramp of a magnitude); a quantity whose saved samples are of both signs on two hues about a
 //     neutral middle at zero, as far each way as the larger of the two; a category on tones told apart for every kind
 //     of sight, each with its word.
@@ -19,6 +21,7 @@
 
 import * as T from "../three.js";
 import { Ramp, parse } from "../replay/ramp.js";
+import { hasEnds } from "../spatial/range.js";
 import { TISSUE_COLOURS } from "../ui/tissue_styles.js";
 import { BLANK } from "./spatial_finish.js";
 import { kindOf } from "./spatial_kinds.js";
@@ -121,7 +124,9 @@ function continuous(ramp, a, b) {
       blank[k] = 0;
     }
   };
-  return { linear, colourAll };
+  // And for what works a value's colour out on the graphics card (a field's slice, spatial_field.js): the same map from a
+  // value to its place on the table (`map`: a value + b), and the table itself, linear, made once.
+  return { linear, colourAll, map: { a, b }, table: () => (table ??= linearTable(ramp)) };
 }
 
 /** `colourAll` of a scale from its `linear`: one value at a time (a category, or no value at all). */
@@ -135,11 +140,12 @@ const oneByOne = (linear) => (values, width, valid, count, out, blank, member = 
  * (sRGB, 0 to 1) or null where the value has no colour, linear(value, out, at) -> whether it has one (its colour linear,
  * written into a typed array) and colourAll(values, width, valid, count, out, blank) (the colours of many elements at
  * once): the fast path of a form with many elements (continuous), legend }. `dark` and `palette` are the page's. For a
- * quantity that lists members, `member` is the one chosen ({ member_id, label }): the ranges are its own, and the legend
- * names it.
+ * quantity that lists members, `member` is the one chosen ({ member_id, label }): the ranges are its own (or, past the
+ * reader's limit of bytes, its quantity's, which a range's note says and the legend repeats), and the legend names it.
+ * A range counts where it has ends (hasEnds), whether its values were read or its index gave them.
  */
 export function scaleOf(track, ranges, { dark = false, palette = null, arms = [], member = null } = {}) {
-  const counted = ranges.filter((range) => range.count > 0);
+  const counted = ranges.filter(hasEnds);
   const low = Math.min(...counted.map((range) => range.low)), high = Math.max(...counted.map((range) => range.high));
   const unit = unitOf(track), label = member ? `${track.label}: ${member.label}` : track.label;
   const origin = track.declared?.origin ?? {};

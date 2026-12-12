@@ -1,14 +1,15 @@
 # Spatial replay v2: body models, a proposal
 
-From the visualizer lane, 7 December 2026. **A proposal, not part of the contract.** The contract stays frozen at
-revision 1.6: nothing here is in the specification's text, in `visualizer/schema/SPATIAL_REPLAY.md`, in the
-fixtures' contract or under `src/cells/`.
+From the visualizer lane, 7 December 2026. **A proposal then; part of the contract at revision 2.0.** The contract
+stays frozen at revision 1.6: nothing here is in the specification's text, in `visualizer/schema/SPATIAL_REPLAY.md`,
+in the fixtures' contract or under `src/cells/`. (So it was when this was written. Since 9 December 2026 it is in all
+four, step 8 of revision 2.0: "Built", below.)
 
 **Where it stands.** The owner decided on 7 December 2026 that a replay's body may be drawn with one of the
 viewer's species models (`DECISIONS.md`, decision 15). The viewer's side of that is built on the lane's branch
 (`VIEWER_AND_PACKAGER.md`, section 9): a library of body models, a first model, and a binding made by a stated
 convention, with the viewer's user choosing the model. This document proposes what a package would declare, so that
-it names its model and binds its tracks itself, and the convention is deleted.
+it names its model and binds its tracks itself, and the convention stays only for a run that names none.
 
 **Answered, 7 December 2026.** The engine's lead answered its six questions: each is agreed, and the answers tighten
 the proposal. Each answer stands under its question ("Questions, with the answers"), what they add is listed ("What
@@ -16,7 +17,12 @@ the answers add"), and each tightening is written into the text where it belongs
 what is agreed. "Answer 1" to "answer 6" in this text are the lead's on these six questions. The lead also placed
 it: it is for revision 2.0 of the contract, the breaking one, whose packages write their formats as `@3` and
 `schema_version` as `3.0.0`, and it lands after populations, step 5 of the order in `NEXT_REVISION.md`. What a
-package would declare is not built, and it stays outside the contract until it is promoted.
+package would declare was not built then; it is built since and is part of revision 2.0.
+
+**Built as data, 9 December 2026** (step 8 of revision 2.0, on the lane's branch): what a package
+declares, both validators, the registry of kinds, the recorder, the packager and the reader ("Built", below). The view
+binds by the entries, the convention only for runs that list none, and opens a package drawn by its model where it
+holds the organism's file ("Built", below).
 
 ## Why
 
@@ -163,8 +169,8 @@ Both validators, with one code for each breach, as for every part of the contrac
 
 - **Not a category:** the quantity gives no `categories`, and its role is not `categorical`. Both validators hold
   this of a quantity today.
-- **Signed or directed:** the quantity states its sign convention in `sign`, in words, or says `directed`. *The
-  lane's choice, open to the lead,* for what "signed" is read from. Two facts stand behind it. Revisions 1.6 and
+- **Signed or directed:** the quantity states its sign convention in `sign`, in words, or says `directed`. The
+  lane's choice for what "signed" is read from, approved by the lead on 9 December 2026. Two facts stand behind it. Revisions 1.6 and
   1.7 read no `sign` of a quantity: the fixtures write one, in words, and both validators pass it over. And
   revision 1.7 holds `directed` to quantities all of whose entities are junctions (`SURFACES.md`), which the body
   and its turning parts are not. So as things stand only `sign` can say it on a track that a `places` entry may
@@ -181,7 +187,9 @@ for the taxon, that the declared shape's size is one the file's organism can hav
 is `mount` stands on the declared shape's surface. Where it has no model of the kind, or no file for the taxon, it
 says so and draws the declared shapes (answer 1). Where it draws the model, it says on the page which sizes are
 the run's and which are the species file's, marks each part the run did not record as an illustration, and keeps
-the run's declared shapes one press away (answer 4).
+the run's declared shapes one press away (answer 4). **A part the viewer draws answers a press with the entity its port
+binds, and what the model draws that no port binds is the picture's own and says so** (`MODELLED_PARTS.md`, answer
+7). It needs no field.
 
 ## What the convention could not know
 
@@ -234,7 +242,7 @@ Found while building the first model on the convention (`src/bodies/binding.js`)
 
 ## Further displays
 
-The built display is `tint`: a place takes the colour of a quantity's value on the scale the view already makes.
+The built displays are `tint` (a place takes the colour of a quantity's value on the scale the view already makes), `level` and `beads` ("Built", below).
 The library holds the displays in one table (`PLACE_DISPLAYS`, `src/bodies/body_model.js`), and a model's place
 names its display, so each of these is one entry there and one method of the model that has the place:
 
@@ -254,8 +262,8 @@ names its display, so each of these is one entry there and one method of the mod
   takes its colours face by face.
 - **A machine closer in.** The Machines side draws the flagellar motor from its own file at three levels of
   detail, and its builder can be turned by any angle (`buildMachine`, `src/lenses/machine_parts.js`). At a
-  turning part's foot it would be turned by the same recorded phase. What it needs first is said in
-  `VIEWER_AND_PACKAGER.md`, section 9.
+  turning part's foot its parts that turn are turned by the same recorded phase, and its other parts stand: built on
+  the view's side (`VIEWER_AND_PACKAGER.md`, section 17.6), where a body's entry names its organism.
 
 ## Names proposed
 
@@ -339,7 +347,7 @@ above, in the place named.
 - **`foot: "mount"` stays refused on a frame declared an illustration** (answer 6). Nothing is added: the
   validators' list already had it, and now names the answer.
 
-**The lane's choice, open to the lead:** what a validator reads as "signed" for `beads`. It is the quantity's
+**The lane's choice, approved by the lead on 9 December 2026:** what a validator reads as "signed" for `beads`. It is the quantity's
 `sign`, in words, since revision 1.7 holds `directed` to quantities of junctions and no revision reads `sign` yet
 ("What is read for `beads`").
 
@@ -352,7 +360,7 @@ text, or taken as 83333 by both?
 > `83333.0` in the Python recorder while accepting whole-number values in JSON/JS reader validation.
 
 So the type's test of answer 1 is the recorder's, on what a producer hands it, and a validator judges a taxon in a
-document as it judges every other whole number, by its value. **The lane's reading, open to the lead:** the
+document as it judges every other whole number, by its value. **The lane's reading, approved by the lead on 9 December 2026:** the
 tools' validator, which reads the same JSON as the reader, takes `83333.0` as 83333 too, so that the two
 validators give one verdict on one package.
 
@@ -372,6 +380,72 @@ what no validator holds. The sentence now says so.
   (`VIEWER_AND_PACKAGER.md`, section 9).
 
 None of those is changed here.
+
+## Built
+
+**Built as data, 9 December 2026, on the branch `spatial-replay-20-body-models` made from the lane's integration branch
+`spatial-replay-20` at `090400216`: step 8 of revision 2.0.** What a package declares is in the
+contract's text (`visualizer/schema/SPATIAL_REPLAY.md`, "Body models"), in the specification (sections 4, 6.1, 8.1 and
+12.6) and in the name table; the view's drawing from it is built (the view's paragraphs in this section), and the convention binds only a run
+that lists no `body_models`.
+
+- **The contract.** A view's `body_models`, optional; a view that lists any requires `body_model@1`
+  (`capability.undeclared`); every other breach is `body.model`, but an origin of no kind (`origin.kind`) and a number
+  past 64 bits (`value.finite`). Both validators hold one verdict and the same codes on every row of the suite and on
+  every value of the step's sweeps.
+- **The registry of kinds** is in the contract's one name table (answer 6): `body_kinds`, each kind with the ports it
+  requires, the forms its shape may take, the surfaces it may stand for, its parts' roles and its places, each place
+  of the body or of its parts with the displays it takes; and `body_displays`, each display with the roles of a
+  quantity it takes and whether it asks for a signed one. The engine's table (`spatial_replay_contract.py`), the
+  registry file (`visualizer/schema/spatial_replay/registry.json`) and the reader's copy (`src/spatial/contract.js`)
+  are held equal. The first kind is `rod_bacterium`, as the table of ports above has it (its required ports, its
+  shape's form and what it may stand for, the role `flagellum`, its four places and the display each takes: approved by the lead on 9 December 2026);
+  **the display each place takes** is the lane's choice, approved by the lead on 9 December 2026: `envelope` and `filament` a `tint`, `cytoplasm` a
+  `level`, `motor` `beads`, as the viewer's library draws each place (`src/bodies/rod_bacterium.js`). A `tint` takes a
+  level or a category (`state`, `categorical`); `level` a level; `beads` a rate that is signed (its `sign` in words)
+  or `directed`, and no category (the roles each display takes, and "signed" read so: approved by the lead on 9 December 2026).
+- **A taxon, held by its value** (the lead's ruling of 8 December 2026, and the brief of step 8): a whole number from
+  1 to the whole-number limit, `83333.0` and `1e0` read as 83333 and 1 by both validators; `true`, `false`, words, a
+  fraction, 0 and a negative number refused. It is held where it stands on a body model (`body.model`), and also on
+  an entity (`entity.field`) and on a subject (`manifest.field`): the contract read neither before, and the recorder
+  already held both to an exact `int` (D487). That the validators hold the two is **the lane's choice, approved by the lead on 9 December 2026**:
+  a validator that passed them over would let a package say `"taxon": true` of an entity where the recorder refuses
+  it. The recorder keeps `check_taxon`, an exact `int`, on all three.
+- **The recorder** writes a view's `body_models` as the producer gives them, works out `body_model@1` itself, and
+  refuses, with `RecordingRefused` and the validators' words, a body model they would refuse ("the body models of
+  ... are not sound: ..."). The packager carries them unchanged into the play view.
+- **The reader** keeps a body's model as the view's binding needs it: `run.bodyModel(entityId)` and
+  `run.bodyModels()` (`src/spatial/modelled.js`). Each binding answers one of the convention's guesses ("What the
+  convention could not know"): `entity` the one entity a recorded pose moves (1); `pose.frame` the frame a rigid pose
+  moves from the world; `shape.representation` the first capsule of the entity in its frame, and so which declared
+  shapes the model hides (7); `shape.standsFor` the cell membrane taken (2); `taxon` the factor of two (3);
+  `turning[].role` every frame hung by a phase taken as a flagellum (4); `turning[].leaves` the end that faces away at
+  the mount (5); `turning[].foot` the mount read from the frame's origin (10); `places[]` any quantity of the body on
+  the envelope and any of the parts on the threads (6, `placeOf`); and `turning[].state` an eleventh, not in the ten:
+  the first quantity with categories that records the part. A thread's form (8) and a state's words (9) are answered by
+  no field. A test holds the moving rod's model to what the convention works out where both answer.
+- **The fixtures.** `moving-rod` declares its rod's model with every part standing on its mount (`foot: "mount"`),
+  and `schematic-mounts` with every part placed (`foot: "placed"`), its mounts being illustrations; each sentence of
+  the validators' list above has a breach row in the suite. `bodies-in-medium` declares a model of each of its 32
+  bodies.
+- **A press on a part the viewer draws** answers with the entity its port binds, and what the model draws that no
+  port binds says that it is the picture's own (`MODELLED_PARTS.md`, answer 7): in the list of what a viewer holds,
+  above, and in the contract's text.
+- **What the merge must do on the view's side.** The page refuses a run that requires a capability its own list
+  (`DRAWS`, `src/lenses/spatial.js`) does not hold, so until the view adds `body_model@1` there it refuses
+  `moving-rod`, `schematic-mounts` and `bodies-in-medium`, all of which now require it, and the view's own `rods-many`,
+  which gives a model to its first rod alone.
+  The reader's list (`SUPPORTED`) holds it (approved by the lead on 9 December 2026). It was added to the view's list at the merge of step 8, and the binding reads the declared model
+  (`run.bodyModel`) before the convention since `spatial-replay-20-many-bodies-2`; the convention stays only for runs
+  that list no entries. `bodies-in-medium` requires `field_exchange@1` too,
+  which `DRAWS` does not hold yet (the view draws no exchange): the page opens it only once the view draws an
+  exchange, or lists the capability as one it shows in words.
+
+**The view's drawing from it, built 9 December 2026 (`spatial-replay-20-many-bodies-2`).** The binding reads each entry before anything else (`bindRun`, `src/bodies/binding.js`); the convention binds only a run that lists none, and the page says it guessed. One model draws every body of an arm, with one drawing per kind of part, each body and each turning part an instance. A part the model draws that no port binds answers a press with an id of its own, which says it is the picture's own. `body_model@1` in `DRAWS` is held by a row that fails if the binding goes back to guessing.
+
+**Built in the view, 10 December 2026, on the branch `spatial-replay-20-many-bodies-3`.** A package whose entries name a kind the viewer has a model of and a taxon it holds a species file for opens drawn by that model, the legend saying which sizes are the run's and which the file's; one whose entries name no taxon, or one the viewer holds no file for, opens with its declared shapes and the card says why (answer 1), and `body=shapes` in the address asks for the declared shapes. The displays `level` and `beads` are drawn (`PLACE_DISPLAYS`, `src/bodies/body_model.js`): a level fills the cytoplasm along the cell's length to the value's share of its scale, inside an envelope left glass, and a value past the scale's ends is drawn as no level; beads cross the envelope at each motor, as many as the value's share of the scale's largest magnitude (eight at most), moving out where it is positive and in where it is negative as the playhead moves, which the legend says is the picture's own way of showing the sign, quoting the run's words for it; a quantity that states no sign is drawn with no beads. What the model draws that no port binds is outlined as it is pressed and says that it is the picture's own (answer 7). Not built then: the motor drawn as the Machines side draws it (built on `spatial-replay-20-motor`, in the paragraph below), and a place showing a quantity that lists members, which both validators refuse.
+
+**The machine at a turning part's foot, built on the view's side, 10 December 2026, on the branch `spatial-replay-20-motor` made from `spatial-replay-20` at `fb25a452f`** (`VIEWER_AND_PACKAGER.md`, section 17.6). Nothing in the contract changes: the place `motor` and the ports bind as above. Where a body's entry names its organism (`taxon`) and the viewer's species file for that organism names a machine at a flagellum's foot whose own file the viewer reads and which holds, a body drawn whole and near has that machine at each thread's foot in place of the plain drum, from the Machines side's own builder at its level "Parts": every size the machine file's, unscaled, none the run's; the file's envelope, its swept forms, its arrow and its start of the filament not drawn; its hook straight along the turning axis. Its parts that the file names as the rotor turn with the thread by the part's recorded angle and nothing else, and its other parts stand still at the foot. A press on a part that turns answers with the turning part's own entity, which its port binds (the machine is that part's foot), and a press on a part that stands is the picture's own and names that part a press away (`MODELLED_PARTS.md`, answer 7); a `beads` display at `motor` stands on the machine as drawn. Where the run names no organism, the species file names no machine, or the machine's file cannot be read or does not hold, the drum stays and the view says which. Point 10's note holds for it too: the machine stands along the axis its part turns about, as the thread does, so on a mount whose axis leans from the surface it leans in the envelope, and the view says so.
 
 ## Not in this proposal
 
