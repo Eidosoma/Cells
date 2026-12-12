@@ -206,7 +206,29 @@ export class SpatialCard {
         h("option", { value: "", selected: !view.bodies.id }, `The run's own recorded shapes`),
         ...choices.map((choice) => h("option", { value: choice.id, selected: view.bodies.id === choice.id, disabled: !choice.offered, title: choice.why ? `This run cannot be drawn with it: ${choice.why}.` : `The viewer's model of ${choice.label}: an illustration, moved as the run recorded` }, `The viewer's model of ${choice.label}${choice.offered ? "" : ": does not fit this run"}`))
       )
-    ), view.bodies.id ? h("p", { class: "sp-drawn-says" }, "An illustration, moved by the run's recorded pose and angles. The legend says what is the run's.") : null, refused];
+    ), view.bodies.id ? h("p", { class: "sp-drawn-says" }, "An illustration, moved by the run's recorded pose and angles. The legend says what is the run's.") : null, this.threadsControl(), refused];
+  }
+
+  /**
+   * "Threads", while a model is drawn (section 19.7): as their motors turn (each thread in its form, a bundle by rule: the
+   * picture's own, the standard where the species' file gives the forms) or rigid, as the run turns them (the one helix of
+   * before). Where the file gives no forms, the card says so and offers nothing.
+   */
+  threadsControl() {
+    const view = this.view, threads = view.bodies.threadsOf?.();
+    if (!threads) return null;
+    if (!threads.given) return h("p", { class: "sp-threads-says" }, `Threads: rigid: ${threads.why}.`);
+    return h(
+      "label",
+      { class: "sp-choice sp-threads" },
+      h("span", {}, "Threads"),
+      h(
+        "select",
+        { class: "run-select", "aria-label": "Threads", onchange: (event) => view.setThreads(event.target.value) },
+        h("option", { value: "forms", selected: threads.mode === "forms", title: "Each thread in the form its motor's recorded turning calls for, and the threads whose motors turn the way the species swims in a bundle behind the body: the picture's own, from the species' file" }, "As their motors turn: forms and a bundle, the picture's own"),
+        h("option", { value: "rigid", selected: threads.mode === "rigid", title: "Each thread the one rigid helix of before, turned by its part's recorded angle" }, "Rigid, as the run turns them")
+      )
+    );
   }
 
   /**

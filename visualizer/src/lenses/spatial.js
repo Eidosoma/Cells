@@ -1468,6 +1468,17 @@ export class SpatialLens {
   }
 
   /**
+   * How the threads of a body model are drawn (section 19.7): "forms" (each in its form, a bundle by rule, the picture's
+   * own) or "rigid" (as the run turns them). The models' scenes are made again; the address keeps it in the model's word.
+   */
+  setThreads(mode) {
+    if (!this.bodies.setThreads(mode)) return;
+    this.rescale(true);
+    this.onAddress?.();
+    this.onChrome?.();
+  }
+
+  /**
    * The picture's scale as it now should be: fitted to everything the runs' shapes pass through, or, while a body model
    * is drawn and a part it draws is kept in the middle, to the model (spatial_body.js). Where it changed, or with
    * `remake`, the scenes are made again at it and the state is shown again. Returns whether they were.

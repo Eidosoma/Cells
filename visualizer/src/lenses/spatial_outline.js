@@ -95,9 +95,11 @@ export class Outline {
     let hull = this.hulls.get(mesh);
     if (hull) return hull;
     if (own) {
-      // Its form, each piece placed on the processor at each placing (follow), in the model's own coordinates.
-      const made = own.model.ownHull(own.what, own.entity);
-      hull = { own, mesh: new T.InstancedMesh(made.geometry, this.plain, Math.max(1, made.most)) };
+      // Its form, each piece placed on the processor at each placing (follow), in the model's own coordinates. A form the
+      // model moves on the graphics card (a thread in its forms: `vertex`, with its own `uniforms`) is drawn by the
+      // model's own text about the outline's push along the normal, and keeps that material.
+      const made = own.model.ownHull(own.what, own.entity), material = made.vertex ? this.material(made.vertex(PROJECT), { ...this.uniforms, ...(made.uniforms ?? {}) }) : null;
+      hull = { own, material, mesh: new T.InstancedMesh(made.geometry, material ?? this.plain, Math.max(1, made.most)) };
       hull.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     } else if (crowd) {
       // A member's own row, or every member's: the population's own uniforms, its form's geometry with one row of its own.
@@ -286,6 +288,7 @@ export class Outline {
     for (const hull of this.hulls.values()) {
       this.root.remove(hull.mesh);
       if (hull.crowd) (hull.one.dispose(), hull.mesh.material.dispose());
+      hull.material?.dispose();
     }
     this.plain.dispose();
     this.hulls.clear();

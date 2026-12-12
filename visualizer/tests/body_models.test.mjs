@@ -85,7 +85,9 @@ test("the registry: one table of models, each a kind of body that names no speci
   assert.equal(bodyChoice("no-such-model.ecoli", SCENE.species), null);
   assert.deepEqual(bodyChoices([]), [], "a scene with no species offers no model");
   // The model's code names no species: its choices come from the scene alone.
-  for (const file of ["body_model.js", "binding.js", "registry.js", "rod_bacterium.js", "foot_machine.js"]) assert.ok(!/coli|ecoli|Escherichia/i.test(readFileSync(path.join(ROOT, "src", "bodies", file), "utf8")), `${file} names a species`);
+  for (const file of ["body_model.js", "binding.js", "registry.js", "rod_bacterium.js", "foot_machine.js", "filament_forms.js", "thread_forms.js"]) assert.ok(!/coli|ecoli|Escherichia/i.test(readFileSync(path.join(ROOT, "src", "bodies", file), "utf8")), `${file} names a species`);
+  // Nor a form of a flagellum: the forms, their names and their sizes are the species' file's (section 19).
+  for (const file of ["rod_bacterium.js", "filament_forms.js", "thread_forms.js"]) assert.ok(!/semi-coiled|curly/i.test(readFileSync(path.join(ROOT, "src", "bodies", file), "utf8")), `${file} names a form`);
   // Its ports: a pose, turning parts with a phase and a state where one is recorded, and places for quantities, each display built.
   assert.equal(RodBacterium.ports.pose, true);
   assert.deepEqual({ ...RodBacterium.ports.turning }, { least: 1, most: Infinity, phase: true, state: "optional" });
@@ -182,7 +184,9 @@ test("sizes to scale from the species' file: the envelope's shells, each thread,
   assert.deepEqual(choice.params.flagellum, flagellum);
   assert.deepEqual(choice.params.parts.envelope, parts.envelope);
   assert.equal(choice.params.machine.file, "machines/ecoli.flagellar-motor.json");
-  const model = new RodBacterium({ params: choice.params, bindings: [binding] }), form = model.forms[0];
+  // The rigid helix, the way back (VIEWER_AND_PACKAGER.md, section 19.7), whose sizes this holds; the threads in their forms
+  // are held in tests/flagella_forms.test.mjs, and their reach below.
+  const model = new RodBacterium({ params: choice.params, bindings: [binding], threads: "rigid" }), form = model.forms[0];
   // The rod is the run's own capsule, 1,500 between its ends' middles and 500 round: 2,500 nm long and 1,000 across,
   // which is also what the file draws (2.5 µm by 1 µm): the cell's frame is then the Scope view's own.
   assert.deepEqual([model.span, form.shape.length_um, form.shape.across_um], [2500, cell.shape.length_um, cell.shape.across_um]);
@@ -196,6 +200,11 @@ test("sizes to scale from the species' file: the envelope's shells, each thread,
   near([model.thread.length, model.thread.radius * 2], [middle(flagellum.length_um) * 1000, middle(flagellum.width_nm)], 1e-9);
   near([model.thread.length, model.thread.radius], [7500, 15], 1e-9);
   assert.ok(model.reach > 1250 + 7500 && model.reach < 1250 + 7500 + 250, "the model reaches as far as a thread's tip");
+  // In their forms (the standard where the file gives them) a thread is its hook longer and its widest form's helix wide:
+  // the file's 50 nm and the semi-coiled form's 0.25 µm, read from the file here.
+  const shaped = new RodBacterium({ params: choice.params, bindings: [binding] }), widest = Math.max(...flagellum.forms.map((one) => one.radius_um ?? one.across_um / 2)) * 1000;
+  near([shaped.reach], [1250 + 7500 + flagellum.hook.length_nm + widest], 1e-9);
+  shaped.dispose();
   // The whole cell, built: the hairs and the ribosomes the file counts, each at the file's size, each drawn once for
   // each body (here one: each piece an instance).
   model.setLevel(1);
@@ -248,7 +257,8 @@ test("a part turns by its recorded phase and no more: each thread stands in its 
   // Bound by the convention (every shape of a bound entity stands for nothing drawn), as a run that lists no entries is.
   const rod = await open("moving-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species), bindings = [bindByConvention(rod)];
   const scale = 0.002, origin = [40000, -20000, 5000];
-  const body = new BodyScene(rod, choice, bindings), scene = new ArmScene(rod, { scale, colours: COLOURS, body });
+  // The rigid helix, the way back (section 19.7): each thread one form along +y, held point by point to the fixture's rule.
+  const body = new BodyScene(rod, choice, bindings, { threads: "rigid" }), scene = new ArmScene(rod, { scale, colours: COLOURS, body });
   const model = body.model;
   // The shapes the package declares for the rod and its parts are not drawn; their places are still read.
   assert.equal(scene.forms.size, 0);
@@ -339,7 +349,7 @@ test("a part turns by its recorded phase and no more: each thread stands in its 
   // cap's centre (-750, 0, 0) towards the mount 725 nm from it, so (-750 - 10,500/29, (10,000/29) cos a,
   // (10,000/29) sin a) for part k at a = 72 k degrees, 225 nm from the mount. The thread is turned by the recorded
   // phase about the axis through that foot, and no more; the foot's drum and what the thread sweeps stand there too.
-  const loose = await open("schematic-mounts", "rates-1"), placed = new BodyScene(loose, choice, [bindByConvention(loose)]), other = new ArmScene(loose, { scale, colours: COLOURS, body: placed }), moved = placed.model;
+  const loose = await open("schematic-mounts", "rates-1"), placed = new BodyScene(loose, choice, [bindByConvention(loose)], { threads: "rigid" }), other = new ArmScene(loose, { scale, colours: COLOURS, body: placed }), moved = placed.model;
   const round = (k) => (2 * Math.PI * k) / 5;
   const footOf = (k) => [-750 - 10500 / 29, (10000 / 29) * Math.cos(round(k)), (10000 / 29) * Math.sin(round(k))];
   for (let k = 0; k < 5; k += 1) {
@@ -380,7 +390,8 @@ test("a part turns by its recorded phase and no more: each thread stands in its 
 });
 
 test("the levels of detail follow the body's size on the screen: a silhouette, the whole cell with its threads as lines, then as tubes; a model with a machine to show has one level more", async () => {
-  const rod = await open("moving-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species), bindings = [bindByConvention(rod)], model = new RodBacterium({ params: choice.params, bindings });
+  // The rigid helix, the way back (section 19.7), whose objects this counts; the threads' forms add theirs (flagella_forms.test.mjs).
+  const rod = await open("moving-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species), bindings = [bindByConvention(rod)], model = new RodBacterium({ params: choice.params, bindings, threads: "rigid" });
   // The fourth, the machine at each foot, is shown only where a body has one to show (tests/spatial_body_models.test.mjs):
   // a run bound by the convention names no organism, so it never asks for it, however near.
   assert.deepEqual(RodBacterium.levels.map((level) => [level.id, [...level.layers]]), [["far", ["silhouette", "lines"]], ["whole", ["whole", "lines"]], ["near", ["whole", "tubes"]], ["motor", ["whole", "tubes", "motors"]]]);
@@ -572,7 +583,7 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   assert.equal(fact("Drawn as"), "The viewer's model of E. coli, a rod-shaped bacterium with flagella: an illustration, not a run. The run's own shapes (capsule (an illustration), marker (an illustration)) are a press away, under “Drawn as” on the card.");
   assert.equal(panel.plain, "Invented numbers · no run of Cells' engine. Nothing here is a finding.");
   assert.equal(panel.sections[0].title, "The model drawn · Illustration: not a run");
-  assert.deepEqual(panel.sections[0].items.map((item) => item.label), ["What it is", "What the run records of it", "What the run's entry binds", "The rod", "Its envelope", "Its flagella", "Type 1 fimbriae", "Its ribosomes", "Its chromosome", "What the run does not record", "The picture's own choices", "Sources of its sizes"]);
+  assert.deepEqual(panel.sections[0].items.map((item) => item.label), ["What it is", "What the run records of it", "What the run's entry binds", "The rod", "Its envelope", "Its flagella", "Type 1 fimbriae", "Its ribosomes", "Its chromosome", "Its threads' forms", "What the run does not record", "The picture's own choices", "Sources of its sizes"]);
   assert.equal(panel.sections[0].items[2].lines[0], "The run's entry “rod-0-model” binds this part: a flagellum, its frame “part-1-frame”, leaving along +axis, its foot on its mount, its state the track “part-state”.");
   assert.match(panel.sections[0].items[1].lines[0], /^This part's angle and its state:/);
   assert.ok(!panel.sections[0].items.some((item) => item.label === "Where its foot stands"), "its mount is recorded: the foot stands on it, and nothing more is said");

@@ -184,7 +184,9 @@ test("32 bodies with five turning parts each, drawn by their models: one drawing
     one.setLevel(level);
     assert.equal(drawn(), drawnOf(one) + (WHOLE_SLOTS - 1) * one.forms[0].wholeSets[0].length, `at the level ${model.levelId}, 32 bodies are drawn with as many objects as one, and a whole cell for each of ${WHOLE_SLOTS} slots`);
   }
-  assert.ok(drawn() <= 16 + (WHOLE_SLOTS - 1) * one.forms[0].wholeSets[0].length, `${drawn()} objects in all`);
+  // (And where the species' file gives a flagellum's forms, three more: the threads in their forms as a line and as a tube,
+  // and the room they turn in, VIEWER_AND_PACKAGER.md, section 19.5.)
+  assert.ok(drawn() <= 16 + (model.threadForm ? 3 : 0) + (WHOLE_SLOTS - 1) * one.forms[0].wholeSets[0].length, `${drawn()} objects in all`);
   one.dispose();
   model.setLevel(0); // far: what a press meets is the envelope and a thread's room
   scene.place(t, "at", [0, 0, 0]);
@@ -509,7 +511,9 @@ test("a body a few pixels on the screen, or wholly off it, is placed whole by th
   /** The lens on a package, its bodies drawn by the model, its one scene given a screen seen through `camera`. */
   const lensOn = async (resolver) => {
     const lens = await built(new SpatialLens(null, null, { resolver, document: null, species: SCENE.species, autoplay: false }));
-    lens.setBody(ID);
+    // The rigid helix, the way back (section 19.7): this rule spares the view's own swept forms about each part's axis; in
+    // their forms the model's own room about each thread is spared by the same rule (tests/flagella_forms.test.mjs).
+    lens.setBody(`${ID};threads=rigid`);
     const arm = lens.arms[0];
     await arm.run.prepare(0.25);
     lens.seek(0.25);
