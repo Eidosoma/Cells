@@ -1007,8 +1007,15 @@ the two validators, the packager, the fixtures' maker, `tests/spatial_replay.tes
 A package enters a release by a tracked list, never by standing in a folder.
 
 - **The list**, `data/site/packages.json` (`cells.visualizer.site_packages@1`), names each package the site carries: its
-  id on the site, and where it is made from in the checkout, either a source package under `tests/engine-packages/` or a
-  fixture of the fixtures' maker by its name. As it ships it names two:
+  id on the site, and where it is made from in the checkout. That is one of three places:
+  - a source package under `tests/engine-packages/` (`"from": { "source": "tests/engine-packages/<name>" }`);
+  - a fixture of the fixtures' maker, by its name (`"from": { "fixture": "<name>" }`);
+  - the one source package a maker of the checkout writes (`"from": { "maker": "tools/<name>.py" }`, a Python tool
+    directly under `tools/`, by a plain name; since 12 December 2026).
+
+  An entry may also say `"listed": false` (below, "A package carried and not listed"); absent, it is listed. A `listed`
+  that is not `true` or `false`, or a maker anywhere but directly under `tools/`, is refused as the list is read. As it
+  ships the list names two, both listed:
 
   | Id on the site | Made from | What it is |
   | --- | --- | --- |
@@ -1016,9 +1023,14 @@ A package enters a release by a tracked list, never by standing in a folder.
   | `bodies-in-medium` | the fixture `bodies-in-medium` | The whole picture: 32 bodies in one medium, its document of hints with the four additions to an opening, invented numbers, said to be an example by its own manifest. It is the fixture as the maker writes it, not the variant that names an organism |
 
 - **The step that makes them**: `node tools/make_site_packages.mjs --out DIR` (`tools/lib/site_packages.mjs`,
-  `makeSitePackages`). Each package is packed by the packager (`tools/pack_replay.py`), from its source package or from
-  the fixture the maker writes. They are the packager's own play packages: nothing is computed and nothing is filled in.
-  DIR then holds exactly the list's packages.
+  `makeSitePackages`). Each package is packed by the packager (`tools/pack_replay.py`), from its source package, from
+  the fixture the fixtures' maker writes, or from what a maker writes. A maker is run as the fixtures' maker is,
+  isolated (`python3 -I tools/<name>.py <folder>`), and given an empty folder of its own. It must write exactly one
+  source package there, in a folder of its own. Anything else it leaves is refused in words: no package, two, or a file
+  beside the one. The package it writes is then held to everything the others are held to; nothing is loosened for it.
+  They are the packager's own play packages: nothing is computed and nothing is filled in. DIR then holds exactly the
+  list's packages. `--makers DIR` stands for the checkout's `tools/` where a list names a maker. A test or a check gives
+  it, for a maker of its own written into its scratch; the site's own list never needs it.
 - **The staging**: `tools/stage_site.mjs --packages DIR`, or `--no-packages` for a release that carries none (one of the
   two is asked for wherever the list names packages). Before anything is written, each package is held
   (`sitePackages`) to:
@@ -1032,12 +1044,16 @@ A package enters a release by a tracked list, never by standing in a folder.
 
   A package in the staged folder (the artifact's) is refused by name, as before. Then each package is copied to
   `r/<id>/packages/<package>/`. `packages/index.json` is written by `listPackages` of `tools/serve.mjs`, the function the
-  local server lists with, run on the folders as they stand in the release, so the two lists cannot drift. Every file of
-  every package is in `release.json` with its bytes and SHA-256, as every file of a release is. `release.json` also says
-  which list it was (its digest), the caps, and each package's id, title, terms and size.
-- **What the release says of them.** `llms.txt` has a section, "Replay packages": each package by its title and its
-  address, whether it is an example, its terms and its manifest. Their files are said by format with the rest. The
-  sitemap names the root alone, as it names no card and no file: every page's canonical address is the root.
+  local server lists with, run on the folders as they stand in the release, so the two lists cannot drift. The release
+  names the packages it carries and does not list, and the function gives each of those with `"listed": false`; the
+  local server names none. Every file of every package is in `release.json` with its bytes and SHA-256, as every file
+  of a release is. `release.json` also says which list it was (its digest), the caps, and each package's id, title,
+  terms, size and `listed`, with a sentence on what not listed means.
+- **What the release says of them.** `llms.txt` has a section, "Replay packages": each package the release lists, by
+  its title and its address, whether it is an example, its terms and its manifest. Their files are said by format with
+  the rest. A package carried and not listed is named nowhere in `llms.txt`, nor are its files: the section on the files
+  says that such a package's files are left out there and listed in `release.json`. The sitemap names the root alone,
+  as it names no card and no file: every page's canonical address is the root.
 - **The cap.** `PACKAGE_CAP_BYTES` is 256 MiB a package (its files' bytes as they stand), and
   `RELEASE_PACKAGES_CAP_BYTES` is 1 GiB for all of one release's packages together, four at the cap. The site keeps
   three releases, each with its own copy, so at most 3 GiB of packages, with their compressed copies beside them. Both
@@ -1058,8 +1074,9 @@ A third kind of page, an unlisted experiment's, is below ("Unlisted experiments"
 
 - lists the packages staged with it on the Experiments landing, above the first path's cards, under "Replays in 3D".
   Each is listed by its own title, with its words of an example where its manifest says it is one
-  (`src/ui/landing.js`, `stagedSection`). `package=<id>` in the address opens one, and the page writes `package=` for
-  those packages only;
+  (`src/ui/landing.js`, `stagedSection`). A package its list gives with `"listed": false` is left out
+  (`listedPackages`). `package=<id>` in the address opens any package the release carries, listed or not, and the page
+  writes `package=` for those packages only;
 - offers neither open action: no folder of this machine, and no package by an address. A package the release's list
   does not name is refused in words as it is read ("This page carries no package “…”: it plays only the packages
   published with it"), and nothing of it is fetched (`stagedOnly`);
@@ -1082,6 +1099,38 @@ A package's files are fetched at `packages/<id>/…`, relative to the page. On `
 folder. On the root page, its `<base href="/r/<id>/">` sends the same fetches into the same folder, and keeps sending
 them there after the pointer has moved on. A shared link `?lens=experiments&package=<id>`, with the viewer's other
 words, opens cold at both.
+
+### A package carried and not listed (the owner's decision of 12 December 2026)
+
+The owner will look at a demonstration package on a candidate release by its link, and decided: "lets not put this one
+in the menu but all the code around it can be public". A list entry that says `"listed": false` gives such a package.
+
+- **It is carried as every other.** It is made, held to the same terms, caps and checks, and copied to
+  `r/<id>/packages/<package>/`. Every file of it is in `release.json` with its bytes and SHA-256.
+- **It plays by its address**, `?lens=experiments&package=<package>`, cold, at `/r/<id>/` and at the root page. The
+  page writes `package=` for it as for the others, and its card says what it says of any staged package.
+- **How the page knows it may play it.** The release's `packages/index.json` gives it, with `"listed": false`. The
+  page's guard (`stagedOnly` in `src/ui/viewer.js`) lets it read any package that list gives, as before. The landing
+  leaves out every entry given with `"listed": false`.
+- **It is listed nowhere a visitor or a reader of the site is led**: not on the Experiments landing, not in
+  `llms.txt` (neither the package nor its files), not in the sitemap.
+- **It is not secret.** `release.json` names it, as a package carried and not listed, and names its files, since a
+  release hides no file it serves. `packages/index.json` names it, and anyone who has the release's files can find it.
+  A link to it can be shared. On the local page nothing changes: it lists its own server's packages, every one.
+
+It is not an unlisted experiment (below). That is a package **marked private**, outside every release, opened by a
+link no file of the site names. This is a public package of the release, left off its lists and named in its records.
+
+For a maker of the checkout, the entry the lead adds on the merged head is of this form (`id` and `why` the lead's):
+
+```json
+{
+  "id": "demo-swimmers",
+  "from": { "maker": "tools/make_demo_swimmers.py" },
+  "listed": false,
+  "why": "A demonstration with invented numbers, looked at by its link: not on the landing (the owner's decision of 12 December 2026)."
+}
+```
 
 ### Compression and caching
 
@@ -1133,12 +1182,14 @@ every file of that package, from the release's own folder, and nothing of anothe
 holds them too:
 
 - **Without a browser.** `packages/index.json` as served is `listPackages`'s own list of the folders that stand in the
-  release, and names exactly the packages `release.json` says were carried. Both pages' host profile names
-  `packages/`, and no page of the release carries the local server's word. `llms.txt` names each package by its title,
-  its address and its manifest. The release matches its `release.json`.
-- **In the browser, at the root page and at `/r/<id>/`.** The Experiments landing lists exactly the carried packages,
-  each by its title and its words of an example, with no open action (no folder, no file input, no words of this
-  machine), and the page says it is not local; a press on a listed package opens it. Each package, opened cold at its
+  release (told which are not listed), and names exactly the packages `release.json` says were carried. Both pages'
+  host profile names `packages/`, and no page of the release carries the local server's word. `llms.txt` names each
+  package the release lists by its title, its address and its manifest. A package carried and not listed is given with
+  `"listed": false` by `packages/index.json` and by `release.json`, and `llms.txt` and the sitemap name it nowhere (its
+  address, its folder, or its title where no listed package or card has it). The release matches its `release.json`.
+- **In the browser, at the root page and at `/r/<id>/`.** The Experiments landing lists exactly the packages carried
+  and listed (none that is not listed), each by its title and its words of an example, with no open action (no folder,
+  no file input, no words of this machine), and the page says it is not local; a press on a listed package opens it. Each package, opened cold at its
   address: its first picture drawn, every run's whole check ended sound, played (the playhead moves, and the address
   names the package and stays where it was); every file a player reads fetched from the release's own folder, the root
   page's through its base address, nothing of another package, no file missing; no host but the site's own, no console
@@ -1157,6 +1208,10 @@ holds them too:
   | A package marked private put into the release's `packages/` and its list by hand, after staging | The release's own check, and the page: the reader refuses it in `stagingRefusal`'s words (the second door) |
   | A package that states no licence, put there in the same way | The release's own check, and the page, in its words |
   | A package put into `packages/` that the release's list does not name | The release's own check, and the page: refused unread, nothing of it fetched |
+  | A package carried and not listed, its line written into `llms.txt` | The check's rule of what names a package (its address, its folder, its title) |
+  | The same package's address written into the sitemap | The same rule |
+  | Its mark (`"listed": false`) taken out of a copy of the release's list | The landing then lists it, which the landing's row finds |
+  | A package marked private, put into `packages/` and its list as not listed | The page refuses it by its address, as before |
   | The local server's word (`<meta name="cells-packages">`) written into the release's root page | The release's own check, and the page: it does not turn local (no folder offered, its packages the release's own, the private package still refused) |
   | The artifact's page (the release's page without its host profile) | The page offers and opens no package, and fetches nothing of `packages/` |
   | The analytics script put into the unlisted page | The check: the page holds a script of analytics (its route's content policy would also block it) |
@@ -1183,7 +1238,14 @@ holds them too:
   The staging's own refusals are held in `npm test` too (`tests/stage_site.test.mjs`): a folder the list does not
   name, a file beside the packages, a file no reader reads, private, no licence, a source package, a resource changed
   after it was made (the tools' validator), a package the list names that was not made, over either cap; and the list's
-  own form.
+  own form, with a maker outside `tools/` and a `listed` that is not a boolean. There too:
+  - a maker of the test's own: exactly one package packed; none, two, or a file beside the one, each refused in words,
+    as is a maker that is not there;
+  - a release that carries it and does not list it: its files the same bytes, each in `release.json`; `release.json`
+    and `packages/index.json` give it with listed false; the landing's choice (`listedPackages`) leaves it out; the
+    local server's list is as it was;
+  - `llms.txt` and the sitemap name it nowhere. Planted and found: its line in `llms.txt`, its address in the sitemap,
+    and its mark taken out of the list.
 
 ### Two findings, for the owner
 

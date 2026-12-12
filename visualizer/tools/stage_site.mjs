@@ -44,7 +44,10 @@
 //                 function (tools/serve.mjs, listPackages) from the folders as they stand in the release. The pages' host
 //                 profile then names the folder (`packages`), and the page lists and plays those packages alone. A
 //                 package anywhere else (in the staged folder) is refused by name. --no-packages stages a release
-//                 that carries none; one of the two is asked for wherever the list names packages.
+//                 that carries none; one of the two is asked for wherever the list names packages. A package the list
+//                 marks `"listed": false` is carried as every other and plays by its address; packages/index.json gives
+//                 it with `"listed": false` (the landing leaves it out), release.json says it carried and not listed,
+//                 and llms.txt and the sitemap name it nowhere.
 //   vendor/three/<version>/   three.module.min.js and its licence, from node_modules/three, at the version the page names.
 //   vendor/fonts/             the tracked vendor/fonts/: the families' own released files, their licences and fonts.css.
 //   release.json  what the release is (cells.visualizer.release@1): every file with its bytes, SHA-256 and, for JSON, the
@@ -497,7 +500,8 @@ export const sitemapText = (date) => `<?xml version="1.0" encoding="UTF-8"?>\n<u
  * the file states one, what it found, its verdicts), the release's files by format, the contracts of the formats in the
  * repository, and the source. `files`: the release's files with their formats; `schemas`: the contracts' file names.
  * `packages`: the play packages the release carries (sitePackages), each with its address, its own words, its terms and
- * its manifest, as the cards are said; their files are said by format with the rest.
+ * its manifest, as the cards are said; their files are said by format with the rest. A package carried and not listed
+ * (`listed` false) is named nowhere here, nor are its files: release.json lists them, as it lists every file.
  */
 export function llmsText(id, words, { cards = null, files = [], schemas = [], packages = null } = {}) {
   const { about, views, meta } = words;
@@ -523,18 +527,19 @@ export function llmsText(id, words, { cards = null, files = [], schemas = [], pa
       lines.push("");
     }
   }
-  if (packages?.length) {
+  const shown = (packages ?? []).filter((pack) => pack.listed !== false), kept = (packages ?? []).filter((pack) => pack.listed === false);
+  if (shown.length) {
     lines.push("## Replay packages", "", `The play packages of the spatial replay this release carries, each opened in 3D in the ${views.find((view) => view.id === "experiments")?.label || "Experiments"} view at its address, every file of it checked by the page as it plays; [${PACKAGES_FOLDER}/index.json](${at(`${PACKAGES_FOLDER}/index.json`)}) lists them. Each is as its own manifest states it: its title, whether it is an example, and its terms.`, "");
-    for (const pack of packages) {
+    for (const pack of shown) {
       const parts = [pack.example ? `An example: ${md(pack.example).replace(/\.$/, "")}` : null, `Terms: ${md(pack.licence)}, marked ${pack.visibility}`, `Its manifest: [${PACKAGES_FOLDER}/${pack.id}/${MANIFEST_FILE}](${at(`${PACKAGES_FOLDER}/${pack.id}/${MANIFEST_FILE}`)})`, `${pack.files.length} files, ${pack.bytes.toLocaleString("en-US")} bytes`].filter(Boolean);
       lines.push(`- [${md(pack.title)}](${packageAddress(pack.id)}). ${parts.join(". ")}.`);
     }
     lines.push("");
   }
   // The files, by their format: a few listed by name; many counted, each in release.json.
-  const byFormat = new Map();
-  for (const file of files) if (file.format && file.path !== "release.json") byFormat.set(file.format, [...(byFormat.get(file.format) || []), file.path]);
-  lines.push("## Data", "", `This release's files, by format. [release.json](${at("release.json")}) (${RELEASE_FORMAT}) lists every one, with its bytes, SHA-256 and format.`, "");
+  const byFormat = new Map(), apart = (name) => kept.some((pack) => name.startsWith(`${PACKAGES_FOLDER}/${pack.id}/`));
+  for (const file of files) if (file.format && file.path !== "release.json" && !apart(file.path)) byFormat.set(file.format, [...(byFormat.get(file.format) || []), file.path]);
+  lines.push("## Data", "", `This release's files, by format. [release.json](${at("release.json")}) (${RELEASE_FORMAT}) lists every one, with its bytes, SHA-256 and format.${kept.length ? " The files of a package it carries and does not list are left out here, and listed there with the rest." : ""}`, "");
   for (const [format, paths] of [...byFormat].sort((a, b) => a[0].localeCompare(b[0]))) {
     const folders = [...new Set(paths.map((name) => (name.includes("/") ? `${name.slice(0, name.indexOf("/"))}/` : name)))].join(", ");
     lines.push(paths.length <= 12 ? `- ${format}: ${paths.map((name) => `[${name}](${at(name)})`).join(", ")}` : `- ${format}: ${paths.length} files under ${folders}, each in release.json`);
@@ -741,7 +746,7 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
     let listing = null;
     if (carried?.length) {
       for (const pack of carried) for (const name of pack.files) await copy(`${PACKAGES_FOLDER}/${pack.id}/${name}`, path.join(packages, pack.id, name));
-      listing = await listPackages(path.join(writing, PACKAGES_FOLDER));
+      listing = await listPackages(path.join(writing, PACKAGES_FOLDER), { notListed: carried.filter((pack) => !pack.listed).map((pack) => pack.id) });
       const ids = listing.map((item) => item.id);
       if (ids.length !== carried.length || carried.some((pack) => !ids.includes(pack.id))) fail(`the release's list of packages (${ids.join(", ")}) is not the packages it carries (${carried.map((pack) => pack.id).join(", ")})`);
       await put(`${PACKAGES_FOLDER}/index.json`, `${JSON.stringify({ packages: listing })}\n`);
@@ -814,6 +819,7 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
             cap_bytes: packageCap,
             release_cap_bytes: packagesCap,
             index: carried.length ? `${PACKAGES_FOLDER}/index.json` : null,
+            listed: "each package's `listed`: false for a package the release carries and does not list. It is made, held and served as every other, and plays by its address (?lens=experiments&package=<id>); the landing, llms.txt and the sitemap name it nowhere, and packages/index.json gives it with listed false. It is no secret: this record names it and its files, as it names every file the release serves",
             carried: carried.map(({ files: held, ...pack }) => ({ ...pack, files: held.length })),
           }
         : null,
@@ -844,7 +850,7 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
     log(`  three.js: ${rewritten.three.count} occurrences of ${rewritten.three.from} -> ${rewritten.three.to}`);
     log(`  fonts: ${rewritten.fonts.count} link to Google Fonts -> ${FONTS_SHEET} (${rewritten.fonts.asked.map((item) => `${item.family} ${item.weights.join("/")}`).join("; ")})`);
     log(`  the site's words: the About words and ${words.views.length} views' names, read from the staged page; the share picture ${SHARE} (${share.width} by ${share.height}, ${share.bytes.length} bytes); root files ${ROOT_FILES.join(", ")} (for --release)`);
-    log(carried === null ? "  replay packages: none (--no-packages)" : `  replay packages: ${carried.length ? carried.map((pack) => `${pack.id} (${pack.files.length} files, ${pack.bytes.toLocaleString("en-US")} bytes)`).join(", ") : "none, the site's list names none"}, from the site's list; the cap ${packageCap.toLocaleString("en-US")} bytes a package, ${packagesCap.toLocaleString("en-US")} a release`);
+    log(carried === null ? "  replay packages: none (--no-packages)" : `  replay packages: ${carried.length ? carried.map((pack) => `${pack.id} (${pack.files.length} files, ${pack.bytes.toLocaleString("en-US")} bytes${pack.listed ? "" : ", carried and not listed"})`).join(", ") : "none, the site's list names none"}, from the site's list; the cap ${packageCap.toLocaleString("en-US")} bytes a package, ${packagesCap.toLocaleString("en-US")} a release`);
     log(`  the pointer is not moved: node tools/stage_site.mjs --site SITE --id ${id} --release`);
     return { target, record };
   } catch (error) {

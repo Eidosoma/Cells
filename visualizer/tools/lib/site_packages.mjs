@@ -4,8 +4,11 @@
 // release (sitePackages, called by tools/stage_site.mjs --packages).
 //
 // A package enters a release by the list, never by standing in a folder. Each is the packager's own play package, made
-// from the checkout (a source package in the tree, or a fixture by the fixtures' maker's name), with nothing computed
-// and nothing filled in here. Before it is carried, each is held to:
+// from the checkout (a source package in the tree, a fixture by the fixtures' maker's name, or the one source package a
+// tool of the checkout writes, `{ "maker": "tools/<name>.py" }`), with nothing computed and nothing filled in here. An
+// entry may say `"listed": false`: its package is made, held and carried as every other, and plays by its address, but
+// is listed nowhere a visitor or a reader of the site is led (the landing, llms.txt, the sitemap); release.json and the
+// release's packages/index.json say it as carried and not listed. Before it is carried, each is held to:
 //   - its place on the list: a folder of the packages that the list does not name, or any other entry beside them, is
 //     refused by name; a package the list names that was not made is refused too;
 //   - its manifest's terms (src/spatial/staging.js, stagingRefusal: marked public, a licence stated) and its level (play);
@@ -43,6 +46,9 @@ const CHECKER = path.join(ROOT, "tools", "check_replay_package.py");
 const PACKER = path.join(ROOT, "tools", "pack_replay.py");
 const MAKER = path.join(ROOT, "tools", "make_replay_fixtures.py");
 
+/** Whether a list's entry is listed: true unless it says `"listed": false`. */
+export const listedOf = (item) => item.listed !== false;
+
 const fail = (message) => {
   throw Object.assign(new Error(message), { refused: true });
 };
@@ -51,10 +57,13 @@ const bytesOf = (n) => `${n.toLocaleString("en-US")} bytes`;
 
 /** A source package's place in the checkout: a relative path of plain names under tests/engine-packages/, or null. */
 const sourcePlace = (text) => (typeof text === "string" && /^tests\/engine-packages\/[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(text) ? text : null);
+/** A maker's place in the checkout: a Python tool of the viewer's directly under tools/, by a plain name, or null. */
+const makerPlace = (text) => (typeof text === "string" && /^tools\/[A-Za-z0-9]+([_-][A-Za-z0-9]+)*\.py$/.test(text) ? text : null);
 
 /**
- * The tracked list, read and held to its form: { format, packages: [{ id, from: { source } | { fixture }, why }] }, each
- * id a folder's name and given once, each from one of the two places. Returns the list with `sha256`, its bytes' digest.
+ * The tracked list, read and held to its form: { format, packages: [{ id, from: { source } | { fixture } | { maker },
+ * listed?, why }] }, each id a folder's name and given once, each from one of the three places, `listed` true or false
+ * where it is given (absent: listed). Returns the list with `sha256`, its bytes' digest.
  */
 export function readPackageList(file = PACKAGE_LIST) {
   let raw, list;
@@ -72,7 +81,8 @@ export function readPackageList(file = PACKAGE_LIST) {
     if (seen.has(item.id)) fail(`the list names ${item.id} twice`);
     seen.add(item.id);
     const from = item.from ?? {}, keys = Object.keys(from);
-    if (keys.length !== 1 || !((keys[0] === "source" && sourcePlace(from.source)) || (keys[0] === "fixture" && FIXTURE.test(from.fixture ?? "")))) fail(`the list's ${item.id} is made from neither a source package under tests/engine-packages/ nor a fixture by its name (${JSON.stringify(from)})`);
+    if (keys.length !== 1 || !((keys[0] === "source" && sourcePlace(from.source)) || (keys[0] === "fixture" && FIXTURE.test(from.fixture ?? "")) || (keys[0] === "maker" && makerPlace(from.maker)))) fail(`the list's ${item.id} is made from neither a source package under tests/engine-packages/, a fixture by its name, nor a tool directly under tools/ by a plain name (${JSON.stringify(from)})`);
+    if ("listed" in item && typeof item.listed !== "boolean") fail(`the list's ${item.id} says it is listed as ${JSON.stringify(item.listed)}: \`listed\` is true or false, and absent it is true`);
   }
   return { ...list, sha256: sha256(raw) };
 }
@@ -86,11 +96,15 @@ function python(args, { python: command = "python3", what }) {
 
 /**
  * The new step: each package the list names, made into `out/<id>/` by the packager (tools/pack_replay.py) from a source
- * package of the checkout, or from a fixture the fixtures' maker writes (tools/make_replay_fixtures.py) into `work`. `out`
- * must not exist yet, or be empty: it then holds exactly the list's packages. Nothing is computed or filled in here.
- * Returns [{ id, from, files, bytes }].
+ * package of the checkout, from a fixture the fixtures' maker writes (tools/make_replay_fixtures.py) into `work`, or from
+ * the one source package a maker of the checkout writes: run as the fixtures' maker is (`python3 -I <tool> <folder>`),
+ * given a folder of its own under `work`, into which it writes exactly one package, in a folder of its own; anything
+ * else it leaves there (no package, two, a file beside it) is refused in words. `makers` is the folder that stands for
+ * the checkout's tools/ (the checkout's own, but for a test's maker in its scratch). `out` must not exist yet, or be
+ * empty: it then holds exactly the list's packages. Nothing is computed or filled in here. Returns [{ id, from, listed,
+ * files, bytes }].
  */
-export async function makeSitePackages({ list = readPackageList(), out, work = `${out}.work`, root = ROOT, python: command = "python3", log = console.log }) {
+export async function makeSitePackages({ list = readPackageList(), out, work = `${out}.work`, root = ROOT, makers = path.join(root, "tools"), python: command = "python3", log = console.log }) {
   if (existsSync(out) && (await readdir(out)).length) fail(`${path.basename(out)} is not empty: the packages are made into a folder of their own, which then holds exactly the list's`);
   if (existsSync(work) && (await readdir(work)).length) fail(`${path.basename(work)} is not empty: the fixtures are written into a folder of their own`);
   await mkdir(out, { recursive: true });
@@ -101,6 +115,8 @@ export async function makeSitePackages({ list = readPackageList(), out, work = `
     if (item.from.source) {
       source = path.join(root, item.from.source);
       if (!existsSync(path.join(source, MANIFEST_FILE))) fail(`the list's ${item.id} is made from ${item.from.source}, which holds no ${MANIFEST_FILE}`);
+    } else if (item.from.maker) {
+      source = await madeBy(item, { makers, work, command });
     } else {
       python([MAKER, work, "--only", item.from.fixture], { python: command, what: `the fixtures' maker could not write ${item.from.fixture}` });
       source = path.join(work, item.from.fixture);
@@ -108,11 +124,32 @@ export async function makeSitePackages({ list = readPackageList(), out, work = `
     python([PACKER, source, target], { python: command, what: `the packager could not pack ${item.id}` });
     const files = await filesOf(target);
     const bytes = (await Promise.all(files.map(async (name) => (await stat(path.join(target, name))).size))).reduce((a, b) => a + b, 0);
-    made.push({ id: item.id, from: item.from, files: files.length, bytes });
-    log(`made ${item.id}: ${files.length} files, ${bytesOf(bytes)}, from ${item.from.source ?? `the fixture ${item.from.fixture}`}`);
+    made.push({ id: item.id, from: item.from, listed: listedOf(item), files: files.length, bytes });
+    log(`made ${item.id}: ${files.length} files, ${bytesOf(bytes)}, from ${item.from.source ?? (item.from.maker ? `what ${item.from.maker} wrote` : `the fixture ${item.from.fixture}`)}${listedOf(item) ? "" : " (carried and not listed)"}`);
   }
   await rm(work, { recursive: true, force: true });
   return made;
+}
+
+/**
+ * The one source package a maker of the checkout writes for a list's entry: the maker is run isolated on a folder of its
+ * own under `work` (`<id>.made`, empty), and must leave there exactly one folder that holds a manifest, and nothing else.
+ * Returns that folder.
+ */
+async function madeBy(item, { makers, work, command }) {
+  const tool = path.join(makers, item.from.maker.slice("tools/".length));
+  if (!existsSync(tool)) fail(`the list's ${item.id} is made by ${item.from.maker}, which is not there`);
+  const into = path.join(work, `${item.id}.made`);
+  if (existsSync(into) && (await readdir(into)).length) fail(`${path.basename(into)} is not empty: a maker writes into a folder of its own`);
+  await mkdir(into, { recursive: true });
+  python([tool, into], { python: command, what: `${item.from.maker} could not make ${item.id}` });
+  const left = (await readdir(into, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1));
+  const named = left.map((entry) => entry.name).join(", ");
+  if (!left.length) fail(`${item.from.maker} wrote no package for ${item.id}: a maker writes exactly one source package, in a folder of its own, into the folder it is given`);
+  if (left.length > 1) fail(`${item.from.maker} left ${left.length} things for ${item.id} (${named}): a maker writes exactly one source package, in a folder of its own, into the folder it is given, and nothing else`);
+  const [only] = left, folder = path.join(into, only.name);
+  if (!only.isDirectory() || !existsSync(path.join(folder, MANIFEST_FILE))) fail(`${item.from.maker} left ${only.name} for ${item.id}, which is no folder holding a ${MANIFEST_FILE}: a maker writes exactly one source package, in a folder of its own`);
+  return folder;
 }
 
 /** Every regular file under `folder`, as paths relative to it with "/"; a link or anything that is not a file or a folder is refused. */
@@ -187,6 +224,7 @@ export async function sitePackages({ dir, list = readPackageList(), cap = PACKAG
     carried.push({
       id: item.id,
       from: item.from,
+      listed: listedOf(item),
       title: typeof manifest.experiment?.title === "string" ? manifest.experiment.title : item.id,
       level: manifest.level,
       example: typeof manifest.example?.says === "string" ? manifest.example.says : null,
