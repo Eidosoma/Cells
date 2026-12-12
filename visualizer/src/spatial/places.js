@@ -68,7 +68,8 @@ export function placeSource(run, entityId) {
   }
   const entity = run.entities.get(entityId);
   if (!entity) return { none: `the run has no part ${JSON.stringify(entityId)}` };
-  const position = [...run.tracks.values()].find((track) => track.kind === "position" && track.entities.includes(entityId));
+  // A population's position track lists no entity (its rows are its members', reached above by a member's id): passed by.
+  const position = [...run.tracks.values()].find((track) => track.kind === "position" && track.entities?.includes(entityId));
   if (position) {
     if (position.declared.origin?.kind === "illustrative") return { none: `the position of ${said(run, entityId)}, “${position.label}”, is an illustration` };
     if (position.frame && position.frame !== "world") return { none: `the position of ${said(run, entityId)} is given in the frame “${position.frame}”, not in the world: its places in the world are not saved as they stand` };

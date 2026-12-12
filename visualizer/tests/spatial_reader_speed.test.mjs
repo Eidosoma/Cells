@@ -401,15 +401,8 @@ test("readPlacesMany gives each body the places readPlaces gives it, bit for bit
   for (const name of PACKAGES) {
     for (const run of await runsOf(name)) {
       if (!run.store) continue;
-      // Each entity's source, and a member's of each population; one placeSource cannot say (a run whose position track is
-      // a population's: placeSource reads its list of entities, which it has not) is left out, as before this round.
-      const sourceOf = (id) => {
-        try {
-          return placeSource(run, id);
-        } catch {
-          return { none: "placeSource threw" };
-        }
-      };
+      // Each entity's source, and a member's of each population (every one asked: a population's whole among them).
+      const sourceOf = (id) => placeSource(run, id);
       const sources = [...[...run.entities.keys()].map(sourceOf), ...[...run.populations.keys()].map((id) => sourceOf(`${id}:0`))].filter((source) => !source.none);
       const many = await readPlacesMany(run, sources);
       for (const [k, source] of sources.entries()) {
