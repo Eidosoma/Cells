@@ -50,16 +50,18 @@ The toy steps every 1/128 s, and each step is a saved row of the swimmers and th
   - **Running:** while every motor of a swimmer turns in the swimming sense, it runs along its own long axis (+x of its
     frame) at its own speed.
   - **Tumbling:** while any of its motors turns the other way, it tumbles. It turns about an axis across its length,
-    chosen at the tumble's start, faster the more of its motors are reversed. It creeps forward along its axis at a
-    tenth of its speed.
+    chosen at the tumble's start, faster the more of its motors are reversed. It does not advance.
   - **Slowed:** while none of its motors is reversed and some stand still, it runs at its speed times the share of its
     motors turning.
   - **Standing:** while all its motors stand still, it does not move.
   - **Roll:** it rolls about its long axis against its motors' net turning, at most a fortieth of a turn a row.
   - **Wander:** while it moves and does not tumble, its heading wanders a little.
-  - Every swimmer's mounts lean back (towards −x), so a swimmer that does not move keeps its bundle behind it (19.4).
+  - Every swimmer's mounts lean back (towards −x), so a swimmer that does not move (tumbling or standing) keeps its
+    bundle behind it (19.4).
 - **Walls.** The swimmers stay inside the grid by an invented rule. Within 7 µm of a wall, a swimmer that is moving
-  and heads into the wall is turned away from it at 1.2 turns a second. There is no periodic wrap.
+  and heads into the wall is turned away from it: 1.2 turns a second at 7 µm, more in proportion nearer, at most
+  0.5 rad a step. The tool refuses a make in which a swimmer's middle comes within 1 µm of a wall. There is no periodic
+  wrap.
 - **When motors reverse.**
   - **Episodes:** while no motor of a swimmer is reversed, an episode begins at an invented rate. A share of the
     episodes reverse one motor; the rest reverse from two to all of the motors that are turning.
@@ -71,7 +73,7 @@ The toy steps every 1/128 s, and each step is a saved row of the swimmers and th
   - **Rising level:** a swimmer tumbles less while the level it meets is rising, against a memory of what it met
     over about the last second.
   - **Falling level:** a falling level does not make it tumble more.
-  - It reads the toy's own level of the cell it is in, in each step.
+  - It reads the toy's own level about its middle in each step (the 2 by 2 by 2 cells nearest it, by their shares).
 - **Swimmer 1's schedule.** Swimmer 1's motors follow a written schedule for 5 s (from 10 s, or from 0.5 s in the
   small make), so that the opening shows each kind of change for certain:
   - one motor reversed;
@@ -81,10 +83,11 @@ The toy steps every 1/128 s, and each step is a saved row of the swimmers and th
   - a reversal shorter than the change of form takes.
 
   Before and after that window, swimmer 1 follows the same rules as every other swimmer.
-- **Glucose.** A grid of cells of 2 µm. Each swimmer takes glucose from the cell that holds its middle, at each step,
-  at a rate that saturates with the level, and never more than the cell holds. What it takes is what the cell loses,
-  and the swimmer holds it. The level spreads between neighbouring cells by a closed explicit rule (no flux through the
-  walls), far slower than glucose spreads in water. At glucose's real rate of spreading, a box this size would even out
+- **Glucose.** A grid of cells of 2 µm. At each step, each swimmer takes glucose from the 2 by 2 by 2 cells nearest
+  its middle, each by its share (straight between the cells' middles along each axis), at a rate that saturates with
+  the level, and never more than a cell holds. What it takes is what the cells lose, and the swimmer holds it. The
+  level spreads between neighbouring cells by a closed explicit rule (no flux through the walls), far slower than
+  glucose spreads in water. At glucose's real rate of spreading, a box this size would even out
   in seconds and no hollow would show: the rate here is chosen so that hollows stay where swimmers have been, and the
   uptake is exaggerated so that they are plain within the run. Nothing enters or leaves: the medium's glucose plus
   what the swimmers hold is constant to rounding.
@@ -100,28 +103,35 @@ The toy steps every 1/128 s, and each step is a saved row of the swimmers and th
 | Saved rows of the glucose field | every 1/4 s |
 | The box (the grid) | 56 by 40 by 28 µm, from (−28, −20, −14) µm; cells of 2 µm: 28 by 20 by 14 |
 | A swimmer's width | 1 µm |
-| A swimmer's length | 1.9 to 2.6 µm, in eight lengths 0.1 µm apart, four swimmers of each |
+| A swimmer's length | 1.9 to 2.6 µm, in eight lengths 0.1 µm apart, four swimmers of each (below) |
 | Motors on a swimmer | 1 to 5, in the repeated pattern 4, 3, 5, 2, 4, 1, 3, 5, 2, 4, 3, 5, 4, 2, 3, 4 |
 | Where a motor stands | on the rod's side, spread round it, along its middle eight tenths |
 | How a motor's axis leans | 50° back from the rod's surface towards −x |
 | A motor's rate | 90 to 130 turns a second, its own, either way |
 | A swimmer's run speed | 20 to 30 µm a second, its own |
-| Advance while tumbling | a tenth of its run speed |
+| Advance while tumbling | none |
 | Turning while tumbling | 1.5 turns a second times the share of its motors reversed, times 0.6 to 1.4 for each tumble |
 | Roll | 2.5 turns a second times its motors' net share turning the swimming way |
+| Walls | turned away within 7 µm: 1.2 turns a second there, times 7 µm over the gap nearer, at most 0.5 rad a step |
 | Wander of the heading | 0.35 rad over the square root of a second |
 | Episodes of reversal | 1.1 a second while none is under way, before the response |
 | Episodes that reverse one motor | 35 in 100 |
 | Stagger of the motors reversed together | within 0.05 s |
 | Spells reversed | 15 in 100 short, 0.05 to 0.11 s; the rest 0.13 s and more, 0.15 s more on average, at most 0.6 s |
 | Pauses of a turning motor | 1 in 16 s; each 0.25 to 0.7 s |
-| The response | memory 1 s; gain 5; the rate of episodes at least 0.2 of its own; the level met over the memory plus 200 µM |
-| Glucose at the start | 1,000 µM, and a rich region of 1,500 µM more at (12, 6, 0) µm, falling off over 7 µm |
-| Uptake | at most 60 amol a second, half that at 2,000 µM |
-| Spreading | 0.5 µm² a second |
+| The response | memory 1 s; gain 5; episodes at least 0.2 of their own rate; the ratio's offset 200 µM |
+| Glucose at the start | 1,000 µM, and a rich region of 700 µM more at (12, 6, 0) µm, falling off over 8 µm |
+| Uptake | at most 90 amol a second, half that at 2,000 µM |
+| Spreading | 0.8 µm² a second |
 | The seed | 20261212 |
 
 A µM is 0.001 amol in a µm³, so a cell of 2 µm holds 0.008 amol for each µM of its level.
+
+**Why eight lengths.** The model draws at most four bodies of one form (one length and width) whole at once
+(`WHOLE_SLOTS`, `src/bodies/rod_bacterium.js`); every other body of that form is drawn as its silhouette. With one
+length, 28 of the 32 swimmers could never be drawn whole. Eight lengths of four swimmers each let every swimmer be drawn
+whole where the screen asks for it, at the cost of eight layouts of the cell. The lengths are invented like everything
+else; their number is chosen for the view.
 
 ## What it records
 
@@ -145,19 +155,25 @@ One run, `swimming`, from 0 to 30 s, three streams: `bodies` (every 1/128 s), `u
   - `glucose-left`: the glucose left in the whole medium.
 - **The field and the exchange.**
   - `glucose`, a level on the grid, of 64-bit values, saved every 1/4 s and linear between saved times.
-  - `uptake`, an exchange from it to each swimmer, positive `from_field`, four slots, every 1/16 s. Its row names
-    each cell the swimmer took from since the row before, with the sum.
-- **Events** (`events.json`), each exact, on a saved row, and none breaking any track:
+  - `uptake`, an exchange from it to each swimmer, positive `from_field`, every 1/16 s. Its row names each
+    cell the swimmer took from since the row before, with the sum: 27 slots, since a swimmer moves less than a cell in
+    1/16 s, so its 2 by 2 by 2 cells move by at most one along each axis.
+- **Events** (`events.json`) of swimmer 1 and its motors alone, each exact, on a saved row, and none breaking any
+  track. Every swimmer's changes stand in its tracks: about a thousand events of all 32 would hide one another on a
+  30 s timeline. A recording reduction (`events-of-one`) says so. The kinds:
   - `example.tumble_began`: a swimmer begins to tumble. It names the swimmer and the motors reversed then.
   - `example.motor_stopped` and `example.motor_started`.
 
   Events at one time are told apart by their `sequence`.
 - **Body models.** One for each swimmer: kind `rod_bacterium`, taxon 83333, the capsule standing for the cell membrane.
-  Each motor is a flagellum that leaves along +axis and stands on its mount, its state `motor-state`. Three places
-  show recorded quantities:
+  Each motor is a flagellum that leaves along +axis and stands on its mount. No state track is bound to the threads, so
+  they wear the Scope view's own dress (a state's tone would colour them); `motor-state` stays in the run, on each
+  motor's card and for charts. Three places show a recorded quantity where the visitor colours the picture by it:
   - the level met as the envelope's tint;
   - what the swimmer holds as the cytoplasm's level;
   - the motor's state as the thread's tint.
+
+  The opening colours nothing, so each swimmer is drawn as the Scope view draws the cell.
 - **Physical approximations**, each in the namespace `example`, each said to be invented, with its numbers as it ran:
   - the run-wide entry;
   - the motion (`example.law.runAndTumble@1`);
@@ -168,7 +184,8 @@ One run, `swimming`, from 0 to 30 s, three streams: `bodies` (every 1/128 s), `u
   - the uptake (`example.operator.glucoseUptake@1`);
   - the spreading (`example.operator.slowSpreading@1`).
 
-  Each says what it reads and sets. One recording reduction says how often each stream is saved.
+  Each says what it reads and sets. Two recording reductions say how often each stream is saved and whose events are
+  saved.
 
 ## How it opens
 
@@ -176,9 +193,12 @@ The document of hints (`cells.presentation@3`) opens the run paused 0.47 s into 
 reversal is due a few rows later. The opening shows:
 
 - the glucose seen through as a volume;
-- what every swimmer took (`opening.exchange`);
 - every swimmer's trail, swimmer 1's standing out;
-- swimmer 1 kept in the middle, its card open, the swimmers coloured by the level each met.
+- swimmer 1 kept in the middle and its card open.
+
+What each swimmer took is not opened, and is one choice away on the card ("What moved"). Its marks are cells of
+2 µm, drawn solid, and a hint cannot ask for a stretch of time: over the viewer's default stretch (the whole run so
+far), and even over the last quarter second, the marks of 32 swimmers stand in front of the swimmers they are of.
 
 **Charts:**
 
@@ -189,8 +209,8 @@ reversal is due a few rows later. The opening shows:
 
 **Camera presets**, all in the world's frame:
 
-- "Among the swimmers": the opening, about 22 µm from swimmer 1, on the side away from the box's middle, so that the
-  box lies behind it;
+- "Among the swimmers": the opening, 16 µm from swimmer 1 (so that it is drawn at the level `near`), on the side
+  away from the box's middle, so that the box lies behind it;
 - "The whole box";
 - "Close on a swimmer", where its interior and its threads show;
 - "At a motor", close enough for the machine at a thread's foot.
@@ -210,11 +230,12 @@ follows it as it swims. A preset in a swimmer's own frame would follow it too, b
   - each row of the exchange is what the stocks gained;
   - the glucose left is the saved field's sum;
 - every stopped interval holds identical angles;
-- the sense read by the flagella's own reader (`senseRuns`, `senseAt`) agrees with the toy's recorded state at every
-  saved interval of every motor;
+- the sense read by the flagella's own reader (`senseRuns`, `senseAt`, through the view's `BodyScene.readMotors`)
+  agrees with the toy's recorded state at every saved interval of every motor; planted, every angle written the other
+  way round (every motor read as reversed) is caught;
 - the motion follows the one rule at every interval:
   - runs along the axis only with every motor turning the swimming way;
-  - tumbles with any reversed;
+  - tumbles in place with any reversed;
   - slowed by the share turning;
   - still with all stopped;
 - the bundle's end (`sideOf`) is behind each running swimmer;

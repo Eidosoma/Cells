@@ -22,7 +22,6 @@ import math
 import random
 import sys
 import time
-from array import array
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -77,14 +76,14 @@ WALL_TURN = 1.2  # turns a second at the reach's edge, and more nearer the wall:
 WALL_TURN_MOST = 0.5  # rad: the most a swimmer is turned from a wall in one step
 CLOSEST = 1000.0  # nm: the tool refuses a make in which a swimmer's middle comes nearer a wall than this
 BACKGROUND = 1000.0  # µM at the start
-RICH_PEAK = 1500.0  # µM more at the rich region's middle
+RICH_PEAK = 700.0  # µM more at the rich region's middle
 RICH_AT = (12000.0, 6000.0, 0.0)  # nm
-RICH_WIDTH = 7000.0  # nm: the rich region falls off as exp(-r^2 / (2 width^2))
-UPTAKE_MOST = 60.0  # amol a second
+RICH_WIDTH = 8000.0  # nm: the rich region falls off as exp(-r^2 / (2 width^2))
+UPTAKE_MOST = 90.0  # amol a second
 UPTAKE_HALF = 2000.0  # µM: the level at which a swimmer takes half its most
-SPREADING = 0.5  # µm^2 a second
+SPREADING = 0.8  # µm^2 a second
 AMOL_PER_UM3_UM = 1e-3  # a µM is 0.001 amol in a µm^3: a unit's conversion, not an invented number
-SLOTS = 4  # the exchange's slots: the cells a swimmer may take from in 1/16 s
+SLOTS = 27  # the exchange's slots: a swimmer moves less than a cell in 1/16 s, so its 2 by 2 by 2 cells move by at most one along each axis: 3 by 3 by 3 at most
 
 # Swimmer 1's written schedule (swimmer-0, four motors), in steps after its start: (motor, first step, steps, state),
 # the state -1 reversed and 0 stopped. Before and after it, swimmer 1 follows the rules every swimmer does; for QUIET
@@ -253,6 +252,25 @@ def cell_of(place):
     return at[0] + SHAPE[0] * (at[1] + SHAPE[1] * at[2])
 
 
+def stencil(place):
+    """The 2 by 2 by 2 cells whose middles are nearest a place, each with its share (straight between the middles along
+    each axis, the shares adding to one; at the grid's faces the outer cells take the place's own share)."""
+    low, fraction = [], []
+    for axis in range(3):
+        t = (place[axis] - LOW[axis]) / CELL - 0.5
+        first = min(max(math.floor(t), 0), SHAPE[axis] - 2)
+        low.append(first)
+        fraction.append(min(max(t - first, 0.0), 1.0))
+    nx, ny = SHAPE[0], SHAPE[1]
+    out = []
+    for dk in (0, 1):
+        for dj in (0, 1):
+            for di in (0, 1):
+                share = (fraction[0] if di else 1.0 - fraction[0]) * (fraction[1] if dj else 1.0 - fraction[1]) * (fraction[2] if dk else 1.0 - fraction[2])
+                out.append((low[0] + di + nx * (low[1] + dj + ny * (low[2] + dk)), share))
+    return out
+
+
 def spread(level, k):
     """One step of the spreading, closed at the walls: each pair of neighbouring cells exchanges k times its difference.
     What one cell loses its neighbour gains, so the sum is kept to rounding."""
@@ -322,7 +340,6 @@ def make(folder_out, plan):
     script_at = plan["script_at"]
     folder = folder_out / plan["id"]
     nx, ny, nz = SHAPE
-    width = nx * ny * nz
     per_cell = (CELL / 1000.0) ** 3 * AMOL_PER_UM3_UM  # amol in a cell for each µM of its level
     swimmers = [Swimmer(b, chance) for b in range(count)]
     if len(swimmers[0].motors) != 4:
@@ -353,6 +370,10 @@ def make(folder_out, plan):
     sequence = {}
 
     def event(n, kind, label, entities, origin, change):
+        """An exact event on the saved row n. Only swimmer 1's are saved (the recording reduction `events-of-one`): every
+        swimmer's changes stand in its tracks, and 32 swimmers' would put about a thousand marks on a 30 s timeline."""
+        if not entities[0].startswith(f"{swimmers[0].entity}-") and entities[0] != swimmers[0].entity:
+            return
         t = n * DT
         seq = sequence.get(n, 0)
         sequence[n] = seq + 1
@@ -484,16 +505,21 @@ def make(folder_out, plan):
             for m in s.motors:
                 if m.state != 0:
                     m.phase = m.phase + m.state * 2.0 * math.pi * m.rate * DT
-        # The uptake at the step's end, from the cell that holds each swimmer's middle.
+        # The uptake at the step's end, from the 2 by 2 by 2 cells about each swimmer's middle, each by its share.
         for s in swimmers:
-            cell = cell_of(s.place)
-            here = level[cell]
+            cell_of(s.place)  # inside the grid, or the make is refused
+            block = stencil(s.place)
+            here = sum(level[cell] * share for cell, share in block)
             s.memory += (here - s.memory) * DT / MEMORY
             s.signal = (here - s.memory) / (s.memory + OFFSET)
-            taken = min(UPTAKE_MOST * here / (UPTAKE_HALF + here) * DT, here * per_cell)
-            level[cell] = here - taken / per_cell
-            s.stock += taken
-            s.taken[cell] = s.taken.get(cell, 0.0) + taken
+            rate = UPTAKE_MOST * here / (UPTAKE_HALF + here) * DT
+            for cell, share in block:
+                if share <= 0.0:
+                    continue
+                taken = min(rate * share, level[cell] * per_cell)
+                level[cell] -= taken / per_cell
+                s.stock += taken
+                s.taken[cell] = s.taken.get(cell, 0.0) + taken
         if (n + 1) % SPREAD_EVERY == 0:
             level = spread(level, spread_k)
         save_bodies()
@@ -573,7 +599,7 @@ def write(folder, plan, swimmers, motors, positions, orientations, phases, motor
             entities.append({"id": m.entity, "label": m.label, "type": "example.motor", "instance_kind": "individual", "lifetime": ALWAYS, "frame_id": f"{m.entity}-frame"})
             relationships.append({"kind": "part_of", "from": m.entity, "to": s.entity, "intervals": [{"start_s": 0.0, "end_s": None}]})
             tracks.append({"track_id": f"{m.entity}-phase", "kind": "phase", "label": f"Angle of {m.label.lower()}", "entity_ids": [m.entity], "unit": "rad", "unwrapped": True, "stream_id": "bodies", "direction_words": words, "zero_definition": "The motor's angle at the first sample", "segments": [{"segment_id": "s0", "arrays": {"value": f"{m.entity}-phase-values"}, "interpolation": {"value": "phase_linear", "max_gap_s": DT, "basis": "Invented: each motor turns at a constant rate through each toy step"}}], "origin": TOY})
-            turning.append({"entity_id": m.entity, "frame_id": f"{m.entity}-frame", "role": "flagellum", "leaves": "+axis", "foot": "mount", "state_track_id": "motor-state"})
+            turning.append({"entity_id": m.entity, "frame_id": f"{m.entity}-frame", "role": "flagellum", "leaves": "+axis", "foot": "mount"})
         models.append({
             "body_model_id": f"{s.entity}-model", "entity_id": s.entity, "kind": "rod_bacterium", "taxon": 83333,
             "origin": {"kind": "illustrative", "says": "Invented numbers: each swimmer is drawn with the viewer's model of a rod-shaped bacterium, at the sizes of its file for E. coli (taxon 83333), for the picture; nothing here was measured of that organism."},
@@ -621,7 +647,7 @@ def write(folder, plan, swimmers, motors, positions, orientations, phases, motor
          "parameters": numbers(("motor_rate_least_turns_s", MOTOR_RATE[0], "the least of the motors' rates, each drawn between the two"), ("motor_rate_most_turns_s", MOTOR_RATE[1], "the most of them"), ("motor_tilt_deg", 50.0, "how far each motor's axis leans back from the rod"), ("episode_rate_s", EPISODE_RATE, "how often an episode of reversal begins"), ("one_motor_share", ONE_SHARE, "how often an episode reverses one motor"), ("stagger_s", STAGGER, "how far apart the motors of an episode reverse"), ("short_spell_share", SHORT_SHARE, "how often a spell is short"), ("short_spell_least_s", SHORT[0], "the shortest short spell"), ("short_spell_most_s", SHORT[1], "the longest short spell"), ("long_spell_least_s", LONG_LEAST, "the shortest long spell"), ("long_spell_mean_more_s", LONG_MEAN_MORE, "a long spell's mean beyond its shortest"), ("long_spell_most_s", LONG_MOST, "the longest spell"), ("pause_rate_s", STOP_RATE, "how often a turning motor stops"), ("pause_least_s", STOP[0], "the shortest pause"), ("pause_most_s", STOP[1], "the longest pause"), ("seed", SEED, "the seed of the toy's chance")),
          "sets": {"tracks": [*phase_ids, "motor-state"], "event_kinds": ["example.motor_stopped", "example.motor_started"]}},
         {"id": "response", "label": "The response to the level met", "applies_to": {"entities": names},
-         "says": "Invented: a swimmer begins episodes of reversal less often while the level of glucose it meets is rising, against its memory of what it met over about the last second; a falling level does not make it reverse more often. It reads the toy's own level of the cell that holds its middle, in each step.",
+         "says": "Invented: a swimmer begins episodes of reversal less often while the level of glucose it meets is rising, against its memory of what it met over about the last second; a falling level does not make it reverse more often. It reads the toy's own level about its middle in each step: the 2 by 2 by 2 cells of the grid nearest it, each by its share.",
          "resolved": ["How often each swimmer's motors reverse"], "eliminated": ["The chain of reactions a response stands for"],
          "pieces": [{"id": "example.law.levelResponse@1", "role": "law"}],
          "parameters": numbers(("memory_s", MEMORY, "the memory"), ("gain", GAIN, "the gain"), ("floor", FLOOR, "the least share of the rate it leaves"), ("offset_uM", OFFSET, "the level added to the remembered one in the ratio")),
@@ -633,7 +659,7 @@ def write(folder, plan, swimmers, motors, positions, orientations, phases, motor
          "parameters": numbers(("schedule_start_s", schedule_s, "when the schedule starts"), ("schedule_s", SCRIPT_STEPS * DT, "how long it lasts")),
          "sets": {"tracks": ["motor-state"]}},
         {"id": "uptake", "label": "What the swimmers take up", "applies_to": {"tracks": ["uptake", "stock", "glucose-samples", "glucose-left"]},
-         "says": "Invented and exaggerated: in each toy step each swimmer takes glucose from the cell of the grid that holds its middle, at a rate that saturates with the level there, never more than the cell holds; what it takes is what the cell loses, and it holds it. Nothing enters or leaves the medium.",
+         "says": "Invented and exaggerated: in each toy step each swimmer takes glucose from the 2 by 2 by 2 cells of the grid nearest its middle, each by its share, at a rate that saturates with the level there, never more than a cell holds; what it takes is what the cells lose, and it holds it. Nothing enters or leaves the medium.",
          "resolved": ["What each swimmer takes", "The level of each cell"], "eliminated": ["What a swimmer does with what it takes"],
          "pieces": [{"id": "example.operator.glucoseUptake@1", "role": "operator"}],
          "parameters": numbers(("uptake_most_amol_s", UPTAKE_MOST, "the most a swimmer takes a second, far more than would let a hollow go unseen"), ("uptake_half_uM", UPTAKE_HALF, "the level at which it takes half that"), ("cell_um", CELL / 1000.0, "the grid's cell")),
@@ -647,7 +673,8 @@ def write(folder, plan, swimmers, motors, positions, orientations, phases, motor
     ]
     run_wide = {"id": "invented", "applies_to": "run", "says": "Invented numbers: a toy of invented rules, stepped forward by the viewer's demonstration tool, wrote every number of this run. It is an illustration for the viewer: not a run of Cells' engine, not a model of anything measured, and not a result."}
     saved = {"id": "saved", "applies_to": "run", "says": f"The swimmers and their motors are saved at every toy step (1/{STEPS_PER_S} s); the uptake, what each swimmer holds, the level each met and the glucose left every 1/{STEPS_PER_S // UPTAKE_EVERY} s; the glucose field every 1/{STEPS_PER_S // FIELD_EVERY} s.", "sampling": "Every toy step for the swimmers and motors; coarser for the medium"}
-    detail = {"physical_approximation": [run_wide, *physical], "recording_reduction": [saved], "rendering_representation": []}
+    one = {"id": "events-of-one", "applies_to": {"entities": [swimmers[0].entity, *script_motors]}, "says": "Only swimmer 1's events are saved (it beginning to tumble, its motors stopping and starting again); every swimmer's state and every motor's are in their tracks, and about a thousand events of all 32 would hide one another on the timeline.", "selection": "The events of swimmer 1 and its motors alone"}
+    detail = {"physical_approximation": [run_wide, *physical], "recording_reduction": [saved, one], "rendering_representation": []}
     capabilities = ["raw_binary@1", "rigid_pose@1", "phase_attachment@1", "entity_quantity@1", "events@1", C.FIELD_GRID_CAPABILITY, C.FIELD_EXCHANGE_CAPABILITY, C.BODY_MODEL_CAPABILITY]
     view = F.view_of(
         RUN_ID, 0.0, end, capabilities=capabilities, detail=detail, frames=frames, entities=entities, shapes=shapes, relationships=relationships, fields=[field],
@@ -679,7 +706,7 @@ def write(folder, plan, swimmers, motors, positions, orientations, phases, motor
     look = unit((away[0], away[1], away[2] + 0.5))
     if abs(look[2]) > 0.9:
         look = unit((look[0], look[1] - 0.5, look[2]))
-    swarm = [at[a] + 22000.0 * look[a] for a in range(3)]
+    swarm = [at[a] + 16000.0 * look[a] for a in range(3)]  # near enough that swimmer 1 is drawn at the level `near`
     presets = [
         {"preset_id": "among", "label": "Among the swimmers", "frame_id": "world", "position": swarm, "target": list(at), "up": [0.0, 0.0, 1.0]},
         {"preset_id": "box", "label": "The whole box", "frame_id": "world", "position": [0.0, -52000.0, 38000.0], "target": [0.0, 0.0, 0.0], "up": [0.0, 0.0, 1.0]},
@@ -688,8 +715,8 @@ def write(folder, plan, swimmers, motors, positions, orientations, phases, motor
     ]
     first = swimmers[0]
     hints = {
-        "says": "Opens among the swimmers just before swimmer 1's first motor reverses, the glucose seen through as a volume, what every swimmer took from it, every swimmer's trail and swimmer 1's card. Invented numbers: an illustration, not a result.",
-        "opening": {"run_ids": [RUN_ID], "time_s": opening_step * DT, "camera_preset_id": "among", "centre_on": first.entity, "colour_by": {"track_id": "level-met"}, "fields": [{"field_id": "glucose", "drawn": ["volume"]}], "exchange": {"track_id": "uptake"}, "trails_of": first.entity, "select": first.entity},
+        "says": "Opens among the swimmers just before swimmer 1's first motor reverses, the glucose seen through as a volume, every swimmer's trail and swimmer 1's card. What each swimmer took is a press away (\"What moved\"): its marks, cells of 2 µm, would hide the swimmers. Invented numbers: an illustration, not a result.",
+        "opening": {"run_ids": [RUN_ID], "time_s": opening_step * DT, "camera_preset_id": "among", "centre_on": first.entity, "fields": [{"field_id": "glucose", "drawn": ["volume"]}], "trails_of": first.entity, "select": first.entity},
         "charts": [
             {"chart_id": "motors", "label": "Swimmer 1's motors, turns a second", "kind": "line", "series": [{"track_id": f"{m.entity}-phase", "worked": "turns"} for m in first.motors]},
             {"chart_id": "swimmer", "label": "Swimmer 1: the glucose it met, and what it holds", "kind": "rows", "series": [{"track_id": "level-met", "entity_id": first.entity}, {"track_id": "stock", "entity_id": first.entity}]},
