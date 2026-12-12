@@ -502,12 +502,20 @@ export class ReplayPackage {
     return { comparison: comparisonId, cases: [...chosen], runs: [a.id, b.id], ...pairedEntries(a.view, b.view) };
   }
 
-  openRun(runId) {
-    if (!this.opened.has(runId)) this.opened.set(runId, this.readRun(runId));
+  /**
+   * A run opened: its view and its array index read and checked, once (a later call gives the same run). `evidence`:
+   * "now" (as before), the document the view's provenance names (its evidence) read and held as every document is before
+   * the run is given; or "later" (the reader's speed round, point 7), the run given without it, so that it can be placed
+   * and its bodies drawn first, and the evidence read when `readEvidence` is asked, or by the run's whole check (verify)
+   * before it says anything. What is said of the evidence is the same in the end (the same problems, word for word);
+   * meanwhile `evidenceState` says "later" or "reading". The first call's choice holds for the run.
+   */
+  openRun(runId, { evidence = "now" } = {}) {
+    if (!this.opened.has(runId)) this.opened.set(runId, this.readRun(runId, { evidence }));
     return this.opened.get(runId);
   }
 
-  async readRun(runId) {
+  async readRun(runId, { evidence = "now" } = {}) {
     const entry = this.runs.find((run) => run.run_id === runId);
     if (!entry) throw new ReplayProblem("run.entry", `${MANIFEST_FILE} has no readable run ${JSON.stringify(runId)}.`, MANIFEST_FILE, "runs");
     const problems = [], notes = [];
@@ -536,9 +544,13 @@ export class ReplayPackage {
     const index = indexData === undefined ? null : checkIndex(add, indexData, entry.replay, runId, entry.view);
     const parameterIds = new Set((Array.isArray(this.manifest.parameters) ? this.manifest.parameters : []).filter((item) => isObject(item) && typeof item.parameter_id === "string").map((item) => item.parameter_id));
     const read = view === undefined ? null : checkView(add, view, index, entry.view, runId, { example: own(this.manifest, "example"), asked: this.manifest.required_capabilities, parameterIds, given: ownValue(entry, "parameters") ?? null });
-    // Every other JSON document the view names is held to the manifest too; a reader reads none that is not listed.
+    // Every other JSON document the view names is held to the manifest too; a reader reads none that is not listed. The
+    // evidence, where it is asked for later, is read then (readEvidence): not here.
+    const reference = read && typeof view.provenance?.reference === "string" ? view.provenance.reference : null;
+    const later = evidence === "later" && reference !== null && reference !== view.events && joinPath(folderOf(entry.view), reference) !== null;
     const beside = new Map();
     for (const name of namedDocuments(view)) {
+      if (later && name === reference) continue;
       const path = joinPath(folderOf(entry.view), name);
       if (path) beside.set(name, { path, raw: await held(path) });
       else add("path.form", `${entry.view}: ${JSON.stringify(name)} is not a path inside the package.`, entry.view);
@@ -561,7 +573,7 @@ export class ReplayPackage {
       else if (data !== undefined) add("events.file", `${eventsFile} is not an object with the run's id (${JSON.stringify(runId)}) and a list of events.`, eventsFile);
     }
     // The document its provenance names (its evidence): read as JSON, as every document is, though nothing of it is drawn.
-    if (read && typeof view.provenance?.reference === "string") document(view.provenance.reference, "provenance.reference");
+    if (reference !== null && !later) document(reference, "provenance.reference");
     // A run with an event needs the reader of events (section 5.6).
     const required = Array.isArray(view?.required_capabilities) ? view.required_capabilities : [];
     if (read && events.length && !required.includes(NAMES.events_capability)) add("capability.undeclared", `${entry.view}: the run has ${events.length} events, which need ${NAMES.events_capability}, and the run does not require it.`, entry.view, "required_capabilities");
@@ -570,7 +582,17 @@ export class ReplayPackage {
     // population's tables is held by the whole check (RunView.verify).
     if (read) for (const [field, words] of memberIdsWrong(eventPlaces(events), read.populations)) add("entity.id", `${eventsFile}: ${field} ${words}.`, eventsFile, field);
     const store = index ? new ArrayStore({ index: indexData, file: entry.replay, resolver: this.resolver }) : null;
-    return new RunView({ pkg: this, entry, view: isObject(view) ? view : null, index, read, store, problems, notes, rowsHeld, events: { all: events, sound, file: eventsFile } });
+    const run = new RunView({ pkg: this, entry, view: isObject(view) ? view : null, index, read, store, problems, notes, rowsHeld, events: { all: events, sound, file: eventsFile } });
+    // The evidence left for later: read, held to the manifest and parsed as above, its problems said in the run's list.
+    if (later) {
+      run.evidenceLater = async () => {
+        const path = joinPath(folderOf(entry.view), reference);
+        beside.set(reference, { path, raw: await held(path) });
+        document(reference, "provenance.reference");
+        return { status: "read" };
+      };
+    }
+    return run;
   }
 }
 
@@ -2303,6 +2325,23 @@ export class RunView {
    * run's start and a null death its end, which is shown. On the side `before` it is the limit from the left: alive
    * at its own death time, not yet at its own birth time, and not at the run's start.
    */
+  /**
+   * Read the run's evidence where it was left for later (openRun's `evidence: "later"`), once: resolves to
+   * { status: "read" } once it is read and held as readRun holds it, its problems said in the run's list (at its end, where
+   * readRun says them among the rest). A run whose evidence was read as it opened resolves at once.
+   */
+  readEvidence() {
+    if (!this.evidenceRead) this.evidenceRead = (this.evidenceLater ? this.evidenceLater() : Promise.resolve({ status: "read" })).finally(() => (this.evidenceDone = true));
+    return this.evidenceRead;
+  }
+
+  /** Where the run's evidence stands: "now" (read as the run opened), "later" (not asked yet), "reading", or "read". */
+  get evidenceState() {
+    if (!this.evidenceLater) return "now";
+    if (!this.evidenceRead) return "later";
+    return this.evidenceDone ? "read" : "reading";
+  }
+
   alive(entityId, time, side = "at") {
     const inRun = side === "before" ? this.start < time && time <= this.end : this.start <= time && time <= this.end;
     return inRun && this.lives(entityId, time, side);
@@ -2862,6 +2901,8 @@ export class RunView {
     const store = this.store;
     if (!store) return;
     const check = (this.check = { state: "checking", done: 0, total: fieldCells(this), longest: 0, held: new Map(), problems: this.problems });
+    // The evidence left for later is read first: the check says nothing before it holds every document.
+    await this.readEvidence();
     const pacer = new Pacer({ slice, pause, signal, onStep: (done) => onProgress?.({ done: (check.done = done), total: check.total }) });
     // A problem said refuses the run from that moment, and so does a field's row found failing (verifyGrids, failed), before
     // its words are said once the field's rows are all read: a page stops drawing the run, and says why once the check ends.

@@ -11,6 +11,8 @@
 //   5. readPlacesMany, every body's places in one pass, against readPlaces of each.
 //   6. fieldRowView (a grid's row as views of its chunks) and fieldRowChanges (the cells that changed between two rows),
 //      against fieldRow (each cell copied into the view's array).
+//   7. A run opened with its evidence read later (openRun's `evidence: "later"`, readEvidence), against one opened as
+//      before: the same problems in the end, and the whole check (verify) says nothing before the evidence is read.
 //
 // The packages are the conformance fixtures (tools/make_replay_fixtures.py), each packed as the parity file packs it, and
 // three packed into small chunks (so that rows about a time lie in other chunks often). About a minute under load: it
@@ -18,7 +20,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RunView, aliveIn, openPackage } from "../src/spatial/package.js";
@@ -493,4 +495,55 @@ test("a grid's row as views of its chunks, and the cells that changed between tw
     return { status: "read", count, changed, low: [0, 0, 0], high: [0, 0, 0] };
   };
   assert.notEqual((await sweepGrids(run, { changes: planted })).wrong, null, "changes compared as numbers are found");
+});
+
+/** A run's problems and notes, each as its words, in order of their words (the same in the end, in any order). */
+const saidOf = (run) => [...run.problems, ...run.notes].map((item) => JSON.stringify([item.code, item.file, item.field, item.says])).sort().join("\n");
+
+/** A package's runs opened, as before or with the evidence later, with the files its resolver read while they opened. */
+async function opened(folder, evidence) {
+  const resolver = folderResolver(folder), read = resolver.read.bind(resolver), files = [];
+  resolver.read = (name, options) => (files.push(name), read(name, options));
+  const pkg = await openPackage(resolver), runs = [];
+  for (const entry of pkg.runs) runs.push(await pkg.openRun(entry.run_id, { evidence }));
+  return { runs, files };
+}
+
+test("a run whose evidence is read later says, once it is read, what a run opened as before says, and its whole check waits for it (point 7)", async () => {
+  let deferred = 0;
+  for (const name of PACKAGES) {
+    const folder = path.join(packages, name), now = await opened(folder, "now"), later = await opened(folder, "later"), files = later.files.length;
+    for (const [k, run] of later.runs.entries()) {
+      const before = now.runs[k], reference = run.view?.provenance?.reference;
+      if (typeof reference === "string") {
+        assert.equal(run.evidenceState, "later", `${name} ${run.id}`);
+        deferred += 1;
+      }
+      await run.readEvidence();
+      assert.equal(saidOf(run), saidOf(before), `${name} ${run.id}: what is said once the evidence is read`);
+    }
+    // The files read as the runs opened (before any evidence was asked for): one fewer for each run whose evidence is left for later.
+    assert.equal(now.files.length - files, later.runs.filter((run) => typeof run.view?.provenance?.reference === "string" && run.view.provenance.reference !== run.view.events).length, name);
+  }
+  assert.ok(deferred > 20, `${deferred} runs' evidence read later`);
+  // A wrong evidence (not its digest, and a path of a machine in it): said by the whole check of a run whose evidence was
+  // left for later and never asked for, as by one opened as before; the check is refused in both.
+  const wrong = path.join(scratch, "wrong-evidence");
+  cpSync(path.join(packages, "heading"), wrong, { recursive: true });
+  const manifest = JSON.parse(readFileSync(path.join(wrong, "experiment_package.json"), "utf8")), view = JSON.parse(readFileSync(path.join(wrong, manifest.runs[0].view), "utf8"));
+  const evidenceFile = path.join(wrong, path.dirname(manifest.runs[0].view), view.provenance.reference), evidence = JSON.parse(readFileSync(evidenceFile, "utf8"));
+  writeFileSync(evidenceFile, JSON.stringify({ ...evidence, kept_at: "/home/someone/runs" }));
+  const now = (await opened(wrong, "now")).runs[0], later = (await opened(wrong, "later")).runs[0];
+  assert.equal(later.evidenceState, "later");
+  await now.verify();
+  await later.verify();
+  assert.equal(later.evidenceState, "read");
+  assert.equal(saidOf(later), saidOf(now));
+  assert.equal(later.check.state, "refused");
+  assert.ok(later.problems.some((item) => item.code === "document.digest") && later.problems.some((item) => item.code === "machine.path"));
+  // Planted: a whole check that does not read the evidence first says sound.
+  const planted = (await opened(wrong, "later")).runs[0];
+  planted.readEvidence = () => Promise.resolve({ status: "read" });
+  await planted.verify();
+  assert.equal(planted.check.state, "sound", "the planted check, which never reads the evidence, says sound: the fault the real one does not have");
 });
