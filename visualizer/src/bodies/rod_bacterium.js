@@ -1682,7 +1682,7 @@ export class RodBacterium extends BodyModel {
     // the outline's own shader by `vertex`), in place of the room about its part's axis that it has left.
     if (what === "thread" && this.formsLive && this.threadForm) {
       const p = this.turning.findIndex((part) => part.entity === entity);
-      return p < 0 ? null : { geometry: (this.hullTube ??= this.threadForm.tubeGeometry(6)), most: 1, vertex: (project) => this.threadForm.hullVertex(project), uniforms: { ...this.threadForm.uniforms, uSpOnePart: { value: p } } };
+      return p < 0 ? null : { geometry: (this.hullTube ??= this.threadForm.tubeGeometry(6)), most: 1, vertex: (project) => this.threadForm.hullVertex(project), uniforms: { ...this.threadForm.uniforms, uSpOnePart: { value: p } }, target: this.rooms };
     }
     // And the thread above it, as it is drawn there (a tube to scale), in place of the room a press finds it by.
     if (what === "thread") return this.motorParts(entity) && this.tubes ? { geometry: this.tubes.geometry, most: 1 } : null;

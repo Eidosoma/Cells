@@ -27,13 +27,14 @@
 //                      stops at step 64, turns back from 96 and forwards again from 160; part 2 turns back from 32 to 48
 //                      and stops from 200 to the end; part 3 stands still to step 32, turns forwards to 128 and back to the
 //                      end; part 4 turns back for two steps from 100, shorter than a change of form takes. Its parts' state
-//                      track is the fixture's and no longer says what the angles do: the threads' forms must follow the
-//                      angles, never the state's words (VIEWER_AND_PACKAGER.md, section 19)
+//                      track is the fixture's and no longer says what the angles do: its entry binds it no more (the threads
+//                      wear their own dress), and the threads' forms must follow the angles, never the state's words
+//                      (VIEWER_AND_PACKAGER.md, section 19), which the checks hold with a fault planted
 //   medium-motors      bodies-in-medium, each entry naming the organism of the viewer's own file, each part's angle written
-//                      again (mediumMotor, at the fixture's 4 + k turns a second): body b with b mod 4 = 0 forwards
-//                      throughout; 1, its part 2 alone turning back from 0.5 to 1 s (one reversed while the others run);
-//                      2, every part back from 0.75 to 1.25 s; 3, every part standing still from 0.5 to 1 s and starting
-//                      forwards again. Its drive's setting and its parts' state are the fixture's, as for rod-motors
+//                      again (mediumMotor, at the fixture's 4 + k turns a second), every body alike: all forwards to 0.5 s;
+//                      part 2 alone back to 0.75 s (one reversed while the others run); all back to 1 s; all standing still
+//                      to 1.25 s; all forwards again from there. (The fixture itself has bodies reversed while others run.)
+//                      Its drive's setting and its parts' state are the fixture's, unbound, as for rod-motors
 //   populations-posed  populations, with a pose track of its bodies (`poses`: each member's place, the fixture's own,
 //                      and a turn about the world's z by (k + 1)(n + 1)/5 of a half turn for member k at saved sample n
 //                      of its epoch, written with w below naught for each odd member) and a box of the population
@@ -117,13 +118,30 @@ export function rodMotor(k, n) {
 /** How far rod-motors' motors turn a step, forwards: a 32nd of a turn. */
 export const ROD_MOTOR_STEP = (2 * Math.PI) / 32;
 
-/** What medium-motors' body b's part k's motor does through the saved interval (1/16 s) that starts at time t: +1, -1 or 0. */
+/**
+ * What medium-motors' body b's part k's motor does through the saved interval (1/16 s) that starts at time t: +1, -1 or 0.
+ * Every body alike, in five stretches: all forwards to 0.5 s; part 2 alone back to 0.75 s (one reversed while the others
+ * run); all back to 1 s; all standing still to 1.25 s; all forwards again from there.
+ */
 export function mediumMotor(b, k, t) {
-  const kind = b % 4;
-  if (kind === 1) return k === 2 && t >= 0.5 && t < 1 ? -1 : 1;
-  if (kind === 2) return t >= 0.75 && t < 1.25 ? -1 : 1;
-  if (kind === 3) return t >= 0.5 && t < 1 ? 0 : 1;
+  void b;
+  if (t < 0.5) return 1;
+  if (t < 0.75) return k === 2 ? -1 : 1;
+  if (t < 1) return -1;
+  if (t < 1.25) return 0;
   return 1;
+}
+
+/**
+ * The parts' state no longer bound by the body models' entries (their `state_track_id`, and the place that tints the
+ * threads by it), since it no longer says what the angles written again do: the track stays in the run, unbound, and the
+ * threads wear their own dress. The checks still read it (a form taken from its words is a fault they plant).
+ */
+function unbindState(view) {
+  for (const model of view.body_models) {
+    for (const part of model.ports.turning) delete part.state_track_id;
+    model.ports.places = model.ports.places.filter((item) => item.track_id !== "part-state");
+  }
 }
 
 /**
@@ -201,11 +219,13 @@ const EDITS = {
   },
   "rod-motors": (view, run, folder) => {
     view.body_models[0].taxon = 83333;
+    unbindState(view);
     // part-k-phase: part k's motor by the variant's rule, a 32nd of a turn a step (moving-rod's steps of 1/128 s).
     rewritePhases(view, run, folder, (id, n) => rodMotor(Number(/^part-(\d+)-phase$/.exec(id)[1]), n) * ROD_MOTOR_STEP);
   },
   "medium-motors": (view, run, folder) => {
     view.body_models.forEach((model) => (model.taxon = 83333));
+    unbindState(view);
     // body-b-part-k-phase: 4 + k turns a second, as the fixture's, by the variant's rule through each saved interval.
     rewritePhases(view, run, folder, (id, n, time) => {
       const [, b, k] = /^body-(\d+)-part-(\d+)-phase$/.exec(id).map(Number);

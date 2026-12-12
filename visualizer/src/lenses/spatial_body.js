@@ -202,6 +202,9 @@ export class BodyScene {
       mesh.visible = false;
       mesh.frustumCulled = false;
       mesh.userData.pick = () => entityId(this.run.id, part.entity);
+      // Once the threads are drawn in their forms the view's form about the part's axis is never shown, and is neither
+      // pressed nor outlined (the model's own room about each thread stands in its place).
+      mesh.userData.unpickable = this.model.formsLive;
       // A body of revolution about the package's own axis on the package's own mount, placed and faded as the view's swept forms are.
       this.swept[p] = new SweptBody({ frame_id: part.frame }, p, part.attachment, mesh, UP, 0, { solid, clear, loops, spacing: ringSpacing(swept.thick * this.scale) });
       this.group.add(mesh);
@@ -368,7 +371,10 @@ export class BodyScene {
           motors.places = [];
         }
         motors.state = "read";
-        if (!this.disposed) model.goLive();
+        if (!this.disposed) {
+          model.goLive();
+          for (const swept of this.swept) if (swept) swept.mesh.userData.unpickable = true;
+        }
       } catch (error) {
         motors.state = "failed";
         motors.why = String(error?.says ?? error?.message ?? error);
@@ -1180,12 +1186,11 @@ export function bodyLegend(view) {
   // what the run does not record (BodyChoice.wordsOf), which the legend has no room for on a phone's window.
   const first = `${ILLUSTRATION}. ${many ? "The bodies are" : "The body is"} the viewer's model of ${says.species}, moved as the run recorded.`, last = "The run's own recorded shapes are a press away: “Drawn as” on the card.";
   const guess = guessed ? `${GUESSED}.` : null, shown = scene.display ? [displayWords(scene.display, view.colouring)] : [];
-  // The threads' forms and the bundle (section 19): a short line that stays in view, whose they are; in full among the notes.
-  const threads = scene.model.formsLive ? "Each thread's form and the bundle are the picture's own; each motor's turning, which they follow, is the run's." : null;
   return {
     items: [{ label: `${ILLUSTRATION}. The viewer's model of ${says.species}`, swatch: "sp-model", passive: true }],
     // A level or beads shown: what they stand for, and what is not drawn (these words stay in view with the colour's key).
-    stays: [first, ...(guess ? [guess] : []), ...(says.mounts ? [says.mounts] : []), ...(threads ? [threads] : []), ...shown, last],
+    // The threads' forms and the bundle are said among the notes (section 19.6): the note at the legend's foot keeps to the marks.
+    stays: [first, ...(guess ? [guess] : []), ...(says.mounts ? [says.mounts] : []), ...shown, last],
     notes: [
       first,
       ...(guess ? [guess] : []),

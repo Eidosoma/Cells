@@ -321,10 +321,11 @@ if (!made) if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), mediu
 // The body models' own variants (tools/lib/spatial_body_packages.mjs): a rod whose entry says otherwise than the
 // convention would guess, a taxon with no file, a population placed by a pose track, and one placed by its pose track
 // alone, from the fixtures; and from its own folder the whole picture with a body that does not fit, with a taxon the
-// viewer holds, and with every display a place takes.
-const BODY_WORK = path.join(scratch, "body-variants"), BODY_VARIANTS_SHOWN = ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only", "medium-mixed", "medium-taxon", "medium-displays"];
-if (!made) writeBodyPackages(ROOT, fixtures, BODY_WORK, packages, ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only"]);
-if (!made) writeBodyPackages(ROOT, mediumFixture, BODY_WORK, packages, ["medium-mixed", "medium-taxon", "medium-displays"]);
+// viewer holds, and with every display a place takes. And the motors that stop, reverse and start again, of one rod and
+// of 32 bodies (VIEWER_AND_PACKAGER.md, section 19).
+const BODY_WORK = path.join(scratch, "body-variants"), BODY_VARIANTS_SHOWN = ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only", "medium-mixed", "medium-taxon", "medium-displays", "rod-motors", "medium-motors"];
+if (!made) writeBodyPackages(ROOT, fixtures, BODY_WORK, packages, ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only", "rod-motors"]);
+if (!made) writeBodyPackages(ROOT, mediumFixture, BODY_WORK, packages, ["medium-mixed", "medium-taxon", "medium-displays", "medium-motors"]);
 // A package's hints (tools/lib/spatial_hints_packages.mjs): the fixture bodies-in-medium as served here, its document of
 // hints dropped (its first chart given a scale), and its document's digest given wrong in the manifest (not read); and the
 // fixture field-rule with a document whose field is shown first in ways it cannot take (a volume of a rule, a word no
@@ -484,6 +485,9 @@ try {
   const scaleWords = () => evaluate(`(() => { const legend = ${VIEWER}.shadowRoot.querySelector("cells-legend"); return { title: legend.querySelector(".legend-scale-title")?.textContent || "", ticks: [...legend.querySelectorAll(".ramp-ticks span")].map((tick) => tick.textContent), steps: [...legend.querySelectorAll(".ramp-step")].map((step) => step.textContent), said: legend.querySelector(".legend-scale-said")?.textContent || "", text: legend.textContent }; })()`);
   const measured = () => evaluate(`${VIEWER}.shadowRoot.querySelector(".sp-measured")?.textContent || ""`);
   const ROD = "moving-rod", MODEL = "rod-bacterium.ecoli", STEP = 1 / 128, RATES = [1, 0.75];
+  // The model with its threads rigid, the way back (VIEWER_AND_PACKAGER.md, section 19.7), as the address's word writes it:
+  // the rows that hold a thread as one helix along its part's axis, as they were written for, open with it.
+  const RIGID = encodeURIComponent(`${MODEL};threads=rigid`);
   const within = (found, wanted, bound) => Array.isArray(found) && found.every((value, n) => Math.abs(value - wanted[n]) < bound);
   const chooseOn = async (label, value) => {
     await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label=${JSON.stringify(label)}]'); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event("change")); })()`);
@@ -1125,6 +1129,12 @@ try {
     await picture("spatial-body-legend-dark");
     await page("Emulation.setEmulatedMedia", { features: [] });
     await atRest();
+    // From here the rows below hold the threads rigid, the way back (VIEWER_AND_PACKAGER.md, section 19.7), as they were
+    // written for: each thread one helix along its part's axis, its swept form the view's own. The threads in their forms,
+    // the standard picture where the species' file gives them, are the bodies' rows 15 to 17 (tools/lib/spatial_forms_rows.mjs).
+    await chooseOn("Threads", "rigid");
+    await until(`${LENS}.bodies.threads === "rigid" && ${LENS}.arms.every((arm) => arm.scene?.body && !arm.scene.body.model.threadForm)`, 20000);
+    await atRest();
     // To scale, and kept in the middle: choosing the model keeps the rod in the middle of each arm, and the picture is
     // fitted to the model, which reaches 1,250 + 7,500 + 200 = 8,950 nm from the rod's middle (its far mount, a thread,
     // the thread's wave): 3.2 units of the picture. The envelope's outside as it is drawn is the rod, 2,500 nm long,
@@ -1316,8 +1326,9 @@ try {
     // stands on the rod: the model puts each thread's foot at the point of the rod's surface nearest the declared mount,
     // 500 nm from the cap's centre (-750, 0, 0) towards the mount 725 nm from it, so at (-750 - 10,500/29,
     // (10,000/29) cos a, (10,000/29) sin a) for part k at a = 72 k degrees, 225 nm from the mount. The thread is turned
-    // by its part's recorded angle, (12 + k)/16 of a turn a step, about the axis through that foot, and no more.
-    await open(`${base}?lens=experiments&package=schematic-mounts&body=${MODEL}&time=${5 * STEP}&still=1`);
+    // by its part's recorded angle, (12 + k)/16 of a turn a step, about the axis through that foot, and no more. (With the
+    // threads rigid, the way back: each one helix about the axis through its foot.)
+    await open(`${base}?lens=experiments&package=schematic-mounts&body=${RIGID}&time=${5 * STEP}&still=1`);
     await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
     await atRest();
     onPage = await pictureWords();

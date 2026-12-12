@@ -14,12 +14,15 @@
 import { MOST_BEADS } from "../../src/bodies/body_model.js";
 import { MOTOR_LEVEL } from "../../src/bodies/rod_bacterium.js";
 import { posedTurn } from "./spatial_body_packages.mjs";
+import { formsRows } from "./spatial_forms_rows.mjs";
 import { placeOf } from "./spatial_population_rows.mjs";
 
 // `many`, a package of bodies-in-medium at 256 bodies (the fixture tool's --medium-bodies 256: packing it takes about 40
 // s), is served only where the check is given one; its row says it is skipped where it is not.
 export const BODY_ROW_PACKAGES = Object.freeze({ medium: "bodies-in-medium", rod: "moving-rod", schematic: "schematic-mounts", contrary: "rod-contrary", unheld: "rod-taxon-none", mixed: "medium-mixed", posed: "populations-posed", taxon: "medium-taxon", displays: "medium-displays", poseOnly: "populations-pose-only", plain: "populations", many: null });
 const MODEL = "rod-bacterium.ecoli";
+/** The model with its threads rigid, the way back (VIEWER_AND_PACKAGER.md, section 19.7), as the address's word writes it. */
+const RIGID = encodeURIComponent(`${MODEL};threads=rigid`);
 
 /**
  * Bring the camera to the machine drawn at a turning part's foot (src/bodies/rod_bacterium.js), for a row of the check
@@ -285,6 +288,8 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
   if (!sizes.includes(32)) {
     await framesRows([256]);
     await unseenRows(t, P);
+    // And the threads in their forms at 256 bodies (tools/lib/spatial_forms_rows.mjs, row 17).
+    await formsRows(t, { many: P.many }, [256]);
     return;
   }
 
@@ -304,8 +309,10 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
 
   // ---- 2. 32 bodies drawn by their models, by the address: one drawing for each kind of part, each body and each turning
   // part an instance at the place its reader gives (each body's frame from run.frame, at the picture's scale about the
-  // arm's origin); the stage's draw calls a frame no more than with one body.
-  await open(`opening=viewer&package=${P.medium}&body=${MODEL}&time=0.25`);
+  // arm's origin); the stage's draw calls a frame no more than with one body. With the threads rigid, the way back
+  // (VIEWER_AND_PACKAGER.md, section 19.7), as these rows were written for: a thread pressed by the room it turns in about
+  // its part's axis. The threads in their forms, the standard picture, are rows 15 to 17 (spatial_forms_rows.mjs).
+  await open(`opening=viewer&package=${P.medium}&body=${RIGID}&time=0.25`);
   await until(`${LENS}.arms[0].scene.body?.model.root.visible === true`, 20000);
   await atRest();
   const placedRight = () =>
@@ -664,6 +671,9 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
   await framesRows(sizes);
   if (sizes.includes(256)) await unseenRows(t, P);
   await motorRows(t, P);
+  // Flagella that stop, start and reverse as the run's motors do (tools/lib/spatial_forms_rows.mjs, rows 15 and 16; and 17
+  // where 256 bodies are asked for here too).
+  await formsRows(t, { many: P.many }, sizes);
 }
 
 /**
@@ -694,7 +704,9 @@ export async function unseenRows(t, P = BODY_ROW_PACKAGES) {
     check(`bodies: a planted fault is caught: ${what}`, failed && again, JSON.stringify({ failedWithTheFault: failed, heldAgain: again }));
   };
   if (!P.many) console.log("  bodies: 14. at 32 bodies: the check serves no package of 256 bodies (it is given one by CELLS_MEDIUM_256)");
-  await page("Page.navigate", { url: `${base}?lens=experiments&still=1&opening=viewer&package=${name}&body=${MODEL}&time=0.25` });
+  // With the threads rigid, the way back (section 19.7): these rows count the view's own swept forms about the parts' axes.
+  // In their forms the model's room about each thread is spared by the same rule (tests/flagella_forms.test.mjs).
+  await page("Page.navigate", { url: `${base}?lens=experiments&still=1&opening=viewer&package=${name}&body=${RIGID}&time=0.25` });
   await until(`Boolean(${VIEWER} && ${VIEWER}.current)`, 60000);
   await until(`${LENS}.id === "spatial" && (${LENS}.built || ${LENS}.failed)`, 60000);
   await atRest();
@@ -1016,7 +1028,9 @@ export async function motorRows(t, P = BODY_ROW_PACKAGES) {
   // Opened again hinted, as before the four additions to an opening (the hint's camera frames the press on body 9's rings
   // for the sweep's row that follows), with what the hint's four now add let go as a visitor would: its level drawn as the
   // slice it was drawn as before (the address's `field`), no exchange, no trails, no part chosen (section 18.19).
-  await open(`package=${P.taxon}&time=0.25&field=level`);
+  // With the threads rigid, the way back (section 19.7): the sweep's row holds the view's own swept form about the part's
+  // axis, which a thread in its forms leaves for the room about its own centreline (rows 15 to 17).
+  await open(`package=${P.taxon}&time=0.25&field=level&body=${RIGID}`);
   await evaluate(`(() => { const lens = ${LENS}; lens.setExchange(null); lens.setTrails(null); ${VIEWER}.select(null); return true; })()`);
   await atRest();
   await evaluate(`${LENS}.player.pause()`);

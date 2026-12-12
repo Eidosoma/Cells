@@ -950,7 +950,10 @@ view's own builders, with no size of its own.
 - **In a part's panel:** what the part is drawn as, each size with its source and a link, and the choices below.
 - **A package whose numbers are invented still says so** in all three places.
 
-**The choices of the picture that no source settles,** each said in a part's panel:
+**The choices of the picture that no source settles,** each said in a part's panel. Since section 19, where the species'
+file gives a flagellum's forms (as E. coli's does), choices 1 to 3 hold only for the rigid helix, the way back
+("Threads" on the card, `;threads=rigid`): the standard picture draws each thread in the form its motor's recorded turning
+calls for, bent at its hook and in a bundle by rule, with the forms' hands and sizes the file's (section 19).
 
 1. A thread stands straight out along the axis its part turns about, the way its entry says it leaves (`leaves`);
    the convention takes the side of its mount that faces away from the rod; as one rigid helix. It does not bend at
@@ -4838,3 +4841,80 @@ article pages ask a browser to prove itself; their full text is not in the open-
 S. Rojevsky and H. C. Berg (2007), "On torque and tumbling in swimming Escherichia coli", J. Bacteriol. 189: 1756–1764;
 and L. Turner, W. S. Ryu and H. C. Berg (2000), "Real-time imaging of fluorescent flagellar filaments", J. Bacteriol.
 182: 2793–2801. Neither is cited and none of their numbers is used: the file's numbers are those the open papers state.
+
+### 19.10 Built
+
+Built on the same branch as designed above, with these choices made in the building and these places.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| A flagellum's forms from its species' entry (`filamentOf`); a motor's turning read from a series (`senseRuns`, `senseAt`); a thread's state at a time (`threadState`); the bundle's end from a body's places (`sideOf`) | `src/bodies/filament_forms.js` |
+| The threads drawn in their forms on the graphics card: the two textures, the shader (`formed`, `hullVertex`), the line and the tube, the bundled centrelines (`writeSpine`), a thread's point as drawn on the processor (`pointAt`, `nearest`) | `src/bodies/thread_forms.js` |
+| The model in its forms: its layers (`buildLines`, `buildTubes`, `buildSheaths`), each frame's turn and state (`placed`), a press (`formsRaycast`), the outline's form (`ownHull("thread")`), its words (`formsSays`) | `src/bodies/rod_bacterium.js` |
+| The motors' turning and the bodies' places read once (`BodyScene.readMotors`), each frame's states (`formsAt`), the card's lines (`motorWordsAt`, `threadWordsAt`), "Threads" and the address's word (`BodyChoice.setThreads`, `threadsOf`, `address`) | `src/lenses/spatial_body.js`; the card's control `src/lenses/spatial_card.js` (`threadsControl`); `SpatialLens.setThreads`; the part's card lines `src/lenses/spatial_inspector.js` (`turningOf`) |
+| A hull of the model's own shader | `src/lenses/spatial_outline.js` (`hullOf`, a model's `vertex` and `target`) |
+| The species' data and its contract | `data/species/ecoli.json`, built by `tools/build_ecoli_atlas.py` (each number held to its paper's sentence, or its table's row: `paper_tables`); `tools/lib/species.py` (`turning_problems`); `schema/SPECIES.md`; the scene's E. coli entry brought level by the species reader alone |
+| Two packages whose motors stop, reverse and start again, made in scratch | `tools/lib/spatial_body_packages.mjs` (`rod-motors`, `medium-motors`; `rodMotor`, `mediumMotor`) |
+| Node tests | `tests/flagella_forms.test.mjs` (new); `tests/body_models.test.mjs`, `tests/spatial_body_models.test.mjs`, `tests/spatial_part_card.test.mjs` brought level |
+| Browser rows | `tools/lib/spatial_forms_rows.mjs` (rows 15 to 17, run with the bodies' rows); `tools/check_spatial.mjs` serves the two packages |
+
+**Choices made in the building.**
+
+- **The bundle's end is read over the last joining time** of run time (the file's 0.04 s) from the body's saved places,
+  with its turn at the time drawn: the window is the picture's own, the joining time taken for it so that the bundle follows
+  a turn of the body's motion as fast as the file says a thread rejoins.
+- **The bundled centreline** is made once a part, behind each end of its rod (in its foot's frame it never changes): its
+  hook an arc of the hook's length from its part's axis towards the way back; then a smooth curve (centripetal
+  Catmull-Rom) back along the rod at the clearance (the rod's radius, the widest form's helix radius and the thread's own),
+  past the rod's end onto the line of its axis one swimming pitch beyond, and on along it; 32 samples by length (5 along
+  the hook), each with a normal carried without twist (double reflection). Threads of one capsule, foot and way out share
+  one (every body of `bodies-in-medium`'s five).
+- **Between the part's axis and the bundle,** the centreline and its normal are blended point by point by the thread's
+  weight: mid-way a thread is a little shorter than its length (about eight in a hundred at most where the two ways part
+  by an eighth of a turn), the picture's own.
+- **A press** finds, among the threads whose rooms the ray meets, the first along the ray that it passes through as drawn
+  (within the thread's own width of its helix), else the one drawn nearest it as seen. In a bundle the threads share their
+  room; their helices do not.
+- **What the card says follows the playhead:** the two lines of a turning part's card ("Its motor, read from its recorded
+  angle: the run's"; "Its thread: the picture's own") are among "Its state at the time shown", said again as the playhead
+  moves, as the run's own values there are.
+- **Until the motors' turning is read** (after the first picture), and where it could not be read, the threads are the
+  rigid helix, and the model's choices and the legend say the forms wait for it.
+- **The view's swept forms about the parts' axes** are not shown, pressed or outlined while the threads are in their forms
+  (the model's room about each thread stands in their place); with the threads rigid they are as before.
+
+**What it costs, counted** (`tests/flagella_forms.test.mjs`, the model's own objects with every level built, a frame
+placed; nothing by the clock):
+
+| A frame of the model's own objects | Rigid helix | In their forms |
+| --- | --- | --- |
+| 32 bodies, far | 4 draws, 353,024 triangles | 4 draws, 353,024 triangles |
+| 32 bodies, near body 9 (it alone whole) | 15 draws, 1,379,252 triangles | 15 draws, 1,385,492 triangles |
+| 256 bodies, far | 4 draws, 2,824,192 triangles | 4 draws, 2,824,192 triangles |
+| 256 bodies, near body 9 | 15 draws, 3,850,420 triangles | 15 draws, 3,856,660 triangles |
+
+The draws are the same: the forms' line and tube stand in place of the rigid ones, one each whatever the number of
+bodies. A thread's tube in its forms is of the tightest form's 14 rings a turn (1,248 more triangles a thread near than the
+rigid tube). Sent to the graphics card each frame: 64 bytes a thread (10,240 at 160 threads, 81,920 at 1,280); once, the
+centrelines, 2,048 bytes a thread (327,680 at 160). Made at a frame: nothing (the arrays, the textures and the states
+are those made with the model, 30 frames placed). Read of the run at a frame: nothing more (the turning and the places are
+read once, after the first picture; the turn is the frame the reader already composes). The work of a frame on the
+processor: each shown thread's state from its own changes (a search among them and at most a few changes walked back), and
+each shown body's end from its places over the window (a search and a few intervals).
+
+**Rows and tests turned,** each with what it held before. In Node: `tests/body_models.test.mjs`'s sizes, the turn of each
+thread point by point, and the objects of the far level held the rigid helix as the only picture: they now build the
+model with its threads rigid (the way back) and hold the same, and the sizes' test also holds a thread's reach in its forms
+from the file (its hook and its widest form); the panel's list of sizes gains "Its threads' forms"; its check that the
+model's code names no species names the two new files, and that none of the three names a form. In
+`tests/spatial_body_models.test.mjs`, the bound on the objects of 32 bodies (16) allows the forms' three (a line, a tube
+and the room they turn in), and the bodies a few pixels on the screen are counted with the threads rigid (their rule
+spares the view's swept forms; the model's rooms are spared by the same rule, held in `tests/flagella_forms.test.mjs`). In
+`tests/spatial_part_card.test.mjs`, a turning part's card holds the run's lines as before and, beside them, the two lines
+of section 19.6 (the motor's sense read from its angle, forward before the drive's reversal at 0.875 s and back at it).
+In the browser: the bodies' rows 2 and 3 (one drawing for each kind of part; a press on a thread by the room it turns in
+about its part's axis), the sweep's row of 12 and the rows of 14 (a body a few pixels on the screen) now open their
+packages with the threads rigid (`;threads=rigid`), as they were written for, their words unchanged; rows 15 to 17 hold
+the threads in their forms (`tools/references/spatial_rows.json` adds them).

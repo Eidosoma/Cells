@@ -27,6 +27,7 @@ import { RodBacterium } from "../src/bodies/rod_bacterium.js";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { BodyScene } from "../src/lenses/spatial_body.js";
 import { ArmScene } from "../src/lenses/spatial_scene.js";
+import { Outline } from "../src/lenses/spatial_outline.js";
 import { entityId } from "../src/lenses/spatial_ids.js";
 import { openPackage } from "../src/spatial/package.js";
 import { Series } from "../src/spatial/series.js";
@@ -240,14 +241,14 @@ test("each thread is turned by its own part's recorded angle and by nothing else
   assert.ok(wrongTurns((p) => model.threadForm.stateData[16 * ((p + 1) % model.count)]).length > 0, "planted: another part's angle");
   // Each body moves along its own +x at 6,000 nm/s and its parts lean back: its bundle behind it, at the -x end, wholly.
   assert.ok([...model.bodyEnd].every((end) => end === -1), [...model.bodyEnd].join(","));
-  // medium-motors' rules, each at a time past the change: body 1's part 2 alone out of the bundle and reversed; body 2's
-  // every part out; body 3's every part standing still, relaxed out; body 0 in throughout.
-  await at(view, 0.8);
+  // medium-motors' rule, every body alike, each at a time past its change: all in the bundle; part 2 alone out and
+  // reversed; all out and reversed; all standing still, relaxed out; all back in.
   const inBundle = (b, k) => model.formStates[model.partOf(b, k)].join * Math.abs(model.bodyEnd[b]);
-  assert.deepEqual([0, 1, 2, 3, 4].map((k) => inBundle(1, k)), [1, 1, 0, 1, 1]);
-  assert.deepEqual([0, 1, 2, 3, 4].map((k) => [inBundle(2, k), mediumMotor(2, k, 0.8)]), new Array(5).fill([0, -1]));
-  assert.deepEqual([0, 1, 2, 3, 4].map((k) => [inBundle(3, k), model.formStates[model.partOf(3, k)].sense]), new Array(5).fill([0, 0]));
-  assert.deepEqual([0, 1, 2, 3, 4].map((k) => inBundle(0, k)), [1, 1, 1, 1, 1]);
+  for (const [time, want] of [[0.4, [1, 1, 1, 1, 1]], [0.7, [1, 1, 0, 1, 1]], [0.95, [0, 0, 0, 0, 0]], [1.2, [0, 0, 0, 0, 0]], [1.6, [1, 1, 1, 1, 1]]]) {
+    await at(view, time);
+    for (const b of [0, 9, 31]) assert.deepEqual([0, 1, 2, 3, 4].map((k) => inBundle(b, k)), want, `body ${b} at ${time} s`);
+    assert.deepEqual([0, 1, 2, 3, 4].map((k) => model.formStates[model.partOf(9, k)].sense), [0, 1, 2, 3, 4].map((k) => mediumMotor(9, k, time)), `body 9's senses at ${time} s`);
+  }
 });
 
 test("the bundle's end by rule, from the body's places alone: behind its motion, where its mounts lean while it stands, and through no bundle where its motion turns round, never a flicker", () => {
@@ -303,6 +304,14 @@ test("a press on a thread in the bundle answers with its own turning part, by th
   };
   assert.notEqual(pick(from, new T.Vector3(0, 0, -1)), entityId(run.id, model.turning[p].entity), "planted: the room about the axis");
   model.formsRaycast = formsRaycast;
+  // Outlined as it is drawn: its own form, moved onto it by the outline's own shader (thread_forms.js, hullVertex), at
+  // whatever level its body is drawn; never the room about its part's axis it has left.
+  const outline = new Outline({ palette: {} }, new T.Group());
+  outline.set(view.lens.arms, { hover: entityId(run.id, model.turning[p].entity), chosen: null, marked: null });
+  const shown = outline.state().shown;
+  assert.deepEqual(shown, [{ own: "thread", drawn: true }], JSON.stringify(shown));
+  assert.match([...outline.hulls.values()][0].material.vertexShader, /spForm\(\);/);
+  outline.dispose();
   // The picture's own said as the picture's own, and the motor's turning as the run's.
   const says = model.says(), legend = says.threads;
   assert.match(legend, /the hook and the bundle are the picture's own, from the species' file/);
@@ -383,6 +392,32 @@ test("what a frame of 32 and 256 bodies costs, before and after: draws and trian
   for (let k = 1; k <= 5; k += 1) await at(view, 0.5 + k / 240);
   assert.equal(model.threadForm.spines.version, version, "the centrelines, written once, are not sent again");
   console.log(`# in their forms a frame sends ${model.threadForm.stateData.byteLength} bytes of state for ${model.count} threads; the centrelines, once, ${model.threadForm.spineData.byteLength} bytes`);
+});
+
+test("a thread in its forms that turns too fast to be followed is drawn as the room its helix turns in about its own centreline, in place of the view's swept form about its part's axis, and the room is spared, as the swept form is, for a body none of whose turns can be seen", async () => {
+  const view = await lensOn(made["medium-motors"]), { lens, model } = view, scene = lens.arms[0].scene;
+  await at(view, 0.4);
+  // Every part's frame held at the sharpness 0 (its thread wholly what it sweeps), as the browser check holds it.
+  lens.sharpen = function (arm) {
+    for (const [id, found] of arm.run.frames) if (found.frame.phase_attachment) arm.scene.setSharpness(id, 0);
+  };
+  lens.show(true);
+  const viewSwept = () => scene.body.swept.filter((one) => one?.mesh.visible).length;
+  assert.deepEqual([model.sheaths.count, model.sheaths.visible, viewSwept(), Math.max(...model.partShare)], [model.count, true, 0, 0], "every thread's room drawn, none of the view's swept forms");
+  // Each room in its thread's row: its foot's frame, as the thread's own.
+  const rows = model.sheathRows.data, foot = new Float64Array(16), p = model.sheathPart.array[7], b = model.partBody[p];
+  for (let c = 0; c < 4; c += 1) for (let r = 0; r < 4; r += 1) foot[4 * c + r] = [0, 1, 2, 3].reduce((sum, k) => sum + model.bodyMatrices[16 * b + 4 * k + r] * model.footLocal[16 * p + 4 * c + k], 0);
+  assert.ok([...foot].every((value, n) => Math.abs(value - rows[16 * 7 + n]) <= 1e-6 * Math.max(1, Math.abs(value))), "a room stands in its thread's foot's frame");
+  // Far off, as far as makes every body's room under a pixel: no angle read, nothing swept, every thread drawn as itself.
+  const camera = new T.PerspectiveCamera(45, 1440 / 900, 1e-4, 1e9);
+  camera.position.set(0, 0, 1e6);
+  camera.lookAt(0, 0, 0);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld(true);
+  scene.setView({ camera, height: 900 });
+  lens.show(true);
+  assert.deepEqual([model.sheaths.count, Math.min(...model.partShare)], [0, 1], "spared far off");
+  delete lens.sharpen;
 });
 
 test("the threads rigid, the way back: by the model's word of the address, every thread the one helix of before, turned by its part's recorded angle", async () => {

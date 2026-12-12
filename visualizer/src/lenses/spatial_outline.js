@@ -99,7 +99,9 @@ export class Outline {
       // model moves on the graphics card (a thread in its forms: `vertex`, with its own `uniforms`) is drawn by the
       // model's own text about the outline's push along the normal, and keeps that material.
       const made = own.model.ownHull(own.what, own.entity), material = made.vertex ? this.material(made.vertex(PROJECT), { ...this.uniforms, ...(made.uniforms ?? {}) }) : null;
-      hull = { own, material, mesh: new T.InstancedMesh(made.geometry, material ?? this.plain, Math.max(1, made.most)) };
+      // It stands in the model's own coordinates, where the form a press finds it by stands (`target`: the model's own
+      // proxy unless it names another, as a thread in its forms names the form a press finds it by at every level).
+      hull = { own, material, target: made.target ?? null, mesh: new T.InstancedMesh(made.geometry, material ?? this.plain, Math.max(1, made.most)) };
       hull.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     } else if (crowd) {
       // A member's own row, or every member's: the population's own uniforms, its form's geometry with one row of its own.
@@ -116,7 +118,7 @@ export class Outline {
       hull = { mesh: new T.InstancedMesh(mesh.geometry, this.plain, Math.max(1, count)), rows: new Int32Array(Math.max(1, count)), n: 0 };
       hull.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     } else hull = { mesh: new T.Mesh(mesh.geometry, this.plain) };
-    const target = (hull.target = own ? own.model.ownProxy : mesh);
+    const target = (hull.target = own ? (hull.target ?? own.model.ownProxy) : mesh);
     hull.mesh.frustumCulled = false;
     hull.mesh.matrixAutoUpdate = false;
     hull.mesh.matrixWorldAutoUpdate = false;
@@ -236,7 +238,7 @@ export class Outline {
         const { model, what, entity } = hull.own;
         hull.mesh.count = model.ownMatrices(what, entity, hull.mesh.instanceMatrix.array);
         hull.mesh.instanceMatrix.needsUpdate = true;
-        hull.mesh.visible = hull.mesh.count > 0 && Boolean(model.ownProxy?.parent?.visible);
+        hull.mesh.visible = hull.mesh.count > 0 && Boolean(hull.target?.parent?.visible);
         continue;
       }
       if (hull.crowd) {
