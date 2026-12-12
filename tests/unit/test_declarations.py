@@ -393,6 +393,8 @@ def test_operator_manifest_variants_surface_union_without_altering_runtime():
         "field_last_interval_face_transfer_z_fmol": ("fmol", "level"),
         "field_reservoir_amount_fmol": ("fmol", "amount"),
         "field_reservoir_amount_increment_fmol": ("fmol", "amount"),
+        "field_amount_increment_fmol": ("fmol", "amount"),
+        "field_stage_in_increment_fmol": ("fmol", "level"),
     }
     for field, (unit, kind) in expected_variant_fields.items():
         assert field in entry["owns"], field

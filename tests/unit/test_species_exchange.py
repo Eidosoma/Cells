@@ -4358,6 +4358,801 @@ def test_continuum_field_exchange_phase2c_face_flux_reservoirs_bdf_and_refusals(
         assert not bool(out_bad[-1])
 
 
+def test_continuum_field_exchange_phase2d_increment_grid_precision_equivalence_and_refusals(
+    monkeypatch,
+):
+    """FR-84 Phase 2d Tier-1 certification:
+    1. Independent 80-digit Decimal verification of ideal_dF_increment_change_pJ (incl. 1.0 mM
+       centered log1p, 55,000 mM at 1 pL & 1e6 pL, n_base=0.0, extreme tails, NumPy & jax.jit)
+       and buffered_speciation_change_increment_pJ (v1 monoprotic & cells.binding.rapid_binding@1).
+    2. Zero-drift constant 55,000 mM Water 3D ADI-CN diffusion (D=2e-9, neumann/periodic/
+       dirichlet/finite_reservoir + full_faces), 1e-10 fmol spike closure, Law A* overlap closure,
+       buffered unstaging/diffusion, baseline_concentration_mM=0.0 trace co-solute, grid_amounts_fmol.
+    3. Moderate-concentration total vs increment equivalence (<= 1e-14 rel) across Phase 1, 2a
+       (trilinear/gaussian_3x3x3, linear_gradient/gaussian_pulse/explicit_array), 2b facilitated,
+       and 2c finite_reservoir + full_faces, plus schema round-trip and working_size accounting.
+    4. All 8 planted-fault refusals + D148 static-absence / jaxpr identity on total worlds.
+    """
+    import copy
+    import decimal
+    import math
+    import warnings
+
+    import jax
+    import jax.numpy as jnp
+
+    from cells.execution import runner
+    from cells.laws import electrochemistry as ec
+    from cells.numerics import continuum_grid as cg
+    from cells.operators import continuum_field_exchange as cfe
+
+    T_K = 310.15
+
+    # ------------------------------------------------------------------
+    # (1) Independent 80-digit Decimal kernel certification
+    # ------------------------------------------------------------------
+    with decimal.localcontext() as ctx:
+        ctx.prec = 80
+        D = decimal.Decimal
+        R_dec = D(str(ec.R))
+        RT_dec = R_dec * D(str(T_K)) * D("1e-3")
+
+        def _dec_ideal_df(nb_f, d0_f, d1_f, v_f):
+            nb = D.from_float(float(nb_f))
+            d0 = D.from_float(float(d0_f))
+            d1 = D.from_float(float(d1_f))
+            v = D.from_float(float(v_f))
+            n0 = nb + d0
+            n1 = nb + d1
+            return RT_dec * (n1 * ((n1 / v).ln() - 1) - n0 * ((n0 / v).ln() - 1))
+
+        nb_list, d0_list, d1_list, v_list, ref_list = [], [], [], [], []
+        for c_base in (1e-4, 1.0, 150.0, 55000.0):
+            for v_vox in (1e-3, 1.0, 1e6):
+                nb = c_base * v_vox
+                for d0_frac in (0.0, 1e-12, -1e-6):
+                    d0 = d0_frac * nb
+                    for dd_frac in (1e-18, -1e-18, 1e-15, -1e-15, 1e-12, -1e-8, 0.25, -0.5, 100.0):
+                        dd = dd_frac * nb
+                        d1 = d0 + dd
+                        if nb + d0 <= 0.0 or nb + d1 <= 0.0 or d1 <= -nb:
+                            continue
+                        nb_list.append(nb)
+                        d0_list.append(d0)
+                        d1_list.append(d1)
+                        v_list.append(v_vox)
+                        ref_list.append(_dec_ideal_df(nb, d0, d1, v_vox))
+        # Also include n_base == 0.0, exact unchanged d1 == d0, and extreme ratio (<2^-40, >2^40)
+        extra_cases = [
+            (0.0, 1e-20, 1e-18, 1.0),
+            (0.0, 1e-20, 1e-5, 1.0),      # ratio = 1e15 > 2^40
+            (0.0, 1e-5, 1e-20, 1.0),      # ratio = 1e-15 < 2^-40
+            (55000.0, 0.0, 0.0, 1.0),     # unchanged
+            (1.0, 1e-12, 1e-12, 1.0),     # unchanged at 1.0 mM
+            (1.0, 1e-12, 2e-12, 1.0),     # centered 1.0 mM log1p
+            (1.0, 1e-12, 1e-12 - 1e-18, 1.0),  # tiny negative step at 1.0 mM
+            (1.0, 0.0, -1e-18, 1.0),      # tiny negative step starting at exact 1.0 mM
+        ]
+        for nb, d0, d1, v_vox in extra_cases:
+            nb_list.append(nb)
+            d0_list.append(d0)
+            d1_list.append(d1)
+            v_list.append(v_vox)
+            ref_list.append(_dec_ideal_df(nb, d0, d1, v_vox))
+
+        nb_a = np.asarray(nb_list, dtype=np.float64)
+        d0_a = np.asarray(d0_list, dtype=np.float64)
+        d1_a = np.asarray(d1_list, dtype=np.float64)
+        v_a = np.asarray(v_list, dtype=np.float64)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            df_np = cg.ideal_dF_increment_change_pJ(nb_a, d0_a, d1_a, v_a, T_K, xp=np)
+            mag_np = cg.ideal_dF_increment_change_magnitude_pJ(nb_a, d0_a, d1_a, v_a, T_K, xp=np)
+            df_jit, mag_jit = jax.jit(
+                lambda nb, d0, d1, v: (
+                    cg.ideal_dF_increment_change_pJ(nb, d0, d1, v, T_K, xp=jnp),
+                    cg.ideal_dF_increment_change_magnitude_pJ(nb, d0, d1, v, T_K, xp=jnp),
+                )
+            )(jnp.asarray(nb_a), jnp.asarray(d0_a), jnp.asarray(d1_a), jnp.asarray(v_a))
+            df_jit = np.asarray(df_jit)
+            mag_jit = np.asarray(mag_jit)
+
+        assert np.all(np.isfinite(df_np)) and np.all(np.isfinite(mag_np))
+        assert np.all(np.isfinite(df_jit)) and np.all(np.isfinite(mag_jit))
+        assert np.all(mag_np >= np.abs(df_np) - 1e-300)
+        max_rel_55k = 0.0
+        max_rel_all = 0.0
+        for i, ref in enumerate(ref_list):
+            got = D.from_float(float(df_np[i]))
+            got_j = D.from_float(float(df_jit[i]))
+            if ref == 0:
+                assert df_np[i] == 0.0 and df_jit[i] == 0.0 and mag_np[i] == 0.0
+            else:
+                rel = float(abs(got - ref) / abs(ref))
+                rel_j = float(abs(got_j - ref) / abs(ref))
+                max_rel_all = max(max_rel_all, rel, rel_j)
+                c_eff = nb_a[i] / v_a[i] if nb_a[i] > 0.0 else 0.0
+                if abs(c_eff - 55000.0) < 1.0:
+                    max_rel_55k = max(max_rel_55k, rel, rel_j)
+                tol = 1e-15 if (abs(c_eff - 1.0) > 0.1 or abs(d1_a[i] - d0_a[i]) <= 1e-4 * v_a[i]) else 2e-15
+                assert rel <= tol, f"case {i} (nb={nb_a[i]}, d0={d0_a[i]}, d1={d1_a[i]}, v={v_a[i]}): rel={rel}"
+                assert rel_j <= tol, f"jit case {i}: rel={rel_j}"
+                assert (df_np[i] > 0.0) == (ref > 0)
+        assert max_rel_55k <= 1e-15
+        assert max_rel_all <= 2e-15
+
+        # Buffered speciation 80-digit Decimal check (v1 monoprotic & cells.binding.rapid_binding@1)
+        from cells.laws.reactions import rapid_binding as rb_law
+
+        c0_buf = 1000.0
+        k_d = 1e-4  # mM (pK = 7.0 at c0 = 1000 mM -> K = 1e-4 mM)
+        k_dec = D.from_float(k_d)
+        ln_k_dec = k_dec.ln()
+
+        def _dec_buf_feq_from_dec(h_tot_d, b_tot_d, v_d):
+            H = h_tot_d / v_d
+            B = b_tot_d / v_d
+            b_coef = k_dec + B - H
+            h = (-b_coef + (b_coef * b_coef + 4 * k_dec * H).sqrt()) / 2
+            a = B * h / (h + k_dec)
+            bf = B * k_dec / (h + k_dec)
+            return (
+                RT_dec
+                * v_d
+                * (
+                    h * (h.ln() - 1)
+                    + a * (a.ln() - 1 + ln_k_dec)
+                    + bf * (bf.ln() - 1)
+                )
+            )
+
+        bp_v1 = cg.BufferedClosureParams(
+            is_general=False,
+            is_b4=np.asarray(True),
+            lig_idx=np.array([0], dtype=np.int64),
+            bind_idx=np.array([1], dtype=np.int64),
+            unheld_idx=np.zeros((0,), dtype=np.int64),
+            k_mM=np.array([k_d], dtype=np.float64),
+            k_on=np.array([1e9], dtype=np.float64),
+            mu_base_prime=np.zeros((1,), dtype=np.float64),
+            counts=np.zeros((1, 2, 1), dtype=np.float64),
+            present=np.ones((1, 2), dtype=bool),
+            log_beta=np.zeros((1, 2), dtype=np.float64),
+            comp_l=np.ones((1, 1), dtype=np.float64),
+            comp_b=np.ones((1, 1), dtype=np.float64),
+            margin_vertices=np.zeros((0, 1), dtype=np.float64),
+            step_matrix=np.zeros((0, 0), dtype=np.float64),
+            step_from=np.zeros((0,), dtype=np.int64),
+            step_ligand=np.zeros((0,), dtype=np.int64),
+            step_kon=np.zeros((0,), dtype=np.float64),
+            conservation=np.zeros((2, 0), dtype=np.float64),
+        )
+        net_rb = rb_law.network(
+            ("H",),
+            (
+                (
+                    "B",
+                    (("B", (), 0.0), ("BH", (("H", 1),), 7.0 * math.log(10.0))),
+                    c0_buf,
+                    (("H", 1e9),),
+                ),
+            ),
+        )
+        _, cl_rb, cb_rb = rb_law.connected_sets(np.ones((1, 1), dtype=bool), net_rb["counts"])
+        bp_rb = cg.BufferedClosureParams(
+            is_general=True,
+            is_b4=np.asarray(False),
+            lig_idx=np.array([0], dtype=np.int64),
+            bind_idx=np.array([1], dtype=np.int64),
+            unheld_idx=np.zeros((0,), dtype=np.int64),
+            k_mM=np.array([k_d], dtype=np.float64),
+            k_on=np.array([1e9], dtype=np.float64),
+            mu_base_prime=np.zeros((1,), dtype=np.float64),
+            counts=net_rb["counts"],
+            present=net_rb["present"],
+            log_beta=net_rb["log_beta"],
+            comp_l=cl_rb[:, :, 0],
+            comp_b=cb_rb[:, :, 0],
+            margin_vertices=net_rb["margin_vertices"],
+            step_matrix=net_rb["step_matrix"],
+            step_from=net_rb["step_from"],
+            step_ligand=net_rb["step_ligand"],
+            step_kon=net_rb["step_kon"],
+            conservation=net_rb["conservation"],
+        )
+        for label_bp, bp in (("v1", bp_v1), ("rb", bp_rb)):
+            for v_vox in (1e-3, 1.0, 1e6):
+                h_free0 = 1e-4
+                b0_c = 20.0
+                h0_c = h_free0 + b0_c * h_free0 / (h_free0 + k_d)
+                nb_l = np.array([[h0_c * v_vox]], dtype=np.float64)
+                nb_b = np.array([[b0_c * v_vox]], dtype=np.float64)
+                u0, _, _, ok0 = cg.solve_buffered_equilibrium(nb_l / v_vox, nb_b / v_vox, bp, xp=np)
+                assert bool(np.all(ok0))
+                v_d = D.from_float(float(v_vox))
+                nl0_d = D.from_float(float(nb_l[0, 0]))
+                nb0_d = D.from_float(float(nb_b[0, 0]))
+                feq0 = _dec_buf_feq_from_dec(nl0_d, nb0_d, v_d)
+                for frac in (1e-15, -1e-15, 1e-20, 1e-8, -1e-4):
+                    dn_l = np.array([[frac * nb_l[0, 0]]], dtype=np.float64)
+                    dn_b = np.array([[0.5 * frac * nb_b[0, 0]]], dtype=np.float64)
+                    u1, _, _, ok1 = cg.solve_buffered_equilibrium(
+                        (nb_l + dn_l) / v_vox, (nb_b + dn_b) / v_vox, bp, xp=np
+                    )
+                    assert bool(np.all(ok1))
+                    df_id = float(
+                        cg.ideal_dF_increment_change_pJ(
+                            nb_l[0, 0], 0.0, dn_l[0, 0], v_vox, T_K, xp=np
+                        )
+                        + cg.ideal_dF_increment_change_pJ(
+                            nb_b[0, 0], 0.0, dn_b[0, 0], v_vox, T_K, xp=np
+                        )
+                    )
+                    d_sc_arr, ok_sc_arr = cg.buffered_speciation_change_increment_pJ(
+                        u0, u1, nb_l, dn_l, nb_b, dn_b, v_vox, T_K, bp, xp=np
+                    )
+                    assert bool(ok_sc_arr[0])
+                    d_sc = float(d_sc_arr[0])
+                    feq1 = _dec_buf_feq_from_dec(
+                        nl0_d + D.from_float(float(dn_l[0, 0])),
+                        nb0_d + D.from_float(float(dn_b[0, 0])),
+                        v_d,
+                    )
+                    ref_exact = feq1 - feq0
+                    got_exact = D.from_float(df_id + d_sc)
+                    rel = float(abs(got_exact - ref_exact) / abs(ref_exact))
+                    assert rel <= 1e-14, f"bp={label_bp} v={v_vox} frac={frac}: rel={rel}"
+
+    # ------------------------------------------------------------------
+    # (2) Zero-drift 55,000 mM Water 3D ADI-CN + 1e-10 fmol spike + Law A* + buffered
+    # ------------------------------------------------------------------
+    def _make_inc_p(
+        shape,
+        spacing,
+        bc_codes,
+        c_base_arr,
+        dir_inc,
+        res_vol,
+        res_base_inc,
+        diff_m2_s,
+        dt_exch,
+        res_slots=None,
+    ):
+        nx, ny, nz = shape
+        dx, dy, dz = spacing
+        v_vox = cg.PL_PER_M3 * dx * dy * dz
+        n_base = c_base_arr * v_vox
+        s_g = len(c_base_arr)
+        taus = (0.5 * dt_exch, 0.5 * dt_exch, dt_exch)
+        m_faces = (ny * nz, nx * nz, nx * ny)
+        rfacs = [
+            cg.precompute_adi_axis_reservoir(
+                shape[d],
+                int(bc_codes[d, 0]),
+                int(bc_codes[d, 1]),
+                diff_m2_s[:, d],
+                spacing[d],
+                taus[d],
+                m_faces[d],
+                v_vox,
+                float(res_vol[d, 0]),
+                float(res_vol[d, 1]),
+            )
+            for d in range(3)
+        ]
+        rx, ry, rz = rfacs
+        bc_dir_mM = c_base_arr[:, None, None] + dir_inc / v_vox
+        ns = {
+            "field_voxel_volume_pL": float(v_vox),
+            "field_substeps_xyz": np.array(
+                [rx.axis.substeps, ry.axis.substeps, rz.axis.substeps], dtype=np.int64
+            ),
+            "field_r_xyz": np.stack([rx.axis.r_int, ry.axis.r_int, rz.axis.r_int], axis=1),
+            "field_bc_kind": bc_codes,
+            "field_bc_dirichlet_mM": bc_dir_mM,
+            "field_baseline_amount_fmol": n_base,
+            "field_bc_dirichlet_increment_fmol": dir_inc,
+            "field_bc_reservoir_base_increment_fmol": res_base_inc,
+            "field_bc_reservoir_volume_pL": res_vol,
+            "field_reservoir_face_indices": np.asarray(
+                [] if res_slots is None else res_slots, dtype=np.int64
+            ),
+        }
+        if res_slots:
+            ns["field_reservoir_initial_amount_fmol"] = np.array(
+                [
+                    [
+                        (c_base_arr[s] + res_base_inc[s, sl // 2, sl % 2] / v_vox)
+                        * res_vol[sl // 2, sl % 2]
+                        for sl in res_slots
+                    ]
+                    for s in range(s_g)
+                ],
+                dtype=np.float64,
+            )
+        for tag, rf in (("x", rx), ("y", ry), ("z", rz)):
+            ax = rf.axis
+            ns[f"field_thomas_{tag}_cp"] = ax.cp
+            ns[f"field_thomas_{tag}_inv_d"] = ax.inv_d
+            ns[f"field_thomas_{tag}_sm_z"] = ax.sm_z
+            ns[f"field_thomas_{tag}_sm_v0"] = ax.sm_v0
+            ns[f"field_thomas_{tag}_sm_vn"] = ax.sm_vn
+            ns[f"field_thomas_{tag}_sm_inv_denom"] = ax.sm_inv_denom
+            ns[f"field_thomas_{tag}_sub_neg"] = ax.sub_neg
+            ns[f"field_res_{tag}_z_low"] = rf.res_z_low
+            ns[f"field_res_{tag}_z_high"] = rf.res_z_high
+            ns[f"field_res_{tag}_inv_s00"] = rf.inv_s00
+            ns[f"field_res_{tag}_inv_s01"] = rf.inv_s01
+            ns[f"field_res_{tag}_inv_s10"] = rf.inv_s10
+            ns[f"field_res_{tag}_inv_s11"] = rf.inv_s11
+        return SimpleNamespace(**ns), v_vox, n_base
+
+    for v_scale, dx_m in ((1.0, 1e-5), (1e6, 1e-3)):
+        shape = (4, 3, 2)
+        spacing = (dx_m, dx_m, dx_m)
+        dt_ex = 1e-4 if v_scale == 1.0 else 1.0
+        for bc_kind, bc_x in (
+            ("neumann", (cg.BC_NEUMANN, cg.BC_NEUMANN)),
+            ("periodic", (cg.BC_PERIODIC, cg.BC_PERIODIC)),
+            ("dirichlet", (cg.BC_DIRICHLET, cg.BC_DIRICHLET)),
+            ("finite_reservoir", (cg.BC_FINITE_RESERVOIR, cg.BC_FINITE_RESERVOIR)),
+        ):
+            bc_codes = np.array(
+                [list(bc_x), [cg.BC_PERIODIC, cg.BC_PERIODIC], [cg.BC_NEUMANN, cg.BC_NEUMANN]],
+                dtype=np.int64,
+            )
+            has_r = bc_kind == "finite_reservoir"
+            res_vol = np.full((3, 2), 1e9 * v_scale, dtype=np.float64)
+            p_w, v_w, nb_w = _make_inc_p(
+                shape,
+                spacing,
+                bc_codes,
+                np.array([55000.0]),
+                np.zeros((1, 3, 2)),
+                res_vol,
+                np.zeros((1, 3, 2)),
+                np.array([[2e-9, 2e-9, 2e-9]]),
+                dt_ex,
+                res_slots=[0, 1] if has_r else None,
+            )
+            d0 = np.zeros((1, 2, 3, 4), dtype=np.float64)
+            res_d0 = np.zeros((1, 2), dtype=np.float64) if has_r else np.zeros((1, 0), dtype=np.float64)
+            res_ref = p_w.field_reservoir_initial_amount_fmol if has_r else None
+            d1, r1, q_d, bs, bsn, w_b, _, (fx_t, fy_t, fz_t), ok = cg.adi_cn_3d_step_phase2c_increment(
+                d0,
+                res_d0,
+                p_w,
+                T_K,
+                has_reservoirs=has_r,
+                face_flux_readout=cg.FACE_FLUX_FULL_FACES,
+                res_ref=res_ref,
+                xp=np,
+            )
+            assert bool(ok)
+            assert float(np.max(np.abs(d1))) == 0.0
+            assert float(q_d[0]) == 0.0 and float(w_b[0]) == 0.0
+            assert float(np.max(np.abs(fx_t))) == 0.0 and float(np.max(np.abs(fy_t))) == 0.0
+
+            # 1e-10 fmol local spike closure on 55,000 mM Water
+            d_sp = np.zeros((1, 2, 3, 4), dtype=np.float64)
+            d_sp[0, 0, 1, 1] = 1e-10
+            d2, r2, q2, bs2, bsn2, w2, _, (fx2, fy2, fz2), ok2 = cg.adi_cn_3d_step_phase2c_increment(
+                d_sp,
+                res_d0,
+                p_w,
+                T_K,
+                has_reservoirs=has_r,
+                face_flux_readout=cg.FACE_FLUX_FULL_FACES,
+                res_ref=res_ref,
+                xp=np,
+            )
+            assert bool(ok2)
+            df_grid = float(
+                np.sum(cg.ideal_dF_increment_change_pJ(nb_w[:, None, None, None], d_sp, d2, v_w, T_K, xp=np))
+            )
+            df_res = 0.0
+            m_res = 0.0
+            if has_r:
+                for idx_r, sl in enumerate((0, 1)):
+                    df_res += float(
+                        cg.ideal_dF_increment_change_pJ(
+                            res_ref[0, idx_r], 0.0, r2[0, idx_r], res_vol[sl // 2, sl % 2], T_K, xp=np
+                        )
+                    )
+                m_res = float(np.sum(r2))
+            e_res = abs(df_grid + df_res + float(q2[0]) - float(w2[0]))
+            m_err = abs(float(np.sum(d2 - d_sp)) + m_res + float(bsn2[0]) - float(bs2[0]))
+            div = (
+                (fx2[..., :-1] - fx2[..., 1:])
+                + (fy2[:, :, :-1, :] - fy2[:, :, 1:, :])
+                + (fz2[:, :-1, :, :] - fz2[:, 1:, :, :])
+            )
+            div_err = float(np.max(np.abs((d2 - d_sp) - div)))
+            assert e_res <= 1e-22, f"{bc_kind} v={v_scale}: e_res={e_res}"
+            assert m_err <= 1e-24 and div_err <= 1e-24
+
+    # Law A* overlap closure on 55,000 mM Water (V_vox = 1 pL and 1e6 pL)
+    for v_w in (1.0, 1e6):
+        nb_w = np.array([55000.0 * v_w], dtype=np.float64)
+        d_g = np.zeros((1, 2, 3, 4), dtype=np.float64)
+        d_g[0, 0, 1, 1] = 2e-10
+        idx_st = np.array([[0, 1, 4, 5, 12, 13, 16, 17], [1, 2, 5, 6, 13, 14, 17, 18]], dtype=np.int64)
+        w_st = np.full((2, 8), 0.125, dtype=np.float64)
+        sig = np.array([0.806452, 0.806452], dtype=np.float64)
+        n_in, _ = cg.sample_ports_partitioned_increment(d_g, nb_w, idx_st, w_st, sig, xp=np)
+        ds = np.array([[1e-10, -1e-10]], dtype=np.float64)
+        d_new, q_st, df_st, _, slot_d, ok_u = cg.unstage_ports_overlapping_increment(
+            d_g, nb_w, idx_st, w_st, sig, n_in, ds, v_w, T_K, xp=np
+        )
+        assert bool(ok_u)
+        df_g = float(np.sum(cg.ideal_dF_increment_change_pJ(nb_w[:, None, None, None], d_g, d_new, v_w, T_K, xp=np)))
+        e_ov = abs(df_g + float(np.sum(df_st)) + float(np.sum(q_st)))
+        assert e_ov <= 1e-22, f"Law A* v={v_w}: e_ov={e_ov}"
+        assert abs(float(np.sum(d_new - d_g)) + float(np.sum(slot_d))) <= 1e-25
+
+    # ------------------------------------------------------------------
+    # (3) Moderate-concentration total vs increment equivalence & round-trip & sizing
+    # ------------------------------------------------------------------
+    def _run_host_steps(raw, n_steps, port_uptake_frac=0.0):
+        """Pure-NumPy host rollout of the continuum operator (event + half_step + optional
+        synthetic port transfer + half_step), zero inner XLA compilation (fast Tier 1)."""
+        r_loc = copy.deepcopy(raw)
+        r_loc["execution"]["jit"] = False
+        spec = parse_spec(r_loc)
+        model = get_model(spec.model)
+        op = model.operators[0]
+        st, p = model.initial_values(spec)
+        dt = float(spec.execution.dt)
+        times = [round(k * dt, 10) for k in range(n_steps + 1)]
+        ctrls = control_values(spec, times)
+        sp_rows = np.asarray(p.field_species_rows, dtype=np.int64)
+        port_slots = np.asarray(p.field_port_outside_slots, dtype=np.int64)
+        for k in range(n_steps):
+            ctrl = model.CONTROL_TYPE(*(v[k] for v in ctrls))
+            st, ok = op.event(st, ctrl, p, xp=np)
+            assert bool(ok), f"event {k} failed"
+            st, ok = op.half_step(st, 0.5 * dt, ctrl, p, xp=np)
+            assert bool(ok), f"half1 {k} failed"
+            if port_uptake_frac != 0.0:
+                inc = np.array(st.extracellular_amount_increment, copy=True)
+                ref = np.asarray(p.extracellular_amount_reference)
+                for pi, sl in enumerate(port_slots):
+                    sign = -1.0 if (pi % 2 == 0) else 1.0
+                    du = sign * port_uptake_frac * ref[sp_rows[0], sl]
+                    inc[sp_rows[0], sl] += du
+                st = st._replace(extracellular_amount_increment=inc)
+            st, ok = op.half_step(st, 0.5 * dt, ctrl, p, xp=np)
+            assert bool(ok), f"half2 {k} failed"
+            assert bool(op.domain_valid(st, p, True, xp=np))
+        bal = op.own_ledgers(st, p, xp=np)
+        return spec, model, st, p, bal
+
+    # 3a. Phase 1 neutral disjoint (linear_gradient) + baseline_concentration_mM=0.0 check
+    raw_p1_tot = _fr84_raw(
+        c_grid_init={"form": "linear_gradient", "base_mM": 2.0, "gradient_mM_per_m": [2e5, 0.0, 0.0]},
+        bc_x="neumann",
+        bc_y="periodic",
+        bc_z="neumann",
+        dt=0.01,
+        end=0.04,
+        k_exch=2,
+    )
+    raw_p1_inc = copy.deepcopy(raw_p1_tot)
+    raw_p1_inc["model"]["operators"][0]["grid"]["storage_mode"] = "increment"
+    _, m1_t, st1_t, p1_t, _ = _run_host_steps(raw_p1_tot, 4, port_uptake_frac=0.01)
+    sp1_i, m1_i, st1_i, p1_i, b1_i = _run_host_steps(raw_p1_inc, 4, port_uptake_frac=0.01)
+    g1_t = cfe.grid_amounts_fmol(st1_t, p1_t, xp=np)
+    g1_i = cfe.grid_amounts_fmol(st1_i, p1_i, xp=np)
+    assert np.allclose(g1_i, g1_t, rtol=1e-14, atol=0.0)
+    assert np.allclose(st1_i.field_debited_fmol, st1_t.field_debited_fmol, rtol=1e-14, atol=1e-16)
+    assert np.allclose(st1_i.field_diff_dissipated_energy_pJ, st1_t.field_diff_dissipated_energy_pJ, rtol=1e-14, atol=1e-18)
+    assert abs(float(b1_i["field_grid_energy"])) < 1e-14
+    assert float(np.max(np.abs(b1_i["field_material"]))) < 1e-14
+    assert float(np.max(np.abs(b1_i["field_debit_sync"]))) < 1e-14
+    # Schema round-trip fidelity (omitted total, explicit total, increment, baseline_concentration_mM=0.0)
+    d_omit = parse_spec(raw_p1_tot).to_dict()
+    assert "storage_mode" not in d_omit["model"]["operators"][0]["grid"]
+    raw_exp_tot = copy.deepcopy(raw_p1_tot)
+    raw_exp_tot["model"]["operators"][0]["grid"]["storage_mode"] = "total"
+    assert parse_spec(raw_exp_tot).to_dict()["model"]["operators"][0]["grid"]["storage_mode"] == "total"
+    d_inc = sp1_i.to_dict()
+    assert d_inc["model"]["operators"][0]["grid"]["storage_mode"] == "increment"
+    assert "baseline_concentration_mM" not in d_inc["model"]["operators"][0]["species"][0]
+    assert parse_spec(d_inc) == sp1_i
+    raw_zero_base = copy.deepcopy(raw_p1_inc)
+    raw_zero_base["model"]["operators"][0]["species"][0]["baseline_concentration_mM"] = 0.0
+    sp_zb, _, st_zb, p_zb, b_zb = _run_host_steps(raw_zero_base, 4, port_uptake_frac=0.01)
+    assert float(p_zb.field_baseline_amount_fmol[0]) == 0.0
+    assert sp_zb.to_dict()["model"]["operators"][0]["species"][0]["baseline_concentration_mM"] == 0.0
+    assert parse_spec(sp_zb.to_dict()) == sp_zb
+    assert np.allclose(cfe.grid_amounts_fmol(st_zb, p_zb, xp=np), g1_t, rtol=1e-14, atol=0.0)
+    assert abs(float(b_zb["field_grid_energy"])) < 1e-14
+
+    # 3b. Phase 2a Law A* overlapping with gaussian_pulse & explicit_array + gaussian_3x3x3
+    for init_form in ("gaussian_pulse", "explicit_array"):
+        dx_a = 1e-6
+        xs_a = (np.arange(6) + 0.5) * dx_a
+        ys_a = (np.arange(4) + 0.5) * dx_a
+        zs_a = (np.arange(1) + 0.5) * dx_a
+        Za, Ya, Xa = np.meshgrid(zs_a, ys_a, xs_a, indexing="ij")
+        if init_form == "gaussian_pulse":
+            c_init = {
+                "form": "gaussian_pulse",
+                "baseline_mM": 2.0,
+                "pulses": [{"amplitude_mM": 0.5, "center_m": [2e-6, 1.5e-6, 0.5e-6], "sigma_m": 1.2e-6}],
+            }
+            c_arr_a = 2.0 + 0.5 * np.exp(
+                -((Xa - 2e-6) ** 2 + (Ya - 1.5e-6) ** 2 + (Za - 0.5e-6) ** 2) / (2.0 * (1.2e-6) ** 2)
+            )
+            fp = "gaussian_3x3x3"
+            sig_a = 0.35e-6
+        else:
+            c_arr_a = (2.0 + 0.1 * np.arange(24, dtype=np.float64)).reshape((1, 4, 6))
+            c_init = {"form": "explicit_array", "concentration_mM": c_arr_a.tolist()}
+            fp = "trilinear"
+            sig_a = None
+        fp_k_a = cg.FOOTPRINT_NAMES[fp]
+        pos0_a = (1.5e-6, 1.5e-6, 0.5e-6)
+        pos1_a = (4.5e-6, 1.5e-6, 0.5e-6)
+        idx_p1, w_p1 = cg.compute_stencils(
+            np.asarray([pos1_a], dtype=np.float64),
+            np.zeros(3),
+            np.full(3, dx_a),
+            (6, 4, 1),
+            np.array([True, True, False]),
+            np.array([fp_k_a], dtype=np.int64),
+            np.array([0.0 if sig_a is None else sig_a]),
+            cg.FOOTPRINT_SIZES[fp_k_a],
+            xp=np,
+        )
+        c0_p1 = float(cg.sample_ports(c_arr_a[None, ...], idx_p1, w_p1, xp=np)[0, 0])
+        raw_2a_t = _fr84_raw(
+            c_grid_init=c_init,
+            footprint=fp,
+            sigma_m=sig_a,
+            dt=0.01,
+            end=0.04,
+            k_exch=2,
+            init_pos=pos0_a,
+            waypoints=[
+                {"time": 0.0, "position_m": list(pos0_a)},
+                {"time": 0.02, "position_m": [4.45e-6, 1.5e-6, 0.5e-6]},
+                {"time": 0.04, "position_m": [4.45e-6, 1.5e-6, 0.5e-6]},
+            ],
+            extra_ports=[
+                {
+                    "id": "p_1",
+                    "outside_node": "ecs_1",
+                    "initial_position_m": pos1_a,
+                    "c0_mM": c0_p1,
+                }
+            ],
+        )
+        raw_2a_t["model"]["operators"][0]["overlap_mode"] = "volume_partitioned"
+        raw_2a_i = copy.deepcopy(raw_2a_t)
+        raw_2a_i["model"]["operators"][0]["grid"]["storage_mode"] = "increment"
+        _, _, st2a_t, p2a_t, _ = _run_host_steps(raw_2a_t, 4, port_uptake_frac=0.01)
+        _, _, st2a_i, p2a_i, b2a_i = _run_host_steps(raw_2a_i, 4, port_uptake_frac=0.01)
+        assert float(np.min(st2a_i.field_stage_volume_scale)) < 1.0
+        assert np.allclose(cfe.grid_amounts_fmol(st2a_i, p2a_i, xp=np), st2a_t.field_amount_fmol, rtol=1e-14, atol=0.0)
+        assert np.allclose(st2a_i.field_stencil_dissipated_energy_pJ, st2a_t.field_stencil_dissipated_energy_pJ, rtol=1e-13, atol=1e-18)
+        assert abs(float(b2a_i["field_grid_energy"])) < 1e-13
+
+    # 3c. Phase 2b buffered facilitated (D_H = 16 D_B) + full_faces equivalence
+    raw_2b_t = _fr84_phase2b_raw(
+        buffered_outside=True,
+        buffered_cell=True,
+        n_cells=1,
+        overlap_mode="volume_partitioned",
+        grid_shape=(4, 2, 1),
+        spacing_m=(1e-5, 1e-5, 1e-5),
+        gradient_h=(1e3, 0.0, 0.0),
+        gradient_b=(5e2, 0.0, 0.0),
+        d_h=1.6e-9,
+        d_b=1e-10,
+        footprint_law="trilinear",
+        k_exch=2,
+        dt=1e-3,
+        n_steps=4,
+    )
+    raw_2b_t["model"]["operators"][0]["grid"]["face_flux_readout"] = "full_faces"
+    raw_2b_i = copy.deepcopy(raw_2b_t)
+    raw_2b_i["model"]["operators"][0]["grid"]["storage_mode"] = "increment"
+    _, _, st2b_t, p2b_t, _ = _run_host_steps(raw_2b_t, 4, port_uptake_frac=0.002)
+    _, _, st2b_i, p2b_i, b2b_i = _run_host_steps(raw_2b_i, 4, port_uptake_frac=0.002)
+    assert np.allclose(cfe.grid_amounts_fmol(st2b_i, p2b_i, xp=np), st2b_t.field_amount_fmol, rtol=1e-14, atol=0.0)
+    assert np.allclose(
+        st2b_i.field_last_interval_face_transfer_x_fmol,
+        st2b_t.field_last_interval_face_transfer_x_fmol,
+        rtol=1e-13,
+        atol=1e-16,
+    )
+    assert abs(float(b2b_i["field_grid_energy"])) < 1e-13
+    assert float(np.max(np.abs(b2b_i["field_material"]))) < 1e-13
+
+    # 3d. Phase 2c finite_reservoir (100 pL vs 1e9 pL) + full_faces equivalence + sizing
+    raw_2c_t = _fr84_raw(
+        grid_shape=(4, 2, 1),
+        spacing_m=(1e-5, 1e-5, 1e-5),
+        bc_x="neumann",
+        bc_y="neumann",
+        bc_z="neumann",
+        diffusivity=1e-10,
+        dt=1e-3,
+        end=4e-3,
+        k_exch=2,
+        init_pos=(1.5e-5, 0.5e-5, 0.5e-5),
+    )
+    raw_2c_t["model"]["operators"][0]["grid"]["boundaries"]["x_low"] = {
+        "kind": "finite_reservoir",
+        "volume_pL": 100.0,
+        "initial_concentration_mM": {"S": 3.0},
+    }
+    raw_2c_t["model"]["operators"][0]["grid"]["boundaries"]["x_high"] = {
+        "kind": "finite_reservoir",
+        "volume_pL": 1e9,
+        "initial_concentration_mM": {"S": 1.0},
+    }
+    raw_2c_t["model"]["operators"][0]["grid"]["face_flux_readout"] = "full_faces"
+    raw_2c_i = copy.deepcopy(raw_2c_t)
+    raw_2c_i["model"]["operators"][0]["grid"]["storage_mode"] = "increment"
+    sp2c_t, m2c_t, st2c_t, p2c_t, _ = _run_host_steps(raw_2c_t, 4, port_uptake_frac=0.01)
+    sp2c_i, m2c_i, st2c_i, p2c_i, b2c_i = _run_host_steps(raw_2c_i, 4, port_uptake_frac=0.01)
+    assert np.allclose(cfe.grid_amounts_fmol(st2c_i, p2c_i, xp=np), st2c_t.field_amount_fmol, rtol=1e-14, atol=0.0)
+    assert np.allclose(
+        st2c_i.field_reservoir_amount_increment_fmol,
+        st2c_t.field_reservoir_amount_increment_fmol,
+        rtol=1e-14,
+        atol=1e-16,
+    )
+    assert np.allclose(
+        st2c_i.field_last_interval_face_transfer_x_fmol,
+        st2c_t.field_last_interval_face_transfer_x_fmol,
+        rtol=1e-14,
+        atol=1e-16,
+    )
+    assert abs(float(b2c_i["field_grid_energy"])) < 1e-13
+    # working_size (+S_g*P) & fixed_working_size (+S_g*N_vox + S_g + 6*S_g + 2*S_g*P + 6*S_g)
+    s_g_c, p_c, nvox_c = 1, 1, 8
+    assert m2c_i.working_size(sp2c_i) - m2c_t.working_size(sp2c_t) == s_g_c * p_c
+    assert m2c_i.fixed_working_size(sp2c_i) - m2c_t.fixed_working_size(sp2c_t) == (
+        s_g_c * nvox_c + s_g_c + 6 * s_g_c + 2 * s_g_c * p_c + 6 * s_g_c
+    )
+
+    # ------------------------------------------------------------------
+    # (4) All 8 planted-fault refusals
+    # ------------------------------------------------------------------
+    # Fault 1: unknown grid.storage_mode
+    for bad_sm in ("bogus", 123, True):
+        r_bad = copy.deepcopy(raw_p1_tot)
+        r_bad["model"]["operators"][0]["grid"]["storage_mode"] = bad_sm
+        with pytest.raises(ConfigError, match=cfe.INVALID_GRID):
+            parse_spec(r_bad)
+
+    # Fault 2: baseline_concentration_mM in total mode (omitted or explicit)
+    for explicit_tot in (False, True):
+        r_bad = copy.deepcopy(raw_p1_tot)
+        if explicit_tot:
+            r_bad["model"]["operators"][0]["grid"]["storage_mode"] = "total"
+        r_bad["model"]["operators"][0]["species"][0]["baseline_concentration_mM"] = 2.0
+        with pytest.raises(ConfigError, match=cfe.INVALID_GRID):
+            parse_spec(r_bad)
+
+    # Fault 3: negative / non-finite / bool baseline_concentration_mM
+    for bad_bc in (-1.0, float("nan"), float("inf"), True, "1.0"):
+        r_bad = copy.deepcopy(raw_p1_inc)
+        r_bad["model"]["operators"][0]["species"][0]["baseline_concentration_mM"] = bad_bc
+        with pytest.raises(ConfigError, match=cfe.INVALID_GRID):
+            parse_spec(r_bad)
+
+    # Fault 4: buffered + finite_reservoir + storage_mode="increment"
+    r_bad_buf = copy.deepcopy(raw_2b_i)
+    r_bad_buf["model"]["operators"][0]["grid"]["boundaries"]["x_low"] = {
+        "kind": "finite_reservoir",
+        "volume_pL": 50.0,
+        "initial_concentration_mM": {"H": 0.5001, "B": 1.0},
+    }
+    with pytest.raises(ConfigError, match=cfe.UNSUPPORTED_FINITE_RESERVOIR_BUFFERED):
+        parse_spec(r_bad_buf)
+
+    # Fault 5: runtime voxel depletion (delta <= -n_base or NaN/inf) -> valid==False & domain_valid==False
+    op1_i = m1_i.operators[0]
+    ctrls_i = control_values(sp1_i, [0.0])
+    ctrl0_i = m1_i.CONTROL_TYPE(*(v[0] for v in ctrls_i))
+    for bad_val in (-float(p1_i.field_baseline_amount_fmol[0]), float("nan"), float("inf")):
+        d_bad = np.array(st1_i.field_amount_increment_fmol, copy=True)
+        d_bad[0, 0, 0, 0] = bad_val
+        st_bad = st1_i._replace(field_amount_increment_fmol=d_bad)
+        assert not bool(op1_i.domain_valid(st_bad, p1_i, True, xp=np))
+        assert not bool(m1_i.domain_valid(st_bad, p1_i, True, xp=np))
+        st_out, ok_ev = op1_i.event(st_bad, ctrl0_i, p1_i, xp=np)
+        assert not bool(ok_ev)
+        # Rolled back unchanged
+        assert np.array_equal(
+            np.asarray(st_out.field_amount_increment_fmol),
+            np.asarray(st_bad.field_amount_increment_fmol),
+            equal_nan=True,
+        )
+
+    # Fault 6: desynced field_stage_in_amount_fmol vs field_port_reference_amount_fmol + field_stage_in_increment_fmol
+    st_desync = st1_i._replace(
+        field_stage_in_amount_fmol=np.asarray(st1_i.field_stage_in_amount_fmol) + 1e-6
+    )
+    assert not bool(op1_i.domain_valid(st_desync, p1_i, True, xp=np))
+    assert not bool(m1_i.domain_valid(st_desync, p1_i, True, xp=np))
+
+    # Fault 7: cross-mode checkpoint reload (total <-> increment both ways) -> ConfigError
+    sp1_t = parse_spec(raw_p1_tot)
+    ckpt_t = runner.initialise(sp1_t)
+    ckpt_i = runner.initialise(sp1_i)
+    with pytest.raises(ConfigError):
+        runner.validate_checkpoint(sp1_i, ckpt_t)
+    with pytest.raises(ConfigError):
+        runner.validate_checkpoint(sp1_t, ckpt_i)
+
+    # Fault 8: planted Thomas solve perturbation at O(1e-11 fmol) on 55,000 mM Water caught fail-closed
+    orig_thomas = cg.thomas_solve_last_axis
+
+    def _corrupted_thomas(rhs, cp, inv_d, sub_neg, *, xp=np):
+        out = orig_thomas(rhs, cp, inv_d, sub_neg, xp=xp)
+        corrupt = np.array(out, copy=True)
+        corrupt[..., 1] = corrupt[..., 1] + 1e-11
+        return corrupt
+
+    bc_neu = np.full((3, 2), cg.BC_NEUMANN, dtype=np.int64)
+    p_th, _, _ = _make_inc_p(
+        (4, 2, 1),
+        (1e-5, 1e-5, 1e-5),
+        bc_neu,
+        np.array([55000.0]),
+        np.zeros((1, 3, 2)),
+        np.ones((3, 2)),
+        np.zeros((1, 3, 2)),
+        np.array([[2e-9, 0.0, 0.0]]),
+        1e-4,
+    )
+    d_th = np.zeros((1, 1, 2, 4), dtype=np.float64)
+    d_th[0, 0, 0, 0] = 1e-10
+    with monkeypatch.context() as mp:
+        mp.setattr(cg, "thomas_solve_last_axis", _corrupted_thomas)
+        out_th = cg.adi_cn_3d_step_increment(d_th, p_th, T_K, xp=np)
+    assert not bool(out_th[-1])
+
+    # ------------------------------------------------------------------
+    # (5) D148 static-absence & exact jaxpr identity on total worlds
+    # ------------------------------------------------------------------
+    from cells.operators import OPERATORS
+
+    assert cfe.increment_variant_key(sp1_t.model) is None
+    assert m1_t.operators[0] is OPERATORS[cfe.LAW_ID]
+    assert get_model(parse_spec(raw_2a_t).model).operators[0] is cfe.OVERLAP_OPERATOR
+    assert get_model(parse_spec(raw_2b_t).model).operators[0] is cfe.phase2c_operator(
+        "buffered", cfe.FACE_FLUX_FULL_FACES, False
+    )
+    assert m2c_t.operators[0] is cfe.phase2c_operator("disjoint", cfe.FACE_FLUX_FULL_FACES, True)
+    # Omitted vs explicit storage_mode="total" trace to literally identical operator jaxprs
+    sp1_et = parse_spec(raw_exp_tot)
+    m1_et = get_model(sp1_et.model)
+    assert m1_et is m1_t
+    st_j, p_j = m1_t.initial_values(sp1_t)
+    ctrls_t = control_values(sp1_t, [0.0])
+    ctrl_j = m1_t.CONTROL_TYPE(*(v[0] for v in ctrls_t))
+    op_omit, op_expl = m1_t.operators[0], m1_et.operators[0]
+    jaxpr_omit = str(
+        jax.make_jaxpr(
+            lambda s: op_omit.half_step(op_omit.event(s, ctrl_j, p_j, xp=jnp)[0], 0.005, ctrl_j, p_j, xp=jnp)
+        )(st_j)
+    )
+    jaxpr_expl = str(
+        jax.make_jaxpr(
+            lambda s: op_expl.half_step(op_expl.event(s, ctrl_j, p_j, xp=jnp)[0], 0.005, ctrl_j, p_j, xp=jnp)
+        )(st_j)
+    )
+    assert jaxpr_omit == jaxpr_expl
+
+
+
 
 
 

@@ -1168,3 +1168,173 @@ def test_continuum_field_exchange_phase2a_two_cell_overlapping_moving_permutatio
     assert "view_extracellular_volume" in view_txt
 
 
+def test_continuum_field_exchange_phase2d_increment_finite_reservoir_equivalence():
+    """FR-84 Phase 2d Tier-3 compiled neutral Phase 2c finite_reservoir (1e9 pL) equivalence:
+    - Compares storage_mode='increment' vs storage_mode='total' on a compiled 6x3x2 gradient
+      chamber bounded by opposing finite_reservoir x-faces (30 pL @ 4.0 mM vs 1e9 pL @ 0.2 mM),
+      full_faces readouts, and a moving trilinear port;
+    - Verifies <= 1e-14 relative agreement on reconstructed grid inventories, reservoir
+      amounts/increments, debits, 3D face transfers, and dissipation heats;
+    - Verifies row_checks='device' 0-ULP host-vs-device parity, mid-interval & boundary
+      0-ULP checkpoint restart, W_bc == 0.0, < 1e-12 pJ closure, and exact 3D divergence."""
+    from cells.operators import continuum_field_exchange as cfe
+    from tests.unit.test_species_exchange import _fr84_raw
+    from tests.window_row_check_fixtures import assert_same_windows, windows
+
+    dx = 1e-5
+    dt = 1e-3
+    end = 0.008
+    k_exch = 2
+
+    def _build_chamber(storage_mode):
+        raw = _fr84_raw(
+            c_grid_init={"form": "uniform", "concentration_mM": 2.0},
+            grid_shape=(6, 3, 2),
+            spacing_m=(dx, dx, dx),
+            bc_x="neumann",
+            bc_y="neumann",
+            bc_z="periodic",
+            diffusivity=1e-10,
+            footprint="trilinear",
+            k_exch=k_exch,
+            dt=dt,
+            end=end,
+            init_pos=(1.5 * dx, 1.5 * dx, 1.0 * dx),
+            waypoints=[
+                {"time": 0.0, "position_m": [1.5 * dx, 1.5 * dx, 1.0 * dx]},
+                {"time": 0.004, "position_m": [3.5 * dx, 1.5 * dx, 1.0 * dx]},
+                {"time": 0.008, "position_m": [4.5 * dx, 1.5 * dx, 1.0 * dx]},
+            ],
+            permeability=1e-7,
+        )
+        raw["model"]["operators"][0]["overlap_mode"] = "volume_partitioned"
+        grid = raw["model"]["operators"][0]["grid"]
+        grid["boundaries"]["x_low"] = {
+            "kind": "finite_reservoir",
+            "volume_pL": 30.0,
+            "initial_concentration_mM": {"S": 4.0},
+        }
+        grid["boundaries"]["x_high"] = {
+            "kind": "finite_reservoir",
+            "volume_pL": 1e9,
+            "initial_concentration_mM": {"S": 0.2},
+        }
+        grid["face_flux_readout"] = "full_faces"
+        if storage_mode == "increment":
+            grid["storage_mode"] = "increment"
+        raw["execution"]["jit"] = True
+        return raw
+
+    spec_tot = parse_spec(_build_chamber("total"))
+    spec_inc = parse_spec(_build_chamber("increment"))
+    m_tot = get_model(spec_tot.model)
+    m_inc = get_model(spec_inc.model)
+    assert cfe.increment_variant_key(spec_tot.model) is None
+    assert cfe.increment_variant_key(spec_inc.model) == ("overlapping", "full_faces", True)
+    _, p_tot = m_tot.initial_values(spec_tot)
+    _, p_inc = m_inc.initial_values(spec_inc)
+
+    dev_tot = windows(spec_tot, 3, "device")
+    dev_inc = windows(spec_inc, 3, "device")
+    host_inc = windows(spec_inc, 3, "host")
+    assert any(w.row_checks.decided_by == "device" for w in dev_inc)
+    assert_same_windows(host_inc, dev_inc)
+
+    f_tot = dev_tot[-1].final.state
+    f_inc = dev_inc[-1].final.state
+    g_tot = np.asarray(cfe.grid_amounts_fmol(f_tot, p_tot, xp=np))
+    g_inc = np.asarray(cfe.grid_amounts_fmol(f_inc, p_inc, xp=np))
+    assert np.allclose(g_inc, g_tot, rtol=1e-14, atol=0.0)
+    assert np.allclose(
+        np.asarray(f_inc.field_reservoir_amount_fmol),
+        np.asarray(f_tot.field_reservoir_amount_fmol),
+        rtol=1e-14,
+        atol=0.0,
+    )
+    assert np.allclose(
+        np.asarray(f_inc.field_reservoir_amount_increment_fmol),
+        np.asarray(f_tot.field_reservoir_amount_increment_fmol),
+        rtol=1e-14,
+        atol=1e-16,
+    )
+    assert np.allclose(
+        np.asarray(f_inc.field_debited_fmol),
+        np.asarray(f_tot.field_debited_fmol),
+        rtol=1e-14,
+        atol=1e-16,
+    )
+    assert np.allclose(
+        np.asarray(f_inc.field_last_interval_face_transfer_x_fmol),
+        np.asarray(f_tot.field_last_interval_face_transfer_x_fmol),
+        rtol=1e-14,
+        atol=1e-16,
+    )
+    assert np.allclose(
+        np.asarray(f_inc.field_last_interval_face_transfer_y_fmol),
+        np.asarray(f_tot.field_last_interval_face_transfer_y_fmol),
+        rtol=1e-14,
+        atol=1e-16,
+    )
+    assert np.allclose(
+        np.asarray(f_inc.field_last_interval_face_transfer_z_fmol),
+        np.asarray(f_tot.field_last_interval_face_transfer_z_fmol),
+        rtol=1e-14,
+        atol=1e-16,
+    )
+    assert np.allclose(
+        np.asarray(f_inc.field_diff_dissipated_energy_pJ),
+        np.asarray(f_tot.field_diff_dissipated_energy_pJ),
+        rtol=1e-14,
+        atol=1e-18,
+    )
+    assert np.allclose(
+        np.asarray(f_inc.field_stencil_dissipated_energy_pJ),
+        np.asarray(f_tot.field_stencil_dissipated_energy_pJ),
+        rtol=1e-14,
+        atol=1e-18,
+    )
+    assert float(np.max(np.abs(f_inc.field_bc_work_pJ))) == 0.0
+
+    # Balance closure on every row of increment run
+    rows_inc = {}
+    for w in dev_inc:
+        for k, t in enumerate(np.asarray(w.times)):
+            rows_inc[round(float(t), 10)] = m_inc.STATE_TYPE(
+                *(np.asarray(v)[k] for v in w.history)
+            )
+    for row in rows_inc.values():
+        b = m_inc.balances(row, p_inc)
+        assert abs(float(b["field_grid_energy"])) < 1e-12
+        assert abs(float(b["energy"])) < 1e-12
+        assert float(np.max(np.abs(b["field_material"]))) < 1e-13
+        assert float(np.max(np.abs(b["field_debit_sync"]))) < 1e-13
+
+    # Exact 3D discrete divergence on final exchange interval (t = 0.006 -> 0.008)
+    r_prev = rows_inc[0.006]
+    r_end = rows_inc[0.008]
+    d_exch = np.asarray(r_prev.field_amount_increment_fmol).copy()
+    flat_ex = d_exch.reshape((1, -1))
+    s_idx = np.arange(1, dtype=np.int64)[:, None, None]
+    np.add.at(
+        flat_ex,
+        (s_idx, np.asarray(r_end.field_anchored_voxels)[None, :, :]),
+        -np.asarray(r_end.field_last_interval_slot_debit_fmol),
+    )
+    fx_a = np.asarray(r_end.field_last_interval_face_transfer_x_fmol)
+    fy_a = np.asarray(r_end.field_last_interval_face_transfer_y_fmol)
+    fz_a = np.asarray(r_end.field_last_interval_face_transfer_z_fmol)
+    div_a = (
+        (fx_a[..., :-1] - fx_a[..., 1:])
+        + (fy_a[:, :, :-1, :] - fy_a[:, :, 1:, :])
+        + (fz_a[:, :-1, :, :] - fz_a[:, 1:, :, :])
+    )
+    assert float(np.max(np.abs((np.asarray(r_end.field_amount_increment_fmol) - d_exch) - div_a))) < 1e-13
+
+    # Exact 0-ULP mid-interval (0.003 s) & boundary (0.006 s) checkpoint restart
+    for w in dev_inc:
+        if round(float(w.final.time), 6) in (0.003, 0.006):
+            rest = windows(spec_inc, 3, "device", w.final)
+            assert same(f_inc, rest[-1].final.state)
+
+
+

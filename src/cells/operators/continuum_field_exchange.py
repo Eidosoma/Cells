@@ -99,6 +99,9 @@ FACE_FLUX_NONE = cg.FACE_FLUX_NONE
 FACE_FLUX_AXIS_TOTALS = cg.FACE_FLUX_AXIS_TOTALS
 FACE_FLUX_FULL_FACES = cg.FACE_FLUX_FULL_FACES
 FACE_FLUX_READOUTS = cg.FACE_FLUX_READOUTS
+STORAGE_TOTAL = "total"
+STORAGE_INCREMENT = "increment"
+STORAGE_MODES = (STORAGE_TOTAL, STORAGE_INCREMENT)
 
 # Named fail-closed refusal prefixes (§4.2 & Phase 2a/2b/2c §5.4)
 CHARGED_SPECIES = "charged_species_phase1"
@@ -399,6 +402,21 @@ RESERVOIR_RECORD_KINDS = MappingProxyType(
 RESERVOIR_RECORD_REFERENCES = MappingProxyType(
     {"field_reservoir_amount_increment_fmol": "field_reservoir_initial_amount_fmol"}
 )
+INCREMENT_RECORD_REFERENCES = MappingProxyType(
+    {
+        "field_amount_increment_fmol": "field_baseline_grid_fmol",
+        "field_stage_in_increment_fmol": "field_port_reference_amount_fmol",
+    }
+)
+INCREMENT_EXTRA_LAYOUT_FIELDS = (
+    "field_baseline_amount_fmol",
+    "field_baseline_grid_fmol",
+    "field_initial_increment_fmol",
+    "field_bc_dirichlet_increment_fmol",
+    "field_port_reference_amount_fmol",
+    "field_port_baseline_offset_fmol",
+)
+INCREMENT_RESERVOIR_EXTRA_LAYOUT_FIELDS = ("field_bc_reservoir_base_increment_fmol",)
 AXIS_TOTALS_ORIENTATION = MappingProxyType(
     {
         "field_last_interval_plane_transfer_x_fmol": {
@@ -442,6 +460,8 @@ class GridSpec:
     boundaries: tuple  # 6 BoundarySpecs in FACE_KEYS order
     face_flux_readout: str = FACE_FLUX_NONE
     explicit_face_flux_readout: bool = False
+    storage_mode: str = STORAGE_TOTAL
+    explicit_storage_mode: bool = False
 
     @property
     def high_m(self) -> tuple:
@@ -479,6 +499,7 @@ class FieldSpeciesSpec:
     diffusivity_m2_per_s: tuple  # (Dx, Dy, Dz) floats >= 0
     anisotropic: bool  # True if declared as 3-list, False if scalar
     initial: InitialFieldSpec
+    baseline_concentration_mM: float | None = None
 
 
 @dataclass(frozen=True)
@@ -626,6 +647,82 @@ def _evaluate_initial_grid(grid: GridSpec, init: InitialFieldSpec, species_id: s
             f"initial concentration field for species {species_id!r} must be strictly positive and finite everywhere",
         )
     return arr
+
+
+def _evaluate_initial_increment_grid(
+    grid: GridSpec, sp: FieldSpeciesSpec
+) -> tuple[float, np.ndarray]:
+    """Deterministically build `(c_base_mM, dc0_mM [Nz, Ny, Nx])` on host with zero bulk
+    cancellation across all four `INITIAL_FORMS`, applying any optional user
+    `baseline_concentration_mM` override cleanly."""
+    init = sp.initial
+    species_id = sp.identity.id
+    nx, ny, nz = grid.shape
+    low = np.asarray(grid.low_m, dtype=np.float64)
+    dx = np.asarray(grid.spacing_m, dtype=np.float64)
+
+    if init.form == "uniform":
+        c_nat = float(init.concentration_mM)
+        dc_nat = np.zeros((nz, ny, nx), dtype=np.float64)
+    elif init.form == "gaussian_pulse":
+        c_nat = float(init.baseline_mM)
+        xs = low[0] + (np.arange(nx, dtype=np.float64) + 0.5) * dx[0]
+        ys = low[1] + (np.arange(ny, dtype=np.float64) + 0.5) * dx[1]
+        zs = low[2] + (np.arange(nz, dtype=np.float64) + 0.5) * dx[2]
+        dc_nat = np.zeros((nz, ny, nx), dtype=np.float64)
+        for pulse in init.pulses:
+            cx, cy, cz = pulse.center_m
+            sx, sy, sz = pulse.sigma_m
+            r2 = (
+                ((xs[None, None, :] - cx) / sx) ** 2
+                + ((ys[None, :, None] - cy) / sy) ** 2
+                + ((zs[:, None, None] - cz) / sz) ** 2
+            )
+            dc_nat = dc_nat + pulse.amplitude_mM * np.exp(-0.5 * r2)
+    elif init.form == "linear_gradient":
+        origin = np.asarray(
+            init.origin_m if init.origin_m is not None else grid.low_m, dtype=np.float64
+        )
+        gx, gy, gz = init.gradient_mM_per_m
+        xc = low[0] + 0.5 * nx * dx[0]
+        yc = low[1] + 0.5 * ny * dx[1]
+        zc = low[2] + 0.5 * nz * dx[2]
+        c_nat = float(
+            ((init.base_mM + gx * (xc - origin[0])) + gy * (yc - origin[1])) + gz * (zc - origin[2])
+        )
+        dx_c = (low[0] + (np.arange(nx, dtype=np.float64) + 0.5) * dx[0]) - xc
+        dy_c = (low[1] + (np.arange(ny, dtype=np.float64) + 0.5) * dx[1]) - yc
+        dz_c = (low[2] + (np.arange(nz, dtype=np.float64) + 0.5) * dx[2]) - zc
+        dc_nat = (gx * dx_c[None, None, :] + gy * dy_c[None, :, None]) + gz * dz_c[:, None, None]
+    elif init.form == "explicit_array":
+        arr = np.asarray(init.explicit_values_mM, dtype=np.float64).reshape((nz, ny, nx))
+        c_nat = float(math.fsum(init.explicit_values_mM) / (nx * ny * nz))
+        dc_nat = arr - c_nat
+    else:
+        raise refusal(INVALID_GRID, f"unknown initial form {init.form!r}")
+
+    if sp.baseline_concentration_mM is not None:
+        c_base = float(sp.baseline_concentration_mM)
+        dc_0 = (c_nat - c_base) + dc_nat
+    else:
+        c_base = c_nat
+        dc_0 = dc_nat
+
+    c_tot = c_base + dc_0
+    if not (
+        math.isfinite(c_base)
+        and c_base >= 0.0
+        and np.all(np.isfinite(dc_0))
+        and np.all(dc_0 > -c_base)
+        and np.all(np.isfinite(c_tot))
+        and np.all(c_tot > 0.0)
+    ):
+        raise refusal(
+            INVALID_GRID,
+            f"initial increment concentration field for species {species_id!r} must be strictly "
+            "positive and finite everywhere",
+        )
+    return c_base, dc_0.astype(np.float64)
 
 
 def _parse_initial_field(raw, grid: GridSpec, species_id: str) -> InitialFieldSpec:
@@ -776,7 +873,7 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
         raw_grid,
         {"shape", "low_m", "spacing_m", "boundaries"},
         f"{LAW_ID} grid",
-        optional={"face_flux_readout"},
+        optional={"face_flux_readout", "storage_mode"},
     )
     if "face_flux_readout" in raw_grid:
         face_flux_readout = raw_grid["face_flux_readout"]
@@ -789,6 +886,17 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
     else:
         face_flux_readout = FACE_FLUX_NONE
         explicit_face_flux_readout = False
+    if "storage_mode" in raw_grid:
+        storage_mode = raw_grid["storage_mode"]
+        if type(storage_mode) is not str or storage_mode not in STORAGE_MODES:
+            raise refusal(
+                INVALID_GRID,
+                f"grid.storage_mode {storage_mode!r} must be one of {STORAGE_MODES}",
+            )
+        explicit_storage_mode = True
+    else:
+        storage_mode = STORAGE_TOTAL
+        explicit_storage_mode = False
     raw_shape = raw_grid["shape"]
     if type(raw_shape) is not list or len(raw_shape) != 3:
         raise refusal(INVALID_GRID, "grid.shape must be a 3-element list [Nx, Ny, Nz]")
@@ -820,10 +928,11 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
     species_list = []
     seen_species = set()
     for entry in raw_species:
-        _fields(
+        _fields_opt(
             entry,
             {"id", "diffusivity_m2_per_s", "initial", "catalogue", "evidence"},
             f"{LAW_ID} species entry",
+            optional={"baseline_concentration_mM"},
         )
         sid = identifier(entry["id"])
         if sid in seen_species:
@@ -844,6 +953,18 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
             d_val = _nonneg_float(raw_d, f"species {sid!r} diffusivity_m2_per_s")
             diff_xyz = (d_val, d_val, d_val)
             anisotropic = False
+        baseline_c = None
+        if "baseline_concentration_mM" in entry and entry["baseline_concentration_mM"] is not None:
+            if storage_mode != STORAGE_INCREMENT:
+                raise refusal(
+                    INVALID_GRID,
+                    f"species {sid!r}: baseline_concentration_mM is only admitted when "
+                    f"grid.storage_mode == {STORAGE_INCREMENT!r}",
+                )
+            baseline_c = _nonneg_float(
+                entry["baseline_concentration_mM"],
+                f"species {sid!r} baseline_concentration_mM",
+            )
         ident = species_registry.parse_identity(entry["catalogue"], entry["evidence"], LAW_ID)
         init_spec = _parse_initial_field(entry["initial"], dummy_grid, sid)
         species_list.append(
@@ -852,6 +973,7 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
                 diffusivity_m2_per_s=diff_xyz,
                 anisotropic=anisotropic,
                 initial=init_spec,
+                baseline_concentration_mM=baseline_c,
             )
         )
     species_tuple = tuple(species_list)
@@ -1027,6 +1149,8 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
         tuple(bcs),
         face_flux_readout=face_flux_readout,
         explicit_face_flux_readout=explicit_face_flux_readout,
+        storage_mode=storage_mode,
+        explicit_storage_mode=explicit_storage_mode,
     )
     v_vox = grid.voxel_volume_pL
     dx_min, dx_max = min(spacing_m), max(spacing_m)
@@ -1154,17 +1278,18 @@ def declaration_to_dict(declaration: ContinuumFieldDeclaration) -> dict:
             if sp.identity.catalogue is None
             else {"catalogue": sp.identity.catalogue[0], "entry": sp.identity.catalogue[1]}
         )
-        species_out.append(
-            {
-                "id": sp.identity.id,
-                "diffusivity_m2_per_s": (
-                    list(sp.diffusivity_m2_per_s) if sp.anisotropic else sp.diffusivity_m2_per_s[0]
-                ),
-                "initial": _initial_field_to_dict(sp.initial),
-                "catalogue": cat,
-                "evidence": sp.identity.evidence,
-            }
-        )
+        sp_entry = {
+            "id": sp.identity.id,
+            "diffusivity_m2_per_s": (
+                list(sp.diffusivity_m2_per_s) if sp.anisotropic else sp.diffusivity_m2_per_s[0]
+            ),
+            "initial": _initial_field_to_dict(sp.initial),
+            "catalogue": cat,
+            "evidence": sp.identity.evidence,
+        }
+        if sp.baseline_concentration_mM is not None:
+            sp_entry["baseline_concentration_mM"] = sp.baseline_concentration_mM
+        species_out.append(sp_entry)
     ports_out = []
     for pt in declaration.ports:
         fp = {"law": pt.footprint.law}
@@ -1187,6 +1312,8 @@ def declaration_to_dict(declaration: ContinuumFieldDeclaration) -> dict:
     }
     if g.explicit_face_flux_readout or g.face_flux_readout != FACE_FLUX_NONE:
         grid_out["face_flux_readout"] = g.face_flux_readout
+    if g.explicit_storage_mode or g.storage_mode != STORAGE_TOTAL:
+        grid_out["storage_mode"] = g.storage_mode
     out = {
         "law": declaration.law,
         "grid": grid_out,
@@ -1340,6 +1467,28 @@ def phase2c_variant_key(spec_model):
             has_res = any(bc.kind == "finite_reservoir" for bc in grid.boundaries)
             if readout == FACE_FLUX_NONE and not has_res:
                 return None
+            if getattr(decl, "electrolyte", None) is not None:
+                base_mode = "buffered"
+            elif getattr(decl, "overlap_mode", OVERLAP_DISJOINT) == OVERLAP_PARTITIONED:
+                base_mode = "overlapping"
+            else:
+                base_mode = "disjoint"
+            return (base_mode, readout, has_res)
+    return None
+
+
+def increment_variant_key(spec_model):
+    """Return `(base_mode, face_flux_readout, has_finite_reservoir)` iff spec_model declares
+    `cells.operator.continuum_field_exchange@1` with `grid.storage_mode == 'increment'`, else
+    `None` so every non-field and `storage_mode == 'total'` world (Phases 1/2a/2b/2c) keeps
+    exact D148 static-absence (0-diff jaxprs and 0 extra state/layout bytes)."""
+    for decl in getattr(spec_model, "operators", ()):
+        if getattr(decl, "law", None) == LAW_ID:
+            grid = getattr(decl, "grid", None)
+            if grid is None or getattr(grid, "storage_mode", STORAGE_TOTAL) != STORAGE_INCREMENT:
+                return None
+            readout = getattr(grid, "face_flux_readout", FACE_FLUX_NONE)
+            has_res = any(bc.kind == "finite_reservoir" for bc in grid.boundaries)
             if getattr(decl, "electrolyte", None) is not None:
                 base_mode = "buffered"
             elif getattr(decl, "overlap_mode", OVERLAP_DISJOINT) == OVERLAP_PARTITIONED:
@@ -4933,12 +5082,1878 @@ def phase2c_operator(base_mode: str, face_flux_readout: str, has_finite_reservoi
     return check_declarations(Phase2cContinuumFieldExchange)()
 
 
+# ------------------------------------------------------------------ FR-84 Phase 2d increment-form storage
+
+
+def grid_amounts_fmol(state, p, *, xp=np):
+    """Return total voxel inventories `[S_g, Nz, Ny, Nx]` (fmol) for either `'total'` or
+    `'increment'` storage mode."""
+    if hasattr(state, "field_amount_increment_fmol"):
+        return p.field_baseline_amount_fmol[:, None, None, None] + state.field_amount_increment_fmol
+    return state.field_amount_fmol
+
+
+def _set_species_port(arr_s_o, values_sg_p, species_rows, port_slots, *, xp):
+    """Directly assign [S_g, P] target values at unique (species_rows[s], port_slots[p]) slots."""
+    if xp is np:
+        out = np.asarray(arr_s_o, dtype=np.float64).copy()
+        out[np.ix_(species_rows, port_slots)] = values_sg_p
+        return out
+    return arr_s_o.at[species_rows[:, None], port_slots[None, :]].set(values_sg_p)
+
+
+def _set_row_port(arr_s_o, values_p, row_idx, port_slots, *, xp):
+    """Directly assign [P] target values at unique (row_idx, port_slots[p]) slots."""
+    if xp is np:
+        out = np.asarray(arr_s_o, dtype=np.float64).copy()
+        out[int(row_idx), port_slots] = values_p
+        return out
+    return arr_s_o.at[row_idx, port_slots].set(values_p)
+
+
+def _bind_increment_base(
+    spec,
+    declaration: ContinuumFieldDeclaration,
+    schedule: TrajectorySchedule,
+    inner_layout,
+    *,
+    check_initial_overlap: bool,
+):
+    refuse_attached(spec)
+    m, x = spec.model, spec.execution
+    g = declaration.grid
+    nx, ny, nz = g.shape
+    s_g = len(declaration.species)
+    p_cnt = len(declaration.ports)
+    k_st = _max_stencil_size(declaration)
+    v_vox = g.voxel_volume_pL
+    dt = float(x.dt)
+    k_exch = declaration.ports[0].exchange_interval_steps
+    dt_exch = dt * k_exch
+
+    species_ids = list(m.species_ids)
+    outside_ids = [c.id for c in m.extracellular]
+    species_rows = np.array(
+        [species_ids.index(s.identity.id) for s in declaration.species], dtype=np.int64
+    )
+    port_slots = np.array(
+        [outside_ids.index(pt.outside_node) for pt in declaration.ports], dtype=np.int64
+    )
+    fp_kinds = np.array(
+        [cg.FOOTPRINT_NAMES[pt.footprint.law] for pt in declaration.ports], dtype=np.int64
+    )
+    fp_sigmas = np.array(
+        [pt.footprint.sigma_m if pt.footprint.sigma_m is not None else 1.0 for pt in declaration.ports],
+        dtype=np.float64,
+    )
+
+    bc_kind = np.zeros((3, 2), dtype=np.int64)
+    bc_dir_mM = np.ones((s_g, 3, 2), dtype=np.float64)
+    periodic_xyz = np.zeros(3, dtype=bool)
+    for dim in range(3):
+        for end in range(2):
+            bc = g.boundaries[2 * dim + end]
+            code = cg.BC_NAMES[bc.kind]
+            bc_kind[dim, end] = code
+            if code == cg.BC_DIRICHLET:
+                conc_map = dict(bc.concentrations_mM)
+                for s_i, sp in enumerate(declaration.species):
+                    bc_dir_mM[s_i, dim, end] = conc_map[sp.identity.id]
+        periodic_xyz[dim] = bc_kind[dim, 0] == cg.BC_PERIODIC
+
+    diffs_xyz = np.array([s.diffusivity_m2_per_s for s in declaration.species], dtype=np.float64)
+    axis_taus = (0.5 * dt_exch, 0.5 * dt_exch, dt_exch)
+    axis_factors = []
+    for dim, axis_name in enumerate(("x", "y", "z")):
+        try:
+            fac = cg.precompute_adi_axis(
+                g.shape[dim],
+                int(bc_kind[dim, 0]),
+                int(bc_kind[dim, 1]),
+                diffs_xyz[:, dim],
+                g.spacing_m[dim],
+                axis_taus[dim],
+            )
+        except ValueError as exc:
+            raise refusal(STIFF_SUBSTEPS, f"axis {axis_name}: {exc}") from exc
+        axis_factors.append(fac)
+    fx, fy, fz = axis_factors
+
+    c_base_list = []
+    dc0_list = []
+    for sp in declaration.species:
+        cb, dc0 = _evaluate_initial_increment_grid(g, sp)
+        c_base_list.append(cb)
+        dc0_list.append(dc0)
+    c_base_arr = np.asarray(c_base_list, dtype=np.float64)  # [S_g]
+    n_base = (c_base_arr * v_vox).astype(np.float64)  # [S_g]
+    d0_grid = (np.stack(dc0_list, axis=0) * v_vox).astype(np.float64)  # [S_g, Nz, Ny, Nx]
+    if not bool(np.all(cg._increment_pos_ok(n_base[:, None, None, None], d0_grid, xp=np))):
+        raise refusal(
+            INVALID_GRID,
+            "initial increment voxel inventory must be strictly positive and finite everywhere",
+        )
+
+    bc_dir_inc_fmol = np.zeros((s_g, 3, 2), dtype=np.float64)
+    for dim in range(3):
+        for end in range(2):
+            if int(bc_kind[dim, end]) == cg.BC_DIRICHLET:
+                for s_i in range(s_g):
+                    bc_dir_inc_fmol[s_i, dim, end] = v_vox * (
+                        bc_dir_mM[s_i, dim, end] - c_base_arr[s_i]
+                    )
+
+    low_m = np.asarray(g.low_m, dtype=np.float64)
+    high_m = np.asarray(g.high_m, dtype=np.float64)
+    spacing_m = np.asarray(g.spacing_m, dtype=np.float64)
+    pos0 = np.array([wps[0].position_m for wps in schedule.resolved], dtype=np.float64)
+    idx0, w0 = cg.compute_stencils(
+        pos0, low_m, spacing_m, g.shape, periodic_xyz, fp_kinds, fp_sigmas, k_st, xp=np
+    )
+    if check_initial_overlap and bool(cg.footprints_overlap(idx0, w0, xp=np)):
+        raise refusal(
+            OVERLAPPING_PORTS,
+            "initial footprints of distinct ports overlap in Phase 1",
+        )
+    delta_samp_0 = cg.sample_ports_increment(d0_grid, idx0, w0, xp=np)  # [S_g, P]
+    n_stage_in_0 = n_base[:, None] + delta_samp_0
+    c_sample_0 = n_stage_in_0 / v_vox
+
+    ext_ref = np.asarray(inner_layout.extracellular_amount_reference, dtype=np.float64)
+    declared_stage_0 = ext_ref[np.ix_(species_rows, port_slots)]
+    for s_i, sp in enumerate(declaration.species):
+        for p_i, pt in enumerate(declaration.ports):
+            decl_n = float(declared_stage_0[s_i, p_i])
+            samp_n = float(n_stage_in_0[s_i, p_i])
+            scale = max(abs(samp_n), 1e-300)
+            if abs(decl_n - samp_n) > INITIAL_STAGE_RTOL * scale:
+                raise refusal(
+                    INITIAL_STAGE_MISMATCH,
+                    f"port {pt.id!r} ({pt.outside_node!r}) species {sp.identity.id!r} declared "
+                    f"initial amount {decl_n!r} fmol deviates from initial grid sample "
+                    f"{samp_n!r} fmol beyond {INITIAL_STAGE_RTOL:g} relative",
+                )
+
+    port_ref_fmol = declared_stage_0.astype(np.float64).copy()
+    port_baseline_offset = (n_base[:, None] - port_ref_fmol).astype(np.float64)
+    i_in_0 = (port_baseline_offset + delta_samp_0).astype(np.float64)
+    stage_in_amount_0 = (port_ref_fmol + i_in_0).astype(np.float64)
+    baseline_grid = np.broadcast_to(n_base[:, None, None, None], (s_g, nz, ny, nx)).copy()
+
+    state = {
+        "field_amount_increment_fmol": d0_grid,
+        "field_bc_source_fmol": np.zeros(s_g, dtype=np.float64),
+        "field_bc_sink_fmol": np.zeros(s_g, dtype=np.float64),
+        "field_bc_work_pJ": np.zeros(s_g, dtype=np.float64),
+        "field_diff_dissipated_energy_pJ": np.zeros(s_g, dtype=np.float64),
+        "field_stencil_dissipated_energy_pJ": np.zeros(p_cnt, dtype=np.float64),
+        "field_restage_delta_fmol": np.zeros((s_g, p_cnt), dtype=np.float64),
+        "field_restage_free_energy_pJ": np.zeros(p_cnt, dtype=np.float64),
+        "field_stage_inner_energy_pJ": np.zeros(p_cnt, dtype=np.float64),
+        "field_stage_in_amount_fmol": stage_in_amount_0,
+        "field_stage_in_increment_fmol": i_in_0,
+        "field_sampled_concentration_mM": c_sample_0.astype(np.float64),
+        "field_post_exchange_concentration_mM": c_sample_0.astype(np.float64),
+        "field_interval_uptake_fmol": np.zeros((s_g, p_cnt), dtype=np.float64),
+        "field_last_interval_uptake_fmol": np.zeros((s_g, p_cnt), dtype=np.float64),
+        "field_debited_fmol": np.zeros((s_g, p_cnt), dtype=np.float64),
+        "field_interval_sample_time_s": np.zeros(p_cnt, dtype=np.float64),
+        "field_anchored_voxels": idx0.astype(np.int64),
+        "field_anchored_weights": w0.astype(np.float64),
+        "field_energy_magnitude_pJ": np.zeros(s_g, dtype=np.float64),
+        "field_step_count": np.zeros(1, dtype=np.int64),
+        "field_half_phase": np.zeros(1, dtype=np.int64),
+    }
+
+    layout = {
+        "field_species_rows": species_rows,
+        "field_port_outside_slots": port_slots,
+        "field_port_footprint_kind": fp_kinds,
+        "field_port_gaussian_sigma_m": fp_sigmas,
+        "field_low_m": low_m,
+        "field_high_m": high_m,
+        "field_spacing_m": spacing_m,
+        "field_voxel_volume_pL": np.asarray(v_vox, dtype=np.float64),
+        "field_dt_s": np.asarray(dt, dtype=np.float64),
+        "field_exchange_interval_steps": np.asarray(k_exch, dtype=np.int64),
+        "field_periodic_xyz": periodic_xyz,
+        "field_bc_kind": bc_kind,
+        "field_bc_dirichlet_mM": bc_dir_mM,
+        "field_substeps_xyz": np.array([fx.substeps, fy.substeps, fz.substeps], dtype=np.int64),
+        "field_r_xyz": np.stack([fx.r_int, fy.r_int, fz.r_int], axis=1).astype(np.float64),
+        "field_thomas_x_cp": fx.cp,
+        "field_thomas_x_inv_d": fx.inv_d,
+        "field_thomas_x_sm_z": fx.sm_z,
+        "field_thomas_x_sm_v0": fx.sm_v0,
+        "field_thomas_x_sm_vn": fx.sm_vn,
+        "field_thomas_x_sm_inv_denom": fx.sm_inv_denom,
+        "field_thomas_x_sub_neg": fx.sub_neg,
+        "field_thomas_y_cp": fy.cp,
+        "field_thomas_y_inv_d": fy.inv_d,
+        "field_thomas_y_sm_z": fy.sm_z,
+        "field_thomas_y_sm_v0": fy.sm_v0,
+        "field_thomas_y_sm_vn": fy.sm_vn,
+        "field_thomas_y_sm_inv_denom": fy.sm_inv_denom,
+        "field_thomas_y_sub_neg": fy.sub_neg,
+        "field_thomas_z_cp": fz.cp,
+        "field_thomas_z_inv_d": fz.inv_d,
+        "field_thomas_z_sm_z": fz.sm_z,
+        "field_thomas_z_sm_v0": fz.sm_v0,
+        "field_thomas_z_sm_vn": fz.sm_vn,
+        "field_thomas_z_sm_inv_denom": fz.sm_inv_denom,
+        "field_thomas_z_sub_neg": fz.sub_neg,
+        "field_baseline_amount_fmol": n_base,
+        "field_baseline_grid_fmol": baseline_grid,
+        "field_initial_increment_fmol": d0_grid.copy(),
+        "field_bc_dirichlet_increment_fmol": bc_dir_inc_fmol,
+        "field_port_reference_amount_fmol": port_ref_fmol,
+        "field_port_baseline_offset_fmol": port_baseline_offset,
+    }
+    return state, layout, c_base_arr
+
+
+def bind_increment(
+    spec,
+    declaration: ContinuumFieldDeclaration,
+    schedule: TrajectorySchedule,
+    inner_layout,
+    *,
+    base_mode: str,
+    face_flux_readout: str,
+    has_finite_reservoir: bool,
+):
+    """FR-84 Phase 2d increment-form binding covering all 15 valid combinations of
+    `(base_mode, face_flux_readout, has_finite_reservoir)`."""
+    if base_mode == "buffered" and has_finite_reservoir:
+        raise refusal(
+            UNSUPPORTED_FINITE_RESERVOIR_BUFFERED,
+            "finite_reservoir box boundary faces are refused on charged/buffered (electrolyte) "
+            "continuum grids",
+        )
+    if base_mode == "buffered":
+        if declaration.electrolyte is None:
+            raise refusal(
+                MISSING_ELECTROLYTE, "Phase 2b buffered binding requires an electrolyte block"
+            )
+        closure_info = _resolve_grid_closure(spec, declaration)
+        _check_phase2b_diffusivity(spec, declaration, closure_info)
+    else:
+        closure_info = None
+
+    check_init_overlap = (
+        declaration.overlap_mode == OVERLAP_DISJOINT
+        if base_mode == "buffered"
+        else (base_mode == "disjoint")
+    )
+    state, layout, c_base_arr = _bind_increment_base(
+        spec,
+        declaration,
+        schedule,
+        inner_layout,
+        check_initial_overlap=check_init_overlap,
+    )
+
+    g = declaration.grid
+    nx, ny, nz = g.shape
+    n_vox = nx * ny * nz
+    s_g = len(declaration.species)
+    p_cnt = len(declaration.ports)
+    k_st = _max_stencil_size(declaration)
+    v_vox = g.voxel_volume_pL
+
+    if base_mode in ("overlapping", "buffered"):
+        state["field_stage_volume_scale"] = np.ones(p_cnt, dtype=np.float64)
+        state["field_volume_gauge_energy_pJ"] = np.zeros(p_cnt, dtype=np.float64)
+        state["field_last_interval_slot_debit_fmol"] = np.zeros(
+            (s_g, p_cnt, k_st), dtype=np.float64
+        )
+        port_mask = np.zeros(spec.execution.extracellular_capacity, dtype=bool)
+        port_mask[layout["field_port_outside_slots"]] = True
+        layout["field_port_outside_mask"] = port_mask
+
+    if base_mode == "buffered":
+        from cells.kinds import proton_buffer
+        from cells.laws.reactions import rapid_binding as rb
+
+        layout["field_enforce_disjoint"] = np.asarray(
+            declaration.overlap_mode == OVERLAP_DISJOINT, dtype=bool
+        )
+        m = spec.model
+        el = declaration.electrolyte
+        species_ids = list(m.species_ids)
+        valence_all = np.asarray(m.valence, dtype=np.float64)
+        species_valence = np.asarray(
+            [valence_all[species_ids.index(sp.identity.id)] for sp in declaration.species],
+            dtype=np.float64,
+        )
+        bg_row = species_ids.index(el.counter_ion)
+        bg_valence = float(valence_all[bg_row])
+        ext_ref = np.asarray(inner_layout.extracellular_amount_reference, dtype=np.float64)
+        bg_init = ext_ref[bg_row, layout["field_port_outside_slots"]]
+        if not (np.all(np.isfinite(bg_init)) and np.all(bg_init > 0.0)):
+            raise refusal(
+                INVALID_COUNTER_ION,
+                f"counter_ion {el.counter_ion!r} initial amount on continuum ports must be strictly "
+                "positive and finite",
+            )
+
+        state["field_counter_ion_restage_delta_fmol"] = np.zeros(p_cnt, dtype=np.float64)
+        state["field_max_lj_potential_V"] = np.zeros(1, dtype=np.float64)
+        layout["field_species_valence"] = species_valence
+        layout["field_counter_ion_row"] = np.asarray(bg_row, dtype=np.int64)
+        layout["field_counter_ion_valence"] = np.asarray(bg_valence, dtype=np.float64)
+        layout["field_background_ionic_strength_mM"] = np.asarray(
+            el.background_ionic_strength_mM, dtype=np.float64
+        )
+        layout["field_max_liquid_junction_V"] = np.asarray(
+            el.max_liquid_junction_V, dtype=np.float64
+        )
+
+        grid_ids = [sp.identity.id for sp in declaration.species]
+        if closure_info is None:
+            layout["field_buf_ligand_grid_idx"] = np.zeros((0,), dtype=np.int64)
+            layout["field_buf_binder_grid_idx"] = np.zeros((0,), dtype=np.int64)
+            layout["field_unheld_grid_idx"] = np.arange(s_g, dtype=np.int64)
+            layout["field_initial_free_u"] = np.zeros((0, n_vox), dtype=np.float64)
+            layout["field_bc_free_u"] = np.zeros((0, 3, 2), dtype=np.float64)
+            layout["field_bc_forms_mM"] = np.zeros((0, 2, 3, 2), dtype=np.float64)
+            layout["field_buf_k_mM"] = np.zeros((0,), dtype=np.float64)
+            layout["field_buf_k_on"] = np.zeros((0,), dtype=np.float64)
+            layout["field_buf_mu_base_prime"] = np.zeros((0,), dtype=np.float64)
+            layout["field_buf_equal_d_xyz"] = np.ones((3,), dtype=bool)
+            layout["field_buf_immobile_binders_xyz"] = np.ones((3,), dtype=bool)
+            layout["field_buf_is_b4"] = np.asarray(False, dtype=bool)
+            layout["field_buf_counts"] = np.zeros((0, 2, 0), dtype=np.float64)
+            layout["field_buf_present"] = np.zeros((0, 2), dtype=bool)
+            layout["field_buf_log_beta"] = np.zeros((0, 2), dtype=np.float64)
+            layout["field_buf_comp_l"] = np.zeros((0, 0), dtype=np.float64)
+            layout["field_buf_comp_b"] = np.zeros((0, 0), dtype=np.float64)
+            layout["field_buf_margin_vertices"] = np.zeros((0, 0), dtype=np.float64)
+            layout["field_buf_step_matrix"] = np.zeros((0, 0), dtype=np.float64)
+            layout["field_buf_step_from"] = np.zeros((0,), dtype=np.int64)
+            layout["field_buf_step_ligand"] = np.zeros((0,), dtype=np.int64)
+            layout["field_buf_step_kon"] = np.zeros((0,), dtype=np.float64)
+            layout["field_buf_conservation"] = np.zeros((0, 0), dtype=np.float64)
+        else:
+            is_general, lig_names, binder_names, closure = closure_info
+            lig_idx = np.asarray([grid_ids.index(s) for s in lig_names], dtype=np.int64)
+            bind_idx = np.asarray([grid_ids.index(s) for s in binder_names], dtype=np.int64)
+            held_set = set(lig_names) | set(binder_names)
+            unheld_idx = np.asarray(
+                [i for i, s in enumerate(grid_ids) if s not in held_set], dtype=np.int64
+            )
+            l_g = len(lig_names)
+            b_g = len(binder_names)
+            if not is_general:
+                k_mM = np.asarray(
+                    [
+                        species_registry.dissociation_constant_mM(spec, r, closure.proton)
+                        for r in binder_names
+                    ],
+                    dtype=np.float64,
+                )
+                k_on_map = dict(closure.k_on)
+                k_on = np.asarray([k_on_map[r] for r in binder_names], dtype=np.float64)
+                _, c0_mM = species_registry.standard_potential(spec, closure.proton)
+                mu_base_prime = np.asarray(
+                    [
+                        species_registry.standard_potential(spec, r)[0] - math.log(c0_mM)
+                        for r in binder_names
+                    ],
+                    dtype=np.float64,
+                )
+                is_b4 = True
+                f_g = 2
+                counts = np.zeros((b_g, 2, 1), dtype=np.float64)
+                present = np.ones((b_g, 2), dtype=bool)
+                log_beta = np.zeros((b_g, 2), dtype=np.float64)
+                comp_l = np.ones((1, 1), dtype=np.float64)
+                comp_b = np.ones((1, b_g), dtype=np.float64)
+                margin_vertices = np.zeros((0, 1), dtype=np.float64)
+                step_matrix = np.zeros((0, 0), dtype=np.float64)
+                step_from = np.zeros((0,), dtype=np.int64)
+                step_ligand = np.zeros((0,), dtype=np.int64)
+                step_kon = np.zeros((0,), dtype=np.float64)
+                conservation = np.zeros((1 + b_g, 0), dtype=np.float64)
+            else:
+                sub_k_on = tuple((row, rates) for row, rates in closure.k_on if row in binder_names)
+                sub_decl = proton_buffer.GeneralDeclaration(
+                    lig_names,
+                    tuple((pt.outside_node, binder_names) for pt in declaration.ports),
+                    sub_k_on,
+                    closure.proton if closure.proton in lig_names else None,
+                )
+                net = proton_buffer._general_network(spec, sub_decl)
+                is_b4 = net["path"] == "b4"
+                k_mM = (
+                    np.exp(-net["log_beta"][:, 1]).astype(np.float64)
+                    if is_b4
+                    else np.ones((b_g,), dtype=np.float64)
+                )
+                k_on = np.ones((b_g,), dtype=np.float64)
+                mu_base_prime = np.zeros((b_g,), dtype=np.float64)
+                counts = np.asarray(net["counts"], dtype=np.float64)
+                present = np.asarray(net["present"], dtype=bool)
+                log_beta = np.asarray(net["log_beta"], dtype=np.float64)
+                f_g = present.shape[1]
+                member_1 = np.ones((b_g, 1), dtype=bool)
+                _, comp_l_1, comp_b_1 = rb.connected_sets(member_1, counts)
+                comp_l = np.asarray(comp_l_1[:, :, 0], dtype=np.float64)
+                comp_b = np.asarray(comp_b_1[:, :, 0], dtype=np.float64)
+                margin_vertices = np.asarray(net["margin_vertices"], dtype=np.float64)
+                step_matrix = np.asarray(net["step_matrix"], dtype=np.float64)
+                step_from = np.asarray(net["step_from"], dtype=np.int64)
+                step_ligand = np.asarray(net["step_ligand"], dtype=np.int64)
+                step_kon = np.asarray(net["step_kon"], dtype=np.float64)
+                conservation = np.asarray(net["conservation"], dtype=np.float64)
+
+            diffs_xyz = np.array(
+                [sp.diffusivity_m2_per_s for sp in declaration.species], dtype=np.float64
+            )
+            buf_idx = np.concatenate((lig_idx, bind_idx), axis=0)
+            equal_d_xyz = np.ones((3,), dtype=bool)
+            immobile_binders_xyz = np.ones((3,), dtype=bool)
+            for dim in range(3):
+                r_buf = layout["field_r_xyz"][buf_idx, dim]
+                if np.all(r_buf == 0.0):
+                    equal_d_xyz[dim] = True
+                    immobile_binders_xyz[dim] = True
+                else:
+                    d_buf = diffs_xyz[buf_idx, dim]
+                    d_bind = diffs_xyz[bind_idx, dim]
+                    equal_d_xyz[dim] = bool(np.all(d_buf == d_buf[0]))
+                    immobile_binders_xyz[dim] = bool(np.all(d_bind == 0.0))
+
+            bp = cg.BufferedClosureParams(
+                is_general=is_general,
+                is_b4=np.asarray(is_b4, dtype=bool),
+                lig_idx=lig_idx,
+                bind_idx=bind_idx,
+                unheld_idx=unheld_idx,
+                k_mM=k_mM,
+                k_on=k_on,
+                mu_base_prime=mu_base_prime,
+                counts=counts,
+                present=present,
+                log_beta=log_beta,
+                comp_l=comp_l,
+                comp_b=comp_b,
+                margin_vertices=margin_vertices,
+                step_matrix=step_matrix,
+                step_from=step_from,
+                step_ligand=step_ligand,
+                step_kon=step_kon,
+                conservation=conservation,
+            )
+            n0_grid = (
+                layout["field_baseline_amount_fmol"][:, None, None, None]
+                + state["field_amount_increment_fmol"]
+            )
+            n0_flat = n0_grid.reshape((s_g, n_vox))
+            u0_flat, _, _, ok_vox0 = cg.solve_buffered_equilibrium(
+                n0_flat[lig_idx] / v_vox, n0_flat[bind_idx] / v_vox, bp, xp=np
+            )
+            if not bool(np.all(ok_vox0)):
+                raise refusal(
+                    BUFFERED_VOXEL_CLOSURE,
+                    "initial continuum voxel grid fails rapid-binding equilibrium / joint-margin t* > 0",
+                )
+
+            bc_kind = layout["field_bc_kind"]
+            bc_dir_mM = layout["field_bc_dirichlet_mM"]
+            bc_free_u = np.zeros((l_g, 3, 2), dtype=np.float64)
+            bc_forms_mM = np.ones((b_g, f_g, 3, 2), dtype=np.float64)
+            for dim in range(3):
+                for end in range(2):
+                    if int(bc_kind[dim, end]) == cg.BC_DIRICHLET:
+                        u_bc, _, forms_bc, ok_bc = cg.solve_buffered_equilibrium(
+                            bc_dir_mM[lig_idx, dim, end : end + 1],
+                            bc_dir_mM[bind_idx, dim, end : end + 1],
+                            bp,
+                            xp=np,
+                        )
+                        if not (
+                            bool(np.all(ok_bc))
+                            and bool(np.all(np.isfinite(forms_bc)))
+                            and bool(np.all(forms_bc[:, 0, 0] > 0.0))
+                        ):
+                            raise refusal(
+                                BUFFERED_VOXEL_CLOSURE,
+                                f"dirichlet boundary ({FACE_KEYS[2 * dim + end]}) fails "
+                                "rapid-binding equilibrium / joint-margin t* > 0",
+                            )
+                        bc_free_u[:, dim, end] = u_bc[:, 0]
+                        bc_forms_mM[:, :, dim, end] = forms_bc[:, :, 0]
+
+            c_sample_tot_0 = state["field_stage_in_amount_fmol"] / v_vox
+            _, x_s0, forms_s0, ok_s0 = cg.solve_buffered_equilibrium(
+                c_sample_tot_0[lig_idx], c_sample_tot_0[bind_idx], bp, xp=np
+            )
+            c_sample_free_0 = c_sample_tot_0.copy()
+            c_sample_free_0[lig_idx] = x_s0
+            c_sample_free_0[bind_idx] = forms_s0[:, 0, :]
+            if not (
+                bool(np.all(ok_s0))
+                and bool(np.all(np.isfinite(c_sample_free_0)))
+                and bool(np.all(c_sample_free_0 > 0.0))
+            ):
+                raise refusal(
+                    BUFFERED_VOXEL_CLOSURE,
+                    "initial sampled continuum port composition fails rapid-binding equilibrium",
+                )
+            state["field_sampled_concentration_mM"] = c_sample_free_0
+            state["field_post_exchange_concentration_mM"] = c_sample_free_0.copy()
+
+            layout["field_buf_ligand_grid_idx"] = lig_idx
+            layout["field_buf_binder_grid_idx"] = bind_idx
+            layout["field_unheld_grid_idx"] = unheld_idx
+            layout["field_initial_free_u"] = u0_flat.astype(np.float64)
+            layout["field_bc_free_u"] = bc_free_u
+            layout["field_bc_forms_mM"] = bc_forms_mM
+            layout["field_buf_k_mM"] = k_mM
+            layout["field_buf_k_on"] = k_on
+            layout["field_buf_mu_base_prime"] = mu_base_prime
+            layout["field_buf_equal_d_xyz"] = equal_d_xyz
+            layout["field_buf_immobile_binders_xyz"] = immobile_binders_xyz
+            layout["field_buf_is_b4"] = np.asarray(is_b4, dtype=bool)
+            layout["field_buf_counts"] = counts
+            layout["field_buf_present"] = present
+            layout["field_buf_log_beta"] = log_beta
+            layout["field_buf_comp_l"] = comp_l
+            layout["field_buf_comp_b"] = comp_b
+            layout["field_buf_margin_vertices"] = margin_vertices
+            layout["field_buf_step_matrix"] = step_matrix
+            layout["field_buf_step_from"] = step_from
+            layout["field_buf_step_ligand"] = step_ligand
+            layout["field_buf_step_kon"] = step_kon
+            layout["field_buf_conservation"] = conservation
+
+    if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+        state["field_last_interval_plane_transfer_x_fmol"] = np.zeros(
+            (s_g, nx + 1), dtype=np.float64
+        )
+        state["field_last_interval_plane_transfer_y_fmol"] = np.zeros(
+            (s_g, ny + 1), dtype=np.float64
+        )
+        state["field_last_interval_plane_transfer_z_fmol"] = np.zeros(
+            (s_g, nz + 1), dtype=np.float64
+        )
+    elif face_flux_readout == FACE_FLUX_FULL_FACES:
+        state["field_last_interval_face_transfer_x_fmol"] = np.zeros(
+            (s_g, nz, ny, nx + 1), dtype=np.float64
+        )
+        state["field_last_interval_face_transfer_y_fmol"] = np.zeros(
+            (s_g, nz, ny + 1, nx), dtype=np.float64
+        )
+        state["field_last_interval_face_transfer_z_fmol"] = np.zeros(
+            (s_g, nz + 1, ny, nx), dtype=np.float64
+        )
+
+    if has_finite_reservoir:
+        dt = float(spec.execution.dt)
+        k_exch = declaration.ports[0].exchange_interval_steps
+        dt_exch = dt * k_exch
+        bc_kind = layout["field_bc_kind"]
+        res_indices = []
+        res_vols = []
+        res_init_cols = []
+        bc_res_vol_3x2 = np.ones((3, 2), dtype=np.float64)
+        bc_res_base_inc = np.zeros((s_g, 3, 2), dtype=np.float64)
+        for face_idx, bc in enumerate(g.boundaries):
+            dim, end = divmod(face_idx, 2)
+            if bc.kind == "finite_reservoir":
+                res_indices.append(face_idx)
+                res_vols.append(float(bc.volume_pL))
+                bc_res_vol_3x2[dim, end] = float(bc.volume_pL)
+                conc_map = dict(bc.concentrations_mM)
+                col = np.array(
+                    [float(bc.volume_pL) * conc_map[sp.identity.id] for sp in declaration.species],
+                    dtype=np.float64,
+                )
+                res_init_cols.append(col)
+                for s_i, sp in enumerate(declaration.species):
+                    bc_res_base_inc[s_i, dim, end] = v_vox * (
+                        conc_map[sp.identity.id] - c_base_arr[s_i]
+                    )
+
+        res_face_indices = np.asarray(res_indices, dtype=np.int64)
+        res_volume_pL = np.asarray(res_vols, dtype=np.float64)
+        res_init_fmol = np.stack(res_init_cols, axis=1).astype(np.float64)
+        if not (np.all(np.isfinite(res_init_fmol)) and np.all(res_init_fmol > 0.0)):
+            raise refusal(
+                INVALID_GRID,
+                "finite_reservoir initial inventory must be strictly positive and finite",
+            )
+
+        diffs_xyz = np.array([s.diffusivity_m2_per_s for s in declaration.species], dtype=np.float64)
+        axis_taus = (0.5 * dt_exch, 0.5 * dt_exch, dt_exch)
+        m_faces = (ny * nz, nx * nz, nx * ny)
+        res_factors = []
+        for dim, axis_name in enumerate(("x", "y", "z")):
+            try:
+                rfac = cg.precompute_adi_axis_reservoir(
+                    g.shape[dim],
+                    int(bc_kind[dim, 0]),
+                    int(bc_kind[dim, 1]),
+                    diffs_xyz[:, dim],
+                    g.spacing_m[dim],
+                    axis_taus[dim],
+                    m_faces[dim],
+                    v_vox,
+                    float(bc_res_vol_3x2[dim, 0]),
+                    float(bc_res_vol_3x2[dim, 1]),
+                )
+            except ValueError as exc:
+                raise refusal(STIFF_SUBSTEPS, f"axis {axis_name}: {exc}") from exc
+            res_factors.append(rfac)
+        rx, ry, rz = res_factors
+        fx, fy, fz = rx.axis, ry.axis, rz.axis
+
+        state["field_reservoir_amount_fmol"] = res_init_fmol.copy()
+        state["field_reservoir_amount_increment_fmol"] = np.zeros_like(res_init_fmol)
+        layout["field_substeps_xyz"] = np.array([fx.substeps, fy.substeps, fz.substeps], dtype=np.int64)
+        layout["field_r_xyz"] = np.stack([fx.r_int, fy.r_int, fz.r_int], axis=1).astype(np.float64)
+        for tag, rfac in (("x", rx), ("y", ry), ("z", rz)):
+            ax = rfac.axis
+            layout[f"field_thomas_{tag}_cp"] = ax.cp
+            layout[f"field_thomas_{tag}_inv_d"] = ax.inv_d
+            layout[f"field_thomas_{tag}_sm_z"] = ax.sm_z
+            layout[f"field_thomas_{tag}_sm_v0"] = ax.sm_v0
+            layout[f"field_thomas_{tag}_sm_vn"] = ax.sm_vn
+            layout[f"field_thomas_{tag}_sm_inv_denom"] = ax.sm_inv_denom
+            layout[f"field_thomas_{tag}_sub_neg"] = ax.sub_neg
+            layout[f"field_res_{tag}_z_low"] = rfac.res_z_low
+            layout[f"field_res_{tag}_z_high"] = rfac.res_z_high
+            layout[f"field_res_{tag}_inv_s00"] = rfac.inv_s00
+            layout[f"field_res_{tag}_inv_s01"] = rfac.inv_s01
+            layout[f"field_res_{tag}_inv_s10"] = rfac.inv_s10
+            layout[f"field_res_{tag}_inv_s11"] = rfac.inv_s11
+        layout["field_reservoir_face_indices"] = res_face_indices
+        layout["field_reservoir_volume_pL"] = res_volume_pL
+        layout["field_reservoir_initial_amount_fmol"] = res_init_fmol.copy()
+        layout["field_bc_reservoir_volume_pL"] = bc_res_vol_3x2
+        layout["field_bc_reservoir_base_increment_fmol"] = bc_res_base_inc
+
+    return state, layout
+
+
+def apply_event_increment(state, control, p, *, base_mode: str, xp):
+    """Increment-form start-of-interval event across disjoint, overlapping, and buffered modes.
+
+    Samples increments directly without bulk baseline rounding, assigns `extracellular_amount_increment`
+    and `field_stage_in_increment_fmol` directly to target `i_in` (never `inc_prev + (i_in - inc_prev)`),
+    inserts `jax.lax.optimization_barrier` on `(sigma - 1.0) * n_base` in JAX mode, and books exact
+    change-scale restage energy via `ideal_dF_increment_change_pJ` (plus buffered speciation & counter-ion).
+    """
+    _, nz, ny, nx = state.field_amount_increment_fmol.shape
+    n_vox = nz * ny * nx
+    shape_xyz = (nx, ny, nz)
+    p_cnt, k_st = state.field_anchored_voxels.shape
+    v_vox = p.field_voxel_volume_pL
+    n_base = p.field_baseline_amount_fmol
+    ref_sp = p.field_port_reference_amount_fmol
+
+    step_count = state.field_step_count[0]
+    clock_ok = (state.field_half_phase[0] == 0) & (step_count >= 0)
+    t_k, pos_m = _evaluate_port_positions_m(step_count, control, p, xp=xp)
+    pos_ok = xp.all(
+        xp.isfinite(pos_m)
+        & (pos_m >= p.field_low_m[None, :])
+        & (pos_m <= p.field_high_m[None, :])
+    )
+    at_start = (step_count % p.field_exchange_interval_steps) == 0
+
+    safe_pos = xp.where(
+        xp.isfinite(pos_m),
+        xp.clip(pos_m, p.field_low_m[None, :], p.field_high_m[None, :]),
+        p.field_low_m[None, :],
+    )
+    idx, w = cg.compute_stencils(
+        safe_pos,
+        p.field_low_m,
+        p.field_spacing_m,
+        shape_xyz,
+        p.field_periodic_xyz,
+        p.field_port_footprint_kind,
+        p.field_port_gaussian_sigma_m,
+        k_st,
+        xp=xp,
+    )
+
+    if base_mode == "disjoint":
+        disjoint_ok = ~cg.footprints_overlap(idx, w, xp=xp)
+        sigma_ok = xp.asarray(True)
+        safe_sigma = None
+        delta_samp = cg.sample_ports_increment(state.field_amount_increment_fmol, idx, w, xp=xp)
+        i_in = p.field_port_baseline_offset_fmol + delta_samp
+        n_in_from_ref = ref_sp + i_in
+        c_tot_in = (n_base[:, None] + delta_samp) / v_vox
+        sample_ok = (
+            xp.all(cg._increment_pos_ok(n_base[:, None], delta_samp, xp=xp))
+            & xp.all(cg._increment_pos_ok(ref_sp, i_in, xp=xp))
+            & xp.all(xp.isfinite(c_tot_in) & (c_tot_in > 0.0))
+        )
+        c_sample = xp.where(xp.isfinite(c_tot_in) & (c_tot_in > 0.0), c_tot_in, 1.0)
+    else:
+        disjoint_ok = (
+            xp.where(p.field_enforce_disjoint, ~cg.footprints_overlap(idx, w, xp=xp), True)
+            if base_mode == "buffered"
+            else xp.asarray(True)
+        )
+        sigma, _ = cg.compute_overlap_partitions(idx, w, n_vox, xp=xp)
+        sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
+        safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+        n_in_samp, delta_samp = cg.sample_ports_partitioned_increment(
+            state.field_amount_increment_fmol, n_base, idx, w, safe_sigma, xp=xp
+        )
+        shift_base = (safe_sigma[None, :] - 1.0) * n_base[:, None]
+        if xp is not np:
+            import jax
+
+            shift_base = jax.lax.optimization_barrier(shift_base)
+        i_in_overlap = (
+            shift_base + p.field_port_baseline_offset_fmol
+        ) + safe_sigma[None, :] * delta_samp
+        i_in_unit = p.field_port_baseline_offset_fmol + delta_samp
+        i_in = xp.where(safe_sigma[None, :] == 1.0, i_in_unit, i_in_overlap)
+        n_in_from_ref = ref_sp + i_in
+        c_tot_in = (n_base[:, None] + delta_samp) / v_vox
+        sample_ok = (
+            xp.all(cg._increment_pos_ok(n_base[:, None], delta_samp, xp=xp))
+            & xp.all(xp.isfinite(n_in_samp) & (n_in_samp > 0.0))
+            & xp.all(cg._increment_pos_ok(ref_sp, i_in, xp=xp))
+            & xp.all(xp.isfinite(c_tot_in) & (c_tot_in > 0.0))
+        )
+        safe_c_tot_in = xp.where(xp.isfinite(c_tot_in) & (c_tot_in > 0.0), c_tot_in, 1.0)
+        if base_mode == "buffered":
+            bp = _closure_params_from_layout(p)
+            b_g = bp.bind_idx.shape[0]
+            if b_g > 0:
+                _, x_in_free, forms_in_free, ok_samp_eq = cg.solve_buffered_equilibrium(
+                    cg._gather_rows(safe_c_tot_in, bp.lig_idx, xp=xp),
+                    cg._gather_rows(safe_c_tot_in, bp.bind_idx, xp=xp),
+                    bp,
+                    xp=xp,
+                )
+                c_sample = cg._place_rows(safe_c_tot_in, bp.lig_idx, x_in_free, xp=xp)
+                c_sample = cg._place_rows(c_sample, bp.bind_idx, forms_in_free[:, 0, :], xp=xp)
+                sample_ok = (
+                    sample_ok & xp.all(ok_samp_eq) & xp.all(xp.isfinite(c_sample) & (c_sample > 0.0))
+                )
+            else:
+                c_sample = safe_c_tot_in
+        else:
+            c_sample = safe_c_tot_in
+
+    inc_prev = _gather_species_port(
+        state.extracellular_amount_increment,
+        p.field_species_rows,
+        p.field_port_outside_slots,
+        xp=xp,
+    )
+    prev_ok = xp.all(cg._increment_pos_ok(ref_sp, inc_prev, xp=xp))
+    safe_inc_prev = xp.where(cg._increment_pos_ok(ref_sp, inc_prev, xp=xp), inc_prev, 0.0)
+    safe_i_in = xp.where(cg._increment_pos_ok(ref_sp, i_in, xp=xp), i_in, 0.0)
+    dn = safe_i_in - safe_inc_prev
+    restage_nonzero = dn != 0.0
+
+    df_restage_sp = xp.where(
+        restage_nonzero,
+        cg.ideal_dF_increment_change_pJ(ref_sp, safe_inc_prev, safe_i_in, v_vox, p.temperature, xp=xp),
+        0.0,
+    )
+    mag_restage_sp = xp.where(
+        restage_nonzero,
+        cg.ideal_dF_increment_change_magnitude_pJ(
+            ref_sp, safe_inc_prev, safe_i_in, v_vox, p.temperature, xp=xp
+        ),
+        0.0,
+    )
+
+    # Direct restage target assignment (never prev + (target - prev))
+    ext_inc_new = _set_species_port(
+        state.extracellular_amount_increment,
+        safe_i_in,
+        p.field_species_rows,
+        p.field_port_outside_slots,
+        xp=xp,
+    )
+    extra_updates = {}
+    if safe_sigma is not None:
+        extra_updates["field_stage_volume_scale"] = safe_sigma
+
+    if base_mode == "buffered":
+        z_dn_p = species_sum(p.field_species_valence[:, None] * dn, xp=xp)
+        dn_bg = xp.where(z_dn_p != 0.0, -z_dn_p / p.field_counter_ion_valence, 0.0)
+        ref_bg = p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
+        inc_bg = state.extracellular_amount_increment[
+            p.field_counter_ion_row, p.field_port_outside_slots
+        ]
+        inc_bg_target = inc_bg + dn_bg
+        bg_ok = (
+            xp.all(cg._increment_pos_ok(ref_bg, inc_bg, xp=xp))
+            & xp.all(xp.isfinite(dn_bg))
+            & xp.all(cg._increment_pos_ok(ref_bg, inc_bg_target, xp=xp))
+        )
+        safe_inc_bg = xp.where(cg._increment_pos_ok(ref_bg, inc_bg, xp=xp), inc_bg, 0.0)
+        safe_inc_bg_t = xp.where(
+            cg._increment_pos_ok(ref_bg, inc_bg_target, xp=xp), inc_bg_target, 0.0
+        )
+        bg_nz = dn_bg != 0.0
+        df_restage_bg = xp.where(
+            bg_nz,
+            cg.ideal_dF_increment_change_pJ(
+                ref_bg, safe_inc_bg, safe_inc_bg_t, v_vox, p.temperature, xp=xp
+            ),
+            0.0,
+        )
+        mag_restage_bg = xp.where(
+            bg_nz,
+            cg.ideal_dF_increment_change_magnitude_pJ(
+                ref_bg, safe_inc_bg, safe_inc_bg_t, v_vox, p.temperature, xp=xp
+            ),
+            0.0,
+        )
+        if b_g > 0:
+            dn_l = cg._gather_rows(dn, bp.lig_idx, xp=xp)
+            dn_b = cg._gather_rows(dn, bp.bind_idx, xp=xp)
+            buf_changed = xp.any(dn_l != 0.0, axis=0) | xp.any(dn_b != 0.0, axis=0)
+            n_prev_safe = ref_sp + safe_inc_prev
+            n_in_safe = ref_sp + safe_i_in
+            n_l_prev = cg._gather_rows(n_prev_safe, bp.lig_idx, xp=xp)
+            n_l_in = cg._gather_rows(n_in_safe, bp.lig_idx, xp=xp)
+            n_b_prev = cg._gather_rows(n_prev_safe, bp.bind_idx, xp=xp)
+            n_b_in = cg._gather_rows(n_in_safe, bp.bind_idx, xp=xp)
+            u_p0, _, _, ok_p0 = cg.solve_buffered_equilibrium(
+                n_l_prev / v_vox, n_b_prev / v_vox, bp, xp=xp
+            )
+            u_i0, _, _, ok_i0 = cg.solve_buffered_equilibrium(
+                n_l_in / v_vox, n_b_in / v_vox, bp, xp=xp
+            )
+            d_sc_p, ok_sc_r = cg.buffered_speciation_change_increment_pJ(
+                u_p0, u_i0, n_l_prev, dn_l, n_b_prev, dn_b, v_vox, p.temperature, bp, xp=xp
+            )
+            df_v1_base_p = (1e-3 * R * p.temperature) * species_sum(
+                dn_b * bp.mu_base_prime[:, None], xp=xp
+            )
+            df_sc_tot_p = xp.where(buf_changed, d_sc_p + df_v1_base_p, 0.0)
+            mag_sc_tot_p = xp.where(buf_changed, xp.abs(d_sc_p) + xp.abs(df_v1_base_p), 0.0)
+            buf_restage_ok = xp.all(
+                xp.where(buf_changed, ok_p0 & ok_i0 & ok_sc_r & xp.isfinite(df_sc_tot_p), True)
+            )
+        else:
+            df_sc_tot_p = xp.zeros((p_cnt,), dtype=xp.float64)
+            mag_sc_tot_p = xp.zeros((p_cnt,), dtype=xp.float64)
+            buf_restage_ok = xp.asarray(True)
+
+        restage_ok = (
+            xp.all(xp.isfinite(df_restage_sp) & xp.isfinite(mag_restage_sp))
+            & xp.all(xp.isfinite(df_restage_bg) & xp.isfinite(mag_restage_bg))
+            & buf_restage_ok
+        )
+        df_restage_p = species_sum(df_restage_sp, xp=xp) + df_restage_bg + df_sc_tot_p
+        mag_restage_s = entity_sum(mag_restage_sp, axis=1, xp=xp)
+        extra_mag = entity_sum(mag_restage_bg + mag_sc_tot_p, axis=None, xp=xp)
+        if xp is np:
+            mag_restage_s = mag_restage_s.copy()
+            mag_restage_s[0] = mag_restage_s[0] + extra_mag
+        else:
+            mag_restage_s = mag_restage_s.at[0].add(extra_mag)
+        ext_inc_new = _set_row_port(
+            ext_inc_new,
+            safe_inc_bg_t,
+            p.field_counter_ion_row,
+            p.field_port_outside_slots,
+            xp=xp,
+        )
+        extra_updates["field_counter_ion_restage_delta_fmol"] = (
+            state.field_counter_ion_restage_delta_fmol + dn_bg
+        )
+    else:
+        bg_ok = xp.asarray(True)
+        restage_ok = xp.all(xp.isfinite(df_restage_sp) & xp.isfinite(mag_restage_sp))
+        df_restage_p = species_sum(df_restage_sp, xp=xp)
+        mag_restage_s = entity_sum(mag_restage_sp, axis=1, xp=xp)
+
+    safe_stage_in_amount = xp.where(cg._increment_pos_ok(ref_sp, i_in, xp=xp), n_in_from_ref, 1.0)
+    staged = state._replace(
+        extracellular_amount_increment=ext_inc_new,
+        field_restage_delta_fmol=state.field_restage_delta_fmol + dn,
+        field_restage_free_energy_pJ=state.field_restage_free_energy_pJ + df_restage_p,
+        field_stage_in_amount_fmol=safe_stage_in_amount,
+        field_stage_in_increment_fmol=safe_i_in,
+        field_sampled_concentration_mM=c_sample,
+        field_interval_sample_time_s=xp.full((p_cnt,), t_k, dtype=xp.float64),
+        field_anchored_voxels=idx,
+        field_anchored_weights=w,
+        field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_restage_s,
+        **extra_updates,
+    )
+
+    grid_ok = xp.all(
+        cg._increment_pos_ok(
+            n_base[:, None, None, None], state.field_amount_increment_fmol, xp=xp
+        )
+    )
+    start_ok = disjoint_ok & sigma_ok & sample_ok & prev_ok & bg_ok & restage_ok
+    valid = clock_ok & pos_ok & grid_ok & xp.where(at_start, start_ok, True)
+    apply_mask = at_start & valid
+    out_state = type(state)(
+        *(xp.where(apply_mask, new, old) for new, old in zip(staged, state, strict=True))
+    )
+    return out_state, xp.asarray(valid, dtype=bool)
+
+
+def _second_half_boundary_increment(
+    state,
+    n_now,
+    pending,
+    base_valid,
+    p,
+    *,
+    base_mode: str,
+    face_flux_readout: str,
+    has_finite_reservoir: bool,
+    xp,
+):
+    v_vox = p.field_voxel_volume_pL
+    n_base = p.field_baseline_amount_fmol
+    nb4 = n_base[:, None, None, None]
+    ds = pending
+    updates = {}
+
+    if base_mode == "buffered":
+        bp = _closure_params_from_layout(p)
+        b_g = bp.bind_idx.shape[0]
+        sigma = state.field_stage_volume_scale
+        sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
+        safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+        safe_now = xp.where(xp.isfinite(n_now) & (n_now > 0.0), n_now, 1.0)
+        c_tot_post = safe_now / (safe_sigma[None, :] * v_vox)
+        if b_g > 0:
+            _, x_post, forms_post, ok_post_eq = cg.solve_buffered_equilibrium(
+                cg._gather_rows(c_tot_post, bp.lig_idx, xp=xp),
+                cg._gather_rows(c_tot_post, bp.bind_idx, xp=xp),
+                bp,
+                xp=xp,
+            )
+            c_post = cg._place_rows(c_tot_post, bp.lig_idx, x_post, xp=xp)
+            c_post = cg._place_rows(c_post, bp.bind_idx, forms_post[:, 0, :], xp=xp)
+            c_post_ok = xp.all(ok_post_eq) & xp.all(xp.isfinite(c_post) & (c_post > 0.0))
+        else:
+            c_post = c_tot_post
+            c_post_ok = xp.all(xp.isfinite(c_post) & (c_post > 0.0))
+
+        d_exch, q_stencil_p, df_stage_p, mag_stage_s, slot_debit, ok_exch = (
+            cg.unstage_ports_buffered_increment(
+                state.field_amount_increment_fmol,
+                n_base,
+                state.field_anchored_voxels,
+                state.field_anchored_weights,
+                safe_sigma,
+                state.field_stage_in_amount_fmol,
+                ds,
+                v_vox,
+                p.temperature,
+                bp,
+                xp=xp,
+            )
+        )
+        if face_flux_readout == FACE_FLUX_NONE:
+            d_next, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s, ok_diff = (
+                cg.adi_cn_3d_step_buffered_increment(d_exch, p, p.temperature, bp, xp=xp)
+            )
+            fluxes = (None, None, None)
+        else:
+            d_next, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s, fluxes, ok_diff = (
+                cg.adi_cn_3d_step_buffered_readout_increment(
+                    d_exch, p, p.temperature, bp, face_flux_readout=face_flux_readout, xp=xp
+                )
+            )
+
+        dt_exch = p.field_dt_s * p.field_exchange_interval_steps.astype(xp.float64)
+        _, ok_lag_exch = cg.buffered_voxel_lag_check(
+            nb4 + d_exch,
+            (d_exch - state.field_amount_increment_fmol) / dt_exch,
+            v_vox,
+            bp,
+            xp=xp,
+        )
+        _, ok_lag_next = cg.buffered_voxel_lag_check(
+            nb4 + d_next,
+            (d_next - d_exch) / dt_exch,
+            v_vox,
+            bp,
+            extra_rate_amounts_per_s=(d_next - state.field_amount_increment_fmol) / dt_exch,
+            xp=xp,
+        )
+        lj_v = cg.liquid_junction_potential_V(
+            d_next,
+            p.field_initial_increment_fmol,
+            p.field_species_valence,
+            v_vox,
+            p.temperature,
+            p.field_background_ionic_strength_mM,
+            xp=xp,
+        )
+        lj_ok = xp.isfinite(lj_v) & (lj_v >= 0.0) & (lj_v <= p.field_max_liquid_junction_V)
+        max_lj_next = xp.maximum(
+            state.field_max_lj_potential_V, xp.where(xp.isfinite(lj_v), lj_v, xp.inf)
+        )
+        df_vol_gauge_p, _, ok_vol_gauge = cg.volume_gauge_bridge_diff_increment_pJ(
+            state.field_stage_in_amount_fmol,
+            ds,
+            safe_sigma,
+            v_vox,
+            p.temperature,
+            bp,
+            xp=xp,
+        )
+        vol_gauge_ok = xp.all(ok_vol_gauge) & xp.all(xp.isfinite(df_vol_gauge_p))
+        valid = (
+            base_valid
+            & sigma_ok
+            & c_post_ok
+            & ok_exch
+            & ok_diff
+            & ok_lag_exch
+            & ok_lag_next
+            & lj_ok
+            & vol_gauge_ok
+        )
+        updates["field_volume_gauge_energy_pJ"] = state.field_volume_gauge_energy_pJ + df_vol_gauge_p
+        updates["field_last_interval_slot_debit_fmol"] = slot_debit
+        updates["field_max_lj_potential_V"] = max_lj_next
+    elif base_mode == "overlapping":
+        sigma = state.field_stage_volume_scale
+        sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
+        safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+        c_post = n_now / (safe_sigma[None, :] * v_vox)
+        d_exch, q_stencil_p, df_stage_p, mag_stage_s, slot_debit, ok_exch = (
+            cg.unstage_ports_overlapping_increment(
+                state.field_amount_increment_fmol,
+                n_base,
+                state.field_anchored_voxels,
+                state.field_anchored_weights,
+                sigma,
+                state.field_stage_in_amount_fmol,
+                ds,
+                v_vox,
+                p.temperature,
+                xp=xp,
+            )
+        )
+        res_inc_in = state.field_reservoir_amount_increment_fmol if has_finite_reservoir else None
+        res_ref_in = p.field_reservoir_initial_amount_fmol if has_finite_reservoir else None
+        d_next, res_inc_next, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s, fluxes, ok_diff = (
+            cg.adi_cn_3d_step_phase2c_increment(
+                d_exch,
+                res_inc_in,
+                p,
+                p.temperature,
+                has_reservoirs=has_finite_reservoir,
+                face_flux_readout=face_flux_readout,
+                res_ref=res_ref_in,
+                xp=xp,
+            )
+        )
+        rt = 1e-3 * R * p.temperature
+        df_vol_gauge_p = rt * species_sum(ds, xp=xp) * xp.log(safe_sigma)
+        vol_gauge_ok = xp.all(xp.isfinite(df_vol_gauge_p)) & xp.all(
+            xp.isfinite(c_post) & (c_post > 0.0)
+        )
+        valid = base_valid & sigma_ok & ok_exch & ok_diff & vol_gauge_ok
+        updates["field_volume_gauge_energy_pJ"] = state.field_volume_gauge_energy_pJ + df_vol_gauge_p
+        updates["field_last_interval_slot_debit_fmol"] = slot_debit
+        if has_finite_reservoir:
+            updates["field_reservoir_amount_increment_fmol"] = res_inc_next
+            updates["field_reservoir_amount_fmol"] = p.field_reservoir_initial_amount_fmol + res_inc_next
+    else:  # disjoint
+        c_post = n_now / v_vox
+        d_exch, q_stencil_p, df_stage_p, mag_stage_s, ok_exch = cg.unstage_ports_increment(
+            state.field_amount_increment_fmol,
+            n_base,
+            state.field_anchored_voxels,
+            state.field_anchored_weights,
+            state.field_stage_in_amount_fmol,
+            ds,
+            v_vox,
+            p.temperature,
+            xp=xp,
+        )
+        res_inc_in = state.field_reservoir_amount_increment_fmol if has_finite_reservoir else None
+        res_ref_in = p.field_reservoir_initial_amount_fmol if has_finite_reservoir else None
+        d_next, res_inc_next, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s, fluxes, ok_diff = (
+            cg.adi_cn_3d_step_phase2c_increment(
+                d_exch,
+                res_inc_in,
+                p,
+                p.temperature,
+                has_reservoirs=has_finite_reservoir,
+                face_flux_readout=face_flux_readout,
+                res_ref=res_ref_in,
+                xp=xp,
+            )
+        )
+        valid = base_valid & ok_exch & ok_diff
+        if has_finite_reservoir:
+            updates["field_reservoir_amount_increment_fmol"] = res_inc_next
+            updates["field_reservoir_amount_fmol"] = p.field_reservoir_initial_amount_fmol + res_inc_next
+
+    if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+        updates["field_last_interval_plane_transfer_x_fmol"] = fluxes[0]
+        updates["field_last_interval_plane_transfer_y_fmol"] = fluxes[1]
+        updates["field_last_interval_plane_transfer_z_fmol"] = fluxes[2]
+        valid = (
+            valid
+            & xp.all(xp.isfinite(fluxes[0]))
+            & xp.all(xp.isfinite(fluxes[1]))
+            & xp.all(xp.isfinite(fluxes[2]))
+        )
+    elif face_flux_readout == FACE_FLUX_FULL_FACES:
+        updates["field_last_interval_face_transfer_x_fmol"] = fluxes[0]
+        updates["field_last_interval_face_transfer_y_fmol"] = fluxes[1]
+        updates["field_last_interval_face_transfer_z_fmol"] = fluxes[2]
+        valid = (
+            valid
+            & xp.all(xp.isfinite(fluxes[0]))
+            & xp.all(xp.isfinite(fluxes[1]))
+            & xp.all(xp.isfinite(fluxes[2]))
+        )
+
+    nxt = state._replace(
+        field_amount_increment_fmol=d_next,
+        field_bc_source_fmol=state.field_bc_source_fmol + bc_src_s,
+        field_bc_sink_fmol=state.field_bc_sink_fmol + bc_sink_s,
+        field_bc_work_pJ=state.field_bc_work_pJ + bc_work_s,
+        field_diff_dissipated_energy_pJ=state.field_diff_dissipated_energy_pJ + q_diff_s,
+        field_stencil_dissipated_energy_pJ=state.field_stencil_dissipated_energy_pJ + q_stencil_p,
+        field_stage_inner_energy_pJ=state.field_stage_inner_energy_pJ + df_stage_p,
+        field_post_exchange_concentration_mM=c_post,
+        field_interval_uptake_fmol=xp.zeros_like(state.field_interval_uptake_fmol),
+        field_last_interval_uptake_fmol=ds,
+        field_debited_fmol=state.field_debited_fmol + ds,
+        field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_stage_s + mag_diff_s,
+        field_step_count=state.field_step_count + 1,
+        field_half_phase=xp.zeros((1,), dtype=xp.int64),
+        **updates,
+    )
+    out = type(state)(*(xp.where(valid, a, b) for a, b in zip(nxt, state, strict=True)))
+    return out, xp.asarray(valid, dtype=bool)
+
+
+def _second_half_increment(
+    state,
+    h,
+    p,
+    *,
+    base_mode: str,
+    face_flux_readout: str,
+    has_finite_reservoir: bool,
+    xp,
+):
+    step_ok = xp.isfinite(h) & (h > 0.0) & (xp.abs(2.0 * h - p.field_dt_s) <= STEP_RTOL * p.field_dt_s)
+    phase_ok = state.field_half_phase[0] == 1
+    ref_sp = p.field_port_reference_amount_fmol
+    inc_now = _gather_species_port(
+        state.extracellular_amount_increment,
+        p.field_species_rows,
+        p.field_port_outside_slots,
+        xp=xp,
+    )
+    now_ok = xp.all(cg._increment_pos_ok(ref_sp, inc_now, xp=xp))
+    n_now = ref_sp + inc_now
+    base_valid = step_ok & phase_ok & now_ok
+    if base_mode == "buffered":
+        ref_bg = p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
+        inc_bg = state.extracellular_amount_increment[
+            p.field_counter_ion_row, p.field_port_outside_slots
+        ]
+        base_valid = base_valid & xp.all(cg._increment_pos_ok(ref_bg, inc_bg, xp=xp))
+    # Pure increment-scale pending transfer (never forms ref_sp + inc_now subtraction)
+    pending = state.field_stage_in_increment_fmol - inc_now
+    at_end = ((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0
+
+    if xp is np:
+        if bool(at_end):
+            return _second_half_boundary_increment(
+                state,
+                n_now,
+                pending,
+                base_valid,
+                p,
+                base_mode=base_mode,
+                face_flux_readout=face_flux_readout,
+                has_finite_reservoir=has_finite_reservoir,
+                xp=np,
+            )
+        return _second_half_mid(state, pending, base_valid, xp=np)
+
+    import jax
+
+    return jax.lax.cond(
+        at_end,
+        lambda args: _second_half_boundary_increment(
+            args[0],
+            args[1],
+            args[2],
+            args[3],
+            p,
+            base_mode=base_mode,
+            face_flux_readout=face_flux_readout,
+            has_finite_reservoir=has_finite_reservoir,
+            xp=xp,
+        ),
+        lambda args: _second_half_mid(args[0], args[2], args[3], xp=xp),
+        (state, n_now, pending, base_valid),
+    )
+
+
+def apply_half_step_increment(
+    state,
+    h,
+    control,
+    p,
+    *,
+    base_mode: str,
+    face_flux_readout: str,
+    has_finite_reservoir: bool,
+    xp,
+):
+    if xp is np:
+        phase = int(state.field_half_phase[0])
+        if phase == 0:
+            return _first_half(state, h, p, xp=np)
+        if phase == 1:
+            return _second_half_increment(
+                state,
+                h,
+                p,
+                base_mode=base_mode,
+                face_flux_readout=face_flux_readout,
+                has_finite_reservoir=has_finite_reservoir,
+                xp=np,
+            )
+        return state, np.asarray(False, dtype=bool)
+
+    import jax
+
+    return jax.lax.cond(
+        state.field_half_phase[0] == 0,
+        lambda s: _first_half(s, h, p, xp=xp),
+        lambda s: _second_half_increment(
+            s,
+            h,
+            p,
+            base_mode=base_mode,
+            face_flux_readout=face_flux_readout,
+            has_finite_reservoir=has_finite_reservoir,
+            xp=xp,
+        ),
+        state,
+    )
+
+
+def own_valid_increment(
+    state,
+    p,
+    *,
+    base_mode: str,
+    face_flux_readout: str,
+    has_finite_reservoir: bool,
+    check_voxels: bool,
+    xp,
+):
+    _, nz, ny, nx = state.field_amount_increment_fmol.shape
+    n_vox = nx * ny * nz
+    nb4 = p.field_baseline_amount_fmol[:, None, None, None]
+    ok = xp.all(cg._increment_pos_ok(nb4, state.field_amount_increment_fmol, xp=xp))
+    ok &= xp.all(xp.isfinite(state.field_bc_source_fmol) & (state.field_bc_source_fmol >= 0.0))
+    ok &= xp.all(xp.isfinite(state.field_bc_sink_fmol) & (state.field_bc_sink_fmol >= 0.0))
+    ok &= xp.all(xp.isfinite(state.field_bc_work_pJ))
+    ok &= xp.all(
+        xp.isfinite(state.field_diff_dissipated_energy_pJ)
+        & (state.field_diff_dissipated_energy_pJ >= -cg.HEAT_FLOOR_PJ)
+    )
+    ok &= xp.all(
+        xp.isfinite(state.field_stencil_dissipated_energy_pJ)
+        & (state.field_stencil_dissipated_energy_pJ >= -cg.HEAT_FLOOR_PJ)
+    )
+    for name in (
+        "field_restage_delta_fmol",
+        "field_restage_free_energy_pJ",
+        "field_stage_inner_energy_pJ",
+        "field_interval_uptake_fmol",
+        "field_last_interval_uptake_fmol",
+        "field_debited_fmol",
+        "field_interval_sample_time_s",
+    ):
+        ok &= xp.all(xp.isfinite(getattr(state, name)))
+    for name in ("field_sampled_concentration_mM", "field_post_exchange_concentration_mM"):
+        arr = getattr(state, name)
+        ok &= xp.all(xp.isfinite(arr) & (arr > 0.0))
+
+    # Staging increment & exact sync check vs field_stage_in_amount_fmol
+    n_stage_expected = p.field_port_reference_amount_fmol + state.field_stage_in_increment_fmol
+    ok &= (
+        xp.all(
+            cg._increment_pos_ok(
+                p.field_port_reference_amount_fmol,
+                state.field_stage_in_increment_fmol,
+                xp=xp,
+            )
+        )
+        & xp.all(
+            xp.isfinite(state.field_stage_in_amount_fmol) & (state.field_stage_in_amount_fmol > 0.0)
+        )
+        & xp.all(
+            xp.abs(state.field_stage_in_amount_fmol - n_stage_expected)
+            <= 4.0 * np.finfo(float).eps * xp.maximum(xp.abs(n_stage_expected), 1e-300)
+        )
+    )
+
+    ok &= xp.all(
+        xp.isfinite(state.field_energy_magnitude_pJ) & (state.field_energy_magnitude_pJ >= 0.0)
+    )
+    ok &= xp.all((state.field_anchored_voxels >= 0) & (state.field_anchored_voxels < n_vox))
+    w = state.field_anchored_weights
+    w_sum = entity_sum(w, axis=1, xp=xp)
+    ok &= xp.all(xp.isfinite(w) & (w >= 0.0)) & xp.all(
+        xp.abs(w_sum - 1.0) <= WEIGHT_SUM_ULPS * np.finfo(float).eps
+    )
+    ok &= xp.all(state.field_step_count >= 0) & xp.all(state.field_half_phase == 0)
+
+    if base_mode in ("overlapping", "buffered"):
+        sigma = state.field_stage_volume_scale
+        ok &= xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
+        ok &= xp.all(xp.isfinite(state.field_volume_gauge_energy_pJ))
+        ok &= xp.all(xp.isfinite(state.field_last_interval_slot_debit_fmol))
+
+    if base_mode == "buffered":
+        ok &= xp.all(xp.isfinite(state.field_counter_ion_restage_delta_fmol))
+        ref_bg = p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
+        inc_bg = state.extracellular_amount_increment[
+            p.field_counter_ion_row, p.field_port_outside_slots
+        ]
+        ok &= xp.all(cg._increment_pos_ok(ref_bg, inc_bg, xp=xp))
+        lj_rec = state.field_max_lj_potential_V
+        ok &= xp.all(
+            xp.isfinite(lj_rec) & (lj_rec >= 0.0) & (lj_rec <= p.field_max_liquid_junction_V)
+        )
+        lj_now = cg.liquid_junction_potential_V(
+            state.field_amount_increment_fmol,
+            p.field_initial_increment_fmol,
+            p.field_species_valence,
+            p.field_voxel_volume_pL,
+            p.temperature,
+            p.field_background_ionic_strength_mM,
+            xp=xp,
+        )
+        ok &= xp.isfinite(lj_now) & (lj_now >= 0.0) & (lj_now <= p.field_max_liquid_junction_V)
+        if check_voxels:
+            bp = _closure_params_from_layout(p)
+            if bp.bind_idx.shape[0] > 0:
+                s_g = state.field_amount_increment_fmol.shape[0]
+                flat = (nb4 + state.field_amount_increment_fmol).reshape((s_g, -1))
+                _, _, _, ok_vox = cg.solve_buffered_equilibrium(
+                    cg._gather_rows(flat, bp.lig_idx, xp=xp) / p.field_voxel_volume_pL,
+                    cg._gather_rows(flat, bp.bind_idx, xp=xp) / p.field_voxel_volume_pL,
+                    bp,
+                    xp=xp,
+                )
+                ok &= xp.all(ok_vox)
+
+    ok &= own_valid_phase2c(
+        state,
+        p,
+        face_flux_readout=face_flux_readout,
+        has_finite_reservoir=has_finite_reservoir,
+        xp=xp,
+    )
+    return ok
+
+
+def _grid_energy_residual_increment(row, p, *, xp):
+    s_g = row.field_amount_increment_fmol.shape[0]
+    df_vox = cg.ideal_dF_increment_change_pJ(
+        p.field_baseline_amount_fmol[:, None, None, None],
+        p.field_initial_increment_fmol,
+        row.field_amount_increment_fmol,
+        p.field_voxel_volume_pL,
+        p.temperature,
+        xp=xp,
+    )
+    df_grid_s = compensated_axis_sum(df_vox.reshape((s_g, -1)), axis=1, xp=xp)
+    df_grid = species_sum(df_grid_s, xp=xp)
+    sum_stage_inner = entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)
+    sum_q_diff = species_sum(row.field_diff_dissipated_energy_pJ, xp=xp)
+    sum_q_stencil = entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)
+    sum_w_bc = species_sum(row.field_bc_work_pJ, xp=xp)
+    return df_grid - sum_stage_inner + sum_q_diff + sum_q_stencil - sum_w_bc
+
+
+def _grid_energy_magnitude_increment(row, p, *, xp):
+    df_mag_vox = cg.ideal_dF_increment_change_magnitude_pJ(
+        p.field_baseline_amount_fmol[:, None, None, None],
+        p.field_initial_increment_fmol,
+        row.field_amount_increment_fmol,
+        p.field_voxel_volume_pL,
+        p.temperature,
+        xp=xp,
+    )
+    df_mag = species_sum(entity_sum(df_mag_vox, axis=(1, 2, 3), xp=xp), xp=xp)
+    return (
+        df_mag
+        + entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)
+        + species_sum(
+            xp.abs(row.field_diff_dissipated_energy_pJ)
+            + xp.abs(row.field_bc_work_pJ)
+            + row.field_energy_magnitude_pJ,
+            xp=xp,
+        )
+        + entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)
+    )
+
+
+def _grid_energy_residual_buffered_increment(row, p, *, xp):
+    bp = _closure_params_from_layout(p)
+    df_grid, _, _ = cg.buffered_grid_free_energy_change_increment_pJ(
+        p.field_baseline_amount_fmol,
+        p.field_initial_increment_fmol,
+        row.field_amount_increment_fmol,
+        p.field_initial_free_u,
+        p.field_voxel_volume_pL,
+        p.temperature,
+        bp,
+        xp=xp,
+    )
+    sum_stage_inner = entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)
+    sum_q_diff = species_sum(row.field_diff_dissipated_energy_pJ, xp=xp)
+    sum_q_stencil = entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)
+    sum_w_bc = species_sum(row.field_bc_work_pJ, xp=xp)
+    return df_grid - sum_stage_inner + sum_q_diff + sum_q_stencil - sum_w_bc
+
+
+def _grid_energy_magnitude_buffered_increment(row, p, *, xp):
+    bp = _closure_params_from_layout(p)
+    _, df_mag, _ = cg.buffered_grid_free_energy_change_increment_pJ(
+        p.field_baseline_amount_fmol,
+        p.field_initial_increment_fmol,
+        row.field_amount_increment_fmol,
+        p.field_initial_free_u,
+        p.field_voxel_volume_pL,
+        p.temperature,
+        bp,
+        xp=xp,
+    )
+    return (
+        df_mag
+        + entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)
+        + species_sum(
+            xp.abs(row.field_diff_dissipated_energy_pJ)
+            + xp.abs(row.field_bc_work_pJ)
+            + row.field_energy_magnitude_pJ,
+            xp=xp,
+        )
+        + entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)
+    )
+
+
+def _live_volume_gauge_bridge_buffered_increment_pJ(row, p, *, xp):
+    bp = _closure_params_from_layout(p)
+    d_psi_p, mag_p, _ = cg.volume_gauge_bridge_diff_increment_pJ(
+        row.field_stage_in_amount_fmol,
+        row.field_interval_uptake_fmol,
+        row.field_stage_volume_scale,
+        p.field_voxel_volume_pL,
+        p.temperature,
+        bp,
+        xp=xp,
+    )
+    return entity_sum(d_psi_p, axis=None, xp=xp), entity_sum(mag_p, axis=None, xp=xp)
+
+
+@cache
+def increment_operator(base_mode: str, face_flux_readout: str, has_finite_reservoir: bool):
+    """Return the cached static FR-84 Phase 2d increment-form variant operator for
+    `(base_mode, face_flux_readout, has_finite_reservoir)` when `grid.storage_mode == 'increment'`.
+    Preserves exact D148 static-absence (0-diff jaxprs) on all non-field and `'total'`-mode worlds."""
+    if base_mode not in ("disjoint", "overlapping", "buffered"):
+        raise ConfigError(f"Unknown continuum base_mode {base_mode!r}")
+    if face_flux_readout not in FACE_FLUX_READOUTS:
+        raise refusal(
+            INVALID_GRID,
+            f"grid.face_flux_readout {face_flux_readout!r} must be one of {FACE_FLUX_READOUTS}",
+        )
+    if base_mode == "buffered" and has_finite_reservoir:
+        raise refusal(
+            UNSUPPORTED_FINITE_RESERVOIR_BUFFERED,
+            "finite_reservoir box boundary faces are refused on charged/buffered (electrolyte) "
+            "continuum grids",
+        )
+    base_cls = {
+        "disjoint": ContinuumFieldExchange,
+        "overlapping": OverlappingContinuumFieldExchange,
+        "buffered": BufferedContinuumFieldExchange,
+    }[base_mode]
+
+    state_axes = {}
+    for k, v in base_cls.STATE_AXES.items():
+        if k == "field_amount_fmol":
+            state_axes["field_amount_increment_fmol"] = v
+        else:
+            state_axes[k] = v
+    state_axes["field_stage_in_increment_fmol"] = ["field_species", "field_port"]
+
+    record_kinds = {}
+    for k, v in base_cls.RECORD_KINDS.items():
+        if k == "field_amount_fmol":
+            record_kinds["field_amount_increment_fmol"] = "amount"
+        else:
+            record_kinds[k] = v
+    record_kinds["field_stage_in_increment_fmol"] = "level"
+
+    record_references = dict(INCREMENT_RECORD_REFERENCES)
+    orientation = dict(base_cls.ORIENTATION)
+    layout_fields = []
+    for k in base_cls.LAYOUT_FIELDS:
+        if k == "field_initial_amount_fmol":
+            layout_fields.extend(INCREMENT_EXTRA_LAYOUT_FIELDS)
+        else:
+            layout_fields.append(k)
+
+    if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+        state_axes.update(AXIS_TOTALS_STATE_AXES)
+        record_kinds.update(AXIS_TOTALS_RECORD_KINDS)
+        orientation.update(AXIS_TOTALS_ORIENTATION)
+    elif face_flux_readout == FACE_FLUX_FULL_FACES:
+        state_axes.update(FULL_FACES_STATE_AXES)
+        record_kinds.update(FULL_FACES_RECORD_KINDS)
+
+    if has_finite_reservoir:
+        state_axes.update(RESERVOIR_STATE_AXES)
+        record_kinds.update(RESERVOIR_RECORD_KINDS)
+        record_references.update(RESERVOIR_RECORD_REFERENCES)
+        layout_fields.extend(RESERVOIR_LAYOUT_FIELDS)
+        layout_fields.extend(INCREMENT_RESERVOIR_EXTRA_LAYOUT_FIELDS)
+
+    class IncrementContinuumFieldExchange(base_cls):
+        _INCREMENT_KEY = (base_mode, face_flux_readout, has_finite_reservoir)
+        _STORAGE_MODE = STORAGE_INCREMENT
+        _BASE_MODE = base_mode
+        _FACE_FLUX_READOUT = face_flux_readout
+        _HAS_FINITE_RESERVOIR = has_finite_reservoir
+
+        STATE_AXES = state_axes
+        LAYOUT_FIELDS = tuple(layout_fields)
+        RECORD_KINDS = MappingProxyType(record_kinds)
+        RECORD_REFERENCES = MappingProxyType(record_references)
+        ORIENTATION = MappingProxyType(orientation)
+
+        def view_sets(self, spec, declaration):
+            sets = super().view_sets(spec, declaration)
+            nx, ny, nz = declaration.grid.shape
+            if face_flux_readout != FACE_FLUX_NONE:
+                for axis_name, n_axis in (("x", nx), ("y", ny), ("z", nz)):
+                    sets[f"field_{axis_name}_face"] = {
+                        "id": f"field_{axis_name}_face",
+                        "ids": tuple(f"{axis_name}_face_{i}" for i in range(n_axis + 1)),
+                        "holds": f"grid face plane index along {axis_name}",
+                        "roles": {
+                            "low_side": f"lower-{axis_name} side of face",
+                            "high_side": f"higher-{axis_name} side of face",
+                        },
+                    }
+            if has_finite_reservoir:
+                sets["field_reservoir"] = {
+                    "id": "field_reservoir",
+                    "ids": tuple(
+                        face
+                        for face, bc in zip(FACE_KEYS, declaration.grid.boundaries, strict=True)
+                        if bc.kind == "finite_reservoir"
+                    ),
+                    "holds": "finite boundary reservoir face",
+                }
+            return sets
+
+        def batch_signature(self, declaration):
+            return (
+                *super().batch_signature(declaration),
+                declaration.grid.storage_mode,
+                declaration.grid.face_flux_readout,
+                tuple(bc.kind for bc in declaration.grid.boundaries),
+            )
+
+        def working_size(self, spec):
+            declaration, _ = _own_entry(spec)
+            nx, ny, nz = declaration.grid.shape
+            s_g = len(declaration.species)
+            p_cnt = len(declaration.ports)
+            extra = s_g * p_cnt  # field_stage_in_increment_fmol (grid is 1-for-1 replacement)
+            if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+                extra += s_g * ((nx + 1) + (ny + 1) + (nz + 1))
+            elif face_flux_readout == FACE_FLUX_FULL_FACES:
+                extra += s_g * (nz * ny * (nx + 1) + nz * (ny + 1) * nx + (nz + 1) * ny * nx)
+            if has_finite_reservoir:
+                n_res = sum(1 for bc in declaration.grid.boundaries if bc.kind == "finite_reservoir")
+                extra += 2 * s_g * n_res
+            return super().working_size(spec) + extra
+
+        def fixed_working_size(self, spec):
+            declaration, _ = _own_entry(spec)
+            nx, ny, nz = declaration.grid.shape
+            s_g = len(declaration.species)
+            p_cnt = len(declaration.ports)
+            extra = s_g * nx * ny * nz + s_g + 6 * s_g + 2 * s_g * p_cnt
+            if has_finite_reservoir:
+                n_res = sum(1 for bc in declaration.grid.boundaries if bc.kind == "finite_reservoir")
+                extra += s_g * n_res + 2 * n_res + 6 + s_g * (2 * (nx + ny + nz) + 12) + 6 * s_g
+            return super().fixed_working_size(spec) + extra
+
+        def summary(self, spec, declaration, schedule, history):
+            out = super().summary(spec, declaration, schedule, history)
+            out["continuum_field_storage_mode"] = declaration.grid.storage_mode
+            if face_flux_readout != FACE_FLUX_NONE:
+                out["continuum_field_face_flux_readout"] = declaration.grid.face_flux_readout
+            if has_finite_reservoir:
+                s_ids = [s.identity.id for s in declaration.species]
+                res_faces = [
+                    face
+                    for face, bc in zip(FACE_KEYS, declaration.grid.boundaries, strict=True)
+                    if bc.kind == "finite_reservoir"
+                ]
+                last_res = np.asarray(history.field_reservoir_amount_fmol)[-1]
+                out["continuum_field_reservoir_amount_fmol"] = {
+                    sid: {face: float(last_res[s_i, r_i]) for r_i, face in enumerate(res_faces)}
+                    for s_i, sid in enumerate(s_ids)
+                }
+            return out
+
+        def initial_values(self, spec, declaration, schedule, inner_state, inner_layout):
+            return bind_increment(
+                spec,
+                declaration,
+                schedule,
+                inner_layout,
+                base_mode=base_mode,
+                face_flux_readout=face_flux_readout,
+                has_finite_reservoir=has_finite_reservoir,
+            )
+
+        def event(self, state, control, p, *, xp):
+            return apply_event_increment(state, control, p, base_mode=base_mode, xp=xp)
+
+        def half_step(self, state, h, control, p, *, xp):
+            return apply_half_step_increment(
+                state,
+                h,
+                control,
+                p,
+                base_mode=base_mode,
+                face_flux_readout=face_flux_readout,
+                has_finite_reservoir=has_finite_reservoir,
+                xp=xp,
+            )
+
+        def rate_checks(self, state, control, p, valid, *, xp):
+            return valid & own_valid_increment(
+                state,
+                p,
+                base_mode=base_mode,
+                face_flux_readout=face_flux_readout,
+                has_finite_reservoir=has_finite_reservoir,
+                check_voxels=False,
+                xp=xp,
+            )
+
+        def domain_valid(self, state, p, valid, *, xp):
+            own = own_valid_increment(
+                state,
+                p,
+                base_mode=base_mode,
+                face_flux_readout=face_flux_readout,
+                has_finite_reservoir=has_finite_reservoir,
+                check_voxels=(base_mode == "buffered"),
+                xp=xp,
+            )
+            return own if valid is None else valid & own
+
+        def _own_ledgers_with_energy(self, row, p, grid_energy, *, xp):
+            s_g = row.field_amount_increment_fmol.shape[0]
+            dn_init = row.field_amount_increment_fmol - p.field_initial_increment_fmol
+            grid_delta = compensated_axis_sum(dn_init.reshape((s_g, -1)), axis=1, xp=xp)
+            debited_s = entity_sum(row.field_debited_fmol, axis=1, xp=xp)
+            material = grid_delta + debited_s + row.field_bc_sink_fmol - row.field_bc_source_fmol
+            if has_finite_reservoir:
+                material = material + _reservoir_material_delta(row, p, xp=xp)
+
+            inc_sp = _gather_species_port(
+                row.extracellular_amount_increment,
+                p.field_species_rows,
+                p.field_port_outside_slots,
+                xp=xp,
+            )
+            debit_sync = (
+                row.field_debited_fmol
+                + row.field_interval_uptake_fmol
+                - (row.field_restage_delta_fmol - inc_sp)
+            )
+            return dict(
+                field_material=material,
+                field_debit_sync=debit_sync,
+                field_grid_energy=grid_energy,
+            )
+
+        def ledger_terms(self, result, row, p, *, xp):
+            s_total, o_cap = row.extracellular_amount_increment.shape
+            out = _scatter_species_port(
+                -row.field_restage_delta_fmol,
+                s_total,
+                o_cap,
+                p.field_species_rows,
+                p.field_port_outside_slots,
+                xp=xp,
+            )
+            if base_mode == "buffered":
+                out = out + _scatter_row_port(
+                    -row.field_counter_ion_restage_delta_fmol,
+                    s_total,
+                    o_cap,
+                    p.field_counter_ion_row,
+                    p.field_port_outside_slots,
+                    xp=xp,
+                )
+            result["outside"] = result["outside"] + out
+            add_total_term(result, out, xp=xp)
+            if base_mode == "buffered":
+                grid_energy = _grid_energy_residual_buffered_increment(row, p, xp=xp)
+            else:
+                grid_energy = _grid_energy_residual_increment(row, p, xp=xp)
+            if has_finite_reservoir:
+                grid_energy = grid_energy + _reservoir_energy_delta_pJ(row, p, xp=xp)
+            sum_restage_f = entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)
+            if base_mode == "buffered":
+                sum_vol_gauge = entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)
+                live_bridge, _ = _live_volume_gauge_bridge_buffered_increment_pJ(row, p, xp=xp)
+                result["energy"] = (
+                    result["energy"] - sum_restage_f + sum_vol_gauge + live_bridge + grid_energy
+                )
+            elif base_mode == "overlapping":
+                sum_vol_gauge = entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)
+                live_bridge, _ = _live_volume_gauge_bridge_pJ(row, p, xp=xp)
+                result["energy"] = (
+                    result["energy"] - sum_restage_f + sum_vol_gauge + live_bridge + grid_energy
+                )
+            else:
+                result["energy"] = result["energy"] - sum_restage_f + grid_energy
+            return result, self._own_ledgers_with_energy(row, p, grid_energy, xp=xp)
+
+        def own_ledgers(self, row, p, *, xp):
+            if base_mode == "buffered":
+                grid_energy = _grid_energy_residual_buffered_increment(row, p, xp=xp)
+            else:
+                grid_energy = _grid_energy_residual_increment(row, p, xp=xp)
+            if has_finite_reservoir:
+                grid_energy = grid_energy + _reservoir_energy_delta_pJ(row, p, xp=xp)
+            return self._own_ledgers_with_energy(row, p, grid_energy, xp=xp)
+
+        def magnitude_terms(self, magnitudes, row, p, *, xp):
+            s_total, o_cap = row.extracellular_amount_increment.shape
+            restage_mag = xp.abs(row.field_restage_delta_fmol)
+            if base_mode != "disjoint":
+                restage_mag = restage_mag + xp.abs(p.field_port_reference_amount_fmol)
+            out_abs = _scatter_species_port(
+                restage_mag,
+                s_total,
+                o_cap,
+                p.field_species_rows,
+                p.field_port_outside_slots,
+                xp=xp,
+            )
+            if base_mode == "buffered":
+                out_abs = out_abs + _scatter_row_port(
+                    xp.abs(row.field_counter_ion_restage_delta_fmol),
+                    s_total,
+                    o_cap,
+                    p.field_counter_ion_row,
+                    p.field_port_outside_slots,
+                    xp=xp,
+                )
+            magnitudes[1] = magnitudes[1] + out_abs
+            magnitudes[2] = magnitudes[2] + entity_sum(out_abs, axis=1, xp=xp)
+            if base_mode == "buffered":
+                e_mag = _grid_energy_magnitude_buffered_increment(row, p, xp=xp)
+                _, live_bridge_mag = _live_volume_gauge_bridge_buffered_increment_pJ(row, p, xp=xp)
+                vol_gauge_mag = entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)
+                e_mag = e_mag + vol_gauge_mag + live_bridge_mag
+            elif base_mode == "overlapping":
+                e_mag = _grid_energy_magnitude_increment(row, p, xp=xp)
+                _, live_bridge_mag = _live_volume_gauge_bridge_pJ(row, p, xp=xp)
+                vol_gauge_mag = entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)
+                e_mag = e_mag + vol_gauge_mag + live_bridge_mag
+            else:
+                e_mag = _grid_energy_magnitude_increment(row, p, xp=xp)
+            if has_finite_reservoir:
+                e_mag = e_mag + _reservoir_energy_magnitude_pJ(row, p, xp=xp)
+            e_mag = e_mag + entity_sum(xp.abs(row.field_restage_free_energy_pJ), axis=None, xp=xp)
+            magnitudes[6] = e_mag if magnitudes[6] is None else magnitudes[6] + e_mag
+            return magnitudes
+
+        def own_magnitudes(self, row, p, *, xp):
+            mat_mag = (
+                entity_sum(
+                    xp.abs(row.field_amount_increment_fmol) + xp.abs(p.field_initial_increment_fmol),
+                    axis=(1, 2, 3),
+                    xp=xp,
+                )
+                + entity_sum(xp.abs(row.field_debited_fmol), axis=1, xp=xp)
+                + xp.abs(row.field_bc_sink_fmol)
+                + xp.abs(row.field_bc_source_fmol)
+            )
+            if has_finite_reservoir:
+                mat_mag = mat_mag + _reservoir_material_magnitude(row, p, xp=xp)
+            inc_sp = _gather_species_port(
+                row.extracellular_amount_increment,
+                p.field_species_rows,
+                p.field_port_outside_slots,
+                xp=xp,
+            )
+            sync_mag = (
+                xp.abs(row.field_debited_fmol)
+                + xp.abs(row.field_interval_uptake_fmol)
+                + xp.abs(row.field_restage_delta_fmol)
+                + xp.abs(inc_sp)
+            )
+            if base_mode != "disjoint":
+                # Overlapping Law A* intervals shift extracellular_amount_increment by
+                # (sigma_p - 1) * N_base and cancel it back on separation, so include
+                # |ref_sp| in sync_mag when overlap scaling can occur.
+                sync_mag = sync_mag + xp.abs(p.field_port_reference_amount_fmol)
+            if base_mode == "buffered":
+                e_mag = _grid_energy_magnitude_buffered_increment(row, p, xp=xp)
+            else:
+                e_mag = _grid_energy_magnitude_increment(row, p, xp=xp)
+            if has_finite_reservoir:
+                e_mag = e_mag + _reservoir_energy_magnitude_pJ(row, p, xp=xp)
+            return (mat_mag, sync_mag, e_mag)
+
+    res_tag = "Res" if has_finite_reservoir else ""
+    readout_tag = {"none": "", "axis_totals": "AxisTotals", "full_faces": "FullFaces"}[
+        face_flux_readout
+    ]
+    IncrementContinuumFieldExchange.__name__ = (
+        f"Increment{base_mode.title()}{readout_tag}{res_tag}ContinuumFieldExchange"
+    )
+    return check_declarations(IncrementContinuumFieldExchange)()
+
+
 # Static subclass variants surfaced ONLY by cells.registry.declarations (cells.declarations@3);
-# runtime OPERATOR / OVERLAP_OPERATOR / BUFFERED_OPERATOR / phase2c_operator declarations stay
-# minimal per world for exact D148 static-absence (0-diff jaxprs).
+# runtime OPERATOR / OVERLAP_OPERATOR / BUFFERED_OPERATOR / phase2c_operator / increment_operator
+# declarations stay minimal per world for exact D148 static-absence (0-diff jaxprs).
 ContinuumFieldExchange.MANIFEST_VARIANTS = (
     OverlappingContinuumFieldExchange,
     BufferedContinuumFieldExchange,
     type(phase2c_operator("overlapping", FACE_FLUX_AXIS_TOTALS, False)),
     type(phase2c_operator("overlapping", FACE_FLUX_FULL_FACES, True)),
+    type(increment_operator("overlapping", FACE_FLUX_NONE, False)),
 )
