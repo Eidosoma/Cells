@@ -24,6 +24,12 @@ import { STATUS, seconds } from "../../src/lenses/spatial_words.js";
 import { pageId as machinePageId } from "../../src/lenses/machines_data.js";
 import { motorPress } from "./spatial_bodies_rows.mjs";
 
+/** How the card's line of what made a package begins, in each of the recorder's three forms (spatial_modelled.js, sourceWords). */
+const SOURCE_LEADS = Object.freeze({ snapshot: "Made from a frozen snapshot of revision", checkout: "Made from a checkout", producer: "Made by" });
+/** What the card's words must name of a source the reader reads (pkg.source()), in its own form: a checkout's own words; a
+ * snapshot's revision (its first twelve figures) and name; a producer's name and revision. */
+const sourceNamed = (source) => (!source ? "The package names what made it in none of the recorder's three forms." : source.form === "checkout" ? source.says.trim().replace(/\.$/, "") : source.form === "snapshot" ? `revision ${source.git_revision.slice(0, 12)}, “${source.snapshot_name}”` : `${source.name} at revision ${source.revision}`);
+
 export const SECTIONS = Object.freeze(["outline", "card", "source", "list", "sides", "address", "many", "engine", "plants", "values", "medium", "pairs", "back", "phone", "follow", "motor"]);
 
 /** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, ROTOR, MEDIUM, COMPARED, TAXON, DISPLAYS }. */
@@ -323,16 +329,30 @@ export async function modelledRows(t) {
 
   // ---- 3. What made the package, where the manifest says it in one of the recorder's three forms (the reader's
   // pkg.source()); anything else passed over. And beside the run's words on a part's card, what the run names as its source.
+  // The three forms from the three invented variants; the engine's rotor in whichever form its manifest states (a
+  // checkout's while the lane's stand-in stood, a frozen snapshot's since the lead recorded it at revision 2.0's
+  // promotion): the card's form and words are what the reader reads from the manifest, never a form fixed here.
   if (runs("source")) {
+    /** The card's line of what made the package ([form, words], or null) and the reader's pkg.source() of its manifest, asked
+     * of the reader's own call (the prototype's), so that a source given to the page's package is never the judge's. */
+    const madeNow = () => evaluate(`(() => { const found = ${ROOT_}.querySelector(".sp-made-from"), pkg = ${LENS}.pkg; return { card: found ? [found.dataset.form, found.textContent] : null, source: Object.getPrototypeOf(pkg).source.call(pkg) }; })()`);
     const madeOf = async (name) => {
       await open(`package=${name}&time=0`);
-      return evaluate(`(() => { const found = ${ROOT_}.querySelector(".sp-made-from"); return found ? [found.dataset.form, found.textContent] : null; })()`);
+      return madeNow();
     };
-    const made = { snapshot: await madeOf(modelledPackage("snapshot")), producer: await madeOf(modelledPackage("producer")), odd: await madeOf(modelledPackage("odd")), engine: await madeOf(ROTOR) };
-    check("modelled: 3. the card says what made the package in the recorder's three forms (a frozen snapshot, a checkout, a producer that ran no engine), and passes over anything else", made.snapshot?.[0] === "snapshot" && made.producer?.[0] === "producer" && made.producer[1].startsWith("Made by an invented producer at revision v0.1.2") && made.engine?.[0] === "checkout" && made.odd === null, JSON.stringify(made));
+    /** The card's line holds the form the reader reads, begins as that form's words begin and names what they name; none where none is read. */
+    const heldTo = (made) => (made.source ? made.card?.[0] === made.source.form && made.card[1].startsWith(SOURCE_LEADS[made.source.form]) && made.card[1].includes(sourceNamed(made.source)) : made.card === null);
+    const made = {};
+    for (const name of ["snapshot", "checkout", "producer", "odd"]) made[name] = await madeOf(modelledPackage(name));
+    made.engine = await madeOf(ROTOR);
+    check("modelled: 3. the card says what made the package in the recorder's three forms (a frozen snapshot, a checkout, a producer that ran no engine), and passes over anything else", ["snapshot", "checkout", "producer"].every((form) => made[form].source?.form === form) && made.odd.source === null && Object.values(made).every(heldTo) && made.producer.card[1].startsWith("Made by an invented producer at revision v0.1.2") && made.checkout.card[1].includes("not from a frozen snapshot") && ["snapshot", "checkout"].includes(made.engine.source?.form), JSON.stringify(made));
+    // Planted: the page's package said to have been made in the other of the engine's two forms than its manifest states
+    // (a source given to the page's package alone, the card made again): found.
+    const other = made.engine.source?.form === "snapshot" ? { form: "checkout", says: "Made from a checkout, planted." } : { form: "snapshot", git_revision: "0".repeat(40), clean: true, patch_sha256: "0".repeat(64), snapshot_manifest_sha256: "0".repeat(64), snapshot_name: "planted" };
+    await caught("the engine's run said to have been made in a form its manifest does not state", async () => heldTo(await madeNow()), `(() => { const pkg = ${LENS}.pkg; pkg.source = () => (${JSON.stringify(other)}); ${VIEWER}.renderChrome(); return true; })()`, `(() => { delete ${LENS}.pkg.source; ${VIEWER}.renderChrome(); return true; })()`);
     await select("spatial:drag-1x:rotor");
-    const whose = (await card()).whose, source = await evaluate(`${LENS}.pkg.source()`);
-    check("modelled: 3. beside the run's own words a part's card says that they are the run's, and what the run names as its source, as the reader reads it", whose?.startsWith("The run's own words, as it wrote them. Made from a checkout") && source?.form === "checkout" && whose.includes(source.says.trim().replace(/\.$/, "")), JSON.stringify({ whose, source }));
+    const whose = (await card()).whose, source = await evaluate(`(() => { const pkg = ${LENS}.pkg; return Object.getPrototypeOf(pkg).source.call(pkg); })()`);
+    check("modelled: 3. beside the run's own words a part's card says that they are the run's, and what the run names as its source, as the reader reads it", Boolean(source) && whose?.startsWith(`The run's own words, as it wrote them. ${SOURCE_LEADS[source.form]}`) && whose.includes(sourceNamed(source)), JSON.stringify({ whose, source }));
   }
 
   // ---- 4. Three ways to a component: from the list of what the run models on the card, by each entry's label (a press
@@ -764,7 +784,7 @@ export async function modelledRows(t) {
         const block = said.shown.find((item) => item.id === one.id);
         if (!block || !same(block.fields, wanted(one.entry)) || !same(block.pieces, one.pieces) || !same(block.numbers, one.numbers)) bad.push(["entry", one.id, block?.numbers, one.numbers]);
       }
-      const named = !source ? "The package names what made it in none of the recorder's three forms." : source.form === "checkout" ? source.says.trim().replace(/\.$/, "") : source.form === "snapshot" ? source.git_revision.slice(0, 12) : `${source.name} at revision ${source.revision}`;
+      const named = sourceNamed(source);
       if (!said.whose?.startsWith("The run's own words, as it wrote them.") || !said.whose.includes(named)) bad.push(["whose", said.whose]);
       const when = `${seconds(said.time)}${said.side === "before" ? ", just before the event" : ""}`;
       if (said.runTime !== when || said.stateTime !== `At ${when}, the time shown:`) bad.push(["time", said.runTime, said.stateTime, when]);
