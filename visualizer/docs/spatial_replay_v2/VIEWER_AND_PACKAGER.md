@@ -4885,7 +4885,10 @@ Built on the same branch as designed above, with these choices made in the build
   angle: the run's"; "Its thread: the picture's own") are among "Its state at the time shown", said again as the playhead
   moves, as the run's own values there are.
 - **Until the motors' turning is read** (after the first picture), and where it could not be read, the threads are the
-  rigid helix, and the model's choices and the legend say the forms wait for it.
+  rigid helix, and the model's choices and the legend say the forms wait for it. Once it is read the picture is placed
+  again where it stands (`BodyChoice.readMotors`), so that on a page opened paused every thread's form and bundle are
+  worked out at the time shown, not left as they stood before (row 15 holds it, with nothing played or sought; planted,
+  the view told only to draw again).
 - **The view's swept forms about the parts' axes** are not shown, pressed or outlined while the threads are in their forms
   (the model's room about each thread stands in their place); with the threads rigid they are as before.
 - **A body so small on the screen that no turn of its threads can be seen** (the view's rule, `BodyScene.judge`: its angles
