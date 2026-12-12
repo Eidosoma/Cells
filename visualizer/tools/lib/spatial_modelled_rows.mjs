@@ -767,6 +767,7 @@ export async function modelledRows(t) {
         const model = lens.bodies.of(arm)?.model ?? null, machine = model?.machine ?? null, motor = lead?.querySelector(".sp-motor"), door = motor?.querySelector(".sp-motor-door");
         const kind = machine ? ((v.model.raw.catalogue?.kinds ?? []).find((item) => item.id === machine.id && item.machine_file && (item.species ?? []).includes(machine.species?.id)) ?? null) : null;
         return {
+          forms: Boolean(model?.filament),
           selected, part, label: part ? (run.entities.get(part)?.label ?? null) : null, heading: panel?.querySelector("h2")?.textContent ?? null, playing: lens.player.playing, time, side, runTime: facts["Run time"] ?? null,
           shown, expected, whose: lead?.querySelector(".sp-run-whose")?.textContent ?? null, source: lens.pkg.source(),
           turning: lead?.querySelector(".sp-turning")?.dataset.entity ?? null, stateTime: lead?.querySelector(".sp-ts-time")?.textContent ?? null, stateWhose: lead?.querySelector(".sp-turning-whose")?.textContent ?? null, lines, state,
@@ -791,10 +792,15 @@ export async function modelledRows(t) {
       return bad;
     };
     /** What of the part's state drawn is not the reader's: each line its entry binds, in order, each value the reader's sample at the time shown with how it was got. */
+    // Where the model draws its threads in their forms (VIEWER_AND_PACKAGER.md, section 19.6), the run's lines are followed
+    // by two more: the motor's sense read from the part's angle (its track the angle's; the run's, read by the picture)
+    // and the thread's form (the picture's own). They are no sample of a track, and are judged by rows 15 to 17 of the
+    // bodies (tools/lib/spatial_forms_rows.mjs); here, that they stand after the run's lines, and only where the model has the forms.
+    const FORMS_LINES = new Set(["sense", "form"]);
     const stateBad = (said) => {
-      const bad = [];
-      if (!said.lines.length || !same(said.state.map((line) => [line.role, line.track, line.place]), said.lines)) bad.push(["lines", said.state.map((line) => [line.role, line.track, line.place]), said.lines]);
-      for (const line of said.state) if (line.value !== (line.read.value === null ? "" : String(line.read.value)) || line.how !== `${STATUS[line.read.status]}${line.read.sampleTime !== null ? `, saved at ${seconds(line.read.sampleTime)}` : ""}`) bad.push(["value", line]);
+      const bad = [], own = said.state.filter((line) => !FORMS_LINES.has(line.role)), wanted = [...said.lines, ...(said.forms && said.lines.length ? [["sense", said.lines[0][1], ""], ["form", "", ""]] : [])];
+      if (!said.lines.length || !same(said.state.map((line) => [line.role, line.track, line.place]), wanted)) bad.push(["lines", said.state.map((line) => [line.role, line.track, line.place]), wanted]);
+      for (const line of own) if (line.value !== (line.read.value === null ? "" : String(line.read.value)) || line.how !== `${STATUS[line.read.status]}${line.read.sampleTime !== null ? `, saved at ${seconds(line.read.sampleTime)}` : ""}`) bad.push(["value", line]);
       if (!said.stateWhose?.startsWith("The run's own values")) bad.push(["whose", said.stateWhose]);
       return bad;
     };
@@ -982,12 +988,14 @@ export async function modelledRows(t) {
     // of the machine's box on the screen whose ray meets the machine, a press that chooses another body's thread does so
     // only where that thread, as it is drawn, lies before the machine on the ray (the model's threadOnRay): the room alone,
     // which draws nothing, never takes a press from the machine drawn behind it. Planted: the room giving way to the
-    // machine at its own body's foot alone (as before this round): no place of the machine answers.
+    // machine at its own body's foot alone (as before this round): no place of the machine answers. With the threads rigid
+    // (the way back, VIEWER_AND_PACKAGER.md section 19.7), as it was written for: in their forms body 8's thread has left
+    // its part's axis for the bundle, and no room stands there (the forms' press gives way by the same rule: section 19.10).
     const CROSSED = 0.64;
     const crossed = async (planted) => {
       await page("Emulation.setCPUThrottlingRate", { rate: Math.max(4, t.throttle ?? 1) });
       try {
-        await open(`package=${TAXON}&time=${CROSSED}&field=level`);
+        await open(`package=${TAXON}&time=${CROSSED}&field=level&body=${encodeURIComponent("rod-bacterium.ecoli;threads=rigid")}`);
         await evaluate(`(() => { const lens = ${LENS}; lens.setExchange(null); lens.setTrails(null); ${VIEWER}.select(null); return true; })()`);
         await atRest();
         if (planted) await evaluate(`(() => { const model = ${LENS}.arms[0].scene.body.model; model.roomGivesWay = function (hit, p) { return this.motorAhead(hit, this.partBody[p]); }; return true; })()`);

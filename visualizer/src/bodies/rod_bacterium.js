@@ -979,11 +979,19 @@ export class RodBacterium extends BodyModel {
    * Whether thread p, as it is drawn (its middle line, `threadLine`, a tube of the thread's own radius, begun above the
    * machine where one is drawn at its foot), lies on the ray from `origin` along `direction` (in the world) nearer than
    * `before`. `object` is the room's mesh, whose world the threads are placed in. Nothing is made but the matrices once.
+   * In their forms: the thread's own helix as drawn now (thread_forms.js `nearest`), within its own radius, not its room.
    */
   threadOnRay(object, p, origin, direction, before) {
     if (this.formsLive && this.threadForm) {
-      const ray = (this.threadRay ??= new T.Ray()).set(origin, direction), t = this.formsMeet(object, p, ray);
-      return t.distance < before;
+      const b = this.partBody[p];
+      if (!this.bodyShown[b] || !this.partShown[p]) return false;
+      const row = (this.formRow ??= new Float64Array(16)), whole = (this.formWhole ??= new T.Matrix4()), inverse = (this.formInverse ??= new T.Matrix4());
+      multiplyInto(row, 0, this.bodyMatrices, 16 * b, this.footLocal, 16 * p);
+      whole.copy(object.matrixWorld).multiply((this.formPlacing ??= new T.Matrix4()).fromArray(row));
+      inverse.copy(whole).invert();
+      const local = (this.formRay ??= new T.Ray()).set(origin, direction).applyMatrix4(inverse), found = this.threadForm.nearest(p, local.origin, local.direction);
+      if (found.t === Infinity || found.distance > this.thread.radius) return false;
+      return origin.distanceTo(local.at(found.t, (this.formOn ??= new T.Vector3())).applyMatrix4(whole)) < before;
     }
     const row = (this.threadRow ??= new Float64Array(16));
     multiplyInto(row, 0, this.partMatrices, 16 * p, this.threadLocal, 16 * p);
@@ -1025,9 +1033,10 @@ export class RodBacterium extends BodyModel {
    * A press on the threads in their forms: of the threads whose room (the room their helix turns in about their own
    * centreline, formsMeet) the ray meets, the first along the ray that the ray passes through as it is drawn (within the
    * thread's own width of its helix as drawn now, thread_forms.js `nearest`); where it passes through none, the one drawn
-   * nearest the ray as it is seen (how near it comes over how far along the ray). Its hit stands where the ray comes
-   * nearest, by its part's number. Threads in a bundle share its room: the one whose own helix the press meets is what
-   * was pressed.
+   * nearest the ray as it is seen (how near it comes over how far along the ray). Its hit stands on the ray, where the ray
+   * comes nearest the thread, by its part's number: as a hit on the room about a part's axis does, so that the room gives
+   * way to a machine on the same ray (roomGivesWay) by the same rule. Threads in a bundle share its room: the one whose
+   * own helix the press meets is what was pressed.
    */
   formsRaycast(object, caster, out) {
     if (!this.root.visible) return;
@@ -1043,7 +1052,8 @@ export class RodBacterium extends BodyModel {
       local.copy(caster.ray).applyMatrix4(inverse);
       const found = this.threadForm.nearest(p, local.origin, local.direction), scale = column.setFromMatrixColumn(whole, 0).length();
       if (found.t === Infinity) continue;
-      local.at(found.t, point).applyMatrix4(whole);
+      // The point of the ray nearest the thread (its point on the thread, carried back onto the ray).
+      caster.ray.closestPointToPoint(local.at(found.t, point).applyMatrix4(whole), point);
       // Through it (scored naught, and the nearest along the ray of those), else how near it is seen.
       const along = caster.ray.origin.distanceTo(point), seen = found.distance <= this.thread.radius ? 0 : (found.distance * scale) / Math.max(along, 1e-12);
       if (seen < score || (seen === score && along < distance)) (score = seen), (best = p), (distance = along), kept.copy(point);

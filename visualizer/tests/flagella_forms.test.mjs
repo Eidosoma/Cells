@@ -304,6 +304,18 @@ test("a press on a thread in the bundle answers with its own turning part, by th
   };
   assert.notEqual(pick(from, new T.Vector3(0, 0, -1)), entityId(run.id, model.turning[p].entity), "planted: the room about the axis");
   model.formsRaycast = formsRaycast;
+  // The hit stands on the ray (as one on the room about a part's axis does), so that the room gives way to a machine on
+  // the same ray by the rigid threads' rule (roomGivesWay); and a thread lies on a ray only by its own helix (threadOnRay),
+  // not by its room: a ray through the room a thread's radius and more off its helix does not meet it.
+  const caster = new T.Raycaster(from, new T.Vector3(0, 0, -1)), hits = [];
+  model.formsRaycast(model.rooms, caster, hits);
+  const onRay = (hit) => caster.ray.distanceSqToPoint(hit.point) < 1e-18;
+  assert.ok(hits.length === 1 && hits[0].instanceId === p && onRay(hits[0]), JSON.stringify(hits.map((hit) => [hit.instanceId, caster.ray.distanceSqToPoint(hit.point)])));
+  assert.equal(model.threadOnRay(model.rooms, p, from, new T.Vector3(0, 0, -1), Infinity), true);
+  const unit = new T.Vector3().setFromMatrixScale(new T.Matrix4().copy(model.rooms.matrixWorld).multiply(foot)).x;
+  const aside = from.clone().add(new T.Vector3(1, 0, 0).multiplyScalar(4 * model.thread.radius * unit));
+  assert.ok(model.formsMeet(model.rooms, p, new T.Ray(aside, new T.Vector3(0, 0, -1))).distance < Infinity, "the ray beside it is in its room");
+  assert.equal(model.threadOnRay(model.rooms, p, aside, new T.Vector3(0, 0, -1), Infinity), false, "beside its helix, in its room, the thread is not on the ray");
   // Outlined as it is drawn: its own form, moved onto it by the outline's own shader (thread_forms.js, hullVertex), at
   // whatever level its body is drawn; never the room about its part's axis it has left.
   const outline = new Outline({ palette: {} }, new T.Group());

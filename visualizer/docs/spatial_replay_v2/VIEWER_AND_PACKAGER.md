@@ -4807,7 +4807,8 @@ position in the body's frame turns with the motor's angular velocity, its equati
 - **In the legend:** a line that says both: "Each thread's form and the bundle follow its motor's recorded turning: the
   forms (normal; semi-coiled, then curly I, while it turns the other way), the hook and the bundle are the picture's own,
   from the species' file; the times of a change are a model's assumption from that file. The motor's turning is the
-  run's."
+  run's." (As built, one shorter sentence beside the note's words that the run records each part's angle and that each
+  thread is turned by it, so that a phone's opened legend still leaves the model's words in view: section 19.10.)
 - **In a part's panel:** "Its motor, read from its recorded angle" (turning in the sense its species swims by, turning
   the other way, or standing still, with the saved rows it is read between) and "Its thread, the picture's own" (its form
   or the change under way, and whether it is in the bundle, with the sizes and their sources, and the choices).
@@ -4832,7 +4833,7 @@ rigid: the species' file of … gives no forms for its flagella", and so do the 
 | A press on a thread answering with another part | Node and browser: a ray at a bundled thread's own centreline answers with its part; planted, the room left about the mount's axis |
 | A size with no source | Node: every form's radius, pitch and hand, the hook and the times read from the file, each with a source key the file holds; planted, a form without sources refused by the species' reader |
 | The new forms drawn for a species whose file gives none | Node and browser: a species file with no `forms` draws the rigid helix and says why; planted, forms drawn regardless |
-| The picture's own said as the run's | Node: the model's words, the legend and the panel say the forms, the hook, the bundle and the times are the picture's own; planted, the forms said as recorded |
+| The picture's own said as the run's | Node: the model's words and the panel say the forms, the hook, the bundle and the times are the picture's own, and the legend the forms, the hook and the bundle (section 19.10: a phone's legend has no room for more); planted, the forms said as recorded |
 
 ### 19.9 What could not be read
 
@@ -4876,7 +4877,10 @@ Built on the same branch as designed above, with these choices made in the build
   by an eighth of a turn), the picture's own.
 - **A press** finds, among the threads whose rooms the ray meets, the first along the ray that it passes through as drawn
   (within the thread's own width of its helix), else the one drawn nearest it as seen. In a bundle the threads share their
-  room; their helices do not.
+  room; their helices do not. The hit stands on the ray where it comes nearest the thread, as a hit on the room about a
+  part's axis does, so that the room gives way to a machine drawn on the same ray by the rigid threads' rule
+  (`roomGivesWay`, section 18.21), and a thread lies before that machine only by its own helix (`threadOnRay`), never by
+  its room (held in `tests/flagella_forms.test.mjs`: a ray in the room beside the helix does not meet the thread).
 - **What the card says follows the playhead:** the two lines of a turning part's card ("Its motor, read from its recorded
   angle: the run's"; "Its thread: the picture's own") are among "Its state at the time shown", said again as the playhead
   moves, as the run's own values there are.
@@ -4897,7 +4901,10 @@ Built on the same branch as designed above, with these choices made in the build
   opened legend's top from 174 to 120 pixels, over those words at 116 to 146; this one to 156): "Each thread's form, hook
   and bundle are the picture's own." The legend's note says already that the run records each turning part's angle and
   that each thread is turned by it, by the amount recorded and no more. The forms, their sizes, hands and sources and the
-  times of a change are said in a turning part's panel. Until the motors' turning is read, and with the threads rigid by
+  times of a change (the picture's own), and when the motor stops or reverses (the run's), are said in a turning part's
+  panel: the legend has no room for them on a phone (naming the times there, "Each thread's form, hook, bundle and timing
+  are the picture's own", puts the legend's toggle at 145 pixels, over the words that end at 146). Until the motors'
+  turning is read, and with the threads rigid by
   the visitor's choice, the legend is as it was before the forms (the card's "Threads" says the choice); where the
   species' file gives no forms, the legend's line says why.
 
@@ -4935,4 +4942,8 @@ about its part's axis), the sweep's row of 12 and the rows of 14 (a body a few p
 packages with the threads rigid (`;threads=rigid`), as they were written for, their words unchanged; in the models' part,
 the rows after the model is chosen on the card (to scale, each thread where its part's angle puts it, the recorded state's
 tone, the slowed and swept threads) set "Threads" to rigid first, and the schematic mounts' rows open with the threads
-rigid; rows 15 to 17 hold the threads in their forms (`tools/references/spatial_rows.json` adds them).
+rigid; in the modelled part, the turning part's card on `medium-taxon` (the motor's rows) holds the run's lines as before,
+each the reader's value, and the two lines of section 19.6 after them where the model has the forms, and the press where
+another body's thread's room stands before body 9's machine (section 18.21) opens with the threads rigid, as it was
+written for (in their forms that thread has left its part's axis, and no room stands there); rows 15 to 17 hold the
+threads in their forms (`tools/references/spatial_rows.json` adds them).
