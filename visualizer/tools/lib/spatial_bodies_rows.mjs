@@ -178,7 +178,7 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
         const scene = arm.scene, body = scene.body, model = body.model;
         // What the view asks (not what the reader asks of itself); and a frame of a body or a turning part asked alone by the
         // scene or its body model (the lens and its guests may ask other frames for their own ends).
-        const names = ["frame", "framesAt", "phasesAt", "pose", "sample"], counts = new Map(), own = new Set(names.filter((name) => Object.hasOwn(run, name))), real = new Map(names.map((name) => [name, run[name]]));
+        const names = ["frame", "framesAt", "framesAtOnce", "phasesAt", "pose", "sample"], counts = new Map(), own = new Set(names.filter((name) => Object.hasOwn(run, name))), real = new Map(names.map((name) => [name, run[name]]));
         const bound = new Set([...model.bindings.map((binding) => binding.body.frame), ...model.turning.map((part) => part.frame)]);
         let depth = 0, places = 0, inScene = 0;
         for (const name of names) run[name] = function (...args) { if (!depth) { counts.set(name, (counts.get(name) ?? 0) + 1); if (inScene && name === "frame" && bound.has(args[0])) counts.set("frame of a body or part", (counts.get("frame of a body or part") ?? 0) + 1); } depth += 1; try { return real.get(name).apply(this, args); } finally { depth -= 1; } };
@@ -216,7 +216,8 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
         }
         return { bodies: scene.body?.model.bodies ?? 0, frames: run.frames.size, typed: scene.typedFrames, placed, asked, differ, made: info.memory.geometries - geometries };
       })()`);
-    const framesHeld = (found, n) => Boolean(found) && found.bodies === n && found.typed && found.placed >= 30 && found.asked.framesAt === found.placed && !found.asked["frame of a body or part"] && !found.asked.pose && !found.asked.phasesAt && (found.asked.sample ?? 0) <= 2 * 5 * n * found.placed && found.differ === 0 && found.made === 0;
+    // Each placing reads the frames at once, in one pass (framesAtOnce; framesAt before the view's third speed round).
+    const framesHeld = (found, n) => Boolean(found) && found.bodies === n && found.typed && found.placed >= 30 && found.asked.framesAtOnce === found.placed && !found.asked.framesAt && !found.asked["frame of a body or part"] && !found.asked.pose && !found.asked.phasesAt && (found.asked.sample ?? 0) <= 2 * 5 * n * found.placed && found.differ === 0 && found.made === 0;
     for (const [name, n] of [[P.medium, 32], [P.many, 256]].filter(([, n]) => sizesHere.includes(n))) {
       if (!name) {
         console.log(`  skipped: bodies: 13. at ${n} bodies, the check serves no package of ${n} bodies (it is given one by CELLS_MEDIUM_256)`);
@@ -225,9 +226,9 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
       // The viewer's own opening: bodies-in-medium's hints would show its field, whose rows the play waits for (section 18).
       await open(`opening=viewer&package=${name}&body=${MODEL}&time=0.25`);
       const found = await framesPlayed();
-      check(`bodies: 13. ${n} bodies with five turning parts each, played by their models: each placing reads the frames the scene places once (framesAt with its list) and asks for no body's or part's frame, no pose and no phase alone; every frame placed is the reader's frame(), bit for bit; nothing made after the first frames`, framesHeld(found, n), JSON.stringify(found));
+      check(`bodies: 13. ${n} bodies with five turning parts each, played by their models: each placing reads the frames the scene places once (framesAtOnce with its list) and asks for no body's or part's frame, no pose and no phase alone; every frame placed is the reader's frame(), bit for bit; nothing made after the first frames`, framesHeld(found, n), JSON.stringify(found));
       console.log(`  counts, ${n} bodies by their models, 30 playing frames: ${found.placed} placings; asked of the reader ${JSON.stringify(found.asked)}; ${found.frames} frames, ${found.differ} unlike the reader's frame()`);
-      if (n === 32) await caught("every frame read one saved step (1/16 s) off the time placed", async () => framesHeld(await framesPlayed(), n), `(() => { const run = ${LENS}.arms[0].run, real = Object.getPrototypeOf(run).framesAt; run.framesAt = function (time, side, options) { return real.call(this, Math.min(this.end, time + 1 / 16), side, options); }; return true; })()`, `(() => { delete ${LENS}.arms[0].run.framesAt; ${LENS}.show(true); return true; })()`);
+      if (n === 32) await caught("every frame read one saved step (1/16 s) off the time placed", async () => framesHeld(await framesPlayed(), n), `(() => { const run = ${LENS}.arms[0].run, real = Object.getPrototypeOf(run).framesAtOnce; run.framesAtOnce = function (time, side, options) { return real.call(this, Math.min(this.end, time + 1 / 16), side, options); }; return true; })()`, `(() => { delete ${LENS}.arms[0].run.framesAtOnce; ${LENS}.show(true); return true; })()`);
       // As their own shapes (section 18.16): each placing reads the frames the scene places at once (framesAt, with the
       // scene's list made once: the pose track alone), asks for no frame alone, and places each shape where the reader's
       // frame() puts it, bit for bit. Planted: the list given up (every frame and every phase track read).
@@ -241,7 +242,7 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
           for (let k = 0; k < 3; k += 1) await frame();
           const scene = arm.scene;
           // What the scene asks of the reader as it places (the lens and its guests may ask frames for their own ends).
-          const counts = new Map(), names = ["frame", "framesAt", "pose", "sample", "entitiesAt"], own = new Set(names.filter((name) => Object.hasOwn(run, name))), real = new Map(names.map((name) => [name, run[name]]));
+          const counts = new Map(), names = ["frame", "framesAt", "framesAtOnce", "pose", "sample", "entitiesAt"], own = new Set(names.filter((name) => Object.hasOwn(run, name))), real = new Map(names.map((name) => [name, run[name]]));
           let depth = 0, places = 0, inScene = 0;
           for (const name of names) run[name] = function (...args) { if (inScene) counts.set(depth ? "inner." + name : name, (counts.get(depth ? "inner." + name : name) ?? 0) + 1); depth += 1; try { return real.get(name).apply(this, args); } finally { depth -= 1; } };
           const place = scene.place;
@@ -269,9 +270,9 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
           });
           return { typed: scene.typedFrames, wanted: scene.frameWant.length, placed, asked, shapes, differ };
         })()`);
-      const shapesHeld = (found) => Boolean(found) && found.typed && found.placed >= 20 && found.asked.framesAt === found.placed && !found.asked.frame && !found.asked.pose && !found.asked.sample && !found.asked["inner.entitiesAt"] && found.shapes >= n && found.differ === 0;
+      const shapesHeld = (found) => Boolean(found) && found.typed && found.placed >= 20 && found.asked.framesAtOnce === found.placed && !found.asked.framesAt && !found.asked.frame && !found.asked.pose && !found.asked.sample && !found.asked["inner.entitiesAt"] && found.shapes >= n && found.differ === 0;
       const plain = await shapesPlayed();
-      check(`bodies: 13. ${n} bodies as their own shapes, played: each placing reads the frames the scene places at once (the reader's framesAt with the scene's list, no phase track), asks for no frame alone, and places each shape where the reader's frame() puts it, bit for bit`, shapesHeld(plain), JSON.stringify(plain));
+      check(`bodies: 13. ${n} bodies as their own shapes, played: each placing reads the frames the scene places at once (the reader's framesAtOnce with the scene's list, no phase track), asks for no frame alone, and places each shape where the reader's frame() puts it, bit for bit`, shapesHeld(plain), JSON.stringify(plain));
       console.log(`  counts, ${n} bodies as their own shapes, 20 playing frames: ${plain.placed} placings; asked of the reader ${JSON.stringify(plain.asked)}; ${plain.wanted} frames wanted, ${plain.shapes} shapes placed, ${plain.differ} unlike the reader's frame()`);
       if (n === 32) await caught("the scene's list of frames given up (every frame and every phase track read)", async () => shapesHeld(await shapesPlayed()), `(() => { const scene = ${LENS}.arms[0].scene; scene.realAsk = scene.frameAsk; scene.frameAsk = { ...scene.frameRead }; return true; })()`, `(() => { const scene = ${LENS}.arms[0].scene; scene.frameAsk = scene.realAsk; return true; })()`);
     }
@@ -799,8 +800,8 @@ export async function unseenRows(t, P = BODY_ROW_PACKAGES) {
   check("bodies: a planted fault is caught: a far body's sweep drawn from an unread phase", !held(planted) && said(planted).swept > 0 && held(again), JSON.stringify({ failedWithTheFault: !held(planted), swept: said(planted).swept, heldAgain: held(again) }));
   // Planted: a body placed though the read of its frames does not hold it (body 3's frame not held at any time; the scene
   // made to take every frame as held, never looking at the read's `valid`).
-  const unheld = `(() => { const lens = ${LENS}, scene = lens.arms[0].scene, run = lens.arms[0].run, model = scene.body.model, real = Object.getPrototypeOf(run).framesAt, k = run.framesAt(0.25).ids.indexOf(model.bindings[3].body.frame); run.framesAt = function (...args) { const found = real.apply(this, args); found.valid[k] = 0; return found; }; const frameOf = Object.getPrototypeOf(scene).frameOf; scene.frameOf = function (...args) { const slot = frameOf.apply(this, args); if (slot.k >= 0) slot.available = true; return slot; }; return true; })()`;
-  const unheldUndo = `(() => { const lens = ${LENS}; delete lens.arms[0].run.framesAt; delete lens.arms[0].scene.frameOf; lens.show(true); return true; })()`;
+  const unheld = `(() => { const lens = ${LENS}, scene = lens.arms[0].scene, run = lens.arms[0].run, model = scene.body.model, real = Object.getPrototypeOf(run).framesAtOnce, k = run.framesAt(0.25).ids.indexOf(model.bindings[3].body.frame); run.framesAtOnce = function (...args) { const found = real.apply(this, args); found.valid[k] = 0; return found; }; const frameOf = Object.getPrototypeOf(scene).frameOf; scene.frameOf = function (...args) { const slot = frameOf.apply(this, args); if (slot.k >= 0) slot.available = true; return slot; }; return true; })()`;
+  const unheldUndo = `(() => { const lens = ${LENS}; delete lens.arms[0].run.framesAtOnce; delete lens.arms[0].scene.frameOf; lens.show(true); return true; })()`;
   await evaluate(unheld);
   const placedUnheld = await played();
   await evaluate(unheldUndo);

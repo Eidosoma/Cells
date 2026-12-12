@@ -61,6 +61,7 @@
 
 import * as T from "../three.js";
 import { apply } from "../spatial/math.js";
+import { memberParts } from "../spatial/contract.js";
 import { levelFor, toPicture, unitForm } from "./spatial_forms.js";
 import { BLANK, SEE_ORDER, finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { entityId, pointId } from "./spatial_ids.js";
@@ -68,6 +69,9 @@ import { colourRead } from "./spatial_colour.js";
 import { CurveSweep, MARKER_SIZE, StoodFor, kindOf, markPixels } from "./spatial_kinds.js";
 import { wayOf } from "./spatial_junctions.js";
 import { SweptBatch, SweptBody, SweptMark } from "./spatial_swept.js";
+
+/** An entity's place in the reader's life spans (ArmScene.lifeIndex): not found yet; asked of the reader; not held. */
+export const LIFE_UNKNOWN = -3, LIFE_ASK = -2, LIFE_NONE = -1;
 
 export { MARKER_PIXELS, MARK_FLOOR, markPixels } from "./spatial_kinds.js";
 const ORIGIN = Object.freeze([0, 0, 0]);
@@ -369,6 +373,10 @@ export class ArmScene {
     // no typed read (a stand-in).
     this.frameSlots = new Map(); // a frame's id -> its slot: { stamp, k, available, loading, position, orientation } (or { stamp, frame } alone)
     this.typedFrames = typeof run.framesAt === "function";
+    this.framesOnce = typeof run.framesAtOnce === "function";
+    // Each shape's entity's place in the reader's life spans (RunView.lifeSpans), found the first time it is placed
+    // (lifeIndex): LIFE_UNKNOWN until then.
+    this.lifeOf = new Int32Array(n).fill(LIFE_UNKNOWN);
     const frames = this.typedFrames ? run.frames.size : 0;
     this.frameRead = { positions: new Float64Array(3 * frames), orientations: new Float64Array(4 * frames), valid: new Uint8Array(frames) }; // what framesAt writes into
     const wanted = new Set(this.shapes.map((shape) => shape.frame_id));
@@ -911,13 +919,43 @@ export class ArmScene {
   }
 
   /**
+   * An entity's place in the reader's life spans, made once a run (RunView.lifeSpans; the view's third speed round): its
+   * index there; LIFE_ASK for a member of a population, whose life is its row of the table in force (only run.alive reads
+   * it), and where the reader gives no spans; LIFE_NONE for an entity the run does not hold.
+   */
+  lifeIndex(entityId) {
+    const run = this.run;
+    if (this.spans === undefined) this.spans = typeof run.lifeSpans === "function" ? run.lifeSpans() : null;
+    const spans = this.spans;
+    if (!spans) return LIFE_ASK;
+    const parts = memberParts(entityId);
+    if (parts && spans.populations.has(parts[0])) return LIFE_ASK;
+    return spans.index.get(entityId) ?? LIFE_NONE;
+  }
+
+  /**
+   * Whether an entity whose place in the spans is `k` (lifeIndex) is alive at a time, on a side: the comparison the reader's
+   * aliveIn makes (within the run's stretch; on the side `before`, the limit from the left), made here with no call; a
+   * place LIFE_ASK asks run.alive (a reader with neither says alive).
+   */
+  livesWith(k, entityId, time, side) {
+    if (k === LIFE_ASK) return !this.run.alive || this.run.alive(entityId, time, side);
+    if (k < 0) return false;
+    const spans = this.spans;
+    if (side === "before") return spans.start < time && time <= spans.end && spans.birth[k] < time && time <= spans.death[k];
+    return spans.start <= time && time <= spans.end && spans.birth[k] <= time && time < spans.death[k];
+  }
+
+  /**
    * The frames the scene places at the time placed (and every frame they hang from), read once a placing (RunView.framesAt,
    * with the list made once: `frameAsk`) into the scene's own buffers, and the reader's answer. Its list of frames is the
    * reader's own (`ids`, the same at every call), read once.
    */
   readFrames(time, side) {
     if (this.framesStamp !== this.stamp) {
-      this.framesFound = this.run.framesAt(time, side, this.frameAsk);
+      // In one pass where the reader gives it (RunView.framesAtOnce: the same arrays and answer as framesAt, each phase
+      // track's stream found once and no entitiesAt; the view's third speed round), else framesAt.
+      this.framesFound = this.framesOnce ? this.run.framesAtOnce(time, side, this.frameAsk) : this.run.framesAt(time, side, this.frameAsk);
       this.framesStamp = this.stamp;
       this.frameIndex ??= new Map(this.framesFound.ids.map((id, k) => [id, k]));
     }
@@ -939,7 +977,9 @@ export class ArmScene {
       const shape = this.shapes[i], kind = this.kinds[i];
       this.shown[i] = 0;
       // A population's shape is no entity's: each of its members is drawn only while it is alive (its drawing reads them).
-      this.alive[i] = kind.crowd || !run.alive || run.alive(shape.entity_id, time, side) ? 1 : 0;
+      // An entity's life is compared here with its span, its place found once; a member's is asked of the reader.
+      if (!kind.crowd && this.lifeOf[i] === LIFE_UNKNOWN) this.lifeOf[i] = this.lifeIndex(shape.entity_id);
+      this.alive[i] = kind.crowd || this.livesWith(this.lifeOf[i], shape.entity_id, time, side) ? 1 : 0;
       if (!this.alive[i]) {
         gone += 1; // an entity outside its life is not there to draw, whatever its arrays hold
         continue;

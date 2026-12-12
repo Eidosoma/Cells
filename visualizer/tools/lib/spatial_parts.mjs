@@ -7,10 +7,12 @@
 // tools/check_spatial.mjs, in the order the whole runs them. The rows that need the package of 256 bodies (CELLS_MEDIUM_256)
 // are in a part of their own (`many`): the modules' rows run at the sizes their part asks (`sizes`).
 //
-// The rows the whole had at a known head are tools/references/spatial_rows.json, each with its part: when the parts have
-// run, tools/check_all.mjs holds their rows against it (rowsAccount): every row in exactly one part, none twice and none
-// lost. A row added since is said as new, never as a fault; a row taken away is lost until the reference is written again
-// (node tools/check_all.mjs --spatial-rows LOG_FOLDER, from a run of every part).
+// The rows the whole had at a known head are tools/references/spatial_rows.json, each with its part, and each change made
+// to the rows since, said row by row with why (`since`: a row renamed, added or taken away): when the parts have run,
+// tools/check_all.mjs holds their rows against those (rowsAccount): every row in exactly one part, none twice and none
+// lost. A row the reference does not hold is said as new, never as a fault; a row taken away without its word in
+// `since` is lost. The reference is written again whole from a run of every part with node tools/check_all.mjs
+// --spatial-rows LOG_FOLDER.
 
 /** The check's sections, in the order the whole runs them. */
 export const SECTIONS = Object.freeze([
@@ -92,8 +94,26 @@ export function rowsOf(text) {
   return rows;
 }
 
+/** The rows the reference holds now: its rows at its head with each change since applied, in order: [[part, row], ...]. */
+export function expectedRows(reference) {
+  let rows = reference.rows.map(([part, row]) => [part, row]);
+  for (const change of reference.since ?? []) {
+    if (change.renamed) {
+      const [part, from, to] = change.renamed, k = rows.findIndex(([one, row]) => one === part && row === from);
+      if (k < 0) throw new Error(`spatial_rows.json: no row ${JSON.stringify(from).slice(0, 80)} of ${part} to rename`);
+      rows[k] = [part, to];
+    } else if (change.added) rows.push([...change.added]);
+    else if (change.removed) {
+      const [part, row] = change.removed, k = rows.findIndex(([one, found]) => one === part && found === row);
+      if (k < 0) throw new Error(`spatial_rows.json: no row ${JSON.stringify(row).slice(0, 80)} of ${part} to take away`);
+      rows.splice(k, 1);
+    }
+  }
+  return rows;
+}
+
 /**
- * The parts' rows held against the whole's: `reference` is { revision, rows: [[part, row], ...] }; `byPart` maps each
+ * The parts' rows held against the whole's: `reference` is { revision, rows: [[part, row], ...], since }; `byPart` maps each
  * part that ran to the rows its log says. Only the parts that ran are held (a part not run is said as such). Returns
  * { lost: [[part, row]], twice: [row], new: [[part, row]], counts: { [part]: [said, expected] }, notRun: [part] }: lost,
  * a row the reference gives the part that its log does not say (or says fewer times); twice, a row said by more parts, or
@@ -101,11 +121,11 @@ export function rowsOf(text) {
  * closing rows (CLOSING) are each part's own and are left out.
  */
 export function rowsAccount(reference, byPart) {
-  const ran = Object.keys(byPart), closing = new Set(CLOSING);
+  const ran = Object.keys(byPart), closing = new Set(CLOSING), rows = expectedRows(reference);
   const count = (list) => list.reduce((map, row) => map.set(row, (map.get(row) ?? 0) + 1), new Map());
-  const expected = new Map(ran.map((part) => [part, count(reference.rows.filter(([one, row]) => one === part && !closing.has(row)).map(([, row]) => row))]));
+  const expected = new Map(ran.map((part) => [part, count(rows.filter(([one, row]) => one === part && !closing.has(row)).map(([, row]) => row))]));
   const said = new Map(ran.map((part) => [part, count(byPart[part].filter((row) => !closing.has(row)))]));
-  const everywhere = count(reference.rows.map(([, row]) => row));
+  const everywhere = count(rows.map(([, row]) => row));
   const lost = [], twice = new Set(), found = [], counts = {};
   for (const part of ran) {
     for (const [row, n] of expected.get(part)) for (let k = said.get(part).get(row) ?? 0; k < n; k += 1) lost.push([part, row]);
@@ -115,6 +135,6 @@ export function rowsAccount(reference, byPart) {
     }
     counts[part] = [[...said.get(part).values()].reduce((sum, n) => sum + n, 0), [...expected.get(part).values()].reduce((sum, n) => sum + n, 0)];
   }
-  const notRun = [...new Set(reference.rows.map(([part]) => part))].filter((part) => !ran.includes(part));
+  const notRun = [...new Set(rows.map(([part]) => part))].filter((part) => !ran.includes(part));
   return { lost, twice: [...twice], new: found, counts, notRun };
 }

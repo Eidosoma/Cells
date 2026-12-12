@@ -109,7 +109,7 @@ test("a scenario of the alone class is judged on its first run, alone, as before
 // none lost, with a row dropped from every part, and a row said by a second part, planted. Nothing is run in a browser:
 // about a second (the runner is asked for its list).
 test("the spatial check in parts: every section in exactly one part, and the parts' rows the whole's, none twice and none lost (planted: a row dropped from every part, a row said twice, a section in no part or in two)", async () => {
-  const { PARTS, SECTIONS, partsFaults, rowsAccount, rowsOf, CLOSING } = await import(pathToFileURL(path.join(ROOT, "tools", "lib", "spatial_parts.mjs")).href);
+  const { PARTS, SECTIONS, partsFaults, rowsAccount, rowsOf, expectedRows, CLOSING } = await import(pathToFileURL(path.join(ROOT, "tools", "lib", "spatial_parts.mjs")).href);
   // The sections the check names, in its order: section(name), and sizesOf(name) for a module's rows at 32 and at 256.
   const source = readFileSync(path.join(ROOT, "tools", "check_spatial.mjs"), "utf8");
   const body = source.slice(source.indexOf("\ntry {"), source.indexOf("\n} catch (error) {"));
@@ -124,11 +124,19 @@ test("the spatial check in parts: every section in exactly one part, and the par
   // The rows: the reference's own, each part's as its log would say them, account for every row once.
   const reference = JSON.parse(readFileSync(path.join(ROOT, "tools", "references", "spatial_rows.json"), "utf8"));
   assert.equal(reference.rows.length, 675);
-  const byPart = Object.fromEntries(Object.keys(PARTS).map((part) => [part, [...reference.rows.filter(([one]) => one === part).map(([, row]) => row), ...CLOSING.slice(0, 2)]]));
+  // And the rows as they stand now: each change since dcd728f08 said, row by row, with why (renamed, added).
+  const rows = expectedRows(reference), changes = reference.since ?? [];
+  assert.equal(rows.length, 675 + changes.filter((one) => one.added).length - changes.filter((one) => one.removed).length);
+  assert.ok(changes.every((one) => typeof one.why === "string" && one.why.length > 0));
+  const byPart = Object.fromEntries(Object.keys(PARTS).map((part) => [part, [...rows.filter(([one]) => one === part).map(([, row]) => row), ...CLOSING.slice(0, 2)]]));
   assert.deepEqual(new Set(reference.rows.map(([part]) => part)), new Set([...Object.keys(PARTS), "*"]));
   const held = rowsAccount(reference, byPart);
   assert.deepEqual([held.lost, held.twice, held.new, held.notRun], [[], [], [], ["*"]]);
-  assert.equal(Object.values(held.counts).reduce((sum, [said]) => sum + said, 0), 673);
+  assert.equal(Object.values(held.counts).reduce((sum, [said]) => sum + said, 0), rows.length - 2);
+  // A renamed row's old words, said by its part, are new and its new words lost: the change said in `since` is what holds.
+  const renamed = changes.find((one) => one.renamed).renamed;
+  const unsaid = rowsAccount({ ...reference, since: [] }, byPart);
+  assert.ok(unsaid.lost.some(([, row]) => row === renamed[1]) && unsaid.new.some(([, row]) => row === renamed[2]));
   // Planted: a row of every part dropped is found lost, once in each part; a row of one part said again by another is
   // found twice; a row the reference has not is said as new (no fault: a row added since).
   const less = Object.fromEntries(Object.entries(byPart).map(([part, rows]) => [part, rows.filter((row, k) => k !== rows.length - 3)]));

@@ -264,7 +264,10 @@ export class SpatialLens {
       // A package that may not be staged is not played on a public page either, whatever else is true of it (section 13.1).
       const refused = this.local || this.unlisted ? null : stagingRefusal(this.pkg.manifest, "This package");
       if (refused) return this.fail(refused);
-      this.runs = await Promise.all(this.pkg.runs.map((entry) => this.pkg.openRun(entry.run_id)));
+      // Each run given without the document its provenance names (its evidence: nothing of it is drawn), so that its bodies
+      // are drawn first; the run's whole check reads it before it says anything (the reader's evidence "later"; the view's
+      // third speed round), and the check's line says it is being read meanwhile (spatial_checks.js).
+      this.runs = await Promise.all(this.pkg.runs.map((entry) => this.pkg.openRun(entry.run_id, { evidence: "later" })));
       const unread = this.runs.find((run) => run.blocked);
       if (unread) return this.fail(`${unread.label}: ${unread.blocked}`, unread.problems);
       // A shape of a kind the picture has no class for (spatial_kinds.js), or a population's shape it cannot draw yet, is
@@ -1101,75 +1104,21 @@ export class SpatialLens {
   /**
    * What an arm's own rows need at a time: every track's resources and the static arrays of each domain's epoch (a
    * surface's: what joins what, its vertices where they stand still), as the reader's touch finds them: { needs, keep }.
-   * Asked of the reader again only where they can have changed (section 18.23). What a track touches is, of each array of
-   * its entry in the segment its stream stands in, the chunks of the saved rows the time stands on or between (the row
-   * before too, where a value held from it is asked just before a sample), and the chunks of its stream's times; and its
-   * entry's statics. So where every stream stands in the same segment, on a saved row or between two as it stood, and each
-   * of those arrays' chunks of the rows about the time (the row the time stands on or after, the one before and the one
-   * after) are the chunks they were, on the same side, and every domain is in the same epoch, the tracks touch what they
-   * touched: the resources kept then are kept
-   * again, once each is found still read (one let go meanwhile, by another read's eviction, asks the reader again: a frame
-   * is never placed from rows let go). A run of populations (whose members' tables are touched by their lives) is asked
-   * every time, and so is a time outside what a stream recorded.
+   * Asked of the reader at once (RunView.touchAll, the view's third speed round): it touches every track and domain only
+   * where the rows a frame needs can have changed since the frame's last call, and keeps what it kept then once each is
+   * found still read (one let go meanwhile asks again: a frame is never placed from rows let go). Its rule is the reader's
+   * own (touchKey): the same segment of every stream, on a saved row or between two as it stood, the chunks of the rows
+   * about the time, every domain's epoch and the side. A run whose reader gives no such call is touched whole.
    */
   touched(arm, at, side) {
-    const run = arm.run, key = this.rowsKey(run, at, side), last = arm.touched;
-    if (key !== null && last?.key === key) {
-      let held = true;
-      for (const name of last.keep) if (!run.store.isRead(name)) held = false;
-      if (held) {
-        this.touchesSpared = (this.touchesSpared ?? 0) + 1;
-        return { needs: new Set(), keep: new Set(last.keep) };
-      }
+    const run = arm.run, needs = new Set(), keep = new Set();
+    if (typeof run.touchAll === "function") {
+      if (run.touchAll(at, side, needs, keep)) this.touchesSpared = (this.touchesSpared ?? 0) + 1;
+      return { needs, keep };
     }
-    const needs = new Set(), keep = new Set();
     for (const id of run.tracks.keys()) run.touch(id, at, side, needs, keep);
     for (const domain of run.domains.values()) domain.touch(at, side, needs, keep);
-    arm.touched = key !== null && !needs.size ? { key, keep: new Set(keep) } : null;
     return { needs, keep };
-  }
-
-  /**
-   * Where each of a run's streams stands at a time, as the chunks its touch reads (touched, above), in one string; null
-   * where that cannot be said without reading (a stream's times not read yet), outside what a stream recorded, or where
-   * the run has populations. Read through the reader's own segmentAt, locate and the store's chunkOf, which read nothing.
-   */
-  rowsKey(run, at, side) {
-    if (run.populations?.size || typeof run.segmentAt !== "function" || typeof run.locate !== "function") return null;
-    const streams = this.streamArrays(run);
-    let key = side;
-    for (const [stream, bySegment] of streams) {
-      const segment = run.segmentAt(stream, at, side);
-      if (!segment) {
-        key += "|-";
-        continue;
-      }
-      const where = run.locate(segment, at);
-      if (!where || where.outside) return null;
-      // On a saved row, or between it and the next: the touch reads the one row, or the two (turned on 11 December 2026:
-      // a time just past a chunk's last row kept the touch of the row alone, without the next row's chunk).
-      key += `|${segment.id}${where.next === undefined ? "=" : "~"}`;
-      for (const id of [segment.timeId, ...(bySegment.get(segment.id) ?? [])]) key += `:${run.store.chunkOf(id, where.row - 1)},${run.store.chunkOf(id, where.row)},${run.store.chunkOf(id, where.row + 1)}`;
-    }
-    for (const domain of run.domains.values()) key += `|${domain.epochAt?.(at, side)?.epoch_id ?? "-"}`;
-    return key;
-  }
-
-  /** A run's streams, each with the arrays of its tracks' entries in each of its segments: Map(stream → Map(segment id → [array id])), made once. */
-  streamArrays(run) {
-    const made = (this.arraysOfStreams ??= new WeakMap());
-    if (made.has(run)) return made.get(run);
-    const streams = new Map();
-    for (const track of run.tracks.values()) {
-      const bySegment = streams.get(track.stream) ?? streams.set(track.stream, new Map()).get(track.stream);
-      for (const [segmentId, entry] of track.entries ?? []) {
-        const ids = bySegment.get(segmentId) ?? bySegment.set(segmentId, new Set()).get(segmentId);
-        for (const id of Object.values(entry?.arrays ?? {})) ids.add(id);
-      }
-    }
-    for (const bySegment of streams.values()) for (const [segmentId, ids] of bySegment) bySegment.set(segmentId, [...ids]);
-    made.set(run, streams);
-    return streams;
   }
 
   /**
@@ -1269,8 +1218,12 @@ export class SpatialLens {
     const asked = (this.prefetched ??= new WeakMap()).get(run);
     if (asked !== undefined && Math.abs(ahead - asked) < this.player.speed * 0.25) return;
     this.prefetched.set(run, ahead);
-    for (const id of run.tracks.keys()) run.touch(id, ahead, "at", needs, keep);
-    for (const domain of run.domains.values()) domain.touch(ahead, "at", needs, keep);
+    // In a slot of its own ("ahead"), so that asking ahead does not make the next frame touch whole.
+    if (typeof run.touchAll === "function") run.touchAll(ahead, "at", needs, keep, "ahead");
+    else {
+      for (const id of run.tracks.keys()) run.touch(id, ahead, "at", needs, keep);
+      for (const domain of run.domains.values()) domain.touch(ahead, "at", needs, keep);
+    }
     for (const name of needs) run.store.read(name).catch(() => {});
   }
 

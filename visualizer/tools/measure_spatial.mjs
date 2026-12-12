@@ -415,7 +415,8 @@ try {
     };
   })()`);
   const looks = { after_opening: await evaluate(LOOK) };
-  // How each arm's scene reads its frames: all at once, typed (`framesAt`, the frames it places; spatial_scene.js), or
+  // How each arm's scene reads its frames: all at once, typed (`framesAtOnce`, in one pass, since the view's third speed
+  // round; `framesAt` before; the frames it places; spatial_scene.js), or
   // each frame alone (`frame()`, where the reader has no typed read).
   const framesRead = await evaluate(`${LENS}.arms.map((arm) => ({ run: arm.run.id, typed: Boolean(arm.scene?.typedFrames) }))`);
   // What the package's hint opened, as the view holds it at the last opening (spatial_hints.js: the four additions to an
@@ -915,7 +916,7 @@ try {
           };
         })()
       : null,
-    frames_read: { how: "Whether each arm's scene reads the frames it places at once, typed (framesAt with its list), or each frame alone (frame()).", arms: framesRead },
+    frames_read: { how: "Whether each arm's scene reads the frames it places at once, typed (framesAtOnce with its list, in one pass; framesAt before the view's third speed round), or each frame alone (frame()).", arms: framesRead },
     hinted: { how: "What the package's hint opened, as the view held it after the last opening (spatial_hints.js): the card's head, the field and its ways, what moved, the trails (their address), the part chosen, and what each arm drew of them (a volume shown, the marks' cells, the trails' bodies).", ...hinted },
     first_picture: {
       how: `The package opened by its address (${ADDRESS}) in a new page each time, the browser's cache off. from_navigation_ms:` + " from the navigation's start to the end of the first frame drawn with the package's state in place (gl.finish). from_view_ms: from when the page first holds the package's view to that picture, good to one frame (that moment is read at each animation frame). The page's clock is coarsened to a tenth of a millisecond.",

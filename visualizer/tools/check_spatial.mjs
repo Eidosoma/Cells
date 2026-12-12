@@ -21,6 +21,8 @@
 // What it holds:
 //   - a page whose server keeps packages lists them on the Experiments landing, and a press opens one in the tab's place;
 //     a page whose server keeps none is told of none: no list, and `package=` in its address opens nothing;
+//   - no keep on the local page: a package opened twice, to the end of its checks, fetches every data file again at the
+//     second visit, and Cache Storage holds nothing of the page's (planted: a cache opened by the page, found);
 //   - a server with packages and no runs of the first path (a fresh checkout's, which has no out/runs) offers the tab all
 //     the same: its landing lists the packages and no card, a package opens by a press and by its address, plays, and the
 //     way back gives the landing again; a server with neither offers no tab; one with both shows the cards as before;
@@ -426,7 +428,7 @@ const browser = await launchPage({
 const { page, evaluate } = browser;
 await page("Network.enable");
 await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
-const { settled, until, stable } = pageWaits({ evaluate, asked });
+const { settled, until, stable, quiet } = pageWaits({ evaluate, asked });
 const open = async (url) => {
   await page("Page.navigate", { url });
   if (!(await until(`Boolean(${VIEWER} && ${VIEWER}.current)`, 60000))) throw new Error("the page did not start");
@@ -1023,6 +1025,35 @@ try {
     if (rotorByAddress) await atRest();
     shown = rotorByAddress ? await values() : {};
     check("the engine's run opens by its address at a time: at 3.25 s both rotors at rest at 32 and 16 rad, the torque nought, the work and the heat 768 and 384 pN nm in pJ", rotorByAddress && same(rotorShown(shown), rotorTable([32, 16], [0, 0], [0, 0])) && same(shown["Work of the outside torque"], ["7.680e-7 pJ", "3.840e-7 pJ"]) && same(shown["Heat of the drag"], ["7.680e-7 pJ", "3.840e-7 pJ"]), JSON.stringify(shown));
+  }
+
+  // ---- no keep on the local page (the view's third speed round; the reader's resolver can keep a package's files in the
+  // visitor's browser, and no page passes it a keep): a package opened twice, its second visit fetches again every data
+  // file its first fetched, and the browser's Cache Storage holds nothing of the page's origin. Planted: a cache opened
+  // by the page, found; then taken away.
+  if (section("pages")) {
+    const dataOf = (list) => list.map((url) => new URL(url, "http://localhost").pathname).filter((one) => /\/data\//.test(one));
+    const visit = async () => {
+      const from = asked.length;
+      await open(`${base}?lens=experiments&package=driven-shaft&still=1`);
+      await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+      await atRest();
+      // To the end of every run's whole check (the evidence read later, then each data file), then nothing more asked.
+      await until(`${LENS}.arms.length > 0 && ${LENS}.arms.every((arm) => ["sound", "refused"].includes(arm.run.check?.state))`, 120000);
+      await quiet(3000);
+      return dataOf(asked.slice(from));
+    };
+    const caches = async () => (await page("CacheStorage.requestCacheNames", { securityOrigin: new URL(base).origin }).catch(() => ({ caches: [] }))).caches ?? [];
+    const noKeep = async () => {
+      const first = await visit(), second = await visit(), held = await caches();
+      return { held: first.length > 0 && first.every((one) => second.includes(one)) && held.length === 0, first: first.length, second: second.length, caches: held.map((one) => one.cacheName) };
+    };
+    const kept = await noKeep();
+    check("no keep: the local page's second visit of a package fetches again every data file its first fetched, and the browser's Cache Storage holds nothing of the page's", kept.held, JSON.stringify(kept));
+    await evaluate(`caches.open("cells-packages").then(() => true)`);
+    const planted = await noKeep();
+    await evaluate(`caches.delete("cells-packages").then(() => true)`);
+    check("a planted fault is caught: a page that opened Cache Storage (a keep's own store)", !planted.held && planted.caches.includes("cells-packages") && (await noKeep()).held, JSON.stringify(planted));
   }
 
   // ======== A body drawn by a model, a part's path, the phone's window (the part `models`'s section; tools/lib/spatial_parts.mjs).

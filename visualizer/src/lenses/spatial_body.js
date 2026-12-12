@@ -349,9 +349,12 @@ export class BodyScene {
    */
   place(time, side, origin, scene) {
     const { run, model, bindings } = this, scale = scene.scale, feet = model.feet;
-    const alive = (entity) => !run.alive || run.alive(entity, time, side);
+    // Each body's and each turning part's entity's life compared with its span, its place in the reader's spans found
+    // once (ArmScene.lifeIndex and livesWith: the reader's lifeSpans); a member of a population asks the reader.
+    const lives = (this.lifeOf ??= Int32Array.from(bindings, (binding) => scene.lifeIndex(binding.body.entity)));
+    const partLives = (this.partLifeOf ??= Int32Array.from(model.turning, (part) => scene.lifeIndex(part.entity)));
     for (let b = 0; b < model.bodies; b += 1) {
-      const binding = bindings[b], body = alive(binding.body.entity) ? scene.frameOf(binding.body.frame, time, side) : null;
+      const binding = bindings[b], body = scene.livesWith(lives[b], binding.body.entity, time, side) ? scene.frameOf(binding.body.frame, time, side) : null;
       const shown = body?.available ? 1 : 0;
       model.bodyShown[b] = shown;
       if (!shown) continue;
@@ -365,7 +368,7 @@ export class BodyScene {
     this.judge(scene);
     const { unseen, held } = this;
     for (let k = 0; k < model.count; k += 1) {
-      const part = model.turning[k], b = model.partBody[k], frame = model.bodyShown[b] && alive(part.entity) ? scene.frameOf(part.frame, time, side) : null;
+      const part = model.turning[k], b = model.partBody[k], frame = model.bodyShown[b] && scene.livesWith(partLives[k], part.entity, time, side) ? scene.frameOf(part.frame, time, side) : null;
       const shown = frame?.available ? 1 : 0;
       model.partShown[k] = shown;
       if (shown) {

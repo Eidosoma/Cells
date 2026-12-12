@@ -14,6 +14,8 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readPlaces } from "../src/spatial/places.js";
+import { sourceOf } from "../src/lenses/spatial_path.js";
 import * as T from "three";
 import { DRAWS, SpatialLens } from "../src/lenses/spatial.js";
 import { markPlace, stretchRows, wayOf } from "../src/lenses/spatial_exchange.js";
@@ -2594,6 +2596,58 @@ const NEVER = {
     const now = this.legendWords(lens);
     return now === drawn ? [] : [`drawn ${drawn.slice(0, 160)}; now ${now.slice(0, 160)}`];
   },
+  /**
+   * A body is never drawn outside its life, nor left undrawn inside it: each shape of an entity is alive in the scene at
+   * the time placed where the reader's own `alive` says so (the scene compares each with its span: lifeSpans, the view's
+   * third speed round).
+   */
+  lifeWrong(lens) {
+    const found = [];
+    for (const arm of lens.arms) {
+      const scene = arm.scene, run = arm.run, at = lens.timeOf(arm), side = lens.shown.side;
+      scene.shapes.forEach((shape, i) => {
+        if (scene.kinds[i].crowd) return;
+        const wanted = run.alive(shape.entity_id, at, side) ? 1 : 0;
+        if (scene.alive[i] !== wanted) found.push(`${run.id}: ${shape.entity_id} drawn ${scene.alive[i] ? "alive" : "not alive"} at ${at} ${side}`);
+      });
+    }
+    return found;
+  },
+  /**
+   * A trail is never drawn for another body: each body's trail holds its own places, as the reader reads them for that
+   * body alone (readPlaces of its own source), in the order the trails list the bodies (readPlacesMany reads them at once).
+   */
+  async trailOfAnother(lens, readPlaces, sourceOf) {
+    const found = [];
+    for (const arm of lens.arms) {
+      const trails = lens.trails.held.get(arm.run)?.trails;
+      for (const body of trails?.bodies ?? []) {
+        const own = await readPlaces(arm.run, sourceOf(arm.run, body.id));
+        if (own.n !== body.places.n || own.xyz.some((value, k) => !Object.is(value, body.places.xyz[k]))) found.push(`${arm.run.id}: ${body.id}'s trail is not its own places`);
+      }
+    }
+    return found;
+  },
+  /**
+   * The evidence is never said sound or absent while it is being read: while a run's evidence (the document its provenance
+   * names, left for later) is not read, the check's words say it is being read, never that the run is sound; where its read
+   * failed, they say so.
+   */
+  evidenceSaidWrong(lens) {
+    const found = [];
+    for (const arm of lens.arms) {
+      const run = arm.run, said = lens.checks.said(run, { named: false });
+      if (!said) continue;
+      const state = run.evidenceState;
+      if ((state === "later" || state === "reading") && (said.state === "sound" || !/evidence[^.]*being read/.test(said.words))) found.push(`${run.id}: "${said.words.slice(0, 80)}" while its evidence is ${state}`);
+      if (state === "failed" && !/evidence[^.]*could not be read/.test(said.words)) found.push(`${run.id}: its evidence's failed read not said`);
+    }
+    return found;
+  },
+  /** No page passes a keep: the resolvers the page makes (src/ui/viewer.js: the package's, the unlisted page's) give none. */
+  keepPassed(source) {
+    return [...source.matchAll(/httpResolver\(([^;]*?)\)/g)].filter(([, args]) => /\bkeep\b/.test(args)).map(([call]) => call.slice(0, 120));
+  },
   /** A refused case is never a run: no arm, and no valued mark of a sweep, is a refused pick. */
   refusedAsRun(lens, marks = []) {
     const refused = new Set(lens.pkg.refused.map((pick) => pick.run_id)), found = [];
@@ -3674,13 +3728,14 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
   many.dispose();
 });
 
-// A frame's touch of the reader (VIEWER_AND_PACKAGER.md, section 18.23): the view asks the reader again only where the
-// chunks about the time changed. Three packages packed into small chunks (so that a time stands near a chunk's edge
-// often): rods-many, bodies-in-medium (its field's domain, a track of two segments) and the driven shaft (a segment that
-// ends in a left limit), each swept through every saved time, the middle after it and just before the next, on each side, forwards
-// and back, each time read first: what the view needs and keeps is the whole touch's at every one. Then a resource let
-// go asks again, and a touch planted to keep without looking is found by the never-draw rule; a key planted blind to a
-// row or between is found by the sweep. About 10 s (three packages packed, about 4,600 touches compared).
+// A frame's touch of the reader (VIEWER_AND_PACKAGER.md, sections 18.23 and 18.25): the view asks the reader's touchAll,
+// which touches again only where the chunks about the time changed. Three packages packed into small chunks (so that a
+// time stands near a chunk's edge often): rods-many, bodies-in-medium (its field's domain, a track of two segments) and
+// the driven shaft (a segment that ends in a left limit), each swept through every saved time, the middle after it and
+// just before the next, on each side, forwards and back, each time read first: what the view needs and keeps is the
+// whole touch's at every one. Then a resource let go asks again, and a touch planted to keep without looking (the
+// reader's touchAll given back its last keep) is found by the never-draw rule; a key planted that never changes (the
+// reader's touchKey) is found by the sweep. About 10 s (three packages packed, about 4,600 touches compared).
 test("a frame's touch of the reader: asked again only where the chunks about the time changed, what it keeps the whole touch's, and never a frame placed from rows let go (planted: a touch that does not look again)", async () => {
   const rods = path.join(scratch, "rods");
   if (!existsSync(path.join(rods, "rods-many"))) writeTestPackages(ROOT, ["rods-many"], fixtures, rods);
@@ -3727,20 +3782,19 @@ test("a frame's touch of the reader: asked again only where the chunks about the
     assert.deepEqual(differ.slice(0, 4), [], `${name}: ${differ.length} of ${2 * places.length} times differ`);
     sparedAll.push(`${name}: ${spared} of ${2 * places.length}`);
     if (name === "rods-many") {
-      // Planted: a key that does not say whether the time is on a saved row or between two (as it was first written): a
-      // time just past a chunk's last row keeps the row's chunk alone, and the sweep finds it.
-      const realKey = view.rowsKey;
-      view.rowsKey = function (...args) {
-        return realKey.apply(this, args)?.replace(/[=~]/g, "") ?? null;
-      };
+      // Planted: a key that never changes (the reader's touchKey giving one array whatever the time): the chunks of the
+      // time before are kept at every time, and the sweep finds it.
+      const fixed = new Float64Array(1), realKey = run.touchKey;
+      run.touchKey = () => fixed;
       let planted = 0;
       for (const [at, side] of places) {
         await run.prepare(at, { side });
         const mine = view.touched(one, at, side), all = whole(at, side);
         if (JSON.stringify(sorted(mine.keep)) !== JSON.stringify(sorted(all.keep))) planted += 1;
       }
-      view.rowsKey = realKey;
-      assert.ok(planted > 0, "planted: a key blind to a row or between is found");
+      run.touchKey = realKey;
+      run.touchedLast = null;
+      assert.ok(planted > 0, "planted: a key that never changes is found");
     }
     view.dispose();
   }
@@ -3761,25 +3815,132 @@ test("a frame's touch of the reader: asked again only where the chunks about the
   run.store.budget = budget;
   const after = lens.touched(arm, at, "at");
   assert.ok(after.needs.size > 0 && JSON.stringify(sorted(after.needs)) === JSON.stringify(sorted(whole(at, "at").needs)), JSON.stringify([...after.needs].slice(0, 3)));
-  // Planted: a view that keeps what it kept without looking again (neither where the time stands nor whether what it kept
-  // is still read): its kept rows let go, it asks for nothing, and the rule finds the frame it would place from them.
+  // Planted: a touch that keeps what it kept without looking again (neither where the time stands nor whether what it kept
+  // is still read: the reader's touchAll giving back its last keep): its kept rows let go, it asks for nothing, and the
+  // rule finds the frame it would place from them.
   await run.prepare(at);
   lens.player.seek(at, "at");
   lens.show(true);
   assert.deepEqual(NEVER.placedFromLetGo(lens), []);
-  const kept = lens.touched(arm, at, "at").keep, realTouched = lens.touched;
-  lens.touched = function (one, time, side) {
-    return one.touched ? { needs: new Set(), keep: new Set(one.touched.keep) } : realTouched.call(this, one, time, side);
+  const kept = lens.touched(arm, at, "at").keep, realTouchAll = run.touchAll;
+  run.touchAll = function (time, side, needs, keep, slot) {
+    if (!this.touchedLast) return realTouchAll.call(this, time, side, needs, keep, slot);
+    for (const name of this.touchedLast.keep) keep.add(name);
+    return true;
   };
   for (const name of kept) run.store.release(name);
   const planted = lens.touched(arm, at, "at");
-  lens.touched = realTouched;
+  run.touchAll = realTouchAll;
   assert.equal(planted.needs.size, 0, "the planted view asks for nothing");
   lens.shown = { time: at, side: "at" };
   assert.ok(NEVER.placedFromLetGo(lens).length > 0, "and the frame it would place is found placed from rows let go");
   // The view as it is: asks again.
   assert.ok(lens.touched(arm, at, "at").needs.size > 0);
   lens.dispose();
+});
+
+// The reader's calls the view takes in its third speed round (VIEWER_AND_PACKAGER.md, section 18.25), each held by a
+// never-draw rule with its fault planted: each body's life compared with its span (lifeSpans) at every saved time, each
+// birth and death and between, on both sides (planted: a death a step late); every body's trail read at once
+// (readPlacesMany) and each its own (planted: two bodies' places swapped); each run opened with its evidence read later,
+// the check's words saying it is being read until it is, and failed where its read failed (planted: a check said sound
+// while it is read); and no page passing a keep (planted: one that does). About 3 s.
+test("the reader's calls the view takes: lives by their spans, every trail in one read and each its own, the evidence read later and said so, and no keep passed (planted: a death a step late, two trails swapped, sound said too soon, a keep)", async () => {
+  // Lives: the fixture lives, each entity at every saved time of its run, at each birth and death and just before.
+  const lens = await viewOf(path.join(packages, "lives"));
+  const arm = lens.arms[0], run = arm.run, scene = arm.scene;
+  const times = new Set([run.start, run.end]);
+  for (const id of run.entities.keys()) {
+    const life = run.read?.lives?.get(id);
+    for (const time of [life?.birth_s, life?.death_s]) if (Number.isFinite(time)) for (const at of [time - 1 / 1024, time, time + 1 / 1024]) if (at >= run.start && at <= run.end) times.add(at);
+  }
+  for (let k = 0; k <= 16; k += 1) times.add(run.start + (k * (run.end - run.start)) / 16);
+  const placeAt = async (at, side) => {
+    lens.player.seek(at, side);
+    await Promise.all(lens.arms.map((one) => one.run.prepare(lens.timeOf(one), { side })));
+    lens.show(true);
+  };
+  const wrong = [];
+  for (const at of [...times].sort((a, b) => a - b)) for (const side of ["at", "before"]) {
+    await placeAt(at, side);
+    wrong.push(...NEVER.lifeWrong(lens));
+  }
+  assert.deepEqual(wrong, []);
+  assert.ok(scene.spans && [...scene.lifeOf].some((k) => k >= 0), "the scene's lives are its spans'");
+  // Planted: a death a step late (the span of the entity that dies first, a 1/512 s more): just after its death it is
+  // drawn alive, and the rule finds it.
+  const spans = scene.spans, dying = [...spans.death.keys()].filter((k) => Number.isFinite(spans.death[k]) && spans.death[k] < run.end).sort((a, b) => spans.death[a] - spans.death[b])[0];
+  assert.ok(dying !== undefined, "an entity dies inside the run");
+  const death = spans.death[dying];
+  spans.death[dying] = death + 1 / 512;
+  await placeAt(death + 1 / 1024, "at");
+  const planted = NEVER.lifeWrong(lens);
+  spans.death[dying] = death;
+  assert.ok(planted.length > 0, "planted: a death a step late is found");
+  await placeAt(death + 1 / 1024, "at");
+  assert.deepEqual(NEVER.lifeWrong(lens), []);
+  lens.dispose();
+
+  // Every body's trail at once, each its own: exchange-many's 32 bodies, the whole of each.
+  const folder = path.join(scratch, "exchange-trails");
+  if (!existsSync(path.join(folder, "exchange-many"))) writeTestPackages(ROOT, ["exchange-many"], fixtures, folder);
+  const many = await viewOf(path.join(folder, "exchange-many"));
+  many.setSelection("spatial:side-by-side:body-5");
+  const trailsRead = async () => {
+    many.setTrails("whole");
+    for (let k = 0; k < 400 && (many.trails.busy || ![...many.trails.held.values()][0]?.trails); k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    many.show(true);
+  };
+  await trailsRead();
+  assert.equal([...many.trails.held.values()][0].trails.bodies.length, 32);
+  assert.deepEqual(await NEVER.trailOfAnother(many, readPlaces, sourceOf), []);
+  // Planted: the read at once given back with two bodies' places swapped (the sources' order lost): found.
+  const realRead = many.trails.read;
+  many.trails.read = async function (...args) {
+    const out = await realRead.apply(this, args);
+    [out[0].places, out[1].places] = [out[1].places, out[0].places];
+    return out;
+  };
+  many.setTrails(null);
+  await trailsRead();
+  const swapped = await NEVER.trailOfAnother(many, readPlaces, sourceOf);
+  many.trails.read = realRead;
+  assert.ok(swapped.length >= 2, "planted: two trails swapped are found");
+  many.dispose();
+
+  // The evidence read later: the driven shaft's runs opened by the view with it left for later, the check's words (a page's
+  // stage stood in, its entries as the check makes them) saying it is being read until it is read, then not.
+  const shaft = await viewOf(path.join(packages, "driven-shaft"));
+  assert.ok(shaft.arms.length > 0 && shaft.arms.every((one) => one.run.evidenceState === "later"), JSON.stringify(shaft.arms.map((one) => one.run.evidenceState)));
+  shaft.stage = {};
+  for (const one of shaft.arms) shaft.checks.entries.set(one.run, { run: one.run, token: shaft.checks.token, state: "checking", check: null, settled: false });
+  assert.deepEqual(NEVER.evidenceSaidWrong(shaft), []);
+  assert.match(shaft.checks.said(shaft.arms[0].run).words, /evidence \(the document its provenance names\) is being read first/);
+  // Planted: the check said sound while the evidence is still to be read: found.
+  shaft.checks.entries.get(shaft.arms[0].run).state = "sound";
+  assert.ok(NEVER.evidenceSaidWrong(shaft).length > 0, "planted: sound said while the evidence is read is found");
+  shaft.checks.entries.get(shaft.arms[0].run).state = "checking";
+  // Read: the words go on to the check's own; and a read that fails is said failed, never read.
+  await shaft.arms[0].run.readEvidence();
+  assert.equal(shaft.arms[0].run.evidenceState, "read");
+  assert.doesNotMatch(shaft.checks.said(shaft.arms[0].run).words, /evidence/);
+  if (shaft.arms[1]) {
+    const other = shaft.arms[1].run;
+    other.evidenceLater = () => Promise.reject(new Error("a read cut short"));
+    await other.readEvidence().catch(() => {});
+    Object.assign(shaft.checks.entries.get(other), { state: "error", error: "a read cut short", settled: true });
+    assert.equal(other.evidenceState, "failed");
+    assert.match(shaft.checks.said(other).words, /evidence \(the document its provenance names\) could not be read \(a read cut short\)/);
+    assert.deepEqual(NEVER.evidenceSaidWrong(shaft), []);
+  }
+  shaft.stage = null;
+  shaft.dispose();
+
+  // No page passes a keep: the page's own resolvers (src/ui/viewer.js) give none; planted, one that does is found.
+  const viewer = readFileSync(path.join(ROOT, "src", "ui", "viewer.js"), "utf8");
+  assert.ok([...viewer.matchAll(/httpResolver\(/g)].length >= 2);
+  assert.deepEqual(NEVER.keepPassed(viewer), []);
+  assert.equal(NEVER.keepPassed(viewer.replace("httpResolver(base, { fetch: fetches.fetch })", 'httpResolver(base, { fetch: fetches.fetch, keep: cacheKeep("cells-packages") })')).length, 1);
 });
 
 // 32 bodies, each with five turning parts (the check's own rods-many), played: what one drawn frame asks of the reader is
@@ -3802,7 +3963,7 @@ test("32 bodies with five turning parts each, played: a frame reads each body's 
   }
   // What the view asks, and apart from it what the reader asks of itself to answer it (`inner.`).
   let depth = 0;
-  for (const name of ["pose", "frame", "sample", "framesAt", "touch"]) {
+  for (const name of ["pose", "frame", "sample", "framesAt", "framesAtOnce", "entitiesAt", "alive", "touch"]) {
     const real = run[name];
     run[name] = function (...args) {
       const key = depth ? `inner.${name}` : name;
@@ -3835,7 +3996,10 @@ test("32 bodies with five turning parts each, played: a frame reads each body's 
   const touchedFrames = seen.filter((one) => (one.touch ?? 0) > 0).length;
   assert.ok(touchedFrames <= 6 && seen.every((one) => (one.touch ?? 0) === 0 || one.touch >= run.tracks.size), JSON.stringify(seen.map((one) => one.touch ?? 0)));
   assert.deepEqual(NEVER.placedFromLetGo(lens), []);
-  assert.deepEqual([most("framesAt"), most("pose") + most("inner.pose"), most("frame") + most("inner.frame"), most("sample") + most("inner.sample") <= 2 * 160], [1, 0, 0, true], JSON.stringify(seen.slice(0, 3)));
+  // Read in one pass (framesAtOnce, the view's third speed round: no entitiesAt for each phase track), each body's life
+  // compared with its span (lifeSpans: no alive asked). Turned on 12 December 2026: framesAt once a frame before, and
+  // its 160 entitiesAt, and an alive for every shape.
+  assert.deepEqual([most("framesAtOnce"), most("framesAt"), most("entitiesAt") + most("inner.entitiesAt"), most("alive"), most("pose") + most("inner.pose"), most("frame") + most("inner.frame"), most("sample") + most("inner.sample") <= 2 * 160], [1, 0, 0, 0, 0, 0, true], JSON.stringify(seen.slice(0, 3)));
   // The swept forms shown in a few draws: the rings of one size and the bodies of one outline each instanced, not one draw
   // each (640 at 32 rods in two arms before; spatial_swept.js, SweptBatch).
   const scene = lens.arms[0].scene, shown = scene.rings.filter((ring) => ring.mesh.visible).length + scene.bodies.filter((body) => body.batch !== undefined || body.made).length;

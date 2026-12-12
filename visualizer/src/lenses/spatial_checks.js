@@ -426,6 +426,8 @@ export class RunChecks {
       const what = problems.length ? `it says ${problems.length === 1 ? "a problem" : `${count(problems.length)} problems`}${entry.settled ? "" : " so far"}, each below with its code` : "a field's saved row failed its own checks; what is wrong is said once that field's rows are all read";
       return say("refused", `refused by the reader's whole check: ${what}. Its picture is taken down, and nothing of it is drawn.`, problems);
     }
+    // The run's evidence (the document its provenance names) left for later and not read: said failed, never sound.
+    if (entry.state === "error" && run.evidenceState === "failed") return say("error", `the run's evidence (the document its provenance names) could not be read (${String(entry.error ?? "no reason given").replace(/\.$/, "")}): the reader's whole check stopped there, the run is not said to be sound, and a field's saved row the check has not held is not drawn.`);
     if (entry.state === "error") return say("error", `the reader's whole check stopped short (${String(entry.error ?? "no reason given").replace(/\.$/, "")}): the run is not said to be sound, and a field's saved row the check did not hold is not drawn.`, run.problems ?? []);
     // How far it has come, as the reader holds it: the saved rows of its fields its check has held, of all of them. (The
     // reader's `onProgress` tells the check's own steps, which are its measure of work and not a count of values: it is
@@ -434,6 +436,8 @@ export class RunChecks {
     // files, those the page shows first (ask): while no row is held yet, how many data files the run's store has fetched
     // since the check began (the reader's own count, `store.held().fetched`; a file the page fetched to draw counts too),
     // of the run's data files.
+    // The evidence first (left for later as the run opened): being read until it is, the check says nothing before.
+    if (run.evidenceState === "later" || run.evidenceState === "reading") return say("checking", "being checked whole by the reader: its evidence (the document its provenance names) is being read first, and nothing else of the check is said before it is. It is not said to be sound until the check ends.");
     const rows = rowsOf(run), held = heldOf(entry.check), files = filesOf(run), fetched = Math.min(files, Math.max(0, (run.store?.held?.().fetched ?? 0) - (entry.fetchedAt ?? 0)));
     const first = files > 0 && held === 0 && fetched < files ? `the check reads the run's other data files before its fields' rows, and its store has fetched ${count(fetched)} of the run's ${count(files)} data files since the check began` : null;
     const shown = rows > 0 && this.shownAt(run) && typeof run.fieldRowsFirst === "function" ? ", those of the time shown first" : "";

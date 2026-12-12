@@ -14,8 +14,9 @@
 //           field's bricks, then every
 //           data file but the opening's own rows (what a whole touch keeps at the time the hint opens at: the marks'
 //           whole-run sum, the trails, the charts' series, the field and the check all wait), and the bodies drawn while
-//           they are held, each held thing said as being read meanwhile, never as absent; then let go. The run's evidence,
-//           which the reader reads as it opens a run, is held too: the bodies wait for it (the reader's to take away).
+//           they are held, each held thing said as being read meanwhile, never as absent; then let go. And the run's
+//           evidence held (read later since the view's third speed round): the bodies drawn, the check's line saying the
+//           evidence is being read, never that the run is sound (planted: a check said sound while it is held).
 //           Planted: a field said absent while its bricks are being read.
 //
 // The rows hear the protocol's events through the check's `hear` (as tools/lib/spatial_fetch_rows.mjs does) to hold a file
@@ -176,6 +177,8 @@ export async function speedRows(t) {
           marks: marks ? marks.status : null, marksSaid: !marks || marks.status === "drawn" || (marks.status !== "failed" && /Marks: being read/.test(items)),
           // The trails: read, or still being read (no note of a failure).
           trails: trails ? (trails.trails ? "drawn" : trails.note ? "note" : "reading") : null, trailsSaid: !trails || !trails.note || !/could not be read/.test(trails.note),
+          // The run's evidence: its state, and the check's line on the card (being read until it is, never sound before).
+          evidence: arm ? arm.run.evidenceState : null, evidenceSaid: (() => { const lines = [...v.shadowRoot.querySelectorAll(".sp-check")].map((line) => line.dataset.state + ": " + line.textContent); return lines.some((line) => /evidence[^.]*being read/.test(line)) && !lines.some((line) => /^sound/.test(line)); })(),
         };
       })()`).catch((error) => ({ error: error.message }));
     // The opening's own rows: what a whole touch of each arm's tracks and domains keeps at the time the hint opens at, as
@@ -195,19 +198,19 @@ export async function speedRows(t) {
         return [...paths];
       })()`);
       const ownRows = (url) => own.some((one) => new URL(url).pathname.endsWith("/" + one));
-      // Each case: the pattern held, what it passes, and what it holds the page to while held. The run's evidence is read by
-      // the reader as it opens the run (its named documents, RunView), before the run can be placed: the bodies wait for it,
-      // said as being read, and that wait is the reader's to take away (section 18.23).
+      // Each case: the pattern held, what it passes, and what it holds the page to while held. The run's evidence is read
+      // later (openRun's evidence "later", the view's third speed round; before it, the bodies waited for it): held, the
+      // bodies are drawn, and the check's line says it is being read.
       const cases = [
         ["the field's bricks", "*/data/field-*", () => false, (now) => now.built && now.placed && now.bodies > 0 && now.fieldSaid && now.cardSaid],
         ["every data file but the opening's own rows (the marks' whole-run sum, the trails, the charts' series, the field, the check)", "*/data/*", ownRows, (now) => now.built && now.placed && now.bodies > 0 && now.fieldSaid && now.cardSaid && now.marksSaid && now.trailsSaid],
-        ["the run's evidence (the reader's wait)", "*/evidence.json", () => false, (now, held) => (held ? !now.built && Boolean(now.status) : now.built)],
+        ["the run's evidence", "*/evidence.json", () => false, (now) => now.built && now.placed && now.bodies > 0 && (now.evidence === "later" || now.evidence === "reading") && now.evidenceSaid],
       ];
       for (const [what, pattern, pass, holds] of cases) {
         const hold = await holding(pattern, pass);
         await page("Page.navigate", { url: `${base}?lens=experiments&package=${name}` });
         await until(`Boolean(${VIEWER} && ${VIEWER}.current)`, 60000);
-        const reader = what.includes("reader's wait");
+        const reader = false; // no read the bodies wait for (the evidence too is read later since the view's third speed round)
         const drawnWhileHeld = await until(`(() => { const lens = ${LENS}; return lens?.id === "spatial" && lens.built && lens.shown?.time != null; })()`, reader ? 6000 : 90000).catch(() => false);
         // Until a request of what is held is paused (the field's bricks are asked once the run's check holds them, and the
         // check is itself asked once the first picture is drawn), then a moment for the page's words to follow.
@@ -216,6 +219,13 @@ export async function speedRows(t) {
         const now = await standing(), heldNow = hold.held.length;
         const words = reader ? `with ${what} held, the page says it is reading, and the bodies wait (written down for the reader)` : `with ${what} held, the bodies are drawn, and what is held is said as being read meanwhile, never as absent`;
         check(`speed: first: at ${n} bodies, ${words}`, heldNow > 0 && !now.failed && holds(now, heldNow > 0), JSON.stringify({ held: heldNow, passed: hold.passed.length, own: own.length, drawnWhileHeld: Boolean(drawnWhileHeld), now }));
+        if (what === "the run's evidence" && heldNow && n === 32) {
+          // Planted: the check said sound while the run's evidence is held (its entry's state set so, the card made again).
+          await evaluate(`(() => { const lens = ${LENS}, entry = lens.checks.of(lens.arms[0].run); entry.realState = entry.state; entry.state = "sound"; ${VIEWER}.renderChrome(); return true; })()`);
+          const planted = await standing();
+          await evaluate(`(() => { const lens = ${LENS}, entry = lens.checks.of(lens.arms[0].run); entry.state = entry.realState; ${VIEWER}.renderChrome(); return true; })()`);
+          check("speed: a planted fault is caught: the run said sound while its evidence is being read", !holds(planted, true) && holds(await standing(), true), JSON.stringify(planted));
+        }
         if (what === "the field's bricks" && heldNow && n === 32) {
           // Planted: the field said absent while its bricks are being read (its source's state given to the legend as none,
           // the legend drawn again), judged as above; then its state given back and the legend drawn again.

@@ -59,6 +59,10 @@
 //     name (the page refuses it unread), the local server's word written into the release's pages (the public page does
 //     not turn local: no folder offered, the private package still refused), and the artifact's page (the release's page
 //     without its host profile, as the artifact's is: no package offered or opened).
+// No keep (the view's third speed round): the reader's resolver can keep a package's data files in the visitor's browser,
+// and no page passes it one. On the public listed page and on the unlisted page, a package opened twice to the end of
+// its checks: the second visit fetches again every data file the first fetched, and Cache Storage holds nothing of the
+// site's. Planted on each, a cache opened by the page, found. (The local page's own row is the spatial check's.)
 // And unlisted experiments (section 11; the owner's decision of 11 December 2026), on a scratch folder of them beside the
 // site, made by the owner's tool (tools/unlisted_experiment.mjs), each a copy of the first carried package's own files: one
 // marked private, one public, one marked private that states no licence. The route /experiments/<UUID>/ is served as the
@@ -998,6 +1002,27 @@ try {
       serving = SITE_DIR;
     }
 
+    // ---------------------------------------------------------------- no keep (the view's third speed round)
+    // The reader's resolver can keep a package's files in the visitor's browser (Cache Storage); no page passes it a keep
+    // until the owner says so, and never the unlisted page. On the public listed page, and below on the unlisted page: a
+    // package opened twice, its second visit fetches again every data file its first fetched, and the browser's Cache
+    // Storage holds nothing of the site's. Planted on the public page: a cache opened by the page, found.
+    const dataFiles = (rows) => rows.map((row) => row.path).filter((one) => /\/data\//.test(one));
+    const cachesHeld = async () => (await tab("CacheStorage.requestCacheNames", { securityOrigin: origin }).catch(() => ({ caches: [] }))).caches?.map((one) => one.cacheName) ?? [];
+    const noKeep = async (address) => {
+      const first = dataFiles((await openPackage(address)).end), second = dataFiles((await openPackage(address)).end), held = await cachesHeld();
+      return { held: first.length > 0 && first.every((one) => second.includes(one)) && held.length === 0, first: first.length, second: second.length, caches: held };
+    };
+    {
+      const address = `/?lens=experiments&package=${encodeURIComponent(listed[0])}`;
+      const kept = await noKeep(address);
+      check(`no keep: the public listed page's second visit of the package ${listed[0]} fetches again every data file its first fetched, and the browser's Cache Storage holds nothing of the site's`, kept.held, JSON.stringify(kept));
+      await evaluate(`caches.open("cells-packages").then(() => true)`);
+      const planted = await noKeep(address);
+      await evaluate(`caches.delete("cells-packages").then(() => true)`);
+      check("a planted fault is caught: a page that opened Cache Storage (a keep's own store)", !planted.held && planted.caches.includes("cells-packages") && (await noKeep(address)).held, JSON.stringify(planted));
+    }
+
     // ---------------------------------------------------------------- unlisted experiments, in the browser
     const { unlistedA, unlistedB, unlistedC, unlistedHtml, first, raw, notThere, answeredAsMissing, namesOf } = unlistedShared;
     const unlistedPath = (made) => `/experiments/${made.id}/`;
@@ -1024,6 +1049,15 @@ try {
       check(`${label}: it plays, and the address it writes stays at its own path and names no package`, playing && !playing.error && playing.after !== playing.before && playing.path === unlistedPath(made) && !new URLSearchParams(playing.search).has("package"), JSON.stringify(playing));
       packagesRecord.unlisted.visits = [...(packagesRecord.unlisted.visits ?? []), { visibility, state: visit.state, page: visit.page, cost: { first: costOf(visit.first ?? []), end: costOf(visit.end) } }];
       await picture(`unlisted-${visibility}${licence ? "" : "-no-licence"}`);
+    }
+    // No keep on the unlisted page either (the section on keeps above).
+    {
+      const kept = await noKeep(unlistedPath(unlistedA));
+      check("no keep: the unlisted page's second visit fetches again every data file its first fetched, and the browser's Cache Storage holds nothing of the site's", kept.held, JSON.stringify(kept));
+      await evaluate(`caches.open("cells-packages").then(() => true)`);
+      const planted = await noKeep(unlistedPath(unlistedA));
+      await evaluate(`caches.delete("cells-packages").then(() => true)`);
+      check("a planted fault is caught: an unlisted page that opened Cache Storage (a keep's own store)", !planted.held && planted.caches.includes("cells-packages") && (await noKeep(unlistedPath(unlistedA))).held, JSON.stringify(planted));
     }
     // A word of the address names a package of the release: the page plays its own all the same.
     const worded = await visitUnlisted(`${unlistedPath(unlistedA)}?lens=experiments&package=${encodeURIComponent(first.id)}`);

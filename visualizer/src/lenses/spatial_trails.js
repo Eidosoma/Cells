@@ -19,7 +19,7 @@
 // point, 3 for its colour and 4 for its row, and 8 for each pair that joins two (about 27 bytes a place).
 
 import * as T from "../three.js";
-import { readPlaces, rowAt } from "../spatial/places.js";
+import { readPlacesMany, rowAt } from "../spatial/places.js";
 import { BLANK } from "./spatial_finish.js";
 import { partLabel, sourceOf } from "./spatial_path.js";
 import { rowOf } from "./spatial_population.js";
@@ -305,15 +305,21 @@ export class TrailsChoice {
     return trails;
   }
 
-  /** Every body's places of the kind of `entity`, read whole one after another, by the reader's own rule. */
+  /**
+   * Every body's places of the kind of `entity`, read whole by the reader's own rule, in one call (readPlacesMany, the
+   * view's third speed round): the bodies one track holds in one array read together, each chunk once for all of them; a
+   * member of a population read by itself, as before. Each body's places are its own source's, in the sources' order.
+   */
   async read(run, entity) {
-    const out = [];
+    const ids = [], sources = [];
     for (const id of bodiesLike(run, entity)) {
       const source = sourceOf(run, id);
       if (source.none) continue;
-      out.push({ id, places: await readPlaces(run, source) });
+      ids.push(id);
+      sources.push(source);
     }
-    return out;
+    const places = await readPlacesMany(run, sources);
+    return ids.map((id, k) => ({ id, places: places[k] }));
   }
 
   /**
