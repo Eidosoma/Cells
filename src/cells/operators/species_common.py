@@ -321,20 +321,28 @@ def check_identities(spec, law, identities):
     registry.check_identities(spec, law, identities)
 
 
-WATER = "cells.operator.ideal_osmosis_linear_compliance_water@1"  # The one volume changer admitted.
+WATER = "cells.operator.ideal_osmosis_linear_compliance_water@1"
+CELL_GROWTH = "cells.operator.cell_growth@1"
+VOLUME_CHANGERS_ADMITTED = (WATER, CELL_GROWTH)
 
 
 def largest_volumes(spec):
     """{node id: the largest volume it can take (pL)} for every cell and outside node: its declared
-    volume, or where water changes the volumes its water compartment's declared maximum (FR-43 /
-    D315: a producer's static bound reads it; the gene unit's and D152's production_bound)."""
+    volume, or where water or cell_growth changes the volumes its largest volume (FR-43 /
+    D315 / FR-65: a producer's static bound reads it; the gene unit's and D152's production_bound)."""
     m = spec.model
     out = {c.id: c.volume_pL for c in m.cells} | {c.id: c.volume_pL for c in m.extracellular}
-    for op, water, _ in composite_spec.entries(spec):
+    for op, decl, sched in composite_spec.entries(spec):
         if op.LAW_ID == WATER:
-            for c in water.compartments:
+            for c in decl.compartments:
                 if c.compartment_id in out:
                     out[c.compartment_id] = max(out[c.compartment_id], c.maximum_volume_pL)
+        elif op.LAW_ID == CELL_GROWTH:
+            from cells.operators import cell_growth
+
+            for cid, dv in cell_growth.scheduled_volume_added_pL(spec, decl, sched).items():
+                if cid in out:
+                    out[cid] = max(out[cid], out[cid] + dv)
     return out
 
 
@@ -349,8 +357,6 @@ def summary_identities(identities):
 
 # ------------------------------------------------------------------ the volume rule
 
-WATER = "cells.operator.ideal_osmosis_linear_compliance_water@1"  # The one volume changer admitted.
-
 
 def finite_nodes(spec):
     """The indices of the definition's finite outside nodes (its held baths left out)."""
@@ -358,13 +364,16 @@ def finite_nodes(spec):
 
 
 def check_volume_changers(spec, law, read_nodes):
-    """FR-43 / D315 and FR-65 (route B, docs/TURNOVER_CHANGING_VOLUME_DESIGN.md §3.5): `law` reads
-    the volumes current at the split, and water is the one changer of them admitted beside it.
+    """FR-43 / D315 and FR-65 (route B, docs/TURNOVER_CHANGING_VOLUME_DESIGN.md §3.5; Phase A1
+    docs/GROWTH_DIVISION_MOVING_FIELD_DESIGN.md §2.4.4): `law` reads the volumes current at the
+    split, and VOLUME_CHANGERS_ADMITTED (water and cell_growth@1) are the changers admitted beside
+    it.
 
     read_nodes: the outside nodes, by index, at which `law` reads a volume.
-    * A changer of the cell volume other than water is refused: a provider of `volume`, or a writer
-      of water's volume increments (cells.operator.scheduled_cell_replacement@2, which writes a
-      newcomer's volume into water's state).
+    * A changer of the cell volume outside VOLUME_CHANGERS_ADMITTED is refused: a provider of
+      `volume`, or a writer of water's volume increments
+      (cells.operator.scheduled_cell_replacement@2, which writes a newcomer's volume into water's
+      state).
     * A provider of extracellular_volume other than water is refused where it changes a node of
       read_nodes: at the nodes its changed_volume_nodes names (a restricted lumen's own), or at
       every node where it names none. A changer at nodes `law` never reads is admitted, since its
@@ -374,12 +383,12 @@ def check_volume_changers(spec, law, read_nodes):
     read = frozenset(int(k) for k in read_nodes)
     ids = [c.id for c in spec.model.extracellular]
     for op, declaration, _ in composite_spec.entries(spec):
-        if op.LAW_ID in (law, WATER):
+        if op.LAW_ID in (law, *VOLUME_CHANGERS_ADMITTED):
             continue
         if "volume" in op.VIEW_FIELDS or "volume_increment_pL" in op.ENTITY_WRITES:
             raise ConfigError(
-                f"{law}: {op.LAW_ID} changes the volumes it reads; water is the one volume "
-                "changer admitted beside it (FR-43 / D315)"
+                f"{law}: {op.LAW_ID} changes the volumes it reads; only "
+                f"{', '.join(VOLUME_CHANGERS_ADMITTED)} are admitted beside it (FR-43 / D315 / FR-65)"
             )
         if "extracellular_volume" not in op.VIEW_FIELDS:
             continue

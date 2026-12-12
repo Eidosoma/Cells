@@ -26,6 +26,7 @@ PASSIVE_REACTION_LAW_IDS = frozenset(
     (PASSIVE_REACTION_LAW_ID, PASSIVE_SATURABLE_REACTION_LAW_ID)
 )
 VOLUME_FIELDS = frozenset({"volume", "extracellular_volume"})
+CELL_GROWTH_LAW_ID = "cells.operator.cell_growth@1"
 
 
 def _proton_buffer_declaration(spec):
@@ -102,6 +103,8 @@ def _volume_changing_operator(spec):
         if "volume" in getattr(op, "VIEW_FIELDS", ()) or (
             "volume_increment_pL" in getattr(op, "ENTITY_WRITES", {})
         ):
+            if law_id == CELL_GROWTH_LAW_ID:
+                continue
             return op.LAW_ID
         if "extracellular_volume" in getattr(op, "VIEW_FIELDS", ()):
             if law_id == "cells.operator.continuum_field_exchange@1":

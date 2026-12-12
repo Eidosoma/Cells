@@ -513,6 +513,7 @@ class ContinuumFieldDeclaration:
     overlap_mode: str = OVERLAP_DISJOINT
     explicit_overlap_mode: bool = False
     electrolyte: ElectrolyteSpec | None = None
+    max_dilute_volume_fraction: float | None = None
 
 
 @dataclass(frozen=True)
@@ -754,10 +755,20 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
         raw,
         {"law", "grid", "species", "ports"},
         f"{LAW_ID} declaration",
-        optional={"overlap_mode", "electrolyte"},
+        optional={"overlap_mode", "electrolyte", "max_dilute_volume_fraction"},
     )
     if raw["law"] != LAW_ID:
         raise refusal(INVALID_GRID, f"requires law {LAW_ID}")
+    max_dilute_volume_fraction = None
+    if "max_dilute_volume_fraction" in raw:
+        max_dilute_volume_fraction = _pos_float(
+            raw["max_dilute_volume_fraction"], "max_dilute_volume_fraction"
+        )
+        if max_dilute_volume_fraction > 1.0:
+            raise refusal(
+                INVALID_GRID,
+                f"max_dilute_volume_fraction must lie in (0, 1], got {max_dilute_volume_fraction}",
+            )
     if "overlap_mode" in raw:
         overlap_mode = raw["overlap_mode"]
         if type(overlap_mode) is not str or overlap_mode not in OVERLAP_MODES:
@@ -1125,6 +1136,7 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
         overlap_mode=overlap_mode,
         explicit_overlap_mode=explicit_overlap_mode,
         electrolyte=electrolyte,
+        max_dilute_volume_fraction=max_dilute_volume_fraction,
     )
 
 
@@ -1204,6 +1216,8 @@ def declaration_to_dict(declaration: ContinuumFieldDeclaration) -> dict:
         if el.explicit_max_lj or el.max_liquid_junction_V != DEFAULT_MAX_LIQUID_JUNCTION_V:
             el_dict["max_liquid_junction_V"] = el.max_liquid_junction_V
         out["electrolyte"] = el_dict
+    if declaration.max_dilute_volume_fraction is not None:
+        out["max_dilute_volume_fraction"] = declaration.max_dilute_volume_fraction
     return out
 
 
@@ -1861,9 +1875,14 @@ def refuse_attached(spec):
 
 
 def _check_composition_partners(spec, declaration: ContinuumFieldDeclaration, model):
-    from cells.operators import compartments
+    from cells.operators import cell_growth, compartments
 
-    volume_fields = frozenset({"volume", "extracellular_volume"})
+    growth_decl = None
+    for entry in getattr(spec.model, "operators", ()):
+        if getattr(entry, "law", None) == cell_growth.LAW_ID:
+            growth_decl = entry
+            break
+
     for op in model.operators:
         if op.LAW_ID == LAW_ID:
             continue
@@ -1874,13 +1893,26 @@ def _check_composition_partners(spec, declaration: ContinuumFieldDeclaration, mo
                 UNSUPPORTED_COMP,
                 f"slot closer/retirer {op.LAW_ID} is refused beside {LAW_ID}",
             )
-        if (volume_fields & set(op.VIEW_FIELDS)) or (
-            "volume_increment_pL" in op.ENTITY_WRITES
-        ):
+        view_fields = set(op.VIEW_FIELDS)
+        if ("extracellular_volume" in view_fields) or ("volume_increment_pL" in op.ENTITY_WRITES):
             raise refusal(
                 UNSUPPORTED_COMP,
                 f"volume-changing operator {op.LAW_ID} is refused beside {LAW_ID}",
             )
+        if "volume" in view_fields and op.LAW_ID != cell_growth.LAW_ID:
+            raise refusal(
+                UNSUPPORTED_COMP,
+                f"volume-changing operator {op.LAW_ID} is refused beside {LAW_ID}",
+            )
+    if growth_decl is not None:
+        cell_growth.check_dilute_volume_fraction_at_init(spec, growth_decl, declaration)
+    elif declaration.max_dilute_volume_fraction is not None:
+        cap_decl = cell_growth.CellGrowthDeclaration(
+            law=cell_growth.LAW_ID,
+            cells=(),
+            max_dilute_volume_fraction=declaration.max_dilute_volume_fraction,
+        )
+        cell_growth.check_dilute_volume_fraction_at_init(spec, cap_decl, declaration)
     comp_nodes = compartments.compartment_nodes(spec)
     for pt in declaration.ports:
         if pt.outside_node in comp_nodes:
@@ -1949,9 +1981,9 @@ def admitted_beside_rotors(spec, declaration: ContinuumFieldDeclaration) -> tupl
                 if sp.identity.id in held_stage:
                     return False, f"stage-read grid species {sp.identity.id!r} is refused without electrolyte"
             _check_port_membranes_and_multi_cell(spec, declaration)
-        from cells.operators import OPERATORS
+        from cells.operators import OPERATORS, cell_growth
 
-        volume_fields = frozenset({"volume", "extracellular_volume"})
+        growth_decl = None
         for entry in getattr(m, "operators", ()):
             law_id = getattr(entry, "law", None)
             if law_id == LAW_ID:
@@ -1961,10 +1993,18 @@ def admitted_beside_rotors(spec, declaration: ContinuumFieldDeclaration) -> tupl
             op = OPERATORS.get(law_id)
             if op is None:
                 continue
-            if op.CLOSES or op.RETIRES or (volume_fields & set(op.VIEW_FIELDS)) or (
+            view_fields = set(op.VIEW_FIELDS)
+            if op.CLOSES or op.RETIRES or ("extracellular_volume" in view_fields) or (
                 "volume_increment_pL" in op.ENTITY_WRITES
             ):
                 return False, f"incompatible operator {op.LAW_ID} beside {LAW_ID} and rotors"
+            if "volume" in view_fields:
+                if op.LAW_ID == cell_growth.LAW_ID:
+                    growth_decl = entry
+                    continue
+                return False, f"incompatible operator {op.LAW_ID} beside {LAW_ID} and rotors"
+        if growth_decl is not None:
+            cell_growth.check_dilute_volume_fraction_at_init(spec, growth_decl, declaration)
     except ConfigError as exc:
         return False, str(exc)
     return True, None
