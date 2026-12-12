@@ -4,7 +4,7 @@
 //
 //   1. touchAll: every track's touch and every domain's at once, and whether the rows about the time are those of the
 //      last call, against the union of each track's and domain's own touch.
-//   2. framesAt in one pass, against framesAtByTrack (framesAt as it was: a call of entitiesAt for each phase track).
+//   2. framesAtOnce, framesAt in one pass, against framesAt (as it is: a call of entitiesAt for each phase track).
 //   3. lifeSpans and aliveIn, against alive.
 //   4. The exchange's sums from the run's start kept as they go (ExchangeReader.cellsSoFar, under `cells`), against
 //      cellsAll (every row of the stretch summed, as `cells` did).
@@ -219,10 +219,10 @@ test("touchAll's planted faults are found by the sweep: a key blind to the chunk
   assert.ok(found.every(Boolean), `a planted fault was not found: ${JSON.stringify(found)}`);
 });
 
-/** framesAt and framesAtByTrack at a time, each into arrays of its own, with what each put in needs and keep. */
+/** framesAtOnce and framesAt at a time, each into arrays of its own, with what each put in needs and keep. */
 function bothFrames(run, time, side, frames = null) {
   const out = [];
-  for (const call of ["framesAt", "framesAtByTrack"]) {
+  for (const call of ["framesAtOnce", "framesAt"]) {
     const count = run.frames.size, needs = new Set(), keep = new Set(), notes = run.problems.length;
     const found = run[call](time, side, { positions: new Float64Array(3 * count), orientations: new Float64Array(4 * count), valid: new Uint8Array(count), needs, keep, frames });
     out.push({ found, needs: sorted(needs), keep: sorted(keep), notes: run.problems.length - notes });
@@ -232,7 +232,7 @@ function bothFrames(run, time, side, frames = null) {
 
 const framesDiffer = ([a, b]) => a.found.status !== b.found.status || !sameBits(a.found.positions, b.found.positions) || !sameBits(a.found.orientations, b.found.orientations) || !sameBits(a.found.valid, b.found.valid) || a.needs !== b.needs || a.keep !== b.keep;
 
-test("framesAt in one pass gives, bit for bit, what framesAt gave with a call of entitiesAt for each track, at every time, with and without a list of frames (point 2)", async () => {
+test("framesAtOnce, framesAt in one pass, gives bit for bit what framesAt gives with a call of entitiesAt for each track, at every time, with and without a list of frames (point 2)", async () => {
   let compared = 0;
   for (const name of PACKAGES) {
     for (const run of await runsOf(name)) {

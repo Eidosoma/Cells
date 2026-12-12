@@ -2458,52 +2458,6 @@ export class RunView {
       if (at.status === "loading") loading = true;
       return at.positions ? at : null;
     });
-    // Each phase track's value for its first entity, read in one pass (phasesOnce): each stream's segment and place found
-    // once, and no call of entitiesAt for a track (the reader's speed round, point 2).
-    if (this.phasesOnce(layout, plan, time, side, needs, keep)) loading = true;
-    const phaseValue = layout.phaseValue, phaseValid = layout.phaseValid;
-    if (plan) for (const k of plan.others) valid[k] = 0;
-    const local = layout.local, scratch = layout.scratch;
-    for (const k of plan ? plan.order : layout.order) {
-      const how = layout.how[k], parent = layout.parent[k];
-      valid[k] = 0;
-      if (how.kind === "none" || parent === -2 || (parent >= 0 && !valid[parent])) continue;
-      if (how.kind === "static") {
-        local.set(how.position, 0);
-        local.set(how.orientation, 3);
-      } else if (how.kind === "pose") {
-        const at = poses[how.track];
-        if (!at || !at.valid[how.entity]) continue;
-        for (let n = 0; n < 3; n += 1) local[n] = at.positions[3 * how.entity + n];
-        for (let n = 0; n < 4; n += 1) local[3 + n] = at.orientations[4 * how.entity + n];
-      } else {
-        if (!phaseValid[how.track]) continue;
-        phaseAttachmentInto(how.attachment, phaseValue[how.track], local, 0, local, 3, scratch);
-      }
-      if (parent === -1) composeInto(WORLD_PLACE, 0, WORLD_TURN, 0, local, 0, local, 3, positions, 3 * k, orientations, 4 * k);
-      else composeInto(positions, 3 * parent, orientations, 4 * parent, local, 0, local, 3, positions, 3 * k, orientations, 4 * k);
-      valid[k] = 1;
-    }
-    return { status: loading ? "loading" : "read", ids: layout.ids, count, positions, orientations, valid };
-  }
-
-  /**
-   * `framesAt` as it was before the reader's speed round: each phase track read by a call of `entitiesAt`. Kept as the
-   * reference the one-pass `framesAt` is held to, bit for bit (tests/spatial_reader_speed.test.mjs).
-   */
-  framesAtByTrack(time, side = "at", { positions = null, orientations = null, valid = null, needs = null, keep = null, frames = null } = {}) {
-    const layout = (this.frameLayout ??= frameLayoutOf(this)), count = layout.ids.length;
-    positions ??= this.framePositions ??= new Float64Array(3 * count);
-    orientations ??= this.frameOrientations ??= new Float64Array(4 * count);
-    valid ??= this.frameValid ??= new Uint8Array(count);
-    const plan = frames ? framePlanOf(this, layout, frames) : null;
-    let loading = false;
-    const poses = layout.poseTracks.map((track, t) => {
-      if (plan && !plan.poses[t]) return null;
-      const at = this.posesAt(track, time, side, needs, keep);
-      if (at.status === "loading") loading = true;
-      return at.positions ? at : null;
-    });
     const phases = layout.phaseTracks.map((id, t) => {
       if (plan && !plan.phases[t]) return null;
       const at = this.entitiesAt(id, time, side, { needs, keep });
@@ -2537,7 +2491,57 @@ export class RunView {
   }
 
   /**
-   * Each phase track's value for its first entity at a time, for framesAt, in one pass: { layout.phaseValue,
+   * `framesAt` in one pass (the reader's speed round, point 2), beside it: the same arguments, the same arrays written and
+   * the same answer, bit for bit, with the same rows read, the same resources put in `needs` and `keep` and the same
+   * problems noted; but each phase track's value for its first entity is read in one pass (phasesOnce): each stream's
+   * segment and place found once, and no call of `entitiesAt` for a track. `framesAt` stays as it was (each phase track
+   * read by a call of `entitiesAt`, which the parity file counts); this is held to it bit for bit
+   * (tests/spatial_reader_speed.test.mjs).
+   */
+  framesAtOnce(time, side = "at", { positions = null, orientations = null, valid = null, needs = null, keep = null, frames = null } = {}) {
+    const layout = (this.frameLayout ??= frameLayoutOf(this)), count = layout.ids.length;
+    positions ??= this.framePositions ??= new Float64Array(3 * count);
+    orientations ??= this.frameOrientations ??= new Float64Array(4 * count);
+    valid ??= this.frameValid ??= new Uint8Array(count);
+    const plan = frames ? framePlanOf(this, layout, frames) : null;
+    let loading = false;
+    const poses = layout.poseTracks.map((track, t) => {
+      if (plan && !plan.poses[t]) return null;
+      const at = this.posesAt(track, time, side, needs, keep);
+      if (at.status === "loading") loading = true;
+      return at.positions ? at : null;
+    });
+    // Each phase track's value for its first entity, read in one pass (phasesOnce): each stream's segment and place found
+    // once, and no call of entitiesAt for a track (the reader's speed round, point 2).
+    if (this.phasesOnce(layout, plan, time, side, needs, keep)) loading = true;
+    const phaseValue = layout.phaseValue, phaseValid = layout.phaseValid;
+    if (plan) for (const k of plan.others) valid[k] = 0;
+    const local = layout.local, scratch = layout.scratch;
+    for (const k of plan ? plan.order : layout.order) {
+      const how = layout.how[k], parent = layout.parent[k];
+      valid[k] = 0;
+      if (how.kind === "none" || parent === -2 || (parent >= 0 && !valid[parent])) continue;
+      if (how.kind === "static") {
+        local.set(how.position, 0);
+        local.set(how.orientation, 3);
+      } else if (how.kind === "pose") {
+        const at = poses[how.track];
+        if (!at || !at.valid[how.entity]) continue;
+        for (let n = 0; n < 3; n += 1) local[n] = at.positions[3 * how.entity + n];
+        for (let n = 0; n < 4; n += 1) local[3 + n] = at.orientations[4 * how.entity + n];
+      } else {
+        if (!phaseValid[how.track]) continue;
+        phaseAttachmentInto(how.attachment, phaseValue[how.track], local, 0, local, 3, scratch);
+      }
+      if (parent === -1) composeInto(WORLD_PLACE, 0, WORLD_TURN, 0, local, 0, local, 3, positions, 3 * k, orientations, 4 * k);
+      else composeInto(positions, 3 * parent, orientations, 4 * parent, local, 0, local, 3, positions, 3 * k, orientations, 4 * k);
+      valid[k] = 1;
+    }
+    return { status: loading ? "loading" : "read", ids: layout.ids, count, positions, orientations, valid };
+  }
+
+  /**
+   * Each phase track's value for its first entity at a time, for framesAtOnce, in one pass: { layout.phaseValue,
    * layout.phaseValid } written in place (1 where `entitiesAt` would give the track's first entity a value), the tracks
    * a plan leaves out not read. Each stream's segment and place (segmentAt, locate) are found once for all its tracks;
    * each track's rows are read by the reader's own row kernel (entityRow) and its value is the one `entitiesAt` gives,
