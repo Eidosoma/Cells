@@ -23,8 +23,18 @@
 //      by path); anything kept when the page did not ask (a default keep); and a check that says sound before the
 //      evidence is read.
 //
+// Then the further round, three asks of the view builder:
+//   1. framesAtOnce's own lives by the run's spans, against framesAt, at every birth and death a step either side
+//      (planted: a death a step later in the spans).
+//   2. A run that cannot be played, opened with its evidence later, against the opening as before: the same problems in
+//      the same order, in the view builder's three cases and a run needing what the page does not play (planted: the
+//      run as the first read made it).
+//   3. Populations: memberSpans and memberAliveIn against alive; readPlacesMany of members against readPlaces; touchAll
+//      on a run of populations against every touch (planted: a member's death a step later, a member's place a step
+//      off, a key blind to a population's stream).
+//
 // The packages are the conformance fixtures (tools/make_replay_fixtures.py), each packed as the parity file packs it, and
-// three packed into small chunks (so that rows about a time lie in other chunks often). About a minute and a half on two
+// four packed into small chunks (so that rows about a time lie in other chunks often). About a minute and a half on two
 // loaded processors: it writes and packs the fixtures once.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -32,7 +42,8 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { RunView, aliveIn, openPackage } from "../src/spatial/package.js";
+import { RunView, aliveIn, memberAliveIn, memberRow, openPackage } from "../src/spatial/package.js";
+import { memberId } from "../src/spatial/contract.js";
 import { pathEntities, placeSource, readPlaces, readPlacesMany } from "../src/spatial/places.js";
 import { cacheKeep, httpResolver, memoryKeep } from "../src/spatial/resolver.js";
 import { checkPackage } from "../src/spatial/package.js";
@@ -47,7 +58,7 @@ const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "
 const listed = python(path.join(ROOT, "tools", "make_replay_fixtures.py"), "--list", "x");
 const NAMES = listed.stdout.split("\n").map((line) => line.split(/\s+/)[0]).filter(Boolean);
 const PACKED_WITH = { "field-grid": ["--brick", "4"], "bodies-in-medium": ["--brick", "4"] };
-const SMALL = { "many-turns": ["--target", "4096"], "driven-shaft": ["--target", "4096"], "bodies-in-medium": ["--brick", "4", "--target", "4096"] };
+const SMALL = { "many-turns": ["--target", "4096"], "driven-shaft": ["--target", "4096"], "bodies-in-medium": ["--brick", "4", "--target", "4096"], populations: ["--target", "1024"] };
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures).status, 0);
 for (const name of NAMES) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name), ...(PACKED_WITH[name] ?? [])).status, 0, name);
 for (const [name, flags] of Object.entries(SMALL)) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, `${name}-small`), ...flags).status, 0, name);
@@ -266,6 +277,73 @@ test("framesAtOnce, framesAt in one pass, gives bit for bit what framesAt gives 
   };
   await run.prepare(0.3);
   assert.ok(framesDiffer(bothFrames(run, 0.3, "at")), "a phase planted one step off is found");
+});
+
+/** The entities framesAt asks `lives` of: each pose track's, and each phase track's first, in the run's order. */
+function framedOf(run) {
+  run.framesAt(run.start); // its layout made, and nothing asked of the run's spans yet
+  const layout = run.frameLayout, out = new Set();
+  for (const track of layout.poseTracks) for (const id of track.entities ?? []) out.add(id);
+  for (const id of layout.phaseTracks) if (run.tracks.get(id)?.entities?.length) out.add(run.tracks.get(id).entities[0]);
+  return [...out];
+}
+
+test("framesAtOnce compares each entity's life with the run's spans, with no call of lives, and gives what framesAt gives, bit for bit, at every birth and death and a step either side (the speed round, again: point 1)", async () => {
+  // No fixture gives a frame's entity a birth or a death: the moving rod's are given some here, in the run's own record
+  // of lives as it was read, before anything is asked of it (both calls read that record: framesAt by `lives`,
+  // framesAtOnce by the spans made of it). One entity is left with no life recorded, and lives at no time.
+  let compared = 0, plantedFound = 0;
+  for (const run of await runsOf("moving-rod")) {
+    const times = await timesOf(run), framed = framedOf(run), marks = [];
+    assert.ok(framed.length >= 3, run.id);
+    framed.forEach((id, k) => {
+      const a = times[Math.floor((times.length * (k + 1)) / (framed.length + 2))], b = times[Math.floor((times.length * (k + 2)) / (framed.length + 2))];
+      run.read.lives.set(id, k % 3 === 0 ? { birth_s: a, death_s: b } : k % 3 === 1 ? { birth_s: null, death_s: b } : { birth_s: a, death_s: null });
+      marks.push(a, b);
+    });
+    run.read.lives.delete(framed.at(-1));
+    // framesAtOnce asks `lives` of no entity (none is a member); framesAt asks it of each, each call.
+    const calls = { framesAt: 0, framesAtOnce: 0 }, lives = run.lives.bind(run);
+    let counting = null;
+    run.lives = (...args) => ((counting && (calls[counting] += 1)), lives(...args));
+    const ids = [...run.frames.keys()], some = ids.filter((_, k) => k % 2 === 0);
+    const sweep = [...new Set([...times, ...marks.flatMap((time) => [before(time), time, after(time)])])].sort((x, y) => x - y);
+    for (const side of ["at", "before"]) {
+      for (const time of [...sweep, NaN]) {
+        if (Number.isFinite(time)) await run.prepare(time, { side });
+        for (const frames of [null, some]) {
+          const count = run.frames.size, out = [];
+          for (const call of ["framesAtOnce", "framesAt"]) {
+            const needs = new Set(), keep = new Set();
+            counting = call;
+            const found = run[call](time, side, { positions: new Float64Array(3 * count), orientations: new Float64Array(4 * count), valid: new Uint8Array(count), needs, keep, frames });
+            counting = null;
+            out.push({ found, needs: sorted(needs), keep: sorted(keep) });
+          }
+          assert.ok(!framesDiffer(out), `${run.id} at ${time} (${side}${frames ? ", some frames" : ""})`);
+          compared += 1;
+        }
+      }
+    }
+    assert.equal(calls.framesAtOnce, 0, `${run.id}: framesAtOnce asked lives`);
+    assert.ok(calls.framesAt > 0);
+    // Planted: an entity's death a step later in the spans framesAtOnce compares with; found at that death, by a frame it
+    // places (each entity with a death tried until one's frame is placed there).
+    const spans = run.lifeSpans();
+    for (const [k, id] of framed.entries()) {
+      const place = spans.index.get(id);
+      if (place === undefined || spans.death[place] === Infinity) continue;
+      const death = spans.death[place];
+      spans.death[place] = after(death);
+      await run.prepare(death);
+      if (framesDiffer(bothFrames(run, death, "at"))) plantedFound += 1;
+      spans.death[place] = death;
+      if (plantedFound) break;
+      assert.ok(k < framed.length);
+    }
+  }
+  assert.ok(compared > 500, `${compared} comparisons`);
+  assert.ok(plantedFound > 0, "a death planted a step later in the spans is found");
 });
 
 test("lifeSpans and aliveIn say what alive says, for every entity at every time, at its birth and death and one step either side, on both sides (point 3)", async () => {
@@ -601,6 +679,186 @@ test("a run whose evidence is read later says, once it is read, what a run opene
   await assert.rejects(brokenLater.readEvidence(), TypeError);
   assert.equal(brokenLater.evidenceState, "failed");
   await assert.rejects(brokenLater.verify(), TypeError);
+});
+
+/** A run's problems and notes in the order it says them: each as its words. */
+const inOrder = (run) => [...run.problems, ...run.notes].map((item) => JSON.stringify([item.code, item.file, item.field, item.says]));
+
+test("a run that cannot be read, opened with its evidence later, says every problem the opening as before says, in its order; one that can is given with its evidence left for later (the speed round, again: point 2)", async () => {
+  // The view builder's three cases, on bodies-in-medium (its events and its evidence each a file of their own): the
+  // evidence alone wrong; the evidence and the events; the evidence and a data file. Each wrong by its digest.
+  const source = path.join(packages, "bodies-in-medium"), run = "swimming";
+  const edit = (file, change) => writeFileSync(file, JSON.stringify(change(JSON.parse(readFileSync(file, "utf8")))));
+  const wrongs = {
+    evidence: (at) => edit(path.join(at, "runs", run, "evidence.json"), (data) => ({ ...data, kept_at: "another place" })),
+    events: (at) => edit(path.join(at, "runs", run, "events.json"), (data) => ({ ...data, noted: "another word" })),
+    data: (at) => {
+      const index = JSON.parse(readFileSync(path.join(at, "runs", run, "replay.json"), "utf8"));
+      const file = path.join(at, "runs", run, Object.keys(index.resources).find((name) => name.endsWith(".bin"))), bytes = readFileSync(file);
+      bytes[bytes.length - 1] ^= 1;
+      writeFileSync(file, bytes);
+    },
+  };
+  const made = {};
+  for (const [name, which] of Object.entries({ alone: ["evidence"], events: ["evidence", "events"], data: ["evidence", "data"] })) {
+    const at = path.join(scratch, `evidence-${name}`);
+    cpSync(source, at, { recursive: true });
+    for (const one of which) wrongs[one](at);
+    made[name] = at;
+  }
+  // The evidence alone: the opening as before fails on it; with the evidence later the run is given, its evidence not
+  // read, and its whole check says what the check of the run opened as before says, in the same order, refused.
+  {
+    const now = await opened(made.alone, "now"), later = await opened(made.alone, "later"), [a, b] = [now.runs[0], later.runs[0]];
+    assert.deepEqual([a.readable, b.readable, b.evidenceState], [false, true, "later"]);
+    assert.deepEqual(later.files, now.files.filter((name) => !name.endsWith("evidence.json")), "the evidence is not read as the run opens");
+    await a.verify();
+    await b.verify();
+    assert.deepEqual(inOrder(b), inOrder(a));
+    assert.deepEqual([a.check.state, b.check.state], ["refused", "refused"]);
+  }
+  // The evidence and the events: the opening fails both ways, and says the same problems in the same order, the
+  // evidence's among them; it is given with its evidence read ("now"). Each document is read once, in the same order.
+  {
+    const now = await opened(made.events, "now"), later = await opened(made.events, "later"), [a, b] = [now.runs[0], later.runs[0]];
+    assert.deepEqual([a.readable, b.readable, b.evidenceState], [false, false, "now"]);
+    assert.deepEqual(inOrder(b), inOrder(a));
+    assert.ok(b.problems.some((item) => item.file.endsWith("evidence.json")) && b.problems.some((item) => item.file.endsWith("events.json")));
+    assert.deepEqual(later.files, now.files, "each document read once, as the opening as before reads them");
+    // Planted: the run as the first read made it (its evidence left for later, not read again) is found: it says the
+    // events' problem alone.
+    const pkg = await openPackage(folderResolver(made.events)), entry = pkg.runs.find((one) => one.run_id === run);
+    const planted = await pkg.buildRun(entry, run, "later", pkg.resolver);
+    assert.notDeepEqual(inOrder(planted), inOrder(a), "the run given without its evidence read is found");
+  }
+  // The evidence and a data file: nothing read as the run opens is wrong but its evidence, so with the evidence later the
+  // run is given; the data file is found wrong when it is read, and the whole check says both, the evidence first, as the
+  // check of the run opened as before says them.
+  {
+    const now = await opened(made.data, "now"), later = await opened(made.data, "later"), [a, b] = [now.runs[0], later.runs[0]];
+    assert.deepEqual([a.readable, b.readable, b.evidenceState], [false, true, "later"]);
+    await a.verify();
+    await b.verify();
+    assert.deepEqual(inOrder(b), inOrder(a));
+    assert.deepEqual(b.problems.map((item) => item.code), ["document.digest", "resource.digest"]);
+    // Played before its check (a page reads the rows it draws first): the data file's problem is said as it is read, and
+    // the evidence's after it, when the evidence is read; the run, given as it opened, is unchanged by this round.
+    const played = (await opened(made.data, "later")).runs[0];
+    await played.prepare(played.start);
+    assert.deepEqual(played.problems.map((item) => item.code), ["resource.digest"]);
+    await played.readEvidence();
+    assert.deepEqual(played.problems.map((item) => item.code), ["resource.digest", "document.digest"]);
+  }
+  // A run that can be read but needs what the page does not play, its evidence wrong: the opening as before says it cannot
+  // be read, with the evidence's problem; so does the opening with the evidence later (the run is blocked, so its
+  // evidence is read before it is given). Planted: the first read alone says it does not play a capability, and no problem.
+  {
+    const narrow = async (evidence) => {
+      const pkg = await openPackage(folderResolver(made.alone), { supports: [] });
+      return pkg.openRun(run, { evidence });
+    };
+    const [a, b] = [await narrow("now"), await narrow("later")];
+    assert.deepEqual([a.blocked, b.blocked, b.evidenceState], ["The run cannot be read.", "The run cannot be read.", "now"]);
+    assert.deepEqual(inOrder(b), inOrder(a));
+    const pkg = await openPackage(folderResolver(made.alone), { supports: [] }), planted = await pkg.buildRun(pkg.runs.find((one) => one.run_id === run), run, "later", pkg.resolver);
+    assert.ok(planted.blocked !== a.blocked && planted.problems.length === 0, "the run blocked by a capability, its evidence not read, is found");
+  }
+});
+
+/** Every member number a run's population's tables list, each table read; and one number none lists. */
+async function numbersOf(run, population) {
+  const numbers = new Set(), marks = [];
+  for (const epoch of population.epochs) {
+    const table = await run.tableAt(population, epoch.epoch_id);
+    if (!table) continue;
+    for (let k = 0; k < table.count; k += 1) {
+      numbers.add(table.numbers[k]);
+      if (table.born?.[k]) marks.push(table.birth_s[k]);
+      if (table.retired?.[k]) marks.push(table.death_s[k]);
+    }
+  }
+  return { numbers: [...numbers, Math.max(-1, ...numbers) + 1], marks };
+}
+
+test("a population's members: each life as a span of the table in force, their places in one read, and touchAll on a run of populations, each as the call it stands beside says, bit for bit (the speed round, again: point 3)", async () => {
+  // Lives: memberSpans, memberRow and memberAliveIn against alive, for every member every table lists and a number none
+  // lists, at every time, every birth and death and a step either side, on both sides: before any table is read (both
+  // say not alive) and after.
+  let compared = 0, populations = 0, plantedFound = false;
+  for (const name of PACKAGES) {
+    for (const run of await runsOf(name)) {
+      if (!run.populations.size || !run.store) continue;
+      const ask = (id, time, side, ids) => {
+        for (const member of ids) {
+          const spans = run.memberSpans(id, time, side);
+          assert.equal(memberAliveIn(spans, memberRow(spans, member), time, side), run.alive(member, time, side), `${name} ${run.id} ${member} at ${time} (${side})`);
+          compared += 1;
+        }
+      };
+      // Nothing of the run read yet (its opening reads no data file): no table, undefined, and both say not alive.
+      for (const id of run.populations.keys()) {
+        for (const side of ["at", "before"]) {
+          const middle = (run.start + run.end) / 2;
+          assert.equal(run.memberSpans(id, middle, side), undefined, `${name} ${run.id}: no table read yet`);
+          ask(id, middle, side, [memberId(id, 0), memberId(id, 1)]);
+        }
+      }
+      const times = await timesOf(run);
+      for (const [id, population] of run.populations) {
+        populations += 1;
+        const { numbers, marks } = await numbersOf(run, population), ids = [...numbers.map((n) => memberId(id, n)), `${id}:01`, "another"];
+        const sweep = [...new Set([...times, ...marks.flatMap((time) => [before(time), time, after(time)])])].sort((x, y) => x - y);
+        for (const side of ["at", "before"]) for (const time of [...sweep, NaN]) ask(id, time, side, ids);
+        // Planted: a member's death a step later in the spans in force at it is found there.
+        for (const time of marks) {
+          const spans = run.memberSpans(id, time, "at");
+          if (!spans || plantedFound) continue;
+          for (let row = 0; row < spans.count && !plantedFound; row += 1) {
+            if (spans.death[row] !== time) continue;
+            const member = memberId(id, spans.numbers[row]);
+            spans.death[row] = after(time);
+            plantedFound = memberAliveIn(spans, row, time, "at") !== run.alive(member, time, "at");
+            spans.death[row] = time;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(populations >= 2 && compared > 2000, `${populations} populations, ${compared} comparisons`);
+  assert.ok(plantedFound, "a member's death planted a step later in the spans is found");
+
+  // Places: readPlacesMany against readPlaces for every member of the population on a position track, and one no table
+  // lists, every field bit for bit; each chunk read once for all of them.
+  for (const name of ["populations", "populations-small"]) {
+    const [run] = await runsOf(name), population = [...run.populations.values()][0];
+    const { numbers } = await numbersOf(run, population), sources = numbers.map((n) => placeSource(run, memberId(population.id, n)));
+    assert.ok(sources.every((source) => !source.none && source.member !== undefined), name);
+    const views = { count: 0 }, chunk = run.store.chunk.bind(run.store);
+    run.store.chunk = (...args) => ((views.count += 1), chunk(...args));
+    const many = await readPlacesMany(run, sources), together = views.count;
+    views.count = 0;
+    const one = [];
+    for (const source of sources) one.push(await readPlaces(run, source));
+    for (const [k, source] of sources.entries()) assert.ok(samePlaces(many[k], one[k]), `${name}: ${source.entity}`);
+    assert.ok(together < views.count, `${name}: ${together} chunk views together, ${views.count} one by one`);
+    // Planted: one member's place a step off is found.
+    const k = many.findIndex((places) => places.ok === null || places.ok.some(Boolean)), row = many[k].ok ? many[k].ok.indexOf(1) : 0;
+    many[k].xyz[3 * row] = after(many[k].xyz[3 * row]);
+    assert.ok(!samePlaces(many[k], one[k]), `${name}: a member's place planted a step off is found`);
+  }
+
+  // touchAll on a run of populations: keyed as any other (the sweep of every package, populations among them, holds it
+  // to every touch); here it says the same at some calls, and a key blind to a population's stream is found.
+  {
+    const [run] = await runsOf("populations-small"), times = await timesOf(run), found = await sweepTouch(run, times);
+    assert.equal(found.wrong, null);
+    assert.ok(found.same > 0, "touchAll says the same on a run of populations");
+    const [blind] = await runsOf("populations-small"), streams = new Set([...blind.tracks.values()].filter((track) => track.population).map((track) => track.stream));
+    blind.touchKey(times[0], "at", null);
+    blind.touchPlan = { streams: blind.touchPlan.streams.filter(({ stream }) => !streams.has(stream)), length: blind.touchPlan.length - 5 * streams.size };
+    blind.touchKeys = null;
+    assert.notEqual((await sweepTouch(blind, times)).wrong, null, "a key blind to a population's stream is found");
+  }
 });
 
 /** An HTTP resolver over a package's folder, its fetch answered from the files: { resolver, fetched } (each path fetched). */

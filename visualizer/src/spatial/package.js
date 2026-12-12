@@ -145,7 +145,7 @@ const problemKey = (item) => JSON.stringify([item.code, item.file, item.field].m
 /**
  * Whether an entity is alive at a time, on a side, from a run's `lifeSpans()`: what `run.alive(entityId, time, side)`
  * says, compared here with no call of the run (the reader's speed round, point 3); null for a member of a population of
- * the run, whose life only `run.alive` reads.
+ * the run, whose life is its row of the table in force (`run.alive`, or memberSpans and memberAliveIn).
  */
 export function aliveIn(spans, entityId, time, side = "at") {
   const parts = memberParts(entityId);
@@ -155,6 +155,35 @@ export function aliveIn(spans, entityId, time, side = "at") {
   if (k === undefined) return false;
   return side === "before" ? spans.birth[k] < time && time <= spans.death[k] : spans.birth[k] <= time && time < spans.death[k];
 }
+
+/**
+ * Whether a member of a population is alive at a time, on a side, from its population's spans then (RunView.memberSpans)
+ * and its row of them (memberRow): what `run.alive(memberId, time, side)` says, compared with no call of the run (the
+ * reader's speed round, again). False where the spans are null or undefined (no epoch in force, as outside the run; a
+ * table that cannot be read; one not read yet: `alive` says false of each) or the member is not in the table (row -1).
+ */
+export function memberAliveIn(spans, row, time, side = "at") {
+  if (!spans || !(row >= 0)) return false;
+  return side === "before" ? spans.birth[row] < time && time <= spans.death[row] : spans.birth[row] <= time && time < spans.death[row];
+}
+
+/**
+ * A member's row of its population's spans (RunView.memberSpans): its place in the table in force, or -1 where the id is
+ * no member of that population written the one way, or the table does not list it. A caller works it out once for each
+ * member and each spans: they are the same object for as long as one table is in force.
+ */
+export function memberRow(spans, memberId) {
+  const parts = spans ? memberParts(memberId) : null, number = parts && parts[0] === spans.population ? memberNumber(parts[1]) : null;
+  return number === null ? -1 : standsIn(spans.numbers, number);
+}
+
+/**
+ * Whether a declared entity lives at a time, from a run's spans (lifeSpans) at its place in them (RunView.lifePlacesOf):
+ * what `lives` says, by the same comparisons, a null birth or death being -Infinity or Infinity there (the same answer at
+ * every number; a time that is no number is asked of `lives` by the caller). `place` -1 is an entity whose life the run
+ * does not record, which lives at no time.
+ */
+const livesIn = (spans, place, time, before) => place >= 0 && (before ? spans.birth[place] < time && time <= spans.death[place] : spans.birth[place] <= time && time < spans.death[place]);
 
 export function finiteSaid(problems, infinite) {
   const asked = new Map(); // file -> the fields said of it (finiteUnder finds those over its places)
@@ -508,16 +537,53 @@ export class ReplayPackage {
    * the run is given; or "later" (the reader's speed round, point 7), the run given without it, so that it can be placed
    * and its bodies drawn first, and the evidence read when `readEvidence` is asked, or by the run's whole check (verify)
    * before it says anything. What is said of the evidence is the same in the end (the same problems, word for word);
-   * meanwhile `evidenceState` says "later" or "reading". The first call's choice holds for the run.
+   * meanwhile `evidenceState` says "later" or "reading". The first call's choice holds for the run. A run that cannot be
+   * played (`blocked`: it cannot be read, or it needs what this reader does not play) is never given with its evidence
+   * left for later: its evidence is read before it is given, so that it says every problem the opening as before says,
+   * in that order, and is blocked as that opening is (readRun).
    */
   openRun(runId, { evidence = "now" } = {}) {
     if (!this.opened.has(runId)) this.opened.set(runId, this.readRun(runId, { evidence }));
     return this.opened.get(runId);
   }
 
+  /**
+   * A run read (openRun). With its evidence "later", it is read first without it; where the run so read cannot be played
+   * (`blocked`: a problem in its view, its index, its events or another document, no view or index, or a capability this
+   * reader does not play), it is read again as before, its evidence with the rest, so that it says every problem the
+   * opening as before says, in the same order, is blocked as that opening is, and is given with its evidence read
+   * ("now"). Each document is fetched once for both: the second read takes the first's bytes (and its failures) as they
+   * came, and fetches the evidence alone. A run that can be played is given as the first read made it, its evidence left
+   * for later.
+   */
   async readRun(runId, { evidence = "now" } = {}) {
     const entry = this.runs.find((run) => run.run_id === runId);
     if (!entry) throw new ReplayProblem("run.entry", `${MANIFEST_FILE} has no readable run ${JSON.stringify(runId)}.`, MANIFEST_FILE, "runs");
+    if (evidence !== "later") return this.buildRun(entry, runId, "now", this.resolver);
+    // The documents fetched while the run is opened, kept by path for the second read, and let go once it is given (the
+    // evidence read later is fetched then, and kept by no one here).
+    const reads = new Map();
+    let opening = true;
+    const documents = {
+      kind: this.resolver.kind,
+      read: (path, options) => {
+        if (!opening) return this.resolver.read(path, options);
+        if (!reads.has(path)) reads.set(path, this.resolver.read(path, options));
+        return reads.get(path);
+      },
+    };
+    try {
+      const run = await this.buildRun(entry, runId, "later", documents);
+      if (!run.blocked || !run.evidenceLater) return run;
+      return await this.buildRun(entry, runId, "now", documents);
+    } finally {
+      opening = false;
+      reads.clear();
+    }
+  }
+
+  /** A run read from its documents (`documents`, a resolver of them), its evidence "now" or "later" (readRun). */
+  async buildRun(entry, runId, evidence, documents) {
     const problems = [], notes = [];
     // A problem said of a track's rows against its segment's declared times is kept by that segment (check.js, its head).
     const rowsHeld = new Map();
@@ -529,7 +595,7 @@ export class ReplayPackage {
     const at = `runs[${this.manifest.runs.indexOf(entry)}]`;
     const listed = isObject(entry.documents) ? entry.documents : {};
     const held = async (path) => {
-      const raw = await readDocument(this.resolver, path, LIMITS.json, add, `${at}.documents`);
+      const raw = await readDocument(documents, path, LIMITS.json, add, `${at}.documents`);
       const stated = ownValue(listed, path);
       if (!(isObject(stated) && isCount(stated.byte_length) && typeof stated.sha256 === "string")) {
         add("document.missing", `${MANIFEST_FILE}: the run ${JSON.stringify(runId)} does not give the length and SHA-256 of ${path}.`, MANIFEST_FILE, `${at}.documents`);
@@ -1167,6 +1233,26 @@ class PopulationReader extends DomainReader {
     return side === "before" ? (birth === null || birth < time) && (death === null || time <= death) : (birth === null || birth <= time) && (death === null || time < death);
   }
 
+  /**
+   * A table's lives as spans (the reader's speed round, again): { population, epoch, count, numbers, birth, death }, its
+   * numbers the table's own column, and each member's birth and death as row k gives them (aliveAt), -Infinity for one
+   * there from the run's start and Infinity for one there to its end. Made once for each table, and the same object after.
+   */
+  spansOf(table) {
+    const kept = (this.tableSpans ??= new WeakMap());
+    let spans = kept.get(table);
+    if (!spans) {
+      const birth = new Float64Array(table.count), death = new Float64Array(table.count);
+      for (let k = 0; k < table.count; k += 1) {
+        birth[k] = table.born && table.born[k] ? table.birth_s[k] : -Infinity;
+        death[k] = table.retired && table.retired[k] ? table.death_s[k] : Infinity;
+      }
+      spans = Object.freeze({ population: this.id, epoch: table.epoch, count: table.count, numbers: table.numbers, birth, death });
+      kept.set(table, spans);
+    }
+    return spans;
+  }
+
   /** The member of a number as the first epoch in order that lists it gives it, once the whole check holds the population:
    *  { table, row }, or null. */
   find(number) {
@@ -1694,13 +1780,14 @@ export class RunView {
    *   { status, row, segment, sampleTime?, nextTime?, population, epoch, numbers, count, positions: Float64Array(3 count),
    *     orientations: Float64Array(4 count), valid: Uint8Array(count), frame }
    * `valid` is 1 where both are given. The arrays are views or buffers as `entitiesAt` gives them, written anew at each
-   * call; nothing is made for a member. Unavailable or loading as `entitiesAt` is.
+   * call; nothing is made for a member. Unavailable or loading as `entitiesAt` is. `spans`, where given (framesAtOnce's:
+   * the run's lifeSpans), is how each declared entity's life is compared (entityRows); the same answer.
    */
-  posesAt(track, time, side, needs, keep) {
+  posesAt(track, time, side, needs, keep, spans = null) {
     try {
-      const at = this.entityRows(this.roleOf(track, "position"), time, side, needs, keep);
+      const at = this.entityRows(this.roleOf(track, "position"), time, side, needs, keep, spans);
       if (!at.values) return at;
-      const turn = this.entityRows(this.roleOf(track, "orientation"), time, side, needs, keep);
+      const turn = this.entityRows(this.roleOf(track, "orientation"), time, side, needs, keep, spans);
       if (!turn.values) return turn;
       const buffers = (this.poseValid ??= new Map());
       let valid = buffers.get(track.id);
@@ -1777,9 +1864,12 @@ export class RunView {
    * a population (populations@1) its entities are the members of the entry's epoch, in its table's order: `ids` is null,
    * and `population` (its id), `epoch` and `numbers` (the table's own typed column, each member's number: its id is the
    * population's, the mark and the number) say whose each place is; a member is given where its row of the table says it
-   * is alive, read from the table's typed columns. Nothing is made for each member.
+   * is alive, read from the table's typed columns. Nothing is made for each member. `spans`, where given (the run's
+   * lifeSpans: framesAtOnce's, the reader's speed round), compares a declared entity's life with its place in them
+   * (lifePlacesOf) and no call of `lives`, the same answer; a member of a population named on the track, and a time that
+   * is no number, are asked of `lives` as before.
    */
-  entityRows(track, time, side, needs, keep) {
+  entityRows(track, time, side, needs, keep, spans = null) {
     const segment = this.segmentAt(track.stream, time, side);
     if (!segment) return UNAVAILABLE("Nothing was recorded at this time.");
     const entry = track.entries.get(segment.id);
@@ -1795,7 +1885,8 @@ export class RunView {
     if (track.members) shared.members = track.members;
     // Whether the entity at a place is alive at the time, on the side: a member's from its row of the table, in place.
     const before = side === "before", { born, birth_s: birth, retired, death_s: death } = table ?? {};
-    const alive = population ? (k) => (!born || !born[k] || (before ? birth[k] < time : birth[k] <= time)) && (!retired || !retired[k] || (before ? time <= death[k] : time < death[k])) : (k) => this.lives(entities[k], time, side);
+    const places = spans && !population && typeof time === "number" && time === time ? this.lifePlacesOf(entities) : null;
+    const alive = population ? (k) => (!born || !born[k] || (before ? birth[k] < time : birth[k] <= time)) && (!retired || !retired[k] || (before ? time <= death[k] : time < death[k])) : places ? (k) => (places[k] === -2 ? this.lives(entities[k], time, side) : livesIn(spans, places[k], time, before)) : (k) => this.lives(entities[k], time, side);
     const none = (reason, more = {}) => ({ ...UNAVAILABLE(reason), ...more, ...shared, values: null, valid: null });
     // Which sample each entity is read from, and with what reason a masked one is no value (as `valuesAt` says it).
     let status, row = where.row, masked, first, second = null;
@@ -2360,7 +2451,7 @@ export class RunView {
    * point 3), so that whether a body is alive at a time is a comparison its caller makes (`aliveIn`) and not a call a
    * body a frame: { start, end, ids, index: Map(id -> place), birth: Float64Array, death: Float64Array }, a null birth
    * -Infinity and a null death Infinity. A member of a population has none here (its life is its row of the table in
-   * force, read by `alive`): `aliveIn` says null of it, and of an id the run does not hold as an entity, false.
+   * force: `alive`, or memberSpans and memberAliveIn): `aliveIn` says null of it, and of an id the run does not hold, false.
    */
   lifeSpans() {
     if (this.spans) return this.spans;
@@ -2372,6 +2463,40 @@ export class RunView {
     }
     this.spans = Object.freeze({ start: this.start, end: this.end, ids, index: new Map(ids.map((id, k) => [id, k])), birth, death, populations: new Set(this.populations.keys()) });
     return this.spans;
+  }
+
+  /**
+   * The lives of a population's members at a time, on a side, as spans of the table of the epoch in force then (the
+   * reader's speed round, again: a member's life a comparison its caller makes, memberAliveIn, and not a call a member a
+   * frame): PopulationReader.spansOf that table, the same object for as long as it is in force; null where the run has
+   * no such population, no epoch is in force (outside the run) or its table cannot be read; undefined while the table is
+   * not read (what it needs is put in `needs`, what it reads in `keep`). A member's row of them is memberRow's.
+   */
+  memberSpans(populationId, time, side = "at", needs = null, keep = null) {
+    const population = this.populations.get(populationId);
+    const epoch = population ? population.epochAt(time, side) : null;
+    if (!epoch) return null;
+    const table = population.tableOf(epoch, needs, keep);
+    return table ? population.spansOf(table) : table;
+  }
+
+  /**
+   * Each entity of a list (a track's `entities`) by its place in the run's life spans (lifeSpans), made once for the list:
+   * its place; -1 where the run records no life for it (`lives` says false of it); -2 for a member of a population of the
+   * run, whose life `lives` reads from its population's table.
+   */
+  lifePlacesOf(entities) {
+    const kept = (this.lifePlaces ??= new WeakMap());
+    let places = kept.get(entities);
+    if (!places) {
+      const spans = this.lifeSpans();
+      places = Int32Array.from(entities, (id) => {
+        const parts = memberParts(id);
+        return parts && this.populations.has(parts[0]) ? -2 : (spans.index.get(id) ?? -1);
+      });
+      kept.set(entities, places);
+    }
+    return places;
   }
 
   /**
@@ -2503,17 +2628,18 @@ export class RunView {
     positions ??= this.framePositions ??= new Float64Array(3 * count);
     orientations ??= this.frameOrientations ??= new Float64Array(4 * count);
     valid ??= this.frameValid ??= new Uint8Array(count);
-    const plan = frames ? framePlanOf(this, layout, frames) : null;
+    const plan = frames ? framePlanOf(this, layout, frames) : null, spans = this.lifeSpans();
     let loading = false;
+    // Each declared entity's life compared with the run's spans, no call of `lives` (the reader's speed round, again).
     const poses = layout.poseTracks.map((track, t) => {
       if (plan && !plan.poses[t]) return null;
-      const at = this.posesAt(track, time, side, needs, keep);
+      const at = this.posesAt(track, time, side, needs, keep, spans);
       if (at.status === "loading") loading = true;
       return at.positions ? at : null;
     });
     // Each phase track's value for its first entity, read in one pass (phasesOnce): each stream's segment and place found
     // once, and no call of entitiesAt for a track (the reader's speed round, point 2).
-    if (this.phasesOnce(layout, plan, time, side, needs, keep)) loading = true;
+    if (this.phasesOnce(layout, plan, time, side, needs, keep, spans)) loading = true;
     const phaseValue = layout.phaseValue, phaseValid = layout.phaseValid;
     if (plan) for (const k of plan.others) valid[k] = 0;
     const local = layout.local, scratch = layout.scratch;
@@ -2548,10 +2674,11 @@ export class RunView {
    * by the same steps in the same order (entityRows): the same rows read, the same resources put in `needs` and `keep`,
    * the same problems noted, the same 64-bit number. A track this pass does not read (not on entities, of a population,
    * of more than one array, of more than one number a row, or turned along an arc) is read by `entitiesAt`, as before.
+   * Its first entity's life is compared with the run's spans (`spans`, lifeSpans), as `lives` says it, with no call of it.
    * Returns whether something it needs is not read.
    */
-  phasesOnce(layout, plan, time, side, needs, keep) {
-    const count = layout.phaseTracks.length;
+  phasesOnce(layout, plan, time, side, needs, keep, spans = this.lifeSpans()) {
+    const count = layout.phaseTracks.length, byNumber = typeof time === "number" && time === time, before = side === "before";
     const value = (layout.phaseValue ??= new Float64Array(count)), ok = (layout.phaseValid ??= new Uint8Array(count));
     const places = (layout.streamPlaces ??= new Map());
     places.clear();
@@ -2620,7 +2747,9 @@ export class RunView {
           loading = true;
           continue;
         }
-        if (!this.lives(track.entities[0], time, side)) continue;
+        // Its first entity's life by the run's spans (a member of a population, or a time that is no number, by `lives`).
+        const place = byNumber ? this.lifePlacesOf(track.entities)[0] : -2;
+        if (!(place === -2 ? this.lives(track.entities[0], time, side) : livesIn(spans, place, time, before))) continue;
         if ((first.mask !== null && first.mask[0] === 0) || (second !== null && second.mask !== null && second.mask[0] === 0)) continue;
         value[t] = status === "interpolated" ? first.values[0] + where.u * (second.values[0] - first.values[0]) : first.values[0];
         ok[t] = 1;
@@ -2708,7 +2837,8 @@ export class RunView {
    * kept then is still read: then no track is touched, and `keep` is given the resources kept then. Else every track and
    * domain is touched, and `false`. A touch of a row's chunks reads only rows about the time, and only by which chunk
    * holds them; so two times with the same rows' chunks touch the same resources (the rule is written out in
-   * touchKey). A run of populations (whose members' tables are touched by their lives), a time outside what a stream
+   * touchKey). A run of populations is keyed as any other, with each population's tables read (the reader's speed round,
+   * again: a population's track touches its entry's epoch's table until it is read). A time outside what a stream
    * recorded, and a time whose stream's times are not read yet, are touched whole every time. Nothing is let go here:
    * a resource kept then and let go since is touched again, and needed. `slot` names whose last call it is: "frame" (the
    * default) for the time placed; another (the view's prefetch, "ahead") keeps a last call of its own, so that asking
@@ -2742,11 +2872,12 @@ export class RunView {
    * each stream: its segment's place among its segments (-1: none), whether the time lies between two saved rows, and the
    * cell of the segment's cuts (every chunk's first row, of its times and of every array of its tracks' entries in it)
    * that holds the row before, the row, and the row after. Rows in one cell lie in one chunk of every such array, so a
-   * touch that reads rows about the time reads the same chunks. For each domain: its epoch's place, and how many static
-   * arrays it holds read whole (a domain touches only those it does not hold). Then the side.
+   * touch that reads rows about the time reads the same chunks. For each domain: its epoch's place, how many static
+   * arrays it holds read whole (a domain touches only those it does not hold), and for a population how many of its
+   * epochs' tables it holds (a population's track touches its entry's epoch's table until it is held). Then the side.
    */
   touchKey(time, side, last, slot = null) {
-    if (this.populations.size || !this.store) return null;
+    if (!this.store) return null;
     const plan = (this.touchPlan ??= touchPlanOf(this));
     const pair = () => [new Float64Array(plan.length), new Float64Array(plan.length)];
     const keys = slot ? (slot.keys ??= pair()) : (this.touchKeys ??= pair());
@@ -2779,7 +2910,8 @@ export class RunView {
       const epoch = domain.epochAt(time, side);
       key[at] = epoch ? domain.epochs.indexOf(epoch) : -1;
       key[at + 1] = domain.wholes.size;
-      at += 2;
+      key[at + 2] = domain.tables?.size ?? 0;
+      at += 3;
     }
     key[at] = side === "before" ? 1 : 0;
     // The same as the last only where every number is: compared here, so that the caller compares the arrays by identity.
@@ -3322,7 +3454,7 @@ function frameLayoutOf(run) {
 /**
  * What `touchKey` reads of a run, made once: for each of its streams, each segment's cuts (an Int32Array, in increasing
  * order, of the first row of every chunk of the segment's times and of every array of every track's entry in that
- * segment); and the length of the key (five numbers a stream, two a domain, and the side).
+ * segment); and the length of the key (five numbers a stream, three a domain, and the side).
  */
 function touchPlanOf(run) {
   const streams = [];
@@ -3343,7 +3475,7 @@ function touchPlanOf(run) {
     }
     streams.push({ stream, cuts });
   }
-  return { streams, length: 5 * streams.length + 2 * run.domains.size + 1 };
+  return { streams, length: 5 * streams.length + 3 * run.domains.size + 1 };
 }
 
 /** Which cell of a segment's cuts holds a row: the place of the last cut at or before it (-1 before the first). */
