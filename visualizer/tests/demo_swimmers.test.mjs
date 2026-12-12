@@ -148,6 +148,15 @@ test("the glucose is kept: the medium's plus what the swimmers hold is constant 
   }
   // The depletion is plain within the run: what the swimmers took is a share of the start a reader can see on a chart.
   assert.ok(left.values.at(-1) < 0.995 * left.values[0], `${left.values.at(-1)} left of ${left.values[0]}`);
+  // It starts dark and is eaten clear: every cell at the start stands in the top fifth of the run's own range (the
+  // legend's ramp, from the least to the most saved), and where a swimmer fed most, a cell has lost more than half by
+  // the end of the small make (4 swimmers in 6 s; in the full make of 32 swimmers in 30 s the least left is under 1 uM).
+  let most = -Infinity, least = Infinity;
+  for (const value of field.values) (most = Math.max(most, value)), (least = Math.min(least, value));
+  let startLeast = Infinity, endLeast = Infinity;
+  for (let k = 0; k < width; k += 1) (startLeast = Math.min(startLeast, field.values[k])), (endLeast = Math.min(endLeast, field.values[(rows - 1) * width + k]));
+  assert.ok(startLeast >= least + 0.8 * (most - least), `the start's least ${startLeast} of a ramp from ${least} to ${most}`);
+  assert.ok(endLeast <= 0.5 * startLeast, `the end's least ${endLeast} against the start's ${startLeast}`);
 });
 
 test("every motor's sense, as the flagella's own reader reads it from its saved angle, is the toy's recorded state at every saved interval; a stopped motor's angle is the same number row after row; nothing breaks a phase track", async () => {
