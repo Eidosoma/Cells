@@ -18,9 +18,9 @@
 
 export const SECTIONS = Object.freeze(["opens", "camera", "address", "own", "once", "back", "dropped", "four", "whole", "phone"]);
 
-/** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED, UNREAD, RULE, PAIR, LEVELS, MANY }. */
+/** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED, UNREAD, RULE, PAIR, LEVELS, MANY }, and `sizes`, the sizes whose rows of the whole picture are run (the check's parts run those at 256 bodies in a part of their own). */
 export async function hintsRows(t) {
-  const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED = "medium-dropped", UNREAD = "medium-unread", RULE = "rule-drawn", PAIR = "exchange-pair", LEVELS = "level-pair", MANY = null } = t;
+  const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED = "medium-dropped", UNREAD = "medium-unread", RULE = "rule-drawn", PAIR = "exchange-pair", LEVELS = "level-pair", MANY = null, sizes = [32, 256] } = t;
   const runs = (name) => !t.only || t.only.includes(name);
   const LENS = `${VIEWER}.current`, ROOT_ = `${VIEWER}.shadowRoot`;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -438,7 +438,8 @@ export async function hintsRows(t) {
   // ---- 8. The whole picture by itself (point 5): medium-taxon with no word, as far as the hints reach, drawn by its
   // models; then the whole picture's address, which adds what the four open additions would: the volume, the marks of
   // what moved, every body's trail, and a body's card.
-  if (runs("whole")) {
+  // The rows at 32 bodies, or the one at 256 alone where the check's part of the rows at 256 bodies asks (`t.sizes`).
+  if (runs("whole") && sizes.includes(32)) {
     await open(`package=${TAXON}`);
     const doc = await documentOf(), opening = doc.opening, s = await state();
     const drawn = await evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[0]; return { model: lens.bodies.id, bodies: arm.scene.body?.model.bodies ?? 0, scale: lens.scale, whole: lens.whole, volume: lens.fields.of(arm)?.drawn?.()?.volume ?? null }; })()`);
@@ -453,10 +454,12 @@ export async function hintsRows(t) {
     const nothingLeft = alone.field === hinted.opening.fields_drawn[0].field_id && alone.arms[0].volume === true && alone.exchange === hinted.opening.exchange.track_id && alone.arms[0].marks > 0 && alone.trails !== null && alone.arms[0].trails > 0 && alone.selected === `spatial:${hinted.opening.run_id}:${hinted.opening.select.entity_id}` && alone.card.includes("How it is modelled");
     check("whole: nothing is left for the address to add: with no word in it, the hint alone draws the level seen through, the marks of what moved, every body's trail and a body's card (by its model), beside the run, the time, the camera, the centre and the colour", nothingLeft, JSON.stringify({ ...alone, card: alone.card.slice(0, 80) }));
     await picture("spatial-hints-whole-by-itself-four");
+  }
+  if (runs("whole")) {
     // The same picture by the hint alone and by the address that spells its four out (the same field drawn the same ways,
     // the same marks, the same trails, the same card), at 32 bodies and at 256 where the check serves them.
     const picturesOf = (g) => ({ field: g.field, drawn: g.drawn, exchange: g.exchange, whose: g.whose, stretch: g.stretch, length: g.length, trails: g.trails, trailsOf: g.trailsOf, selected: g.selected, arms: g.arms.map((arm) => ({ volume: arm.volume, marks: arm.marks, sum: arm.sum, trails: arm.trails })) });
-    for (const [name, n] of [[TAXON, 32], [MANY, 256]]) {
+    for (const [name, n] of [[TAXON, 32], [MANY, 256]].filter(([, n]) => sizes.includes(n))) {
       if (!name) {
         check(`whole: skipped: at ${n} bodies, the check serves no package of ${n} bodies (it is given one by CELLS_MEDIUM_256)`, true);
         continue;

@@ -23,9 +23,12 @@
 
 export const SECTIONS = Object.freeze(["frame", "first"]);
 
-/** Run the rows. `t` is what the check gives: { page, evaluate, check, until, atRest, VIEWER, base, TAXON, MANY, hear }. */
+/**
+ * Run the rows. `t` is what the check gives: { page, evaluate, check, until, atRest, VIEWER, base, TAXON, MANY, hear }, and
+ * `sizes`, the sizes whose rows are run (the check's parts run the rows at 256 bodies in a part of their own).
+ */
 export async function speedRows(t) {
-  const { page, evaluate, check, until, atRest, VIEWER, base, TAXON, MANY = null, hear } = t;
+  const { page, evaluate, check, until, atRest, VIEWER, base, TAXON, MANY = null, hear, sizes = [32, 256] } = t;
   const runs = (name) => !t.only || t.only.includes(name);
   const LENS = `${VIEWER}.current`;
   const open = async (query) => {
@@ -91,7 +94,7 @@ export async function speedRows(t) {
     // after the next frame. A placing touches every track or none; and where the frames come often (ten and more in the
     // play), half the placings and more touch none (on a page starved of frames each frame's time stands in other chunks).
     const good = (said) => said.frames >= 2 && said.legends >= 1 && said.chromes <= said.asked && said.placing <= (said.placings - said.spared) * said.tracks && (said.frames < 10 || said.spared >= said.placings / 2);
-    for (const [name, n] of [[TAXON, 32], [MANY, 256]]) {
+    for (const [name, n] of [[TAXON, 32], [MANY, 256]].filter(([, n]) => sizes.includes(n))) {
       if (!name) {
         check(`speed: frame: skipped at ${n} bodies: the check serves no package of ${n} bodies (it is given one by CELLS_MEDIUM_256)`, true);
         continue;
@@ -177,7 +180,7 @@ export async function speedRows(t) {
       })()`).catch((error) => ({ error: error.message }));
     // The opening's own rows: what a whole touch of each arm's tracks and domains keeps at the time the hint opens at, as
     // paths in the package, read from the page once it stands whole (opened with nothing held).
-    for (const [name, n] of [[TAXON, 32], [MANY, 256]]) {
+    for (const [name, n] of [[TAXON, 32], [MANY, 256]].filter(([, n]) => sizes.includes(n))) {
       if (!name) continue; // the frame rows say where it is skipped
       await open(`package=${name}`);
       await readied();

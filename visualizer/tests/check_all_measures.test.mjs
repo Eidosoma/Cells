@@ -102,3 +102,45 @@ test("a scenario of the alone class is judged on its first run, alone, as before
   assert.deepEqual(summary.alone.filter((name) => name === "alone-class-over"), ["alone-class-over"]);
   assert.ok(!summary.sent_alone.some((sent) => sent.name === "alone-class-over"));
 });
+
+// The browser check's spatial scenario in parts (tools/lib/spatial_parts.mjs; tools/check_spatial.mjs; 12 December 2026):
+// every section of the check in exactly one part, the check naming its sections as the parts know them; and the parts'
+// rows held against the whole's at a known head (tools/references/spatial_rows.json, 675 rows at dcd728f08), none twice and
+// none lost, with a row dropped from every part, and a row said by a second part, planted. Nothing is run in a browser:
+// about a second (the runner is asked for its list).
+test("the spatial check in parts: every section in exactly one part, and the parts' rows the whole's, none twice and none lost (planted: a row dropped from every part, a row said twice, a section in no part or in two)", async () => {
+  const { PARTS, SECTIONS, partsFaults, rowsAccount, rowsOf, CLOSING } = await import(pathToFileURL(path.join(ROOT, "tools", "lib", "spatial_parts.mjs")).href);
+  // The sections the check names, in its order: section(name), and sizesOf(name) for a module's rows at 32 and at 256.
+  const source = readFileSync(path.join(ROOT, "tools", "check_spatial.mjs"), "utf8");
+  const body = source.slice(source.indexOf("\ntry {"), source.indexOf("\n} catch (error) {"));
+  const named = [...body.matchAll(/\b(section|sizesOf)\("([a-z-]+)"\)/g)].flatMap(([, kind, name]) => (kind === "sizesOf" ? [name, `${name}-256`] : [name]));
+  assert.deepEqual(partsFaults(PARTS, [...new Set(named)]), []);
+  assert.equal(new Set(named).size, SECTIONS.length);
+  // Planted: a section dropped from its part; a section in two parts; a check that names a section of its own.
+  const dropped = { ...PARTS, grids: PARTS.grids.filter((one) => one !== "fetches") };
+  assert.ok(partsFaults(dropped).some((fault) => fault.includes("fetches is in no part")));
+  assert.ok(partsFaults({ ...PARTS, many: [...PARTS.many, "speed"] }).some((fault) => fault.includes("speed is in two parts")));
+  assert.ok(partsFaults(PARTS, [...SECTIONS, "extra"]).length > 0);
+  // The rows: the reference's own, each part's as its log would say them, account for every row once.
+  const reference = JSON.parse(readFileSync(path.join(ROOT, "tools", "references", "spatial_rows.json"), "utf8"));
+  assert.equal(reference.rows.length, 675);
+  const byPart = Object.fromEntries(Object.keys(PARTS).map((part) => [part, [...reference.rows.filter(([one]) => one === part).map(([, row]) => row), ...CLOSING.slice(0, 2)]]));
+  assert.deepEqual(new Set(reference.rows.map(([part]) => part)), new Set([...Object.keys(PARTS), "*"]));
+  const held = rowsAccount(reference, byPart);
+  assert.deepEqual([held.lost, held.twice, held.new, held.notRun], [[], [], [], ["*"]]);
+  assert.equal(Object.values(held.counts).reduce((sum, [said]) => sum + said, 0), 673);
+  // Planted: a row of every part dropped is found lost, once in each part; a row of one part said again by another is
+  // found twice; a row the reference has not is said as new (no fault: a row added since).
+  const less = Object.fromEntries(Object.entries(byPart).map(([part, rows]) => [part, rows.filter((row, k) => k !== rows.length - 3)]));
+  const lost = rowsAccount(reference, less).lost;
+  assert.deepEqual(lost.map(([part]) => part).sort(), Object.keys(PARTS).sort());
+  const again = rowsAccount(reference, { ...byPart, pages: [...byPart.pages, byPart.charts[0]] });
+  assert.deepEqual(again.twice, [byPart.charts[0]]);
+  assert.deepEqual(rowsAccount(reference, { ...byPart, pages: [...byPart.pages, "a row added since"] }).new, [["pages", "a row added since"]]);
+  // The rows a log says: each row's own words, its detail left off.
+  assert.deepEqual(rowsOf("pass  a row  (its detail)\nFAIL  another  ([1, 2])\n  a note\npass  a row (said so) of its own\n3 of 3 checks passed"), ["a row", "another", "a row (said so) of its own"]);
+  // The whole browser check runs every part as its own scenario, all under --only '^spatial'.
+  const listed = spawnSync(process.execPath, [path.join(ROOT, "tools", "check_all.mjs"), "--list", "--only", "^spatial", "--out", path.join(HOME, "listed")], { encoding: "utf8" });
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.deepEqual(listed.stdout.trim().split("\n").map((line) => line.split(/\s+/)[0]), Object.keys(PARTS).map((part) => `spatial-${part}`));
+});
