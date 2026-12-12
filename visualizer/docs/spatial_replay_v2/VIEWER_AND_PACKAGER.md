@@ -4927,6 +4927,34 @@ read once, after the first picture; the turn is the frame the reader already com
 processor: each shown thread's state from its own changes (a search among them and at most a few changes walked back), and
 each shown body's end from its places over the window (a search and a few intervals).
 
+**In the page, counted** (the counting of sections 18.23 to 18.25, the renderer's own counts added: a builder's scratch
+tool, not committed; nothing by the clock). The page at 1,440 by 900 on the graphics card, each body drawn by the model;
+ten frames placed first and then 60 counted, each at a fixed time (0.25 s + k/60 s), its rows made ready first, so that
+every tree places the very same times. *Before*: the lane's head this branch began from (`59a126fbc`); *rigid* and
+*forms*: this branch with `;threads=rigid` and as it opens. 32 bodies: `medium-motors`; 256: `bodies-in-medium` at 256.
+
+| A playing frame | 32, before | 32, rigid | 32, forms | 256, before | 256, rigid | 256, forms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Draw calls (least, middle, most) | 11, 13, 13 | 11, 13, 13 | 11, 13, 13 | 12, 14, 14 | 12, 14, 14 | 12, 14, 14 |
+| Triangles (middle) | 690,384 | 690,384 | 1,289,424 | 4,330,968 | 4,330,968 | 4,493,208 |
+| Made in the 60 frames (geometries, textures, programs) | 1, 0, 0 | 1, 0, 0 | 1, 0, 0 | 1, 0, 0 | 1, 0, 0 | 1, 0, 0 |
+| The reader's `sample`, `touch`, `frame`, `pose`, `framesAtOnce` a frame | 206.27, 22.00, 5.13, 2.47, 1.07 | 206.42, 22.00, 5.13, 2.48, 1.07 | 206.27, 22.00, 5.13, 2.47, 1.07 | 214.02, 171.33, 5.27, 2.95, 1.13 | 211.77, 171.33, 5.27, 2.70, 1.13 | 211.47, 171.33, 5.33, 2.85, 1.17 |
+| The forms' own: `formsAt`, a thread's state written, the state's upload | none | 1.07, 0, 0 | 1.07, 170.67, 1.07 | none | 1.13, 0, 0 | 1.17, 1,493.33, 1.17 |
+
+The draws are the same in every column, and nothing more is made: one geometry is made in the 60 frames in every column,
+the tree before and the threads rigid alike, so not by the forms (row 16 of the bodies, which plays ten frames before it
+counts 30, finds none made with the forms or rigid). The triangles: at 32 bodies most bodies are drawn whole, and
+a thread's tube in its forms has the tightest form's 14 rings a turn along its whole length (curly I, a pitch of
+1.11 µm, against the rigid helix's 2.3 µm); at 256 most threads are far lines, and the tubes of the few bodies near add
+less than a twentieth. The reader is asked the same at a frame (each row a placing's own: 1.07 to 1.17 placings a frame);
+a first count of the forms at 256 gave 255.48 samples a frame; counted again with each sample's caller, 211.47, of which
+170.67 are the field's words (`valueWords`) and 36.00 the parts' sharpness (`sweptTurns`): the forms ask the reader for
+no sample (their states come from what was read once), and the first count's extra is not theirs. A thread's state is
+written once for each shown part at each placing, and the states go to the graphics card in one upload. *Read once,
+after the first picture*: the motors' turning and the bodies' places, one read of the run's store (one resource) at 32
+bodies and at 256; the files asked of the server after the first picture are those asked before (10 data files at 32
+bodies, 27 at 256: the field's), on every tree.
+
 **Rows and tests turned,** each with what it held before. In Node: `tests/body_models.test.mjs`'s sizes, the turn of each
 thread point by point, and the objects of the far level held the rigid helix as the only picture: they now build the
 model with its threads rigid (the way back) and hold the same, and the sizes' test also holds a thread's reach in its forms
