@@ -4649,3 +4649,192 @@ for another reason read all the same, so that the failure says every problem as 
 its spans (it asked the reader's `lives` for each pose row and each phase track it read: 384 a frame at 32 bodies by
 their models, 64 as shapes, counted in Node); a population's members' lives as spans, and their places in one read;
 `touchAll` for a run of populations. Still to come: the field's upload by `fieldRowView` and `fieldRowChanges`.
+
+## 19. Flagella that stop, start and reverse as the run's motors do
+
+Designed on 12 December 2026 on the branch `visualizer-flagella-1`, made from the lane's `visualizer-speed-3` at
+`59a126fbc`, before the code; built on the same branch (19.10). Nothing of the format changes: no field of a package, no
+call of the reader, no validator, recorder, packager or fixture. The owner decided on 12 December 2026 that two things
+are built together, as the standard picture of a rod with flagella for runs that record their motors and not their
+filaments: (1) a filament's form follows its motor's recorded turning; (2) a bundle, and its coming apart, drawn by
+rule. Until now each thread was one rigid helix along its part's axis (section 9, the picture's choices 1 and 2).
+
+Everything this section adds to the picture is the picture's own: the forms, the hook's bend, the bundle and how long a
+change takes. What is the run's is unchanged: each body's pose, each part's angle, and so whether and which way each
+motor turns, read from that angle. The rule that holds it is written once (19.8): a form, a bundle or a change is drawn
+only where the run records the turning it follows, and each thread is turned by its own recorded angle and by nothing
+else.
+
+### 19.1 What the species' file gives, and from where
+
+A flagellum's entry in a species' file (`schema/SPECIES.md`, "Appendages are a general part") may give, beside its
+count, length and width, the five things below. Each number has its source, cited as the file cites its others; the
+model reads them from whichever species' entry holds a rod with flagella and names no species. A file that gives no
+`forms` keeps the rigid helix (19.7). For E. coli (`data/species/ecoli.json`), from open papers read through official
+interfaces (the National Library of Medicine's full-text interface for the open-access subset):
+
+| Key | E. coli | From |
+| --- | --- | --- |
+| `hook_nm` | 50: the hook between the motor and the filament | `zhuang2025` ("a hook about 50 nm in length") |
+| `forms` | normal: left-handed, helix radius 0.175 µm, pitch 2.3 µm; semi-coiled: right-handed, radius 0.25 µm, pitch 1.1 µm; curly I: right-handed, 0.29 µm across, pitch 1.11 µm | normal and semi-coiled: `dvoriashyna2021`, its Table 1, which gives them for E. coli from an earlier paper of real-time imaging that this viewer did not reach (19.9); the hands: `dvoriashyna2021` (normal left-handed, semi-coiled right-handed) and `zhuang2025` (left-handed normal, right-handed semi-coiled or curly); curly I: `htet2025`, its Table 1, an average over values measured for E. coli or Salmonella, or worked out in theory, that a third paper tabulates |
+| `swims` | counter-clockwise, seen from the thread's far end, in the normal form, the threads in a bundle behind the body | `dvoriashyna2021` ("its filaments are gathered in a helical bundle behind the cell body, which rotates in a counter-clockwise (CCW) fashion when viewed from behind the cell"); `zhuang2025` ("approximately 4–8 left-handed flagellar filaments per cell, which form a bundle when the flagellar motor rotates counterclockwise") |
+| `reversed` | the other way: semi-coiled, then curly I, the thread leaving the bundle | `dvoriashyna2021` (the motor turning clockwise, the filament changes "from the normal to the semi-coiled polymorphic form, which occurs gradually from the base of the filament to its distal end, during which the filament separates from the bundle"; "after spending a time ts in a semi-coiled form, the filament transforms to the curly 1 form, keeping its CW rotation"; back counter-clockwise, it "transforms back to the normal polymorph while returning into the bundle") |
+| `changes` | leaving (normal to semi-coiled, from the foot to the tip) 0.04 s; semi-coiled before curly I 0.04 s; joining (back to normal, into the bundle) 0.04 s | `dvoriashyna2021`: its own assumption for its model ("We assume that a tumble lasts a total time of 0.12 s, comparable with the mean value reported in Ref. [37], and that each stage of it ... take a third of this time"), not a measurement, and the page says so |
+
+How long the semi-coiled thread takes to become curly I is not stated: the picture runs that change at the leaving
+time, and says it is its own. A filament's own turn about its axis is the motor's (`dvoriashyna2021`: the filament's
+position in the body's frame turns with the motor's angular velocity, its equation 2).
+
+### 19.2 How a motor's turning is read
+
+- **From the angle, read whole once.** Each bound part's phase track is read whole by the charts' reader (`Series`,
+  `src/spatial/series.js`, unchanged), after the first picture and never in a frame. Until it is read, the threads are
+  drawn rigid, as before, and the legend says that the motors' turning is being read.
+- **Its sense between two saved rows.** For each pair of saved rows that follow one another in one segment of the
+  track's stream, both unmasked, with no exact event between them that says the track is not continuous, the change of
+  the unwrapped angle Δ = φ[n+1] − φ[n] gives the sense: a positive phase is a right-handed turn about the part's axis
+  (the contract, section 7.4), so seen from the far end of a thread that leaves along +axis it is counter-clockwise, and
+  along −axis clockwise (`leaves`, or for the convention the side it takes). σ = sign(Δ × way) is +1 counter-clockwise
+  seen from the far end, −1 clockwise, 0 standing still.
+- **When it counts as standing still.** Where the two saved angles are the same number, or differ by no more than the
+  rounding of numbers of their size (four units in the last place of the larger): the run records no turn. No speed
+  below which a motor counts as still is set: that would be a size of the picture's own.
+- **The swimming sense** is σ that matches the file's (`swims`); the other sense is reversed.
+- **Between two saved rows** the sense is that of the interval the time lies in; on a saved row, that of the interval
+  it begins (the last row: the one it ends). So a change of sense is placed on the saved row where the new interval
+  begins. A change the run made and undid between two saved rows is not seen, and none is invented there.
+- **A break.** Across a segment's boundary, a masked row, or an exact event whose `continuity` says the phase track is
+  not continuous, the change of the angle is no turning: that interval says nothing of the sense, and the picture keeps
+  what it had (no change is begun on it). The thread itself is drawn as the reader places it, as before.
+- **A recorded state** (`state_track_id`) keeps its tone on the thread, as before, and is never read for the form: the
+  model does not know which of its words means which way (point 9 of `BODY_MODELS.md`). What it could give is that the
+  run set something at a time, never which way the motor turns. A part's panel says the state's word and the sense read
+  from the angle side by side, each said as what it is.
+- **What is kept.** For each part, only where its sense changes: a time and a sense for each change, worked out from the
+  series once, and the series let go. A frame finds its place among them from where the last frame found it (a cursor,
+  back or forth): nothing is made and nothing is asked of the reader.
+
+### 19.3 The forms, and how a change is eased
+
+- **Which form.** Turning in the swimming sense: the normal form. Reversed: semi-coiled, and curly I once the thread has
+  been semi-coiled for the dwell the file gives (the passage the source states). Standing still: the thread stands as it
+  is, its form and a change part way along it with it, and its angle does not change (it is the run's).
+- **A change runs from the foot to the tip,** as the source says of both the leaving and the joining: a front moves
+  along the thread over the file's time for that change, behind it the new form, beyond it the old. The front moves only
+  while the motor turns: a motor that stops holds it where it is.
+- **Changes that overlap.** A change begun before the last one has reached the tip runs behind it, so a thread may
+  show three forms at once. The picture draws at most three (two fronts): where more are under way (changes of sense
+  closer together than the leaving time), the outermost part is drawn in the form of the oldest change under way: the
+  picture's own, said.
+- **At a front** the helix's radius eases over a tenth of the outer form's pitch, and its angle runs on without a break.
+  The thread's axis does not bend there (the real filament bends where two forms meet): the picture's own simplification,
+  said.
+- **The helix:** each form's radius, pitch and hand as the file gives them; it opens over its first half turn after
+  the hook, as the Scope view's thread does (that is the Scope view's choice, kept). Its turn about its own axis is the
+  part's recorded angle, read from the part's own frame as the reader composes it (its turn about the axis relative to
+  its foot), taken modulo a whole turn in 64 bits before it is narrowed for the graphics card.
+- **Before a part's first saved interval** its form is the settled form of its first sense: the run records no change
+  there, and none is drawn.
+- **The rule, in one line:** past the file's time for each change, a thread whose motor is recorded turning the other
+  way is never in its normal form nor in the bundle, and one turning in the swimming sense is never in a reversed form.
+
+### 19.4 The hook and the bundle, a rule of the picture
+
+- **The hook.** The first `hook_nm` of each thread from its foot. Along it the thread turns from its part's axis to the
+  way its filament runs; it is drawn at the thread's own width.
+- **Where "behind" is.** From the body's pose track: its places, read whole once (`readPlacesMany`, as every body's
+  trail is read), and its turn at the time drawn (the frame the reader composes). Over the last stretch of run time as
+  long as the file's joining time, each saved interval of its places counts +1 where the body moved along its own long
+  axis one way, −1 the other way (along the axis: where its motion along the axis is larger than across it), and 0 where
+  it stood or moved across. D is the share of that stretch moving one way less the share moving the other, and for the
+  rest of the stretch the side the body's parts' axes lean to on average (the run's own declared mounts; none where they
+  lean to neither). The bundle stands behind on the side sign(D) gives, as strongly as |D|.
+- **When the body does not move,** the bundle stands on the side its mounts lean to, and where they lean to neither
+  there is no bundle: the threads stand out along their parts' axes.
+- **No flicker.** D is a function of the run time alone, never of the frames drawn before, and it changes continuously
+  with the time: where the body's motion along its axis turns round, D passes through naught, the threads relax and the
+  bundle forms again at the other end, each within the joining time. A seek, a pause or a step back draws the same
+  picture at the same time.
+- **Which threads are in it.** Those whose motors turn in the swimming sense. A thread's place in the bundle eases in
+  over the joining time from when its motor turns that way, and out over the leaving time from when it reverses; when its
+  motor stops it relaxes out over the joining time ("when the motors stop the threads relax"). Its weight in the bundle
+  is that, times the strength of the bundle.
+- **Its centreline.** In the bundle: from its foot through the hook's bend, back along the body clear of the envelope (at
+  the rod's radius, the widest form's helix radius and the thread's own), converging onto the line of the rod's own axis
+  over one normal pitch beyond the rod's end, then along that line. Out of it: straight along its part's axis, as
+  before. Between, the two paths blended point by point along the thread by its weight. The bundle's place is the rod's
+  (the run's size) and its lengths are the file's; no other size is the picture's.
+- **Each thread in the bundle is still turned by its own angle,** about its own centreline. The threads are not made to
+  turn together, and nothing keeps them apart: two threads may pass through one another (the picture's own, said).
+- **What is drawn when** one motor reverses: that thread leaves the bundle as its form changes, and the rest stay;
+  some: each of those; all: no bundle, every thread out along its axis in a reversed form; all stop: the threads relax
+  out of the bundle, each in the form it had, standing still. **A body with one thread:** that thread trails behind the
+  body, a bundle of one.
+
+### 19.5 Many bodies and the levels of detail
+
+- **A deformation in the shader, by a few numbers a thread.** One line (for `far` and `whole`) and one tube (for `near`
+  and `motor`), each made once, their points given by the length along the thread and, for the tube, the angle round
+  it. Each thread's instance stands by its foot's frame (not by its part's turned frame) and reads its state from a
+  texture of a row a part: its turn, its weight in the bundle, the bundle's side, and three forms' signed wavenumber and
+  radius with two fronts (sixteen numbers), written each frame for the threads drawn. Its bundled centreline, for each
+  side, is a second texture of 2 × 32 samples a part (place and normal along the thread), written once when the layer is
+  built: in the foot's frame it never changes. Nothing is made at a frame.
+- **What it costs.** A frame writes sixteen numbers a thread and works out its state from its own changes (a cursor);
+  sent to the graphics card, 64 bytes a thread (82 KB at 1,280 threads). The centrelines, once: 2 KB a thread (2.6 MB at
+  1,280). A thread of a body none of whose turns can be seen (section 18.11) has its state left as it was. Counted in
+  19.10, before and after.
+- **At each level:** far and whole, each thread a line in its form and its place in the bundle; near, a tube to scale;
+  motor, the tube beginning where the machine's turning line ends (as before), the hook's bend just above the machine's
+  junction and the machine's own hook straight (its file's).
+- **Too fast to follow.** The view's form a part sweeps stands about the part's axis at its mount (section 9), which a
+  thread in the bundle has left. Where the forms are drawn the model draws that in its place: the room the thread's
+  helix turns in (its radius and the thread's own), about its own centreline, by the same shader with no helix, faded in
+  by the lens's own sharpness for the part, as before.
+- **A press and the outline.** A press finds a thread by the room its helix turns in about its own centreline, tested
+  on the processor along its samples (at a press only); the outline draws the thread's own form by the same deformation.
+  A press still answers with the turning part's own entity.
+
+### 19.6 What the page says
+
+- **The run's:** each motor's angle, and so whether it turns, which way, and when it stops, starts and reverses, read
+  from the angle the run records between its saved rows.
+- **The picture's own:** each thread's form, its hook's bend, the bundle and its coming apart, and how long a change
+  takes, from the species' file and its sources, and the rules of 19.3 and 19.4.
+- **In the legend:** a line that says both: "Each thread's form and the bundle follow its motor's recorded turning: the
+  forms (normal; semi-coiled, then curly I, while it turns the other way), the hook and the bundle are the picture's own,
+  from the species' file; the times of a change are a model's assumption from that file. The motor's turning is the
+  run's."
+- **In a part's panel:** "Its motor, read from its recorded angle" (turning in the sense its species swims by, turning
+  the other way, or standing still, with the saved rows it is read between) and "Its thread, the picture's own" (its form
+  or the change under way, and whether it is in the bundle, with the sizes and their sources, and the choices).
+- **The model's choices** (`says`, `ownSays`) say the forms, the hook and the bundle as the picture's own; the old
+  choices 1 and 2 of section 9 are said only where the rigid helix is drawn.
+
+### 19.7 The way back
+
+"Threads" on the card, under "Drawn as", while a model is drawn: "As their motors turn: forms and a bundle, the
+picture's own" (the standard where the species' file gives forms) or "Rigid, as the run turns them": each thread the one
+rigid helix of before, turned by the same recorded angle, drawn exactly as before. The address keeps the choice in the
+model's word: `body=rod-bacterium.ecoli;threads=rigid`. Where the species' file gives no forms, the card says "Threads:
+rigid: the species' file of … gives no forms for its flagella", and so do the legend and the panel.
+
+### 19.8 What the picture must never draw
+
+| Never drawn | Held by |
+| --- | --- |
+| A reversal, stop or start the run does not record | Node: the sense read from a package's angle against the fixture's own rule, at every saved interval; a break read as no change; planted, a sense read from the composed frame (blind to a whole turn a row) and a change placed between rows |
+| A thread in the bundle, or in its normal form, while its motor is recorded reversed (past the change) | Node and browser: at times past the leaving time after each recorded reversal; planted, the form taken from the state's words, and the leaving time doubled in the drawing |
+| A thread turned by anything but its own phase | Node: each thread's turn equal to its part's frame's angle, at several times; planted, one part's angle given to another |
+| A press on a thread answering with another part | Node and browser: a ray at a bundled thread's own centreline answers with its part; planted, the room left about the mount's axis |
+| A size with no source | Node: every form's radius, pitch and hand, the hook and the times read from the file, each with a source key the file holds; planted, a form without sources refused by the species' reader |
+| The new forms drawn for a species whose file gives none | Node and browser: a species file with no `forms` draws the rigid helix and says why; planted, forms drawn regardless |
+| The picture's own said as the run's | Node: the model's words, the legend and the panel say the forms, the hook, the bundle and the times are the picture's own; planted, the forms said as recorded |
+
+### 19.9 What could not be read
+
+Two papers the open sources lean on were not reached by any official interface (the publisher's pages and the archives'
+article pages ask a browser to prove itself; their full text is not in the open-access subset): N. C. Darnton, L. Turner,
+S. Rojevsky and H. C. Berg (2007), "On torque and tumbling in swimming Escherichia coli", J. Bacteriol. 189: 1756–1764;
+and L. Turner, W. S. Ryu and H. C. Berg (2000), "Real-time imaging of fluorescent flagellar filaments", J. Bacteriol.
+182: 2793–2801. Neither is cited and none of their numbers is used: the file's numbers are those the open papers state.
