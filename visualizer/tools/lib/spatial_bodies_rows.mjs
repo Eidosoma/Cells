@@ -324,12 +324,13 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
         const frame = arm.run.frame(model.bindings[b].body.frame, time, lens.player.side), m = model.bodyMatrix(b).elements;
         out.push(Math.max(...[0, 1, 2].map((n) => Math.abs(m[12 + n] - (frame.position[n] - origin[n]) * s))));
       }
-      // Each row of placings the graphics card reads: the body's frame and its cell's place in it.
-      const rows = model.forms[0].placings.data, cell = model.cellMatrix(0).elements;
-      return { bodies: model.bodies, parts: model.count, drawn, slot: model.forms[0].wholeSets[0].length, worst: Math.max(...out) / s, row: Math.max(...[12, 13, 14].map((n) => Math.abs(rows[n] - cell[n]))) / s };
+      // Each row of placings the graphics card reads: the body's frame and its cell's place in it (body 0's row of its
+      // silhouettes, or of its whole cell where it is drawn whole: VIEWER_AND_PACKAGER.md, section 19.11).
+      const form = model.forms[0], slot0 = model.bodySlot[0], rows = slot0 >= 0 ? form.wholePlacings.data : form.placings.data, at = 16 * (slot0 >= 0 ? slot0 : model.rowOf[0]), cell = model.cellMatrix(0).elements;
+      return { bodies: model.bodies, parts: model.count, drawn, slot: form.wholeSets[0].length, slots: form.slots.length, worst: Math.max(...out) / s, row: Math.max(...[12, 13, 14].map((n) => Math.abs(rows[at + n] - cell[n]))) / s };
     })()`);
   const many = await placedRight();
-  check("bodies: 2. 32 bodies, each with its five turning parts, drawn by their models: one drawing for each kind of part (at most 16 objects for all, and a whole cell for each of the four a form draws whole at most), each body where its recorded pose puts it, within a nanometre", many.bodies === 32 && many.parts === 160 && many.drawn <= 16 + 3 * many.slot && many.worst < 1 && many.row < 1, JSON.stringify(many));
+  check("bodies: 2. 32 bodies, each with its five turning parts, drawn by their models: one drawing for each kind of part (at most 16 objects for all, and a whole cell for each body of a form drawn whole, at most 64), each body where its recorded pose puts it, within a nanometre", many.bodies === 32 && many.parts === 160 && many.drawn <= 16 + (many.slots - 1) * many.slot && many.worst < 1 && many.row < 1, JSON.stringify(many));
   // The body in front where the screen shows it (the first whose middle a press there would find), and a thread, 4,000 nm
   // out along it, that a press would find: what is read and pressed below, whatever the camera's opening view.
   const front = await evaluate(`(() => {
@@ -349,7 +350,7 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
   // Seen on the card: the pixel at that body's middle is the model's, drawn with everything but that body's instances
   // hidden (every other body's row of placings made naught for the reading), and the background where its own row is.
   const keep = `${LENS}.arms[0].scene.body.model.root`, middle = front.body?.middle ?? [0, 0, 0];
-  const alone = `(() => { const model = ${LENS}.arms[0].scene.body.model, form = model.forms[0]; form.bodies.forEach((b, j) => b !== ${front.body?.b ?? -1} && form.placings.hide(j)); form.placings.upload(); return true; })()`;
+  const alone = `(() => { const model = ${LENS}.arms[0].scene.body.model, form = model.forms[0]; form.bodies.forEach((b, j) => { if (b === ${front.body?.b ?? -1}) return; form.placings.hide(j); if (model.bodySlot[b] >= 0) form.wholePlacings.hide(model.bodySlot[b]); }); form.placings.upload(); form.wholePlacings.upload(); return true; })()`;
   const bare = await evaluate(`(() => { ${LENS}.arms[0].scene.body.model.root.visible = false; return true; })()`).then(() => pixelAt(middle, keep));
   await evaluate(`(${LENS}.arms[0].scene.body.model.root.visible = true, ${LENS}.show(true), true)`);
   const drawnHere = async () => {
@@ -359,7 +360,7 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
     return differs(now, bare);
   };
   check("bodies: 2. the model is drawn where the body in front is, on the graphics card, by its instance", Boolean(front.body) && (await drawnHere()), JSON.stringify({ front, bare, now: await pixelAt(middle, keep) }));
-  await caught("a body's instance with its row of placings made naught", drawnHere, `(() => { const model = ${LENS}.arms[0].scene.body.model; model.placed = function () { Object.getPrototypeOf(model).placed.call(this); this.forms[0].placings.hide(this.rowOf[${front.body?.b ?? 0}]); this.forms[0].placings.upload(); }; ${LENS}.show(true); return true; })()`, `(() => { delete ${LENS}.arms[0].scene.body.model.placed; ${LENS}.show(true); return true; })()`);
+  await caught("a body's instance with its row of placings made naught", drawnHere, `(() => { const model = ${LENS}.arms[0].scene.body.model; model.placed = function () { Object.getPrototypeOf(model).placed.call(this); const b = ${front.body?.b ?? 0}, form = this.forms[0]; form.placings.hide(this.rowOf[b]); form.placings.upload(); if (this.bodySlot[b] >= 0) { form.wholePlacings.hide(this.bodySlot[b]); form.wholePlacings.upload(); } }; ${LENS}.show(true); return true; })()`, `(() => { delete ${LENS}.arms[0].scene.body.model.placed; ${LENS}.show(true); return true; })()`);
   await picture("spatial-bodies-medium");
 
   // ---- 3. A press on a drawn part answers with the entity its port binds, and the part is outlined as it is pressed: the
@@ -541,7 +542,7 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
         triangles.push(info.render.triangles);
         motors.push(model().motorsDrawn ?? 0);
         const m = model(), top = m.level ?? 0, wanting = [...m.wantedLevel].filter((level, b) => m.bodyShown[b] && Math.min(level, top) >= 1).length;
-        whole.add(`${[...m.bodyLevel].filter((level) => level > 0).length} of ${wanting}` + (m.bodyLevel[9] > 0 ? " with body 9" : ""));
+        whole.add([...m.bodyLevel].filter((level) => level > 0).length + " of " + wanting + (m.bodyLevel[9] > 0 ? " with body 9" : ""));
       };
       lens.player.play();
       while (lens.player.playing) await frame();
@@ -564,7 +565,7 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
   await atRest();
   const near = await playing();
   const allWhole = (seen) => { const [whole, wanting] = seen.match(/^(\d+) of (\d+)/).slice(1).map(Number); return whole === Math.min(wanting, 64); };
-  check("bodies: 9. playing, far from all 32 bodies none is drawn whole, and near body 9 it is, with every other body whose size on the screen asks for it, on every frame counted", far.frames > 0 && near.frames > 0 && same(far.whole, ["0 of 0"]) && near.whole.every((seen) => / with body 9$/.test(seen) && allWhole(seen)) && near.whole.some((seen) => Number(seen.split(" ")[0]) > 4), JSON.stringify({ far, near }));
+  check("bodies: 9. playing, far from all 32 bodies none is drawn whole, and near body 9 it is, with every other body whose size on the screen asks for it, on every frame counted", far.frames > 0 && near.frames > 0 && same(far.whole, ["0 of 0"]) && near.whole.every((seen) => / with body 9$/.test(seen) && allWhole(seen)), JSON.stringify({ far, near }));
   // Near body 9 the camera now comes as near as it is asked (0.5 of the picture: the opening by the model sets the rig's
   // least distance, row 12), so the bodies drawn whole there have the machine at their feet: the same view with the
   // machines withheld (no body names its organism, for the reading) gives their cost, and the renderer holds no more

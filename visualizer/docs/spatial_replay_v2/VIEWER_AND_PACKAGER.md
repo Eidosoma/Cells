@@ -5003,10 +5003,11 @@ by the check's own server on the lane's machine, loaded by other work: counts, a
   seconds of play (the time it is of, 0.0125 s, unchanged), said "shown as at" that time. The grid's source stopped the
   read in flight whenever the playhead reached a new saved time (every 0.125 s here) and began the newer one; a read takes
   longer than that, so none ever ended. Now, while the page plays, the read in flight runs to its end and the newest want
-  waits for it (`GridSource.request`); what it read is drawn as a picture of its own time, said with that time, until
-  the playhead's own rows are held (`catchUp`: never a time past the playhead, never rows the check has not held, never
-  another level, box or slab). Paused or sought, the read in flight is stopped as before. Played after the check: the
-  picture shown kept 0.07 to 0.45 s behind the playhead (twenty readings over seven seconds). Held by the grids' row 16
+  waits for it (`GridSource.request`); the earlier saved row of what it read is drawn as saved, said with the time it was
+  saved at, until the playhead's own rows are held (`catchUp`: never a time past the playhead, never rows the check has
+  not held, never another level, box or slab). Paused or sought, the read in flight is stopped as before. Played after
+  the check: the picture shown moved on from saved time to saved time, 0.18 to 0.45 s behind the playhead (twenty-two
+  readings over seven seconds; 0.25 s, 0.5 s, …, 6.625 s). Held by the grids' row 16
   "a field keeps up with the play a read behind" (each row read 0.8 s, a saved time every 0.5 s of play); planted, the
   read stopped at each new saved time.
 

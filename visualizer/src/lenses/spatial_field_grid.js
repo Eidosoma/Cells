@@ -473,21 +473,24 @@ export class GridSource {
   }
 
   /**
-   * While the playhead's rows are being read: a picture read since the one drawn last, nearer the playhead, takes its
-   * place, its own rows and weight, said with the time it is of (`stale`, as the picture drawn last is). Played on, the
-   * read in flight is not stopped by each new time (`request`), so that the field keeps up with the play a read behind;
-   * never a time past the playhead, never rows the run's whole check has not held, and never another shape's rows.
+   * While the playhead's rows are being read: a saved row read since the picture drawn last, nearer the playhead, takes
+   * its place, said with the time it was saved at (`stale`, as the picture drawn last is): the earlier saved row of what
+   * the last read ended with, as saved (no blend toward the later one). Played on, the read in flight is not stopped by
+   * each new time (`request`), so that the field keeps up with the play a read behind; never a time past the playhead,
+   * never rows the run's whole check has not held, and never another shape's rows.
    */
   catchUp(wanted) {
     const done = this.readWant, at = this.drawnAt, checks = this.guest.checks;
     if (!done || done.status !== "grid" || done.key === this.key || done.epoch !== wanted.epoch || done.member !== wanted.member) return;
     if (at && !this.sameShape(at, done)) return;
     if (done.level !== wanted.level || JSON.stringify(done.box) !== JSON.stringify(wanted.box) || done.whole !== wanted.whole || done.slab !== wanted.slab) return;
-    const time = done.shownAs ?? done.time, now = wanted.shownAs ?? wanted.time;
+    // Its earlier saved row as saved: a picture of the time that row was saved at.
+    const saved = { ...done, time: done.shownAs ?? done.sampleTime ?? done.time, side: "at", how: "saved", u: 0, shownAs: undefined };
+    const time = saved.time, now = wanted.shownAs ?? wanted.time;
     // Nearer the playhead than the picture drawn last, on its side of it (as play goes, forwards or back), never past it.
     if (at && Math.abs(now - time) >= Math.abs(now - at.time)) return;
     if (at && Math.sign(now - time) !== Math.sign(now - at.time) && time !== now) return;
-    if (checks && !checks.held(this.run, this.field.field_id, done.time, done.side)) return;
+    if (checks && !checks.held(this.run, this.field.field_id, saved.time, saved.side)) return;
     if (!this.held(done)) return; // its bricks let go meanwhile
     const read = this.putRows(done);
     if (read.some((one) => one && one.status !== "read")) {
@@ -495,8 +498,8 @@ export class GridSource {
       return;
     }
     this.useRows(done);
-    this.uniforms.uSpGridU.value = uniformsU(done);
-    this.markDrawn(done);
+    this.uniforms.uSpGridU.value = 0;
+    this.markDrawn(saved);
   }
 
   /**
