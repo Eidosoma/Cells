@@ -107,9 +107,15 @@ export async function speedRows(t) {
       // chrome built again at once says what the page says, word for word (the card, the legend, the bar), and its parts
       // stand where they stood, to a thousandth of a pixel (the cards, the legend, the bar, the button back to the list):
       // nothing the whole chrome once wrote or fitted at a field's change is left unsaid or unfitted.
+      // At rest means the field's rows of the time shown read too: a field's read never holds the bodies, so the lens does
+      // not wait for it, and one that ends between the page's words and the chrome built again changes the field's words
+      // between the two (seen once at 256 bodies at a load of about 35, the view's third speed round: "while the saved rows
+      // of the time shown are being read", then "blended between its saved times"), which is no fault of the page. Waited
+      // for up to 30 s; the comparison stays word for word, and a legend left unsaid after a read ends is still found.
       const rest = await evaluate(`(async () => {
         const v = ${VIEWER};
-        for (let k = 0; k < 600 && (v.chromeLater || v.current.waiting); k += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+        const reading = () => [...(v.current.fields?.guests?.values?.() ?? [])].some((guest) => guest.source?.state?.status === "loading");
+        for (let k = 0; k < 3000 && (v.chromeLater || v.current.waiting || reading()); k += 1) await new Promise((resolve) => setTimeout(resolve, 10));
         for (let k = 0; k < 3; k += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
         const text = () => [...v.shadowRoot.querySelectorAll("cells-legend, cells-panel, .card")].map((element) => element.textContent).join("\\n");
         const places = () => [...v.shadowRoot.querySelectorAll("cells-legend, cells-panel, .card, .bar, .switch, .exp-back")].map((element) => { const r = element.getBoundingClientRect(); return [element.tagName, r.left, r.top, r.width, r.height].map((n) => (typeof n === "number" ? n.toFixed(3) : n)).join(","); }).join(" | ");
