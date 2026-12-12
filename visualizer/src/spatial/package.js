@@ -2698,10 +2698,13 @@ export class RunView {
    * holds them; so two times with the same rows' chunks touch the same resources (the rule is written out in
    * touchKey). A run of populations (whose members' tables are touched by their lives), a time outside what a stream
    * recorded, and a time whose stream's times are not read yet, are touched whole every time. Nothing is let go here:
-   * a resource kept then and let go since is touched again, and needed.
+   * a resource kept then and let go since is touched again, and needed. `slot` names whose last call it is: "frame" (the
+   * default) for the time placed; another (the view's prefetch, "ahead") keeps a last call of its own, so that asking
+   * ahead of the playhead does not make the next frame touch whole.
    */
-  touchAll(time, side = "at", needs = new Set(), keep = new Set()) {
-    const last = this.touchedLast, key = this.touchKey(time, side, last?.key ?? null);
+  touchAll(time, side = "at", needs = new Set(), keep = new Set(), slot = "frame") {
+    const own = slot === "frame" ? null : (this.touchSlots ??= new Map()).get(slot) ?? this.touchSlots.set(slot, { last: null, keys: null }).get(slot);
+    const last = own ? own.last : this.touchedLast, key = this.touchKey(time, side, last?.key ?? null, own);
     if (key !== null && last && key === last.key) {
       let held = true;
       for (const name of last.keep) if (!this.store.isRead(name)) held = false;
@@ -2715,7 +2718,9 @@ export class RunView {
     for (const domain of this.domains.values()) domain.touch(time, side, wanted, kept);
     for (const name of wanted) needs.add(name);
     for (const name of kept) keep.add(name);
-    this.touchedLast = key !== null && !wanted.size ? { key, keep: kept } : null;
+    const stored = key !== null && !wanted.size ? { key, keep: kept } : null;
+    if (own) own.last = stored;
+    else this.touchedLast = stored;
     return false;
   }
 
@@ -2728,10 +2733,11 @@ export class RunView {
    * touch that reads rows about the time reads the same chunks. For each domain: its epoch's place, and how many static
    * arrays it holds read whole (a domain touches only those it does not hold). Then the side.
    */
-  touchKey(time, side, last) {
+  touchKey(time, side, last, slot = null) {
     if (this.populations.size || !this.store) return null;
     const plan = (this.touchPlan ??= touchPlanOf(this));
-    const keys = (this.touchKeys ??= [new Float64Array(plan.length), new Float64Array(plan.length)]);
+    const pair = () => [new Float64Array(plan.length), new Float64Array(plan.length)];
+    const keys = slot ? (slot.keys ??= pair()) : (this.touchKeys ??= pair());
     const key = keys[0] === last ? keys[1] : keys[0];
     let at = 0;
     for (const { stream, cuts } of plan.streams) {

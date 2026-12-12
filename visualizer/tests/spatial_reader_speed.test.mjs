@@ -131,6 +131,26 @@ test("touchAll gives what every track's and domain's touch gives, at every time,
     }
   }
   assert.ok(same > calls / 4, `touchAll said the same at ${same} of ${calls} calls`);
+  // A caller asking ahead of the playhead in a slot of its own (the view's prefetch) leaves the frame's last call as it
+  // was: at a playing pace (200 frames over the run), the frame's calls say the same as without it, each call the union of every touch.
+  {
+    const [run] = await runsOf("bodies-in-medium-small"), alone = [], beside = [], play = Array.from({ length: 200 }, (_, k) => run.start + ((run.end - run.start) * k) / 200);
+    for (const asks of [alone, beside]) {
+      run.touchedLast = null;
+      for (const time of play) {
+        await run.prepare(time);
+        asks.push(run.touchAll(time, "at", new Set(), new Set()));
+        if (asks !== beside) continue;
+        const ahead = Math.min(run.end, time + 0.5), needs = new Set(), keep = new Set();
+        await run.prepare(ahead);
+        run.touchAll(ahead, "at", needs, keep, "ahead");
+        const whole = union(run, ahead, "at");
+        assert.ok(sorted(needs) === sorted(whole.needs) && sorted(keep) === sorted(whole.keep), `ahead at ${ahead}`);
+      }
+    }
+    assert.deepEqual(beside, alone, "the frame's calls say the same with calls ahead beside them as without");
+    assert.ok(alone.some(Boolean));
+  }
   // A kept resource let go meanwhile is touched again, and needed: a frame is never placed from rows let go. A curve's
   // static array (its material coordinates, read whole) lies apart from every stream's times, so that the rows about the
   // time are still found the same, and only the look at what was kept finds it gone.
