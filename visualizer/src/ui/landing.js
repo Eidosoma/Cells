@@ -25,6 +25,12 @@ export const STILL_MARGIN = 120;
 // From how wide a window the cards leave the List room beside them, as they leave the panel room (narrower, the List lies
 // over them as it does over every view: with both open there, the cards would keep too little room for a column).
 export const LIST_ROOM = 1100;
+
+/**
+ * The packages a site's landing lists of those its release carries: every one but those its list gives with `"listed":
+ * false` (docs/HOSTING_AND_API.md, section 11). Such a package still plays by its address, as any the release carries.
+ */
+export const listedPackages = (items) => items.filter((item) => item.listed !== false);
 const SIGNS = { yes: "M4 7.8l2.4 2.4L11 5.2", no: "M4.6 4.6l5.8 5.8M10.4 4.6l-5.8 5.8", mixed: "M7.5 3.4v5M5 5.9h5M5 11.2h5", none: "M4.6 7.5h5.8" };
 const mark = (kind) => h("span", { class: `mark mark-${kind}`, "aria-hidden": "true" }, svg("svg", { viewBox: "0 0 15 15" }, svg("path", { d: SIGNS[kind] || SIGNS.none })));
 
@@ -212,19 +218,21 @@ export class LandingLens {
 
   /**
    * What a site's release carries of the spatial replay: the play packages published with it, each by its own title and,
-   * where its manifest says it is an example, its words of that. Nothing else is offered: no folder of this machine and
-   * no package by an address (the published page plays only what was staged with it, SPECIFICATION.md, section 13.1).
+   * where its manifest says it is an example, its words of that; a package its list gives as not listed is left out
+   * (listedPackages), and plays by its address alone. Nothing else is offered: no folder of this machine and no package
+   * by an address (the published page plays only what was staged with it, SPECIFICATION.md, section 13.1).
    */
   stagedSection() {
     const list = h("div", { class: "landing-staged-list" });
     const note = h("p", { class: "landing-note", role: "status" }, "Reading the list of replays…");
-    this.staged.list().then((items) => {
+    this.staged.list().then((all) => {
+      const items = listedPackages(all);
       list.replaceChildren(
         ...items.map((item) =>
           h("button", { class: "pill-button landing-staged-open", type: "button", dataset: { package: item.id }, disabled: item.level !== "play", title: item.title, onclick: () => this.staged.open(item) }, item.title, item.example ? h("span", { class: "landing-staged-says" }, ` · ${item.example}`) : null)
         )
       );
-      note.textContent = items.length ? "" : "The list of replays could not be read.";
+      note.textContent = items.length ? "" : all.length ? "No replay is listed here." : "The list of replays could not be read.";
       note.hidden = Boolean(items.length);
     });
     return h(
