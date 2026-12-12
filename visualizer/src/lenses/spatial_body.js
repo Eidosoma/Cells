@@ -692,11 +692,13 @@ export class BodyChoice {
   /**
    * The motors' turning a scene's model wants for its threads' forms (BodyScene.readMotors), read after the frame that
    * first shows the model and not in it, so that the first picture never waits for it; without a stage, at once. Once read,
-   * the picture is drawn again and the legend says the forms are drawn.
+   * the picture is placed again where it stands (each thread's form and bundle worked out at the time shown, not left as
+   * they were before the turning was read, on a page paused as on one playing), and the legend says the forms are drawn.
    */
   readMotors(scene) {
     if (!scene.model.threadForm || scene.motors || this.motorsWaiting.has(scene)) return;
     scene.changed = () => {
+      this.view.show?.(true);
       this.view.stage?.invalidate();
       this.view.onChrome?.(); // the legend's words of the threads
       if (this.view.selected) this.view.onPanel?.();

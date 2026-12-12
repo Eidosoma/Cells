@@ -107,6 +107,19 @@ export async function formsRows(t, named = FORMS_ROW_PACKAGES, sizes = [32]) {
     await open(`package=${P.rod}&time=0.47`);
     const opened = await evaluate(`({ body: ${LENS}.bodies.id, live: ${MODEL_}.formsLive, threads: ${ROOT_}.querySelector('select[aria-label="Threads"]')?.value ?? null, address: ${LENS}.address().body, legend: JSON.stringify(${LENS}.chrome().legend) })`);
     check("bodies: 15. a rod whose motors stop, reverse and start again opens drawn by its model with its threads in their forms once its motors' turning is read, “Threads” on the card says so, and the legend says the forms, the hook and the bundle are the picture's own and the motor's turning the run's", opened.body === MODEL && opened.live && opened.threads === "forms" && opened.address === MODEL && opened.legend.includes("Each thread's form, hook and bundle are the picture's own.") && opened.legend.includes("each thread is turned by its part's angle, by the amount recorded and no more"), JSON.stringify({ ...opened, legend: opened.legend.length }));
+    // Opened paused, with nothing played or sought since: once the motors' turning is read the picture is placed again, and
+    // every thread drawn has its state worked out at the time shown (none left as it stood before the turning was read).
+    // Planted: the view told only to draw again when the turning is read, the states set back as they stand before it.
+    const unworked = () => evaluate(`(() => { const m = ${MODEL_}, out = []; for (let p = 0; p < m.count; p += 1) if (m.partShown[p] && m.bodyShown[m.partBody[p]] && m.formStates[p].sense === null) out.push(p); return out; })()`);
+    const workedOut = async () => (await unworked()).length === 0;
+    check("bodies: 15. opened paused, once its motors' turning is read the picture is placed again: every thread drawn has its sense, form and place in the bundle worked out at the time shown, with nothing played or sought", await workedOut(), JSON.stringify(await unworked()));
+    const readAgain = (changed) => `(async () => { const lens = ${LENS}, scene = lens.arms[0].scene.body; ${changed} scene.motors = null; for (const s of scene.model.formStates) Object.assign(s, { sense: null, swimming: false, forms: [0, 0, 0], fronts: [0, 0], join: 0, changing: false, toward: -1, done: 1 }); await scene.readMotors(); return true; })()`;
+    await caught(
+      "the view told only to draw again once the motors' turning is read",
+      workedOut,
+      readAgain("scene.keptChanged = scene.changed; scene.changed = () => lens.stage.invalidate();"),
+      readAgain("scene.changed = scene.keptChanged; delete scene.keptChanged;")
+    );
     // At times past each recorded change, by the variant's rule (rodMotor): each part's sense, its forms and its weight in
     // the bundle. The rod moves along its +x and stands while it turns; its parts lean back: its bundle at its -x end.
     const rodParts = [0, 1, 2, 3, 4].map((k) => [0, k]), rodRule = (b, k, time) => rodMotor(k, Math.floor(time / DT + 1e-9));
