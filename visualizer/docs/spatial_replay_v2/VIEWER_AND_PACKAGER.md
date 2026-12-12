@@ -4514,17 +4514,21 @@ scratch `counts.mjs` in the lane's `measure.sh` (`agent-speed-1/`, brought level
 else of the check is said before it is. It is not said to be sound until the check ends." It is never absent and never
 sound before it is read. A read that fails is said as such: "the run's evidence (the document its provenance names)
 could not be read (…): the reader's whole check stopped there, the run is not said to be sound". The words a wrong
-evidence gives, before and after (a package whose one run's evidence has a byte changed after its digest was written,
-and one whose events are changed too):
+evidence gives, before and after (a package whose one run's evidence has a byte changed after its digest was written;
+one whose events are changed too; and one with a byte of a data file changed too):
 
 | Case | Before (`dcd728f08`) | Now |
 | --- | --- | --- |
 | The evidence wrong | The view not built: "Drag 1 pN nm s/rad: The run cannot be read.", with `document.digest: runs/drag-1/evidence.json is not the 465 bytes with the SHA-256 that experiment_package.json gives.` | The view built and the bodies drawn; then the check refuses the run: "Drag 1 pN nm s/rad: refused by the reader's whole check: it says a problem, each below with its code. Its picture is taken down, and nothing of it is drawn.", with the same problem |
 | The evidence and the events wrong | "The run cannot be read.", with the events' `document.digest` and then the evidence's | "The run cannot be read.", with the events' `document.digest` alone: the evidence, left for later, is never read |
+| The evidence and a data file wrong | "The run cannot be read.", with the evidence's `document.digest` alone (the data file is not read before) | The view built and the bodies drawn; then "refused by the reader's whole check: it says 4 problems, …", in this order: the data file's `resource.digest` (said as the run opened, its fit read), the evidence's `document.digest`, and two `event.boundary` the check said after it |
 
-No words change order: where the evidence's problem is said, it was the last in both. Two things differ: a run whose
-evidence alone is wrong is now drawn for as long as its check takes, then taken down as any run its check refuses; and a
-run that cannot be read for another reason no longer says its evidence's problem.
+Three things differ. A run whose evidence is wrong, and which can be read otherwise, is now drawn for as long as its
+check takes, then taken down as any run its check refuses. A run that cannot be read for another reason no longer says
+its evidence's problem. And the order: the reader puts the evidence's problems at the end of the run's list as it reads
+the evidence, so what the run said before then (as it opened) stands before them, and what the check says after reading
+it stands after them; before the round the evidence's problem was said as the run opened, among its documents' (the
+last of them), and a run with it was never checked.
 
 **What the view must never draw** (each a rule of `tests/spatial_view.test.mjs`, each found with its fault planted):
 a body drawn outside its life or not drawn inside it (`lifeWrong`, every saved time, birth and death and between, both
@@ -4536,10 +4540,18 @@ held as before; planted, `touchAll` giving back its last keep without looking, a
 in the browser: on each of the three kinds of page (the local page in `spatial-pages`; the public listed page and the
 unlisted page in `tools/check_site.mjs`), a package opened twice to the end of its checks fetches every data file again
 at the second visit, and Cache Storage holds nothing of the page's; planted on each, a cache opened by the page, found.
+(The browser's plant holds the Cache Storage half; the fetches' half is planted in Node: a keep put in the page's
+resolver, found by `keepPassed`, and the reader's own test, where a resolver that keeps by default is found by its data
+files not fetched again.) Lives through the body models' own path (`SpatialBody.place`, each binding's and turning
+part's place in the spans found once) are held by a row of `tests/spatial_body_models.test.mjs`: a body dying at 0.5 s
+and a turning part of another born at 1 s, given alike to the scene and to the test's judge (`run.alive`), each shown
+only inside its life at nine times on both sides; planted, the scene's death a step late, found.
 And the pictures, held against the first round's at the same time and address (the lane's scratch `pictures.mjs` and
 `picdiff.mjs`): to be run with the browser parts.
 
 **What would be asked of the reader next**: the evidence of a run that cannot be read for another reason read all the
-same (or said as not read), so that the failure says every problem as before; a population's members' lives as spans
+same (or said as not read), so that the failure says every problem as before; `framesAtOnce`'s own lives by its spans
+(it asks the reader's `lives` for each pose row and each phase track it reads: 384 a frame at 32 bodies by their
+models, 64 as shapes, counted in Node); a population's members' lives as spans
 (each still asks `run.alive`), and their places in one read; `touchAll` for a run of populations (touched whole every
 time); and the field's upload by `fieldRowView` and `fieldRowChanges`, the round after this.

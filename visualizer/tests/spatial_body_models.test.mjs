@@ -46,7 +46,7 @@ import { ArmScene } from "../src/lenses/spatial_scene.js";
 import { Outline } from "../src/lenses/spatial_outline.js";
 import { STRIDE } from "../src/lenses/spatial_population.js";
 import { entityId } from "../src/lenses/spatial_ids.js";
-import { openPackage } from "../src/spatial/package.js";
+import { aliveIn, openPackage } from "../src/spatial/package.js";
 import { readPlaces } from "../src/spatial/places.js";
 import { sourceOf } from "../src/lenses/spatial_path.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
@@ -407,6 +407,32 @@ test("many bodies placed from one read of every frame: each body and turning par
   assert.ok(!(await heldEverywhere()), "planted: an orientation's sign turned is caught");
   delete run.framesAtOnce;
   assert.ok(await heldEverywhere());
+  // Lives that end and begin inside the run, through the body models' own path (SpatialBody.place: each binding's and
+  // turning part's place in the spans found once). The bodies here live the whole run, so the spans the scene reads
+  // (lifeSpans, read once: scene.spans) and the judge's run.alive are given the same lives: a body dying at 0.5 s, and a
+  // turning part of another body born at 1 s where its part has a life of its own. Each is then shown only inside its life.
+  // Planted: the scene's death a step late (1/16 s), the judge's not: found at 0.5 s. (The view's third speed round.)
+  const lived = run.lifeSpans(), judged = run.alive, dying = lived.index.get(model.bindings[1].body.entity);
+  const late = model.turning.findIndex((part, k) => model.partBody[k] !== 1 && lived.index.has(part.entity) && part.entity !== model.bindings[model.partBody[k]].body.entity);
+  const livesGiven = (step = 0) => {
+    const birth = Float64Array.from(lived.birth), death = Float64Array.from(lived.death);
+    death[dying] = 0.5 + step;
+    if (late >= 0) birth[lived.index.get(model.turning[late].entity)] = 1;
+    return { ...lived, birth, death };
+  };
+  t.diagnostic(`lives through the models: body 1 dies at 0.5 s; ${late >= 0 ? `turning part ${late} (of body ${model.partBody[late]}) born at 1 s` : "no turning part has a life of its own here"}`);
+  const judge = livesGiven();
+  run.alive =(id, time, side) => aliveIn(judge, id, time, side) ?? judged.call(run, id, time, side);
+  scene.spans = livesGiven();
+  assert.ok(await heldEverywhere(), "a body dying and a part born inside the run, each shown only inside its life");
+  await run.prepare(0.5, { side: "at" });
+  scene.place(0.5, "at", origin);
+  assert.equal(model.bodyShown[1], 0, "the body that died at 0.5 s is not shown at 0.5 s");
+  scene.spans = livesGiven(1 / 16);
+  assert.ok(!(await heldEverywhere()), "planted: a death a step late in the spans the scene reads is caught");
+  scene.spans = lived;
+  delete run.alive;
+  assert.ok(run.alive === judged && (await heldEverywhere()));
 
   /** What one frame asks of the reader, over 30 frames of play from 0.25 s, the scene placed alone: the most of each count, and whether the view made anything. */
   const framesOf = async (on, scene) => {
@@ -456,7 +482,7 @@ test("many bodies placed from one read of every frame: each body and turning par
     // As their own shapes: one read of the frames the scene places (the reader's framesAt with the scene's list, made once:
     // the pose track alone, no phase track), no frame asked alone, nothing made. (Turned on 10 December 2026, the view's
     // round on the reader's two new calls: it held each body's frame asked alone, n a placing, and no read of every frame.)
-    assert.deepEqual([shapes.most.framesAtOnce, shapes.most.framesAt ?? 0, shapes.most.alive ?? 0, shapes.most.frame ?? 0, shapes.most.pose ?? 0, shapes.most.sample ?? 0, shapes.most["inner.entitiesAt"] ?? 0, shapes.kept], [1, 0, 0, 0, 0, 0, 0, true], JSON.stringify(shapes.most));
+    assert.deepEqual([shapes.most.framesAtOnce, shapes.most.framesAt ?? 0, shapes.most.alive ?? 0, shapes.most.frame ?? 0, shapes.most.pose ?? 0, shapes.most.sample ?? 0, shapes.most["inner.entitiesAt"] ?? 0, shapes.most["inner.posesAt"], shapes.kept], [1, 0, 0, 0, 0, 0, 0, 1, true], JSON.stringify(shapes.most));
   };
   await countedAt(run, 32);
   const many = process.env.CELLS_MEDIUM_256;

@@ -947,8 +947,8 @@ export class ArmScene {
   }
 
   /**
-   * The frames the scene places at the time placed (and every frame they hang from), read once a placing (RunView.framesAt,
-   * with the list made once: `frameAsk`) into the scene's own buffers, and the reader's answer. Its list of frames is the
+   * The frames the scene places at the time placed (and every frame they hang from), read once a placing (RunView.framesAtOnce,
+   * framesAt in one pass, where the reader has it, else framesAt; with the list made once: `frameAsk`) into the scene's own buffers, and the reader's answer. Its list of frames is the
    * reader's own (`ids`, the same at every call), read once.
    */
   readFrames(time, side) {
