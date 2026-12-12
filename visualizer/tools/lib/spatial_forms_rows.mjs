@@ -120,6 +120,24 @@ export async function formsRows(t, named = FORMS_ROW_PACKAGES, sizes = [32]) {
       readAgain("scene.keptChanged = scene.changed; scene.changed = () => lens.stage.invalidate();"),
       readAgain("scene.changed = scene.keptChanged; delete scene.keptChanged;")
     );
+    // Opened with a thread chosen (its card open) before its motor's turning is read: once it is, the thread is outlined by
+    // its own form alone, never by the view's swept form about its part's axis, which it has left (the outline found
+    // again). Planted: the outline found before the turning is read, kept once it is.
+    const chosenId = await evaluate(`"spatial:" + ${LENS}.arms[0].run.id + ":" + ${MODEL_}.turning[1].entity`);
+    await open(`package=${P.rod}&time=0.47&select=${encodeURIComponent(chosenId)}`);
+    // What the outline draws: its hulls shown and drawn (a hull it keeps for the machine at the foot is not drawn while the
+    // body is not near enough for the machine to be drawn).
+    const outlinedNow = () => evaluate(`JSON.stringify(${LENS}.outline.state().shown)`);
+    const ownOnly = async () => JSON.stringify(JSON.parse(await outlinedNow()).filter((hull) => hull.drawn)) === JSON.stringify([{ own: "thread", drawn: true }]);
+    check("bodies: 15. opened with a thread chosen before its motor's turning is read: once it is, the thread is outlined by its own form alone, never by the swept form about its part's axis that it has left", await ownOnly(), await outlinedNow());
+    const outlineAgain = (changed) => `(async () => { const lens = ${LENS}, scene = lens.arms[0].scene.body, model = scene.model; ${changed} model.formsLive = false; for (const swept of scene.swept) if (swept) swept.mesh.userData.unpickable = false; lens.outline.again(); lens.outlined(); scene.motors = null; await scene.readMotors(); return true; })()`;
+    await caught(
+      "the outline found before the motors' turning is read, kept once it is",
+      ownOnly,
+      outlineAgain("scene.keptChanged = scene.changed; scene.changed = () => { lens.show(true); lens.stage.invalidate(); };"),
+      outlineAgain("scene.changed = scene.keptChanged; delete scene.keptChanged;")
+    );
+    await open(`package=${P.rod}&time=0.47`);
     // At times past each recorded change, by the variant's rule (rodMotor): each part's sense, its forms and its weight in
     // the bundle. The rod moves along its +x and stands while it turns; its parts lean back: its bundle at its -x end.
     const rodParts = [0, 1, 2, 3, 4].map((k) => [0, k]), rodRule = (b, k, time) => rodMotor(k, Math.floor(time / DT + 1e-9));

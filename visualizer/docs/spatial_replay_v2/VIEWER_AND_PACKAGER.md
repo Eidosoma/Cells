@@ -4888,7 +4888,9 @@ Built on the same branch as designed above, with these choices made in the build
   rigid helix, and the model's choices and the legend say the forms wait for it. Once it is read the picture is placed
   again where it stands (`BodyChoice.readMotors`), so that on a page opened paused every thread's form and bundle are
   worked out at the time shown, not left as they stood before (row 15 holds it, with nothing played or sought; planted,
-  the view told only to draw again).
+  the view told only to draw again). And what is outlined is found again (`Outline.again`): a thread chosen before its
+  forms were drawn (a link with `select=`) had been outlined by the view's swept form about its part's axis, which its
+  thread in its forms has left, and stayed so; now by its own form alone (row 15; planted, the outline kept).
 - **The view's swept forms about the parts' axes** are not shown, pressed or outlined while the threads are in their forms
   (the model's room about each thread stands in their place); with the threads rigid they are as before.
 - **A body so small on the screen that no turn of its threads can be seen** (the view's rule, `BodyScene.judge`: its angles

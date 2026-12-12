@@ -699,6 +699,10 @@ export class BodyChoice {
     if (!scene.model.threadForm || scene.motors || this.motorsWaiting.has(scene)) return;
     scene.changed = () => {
       this.view.show?.(true);
+      // What is outlined found again: a thread chosen or under the pointer before its forms were drawn was outlined by the
+      // view's swept form about its part's axis, which its thread in its forms has left; now by its own form.
+      this.view.outline?.again?.();
+      this.view.outlined?.();
       this.view.stage?.invalidate();
       this.view.onChrome?.(); // the legend's words of the threads
       if (this.view.selected) this.view.onPanel?.();
