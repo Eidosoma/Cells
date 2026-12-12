@@ -27,7 +27,7 @@ import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFi
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { NAMES, TYPED } from "../src/spatial/contract.js";
-import { levelMade } from "../src/spatial/grid_reader.js";
+import { Pacer, levelMade } from "../src/spatial/grid_reader.js";
 import { apply } from "../src/spatial/math.js";
 import { DIMENSIONS, HANDS, SHAPES, bricksWrong } from "../src/spatial/check.js";
 import { brickPlace } from "../src/spatial/arrays.js";
@@ -1560,6 +1560,31 @@ const SOURCE_BREACHES = [
   { of: "many-turns", name: "a source array that gives bricks, which only a packager would cut", code: "chunk.brick", make: (folder) => (["experiment_package.json", "runs/turns-a/view.json"].forEach((name) => edit(path.join(folder, name), (d) => d.required_capabilities.push("array_bricks@1"))), edit(path.join(folder, "runs", "turns-a", "source_arrays.json"), (i) => (i.arrays["sparse-angle-values"].bricks = [1]))) },
 ];
 
+/**
+ * What each run of a package says when checked whole, asked for nothing first and then asked for its first field's rows
+ * at its end and its start first (RunView.fieldRowsFirst): [plain, asked], each a list of each run's state, problems
+ * and notes, every code, place and word in order. The order a page asks for rows in changes nothing said.
+ */
+async function saidBothWays(folder) {
+  const out = [];
+  for (const asking of [false, true]) {
+    const pkg = await openPackage(folderResolver(folder)), said = [];
+    for (const entry of pkg.runs) {
+      const run = await pkg.openRun(entry.run_id).catch((error) => error);
+      if (!run?.verify) {
+        said.push(String(run?.code ?? run));
+        continue;
+      }
+      const field = run.read?.grids?.entries?.[0]?.field;
+      if (asking && field) run.fieldRowsFirst([{ fieldId: field, time: run.end }, { fieldId: field, time: run.start }]);
+      await run.verify();
+      said.push(JSON.stringify([run.id, run.check?.state ?? null, ...[run.problems, run.notes].map((list) => list.map((item) => [item.code, item.file, item.field, item.says]))]));
+    }
+    out.push(said);
+  }
+  return out;
+}
+
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
   const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts", "forms-other", "driven-shaft-negative-zero", "driven-shaft-float32", "junctions-compact-reordered", "junctions-compact-category", "field-exchange-paired"].map((name) => path.join(play, name));
   const sources = FIXTURES.map((name) => path.join(fixtures, name));
@@ -1585,6 +1610,18 @@ test("the two validators pass the sound packages and give the same code for each
   const reports = JSON.parse(said.stdout), clean = sources.length + sound.length;
   for (const report of reports.slice(0, clean)) assert.deepEqual(report.problems, [], report.folder);
   for (const folder of sound) assert.deepEqual(await checkPackage(folderResolver(folder)), { readable: true, problems: [], notes: [] }, folder);
+  // The packages with a field on a grid, whose whole check a page may ask for rows first: each said word for word and in
+  // order whether asked or not, sound and broken (the rows asked first held before the tracks' rows, 12 December 2026).
+  const gridded = new Set();
+  for (const name of FIXTURES) {
+    const pkg = await openPackage(folderResolver(path.join(play, name)));
+    for (const entry of pkg.runs) if ((await pkg.openRun(entry.run_id)).read?.grids?.entries?.length) gridded.add(name);
+  }
+  assert.ok(gridded.has("field-grid") && gridded.has("bodies-in-medium"), [...gridded].join(", "));
+  for (const name of gridded) {
+    const [plain, asked] = await saidBothWays(path.join(play, name));
+    assert.deepEqual(asked, plain, `${name}, asked for rows first`);
+  }
   const known = new Set(Object.keys(JSON.parse(tool("check_replay_package.py", "--codes", "--json").stdout)));
   // Every row is held before the test says what is wrong, so that one run names every row that fails.
   const wrong = [];
@@ -1594,6 +1631,10 @@ test("the two validators pass the sound packages and give the same code for each
     const theirs = codesOf(reports[clean + k]), ours = codesOf(await checkPackage(folderResolver(folders[k])));
     if (JSON.stringify(theirs) !== JSON.stringify(wanted)) wrong.push(`the tools' validator on ${breach.name}: ${JSON.stringify(theirs)}, ${JSON.stringify(reports[clean + k].problems.map((item) => item.says))}`);
     if (JSON.stringify(ours) !== JSON.stringify(wanted)) wrong.push(`the reader's validator on ${breach.name}: ${JSON.stringify(ours)}`);
+    if (gridded.has(breach.of)) {
+      const [plain, asked] = await saidBothWays(folders[k]);
+      if (JSON.stringify(asked) !== JSON.stringify(plain)) wrong.push(`the reader's words on ${breach.name}, asked for rows first: ${JSON.stringify(asked).slice(0, 300)} where asked for none: ${JSON.stringify(plain).slice(0, 300)}`);
+    }
     for (const code of wanted) assert.ok(known.has(code));
   }
   for (const [k, breach] of SOURCE_BREACHES.entries()) {
@@ -5240,6 +5281,93 @@ test("the whole check, paced (the scale round): the same verdict, the page given
       } });
       walked.store.evict();
       assert.deepEqual([[...finished], walked.check.state, walked.store.pinned.size, walked.store.held().bytes <= budget], [[], "sound", 0, true], `${name}: asked for first at each pause`);
+    }
+    // The rows asked for first are held before the tracks' rows (12 December 2026: a page that shows a field waited for
+    // every track's rows before): the row at the run's start, asked for before the check, is held before any track's step;
+    // asked for anew between the tracks' steps, the row at its end is held at the next. Counted by the tracks' steps the
+    // check has taken (checkRows, which each is), and the step names (Pacer's) in order.
+    {
+      const field = run.read.grids.entries[0].field;
+      // A check counted by its steps' names (Pacer's), and the tracks' steps it has taken so far.
+      const counted = async (work) => {
+        const seen = { tracks: 0, names: [] }, step = Pacer.prototype.step;
+        Pacer.prototype.step = function (done, where) {
+          seen.names.push(where);
+          if (where === "a track's rows") seen.tracks += 1;
+          return step.call(this, done, where);
+        };
+        try {
+          await work(seen);
+        } finally {
+          Pacer.prototype.step = step;
+        }
+        return seen;
+      };
+      const stepsOf = (asking) => counted(async () => {
+        const one = await (await openPackage(folderResolver(folder))).openRun(runId);
+        if (asking) one.fieldRowsFirst({ fieldId: field, time: one.end });
+        await one.verify({ slice: 0, pause: async () => {} });
+      });
+      const plain = await stepsOf(false), total = plain.tracks;
+      // Planted for the rule (`old`): the rows asked for first named only once every track's step is taken, as before.
+      const heldAt = async (old) => {
+        let at = null, state = null;
+        await counted(async (seen) => {
+          const first = await (await openPackage(folderResolver(folder))).openRun(runId);
+          if (old) {
+            const now = first.firstRowsNow.bind(first);
+            first.firstRowsNow = () => (seen.tracks >= total ? now() : []);
+          }
+          first.fieldRowsFirst({ fieldId: field, time: first.start });
+          await first.verify({ slice: 0, pause: async () => {
+            if (at === null && first.fieldRowsHeld(field, first.start)) at = seen.tracks;
+          } });
+          state = first.check.state;
+        });
+        return { at, state };
+      };
+      const asked = await heldAt(false), old = await heldAt(true);
+      assert.deepEqual([asked.at, asked.state, total > 0], [0, "sound", true], `${name}: the row asked for first, held before any track's step`);
+      assert.equal(old.at, total, `${name}: the planted old order (the rows asked for taken after the tracks) is found by the row above`);
+      // Asked anew at a pause after a track's step: the row at the run's end, held before the next track's step.
+      let askedAt = null, heldEnd = null;
+      await counted(async (seen) => {
+        const moved = await (await openPackage(folderResolver(folder))).openRun(runId);
+        await moved.verify({ slice: 0, pause: async () => {
+          if (askedAt === null && seen.tracks >= 1 && seen.names.at(-1) === "a track's rows") [askedAt] = [seen.tracks, moved.fieldRowsFirst({ fieldId: field, time: moved.end })];
+          else if (askedAt !== null && heldEnd === null && moved.fieldRowsHeld(field, moved.end)) heldEnd = seen.tracks;
+        } });
+      });
+      assert.ok(askedAt !== null && askedAt < total && heldEnd === askedAt, `${name}: asked after the track's step ${askedAt} of ${total}, held after ${heldEnd}`);
+      // Nothing asked: the check's steps are as they were, every track's step before any step of a field's rows (step
+      // names counted at c376a1231: bodies-in-medium 720, field-grid 585); asked, the same steps, in another order.
+      const askedSteps = await stepsOf(true), lastTrack = plain.names.lastIndexOf("a track's rows");
+      const opening = new Set(["a data file read", "a population's tables", "a track's rows"]);
+      assert.deepEqual([plain.names.length, plain.names.slice(0, lastTrack + 1).every((step) => opening.has(step)), [...askedSteps.names].sort(), askedSteps.names.indexOf("a row held") < askedSteps.names.indexOf("a track's rows")], [name === "field-grid" ? 585 : 720, true, [...plain.names].sort(), true], `${name}: the steps asked nothing, and asked`);
+    }
+    // A row asked for first that is bad (a value not finite in it; a mask's value 2 in it): not said held, and the run
+    // refused in the words of the check asked for nothing. In a copy, its data file and its digest written anew.
+    if (name === "field-grid") {
+      const item = run.read.grids.entries[0];
+      for (const [label, id, write] of [["a value not finite", item.arrays.value, (bytes, at) => bytes.writeFloatLE(Number.NaN, at)], ["a mask's value 2", item.arrays.validity, (bytes, at) => bytes.writeUInt8(2, at)]]) {
+        const copy = path.join(scratch, "asked-bad-row", label.replace(/\W+/g, "-"));
+        cpSync(folder, copy, { recursive: true });
+        const indexFile = path.join(copy, "runs", runId, "replay.json"), index = JSON.parse(readFileSync(indexFile, "utf8")), chunk = index.arrays[id].chunks[0];
+        const file = path.join(copy, "runs", runId, chunk.resource), bytes = readFileSync(file);
+        write(bytes, chunk.byte_offset);
+        writeFileSync(file, bytes);
+        index.resources[chunk.resource].sha256 = createHash("sha256").update(bytes).digest("hex");
+        writeFileSync(indexFile, `${JSON.stringify(index, null, 1)}\n`);
+        restamp(copy);
+        const plainBad = await checkPackage(folderResolver(copy)), bad = await (await openPackage(folderResolver(copy))).openRun(runId);
+        bad.fieldRowsFirst({ fieldId: item.field, time: bad.start });
+        let everHeld = false;
+        await bad.verify({ slice: 0, pause: async () => {
+          everHeld ||= bad.fieldRowsHeld(item.field, bad.start);
+        } });
+        const words = (problems) => problems.map((problem) => [problem.code, problem.says]);
+        assert.deepEqual([everHeld, bad.check.state, plainBad.problems.length > 0, words(bad.problems)], [false, "refused", true, words(plainBad.problems)], `${name}: ${label} in the row asked for first`);
+      }
     }
     const stop = new AbortController();
     stop.abort(new Error("stopped by the page"));
