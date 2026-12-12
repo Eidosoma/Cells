@@ -2331,7 +2331,15 @@ export class RunView {
    * readRun says them among the rest). A run whose evidence was read as it opened resolves at once.
    */
   readEvidence() {
-    if (!this.evidenceRead) this.evidenceRead = (this.evidenceLater ? this.evidenceLater() : Promise.resolve({ status: "read" })).finally(() => (this.evidenceDone = true));
+    if (!this.evidenceRead) {
+      this.evidenceRead = (this.evidenceLater ? this.evidenceLater() : Promise.resolve({ status: "read" })).then(
+        (done) => ((this.evidenceDone = "read"), done),
+        (error) => {
+          this.evidenceDone = "failed";
+          throw error;
+        },
+      );
+    }
     return this.evidenceRead;
   }
 
@@ -2339,7 +2347,7 @@ export class RunView {
   get evidenceState() {
     if (!this.evidenceLater) return "now";
     if (!this.evidenceRead) return "later";
-    return this.evidenceDone ? "read" : "reading";
+    return this.evidenceDone ?? "reading";
   }
 
   alive(entityId, time, side = "at") {

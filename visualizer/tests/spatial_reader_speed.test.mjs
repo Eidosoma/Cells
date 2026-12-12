@@ -12,14 +12,15 @@
 //   6. fieldRowView (a grid's row as views of its chunks) and fieldRowChanges (the cells that changed between two rows),
 //      against fieldRow (each cell copied into the view's array).
 //   7. A run opened with its evidence read later (openRun's `evidence: "later"`, readEvidence), against one opened as
-//      before: the same problems in the end, and the whole check (verify) says nothing before the evidence is read.
+//      before: the same problems in the end, and the whole check (verify) says nothing before the evidence is read; an
+//      evidence not there said word for word as before, and one whose read fails rejects, its state "failed".
 //   8. The HTTP resolver's keep: nothing kept unless the page gives one; with one, data files kept by their digests and
 //      every document fetched, a changed package's changed files fetched, a kept copy that is not its digest's let go.
 //   9. What the reader must never do, each planted and found: an answer that differs from the old call's (a key blind to
 //      the chunks or to between, a phase, a death, a place a step off, changes compared as numbers); a row let go that a
 //      frame needs (touchAll keeping without looking); a kept sum or interval left standing from another run (another
 //      run's sums, another run's spans) or a kept mark a step off; a kept file served after the package changed (a keep
-//      by path); anything kept when the page did not ask (a keep given unasked); and a check that says sound before the
+//      by path); anything kept when the page did not ask (a default keep); and a check that says sound before the
 //      evidence is read.
 //
 // The packages are the conformance fixtures (tools/make_replay_fixtures.py), each packed as the parity file packs it, and
@@ -134,22 +135,23 @@ test("touchAll gives what every track's and domain's touch gives, at every time,
   // A caller asking ahead of the playhead in a slot of its own (the view's prefetch) leaves the frame's last call as it
   // was: at a playing pace (200 frames over the run), the frame's calls say the same as without it, each call the union of every touch.
   {
-    const [run] = await runsOf("bodies-in-medium-small"), alone = [], beside = [], play = Array.from({ length: 200 }, (_, k) => run.start + ((run.end - run.start) * k) / 200);
+    const [run] = await runsOf("bodies-in-medium-small"), alone = [], beside = [], ahead = [], play = Array.from({ length: 200 }, (_, k) => run.start + ((run.end - run.start) * k) / 200);
     for (const asks of [alone, beside]) {
       run.touchedLast = null;
       for (const time of play) {
         await run.prepare(time);
         asks.push(run.touchAll(time, "at", new Set(), new Set()));
         if (asks !== beside) continue;
-        const ahead = Math.min(run.end, time + 0.5), needs = new Set(), keep = new Set();
-        await run.prepare(ahead);
-        run.touchAll(ahead, "at", needs, keep, "ahead");
-        const whole = union(run, ahead, "at");
-        assert.ok(sorted(needs) === sorted(whole.needs) && sorted(keep) === sorted(whole.keep), `ahead at ${ahead}`);
+        const asked = ahead, at = Math.min(run.end, time + 0.5), needs = new Set(), keep = new Set();
+        await run.prepare(at);
+        asked.push(run.touchAll(at, "at", needs, keep, "ahead"));
+        const whole = union(run, at, "at");
+        assert.ok(sorted(needs) === sorted(whole.needs) && sorted(keep) === sorted(whole.keep), `ahead at ${at}`);
       }
     }
     assert.deepEqual(beside, alone, "the frame's calls say the same with calls ahead beside them as without");
     assert.ok(alone.some(Boolean));
+    assert.ok(ahead.some(Boolean) && !ahead.every(Boolean), "the calls ahead say the same in their own slot, and not always");
   }
   // A kept resource let go meanwhile is touched again, and needed: a frame is never placed from rows let go. A curve's
   // static array (its material coordinates, read whole) lies apart from every stream's times, so that the rows about the
@@ -535,10 +537,13 @@ test("a grid's row as views of its chunks, and the cells that changed between tw
 /** A run's problems and notes, each as its words, in order of their words (the same in the end, in any order). */
 const saidOf = (run) => [...run.problems, ...run.notes].map((item) => JSON.stringify([item.code, item.file, item.field, item.says])).sort().join("\n");
 
-/** A package's runs opened, as before or with the evidence later, with the files its resolver read while they opened. */
-async function opened(folder, evidence) {
+/**
+ * A package's runs opened, as before or with the evidence later, with the files its resolver read while they opened. `fail`,
+ * given a path, may answer a read of its own (a file missing, or a read that does not end well).
+ */
+async function opened(folder, evidence, fail = () => null) {
   const resolver = folderResolver(folder), read = resolver.read.bind(resolver), files = [];
-  resolver.read = (name, options) => (files.push(name), read(name, options));
+  resolver.read = (name, options) => (files.push(name), fail(name, read, options) ?? read(name, options));
   const pkg = await openPackage(resolver), runs = [];
   for (const entry of pkg.runs) runs.push(await pkg.openRun(entry.run_id, { evidence }));
   return { runs, files };
@@ -581,10 +586,32 @@ test("a run whose evidence is read later says, once it is read, what a run opene
   planted.readEvidence = () => Promise.resolve({ status: "read" });
   await planted.verify();
   assert.equal(planted.check.state, "sound", "the planted check, which never reads the evidence, says sound: the fault the real one does not have");
+  // An evidence that is not there (the resolver's own path.missing): said by the whole check of a run whose evidence was
+  // left for later, word for word as by one opened as before.
+  const heading = path.join(packages, "heading"), named = (await opened(heading, "later")).runs[0];
+  const headingView = JSON.parse(readFileSync(path.join(heading, "experiment_package.json"), "utf8")).runs[0].view;
+  const evidencePath = path.posix.join(path.posix.dirname(headingView), named.view.provenance.reference);
+  const missing = (name, read, options) => (name === evidencePath ? read(`${name}.absent`, options) : null);
+  const gone = (await opened(heading, "now", missing)).runs[0], goneLater = (await opened(heading, "later", missing)).runs[0];
+  await gone.verify();
+  await goneLater.verify();
+  assert.equal(goneLater.evidenceState, "read");
+  assert.equal(saidOf(goneLater), saidOf(gone));
+  assert.ok(goneLater.problems.some((item) => item.code === "path.missing") && goneLater.check.state === gone.check.state);
+  // A read that does not end well (no answer of the package's: a network's error): a run opened as before is not given;
+  // one whose evidence is left for later is given, and its readEvidence and whole check reject with that error, its state
+  // "failed", never "read".
+  const broken = (name) => (name === evidencePath ? Promise.reject(new TypeError("network error")) : null);
+  await assert.rejects(opened(heading, "now", broken), TypeError);
+  const brokenLater = (await opened(heading, "later", broken)).runs[0];
+  assert.equal(brokenLater.evidenceState, "later");
+  await assert.rejects(brokenLater.readEvidence(), TypeError);
+  assert.equal(brokenLater.evidenceState, "failed");
+  await assert.rejects(brokenLater.verify(), TypeError);
 });
 
 /** An HTTP resolver over a package's folder, its fetch answered from the files: { resolver, fetched } (each path fetched). */
-function served(folder, options = {}) {
+function served(folder, options = {}, make = httpResolver) {
   const fetched = [], base = "https://example.invalid/package";
   const fetch = async (url, init) => {
     assert.equal(init.cache, "no-store");
@@ -593,7 +620,31 @@ function served(folder, options = {}) {
     const bytes = readFileSync(path.join(folder, name));
     return new Response(bytes, { status: 200, headers: { "content-length": String(bytes.length) } });
   };
-  return { resolver: httpResolver(base, { fetch, ...options }), fetched };
+  return { resolver: make(base, { fetch, ...options }), fetched };
+}
+
+/**
+ * What a resolver made by `make` keeps over two visits of a package where the page asked for nothing kept: { keeps, opened,
+ * fetchedAgain } (whether it says it keeps, how often the browser's Cache Storage was opened, and whether the second visit
+ * fetched the data files again). The default's answer is { keeps: false, opened: 0, fetchedAgain: true }.
+ */
+async function unasked(folder, make = httpResolver) {
+  const opened = [], store = new Map();
+  const caches = { open: async (name) => (opened.push(name), { match: async (url) => store.get(url)?.clone(), put: async (url, response) => void store.set(url, new Response(await response.arrayBuffer())), delete: async (url) => store.delete(url) }) };
+  const realCaches = globalThis.caches;
+  globalThis.caches = caches;
+  try {
+    let keeps = false, fetchedAgain = false;
+    for (let visit = 0; visit < 2; visit += 1) {
+      const { resolver, fetched } = served(folder, {}, make);
+      keeps ||= Boolean(resolver.keeps);
+      await everyResource(resolver);
+      if (visit === 1) fetchedAgain = fetched.some((name) => name.endsWith(".bin"));
+    }
+    return { keeps, opened: opened.length, fetchedAgain };
+  } finally {
+    globalThis.caches = realCaches;
+  }
 }
 
 /** Every resource of every run read through a package's store: each one's bytes, by its path. */
@@ -617,21 +668,7 @@ const documentsOf = (fetched) => fetched.filter((name) => name.endsWith(".json")
 test("the HTTP resolver keeps nothing unless the page gives it a keep; with one, a data file is kept by its digest and served only as its digest's bytes, and every document is fetched (point 8)", async () => {
   const folder = path.join(packages, "bodies-in-medium-small");
   // No keep: nothing kept anywhere, every file fetched at each visit; the browser's Cache Storage is never opened.
-  const opened = [];
-  const caches = { open: async (name) => (opened.push(name), { match: async () => undefined, put: async () => {}, delete: async () => {} }) };
-  const realCaches = globalThis.caches;
-  globalThis.caches = caches;
-  try {
-    for (let visit = 0; visit < 2; visit += 1) {
-      const { resolver, fetched } = served(folder);
-      assert.equal(resolver.keeps, false);
-      await everyResource(resolver);
-      assert.ok(fetched.some((name) => name.endsWith(".bin")), "data files fetched");
-    }
-    assert.equal(opened.length, 0, "nothing kept where the page did not ask");
-  } finally {
-    globalThis.caches = realCaches;
-  }
+  assert.deepEqual(await unasked(folder), { keeps: false, opened: 0, fetchedAgain: true }, "nothing kept where the page did not ask");
   // A keep: the first visit fetches every file and keeps the data files (only), by their digests; the second fetches
   // every document and no data file; every file's bytes are the same.
   const keep = memoryKeep(), first = served(folder, { keep }), whole = await everyResource(first.resolver);
@@ -647,7 +684,7 @@ test("the HTTP resolver keeps nothing unless the page gives it a keep; with one,
   const indexFile = path.join(changed, "runs", "swimming", "replay.json"), index = JSON.parse(readFileSync(indexFile, "utf8"));
   const [dataName, dataEntry] = Object.entries(index.resources).find(([name]) => name.endsWith(".bin"));
   const bytes = readFileSync(path.join(changed, "runs", "swimming", dataName));
-  // A time a hair later in the first of its numbers is no change a reader could see unchecked: the file's digest is what changes.
+  // One bit of its last byte turned: the file's digest is what changes.
   bytes[bytes.length - 1] ^= 1;
   writeFileSync(path.join(changed, "runs", "swimming", dataName), bytes);
   const digest = await crypto.subtle.digest("SHA-256", bytes).then((buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, "0")).join(""));
@@ -703,8 +740,10 @@ test("a resolver's planted faults are found: a keep by path that serves a change
   }
   const report = await checkPackage({ ...served(changed).resolver, keeps: true, read: (name, options) => (name.endsWith(".bin") && byPath.has(name) ? Promise.resolve(byPath.get(name)) : served(changed).resolver.read(name, options)), kept: async () => {} });
   assert.ok(report.problems.some((item) => item.code === "resource.digest"), "the planted keep by path is found: the changed package refused as it was");
-  // A file kept where the page did not ask: a resolver given a keep the page never chose puts the data files in it.
-  const unasked = memoryKeep();
-  await everyResource(served(folder, { keep: unasked }).resolver);
-  assert.ok(unasked.files.size > 0, "the planted keep, given where none was asked, holds files: the real default holds none");
+  // A file kept where the page did not ask: a resolver whose default is a keep in Cache Storage fails the check the real
+  // default passes (it says it keeps, opens Cache Storage, and the second visit fetches no data file).
+  const keepsUnasked = (base, options) => httpResolver(base, { keep: cacheKeep("planted"), ...options });
+  const found = await unasked(folder, keepsUnasked);
+  assert.notDeepEqual(found, { keeps: false, opened: 0, fetchedAgain: true }, "the planted default keep is found");
+  assert.ok(found.keeps && found.opened > 0 && !found.fetchedAgain, JSON.stringify(found));
 });
