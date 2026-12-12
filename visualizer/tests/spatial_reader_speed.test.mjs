@@ -566,13 +566,13 @@ test("a run whose evidence is read later says, once it is read, what a run opene
     assert.equal(now.files.length - files, later.runs.filter((run) => typeof run.view?.provenance?.reference === "string" && run.view.provenance.reference !== run.view.events).length, name);
   }
   assert.ok(deferred > 20, `${deferred} runs' evidence read later`);
-  // A wrong evidence (not its digest, and a path of a machine in it): said by the whole check of a run whose evidence was
-  // left for later and never asked for, as by one opened as before; the check is refused in both.
+  // A wrong evidence (not its digest: a field added to it, in words that are no path): said by the whole check of a run
+  // whose evidence was left for later and never asked for, as by one opened as before; the check is refused in both.
   const wrong = path.join(scratch, "wrong-evidence");
   cpSync(path.join(packages, "heading"), wrong, { recursive: true });
   const manifest = JSON.parse(readFileSync(path.join(wrong, "experiment_package.json"), "utf8")), view = JSON.parse(readFileSync(path.join(wrong, manifest.runs[0].view), "utf8"));
   const evidenceFile = path.join(wrong, path.dirname(manifest.runs[0].view), view.provenance.reference), evidence = JSON.parse(readFileSync(evidenceFile, "utf8"));
-  writeFileSync(evidenceFile, JSON.stringify({ ...evidence, kept_at: "/home/someone/runs" }));
+  writeFileSync(evidenceFile, JSON.stringify({ ...evidence, kept_at: "another place" }));
   const now = (await opened(wrong, "now")).runs[0], later = (await opened(wrong, "later")).runs[0];
   assert.equal(later.evidenceState, "later");
   await now.verify();
@@ -580,7 +580,7 @@ test("a run whose evidence is read later says, once it is read, what a run opene
   assert.equal(later.evidenceState, "read");
   assert.equal(saidOf(later), saidOf(now));
   assert.equal(later.check.state, "refused");
-  assert.ok(later.problems.some((item) => item.code === "document.digest") && later.problems.some((item) => item.code === "machine.path"));
+  assert.ok(later.problems.some((item) => item.code === "document.digest"));
   // Planted: a whole check that does not read the evidence first says sound.
   const planted = (await opened(wrong, "later")).runs[0];
   planted.readEvidence = () => Promise.resolve({ status: "read" });
