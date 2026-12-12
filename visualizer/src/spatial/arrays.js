@@ -175,9 +175,12 @@ export class ArrayStore {
         // A length its index gives over the cap of a data file is not read; a file is read no further than its stated length.
         if (entry.byte_length > LIMITS.resource) throw new ReplayProblem("size.cap", `${this.file} gives ${path} the length ${entry.byte_length.toLocaleString("en-US")}, over this reader's cap of ${LIMITS.resource.toLocaleString("en-US")} bytes for a data file: it is not read.`, path, `resources.${name}`);
         this.fetched += 1;
-        const buffer = await this.resolver.read(path, { limit: entry.byte_length, signal: controller.signal });
+        // The digest the index gives goes with the read: a resolver given a keep by its page may give a file kept under it
+        // (src/spatial/resolver.js); one held to it here is handed back to be kept (`kept`), where the page asked for that.
+        const buffer = await this.resolver.read(path, { limit: entry.byte_length, signal: controller.signal, sha256: entry.sha256 });
         if (buffer.byteLength !== entry.byte_length) throw new ReplayProblem("resource.length", `${path} is ${buffer.byteLength.toLocaleString("en-US")} bytes; ${this.file} gives ${entry.byte_length.toLocaleString("en-US")}.`, path, `resources.${name}`);
         if ((await sha256(buffer)) !== entry.sha256) throw new ReplayProblem("resource.digest", `${path} does not have the SHA-256 that ${this.file} gives.`, path, `resources.${name}`);
+        if (this.resolver.keeps) await this.resolver.kept(entry.sha256, buffer);
         if (this.delay) await this.delay(name);
         if (controller.signal.aborted) throw controller.signal.reason ?? new DOMException("aborted", "AbortError");
         this.resources.set(name, { buffer, used: ++this.tick });

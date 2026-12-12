@@ -142,6 +142,20 @@ function narrowedBy(fields, low, high, start, part) {
  *  (F11 of the search; their values are words or null). */
 const problemKey = (item) => JSON.stringify([item.code, item.file, item.field].map((part) => [typeof part, part]));
 
+/**
+ * Whether an entity is alive at a time, on a side, from a run's `lifeSpans()`: what `run.alive(entityId, time, side)`
+ * says, compared here with no call of the run (the reader's speed round, point 3); null for a member of a population of
+ * the run, whose life only `run.alive` reads.
+ */
+export function aliveIn(spans, entityId, time, side = "at") {
+  const parts = memberParts(entityId);
+  if (parts && spans.populations.has(parts[0])) return null;
+  if (!(side === "before" ? spans.start < time && time <= spans.end : spans.start <= time && time <= spans.end)) return false;
+  const k = spans.index.get(entityId);
+  if (k === undefined) return false;
+  return side === "before" ? spans.birth[k] < time && time <= spans.death[k] : spans.birth[k] <= time && time < spans.death[k];
+}
+
 export function finiteSaid(problems, infinite) {
   const asked = new Map(); // file -> the fields said of it (finiteUnder finds those over its places)
   for (const item of problems) {
@@ -488,12 +502,20 @@ export class ReplayPackage {
     return { comparison: comparisonId, cases: [...chosen], runs: [a.id, b.id], ...pairedEntries(a.view, b.view) };
   }
 
-  openRun(runId) {
-    if (!this.opened.has(runId)) this.opened.set(runId, this.readRun(runId));
+  /**
+   * A run opened: its view and its array index read and checked, once (a later call gives the same run). `evidence`:
+   * "now" (as before), the document the view's provenance names (its evidence) read and held as every document is before
+   * the run is given; or "later" (the reader's speed round, point 7), the run given without it, so that it can be placed
+   * and its bodies drawn first, and the evidence read when `readEvidence` is asked, or by the run's whole check (verify)
+   * before it says anything. What is said of the evidence is the same in the end (the same problems, word for word);
+   * meanwhile `evidenceState` says "later" or "reading". The first call's choice holds for the run.
+   */
+  openRun(runId, { evidence = "now" } = {}) {
+    if (!this.opened.has(runId)) this.opened.set(runId, this.readRun(runId, { evidence }));
     return this.opened.get(runId);
   }
 
-  async readRun(runId) {
+  async readRun(runId, { evidence = "now" } = {}) {
     const entry = this.runs.find((run) => run.run_id === runId);
     if (!entry) throw new ReplayProblem("run.entry", `${MANIFEST_FILE} has no readable run ${JSON.stringify(runId)}.`, MANIFEST_FILE, "runs");
     const problems = [], notes = [];
@@ -522,9 +544,13 @@ export class ReplayPackage {
     const index = indexData === undefined ? null : checkIndex(add, indexData, entry.replay, runId, entry.view);
     const parameterIds = new Set((Array.isArray(this.manifest.parameters) ? this.manifest.parameters : []).filter((item) => isObject(item) && typeof item.parameter_id === "string").map((item) => item.parameter_id));
     const read = view === undefined ? null : checkView(add, view, index, entry.view, runId, { example: own(this.manifest, "example"), asked: this.manifest.required_capabilities, parameterIds, given: ownValue(entry, "parameters") ?? null });
-    // Every other JSON document the view names is held to the manifest too; a reader reads none that is not listed.
+    // Every other JSON document the view names is held to the manifest too; a reader reads none that is not listed. The
+    // evidence, where it is asked for later, is read then (readEvidence): not here.
+    const reference = read && typeof view.provenance?.reference === "string" ? view.provenance.reference : null;
+    const later = evidence === "later" && reference !== null && reference !== view.events && joinPath(folderOf(entry.view), reference) !== null;
     const beside = new Map();
     for (const name of namedDocuments(view)) {
+      if (later && name === reference) continue;
       const path = joinPath(folderOf(entry.view), name);
       if (path) beside.set(name, { path, raw: await held(path) });
       else add("path.form", `${entry.view}: ${JSON.stringify(name)} is not a path inside the package.`, entry.view);
@@ -547,7 +573,7 @@ export class ReplayPackage {
       else if (data !== undefined) add("events.file", `${eventsFile} is not an object with the run's id (${JSON.stringify(runId)}) and a list of events.`, eventsFile);
     }
     // The document its provenance names (its evidence): read as JSON, as every document is, though nothing of it is drawn.
-    if (read && typeof view.provenance?.reference === "string") document(view.provenance.reference, "provenance.reference");
+    if (reference !== null && !later) document(reference, "provenance.reference");
     // A run with an event needs the reader of events (section 5.6).
     const required = Array.isArray(view?.required_capabilities) ? view.required_capabilities : [];
     if (read && events.length && !required.includes(NAMES.events_capability)) add("capability.undeclared", `${entry.view}: the run has ${events.length} events, which need ${NAMES.events_capability}, and the run does not require it.`, entry.view, "required_capabilities");
@@ -556,7 +582,17 @@ export class ReplayPackage {
     // population's tables is held by the whole check (RunView.verify).
     if (read) for (const [field, words] of memberIdsWrong(eventPlaces(events), read.populations)) add("entity.id", `${eventsFile}: ${field} ${words}.`, eventsFile, field);
     const store = index ? new ArrayStore({ index: indexData, file: entry.replay, resolver: this.resolver }) : null;
-    return new RunView({ pkg: this, entry, view: isObject(view) ? view : null, index, read, store, problems, notes, rowsHeld, events: { all: events, sound, file: eventsFile } });
+    const run = new RunView({ pkg: this, entry, view: isObject(view) ? view : null, index, read, store, problems, notes, rowsHeld, events: { all: events, sound, file: eventsFile } });
+    // The evidence left for later: read, held to the manifest and parsed as above, its problems said in the run's list.
+    if (later) {
+      run.evidenceLater = async () => {
+        const path = joinPath(folderOf(entry.view), reference);
+        beside.set(reference, { path, raw: await held(path) });
+        document(reference, "provenance.reference");
+        return { status: "read" };
+      };
+    }
+    return run;
   }
 }
 
@@ -2091,6 +2127,28 @@ export class RunView {
     return grid.rowInto(segment, row, { level, box, member, into, none });
   }
 
+  /**
+   * One saved row of a field given on a grid at a level as views of its chunks' own numbers, with no copy, and its masks
+   * the same (GridField.rowView): what fieldRow copies cell by cell, for a view that uploads each chunk as it stands (the
+   * reader's speed round, point 6). { status: "read", size, level, sampleTime, per, member, dtype, values, validity,
+   * present }; loading, or why none, as fieldRow says.
+   */
+  fieldRowView(fieldId, segment, row, { level = 0, member = 0 } = {}) {
+    const grid = this.grids.get(fieldId);
+    if (!grid) return { status: "unavailable", why: "no_field", reason: `The run has no readable samples of a field ${JSON.stringify(fieldId)}.` };
+    return grid.rowView(segment, row, { level, member });
+  }
+
+  /**
+   * Which cells of a field's grid at a level hold another number in fieldRow's 32 bits at row `b` than at row `a` of one
+   * segment (GridField.rowChanges): { status: "read", count, changed, low, high }, so that a view uploads only those.
+   */
+  fieldRowChanges(fieldId, segment, a, b, { level = 0, member = 0, none = NaN } = {}) {
+    const grid = this.grids.get(fieldId);
+    if (!grid) return { status: "unavailable", why: "no_field", reason: `The run has no readable samples of a field ${JSON.stringify(fieldId)}.` };
+    return grid.rowChanges(segment, a, b, { level, member, none });
+  }
+
   // ---- what models a part, and a body's model (revision 2.0, step 8: modelled.js)
 
   /**
@@ -2267,9 +2325,53 @@ export class RunView {
    * run's start and a null death its end, which is shown. On the side `before` it is the limit from the left: alive
    * at its own death time, not yet at its own birth time, and not at the run's start.
    */
+  /**
+   * Read the run's evidence where it was left for later (openRun's `evidence: "later"`), once: resolves to
+   * { status: "read" } once it is read and held as readRun holds it, its problems said in the run's list (at its end, where
+   * readRun says them among the rest). A run whose evidence was read as it opened resolves at once.
+   */
+  readEvidence() {
+    if (!this.evidenceRead) {
+      this.evidenceRead = (this.evidenceLater ? this.evidenceLater() : Promise.resolve({ status: "read" })).then(
+        (done) => ((this.evidenceDone = "read"), done),
+        (error) => {
+          this.evidenceDone = "failed";
+          throw error;
+        },
+      );
+    }
+    return this.evidenceRead;
+  }
+
+  /** Where the run's evidence stands: "now" (read as the run opened), "later" (not asked yet), "reading", or "read". */
+  get evidenceState() {
+    if (!this.evidenceLater) return "now";
+    if (!this.evidenceRead) return "later";
+    return this.evidenceDone ?? "reading";
+  }
+
   alive(entityId, time, side = "at") {
     const inRun = side === "before" ? this.start < time && time <= this.end : this.start <= time && time <= this.end;
     return inRun && this.lives(entityId, time, side);
+  }
+
+  /**
+   * Each declared entity's life as an interval of the run's times, worked out once a run (the reader's speed round,
+   * point 3), so that whether a body is alive at a time is a comparison its caller makes (`aliveIn`) and not a call a
+   * body a frame: { start, end, ids, index: Map(id -> place), birth: Float64Array, death: Float64Array }, a null birth
+   * -Infinity and a null death Infinity. A member of a population has none here (its life is its row of the table in
+   * force, read by `alive`): `aliveIn` says null of it, and of an id the run does not hold as an entity, false.
+   */
+  lifeSpans() {
+    if (this.spans) return this.spans;
+    const lives = this.read?.lives ?? new Map(), ids = [...lives.keys()], birth = new Float64Array(ids.length), death = new Float64Array(ids.length);
+    for (const [k, id] of ids.entries()) {
+      const life = lives.get(id);
+      birth[k] = life.birth_s === null ? -Infinity : life.birth_s;
+      death[k] = life.death_s === null ? Infinity : life.death_s;
+    }
+    this.spans = Object.freeze({ start: this.start, end: this.end, ids, index: new Map(ids.map((id, k) => [id, k])), birth, death, populations: new Set(this.populations.keys()) });
+    return this.spans;
   }
 
   /**
@@ -2389,6 +2491,148 @@ export class RunView {
   }
 
   /**
+   * `framesAt` in one pass (the reader's speed round, point 2), beside it: the same arguments, the same arrays written and
+   * the same answer, bit for bit, with the same rows read, the same resources put in `needs` and `keep` and the same
+   * problems noted; but each phase track's value for its first entity is read in one pass (phasesOnce): each stream's
+   * segment and place found once, and no call of `entitiesAt` for a track. `framesAt` stays as it was (each phase track
+   * read by a call of `entitiesAt`, which the parity file counts); this is held to it bit for bit
+   * (tests/spatial_reader_speed.test.mjs).
+   */
+  framesAtOnce(time, side = "at", { positions = null, orientations = null, valid = null, needs = null, keep = null, frames = null } = {}) {
+    const layout = (this.frameLayout ??= frameLayoutOf(this)), count = layout.ids.length;
+    positions ??= this.framePositions ??= new Float64Array(3 * count);
+    orientations ??= this.frameOrientations ??= new Float64Array(4 * count);
+    valid ??= this.frameValid ??= new Uint8Array(count);
+    const plan = frames ? framePlanOf(this, layout, frames) : null;
+    let loading = false;
+    const poses = layout.poseTracks.map((track, t) => {
+      if (plan && !plan.poses[t]) return null;
+      const at = this.posesAt(track, time, side, needs, keep);
+      if (at.status === "loading") loading = true;
+      return at.positions ? at : null;
+    });
+    // Each phase track's value for its first entity, read in one pass (phasesOnce): each stream's segment and place found
+    // once, and no call of entitiesAt for a track (the reader's speed round, point 2).
+    if (this.phasesOnce(layout, plan, time, side, needs, keep)) loading = true;
+    const phaseValue = layout.phaseValue, phaseValid = layout.phaseValid;
+    if (plan) for (const k of plan.others) valid[k] = 0;
+    const local = layout.local, scratch = layout.scratch;
+    for (const k of plan ? plan.order : layout.order) {
+      const how = layout.how[k], parent = layout.parent[k];
+      valid[k] = 0;
+      if (how.kind === "none" || parent === -2 || (parent >= 0 && !valid[parent])) continue;
+      if (how.kind === "static") {
+        local.set(how.position, 0);
+        local.set(how.orientation, 3);
+      } else if (how.kind === "pose") {
+        const at = poses[how.track];
+        if (!at || !at.valid[how.entity]) continue;
+        for (let n = 0; n < 3; n += 1) local[n] = at.positions[3 * how.entity + n];
+        for (let n = 0; n < 4; n += 1) local[3 + n] = at.orientations[4 * how.entity + n];
+      } else {
+        if (!phaseValid[how.track]) continue;
+        phaseAttachmentInto(how.attachment, phaseValue[how.track], local, 0, local, 3, scratch);
+      }
+      if (parent === -1) composeInto(WORLD_PLACE, 0, WORLD_TURN, 0, local, 0, local, 3, positions, 3 * k, orientations, 4 * k);
+      else composeInto(positions, 3 * parent, orientations, 4 * parent, local, 0, local, 3, positions, 3 * k, orientations, 4 * k);
+      valid[k] = 1;
+    }
+    return { status: loading ? "loading" : "read", ids: layout.ids, count, positions, orientations, valid };
+  }
+
+  /**
+   * Each phase track's value for its first entity at a time, for framesAtOnce, in one pass: { layout.phaseValue,
+   * layout.phaseValid } written in place (1 where `entitiesAt` would give the track's first entity a value), the tracks
+   * a plan leaves out not read. Each stream's segment and place (segmentAt, locate) are found once for all its tracks;
+   * each track's rows are read by the reader's own row kernel (entityRow) and its value is the one `entitiesAt` gives,
+   * by the same steps in the same order (entityRows): the same rows read, the same resources put in `needs` and `keep`,
+   * the same problems noted, the same 64-bit number. A track this pass does not read (not on entities, of a population,
+   * of more than one array, of more than one number a row, or turned along an arc) is read by `entitiesAt`, as before.
+   * Returns whether something it needs is not read.
+   */
+  phasesOnce(layout, plan, time, side, needs, keep) {
+    const count = layout.phaseTracks.length;
+    const value = (layout.phaseValue ??= new Float64Array(count)), ok = (layout.phaseValid ??= new Uint8Array(count));
+    const places = (layout.streamPlaces ??= new Map());
+    places.clear();
+    let loading = false;
+    const byTrack = (t, id) => {
+      const at = this.entitiesAt(id, time, side, { needs, keep });
+      if (at.status === "loading") loading = true;
+      if (at.values && at.valid[0]) (value[t] = at.values[0]), (ok[t] = 1);
+    };
+    for (let t = 0; t < count; t += 1) {
+      ok[t] = 0;
+      if (plan && !plan.phases[t]) continue;
+      const id = layout.phaseTracks[t], track = this.tracks.get(id), role = track?.role;
+      if (!(track && track.axis === "entity" && !track.population && Object.keys(track.layout).length === 1 && track.layout[role] === 1)) {
+        byTrack(t, id);
+        continue;
+      }
+      // The stream's segment, found once for every track on the stream; the place of the time among its samples, once.
+      let place = places.get(track.stream);
+      if (!place) places.set(track.stream, (place = { segment: this.segmentAt(track.stream, time, side), where: undefined, problem: null }));
+      const segment = place.segment;
+      if (!segment) continue; // nothing was recorded at this time
+      const entry = track.entries.get(segment.id);
+      if (!entry) continue; // the track has nothing recorded in this stretch
+      const policy = entry.policy[role];
+      if (policy === "slerp") {
+        byTrack(t, id);
+        continue;
+      }
+      if (place.where === undefined && !place.problem) {
+        try {
+          place.where = this.locate(segment, time, needs, keep);
+        } catch (error) {
+          if (!(error instanceof ReplayProblem)) throw error;
+          place.problem = error;
+        }
+      }
+      if (place.problem) {
+        this.note(place.problem); // as entitiesAt notes it for each track (a problem is said once)
+        continue;
+      }
+      const where = place.where;
+      if (!where) {
+        loading = true;
+        continue;
+      }
+      if (where.outside) continue;
+      try {
+        const exact = where.next === undefined, terminal = segment.leftLimit && where.row === segment.rows - 1;
+        let status, first, second = null;
+        if (exact && side === "before" && policy === "hold" && where.row > 0 && !terminal) {
+          status = "held";
+          first = this.entityRow(track, entry, where.row - 1, needs, keep);
+        } else {
+          first = this.entityRow(track, entry, where.row, needs, keep);
+          if (exact) status = "saved";
+          else if (policy === "sample_only") continue;
+          else if (policy === "hold") status = "held";
+          else if (where.time1 - where.time0 > entry.policy.max_gap_s) continue;
+          else {
+            status = "interpolated";
+            second = first ? this.entityRow(track, entry, where.next, needs, keep) : null;
+          }
+        }
+        if (!first || (status === "interpolated" && !second)) {
+          loading = true;
+          continue;
+        }
+        if (!this.lives(track.entities[0], time, side)) continue;
+        if ((first.mask !== null && first.mask[0] === 0) || (second !== null && second.mask !== null && second.mask[0] === 0)) continue;
+        value[t] = status === "interpolated" ? first.values[0] + where.u * (second.values[0] - first.values[0]) : first.values[0];
+        ok[t] = 1;
+      } catch (error) {
+        if (!(error instanceof ReplayProblem)) throw error;
+        this.note(error);
+      }
+    }
+    return loading;
+  }
+
+  /**
    * Every phase track of the run at a time, typed (the scale round: a turning part's angle, for many bodies): each
    * track's value for each of its entities, by its own policy as `sample` reads it, in the run's order of tracks and each
    * track's order of entities:
@@ -2452,6 +2696,99 @@ export class RunView {
     }
     // A static array of the entry (a curve's material coordinates) is read whole.
     for (const id of Object.values(entry.statics ?? {})) for (const chunk of this.store.descriptor(id).chunks) (this.store.isRead(chunk.resource) ? keep : needs).add(chunk.resource);
+  }
+
+  /**
+   * Every track's touch and every domain's at a time, at once (the reader's speed round, point 1): what they need is put
+   * in `needs` and what they read from in `keep`, as `touch` of each track and each domain's own touch would put them.
+   * Returns whether nothing about the time changed since the last call: `true` where every stream stands in the segment
+   * it stood in, on a saved row or between two as it stood, the rows about the time (the row it stands on or after, the
+   * one before and the one after) lie in the chunks they lay in for every array of the segment's tracks (and its times),
+   * on the same side, every domain is in the same epoch and holds as many static arrays read whole, and every resource
+   * kept then is still read: then no track is touched, and `keep` is given the resources kept then. Else every track and
+   * domain is touched, and `false`. A touch of a row's chunks reads only rows about the time, and only by which chunk
+   * holds them; so two times with the same rows' chunks touch the same resources (the rule is written out in
+   * touchKey). A run of populations (whose members' tables are touched by their lives), a time outside what a stream
+   * recorded, and a time whose stream's times are not read yet, are touched whole every time. Nothing is let go here:
+   * a resource kept then and let go since is touched again, and needed. `slot` names whose last call it is: "frame" (the
+   * default) for the time placed; another (the view's prefetch, "ahead") keeps a last call of its own, so that asking
+   * ahead of the playhead does not make the next frame touch whole.
+   */
+  touchAll(time, side = "at", needs = new Set(), keep = new Set(), slot = "frame") {
+    const own = slot === "frame" ? null : (this.touchSlots ??= new Map()).get(slot) ?? this.touchSlots.set(slot, { last: null, keys: null }).get(slot);
+    const last = own ? own.last : this.touchedLast, key = this.touchKey(time, side, last?.key ?? null, own);
+    if (key !== null && last && key === last.key) {
+      let held = true;
+      for (const name of last.keep) if (!this.store.isRead(name)) held = false;
+      if (held) {
+        for (const name of last.keep) keep.add(name);
+        return true;
+      }
+    }
+    const wanted = new Set(), kept = new Set();
+    for (const id of this.tracks.keys()) this.touch(id, time, side, wanted, kept);
+    for (const domain of this.domains.values()) domain.touch(time, side, wanted, kept);
+    for (const name of wanted) needs.add(name);
+    for (const name of kept) keep.add(name);
+    const stored = key !== null && !wanted.size ? { key, keep: kept } : null;
+    if (own) own.last = stored;
+    else this.touchedLast = stored;
+    return false;
+  }
+
+  /**
+   * Where the run stands at a time for `touchAll`, as one number array kept by the run and written in place (two kept,
+   * one the last call's, `last`, so that nothing is made at a frame); null where it cannot be said without touching. For
+   * each stream: its segment's place among its segments (-1: none), whether the time lies between two saved rows, and the
+   * cell of the segment's cuts (every chunk's first row, of its times and of every array of its tracks' entries in it)
+   * that holds the row before, the row, and the row after. Rows in one cell lie in one chunk of every such array, so a
+   * touch that reads rows about the time reads the same chunks. For each domain: its epoch's place, and how many static
+   * arrays it holds read whole (a domain touches only those it does not hold). Then the side.
+   */
+  touchKey(time, side, last, slot = null) {
+    if (this.populations.size || !this.store) return null;
+    const plan = (this.touchPlan ??= touchPlanOf(this));
+    const pair = () => [new Float64Array(plan.length), new Float64Array(plan.length)];
+    const keys = slot ? (slot.keys ??= pair()) : (this.touchKeys ??= pair());
+    const key = keys[0] === last ? keys[1] : keys[0];
+    let at = 0;
+    for (const { stream, cuts } of plan.streams) {
+      const segment = this.segmentAt(stream, time, side);
+      if (!segment) {
+        key.fill(-1, at, at + 5);
+        at += 5;
+        continue;
+      }
+      let where;
+      try {
+        where = this.locate(segment, time, null, null);
+      } catch (error) {
+        if (!(error instanceof ReplayProblem)) throw error;
+        return null; // touched whole, where the problem is said
+      }
+      if (!where || where.outside) return null;
+      const bounds = cuts.get(segment.id);
+      key[at] = this.streams.get(stream).segments.indexOf(segment);
+      key[at + 1] = where.next === undefined ? 0 : 1;
+      key[at + 2] = cellOf(bounds, where.row - 1);
+      key[at + 3] = cellOf(bounds, where.row);
+      key[at + 4] = cellOf(bounds, where.row + 1);
+      at += 5;
+    }
+    for (const domain of this.domains.values()) {
+      const epoch = domain.epochAt(time, side);
+      key[at] = epoch ? domain.epochs.indexOf(epoch) : -1;
+      key[at + 1] = domain.wholes.size;
+      at += 2;
+    }
+    key[at] = side === "before" ? 1 : 0;
+    // The same as the last only where every number is: compared here, so that the caller compares the arrays by identity.
+    if (last && last !== key && last.length === key.length) {
+      let same = true;
+      for (let n = 0; n < key.length && same; n += 1) same = key[n] === last[n];
+      if (same) return last;
+    }
+    return key;
   }
 
   /**
@@ -2582,6 +2919,8 @@ export class RunView {
     const store = this.store;
     if (!store) return;
     const check = (this.check = { state: "checking", done: 0, total: fieldCells(this), longest: 0, held: new Map(), problems: this.problems });
+    // The evidence left for later is read first: the check says nothing before it holds every document.
+    await this.readEvidence();
     const pacer = new Pacer({ slice, pause, signal, onStep: (done) => onProgress?.({ done: (check.done = done), total: check.total }) });
     // A problem said refuses the run from that moment, and so does a field's row found failing (verifyGrids, failed), before
     // its words are said once the field's rows are all read: a page stops drawing the run, and says why once the check ends.
@@ -2978,6 +3317,44 @@ function frameLayoutOf(run) {
   }
   for (const k of order) if (parent[k] >= 0 && order.indexOf(parent[k]) > order.indexOf(k)) parent[k] = -2; // a loop
   return { ids, place, how, parent, order, poseTracks, phaseTracks, local: new Float64Array(7), scratch: new Float64Array(14) };
+}
+
+/**
+ * What `touchKey` reads of a run, made once: for each of its streams, each segment's cuts (an Int32Array, in increasing
+ * order, of the first row of every chunk of the segment's times and of every array of every track's entry in that
+ * segment); and the length of the key (five numbers a stream, two a domain, and the side).
+ */
+function touchPlanOf(run) {
+  const streams = [];
+  for (const [stream, read] of run.streams) {
+    // A stream no track is on (a field's, an exchange's) is touched by no track, and is not read here.
+    if (![...run.tracks.values()].some((track) => track.stream === stream)) continue;
+    const cuts = new Map();
+    for (const segment of read.segments) {
+      const firsts = new Set();
+      const ids = [segment.timeId];
+      for (const track of run.tracks.values()) {
+        if (track.stream !== stream) continue;
+        const entry = track.entries.get(segment.id);
+        if (entry) ids.push(...Object.values(entry.arrays));
+      }
+      for (const id of ids) for (const chunk of run.store.descriptor(id)?.chunks ?? []) firsts.add(chunk.row_start);
+      cuts.set(segment.id, Int32Array.from([...firsts].sort((a, b) => a - b)));
+    }
+    streams.push({ stream, cuts });
+  }
+  return { streams, length: 5 * streams.length + 2 * run.domains.size + 1 };
+}
+
+/** Which cell of a segment's cuts holds a row: the place of the last cut at or before it (-1 before the first). */
+function cellOf(cuts, row) {
+  let low = 0, high = cuts.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (cuts[middle] <= row) low = middle + 1;
+    else high = middle;
+  }
+  return low - 1;
 }
 
 /**
