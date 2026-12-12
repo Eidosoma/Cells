@@ -139,8 +139,16 @@ export class Outline {
   }
 
   /**
+   * What is outlined to be found again at the next `set`, though none of its ids changed: where what draws a part did
+   * (a body model's threads once their forms are drawn: VIEWER_AND_PACKAGER.md, section 19.10).
+   */
+  again() {
+    this.key = null;
+  }
+
+  /**
    * Outline: `hover`, the id under the pointer; `chosen`, the id chosen; `marked`, what an entry applies to ({ arm, ids }
-   * of entities), or null. Found again only where one of them changed.
+   * of entities), or null. Found again only where one of them changed (or `again` was asked).
    */
   set(arms, { hover, chosen, marked }) {
     const key = `${hover}\n${chosen}\n${marked ? `${marked.arm.run.id}:${[...marked.ids].join(",")}` : ""}\n${arms.map((arm) => arm.scene?.group?.uuid).join(",")}`;
