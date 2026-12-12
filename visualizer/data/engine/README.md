@@ -209,6 +209,14 @@ law is not. Three declaration lines moved (`cells.kind.transporter@1`,
 `cells.operator.continuum_field_exchange@1` and `cells.operator.local_species_reactions@1`). Its
 rename map is the same as the first 10 December one's.
 
+The 12 December refresh uses clean main revision `7813b80b97baaff8c53555ad4c112ceb907eb836`, after
+revision 2.0 of the spatial replay and the FR-89 float64 fix (D499), with D498's record of the merges
+of 10 and 11 December. Its export is the 11 December one's but for the revision it states: 75 laws,
+six kinds, 37 operators and 14 active models, no declaration changed and no line moved, although
+fifteen files under `src/` changed (none added, removed or renamed): the host's speed-ups, the FR-89
+fix and the replay's recorder, which is not a declared piece. Its rename map is the same as the
+11 December one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
