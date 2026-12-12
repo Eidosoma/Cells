@@ -87,6 +87,38 @@ function boxOf(store, id, row, box, member, Typed, needs, into = null) {
   return out;
 }
 
+/**
+ * One array's chunks at a row as views of the store's own typed arrays, with no copy (the reader's speed round, point 6):
+ * [{ low: [z, y, x], extent: [z, y, x], values }] of each chunk that holds the row (each brick's, or the row's whole grid),
+ * `values` over the chunk's cells in C order (x fastest), `per` numbers a cell. A chunk not read yet has its resource put
+ * in `needs`, and no part.
+ */
+function partsOf(store, id, row, needs) {
+  const d = store.descriptor(id), layout = brickedShape(d.axes, d.shape), per = layout.per, bricks = Array.isArray(d.bricks) ? d.bricks : null;
+  const out = [];
+  for (const k of chunksIn(store, id, row, layout.grid.map((n) => [0, n]))) {
+    const chunk = d.chunks[k];
+    if (!store.isRead(chunk.resource)) {
+      needs.add(chunk.resource);
+      continue;
+    }
+    const values = store.chunk(id, k), low = bricks ? chunk.brick.map((b, a) => b * bricks[a]) : [0, 0, 0];
+    const extent = bricks ? brickExtent(layout.grid, bricks, chunk.brick) : layout.grid, size = extent[0] * extent[1] * extent[2] * per;
+    const base = (row - chunk.row_start) * size;
+    out.push({ low, extent, values: values.subarray(base, base + size) });
+  }
+  return out;
+}
+
+/** The part of `parts` (partsOf) that holds a cell, and the cell's place in it: [part, n], or null. */
+function partAt(parts, z, y, x) {
+  for (const part of parts) {
+    const [lz, ly, lx] = part.low, [ez, ey, ex] = part.extent;
+    if (z >= lz && z < lz + ez && y >= ly && y < ly + ey && x >= lx && x < lx + ex) return [part, ((z - lz) * ey + (y - ly)) * ex + (x - lx)];
+  }
+  return null;
+}
+
 /** The reader of one field given on a grid: its track's entries, each held by both validators' checks, by segment. */
 export class GridField {
   constructor(run, field, track, entries) {
@@ -345,6 +377,84 @@ export class GridField {
     if (needs.size) return { status: "loading", resources: [...needs] };
     for (let n = 0; n < count; n += 1) if ((present && !present[n]) || (masks && !masks[n])) into[n] = none;
     return { status: "read", size, low: [x0, y0, z0], level: read.factor, sampleTime: times ? times.values[times.offset] : null };
+  }
+
+  /**
+   * One saved row at a level, as views of the chunks' own numbers, with no copy (the reader's speed round, point 6: what
+   * rowInto copies, cell by cell, into the view's array): { status: "read", size, level, sampleTime, per, member, dtype,
+   * values, validity, present }, `size` the level's cells along x, y and z; `values` its chunks at the row, each { low,
+   * extent, values } (partsOf: a brick's, or the whole grid's), the member's number of a cell at `per` x the cell's
+   * place + `member`; `validity` and `present` the same of the row's mask and the grid's present mask, or null where the
+   * entry has none. A cell is the value rowInto writes where both masks hold 1 there, and its `none` elsewhere; a value of
+   * 64 bits is the number rowInto rounds to 32. The views are the store's own: their numbers never change, and holding one
+   * keeps its resource's bytes in memory after the store lets go of them (let go of it at the next row). Loading, or why
+   * none, as rowInto says.
+   */
+  rowView(segment, row, { level = 0, member = 0 } = {}) {
+    const entry = this.entries.get(segment);
+    if (!entry) return unavailable("no_segment", `The field's samples have no segment ${JSON.stringify(segment)}.`);
+    const read = this.levelOf(entry, level);
+    if (!read) return unavailable("no_level", `The field has no level ${level} in this segment.`);
+    const store = this.run.store, rows = store.descriptor(read.value).shape[0];
+    if (!(Number.isInteger(row) && row >= 0 && row < rows)) return unavailable("no_row", `The segment ${JSON.stringify(segment)} has no saved row ${row}.`);
+    const needs = new Set(), segmentAt = this.run.streams.get(this.track.stream_id)?.segments.find((one) => one.id === segment), times = segmentAt ? store.row(segmentAt.timeId, row) : null;
+    if (segmentAt && !times) needs.add(store.resourceOf(segmentAt.timeId, store.chunkOf(segmentAt.timeId, row)));
+    let values, validity, present;
+    try {
+      values = partsOf(store, read.value, row, needs);
+      validity = read.validity ? partsOf(store, read.validity, row, needs) : null;
+      present = read.present ? partsOf(store, read.present, 0, needs) : null;
+    } catch (error) {
+      if (!(error instanceof ReplayProblem)) throw error;
+      this.run.note(error);
+      return unavailable("unread", `The field's samples cannot be read: ${error.says}`);
+    }
+    if (needs.size) return { status: "loading", resources: [...needs] };
+    const d = store.descriptor(read.value), per = brickedShape(d.axes, d.shape).per;
+    return { status: "read", size: [read.cells[2], read.cells[1], read.cells[0]], level: read.factor, sampleTime: times ? times.values[times.offset] : null, per, member, dtype: d.dtype, values, validity, present };
+  }
+
+  /**
+   * Which cells of the level's grid hold another number, in rowInto's 32 bits (with `none` where a value is not given),
+   * at row `b` than at row `a` of one segment (the reader's speed round, point 6: so that a view uploads only those):
+   * { status: "read", count, changed: Uint8Array over the cells in C order (1: changed), low: [x, y, z], high: [x, y, z]
+   * (the box of the changed cells, high excluded; [0, 0, 0] both where none changed) }. Compared bit for bit: +0 and -0,
+   * and a value and `none`, differ; a cell not given at either row is the same. Read from the chunks in place: nothing is
+   * copied. Loading, or why none, as rowView says of either row.
+   */
+  rowChanges(segment, a, b, { level = 0, member = 0, none = NaN } = {}) {
+    const first = this.rowView(segment, a, { level, member }), second = this.rowView(segment, b, { level, member });
+    for (const found of [first, second]) if (found.status !== "read") return found;
+    const [nx, ny, nz] = first.size, per = first.per, changed = new Uint8Array(nx * ny * nz), word = new Float32Array(2), bits = new Uint32Array(word.buffer);
+    const low = [nx, ny, nz], high = [0, 0, 0];
+    let count = 0;
+    const cellOf = (found, z, y, x) => {
+      const at = partAt(found.values, z, y, x), mask = found.validity ? partAt(found.validity, z, y, x) : null, given = found.present ? partAt(found.present, z, y, x) : null;
+      if ((given && !given[0].values[given[1]]) || (mask && !mask[0].values[mask[1]])) return none;
+      return at[0].values[at[1] * per + member];
+    };
+    for (const part of first.values) {
+      const [lz, ly, lx] = part.low, [ez, ey, ex] = part.extent, other = second.values.find((one) => one.low[0] === lz && one.low[1] === ly && one.low[2] === lx);
+      const plain = !first.validity && !first.present && other;
+      for (let z = lz; z < lz + ez; z += 1) {
+        for (let y = ly; y < ly + ey; y += 1) {
+          for (let x = lx, n = ((z - lz) * ey + (y - ly)) * ex; x < lx + ex; x += 1, n += 1) {
+            if (plain) (word[0] = part.values[n * per + member]), (word[1] = other.values[n * per + member]);
+            else (word[0] = cellOf(first, z, y, x)), (word[1] = cellOf(second, z, y, x));
+            if (bits[0] === bits[1]) continue;
+            changed[(z * ny + y) * nx + x] = 1;
+            count += 1;
+            if (x < low[0]) low[0] = x;
+            if (y < low[1]) low[1] = y;
+            if (z < low[2]) low[2] = z;
+            if (x + 1 > high[0]) high[0] = x + 1;
+            if (y + 1 > high[1]) high[1] = y + 1;
+            if (z + 1 > high[2]) high[2] = z + 1;
+          }
+        }
+      }
+    }
+    return { status: "read", count, changed, low: count ? low : [0, 0, 0], high: count ? high : [0, 0, 0] };
   }
 
   /**

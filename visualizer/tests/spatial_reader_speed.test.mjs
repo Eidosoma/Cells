@@ -9,6 +9,8 @@
 //   4. The exchange's sums from the run's start kept as they go (ExchangeReader.cellsSoFar, under `cells`), against
 //      cellsAll (every row of the stretch summed, as `cells` did).
 //   5. readPlacesMany, every body's places in one pass, against readPlaces of each.
+//   6. fieldRowView (a grid's row as views of its chunks) and fieldRowChanges (the cells that changed between two rows),
+//      against fieldRow (each cell copied into the view's array).
 //
 // The packages are the conformance fixtures (tools/make_replay_fixtures.py), each packed as the parity file packs it, and
 // three packed into small chunks (so that rows about a time lie in other chunks often). About a minute under load: it
@@ -384,4 +386,111 @@ test("readPlacesMany gives each body the places readPlaces gives it, bit for bit
   const many = await readPlacesMany(run, sources);
   many[3].xyz[7] = after(many[3].xyz[7]);
   assert.ok(!samePlaces(many[3], await readPlaces(run, sources[3])), "a place planted a step off is found");
+});
+
+/** What a view makes of fieldRowView's answer over a box (or the whole grid), as fieldRow writes it: each cell's number in
+ *  32 bits, `none` where a mask says it is not given. The view's own work, written here to hold the reader's answer. */
+function fromView(found, box, none) {
+  const [nx, ny, nz] = found.size, [[z0, z1], [y0, y1], [x0, x1]] = box ? [2, 1, 0].map((a, k) => [Math.max(0, box.low[a]), Math.min([nz, ny, nx][k], box.high[a])]) : [[0, nz], [0, ny], [0, nx]];
+  const out = new Float32Array(Math.max(0, (z1 - z0) * (y1 - y0) * (x1 - x0)));
+  const at = (parts, z, y, x) => {
+    for (const part of parts) {
+      const [lz, ly, lx] = part.low, [ez, ey, ex] = part.extent;
+      if (z >= lz && z < lz + ez && y >= ly && y < ly + ey && x >= lx && x < lx + ex) return part.values[((z - lz) * ey + (y - ly)) * ex + (x - lx)];
+      if (part === parts[parts.length - 1]) break;
+    }
+    return undefined;
+  };
+  let n = 0;
+  for (let z = z0; z < z1; z += 1) {
+    for (let y = y0; y < y1; y += 1) {
+      for (let x = x0; x < x1; x += 1, n += 1) {
+        let value;
+        for (const part of found.values) {
+          const [lz, ly, lx] = part.low, [ez, ey, ex] = part.extent;
+          if (z >= lz && z < lz + ez && y >= ly && y < ly + ey && x >= lx && x < lx + ex) value = part.values[(((z - lz) * ey + (y - ly)) * ex + (x - lx)) * found.per + found.member];
+        }
+        const masked = (found.present && !at(found.present, z, y, x)) || (found.validity && !at(found.validity, z, y, x));
+        out[n] = masked ? none : value;
+      }
+    }
+  }
+  return out;
+}
+
+/** The cells of two of fieldRow's arrays whose 32 bits differ: { count, changed, low, high } as fieldRowChanges says them. */
+function changesOf(a, b, [nx, ny, nz]) {
+  const x = new Uint32Array(a.buffer, a.byteOffset, a.length), y = new Uint32Array(b.buffer, b.byteOffset, b.length), changed = new Uint8Array(a.length), low = [nx, ny, nz], high = [0, 0, 0];
+  let count = 0;
+  for (let n = 0; n < a.length; n += 1) {
+    if (x[n] === y[n]) continue;
+    changed[n] = 1;
+    count += 1;
+    const cx = n % nx, cy = Math.floor(n / nx) % ny, cz = Math.floor(n / (nx * ny));
+    [cx, cy, cz].forEach((c, k) => ((low[k] = Math.min(low[k], c)), (high[k] = Math.max(high[k], c + 1))));
+  }
+  return { count, changed, low: count ? low : [0, 0, 0], high: count ? high : [0, 0, 0] };
+}
+
+/** Each grid field's row read by fieldRow and by fieldRowView at every segment, row, level and member, and the changes of
+ *  each row from the one before and from the first: where they differ, say so. Returns { wrong, rows }. */
+async function sweepGrids(run, { changes = (fieldId, ...rest) => run.fieldRowChanges(fieldId, ...rest) } = {}) {
+  run.store.budget = Infinity;
+  await Promise.all(Object.keys(run.store.index.resources).map((name) => run.store.read(name).catch(() => {})));
+  let wrong = null, rows = 0;
+  for (const [fieldId, grid] of run.grids) {
+    for (const [segment, entry] of grid.entries) {
+      const count = run.store.descriptor(entry.arrays.value).shape[0], per = run.store.descriptor(entry.arrays.value).shape.length > 4 ? run.store.descriptor(entry.arrays.value).shape.at(-1) : 1;
+      for (let level = 0; level <= (entry.levels?.length ?? 0); level += 1) {
+        for (let member = 0; member < per; member += 1) {
+          for (const none of [NaN, -1]) {
+            const outs = [];
+            for (let row = 0; row < count; row += 1) {
+              const found = run.fieldRowView(fieldId, segment, row, { level, member });
+              if (found.status !== "read") continue;
+              const [nx, ny, nz] = found.size, box = { low: [1, 0, 1], high: [nx - 1, ny, nz - 1] };
+              for (const asked of [null, box]) {
+                const cells = asked ? (nx - 2) * ny * (nz - 2) : nx * ny * nz, into = new Float32Array(Math.max(0, cells));
+                const written = run.fieldRow(fieldId, segment, row, { level, member, into, none, box: asked });
+                if (written.status !== "read" || !sameBits(into, fromView(found, asked, none))) wrong ??= `${fieldId} ${segment} row ${row} level ${level} member ${member}${asked ? ", a box" : ""}`;
+                if (!asked) outs.push(into);
+              }
+              rows += 1;
+              for (const other of [row - 1, 0]) {
+                if (other < 0 || other >= outs.length - 1) continue;
+                const said = changes(fieldId, segment, other, row, { level, member, none }), whole = changesOf(outs[other], outs[row], found.size);
+                if (said.status !== "read" || said.count !== whole.count || !sameBits(said.changed, whole.changed) || said.low.join() !== whole.low.join() || said.high.join() !== whole.high.join()) wrong ??= `${fieldId} ${segment} changes ${other} to ${row} level ${level}`;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  return { wrong, rows };
+}
+
+test("a grid's row as views of its chunks, and the cells that changed between two rows, are what fieldRow writes, bit for bit, at every row, level, member and box (point 6)", async () => {
+  let rows = 0;
+  for (const name of PACKAGES) {
+    for (const run of await runsOf(name)) {
+      if (!run.grids?.size) continue;
+      const found = await sweepGrids(run);
+      assert.equal(found.wrong, null, `${name} ${run.id}: ${found.wrong}`);
+      rows += found.rows;
+    }
+  }
+  assert.ok(rows > 50, `${rows} rows`);
+  // Planted: changes compared as numbers, not as their bits (a cell not given at both rows, NaN, said changed; -0 and +0
+  // said the same), are found.
+  const [run] = await runsOf("field-grid");
+  const planted = (fieldId, segment, a, b, options) => {
+    const one = run.fieldRowView(fieldId, segment, a, options), two = run.fieldRowView(fieldId, segment, b, options);
+    if (one.status !== "read" || two.status !== "read") return one;
+    const x = fromView(one, null, options.none), y = fromView(two, null, options.none), changed = new Uint8Array(x.length);
+    let count = 0;
+    for (let n = 0; n < x.length; n += 1) if (x[n] !== y[n]) (changed[n] = 1), (count += 1);
+    return { status: "read", count, changed, low: [0, 0, 0], high: [0, 0, 0] };
+  };
+  assert.notEqual((await sweepGrids(run, { changes: planted })).wrong, null, "changes compared as numbers are found");
 });

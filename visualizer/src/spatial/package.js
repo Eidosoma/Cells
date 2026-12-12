@@ -2105,6 +2105,28 @@ export class RunView {
     return grid.rowInto(segment, row, { level, box, member, into, none });
   }
 
+  /**
+   * One saved row of a field given on a grid at a level as views of its chunks' own numbers, with no copy, and its masks
+   * the same (GridField.rowView): what fieldRow copies cell by cell, for a view that uploads each chunk as it stands (the
+   * reader's speed round, point 6). { status: "read", size, level, sampleTime, per, member, dtype, values, validity,
+   * present }; loading, or why none, as fieldRow says.
+   */
+  fieldRowView(fieldId, segment, row, { level = 0, member = 0 } = {}) {
+    const grid = this.grids.get(fieldId);
+    if (!grid) return { status: "unavailable", why: "no_field", reason: `The run has no readable samples of a field ${JSON.stringify(fieldId)}.` };
+    return grid.rowView(segment, row, { level, member });
+  }
+
+  /**
+   * Which cells of a field's grid at a level hold another number in fieldRow's 32 bits at row `b` than at row `a` of one
+   * segment (GridField.rowChanges): { status: "read", count, changed, low, high }, so that a view uploads only those.
+   */
+  fieldRowChanges(fieldId, segment, a, b, { level = 0, member = 0, none = NaN } = {}) {
+    const grid = this.grids.get(fieldId);
+    if (!grid) return { status: "unavailable", why: "no_field", reason: `The run has no readable samples of a field ${JSON.stringify(fieldId)}.` };
+    return grid.rowChanges(segment, a, b, { level, member, none });
+  }
+
   // ---- what models a part, and a body's model (revision 2.0, step 8: modelled.js)
 
   /**
