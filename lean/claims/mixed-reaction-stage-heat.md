@@ -1,0 +1,44 @@
+<!-- Generated from lean/claims.json by scripts/generate_claims.py. -->
+
+# A negative endpoint share selects positive stage heat at a mixed reaction node
+
+A passive route at a mixed driven/passive node books its endpoint share only if the affinity keeps its sign and the share is nonnegative. Otherwise the three nonnegative stage dissipations give a nonnegative quadrature.
+
+## Assumptions
+
+- Temperature and step duration are nonnegative. Each passive stage uses the local signed flux and its own affinity.
+- The claim concerns the mixed-node selection and stage weights. Attribution on a passive-only node follows a separate rule.
+
+## Lean proof
+
+**Proved**
+
+- [CellsProofs.Chemistry.SaturableReaction.stage_heat](../CellsProofs/Chemistry/SaturableReaction.lean#L91)
+- [CellsProofs.Chemistry.SaturableReaction.mixed_heat_nonneg](../CellsProofs/Chemistry/SaturableReaction.lean#L98)
+- [CellsProofs.Chemistry.SaturableReaction.negative_share_fallback](../CellsProofs/Chemistry/SaturableReaction.lean#L105)
+
+Direct proof subject `cells.operator.local_species_reactions@1`
+
+Proof sources [Imported Cells local passive dissipation theorem](../CellsProofs/Transport/ATPCycle.lean)
+
+Uses [A saturable passive reaction keeps its Haldane equilibrium and flux direction](saturable-reaction-balance.md)
+
+## Numerical comparison
+
+**Checked.** A four-species nonreversing passive route had endpoint share −1.56789 × 10⁻⁵ pJ and stage heat +2.13334 × 10⁻⁵ pJ. Both CPU backends booked the stage value, and the public operator accepted. The mixed-node energy residual was at most 1.11 × 10⁻¹⁵ pJ.
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.reversible_saturable_detailed_balance@1`
+
+**Operators** `cells.operator.local_species_reactions@1`
+
+[Public law and reacting world](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/docs/library/cells/operators/operator.local_species_reactions%401.md#L127) · [Compiled reversible rate and complete turnovers](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/src/cells/operators/species_reactions.py#L2724) · [Sparse equilibrium bound and stage admission](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/src/cells/operators/species_reactions.py#L2885) · [Mixed-node heat choice](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/src/cells/operators/species_reactions.py#L3110) · [Four-species mixed control](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/tests/unit/test_species_reactions_halfstep.py#L1466) · [Haldane and mixed heat proofs](https://github.com/Eidosoma/Cells/blob/921981eb828cfa9cc9ba28ad19b74f5bc9254010/lean/CellsProofs/Chemistry/SaturableReaction.lean) · [Equilibrium spectrum proof](https://github.com/Eidosoma/Cells/blob/921981eb828cfa9cc9ba28ad19b74f5bc9254010/lean/CellsProofs/Chemistry/ReactionSpectralBound.lean) · [Cases and publications](https://github.com/Eidosoma/Cells/blob/921981eb828cfa9cc9ba28ad19b74f5bc9254010/lean/checks/data/saturable_reaction.json) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/921981eb828cfa9cc9ba28ad19b74f5bc9254010/lean/checks/saturable_reaction.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/921981eb828cfa9cc9ba28ad19b74f5bc9254010/lean/PROGRESS.md#fr89-saturable-kinetics)
+
+[Tested engine 37c5629f47ce](https://github.com/Eidosoma/Cells/commit/37c5629f47ce04d0a34b66af953d795856e17212) · [Evidence checkpoint 921981eb828c](https://github.com/Eidosoma/Cells/commit/921981eb828cfa9cc9ba28ad19b74f5bc9254010)
+
+## Biological evidence
+
+**Open.** Isolated passive-route heat during the same interval as external work and the changes in each chemical pool at a driven node.
+
+**Unit** pJ per interval
+
+[Claim index](../README.md#proof-index) · [Editable register](../claims.json)

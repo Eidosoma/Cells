@@ -42,6 +42,144 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "fr89-saturable-reaction-parity": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.reversible_saturable_detailed_balance@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "37c5629f47ce04d0a34b66af953d795856e17212",
+      "record_revision": "921981eb828cfa9cc9ba28ad19b74f5bc9254010",
+      "sources": {
+        "Public law and reacting world": "docs/library/cells/operators/operator.local_species_reactions@1.md#L127",
+        "Compiled reversible rate and complete turnovers": "src/cells/operators/species_reactions.py#L2724",
+        "Sparse equilibrium bound and stage admission": "src/cells/operators/species_reactions.py#L2885",
+        "Mixed-node heat choice": "src/cells/operators/species_reactions.py#L3110",
+        "Four-species mixed control": "tests/unit/test_species_reactions_halfstep.py#L1466"
+      },
+      "record_inputs": {
+        "Haldane and mixed heat proofs": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+        "Equilibrium spectrum proof": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+        "Cases and publications": "lean/checks/data/saturable_reaction.json"
+      },
+      "driver": "lean/checks/saturable_reaction.py",
+      "record": "lean/PROGRESS.md#fr89-saturable-kinetics"
+    },
+    "item5-release-window-restart": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1",
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.templated_polymerisation@1",
+        "cells.operator.neutral_arrival_labels@1"
+      ],
+      "engine_revision": "a028a1385a7ad81a146d6fe6b5976e0c64b42227",
+      "record_revision": "ffdbd39e57997664d43b33b28d6d7ba21f0e11de",
+      "sources": {
+        "Model history and restart": "src/cells/execution/runner.py#L469",
+        "Window history and observation selection": "src/cells/execution/windows.py#L244",
+        "State collection": "validation/gene_regulation/engine_run.py#L220",
+        "Release observables": "validation/gene_regulation/engine_run.py#L327",
+        "Archive byte comparison": "validation/tissue/composite_crossrev.py#L699"
+      },
+      "record_inputs": {
+        "Three release-window worlds": "lean/checks/arrival_windows.py",
+        "Disk checkpoints under both machine-return policies": "lean/checks/release_restart.py"
+      },
+      "driver": "lean/checks/release_history_arrays.py",
+      "record": "lean/PROGRESS.md#item5-release-history"
+    },
+    "fr84-moving-port-ledger": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "engine_revision": "3e5d73939b752fededc3cee89dc75f74eef877db",
+      "record_revision": "5ba9abf44c3513c73a718dacf2a239a80626d947",
+      "sources": {
+        "Sampling the active footprints": "src/cells/numerics/continuum_grid.py#L2237",
+        "Simultaneous grid return": "src/cells/numerics/continuum_grid.py#L2246",
+        "Interval restaging": "src/cells/operators/continuum_field_exchange.py#L2435",
+        "Sign and timing of pending uptake": "src/cells/operators/continuum_field_exchange.py#L2591",
+        "Field material and debit ledgers": "src/cells/operators/continuum_field_exchange.py#L3069",
+        "Neutral exchange fixture": "tests/unit/test_species_exchange.py#L300"
+      },
+      "record_inputs": {
+        "Inventory identities": "lean/CellsProofs/Tissue/MovingPortInventory.lean"
+      },
+      "driver": "lean/checks/moving_port_inventory.py",
+      "record": "lean/PROGRESS.md#moving-port-inventory"
+    },
+    "fr84-increment-arithmetic": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "engine_revision": "3e5d73939b752fededc3cee89dc75f74eef877db",
+      "record_revision": "5ba9abf44c3513c73a718dacf2a239a80626d947",
+      "sources": {
+        "Logarithm of a positive ratio": "src/cells/numerics/continuum_grid.py#L131",
+        "Ideal mixing function": "src/cells/numerics/ideal_mixing.py#L29"
+      },
+      "record_inputs": {
+        "Increment identities and rounding model": "lean/CellsProofs/Tissue/FieldIncrement.lean"
+      },
+      "driver": "lean/checks/field_increment.py",
+      "record": "lean/PROGRESS.md#field-increment"
+    },
+    "fr84-finite-reservoir-faces": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "engine_revision": "a028a1385a7ad81a146d6fe6b5976e0c64b42227",
+      "record_revision": "3fadaa005a6a424d659d92b42c60e0f4c3086931",
+      "sources": {
+        "Neutral increment-form reservoir sweep": "src/cells/numerics/continuum_grid.py#L1030",
+        "Three-dimensional face readout": "src/cells/numerics/continuum_grid.py#L1623",
+        "Buffered face readout": "src/cells/numerics/continuum_grid.py#L5123",
+        "Composite operator half-step": "src/cells/operators/continuum_field_exchange.py#L4861",
+        "Precomputed two-reservoir inverse": "src/cells/numerics/continuum_grid.py#L489"
+      },
+      "record_inputs": {
+        "Oriented transfers and closed grid heat": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean"
+      },
+      "driver": "lean/checks/reservoir_faces.py",
+      "record": "lean/PROGRESS.md#fr84-reservoir-solvability"
+    },
+    "fr88-force-free-resistance": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "37c5629f47ce04d0a34b66af953d795856e17212",
+      "record_revision": "921981eb828cfa9cc9ba28ad19b74f5bc9254010",
+      "sources": {
+        "Equilibrated body and shaft solve": "src/cells/execution/live_session.py#L195",
+        "Public grand resistance coupling": "src/cells/execution/live_session.py#L434"
+      },
+      "record_inputs": {
+        "Schur power identity": "lean/CellsProofs/Transport/GrandResistance.lean",
+        "Constrained helix measurements": "lean/checks/data/grand_resistance.json"
+      },
+      "driver": "lean/checks/grand_resistance.py",
+      "record": "lean/PROGRESS.md#fr88-force-free-resistance"
+    },
     "buffered-field-speciation-heat": {
       "kind": "engine",
       "models": [
@@ -5571,6 +5709,367 @@
   },
   "claims": [
     {
+      "id": "saturable-reaction-balance",
+      "category": "reactions-and-binding",
+      "title": "A saturable passive reaction keeps its Haldane equilibrium and flux direction",
+      "statement": "With a positive rate prefactor, both denominators and positive allosteric factors preserve the zero at zero affinity and give forward flux at negative forward free energy. The complete one-way turnovers have ratio exp(−ΔG/RT), and instantaneous dissipation is nonnegative.",
+      "assumptions": [
+        "Use positive concentrations, saturation constants, effective catalyst and route multiplier, and one common concentration standard. Disabled routes have zero flux even away from equilibrium.",
+        "The permitted positive integer share is 1 through 8. Each positive Hill factor has a basal fraction from zero up to one, exclusive. The denominator products are at least one."
+      ],
+      "uses": [
+        "passive-reaction-cycles"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.species_reaction.reversible_saturable_detailed_balance@1",
+          "cells.operator.local_species_reactions@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.SaturableReaction.denominator_pos": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+          "CellsProofs.Chemistry.SaturableReaction.saturation_product": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+          "CellsProofs.Chemistry.SaturableReaction.basal_pos": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+          "CellsProofs.Chemistry.SaturableReaction.haldane": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+          "CellsProofs.Chemistry.SaturableReaction.direction": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+          "CellsProofs.Chemistry.SaturableReaction.stall_quotient": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+          "CellsProofs.Chemistry.SaturableReaction.dissipation": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+          "CellsProofs.Chemistry.SaturableReaction.gross_fluxes": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+          "CellsProofs.Chemistry.SaturableReaction.equilibrium_derivative": "lean/CellsProofs/Chemistry/SaturableReaction.lean"
+        },
+        "sources": {
+          "Imported Mathlib derivative of a real exponential": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/ExpDeriv.lean#L284",
+          "Imported Cells finite geometric sum for complete turnovers": "lean/CellsProofs/Chemistry/MitochondrialStall.lean",
+          "Modular rate laws in Liebermeister et al., mathematical context for the locally proved denominators": "https://doi.org/10.1093/bioinformatics/btq141"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "fr89-saturable-reaction-parity"
+        ],
+        "result": "768 ordinary active observations and 128 disabled observations passed in NumPy and compiled CPU JAX. In the range control at capacity 10³⁰⁸ mM/s and share 2, both one-way turnovers fit in float64 but the signed net is +∞, NaN or −∞ at three finite states. Halving the capacity passed."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Separately assayed equilibrium quotient compared with the quotient inferred from directional kinetics. A modifier experiment measures speed and the eventual plateau.",
+        "unit": "dimensionless equilibrium quotient",
+        "finding": "Two independent studies measured rabbit-muscle phosphoglucose isomerase equilibrium from both directions. The kinetic Haldane estimates have different residuals. Two other laboratories observed greater two-hour fumarase conversion with added phosphate. One also measured the plateau under both phosphate conditions.",
+        "evidence": [
+          {
+            "manifest": "lean/checks/data/saturable_reaction.json",
+            "role": "held_out_from_fitting",
+            "fit": [
+              "Separate forward and reverse initial-rate fits"
+            ],
+            "evaluation": [
+              "Separately assayed equilibrium concentration ratio at 30 °C"
+            ],
+            "report": "lean/PROGRESS.md#fr89-saturable-kinetics",
+            "dataset_id": "kahana1960_pgi_recovery",
+            "citation": "Kahana et al. (1960)",
+            "doi": "10.1016/S0021-9258(18)64594-6",
+            "locator": "Table I for directional kinetics, Table II B for equilibrium and Fig. 3 for approaches from either side.",
+            "context": "Rabbit-muscle phosphoglucose isomerase at 30 °C, pH 8.",
+            "observed": 0.2976190476190476,
+            "predicted": 0.4035502958579882,
+            "uncertainty": "Kinetic and equilibrium assays used different additives. The tabulated quotient has no propagated uncertainty for this comparison.",
+            "assessment": "The separately measured forward and reverse rate constants imply a larger equilibrium ratio than the direct assay. The plotted Fig. 3 curves use an assumed equilibrium and supply no additional observations."
+          },
+          {
+            "manifest": "lean/checks/data/saturable_reaction.json",
+            "role": "held_out_from_fitting",
+            "fit": [
+              "Separate forward and reverse initial-rate fits"
+            ],
+            "evaluation": [
+              "Separately assayed equilibrium concentration ratio at 30 °C"
+            ],
+            "report": "lean/PROGRESS.md#fr89-saturable-kinetics",
+            "dataset_id": "dyson1968_pgi_equilibrium",
+            "citation": "Dyson and Noltmann (1968)",
+            "doi": "10.1016/S0021-9258(18)93559-3",
+            "locator": "Table I for the kinetic and equilibrium estimates, Fig. 13 for the endpoint measurements.",
+            "context": "Independently purified rabbit-muscle phosphoglucose isomerase at 30 °C, pH 8.5, ionic strength 0.12.",
+            "observed": 0.3,
+            "predicted": 0.3171804522972595,
+            "uncertainty": "The paper gives uncertainties on the kinetic parameters. Their joint covariance and a matched error interval for the residual are unavailable.",
+            "assessment": "The kinetic Haldane quotient is 0.317, close to the directly measured 0.300. The assay was independent of the fit. This retrospective comparison has no preregistered tolerance."
+          },
+          {
+            "dataset_id": "kitahara1960_phosphate_fumarase",
+            "manifest": "lean/checks/data/saturable_reaction.json",
+            "citation": "Kitahara, Fukui and Misawa (1960)",
+            "doi": "10.2323/jgam.6.108",
+            "locator": "Fig. 3 and Table 3, sodium fumarate arms with 0 and 47.6 mM phosphate.",
+            "context": "Fumarase preparation at pH 5.8 and 30 °C.",
+            "role": "descriptive",
+            "uncertainty": "Graph readings have roughly ±3 percentage points of reading precision. Sample counts and endpoint error bars are unavailable.",
+            "assessment": "At two hours about 40% versus 63% of fumarate had reacted. Both plateau malate/fumarate quotients were 4.4 to printed precision. The phosphate arm infers the product from residual fumarate. The rate and endpoint series had different starting substrate loads. This gives one experiment on a modifier and an equilibrium.",
+            "report": "lean/PROGRESS.md#fr89-saturable-kinetics"
+          },
+          {
+            "dataset_id": "clutterbuck1928_muscle_phosphate",
+            "manifest": "lean/checks/data/saturable_reaction.json",
+            "citation": "Clutterbuck (1928)",
+            "doi": "10.1042/bj0221193",
+            "locator": "Printed table on p. 1197, control and 0.052 M added phosphate. Fig. 1 ends at 90 min.",
+            "context": "Muscle pulp supplied with sodium fumarate, pH 7.2 and 38 °C.",
+            "role": "descriptive",
+            "uncertainty": "A representative experiment. The table gives no replicate count or error on these paired amounts.",
+            "assessment": "Polarimetry gave 0.34 and 0.78 g malate after 15 min, and 2.02 and 2.94 g after two hours, at 0 and 52 mM added phosphate. Both arms still accumulated product at the last sample.",
+            "report": "lean/PROGRESS.md#fr89-fumarase-modifier"
+          },
+          {
+            "dataset_id": "bock1953_fumarase_ionic_strength",
+            "manifest": "lean/checks/data/saturable_reaction.json",
+            "citation": "Bock and Alberty (1953)",
+            "doi": "10.1021/ja01104a043",
+            "locator": "Fig. 1 and Eqs. 2–4, phosphate series with and without NaCl adjustment.",
+            "context": "Crystalline pig-heart fumarase, pH 7.3 and 25 °C. NaCl held ionic strength at 0.50 M in the matched endpoint series.",
+            "role": "descriptive",
+            "uncertainty": "The figure gives no per-point uncertainty or replicate count. Malate was calculated by material balance from UV-assayed terminal fumarate.",
+            "assessment": "The apparent malate/fumarate quotient remained near 4.8 across phosphate levels at fixed ionic strength. It varied where ionic strength changed with phosphate. The fixed-strength endpoint series lacks a matched rate comparison.",
+            "report": "lean/PROGRESS.md#fr89-fumarase-modifier"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "saturable-pgi-haldane-equilibrium",
+            "assumption": "Rabbit-muscle phosphoglucose isomerase approaches the same equilibrium from either reaction direction at 30 °C.",
+            "datasets": [
+              "kahana1960_pgi_recovery",
+              "dyson1968_pgi_equilibrium"
+            ],
+            "outcome": "both_support",
+            "independence": "Separate laboratories purified and assayed rabbit-muscle enzyme. Each measured directional kinetics and a separate equilibrium endpoint.",
+            "comparison": "Direct F6P/G6P ratios were 0.298 and 0.300. The corresponding Haldane predictions using the published kinetic fits were 0.404 and 0.317. pH and assay additives differ between series.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The compiled law stalls at each kinetic prediction. At both measured ratios it still gives a small forward affinity, +0.304 and +0.0557 in RT units. A common quantitative tolerance and evidence discriminating the two saturation denominators remain open."
+            }
+          },
+          {
+            "id": "fumarase-phosphate-two-hour-conversion",
+            "assumption": "Added phosphate increases two-hour conversion of sodium fumarate in the two tested preparations.",
+            "datasets": [
+              "kitahara1960_phosphate_fumarase",
+              "clutterbuck1928_muscle_phosphate"
+            ],
+            "outcome": "both_support",
+            "independence": "Separate laboratories used a bacterial preparation and muscle pulp and measured substrate consumption and product accumulation, respectively.",
+            "comparison": "At two hours, consumption was about 40% and 63% at 0 and 47.6 mM added phosphate. The muscle assay gave 2.02 and 2.94 g malate at 0 and 52 mM. The temperatures, pH and denominators differ.",
+            "replay": {
+              "status": "represented",
+              "assessment": "A positive FR-89 rate modifier can represent the direction. These measurements supply no common rate multiplier or fitted two-hour Cells trajectory."
+            }
+          },
+          {
+            "id": "fumarase-phosphate-rate-and-equilibrium",
+            "assumption": "Phosphate increases fumarase conversion while preserving the apparent equilibrium quotient under matched solution conditions.",
+            "datasets": [
+              "kitahara1960_phosphate_fumarase",
+              "bock1953_fumarase_ionic_strength"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Separate groups studied a bacterial preparation and purified pig-heart enzyme.",
+            "comparison": "The bacterial study measured faster conversion and a plateau malate/fumarate quotient of 4.4 in both arms. The pig-heart endpoints stayed near 4.8 when ionic strength was held fixed, and moved when ionic strength changed with phosphate.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "The fixed-strength pig-heart endpoint series lacks matching rate measurements. A second independent preparation measuring both quantities under matched conditions is still needed."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "reaction-equilibrium-spectral-bound",
+      "category": "reactions-and-binding",
+      "title": "A sparse bound on passive reaction relaxation at equilibrium",
+      "statement": "For each nonzero real equilibrium mode of the passive network, the relaxation rate is nonnegative and bounded by the smaller of the trace and the largest species-row estimate. SSPRK(3,3) preserves neutral modes and contracts positive modes when the scaled rate is at most one and the step is positive.",
+      "assumptions": [
+        "Effective stocks are positive, equilibrium one-way turnovers are nonnegative, and the perturbation satisfies the stoichiometric equilibrium eigen-equations.",
+        "The derivative of the rate prefactor cancels at zero affinity. The finite-step claim is about the equilibrium linearization."
+      ],
+      "uses": [
+        "saturable-reaction-balance"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.local_species_reactions@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.ReactionSpectralBound.trace_energy_bound": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+          "CellsProofs.Chemistry.ReactionSpectralBound.row_energy_bound": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+          "CellsProofs.Chemistry.ReactionSpectralBound.mode_energy": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+          "CellsProofs.Chemistry.ReactionSpectralBound.rho_bound": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+          "CellsProofs.Chemistry.ReactionSpectralBound.ssprk_gain": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean"
+        },
+        "sources": {
+          "Imported Mathlib finite Cauchy–Schwarz inequality, specialized to the stock and absolute stoichiometric weights": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L182"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "fr89-saturable-reaction-parity"
+        ],
+        "result": "Four equilibrium networks exercised both branches of the bound and a zero mode. The five-route Jacobian matched the independent dense form. Separately, at 100 fmol per stock, unit share, capacity 10³⁰⁶ mM/s and half-step 10⁻³⁰⁷ s, both complete turnovers are finite but their sum overflows. The exact hρ is 0.2. The public operator refuses."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "The stiffness number is an integrator quantity. Measured reaction relaxation rates at known equilibrium stocks could test the model linearization.",
+        "unit": "s⁻¹",
+        "evidence": []
+      }
+    },
+    {
+      "id": "mixed-reaction-stage-heat",
+      "category": "reactions-and-binding",
+      "title": "A negative endpoint share selects positive stage heat at a mixed reaction node",
+      "statement": "A passive route at a mixed driven/passive node books its endpoint share only if the affinity keeps its sign and the share is nonnegative. Otherwise the three nonnegative stage dissipations give a nonnegative quadrature.",
+      "assumptions": [
+        "Temperature and step duration are nonnegative. Each passive stage uses the local signed flux and its own affinity.",
+        "The claim concerns the mixed-node selection and stage weights. Attribution on a passive-only node follows a separate rule."
+      ],
+      "uses": [
+        "saturable-reaction-balance"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.local_species_reactions@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.SaturableReaction.stage_heat": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+          "CellsProofs.Chemistry.SaturableReaction.mixed_heat_nonneg": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+          "CellsProofs.Chemistry.SaturableReaction.negative_share_fallback": "lean/CellsProofs/Chemistry/SaturableReaction.lean"
+        },
+        "sources": {
+          "Imported Cells local passive dissipation theorem": "lean/CellsProofs/Transport/ATPCycle.lean"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "fr89-saturable-reaction-parity"
+        ],
+        "result": "A four-species nonreversing passive route had endpoint share −1.56789 × 10⁻⁵ pJ and stage heat +2.13334 × 10⁻⁵ pJ. Both CPU backends booked the stage value, and the public operator accepted. The mixed-node energy residual was at most 1.11 × 10⁻¹⁵ pJ."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Isolated passive-route heat during the same interval as external work and the changes in each chemical pool at a driven node.",
+        "unit": "pJ per interval",
+        "evidence": []
+      }
+    },
+    {
+      "id": "reservoir-face-balance",
+      "category": "tissue-and-conservation",
+      "title": "Signed face transfers close each voxel and finite reservoirs dissipate energy",
+      "statement": "Signed transfers across six faces plus the staged slot debits account for each voxel’s inventory change. In a closed neutral grid, convex explicit mixing and conservative implicit diffusion dissipate free energy with zero outer-boundary work, including the finite reservoirs. Positive storage at every voxel and reservoir makes the two-reservoir backward-Euler solve invertible, including when faces have zero conductance.",
+      "assumptions": [
+        "Discrete face signs point along each increasing coordinate. A positive slot debit removes stock from the voxel. Flux accounting also applies to buffered-grid readouts.",
+        "Reservoir thermodynamics uses strictly positive neutral concentrations, fixed positive volumes and temperature, and nonnegative conductances and timestep. Explicit weights conserve volume and are convex. The implicit local balances include both face endpoints."
+      ],
+      "uses": [
+        "overlapping-field-exchange",
+        "buffered-field-mixing-heat"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.ReservoirFaceBalance.voxel_balance": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
+          "CellsProofs.Tissue.ReservoirFaceBalance.slab_boundary": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
+          "CellsProofs.Tissue.ReservoirFaceBalance.closed_inventory": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
+          "CellsProofs.Tissue.ReservoirFaceBalance.explicit_heat": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
+          "CellsProofs.Tissue.ReservoirFaceBalance.explicit_closed": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
+          "CellsProofs.Tissue.ReservoirFaceBalance.interface_heat": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
+          "CellsProofs.Tissue.ReservoirFaceBalance.face_power": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
+          "CellsProofs.Tissue.ReservoirFaceBalance.implicit_heat": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
+          "CellsProofs.Tissue.ReservoirFaceBalance.reservoir_schur": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
+          "CellsProofs.Tissue.ReservoirFaceBalance.diffusion_posDef": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
+          "CellsProofs.Tissue.ReservoirFaceBalance.reservoir_det_pos": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean",
+          "CellsProofs.Tissue.ReservoirFaceBalance.reservoir_schur_solve": "lean/CellsProofs/Tissue/ReservoirFaceBalance.lean"
+        },
+        "sources": {
+          "Cells ideal mixing divergence imported for the explicit and implicit closed sweeps": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "Cells proof reuses Mathlib positivity of relative entropy": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L145",
+          "Imported Mathlib positivity of weighted matrix products": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L69",
+          "Imported Mathlib positivity of the determinant of a positive-definite matrix": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L478",
+          "Cells specialization of positive-definite Schur reduction": "lean/CellsProofs/Transport/GrandResistance.lean#L47"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "fr84-finite-reservoir-faces"
+        ],
+        "result": "Three-dimensional neutral and buffered voxel balances closed within 6.53 × 10⁻¹⁶ fmol, including a prescribed neutral port debit. Two-reservoir CPU kernels matched an independent dense increment solve within 1.57 × 10⁻¹⁶ fmol and a 90-digit energy calculation within 2.78 × 10⁻¹⁶ pJ. The macroscopic chamber retained both sub-ULP reservoir increments. In nine factor comparisons, both native inverse columns matched direct solves for the full voxel and reservoir system. The largest absolute entry of the reduced-system residual was below 3.34 × 10⁻¹⁶."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "A synchronized inventory for the reservoirs and voxels, signed transfers at the same faces and interval debits at the ports.",
+        "unit": "fmol per interval",
+        "evidence": []
+      }
+    },
+    {
+      "id": "force-free-shaft-resistance",
+      "category": "tissue-and-conservation",
+      "title": "Eliminating a force-free body preserves positive shaft resistance and power",
+      "statement": "The shaft Schur complement of a symmetric positive-definite resistance is positive definite. At the force-free body velocity, the full body-and-shaft power equals the power computed from the effective shaft resistance for every shaft speed.",
+      "assumptions": [
+        "The real resistance is symmetric positive definite in conjugate force and velocity units. The body is free of applied force and torque.",
+        "This mechanical reduction is instantaneous. The engine comparison runs the public CPU resistance coupling used by LiveMotorSession."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [],
+        "theorems": {
+          "CellsProofs.Transport.GrandResistance.body_posDef": "lean/CellsProofs/Transport/GrandResistance.lean",
+          "CellsProofs.Transport.GrandResistance.zero_body_force": "lean/CellsProofs/Transport/GrandResistance.lean",
+          "CellsProofs.Transport.GrandResistance.force_free_power": "lean/CellsProofs/Transport/GrandResistance.lean",
+          "CellsProofs.Transport.GrandResistance.effective_posDef": "lean/CellsProofs/Transport/GrandResistance.lean"
+        },
+        "sources": {
+          "Imported Mathlib Schur-complement quadratic identity specialized to the force-free velocity": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/SchurComplement.lean#L458",
+          "Imported Mathlib Hermitian Schur-complement equivalence": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/SchurComplement.lean#L480"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "fr88-force-free-resistance"
+        ],
+        "result": "One- and two-shaft public couplings recovered the independently prescribed effective matrix and body velocity, including mixed SI scales. The largest relative power difference across ten observations was below 4.45 × 10⁻¹⁶. Indefinite matrices with positive diagonal were refused."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Mechanical power at prescribed shaft speeds with the same body free of external forces and torques. A constrained helix provides measurements of individual resistance coefficients.",
+        "unit": "N·m/s for power, mN/Hz for thrust slope, mN·m/Hz for torque slope",
+        "finding": "The primary experiment measures constrained helix coefficients. A same-preparation free-body power comparison remains open.",
+        "evidence": [
+          {
+            "dataset_id": "rodenborn2013_helix_coefficients",
+            "manifest": "lean/checks/data/grand_resistance.json",
+            "citation": "Rodenborn et al. (2013)",
+            "doi": "10.1073/pnas.1219831110",
+            "locator": "Fig. 7A–C, imposed rotation and separate towing.",
+            "context": "A rigid model helix in viscous silicone oil at low Reynolds number.",
+            "role": "descriptive",
+            "uncertainty": "Fig. 7 gives uncertainties on the individual coefficient slopes. It supplies no error interval for freely translating body-and-shaft power.",
+            "assessment": "For the illustrated helix the thrust/frequency slope is 242.6 ± 5.5 mN/Hz and the shaft-corrected torque/frequency slope is 11.2 ± 0.4 mN·m/Hz. The second cross coefficient follows from an assumed reciprocity relation. Power for a force-free helix–body pair was unmeasured.",
+            "report": "lean/PROGRESS.md#fr88-force-free-resistance"
+          }
+        ]
+      }
+    },
+    {
       "id": "buffered-field-mixing-heat",
       "category": "tissue-and-conservation",
       "title": "Equilibrating buffered parcels dissipates free energy at conserved ligand and binder totals",
@@ -6534,6 +7033,111 @@
             }
           }
         ]
+      }
+    },
+    {
+      "id": "moving-port-inventory",
+      "category": "tissue-and-conservation",
+      "title": "Changing active ports at division preserves total solute",
+      "statement": "A sampled port copies stock from the field. At a boundary count cells, other finite non-port nodes and the grid. During an interval subtract pending uptake, measured as sampled minus live stock. Returning the old footprints, splitting a mother and taking fresh samples preserves the corrected inventory up to net external supply.",
+      "assumptions": [
+        "Track one conserved species in fmol. Inner transfer is balanced between cells and their ports. Positive uptake increases cell inventory. Any other sources or sinks must be counted separately.",
+        "The old active ports use fixed normalized footprints, positive sampled stocks and the simultaneous volume partition. Diffusion changes the grid total by the declared boundary supply.",
+        "Division occurs after return and diffusion. The complementary daughter shares include equal and opposite carrier corrections. New active ports start with their live stock equal to their new sample. The exact identities allow a different finite set of ports after division.",
+        "The accumulated debit identity follows one persistent slot. An inactive interval leaves its stock unchanged and books no transfer."
+      ],
+      "uses": [
+        "overlapping-field-exchange",
+        "isopotential-division"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.MovingPortInventory.restage": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.MovingPortInventory.subtract_pending_uptake": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.MovingPortInventory.pending_balance": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.MovingPortInventory.deposit_balance": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.MovingPortInventory.split_and_resample": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.MovingPortInventory.raw_sum_change": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.MovingPortInventory.disjoint_activation": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.MovingPortInventory.accumulated_debit": "lean/CellsProofs/Tissue/MovingPortInventory.lean"
+        },
+        "sources": {
+          "Imported Cells simultaneous return balance": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/OverlappingFieldExchange.lean#L160",
+          "Imported Cells daughter species balance": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/DivisionBridge.lean#L27",
+          "Imported Mathlib Finset.sum_range_sub for the cumulative restage ledger": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L863"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "fr84-moving-port-ledger"
+        ],
+        "result": "On six prescribed transfer steps the published neutral operator closed exactly in NumPy and compiled CPU JAX. Adding pending uptake with the wrong sign gave errors of +0.25 and −0.125 fmol. In separate kernel calls with zero transfer, the physical grid stayed at 4 fmol when a second disjoint port was sampled. Counting the copies increased the apparent total from 6 to 8 fmol. The integrated division event remains untested."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure the mother, both daughters and the surrounding solute inventory across one division with tracked boundary supply.",
+        "unit": "Amount of the same solute in each region, in fmol",
+        "evidence": []
+      }
+    },
+    {
+      "id": "field-increment",
+      "category": "tissue-and-conservation",
+      "title": "Field increments preserve sampled stocks and ideal stage energy in exact arithmetic",
+      "statement": "With a uniform baseline, the partitioned sample, pending transfer, uptake and secretion parcels and signed ideal stage energy can all be expressed in increments. Nearest rounding of a restage difference can erase a small target on reconstruction. Storing the target directly avoids that reconstruction.",
+      "assumptions": [
+        "Use one conserved quantity with normalized geometric weights and a positive partition scale. Amounts are in fmol and volumes in pL. The baseline is spatially uniform. The port reference stays fixed during an interval.",
+        "The stage has positive initial and final stocks and fixed effective volume. Its ideal energy divided by RT is n (ln(n/V) − 1) with concentration expressed numerically in mM. The minimum at 1 mM is specific to this convention.",
+        "The logarithm splits only for a positive baseline and an increment of magnitude at most half that baseline. The centered expression is an exact alternative near unit concentration.",
+        "The rounding result models one nearest rounding on a locally uniform grid. The strict half-spacing bound avoids ties. It gives no error bound for a sequence of accumulated entries."
+      ],
+      "uses": [
+        "overlapping-field-exchange",
+        "moving-port-inventory"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.FieldIncrement.target_stock": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.partitioned_sample": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.unshared_target": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.pending_from_increments": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.parcel_return": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.guarded_log": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.zero_baseline": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.centered_log": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.stage_log": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.stage_energy": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.unit_minimum": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.booked_error": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.rounded_restage_loss": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.half_to_full_loss": "lean/CellsProofs/Tissue/FieldIncrement.lean"
+        },
+        "sources": {
+          "Imported Cells relative entropy expansion": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/ContinuumFieldExchange.lean#L67",
+          "Imported Cells single-rounding bound": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/ChargeAnchor.lean#L11",
+          "Imported Mathlib Real.log_mul and Real.log_div": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L125",
+          "Imported Mathlib klFun minimum and equality case": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L145",
+          "Imported Mathlib round_sub_intCast and round_eq_zero_iff": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Round.lean#L73"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [
+          "fr84-increment-arithmetic"
+        ],
+        "result": "The replay combines published log and mixing helpers with proposed increment formulas. Two single-step perturbations at 1 mM reversed the sign of a very small stage energy change using split logs. A centered log matched a 100-digit calculation on all seven cases in NumPy and compiled CPU JAX. The full increment-grid implementation and ledger remain open."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure the small change in donor stock and the corresponding field gain against a large background in the same interval. The choice of arithmetic is a separate numerical question.",
+        "unit": "Solute amount in fmol and signed ideal free-energy change in pJ",
+        "evidence": []
       }
     },
     {
@@ -8468,9 +9072,10 @@
           "fr38-neutral-release-windows",
           "fr38-lossless-fate-export",
           "fr42-neutral-survival",
-          "fr38-release-class-window"
+          "fr38-release-class-window",
+          "item5-release-window-restart"
         ],
-        "result": "Across three compiled RNA runs all 39 physical readouts matched bit for bit. The two marked intervals released 1.02212491320 × 10⁻¹⁰ fmol into the two fates. Reusing a label reproduced the sum of the two separately marked cohorts to within 1.30 × 10⁻²⁶ fmol. The counter reconstruction’s maximum relative error for the short-lived fate was 4.80 × 10⁻⁸ on a two-second output grid and 2.93 × 10⁻⁹ on a half-second grid. The independent point-release example retained 6 of 8 at chase. The separate FR-42 tissue comparison checked the same window semantics with production and clearance. This window comparison followed the same producer throughout. A separate [producer replacement and restart comparison](producer-replacement-rna.md) follows both generations on the development engine."
+        "result": "Across three compiled RNA runs all 39 physical readouts matched bit for bit. The two marked intervals released 1.02212491320 × 10⁻¹⁰ fmol into the two fates. Reusing a label reproduced the sum of the two separately marked cohorts to within 1.30 × 10⁻²⁶ fmol. The counter reconstruction’s maximum relative error for the short-lived fate was 4.80 × 10⁻⁸ on a two-second output grid and 2.93 × 10⁻⁹ on a half-second grid. The independent point-release example retained 6 of 8 at chase. The separate FR-42 tissue comparison checked the same window semantics with production and clearance. This window comparison followed the same producer throughout. A separate [producer replacement and restart comparison](producer-replacement-rna.md) follows both generations on the development engine. The Item 5 host comparison preserved the three compiled window histories byte for byte."
       },
       "biology": {
         "status": "open",
@@ -9040,9 +9645,10 @@
         "comparisons": [
           "fr38-restart-current",
           "fr38-restart-control",
-          "fr38-producer-checkpoint"
+          "fr38-producer-checkpoint",
+          "item5-release-window-restart"
         ],
-        "result": "All 65 current state fields matched byte for byte at four times after a disk checkpoint with occupied stages and hold, for both machine-return policies. The historical replay checked 40 fields. The [producer-labelled replacement replay](producer-replacement-rna.md) checks the departing material and producer identity. The full replacement-event residue and energy reconstruction remains open."
+        "result": "All 65 current state fields matched byte for byte at four times after a disk checkpoint with occupied stages and hold, for both machine-return policies. The historical replay checked 40 fields. The [producer-labelled replacement replay](producer-replacement-rna.md) checks the departing material and producer identity. The full replacement-event residue and energy reconstruction remains open. The Item 5 host comparison preserved the full and resumed histories under both return policies byte for byte."
       },
       "biology": {
         "status": "open",

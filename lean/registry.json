@@ -78,7 +78,7 @@
   },
   "operator": {
     "cells.operator.cell_owned_compartments@1": "src/cells/operators/compartments.py#L771",
-    "cells.operator.continuum_field_exchange@1": "src/cells/operators/continuum_field_exchange.py#L2730",
+    "cells.operator.continuum_field_exchange@1": "src/cells/operators/continuum_field_exchange.py#L2760",
     "cells.operator.cytoplasmic_bridge_closure@1": "src/cells/operators/bridge_closure.py#L273",
     "cells.operator.daughter_continuation@1": "src/cells/models/assembly_lineages/continuation.py#L55",
     "cells.operator.electrode_current_injection@1": "src/cells/operators/current_injection.py#L246",

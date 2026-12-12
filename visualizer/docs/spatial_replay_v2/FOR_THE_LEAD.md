@@ -1647,3 +1647,32 @@ The lead also said yes to the lane's request of the same day: the engine's coupl
 features (two cells with coupled rotors in one shared field on a grid) is recorded with recorder 0.4.0 as a public
 package, right after revision 2.0 lands on main; its public title and its kinds of entity and of event are agreed
 then.
+
+### Revision 2.0 landed: the lead, 11 and 12 December 2026 (D499)
+
+The lane mended D3 as the lead said and pushed the head (`2d6b120ca`): the declared set a track is held against, and
+a comparison's own look-up, hold only entities whose id is within the limit, in both validators; the sweep of long
+strings makes pairs (a long id, and a second thing elsewhere that names it and is wrong in a way of its own).
+
+**One row was answered before the push.** The lead's check of the two rows that hold D1 for an entity expected two
+codes, `entity.id` and `track.entity`. Both validators give three: `entity.id`, `track.entity`, and one `track.array`
+for each of the track's entries, each quoting its array and the track and never the entity. The third is the rule
+that already stood for any track that names no declared entity (a track of a fixture given an entity declared nowhere
+is said `track.entity` and `track.array` before D1, after it and at the head alike). The lead agreed, and the push
+was not held: it "matches the existing undeclared-entity rule across both validators without adding a special case".
+Making it two would have been a new rule (a track whose entities are refused has its entries passed over).
+
+**The landing.** The lead merged the head, made the promotion pass and landed revision 2.0 on main (`da7a19d4f`, tag
+`spatial-replay-v2-rev20-landed-2026-12-11`), recorded as D499 (`7813b80b9`):
+
+| The promotion pass | As landed |
+| --- | --- |
+| The gate's two lists | `visualizer/tools/pack_fields.py` is in the parity files (`scripts/gates/freeze_snapshot.py`) and in the watched files (`scripts/gates/gate_steps.py`): a change to the fields' packager goes through the gate as the other tools of the contract do. |
+| The contract's status | `visualizer/schema/SPATIAL_REPLAY.md` is frozen at revision 2.0: formats `@3`, `schema_version` `3.0.0`, recorder `0.4.0`. A package of revision 1.7 or earlier (`@2`) is refused by its format. |
+| Milestone 0 | Recorded again by the lead from a clean frozen snapshot (`frozen_snapshot: true`, 11 files, 75,095 bytes); its binaries, views, indexes and events are bit for bit those of the checkout's build. The site's list packs the rotor from that folder at staging time, so the site carries the lead's recording. |
+| The gate | Passed, with the engine's tests of the recorder (143), the cross-language parity (60 of 60) and the privacy scan at 0 for all four counts; D499 gives the whole of it. |
+
+**What follows, in two hand-overs.** The lane's follow-up head holds no file the gate watches: the Engine map level
+with main after the landing, the site's play packages, the unlisted links, and the view's first speed round. The
+reader's speed round and the view's use of it change files under `visualizer/src/spatial/`, so they come after it as
+a second head, through the gate, with the old-against-new sweeps and the values sweeps run on it.

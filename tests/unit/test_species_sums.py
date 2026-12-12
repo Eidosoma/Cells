@@ -12,6 +12,7 @@ between host and device, as test_species_cap asserts `differs > 0`.
 """
 
 import math
+import warnings
 
 import jax
 import jax.numpy as jnp
@@ -27,6 +28,9 @@ from cells.numerics.compensated_sum import (
     compensated_axis_sum,
     compensated_total_pair,
     finalize_total,
+    host_errstate_ignored,
+    pair_add,
+    two_sum,
 )
 from cells.numerics.species_sums import UNROLLED_TERMS, entity_sum, species_sum
 
@@ -174,3 +178,50 @@ def test_compensated_tree_sum_matches_fsum_and_is_bitwise_host_vs_device():
         )
     with pytest.raises(ValueError):
         compensated_axis_sum(np.zeros((2, 3)), axis=2, xp=np)
+
+
+def test_host_errstate_ignored_preserves_nonfinite_bitwise_with_zero_warnings():
+    """Host compensated reductions emit zero RuntimeWarnings and keep exact IEEE-754 bytes
+    both outside and inside host_errstate_ignored(), including nested/exception reset."""
+    cases = [
+        np.array([[1e16, 1.0, -1e16, 1.0, 0.25]], dtype=np.float64),
+        np.array([[1.0, np.inf, -np.inf, 0.0]], dtype=np.float64),
+        np.array([[1e308, 1e308, -1e308, 1.0]], dtype=np.float64),
+        np.array([[1.0, np.nan, -1.0, 2.0]], dtype=np.float64),
+    ]
+
+    def run_all():
+        out = []
+        for arr in cases:
+            s, c = compensated_axis_pair(arr, axis=1, xp=np)
+            ts = two_sum(arr[:, 0], arr[:, 1], xp=np)
+            pa = pair_add((arr[:, 0], np.zeros(1)), (arr[:, 1], np.zeros(1)), xp=np)
+            tp = compensated_total_pair((arr, -arr), xp=np)
+            acc = {"total": tp[0] + tp[1], TOTAL_PAIR_KEY: tp}
+            add_total_pair(acc, (s, c), xp=np, sign=-1)
+            out.append((s, c, ts[0], ts[1], pa[0], pa[1], tp[0], tp[1], acc["total"]))
+        return out
+
+    with warnings.catch_warnings(record=True) as w_outer:
+        warnings.simplefilter("always", RuntimeWarning)
+        outside = run_all()
+    assert not w_outer
+
+    with warnings.catch_warnings(record=True) as w_inner:
+        warnings.simplefilter("always", RuntimeWarning)
+        with host_errstate_ignored():
+            with host_errstate_ignored():
+                inside = run_all()
+    assert not w_inner
+    for a_row, b_row in zip(outside, inside, strict=True):
+        for a, b in zip(a_row, b_row, strict=True):
+            assert a.shape == b.shape and a.dtype == b.dtype and a.tobytes() == b.tobytes()
+
+    with pytest.raises(RuntimeError, match="boom"):
+        with host_errstate_ignored():
+            raise RuntimeError("boom")
+    # Flag cleanly reset after exception: standalone non-finite call still emits no warning.
+    with warnings.catch_warnings(record=True) as w_after:
+        warnings.simplefilter("always", RuntimeWarning)
+        two_sum(np.array([np.inf]), np.array([-np.inf]), xp=np)
+    assert not w_after

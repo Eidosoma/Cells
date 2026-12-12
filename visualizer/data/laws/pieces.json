@@ -2,12 +2,12 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main d88495f1",
+  "read": "Read from the engine's declarations at main 7813b80b",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "d88495f1a69da226233821a422b359c9ccb0cc96",
-   "short": "d88495f1",
+   "revision": "7813b80b97baaff8c53555ad4c112ceb907eb836",
+   "short": "7813b80b",
    "dirty": false,
    "origin": "git checkout"
   },
@@ -19503,7 +19503,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "d88495f1a69da226233821a422b359c9ccb0cc96",
+  "revision": "7813b80b97baaff8c53555ad4c112ceb907eb836",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",
