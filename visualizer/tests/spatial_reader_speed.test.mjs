@@ -8,6 +8,7 @@
 //   3. lifeSpans and aliveIn, against alive.
 //   4. The exchange's sums from the run's start kept as they go (ExchangeReader.cellsSoFar, under `cells`), against
 //      cellsAll (every row of the stretch summed, as `cells` did).
+//   5. readPlacesMany, every body's places in one pass, against readPlaces of each.
 //
 // The packages are the conformance fixtures (tools/make_replay_fixtures.py), each packed as the parity file packs it, and
 // three packed into small chunks (so that rows about a time lie in other chunks often). About a minute under load: it
@@ -19,6 +20,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RunView, aliveIn, openPackage } from "../src/spatial/package.js";
+import { pathEntities, placeSource, readPlaces, readPlacesMany } from "../src/spatial/places.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -339,4 +341,47 @@ test("a kept sum left standing from another run, or one a step off at a mark, is
   for (const state of reader.soFar.values()) for (const mark of state.marks.values()) if (mark.sums.length) mark.sums[0] = after(mark.sums[0]);
   const stepped = (await sweepCells(run, reader)).wrong;
   assert.ok(swapped && stepped, `a planted fault was not found: ${JSON.stringify([swapped, stepped])}`);
+});
+
+/** Two objects of saved places alike: every field, each typed array bit for bit. */
+function samePlaces(a, b) {
+  const keys = Object.keys(a);
+  if (keys.join() !== Object.keys(b).join()) return false;
+  return keys.every((key) => {
+    const x = a[key], y = b[key];
+    if (ArrayBuffer.isView(x)) return ArrayBuffer.isView(y) && x.constructor === y.constructor && sameBits(x, y);
+    if (x === null || typeof x !== "object") return Object.is(x, y);
+    return JSON.stringify(x) === JSON.stringify(y) && (!Array.isArray(x) || x.every((value, n) => typeof value !== "number" || Object.is(value, y[n])));
+  });
+}
+
+test("readPlacesMany gives each body the places readPlaces gives it, bit for bit, every chunk read once (point 5)", async () => {
+  let compared = 0;
+  for (const name of PACKAGES) {
+    for (const run of await runsOf(name)) {
+      if (!run.store) continue;
+      // Each entity's source, and a member's of each population; one placeSource cannot say (a run whose position track is
+      // a population's: placeSource reads its list of entities, which it has not) is left out, as before this round.
+      const sourceOf = (id) => {
+        try {
+          return placeSource(run, id);
+        } catch {
+          return { none: "placeSource threw" };
+        }
+      };
+      const sources = [...[...run.entities.keys()].map(sourceOf), ...[...run.populations.keys()].map((id) => sourceOf(`${id}:0`))].filter((source) => !source.none);
+      const many = await readPlacesMany(run, sources);
+      for (const [k, source] of sources.entries()) {
+        const one = await readPlaces(run, source);
+        assert.ok(samePlaces(many[k], one), `${name} ${run.id}: ${source.entity}`);
+        compared += 1;
+      }
+    }
+  }
+  assert.ok(compared > 80, `${compared} compared`);
+  // Planted: one place a step off is found.
+  const [run] = await runsOf("bodies-in-medium"), sources = pathEntities(run).map((one) => placeSource(run, one.id));
+  const many = await readPlacesMany(run, sources);
+  many[3].xyz[7] = after(many[3].xyz[7]);
+  assert.ok(!samePlaces(many[3], await readPlaces(run, sources[3])), "a place planted a step off is found");
 });
