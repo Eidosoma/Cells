@@ -13,6 +13,8 @@
 //      against fieldRow (each cell copied into the view's array).
 //   7. A run opened with its evidence read later (openRun's `evidence: "later"`, readEvidence), against one opened as
 //      before: the same problems in the end, and the whole check (verify) says nothing before the evidence is read.
+//   8. The HTTP resolver's keep: nothing kept unless the page gives one; with one, data files kept by their digests and
+//      every document fetched, a changed package's changed files fetched, a kept copy that is not its digest's let go.
 //
 // The packages are the conformance fixtures (tools/make_replay_fixtures.py), each packed as the parity file packs it, and
 // three packed into small chunks (so that rows about a time lie in other chunks often). About a minute under load: it
@@ -25,6 +27,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RunView, aliveIn, openPackage } from "../src/spatial/package.js";
 import { pathEntities, placeSource, readPlaces, readPlacesMany } from "../src/spatial/places.js";
+import { cacheKeep, httpResolver, memoryKeep } from "../src/spatial/resolver.js";
+import { checkPackage } from "../src/spatial/package.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -546,4 +550,130 @@ test("a run whose evidence is read later says, once it is read, what a run opene
   planted.readEvidence = () => Promise.resolve({ status: "read" });
   await planted.verify();
   assert.equal(planted.check.state, "sound", "the planted check, which never reads the evidence, says sound: the fault the real one does not have");
+});
+
+/** An HTTP resolver over a package's folder, its fetch answered from the files: { resolver, fetched } (each path fetched). */
+function served(folder, options = {}) {
+  const fetched = [], base = "https://example.invalid/package";
+  const fetch = async (url, init) => {
+    assert.equal(init.cache, "no-store");
+    const name = url.slice(base.length + 1);
+    fetched.push(name);
+    const bytes = readFileSync(path.join(folder, name));
+    return new Response(bytes, { status: 200, headers: { "content-length": String(bytes.length) } });
+  };
+  return { resolver: httpResolver(base, { fetch, ...options }), fetched };
+}
+
+/** Every resource of every run read through a package's store: each one's bytes, by its path. */
+async function everyResource(resolver) {
+  const pkg = await openPackage(resolver), out = new Map();
+  for (const entry of pkg.runs) {
+    const run = await pkg.openRun(entry.run_id);
+    if (!run.store) continue;
+    run.store.budget = Infinity;
+    for (const name of Object.keys(run.store.index.resources)) {
+      await run.store.read(name).catch(() => {});
+      const held = run.store.resources.get(name);
+      out.set(`${run.id}/${name}`, held ? new Uint8Array(held.buffer) : null);
+    }
+  }
+  return out;
+}
+
+const documentsOf = (fetched) => fetched.filter((name) => name.endsWith(".json"));
+
+test("the HTTP resolver keeps nothing unless the page gives it a keep; with one, a data file is kept by its digest and served only as its digest's bytes, and every document is fetched (point 8)", async () => {
+  const folder = path.join(packages, "bodies-in-medium-small");
+  // No keep: nothing kept anywhere, every file fetched at each visit; the browser's Cache Storage is never opened.
+  const opened = [];
+  const caches = { open: async (name) => (opened.push(name), { match: async () => undefined, put: async () => {}, delete: async () => {} }) };
+  const realCaches = globalThis.caches;
+  globalThis.caches = caches;
+  try {
+    for (let visit = 0; visit < 2; visit += 1) {
+      const { resolver, fetched } = served(folder);
+      assert.equal(resolver.keeps, false);
+      await everyResource(resolver);
+      assert.ok(fetched.some((name) => name.endsWith(".bin")), "data files fetched");
+    }
+    assert.equal(opened.length, 0, "nothing kept where the page did not ask");
+  } finally {
+    globalThis.caches = realCaches;
+  }
+  // A keep: the first visit fetches every file and keeps the data files (only), by their digests; the second fetches
+  // every document and no data file; every file's bytes are the same.
+  const keep = memoryKeep(), first = served(folder, { keep }), whole = await everyResource(first.resolver);
+  const digests = new Set(Object.values(JSON.parse(readFileSync(path.join(folder, "runs", "swimming", "replay.json"), "utf8")).resources).map((entry) => entry.sha256));
+  assert.ok(keep.files.size > 0 && [...keep.files.keys()].every((digest) => digests.has(digest)), "only data files, by their digests");
+  const second = served(folder, { keep }), again = await everyResource(second.resolver);
+  assert.deepEqual(second.fetched, documentsOf(first.fetched), "the second visit fetches the documents, and no data file");
+  for (const [name, bytes] of whole) assert.ok(sameBits(bytes, again.get(name)), name);
+  // A changed package (one data file's bytes and its index's digest, and the index's own in the manifest): its changed file
+  // is fetched, the others served from the keep, and what is read is the package as it now stands.
+  const changed = path.join(scratch, "changed-package");
+  cpSync(folder, changed, { recursive: true });
+  const indexFile = path.join(changed, "runs", "swimming", "replay.json"), index = JSON.parse(readFileSync(indexFile, "utf8"));
+  const [dataName, dataEntry] = Object.entries(index.resources).find(([name]) => name.endsWith(".bin"));
+  const bytes = readFileSync(path.join(changed, "runs", "swimming", dataName));
+  // A time a hair later in the first of its numbers is no change a reader could see unchecked: the file's digest is what changes.
+  bytes[bytes.length - 1] ^= 1;
+  writeFileSync(path.join(changed, "runs", "swimming", dataName), bytes);
+  const digest = await crypto.subtle.digest("SHA-256", bytes).then((buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, "0")).join(""));
+  index.resources[dataName] = { ...dataEntry, sha256: digest };
+  const indexBytes = Buffer.from(JSON.stringify(index));
+  writeFileSync(indexFile, indexBytes);
+  const manifestFile = path.join(changed, "experiment_package.json"), manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+  const indexDigest = await crypto.subtle.digest("SHA-256", indexBytes).then((buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, "0")).join(""));
+  manifest.runs[0].documents["runs/swimming/replay.json"] = { byte_length: indexBytes.length, sha256: indexDigest };
+  writeFileSync(manifestFile, JSON.stringify(manifest));
+  const third = served(changed, { keep }), now = await everyResource(third.resolver);
+  assert.deepEqual(third.fetched.filter((name) => name.endsWith(".bin")), [`runs/swimming/${dataName}`], "the changed file alone is fetched");
+  assert.ok(sameBits(now.get(`swimming/${dataName}`), new Uint8Array(bytes)), "the changed file is read as it now stands");
+  // A kept copy that is not its digest's bytes is let go and the file fetched: never said as resource.digest.
+  const [someDigest] = keep.files.keys();
+  keep.files.set(someDigest, new ArrayBuffer(keep.files.get(someDigest).byteLength));
+  const fourth = served(folder, { keep }), report = await checkPackage(fourth.resolver);
+  assert.equal(report.problems.length, 0, JSON.stringify(report.problems.slice(0, 2)));
+  // The one thing a keep changes, said plainly: a data file changed while its index did not is refused when fetched and
+  // played from the copy kept under the digest the index still gives.
+  const stale = path.join(scratch, "stale-package");
+  cpSync(folder, stale, { recursive: true });
+  const staleBytes = readFileSync(path.join(stale, "runs", "swimming", dataName));
+  staleBytes[staleBytes.length - 1] ^= 1;
+  writeFileSync(path.join(stale, "runs", "swimming", dataName), staleBytes);
+  assert.ok((await checkPackage(served(stale).resolver)).problems.some((item) => item.code === "resource.digest"), "fetched: refused");
+  assert.equal((await checkPackage(served(stale, { keep: memoryKeep() }).resolver)).problems.some((item) => item.code === "resource.digest"), true, "a keep that holds nothing yet: refused too");
+  const warm = memoryKeep();
+  await everyResource(served(folder, { keep: warm }).resolver);
+  assert.equal((await checkPackage(served(stale, { keep: warm }).resolver)).problems.length, 0, "kept: played from the copy kept under the digest");
+  // Cache Storage across visits, over a store of the test's own: kept, found by its digest, let go.
+  const store = new Map(), fake = { open: async () => ({ match: async (url) => store.get(url), put: async (url, response) => void store.set(url, new Response(await response.arrayBuffer())), delete: async (url) => store.delete(url) }) };
+  const cache = cacheKeep("cells-packages", { caches: fake });
+  await cache.put("ab", new Uint8Array([1, 2, 3]).buffer);
+  assert.deepEqual([...new Uint8Array(await cache.get("ab"))], [1, 2, 3]);
+  await cache.delete("ab");
+  assert.equal(await cache.get("ab"), undefined);
+});
+
+test("a resolver's planted faults are found: a keep by path that serves a changed package's old file, and a file kept where the page did not ask (point 9)", async () => {
+  const folder = path.join(packages, "bodies-in-medium-small"), changed = path.join(scratch, "changed-package");
+  // A keep by path, served unchecked (what this resolver never does): the changed package's file is played as it was, and
+  // the store refuses it.
+  const byPath = new Map(), plain = served(folder);
+  const planted = { ...plain.resolver, keeps: true, async read(name, options) {
+    if (name.endsWith(".bin") && byPath.has(name)) return byPath.get(name);
+    return plain.resolver.read(name, options);
+  }, async kept() {} };
+  const pkg = await openPackage(planted), [run] = await Promise.all((await pkg).runs.map((entry) => pkg.openRun(entry.run_id)));
+  for (const name of Object.keys(run.store.index.resources)) {
+    await run.store.read(name);
+    byPath.set(`runs/swimming/${name}`, run.store.resources.get(name).buffer);
+  }
+  const report = await checkPackage({ ...served(changed).resolver, keeps: true, read: (name, options) => (name.endsWith(".bin") && byPath.has(name) ? Promise.resolve(byPath.get(name)) : served(changed).resolver.read(name, options)), kept: async () => {} });
+  assert.ok(report.problems.some((item) => item.code === "resource.digest"), "the planted keep by path is found: the changed package refused as it was");
+  // A file kept where the page did not ask: a resolver given a keep the page never chose puts the data files in it.
+  const unasked = memoryKeep();
+  await everyResource(served(folder, { keep: unasked }).resolver);
+  assert.ok(unasked.files.size > 0, "the planted keep, given where none was asked, holds files: the real default holds none");
 });
