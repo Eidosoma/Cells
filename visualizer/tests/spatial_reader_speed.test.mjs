@@ -6,6 +6,8 @@
 //      last call, against the union of each track's and domain's own touch.
 //   2. framesAt in one pass, against framesAtByTrack (framesAt as it was: a call of entitiesAt for each phase track).
 //   3. lifeSpans and aliveIn, against alive.
+//   4. The exchange's sums from the run's start kept as they go (ExchangeReader.cellsSoFar, under `cells`), against
+//      cellsAll (every row of the stretch summed, as `cells` did).
 //
 // The packages are the conformance fixtures (tools/make_replay_fixtures.py), each packed as the parity file packs it, and
 // three packed into small chunks (so that rows about a time lie in other chunks often). About a minute under load: it
@@ -257,4 +259,84 @@ test("lifeSpans and aliveIn say what alive says, for every entity at every time,
   const spans = run.lifeSpans(), k = [...spans.death].findIndex(Number.isFinite), id = spans.ids[k], death = spans.death[k];
   const planted = { ...spans, death: Float64Array.from(spans.death, (x, n) => (n === k ? after(x) : x)) };
   assert.notEqual(aliveIn(planted, id, death, "at"), run.alive(id, death, "at"));
+});
+
+/** Two answers of `cells` alike, their arrays bit for bit. */
+function sameCells(a, b) {
+  if (a.status !== b.status) return false;
+  if (a.status !== "summed") return JSON.stringify(a) === JSON.stringify(b);
+  return sameBits(a.cells, b.cells) && sameBits(a.amounts, b.amounts) && a.rows === b.rows && a.epoch_id === b.epoch_id && a.positive === b.positive && a.unit === b.unit;
+}
+
+/** An exchange's stretches from the run's start at every time of its stream, in the orders a player asks them (forwards,
+ *  back, forwards again, and leaping), for every body, one body, and each member: where `cells` and `cellsAll` differ,
+ *  say so. Returns { wrong, kept }: how many answers came from kept sums. */
+async function sweepCells(run, reader) {
+  const from = run.start - 1, stream = run.streams.get(reader.track.stream_id), times = new Set([run.start, run.end]);
+  for (const segment of stream?.segments ?? []) {
+    const d = run.store.descriptor(segment.timeId);
+    for (const [k, chunk] of d.chunks.entries()) {
+      await run.store.read(chunk.resource);
+      for (const time of run.store.chunk(segment.timeId, k)) [time, before(time), after(time)].forEach((x) => times.add(x));
+    }
+  }
+  const order = [...times].sort((a, b) => a - b), leaps = order.filter((_, k) => k % 7 === 3).concat(order.filter((_, k) => k % 5 === 1).reverse());
+  const whose = [null, ...(reader.track.entity_ids ?? []).slice(0, 2)], members = [0, 1];
+  let wrong = null, kept = 0;
+  for (const entity of whose) {
+    for (const member of members) {
+      for (const time of [...order, ...[...order].reverse(), ...order, ...leaps]) {
+        const options = { entity, member }, fast = reader.cellsSoFar(from, time, options) !== null;
+        const said = reader.cells(from, time, options), whole = reader.cellsAll(from, time, options);
+        if (fast) kept += 1;
+        if (!sameCells(said, whole)) wrong ??= `${reader.track.track_id} to ${time}, ${entity}, member ${member}`;
+        // A stretch of the last part of the run is summed whole, as before.
+        const last = reader.cells(time - 0.25, time, options);
+        if (!sameCells(last, reader.cellsAll(time - 0.25, time, options))) wrong ??= `${reader.track.track_id} the last quarter second to ${time}`;
+      }
+    }
+  }
+  return { wrong, kept };
+}
+
+test("the exchange's sums from the run's start, kept as they go, are those of every row summed, bit for bit, at every time in every order (point 4)", async () => {
+  let kept = 0;
+  for (const name of PACKAGES) {
+    for (const run of await runsOf(name)) {
+      for (const [id, reader] of run.exchanges) {
+        await run.prepareExchange(id, run.start - 1, run.end);
+        const found = await sweepCells(run, reader);
+        assert.equal(found.wrong, null, `${name} ${run.id}: ${found.wrong}`);
+        kept += found.kept;
+      }
+    }
+  }
+  assert.ok(kept > 500, `${kept} answers from kept sums`);
+  // A row let go: the kept sums do not answer, and cells says what cellsAll says (loading, and what it needs).
+  const [run] = await runsOf("bodies-in-medium-small"), [id, reader] = [...run.exchanges][0];
+  await run.prepareExchange(id, run.start - 1, run.end);
+  assert.equal(run.exchangeCells(id, run.start - 1, run.end).status, "summed");
+  const { entry, first } = reader.rowsIn(run.start - 1, run.end, null)[0];
+  run.store.release(run.store.resourceOf(entry.arrays.amount, reader.chunksOf(entry.arrays.amount, first, first)[0]));
+  const said = run.exchangeCells(id, run.start - 1, run.end);
+  assert.equal(said.status, "loading");
+  assert.ok(sameCells(said, reader.cellsAll(run.start - 1, run.end)));
+});
+
+test("a kept sum left standing from another run, or one a step off at a mark, is found (point 9)", async () => {
+  const [one] = await runsOf("bodies-in-medium"), [other] = await runsOf("field-exchange");
+  const [idOne, readerOne] = [...one.exchanges][0], [idOther, readerOther] = [...other.exchanges][0];
+  await one.prepareExchange(idOne, one.start - 1, one.end);
+  await other.prepareExchange(idOther, other.start - 1, other.end);
+  one.exchangeCells(idOne, one.start - 1, one.end);
+  // Another run's reader given this one's kept sums at the place of its own (as a cache kept apart from the run would
+  // give them): its answers are this run's, not its own rows summed; and a mark a step off.
+  readerOther.soFar = readerOne.soFar;
+  const swapped = (await sweepCells(other, readerOther)).wrong;
+  const [run] = await runsOf("bodies-in-medium"), [id, reader] = [...run.exchanges][0];
+  await run.prepareExchange(id, run.start - 1, run.end);
+  run.exchangeCells(id, run.start - 1, run.end);
+  for (const state of reader.soFar.values()) for (const mark of state.marks.values()) if (mark.sums.length) mark.sums[0] = after(mark.sums[0]);
+  const stepped = (await sweepCells(run, reader)).wrong;
+  assert.ok(swapped && stepped, `a planted fault was not found: ${JSON.stringify([swapped, stepped])}`);
 });
