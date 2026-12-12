@@ -485,8 +485,9 @@ test("a release carries exactly the site's list's packages, each the packager's 
       await writeFile(listFile, JSON.stringify(list));
       assert.throws(() => readPackageList(listFile), refusal);
     }
-    // The tracked list, as it ships: Milestone 0's run from its folder, and the fixture of the whole picture, both listed.
-    assert.deepEqual(readPackageList().packages.map((item) => [item.id, item.from, item.listed ?? true]), [["m0-free-rotor", { source: "tests/engine-packages/m0-free-rotor" }, true], ["bodies-in-medium", { fixture: "bodies-in-medium" }, true]]);
+    // The tracked list, as it ships: Milestone 0's run from its folder and the fixture of the whole picture, both listed,
+    // and the demonstration swimmers from their maker, carried and not listed.
+    assert.deepEqual(readPackageList().packages.map((item) => [item.id, item.from, item.listed ?? true]), [["m0-free-rotor", { source: "tests/engine-packages/m0-free-rotor" }, true], ["bodies-in-medium", { fixture: "bodies-in-medium" }, true], ["demo-swimmers", { maker: "tools/make_demo_swimmers.py" }, false]]);
 
     // A package made by a maker of the checkout (a test's own, standing for tools/ in its scratch: a few lines that write
     // one of the fixtures' small packages), carried and not listed beside one that is listed.
