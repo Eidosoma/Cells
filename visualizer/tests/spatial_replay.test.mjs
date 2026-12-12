@@ -1590,9 +1590,10 @@ for cells, per, factor, dtype, values in json.load(sys.stdin):
     out.append([list(made), list(valid)])
 json.dump(out, sys.stdout)
 `;
-// Its timeout: the sum of its 40 caps (two for the bricks, two for the levels, two for each of the 17 planted packages and
-// two for the one kept whole), and a fifth more for writing its packages.
-test("work a package's numbers ask for past its bytes is bounded in both validators (B2, B3 of the lead's review)", { timeout: 48 * READER_CAP }, async (t) => {
+// Its timeout: thirty minutes flat, not the sum of its 40 caps (two for the bricks, two for the levels, two for each of the
+// 17 planted packages and two for the one kept whole: 80 minutes), so that a walk that never ends is ended within a
+// gate's patience. Whole, it took 42 to 76 s on a machine at a load of 35 to 50 and 327 s at a load of 60.
+test("work a package's numbers ask for past its bytes is bounded in both validators (B2, B3 of the lead's review)", { timeout: 1_800_000 }, async (t) => {
   const folder = path.join(scratch, "bounded", "bricks");
   cpSync(path.join(play, GRID.of), folder, { recursive: true });
   const unused = { array_id: "no-rows-bricked", dtype: "float32", byte_order: "little", order: "C", shape: [0, 2000, 2000, 2000], axes: ["sample", "z", "y", "x"], index_maps: {}, bricks: [1, 1, 1], chunks: [] };
