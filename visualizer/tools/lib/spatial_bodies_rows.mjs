@@ -244,7 +244,8 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
           // What the scene asks of the reader as it places (the lens and its guests may ask frames for their own ends).
           const counts = new Map(), names = ["frame", "framesAt", "framesAtOnce", "pose", "sample", "entitiesAt"], own = new Set(names.filter((name) => Object.hasOwn(run, name))), real = new Map(names.map((name) => [name, run[name]]));
           let depth = 0, places = 0, inScene = 0;
-          for (const name of names) run[name] = function (...args) { if (inScene) counts.set(depth ? "inner." + name : name, (counts.get(depth ? "inner." + name : name) ?? 0) + 1); depth += 1; try { return real.get(name).apply(this, args); } finally { depth -= 1; } };
+          // And each read of the frames that carries the scene's own list (frameWant: the frames it places, no phase track).
+          for (const name of names) run[name] = function (...args) { if (inScene) counts.set(depth ? "inner." + name : name, (counts.get(depth ? "inner." + name : name) ?? 0) + 1); if (inScene && !depth && name.startsWith("framesAt") && args[2]?.frames === scene.frameWant) counts.set("with the scene's list", (counts.get("with the scene's list") ?? 0) + 1); depth += 1; try { return real.get(name).apply(this, args); } finally { depth -= 1; } };
           const place = scene.place;
           scene.place = function (...args) { places += 1; inScene += 1; try { return place.apply(this, args); } finally { inScene -= 1; } };
           for (let k = 1; k <= 20; k += 1) {
@@ -270,7 +271,9 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
           });
           return { typed: scene.typedFrames, wanted: scene.frameWant.length, placed, asked, shapes, differ };
         })()`);
-      const shapesHeld = (found) => Boolean(found) && found.typed && found.placed >= 20 && found.asked.framesAtOnce === found.placed && !found.asked.framesAt && !found.asked.frame && !found.asked.pose && !found.asked.sample && !found.asked["inner.entitiesAt"] && found.shapes >= n && found.differ === 0;
+      // The list held as asked: framesAtOnce reads every phase track in one pass, with no entitiesAt inside it to show it
+      // (the view's third speed round), so a read without the scene's list is found by the list it carries.
+      const shapesHeld = (found) => Boolean(found) && found.typed && found.placed >= 20 && found.asked.framesAtOnce === found.placed && found.asked["with the scene's list"] === found.placed && !found.asked.framesAt && !found.asked.frame && !found.asked.pose && !found.asked.sample && !found.asked["inner.entitiesAt"] && found.shapes >= n && found.differ === 0;
       const plain = await shapesPlayed();
       check(`bodies: 13. ${n} bodies as their own shapes, played: each placing reads the frames the scene places at once (the reader's framesAtOnce with the scene's list, no phase track), asks for no frame alone, and places each shape where the reader's frame() puts it, bit for bit`, shapesHeld(plain), JSON.stringify(plain));
       console.log(`  counts, ${n} bodies as their own shapes, 20 playing frames: ${plain.placed} placings; asked of the reader ${JSON.stringify(plain.asked)}; ${plain.wanted} frames wanted, ${plain.shapes} shapes placed, ${plain.differ} unlike the reader's frame()`);
