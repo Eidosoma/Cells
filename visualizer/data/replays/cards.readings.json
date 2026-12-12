@@ -5,7 +5,7 @@
   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
  },
  "map": {
-  "revision": "d88495f1a69da226233821a422b359c9ccb0cc96"
+  "revision": "7813b80b97baaff8c53555ad4c112ceb907eb836"
  },
  "on_main": [
   "05a8d1934e785ea9a575fbe5673569f589bdbc42",
@@ -27,6 +27,7 @@
   "718405b287d0d5623d522d4e7ca0523a7d151722",
   "7688e9f466dbd2f9756f94b944732de5c0587932",
   "776824f77ed857cf72275d66b9f341f1cd69414b",
+  "7813b80b97baaff8c53555ad4c112ceb907eb836",
   "7f9c473c1cfb48d22014204fc37a939510340b7c",
   "81d5de7b48b6164e0f449a2b22d11b739de4a7f2",
   "82452a0eacd192f912035fb8bca39f0bea49d589",
@@ -42,7 +43,6 @@
   "ca70d4a68456559e37e4c86218203d4c2fe62839",
   "cecfb13dc9b9c037cc1b8d88773674e69d811f86",
   "cfbe7122ede8af49b6362d8ebb122f0b5287844a",
-  "d88495f1a69da226233821a422b359c9ccb0cc96",
   "e8ded038e23426adfd348930794f480567e3506d",
   "f7e8b6bb64e335a7b3945c8081cf8ae1b5c447d4",
   "f7f0592eac5cb3d6de4c268aaa96cfa3f28f5de1"
@@ -142,7 +142,7 @@
    "part": "laws.inventory_coupling",
    "path": "docs/DECISIONS.md",
    "where": "D155 and D156",
-   "revision": "d88495f1a69da226233821a422b359c9ccb0cc96",
+   "revision": "7813b80b97baaff8c53555ad4c112ceb907eb836",
    "missing": "place"
   },
   {
@@ -254,7 +254,7 @@
    "part": "exp.mg0",
    "path": "PROGRESS.md",
    "where": "MG0a morphogen gradient passes; MG0b bistable domain wall passes",
-   "revision": "d88495f1a69da226233821a422b359c9ccb0cc96",
+   "revision": "7813b80b97baaff8c53555ad4c112ceb907eb836",
    "missing": "place"
   },
   {
@@ -262,7 +262,7 @@
    "part": "exp.conduction",
    "path": "docs/DECISIONS.md",
    "where": "D156, and D170: Track E's design note accepted narrowly, for M1 and M2 on @3",
-   "revision": "d88495f1a69da226233821a422b359c9ccb0cc96",
+   "revision": "7813b80b97baaff8c53555ad4c112ceb907eb836",
    "missing": "place"
   },
   {
