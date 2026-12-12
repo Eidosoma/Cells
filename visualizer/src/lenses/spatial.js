@@ -1676,6 +1676,20 @@ export class SpatialLens {
     if (settled) this.onAddress?.(), this.onChrome?.();
   }
 
+  /**
+   * How a grid of cells is drawn between the cells' middles (VIEWER_AND_PACKAGER.md, section 19.11): "cells" (each cell its
+   * own value, as saved), "smooth" (blended between the cells' middles, the picture's own), or null (the view's own:
+   * smoothly). The number a press gives is the reader's own either way.
+   */
+  setFieldBetween(between) {
+    this.fields.between = between === "cells" || between === "smooth" ? between : null;
+    for (const guest of this.fields.guests.values()) guest.source.smooth = (this.fields.between ?? "smooth") === "smooth";
+    if (this.built) this.show(true);
+    this.stage?.invalidate?.();
+    this.onAddress?.();
+    this.onChrome?.();
+  }
+
   /** The level of a grid read, by its factor (the visitor's), or chosen by the picture's size and the reader's budget (null). */
   setFieldFactor(factor) {
     this.fields.factor = factor;

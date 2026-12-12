@@ -177,16 +177,19 @@ test("32 bodies with five turning parts each, drawn by their models: one drawing
     return count;
   };
   const drawn = () => drawnOf(model);
-  // (A whole cell is drawn for each of at most WHOLE_SLOTS bodies near the camera, each slot a drawing of its own.)
+  // (A whole cell is drawn for each of at most WHOLE_SLOTS bodies of a form near the camera, each slot a drawing of its own:
+  // here every one of the 32, which share one form; VIEWER_AND_PACKAGER.md, section 19.11.)
+  const slots = model.forms[0].slots.length;
+  assert.equal(slots, Math.min(WHOLE_SLOTS, 32));
   const one = new RodBacterium({ params: CHOICE.params, bindings: bound.bodies.slice(0, 1) });
   for (const level of [0, 1, 2]) {
     model.setLevel(level);
     one.setLevel(level);
-    assert.equal(drawn(), drawnOf(one) + (WHOLE_SLOTS - 1) * one.forms[0].wholeSets[0].length, `at the level ${model.levelId}, 32 bodies are drawn with as many objects as one, and a whole cell for each of ${WHOLE_SLOTS} slots`);
+    assert.equal(drawn(), drawnOf(one) + (slots - 1) * one.forms[0].wholeSets[0].length, `at the level ${model.levelId}, 32 bodies are drawn with as many objects as one, and a whole cell for each of ${slots} slots`);
   }
   // (And where the species' file gives a flagellum's forms, three more: the threads in their forms as a line and as a tube,
   // and the room they turn in, VIEWER_AND_PACKAGER.md, section 19.5.)
-  assert.ok(drawn() <= 16 + (model.threadForm ? 3 : 0) + (WHOLE_SLOTS - 1) * one.forms[0].wholeSets[0].length, `${drawn()} objects in all`);
+  assert.ok(drawn() <= 16 + (model.threadForm ? 3 : 0) + (slots - 1) * one.forms[0].wholeSets[0].length, `${drawn()} objects in all`);
   one.dispose();
   model.setLevel(0); // far: what a press meets is the envelope and a thread's room
   scene.place(t, "at", [0, 0, 0]);
@@ -958,7 +961,7 @@ test("the machine at a turning part's foot: drawn from the viewer's own machine 
   assert.deepEqual(lensModel.motorParts("body-0-part-0"), { turning: turningLabels, still: stillLabels });
   assert.ok(RodBacterium.levels[MOTOR_LEVEL].id === "motor" && RodBacterium.levels[MOTOR_LEVEL].layers.includes("motors") && lensModel.levelFor(1e9) === MOTOR_LEVEL, "a level more, near enough");
 
-  // ---- Drawn: 32 bodies at the machine's level, four of them whole (WHOLE_SLOTS), so 20 feet with a machine.
+  // ---- Drawn: 32 bodies at the machine's level, every one whole (at most WHOLE_SLOTS of a form), so 160 feet with a machine.
   const scale = 0.001, nm = (bindRun(run).bodies[0].perMicron / 1000) * scale; // a nanometre of the file in the picture's units
   const body = new BodyScene(run, CHOICE, bindRun(run).bodies), scene = new ArmScene(run, { scale, colours: COLOURS, body }), model = body.model;
   model.takeMachine({ data: MACHINE });
@@ -968,7 +971,7 @@ test("the machine at a turning part's foot: drawn from the viewer's own machine 
     scene.place(t, "at", [0, 0, 0]);
   };
   await placeAt(0.25);
-  assert.equal(model.motorsDrawn, WHOLE_SLOTS * 5);
+  assert.equal(model.motorsDrawn, Math.min(WHOLE_SLOTS, 32) * 5);
   /**
    * Every machine drawn, by the fixture's own rule: its rows of what stands and of what turns each stand at the foot
    * (the mount, turned with the body, about the origin), their +y along the part's axis, a nanometre of the file a

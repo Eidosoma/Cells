@@ -326,7 +326,7 @@ test("a press on a thread in the bundle answers with its own turning part, by th
   outline.dispose();
   // The picture's own said as the picture's own, and the motor's turning as the run's.
   const says = model.says(), legend = says.threads;
-  assert.equal(legend, "Each thread's form, hook and bundle are the picture's own.");
+  assert.equal(legend, "Each thread's form, hook, bundle, blur: the picture's own.");
   assert.match(says.moved, /The run records .* the angle .* each thread is turned by its part's angle, by the amount recorded and no more\./);
   assert.ok(says.choices.some((line) => /the run records none of them/.test(line)) && says.unrecorded.some((item) => /each thread's form, the bend at its hook, the bundle/.test(item)));
   const said = (text) => /picture's own/.test(text) && !/forms? (?:is|are) (?:the run's|recorded)/.test(text);
@@ -420,6 +420,27 @@ test("a thread in its forms that turns too fast to be followed is drawn as the r
   const rows = model.sheathRows.data, foot = new Float64Array(16), p = model.sheathPart.array[7], b = model.partBody[p];
   for (let c = 0; c < 4; c += 1) for (let r = 0; r < 4; r += 1) foot[4 * c + r] = [0, 1, 2, 3].reduce((sum, k) => sum + model.bodyMatrices[16 * b + 4 * k + r] * model.footLocal[16 * p + 4 * c + k], 0);
   assert.ok([...foot].every((value, n) => Math.abs(value - rows[16 * 7 + n]) <= 1e-6 * Math.max(1, Math.abs(value))), "a room stands in its thread's foot's frame");
+  // Too fast to follow, the thread itself stays drawn softly at its angle at that instant (VIEWER_AND_PACKAGER.md, section
+  // 19.11): its opacity never below 0.4 of its own, its shell's the rest of the sharpness; from followed to too fast,
+  // nothing jumps (each by at most the step of sharpness taken). Planted: the thread let fade to nothing (a still at true
+  // speed then shows the shells alone, no cell with its bundle behind it).
+  const drawnAt = (sharp) => {
+    model.partShare.fill(sharp);
+    model.painted();
+    return { thread: model.shares.array[7], shell: 1 - sharp };
+  };
+  const steps = Array.from({ length: 41 }, (_, k) => drawnAt(1 - k / 40));
+  const soft = (list) => list.at(-1).thread >= 0.4 && list.every((one, k) => k === 0 || (Math.abs(one.thread - list[k - 1].thread) <= 1 / 40 + 1e-6 && Math.abs(one.shell - list[k - 1].shell) <= 1 / 40 + 1e-6));
+  assert.ok(soft(steps), JSON.stringify(steps.filter((_, k) => k % 10 === 0)));
+  const painted = model.painted;
+  model.painted = function () {
+    painted.call(this);
+    for (let p = 0; p < this.count; p += 1) this.shares.array[p] = this.partShare[p];
+  };
+  assert.equal(soft(Array.from({ length: 41 }, (_, k) => drawnAt(1 - k / 40))), false, "planted: the thread let fade to nothing at true speed");
+  model.painted = painted;
+  model.partShare.fill(0);
+  model.painted();
   // Far off, as far as makes every body's room under a pixel: no angle read, nothing swept, every thread drawn as itself.
   const camera = new T.PerspectiveCamera(45, 1440 / 900, 1e-4, 1e9);
   camera.position.set(0, 0, 1e6);

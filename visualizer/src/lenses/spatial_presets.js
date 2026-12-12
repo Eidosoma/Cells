@@ -13,7 +13,9 @@
 //                                  lens's frame, and gives the camera the page's up back whenever it lets a preset go
 //
 // With a part kept in the middle, the camera looks at the picture's middle, where that part is drawn, from the preset's
-// own direction, distance and up: the part stays in the middle, seen as the preset sees it. With none, the camera stands
+// own direction, distance and up: the part stays in the middle, seen as the preset sees it (a preset in the world's frame
+// pressed on the card lets go of the part first, so that it shows what it was made to show: spatial_hints.js,
+// choosePreset; VIEWER_AND_PACKAGER.md, section 19.11). With none, the camera stands
 // at the preset's place and looks at its target. A preset given in a frame that moves goes with the frame, read at the
 // time its run is read at. The rig's limits hold: where a preset stands farther off or nearer than the view lets the
 // camera come, it stands at the limit on the preset's line of sight, and the card says so.
@@ -86,6 +88,7 @@ export class PresetCamera {
     this.flight = null; // { position, target, up, elapsed }: from where the camera stood, while it lasts
     this.upEase = null; // { from, elapsed, duration }: the camera's up turning back to the page's
     this.clamped = false; // the preset's place lies past the rig's limits: the camera stands at the limit
+    this.released = false; // the card's press let go of a part kept in the middle for this preset (a preset in the world's frame)
     this.none = null; // why the preset's frame has no state at the time shown, where it has none
     this.made = null; // the vectors one placing writes into, made once
     this.stop = null; // the stage's tick, while one is needed
@@ -117,6 +120,7 @@ export class PresetCamera {
     const stage = this.view.stage, camera = stage?.camera, rig = stage?.rig;
     this.chosen = found;
     this.left = null;
+    this.released = false; // a part kept in the middle let go for it (the hints' choosePreset says so after this)
     this.none = null;
     this.clamped = false;
     this.held = null;
@@ -132,6 +136,7 @@ export class PresetCamera {
   leave(why = null) {
     if (this.chosen && why) this.left = { label: this.chosen.preset.label, why };
     this.chosen = this.held = this.flight = null;
+    this.released = false;
     this.waiting = false;
     this.none = null;
     this.clamped = false;
@@ -149,7 +154,8 @@ export class PresetCamera {
       const other = this.view.arms.length > 1 ? `It looks at ${this.chosen.arm.label}'s picture. ` : "";
       const far = this.clamped ? "It stands as far off, or as near, as the view lets the camera come, on the preset's line of sight. " : "";
       const none = this.none ? `Its frame has no state at this time (${String(this.none).replace(/\.$/, "")}): the camera stays where it stood. ` : "";
-      return `The camera looks from “${this.chosen.preset.label}”, a place the package suggests. ${other}${far}${none}A move of the camera leaves it.`;
+      const kept = this.released ? "It shows the place it was made to show: the part kept in the middle was let go (“Keep in the middle” on the card keeps one again). " : "";
+      return `The camera looks from “${this.chosen.preset.label}”, a place the package suggests. ${other}${kept}${far}${none}A move of the camera leaves it.`;
     }
     if (this.left) return `The camera no longer looks from “${this.left.label}”: ${this.left.why}.`;
     return null;

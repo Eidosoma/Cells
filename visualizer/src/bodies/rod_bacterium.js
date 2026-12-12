@@ -73,9 +73,14 @@ import { ThreadForms } from "./thread_forms.js";
 const X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0);
 const LINE_BASE = 0.85; // how opaque a thread drawn as a line is, as the Scope view's neutral line
 /** How opaque the room a thread in its forms turns in is drawn, where the thread turns too fast to be followed: as faint as the view's swept forms (spatial_body.js, SHEATH). */
-const SHEATH_GLASS = 0.3;
-/** How many bodies of a form are drawn whole at once at most: the nearest of those whose size on the screen asks for it (the picture's own bound). */
-export const WHOLE_SLOTS = 4;
+// The shell a thread in its forms turns in where it turns too fast to be followed (section 19.11): as a long exposure shows
+// a helix turning, a thin wall at the helix's radius, faint, and seen most at its edges; and the thread itself, drawn
+// softly at its angle at that instant (never less than SOFT_THREAD of its opacity), so that a still at true speed reads
+// as a cell with its bundle behind it. Both the picture's own.
+const SHEATH_GLASS = 0.18;
+const SOFT_THREAD = 0.4;
+/** How many bodies of a form are drawn whole at once at most: the nearest of those whose size on the screen asks for it (the picture's own bound; 4 before section 19.11, which left 28 of 32 bodies of one length silhouettes). */
+export const WHOLE_SLOTS = 64;
 /** The level that draws the machine at each foot (its number among `levels`). */
 export const MOTOR_LEVEL = 3;
 /**
@@ -672,6 +677,11 @@ export class RodBacterium extends BodyModel {
     geometry.setAttribute("aSpPart", this.sheathPart);
     const material = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0, transparent: true, opacity: SHEATH_GLASS, depthWrite: false, side: T.DoubleSide });
     material.userData.base = SHEATH_GLASS;
+    // A thin wall: seen most where the line of sight grazes it, a fifth of that where it looks straight through.
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", "float spFacing = abs(dot(normalize(normal), normalize(vViewPosition)));\ndiffuseColor.a *= mix(0.2, 1.0, pow(1.0 - spFacing, 2.0));\n#include <opaque_fragment>");
+    };
+    material.customProgramCacheKey = () => "cells-sheath-wall";
     this.sheathMaterial = placed(this.threadForm.formed(material, { sheath: true }), this.sheathRows, { tinted: true });
     const mesh = new T.InstancedMesh(geometry, this.sheathMaterial, 1);
     mesh.instanceMatrix = new T.InstancedBufferAttribute(new T.Matrix4().toArray(new Float32Array(16)), 16, false, P);
@@ -1441,7 +1451,8 @@ export class RodBacterium extends BodyModel {
       tints[3 * p] = from ? from.r : this.tintRgb[3 * p];
       tints[3 * p + 1] = from ? from.g : this.tintRgb[3 * p + 1];
       tints[3 * p + 2] = from ? from.b : this.tintRgb[3 * p + 2];
-      shares[p] = this.partShare[p];
+      // A thread in its forms too fast to be followed stays drawn softly at its angle at that instant, in its shell (section 19.11).
+      shares[p] = this.formsLive && this.threadForm ? Math.max(this.partShare[p], SOFT_THREAD) : this.partShare[p];
     }
     this.tints.needsUpdate = true;
     this.shares.needsUpdate = true;
@@ -1599,14 +1610,14 @@ export class RodBacterium extends BodyModel {
         `A change of form runs from the foot to the tip over the file's time for it, and only while the motor turns; where changes overlap, at most three forms are drawn along a thread, and the thread's axis does not bend where two forms meet (the real filament does). How long a change takes is ${basis === "assumed" ? "a model's own assumption in the file's source" : "the file's"}, not the run's.`,
         `The threads whose motors turn the way ${file} swims are drawn in a bundle behind the body, behind the end of the rod opposite the way the run records the body moving over the last ${join} s (where it does not move, the end its parts lean to); each bends at its hook, runs back along the rod and joins the line of its axis past its end. A thread whose motor reverses leaves the bundle, and when the motors stop the threads relax out of it. The bundle is the picture's own rule: the run records none of it.`,
         "Each thread in the bundle is still turned by its own part's recorded angle, about its own centreline: the threads are not made to turn together, and nothing keeps them apart, so two may pass through one another.",
-        `Where a thread turns too fast to be followed, the room its helix turns in is drawn about its own centreline in its place, as the view draws a swept form for a rigid thread.`,
+        `Where a thread turns too fast to be followed (at true speed, most often), it is drawn softly at its angle at that instant, inside a faint shell where its helix turns, as a long exposure would show it, faded in as the turning quickens, so that nothing jumps: the picture's own.`,
       ],
       unrecorded: "each thread's form, the bend at its hook, the bundle and how long a change of form takes",
       // In a sentence, short enough that a phone's opened legend still leaves the model's words in view: the legend's note
       // says already that the run records each part's angle and that each thread is turned by it; the forms, their
       // sizes, sources and times are in a turning part's panel. Until the motors' turning is read the threads are rigid,
       // and the legend says nothing of forms.
-      legend: this.formsLive ? "Each thread's form, hook and bundle are the picture's own." : null,
+      legend: this.formsLive ? "Each thread's form, hook, bundle, blur: the picture's own." : null,
     };
   }
 

@@ -519,8 +519,9 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
   // ---- 9. Thirty-two bodies drawn by their models while playing (the round's point 2): a playing frame's draw calls
   // and triangles as the renderer counts them (renderer.info, autoReset off, read inside stage.draw while the player
   // plays, after a warm play), far from every body (the opening's view, four times as far) and near one. Far, no body is
-  // drawn whole; near body 9 (kept in the middle, the camera close), it is, and at most four bodies (WHOLE_SLOTS) of the
-  // 32 are. Counts, not times: they do not depend on the machine's load.
+  // drawn whole; near body 9 (kept in the middle, the camera close), it is, and so is every body whose size on the screen
+  // asks for it (at most WHOLE_SLOTS of a form, 64: VIEWER_AND_PACKAGER.md, section 19.11; four before). Counts, not
+  // times: they do not depend on the machine's load.
   await open(`package=${P.taxon}&time=0`);
   const playing = () =>
     evaluate(`(async () => {
@@ -539,7 +540,8 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
         calls.push(info.render.calls);
         triangles.push(info.render.triangles);
         motors.push(model().motorsDrawn ?? 0);
-        whole.add(Math.min(5, [...model().bodyLevel].filter((level) => level > 0).length) + (model().bodyLevel[9] > 0 ? " with body 9" : ""));
+        const m = model(), top = m.level ?? 0, wanting = [...m.wantedLevel].filter((level, b) => m.bodyShown[b] && Math.min(level, top) >= 1).length;
+        whole.add(`${[...m.bodyLevel].filter((level) => level > 0).length} of ${wanting}` + (m.bodyLevel[9] > 0 ? " with body 9" : ""));
       };
       lens.player.play();
       while (lens.player.playing) await frame();
@@ -549,13 +551,20 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
       // What the renderer holds after the play against before it, and the machines drawn in a frame (medians).
       return { frames: calls.length, calls: middle(calls), callsMost: Math.max(...calls), triangles: middle(triangles), trianglesMost: Math.max(...triangles), whole: [...whole], motors: middle(motors), motorsMost: Math.max(...motors), memory: [memory, [info.memory.geometries, info.memory.textures, info.programs?.length ?? 0]] };
     })()`);
+  // At the opening's own view, still: every body whose size on the screen asks to be drawn whole is (31 or 32 of the 32,
+  // all of one form), not four of them and the rest silhouettes. Planted: the bound of four put back.
+  const wholeNow = () => evaluate(`(() => { const m = ${LENS}.arms[0].scene.body.model, top = m.level ?? 0; return { whole: [...m.bodyLevel].filter((level) => level > 0).length, wanting: [...m.wantedLevel].filter((level, b) => m.bodyShown[b] && Math.min(level, top) >= 1).length }; })()`);
+  const everyWhole = async () => { const now = await wholeNow(); return now.whole > 4 && now.whole === Math.min(now.wanting, 64); };
+  check("bodies: 9. at the opening's view of 32 bodies of one form, every body whose size on the screen asks to be drawn whole is drawn whole, not four of them", await everyWhole(), JSON.stringify(await wholeNow()));
+  await caught("the bound of four bodies of a form drawn whole put back", everyWhole, `(() => { const lens = ${LENS}, m = lens.arms[0].scene.body.model; for (const form of m.forms) { form.keptSlots = form.slots; form.slots = form.slots.slice(0, 4).fill(-1); } m.bodySlot.fill(-1); lens.show(true); return true; })()`, `(() => { const lens = ${LENS}, m = lens.arms[0].scene.body.model; for (const form of m.forms) { form.slots = form.keptSlots; form.slots.fill(-1); delete form.keptSlots; } m.bodySlot.fill(-1); lens.show(true); return true; })()`);
   await evaluate(`(() => { const rig = ${LENS}.stage.rig; rig.setView({ target: rig.target.clone(), distance: rig.distance * 4, azimuth: rig.azimuth, polar: rig.polar }); ${LENS}.stage.invalidate(); return true; })()`);
   await atRest();
   const far = await playing();
   await evaluate(`(() => { const lens = ${LENS}; lens.setFollow("body-9"); lens.show(true); const arm = lens.arms[0], m = arm.scene.body.model.bodyMatrix(9).elements, at = new (lens.root.position.constructor)(m[12], m[13], m[14]).applyMatrix4(arm.scene.group.matrixWorld); lens.stage.rig.setView({ target: at, distance: 0.5, azimuth: 0.4, polar: 1.1 }); lens.stage.invalidate(); return true; })()`);
   await atRest();
   const near = await playing();
-  check("bodies: 9. playing, far from all 32 bodies none is drawn whole, and near body 9 it is, with at most three others of the 31, on every frame counted", far.frames > 0 && near.frames > 0 && same(far.whole, ["0"]) && near.whole.every((seen) => /^[1-4] with body 9$/.test(seen)), JSON.stringify({ far, near }));
+  const allWhole = (seen) => { const [whole, wanting] = seen.match(/^(\d+) of (\d+)/).slice(1).map(Number); return whole === Math.min(wanting, 64); };
+  check("bodies: 9. playing, far from all 32 bodies none is drawn whole, and near body 9 it is, with every other body whose size on the screen asks for it, on every frame counted", far.frames > 0 && near.frames > 0 && same(far.whole, ["0 of 0"]) && near.whole.every((seen) => / with body 9$/.test(seen) && allWhole(seen)) && near.whole.some((seen) => Number(seen.split(" ")[0]) > 4), JSON.stringify({ far, near }));
   // Near body 9 the camera now comes as near as it is asked (0.5 of the picture: the opening by the model sets the rig's
   // least distance, row 12), so the bodies drawn whole there have the machine at their feet: the same view with the
   // machines withheld (no body names its organism, for the reading) gives their cost, and the renderer holds no more

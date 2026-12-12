@@ -3192,9 +3192,52 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
   // The address's words of a grid, read and written; a rule's reading is as it was.
   assert.deepEqual(parseField("solved-level;drawn=slice+volume;opacity=0.05;factor=2;member=m1;along=body-0"), { id: "solved-level", drawn: ["slice", "volume"], axis: null, at: null, turn: null, value: null, ends: null, of: null, unknown: [], opacity: 0.05, factor: 2, member: "m1", along: "body-0" });
   assert.deepEqual(parseField("solved-level;factor=3;opacity=-1").unknown, ["factor=3", "opacity=-1"]);
+  // Opened smoothly between the cells' middles, the view's own (VIEWER_AND_PACKAGER.md, section 19.11): at the face between
+  // two cells of the slice the view's rule gives their own values blended half and half (never past them); then each
+  // cell's own, as this test was written for (`between=cells`). Planted: the smooth way said and the mosaic drawn.
   lens.setField("solved-level;drawn=slice+volume");
   await at(0.25);
+  {
+    const smooth = lens.arms[0].scene.field.source, own = (place) => lens.arms[0].run.field("solved-level", place, 0.25, "at", { level: 0 }).value;
+    const blendedAt = () => [[-40, -10, 0], [0, -10, 0], [-20, 10, 0]].filter((place) => {
+      const a = own([place[0] - 5, place[1], 0]), b = own([place[0] + 5, place[1], 0]), mine = smooth.valueAt(place);
+      return a !== undefined && b !== undefined && a !== b && Math.abs(mine - (a + b) / 2) <= 1e-4 * Math.abs(b - a) + 1e-6;
+    }).length;
+    assert.ok(smooth.smooth && blendedAt() >= 2, `blended at ${blendedAt()} faces`);
+    assert.ok(lens.chrome().legend.note.text.some((line) => line.startsWith("Between the cells' middles the slice and the volume are blended from the cells about each place: the picture's own")));
+    smooth.keptMode = smooth.modeFor;
+    smooth.modeFor = (grid) => (grid.values_at === "cell" ? 0 : smooth.keptMode(grid));
+    lens.show(true);
+    assert.equal(blendedAt(), 0, "planted: the mosaic drawn, found");
+    smooth.modeFor = smooth.keptMode;
+    delete smooth.keptMode;
+  }
+  lens.setField("solved-level;drawn=slice+volume;between=cells");
+  await at(0.25);
   const arm = lens.arms[0], run = arm.run, guest = arm.scene.field, source = guest.source;
+  // A volume's own opacity (VIEWER_AND_PACKAGER.md, section 19.11): two over the box's thinnest side, so that a line across
+  // that side is about 86% opaque, whatever the box's shape; the legend says what it is chosen by. On this grid, and on a
+  // chamber 56 by 40 by 10 um (in nm) as a demonstration's: looked down through, 86% opaque, where the diagonal's rule left
+  // it about a quarter (planted, found).
+  {
+    const across = (opacity, length) => 1 - Math.exp(-opacity * length);
+    const solved = run.fields.get("solved-level"), thinnest = lens.fields.thinnestOf(solved);
+    assert.ok(thinnest > 0 && Math.abs(across(lens.fields.opacityFor(solved), thinnest) - (1 - Math.exp(-2))) < 0.005, JSON.stringify({ thinnest, opacity: lens.fields.opacityFor(solved) }));
+    const chamber = { epochs: [{ grid: { values_at: "cell", shape: [56, 40, 10], spacing: [1000, 1000, 1000], low: [0, 0, 0] } }] };
+    assert.equal(lens.fields.thinnestOf(chamber), 10000);
+    assert.equal(lens.fields.opacityFor(chamber), 2e-4);
+    const seenThrough = () => across(lens.fields.opacityFor(chamber), 10000) > 0.86;
+    assert.ok(seenThrough());
+    // Planted: the rule before, two over the box's diagonal: looked down through the chamber, about a quarter opaque.
+    const own = lens.fields.opacityFor;
+    lens.fields.opacityFor = function (field) {
+      const grid = field.epochs.find((epoch) => epoch.grid).grid;
+      return Number((2 / Math.hypot(...grid.shape.map((n, a) => n * grid.spacing[a]))).toPrecision(3));
+    };
+    assert.equal(seenThrough(), false, "planted: the diagonal's rule, found");
+    lens.fields.opacityFor = own;
+    assert.ok(lens.chrome().legend.note.text.some((line) => line.includes(`Unless the visitor sets it, it is two over the box's thinnest side, `)), "the legend says what the volume's own opacity is chosen by");
+  }
   // A field's read never holds the bodies (VIEWER_AND_PACKAGER.md, section 18.9): its rows let go and their reads made
   // slow, a later time is placed at once, its bodies' rows read, while the field shows the picture drawn at 0.25 s, said so.
   {
@@ -3238,7 +3281,7 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     assert.ok(planted.length > 0 && /Shown as at an earlier time/.test(drawn), "planted: the legend left stale is found");
     await at(0.25);
   }
-  assert.deepEqual([lens.address().field, source.levels, source.factors, guest.drawn().grid.status, guest.drawn().grid.factor, lens.fields.volumeOffered()], ["solved-level;drawn=slice+volume", 3, [1, 2, 4], "drawn", 1, true]);
+  assert.deepEqual([lens.address().field, source.levels, source.factors, guest.drawn().grid.status, guest.drawn().grid.factor, lens.fields.volumeOffered()], ["solved-level;drawn=slice+volume;between=cells", 3, [1, 2, 4], "drawn", 1, true]);
   // Every cell's middle and four places in each cell, at level 0 and at level 1, at a saved time and between two: the
   // view's rule gives the reader's own value in 32 bits, and none where the reader gives none.
   const f32 = (value) => Math.fround(value);

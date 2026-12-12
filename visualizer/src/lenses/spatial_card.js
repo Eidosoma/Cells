@@ -425,12 +425,19 @@ export class SpatialCard {
     );
     // A field on a grid: a volume's opacity (the picture's own, the visitor's), the level read (by size and budget, or the
     // visitor's), and the member drawn of a field that lists members.
-    const opacity = gridded && fields.drawn.has("volume") ? [slider("Opacity", "sp-field-opacity", { min: 0.001, max: 0.5, step: 0.001, value: fields.opacity ?? fields.opacityFor(first), words: (value) => `${number(value)} each ${unit}: the picture's own`, set: (value, settled) => view.setFieldOpacity(value, settled) })] : [];
+    // Its range about the view's own opacity (two over the box's thinnest side): as it was where that is a thousandth or
+    // more of the run's length unit; below, from a twentieth of it to fifty times, in twentieths (a chamber of microns in nm).
+    const own = gridded && fields.drawn.has("volume") ? fields.opacityFor(first) : 0.1, fine = own < 0.002;
+    const opacity = gridded && fields.drawn.has("volume") ? [slider("Opacity", "sp-field-opacity", { min: fine ? own / 20 : 0.001, max: fine ? own * 50 : 0.5, step: fine ? own / 20 : 0.001, value: fields.opacity ?? own, words: (value) => `${number(value)} each ${unit}: the picture's own`, set: (value, settled) => view.setFieldOpacity(value, settled) })] : [];
     const factors = gridded ? [...new Set(view.arms.flatMap((arm) => fields.of(arm)?.source.factors ?? []))] : [];
     const levelRead = factors.length > 1 ? h("label", { class: "sp-choice sp-field-factor" }, h("span", {}, "Level read"), h("select", { class: "run-select", "aria-label": "Level read", onchange: (event) => view.setFieldFactor(event.target.value ? Number(event.target.value) : null) }, h("option", { value: "", selected: fields.factor === null }, "By the picture's size and the reader's budget"), ...factors.map((factor, k) => h("option", { value: String(factor), selected: fields.factor === factor }, k ? `Level ${k}: the packager's, factor ${factor}` : "Level 0: as saved")))) : null;
     const members = first?.quantity?.members ?? [];
     const member = members.length ? h("label", { class: "sp-choice sp-field-member" }, h("span", {}, "Member"), h("select", { class: "run-select", "aria-label": "Member of the field", onchange: (event) => view.setFieldMember(event.target.value) }, ...members.map((one, k) => h("option", { value: one.member_id, selected: (fields.member ?? members[0].member_id) === one.member_id }, one.label ?? one.member_id)))) : null;
     const along = gridded ? this.fieldAlong(first) : null;
+    // A grid of cells drawn as a slice or a volume: how between the cells' middles (section 19.11), the picture's own
+    // smooth way or each cell its own value, as saved; a press gives the reader's own value either way.
+    const celled = gridded && (fields.drawn.has("slice") || fields.drawn.has("volume")) && view.arms.some((arm) => fields.fieldOf(arm)?.epochs.some((epoch) => epoch.grid?.values_at === "cell"));
+    const between = celled ? h("label", { class: "sp-choice sp-field-between" }, h("span", {}, "Between cells"), h("select", { class: "run-select", "aria-label": "Between cells", onchange: (event) => view.setFieldBetween(event.target.value) }, h("option", { value: "smooth", selected: (fields.between ?? "smooth") === "smooth" }, "Smoothly between the cells' middles: the picture's own"), h("option", { value: "cells", selected: fields.between === "cells" }, "Each cell its own value, as saved"))) : null;
     // In one space one run's field is drawn at a time: whose.
     const stating = view.arms.filter((arm) => arm.run.fields?.has(fields.id));
     const whose = view.comparing?.overlaid && stating.length > 1 ? h("label", { class: "sp-choice sp-field-of" }, h("span", {}, "Field of"), h("select", { class: "run-select", "aria-label": "Field of", onchange: (event) => view.setFieldOf(event.target.value) }, ...stating.map((arm) => h("option", { value: arm.run.id, selected: fields.ofRun() === arm.run.id }, arm.label)))) : null;
@@ -447,6 +454,7 @@ export class SpatialCard {
       ...slice,
       ...level,
       ...opacity,
+      between,
       levelRead,
       along,
       endsBox,

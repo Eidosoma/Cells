@@ -1884,7 +1884,8 @@ viewer", a chart of the card's own under the field.
 - **A see-through volume:** the grid's box drawn from its back faces, and along each line of sight a march of 1.5 times
   the box's diagonal in the level's cells (at most 2,048 steps), each step's opacity `1 - exp(-opacity · step)`, its
   colour the scale's, composed front to back and stopped at 98%. The opacity is the picture's own: two over the box's
-  diagonal unless the visitor sets it (a line across the whole box is then about 86% opaque), the visitor's to change on
+  thinnest side unless the visitor sets it (a line across that side is then about 86% opaque, and any other line
+  through the box more; two over its diagonal before section 19.11), the visitor's to change on
   the card, and the legend says it is no amount and no fog the run recorded. A field whose values lie on one layer
   along any axis is not offered as a volume. Nothing is probed in a volume: its box is not among what a press meets.
 - **A level surface** is marched along the line of sight to the first crossing, in the fragment shader, through the
@@ -2549,7 +2550,7 @@ no organism and stay so; the view's own tools make `medium-taxon`, `bodies-in-me
 
 **Each body at its own level of detail.** The level is judged for each body by its own size on the screen, with the same
 give as before against flicker, and a body whose middle lies further outside the window than its whole span takes the
-first level. Of each form, at most `WHOLE_SLOTS` (four) bodies are drawn whole: the nearest of those whose size asks for
+first level. Of each form, at most `WHOLE_SLOTS` (64; four before section 19.11) bodies are drawn whole: the nearest of those whose size asks for
 it, a body keeping its place while it still does. Each such slot is a drawing of its own of every object of the whole
 cell, placed by one row; every other body is drawn as its silhouette. A thread is a tube where its body is at the
 nearest level and a line otherwise, the tubes and the drums at the feet packed first to last for the bodies near the
@@ -4980,3 +4981,92 @@ each the reader's value, and the two lines of section 19.6 after them where the 
 another body's thread's room stands before body 9's machine (section 18.21) opens with the threads rigid, as it was
 written for (in their forms that thread has left its part's axis, and no room stands there); rows 15 to 17 hold the
 threads in their forms (`tools/references/spatial_rows.json` adds them).
+
+### 19.11 Many whole cells, made lifelike: the first part
+
+What the first package of many whole cells showed (a demonstration of 32 swimmers drawn by the model of section 19, in a
+glucose field they eat in tracks) and what stood between it and a lifelike picture, the view's side only: nothing of the
+format, the reader (`src/spatial/`), the validators or the packager changes. The first part mends six points, in the
+lane's order: a field seen draining (14, 10, 11, 12), the bundle at true speed (1) and every body large enough drawn whole
+(2). Measured on the demonstration's packed package and the check's own `medium-motors` (32 bodies of one length), served
+by the check's own server on the lane's machine, loaded by other work: counts, and times only side by side.
+
+**A field stands still while played (14).** Two things, found by reading the page as a cold open plays:
+
+- *While the run's check runs.* The reader's whole check holds a field's rows only after it has read every other data
+  file and checked every track's rows (its own order; `fieldRowsFirst`, which the lens has asked since section 18.15,
+  orders the field's rows among themselves). On the demonstration, from the open: the first picture at 6.6 to 9.9 s,
+  every row held at 21 to 26 s, none before (four opens). Meanwhile the field is in the look of loading, and the legend
+  and the card say it is being checked, the card with the order ("the check reads the run's other data files before its
+  fields"), as 18.2 and 18.9 have it. The view cannot change the reader's order: written for the reader's lead.
+- *Once the check has ended, played at true speed* (the owner's case): the field stood at its first picture for five
+  seconds of play (the time it is of, 0.0125 s, unchanged), said "shown as at" that time. The grid's source stopped the
+  read in flight whenever the playhead reached a new saved time (every 0.125 s here) and began the newer one; a read takes
+  longer than that, so none ever ended. Now, while the page plays, the read in flight runs to its end and the newest want
+  waits for it (`GridSource.request`); what it read is drawn as a picture of its own time, said with that time, until
+  the playhead's own rows are held (`catchUp`: never a time past the playhead, never rows the check has not held, never
+  another level, box or slab). Paused or sought, the read in flight is stopped as before. Played after the check: the
+  picture shown kept 0.07 to 0.45 s behind the playhead (twenty readings over seven seconds). Held by the grids' row 16
+  "a field keeps up with the play a read behind" (each row read 0.8 s, a saved time every 0.5 s of play); planted, the
+  read stopped at each new saved time.
+
+**The volume's own opacity (10)** is two over the thinnest side of the grid's box, so that a line across that side is
+about 86% opaque and any other line through the box more: what is looked through decides it, not the diagonal. The
+demonstration's chamber, 56 by 40 by 10 um: 2.0e-4 for each nm (2.9e-5 before: looked down through it, about a quarter
+opaque, its range hardly seen). The field-grid fixture's solved level, 100 by 70 by 50 nm: 0.04 (0.0152 before: 53%
+across its thinnest side, now 86%). The legend says it ("Unless the visitor sets it, it is two over the box's thinnest
+side, …"), and the card's slider ranges about it where it is under a thousandth (a twentieth to fifty times, in
+twentieths). Held by the Node test of a field on a grid (`tests/spatial_view.test.mjs`) on the fixture and on a chamber
+of the demonstration's shape; planted, the diagonal's rule.
+
+**A slice close up is a mosaic (11).** A grid of cells is drawn smoothly between the cells' middles, the view's own
+(`MODES.smooth`: each place blended from the eight cells' middles about it, held at the box's edge, the cell's own value
+where one of them has none), in the slice and the volume; the level surface stays along cell faces. It is the default:
+every value it draws lies between the values of the cells it blends, never past them, at the level read, so it says no
+more than the field holds there; the legend says it is the picture's own ("blended between the cells' middles", and a
+note with what a press gives). Each cell its own value, as saved, is one choice away: "Between cells" on the card, and
+the address's word `between=cells`. A press still gives the reader's own value of the cell. Held by the grids' rows 1b
+(the face between two cells the colour of their values blended half and half, as the view's rule gives it; the choice
+and the address); planted, the mosaic drawn while the legend says blended; and by the Node test, planted the same. The
+grids' rows written for each cell's own value open the solved level with `between=cells`, as they were written for.
+
+**A preset pressed while a part is kept in the middle (12).** A preset given in the world's frame, pressed on the card,
+lets go of the part kept in the middle first and shows the place it was made to show; the card says so ("the part kept
+in the middle was let go"). A preset in a frame of its own keeps the part, as it moves with it; a package's opening that
+names both is opened as it asks. Held by the hints' row "a preset in the world's frame pressed while a part is kept in
+the middle"; planted, the part kept.
+
+**The bundle at true speed (1).** A thread in its forms too fast to be followed is drawn softly at its angle at that
+instant, never under 0.4 of its own opacity, inside a faint shell where its helix turns, as a long exposure shows a
+turning helix: a thin wall at the helix's radius (0.18 opaque where the line of sight grazes it, a fifth of that looked
+straight through), faded in as the turning quickens. From "can be followed" to "too fast" nothing jumps: the thread's
+opacity and the shell's change with the lens's sharpness by at most its step. The picture's own, said in the part's
+choices and in the legend ("Each thread's form, hook, bundle, blur: the picture's own", no longer than its line before,
+for a phone's opened legend). Held by the Node test of a thread too fast to follow; planted, the thread let fade to
+nothing (a still at true speed then shows the shells alone).
+
+**Every body large enough drawn whole (2).** `WHOLE_SLOTS`, the bound of bodies of one form drawn whole, is 64 (four
+before, which left 28 of 32 bodies of one length silhouettes; the demonstration had worked round it with eight lengths).
+Each slot is still a drawing of its own of every object of the whole cell, so that three.js orders each body's glass
+among the others'; every slot's drawing is made with the model, none at a frame. On `medium-motors` near its middle, 32
+bodies of one form, the same view and time, the tree before and after (one session each, the machine loaded):
+
+| | Before (4 whole) | After (32 whole) |
+| --- | ---: | ---: |
+| Draw calls a frame | 56 | 391 |
+| Triangles a frame | 4,501,571 | 33,366,147 |
+| Geometries held | 47 | 297 |
+| JS heap | 95.6 MB | 88.4 MB |
+| A frame drawn, median (worst) | 43.5 ms (88.9) | 79.8 ms (131.5) |
+
+About 11 draws and a million triangles a whole cell, most of them its ribosomes: bringing the whole level down is the
+second part's (point 3). Held by the bodies' row 9 ("at the opening's view of 32 bodies of one form, every body whose
+size on the screen asks to be drawn whole is drawn whole"); planted, the bound of four put back; the row of the far and
+near views brought level (near body 9, every body large enough with it), and the Node tests of 32 bodies by their models
+count the slots of a form.
+
+**Rows and tests turned:** the grids' rows of each cell's own value open with `between=cells` (row 7's address then
+carries it); the bodies' row 9 (renamed: every body large enough, not "at most three others"); the Node tests of 32
+bodies (`tests/spatial_body_models.test.mjs`: a slot for each body of the form, 160 machines at the machine's level);
+the legend's line of the forms (`tests/flagella_forms.test.mjs`, the bodies' row 15). `tools/references/spatial_rows.json`
+says each change.
