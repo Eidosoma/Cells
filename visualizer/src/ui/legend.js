@@ -224,6 +224,8 @@ CellsLegend.prototype.scale = function (scale) {
   // of its words, so that the legend takes no more room.
   const more = scale.select ? h("button", { class: "link-button legend-scale-more", type: "button", dataset: { select: scale.select }, onclick: () => emit(this, "cells-select", { id: scale.select }) }, scale.selectWords || "More") : null;
   const head = h("p", { class: "legend-scale-title" }, scale.label, scale.unit ? h("span", { class: "legend-unit" }, scale.unit) : null);
+  // What the picture under the scale is now, where it is not the time shown's (a field being read or checked), in view.
+  const status = scale.status ? h("p", { class: "legend-scale-status", role: "status" }, scale.status) : null;
   if (scale.steps) {
     // A count: one swatch per step, not a continuous ramp.
     return [head, h("div", { class: "ramp-steps" }, scale.steps.map((step) => h("span", { class: "ramp-step" }, h("i", { style: `background:${step.colour}` }), step.text)))];
@@ -232,7 +234,7 @@ CellsLegend.prototype.scale = function (scale) {
   const ticks = h("div", { class: "ramp-ticks" }, scale.ticks.map((tick) => h("span", { style: `left:${(tick.at * 100).toFixed(2)}%` }, tick.text)));
   const marks = (scale.marks || []).map((mark) => h("p", { class: "legend-key" }, h("span", { class: "key key-mark", "aria-hidden": "true" }), mark.text));
   // Whose the quantity is, where the view says (a quantity an experiment states beside its run, not a field of the engine).
-  return [head, ramp, ticks, marks, scale.said ? h("p", { class: "legend-scale-said" }, scale.said, more ? [" ", more] : null) : more ? h("p", { class: "legend-scale-said" }, more) : null].filter(Boolean);
+  return [head, status, ramp, ticks, marks, scale.said ? h("p", { class: "legend-scale-said" }, scale.said, more ? [" ", more] : null) : more ? h("p", { class: "legend-scale-said" }, more) : null].filter(Boolean);
 };
 
 /**

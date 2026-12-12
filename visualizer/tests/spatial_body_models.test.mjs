@@ -188,9 +188,38 @@ test("32 bodies with five turning parts each, drawn by their models: one drawing
     assert.equal(drawn(), drawnOf(one) + (slots - 1) * one.forms[0].wholeSets[0].length, `at the level ${model.levelId}, 32 bodies are drawn with as many objects as one, and a whole cell for each of ${slots} slots`);
   }
   // (And where the species' file gives a flagellum's forms, three more: the threads in their forms as a line and as a tube,
-  // and the room they turn in, VIEWER_AND_PACKAGER.md, section 19.5.)
-  assert.ok(drawn() <= 16 + (model.threadForm ? 3 : 0) + (slots - 1) * one.forms[0].wholeSets[0].length, `${drawn()} objects in all`);
+  // and the room they turn in, VIEWER_AND_PACKAGER.md, section 19.5; and the whole cell's lighter drawings of its finest
+  // pieces, section 19.12.)
+  const lighter = one.forms[0].wholeSets[0].filter((many) => many.userData.lod === "whole").length;
+  assert.ok(lighter === 3 && drawn() <= 16 + (model.threadForm ? 3 : 0) + lighter + (slots - 1) * one.forms[0].wholeSets[0].length, `${drawn()} objects in all, ${lighter} of a cell lighter`);
   one.dispose();
+  // What a whole cell costs (VIEWER_AND_PACKAGER.md, section 19.12): at the whole level, a body under 125 pixels long, its
+  // pieces finer than a pixel are drawn lighter (the ribosomes four-faced, the chromosome's tube with a quarter of its
+  // rings, the messenger threads not drawn), under a tenth of the faces of the full cell, which the near level draws as
+  // the Scope view does. Every ribosome stays drawn, each where it was; a ribosome is at most about a pixel there (under two). Planted: the
+  // full cell kept at the whole level.
+  const facesShown = (slot) => {
+    let faces = 0;
+    for (const many of model.forms[0].wholeSets[slot]) if (many.visible && many.isMesh) faces += ((many.geometry.index ? many.geometry.index.count : many.geometry.attributes.position.count) / 3) * (many.isInstancedMesh ? many.count : 1);
+    return faces;
+  };
+  const piecesShown = (slot) => model.forms[0].wholeSets[slot].filter((many) => many.visible && many.isInstancedMesh && many.count >= 300).reduce((sum, many) => sum + many.count, 0);
+  model.setLevel(1);
+  scene.place(t, "at", [0, 0, 0]);
+  const slot0 = model.forms[0].slots.findIndex((b) => b >= 0), atWhole = facesShown(slot0), piecesWhole = piecesShown(slot0);
+  model.setLevel(2);
+  scene.place(t, "at", [0, 0, 0]);
+  const atNear = facesShown(slot0), piecesNear = piecesShown(slot0);
+  assert.ok(slot0 >= 0 && atWhole < atNear / 10 && atWhole < 100000 && piecesWhole === piecesNear && piecesNear >= 6000, JSON.stringify({ atWhole, atNear, piecesWhole, piecesNear }));
+  const cellLength = model.forms[0].layout.frame.long, ribosome = Math.max(...model.forms[0].wholeSets[slot0].filter((many) => many.userData.lod === "whole" && many.count >= 300).map((many) => { many.geometry.computeBoundingSphere(); return 2 * many.geometry.boundingSphere.radius; }));
+  assert.ok(ribosome < 2 * (cellLength / 125), `a ribosome (${ribosome}) is under two pixels at the whole level's largest (a pixel ${cellLength / 125})`);
+  // Planted: the full cell drawn at the whole level (each slot's lighter drawings never chosen).
+  for (const many of model.forms[0].wholeSets[slot0]) if (many.userData.lod) many.userData.keptLod = many.userData.lod;
+  for (const many of model.forms[0].wholeSets[slot0]) if (many.userData.lod) delete many.userData.lod;
+  model.setLevel(1);
+  scene.place(t, "at", [0, 0, 0]);
+  assert.ok(facesShown(slot0) > 10 * atWhole, "planted: the full cell kept at the whole level, found");
+  for (const many of model.forms[0].wholeSets[slot0]) if (many.userData.keptLod) (many.userData.lod = many.userData.keptLod), delete many.userData.keptLod;
   model.setLevel(0); // far: what a press meets is the envelope and a thread's room
   scene.place(t, "at", [0, 0, 0]);
   // Each body where its recorded pose puts it, and each thread on its mount, turned by its part's recorded angle.

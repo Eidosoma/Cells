@@ -37,7 +37,7 @@ import { LIMITS, differenceOf, differenceRefusal, sweepModel, sweepPlace, sweepS
 import { THEMES, svgOf } from "../src/charts/scene.js";
 import { Series } from "../src/spatial/series.js";
 import { lengthFactor } from "../src/lenses/spatial_compare.js";
-import { legendOf as legendOfView } from "../src/lenses/spatial_legend.js";
+import { fieldStatus, legendOf as legendOfView } from "../src/lenses/spatial_legend.js";
 import { writeComparisonPackages } from "../tools/lib/spatial_compare_packages.mjs";
 import { writeFieldPackages } from "../tools/lib/spatial_field_packages.mjs";
 import { writeModelledPackages } from "../tools/lib/spatial_modelled_packages.mjs";
@@ -3211,6 +3211,19 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     assert.equal(blendedAt(), 0, "planted: the mosaic drawn, found");
     smooth.modeFor = smooth.keptMode;
     delete smooth.keptMode;
+  }
+  // The line under the field's scale (VIEWER_AND_PACKAGER.md, section 19.12): what the picture is of while it is not the
+  // time shown's, said in view; nothing once it is. Each state of the source, as the page reads it.
+  {
+    const source = lens.arms[0].scene.field.source, kept = source.state;
+    const said = (state) => ((source.state = state), fieldStatus(lens));
+    assert.equal(said({ status: "drawn" }), null);
+    assert.equal(said({ status: "drawn", stale: true, heldAt: 0.25, heldSide: "at", why: "reading" }), "Shown as at 0.25 s: the time shown is being read");
+    assert.equal(said({ status: "drawn", stale: true, heldAt: 0.25, heldSide: "at", why: "checking" }), "Shown as at 0.25 s: the time shown is being checked");
+    assert.equal(said({ status: "loading", why: "checking" }), "Being checked: drawn once the run's check holds it");
+    assert.equal(said({ status: "loading" }), "Being read");
+    source.state = kept;
+    assert.equal(lens.chrome().legend.scale.status ?? null, fieldStatus(lens));
   }
   lens.setField("solved-level;drawn=slice+volume;between=cells");
   await at(0.25);

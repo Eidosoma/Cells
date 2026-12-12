@@ -510,7 +510,11 @@ export async function gridRows(t) {
       while (performance.now() - began < 3000 && lens.player.playing) {
         await frame();
         const state = source.state;
-        frames.push({ shown: lens.shown.time, heldAt: state.stale ? state.heldAt : state.status === "drawn" ? lens.shown.time : null, stale: Boolean(state.stale), said: state.stale ? lens.fields.gridWords(arm, guest.field, guest.epoch).includes("shown as at " + state.heldAt + " s") : true });
+        // The line in view under the field's scale (VIEWER_AND_PACKAGER.md, section 19.12): what the picture is of while it is
+        // not the time shown's, nothing once it is; in view without scrolling the legend.
+        const status = lens.chrome().legend.scale?.status ?? null, line = ${ROOT_}.querySelector("cells-legend .legend-scale-status"), box = line?.getBoundingClientRect(), legendBox = ${ROOT_}.querySelector("cells-legend")?.getBoundingClientRect();
+        const inView = !line || (box.top >= legendBox.top && box.bottom <= Math.min(legendBox.bottom, innerHeight) && box.height > 0);
+        frames.push({ shown: lens.shown.time, heldAt: state.stale ? state.heldAt : state.status === "drawn" ? lens.shown.time : null, stale: Boolean(state.stale), said: state.stale ? lens.fields.gridWords(arm, guest.field, guest.epoch).includes("shown as at " + state.heldAt + " s") : true, status, inView });
       }
       lens.player.pause();
       run.store.delay = null;
@@ -518,18 +522,25 @@ export async function gridRows(t) {
     })()`);
   const keptUp = (frames) => {
     const times = [...new Set(frames.filter((one) => one.stale).map((one) => one.heldAt))];
-    return times.length >= 2 && times.every((time, k) => k === 0 || time > times[k - 1]) && frames.every((one) => one.heldAt === null || one.heldAt <= one.shown + 1e-9) && frames.every((one) => one.said);
+    const statusRight = (one) => (one.stale ? one.status === "Shown as at " + one.heldAt + " s: the time shown is being read" && one.inView : one.status === null || one.status === "Being read");
+    return times.length >= 2 && times.every((time, k) => k === 0 || time > times[k - 1]) && frames.every((one) => one.heldAt === null || one.heldAt <= one.shown + 1e-9) && frames.every((one) => one.said) && frames.every(statusRight);
   };
   await open(`${SOLVED}&time=0`);
   const keeping = await keepUp();
   await atRest();
-  check("grids: 16. a field keeps up with the play a read behind: each row read slower than the play passes a saved time, the picture shown moves on over the play, each time it is of later than the one before and none past the playhead, each said with its time", keptUp(keeping), JSON.stringify([...new Set(keeping.map((one) => `${one.shown.toFixed(3)}:${one.heldAt}`))].slice(0, 24)));
+  check("grids: 16. a field keeps up with the play a read behind: each row read slower than the play passes a saved time, the picture shown moves on over the play, each time it is of later than the one before and none past the playhead, each said with its time, and in view under the field's scale", keptUp(keeping), JSON.stringify([...new Set(keeping.map((one) => `${one.shown.toFixed(3)}:${one.heldAt}`))].slice(0, 24)));
   await open(`${SOLVED}&time=0`);
   await evaluate(`(${LENS}.arms[0].scene.field.playing = () => false, true)`);
   const keptPlanted = keptUp(await keepUp());
   await open(`${SOLVED}&time=0`);
   const keptAgain = keptUp(await keepUp());
   check("grids: a planted fault is caught: the read in flight stopped at each new saved time while the page plays (the picture shown standing at the first)", !keptPlanted && keptAgain, JSON.stringify({ failedWithTheFault: !keptPlanted, heldAgain: keptAgain }));
+  await open(`${SOLVED}&time=0`);
+  await evaluate(`(() => { const lens = ${LENS}; lens.keptChrome = lens.chrome; lens.chrome = function () { const c = lens.keptChrome.call(this); if (c.legend?.scale) c.legend = { ...c.legend, scale: { ...c.legend.scale, status: null } }; return c; }; return true; })()`);
+  const statusPlanted = keptUp(await keepUp());
+  await open(`${SOLVED}&time=0`);
+  const statusAgain = keptUp(await keepUp());
+  check("grids: a planted fault is caught: the line under the field's scale left out while the picture shown is of an earlier time", !statusPlanted && statusAgain, JSON.stringify({ failedWithTheFault: !statusPlanted, heldAgain: statusAgain }));
   // The picture drawn last stands only where it covers what is drawn now: the slice moved (across z at 10 nm) while the
   // field's rows are read stands in the look of loading, never the picture of the slice before (whose textures hold no
   // value of the new one: the rule would draw it as no value, said as a held picture). Planted: the shape not compared.

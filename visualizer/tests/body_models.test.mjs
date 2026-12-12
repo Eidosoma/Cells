@@ -210,7 +210,9 @@ test("sizes to scale from the species' file: the envelope's shells, each thread,
   model.setLevel(1);
   assert.equal(model.levelId, "whole");
   const meshes = [];
-  model.root.traverse((object) => object.isInstancedMesh && object.count >= 100 && meshes.push(object));
+  // (The full drawings, which the near level draws; the whole level's lighter ones of the same pieces, VIEWER_AND_PACKAGER.md
+  // section 19.12, are held in tests/spatial_body_models.test.mjs.)
+  model.root.traverse((object) => object.isInstancedMesh && object.count >= 100 && object.userData.lod !== "whole" && meshes.push(object));
   const counts = meshes.map((mesh) => mesh.count).sort((a, b) => a - b);
   // 120 of the file's 200 to 500 hairs (the Scope view's own most), and both subunits of every one of its 6,800 ribosomes.
   assert.deepEqual(counts, [Math.min(Math.round(middle(pilus.count)), 120), parts.ribosomes, parts.ribosomes]);

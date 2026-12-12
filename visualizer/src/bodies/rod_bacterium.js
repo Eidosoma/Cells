@@ -111,6 +111,20 @@ export const byRod = (point, centre, axis, half, radius) => {
 /** A length in the run's unit, in words with that unit, to three figures. */
 const lengthWords = (value, unit) => `${Number(value.toPrecision(3)).toLocaleString("en-US")} ${unit}`;
 
+/** The mean length of a geometry's edges in its own units, from at most about 2,000 of its faces (one edge each): how fine its faces are (lightOf). */
+function meanEdge(geometry) {
+  const p = geometry.attributes.position, index = geometry.index, count = index ? index.count : p.count, a = new T.Vector3(), b = new T.Vector3();
+  const step = 3 * Math.max(1, Math.floor(count / 3 / 2000));
+  let sum = 0, n = 0;
+  for (let k = 0; k + 2 < count; k += step) {
+    a.fromBufferAttribute(p, index ? index.getX(k) : k);
+    b.fromBufferAttribute(p, index ? index.getX(k + 1) : k + 1);
+    sum += a.distanceTo(b);
+    n += 1;
+  }
+  return n ? sum / n : Infinity;
+}
+
 /** A capsule's axis, its middle and its half length, in the body's frame. */
 const lieOf = (capsule) => ({ axis: new T.Vector3(...capsule.axis).normalize(), centre: capsule.position ?? [0, 0, 0], half: capsule.length / 2 });
 
@@ -605,7 +619,55 @@ export class RodBacterium extends BodyModel {
       if (slot === null) return;
       many.userData.base = many.visible; // shown with its slot, where it is shown at all
       form.wholeSets[slot].push(many);
+      // At the whole level (a body under 125 pixels long), what is finer than a pixel is drawn lighter (lightOf).
+      const light = this.lightOf(form, zone, object, many, slot);
+      if (light === "fine") many.userData.lod = "near";
+      else if (light) {
+        many.userData.lod = "near";
+        light.userData = { ...many.userData, lod: "whole" };
+        group.add(light);
+        form.wholeSets[slot].push(light);
+      }
     });
+  }
+
+  /**
+   * What an object of a whole cell is drawn as at the whole level (VIEWER_AND_PACKAGER.md, section 19.12), where a body is
+   * at most 125 pixels long, so that a pixel is at least a 125th of the cell's length: the same placings, material and
+   * pieces, with fewer faces where its own are finer than the pixel. Many small pieces (the ribosomes: a few hundred
+   * and more) as a four-faced form of the piece's own size, a piece of about a pixel there (under two); a tube (the chromosome) with a quarter of
+   * its rings and three faces round, the tube at its own width and path; an object whose faces are all much finer than a
+   * pixel (the messenger threads, a few nanometres across) not drawn ("fine"); anything else as it is (null). Each made
+   * once with its slot, never at a frame; which of the two is shown follows the slot's body's level (placed).
+   */
+  lightOf(form, zone, object, many, slot) {
+    const made = (form.lightGeometries ??= new Map()), cell = form.layout.frame.long * new T.Vector3().setFromMatrixScale(zone.root.matrixWorld).x, pixel = cell / 125;
+    const scale = new T.Vector3().setFromMatrixScale(object.matrixWorld).x, g = object.geometry;
+    let light = made.get(object);
+    if (light === undefined) {
+      light = null;
+      const triangles = (g.index ? g.index.count : g.attributes.position.count) / 3;
+      if (object.isInstancedMesh && object.count >= 300) {
+        g.computeBoundingSphere();
+        light = new T.TetrahedronGeometry(g.boundingSphere.radius, 0);
+      } else if (object.isMesh && g.type === "TubeGeometry" && triangles > 4000) {
+        const p = g.parameters;
+        light = new T.TubeGeometry(p.path, Math.max(16, Math.round(p.tubularSegments / 4)), p.radius, 3, p.closed);
+      } else if (object.isMesh && triangles > 20000 && meanEdge(g) * scale < pixel / 4) light = "fine";
+      made.set(object, light);
+    }
+    if (!light || light === "fine") return light;
+    // The lighter faces, at this slot's row, with the full drawing's own pieces and colours (nothing of them copied).
+    const geometry = new T.BufferGeometry();
+    if (light.index) geometry.setIndex(light.index);
+    for (const [name, attribute] of Object.entries(light.attributes)) geometry.setAttribute(name, attribute);
+    geometry.setAttribute("aSpRow", new T.BufferAttribute(new Float32Array(light.attributes.position.count).fill(slot), 1));
+    const mesh = new T.InstancedMesh(geometry, many.material, 1);
+    mesh.instanceMatrix = many.instanceMatrix;
+    if (many.instanceColor) mesh.instanceColor = many.instanceColor;
+    mesh.count = many.count;
+    for (const key of ["frustumCulled", "raycast", "castShadow", "receiveShadow", "customDepthMaterial", "renderOrder", "visible"]) mesh[key] = many[key];
+    return mesh;
   }
 
 
@@ -1139,7 +1201,9 @@ export class RodBacterium extends BodyModel {
           form.wholePlacings.set(slot, scratch);
           whole += 1;
         } else form.wholePlacings.hide(slot);
-        for (const many of form.wholeSets[slot]) many.visible = shown && many.userData.base;
+        // At the whole level the lighter drawings (lightOf), nearer the full ones; an object with neither, at every level.
+        const near = shown && bodyLevel[b] > 1;
+        for (const many of form.wholeSets[slot]) many.visible = shown && many.userData.base && (many.userData.lod === undefined || (many.userData.lod === "near") === near);
       }
       // A level in each body's cytoplasm, filled to its share of the scale, in its colour.
       let filled = 0;
@@ -1789,6 +1853,7 @@ export class RodBacterium extends BodyModel {
     this.unseen?.dispose();
     this.threadForm?.dispose();
     this.hullTube?.dispose();
+    for (const form of this.forms) for (const light of form.lightGeometries?.values() ?? []) if (light && light !== "fine") light.dispose();
     for (const placings of [this.threads, this.footings, this.motorTurns, this.motorFeet, this.sheathRows, ...this.forms.map((form) => form.placings)]) placings?.dispose();
     super.dispose();
     this.motor?.dispose();
