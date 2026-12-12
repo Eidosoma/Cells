@@ -1336,5 +1336,52 @@ def test_continuum_field_exchange_phase2d_increment_finite_reservoir_equivalence
             rest = windows(spec_inc, 3, "device", w.final)
             assert same(f_inc, rest[-1].final.state)
 
+    # Reverse-mode jax.grad finiteness on inactive branches (gradient secretion, gradient uptake,
+    # inactive padding slot w==0) and deep 1-voxel uptake in unstage_ports_overlapping_increment
+    import jax
+    import jax.numpy as jnp
+    from cells.numerics import continuum_grid as cg
+
+    t_k = float(p_inc.temperature)
+
+    @jax.jit
+    def _unstage_vg_k2(dg, nb_v, ix_v, wt_v, sg_v, nin_v, ds_v):
+        def _loss(d_in):
+            out = cg.unstage_ports_overlapping_increment(
+                d_in, nb_v, ix_v, wt_v, sg_v, nin_v, ds_v, 1.0, t_k, xp=jnp
+            )
+            return jnp.sum(out[1]), (out[1], out[-1])
+
+        (_, (qp, ok_v)), grad_d = jax.value_and_grad(_loss, has_aux=True)(dg)
+        return qp, ok_v, grad_d
+
+    idx_g = jnp.asarray([[0, 1]], dtype=jnp.int64)
+    sig_g = jnp.asarray([1.0], dtype=jnp.float64)
+    for nb_val, d_vals, w_vals, ds_val in (
+        (5.0, [0.0, 4.0], [0.5, 0.5], -0.5),
+        (5.0, [0.0, 4.0], [0.5, 0.5], 0.5),
+        (5.0, [0.0, 0.0], [0.0, 1.0], 2.0),
+        (0.0, [1.3, 1.3], [1.0, 0.0], 1.3 - np.spacing(1.3)),
+    ):
+        dg_a = np.array([[[d_vals]]], dtype=np.float64)
+        nb_a = np.array([nb_val], dtype=np.float64)
+        w_a = np.array([w_vals], dtype=np.float64)
+        nin_a, _ = cg.sample_ports_partitioned_increment(
+            dg_a, nb_a, np.array([[0, 1]], dtype=np.int64), w_a, np.array([1.0], dtype=np.float64), xp=np
+        )
+        qp_g, ok_g, grad_g = _unstage_vg_k2(
+            jnp.asarray(dg_a, dtype=jnp.float64),
+            jnp.asarray(nb_a, dtype=jnp.float64),
+            idx_g,
+            jnp.asarray(w_a, dtype=jnp.float64),
+            sig_g,
+            jnp.asarray(nin_a, dtype=jnp.float64),
+            jnp.asarray([[ds_val]], dtype=jnp.float64),
+        )
+        assert bool(ok_g) and np.isfinite(float(qp_g[0]))
+        assert np.all(np.isfinite(np.asarray(grad_g)))
+        if nb_val == 0.0:
+            assert float(qp_g[0]) == 0.0
+
 
 

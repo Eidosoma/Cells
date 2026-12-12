@@ -4883,18 +4883,15 @@ def test_continuum_field_exchange_phase2d_increment_grid_precision_equivalence_a
         )
     assert bool(ok_n1r) and np.isfinite(float(q_n1r[0])) and float(q_n1r[0]) > 0.0
 
-    # Single compiled jax.value_and_grad covering inactive-branch masking (gradient secretion,
+    # Single compiled forward jax.jit covering inactive-branch masking (gradient secretion,
     # gradient uptake, padding w==0) AND deep 1-voxel uptake exact q_stencil==0.0 FMA parity
+    # (reverse-mode jax.grad finiteness is checked in Tier-3 test_secreted_species_runs.py)
     @jax.jit
-    def _unstage_vg_k2(dg, nb_v, ix_v, wt_v, sg_v, nin_v, ds_v):
-        def _loss(d_in):
-            out = cg.unstage_ports_overlapping_increment(
-                d_in, nb_v, ix_v, wt_v, sg_v, nin_v, ds_v, 1.0, T_K, xp=jnp
-            )
-            return jnp.sum(out[1]), (out[1], out[-1])
-
-        (_, (qp, ok_v)), grad_d = jax.value_and_grad(_loss, has_aux=True)(dg)
-        return qp, ok_v, grad_d
+    def _unstage_fwd_k2(dg, nb_v, ix_v, wt_v, sg_v, nin_v, ds_v):
+        out = cg.unstage_ports_overlapping_increment(
+            dg, nb_v, ix_v, wt_v, sg_v, nin_v, ds_v, 1.0, T_K, xp=jnp
+        )
+        return out[1], out[-1]
 
     nb_b2 = np.array([5.0], dtype=np.float64)
     idx_b2 = np.array([[0, 1]], dtype=np.int64)
@@ -4913,7 +4910,7 @@ def test_continuum_field_exchange_phase2d_increment_grid_precision_equivalence_a
             _, q_np_b2, _, _, _, ok_np_b2 = cg.unstage_ports_overlapping_increment(
                 dg_b2, nb_b2, idx_b2, w_b2, sig_b2, nin_b2, ds_b2, 1.0, T_K, xp=np
             )
-        q_j_b2, ok_j_b2, g_j_b2 = _unstage_vg_k2(
+        q_j_b2, ok_j_b2 = _unstage_fwd_k2(
             jnp.asarray(dg_b2, dtype=jnp.float64),
             jnp.asarray(nb_b2, dtype=jnp.float64),
             jnp.asarray(idx_b2, dtype=jnp.int64),
@@ -4923,7 +4920,7 @@ def test_continuum_field_exchange_phase2d_increment_grid_precision_equivalence_a
             jnp.asarray(ds_b2, dtype=jnp.float64),
         )
         assert bool(ok_np_b2) and bool(ok_j_b2)
-        assert np.isfinite(float(q_np_b2[0])) and np.all(np.isfinite(np.asarray(g_j_b2)))
+        assert np.isfinite(float(q_np_b2[0])) and np.isfinite(float(q_j_b2[0]))
         assert abs(float(q_j_b2[0]) - float(q_np_b2[0])) <= 1e-14
 
     # Mixed 55,000 mM Water + 0.0-baseline trace gradient secretion (zero warnings)
@@ -4939,7 +4936,7 @@ def test_continuum_field_exchange_phase2d_increment_grid_precision_equivalence_a
         )
     assert bool(ok_mix) and np.isfinite(float(q_mix[0]))
 
-    # Deep 1-voxel uptake (reusing _unstage_vg_k2 via [1.0, 0.0] weights — zero recompile):
+    # Deep 1-voxel uptake (reusing _unstage_fwd_k2 via [1.0, 0.0] weights — zero recompile):
     # exact q_stencil == 0.0 parity between NumPy and compiled JAX
     wt_deep = np.array([[1.0, 0.0]], dtype=np.float64)
     for nb_val, n0_val, k_ulp in (
@@ -4960,7 +4957,7 @@ def test_continuum_field_exchange_phase2d_increment_grid_precision_equivalence_a
             _, q_np_1, _, _, _, ok_np_1 = cg.unstage_ports_overlapping_increment(
                 dg_1, nb_1, idx_b2, wt_deep, sig_b2, nin_1, ds_1, 1.0, T_K, xp=np
             )
-        q_j_1, ok_j_1, g_j_1 = _unstage_vg_k2(
+        q_j_1, ok_j_1 = _unstage_fwd_k2(
             jnp.asarray(dg_1, dtype=jnp.float64),
             jnp.asarray(nb_1, dtype=jnp.float64),
             jnp.asarray(idx_b2, dtype=jnp.int64),
@@ -4971,7 +4968,6 @@ def test_continuum_field_exchange_phase2d_increment_grid_precision_equivalence_a
         )
         assert bool(ok_np_1) and bool(ok_j_1)
         assert float(q_np_1[0]) == 0.0 and float(q_j_1[0]) == 0.0
-        assert np.all(np.isfinite(np.asarray(g_j_1)))
 
     # ------------------------------------------------------------------
     # (3) Moderate-concentration total vs increment equivalence & round-trip & sizing
