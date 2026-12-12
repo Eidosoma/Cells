@@ -82,7 +82,8 @@ The toy steps every 1/128 s, and each step is a saved row of the swimmers and th
   - one motor stopped and started again;
   - a reversal shorter than the change of form takes.
 
-  Before and after that window, swimmer 1 follows the same rules as every other swimmer.
+  For 0.75 s before the schedule, no episode or pause of swimmer 1's own begins, so that each one under way has
+  ended when it starts. Before that and after the schedule, swimmer 1 follows the same rules as every other swimmer.
 - **Glucose.** A grid of cells of 2 µm. At each step, each swimmer takes glucose from the 2 by 2 by 2 cells nearest
   its middle, each by its share (straight between the cells' middles along each axis), at a rate that saturates with
   the level, and never more than a cell holds. What it takes is what the cells lose, and the swimmer holds it. The
@@ -123,6 +124,11 @@ The toy steps every 1/128 s, and each step is a saved row of the swimmers and th
 | Glucose at the start | 1,000 µM, and a rich region of 700 µM more at (12, 6, 0) µm, falling off over 8 µm |
 | Uptake | at most 90 amol a second, half that at 2,000 µM |
 | Spreading | 0.8 µm² a second |
+| Swimmer 1's schedule | 5 s from 10 s (0.5 s in the small make); none of its own episodes or pauses for 0.75 s before |
+| Where the swimmers start | anywhere at least 9 µm inside the walls, each heading anywhere, rolled anyhow |
+| How the motors stand round a rod | from a start of its own, motor k of m at (k + 0.15 to 0.85) / m of a turn |
+| The spreading's step | every 1/16 s |
+| A make is refused | where a swimmer's middle comes within 1 µm of a wall |
 | The seed | 20261212 |
 
 A µM is 0.001 amol in a µm³, so a cell of 2 µm holds 0.008 amol for each µM of its level.
