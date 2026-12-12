@@ -100,6 +100,7 @@ STATE_AXES = {
 
 LAYOUT_FIELDS = (
     "growth_cell",  # [cell] bool
+    "growth_cell_has_patch",  # [cell] bool
     "growth_area_coupling",  # [cell] int64 (0=explicit, 1=rod, 2=sphere)
     "growth_radius_m",  # [cell] float64 (rod radius R; 1.0 elsewhere)
     "growth_initial_length_m",  # [cell] float64 (initial rod length L_0; 0.0 elsewhere)
@@ -847,6 +848,7 @@ def bind(spec, declaration: CellGrowthDeclaration, inner_layout):
     channels = [c.id for c in m.channels]
 
     growth_cell = np.zeros(n, dtype=bool)
+    growth_cell_has_patch = np.zeros(n, dtype=bool)
     area_coupling = np.zeros(n, dtype=np.int64)
     radius_m = np.ones(n, dtype=np.float64)
     init_length_m = np.zeros(n, dtype=np.float64)
@@ -858,6 +860,7 @@ def bind(spec, declaration: CellGrowthDeclaration, inner_layout):
     for c_decl in declaration.cells:
         ci = cells.index(c_decl.cell_id)
         growth_cell[ci] = True
+        growth_cell_has_patch[ci] = bool(c_decl.patches)
         area_coupling[ci] = AREA_COUPLING_CODES[c_decl.area_coupling]
         if c_decl.radius_m is not None:
             radius_m[ci] = float(c_decl.radius_m)
@@ -916,6 +919,7 @@ def bind(spec, declaration: CellGrowthDeclaration, inner_layout):
 
     layout = dict(
         growth_cell=growth_cell,
+        growth_cell_has_patch=growth_cell_has_patch,
         growth_area_coupling=area_coupling,
         growth_radius_m=radius_m,
         growth_initial_length_m=init_length_m,
@@ -1115,51 +1119,89 @@ def grow_half_step(state, h, control, p, view, *, xp):
     active_m = view.membrane_active
     active_ch = view.channel_active
 
-    valid = xp.isfinite(h) & (h >= 0.0)
-    valid &= xp.all(xp.isfinite(v_rate) & (v_rate >= 0.0))
-    valid &= xp.all(xp.isfinite(a_rate) & (a_rate >= 0.0))
-    valid &= xp.all(xp.where(v_rate > 0.0, p.growth_cell, True))
+    h_ok = xp.isfinite(h) & (h >= 0.0)
+    vr_ok = xp.isfinite(v_rate) & (v_rate >= 0.0)
+    ar_ok = xp.isfinite(a_rate) & (a_rate >= 0.0)
+    valid = h_ok & xp.all(vr_ok) & xp.all(ar_ok)
+    valid &= xp.all(xp.where(vr_ok & (v_rate > 0.0), p.growth_cell, True))
     is_explicit = p.growth_area_coupling == 0
-    valid &= xp.all(xp.where(a_rate > 0.0, p.growth_cell & is_explicit, True))
+    valid &= xp.all(
+        xp.where(
+            ar_ok & (a_rate > 0.0),
+            p.growth_cell & is_explicit & p.growth_cell_has_patch,
+            True,
+        )
+    )
 
     live_grow = p.growth_cell & active_c
-    v_old = p.volume + state.growth_volume_increment_pL
-    dv = xp.where(live_grow, v_rate * h, 0.0)
-    v_new = v_old + dv
-    valid &= xp.all(xp.where(active_c, xp.isfinite(v_new) & (v_new > 0.0), True))
+    v_inc_raw = state.growth_volume_increment_pL
+    v_inc_ok = xp.isfinite(v_inc_raw) & (v_inc_raw >= 0.0)
+    valid &= xp.all(xp.where(active_c, v_inc_ok, True))
+    v_old_raw = p.volume + xp.where(v_inc_ok, v_inc_raw, 0.0)
+    v_old_ok = xp.isfinite(v_old_raw) & (v_old_raw > 0.0)
+    valid &= xp.all(xp.where(active_c, v_old_ok, True))
+
+    # Sanitize step size, rates, and starting volume BEFORE any downstream arithmetic so
+    # invalid/negative/NaN/±Inf runtime inputs return valid=False with 0 RuntimeWarnings and
+    # never feed negative capacitance increments into dense-Cholesky field refresh.
+    safe_h = xp.where(h_ok, h, 0.0)
+    safe_v_rate = xp.where(vr_ok, v_rate, 0.0)
+    safe_a_rate = xp.where(ar_ok, a_rate, 0.0)
+    safe_v_old = xp.where(active_c & v_old_ok, v_old_raw, 1.0)
+
+    dv_raw = xp.where(live_grow, safe_v_rate * safe_h, 0.0)
+    dv_ok = xp.isfinite(dv_raw) & (dv_raw >= 0.0)
+    valid &= xp.all(dv_ok)
+    dv = xp.where(dv_ok, dv_raw, 0.0)
+    v_new_raw = safe_v_old + dv
+    v_new_ok = xp.isfinite(v_new_raw) & (v_new_raw > 0.0)
+    valid &= xp.all(xp.where(active_c, v_new_ok, True))
+    safe_v_new = xp.where(active_c & v_new_ok, v_new_raw, safe_v_old)
 
     # Exact geometry-coupled area increment per cell.
     dv_m3 = 1e-15 * dv
-    da_exp = xp.where(live_grow, a_rate * h, 0.0)
-    da_rod = xp.where(live_grow, (2.0 / p.growth_radius_m) * dv_m3, 0.0)
-    safe_v_old = xp.where(live_grow & (v_old > 0.0), v_old, 1.0)
-    ratio = xp.where(live_grow & (v_old > 0.0), dv / safe_v_old, 0.0)
-    da_sph = xp.where(
+    da_exp_raw = xp.where(live_grow, safe_a_rate * safe_h, 0.0)
+    da_rod_raw = xp.where(live_grow, (2.0 / p.growth_radius_m) * dv_m3, 0.0)
+    ratio_raw = xp.where(live_grow & v_old_ok & v_new_ok, dv / safe_v_old, 0.0)
+    safe_ratio = xp.where(xp.isfinite(ratio_raw) & (ratio_raw >= 0.0), ratio_raw, 0.0)
+    da_sph_raw = xp.where(
         live_grow,
-        SPHERE_AREA_COEFF * (safe_v_old ** (2.0 / 3.0)) * xp.expm1((2.0 / 3.0) * xp.log1p(ratio)),
+        SPHERE_AREA_COEFF * (safe_v_old ** (2.0 / 3.0)) * xp.expm1((2.0 / 3.0) * xp.log1p(safe_ratio)),
         0.0,
     )
-    da_cell = xp.where(
+    da_cell_raw = xp.where(
         p.growth_area_coupling == 1,
-        da_rod,
-        xp.where(p.growth_area_coupling == 2, da_sph, da_exp),
+        da_rod_raw,
+        xp.where(p.growth_area_coupling == 2, da_sph_raw, da_exp_raw),
     )
+    da_cell_ok = xp.isfinite(da_cell_raw) & (da_cell_raw >= 0.0)
+    valid &= xp.all(da_cell_ok)
+    da_cell = xp.where(da_cell_ok, da_cell_raw, 0.0)
 
     patch_live = p.growth_patch & active_m & active_c[p.membrane_cell]
-    da_patch = xp.where(patch_live, p.growth_patch_area_fraction * da_cell[p.membrane_cell], 0.0)
-    dc_patch = p.growth_specific_capacitance * da_patch
-    du_chan = xp.where(active_ch, p.growth_density * da_patch[p.channel_membranes], 0.0)
+    da_patch_raw = xp.where(
+        patch_live, p.growth_patch_area_fraction * da_cell[p.membrane_cell], 0.0
+    )
+    dc_patch_raw = p.growth_specific_capacitance * da_patch_raw
+    du_chan_raw = xp.where(active_ch, p.growth_density * da_patch_raw[p.channel_membranes], 0.0)
 
-    valid &= xp.all(xp.isfinite(da_patch) & (da_patch >= 0.0))
-    valid &= xp.all(xp.isfinite(dc_patch) & (dc_patch >= 0.0))
-    valid &= xp.all(xp.isfinite(du_chan) & (du_chan >= 0.0))
+    da_patch_ok = xp.isfinite(da_patch_raw) & (da_patch_raw >= 0.0)
+    dc_patch_ok = xp.isfinite(dc_patch_raw) & (dc_patch_raw >= 0.0)
+    du_chan_ok = xp.isfinite(du_chan_raw) & (du_chan_raw >= 0.0)
+    valid &= xp.all(da_patch_ok) & xp.all(dc_patch_ok) & xp.all(du_chan_ok)
+
+    da_patch = xp.where(da_patch_ok, da_patch_raw, 0.0)
+    dc_patch = xp.where(dc_patch_ok, dc_patch_raw, 0.0)
+    du_chan = xp.where(du_chan_ok, du_chan_raw, 0.0)
 
     # Exact chemical volume-dilution work Psi_cell(n; V_old -> V_new).
     n_sc = p.amount_reference + state.amount_increment
-    psi_step, psi_mag, psi_ok = cell_volume_change_pJ(n_sc, v_old, v_new, p, active_c, xp=xp)
+    psi_step, psi_mag, psi_ok = cell_volume_change_pJ(
+        n_sc, safe_v_old, safe_v_new, p, active_c, xp=xp
+    )
     valid &= xp.all(psi_ok) & xp.all(xp.isfinite(psi_step)) & xp.all(xp.isfinite(psi_mag))
 
-    # Exact fixed-charge capacitance relaxation energy.
+    # Exact fixed-charge capacitance relaxation energy (guaranteed dc_patch >= 0 and finite).
     bound = adapter.inner_layout(p)
     moving_cap = xp.any(dc_patch > 0.0)
     image, squares, cap_mag, cap_exact = _capacitance_change(state, view, dc_patch, bound, xp=xp)
@@ -1183,7 +1225,7 @@ def grow_half_step(state, h, control, p, view, *, xp):
     )
 
     # Enforce dilute-suspension volume fraction cap when composed with continuum_field_exchange@1.
-    max_phi = max_voxel_volume_fraction(state, v_new, active_c, p, xp=xp)
+    max_phi = max_voxel_volume_fraction(state, safe_v_new, active_c, p, xp=xp)
     valid &= xp.isfinite(max_phi) & (max_phi <= p.growth_max_dilute_volume_fraction)
 
     new = state._replace(
@@ -1204,7 +1246,7 @@ def grow_half_step(state, h, control, p, view, *, xp):
         growth_energy_magnitude_pJ=state.growth_energy_magnitude_pJ + psi_mag,
         growth_cap_energy_magnitude_pJ=state.growth_cap_energy_magnitude_pJ + cap_mag,
     )
-    moving = xp.any(dv > 0.0) | xp.any(da_patch > 0.0)
+    moving = valid & (xp.any(dv > 0.0) | xp.any(da_patch > 0.0))
     out = type(state)(*(xp.where(moving, a, b) for a, b in zip(new, state, strict=True)))
     return out, valid
 
@@ -1230,8 +1272,10 @@ def own_valid(state, p, *, xp):
             valid &= xp.all(value >= 0.0)
         valid &= xp.all(xp.where(mask, True, value == 0.0))
     vols = p.volume + state.growth_volume_increment_pL
-    valid &= xp.all(xp.where(p.active, xp.isfinite(vols) & (vols > 0.0), True))
-    max_phi = max_voxel_volume_fraction(state, vols, p.active, p, xp=xp)
+    vols_ok = xp.isfinite(vols) & (vols > 0.0)
+    valid &= xp.all(xp.where(p.active, vols_ok, True))
+    safe_vols = xp.where(p.active & vols_ok, vols, 0.0)
+    max_phi = max_voxel_volume_fraction(state, safe_vols, p.active, p, xp=xp)
     valid &= xp.isfinite(max_phi) & (max_phi <= p.growth_max_dilute_volume_fraction)
     return valid
 
@@ -1425,9 +1469,17 @@ class CellGrowth(Operator):
     def control_valid(self, control, p, *, xp):
         vr = control.growth_volume_rate_pL_s
         ar = control.growth_area_rate_m2_s
-        ok = xp.all(xp.isfinite(vr) & (vr >= 0.0)) & xp.all(xp.isfinite(ar) & (ar >= 0.0))
-        ok &= xp.all(xp.where(vr > 0.0, p.growth_cell, True))
-        ok &= xp.all(xp.where(ar > 0.0, p.growth_cell & (p.growth_area_coupling == 0), True))
+        vr_ok = xp.isfinite(vr) & (vr >= 0.0)
+        ar_ok = xp.isfinite(ar) & (ar >= 0.0)
+        ok = xp.all(vr_ok) & xp.all(ar_ok)
+        ok &= xp.all(xp.where(vr_ok & (vr > 0.0), p.growth_cell, True))
+        ok &= xp.all(
+            xp.where(
+                ar_ok & (ar > 0.0),
+                p.growth_cell & (p.growth_area_coupling == 0) & p.growth_cell_has_patch,
+                True,
+            )
+        )
         return ok
 
     def rate_checks(self, state, control, p, valid, *, xp):

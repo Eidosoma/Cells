@@ -674,8 +674,26 @@ def spherocylinder_grand_resistance(
                 raise ConfigError(
                     f"live_session_invalid_propulsion: flagellar_blocks[{idx}] requires 'R_BW' and 'R_WW'"
                 )
-            bw_arr = np.asarray(raw_bw, dtype=np.float64).reshape(-1)
-            if bw_arr.shape != (6,) or not np.all(np.isfinite(bw_arr)):
+            if isinstance(raw_bw, (str, bytes)):
+                raise ConfigError(
+                    f"live_session_invalid_propulsion: flagellar_blocks[{idx}].R_BW must be a 1D finite length-6 vector"
+                )
+            raw_bw_obj = np.asarray(raw_bw)
+            if raw_bw_obj.ndim != 1 or raw_bw_obj.shape != (6,):
+                raise ConfigError(
+                    f"live_session_invalid_propulsion: flagellar_blocks[{idx}].R_BW must have 1D shape (6,) (got {raw_bw_obj.shape})"
+                )
+            if raw_bw_obj.dtype == bool or any(isinstance(v, bool) for v in raw_bw_obj.tolist()):
+                raise ConfigError(
+                    f"live_session_invalid_propulsion: flagellar_blocks[{idx}].R_BW entries must be finite reals"
+                )
+            try:
+                bw_arr = np.asarray(raw_bw_obj, dtype=np.float64)
+            except (TypeError, ValueError) as exc:
+                raise ConfigError(
+                    f"live_session_invalid_propulsion: flagellar_blocks[{idx}].R_BW must contain finite reals"
+                ) from exc
+            if not np.all(np.isfinite(bw_arr)):
                 raise ConfigError(
                     f"live_session_invalid_propulsion: flagellar_blocks[{idx}].R_BW must be a finite length-6 vector"
                 )

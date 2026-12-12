@@ -3951,5 +3951,96 @@ def test_cell_growth_buffered_fr89_rotor_x2_convergence():
     assert same_state(results[1e-3]["state"], res_x2.final.state)
 
 
+def test_cell_growth_general_rapid_binding_sphere_vs_decimal():
+    """FR-65 Phase A1 Design §4.3 Reference 2b (Tier 3): general multi-ligand
+    cells.binding.rapid_binding@1 (H, Mg, ATP) + isotropic_sphere growing V_0 -> 2 V_0, verified
+    against an independent 80-digit Decimal 2D Newton equilibrium solver (< 1e-12 rel) and
+    composite energy closure (< 1e-12 pJ)."""
+    import decimal
+    import math
+
+    from cells.definitions import pump_composite_spec as cs
+    from cells.laws.electrochemistry import R as R_GAS
+    from cells.registry.models import get_model
+    from tests.unit.test_pump_composite_writers import _cg_grounded_phase2b_world
+
+    temp_K = 310.15
+    T = 0.008
+    v0_sph = 2e-3
+    a0_sph = float((36.0 * math.pi) ** (1.0 / 3.0) * 1e-10 * (v0_sph ** (2.0 / 3.0)))
+    raw_gen = _cg_grounded_phase2b_world(
+        v_cell=v0_sph,
+        area_m2=a0_sph,
+        cap_F=0.01 * a0_sph,
+        v_m0=-0.050,
+        area_coupling="isotropic_sphere",
+        volume_rate=v0_sph / T,
+        buffered_general=True,
+        with_continuum=False,
+        dt=T,
+        end_time=T,
+    )
+    spec_gen = parse_spec(raw_gen)
+    model_gen = get_model(spec_gen.model)
+    st_gen0, p_gen = model_gen.initial_values(spec_gen)
+    ctrl_gen = cs.control_values(spec_gen, [0.0])
+    ctrl_gen0 = type(ctrl_gen)(*(np.asarray(v)[0] for v in ctrl_gen))
+    st_gen, ok_gen = model_gen._half_step(model_gen.operators[1], st_gen0, T, ctrl_gen0, p_gen, xp=np)
+    assert bool(ok_gen)
+    model_gen.check_values(st_gen, spec_gen, steps=[1], layout=p_gen)
+    bal_gen = model_gen.balances(st_gen, p_gen)
+    assert abs(float(bal_gen["energy"])) < 1e-12
+
+    da_sph_ref = float(
+        (36.0 * math.pi) ** (1.0 / 3.0) * 1e-10 * ((2.0 * v0_sph) ** (2.0 / 3.0) - v0_sph ** (2.0 / 3.0))
+    )
+    assert abs(float(st_gen.growth_inserted_area_m2[0]) - da_sph_ref) <= 1e-14 * da_sph_ref
+
+    with decimal.localcontext() as ctx:
+        ctx.prec = 80
+        D = decimal.Decimal
+        dRT = D("1e-3") * D(repr(R_GAS)) * D(repr(temp_K))
+        d_kh = D(1000) * (D(10) ** D("-6.5"))
+        d_kmg = D(1000) * (D(10) ** D("-4.0"))
+        n_ref = [D(repr(float(p_gen.amount_reference[i, 0]))) for i in range(5)]
+        d_nu = n_ref[0] + n_ref[1]
+        d_nh, d_nmg, d_natp = n_ref[2], n_ref[3], n_ref[4]
+
+        def dec_gen_feq(dv_str):
+            dv = D(dv_str)
+            ht, mgt, bt = d_nh / dv, d_nmg / dv, d_natp / dv
+            h, m = D("1e-4"), D("1.0")
+            for _ in range(80):
+                P = D(1) + h / d_kh + m / d_kmg
+                f1 = h + bt * (h / d_kh) / P - ht
+                f2 = m + bt * (m / d_kmg) / P - mgt
+                j11 = D(1) + bt * (D(1) / d_kh) * (D(1) + m / d_kmg) / (P * P)
+                j12 = -bt * (h / d_kh) * (D(1) / d_kmg) / (P * P)
+                j21 = -bt * (m / d_kmg) * (D(1) / d_kh) / (P * P)
+                j22 = D(1) + bt * (D(1) / d_kmg) * (D(1) + h / d_kh) / (P * P)
+                det = j11 * j22 - j12 * j21
+                dh = (j22 * f1 - j12 * f2) / det
+                dm = (-j21 * f1 + j11 * f2) / det
+                h -= dh
+                m -= dm
+                if abs(dh) <= D("1e-70") * abs(h) and abs(dm) <= D("1e-70") * abs(m):
+                    break
+            P = D(1) + h / d_kh + m / d_kmg
+            ln = decimal.Decimal.ln
+            return dRT * (
+                d_nu * (ln(D(1) / dv) - D(1))
+                + d_nh * ln(h)
+                - dv * h
+                + d_nmg * ln(m)
+                - dv * m
+                + d_natp * (ln(d_natp / dv) - D(1) - ln(P))
+            )
+
+        w_gen_dec = float(dec_gen_feq(repr(2.0 * v0_sph)) - dec_gen_feq(repr(v0_sph)))
+
+    assert abs(float(st_gen.growth_volume_work_pJ[0]) - w_gen_dec) <= 1e-12 * abs(w_gen_dec)
+
+
+
 
 

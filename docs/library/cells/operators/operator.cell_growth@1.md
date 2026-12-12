@@ -71,7 +71,7 @@ retrieval.
 | `growth_cap_electromechanical_work_equiv_pJ` | Provides | | pJ | Not stated |
 | `max_voxel_volume_fraction` | Provides | | 1 | Not stated |
 | `growth_volume_rate_pL_s` | Controls | | pL/s | |
-| `growth_area_rate_m2_s` | Controls | | s | |
+| `growth_area_rate_m2_s` | Controls | | m2/s | |
 
 Writes into other pieces' fields: `membrane_area_increment_m2`, booked in `growth_inserted_area_m2`, `membrane_capacitance_increment_F`, booked in `growth_inserted_capacitance_F`, `population_abundance_increment`, booked in `growth_inserted_units`, `electrode_charge_transferred_C`, booked in `growth_image_charge_C` and `electrode_work_pJ`, booked in `growth_cap_dissipated_energy_pJ`, `growth_cap_work_pJ` and `growth_cap_energy_magnitude_pJ`. Ledgers: `growth_volume`. Records: `growth_volume_increment_pL` (amount), `growth_booked_volume_pL` (cumulative), `growth_inserted_area_m2` (cumulative), `growth_inserted_capacitance_F` (cumulative), `growth_inserted_units` (cumulative), `growth_image_charge_C` (cumulative), `growth_volume_work_pJ` (cumulative), `growth_cap_dissipated_energy_pJ` (cumulative), `growth_cap_work_pJ` (cumulative), `growth_energy_magnitude_pJ` (cumulative), `growth_cap_energy_magnitude_pJ` (cumulative), `growth_cell_volume_pL` (level), `growth_cell_length_m` (level), `growth_cap_heat_pJ` (cumulative), `growth_cap_electromechanical_work_equiv_pJ` (cumulative) and `max_voxel_volume_fraction` (level).
 

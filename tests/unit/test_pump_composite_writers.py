@@ -644,6 +644,70 @@ def test_cell_growth_declarations_inactive_mask_and_spherocylinder_drag():
     assert float(mv2[2, 0]) < float(mv1[2, 0])
     with pytest.raises(ConfigError, match="length_m"):
         spherocylinder_body_resistance_si(1.5 * R, R, eta)
+    # Sequence-form R_BW rejects non-numeric entries and 2D arrays with ConfigError (not ValueError).
+    for bad_bw in (["a", "b", "c", "d", "e", "f"], np.zeros((3, 2))):
+        with pytest.raises(ConfigError, match="R_BW"):
+            spherocylinder_grand_resistance(
+                L1, R, eta, [{"rotor_id": "r0", "R_BW": bad_bw, "R_WW": 4.0e-21}]
+            )
+
+    # 5. Blocker 1 + Polish #1 runtime sanitization under warnings.simplefilter('error'):
+    # negative/NaN/±Inf rates, step size, state volume, and C+dC < 0 on dense Cholesky return ok=False
+    # with 0 RuntimeWarnings and 0 LinAlgErrors; 0-patch explicit cell refuses runtime area_rate > 0.
+    import warnings
+
+    raw_res_chk = _cg_grounded_phase2b_world(
+        area_coupling="explicit", v_cell=2e-3, volume_rate=1e-4, area_rate=0.0, with_continuum=False
+    )
+    raw_res_chk["model"]["extracellular"][0]["reservoir"] = True
+    raw_res_chk["model"]["extracellular"][0]["initial_charge_C"] = 0.0
+    raw_res_chk["model"]["extracellular"][0]["fixed_charge_equivalent_fmol"] = 0.0
+    raw_res_chk["model"]["closure"]["gauge_reference"] = None
+    spec_res_chk = parse_spec(raw_res_chk)
+    m_res = get_model(spec_res_chk.model)
+    st_r0, p_r0 = m_res.initial_values(spec_res_chk)
+    c_r = cs.control_values(spec_res_chk, [0.0])
+    c_r0 = type(c_r)(*(np.asarray(v)[0] for v in c_r))
+    gop_r = m_res.operators[1]
+    v_r0 = m_res.view(p_r0, st_r0, xp=np)
+    bad_rt_cases = [
+        (1e-3, c_r0._replace(growth_volume_rate_pL_s=np.array([-1e6])), st_r0),
+        (1e-3, c_r0._replace(growth_volume_rate_pL_s=np.array([-np.inf])), st_r0),
+        (0.0, c_r0._replace(growth_volume_rate_pL_s=np.array([np.inf])), st_r0),
+        (1e-3, c_r0._replace(growth_area_rate_m2_s=np.array([-1e-5])), st_r0),  # C + dC < 0!
+        (float("inf"), c_r0, st_r0),
+        (1e-3, c_r0, st_r0._replace(growth_volume_increment_pL=np.array([np.inf]))),
+    ]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for h_bad, c_bad, s_bad in bad_rt_cases:
+            _, ok_bad = gop_r.half_step(s_bad, h_bad, c_bad, p_r0, xp=np, view=v_r0)
+            assert not bool(ok_bad)
+
+    # 0-patch explicit cell refuses synthetic runtime growth_area_rate_m2_s > 0.
+    raw_0p = _cg_grounded_phase2b_world(
+        area_coupling="explicit", v_cell=2e-3, volume_rate=1e-4, area_rate=0.0, with_continuum=False
+    )
+    raw_0p["model"]["operators"][1]["cells"][0]["patches"] = []
+    spec_0p = parse_spec(raw_0p)
+    m_0p = get_model(spec_0p.model)
+    st_0p, p_0p = m_0p.initial_values(spec_0p)
+    c_0p = cs.control_values(spec_0p, [0.0])
+    c_0p_bad = type(c_0p)(*(np.asarray(v)[0] for v in c_0p))._replace(
+        growth_area_rate_m2_s=np.array([1e-12])
+    )
+    gop_0p = m_0p.operators[1]
+    assert not bool(gop_0p.control_valid(c_0p_bad, p_0p, xp=np))
+    _, ok_0p = gop_0p.half_step(
+        st_0p, 1e-3, c_0p_bad, p_0p, xp=np, view=m_0p.view(p_0p, st_0p, xp=np)
+    )
+    assert not bool(ok_0p)
+
+    # Blocker 2 unit regression: growth_area_rate_m2_s resolves to "m2/s" (not "s").
+    from cells.records import run_view
+
+    assert dict(run_view.SUFFIX_UNITS)["_m2_s"] == "m2/s"
+    assert run_view._suffix_unit("growth_area_rate_m2_s") == "m2/s"
 
 
 def _cg_host_rollout(spec, *, observe=True):
@@ -901,80 +965,30 @@ def test_cell_growth_reference2_buffered_dilution_vs_quad_decimal_and_plants(mon
         bal_planted = model_v1.balances(st_v1, p_v1)
         assert abs(float(bal_planted["energy"])) > 0.5 * abs(w_dec)
 
-    # --- Reference 2b: General multi-ligand cells.binding.rapid_binding@1 + isotropic_sphere growing V_0 -> 2 V_0.
+    # --- Exact isotropic_sphere geometry coupling check (fast unbuffered sphere V_0 -> 2 V_0;
+    # heavy general cells.binding.rapid_binding@1 ATP-H-Mg check runs in Tier-3 test_rotary_load_restart.py).
     v0_sph = 2e-3
     a0_sph = float((36.0 * math.pi) ** (1.0 / 3.0) * 1e-10 * (v0_sph ** (2.0 / 3.0)))
-    raw_gen = _cg_grounded_phase2b_world(
+    raw_sph = _cg_grounded_phase2b_world(
         v_cell=v0_sph,
         area_m2=a0_sph,
         cap_F=0.01 * a0_sph,
         v_m0=-0.050,
         area_coupling="isotropic_sphere",
         volume_rate=v0_sph / T,
-        buffered_general=True,
         with_continuum=False,
-        dt=T,
+        dt=4e-3,
         end_time=T,
     )
-    spec_gen = parse_spec(raw_gen)
-    model_gen = get_model(spec_gen.model)
-    st_gen0, p_gen = model_gen.initial_values(spec_gen)
-    ctrl_gen = cs.control_values(spec_gen, [0.0])
-    ctrl_gen0 = type(ctrl_gen)(*(np.asarray(v)[0] for v in ctrl_gen))
-    st_gen, ok_gen = model_gen._half_step(model_gen.operators[1], st_gen0, T, ctrl_gen0, p_gen, xp=np)
-    assert bool(ok_gen)
-    model_gen.check_values(st_gen, spec_gen, steps=[1], layout=p_gen)
-    bal_gen = model_gen.balances(st_gen, p_gen)
-    assert abs(float(bal_gen["energy"])) < 1e-12
-
-    # Exact sphere area increment check.
-    da_sph_ref = float((36.0 * math.pi) ** (1.0 / 3.0) * 1e-10 * ((2.0 * v0_sph) ** (2.0 / 3.0) - v0_sph ** (2.0 / 3.0)))
-    assert abs(float(st_gen.growth_inserted_area_m2[0]) - da_sph_ref) <= 1e-14 * da_sph_ref
-
-    # Independent 80-digit Decimal 2D Newton check for general (H, Mg, ATP) binding.
-    with decimal.localcontext() as ctx:
-        ctx.prec = 80
-        D = decimal.Decimal
-        dRT = D("1e-3") * D(repr(R_GAS)) * D(repr(temp_K))
-        d_kh = D(1000) * (D(10) ** D("-6.5"))
-        d_kmg = D(1000) * (D(10) ** D("-4.0"))
-        n_ref = [D(repr(float(p_gen.amount_reference[i, 0]))) for i in range(5)]
-        d_nu = n_ref[0] + n_ref[1]
-        d_nh, d_nmg, d_natp = n_ref[2], n_ref[3], n_ref[4]
-
-        def dec_gen_feq(dv_str):
-            dv = D(dv_str)
-            ht, mgt, bt = d_nh / dv, d_nmg / dv, d_natp / dv
-            h, m = D("1e-4"), D("1.0")
-            for _ in range(80):
-                P = D(1) + h / d_kh + m / d_kmg
-                f1 = h + bt * (h / d_kh) / P - ht
-                f2 = m + bt * (m / d_kmg) / P - mgt
-                j11 = D(1) + bt * (D(1) / d_kh) * (D(1) + m / d_kmg) / (P * P)
-                j12 = -bt * (h / d_kh) * (D(1) / d_kmg) / (P * P)
-                j21 = -bt * (m / d_kmg) * (D(1) / d_kh) / (P * P)
-                j22 = D(1) + bt * (D(1) / d_kmg) * (D(1) + h / d_kh) / (P * P)
-                det = j11 * j22 - j12 * j21
-                dh = (j22 * f1 - j12 * f2) / det
-                dm = (-j21 * f1 + j11 * f2) / det
-                h -= dh
-                m -= dm
-                if abs(dh) <= D("1e-70") * abs(h) and abs(dm) <= D("1e-70") * abs(m):
-                    break
-            P = D(1) + h / d_kh + m / d_kmg
-            ln = decimal.Decimal.ln
-            return dRT * (
-                d_nu * (ln(D(1) / dv) - D(1))
-                + d_nh * ln(h)
-                - dv * h
-                + d_nmg * ln(m)
-                - dv * m
-                + d_natp * (ln(d_natp / dv) - D(1) - ln(P))
-            )
-
-        w_gen_dec = float(dec_gen_feq(repr(2.0 * v0_sph)) - dec_gen_feq(repr(v0_sph)))
-
-    assert abs(float(st_gen.growth_volume_work_pJ[0]) - w_gen_dec) <= 1e-12 * abs(w_gen_dec)
+    spec_sph = parse_spec(raw_sph)
+    st_sph, p_sph, _ = _cg_host_rollout(spec_sph, observe=False)
+    model_sph = get_model(spec_sph.model)
+    bal_sph = model_sph.balances(st_sph, p_sph)
+    assert abs(float(bal_sph["energy"])) < 1e-12
+    da_sph_ref = float(
+        (36.0 * math.pi) ** (1.0 / 3.0) * 1e-10 * ((2.0 * v0_sph) ** (2.0 / 3.0) - v0_sph ** (2.0 / 3.0))
+    )
+    assert abs(float(st_sph.growth_inserted_area_m2[0]) - da_sph_ref) <= 1e-14 * da_sph_ref
 
     # --- Planted Failure 5: truly floating capacitor component (offset_free == True) refused.
     raw_float = _cg_grounded_phase2b_world(with_continuum=False, with_gauge=False)
