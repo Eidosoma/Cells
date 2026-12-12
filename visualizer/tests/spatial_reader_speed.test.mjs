@@ -268,6 +268,73 @@ test("framesAtOnce, framesAt in one pass, gives bit for bit what framesAt gives 
   assert.ok(framesDiffer(bothFrames(run, 0.3, "at")), "a phase planted one step off is found");
 });
 
+/** The entities framesAt asks `lives` of: each pose track's, and each phase track's first, in the run's order. */
+function framedOf(run) {
+  run.framesAt(run.start); // its layout made, and nothing asked of the run's spans yet
+  const layout = run.frameLayout, out = new Set();
+  for (const track of layout.poseTracks) for (const id of track.entities ?? []) out.add(id);
+  for (const id of layout.phaseTracks) if (run.tracks.get(id)?.entities?.length) out.add(run.tracks.get(id).entities[0]);
+  return [...out];
+}
+
+test("framesAtOnce compares each entity's life with the run's spans, with no call of lives, and gives what framesAt gives, bit for bit, at every birth and death and a step either side (the speed round, again: point 1)", async () => {
+  // No fixture gives a frame's entity a birth or a death: the moving rod's are given some here, in the run's own record
+  // of lives as it was read, before anything is asked of it (both calls read that record: framesAt by `lives`,
+  // framesAtOnce by the spans made of it). One entity is left with no life recorded, and lives at no time.
+  let compared = 0, plantedFound = 0;
+  for (const run of await runsOf("moving-rod")) {
+    const times = await timesOf(run), framed = framedOf(run), marks = [];
+    assert.ok(framed.length >= 3, run.id);
+    framed.forEach((id, k) => {
+      const a = times[Math.floor((times.length * (k + 1)) / (framed.length + 2))], b = times[Math.floor((times.length * (k + 2)) / (framed.length + 2))];
+      run.read.lives.set(id, k % 3 === 0 ? { birth_s: a, death_s: b } : k % 3 === 1 ? { birth_s: null, death_s: b } : { birth_s: a, death_s: null });
+      marks.push(a, b);
+    });
+    run.read.lives.delete(framed.at(-1));
+    // framesAtOnce asks `lives` of no entity (none is a member); framesAt asks it of each, each call.
+    const calls = { framesAt: 0, framesAtOnce: 0 }, lives = run.lives.bind(run);
+    let counting = null;
+    run.lives = (...args) => ((counting && (calls[counting] += 1)), lives(...args));
+    const ids = [...run.frames.keys()], some = ids.filter((_, k) => k % 2 === 0);
+    const sweep = [...new Set([...times, ...marks.flatMap((time) => [before(time), time, after(time)])])].sort((x, y) => x - y);
+    for (const side of ["at", "before"]) {
+      for (const time of [...sweep, NaN]) {
+        if (Number.isFinite(time)) await run.prepare(time, { side });
+        for (const frames of [null, some]) {
+          const count = run.frames.size, out = [];
+          for (const call of ["framesAtOnce", "framesAt"]) {
+            const needs = new Set(), keep = new Set();
+            counting = call;
+            const found = run[call](time, side, { positions: new Float64Array(3 * count), orientations: new Float64Array(4 * count), valid: new Uint8Array(count), needs, keep, frames });
+            counting = null;
+            out.push({ found, needs: sorted(needs), keep: sorted(keep) });
+          }
+          assert.ok(!framesDiffer(out), `${run.id} at ${time} (${side}${frames ? ", some frames" : ""})`);
+          compared += 1;
+        }
+      }
+    }
+    assert.equal(calls.framesAtOnce, 0, `${run.id}: framesAtOnce asked lives`);
+    assert.ok(calls.framesAt > 0);
+    // Planted: an entity's death a step later in the spans framesAtOnce compares with; found at that death, by a frame it
+    // places (each entity with a death tried until one's frame is placed there).
+    const spans = run.lifeSpans();
+    for (const [k, id] of framed.entries()) {
+      const place = spans.index.get(id);
+      if (place === undefined || spans.death[place] === Infinity) continue;
+      const death = spans.death[place];
+      spans.death[place] = after(death);
+      await run.prepare(death);
+      if (framesDiffer(bothFrames(run, death, "at"))) plantedFound += 1;
+      spans.death[place] = death;
+      if (plantedFound) break;
+      assert.ok(k < framed.length);
+    }
+  }
+  assert.ok(compared > 500, `${compared} comparisons`);
+  assert.ok(plantedFound > 0, "a death planted a step later in the spans is found");
+});
+
 test("lifeSpans and aliveIn say what alive says, for every entity at every time, at its birth and death and one step either side, on both sides (point 3)", async () => {
   let compared = 0, members = 0;
   for (const name of PACKAGES) {
