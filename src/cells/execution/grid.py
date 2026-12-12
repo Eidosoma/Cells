@@ -376,26 +376,117 @@ class EventGrid(Sequence):
         except ConfigError:
             return time
 
+    def slice_array(self, start, stop):
+        """Inclusive contiguous slice self[start : stop + 1] as float64, bit-for-bit identical
+        to scalar indexing self[i] for every i in range(start, stop + 1)."""
+        n_total = len(self)
+        length = stop - start + 1
+        if length <= 0:
+            return np.empty(0, dtype=np.float64)
+        if start < 0 or stop >= n_total:
+            raise IndexError((start, stop))
+        if length == 1:
+            return np.array([self[start]], dtype=np.float64)
+        # IEEE-754 binary64 represents every integer up to 2^53 exactly, so np.float64(k) * dt
+        # matches Python float(k) * dt bit-for-bit over every valid EventGrid.
+        if self.last_nominal > (1 << 53):
+            return np.fromiter(
+                (self[i] for i in range(start, stop + 1)), dtype=np.float64, count=length
+            )
+        e_lo = bisect_left(self.extra_indices, start)
+        e_hi = bisect_right(self.extra_indices, stop)
+        if not self.spans:
+            if e_lo == e_hi:
+                nom_start = start - e_lo
+                if stop < n_total - 1:
+                    return np.arange(nom_start, nom_start + length, dtype=np.float64) * self.dt
+                out = np.empty(length, dtype=np.float64)
+                out[:-1] = (
+                    np.arange(nom_start, nom_start + length - 1, dtype=np.float64) * self.dt
+                )
+                out[-1] = self.end
+                return out
+            out = np.empty(length, dtype=np.float64)
+            cursor = start
+            extra_pos = e_lo
+            while extra_pos < e_hi:
+                ex_idx = self.extra_indices[extra_pos]
+                if ex_idx > cursor:
+                    nom0 = cursor - extra_pos
+                    count = ex_idx - cursor
+                    out[cursor - start : ex_idx - start] = (
+                        np.arange(nom0, nom0 + count, dtype=np.float64) * self.dt
+                    )
+                out[ex_idx - start] = self.extras[extra_pos]
+                cursor = ex_idx + 1
+                extra_pos += 1
+            if cursor <= stop:
+                end_here = stop == n_total - 1
+                tail_stop = stop - 1 if end_here else stop
+                if tail_stop >= cursor:
+                    nom0 = cursor - extra_pos
+                    count = tail_stop - cursor + 1
+                    out[cursor - start : tail_stop - start + 1] = (
+                        np.arange(nom0, nom0 + count, dtype=np.float64) * self.dt
+                    )
+                if end_here:
+                    out[-1] = self.end
+            return out
+        # With fine windows, vectorize any window lying entirely in a coarse-only interval.
+        if e_lo == e_hi:
+            end_here = stop == n_total - 1
+            nom_count = length - (1 if end_here else 0)
+            nom_start = start - e_lo
+            nom_last = nom_start + nom_count - 1
+            k = bisect_right(self.span_positions, nom_start) - 1
+            shift = None
+            if k < 0:
+                if nom_last < self.span_positions[0]:
+                    shift = 0
+            else:
+                span = self.spans[k]
+                if nom_start >= span.position + span.size and (
+                    k + 1 == len(self.spans) or nom_last < self.span_positions[k + 1]
+                ):
+                    shift = span.shift
+            if shift is not None:
+                coarse_start = nom_start - shift
+                if not end_here:
+                    return (
+                        np.arange(coarse_start, coarse_start + nom_count, dtype=np.float64)
+                        * self.dt
+                    )
+                out = np.empty(length, dtype=np.float64)
+                out[:-1] = (
+                    np.arange(coarse_start, coarse_start + nom_count, dtype=np.float64) * self.dt
+                )
+                out[-1] = self.end
+                return out
+        return np.fromiter(
+            (self[i] for i in range(start, stop + 1)), dtype=np.float64, count=length
+        )
+
     def windows(self, start_step, window_steps):
         """Adjacent windows share one endpoint; a terminal continuation yields one row."""
         _integer(window_steps, "window_steps")
         _integer(start_step, "start_step", minimum=0, maximum=len(self) - 1)
         start = start_step
+        last = len(self) - 1
         while True:
-            stop = min(start + window_steps, len(self) - 1)
-            yield np.fromiter((self[i] for i in range(start, stop + 1)), dtype=np.float64)
-            if stop == len(self) - 1:
+            stop = min(start + window_steps, last)
+            yield self.slice_array(start, stop)
+            if stop == last:
                 break
             start = stop
 
 
-def checked_grid(spec, *, window_steps=1024):
+def checked_grid(spec, *, window_steps=1024, grid=None):
     """Validate clock/method without requiring a full recording buffer.
 
     Used for portable checkpoint validation, not a promise about execution RSS.
     Execution policies make their own (larger) working-array reservation.
     """
-    grid = EventGrid(spec)
+    grid = EventGrid(spec) if grid is None else grid
     base = trace_bytes(spec, 0, 0)
     per_step = trace_bytes(spec, 1, 0) - base
     if base > spec.execution.max_trace_bytes:

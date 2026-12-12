@@ -13,16 +13,20 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [37 of
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 17 of 17 | 17 checked | 16 |
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 19 of 19 | 18 checked · 1 open | 19 |
-| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 22 of 22 | 20 checked · 1 failed · 1 open | 18 |
+| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 25 of 25 | 21 checked · 3 failed · 1 open | 19 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 49 checked · 1 failed · 1 open | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 34 of 34 | 32 checked · 2 failed | 26 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 38 of 38 | 35 checked · 2 failed · 1 open | 27 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 4 of 4 | 3 checked · 1 open | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 62 of 159 claims. Across 90 comparisons, two independent studies support the stated assumption in 47 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 63 of 166 claims. Across 93 comparisons, two independent studies support the stated assumption in 49 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
 Each category opens its detailed claim table on GitHub. The counts describe the registry at this revision. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
+
+FR-89’s public saturable reaction law is declared inside the local species reaction operator. Its proof covers flux direction, equilibrium and dissipation across all eight affinity shares. Two float64 checks fail at extreme rates. Independent rabbit-muscle measurements give equilibrium ratios of 0.298 and 0.300. The Wave 2 claims also cover finite-reservoir conservation and force-free motor power. [FR-89 proof and exceptions](PROGRESS.md#fr89-saturable-kinetics) · [Paired equilibrium measurements](WET_LAB_EVIDENCE.md#pair-saturable-pgi-haldane-equilibrium) · [Reservoir face balance](claims/reservoir-face-balance.md) · [Force-free resistance](claims/force-free-shaft-resistance.md)
+
+The two-reservoir solve now has a proof of invertibility from positive volumes and nonnegative conductances and timestep. Across the Item 5 CPU changes, all 616 saved arrays matched byte for byte in five release-window and restart worlds. Two independent fumarase experiments found greater conversion at two hours with added phosphate. Only one also measured the plateau in both arms. [Reservoir proof and direct solves](PROGRESS.md#fr84-reservoir-solvability) · [Release histories](PROGRESS.md#item5-release-history) · [Fumarase measurements](PROGRESS.md#fr89-fumarase-modifier)
 
 The assembly cycle readout agrees with Mathlib’s finite graph theorem and an independent traversal on 3,963 connected examples. For CaV1.2, the compiled voltage gates agree with the reference equations. In a calcium-current experiment with 5 ms recovery, conditioning at −20 mV left about 75% of the peak measured after −40 mV conditioning. Cells retained about 99% across the experimental peak-voltage range. Two other studies leave recovery timing open. [Assembly proof](claims/root-assembly-cycle.md) · [CaV1.2 proof and protocols](claims/cav12-test-current.md) · [Paired calcium-current measurements](WET_LAB_EVIDENCE.md#pair-cav12-calcium-conditioned-peak)
 
@@ -37,6 +41,8 @@ The two-step rotor stalls when opposing work per step equals the energy supplied
 The finite-field exchange proof accounts for heat when a changed staging volume mixes back into a uniform field. At extreme single-voxel depletion, all nine cases follow float64 rounding and rollback. Only three reach the requested endpoint exactly. Two experiments resolve local release, with complete donor-to-field recovery still open. [Field proof and numerical finding](claims/continuum-field-exchange.md) · [Paired measurements](WET_LAB_EVIDENCE.md#pair-finite-donor-field-recovery)
 
 On the published multi-port engine, two opposing transfers restored the shared 1 fmol voxel and released 0.337166 pJ at 310 K. All 32 ordinary and 12 trace-stock heat observations passed. All six three-port allocations matched across declaration orders. At the exact positive endpoint of 3 × 2⁻⁵⁵ fmol, both two-port orders refused and rolled back. [Landed replay](PROGRESS.md#fr84-landed-multiport) · [Allocation and conservation](claims/overlapping-field-exchange.md) · [Heat balance](claims/overlapping-field-heat.md) · [Experimental scope](WET_LAB_EVIDENCE.md#pair-overlapping-donors-field-budget)
+
+At a division boundary count the grid once. During an exchange subtract pending uptake from the cell and grid total. The neutral operator closed exactly over six prescribed steps in NumPy and compiled CPU JAX. Lean also covers a change of active ports at division. The combined division run and increment-grid implementation remain open. [Moving-port inventory](claims/moving-port-inventory.md) · [Increment arithmetic and rounding](claims/field-increment.md)
 
 When mixing conserves total ligand and buffer, Lean proves that equilibration of the chemical forms can only lower or preserve their ideal free energy. Eight cases passed across 22 NumPy and compiled CPU observations. Two independent labs measured ionization enthalpy and equilibrium constants. A direct measurement of the free-energy loss for a complete mixing event remains open. [Proof and replay](claims/buffered-field-mixing-heat.md) · [Paired experimental evidence](WET_LAB_EVIDENCE.md#pair-buffered-field-mixing-energy)
 
@@ -286,6 +292,14 @@ cells_python=${CELLS_PYTHON:-python}
 <details>
 <summary>Commands for individual comparisons</summary>
 
+Replay the reaction kinetics, the signed grid and reservoir transfers, or the force-free resistance reduction.
+
+```bash
+"$cells_python" -B checks/saturable_reaction.py
+"$cells_python" -B checks/reservoir_faces.py
+"$cells_python" -B checks/grand_resistance.py
+```
+
 Run the connected-assembly traversal or replay CaV1.2 peak currents through each study’s conditioning and test pulses. [Topology cases](PROGRESS.md#root-assembly-cycle) · [Pulse timing and measured ratios](PROGRESS.md#cav12-test-current)
 
 ```bash
@@ -306,6 +320,13 @@ The shared-voxel driver runs six exact reference cases. On the published Phase 2
 "$cells_python" -B checks/overlapping_field_exchange.py --reference-only
 "$cells_python" -B checks/overlapping_field_exchange.py --port-order
 "$cells_python" -B checks/overlapping_field_exchange.py
+```
+
+Check the sign of pending uptake with the published field operator, then compare the proposed increment arithmetic against 100-digit endpoint energies. The second command reports the two near-unit sign discrepancies alongside the centered calculation. [Results](PROGRESS.md#moving-port-inventory)
+
+```bash
+"$cells_python" -B checks/moving_port_inventory.py
+"$cells_python" -B checks/field_increment.py
 ```
 
 The heat replay compares six controls with an independent free-energy ledger. The respiratory replay checks both compiled laws and converts the oxidase measurements to outward equivalents per O₂. [Heat results](PROGRESS.md#fr84-shared-heat) · [Respiratory results](PROGRESS.md#fr82-respiratory-quinone)
@@ -652,6 +673,14 @@ For FR-31, run the four synthetic cohort-size checks. The FR-38 commands compare
 "$cells_python" -B checks/arrival_windows.py --reference-only
 "$cells_python" -B checks/arrival_windows.py
 JAX_PLATFORMS=cpu "$cells_python" -B checks/arrival_survival.py
+```
+
+To compare release histories across revisions, set `before_snapshot` and `after_snapshot` to frozen Cells checkouts containing `SNAPSHOT.json` and `release_output` to a run directory. Each capture writes ten fresh archives. The comparison checks each array’s shape, dtype and bytes. [Item 5 results](PROGRESS.md#item5-release-history)
+
+```bash
+JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 "$cells_python" -B checks/release_history_arrays.py "$before_snapshot" "$release_output/before"
+JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 "$cells_python" -B checks/release_history_arrays.py "$after_snapshot" "$release_output/after"
+PYTHONPATH="$after_snapshot/src:$after_snapshot" "$cells_python" -B -m validation.tissue.composite_crossrev compare "$release_output/before" "$release_output/after"
 ```
 
 For the GARD v2 two-word cache, replay the reversible event, signed updates and precision guard. The separate range command checks an admitted finite-rate event, upper and lower exponent boundaries, and explicit capacity on both sides of 4,096. It exits with status 1 if any of its nine expectations fails. For templated polymerisation, check the two balances across every saved row of three compiled worlds, including two chains competing for one machine pool. [Cache precision](PROGRESS.md#gard-v2-cache) · [Repaired and historical range checks](PROGRESS.md#gard-v2-range-repair) · [Polymerisation balances and measurements](PROGRESS.md#polymerisation-balances)

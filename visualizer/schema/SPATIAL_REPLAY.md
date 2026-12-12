@@ -1,9 +1,6 @@
 # Spatial replay v2: the package (`cells.experiment_package@3`)
 
-Status: frozen — revision 1.7 (2026-12-07, D484; revision 1.6 of 2026-12-01, D456/D457/D458, with the promoted rows of `SURFACES.md` and `SHAPES.md`: `sheet_geometry@1`, `surface_quantity@1`, `shape_forms@1`, `quantity_members@1`, `junctions@1`; recorder 0.3.0 landed on `main` at `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`; engine Milestone 0 landed on `main` at `7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`). Additive over revision 1.6 but for the five cases named under "What revision 1.7 holds that revision 1.6 passed over". Changes to the frozen core require a new dated decision and revision bump; camera presets are not part of this contract (they left the run's view on 2026-12-07 and return with the document of hints in a later revision).
-
-On the lane's branch `spatial-replay-20` this text is the draft of revision 2.0, not promoted: the status line above
-is the lead's and holds for main.
+Status: frozen — revision 2.0 (2026-12-11, D499; formats `@3`, `schema_version` `3.0.0`, recorder `0.4.0`, tag `spatial-replay-v2-rev20-landed-2026-12-11`; breaking cut over revision 1.7 of 2026-12-07, D484 / `076fda0bb` / `spatial-replay-recorder-0.3.0-landed-2026-12-08`, and revision 1.6 of 2026-12-01, D456/D457/D458; engine Milestone 0 landed on `main` at `7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`, and re-recorded at revision 2.0 from a frozen snapshot at promotion). Changes to the frozen core require a new dated decision and revision bump.
 
 **Revision 2.0** is a breaking cut over revision 1.7. The four formats are `@3` and `schema_version` is `3.0.0` (the
 lead's ruling on versions); a package of revision 1.6 or 1.7 (`@2`) is refused by its format and named as one of an

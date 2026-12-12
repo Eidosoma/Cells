@@ -85,8 +85,12 @@
    "version": "0.4.0"
   },
   "source": {
-   "frozen_snapshot": false,
-   "says": "Made from a checkout, not from a frozen snapshot: the engine's source is not named by a snapshot's identity, and the run is for development only."
+   "frozen_snapshot": true,
+   "git_revision": "ec30e32a2bde9048e8fbd5a5dbcadda7ecf99abd",
+   "clean": true,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "snapshot_manifest_sha256": "9cee0ff07bb00090814864a74fb36d5a4217e3a1f3371f6fd76a6509693dcd20",
+   "snapshot_name": "m0-snap"
   }
  },
  "visibility": "public",
@@ -98,5 +102,5 @@
   "raw_binary@1"
  ],
  "optional_capabilities": [],
- "created_utc": "2026-12-10T15:48:42Z"
+ "created_utc": "2026-12-11T21:14:46Z"
 }

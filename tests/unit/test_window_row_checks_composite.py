@@ -61,6 +61,131 @@ def test_device_and_host_decided_windows_merge_into_one_run(runs, monkeypatch):
     assert whole.resources["row_checks"]["host_decided"] == {"failed": 0, "above_band": handed}
 
 
+def test_composite_check_values_layout_reuse_single_own_ledgers_and_deferred_history(
+    runs, monkeypatch
+):
+    """Profile #8/#9 regression on water_sheet: layout= skips initial_values, own_ledgers runs
+    once per row (not 3x), planted own-ledger failures match identically, and run_windowed
+    defers full host history cleanly while falling back on monkeypatched observe_history."""
+    from cells.operators import osmotic_water
+
+    spec, host, _ = runs
+    model = get_model(spec.model)
+    w0 = host[0]
+    host_layout = type(w0.final.layout)(*(np.asarray(v) for v in w0.final.layout))
+    steps = np.arange(len(w0.times))
+
+    comp = model.composition
+    init_calls = 0
+    orig_init = comp.initial_values
+
+    def counting_init(s):
+        nonlocal init_calls
+        init_calls += 1
+        return orig_init(s)
+
+    wl_calls = 0
+    orig_wl = osmotic_water.water_ledgers
+
+    def counting_wl(*args, **kwargs):
+        nonlocal wl_calls
+        wl_calls += 1
+        return orig_wl(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(comp, "initial_values", counting_init)
+        patch.setattr(osmotic_water, "water_ledgers", counting_wl)
+        diag_reused = model.check_values(w0.history, spec, steps=steps, layout=host_layout)
+        assert init_calls == 0
+        # 1 call per row inside ledger_terms (instead of 3x across ledger_terms/_own_failures/diag).
+        assert wl_calls == len(w0.times)
+        diag_default = model.check_values(w0.history, spec, steps=steps)
+        assert init_calls == 1
+    assert diag_reused == diag_default
+
+    # Planted own-ledger failure raises identical NumericalError with layout= and single-pass check.
+    bad_vol = np.array(w0.history.volume_increment_pL, copy=True)
+    bad_vol[-1, 0] += 1.0
+    bad_hist = w0.history._replace(volume_increment_pL=bad_vol)
+    with pytest.raises(NumericalError) as exc_reused:
+        model.check_values(bad_hist, spec, steps=steps, layout=host_layout)
+    with monkeypatch.context() as patch:
+        # Force fallback path (_own_ledgers instance-patched) to compare exact error message.
+        patch.setattr(comp, "_own_ledgers", comp._own_ledgers)
+        with pytest.raises(NumericalError) as exc_fallback:
+            model.check_values(bad_hist, spec, steps=steps)
+    assert str(exc_reused.value) == str(exc_fallback.value)
+
+    # Profile #9: run_windowed (observations, device) matches full bitwise with less host history.
+    rw_full = run_windowed(spec, WindowPolicy(WIDTH, "full", "device"))
+    rw_obs = run_windowed(spec, WindowPolicy(WIDTH, "observations", "device"))
+    assert rw_obs.diagnostics == rw_full.diagnostics
+    assert rw_obs.resources["row_checks"] == rw_full.resources["row_checks"]
+    assert rw_obs.resources["validated_observations"] == rw_full.resources["validated_observations"]
+    for a, b in zip(rw_obs.final.state, rw_full.final.state, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    assert (
+        rw_obs.resources["peak_host_history_bytes"] < rw_full.resources["peak_host_history_bytes"]
+    )
+
+    # Monkeypatched observe_history must disable deferred history and receive every row.
+    seen_lens = []
+    orig_obs = model.observe_history
+
+    def spy_obs(times, history, layout, requested, definition):
+        seen_lens.append((len(times), len(history.amount_increment)))
+        return orig_obs(times, history, layout, requested, definition)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(model, "observe_history", spy_obs)
+        run_windowed(spec, WindowPolicy(WIDTH, "observations", "device"))
+    assert seen_lens == [(5, 5), (5, 5), (3, 3)]
+
+    # @functools.wraps class/module patches must fail closed; unpatched @3 InnerImplementation
+    # activates deferred history; instance-patched comp._ledgers disables reuse_own.
+    import functools
+
+    from cells.execution.windows import _can_defer_host_history
+    from cells.models import pump_composite, surface_pump_v3
+
+    orig_comp_obs = pump_composite.Composition.observe_history
+
+    @functools.wraps(orig_comp_obs)
+    def wrapped_comp_obs(self, *args, **kwargs):
+        return orig_comp_obs(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(pump_composite.Composition, "observe_history", wrapped_comp_obs)
+        assert not _can_defer_host_history(spec, model)
+
+    v3_spec = parse_spec(crossrev.replication_worlds()["linear_norton"])
+    v3_model = get_model(v3_spec.model)
+    assert isinstance(v3_model, surface_pump_v3.InnerImplementation)
+    assert _can_defer_host_history(v3_spec, v3_model)
+    orig_v3_obs = surface_pump_v3.observe_history
+
+    @functools.wraps(orig_v3_obs)
+    def wrapped_v3_obs(*args, **kwargs):
+        return orig_v3_obs(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(surface_pump_v3, "observe_history", wrapped_v3_obs)
+        assert not _can_defer_host_history(v3_spec, v3_model)
+
+    ledgers_calls = 0
+    orig_ledgers = comp._ledgers
+
+    def counting_ledgers(*args, **kwargs):
+        nonlocal ledgers_calls
+        ledgers_calls += 1
+        return orig_ledgers(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(comp, "_ledgers", counting_ledgers)
+        model.check_values(w0.history, spec, steps=steps, layout=host_layout)
+    assert ledgers_calls == len(w0.times)
+
+
 @pytest.mark.skipif(os.environ.get("CELLS_TEST_GPU") != "1", reason="explicit CUDA G3 test")
 def test_gpu_composite_gj_line_and_planted_total_fault_on_cuda(monkeypatch):
     """G3 on L4 GPU: GJ-N1 line under FR-17 sparse solver keeps bitwise arrays, <= 1e-12 total
