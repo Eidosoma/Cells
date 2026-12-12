@@ -689,6 +689,7 @@
     {"renamed": ["many", "speed: first: at 256 bodies, the run's evidence (the reader's wait) let go, the picture stands", "speed: first: at 256 bodies, the run's evidence let go, the picture stands"], "why": "the view's third speed round: the run's evidence read later (the bodies drawn while it is read)"},
     {"added": ["hints", "speed: a planted fault is caught: the run said sound while its evidence is being read"], "why": "the view's third speed round: the run's evidence read later (the bodies drawn while it is read)"},
     {"added": ["pages", "no keep: the local page's second visit of a package fetches again every data file its first fetched, and the browser's Cache Storage holds nothing of the page's"], "why": "the view's third speed round: no page passes a keep (the reader's resolver can keep a package's files)"},
-    {"added": ["pages", "a planted fault is caught: a page that opened Cache Storage (a keep's own store)"], "why": "the view's third speed round: no page passes a keep (the reader's resolver can keep a package's files)"}
+    {"added": ["pages", "a planted fault is caught: a page that opened Cache Storage (a keep's own store)"], "why": "the view's third speed round: no page passes a keep (the reader's resolver can keep a package's files)"},
+    {"added": ["modelled", "modelled: a planted fault is caught: the engine's run said to have been made in a form its manifest does not state"], "why": "the engine's rotor re-recorded from a frozen snapshot at revision 2.0's promotion: the rows of what made the package follow the form its manifest states"}
   ]
 }
