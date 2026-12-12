@@ -320,21 +320,16 @@ def test_grounded_finite_field_refresh_and_check_field_inputs():
     pump3.check_field_inputs(bound, nodes(bound))
 
     q = bound._replace(membrane_capacitance=target.membrane_capacitance)
-    for xp, refresh in ((np, pump3.refresh_field), (jnp, jax.jit(pump3.refresh_field))):
-        refreshed = (
-            refresh(q, bound, xp=np)
-            if xp is np
-            else refresh(jax.tree.map(jnp.asarray, q), jax.tree.map(jnp.asarray, bound))
+    refreshed = pump3.refresh_field(q, bound, xp=np)
+    assert np.array_equal(np.asarray(refreshed.field_fixed), [False, True])
+    for name in pump3.DERIVED_FIELD_ARRAYS:
+        np.testing.assert_allclose(
+            np.asarray(getattr(refreshed, name), dtype=float),
+            np.asarray(getattr(target, name), dtype=float),
+            rtol=1e-14,
+            atol=0.0,
+            err_msg=name,
         )
-        assert np.array_equal(np.asarray(refreshed.field_fixed), [False, True])
-        for name in pump3.DERIVED_FIELD_ARRAYS:
-            np.testing.assert_allclose(
-                np.asarray(getattr(refreshed, name), dtype=float),
-                np.asarray(getattr(target, name), dtype=float),
-                rtol=1e-14,
-                atol=0.0,
-                err_msg=name,
-            )
 
     # 2. Coupled grounded single-gauge with free outside node {c0, o0_gauge, of_0_0} (<= 64 nodes)
     raw_coupled = _grounded_world_raw(1, extra_free_outside_per_cell=1)

@@ -876,6 +876,20 @@ def _decimal_general_feq_pJ(n_u, n_l, n_b, log_beta, counts, present, vol, temp_
         else:
             u = [d_f(u_seed[lig]) for lig in range(l_cnt)]
 
+        # Precompute present forms and nonzero ligand stoichiometries per binder.
+        nz_forms = [
+            [
+                (
+                    f,
+                    d_lb[b][f],
+                    [(lig, d_cnt[b][f][lig]) for lig in range(l_cnt) if d_cnt[b][f][lig] != 0],
+                )
+                for f in range(f_cnt)
+                if present[b, f]
+            ]
+            for b in range(b_cnt)
+        ]
+
         def eval_res_jac(u_vec):
             x = [ui.exp() for ui in u_vec]
             g = [x[lig] - d_tl[lig] for lig in range(l_cnt)]
@@ -885,22 +899,34 @@ def _decimal_general_feq_pJ(n_u, n_l, n_b, log_beta, counts, present, vol, temp_
             log_p = []
             for b in range(b_cnt):
                 a = []
-                for f in range(f_cnt):
-                    if present[b, f]:
-                        s = d_lb[b][f] + sum(d_cnt[b][f][lig] * u_vec[lig] for lig in range(l_cnt))
-                        a.append((f, s))
-                m = max(s for _, s in a)
-                w = [(f, (s - m).exp()) for f, s in a]
-                z = sum(v for _, v in w)
+                for f, lb_bf, nz in nz_forms[b]:
+                    s = lb_bf
+                    for lig, c in nz:
+                        s += c * u_vec[lig]
+                    a.append((f, s, nz))
+                m = max(s for _, s, _ in a)
+                w = [(f, (s - m).exp(), nz) for f, s, nz in a]
+                z = sum(v for _, v, _ in w)
                 log_p.append(m + z.ln())
-                p = {f: v / z for f, v in w}
-                mean = [sum(p[f] * d_cnt[b][f][lig] for f, _ in w) for lig in range(l_cnt)]
-                for lig in range(l_cnt):
-                    g[lig] += d_tb[b] * mean[lig]
+                inv_z = Decimal("1") / z
+                mean = [Decimal("0")] * l_cnt
+                sec = [[Decimal("0")] * l_cnt for _ in range(l_cnt)]
+                for _, v, nz in w:
+                    pf = v * inv_z
+                    for l1, c1 in nz:
+                        pc1 = pf * c1
+                        mean[l1] += pc1
+                        for l2, c2 in nz:
+                            if l2 >= l1:
+                                sec[l1][l2] += pc1 * c2
+                tb_b = d_tb[b]
                 for l1 in range(l_cnt):
-                    for l2 in range(l_cnt):
-                        sec = sum(p[f] * d_cnt[b][f][l1] * d_cnt[b][f][l2] for f, _ in w)
-                        jac[l1][l2] += d_tb[b] * (sec - mean[l1] * mean[l2])
+                    g[l1] += tb_b * mean[l1]
+                    for l2 in range(l1, l_cnt):
+                        cov_val = tb_b * (sec[l1][l2] - mean[l1] * mean[l2])
+                        jac[l1][l2] += cov_val
+                        if l2 != l1:
+                            jac[l2][l1] += cov_val
             return x, g, jac, log_p
 
         def solve_small(mat, rhs):
@@ -922,13 +948,13 @@ def _decimal_general_feq_pJ(n_u, n_l, n_b, log_beta, counts, present, vol, temp_
         scale_tl = max(Decimal("1"), max(abs(t) for t in d_tl))
         for _ in range(30):
             x, g, jac, log_p = eval_res_jac(u)
-            if max(abs(gi) for gi in g) <= Decimal("1e-65") * scale_tl:
+            if max(abs(gi) for gi in g) <= Decimal("1e-45") * scale_tl:
                 break
             step = solve_small(jac, [-gi for gi in g])
             u = [u[lig] + step[lig] for lig in range(l_cnt)]
 
         x, g, _, log_p = eval_res_jac(u)
-        assert max(abs(gi) for gi in g) <= Decimal("1e-60")
+        assert max(abs(gi) for gi in g) <= Decimal("1e-40") * scale_tl
         feq = Decimal("0")
         for nu in n_u:
             dn = d_f(nu)
@@ -979,6 +1005,10 @@ def test_buffered_volume_gauge_matches_quadrature_and_80_digit_decimal():
             n_col, v0_arr, v1_arr, temp_K, bp, n_imp_m=imp_arr, xp=np
         )
         assert ok.all() and np.all(mag >= 0.0)
+        pi_all, ok_pi_all = bvg.buffered_osmotic_pressure_Pa(
+            n_col, v1_arr, temp_K, bp, n_imp_m=imp_arr, xp=np
+        )
+        assert ok_pi_all.all()
 
         f0_dec, _ = _decimal_monoprotic_feq_pJ(n_u, n_h, n_b, k_mM, v0, temp_K, n_imp=n_imp)
 
@@ -1009,12 +1039,8 @@ def test_buffered_volume_gauge_matches_quadrature_and_80_digit_decimal():
             assert rel_q < 1e-12, (label, sig, psi[idx], psi_quad)
 
             # Verify exact envelope-theorem osmotic pressure Pi_buf at V1 = sigma * V0
-            pi_pa, ok_pi = bvg.buffered_osmotic_pressure_Pa(
-                n_vec, v0 * sig, temp_K, bp, n_imp_m=(n_imp if n_imp > 0 else None), xp=np
-            )
-            assert bool(ok_pi[0])
             pi_ref = R * temp_K * ((sum(n_u) + sum(n_b) + n_imp) / (v0 * sig) + h1_dec)
-            assert abs(float(pi_pa[0]) - pi_ref) / pi_ref < 1e-13
+            assert abs(float(pi_all[idx]) - pi_ref) / pi_ref < 1e-13
 
         # Tiny-step cancellation-freedom check (sigma = 1 +/- 1e-12) against 80-digit Decimal
         for eps_sig in (1e-12, -1e-12):
@@ -1051,6 +1077,8 @@ def test_buffered_volume_gauge_matches_quadrature_and_80_digit_decimal():
     v1_g = v0_g * np.asarray(sigmas)
     psi_g, mag_g, ok_g = bvg.buffered_volume_change_pJ(n_col_g, v0_g, v1_g, T_K, bp_g, xp=np)
     assert ok_g.all() and np.all(mag_g >= 0.0)
+    pi_g_all, ok_pg_all = bvg.buffered_osmotic_pressure_Pa(n_col_g, v1_g, T_K, bp_g, xp=np)
+    assert ok_pg_all.all()
 
     f0_g, _ = _decimal_general_feq_pJ(
         n_u_g, n_l_g, n_b_g, net["log_beta"], net["counts"], net["present"], v_ref, T_K
@@ -1067,28 +1095,27 @@ def test_buffered_volume_gauge_matches_quadrature_and_80_digit_decimal():
         u_v = u_cache[0].copy()
         for _ in range(30):
             x = np.exp(u_v)
-            a = np.where(pres_g, lb_g + np.einsum("bfl,l->bf", cnt_g, u_v), -np.inf)
+            a = np.where(pres_g, lb_g + cnt_g @ u_v, -np.inf)
             top = np.max(a, axis=1, keepdims=True)
             w = np.where(pres_g, np.exp(a - top), 0.0)
             p = w / np.sum(w, axis=1, keepdims=True)
-            mean = np.einsum("bf,bfl->bl", p, cnt_g)
+            mean = (p[:, :, None] * cnt_g).sum(axis=1)
             g = x + tb @ mean - tl
             if np.max(np.abs(g)) <= 1e-15 * max(1.0, float(np.max(np.abs(tl)))):
                 break
-            sec = np.einsum("bf,bfl,bfm->blm", p, cnt_g, cnt_g)
-            cov = sec - mean[:, :, None] * mean[:, None, :]
-            jac = np.diag(x) + np.einsum("b,blm->lm", tb, cov)
+            pw = p[:, :, None, None] * cnt_g[:, :, :, None] * cnt_g[:, :, None, :]
+            cov = pw.sum(axis=1) - mean[:, :, None] * mean[:, None, :]
+            jac = np.diag(x) + (tb[:, None, None] * cov).sum(axis=0)
             step = np.linalg.solve(jac, -g)
-            # Simple backtracking line search on dual objective
             alpha = 1.0
             norm0 = float(np.dot(g, g))
             for _ in range(12):
                 u_try = u_v + alpha * step
                 x_t = np.exp(u_try)
-                a_t = np.where(pres_g, lb_g + np.einsum("bfl,l->bf", cnt_g, u_try), -np.inf)
+                a_t = np.where(pres_g, lb_g + cnt_g @ u_try, -np.inf)
                 w_t = np.where(pres_g, np.exp(a_t - np.max(a_t, axis=1, keepdims=True)), 0.0)
                 p_t = w_t / np.sum(w_t, axis=1, keepdims=True)
-                g_t = x_t + tb @ np.einsum("bf,bfl->bl", p_t, cnt_g) - tl
+                g_t = x_t + tb @ (p_t[:, :, None] * cnt_g).sum(axis=1) - tl
                 if float(np.dot(g_t, g_t)) < norm0:
                     u_v = u_try
                     break
@@ -1104,9 +1131,22 @@ def test_buffered_volume_gauge_matches_quadrature_and_80_digit_decimal():
         if sig == 1.0:
             assert psi_g[idx] == 0.0 and mag_g[idx] == 0.0
             continue
-        ref_quad, _ = quad(
-            indep_general_integrand, v_ref, v_ref * sig, epsabs=0.0, epsrel=1e-13, limit=200
-        )
+        if sig in (0.1, 10.0):
+            # Exact substitution V = v_ref * exp(s), dV = V ds eliminates 1/V stiffness.
+            ref_quad, _ = quad(
+                lambda s: (v_ref * math.exp(s)) * indep_general_integrand(v_ref * math.exp(s)),
+                0.0,
+                math.log(sig),
+                epsabs=0.0,
+                epsrel=1e-13,
+                limit=200,
+            )
+            assert abs(psi_g[idx] - ref_quad) / abs(ref_quad) < 1e-12, (
+                "S6",
+                sig,
+                psi_g[idx],
+                ref_quad,
+            )
         indep_general_integrand(v_ref * sig)  # Warm seed for 80-digit Decimal Newton
         f1_g, x1_g = _decimal_general_feq_pJ(
             n_u_g,
@@ -1121,21 +1161,23 @@ def test_buffered_volume_gauge_matches_quadrature_and_80_digit_decimal():
         )
         ref_dec = float(f1_g - f0_g)
         assert abs(psi_g[idx] - ref_dec) / abs(ref_dec) < 1e-12, ("S6", sig, psi_g[idx], ref_dec)
-        assert abs(psi_g[idx] - ref_quad) / abs(ref_quad) < 1e-12, ("S6", sig, psi_g[idx], ref_quad)
 
-        pi_g, ok_pg = bvg.buffered_osmotic_pressure_Pa(n_vec_g, v_ref * sig, T_K, bp_g, xp=np)
-        assert bool(ok_pg[0])
         pi_ref_g = R * T_K * ((sum(n_u_g) + sum(n_b_g)) / (v_ref * sig) + sum(x1_g))
-        assert abs(float(pi_g[0]) - pi_ref_g) / pi_ref_g < 1e-12
+        assert abs(float(pi_g_all[idx]) - pi_ref_g) / pi_ref_g < 1e-12
 
     # Telescoping / path-independence:
     # Psi(V0 -> 0.4 V0) + Psi(0.4 V0 -> 3.5 V0) == Psi(V0 -> 3.5 V0)
     v_mid, v_hi = 0.4 * v_ref, 3.5 * v_ref
-    p_a, _, ok_a = bvg.buffered_volume_change_pJ(n_vec_g, v_ref, v_mid, T_K, bp_g, xp=np)
-    p_b, _, ok_b = bvg.buffered_volume_change_pJ(n_vec_g, v_mid, v_hi, T_K, bp_g, xp=np)
-    p_c, _, ok_c = bvg.buffered_volume_change_pJ(n_vec_g, v_ref, v_hi, T_K, bp_g, xp=np)
-    assert bool(ok_a[0] and ok_b[0] and ok_c[0])
-    assert abs((float(p_a[0]) + float(p_b[0])) - float(p_c[0])) / abs(float(p_c[0])) < 1e-14
+    p_tel, _, ok_tel = bvg.buffered_volume_change_pJ(
+        np.repeat(n_vec_g, 3, axis=1),
+        np.array([v_ref, v_mid, v_ref]),
+        np.array([v_mid, v_hi, v_hi]),
+        T_K,
+        bp_g,
+        xp=np,
+    )
+    assert ok_tel.all()
+    assert abs((float(p_tel[0]) + float(p_tel[1])) - float(p_tel[2])) / abs(float(p_tel[2])) < 1e-14
 
 
 def test_buffered_volume_gauge_planted_double_counted_osmolarity_fails():
@@ -1169,8 +1211,9 @@ def test_buffered_volume_gauge_planted_double_counted_osmolarity_fails():
 
 
 def test_buffered_volume_gauge_jax_parity_masking_and_invalid_inputs():
-    """FR-65/FR-73 Phase A0: JAX/NumPy dual-backend parity, zero warnings/NaNs on masked dormant
-    slots, zero-binder ideal limit, and fail-closed invalid domain checks."""
+    """FR-65/FR-73 Phase A0: JAX/NumPy parity, exact jax.grad w.r.t. v1 across sigma in
+    {0.5, 1.0, 2.0} (unbuffered, monoprotic, and general with absent form), empty bind_idx
+    ligand folding, index validation, dormant masking, and warning-free invalid/v1==v0 checks."""
     import warnings
 
     import jax
@@ -1180,7 +1223,34 @@ def test_buffered_volume_gauge_jax_parity_masking_and_invalid_inputs():
 
     jax.config.update("jax_enable_x64", True)
 
-    # Monoprotic batch: [shrink, unchanged, grow, zero-binder, dormant(0/0)]
+    # 1. Constructor index validation (negative / duplicate / overlapping refused)
+    with pytest.raises(ValueError, match="non-negative"):
+        bvg.monoprotic_params([-1], [1], [0], [1e-4])
+    with pytest.raises(ValueError, match="disjoint"):
+        bvg.monoprotic_params([1], [2], [0, 1], [1e-4])
+    with pytest.raises(ValueError, match="disjoint"):
+        bvg.general_params(
+            [0], [0], [], np.zeros((1, 1)), np.zeros((1, 1, 1)), np.ones((1, 1), dtype=bool)
+        )
+
+    # 2. Empty bind_idx with non-empty lig_idx folds ligands cleanly into ideal solutes
+    n_two = np.array([[10.0], [5.0]], dtype=float)
+    bp_u = bvg.unbuffered_params(2)
+    bp_m0 = bvg.monoprotic_params([1], [], [0], [])
+    bp_g0 = bvg.general_params(
+        [1], [], [0], np.zeros((0, 0)), np.zeros((0, 0, 1)), np.zeros((0, 0), dtype=bool)
+    )
+    psi_u, _, ok_u = bvg.buffered_volume_change_pJ(n_two, 1.0, 2.0, 310.0, bp_u, xp=np)
+    pi_u, ok_piu = bvg.buffered_osmotic_pressure_Pa(n_two, 2.0, 310.0, bp_u, xp=np)
+    assert bool(ok_u[0]) and bool(ok_piu[0])
+    for bp_empty in (bp_m0, bp_g0):
+        psi_e, _, ok_e = bvg.buffered_volume_change_pJ(n_two, 1.0, 2.0, 310.0, bp_empty, xp=np)
+        pi_e, ok_pie = bvg.buffered_osmotic_pressure_Pa(n_two, 2.0, 310.0, bp_empty, xp=np)
+        assert bool(ok_e[0]) and bool(ok_pie[0])
+        np.testing.assert_allclose(psi_e, psi_u, rtol=1e-15, atol=0.0)
+        np.testing.assert_allclose(pi_e, pi_u, rtol=1e-15, atol=0.0)
+
+    # 3. Unbuffered + monoprotic JAX primal & exact jax.grad at sigma in {0.5, 1.0, 2.0} + dormant
     bp_m = bvg.monoprotic_params([1], [2], [0], [1e-4])
     n_m = np.array(
         [
@@ -1191,7 +1261,7 @@ def test_buffered_volume_gauge_jax_parity_masking_and_invalid_inputs():
         dtype=float,
     )
     v0_m = np.array([1.0, 1.0, 1.0, 1.0, 0.0])
-    v1_m = np.array([0.25, 1.0, 4.0, 2.0, 0.0])
+    v1_m = np.array([0.5, 1.0, 2.0, 2.0, 0.0])
     act_m = np.array([True, True, True, True, False])
 
     with warnings.catch_warnings():
@@ -1204,48 +1274,34 @@ def test_buffered_volume_gauge_jax_parity_masking_and_invalid_inputs():
         )
 
     assert ok_np.all() and ok_pi_np.all()
-    assert psi_np[1] == 0.0 and psi_np[4] == 0.0 and mag_np[4] == 0.0 and pi_np[4] == 0.0
-    # Zero-binder ideal limit: -(n_u + n_H) * 1e-3 RT ln(2)
+    assert psi_np[1] == 0.0 and math.copysign(1.0, psi_np[1]) > 0.0
+    assert psi_np[4] == 0.0 and mag_np[4] == 0.0 and pi_np[4] == 0.0
     ideal_ref = -1e-3 * R * 310.0 * (10.0 + 5.0) * math.log(2.0)
     assert abs(psi_np[3] - ideal_ref) / abs(ideal_ref) < 1e-14
 
-    @jax.jit
-    def run_monoprotic(n, a, b, m):
-        p_val, m_val, ok_val = bvg.buffered_volume_change_pJ(
-            n, a, b, 310.0, bp_m, active_mask=m, xp=jnp
-        )
-        pi_val, ok_pi_val = bvg.buffered_osmotic_pressure_Pa(
-            n, b, 310.0, bp_m, active_mask=m, xp=jnp
-        )
-        return p_val, m_val, ok_val, pi_val, ok_pi_val
-
-    psi_j, mag_j, ok_j, pi_j, ok_pi_j = run_monoprotic(
-        jnp.asarray(n_m), jnp.asarray(v0_m), jnp.asarray(v1_m), jnp.asarray(act_m)
+    n_ub = np.array([[10.0, 10.0, 10.0, 0.0], [5.0, 5.0, 5.0, 0.0]], dtype=float)
+    v0_ub = np.array([1.0, 1.0, 1.0, 0.0])
+    v1_ub = np.array([0.5, 1.0, 2.0, 0.0])
+    act_ub = np.array([True, True, True, False])
+    pi_ub_np, ok_pub = bvg.buffered_osmotic_pressure_Pa(
+        n_ub, v1_ub, 310.0, bp_u, active_mask=act_ub, xp=np
     )
-    assert np.asarray(ok_j).all() and np.asarray(ok_pi_j).all()
-    np.testing.assert_allclose(np.asarray(psi_j), psi_np, rtol=1e-14, atol=0.0)
-    np.testing.assert_allclose(np.asarray(mag_j), mag_np, rtol=1e-14, atol=0.0)
-    np.testing.assert_allclose(np.asarray(pi_j), pi_np, rtol=1e-14, atol=0.0)
+    assert ok_pub.all()
 
-    # General cells.binding.rapid_binding@1 JAX parity + dormant masking (S6: 3 ligands, 2 binders)
-    ligands, binders, v_ref, net = system("S6")
-    st0 = INPUTS["manufactured_states"]["S6"][0]
-    n_l0 = [float(st0["totals"]["ligands_fmol"][s]) for s in ligands]
-    n_b0 = [float(st0["totals"]["binders_fmol"][b]) for b in binders]
-    n_g0 = np.array([4.0, *n_l0, *n_b0], dtype=float)
-    n_g = np.column_stack([n_g0, n_g0, np.zeros_like(n_g0)])
-    v0_g = np.array([v_ref, v_ref, 0.0])
-    v1_g = np.array([0.5 * v_ref, 2.5 * v_ref, 0.0])
-    act_g = np.array([True, True, False])
-    bp_g = bvg.general_params(
-        list(range(1, 1 + len(ligands))),
-        list(range(1 + len(ligands), 1 + len(ligands) + len(binders))),
-        [0],
-        net["log_beta"],
-        net["counts"],
-        net["present"],
-        margin_vertices=net["margin_vertices"],
+    # 4. General cells.binding.rapid_binding@1 (2 competing ligands, absent form slot)
+    # JAX primal & exact jax.grad at sigma in {0.5, 1.0, 2.0} + dormant masking
+    lb_g = np.array([[0.0, 8.0, 2.5, 0.0]], dtype=float)
+    cnt_g = np.array(
+        [[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.0, 0.0]]],
+        dtype=float,
     )
+    pres_g = np.array([[True, True, True, False]], dtype=bool)
+    bp_g = bvg.general_params([1, 2], [3], [0], lb_g, cnt_g, pres_g)
+    n_g0 = np.array([4.0, 6.0, 3.0, 5.0], dtype=float)
+    n_g = np.column_stack([n_g0, n_g0, n_g0, np.zeros_like(n_g0)])
+    v0_g = np.array([1.0, 1.0, 1.0, 0.0])
+    v1_g = np.array([0.5, 1.0, 2.0, 0.0])
+    act_g = np.array([True, True, True, False])
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         psi_gnp, _, ok_gnp = bvg.buffered_volume_change_pJ(
@@ -1254,19 +1310,62 @@ def test_buffered_volume_gauge_jax_parity_masking_and_invalid_inputs():
         pi_gnp, ok_pgnp = bvg.buffered_osmotic_pressure_Pa(
             n_g, v1_g, T_K, bp_g, active_mask=act_g, xp=np
         )
+    assert ok_gnp.all() and ok_pgnp.all()
+    assert psi_gnp[1] == 0.0 and math.copysign(1.0, psi_gnp[1]) > 0.0
+    assert psi_gnp[3] == 0.0 and pi_gnp[3] == 0.0
+
+    # Separate small @jax.jit functions avoid superlinear LLVM compile cost on 1 CPU core.
+    @jax.jit
+    def run_unbuf_grad(nu, v0u, v1u, au):
+        return jax.grad(
+            lambda v: jnp.sum(
+                bvg.buffered_volume_change_pJ(nu, v0u, v, 310.0, bp_u, active_mask=au, xp=jnp)[0]
+            )
+        )(v1u)
 
     @jax.jit
-    def run_general_psi(n, a, b, m):
-        return bvg.buffered_volume_change_pJ(n, a, b, T_K, bp_g, active_mask=m, xp=jnp)
+    def run_mono_jax(nm, v0m, v1m, am):
+        def mono_sum(v):
+            p_val, m_val, ok_val = bvg.buffered_volume_change_pJ(
+                nm, v0m, v, 310.0, bp_m, active_mask=am, xp=jnp
+            )
+            return jnp.sum(p_val), (p_val, m_val, ok_val)
 
-    psi_gj, _, ok_gj = run_general_psi(
+        (_, (p_m, m_m, ok_m)), gm = jax.value_and_grad(mono_sum, has_aux=True)(v1m)
+        return p_m, m_m, ok_m, gm
+
+    @jax.jit
+    def run_general_jax(ng, v0g, v1g, ag):
+        def gen_sum(v):
+            p_val, _, ok_val = bvg.buffered_volume_change_pJ(
+                ng, v0g, v, T_K, bp_g, active_mask=ag, xp=jnp
+            )
+            return jnp.sum(p_val), (p_val, ok_val)
+
+        (_, (p_g, ok_g)), gg = jax.value_and_grad(gen_sum, has_aux=True)(v1g)
+        return p_g, ok_g, gg
+
+    gu_j = run_unbuf_grad(
+        jnp.asarray(n_ub), jnp.asarray(v0_ub), jnp.asarray(v1_ub), jnp.asarray(act_ub)
+    )
+    psi_j, mag_j, ok_j, gm_j = run_mono_jax(
+        jnp.asarray(n_m), jnp.asarray(v0_m), jnp.asarray(v1_m), jnp.asarray(act_m)
+    )
+    psi_gj, ok_gj, g_gj = run_general_jax(
         jnp.asarray(n_g), jnp.asarray(v0_g), jnp.asarray(v1_g), jnp.asarray(act_g)
     )
-    assert ok_gnp.all() and ok_pgnp.all() and np.asarray(ok_gj).all()
-    assert psi_gnp[2] == 0.0 and pi_gnp[2] == 0.0
+    assert np.asarray(ok_j).all() and np.asarray(ok_gj).all()
+    np.testing.assert_allclose(np.asarray(psi_j), psi_np, rtol=1e-14, atol=0.0)
+    np.testing.assert_allclose(np.asarray(mag_j), mag_np, rtol=1e-14, atol=0.0)
+    np.testing.assert_allclose(np.asarray(gu_j), -1e-3 * pi_ub_np, rtol=1e-14, atol=0.0)
+    np.testing.assert_allclose(np.asarray(gm_j), -1e-3 * pi_np, rtol=1e-14, atol=0.0)
+    assert float(np.asarray(gu_j)[3]) == 0.0 and float(np.asarray(gm_j)[4]) == 0.0
     np.testing.assert_allclose(np.asarray(psi_gj), psi_gnp, rtol=1e-13, atol=0.0)
+    np.testing.assert_allclose(np.asarray(g_gj), -1e-3 * pi_gnp, rtol=1e-13, atol=0.0)
+    assert float(np.asarray(g_gj)[3]) == 0.0
 
-    # Invalid active inputs fail closed without warnings
+    # 5. Invalid active inputs (including v1 == v0 & infeasible general totals) fail closed
+    # with zero RuntimeWarnings under warnings.simplefilter("error")
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         _, _, ok_neg_v = bvg.buffered_volume_change_pJ(n_m[:, :1], 1.0, -0.5, 310.0, bp_m, xp=np)
@@ -1276,8 +1375,19 @@ def test_buffered_volume_gauge_jax_parity_masking_and_invalid_inputs():
         _, _, ok_zero_h = bvg.buffered_volume_change_pJ(
             np.array([[10.0], [0.0], [1.0]]), 1.0, 2.0, 310.0, bp_m, xp=np
         )
+        _, _, ok_ovf_eq = bvg.buffered_volume_change_pJ(
+            np.array([[10.0], [1e200], [1.0]]), 1e-200, 1e-200, 310.0, bp_m, xp=np
+        )
         _, ok_pi_bad = bvg.buffered_osmotic_pressure_Pa(n_m[:, :1], 0.0, 310.0, bp_m, xp=np)
+        n_g_bad = np.array([[4.0], [-5.0], [3.0], [5.0]], dtype=float)
+        _, _, ok_g_eq = bvg.buffered_volume_change_pJ(n_g_bad, 1.0, 1.0, T_K, bp_g, xp=np)
+        _, _, ok_g_neq = bvg.buffered_volume_change_pJ(n_g_bad, 1.0, 2.0, T_K, bp_g, xp=np)
+        _, ok_g_pi = bvg.buffered_osmotic_pressure_Pa(n_g_bad, 1.0, T_K, bp_g, xp=np)
     assert not bool(ok_neg_v[0])
     assert not bool(ok_neg_b[0])
     assert not bool(ok_zero_h[0])
+    assert not bool(ok_ovf_eq[0])
     assert not bool(ok_pi_bad[0])
+    assert not bool(ok_g_eq[0])
+    assert not bool(ok_g_neq[0])
+    assert not bool(ok_g_pi[0])

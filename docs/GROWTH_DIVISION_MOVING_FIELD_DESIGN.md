@@ -110,7 +110,7 @@ A component is truly floating if and only if `np.any(p.field_offset_free)` is `T
 
 For Phase 2b moving-field worlds, `continuum_field_exchange.py:1570-1629` enforces that every cell component $\{c_i, o_i\}$ is an **isolated grounded two-node component** (one cell $c_i$, one grounded finite continuum port $o_i$ at $\phi_{o_i} \equiv 0$, zero inter-cell junctions or faces between distinct grounded components). For such star/single-patch grounded components (or general decoupled components of size $k_c \ll N$):
 - The free-node capacitance matrix $K_{ff}$ is **strictly diagonal** (one scalar entry $K_{c_i, c_i} = \sum_{p \in \text{patches}(c_i)} C_p$ per cell, or small $k_c \times k_c$ blocks if a cell has internal compartments).
-- Instead of an $O((2N)^3)$ dense Cholesky refactorization capped at `FIELD_INPUT_NODE_CAP = 64` (32 cells), when `surface_field.is_decoupled_single_cell_multi_gauge` holds (multi-gauge with zero floating components and exactly one active cell + one grounded outside node per component, verified statically at `check_field_inputs` without altering layout PyTree leaves), `refresh_field` reduces to an **$O(N)$ elementwise diagonal reciprocal** $K_{c_i,c_i}^{-1}$ (or $O(N)$ batched Cholesky on fixed-size per-cell sub-blocks), lifting the cap cleanly to arbitrary $N_{\max}$ (e.g., $N_{\max} = 256$–$1024$ cells) while keeping sparse-solver refusal intact only for coupled dense tissue meshes!
+- Instead of an $O((2N)^3)$ dense Cholesky refactorization capped at `FIELD_INPUT_NODE_CAP = 64` (32 cells), when `surface_field.is_decoupled_single_cell_multi_gauge` holds (multi-gauge with zero floating components and exactly one active cell + one grounded outside node per component, verified statically at `check_field_inputs` without altering layout PyTree leaves), `refresh_field` eliminates dense Cholesky via **$O(N)$ elementwise diagonal factorization** (`sqrt(diag / scale)`), lifting `FIELD_INPUT_NODE_CAP` cleanly up to `FACTORED_MAX_NODES = 2048` (note: `FactoredLayout` still materializes $(2N)\times(2N)$ factor arrays in $O(N^2)$ memory) while keeping coupled dense tissue meshes capped at 64 and sparse-solver refusal intact!
 - **D148 check:** Dense worlds with `nodes <= 64` and `~multi_gauge` execute the exact existing `field_arrays` Cholesky path bit-for-bit.
 
 ---
@@ -228,7 +228,7 @@ $$\frac{\partial F_{\text{eq}}(n_i, V_i)}{\partial V_i}\bigg|_{n_i} = -10^{-3} R
 **Physical insight (why `species_registry.py:2521` refused `cells.operator.ideal_osmosis_linear_compliance_water@1`):**
 - Every bound complex $HB$ is **one** osmotically active particle, already counted inside the total binder concentration $B_b = n_{B,b}/V_i = c_{b,\text{free}} + c_{b,\text{bound}}$.
 - Adding total ligand concentration $H_{\text{tot}} = n_{L,H}/V_i = x_H + \sum_b c_{b,\text{bound}}$ counts every bound proton **twice**!
-- The exact buffered osmolarity replaces $H_{\text{tot}}$ with the **free** ligand concentration $x_H$ (returned by `stage_read`), giving $\Pi_{\text{buf},i} = R T (\sum_{u} C_u + \sum_\ell x_\ell + \sum_b B_b + C_{\text{imp}})$ — which satisfies the exact Maxwell relation $\Pi_{\text{buf}} = -\partial F_{\text{eq}} / \partial V$ identically!
+- The exact buffered osmolarity replaces $H_{\text{tot}}$ with the **free** ligand concentration $x_H$ (returned by `stage_read`), giving $\Pi_{\text{buf},i} = R T (\sum_{u} C_u + \sum_\ell x_\ell + \sum_b B_b + C_{\text{imp}})$ in $\text{Pa} = \text{J}/\text{m}^3$ (concentrations in $\text{mM} = \text{fmol}/\text{pL} = \text{mol}/\text{m}^3$) — which satisfies the exact Maxwell relation $\partial F_{\text{eq}} / \partial V = -10^{-3}\,\Pi_{\text{buf}}$ ($\text{pJ}/\text{pL}$, since $1\,\text{Pa}\cdot 1\,\text{pL} = 10^{-3}\,\text{pJ}$) identically!
 
 #### 2.4.2 Exact Cancellation-Free Change $\Delta F_{\text{eq}}(n, V_1 \to V_2)$ for Arbitrary $\sigma = V_2 / V_1 > 0$
 
@@ -245,7 +245,7 @@ where for small shifts ($|d| < 0.5$):
 1. Identically `0.0` (bitwise) when $V_2 = V_1$ ($\sigma = 1 \implies d = 0, \ln\sigma = 0, \Delta\ln P_b = 0$).
 2. Every term is strictly $O(|\ln\sigma|)$ — **zero bulk subtraction**, machine-exact from $\Delta V / V = 10^{-15}$ up to $10\times$ expansion!
 3. Identical algebra to `continuum_grid.volume_gauge_bridge_pJ` (`continuum_grid.py:3005-3130`), generalized simply by replacing `sig_ok = (sigma > 0) & (sigma <= 1.0)` at line 3026 with `sig_ok = (sigma > 0)` (plus existing log-concentration overflow guards `c0_in_range & c1_in_range`) and taking per-cell volumes `(v1_c, v2_c)` rather than scalar `v_vox`. We extract this into a single shared helper `buffered_volume_change_pJ(n_sc, v1_c, v2_c, temperature_K, bp, *, xp)` used by both `continuum_grid.py` and `cell_growth.py`!
-4. **Exact path-independence:** Because $\Psi_{\text{cell}}$ is an exact potential difference $F_{\text{eq}}(n, V_2) - F_{\text{eq}}(n, V_1)$, taking $N$ half-steps at fixed $n$ telescopes identically to $\Psi_{\text{cell}}(n; V_0 \to V_N) = -\int_{V_0}^{V_N} \Pi_{\text{buf}}(n, V)\,dV$ to machine precision!
+4. **Exact path-independence:** Because $\Psi_{\text{cell}}$ is an exact potential difference $F_{\text{eq}}(n, V_2) - F_{\text{eq}}(n, V_1)$, taking $N$ half-steps at fixed $n$ telescopes identically to $\Psi_{\text{cell}}(n; V_0 \to V_N) = -10^{-3}\int_{V_0}^{V_N} \Pi_{\text{buf}}(n, V)\,dV$ (in $\text{pJ}$, with $\Pi_{\text{buf}}$ in $\text{Pa}$ and $V$ in $\text{pL}$) to machine precision!
 
 #### 2.4.3 Closing the Composite Energy Ledger Without Modifying `@3` or `proton_buffer.ledger_terms` (Resolving R7!)
 
@@ -289,7 +289,7 @@ Notice how the telescoping sum over ALL five sub-steps equals the exact physical
 - **Phase A2 (Buffered osmotic water + dynamic area):**
   - Lift `species_registry.py:2521-2526` for `cells.operator.ideal_osmosis_linear_compliance_water@2` (or buffered-mode `@1`) by computing $\Pi_{\text{buf},i}$ from `stage_read` free ligand concentrations $x_\ell$ plus total binder concentrations $B_b$ and unheld solutes $C_u$, and booking the exact buffered osmotic work/heat using `buffered_volume_change_pJ`.
   - Lift `osmotic_water.py:501` (`CONFLICTS_VIEW = ("membrane_area",)`) by replacing bound `conductance_pL_per_Pa_s` with `1e15 * view.membrane_area * p.water_permeability_m_per_Pa_s` when `membrane_area` is provided by `cells.operator.membrane_entity_state@1`.
-  - When composed with `cells.operator.continuum_field_exchange@1`, keep the exterior continuum port volume fixed at $\sigma_p V_{\text{vox}}$ (dilute-suspension water reservoir: exterior port supplies/absorbs water at $\Pi_{\text{buf},o_p}$ without shrinking the 3D grid voxel, booking $-\Pi_{\text{buf},o_p} \Delta V_i$ as exterior solvent-reservoir work).
+  - When composed with `cells.operator.continuum_field_exchange@1`, keep the exterior continuum port volume fixed at $\sigma_p V_{\text{vox}}$ (dilute-suspension water reservoir: exterior port supplies/absorbs water at $\Pi_{\text{buf},o_p}$ without shrinking the 3D grid voxel, booking $-10^{-3}\,\Pi_{\text{buf},o_p}\,\Delta V_i$ in $\text{pJ}$ as exterior solvent-reservoir work, matching `osmotic_water.py:10`).
 
 ---
 
@@ -513,7 +513,7 @@ Every change in Phases A0–B2 must preserve **bitwise-identical (0-diff)** traj
 
 | Modified Shared Module | Static Absence Mechanism |
 |---|---|
-| `pump_composite_adapter.py` | `field_gauge_mask` is all `False` on reservoir worlds (`q.reservoir | False == q.reservoir`); `check_field_inputs` only relaxes when `~np.any(p.field_offset_free)`; diagonal multi-gauge refresh runs **only** when `p.field_multi_gauge` and single-cell components hold (dense Cholesky path untouched for existing worlds). |
+| `pump_composite_adapter.py` | `field_gauge_mask` is all `False` on reservoir worlds (`field_offset_free.shape[0] == 0` statically takes the exact untouched dense Cholesky branch); `check_field_inputs` relaxes only when `~np.any(p.field_offset_free)` and lifts `FIELD_INPUT_NODE_CAP` only when `surface_field.is_decoupled_single_cell_multi_gauge` holds (dense Cholesky path untouched for existing worlds). |
 | `continuum_grid.py` | Extract `buffered_volume_change_pJ` without altering `volume_gauge_bridge_pJ`'s floating-point operation order (`volume_gauge_bridge_pJ` remains bitwise identical on all Phase 2b runs!). |
 | `continuum_field_exchange.py` | Static operator variant / boolean flag `has_dormant_ports`: when all ports are initially active and no division closer is declared, `apply_event*` executes the exact existing unmasked code path (no extra `where` masking or rounding perturbation). |
 | `proton_buffer.py` | Declaring `PARTITION_ROLES` / `FIELD_AXES` / `AXIS_HOSTS` / `PRESENCE` is pure metadata on `Kind`; `ledger_terms` and `stage_read` remain bitwise identical when `active` is all `True` and no volume changer is declared. |
