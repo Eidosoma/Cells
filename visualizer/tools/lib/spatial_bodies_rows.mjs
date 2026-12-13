@@ -394,7 +394,9 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
       for (let n = 0; n < hairs.length / 7; n += 1) {
         const mid = new V3((hairs[7 * n] + hairs[7 * n + 3]) / 2, (hairs[7 * n + 1] + hairs[7 * n + 4]) / 2, (hairs[7 * n + 2] + hairs[7 * n + 5]) / 2).applyMatrix4(cell).applyMatrix4(group);
         v.stage.project(mid, mid);
-        if (mid.z > 1 || mid.x < 20 || mid.y < 20 || mid.x > innerWidth - 20 || mid.y > innerHeight - 20) continue;
+        // Below the band under the bar where the page's first-look line and the picture's words stand, or stand a frame
+        // later (the words over the picture keep clear of the cards on the left since section 19.12, and stand further right).
+        if (mid.z > 1 || mid.x < 20 || mid.y < 150 || mid.x > innerWidth - 20 || mid.y > innerHeight - 20) continue;
         // A real press there lands on the picture (no card, bar or line of the page over it), and finds this body's hair.
         if (v.shadowRoot.elementFromPoint(mid.x, mid.y) !== v.canvas) continue;
         const hit = v.stage.pick(mid.x, mid.y, lens.pickRoots);
@@ -583,6 +585,37 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
   check("bodies: 9. near body 9, playing, the bodies drawn whole have the machine at their feet in every frame counted, and nothing more is held by the renderer after the play than before it", near.motors > 0 && bare9.motorsMost === 0 && same(near.memory[0], near.memory[1]), JSON.stringify({ near: { motors: near.motors, memory: near.memory }, withheld: { motors: bare9.motorsMost } }));
   console.log(`  counts, a playing frame of 32 bodies drawn by their models: far ${far.calls} draws (at most ${far.callsMost}), ${far.triangles} triangles (at most ${far.trianglesMost}); near body 9 ${near.calls} draws (at most ${near.callsMost}), ${near.triangles} triangles (at most ${near.trianglesMost}), with ${near.motors} machines drawn (at most ${near.motorsMost}); the same with the machines withheld ${bare9.calls} draws (at most ${bare9.callsMost}), ${bare9.triangles} triangles (at most ${bare9.trianglesMost}); ${far.frames}, ${near.frames} and ${bare9.frames} frames; the renderer's geometries, textures and programs before and after the near play ${JSON.stringify(near.memory)}`);
   await evaluate(`${LENS}.setFollow(null)`);
+
+  // ---- 9b. A package's preset placed without a flight (VIEWER_AND_PACKAGER.md, section 19.12): from the camera moved
+  // four times as far, the package's own preset ("above") chosen at once, and three frames: every body is at the level
+  // its size from that camera asks, as the lens told again where the camera stands judges it (some of them whole).
+  // Before, the lens's own step ran before the preset placed the camera, and no frame came after: every body stayed at
+  // the level the camera before asked for, the large ones silhouettes. Planted: the preset's placing not told to the lens.
+  const presetLevels = (plant = "") =>
+    evaluate(`(async () => {
+      const lens = ${LENS}, stage = lens.stage, rig = stage.rig, frame = () => new Promise((done) => requestAnimationFrame(done));
+      ${plant}
+      lens.hints.camera.leave();
+      rig.setView({ target: rig.target.clone(), distance: rig.distance * 4, azimuth: rig.azimuth, polar: rig.polar });
+      stage.invalidate();
+      for (let k = 0; k < 3; k += 1) await frame();
+      const id = lens.hints.camera.offered().find((item) => item.id.endsWith("/above"))?.id ?? null;
+      lens.hints.camera.choose(id, { fly: false });
+      for (let k = 0; k < 3; k += 1) await frame();
+      const scene = lens.arms[0].scene, m = scene.body.model, before = Array.from(m.bodyLevel);
+      scene.setView({ camera: stage.camera, height: stage.height, ratio: stage.renderer?.getPixelRatio?.() });
+      const after = Array.from(m.bodyLevel);
+      return { id, same: before.every((level, b) => level === after[b]), whole: after.filter((level) => level >= 1).length, drawnWhole: before.filter((level) => level >= 1).length };
+    })()`);
+  const presetRight = (found) => Boolean(found?.id) && found.same && found.whole > 0;
+  await open(`package=medium-motors&time=0.4`);
+  const fromPreset = await presetLevels();
+  check("bodies: 9b. a package's preset placed without a flight: every body is at once at the level its size from the preset's camera asks (some of them whole), never at the level of the camera before", presetRight(fromPreset), JSON.stringify(fromPreset));
+  await open(`package=medium-motors&time=0.4`);
+  const untold = presetRight(await presetLevels(`const C = lens.hints.camera, aim = C.aim; C.aim = function (dt) { const watch = this.view.watch; this.view.watch = () => {}; try { return aim.call(this, dt); } finally { this.view.watch = watch; } };`));
+  await open(`package=medium-motors&time=0.4`);
+  const toldAgain = presetRight(await presetLevels());
+  check("bodies: a planted fault is caught: a preset's placing of the camera not told to the lens (every body at the level of the camera before)", !untold && toldAgain, JSON.stringify({ failedWithTheFault: !untold, heldAgain: toldAgain }));
 
   // ---- 10. Every display a place may take, drawn (the round's point 3; the never-draws are held with their faults
   // planted in tests/spatial_body_models.test.mjs): medium-displays' entries show the level each body met as a level of

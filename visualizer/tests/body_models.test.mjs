@@ -20,9 +20,9 @@ import * as T from "three";
 import { CONVENTION, bindByConvention, placeOf } from "../src/bodies/binding.js";
 import { BodyModel, FAINT, PLACE_DISPLAYS } from "../src/bodies/body_model.js";
 import { BODY_MODELS, bodyChoice, bodyChoices } from "../src/bodies/registry.js";
-import { RodBacterium } from "../src/bodies/rod_bacterium.js";
+import { FAR_INSIDE, RodBacterium } from "../src/bodies/rod_bacterium.js";
 import { SpatialLens } from "../src/lenses/spatial.js";
-import { BodyChoice, BodyScene, ILLUSTRATION } from "../src/lenses/spatial_body.js";
+import { BodyChoice, BodyScene, ILLUSTRATION, STATE_TONE, stateKey } from "../src/lenses/spatial_body.js";
 import { CATEGORY, sequenceStops } from "../src/lenses/spatial_colour.js";
 import { StoodFor } from "../src/lenses/spatial_kinds.js";
 import { ArmScene } from "../src/lenses/spatial_scene.js";
@@ -316,9 +316,20 @@ test("a part turns by its recorded phase and no more: each thread stands in its 
   scene.place(97 * DT, "at", origin);
   model.setLevel(0);
   scene.place(97 * DT, "at", origin);
-  // Each thread's tone is its own instance's (the lines' one form, `tints`).
+  // Each thread's tone is its own instance's (the lines' one form, `tints`): the state's colour as a tone over the thread's
+  // own grey, half of each (VIEWER_AND_PACKAGER.md, section 19.12), never a repaint; the key's tones are the same.
+  // Planted: the state's full colour (a repaint), found.
   const tone = (k) => `#${new T.Color().setRGB(...model.tints.array.subarray(3 * k, 3 * k + 3)).getHexString(T.SRGBColorSpace)}`;
-  assert.deepEqual([0, 1, 2, 3, 4].map(tone), [CATEGORY.light[0], CATEGORY.light[1], CATEGORY.light[0], CATEGORY.light[0], CATEGORY.light[0]]);
+  const toned = (hex) => `#${new T.Color(hex).lerp(body.ghost, 1 - STATE_TONE).getHexString(T.SRGBColorSpace)}`;
+  const forward = toned(CATEGORY.light[0]), reverse = toned(CATEGORY.light[1]);
+  assert.deepEqual([0, 1, 2, 3, 4].map(tone), [forward, reverse, forward, forward, forward]);
+  assert.deepEqual(stateKey([{ text: "forward", colour: CATEGORY.light[0] }], body.ghost).map((step) => `#${new T.Color(step.colour).getHexString(T.SRGBColorSpace)}`), [forward]);
+  body.stateTone = 1;
+  scene.place(97 * DT, "at", origin);
+  assert.equal(tone(1), CATEGORY.light[1], "planted: the state's full colour, a repaint");
+  assert.notEqual(tone(1), reverse, "planted: a repaint, found");
+  body.stateTone = STATE_TONE;
+  scene.place(97 * DT, "at", origin);
   // Too fast to follow, by the view's own word for the part's frame: the thread is not drawn, and what it sweeps is.
   scene.setSharpness("part-2-frame", 0);
   scene.place(97 * DT, "at", origin);
@@ -461,7 +472,25 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
   };
   assert.equal(meshes(), 0);
   model.setLevel(at(30));
-  assert.deepEqual([model.levelId, meshes()], ["far", 5], "one silhouette, one line for all five threads, and one form each that a press chooses the rod, each of the five threads and the picture's own parts by");
+  // The silhouette is the cell as it reads from afar (VIEWER_AND_PACKAGER.md, section 19.12): the membrane's glass round
+  // its inside, two forms.
+  assert.deepEqual([model.levelId, meshes()], ["far", 6], "the silhouette's two forms, one line for all five threads, and one form each that a press chooses the rod, each of the five threads and the picture's own parts by");
+  // Its look: the membrane's own glass as the whole level draws it (see-through, writing no depth, both sides), round an
+  // inside in its ribosomes' tone at FAR_INSIDE; never one solid form (the look before, a teal capsule). Planted: the
+  // solid form, found.
+  const farMaterials = () => {
+    const found = [];
+    model.layer("silhouette").traverse((object) => object.isMesh && !(object.material.colorWrite === false) && found.push(object.material));
+    return found;
+  };
+  const farLook = () => {
+    const found = farMaterials();
+    const glass = found.filter((m) => m.transparent && m.depthWrite === false && m.side === T.DoubleSide && m.opacity < 1), inside = found.filter((m) => m.transparent && Math.abs(m.opacity - FAR_INSIDE) < 1e-9);
+    return found.length === 2 && glass.length === 1 && inside.length === 1;
+  };
+  assert.ok(farLook(), `a far body: the membrane's glass round its inside ${JSON.stringify(farMaterials().map((m) => [m.type, m.transparent, m.opacity, m.depthWrite, m.side]))}`);
+  model.layer("silhouette").traverse((object) => object.isMesh && Object.assign(object.material, { transparent: false, opacity: 1, depthWrite: true }));
+  assert.equal(farLook(), false, "planted: one solid form, found");
   model.setLevel(at(45));
   assert.equal(model.levelId, "whole");
   assert.equal(at(34), 1, "just under the level's size, it holds");
@@ -578,7 +607,9 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   assert.match(legend.note.more, /which a part's panel lists with the picture's own choices\. Each thread takes the tone of its turning part's recorded state: the key gives each tone its word\. .*The runs are side by side at equal time from each run's start\. .*Light and shadow are the picture's own\.$/);
   assert.ok(!/The run names its body's model|Not recorded by the run/.test(JSON.stringify(legend)), "those words stand in a part's panel");
   assert.equal(legend.example, "Invented numbers · no run of Cells' engine");
-  assert.deepEqual([legend.scale.label, legend.scale.steps], ["Turning state, on each thread", [{ colour: CATEGORY.light[0], text: "forward" }, { colour: CATEGORY.light[1], text: "reverse" }]]);
+  // The key's tones are those the threads are drawn in: each state's colour as a tone over their grey (section 19.12).
+  const keyTone = (hex) => new T.Color(hex).lerp(new T.Color("#8a94a0"), 1 - STATE_TONE).getStyle();
+  assert.deepEqual([legend.scale.label, legend.scale.steps], ["Turning state, on each thread", [{ colour: keyTone(CATEGORY.light[0]), text: "forward" }, { colour: keyTone(CATEGORY.light[1]), text: "reverse" }]]);
   assert.ok(!/smooth and glossy/.test(JSON.stringify(legend.items)), "no key of the declared capsule the model stands in place of");
   // A part's panel: what it is drawn as, that it is an illustration, what the run records of it, each size with its source.
   const panel = lens.describe("spatial:rates-1:part-1"), fact = (name) => panel.facts.find(([label]) => label === name)?.[1];
@@ -606,7 +637,19 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   // Each body's skin is an instance of its form's skins (in its colour, or in the look of no value), its colour its own.
   const first = lens.arms[0].scene.body.model, second = lens.arms[1].scene.body.model;
   const skin = (model) => model.forms[0].skins.valued, colourOf = (model) => new T.Color().fromArray(skin(model).instanceColor.array, 0);
-  assert.deepEqual([first.carrier, skin(first).visible, skin(first).count, first.inners.some((group) => group.visible)], ["body", true, 1, false]);
+  // A tint over the cell, never a cover (VIEWER_AND_PACKAGER.md, section 19.12): the skin is see-through glass in its
+  // colour, drawn over the cell's own glass, and the cell under it stays drawn. Planted: the cell hidden under an opaque
+  // skin (the look before), found.
+  const tints = (model) => model.inners.every((group) => group.visible) && skin(model).material.transparent && skin(model).material.opacity < 1 && skin(model).material.userData.see === "tint" && skin(model).renderOrder > 7;
+  assert.deepEqual([first.carrier, skin(first).visible, skin(first).count, tints(first)], ["body", true, 1, true]);
+  {
+    const material = skin(first).material, was = { transparent: material.transparent, opacity: material.opacity };
+    Object.assign(material, { transparent: false, opacity: 1 });
+    for (const group of first.inners) group.visible = false;
+    assert.equal(tints(first), false, "planted: an opaque skin over a hidden cell, found");
+    Object.assign(material, was);
+    first.wearSkin();
+  }
   assert.equal(`#${colourOf(first).getHexString(T.SRGBColorSpace)}`, sequenceStops(null, false)[1]);
   assert.equal(skin(first).material.userData.finish, "illustrated", "its form is still an illustration's");
   // The second run's is -75, an eighth of the way: between the ramp's first two stops.

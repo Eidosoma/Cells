@@ -139,6 +139,7 @@ export class BodyScene {
     this.rgb = [0, 0, 0];
     this.colour = new T.Color();
     this.ghost = new T.Color("#8a94a0");
+    this.stateTone = STATE_TONE; // how much of a recorded state's colour a thread takes over its own grey (paint)
     this.at = new T.Vector3();
     this.setPalette({ dark });
   }
@@ -594,7 +595,11 @@ export class BodyScene {
           // Shown at a place other than the thread (the motor's beads): the thread keeps its own dress.
           model.paint(at.place, k, value === undefined ? null : this.toneOf(colouring.scale, value), this.shareOf(at.display, value, colouring.scale, sign));
         } else tone = value === undefined ? undefined : this.toneOf(colouring.scale, value);
-      } else if (!port && part.state && this.stateScales.get(part.state)) tone = this.toneOf(this.stateScales.get(part.state), this.valueOf(part.state, part.entity, 0, this.ask[k], time, side)) ?? undefined;
+      } else if (!port && part.state && this.stateScales.get(part.state)) {
+        // A recorded state is a tone over the thread's own grey, never a repaint (VIEWER_AND_PACKAGER.md, section 19.12):
+        // the key's tones are these (stateKey).
+        tone = this.toneOf(this.stateScales.get(part.state), this.valueOf(part.state, part.entity, 0, this.ask[k], time, side))?.lerp(this.ghost, 1 - this.stateTone) ?? undefined;
+      }
       if (places.turning) model.paint(places.turning, k, tone);
       this.swept[k]?.tint(tone === undefined ? this.ghost : tone);
     }
@@ -1065,7 +1070,8 @@ export class BodyChoice {
    */
   pin(notes, stage) {
     if (!this.id || !stage?.camera) return;
-    const { left = 0, right = 0 } = stage.insets || {}, camera = stage.camera;
+    // Clear of the cards on the left too, where the view keeps no room of its own for them (the stage's `cardsLeft`).
+    const { right = 0 } = stage.insets || {}, left = Math.max(stage.insets?.left || 0, stage.cardsLeft || 0), camera = stage.camera;
     const x = left + (stage.width - left - right) / 2, y = PINNED_AT + (stage.width < WRAPS_UNDER ? WRAPPED_LOWER : 0);
     const at = (this.pinnedAt ??= new T.Vector3());
     at.set((x / stage.width) * 2 - 1, 1 - (y / stage.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(stage.rig.distance).add(camera.position);
@@ -1175,6 +1181,15 @@ function displayWords({ display, sign, past, unsigned }, colouring) {
   return `${label} is drawn as beads crossing the envelope at each motor: ${MOST_BEADS} at ${Number(most.toPrecision(3))}${unit} either way, fewer in proportion; a bead is a share of the scale, not a particle. They move out where the value is positive and in where it is negative: the picture's own way of showing the sign, not a direction the run records; what the sign means is the run's: “${sign}”.`;
 }
 
+/** How much of a recorded state's colour a thread takes over its own grey: a tone of the state, never a repaint (section 19.12). */
+export const STATE_TONE = 0.5;
+
+/** The key to a recorded state's tones on the threads: each step's colour toned over the threads' grey as paint draws it. */
+export function stateKey(steps, ghost) {
+  if (!steps) return null;
+  return steps.map((step) => ({ ...step, colour: new T.Color(step.colour).lerp(ghost, 1 - STATE_TONE).getStyle() }));
+}
+
 /**
  * What the legend says of a model drawn: { items, notes, stays, scale }, or null where the runs' own shapes are drawn.
  * `scale` is the key to a recorded state's tones on the turning parts, for while no quantity is chosen to colour by.
@@ -1182,7 +1197,7 @@ function displayWords({ display, sign, past, unsigned }, colouring) {
 export function bodyLegend(view) {
   const bodies = view.bodies, says = bodies?.says?.();
   if (!says) return null;
-  const scene = view.arms.map((arm) => bodies.of(arm)).find(Boolean), state = scene.stateTrack, steps = scene.stateScale?.legend.steps ?? null;
+  const scene = view.arms.map((arm) => bodies.of(arm)).find(Boolean), state = scene.stateTrack, steps = stateKey(scene.stateScale?.legend.steps ?? null, scene.ghost);
   const cited = says.sources.map((source) => source.short).filter(Boolean), many = scene.model.bodies > 1, guessed = bodies.guessed;
   // The legend has little room beside a card. `stays` is what stays in the legend's view under the model's key
   // (spatial_legend.js), with a colour chosen or without: that it is an illustration and whose; where the convention

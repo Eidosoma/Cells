@@ -189,9 +189,9 @@ test("32 bodies with five turning parts each, drawn by their models: one drawing
   }
   // (And where the species' file gives a flagellum's forms, three more: the threads in their forms as a line and as a tube,
   // and the room they turn in, VIEWER_AND_PACKAGER.md, section 19.5; and the whole cell's lighter drawings of its finest
-  // pieces, section 19.12.)
+  // pieces, and the far silhouette's inside under its glass, section 19.12.)
   const lighter = one.forms[0].wholeSets[0].filter((many) => many.userData.lod === "whole").length;
-  assert.ok(lighter === 3 && drawn() <= 16 + (model.threadForm ? 3 : 0) + lighter + (slots - 1) * one.forms[0].wholeSets[0].length, `${drawn()} objects in all, ${lighter} of a cell lighter`);
+  assert.ok(lighter === 3 && drawn() <= 16 + (model.threadForm ? 3 : 0) + lighter + 1 + (slots - 1) * one.forms[0].wholeSets[0].length, `${drawn()} objects in all, ${lighter} of a cell lighter`);
   one.dispose();
   // What a whole cell costs (VIEWER_AND_PACKAGER.md, section 19.12): at the whole level, a body under 125 pixels long, its
   // pieces finer than a pixel are drawn lighter (the ribosomes four-faced, the chromosome's tube with a quarter of its
