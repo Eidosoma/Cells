@@ -225,6 +225,16 @@ Found while building the first model on the convention (`src/bodies/binding.js`)
    place of the helix. That is a further port of the kind, and the lead put it off (answer 5): `body_model@1`
    keeps to `pose`, `shape`, `turning` and `places`, and `centreline` is added when a producer that records a
    filament as a curve exists.
+   Since 12 December 2026 (`VIEWER_AND_PACKAGER.md`, section 19, the owner's decision of that day) the model draws a
+   thread's form and a bundle by rule, as the standard picture, with nothing new in a package: from each part's
+   unwrapped angle it reads whether the motor turns, which way as seen from the thread's far end (by the axis and
+   `leaves`) and when it stands still; from the body's recorded pose, which end of the rod is behind. A thread whose
+   motor turns the way its species swims by takes its normal form and joins a bundle behind the body; one whose motor
+   turns the other way leaves it and takes the reversed forms; one whose motor stands still stands still, and the
+   threads relax. The forms, the hook, the bundle and the times of a change are the species' file's, with its sources,
+   and are still the picture's own: the run records none of them, and the page says so. A species whose file gives no
+   forms keeps the rigid helix, and the visitor may ask for it on any run ("Threads" on the card, `;threads=rigid` in
+   the model's word of the address). A recorded state is still never read for the form (point 9).
 9. **What a state's words mean.** A state is shown by a tone for each of its words, as the run writes them. The
    model does not know which word is which way round, and does not need to.
 10. **Where a part stands on the body, when the run does not record it.** A run may record that a part turns,

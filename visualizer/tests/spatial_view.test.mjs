@@ -18,7 +18,7 @@ import { readPlaces } from "../src/spatial/places.js";
 import { sourceOf } from "../src/lenses/spatial_path.js";
 import * as T from "three";
 import { DRAWS, SpatialLens } from "../src/lenses/spatial.js";
-import { markPlace, stretchRows, wayOf } from "../src/lenses/spatial_exchange.js";
+import { MARK, markPlace, stretchRows, wayOf } from "../src/lenses/spatial_exchange.js";
 import { SpatialCard, endSide } from "../src/lenses/spatial_card.js";
 import { charts, lineupWords, valueWords } from "../src/lenses/spatial_words.js";
 import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
@@ -37,7 +37,8 @@ import { LIMITS, differenceOf, differenceRefusal, sweepModel, sweepPlace, sweepS
 import { THEMES, svgOf } from "../src/charts/scene.js";
 import { Series } from "../src/spatial/series.js";
 import { lengthFactor } from "../src/lenses/spatial_compare.js";
-import { legendOf as legendOfView } from "../src/lenses/spatial_legend.js";
+import { fieldStatus, legendOf as legendOfView } from "../src/lenses/spatial_legend.js";
+import { FIRST_PER_ROW, aheadOf } from "../src/lenses/spatial_checks.js";
 import { writeComparisonPackages } from "../tools/lib/spatial_compare_packages.mjs";
 import { writeFieldPackages } from "../tools/lib/spatial_field_packages.mjs";
 import { writeModelledPackages } from "../tools/lib/spatial_modelled_packages.mjs";
@@ -3192,9 +3193,65 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
   // The address's words of a grid, read and written; a rule's reading is as it was.
   assert.deepEqual(parseField("solved-level;drawn=slice+volume;opacity=0.05;factor=2;member=m1;along=body-0"), { id: "solved-level", drawn: ["slice", "volume"], axis: null, at: null, turn: null, value: null, ends: null, of: null, unknown: [], opacity: 0.05, factor: 2, member: "m1", along: "body-0" });
   assert.deepEqual(parseField("solved-level;factor=3;opacity=-1").unknown, ["factor=3", "opacity=-1"]);
+  // Opened smoothly between the cells' middles, the view's own (VIEWER_AND_PACKAGER.md, section 19.11): at the face between
+  // two cells of the slice the view's rule gives their own values blended half and half (never past them); then each
+  // cell's own, as this test was written for (`between=cells`). Planted: the smooth way said and the mosaic drawn.
   lens.setField("solved-level;drawn=slice+volume");
   await at(0.25);
+  {
+    const smooth = lens.arms[0].scene.field.source, own = (place) => lens.arms[0].run.field("solved-level", place, 0.25, "at", { level: 0 }).value;
+    const blendedAt = () => [[-40, -10, 0], [0, -10, 0], [-20, 10, 0]].filter((place) => {
+      const a = own([place[0] - 5, place[1], 0]), b = own([place[0] + 5, place[1], 0]), mine = smooth.valueAt(place);
+      return a !== undefined && b !== undefined && a !== b && Math.abs(mine - (a + b) / 2) <= 1e-4 * Math.abs(b - a) + 1e-6;
+    }).length;
+    assert.ok(smooth.smooth && blendedAt() >= 2, `blended at ${blendedAt()} faces`);
+    assert.ok(lens.chrome().legend.note.text.some((line) => line.startsWith("Between the cells' middles the slice and the volume are blended from the cells about each place: the picture's own")));
+    smooth.keptMode = smooth.modeFor;
+    smooth.modeFor = (grid) => (grid.values_at === "cell" ? 0 : smooth.keptMode(grid));
+    lens.show(true);
+    assert.equal(blendedAt(), 0, "planted: the mosaic drawn, found");
+    smooth.modeFor = smooth.keptMode;
+    delete smooth.keptMode;
+  }
+  // The line under the field's scale (VIEWER_AND_PACKAGER.md, section 19.12): what the picture is of while it is not the
+  // time shown's, said in view; nothing once it is. Each state of the source, as the page reads it.
+  {
+    const source = lens.arms[0].scene.field.source, kept = source.state;
+    const said = (state) => ((source.state = state), fieldStatus(lens));
+    assert.equal(said({ status: "drawn" }), null);
+    assert.equal(said({ status: "drawn", stale: true, heldAt: 0.25, heldSide: "at", why: "reading" }), "Shown as at 0.25 s: the time shown is being read");
+    assert.equal(said({ status: "drawn", stale: true, heldAt: 0.25, heldSide: "at", why: "checking" }), "Shown as at 0.25 s: the time shown is being checked");
+    assert.equal(said({ status: "loading", why: "checking" }), "Being checked: drawn once the run's check holds it");
+    assert.equal(said({ status: "loading" }), "Being read");
+    source.state = kept;
+    assert.equal(lens.chrome().legend.scale.status ?? null, fieldStatus(lens));
+  }
+  lens.setField("solved-level;drawn=slice+volume;between=cells");
+  await at(0.25);
   const arm = lens.arms[0], run = arm.run, guest = arm.scene.field, source = guest.source;
+  // A volume's own opacity (VIEWER_AND_PACKAGER.md, section 19.11): two over the box's thinnest side, so that a line across
+  // that side is about 86% opaque, whatever the box's shape; the legend says what it is chosen by. On this grid, and on a
+  // chamber 56 by 40 by 10 um (in nm) as a demonstration's: looked down through, 86% opaque, where the diagonal's rule left
+  // it about a quarter (planted, found).
+  {
+    const across = (opacity, length) => 1 - Math.exp(-opacity * length);
+    const solved = run.fields.get("solved-level"), thinnest = lens.fields.thinnestOf(solved);
+    assert.ok(thinnest > 0 && Math.abs(across(lens.fields.opacityFor(solved), thinnest) - (1 - Math.exp(-2))) < 0.005, JSON.stringify({ thinnest, opacity: lens.fields.opacityFor(solved) }));
+    const chamber = { epochs: [{ grid: { values_at: "cell", shape: [56, 40, 10], spacing: [1000, 1000, 1000], low: [0, 0, 0] } }] };
+    assert.equal(lens.fields.thinnestOf(chamber), 10000);
+    assert.equal(lens.fields.opacityFor(chamber), 2e-4);
+    const seenThrough = () => across(lens.fields.opacityFor(chamber), 10000) > 0.86;
+    assert.ok(seenThrough());
+    // Planted: the rule before, two over the box's diagonal: looked down through the chamber, about a quarter opaque.
+    const own = lens.fields.opacityFor;
+    lens.fields.opacityFor = function (field) {
+      const grid = field.epochs.find((epoch) => epoch.grid).grid;
+      return Number((2 / Math.hypot(...grid.shape.map((n, a) => n * grid.spacing[a]))).toPrecision(3));
+    };
+    assert.equal(seenThrough(), false, "planted: the diagonal's rule, found");
+    lens.fields.opacityFor = own;
+    assert.ok(lens.chrome().legend.note.text.some((line) => line.includes(`Unless the visitor sets it, it is two over the box's thinnest side, `)), "the legend says what the volume's own opacity is chosen by");
+  }
   // A field's read never holds the bodies (VIEWER_AND_PACKAGER.md, section 18.9): its rows let go and their reads made
   // slow, a later time is placed at once, its bodies' rows read, while the field shows the picture drawn at 0.25 s, said so.
   {
@@ -3238,7 +3295,7 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     assert.ok(planted.length > 0 && /Shown as at an earlier time/.test(drawn), "planted: the legend left stale is found");
     await at(0.25);
   }
-  assert.deepEqual([lens.address().field, source.levels, source.factors, guest.drawn().grid.status, guest.drawn().grid.factor, lens.fields.volumeOffered()], ["solved-level;drawn=slice+volume", 3, [1, 2, 4], "drawn", 1, true]);
+  assert.deepEqual([lens.address().field, source.levels, source.factors, guest.drawn().grid.status, guest.drawn().grid.factor, lens.fields.volumeOffered()], ["solved-level;drawn=slice+volume;between=cells", 3, [1, 2, 4], "drawn", 1, true]);
   // Every cell's middle and four places in each cell, at level 0 and at level 1, at a saved time and between two: the
   // view's rule gives the reader's own value in 32 bits, and none where the reader gives none.
   const f32 = (value) => Math.fround(value);
@@ -3314,6 +3371,64 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
   const worked = await workedAlong(lens, arm, run.fields.get("solved-level"), "body-2");
   const reader = Array.from(worked.series.t, (time) => run.field("solved-level", lens.inspector.find("spatial:solved:body-2").place(time, "at").at, time, "at", { level: 0 }).value ?? null);
   assert.deepEqual([worked.series.sampleOnly, Array.from(worked.series.v).map((value, k) => (worked.series.ok[k] ? value : null))], [true, reader]);
+  // While the run's whole check runs (VIEWER_AND_PACKAGER.md, section 19.12; the check's say stood in for: a lens with no
+  // stage holds nothing back): the playhead's rows not held, the newest saved row at or before it the check holds is drawn
+  // as saved, each value the reader's own at that time, said with it and "being checked"; the look of loading only where
+  // it holds none. Planted: the row behind left out (the picture drawn last, 0 s's, stands).
+  {
+    const checks = lens.checks, upTo = { time: 0 };
+    const checking = (time) => ((upTo.time = time), (checks.behind = new WeakMap()));
+    checks.held = (one, field, time) => time <= upTo.time + 1e-9;
+    checking(0);
+    await at(0);
+    checking(0.5);
+    await at(0.875);
+    const shown = guest.drawn().grid;
+    assert.deepEqual([shown.status, shown.stale, shown.why, shown.heldAt, lens.shown.time, disagree(0.5, 0), lens.chrome().legend.scale.status], ["drawn", true, "checking", 0.5, 0.875, [], "Shown as at 0.5 s: the time shown is being checked"]);
+    checking(-1);
+    source.forget();
+    await at(0.875);
+    assert.deepEqual([guest.drawn().grid.status, guest.drawn().grid.why, lens.chrome().legend.scale.status], ["loading", "checking", "Being checked: drawn once the run's check holds it"]);
+    checking(0);
+    await at(0);
+    checking(0.5);
+    source.behind = () => null;
+    await at(0.875);
+    assert.equal(guest.drawn().grid.heldAt, 0, "planted: the row behind the playhead left out, found");
+    delete source.behind;
+    delete checks.held;
+    checks.behind = new WeakMap();
+    await at(0.25);
+  }
+  // The rows a check is asked to hold first while the page plays (RunChecks.firstWants, aheadOf): after the playhead's own,
+  // rows ahead of it, each one the playhead reaches later than the check, at its pace, holds it, by half as much again; as
+  // many as the check holds in two seconds; at rest, the times either side as before. Planted: the rows at rest asked while
+  // the page plays (the first row ahead one the playhead reaches before the check holds it).
+  {
+    const times = Float64Array.from({ length: 241 }, (_, k) => k * 0.125);
+    const reachedAfter = (plan, now, own = 2) => {
+      for (let j = 0; j < plan.count && plan.from + j * plan.stride < times.length; j += 1) if (times[plan.from + j * plan.stride] - now < plan.speed * plan.perRow * (own + 1 + j) * 1.5 - 1e-9) return false;
+      return true;
+    };
+    const slow = aheadOf(times, 9.3, { speed: 1, perRow: 0.135 }), quick = aheadOf(times, 9.3, { speed: 1, perRow: 0.01 }), slowed = aheadOf(times, 9.3, { speed: 0.125, perRow: 0.135 });
+    assert.deepEqual([slow.stride, slow.count, times[slow.from], quick.stride, quick.count, slowed.stride], [2, 16, 10, 1, 256, 1]);
+    assert.ok([slow, quick, slowed].every((plan) => plan.from % plan.stride === 0 && reachedAfter(plan, 9.3)));
+    assert.equal(aheadOf(times, 9.3, { speed: 1 }).perRow, FIRST_PER_ROW);
+    const runOf = { fieldTimes: () => ({ status: "times", times, segments: [{ segment: "s0", rows: 241 }] }) }, shown = { fieldId: "f", time: 9.3, side: "at" };
+    const speedWas = lens.player.speed;
+    lens.player.playing = true;
+    lens.player.speed = 1;
+    const playing = lens.checks.firstWants(runOf, shown).map((want) => want.time);
+    lens.player.playing = false;
+    lens.player.speed = speedWas;
+    const resting = lens.checks.firstWants(runOf, shown).map((want) => want.time);
+    // The playhead's own; the rows ahead (from 10.5 s, every third, eight); then the lattice's rows between the playhead
+    // and them, nearest first (9.375, 9.75 and 10.125 s), so that a row still being held as the playhead nears it stays asked.
+    const plan = aheadOf(times, 9.3, { speed: 1 });
+    assert.deepEqual([playing[0], playing.length, playing[1], playing.slice(1 + plan.count), resting], [9.3, 1 + plan.count + 3, 10.5, [9.375, 9.75, 10.125], [9.3, 9.375, 9.25]]);
+    const atRestPlayed = { from: 75, stride: 1, count: 2, perRow: FIRST_PER_ROW, speed: 1 };
+    assert.equal(reachedAfter(atRestPlayed, 9.3), false, "planted: the rows at rest asked while the page plays, found");
+  }
   // Never more than the budget: with nothing held and a budget of 100 bytes, nothing is read and it says where it stopped.
   run.releaseField("solved-level", { budget: 0 });
   const stopped = await workedAlong(lens, arm, run.fields.get("solved-level"), "body-2", { budget: 100 });
@@ -3649,6 +3764,22 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
     const mark = guest.markOf(cell), wanted = new T.Color().setRGB(...scale.at(all.amounts[all.cells.indexOf(cell)], rgb), T.SRGBColorSpace);
     assert.ok(Math.abs(mark.linear[0] - wanted.r) < 1e-6 && Math.abs(mark.linear[2] - wanted.b) < 1e-6, `cell ${cell}`);
     assert.deepEqual(mark.place, markPlace(guest.grid, cell, [0, 0, 0]));
+  }
+  // A mark is a cube a third of its cell's smallest side, at its cell's middle, whatever the cell's shape
+  // (VIEWER_AND_PACKAGER.md, section 19.12): on this grid, and on one made five times as deep. Planted: each side a third
+  // of its own cell's side, a column on that grid, found.
+  {
+    const sides = () => { const m = guest.mesh.instanceMatrix.array; return [m[0], m[5], m[10]]; };
+    const cube = (s) => Math.abs(s[0] - s[1]) < 1e-12 && Math.abs(s[1] - s[2]) < 1e-12 && Math.abs(s[0] / (Math.min(...guest.grid.spacing) * MARK) - 1) < 1e-6; // to 32 bits
+    assert.ok(cube(sides()), JSON.stringify(sides()));
+    const kept = guest.grid;
+    guest.grid = { ...kept, spacing: [kept.spacing[0], kept.spacing[1], kept.spacing[2] * 5] };
+    guest.write(guest.cells);
+    assert.ok(cube(sides()), `a cube on a cell five times as deep: ${JSON.stringify(sides())}`);
+    guest.mesh.instanceMatrix.array[10] = guest.grid.spacing[2] * MARK;
+    assert.equal(cube(sides()), false, "planted: a column, found");
+    guest.grid = kept;
+    guest.write(guest.cells);
   }
   const share = (found) => found.amounts[[...found.cells].indexOf(186)];
   assert.equal(guest.markOf(186).amount, share(all));

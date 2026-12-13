@@ -17,7 +17,7 @@ import { bodyLegend } from "./spatial_body.js";
 import { pathLegend } from "./spatial_path.js";
 import { fieldLegend } from "./spatial_field.js";
 import { kindOf } from "./spatial_kinds.js";
-import { lineupNote } from "./spatial_words.js";
+import { lineupNote, number } from "./spatial_words.js";
 import { entriesOf, entryCardId } from "./spatial_modelled.js";
 
 /** A shape of a curve: a tube or a polyline. */
@@ -36,6 +36,9 @@ const NOTES = [
   { when: (p) => p.example, says: (p) => `${p.example}.`, plain: true, coloured: true },
   { when: (p) => p.view.reading, says: "Reading the range of the quantity chosen.", plain: true },
   { when: (p) => p.carried || p.colouredShapes.some((shape) => shape.origin?.kind === "illustrative" && !kindOf(shape).mark), says: "A coloured illustration: its colour is the recorded quantity, its form an illustration.", coloured: true },
+  // A model's envelope coloured as a see-through tint over its cell (VIEWER_AND_PACKAGER.md, section 19.12): its pixels
+  // are the key's colour mixed with the cell under it, and the legend says so.
+  { when: (p) => p.tinted, says: "On a body drawn by the viewer's model the colour is a see-through tint over its cell, which stays drawn under it: the cell's own tones show through the colour.", coloured: true },
   { when: (p) => p.all.some((shape) => shape.origin?.kind === "illustrative"), says: "An illustration is drawn for context: the run records its motion and quantities, not its form.", plain: true },
   { when: (p) => p.view.traced, says: "No shape is recorded: the card traces each value, broken at a missing sample or a boundary.", plain: true },
   { when: (p) => p.overlaid, says: (p) => `The two runs are drawn in one space, about one origin, each in its own tone: the package says that their coordinates are shared.${p.overlaid.factor !== 1 ? ` The second run's lengths are brought from ${p.overlaid.units[1]} to ${p.overlaid.units[0]}.` : ""}`, plain: true },
@@ -67,6 +70,19 @@ const NOTES = [
   { when: (p) => !p.view.traced, says: "Light and shadow are the picture's own.", plain: true },
   { when: (p) => p.look, says: (p) => p.look, plain: true, coloured: true },
 ];
+
+/**
+ * The field's state in a short line, for its scale's head: "Shown as at 4.75 s: the time shown is being read", "Being
+ * checked: drawn once the run's check holds it", "Being read"; null where every arm's field shown is the playhead's.
+ */
+export function fieldStatus(view) {
+  const states = view.arms.map((arm) => view.fields.of(arm)?.source?.state).filter((state) => state && state.status !== "none");
+  const stale = states.find((state) => state.stale);
+  if (stale) return `Shown as at ${number(stale.heldAt)} s${stale.heldSide === "before" ? ", just before" : ""}: the time shown is ${stale.why === "checking" ? "being checked" : "being read"}`;
+  if (states.some((state) => state.status === "loading" && state.why === "checking")) return "Being checked: drawn once the run's check holds it";
+  if (states.some((state) => state.status === "loading")) return "Being read";
+  return null;
+}
 
 /** The legend for the view as it now stands: { title, items, note, example, scale? } (src/ui/legend.js). */
 export function legendOf(view) {
@@ -126,6 +142,7 @@ export function legendOf(view) {
     colouredShapes: colouring ? scenes.flatMap((scene) => scene.shapes.filter((shape, i) => scene.covered[i])) : [],
     // A model takes the colour at the place of the port the quantity is recorded for: a coloured illustration.
     carried: Boolean(colouring && model) && scenes.some((scene) => scene.body && placeOf(scene.body.binding, colouring.track)),
+    tinted: Boolean(colouring && model) && scenes.some((scene) => scene.body?.model?.carrier === "body" && scene.body.model.skinned),
     seeThrough,
     junctions,
     arrows,
@@ -155,7 +172,9 @@ export function legendOf(view) {
   // it": from what it gives), there so that the legend takes no more room.
   const modelledBy = colouring ? arms.map((arm) => ({ arm, entry: entriesOf(arm.run).find((one) => Array.isArray(one.applies_to?.tracks) && one.applies_to.tracks.includes(colouring.track.id)) })).find((item) => item.entry) : null;
   const colourScale = colouring ? { ...colouring.scale.legend, ...(modelledBy ? { select: entryCardId(modelledBy.arm.run.id, modelledBy.entry.id), selectWords: "How it is modelled" } : {}) } : null;
-  const drawn = field ? { ...legend, scale: view.fields.scale.legend } : colouring ? { ...legend, scale: colourScale } : model?.scale ? { ...legend, scale: model.scale } : legend;
+  // A field's scale says, in view under its title, while the field shown is not the playhead's: the time the picture is of, or
+  // that its saved rows are being checked or read (VIEWER_AND_PACKAGER.md, section 19.12); nothing once the field is level.
+  const drawn = field ? { ...legend, scale: { ...view.fields.scale.legend, status: fieldStatus(view) } } : colouring ? { ...legend, scale: colourScale } : model?.scale ? { ...legend, scale: model.scale } : legend;
   // The marks' scale, the amount's own: the legend's one where nothing else holds it, else a second under it.
   if (!marks?.scale) return drawn;
   return drawn.scale ? { ...drawn, scales: [marks.scale] } : { ...drawn, scale: marks.scale };
@@ -193,6 +212,7 @@ export const LEGEND_STYLES = `
 .swatch-sp-surface{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 70%,#fff) 0 50%,var(--accent) 50% 100%);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
 .swatch-sp-surface-form{background:linear-gradient(135deg,var(--plate-edge) 0 50%,var(--muted) 50% 100%);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
 .legend-scale-more{font-size:11.5px}
+.legend-scale-status{margin:2px 0 4px;font-size:12px;font-weight:600;line-height:1.3;color:var(--fg)}
 .swatch-sp-blank{background:repeating-linear-gradient(90deg,var(--muted) 0 3px,color-mix(in srgb,var(--muted) 55%,var(--bg)) 3px 6px)}
 .swatch-sp-faded{background:color-mix(in srgb,var(--ghost) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 70%,transparent)}
 .swatch-sp-model{background:radial-gradient(circle at 36% 32%,color-mix(in srgb,var(--bio-membrane,var(--accent)) 30%,#fff) 0 20%,color-mix(in srgb,var(--bio-membrane,var(--accent)) 55%,transparent) 62%);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--bio-membrane,var(--accent)) 80%,transparent);border-radius:40%}

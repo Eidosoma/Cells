@@ -5,7 +5,8 @@
 //   Outline      the lens's one: what is outlined now ({ hover, chosen, marked }), found among the arms' meshes by the
 //                page's id, each by the meshes that draw it: an entity's instances of the scene's forms (and of a junction's
 //                bands), a body model's parts (a turning part with the parts of the machine at its foot that turn with
-//                it), a population's member (or all of its members) by its own place and heading
+//                it; a thread in its forms by its own form, moved by the model's own shader: VIEWER_AND_PACKAGER.md,
+//                section 19.5), a population's member (or all of its members) by its own place and heading
 //   a hull       one for each mesh outlined, made once for that mesh and kept: the mesh's own geometry, drawn by its back
 //                faces in the page's ink, pushed out along its normals by a few pixels on the screen. A hull of instances
 //                holds their matrices, copied from the mesh's own after each placing; a member's, its one row
@@ -19,6 +20,7 @@ import * as T from "../three.js";
 import { isMemberOf, numberOf, STRIDE } from "./spatial_population.js";
 
 const PIXELS = 2.5; // how far the hull stands out past the shape, on the screen
+const LIT_PIXELS = 1; // how far a thin thread's mark of the choice stands out past it, each side (find): two pixels wide at least
 const INK = { light: new T.Color("#0b57d0"), dark: new T.Color("#ffd166") };
 
 const PROJECT = /* glsl */ `
@@ -78,6 +80,9 @@ export class Outline {
     this.size = new T.Vector2(1, 1);
     this.uniforms = { uPx: { value: PIXELS }, uView: { value: this.size }, uInk: { value: new T.Color().copy(INK.light) } };
     this.plain = this.material(PLAIN_VERTEX, this.uniforms);
+    // A thin thread chosen, lit (find): its mark pushed out by LIT_PIXELS, in the same ink at the same size of the screen.
+    this.litUniforms = { uPx: { value: LIT_PIXELS }, uView: this.uniforms.uView, uInk: this.uniforms.uInk };
+    this.plainLit = this.material(PLAIN_VERTEX, this.litUniforms);
     this.hulls = new Map(); // a mesh outlined -> its hull, kept
     this.shown = []; // the hulls drawn now
     this.asked = { hover: null, chosen: null, marked: null }; // the ids outlined, and the entities an entry marks ({ runId, ids })
@@ -95,9 +100,15 @@ export class Outline {
     let hull = this.hulls.get(mesh);
     if (hull) return hull;
     if (own) {
-      // Its form, each piece placed on the processor at each placing (follow), in the model's own coordinates.
-      const made = own.model.ownHull(own.what, own.entity);
-      hull = { own, mesh: new T.InstancedMesh(made.geometry, this.plain, Math.max(1, made.most)) };
+      // Its form, each piece placed on the processor at each placing (follow), in the model's own coordinates. A form the
+      // model moves on the graphics card (a thread in its forms: `vertex`, with its own `uniforms`) is drawn by the
+      // model's own text about the outline's push along the normal, and keeps that material.
+      // A thread lit (find) is pushed out by LIT_PIXELS, not by the band's PIXELS.
+      const uniforms = own.lit ? this.litUniforms : this.uniforms;
+      const made = own.model.ownHull(own.what, own.entity), material = made.vertex ? this.material(made.vertex(PROJECT), { ...uniforms, ...(made.uniforms ?? {}) }) : own.lit ? this.plainLit : null;
+      // It stands in the model's own coordinates, where the form a press finds it by stands (`target`: the model's own
+      // proxy unless it names another, as a thread in its forms names the form a press finds it by at every level).
+      hull = { own, material, target: made.target ?? null, mesh: new T.InstancedMesh(made.geometry, material ?? this.plain, Math.max(1, made.most)) };
       hull.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     } else if (crowd) {
       // A member's own row, or every member's: the population's own uniforms, its form's geometry with one row of its own.
@@ -114,7 +125,7 @@ export class Outline {
       hull = { mesh: new T.InstancedMesh(mesh.geometry, this.plain, Math.max(1, count)), rows: new Int32Array(Math.max(1, count)), n: 0 };
       hull.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     } else hull = { mesh: new T.Mesh(mesh.geometry, this.plain) };
-    const target = (hull.target = own ? own.model.ownProxy : mesh);
+    const target = (hull.target = own ? (hull.target ?? own.model.ownProxy) : mesh);
     hull.mesh.frustumCulled = false;
     hull.mesh.matrixAutoUpdate = false;
     hull.mesh.matrixWorldAutoUpdate = false;
@@ -134,18 +145,31 @@ export class Outline {
   }
 
   /**
+   * What is outlined to be found again at the next `set`, though none of its ids changed: where what draws a part did
+   * (a body model's threads once their forms are drawn: VIEWER_AND_PACKAGER.md, section 19.10).
+   */
+  again() {
+    this.key = null;
+  }
+
+  /**
    * Outline: `hover`, the id under the pointer; `chosen`, the id chosen; `marked`, what an entry applies to ({ arm, ids }
-   * of entities), or null. Found again only where one of them changed.
+   * of entities), or null. Found again only where one of them changed (or `again` was asked).
    */
   set(arms, { hover, chosen, marked }) {
     const key = `${hover}\n${chosen}\n${marked ? `${marked.arm.run.id}:${[...marked.ids].join(",")}` : ""}\n${arms.map((arm) => arm.scene?.group?.uuid).join(",")}`;
     if (key === this.key) return false;
     this.key = key;
+    this.asked = [arms, { hover, chosen, marked }]; // found again where a thread's width on the screen crosses the band (follow)
     for (const hull of this.shown) hull.mesh.visible = false;
     this.shown = [];
     const wanted = new Map(); // a mesh -> { rows: Set of its instances, or "all", member: a row of a population }
+    this.litNow = new Map(); // an arm -> the turning parts lit in the ink in place of a band (find)
+    this.thin = []; // each thread judged by its width on the screen: { model, part, lit } (find, follow)
     for (const id of [hover, chosen]) if (id) this.find(arms, id, wanted);
     if (marked) for (const one of marked.ids) this.find([marked.arm], `spatial:${marked.arm.run.id}:${one}`, wanted, true);
+    // A part thinner on the screen than the band is lit in the ink itself (each arm told, none lit where none is now).
+    for (const arm of arms) arm.scene?.body?.light?.(this.litNow.get(arm) ?? [], this.uniforms.uInk.value);
     for (const [mesh, found] of wanted) {
       const hull = this.hullOf(mesh, found.crowd, found.own);
       if (found.crowd) {
@@ -178,7 +202,27 @@ export class Outline {
     // as a press on them chooses it, and the thread as it is drawn there (rod_bacterium.js, ownHull "rotor" and
     // "thread"); a form a press finds it by may then say it is not what is outlined (`outlineSkip`: the thread's room).
     const model = arm.scene.body?.model;
-    for (const what of ["rotor", "thread"]) if (model?.ownHull?.(what, part)) wanted.set(`own|${model.root.uuid}|${what}|${part}`, { own: { model, what, entity: part } });
+    // A thread thinner on the screen than the band (PIXELS each side) would show as the band alone, a dark band along the
+    // whole thread: it is lit in the ink itself, as the part chosen (VIEWER_AND_PACKAGER.md, section 19.12), and drawn in
+    // the ink LIT_PIXELS wider each side than it is (its form pushed out by as much: a mark of the choice, the picture's
+    // own, at least two pixels wide, never the band), and the room it turns in is not outlined; a wider one is outlined
+    // as any other part.
+    const across = model?.threadPixels?.(part) ?? null, lit = across !== null && across < 2 * PIXELS;
+    if (model?.threadPixels) this.thin.push({ model, part, lit });
+    if (lit) {
+      if (!this.litNow.has(arm)) this.litNow.set(arm, []);
+      this.litNow.get(arm).push(part);
+    }
+    for (const what of ["rotor", "thread"]) {
+      if (what === "thread" && lit) {
+        // Its mark: the thread's own form where the model outlines one (in its forms, or at the machine's level), else its
+        // line as a tube to scale (the model's "mark"), pushed out LIT_PIXELS each side.
+        const kind = model.ownHull("thread", part) ? "thread" : model.ownHull("mark", part) ? "mark" : null;
+        if (kind) wanted.set(`lit|${model.root.uuid}|${kind}|${part}`, { own: { model, what: kind, entity: part, lit: true } });
+        continue;
+      }
+      if (model?.ownHull?.(what, part)) wanted.set(`own|${model.root.uuid}|${what}|${part}`, { own: { model, what, entity: part } });
+    }
     arm.scene.group.traverse((node) => {
       const pick = node.userData?.pick;
       if (!node.isMesh || !pick || node.userData.unpickable || node.userData.field) return;
@@ -205,6 +249,12 @@ export class Outline {
         // its press needs a place or a face pressed
       }
     });
+    // A thread lit in the ink: the room a press finds it by is not outlined either.
+    const rooms = lit ? model?.rooms : null, found = rooms ? wanted.get(rooms) : null;
+    if (found?.rows) {
+      found.rows.delete(model.turning.findIndex((one) => one.entity === part));
+      if (!found.rows.size) wanted.delete(rooms);
+    }
   }
 
   /** A population's hull: every member's rows (its drawing's own attributes), or the one member's row, found by its number. */
@@ -227,14 +277,22 @@ export class Outline {
     hull.one.instanceCount = 1;
   }
 
-  /** After each placing: each hull of instances takes its instances' matrices, a member's hull its row. Nothing is made. */
+  /**
+   * After each placing: each hull of instances takes its instances' matrices, a member's hull its row. Nothing is made.
+   * A thread whose width on the screen has crossed the band since it was found (the camera came nearer or went further)
+   * is found again, lit or outlined as it now is; a thread lit takes the ink of the page's theme.
+   */
   follow() {
+    if (this.thin?.some(({ model, part, lit }) => { const across = model.threadPixels(part); return (across !== null && across < 2 * PIXELS) !== lit; })) {
+      this.key = null;
+      this.set(...this.asked);
+    }
     for (const hull of this.shown) {
       if (hull.own) {
         const { model, what, entity } = hull.own;
         hull.mesh.count = model.ownMatrices(what, entity, hull.mesh.instanceMatrix.array);
         hull.mesh.instanceMatrix.needsUpdate = true;
-        hull.mesh.visible = hull.mesh.count > 0 && Boolean(model.ownProxy?.parent?.visible);
+        hull.mesh.visible = hull.mesh.count > 0 && Boolean(hull.target?.parent?.visible);
         continue;
       }
       if (hull.crowd) {
@@ -274,11 +332,12 @@ export class Outline {
       hull.mesh.instanceMatrix.needsUpdate = true;
     }
     this.uniforms.uInk.value.copy(this.stage?.palette?.dark ? INK.dark : INK.light);
+    for (const [arm, parts] of this.litNow ?? []) arm.scene?.body?.light?.(parts, this.uniforms.uInk.value);
   }
 
   /** What is outlined now, for a check: [{ instances | member | all }] by mesh, and how many hulls are kept. */
   state() {
-    return { shown: this.shown.map((hull) => (hull.own ? { own: hull.own.what, drawn: hull.mesh.visible } : hull.crowd ? { member: hull.member, all: hull.member === null, drawn: hull.mesh.visible } : { instances: hull.rows ? hull.n : null, drawn: hull.mesh.visible })), kept: this.hulls.size };
+    return { shown: this.shown.map((hull) => (hull.own ? { own: hull.own.what, drawn: hull.mesh.visible, ...(hull.own.lit ? { lit: true } : {}) } : hull.crowd ? { member: hull.member, all: hull.member === null, drawn: hull.mesh.visible } : { instances: hull.rows ? hull.n : null, drawn: hull.mesh.visible })), kept: this.hulls.size };
   }
 
   /** Let go of every hull (the geometries are their meshes' own, and stay theirs). */
@@ -286,8 +345,10 @@ export class Outline {
     for (const hull of this.hulls.values()) {
       this.root.remove(hull.mesh);
       if (hull.crowd) (hull.one.dispose(), hull.mesh.material.dispose());
+      hull.material?.dispose();
     }
     this.plain.dispose();
+    this.plainLit.dispose();
     this.hulls.clear();
     this.shown = [];
   }

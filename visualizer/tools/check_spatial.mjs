@@ -321,10 +321,11 @@ if (!made) if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), mediu
 // The body models' own variants (tools/lib/spatial_body_packages.mjs): a rod whose entry says otherwise than the
 // convention would guess, a taxon with no file, a population placed by a pose track, and one placed by its pose track
 // alone, from the fixtures; and from its own folder the whole picture with a body that does not fit, with a taxon the
-// viewer holds, and with every display a place takes.
-const BODY_WORK = path.join(scratch, "body-variants"), BODY_VARIANTS_SHOWN = ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only", "medium-mixed", "medium-taxon", "medium-displays"];
-if (!made) writeBodyPackages(ROOT, fixtures, BODY_WORK, packages, ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only"]);
-if (!made) writeBodyPackages(ROOT, mediumFixture, BODY_WORK, packages, ["medium-mixed", "medium-taxon", "medium-displays"]);
+// viewer holds, and with every display a place takes. And the motors that stop, reverse and start again, of one rod and
+// of 32 bodies (VIEWER_AND_PACKAGER.md, section 19).
+const BODY_WORK = path.join(scratch, "body-variants"), BODY_VARIANTS_SHOWN = ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only", "medium-mixed", "medium-taxon", "medium-displays", "rod-motors", "medium-motors"];
+if (!made) writeBodyPackages(ROOT, fixtures, BODY_WORK, packages, ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only", "rod-motors"]);
+if (!made) writeBodyPackages(ROOT, mediumFixture, BODY_WORK, packages, ["medium-mixed", "medium-taxon", "medium-displays", "medium-motors"]);
 // A package's hints (tools/lib/spatial_hints_packages.mjs): the fixture bodies-in-medium as served here, its document of
 // hints dropped (its first chart given a scale), and its document's digest given wrong in the manifest (not read); and the
 // fixture field-rule with a document whose field is shown first in ways it cannot take (a volume of a rule, a word no
@@ -484,6 +485,9 @@ try {
   const scaleWords = () => evaluate(`(() => { const legend = ${VIEWER}.shadowRoot.querySelector("cells-legend"); return { title: legend.querySelector(".legend-scale-title")?.textContent || "", ticks: [...legend.querySelectorAll(".ramp-ticks span")].map((tick) => tick.textContent), steps: [...legend.querySelectorAll(".ramp-step")].map((step) => step.textContent), said: legend.querySelector(".legend-scale-said")?.textContent || "", text: legend.textContent }; })()`);
   const measured = () => evaluate(`${VIEWER}.shadowRoot.querySelector(".sp-measured")?.textContent || ""`);
   const ROD = "moving-rod", MODEL = "rod-bacterium.ecoli", STEP = 1 / 128, RATES = [1, 0.75];
+  // The model with its threads rigid, the way back (VIEWER_AND_PACKAGER.md, section 19.7), as the address's word writes it:
+  // the rows that hold a thread as one helix along its part's axis, as they were written for, open with it.
+  const RIGID = encodeURIComponent(`${MODEL};threads=rigid`);
   const within = (found, wanted, bound) => Array.isArray(found) && found.every((value, n) => Math.abs(value - wanted[n]) < bound);
   const chooseOn = async (label, value) => {
     await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label=${JSON.stringify(label)}]'); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event("change")); })()`);
@@ -1125,6 +1129,12 @@ try {
     await picture("spatial-body-legend-dark");
     await page("Emulation.setEmulatedMedia", { features: [] });
     await atRest();
+    // From here the rows below hold the threads rigid, the way back (VIEWER_AND_PACKAGER.md, section 19.7), as they were
+    // written for: each thread one helix along its part's axis, its swept form the view's own. The threads in their forms,
+    // the standard picture where the species' file gives them, are the bodies' rows 15 to 17 (tools/lib/spatial_forms_rows.mjs).
+    await chooseOn("Threads", "rigid");
+    await until(`${LENS}.bodies.threads === "rigid" && ${LENS}.arms.every((arm) => arm.scene?.body && !arm.scene.body.model.threadForm)`, 20000);
+    await atRest();
     // To scale, and kept in the middle: choosing the model keeps the rod in the middle of each arm, and the picture is
     // fitted to the model, which reaches 1,250 + 7,500 + 200 = 8,950 nm from the rod's middle (its far mount, a thread,
     // the thread's wave): 3.2 units of the picture. The envelope's outside as it is drawn is the rod, 2,500 nm long,
@@ -1154,12 +1164,17 @@ try {
     // A recorded state on the part: at 0.8 s part 2 of each run turns in reverse. Its thread takes the second tone of the
     // legend's key, and the others the first; at 0.5 s every one turns forward.
     const tones = () => evaluate(`${LENS}.arms.map((arm) => Array.from({ length: arm.scene.body.model.count }, (_, p) => Array.from(arm.scene.body.model.tints.array.subarray(3 * p, 3 * p + 3))))`);
-    const forward = await linear("#0072b2"), reverse = await linear("#e69f00");
-    const stateShown = async () => (await tones()).every((arm) => arm.every((tone, k) => within(tone, k === 1 ? reverse : forward, 1e-4)));
+    // The key's own tones, as the legend draws them (each state's colour as a tone over the threads' grey, never a repaint:
+    // VIEWER_AND_PACKAGER.md, section 19.12), to the key's 8 bits.
+    let forward = null, reverse = null;
+    const stateShown = async () => (await tones()).every((arm) => arm.every((tone, k) => within(tone, k === 1 ? reverse : forward, 4e-3)));
     await evaluate(`${LENS}.seek(0.8)`);
     await atRest();
     onPage = await pictureWords();
-    check("a turning part's recorded state is shown on its thread: the part that turns in reverse in the second tone of the legend's key, the others in the first, each tone with its word", (await stateShown()) && onPage.legend.includes("Turning state, on each thread") && same(onPage.steps.map(([text]) => text), ["forward", "reverse"]) && onPage.legend.includes("Each thread takes the tone of its turning part's recorded state: the key gives each tone its word."), JSON.stringify({ tones: await tones(), steps: onPage.steps }));
+    [forward, reverse] = [await linear(onPage.steps[0]?.[1] ?? "#000"), await linear(onPage.steps[1]?.[1] ?? "#000")];
+    const toned = !within(forward, await linear("#0072b2"), 1e-2) && !within(reverse, await linear("#e69f00"), 1e-2);
+    check("a turning part's recorded state is shown on its thread, as a tone over its grey: the part that turns in reverse in the second tone of the legend's key, the others in the first, each tone with its word, and the key's tones are those tones, not the states' full colours", (await stateShown()) && toned && onPage.legend.includes("Turning state, on each thread") && same(onPage.steps.map(([text]) => text), ["forward", "reverse"]) && onPage.legend.includes("Each thread takes the tone of its turning part's recorded state: the key gives each tone its word."), JSON.stringify({ tones: await tones(), steps: onPage.steps }));
+    await caught("a thread repainted in its state's full colour, not toned as the key draws it", stateShown, `(() => { for (const arm of ${LENS}.arms) arm.scene.body.stateTone = 1; ${LENS}.show(true); return true; })()`, `(() => { for (const arm of ${LENS}.arms) arm.scene.body.stateTone = 0.5; ${LENS}.show(true); return true; })()`);
     await caught("the tone of a part that turns in reverse, read at a time when every part turns forward", stateShown, `${LENS}.seek(0.5)`, `${LENS}.seek(0.8)`);
     // ---- a slow speed where the turning is seen. The parts turn 96 to 128 times a second (72 to 96 in the second run).
     // In one drawn frame of 1/60 s: at true speed 1.2 to 2.1 turns, and at a tenth of it 0.12 to 0.21: past an eighth
@@ -1246,15 +1261,20 @@ try {
     await evaluate(`${LENS}.seek(0.5)`);
     await atRest();
     await colourBy("rod-level");
-    const skins = () => evaluate(`${LENS}.arms.map((arm) => { const model = arm.scene.body.model, skin = model.forms[0].skins?.valued, c = skin?.instanceColor && skin.count ? Array.from(skin.instanceColor.array.subarray(0, 3)) : null; return { carrier: model.carrier, skin: Boolean(skin?.visible && skin.count), under: model.inners.some((group) => group.visible), colour: c, finish: skin?.material.userData.finish ?? null, faint: Array.from({ length: model.count }, () => (model.tubeMaterial ?? model.lineMaterial).opacity) }; })`);
+    const skins = () => evaluate(`${LENS}.arms.map((arm) => { const model = arm.scene.body.model, skin = model.forms[0].skins?.valued, c = skin?.instanceColor && skin.count ? Array.from(skin.instanceColor.array.subarray(0, 3)) : null; return { carrier: model.carrier, skin: Boolean(skin?.visible && skin.count), under: model.inners.some((group) => group.visible), tint: Boolean(skin) && skin.material.transparent && skin.material.opacity < 1 && skin.material.userData.see === "tint", colour: c, finish: skin?.material.userData.finish ?? null, faint: Array.from({ length: model.count }, () => (model.tubeMaterial ?? model.lineMaterial).opacity) }; })`);
     const steps = await evaluate(`["--seq-0", "--seq-1"].map((name) => getComputedStyle(${VIEWER}).getPropertyValue(name).trim())`);
     const parse = (hex) => [1, 3, 5].map((n) => parseInt(hex.slice(n, n + 2), 16) / 255);
     const secondStep = await linear(steps[1]), between = await sRGB(...parse(steps[0]).map((value, n) => (value + parse(steps[1])[n]) / 2));
     let skinned = await skins();
     legendWords = await scaleWords();
     const tinted = async () => { const now = await skins(); return now[0].skin && within(now[0].colour, secondStep, 1e-4) && now[1].skin && within(now[1].colour, between, 1e-4); };
-    check("coloured by a quantity of the rod, each model's envelope takes the colour of its value at the time on the scale both runs share, in the illustration's finish; the threads, which record none, are faint", (await tinted()) && skinned.every((arm) => arm.carrier === "body" && arm.finish === "illustrated" && !arm.under && arm.faint.every((opacity) => opacity < 0.3)) && legendWords.title === "LevelmV" && same(legendWords.ticks, ["-80", "-40"]) && legendWords.text.includes("A coloured illustration: its colour is the recorded quantity, its form an illustration") && legendWords.text.includes("Glass: not recorded here") && legendWords.text.includes("Illustration: not a run. The viewer's model of E. coli"), `${JSON.stringify(skinned)} ${JSON.stringify(legendWords.ticks)}`);
+    check("coloured by a quantity of the rod, each model's envelope takes the colour of its value at the time on the scale both runs share, in the illustration's finish, as a tint over the cell, which stays drawn under it, and the legend says it is a tint; the threads, which record none, are faint", (await tinted()) && legendWords.text.includes("the colour is a see-through tint over its cell") && skinned.every((arm) => arm.carrier === "body" && arm.finish === "illustrated" && arm.tint && arm.under && arm.faint.every((opacity) => opacity < 0.3)) && legendWords.title === "LevelmV" && same(legendWords.ticks, ["-80", "-40"]) && legendWords.text.includes("A coloured illustration: its colour is the recorded quantity, its form an illustration") && legendWords.text.includes("Glass: not recorded here") && legendWords.text.includes("Illustration: not a run. The viewer's model of E. coli"), `${JSON.stringify(skinned)} ${JSON.stringify(legendWords.ticks)}`);
     await caught("the envelope's colour, read at another time, when the value is another", tinted, `${LENS}.seek(1)`, `${LENS}.seek(0.5)`);
+    // A tint, never a cover (VIEWER_AND_PACKAGER.md, section 19.12). Planted: the cell hidden under an opaque skin, the look before.
+    const tintOver = async () => (await skins()).every((arm) => arm.tint && arm.under);
+    const saysTint = async () => (await scaleWords()).text.includes("the colour is a see-through tint over its cell");
+    await caught("the legend silent that a model's colour is a tint over its cell", saysTint, `(() => { const lens = ${LENS}; lens.keptChrome = lens.chrome; lens.chrome = function () { const c = lens.keptChrome.call(this); if (c.legend) c.legend = JSON.parse(JSON.stringify(c.legend).split(" On a body drawn by the viewer's model the colour is a see-through tint over its cell, which stays drawn under it: the cell's own tones show through the colour.").join("").split("On a body drawn by the viewer's model the colour is a see-through tint over its cell, which stays drawn under it: the cell's own tones show through the colour.").join("")); return c; }; lens.onChrome?.(); lens.onLegend?.(); return true; })()`, `(() => { const lens = ${LENS}; lens.chrome = lens.keptChrome; delete lens.keptChrome; lens.onChrome?.(); lens.onLegend?.(); return true; })()`);
+    await caught("the cell hidden under an opaque skin of the envelope's colour (no tint)", tintOver, `(() => { for (const arm of ${LENS}.arms) { const model = arm.scene.body.model, material = model.forms[0].skins.valued.material; material.userData.keptOpacity = material.opacity; Object.assign(material, { transparent: false, opacity: 1 }); for (const group of model.inners) group.visible = false; } ${LENS}.stage.invalidate(); return true; })()`, `(() => { for (const arm of ${LENS}.arms) { const model = arm.scene.body.model, material = model.forms[0].skins.valued.material; Object.assign(material, { transparent: true, opacity: material.userData.keptOpacity }); model.wearSkin(); } ${LENS}.stage.invalidate(); return true; })()`);
     await picture("spatial-body-coloured");
     // The chart of a track chosen on the card still stands, both runs on it.
     await press('.sp-row .sp-name[title="An invented level of the rod, rising at a constant rate"]');
@@ -1278,7 +1298,9 @@ try {
     await atRest();
     await until(`${LENS}.arms[0].scene.body.model.levelId === "near"`, 20000);
     await settled({ moving: "auto" });
-    const nearLevel = await evaluate(`(() => { const model = ${LENS}.arms[0].scene.body.model; let ribosomes = 0, hairs = 0; model.root.traverse((object) => { if (object.isInstancedMesh && object.count >= 100) (object.count > 1000 ? (ribosomes += object.count) : (hairs += object.count)); }); return { level: model.levelId, ribosomes, hairs, tubes: Boolean(model.tubes?.visible && model.tubes.parent.visible), labels: [...${VIEWER}.shadowRoot.querySelectorAll(".label-example, .label-model")].filter((label) => !label.classList.contains("is-off")).map((label) => label.textContent) }; })()`);
+    // (A kind of small piece at its lightest is drawn by its form's crowd, every body drawn so in one draw: counted as
+    // its pieces for each body it draws; VIEWER_AND_PACKAGER.md, section 19.12.)
+    const nearLevel = await evaluate(`(() => { const model = ${LENS}.arms[0].scene.body.model; let ribosomes = 0, hairs = 0; model.root.traverse((object) => { if (object.isInstancedMesh && object.visible && object.count >= 100) (object.count > 1000 ? (ribosomes += object.count) : (hairs += object.count)); }); for (const form of model.forms) for (const crowd of form.crowds?.values() ?? []) if (crowd.mesh.visible && crowd.pieces) ribosomes += crowd.pieces * crowd.n; return { level: model.levelId, ribosomes, hairs, tubes: Boolean(model.tubes?.visible && model.tubes.parent.visible), labels: [...${VIEWER}.shadowRoot.querySelectorAll(".label-example, .label-model")].filter((label) => !label.classList.contains("is-off")).map((label) => label.textContent) }; })()`);
     // The file counts 6,800 ribosomes, each drawn as its two subunits, and 200 to 500 hairs, of which the Scope view draws 120.
     check("near, the model is the whole cell: every ribosome the species' file counts, its hairs, and each thread a tube to scale; the picture's words keep their place on the screen", nearLevel.level === "near" && nearLevel.ribosomes === 2 * 6800 && nearLevel.hairs === 120 && nearLevel.tubes && nearLevel.labels.includes(modelWords) && nearLevel.labels.some((text) => text.includes("Invented numbers")), JSON.stringify(nearLevel));
     await picture("spatial-body-near");
@@ -1316,8 +1338,9 @@ try {
     // stands on the rod: the model puts each thread's foot at the point of the rod's surface nearest the declared mount,
     // 500 nm from the cap's centre (-750, 0, 0) towards the mount 725 nm from it, so at (-750 - 10,500/29,
     // (10,000/29) cos a, (10,000/29) sin a) for part k at a = 72 k degrees, 225 nm from the mount. The thread is turned
-    // by its part's recorded angle, (12 + k)/16 of a turn a step, about the axis through that foot, and no more.
-    await open(`${base}?lens=experiments&package=schematic-mounts&body=${MODEL}&time=${5 * STEP}&still=1`);
+    // by its part's recorded angle, (12 + k)/16 of a turn a step, about the axis through that foot, and no more. (With the
+    // threads rigid, the way back: each one helix about the axis through its foot.)
+    await open(`${base}?lens=experiments&package=schematic-mounts&body=${RIGID}&time=${5 * STEP}&still=1`);
     await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
     await atRest();
     onPage = await pictureWords();

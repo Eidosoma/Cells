@@ -768,7 +768,7 @@ export const MODELLED_STYLES = `
 .sp-library-declares dt{color:var(--muted)}
 .sp-library-declares dd{margin:0;min-width:0}
 .sp-library-declares ul{margin:0;padding-left:14px}
-.sp-numbers-list{display:grid;grid-template-columns:minmax(84px,max-content) minmax(0,1fr);gap:2px 10px;margin:0;font-size:12.5px}
+.sp-numbers-list{display:grid;grid-template-columns:fit-content(45%) minmax(9em,1fr);gap:2px 10px;margin:0;font-size:12.5px}
 .sp-numbers-list dt{color:var(--muted)}
 .sp-numbers-list dd{margin:0;overflow-wrap:anywhere}
 .sp-number-source{color:var(--muted)}

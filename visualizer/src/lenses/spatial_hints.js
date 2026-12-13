@@ -437,10 +437,18 @@ export class HintChoice {
     );
   }
 
-  /** The card's press on a preset: the camera flies there (at once with reduced motion). */
+  /**
+   * The card's press on a preset: the camera flies there (at once with reduced motion). A preset given in the world's
+   * frame shows the place it was made to show: a part kept in the middle is let go first (else the preset would become a
+   * way and a distance about that part, and "the whole chamber" show half of it), and the card says so
+   * (VIEWER_AND_PACKAGER.md, section 19.11). One given in a frame of its own keeps the part, as it moves with it.
+   */
   choosePreset(id) {
     if (this.camera.chosen?.id === id) return;
+    const item = this.camera.offered().find((one) => one.id === id), release = Boolean(item && item.preset.frame_id === "world" && this.view.follow);
+    if (release) this.view.setFollow(null);
     this.camera.choose(id, { fly: true });
+    if (release && !this.view.follow) this.camera.released = true;
     this.view.onChrome?.();
   }
 

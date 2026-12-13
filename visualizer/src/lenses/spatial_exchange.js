@@ -15,7 +15,10 @@
 // rows: as the playhead moves between them the stretch holds the same rows and the picture does not change; no amount is
 // spread over the time between two rows, and none is taken out of the field's values. A cell the reader does not name has
 // no mark, a slot not used among them; a cell it names whose sum is 0 has one, in the scale's middle. A mark's size is
-// the picture's own: a share of its cell, the same for every mark.
+// the picture's own: a cube, each side a third of its cell's smallest side, at its cell's middle, the same for every mark
+// whatever the cell's shape, so that the bodies among the cells are seen between the marks (VIEWER_AND_PACKAGER.md,
+// section 19.12; near two thirds of each side before, which walled them in, and on a cell five times as deep as it is
+// wide stood as a column).
 //
 // What a frame costs: a search among the exchange's saved times for the first and the last row of the stretch (about
 // twenty steps), and, where they are the rows the marks hold, nothing more: no reader call and nothing made. Where they
@@ -30,7 +33,7 @@ import { number } from "./spatial_words.js";
 /** The reader's budget for what an exchange's stretch reads, in bytes (contract.js: grid_limits.held). */
 export const EXCHANGE_BUDGET = 256 * 1024 * 1024;
 /** A mark's side, as a share of its cell's (of the spacing between nodes, for a grid of nodes). */
-export const MARK = 0.62;
+export const MARK = 1 / 3;
 const noRaycast = () => {};
 
 /** The exchanges a run declares that its reader can read: their declarations, as the package gives them. */
@@ -291,7 +294,7 @@ export class ExchangeGuest {
       this.mesh.name = "exchange-marks";
       this.group.add(this.mesh);
     }
-    const matrix = this.mesh.instanceMatrix.array, size = grid ? grid.spacing.map((s) => s * MARK) : [1, 1, 1], at = this.at;
+    const matrix = this.mesh.instanceMatrix.array, side = grid ? Math.min(...grid.spacing) * MARK : 1, size = [side, side, side], at = this.at;
     for (let k = 0; k < n; k += 1) {
       markPlace(grid, found.cells[k], at);
       const o = 16 * k;
@@ -590,7 +593,7 @@ export class ExchangeChoice {
       items: [{ label: loading ? "Marks: being read" : "A mark: what moved with a cell", swatch: "sp-exchange", passive: true }],
       notes: [
         "A mark is drawn on each cell the run records a body took from or gave to in the stretch, and nowhere else; nothing is drawn between two saved rows, and nothing is taken from the field's values.",
-        "A mark's size is the picture's own, the same for every mark: it is no amount.",
+        "A mark's size is the picture's own: a cube a third of its cell's smallest side, the same for every mark, so that the bodies are seen among them; it is no amount.",
         ...states.filter(({ state }) => state.status === "none").map(({ arm, state }) => `${this.view.arms.length > 1 ? `${arm.label}: ` : ""}no marks: ${state.reason}`),
         ...(this.ends?.notes ?? []),
       ],

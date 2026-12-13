@@ -1736,3 +1736,79 @@ same file, if the lead wants it.
 **One proposal, built nowhere:** a thinned copy of every body's places, for the trails of a long run (a coarser level
 of a pose or position array, as a grid has levels). It would be new data in a package and would change what is drawn,
 so it is written down only.
+
+### The third head: the parity test's processor time, the reader's order and the view's round, for the gate, 13 December 2026
+
+One push on main's `7d0f1b340` (D500), as the lead offered on 13 December 2026 for all that the lane held: "a single
+push on top of 7d0f1b340 so we gate once". The lead is asked for a gate and a merge, and for no decision: nothing of a
+format, a schema, the contract's documents, a validator's verdict, the packagers or the engine changes. What is asked of
+a later revision is written at the end and built nowhere.
+
+**The watched files that change: three.** `visualizer/tests/spatial_replay.test.mjs`, and under
+`visualizer/src/spatial/` the two files `grid_reader.js` and `package.js`. They change in two commits and in no other:
+`c376a1231`, and on it `8c15de6a1`. The view's round (31 commits and their merges) was built beside them and touches no
+watched file: at this head the three files are as `8c15de6a1` has them.
+
+| What changes | How |
+| --- | --- |
+| The parity test's reader checks, held to their own processor time (`c376a1231`) | The bound offered in the second head's note, built at the lead's word. Every reader check that had a bound by the clock and runs in the test's process is held to `process.cpuUsage` (user and system) too, beside the cap of 120 s, which stays. Each bound is from a measure: at least three times the most the check took in four runs at a load of 45 to 61, and under half its fault's time where both can hold. The eight rows that hold a fault of time alone (F5, F10, F11, F12, F13, B5, B6 and the key of a stream's words) are held again. The measure is shown to fail: a walk of 0.3 s of processor time is past a bound of 0.1 s. The tools' validator and the child that reads the kept package run in processes of their own, whose processor time the test cannot read: those rows keep their caps alone. No test added or renamed. |
+| The reader's whole check holds the rows a page asked for first before the tracks' rows (`8c15de6a1`) | `RunView.verify` took the rows of `fieldRowsFirst` only when it came to the fields, after the tables and every track. The fields' part of the check is now `gridCheck`: its `first()` reads the rows asked for as soon as it is called (once the data files that hold no field's rows are read, and again after each track's step), and its `all()` reads the rest after the tracks, as `verifyGrids` did (`verifyGrids` is `gridCheck(...).all()`). A check asked for nothing takes the same steps in the same order as before (`bodies-in-medium` 720 steps, `field-grid` 585). Nothing said moves: every problem, code and word is said where it was said, in the order of the rows. "Sound", `fieldRowsHeld`, `fieldRowsFirst`, `firstRowsNow`, `check.held`, the store's budget and the pins are as they were. Sections 18.2 and 18.15 of `VIEWER_AND_PACKAGER.md` are brought level. |
+
+**The reader's order, by counts.** On a package of 32 bodies, 108 turning parts and a field of 241 saved rows, in Node
+with a pacer giving the thread back at every step: the row at 0 s, asked for before the check, was held after 124 of
+846 steps and 1,852,538 of 2,927,738 units of work, with all 115 tracks checked before it; it is now held after 8
+steps and 4,480 units, with none. With the row asked for moved a saved row on at every pause, 0 of the 241 rows were
+held before the last track's step, and 80 are now. The whole work is the same. In the parity test: a row asked for
+first is held before any track's step; asked for anew after a track's step, it is held before the next; planted, the
+old order put back is found; a bad row asked for first (a value not finite; a mask's value 2) is never held and the run
+is refused in the words of the check asked for nothing; and every run of every package with a field on a grid, sound
+and each planted breach of one, says the same words in the same order whether its field's rows are asked for first or
+not.
+
+**The view's round, no watched file.** What it holds, each with where it is said:
+
+| What | Where it is said |
+| --- | --- |
+| Flagella that stop, start and reverse as the run's motors do: each thread's form and the bundle are a rule of the picture, following each motor's recorded turning and nothing the run does not record. E. coli's sizes and times are in the species' file, each from an open paper read in full. | `VIEWER_AND_PACKAGER.md`, 19.1 to 19.10; `BODY_MODELS.md`, point 8 |
+| Many whole cells: every body large enough on the screen is drawn whole (64 of a form at most; four before), a far body reads as the same cell, the near level is drawn by each part's size on the screen, and at the whole level the envelope's shells, the ribosomes and the chromosome cost a few draws for all bodies. | `VIEWER_AND_PACKAGER.md`, 19.11 and 19.12 |
+| A field seen as it changes: a volume's default opaqueness from the box's thinnest side, a slice drawn smoothly between the cells' middles (the cells' own values one choice away), and a field that follows the play while its run's check runs, saying so where it shows an earlier time. | `VIEWER_AND_PACKAGER.md`, 19.11 and 19.12 |
+| A demonstration package of invented numbers, written whole by the viewer's own tool `tools/make_demo_swimmers.py` (with its test; it uses the fixtures' maker's helpers and the contract, and changes neither): 32 bodies drawn whole in a field that is used up as they move. Its manifest says that every number is invented. The package is not committed: the staging makes it. | `DEMO_SWIMMERS.md` |
+| The site's packages: a package made by a maker of the checkout at staging, and a package carried and not listed, which plays by its address alone (`"listed": false` in `data/site/packages.json`; the demonstration is the one such). | `HOSTING_AND_API.md` |
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check on the graphics card, at the head before the merge of main (`51860a71c`) | All 129 scenarios, 3,500 of 3,500 checks, 28 minutes; of the spatial rows none lost, none twice, none new without its entry in the rows' reference (`tools/references/spatial_rows.json`: 44 rows added and 20 renamed since its base, each with why, none removed). The merge of main changed no file under `visualizer/`: the tree checked is this head's. |
+| The whole `npm test` at the merge of main (`135ed8863`) | 1,179 tests: 1,173 pass, none fails, 6 are skipped, as on every lane head (the five that need the map's build, below, and the one that needs a folder the engine's adapter wrote). |
+| The site's own check on a staged copy of this tree | 183 of 183. |
+| Frame cost, by the renderer's own counts, before and after in one sitting | The demonstration's opening: 7,764,975 triangles and 121 draws a frame before the near level was drawn by size, 1,008,505 and 105 after. The public example `bodies-in-medium`, still at its opening: main, where four bodies of a form at most are whole, 10 draws and a median frame of 15.8 to 17.6 ms; this head, 29 bodies whole, 128 draws and 17.6 to 20.2 ms. Pictures before and after the last change to the whole level: the same to 0.03 of a level in the mean. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, said plainly.**
+
+- **The Engine map stays at `7813b80b9`.** Main has since gained one engine file
+  (`src/cells/records/continuum_replay.py`), which the map does not place yet. The five tests that need the map's
+  build skip wherever the manifest is of another revision than the checkout, as on any lane head; they were run in a
+  checkout with the manifest written at the head before the merge of main, and pass (`species_switch` 30 of 30,
+  `protein_shelves` 51 of 51, none skipped), and the scene that build makes is the committed one but for the words of
+  the revision and its dates. The refresh follows as a head of its own once the engine stack now at the gate and the
+  folder `visualizer/tests/engine-packages/coupled-bioenergetic-swimmers/` are on main, with that folder's entry in
+  `data/site/packages.json` in the same head.
+- **The gate's advisory `ruff`** says one thing of the three changed Python files: `F841` in
+  `tools/build_ecoli_atlas.py`, on a line that main has already. It is left as main has it.
+- **No time by the clock is claimed** but the frame medians above, taken side by side in one sitting on a machine at a
+  load of 2 to 14.
+
+**Asked of a later revision, built nowhere.** Each is something the picture or the page had to do without. None is
+needed for this head.
+
+| Of what | What is asked | Why |
+| --- | --- | --- |
+| A turning part's state | A meaning a reader can use for a state's words: which value says the part turns in its swimming sense, which the other way, which stopped. | The model does not know which of a state's words means which way (19.2), so the sense is read from the angle alone and the state is only a tone. |
+| A body's state | A state of the whole body (swimming straight, tumbling), where the run has one. | The bundle forms and comes apart by a rule of the picture from each motor's sense (19.4); a run that holds the body's own state could say it. |
+| A thread's form | A recorded centreline of the bundle, or each thread's form by name over time, where the run models them. | The forms and the bundle are the picture's rule (19.3, 19.4) and are said to be; a run that models a filament could record it. |
+| The angle | The producer's guide saying what resolution of the angle and what saving rate a reader of the sense needs. | A change made and undone between two saved rows is not seen (19.2), and a turn faster than the rows are saved cannot be followed, only its sense. |
+| An opening (`cells.presentation@3`), five optional fields | `fields[].slice` (`across`, `at`, `turn`): where a field's slice stands. `fields[].opacity` and `fields[].between` (`cells` or `smooth`): how a volume or a slice is drawn. `exchange` with `track_id`, `from_s`, `to_s` and `whose`: the stretch the exchange's marks are drawn over, and whose. `trails` with `entity_ids`: the trails of named bodies only. `charts[].opened: false`: a chart offered and not opened. | Each is a choice the page offers and an opening cannot ask for today. The validators would hold that the ids exist, that a slice's `at` is within the grid's box, that an opacity is finite and above 0, and that a stretch lies in the run. |
+| The reader's whole check | The rows a page asked for first taken before the run's other data files too, and those files read with more than one fetch in flight. | After `8c15de6a1`, on a cold open through a site with play pressed at once, the field first follows the play 1.5 to 2.1 s after the press (three opens). What is left of that wait is the run's other data files, which the check reads before any field's row and one at a time. |
+| The check's progress | `onProgress`'s `total` counting the same work as its `done`. | On the package above `total` is 1,079,680 (the field's rows alone, 241 by 4,480) while `done` ends at 2,927,738. No page shows either number today (the card counts saved rows held), so nothing said is wrong; a page that drew a bar from them would be. |

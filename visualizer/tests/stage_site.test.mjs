@@ -9,11 +9,14 @@
 // (src/core/host.js), and the deploy example's content policy against the staging's own. And the play packages a release
 // carries (docs/HOSTING_AND_API.md, section 11): exactly the site's list's, each the packager's own (a fixture packed by
 // tools/make_site_packages.mjs), its files the same bytes, their list made as the local server makes one, the host profile
-// naming their folder; and each way a package is refused by the staging, by name, with nothing written. And the page of an
+// naming their folder; and each way a package is refused by the staging, by name, with nothing written; a package made by
+// a maker of the checkout (a test's own, in its scratch), and one carried and not listed (named nowhere a visitor or a
+// reader is led, said in release.json and the list the page reads, left off the landing). And the page of an
 // unlisted experiment each release writes (no analytics, not to be indexed, no referrer), its pointer's step of its own,
 // the owner's tool of its folders (tools/unlisted_experiment.mjs), and the example server's route of it.
 // No browser and no world: about 1 second, and some 10 seconds more for the packages (the packager, and the two validators
-// on each case that reaches them).
+// on each case that reaches them), and some 6 more for the package a maker makes and the release that does not list it
+// (11 s for the packages' test at a load of 50).
 //
 //   node --test tests/stage_site.test.mjs
 
@@ -32,6 +35,7 @@ import { COVER_WAIT, DESCRIPTION, NOSCRIPT_STYLE, PLAUSIBLE_SCRIPT, ROOT_FILES, 
 import { HOST_DEFAULTS, UUID_V4, hostProfile, readHost, unlistedIdOf } from "../src/core/host.js";
 import { checkUnlisted, newUnlisted, rootRefusal } from "../tools/unlisted_experiment.mjs";
 import { LIST_FORMAT, makeSitePackages, readPackageList } from "../tools/lib/site_packages.mjs";
+import { listedPackages } from "../src/ui/landing.js";
 import { listPackages } from "../tools/serve.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -466,15 +470,73 @@ test("a release carries exactly the site's list's packages, each the packager's 
     for (const [list, refusal] of [
       [{ format: "cells.visualizer.site_packages@2", packages: [] }, /is not cells\.visualizer\.site_packages@1/],
       [{ format: LIST_FORMAT, packages: [{ id: "a", from: { fixture: "driven-shaft" } }, { id: "a", from: { fixture: "driven-shaft" } }] }, /names a twice/],
-      [{ format: LIST_FORMAT, packages: [{ id: "a", from: { source: "../elsewhere" } }] }, /made from neither a source package under tests\/engine-packages\/ nor a fixture/],
+      [{ format: LIST_FORMAT, packages: [{ id: "a", from: { source: "../elsewhere" } }] }, /made from neither a source package under tests\/engine-packages\/, a fixture by its name, nor a tool/],
       [{ format: LIST_FORMAT, packages: [{ id: "a", from: { source: "tests/engine-packages/m0-free-rotor", fixture: "driven-shaft" } }] }, /made from neither/],
       [{ format: LIST_FORMAT, packages: [{ id: "../a", from: { fixture: "driven-shaft" } }] }, /has no id that is a folder's name/],
+      // A maker outside tools/, below it, not Python, or beside another place; and `listed` that is not a boolean.
+      [{ format: LIST_FORMAT, packages: [{ id: "a", from: { maker: "make_demo.py" } }] }, /nor a tool directly under tools\/ by a plain name/],
+      [{ format: LIST_FORMAT, packages: [{ id: "a", from: { maker: "tools/lib/make_demo.py" } }] }, /nor a tool directly under tools\//],
+      [{ format: LIST_FORMAT, packages: [{ id: "a", from: { maker: "tools/../make_demo.py" } }] }, /nor a tool directly under tools\//],
+      [{ format: LIST_FORMAT, packages: [{ id: "a", from: { maker: "tools/make_demo.sh" } }] }, /nor a tool directly under tools\//],
+      [{ format: LIST_FORMAT, packages: [{ id: "a", from: { maker: "tools/make_demo.py", fixture: "driven-shaft" } }] }, /made from neither/],
+      [{ format: LIST_FORMAT, packages: [{ id: "a", from: { fixture: "driven-shaft" }, listed: "no" }] }, /says it is listed as "no": `listed` is true or false/],
+      [{ format: LIST_FORMAT, packages: [{ id: "a", from: { fixture: "driven-shaft" }, listed: null }] }, /says it is listed as null/],
     ]) {
       await writeFile(listFile, JSON.stringify(list));
       assert.throws(() => readPackageList(listFile), refusal);
     }
-    // The tracked list, as it ships: Milestone 0's run from its folder, and the fixture of the whole picture.
-    assert.deepEqual(readPackageList().packages.map((item) => [item.id, item.from]), [["m0-free-rotor", { source: "tests/engine-packages/m0-free-rotor" }], ["bodies-in-medium", { fixture: "bodies-in-medium" }]]);
+    // The tracked list, as it ships: Milestone 0's run from its folder and the fixture of the whole picture, both listed,
+    // and the demonstration swimmers from their maker, carried and not listed.
+    assert.deepEqual(readPackageList().packages.map((item) => [item.id, item.from, item.listed ?? true]), [["m0-free-rotor", { source: "tests/engine-packages/m0-free-rotor" }, true], ["bodies-in-medium", { fixture: "bodies-in-medium" }, true], ["demo-swimmers", { maker: "tools/make_demo_swimmers.py" }, false]]);
+
+    // A package made by a maker of the checkout (a test's own, standing for tools/ in its scratch: a few lines that write
+    // one of the fixtures' small packages), carried and not listed beside one that is listed.
+    const makers = path.join(folder, "makers"), fixturesMaker = path.join(ROOT, "tools", "make_replay_fixtures.py");
+    await mkdir(makers, { recursive: true });
+    const maker = (only) => `import subprocess, sys\nsubprocess.run([sys.executable, "-I", ${JSON.stringify(fixturesMaker)}, sys.argv[1], "--only", ${only.map((name) => JSON.stringify(name)).join(", ")}], check=True)\n`;
+    await writeFile(path.join(makers, "make_one.py"), maker(["heading"]));
+    await writeFile(path.join(makers, "make_two.py"), maker(["heading", "driven-shaft"]));
+    await writeFile(path.join(makers, "make_none.py"), "import sys\n");
+    await writeFile(path.join(makers, "make_stray.py"), `${maker(["heading"])}open(sys.argv[1] + "/notes.txt", "w").write("x")\n`);
+    const linkList = path.join(folder, "link-only.json");
+    await writeFile(linkList, JSON.stringify({ format: LIST_FORMAT, packages: [{ id: "shaft", from: { fixture: "driven-shaft" } }, { id: "made", from: { maker: "tools/make_one.py" }, listed: false }] }));
+    const both = path.join(folder, "both");
+    const madeBoth = await makeSitePackages({ list: readPackageList(linkList), out: both, makers, log: quiet });
+    assert.deepEqual(madeBoth.map((item) => [item.id, item.listed]), [["shaft", true], ["made", false]]);
+    assert.deepEqual((await readdir(both)).sort(), ["made", "shaft"], "the maker's one package packed under its id, and nothing of the work left");
+    // What a maker leaves that is not exactly one package is refused in words; one that is not there too.
+    for (const [tool, refusal] of [["make_none.py", /wrote no package for x: a maker writes exactly one source package/], ["make_two.py", /left 2 things for x \(driven-shaft, heading\)/], ["make_stray.py", /left 2 things for x \(heading, notes\.txt\)/], ["make_gone.py", /is made by tools\/make_gone\.py, which is not there/]]) {
+      const one = path.join(folder, `one-${tool}`);
+      await writeFile(one, JSON.stringify({ format: LIST_FORMAT, packages: [{ id: "x", from: { maker: `tools/${tool}` } }] }));
+      await assert.rejects(makeSitePackages({ list: readPackageList(one), out: path.join(folder, `out-${tool}`), makers, log: quiet }), refusal, tool);
+    }
+    // Staged: carried as every other (its files the same bytes, each in release.json), and said as not listed.
+    const { record: linked } = await stageRelease({ staged, site, id: "v3", three, log: quiet, packages: both, packageList: linkList });
+    const r3 = path.join(site, "r", "v3");
+    assert.deepEqual(await verifyRelease(r3), []);
+    const madeOwn = await snapshot(path.join(both, "made"));
+    assert.deepEqual(await snapshot(path.join(r3, "packages", "made")), madeOwn);
+    for (const [name, digest] of Object.entries(madeOwn)) assert.ok(linked.files.some((file) => file.path === `packages/made/${name}` && file.sha256 === digest), name);
+    assert.deepEqual(linked.packages.carried.map((pack) => [pack.id, pack.listed, pack.from]), [["shaft", true, { fixture: "driven-shaft" }], ["made", false, { maker: "tools/make_one.py" }]]);
+    assert.ok(/carries and does not list/.test(linked.packages.listed) && /no secret/.test(linked.packages.listed));
+    // The list the page reads: the local server's own function, told which are not listed; and the landing leaves it out.
+    const listedIndex = JSON.parse(await readFile(path.join(r3, "packages", "index.json"), "utf8"));
+    assert.deepEqual(listedIndex, { packages: await listPackages(path.join(r3, "packages"), { notListed: ["made"] }) });
+    assert.deepEqual(listedIndex.packages.map((item) => [item.id, item.listed ?? true]), [["made", false], ["shaft", true]]);
+    assert.deepEqual(listedPackages(listedIndex.packages).map((item) => item.id), ["shaft"], "the landing lists the listed one alone");
+    assert.deepEqual(await listPackages(path.join(r3, "packages")), listedIndex.packages.map(({ listed, ...item }) => item), "the local server's list as it was: every package, none said not listed");
+    // Named nowhere a visitor or a reader is led: not in llms.txt (neither its address, its folder nor its title), nor in
+    // the sitemap; the listed one is, as before.
+    const madeTitle = JSON.parse(await readFile(path.join(both, "made", "experiment_package.json"), "utf8")).experiment.title;
+    const leadsTo = (text, id, title) => text.includes(packageAddress(id)) || text.includes(`package=${id}`) || text.includes(`packages/${id}/`) || text.includes(title);
+    const llmsLinked = await readFile(path.join(r3, "llms.txt"), "utf8"), sitemapLinked = await readFile(path.join(r3, "sitemap.xml"), "utf8");
+    assert.ok(!leadsTo(llmsLinked, "made", madeTitle) && !leadsTo(sitemapLinked, "made", madeTitle), "a package not listed is named in neither llms.txt nor the sitemap");
+    assert.ok(llmsLinked.includes(`(${packageAddress("shaft")})`) && /The files of a package it carries and does not list are left out here/.test(llmsLinked));
+    // Planted, each found by the same rules: the package's line written into llms.txt, its address into the sitemap, and
+    // its mark taken out of the list the page reads (the landing would then list it).
+    assert.ok(leadsTo(`${llmsLinked}\n- [${madeTitle}](${packageAddress("made")}).\n`, "made", madeTitle), "a planted line of it in llms.txt is found");
+    assert.ok(leadsTo(sitemapLinked.replace("</urlset>", `  <url><loc>${packageAddress("made")}</loc></url>\n</urlset>`), "made", madeTitle), "its planted address in the sitemap is found");
+    assert.deepEqual(listedPackages(listedIndex.packages.map(({ listed, ...item }) => item)).map((item) => item.id), ["made", "shaft"], "its mark taken out, the landing would list it");
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

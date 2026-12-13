@@ -2403,6 +2403,9 @@ class CellsViewer extends HTMLElement {
       // A view that asks for its room clear of the cards on the left (the Laws library) has it on a wide window.
       const left = !narrow && (this.current?.wantsLeftRoom || sweep) ? Math.max(0, ...[this.viewCard, this.legend].filter((element) => element && !element.hidden && element.getClientRects().length).map((element) => element.getBoundingClientRect().right - this.getBoundingClientRect().left + 12)) : 0;
       this.stage.setInsets({ ...(open ? (narrow ? { bottom } : { right: this.panel.offsetWidth + 16 }) : sweep ? { right: sweep } : {}), ...(left ? { left } : {}) });
+      // Where the cards on the left end, on a wide window, whether or not the view takes its room clear of them: what a
+      // view's words over the picture keep clear of (spatial.js, fitNotes; the picture itself is not moved for them).
+      this.stage.cardsLeft = narrow ? 0 : Math.max(0, ...[this.viewCard, this.legend].filter((element) => element && !element.hidden && element.getClientRects().length).map((element) => element.getBoundingClientRect().right - this.getBoundingClientRect().left + 12));
       this.current?.roomChanged?.();
     }
   }
