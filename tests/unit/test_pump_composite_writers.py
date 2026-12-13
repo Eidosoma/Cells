@@ -677,6 +677,8 @@ def test_cell_growth_declarations_inactive_mask_and_spherocylinder_drag():
         (1e-3, c_r0._replace(growth_area_rate_m2_s=np.array([-1e-5])), st_r0),  # C + dC < 0!
         (float("inf"), c_r0, st_r0),
         (1e-3, c_r0, st_r0._replace(growth_volume_increment_pL=np.array([np.inf]))),
+        (1e-3, c_r0, st_r0._replace(membrane_area_increment_m2=np.array([np.nan]))),
+        (1e-3, c_r0, st_r0._replace(membrane_capacitance_increment_F=np.array([-1.0]))),
     ]
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -708,6 +710,50 @@ def test_cell_growth_declarations_inactive_mask_and_spherocylinder_drag():
 
     assert dict(run_view.SUFFIX_UNITS)["_m2_s"] == "m2/s"
     assert run_view._suffix_unit("growth_area_rate_m2_s") == "m2/s"
+
+    # 6. Increment-grid compatibility for max_voxel_volume_fraction (total, increment, or absent).
+    import jax.numpy as jnp
+
+    class _MockFieldLayout(NamedTuple):
+        field_voxel_volume_pL: object
+        growth_port_cell_weights: object
+
+    class _MockTotalFieldState(NamedTuple):
+        field_amount_fmol: object
+        field_anchored_voxels: object
+        field_anchored_weights: object
+
+    class _MockIncrementFieldState(NamedTuple):
+        field_amount_increment_fmol: object
+        field_anchored_voxels: object
+        field_anchored_weights: object
+
+    class _MockNoGridFieldState(NamedTuple):
+        field_anchored_voxels: object
+        field_anchored_weights: object
+
+    p_f = _MockFieldLayout(np.asarray(0.125), np.array([[1.0]], dtype=np.float64))
+    idx_f = np.array([[0, 1]], dtype=np.int64)
+    w_f = np.array([[0.75, 0.25]], dtype=np.float64)
+    vols_f = np.array([0.01], dtype=np.float64)
+    act_f = np.array([True])
+    st_tot = _MockTotalFieldState(np.zeros((1, 1, 1, 2), dtype=np.float64), idx_f, w_f)
+    st_inc = _MockIncrementFieldState(np.zeros((1, 1, 1, 2), dtype=np.float64), idx_f, w_f)
+    st_none = _MockNoGridFieldState(idx_f, w_f)
+    phi_ref = 0.01 * 0.75 / 0.125
+    for xp_mod in (np, jnp):
+        fn_phi = (
+            cg_op.max_voxel_volume_fraction
+            if xp_mod is np
+            else jax.jit(cg_op.max_voxel_volume_fraction, static_argnames=("xp",))
+        )
+        pm, vm, am = jax.tree.map(xp_mod.asarray, (p_f, vols_f, act_f))
+        phi_tot = float(fn_phi(jax.tree.map(xp_mod.asarray, st_tot), vm, am, pm, xp=xp_mod))
+        phi_inc = float(fn_phi(jax.tree.map(xp_mod.asarray, st_inc), vm, am, pm, xp=xp_mod))
+        phi_none = float(fn_phi(jax.tree.map(xp_mod.asarray, st_none), vm, am, pm, xp=xp_mod))
+        assert abs(phi_tot - phi_ref) < 1e-15
+        assert abs(phi_inc - phi_ref) < 1e-15
+        assert phi_none == 0.0
 
 
 def _cg_host_rollout(spec, *, observe=True):
@@ -1024,4 +1070,73 @@ def test_cell_growth_reference2_buffered_dilution_vs_quad_decimal_and_plants(mon
     assert not any(f.startswith("growth_") for f in m_ng.STATE_TYPE._fields)
     assert not any(f.startswith("growth_") for f in m_ng.LAYOUT_TYPE._fields)
     assert not any(f.startswith("growth_") for f in m_ng.CONTROL_TYPE._fields)
+
+    # --- Sub-ULP dilution-work telescoping & ledger closure (2^-54 pL/s over 32 s:
+    #     2 x 16 s vs 32 x 1 s half-step grids, NumPy composite + compiled CPU JAX).
+    import jax.numpy as jnp
+
+    rate_sub = 2.0**-54
+    raw_sub_coarse = _cg_grounded_phase2b_world(
+        v_cell=1.0,
+        area_m2=1e-11,
+        cap_F=1e-13,
+        v_m0=0.0,
+        area_coupling="explicit",
+        volume_rate=rate_sub,
+        area_rate=0.0,
+        with_continuum=False,
+        capacitance_accounting="dissipated_heat",
+        dt=32.0,
+        end_time=32.0,
+    )
+    raw_sub_fine = _cg_grounded_phase2b_world(
+        v_cell=1.0,
+        area_m2=1e-11,
+        cap_F=1e-13,
+        v_m0=0.0,
+        area_coupling="explicit",
+        volume_rate=rate_sub,
+        area_rate=0.0,
+        with_continuum=False,
+        capacitance_accounting="dissipated_heat",
+        dt=2.0,
+        end_time=32.0,
+    )
+    spec_sub_coarse = parse_spec(raw_sub_coarse)
+    spec_sub_fine = parse_spec(raw_sub_fine)
+    osm_sub = sum(raw_sub_coarse["model"]["cells"][0]["initial_amount_fmol"].values())
+    temp_sub = raw_sub_coarse["model"]["temperature_K"]
+    w_sub_ref = -1e-3 * R_GAS * temp_sub * osm_sub * math.log1p(2.0**-49)
+
+    model_sub = get_model(spec_sub_coarse.model)
+    st_np_c, p_np_c, _ = _cg_host_rollout(spec_sub_coarse, observe=False)
+    st_np_f, p_np_f, _ = _cg_host_rollout(spec_sub_fine, observe=False)
+    for st_np, p_np in ((st_np_c, p_np_c), (st_np_f, p_np_f)):
+        assert float(st_np.growth_volume_increment_pL[0]) == 2.0**-49
+        w_np = float(st_np.growth_volume_work_pJ[0])
+        assert math.isclose(w_np, w_sub_ref, rel_tol=2e-12, abs_tol=0.0)
+        assert abs(float(model_sub.balances(st_np, p_np)["energy"])) <= 1e-18
+    assert float(st_np_c.growth_volume_work_pJ[0]) == float(st_np_f.growth_volume_work_pJ[0])
+
+    # Compiled CPU JAX half-steps (one JIT compilation shared across 2 x 16 s and 32 x 1 s).
+    st0_sub, p0_sub = model_sub.initial_values(spec_sub_coarse)
+    op_sub = next(o for o in model_sub.splits if o.LAW_ID == cg_op.LAW_ID)
+    ctrl_batch = cs.control_values(spec_sub_coarse, np.array([0.0]))
+    ctrl0_sub = type(ctrl_batch)(*(np.asarray(v)[0] for v in ctrl_batch))
+    st_j0, p_j0, ctrl_j0 = jax.tree.map(jnp.asarray, (st0_sub, p0_sub, ctrl0_sub))
+    step_sub_j = jax.jit(lambda s, h: model_sub._half_step(op_sub, s, h, ctrl_j0, p_j0, xp=jnp))
+    bal_sub_j = jax.jit(lambda s: model_sub.device_balances(s, p_j0)["energy"])
+    jax_works = []
+    for n_half, h_val in ((2, 16.0), (32, 1.0)):
+        st_j = st_j0
+        h_j = jnp.asarray(h_val, dtype=jnp.float64)
+        for _ in range(n_half):
+            st_j, ok_j = step_sub_j(st_j, h_j)
+            assert bool(ok_j)
+        assert float(st_j.growth_volume_increment_pL[0]) == 2.0**-49
+        w_j = float(st_j.growth_volume_work_pJ[0])
+        assert math.isclose(w_j, w_sub_ref, rel_tol=2e-12, abs_tol=0.0)
+        assert abs(float(bal_sub_j(st_j))) <= 1e-18
+        jax_works.append(w_j)
+    assert jax_works[0] == jax_works[1] == float(st_np_f.growth_volume_work_pJ[0])
 

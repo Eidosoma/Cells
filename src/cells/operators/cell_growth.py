@@ -660,9 +660,14 @@ def _port_cell_weight_matrix(spec, field_decl) -> np.ndarray:
 def max_voxel_volume_fraction(state, volumes_c, active_c, p, *, xp):
     """Maximum local cellular volume fraction phi_vol(v, t) = V_vox^-1 sum_{p} w_{p,v} V_port(p)
     across all continuum voxels; 0.0 when no continuum field is composed."""
-    if "field_voxel_volume_pL" not in type(p)._fields or p.growth_port_cell_weights.shape[0] == 0:
+    if not hasattr(p, "field_voxel_volume_pL") or p.growth_port_cell_weights.shape[0] == 0:
         return xp.asarray(0.0, dtype=xp.float64)
-    _, nz, ny, nx = state.field_amount_fmol.shape
+    field_grid = getattr(state, "field_amount_fmol", None)
+    if field_grid is None:
+        field_grid = getattr(state, "field_amount_increment_fmol", None)
+    if field_grid is None:
+        return xp.asarray(0.0, dtype=xp.float64)
+    _, nz, ny, nx = field_grid.shape
     n_vox = nx * ny * nz
     act_vol = xp.where(active_c, volumes_c, 0.0)
     port_vol = xp.matmul(p.growth_port_cell_weights, act_vol)  # [P]
@@ -1027,12 +1032,10 @@ def cell_volume_change_pJ(n_sc, v0_c, v1_c, p, active_c, *, xp):
 
 def _capacitance_exact_branch(operands, *, xp):
     """Exact branch when a free node gains > RATIO_ABOVE times its capacitance in one half-step."""
-    state, q, dc, bound = operands
+    state, q, dc, c_new, bound = operands
     n, o = q.active.size, q.outside_active.size
     added = xp.where(q.membrane_active, dc, 0.0)
-    q1 = adapter.refresh_field(
-        q._replace(membrane_capacitance=q.membrane_capacitance + dc), bound, xp=xp
-    )
+    q1 = adapter.refresh_field(q._replace(membrane_capacitance=c_new), bound, xp=xp)
     held = q.field_fixed[n:] & bound.reservoir
     ok = xp.all(xp.where(held & insertion_v1._gains_above(q, dc, xp=xp)[n:], q.boundary_V == 0, True))
     phi0 = adapter.node_potentials(state, q, xp=xp)
@@ -1040,21 +1043,20 @@ def _capacitance_exact_branch(operands, *, xp):
     v0 = adapter.patch_voltages(phi0, q, xp=xp)
     v1 = adapter.patch_voltages(phi1, q1, xp=xp)
     c = xp.where(q.membrane_active, q.membrane_capacitance, 0.0)
+    c1 = xp.where(q.membrane_active, c_new, 0.0)
     squares = 0.5e12 * (c * (v1 - v0) ** 2 + added * v1**2)
     plates0 = scatter(-c * v0, xp.zeros(o), (q.membrane_outside,), xp=xp)
-    plates1 = scatter(-(c + added) * v1, xp.zeros(o), (q.membrane_outside,), xp=xp)
+    plates1 = scatter(-c1 * v1, xp.zeros(o), (q.membrane_outside,), xp=xp)
     return squares, xp.where(held, plates1 - plates0, 0.0), ok
 
 
-def _capacitance_change(state, q, dc, bound, *, xp):
+def _capacitance_change(state, q, dc, c_new, bound, *, xp):
     """Exact cancellation-free fixed-charge capacitance expansion (Design §2.3):
     returns (image_C [outside], squares_pJ [membrane], cap_mag_pJ [membrane], ok)."""
     n, o = q.active.size, q.outside_active.size
     phi0 = adapter.node_potentials(state, q, xp=xp)
     v0 = adapter.patch_voltages(phi0, q, xp=xp)
-    q1 = adapter.refresh_field(
-        q._replace(membrane_capacitance=q.membrane_capacitance + dc), bound, xp=xp
-    )
+    q1 = adapter.refresh_field(q._replace(membrane_capacitance=c_new), bound, xp=xp)
     c_act = xp.where(q.membrane_active, q.membrane_capacitance, 0.0)
     dc_act = xp.where(q.membrane_active, dc, 0.0)
     s = dc_act * v0
@@ -1077,7 +1079,7 @@ def _capacitance_change(state, q, dc, bound, *, xp):
 
     extreme = xp.any(~q.field_fixed & insertion_v1._gains_above(q, dc, xp=xp))
     idle = (xp.zeros_like(squares), xp.zeros(o, dtype=xp.float64), xp.asarray(True))
-    operands = (state, q, dc, bound)
+    operands = (state, q, dc, c_new, bound)
     if xp is np:
         sq_ex, img_ex, ok_ex = _capacitance_exact_branch(operands, xp=np) if extreme else idle
     else:
@@ -1137,7 +1139,8 @@ def grow_half_step(state, h, control, p, view, *, xp):
     v_inc_raw = state.growth_volume_increment_pL
     v_inc_ok = xp.isfinite(v_inc_raw) & (v_inc_raw >= 0.0)
     valid &= xp.all(xp.where(active_c, v_inc_ok, True))
-    v_old_raw = p.volume + xp.where(v_inc_ok, v_inc_raw, 0.0)
+    safe_v_inc_old = xp.where(v_inc_ok, v_inc_raw, 0.0)
+    v_old_raw = p.volume + safe_v_inc_old
     v_old_ok = xp.isfinite(v_old_raw) & (v_old_raw > 0.0)
     valid &= xp.all(xp.where(active_c, v_old_ok, True))
 
@@ -1153,7 +1156,14 @@ def grow_half_step(state, h, control, p, view, *, xp):
     dv_ok = xp.isfinite(dv_raw) & (dv_raw >= 0.0)
     valid &= xp.all(dv_ok)
     dv = xp.where(dv_ok, dv_raw, 0.0)
-    v_new_raw = safe_v_old + dv
+    # Form the next volume increment once and reconstruct v_new = p.volume + safe_v_inc_new so
+    # validity, dilution gauge work, dilute-cap checks, and the stored state/ledger share the
+    # exact same representable volume endpoints (telescoping cleanly even for sub-ULP dv).
+    v_inc_new_raw = safe_v_inc_old + dv
+    v_inc_new_ok = xp.isfinite(v_inc_new_raw) & (v_inc_new_raw >= 0.0)
+    valid &= xp.all(xp.where(active_c, v_inc_new_ok, True))
+    safe_v_inc_new = xp.where(v_inc_new_ok, v_inc_new_raw, safe_v_inc_old)
+    v_new_raw = p.volume + safe_v_inc_new
     v_new_ok = xp.isfinite(v_new_raw) & (v_new_raw > 0.0)
     valid &= xp.all(xp.where(active_c, v_new_ok, True))
     safe_v_new = xp.where(active_c & v_new_ok, v_new_raw, safe_v_old)
@@ -1194,6 +1204,33 @@ def grow_half_step(state, h, control, p, view, *, xp):
     dc_patch = xp.where(dc_patch_ok, dc_patch_raw, 0.0)
     du_chan = xp.where(du_chan_ok, du_chan_raw, 0.0)
 
+    # Form next area/capacitance increments once and reconstruct endpoints from declared
+    # anchors so validity, capacitance field refresh, and stored state agree bitwise.
+    a_inc_raw = state.membrane_area_increment_m2
+    a_inc_ok = xp.isfinite(a_inc_raw)
+    valid &= xp.all(xp.where(active_m, a_inc_ok, True))
+    safe_a_inc_old = xp.where(a_inc_ok, a_inc_raw, 0.0)
+    a_inc_new_raw = safe_a_inc_old + da_patch
+    a_inc_new_ok = xp.isfinite(a_inc_new_raw)
+    valid &= xp.all(xp.where(active_m, a_inc_new_ok, True))
+    safe_a_inc_new = xp.where(a_inc_new_ok, a_inc_new_raw, safe_a_inc_old)
+    a_new_raw = p.membrane_area + safe_a_inc_new
+    a_new_ok = xp.isfinite(a_new_raw) & (a_new_raw > 0.0)
+    valid &= xp.all(xp.where(active_m, a_new_ok, True))
+
+    c_inc_raw = state.membrane_capacitance_increment_F
+    c_inc_ok = xp.isfinite(c_inc_raw)
+    valid &= xp.all(xp.where(active_m, c_inc_ok, True))
+    safe_c_inc_old = xp.where(c_inc_ok, c_inc_raw, 0.0)
+    c_inc_new_raw = safe_c_inc_old + dc_patch
+    c_inc_new_ok = xp.isfinite(c_inc_new_raw)
+    valid &= xp.all(xp.where(active_m, c_inc_new_ok, True))
+    safe_c_inc_new = xp.where(c_inc_new_ok, c_inc_new_raw, safe_c_inc_old)
+    c_new_raw = p.membrane_capacitance + safe_c_inc_new
+    c_new_ok = xp.isfinite(c_new_raw) & (c_new_raw > 0.0)
+    valid &= xp.all(xp.where(active_m, c_new_ok, True))
+    safe_c_new = xp.where(active_m & c_new_ok, c_new_raw, view.membrane_capacitance)
+
     # Exact chemical volume-dilution work Psi_cell(n; V_old -> V_new).
     n_sc = p.amount_reference + state.amount_increment
     psi_step, psi_mag, psi_ok = cell_volume_change_pJ(
@@ -1204,7 +1241,9 @@ def grow_half_step(state, h, control, p, view, *, xp):
     # Exact fixed-charge capacitance relaxation energy (guaranteed dc_patch >= 0 and finite).
     bound = adapter.inner_layout(p)
     moving_cap = xp.any(dc_patch > 0.0)
-    image, squares, cap_mag, cap_exact = _capacitance_change(state, view, dc_patch, bound, xp=xp)
+    image, squares, cap_mag, cap_exact = _capacitance_change(
+        state, view, dc_patch, safe_c_new, bound, xp=xp
+    )
     image = xp.where(moving_cap, image, 0.0)
     squares = xp.where(moving_cap, squares, 0.0)
     cap_mag = xp.where(moving_cap, cap_mag, 0.0)
@@ -1229,10 +1268,10 @@ def grow_half_step(state, h, control, p, view, *, xp):
     valid &= xp.isfinite(max_phi) & (max_phi <= p.growth_max_dilute_volume_fraction)
 
     new = state._replace(
-        growth_volume_increment_pL=state.growth_volume_increment_pL + dv,
+        growth_volume_increment_pL=safe_v_inc_new,
         growth_booked_volume_pL=state.growth_booked_volume_pL + dv,
-        membrane_area_increment_m2=state.membrane_area_increment_m2 + da_patch,
-        membrane_capacitance_increment_F=state.membrane_capacitance_increment_F + dc_patch,
+        membrane_area_increment_m2=safe_a_inc_new,
+        membrane_capacitance_increment_F=safe_c_inc_new,
         population_abundance_increment=state.population_abundance_increment + du_chan,
         growth_inserted_area_m2=state.growth_inserted_area_m2 + da_patch,
         growth_inserted_capacitance_F=state.growth_inserted_capacitance_F + dc_patch,
