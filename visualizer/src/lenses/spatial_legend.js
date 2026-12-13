@@ -115,7 +115,7 @@ export function legendOf(view) {
     ...(marks ? marks.items : []),
     ...(field ? field.items : []),
     ...(recorded ? [{ label: colouring ? "Recorded shape: glossy" : "A shape the run records: smooth and glossy", swatch: `sp-simulated${form}`, passive: true }] : []),
-    ...(drawnAs ? [{ label: colouring ? "Illustration: not a run" : "Illustration: not a run. Matte, with fine rings", swatch: `sp-context${form}`, passive: true }] : []),
+    ...(drawnAs ? [{ label: colouring ? "Illustration: not a run" : "Illustration: not a run. Matte, with fine rings", swatch: `sp-context${form}`, passive: true, held: true }] : []),
     ...(all.some((shape) => shape.kind === "surface") ? [{ label: colouring ? "A surface: flat faces" : "A surface: flat faces between recorded vertices", swatch: `sp-surface${form}`, passive: true }] : []),
     ...(seeThrough ? [{ label: colouring ? "See-through: glass" : "See-through: glass, to show what lies inside", swatch: "sp-see", passive: true }] : []),
     ...(junctions ? [{ label: colouring ? "A junction: a band" : "A junction: a band on the edge two cells share", swatch: `sp-junction${form}`, passive: true }] : []),

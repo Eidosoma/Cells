@@ -1235,7 +1235,7 @@ export function bodyLegend(view) {
   const first = `${ILLUSTRATION}. ${many ? "The bodies are" : "The body is"} the viewer's model of ${says.species}, moved as the run recorded.`, last = "The run's own recorded shapes are a press away: “Drawn as” on the card.";
   const guess = guessed ? `${GUESSED}.` : null, shown = scene.display ? [displayWords(scene.display, view.colouring)] : [];
   return {
-    items: [{ label: `${ILLUSTRATION}. The viewer's model of ${says.species}`, swatch: "sp-model", passive: true }],
+    items: [{ label: `${ILLUSTRATION}. The viewer's model of ${says.species}`, swatch: "sp-model", passive: true, held: true }], // held in view (legend.js)
     // A level or beads shown: what they stand for, and what is not drawn (these words stay in view with the colour's key).
     // The threads' forms and the bundle are said among the notes (section 19.6): the note at the legend's foot keeps to the marks.
     stays: [first, ...(guess ? [guess] : []), ...(says.mounts ? [says.mounts] : []), ...shown, last],

@@ -1588,10 +1588,14 @@ export function waterWords(fields, states) {
       ? `The water is drawn as opaque wherever it has a value, whatever its level (${why}).`
       : `The water is drawn as opaque as its level to the power ${power}, its level a value's share of the scale's most, so that where it is used it clears: where a quarter is gone it is ${Math.round(100 * 0.75 ** power)}% as opaque. The power is ${why}; the picture's own, no amount.`);
   }
-  const field = states[0]?.guest.field, side = field ? fields.thinnestOf(field) : null, unit = states[0]?.arm.run.view?.coordinates?.length_unit ?? "";
-  const far = side ? ` ${number(WATER.near.length * side)} ${unit} away (half the box's thinnest side)` : " some way off";
-  lines.push(`Near the eye the water is drawn thinner, from ${Math.round(100 * WATER.near.floor)}% of its opaqueness at the eye to all of it${far}; close up, a line of sight takes less water, at the closest no more than ${Math.round(100 * thinWater(0).most)}%, and less of it lies over a body, so that the cells near the eye keep their own colours and the water further off its own: the picture's own.`);
+  lines.push(`Near the eye the water is drawn thinner, from ${Math.round(100 * WATER.near.floor)}% of its opaqueness at the eye to all of it${nearFar(fields, states)}; close up, a line of sight takes less water, at the closest no more than ${Math.round(100 * thinWater(0).most)}%, and less of it lies over a body, so that the cells near the eye keep their own colours and the water further off its own: the picture's own.`);
   return lines;
+}
+
+/** How far from the eye the volume is drawn whole (WATER.near.length of the box's thinnest side), in the run's unit, for the legend. */
+function nearFar(fields, states) {
+  const field = states[0]?.guest.field, side = field ? fields.thinnestOf(field) : null, unit = states[0]?.arm.run.view?.coordinates?.length_unit ?? "";
+  return side ? ` ${number(WATER.near.length * side)} ${unit} away (half the box's thinnest side)` : " some way off";
 }
 
 /**
@@ -1611,6 +1615,8 @@ export function eatenWords(fields, states) {
     lines.push(`How opaque and how deep a colour a cell is drawn follows its sum against the scale's end, to the power ${EATEN.power}: the most any cell takes over ${stretch}, every body together (${number(ends.group)}${unit}); with a body chosen or the picture close, the most one body takes (${number(ends.body)}${unit}, the middle of the ${ends.bodies} bodies' own), so that one body's track is seen. The picture's own, no amount.`);
     if (guest.eatenChoice.chosen) lines.push(`The body chosen is drawn in blue on its own scale (${number(ends.own ?? 0)}${unit}), every other body's lighter, in the warm scale.`);
   }
+  // As the water is (section 20.10, item 5): thinner near the eye, and capped close up.
+  lines.push(`Near the eye the cloud is drawn thinner, as the water is, from ${Math.round(100 * WATER.near.floor)}% of its opaqueness at the eye to all of it${nearFar(fields, states)}; close up, a line of sight takes less of it, at the closest no more than ${Math.round(100 * thinWater(0).most)}%: the picture's own.`);
   return lines;
 }
 
