@@ -1003,7 +1003,7 @@ npm run check:flux          # flux in the Cell view: nothing flows as the page o
 npm run check:origin        # the origin-of-life view on the page: playing, the levels, the timeline, the card, the legend's note (CASE=main|phone|address|pair)
 npm run check:laws          # Laws star atlas and flight (CASE=stars|stars-phone), bridges (atlas|atlas-phone), shelves and other entrances (main|address|phone|gone|text)
 npm run check:machine       # a machine's closer view: Look closer, the turn and its speed, a part's panel and door, the way back (CASE=main|address|reduced; WIDTH, HEIGHT, THEME, FRAMES=1)
-npm run check:all           # every real-click check once, four at a time, with a table of what passed and summary.json (--only PATTERN, --jobs N, --out DIR, --list)
+npm run check:all           # every real-click check once, four at a time, with a table of what passed and summary.json (--only PATTERN, --jobs N, --out DIR, --list, --spatial-rows DIR)
 node tools/check_names.mjs --dirs BEFORE AFTER NAME...   # whether two runs of a scenario held the same checks (numbers set aside)
 npm run serve -- --no-proteins   # the page as it is when the species' own proteins are not published beside it
 npm run shot -- --out /tmp/shot.png --query "lens=engine&select=num.imex" --theme dark
@@ -1241,9 +1241,12 @@ rebuilt from the repository alone (the run files are made from the frozen eviden
 A site release is made from the same staged folder, which it only reads (section 10 of that
 document):
 
-- `node tools/stage_site.mjs --staged out/publish-vNN --site SITE --id vNN --compress --files out/cells-architecture.files.json`
+- `node tools/make_site_packages.mjs --out out/site-packages-vNN` makes the replay packages the
+  site's list names (`data/site/packages.json`), and
+  `node tools/stage_site.mjs --staged out/publish-vNN --site SITE --id vNN --compress --files out/cells-architecture.files.json --packages out/site-packages-vNN`
   writes `SITE/r/vNN/` once: the page wrapped, its `root.html`, the files, three.js and the
-  fonts (`vendor/fonts/`), `release.json` and compressed copies;
+  fonts (`vendor/fonts/`), the replay packages under `packages/` (section 11 of that document),
+  `release.json` and compressed copies;
 - `node tools/check_site.mjs --site SITE --id vNN` holds that a visit asks no other host;
 - `node tools/stage_site.mjs --site SITE --id vNN --release` moves the pointer;
 - the release is recorded in `artifacts.json` and the commit tagged, then `--retain 3 --remove`.
@@ -1328,7 +1331,11 @@ all 112 runs, in 341 files).
    the page as the landing's cards list it and holds what each address fetches beside the
    page to `tools/references/fetches.json`; `landing-wide`, `landing-720`,
    `landing-phone`, `landing-narrow` and `landing-retry` hold the landing
-   (`tools/check_landing.mjs`).
+   (`tools/check_landing.mjs`). The spatial replay's check (`tools/check_spatial.mjs`) runs as
+   ten parts side by side, `spatial-pages` to `spatial-many` (`--only '^spatial'` runs them
+   all), on packages made once before them (`tools/lib/spatial_parts.mjs`); the rows they
+   say are held against `tools/references/spatial_rows.json`, every row in exactly one part,
+   none twice and none lost (`--spatial-rows DIR` writes it again from a run of every part).
 5. `npm run export`
 6. Publish `out/cells-architecture.html` with every file listed in
    `out/cells-architecture.files.json` beside it, under the same relative paths

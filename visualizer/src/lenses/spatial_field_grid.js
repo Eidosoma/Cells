@@ -15,9 +15,11 @@
 //                carries the key of what it holds; a key that is not the playhead's own is never drawn as the
 //                playhead's: until the playhead's rows are held, the picture drawn last stands, said with the time it is
 //                of (`stale`, `heldAt`), or, where none of this epoch was drawn, the look of loading. Nor is a saved row
-//                its run's whole check has not held (spatial_checks.js, `held`) ever drawn: the last held picture, or
-//                the look of loading, stands there, said "being checked", and nothing of the row is read for the card
-//                until it is held; a run the check refused draws nothing of its field.
+//                its run's whole check has not held (spatial_checks.js, `held`) ever drawn: the newest saved row at or
+//                before the playhead that the check holds is drawn there, as saved, said with the time it was saved at
+//                and "being checked" (`behind`, VIEWER_AND_PACKAGER.md, section 19.12), the look of loading only where the
+//                check holds none, and nothing of the playhead's row is read for the card until it is held; a run the
+//                check refused draws nothing of its field.
 //   GRID_COMMON  the shader's one rule for a value at a place (spGrid): a cell's own value in the cell, nothing blended;
 //                a `sample_only` node's value in the region nearest it, nothing blended (the legend says it is known at
 //                its node only); `linear` nodes blended in the cell between eight nodes; and between two saved times the
@@ -37,8 +39,11 @@ import { number } from "./spatial_words.js";
 export const NONE = -3.0e38;
 /** The reader's budget for a field shown, in bytes (contract.js: grid_limits.held). */
 export const BUDGET = 256 * 1024 * 1024;
-/** The ways a grid's values lie between its places, for the shader: a cell's, a `sample_only` node's, a `linear` node's. */
-export const MODES = Object.freeze({ cell: 0, nearest: 1, linear: 2 });
+/**
+ * The ways a grid's values lie between its places, for the shader: a cell's, a `sample_only` node's, a `linear` node's;
+ * and a grid of cells drawn smoothly between the cells' middles, the picture's own (section 19.11).
+ */
+export const MODES = Object.freeze({ cell: 0, nearest: 1, linear: 2, smooth: 3 });
 
 /** A grid's mode: cells, nodes known at the node only, or nodes blended between. */
 export const modeOf = (grid) => (grid.values_at === "cell" ? MODES.cell : grid.between === "linear" ? MODES.linear : MODES.nearest);
@@ -86,8 +91,30 @@ float spGridAt(ivec3 c, out bool ok) {
   ok = true;
   return mix(a, b, uSpGridU);
 }
+// Cells drawn smoothly between their middles (the picture's own): the cell a place is in gives whether it has a value;
+// its value is blended from the eight cells' middles about it, held at the box's edge; where one of them has none, the
+// cell's own value. Every value lies between the cells' own, never past them.
+float spGridSmooth(vec3 g, out bool ok) {
+  float own = spGridAt(ivec3(floor(g)), ok);
+  if (!ok) return 0.0;
+  ivec3 last = uSpGridFrom + uSpGridSize - 1;
+  vec3 m = g - 0.5;
+  ivec3 i0 = clamp(ivec3(floor(m)), uSpGridFrom, max(uSpGridFrom, last - 1));
+  vec3 f = clamp(m - vec3(i0), 0.0, 1.0);
+  float v = 0.0;
+  for (int n = 0; n < 8; n++) {
+    ivec3 o = ivec3(n & 1, (n >> 1) & 1, (n >> 2) & 1);
+    vec3 w = mix(vec3(1.0) - f, f, vec3(o));
+    bool one;
+    float value = spGridAt(min(i0 + o, last), one);
+    if (!one) return own;
+    v += w.x * w.y * w.z * value;
+  }
+  return v;
+}
 float spGrid(vec3 p, out bool ok) {
   vec3 g = (p - uSpGridLow) / uSpGridStep;
+  if (uSpGridMode == 3) return spGridSmooth(g, ok);
   if (uSpGridMode == 0) return spGridAt(ivec3(floor(g)), ok);
   if (uSpGridMode == 1) return spGridAt(ivec3(floor(g + 0.5)), ok);
   ivec3 last = uSpGridFrom + uSpGridSize - 1;
@@ -133,6 +160,7 @@ export class GridSource {
     this.whole = false; // whether the drawings need the whole box (a volume, a level surface, a turned slice), or a slab
     this.slab = null; // the slice's slab: its axis and the place it crosses it, in the field's frame
     this.member = 0; // the member drawn, for a field that lists members
+    this.smooth = true; // a grid of cells drawn smoothly between the cells' middles (the picture's own), else each cell its own value
     this.over = null; // where the reader's budget made the level coarser: { factor, bytes, budget } of the level asked
     this.budget = BUDGET; // the reader's budget for this field, in bytes (a check may lower it)
     this.lastRead = null; // the last read's want and answer: { key, result }
@@ -152,6 +180,11 @@ export class GridSource {
     this.uniforms.uSpGridA.value = this.uniforms.uSpGridB.value = this.empty;
     this.levels = Math.max(1, this.levelList.length);
     this.state = { status: "none" }; // what the picture shows now: { status: "drawn" | "loading" | "none", why, ... }
+  }
+
+  /** The shader's way between a grid's places: a grid of cells drawn smoothly between their middles where `smooth` (the view's own), else as the grid says. */
+  modeFor(grid) {
+    return grid.values_at === "cell" && this.smooth ? MODES.smooth : modeOf(grid);
   }
 
   /** The factor of each level, finest first (the reader's `fieldLevels`). */
@@ -264,8 +297,11 @@ export class GridSource {
 
   /**
    * Ask the reader for what `wanted` needs (prepareField, within the budget): one read at a time. A want that comes while
-   * one is in flight cancels it by its signal (what it read late is let go, not held) and is read once it has stopped, the
-   * latest only. Resolves once the read in flight and any after it end.
+   * one is in flight is read once that one has ended, the latest only. Where the page is not playing (a seek, a pause, a
+   * slice moved) the read in flight is cancelled by its signal (what it read late is let go, not held); while it plays it
+   * runs to its end, and what it read is drawn as a picture of its own time until the playhead's own is held (catchUp):
+   * a read stopped at every new saved time would never end while the play moves faster than a read (section 19.11).
+   * Resolves once the read in flight and any after it end.
    */
   request(wanted) {
     if (wanted.status === "times") {
@@ -276,7 +312,7 @@ export class GridSource {
     if (this.reading) {
       if (this.reading.key !== wanted.key) {
         this.after = wanted;
-        this.reading.stop.abort(); // no longer the playhead's: stopped, and nothing it reads late is kept
+        if (!this.guest.playing?.()) this.reading.stop.abort(); // no longer the playhead's: stopped, and nothing it reads late is kept
       }
       return this.reading.promise;
     }
@@ -284,7 +320,15 @@ export class GridSource {
     // the store's budget left as it is, and the store lets go of the least lately used past the budget, so that what is
     // held stays flat over a long play. Never while a read is in flight: none is.
     const need = this.run.fieldNeeds(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box });
-    if (need.status === "grid") this.run.releaseField(this.field.field_id, { keep: need.resources });
+    if (need.status === "grid") {
+      // While the page plays, the rows the last read ended with are kept too, until the next frame draws them (catchUp).
+      const keep = [...need.resources], done = this.readWant;
+      if (done && done !== wanted && done.status === "grid" && this.guest.playing?.()) {
+        const was = this.run.fieldNeeds(this.field.field_id, done.time, { side: done.side, level: done.level, box: done.box });
+        if (was.status === "grid") keep.push(...was.resources);
+      }
+      this.run.releaseField(this.field.field_id, { keep });
+    }
     const stop = new AbortController();
     const promise = this.run
       .prepareField(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box, budget: this.budget, signal: stop.signal })
@@ -294,6 +338,7 @@ export class GridSource {
         // A read cancelled by a newer want says nothing of this want: it is not kept as the last read, so that this time,
         // asked for again, is read again and never said to have no value.
         if (result?.status !== "cancelled") this.lastRead = { key: wanted.key, result };
+        if (result?.status === "read") this.readWant = wanted; // a picture of its own time, for catchUp while the play moves on
         const next = this.after;
         this.after = null;
         return next ? this.request(next) : result;
@@ -325,13 +370,20 @@ export class GridSource {
     const checks = this.guest.checks;
     if (checks && !checks.held(this.run, this.field.field_id, wanted.time, wanted.side)) {
       const refused = checks.refused(this.run);
-      // Not held yet: the picture drawn last (of rows the check held), said with the time it is of; never of a run refused.
-      if (!refused && this.stale(wanted, "checking")) return this.state;
+      // Not held yet: the newest saved row at or before the playhead the check holds, drawn as saved (`behind`: read
+      // first where the card lacks it, `reads` for the lens), else the picture drawn last (of rows the check held), said
+      // with the time it is of; never of a run refused.
+      const reads = refused ? (this.behindWant = null) : this.behind(wanted);
+      if (!refused && this.stale(wanted, "checking")) {
+        this.state.reads = reads;
+        return this.state;
+      }
       this.forget();
       const state = (this.unchecked ??= { status: "loading", why: "checking", reason: null });
       state.status = refused ? "none" : "loading";
       state.why = refused ? "refused" : "checking";
       state.reason = refused ? "The reader's whole check refused this run: nothing of it is drawn." : "Its saved row is drawn once the reader's whole check of the run has held it.";
+      state.reads = reads;
       state.wanted = wanted;
       state.sampleTime = wanted.sampleTime;
       state.nextTime = wanted.nextTime;
@@ -347,21 +399,14 @@ export class GridSource {
         return this.state;
       }
       if (!this.held(wanted)) {
-        // Being read: the picture drawn last, said with the time it is of; else the look of loading. Nothing waits for it.
+        // Being read: the picture drawn last, said with the time it is of (or a later one read meanwhile, catchUp); else
+        // the look of loading. Nothing waits for it.
+        this.catchUp(wanted);
         if (this.stale(wanted, "reading")) return this.state;
         this.state = { status: "loading", wanted };
         return this.state;
       }
-      // Each saved row the want needs, by its own key: one the card holds already (the later row of the pair before, as
-      // play moves on) is kept and not read again; only the row it lacks is read.
-      const rows = wanted.r1 >= 0 ? [wanted.r0, wanted.r1] : [wanted.r0];
-      const rowKeys = rows.map((row) => `${wanted.rows}#${row}`), slots = [-1, -1];
-      rowKeys.forEach((rowKey, k) => {
-        const at = this.textures.findIndex((held) => held?.rowKey === rowKey);
-        if (at >= 0 && !slots.includes(at)) slots[k] = at;
-      });
-      rowKeys.forEach((_, k) => slots[k] < 0 && (slots[k] = [0, 1].find((slot) => !slots.includes(slot))));
-      const read = rows.map((row, k) => (this.textures[slots[k]]?.rowKey === rowKeys[k] ? null : this.readRow(slots[k], wanted, row, rowKeys[k])));
+      const read = this.putRows(wanted);
       if (read.some((one) => one && one.status !== "read")) {
         // Still loading once its read has ended: said as no value, so that the view never waits for it again and again.
         // Not while the run's whole check runs: it lets go of the rows it has read (the reader's scale round), and so of
@@ -374,23 +419,10 @@ export class GridSource {
         if (readAlready) this.lastRead = { key: wanted.key, result: { status: "unread", reason: this.state.reason } };
         return this.state;
       }
-      const first = this.textures[slots[0]], grid = wanted.grid, step = grid.spacing.map((s) => s * wanted.factor), base = this.guest.base;
-      this.slotA = slots[0];
-      this.slotB = rowKeys.length > 1 ? slots[1] : slots[0];
-      u.uSpGridA.value = this.textures[this.slotA].texture;
-      u.uSpGridB.value = this.textures[this.slotB].texture;
-      u.uSpGridLow.value.set(grid.low[0] - base[0], grid.low[1] - base[1], grid.low[2] - base[2]);
-      u.uSpGridStep.value.set(step[0], step[1], step[2]);
-      u.uSpGridSize.value.set(first.size[0], first.size[1], first.size[2]);
-      u.uSpGridFrom.value.set(first.low[0], first.low[1], first.low[2]);
-      u.uSpGridMode.value = modeOf(grid);
-      u.uSpGridTwo.value = rows.length > 1 ? 1 : 0;
-      this.key = wanted.key;
-      this.factor = wanted.factor;
-      this.box = { size: first.size, low: first.low };
-      this.guest.checks?.rowDrawn?.(this.run); // for a measuring tool: when a held row was first drawn
+      this.useRows(wanted);
     }
     u.uSpGridU.value = uniformsU(wanted);
+    u.uSpGridMode.value = this.modeFor(wanted.grid); // the way between cells as chosen now (one number)
     this.factor = wanted.factor;
     // What the picture shows, written in place: nothing is made at a frame.
     const state = this.drawnState ?? (this.drawnState = { status: "drawn" });
@@ -401,11 +433,143 @@ export class GridSource {
     state.nextTime = wanted.nextTime;
     state.shownAs = wanted.shownAs;
     state.u = uniformsU(wanted);
-    // The time this picture is of: what a later frame says where its own rows are not held yet (`stale`).
-    const at = this.drawnAt ?? (this.drawnAt = { epoch: null, member: 0, time: 0, side: "at", how: null, shownAs: undefined, level: 0, box: null, whole: false, slab: null });
-    Object.assign(at, { epoch: wanted.epoch, member: wanted.member, time: wanted.shownAs ?? wanted.time, side: wanted.shownAs !== undefined ? "at" : wanted.side, how: wanted.how, level: wanted.level, box: wanted.box, whole: wanted.whole, slab: wanted.slab });
+    this.markDrawn(wanted);
     this.state = state;
     return state;
+  }
+
+  /**
+   * Each saved row a want needs to the card, by its own key: one the card holds already (the later row of the pair before,
+   * as play moves on) is kept and not read again; only the row it lacks is read. Returns the reader's answer for each row
+   * read (null where the card held it); `slots` kept for `useRows`.
+   */
+  putRows(wanted) {
+    const rows = wanted.r1 >= 0 ? [wanted.r0, wanted.r1] : [wanted.r0];
+    const rowKeys = rows.map((row) => `${wanted.rows}#${row}`), slots = [-1, -1];
+    rowKeys.forEach((rowKey, k) => {
+      const at = this.textures.findIndex((held) => held?.rowKey === rowKey);
+      if (at >= 0 && !slots.includes(at)) slots[k] = at;
+    });
+    rowKeys.forEach((_, k) => slots[k] < 0 && (slots[k] = [0, 1].find((slot) => !slots.includes(slot))));
+    this.putSlots = { slots, two: rows.length > 1 };
+    return rows.map((row, k) => (this.textures[slots[k]]?.rowKey === rowKeys[k] ? null : this.readRow(slots[k], wanted, row, rowKeys[k])));
+  }
+
+  /** The rows `putRows` wrote, drawn: the textures, the grid's place and step, and the key of what they hold. */
+  useRows(wanted) {
+    const u = this.uniforms, { slots, two } = this.putSlots;
+    const first = this.textures[slots[0]], grid = wanted.grid, step = grid.spacing.map((s) => s * wanted.factor), base = this.guest.base;
+    this.slotA = slots[0];
+    this.slotB = two ? slots[1] : slots[0];
+    u.uSpGridA.value = this.textures[this.slotA].texture;
+    u.uSpGridB.value = this.textures[this.slotB].texture;
+    u.uSpGridLow.value.set(grid.low[0] - base[0], grid.low[1] - base[1], grid.low[2] - base[2]);
+    u.uSpGridStep.value.set(step[0], step[1], step[2]);
+    u.uSpGridSize.value.set(first.size[0], first.size[1], first.size[2]);
+    u.uSpGridFrom.value.set(first.low[0], first.low[1], first.low[2]);
+    u.uSpGridMode.value = this.modeFor(grid);
+    u.uSpGridTwo.value = two ? 1 : 0;
+    this.key = wanted.key;
+    this.factor = wanted.factor;
+    this.box = { size: first.size, low: first.low };
+    this.guest.checks?.rowDrawn?.(this.run); // for a measuring tool: when a held row was first drawn
+  }
+
+  /** The time the picture drawn is of: what a later frame says where its own rows are not held yet (`stale`). */
+  markDrawn(wanted) {
+    const at = this.drawnAt ?? (this.drawnAt = { epoch: null, member: 0, time: 0, side: "at", how: null, shownAs: undefined, level: 0, box: null, whole: false, slab: null });
+    Object.assign(at, { epoch: wanted.epoch, member: wanted.member, time: wanted.shownAs ?? wanted.time, side: wanted.shownAs !== undefined ? "at" : wanted.side, how: wanted.how, level: wanted.level, box: wanted.box, whole: wanted.whole, slab: wanted.slab });
+  }
+
+  /**
+   * While the playhead's rows are being read: a saved row read since the picture drawn last, nearer the playhead, takes
+   * its place, said with the time it was saved at (`stale`, as the picture drawn last is): the earlier saved row of what
+   * the last read ended with, as saved (no blend toward the later one). Played on, the read in flight is not stopped by
+   * each new time (`request`), so that the field keeps up with the play a read behind; never a time past the playhead,
+   * never rows the run's whole check has not held, and never another shape's rows.
+   */
+  catchUp(wanted) {
+    const done = this.readWant, at = this.drawnAt, checks = this.guest.checks;
+    if (!done || done.status !== "grid" || done.key === this.key || done.epoch !== wanted.epoch || done.member !== wanted.member) return;
+    if (at && !this.sameShape(at, done)) return;
+    if (done.level !== wanted.level || JSON.stringify(done.box) !== JSON.stringify(wanted.box) || done.whole !== wanted.whole || done.slab !== wanted.slab) return;
+    // Its earlier saved row as saved: a picture of the time that row was saved at.
+    const saved = { ...done, time: done.shownAs ?? done.sampleTime ?? done.time, side: "at", how: "saved", u: 0, shownAs: undefined };
+    const time = saved.time, now = wanted.shownAs ?? wanted.time;
+    if (!at && time > now + 1e-9) return; // a row read ahead of the playhead (readAhead) waits for the playhead
+    // Nearer the playhead than the picture drawn last, on its side of it (as play goes, forwards or back), never past it.
+    if (at && Math.abs(now - time) >= Math.abs(now - at.time)) return;
+    if (at && Math.sign(now - time) !== Math.sign(now - at.time) && time !== now) return;
+    if (checks && !checks.held(this.run, this.field.field_id, saved.time, saved.side)) return;
+    if (!this.held(done)) return; // its bricks let go meanwhile
+    const read = this.putRows(done);
+    if (read.some((one) => one && one.status !== "read")) {
+      this.forget(); // a texture the picture drew may have been written in part: the look of loading, never a part of two
+      return;
+    }
+    this.useRows(done);
+    this.uniforms.uSpGridU.value = 0;
+    this.markDrawn(saved);
+  }
+
+  /**
+   * While the run's whole check runs and the playhead's rows are not held yet (VIEWER_AND_PACKAGER.md, section 19.12): the
+   * newest saved row at or before the playhead that the check holds (RunChecks.heldBefore) is drawn as saved, said with the
+   * time it was saved at (`stale`, "checking"), where the picture drawn last is of an earlier time, or of none; never a
+   * row past the playhead, never one the check has not held, never another level, box or slab. Where the card lacks its
+   * bricks, returns its want for the lens to read (GridSource.request), the row read last drawn meanwhile where it is newer
+   * (catchUp); else the row the playhead reaches next among those the check holds, where the card lacks it and nothing is
+   * being read (`readAhead`), so that it is drawn at once as the playhead passes it; else null.
+   */
+  behind(wanted) {
+    const checks = this.guest.checks, now = wanted.shownAs ?? wanted.time, at = this.drawnAt, fieldId = this.field.field_id;
+    const time = checks?.heldBefore?.(this.run, fieldId, now) ?? null;
+    if (time === null) this.behindWant = null;
+    // The picture drawn is of that time, or of a later one at or before the playhead the check holds: it stands.
+    const stands = time !== null && this.key !== null && at && at.epoch === wanted.epoch && at.member === wanted.member && this.sameShape(at, wanted) && at.time >= time && at.time <= now && checks.held(this.run, fieldId, at.time, at.side);
+    if (time !== null && !stands) {
+      const saved = (this.behindWant = this.savedAt(wanted, time, this.behindWant));
+      if (saved && saved.key !== this.key) {
+        if (!this.held(saved)) {
+          // Its bricks being read: meanwhile the saved row read last, where it is newer than the picture drawn and held, is
+          // drawn as saved (catchUp), so that a play that holds a newer row before each read ends still moves on.
+          this.catchUp(wanted);
+          return saved;
+        }
+        const read = this.putRows(saved);
+        if (read.some((one) => one && one.status !== "read")) {
+          this.forget(); // a texture the picture drew may have been written in part: the look of loading, never a part of two
+          return saved;
+        }
+        this.useRows(saved);
+        this.uniforms.uSpGridU.value = 0;
+        this.markDrawn(saved);
+      }
+    }
+    return this.readAhead(wanted, now);
+  }
+
+  /** The row the playhead reaches next among those the check holds (RunChecks.heldAfter), to read now: its want, or null. */
+  readAhead(wanted, now) {
+    if (this.reading) return null; // one read at a time: the row behind the playhead goes first
+    const time = this.guest.checks?.heldAfter?.(this.run, this.field.field_id, now) ?? null;
+    if (time === null) return (this.aheadWant = null);
+    const next = (this.aheadWant = this.savedAt(wanted, time, this.aheadWant));
+    if (!next || next.key === this.key || this.lastRead?.key === next.key) return null;
+    return this.held(next) ? null : next;
+  }
+
+  /**
+   * What one saved time wants at the level, box and member the playhead's want has, as saved (one row, no weight), made
+   * apart from the playhead's (`want` keeps that one to move on in place): null where the time is in another epoch or its
+   * rows are not found. `kept`, one made before, is given back while it is the same time and shape.
+   */
+  savedAt(wanted, time, kept = null) {
+    if (kept && kept.time === time && kept.epoch === wanted.epoch && kept.member === wanted.member && this.sameShape(kept, wanted)) return kept;
+    const found = this.run.fieldRows(this.field.field_id, time, "at");
+    if (found.status !== "grid" || found.epoch_id !== wanted.epoch.epoch_id) return null;
+    const r0 = found.rows[0], rows = `${wanted.epoch.epoch_id}|${wanted.factor}|${JSON.stringify(wanted.box)}|${wanted.member}|${found.segment}`;
+    return { status: "grid", epoch: wanted.epoch, grid: wanted.grid, level: wanted.level, factor: wanted.factor, box: wanted.box, how: "saved", u: 0, sampleTime: time, nextTime: undefined, time, side: "at", member: wanted.member, segment: found.segment, r0, r1: -1, whole: wanted.whole, slab: wanted.slab, shownAs: undefined, rows, key: `${rows}#${r0},-1` };
   }
 
   /**
@@ -424,6 +588,7 @@ export class GridSource {
     state.wanted = wanted;
     state.heldAt = at.time;
     state.heldSide = at.side;
+    state.reads = null; // a saved row to read, while the check runs (behind): set by the draw that asks for it
     state.how = at.how;
     state.factor = this.factor;
     state.sampleTime = wanted.sampleTime;
@@ -536,6 +701,20 @@ function blank3D() {
  */
 export function gridRule(g, mode, box, fetch) {
   if (mode === MODES.cell) return fetch(g.map(Math.floor));
+  if (mode === MODES.smooth) {
+    // As the shader's spGridSmooth: blended between the eight cells' middles about the place, the cell's own where one has none.
+    const own = fetch(g.map(Math.floor));
+    if (own === null) return null;
+    const from = box.low, last = box.low.map((l, a) => l + box.size[a] - 1), m = g.map((c) => c - 0.5);
+    const i0 = m.map((c, a) => Math.min(Math.max(Math.floor(c), from[a]), Math.max(from[a], last[a] - 1))), f = m.map((c, a) => Math.min(1, Math.max(0, c - i0[a])));
+    let v = 0;
+    for (let n = 0; n < 8; n += 1) {
+      const o = [n & 1, (n >> 1) & 1, (n >> 2) & 1], value = fetch(i0.map((i, a) => Math.min(i + o[a], last[a])));
+      if (value === null) return own;
+      v += o.reduce((product, bit, a) => product * (bit ? f[a] : 1 - f[a]), 1) * value;
+    }
+    return v;
+  }
   if (mode === MODES.nearest) return fetch(g.map((c) => Math.floor(c + 0.5)));
   const from = box.low, last = box.low.map((l, a) => l + box.size[a] - 1);
   if (g.some((c, a) => c < from[a] - 1e-4 || c > last[a] + 1e-4)) return null;
@@ -576,7 +755,15 @@ bool spEnter(vec3 o, vec3 d, out float t0, out float t1) {
   return t1 > t0;
 }`;
 
-/** A see-through volume: front to back along the ray, each step's opacity the picture's own (uSpOpacity), its colour the value's. */
+/**
+ * A see-through volume: front to back along the ray, each step's opacity the picture's own (uSpOpacity), its colour the
+ * value's. The steps a pixel marches follow the length of its own ray inside the box: one and a half to a cell of the level
+ * read, along the ray (the cells it crosses, by the level's cell size, uSpGridStep), and never more than the box's whole
+ * diagonal's (uSpSteps, the most any ray of the box needs). A ray that grazes a corner crosses few cells and marches few
+ * steps; the diagonal's marches as many as before (section 18.23). Each step's opacity is that of its own length, so a
+ * ray's whole opacity is the same however many steps it takes; its colour, the values' mean along it, moves by the march's
+ * sum alone.
+ */
 export const VOLUME_FRAGMENT = `
 uniform float uSpOpacity;
 uniform int uSpSteps;
@@ -593,11 +780,12 @@ void main() {
   vec3 o = uSpEye, d = normalize(vSpRay - uSpEye);
   float t0, t1;
   if (uSpLoading > 0.5 || !spEnter(o, d, t0, t1)) discard;
-  float dt = (t1 - t0) / float(uSpSteps);
+  int steps = min(uSpSteps, max(1, int(ceil(1.5 * length(abs(d) * (t1 - t0) / uSpGridStep)))));
+  float dt = (t1 - t0) / float(steps);
   vec3 colour = vec3(0.0);
   float alpha = 0.0;
   for (int s = 0; s < 2048; s++) {
-    if (s >= uSpSteps || alpha > 0.98) break;
+    if (s >= steps || alpha > 0.98) break;
     vec3 p = o + d * (t0 + (float(s) + 0.5) * dt);
     bool ok;
     float v = spGrid(p, ok);

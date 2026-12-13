@@ -1,6 +1,7 @@
 # The container that serves the viewer's site (deploy/README.md), in two forms: `docker compose --profile http up`
 # behind a proxy that terminates HTTPS, or `--profile https up` with the server obtaining its own certificate.
-# An example, never started by the repository's tools. CELLS_SITE names the site folder (tools/stage_site.mjs writes it).
+# An example, never started by the repository's tools. CELLS_SITE names the site folder (tools/stage_site.mjs writes it);
+# CELLS_UNLISTED the folder of unlisted experiments beside it (tools/unlisted_experiment.mjs makes each one's folder).
 name: cells-site
 
 x-site: &site
@@ -21,6 +22,12 @@ x-site: &site
     - type: bind
       source: ${CELLS_SITE:?CELLS_SITE names the site folder}
       target: /srv/site
+      read_only: true
+    # The folder of unlisted experiments (docs/HOSTING_AND_API.md, section 11), read-only: one folder a UUID, each a play
+    # package the owner puts there. Outside the site folder, and never written by any tool of the site.
+    - type: bind
+      source: ${CELLS_UNLISTED:?CELLS_UNLISTED names the folder of unlisted experiments (an empty one where there are none)}
+      target: /srv/unlisted
       read_only: true
     # The server's own state (its certificates, in the https form) and its logs, in volumes of their own.
     - caddy-data:/data

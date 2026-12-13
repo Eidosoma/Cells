@@ -126,5 +126,31 @@ theorem ssprk_gain {z : ℝ} (hz : 0 ≤ z) (hu : z ≤ 1) :
     · intro h
       nlinarith [mul_nonneg hz (sub_nonneg.mpr hu), mul_nonneg hz (sq_nonneg z)]
 
+/-- For A ⇌ B with equal first-order rate coefficients, c is the step times that
+coefficient. The difference of the SSPRK one-way amounts gives the booked extent. -/
+theorem linear_pair_extent (a b c : ℝ) :
+    let d₁ := c * (a - b)
+    let a₂ := a - d₁
+    let b₂ := b + d₁
+    let offset := (d₁ + c * (a₂ - b₂)) / 4
+    let a₃ := a - offset
+    let b₃ := b + offset
+    let forward := c * (a + a₂ + 4 * a₃) / 6
+    let reverse := c * (b + b₂ + 4 * b₃) / 6
+    let extent := c * ((a - b) + (a₂ - b₂) + 4 * (a₃ - b₃)) / 6
+    forward - reverse = extent ∧ extent = (a - b) * c * (1 - c + 2 * c^2 / 3) := by
+  dsimp only
+  constructor <;> ring
+
+/-- A positive initial A − B gap gives a strictly positive extent at an admitted
+positive step. The relaxing concentration difference has scaled eigenvalue 2c. -/
+theorem linear_pair_extent_pos {a b c : ℝ} (hab : b < a) (hc : 0 < c) (hu : 2 * c ≤ 1) :
+    0 < (a - b) * c * (1 - c + 2 * c^2 / 3) := by
+  have hg := (ssprk_gain (by positivity : 0 ≤ 2 * c) hu).2.mpr (by positivity)
+  calc
+    0 < (a - b) * (1 - (1 - 2*c + (2*c)^2/2 - (2*c)^3/6)) / 2 :=
+      div_pos (mul_pos (sub_pos.mpr hab) (sub_pos.mpr hg)) (by norm_num)
+    _ = _ := by ring
+
 end
 end CellsProofs.Chemistry.ReactionSpectralBound

@@ -15,8 +15,11 @@ export async function gridRows(t) {
   const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT } = t;
   const LENS = `${VIEWER}.current`, ROOT_ = `${VIEWER}.shadowRoot`, F = `${LENS}.fields`;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const open = async (query) => {
-    await page("Page.navigate", { url: `${base}?lens=experiments&still=1&${query}` });
+  // The rows written for each cell's own value (before section 19.11 made the smooth way the view's own) open the solved
+  // level with it, as they were written for (`between=cells`); `own` opens it as the view would.
+  const cellsOwn = (query) => query.replace(/field=(solved-level(?:%3B[^&]*)?)/, (all, words) => (words.includes("between") ? all : `field=${words}%3Bbetween%3Dcells`));
+  const open = async (query, { own = false } = {}) => {
+    await page("Page.navigate", { url: `${base}?lens=experiments&still=1&${own ? query : cellsOwn(query)}` });
     await until(`Boolean(${VIEWER} && ${VIEWER}.current)`, 60000);
     await until(`${LENS}.id === "spatial" && (${LENS}.built || ${LENS}.failed)`, 60000);
     await atRest();
@@ -159,6 +162,41 @@ export async function gridRows(t) {
   await open(`${SOLVED}&time=0.25`);
   await picture("spatial-grid-slice");
 
+  // ---- 1b. A slice drawn smoothly between the cells' middles, the view's own (VIEWER_AND_PACKAGER.md, section 19.11): the
+  // field opened with no word of how; at the face between two cells with values (in the slice's plane, at the cells' middle
+  // across the other axis) the pixel is the scale's colour of the two cells' own values blended half and half, strictly
+  // between them, as the view's own rule gives it on the processor; the legend says it is the picture's own and the card
+  // offers each cell's own value; the address says nothing of it. Planted: the mosaic drawn while the legend says smooth.
+  const smoothAt = (place, left, right) =>
+    evaluate(`(() => {
+      const lens = ${LENS}, arm = lens.arms[0], guest = arm.scene.field, V3 = lens.root.position.constructor, hidden = [];
+      const under = (o) => { for (let p = o; p; p = p.parent) if (p === guest.group) return true; return false; };
+      lens.stage.scene.traverse((o) => { if ((o.isMesh || o.isLine || o.isPoints || o.isSprite) && o.visible && !under(o)) (hidden.push(o), (o.visible = false)); });
+      lens.stage.scene.updateMatrixWorld(true);
+      const p = new V3(${place[0]} - guest.base[0], ${place[1]} - guest.base[1], ${place[2]} - guest.base[2]).applyMatrix4(guest.group.matrixWorld).project(lens.stage.camera);
+      const gl = lens.stage.renderer.getContext(), x = Math.round(((p.x + 1) / 2) * gl.drawingBufferWidth), y = Math.round(((p.y + 1) / 2) * gl.drawingBufferHeight), out = new Uint8Array(4);
+      lens.stage.draw(); lens.stage.renderer.setRenderTarget(null); gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+      for (const o of hidden) o.visible = true;
+      lens.stage.invalidate?.();
+      const t = lens.timeOf(arm), of = (at) => arm.run.field(guest.field.field_id, at, t, lens.player.side, { level: 0, member: guest.source.member }).value ?? null;
+      const mine = guest.source.valueAt([${place.join(",")}]), colour = mine === null ? null : lens.fields.scale.at(mine, [0, 0, 0]).map((v) => Math.round(v * 255));
+      return { pixel: [out[0], out[1], out[2]], mine, colour, a: of([${left.join(",")}]), b: of([${right.join(",")}]) };
+    })()`);
+  const faces = [[-40, -10, 0], [-20, 10, 0], [0, -10, 0], [20, 10, 0], [-25, -15, 0], [15, 5, 0]].map((place, k) => (k < 4 ? [place, [place[0] - 5, place[1], 0], [place[0] + 5, place[1], 0]] : [place, [place[0], place[1] - 5, 0], [place[0], place[1] + 5, 0]]));
+  const smoothRead = async () => {
+    const found = [];
+    for (const [place, left, right] of faces) found.push(await smoothAt(place, left, right));
+    const blended = found.filter((one) => one.a !== null && one.b !== null && one.a !== one.b);
+    return { found, ok: blended.length >= 3 && blended.every((one) => one.mine !== null && Math.abs(one.mine - (one.a + one.b) / 2) <= 1e-4 * Math.abs(one.b - one.a) + 1e-6 && near(one.pixel, one.colour)) };
+  };
+  await open(`package=${GRID_PACKAGE}&field=solved-level%3Bacross%3Dz%3Bat%3D0&time=0.25`, { own: true });
+  const smoothNow = await smoothRead(), smoothWords = await legend(), smoothCard = await evaluate(`${ROOT_}.querySelector('select[aria-label="Between cells"]')?.value ?? null`);
+  check("grids: 1b. a slice of cells is drawn smoothly between the cells' middles, the view's own: at the face between two cells the scale's colour of their own values blended half and half, as the view's rule gives it; the legend says it is the picture's own, the card offers each cell's own value, and the address says nothing of it", smoothNow.ok && smoothWords.note.includes("Between the cells' middles the slice is blended from the cells about each place: the picture's own") && smoothCard === "smooth" && !/between=/.test((await address()) ?? ""), JSON.stringify({ found: smoothNow.found.slice(0, 3), card: smoothCard, address: await address() }));
+  await caught("the mosaic drawn while the legend says the slice is blended", async () => (await smoothRead()).ok, `(() => { for (const arm of ${LENS}.arms) { const source = arm.scene.field?.source; if (!source) continue; source.keptMode = source.modeFor; source.modeFor = (grid) => (grid.values_at === "cell" ? 0 : source.keptMode(grid)); } ${LENS}.show(true); return true; })()`, `(() => { for (const arm of ${LENS}.arms) { const source = arm.scene.field?.source; if (!source?.keptMode) continue; source.modeFor = source.keptMode; delete source.keptMode; } ${LENS}.show(true); return true; })()`);
+  await chooseOn("Between cells", "cells");
+  check("grids: 1b. each cell its own value is one choice away: “Between cells” set to the cells' own draws the face between two cells in one cell's colour, and the address carries it", (await address()) === "solved-level;at=0;between=cells" && !(await smoothRead()).ok, JSON.stringify({ address: await address() }));
+  await picture("spatial-grid-smooth");
+
   // ---- 2. Between two saved times, by the track's policy: linear within its largest gap, blended on the card, the
   // reader's own blend at each place; the card says the two saved times.
   await seek(0.375);
@@ -282,7 +320,7 @@ export async function gridRows(t) {
   await evaluate(`(() => { const input = ${ROOT_}.querySelector(".sp-field-opacity input"); input.value = "0.2"; input.dispatchEvent(new Event("input")); input.dispatchEvent(new Event("change")); })()`);
   await atRest();
   const thick = await volumeShot();
-  check("grids: 7. the visitor's opacity changes the picture, and the address carries it", thin !== thick && (await address()) === "solved-level;drawn=volume;opacity=0.2", JSON.stringify({ address: await address() }));
+  check("grids: 7. the visitor's opacity changes the picture, and the address carries it", thin !== thick && (await address()) === "solved-level;drawn=volume;opacity=0.2;between=cells", JSON.stringify({ address: await address() }));
   const middle = await screenOf(0, [-20, 0, 0]);
   await pressAt(middle);
   check("grids: 7. nothing is probed in a volume: a press on it chooses no place of the field", !/^spatial-field:/.test((await evaluate(`${VIEWER}.state.selected`)) ?? ""));
@@ -448,6 +486,61 @@ export async function gridRows(t) {
   check("grids: 16. a field's read never holds the bodies: with the field's rows slowed, 40 frames of play place every body at the playhead from its own rows at each (at least 30 times apart), none held for the field, while the field shows the picture drawn last or the look of loading", heldNot(unheld), JSON.stringify({ bodies: unheld.bodies, frames: unheld.frames.filter((_, k) => k % 8 === 0) }));
   const timeSaid = (found) => found.frames.filter((one) => one.field === "stale").every((one) => one.said?.[0] && one.said?.[1]) && found.frames.some((one) => one.field === "stale");
   check("grids: 16. while the field's rows are read, the picture drawn last is said with the time it is of, on the card and in the legend", timeSaid(unheld), JSON.stringify(unheld.frames.filter((one) => one.field === "stale").slice(0, 3)));
+  // A field keeps up with the play a read behind (VIEWER_AND_PACKAGER.md, section 19.11): each row read slower than the
+  // play passes a saved time (0.8 s a read; a saved time every 0.25 s of the run, played from 0 s at half speed: one
+  // every 0.5 s), the read in
+  // flight is not stopped by each new time, and what it read is drawn, said with its time: over the play the picture
+  // shown moves on (at least two times it is of, each later than the one before, none past the playhead), never standing
+  // at the first. Planted: the read in flight stopped at each new saved time (the rule before), so that none ever ends.
+  const keepUp = () =>
+    evaluate(`(async () => {
+      const lens = ${LENS}, arm = lens.arms[0], run = arm.run, guest = arm.scene.field, source = guest.source, frame = () => new Promise((done) => requestAnimationFrame(done));
+      const files = new Set(), bodies_ = new Set();
+      for (const time of [0, 0.25, 0.5, 0.75, 1]) {
+        const need = run.fieldNeeds("solved-level", time, { side: "at", level: 0, box: null });
+        if (need.status === "grid") for (const name of need.resources) files.add(name);
+        for (const id of run.tracks.keys()) run.touch(id, time, "at", bodies_, bodies_);
+      }
+      for (const name of bodies_) files.delete(name);
+      for (const name of files) run.store.release(name);
+      run.store.delay = (name) => (files.has(name) ? new Promise((done) => setTimeout(done, 800)) : null);
+      const frames = [], began = performance.now();
+      lens.player.speed = 0.5;
+      lens.player.play();
+      while (performance.now() - began < 3000 && lens.player.playing) {
+        await frame();
+        const state = source.state;
+        // The line in view under the field's scale (VIEWER_AND_PACKAGER.md, section 19.12): what the picture is of while it is
+        // not the time shown's, nothing once it is; in view without scrolling the legend.
+        const status = lens.chrome().legend.scale?.status ?? null, line = ${ROOT_}.querySelector("cells-legend .legend-scale-status"), box = line?.getBoundingClientRect(), legendBox = ${ROOT_}.querySelector("cells-legend")?.getBoundingClientRect();
+        const inView = !line || (box.top >= legendBox.top && box.bottom <= Math.min(legendBox.bottom, innerHeight) && box.height > 0);
+        frames.push({ shown: lens.shown.time, heldAt: state.stale ? state.heldAt : state.status === "drawn" ? lens.shown.time : null, stale: Boolean(state.stale), said: state.stale ? lens.fields.gridWords(arm, guest.field, guest.epoch).includes("shown as at " + state.heldAt + " s") : true, status, inView });
+      }
+      lens.player.pause();
+      run.store.delay = null;
+      return frames;
+    })()`);
+  const keptUp = (frames) => {
+    const times = [...new Set(frames.filter((one) => one.stale).map((one) => one.heldAt))];
+    const statusRight = (one) => (one.stale ? one.status === "Shown as at " + one.heldAt + " s: the time shown is being read" && one.inView : one.status === null || one.status === "Being read");
+    return times.length >= 2 && times.every((time, k) => k === 0 || time > times[k - 1]) && frames.every((one) => one.heldAt === null || one.heldAt <= one.shown + 1e-9) && frames.every((one) => one.said) && frames.every(statusRight);
+  };
+  await open(`${SOLVED}&time=0`);
+  const keeping = await keepUp();
+  await atRest();
+  check("grids: 16. a field keeps up with the play a read behind: each row read slower than the play passes a saved time, the picture shown moves on over the play, each time it is of later than the one before and none past the playhead, each said with its time, and in view under the field's scale", keptUp(keeping), JSON.stringify([...new Set(keeping.map((one) => `${one.shown.toFixed(3)}:${one.heldAt}`))].slice(0, 24)));
+  await open(`${SOLVED}&time=0`);
+  await evaluate(`(${LENS}.arms[0].scene.field.playing = () => false, true)`);
+  const keptPlanted = keptUp(await keepUp());
+  await open(`${SOLVED}&time=0`);
+  const keptAgain = keptUp(await keepUp());
+  check("grids: a planted fault is caught: the read in flight stopped at each new saved time while the page plays (the picture shown standing at the first)", !keptPlanted && keptAgain, JSON.stringify({ failedWithTheFault: !keptPlanted, heldAgain: keptAgain }));
+  await open(`${SOLVED}&time=0`);
+  await evaluate(`(() => { const lens = ${LENS}; lens.keptChrome = lens.chrome; lens.chrome = function () { const c = lens.keptChrome.call(this); if (c.legend?.scale) c.legend = { ...c.legend, scale: { ...c.legend.scale, status: null } }; return c; }; return true; })()`);
+  const statusPlanted = keptUp(await keepUp());
+  await open(`${SOLVED}&time=0`);
+  const statusAgain = keptUp(await keepUp());
+  check("grids: a planted fault is caught: the line under the field's scale left out while the picture shown is of an earlier time", !statusPlanted && statusAgain, JSON.stringify({ failedWithTheFault: !statusPlanted, heldAgain: statusAgain }));
   // The picture drawn last stands only where it covers what is drawn now: the slice moved (across z at 10 nm) while the
   // field's rows are read stands in the look of loading, never the picture of the slice before (whose textures hold no
   // value of the new one: the rule would draw it as no value, said as a held picture). Planted: the shape not compared.
@@ -511,8 +604,9 @@ export async function gridRows(t) {
  */
 async function checkRows(t) {
   const { page, evaluate, check, until, atRest, picture, VIEWER, WIDTH, HEIGHT, gridPixel, valued, blanked, near, drawn, legend, nowAt, panelFacts, seek, caught, middles, LENS, ROOT_ } = t;
+  const cellsOwn = (query) => query.replace(/field=(solved-level(?:%3B[^&]*)?)/, (all, words) => (words.includes("between") ? all : `field=${words}%3Bbetween%3Dcells`));
   const open = async (query) => {
-    await page("Page.navigate", { url: `${t.base}?lens=experiments&still=1&${query}` });
+    await page("Page.navigate", { url: `${t.base}?lens=experiments&still=1&${cellsOwn(query)}` });
     await until(`Boolean(${VIEWER} && ${VIEWER}.current)`, 60000);
     await until(`${LENS}.id === "spatial" && (${LENS}.built || ${LENS}.failed)`, 60000);
     await atRest();
@@ -529,7 +623,7 @@ async function checkRows(t) {
       C.slice = 0;
       C.gate = (run, check) => ${ROW}.gate(run, check);
       ${before}
-      v.showPackage(v.localPackage(${JSON.stringify(pkg)}));
+      v.showPackage(v.pagePackage(${JSON.stringify(pkg)}));
       v.current.setField(${JSON.stringify(field)});
       v.current.seek(${time});
       return true;
@@ -570,6 +664,17 @@ async function checkRows(t) {
     const state = (await drawn())[k].grid, words = (await nowAt())[k] ?? "", notes = (await legend()).note, on = await evaluate(`${LENS}.arms[${k}].scene.field.drawings.get("slice").uniforms.uSpLoading.value`);
     const same = pixels.length === found.length && found.every((one, n) => near(one.pixel, pixels[n], 3));
     return { ok: state?.status === "drawn" && state.stale && state.heldAt === heldAt && state.why === "checking" && state.key === key && on === 0 && same && words.includes(`shown as at ${heldAt} s`) && notes.includes(`The field shown is as at ${heldAt} s`), state, words, same };
+  };
+  /**
+   * The slice of arm k showing, while the playhead's saved rows are not held by the run's check, the newest saved row at or
+   * before the playhead that the check holds, of `heldAt`, as saved (section 19.12): its state stale, "checking", said
+   * with that time on the card and in the legend; each pixel the scale's colour of the reader's own value at that time.
+   */
+  const behindAt = async (k, heldAt) => {
+    const found = [];
+    for (const place of middles.slice(0, 8)) found.push(await gridPixel(k, place, { time: heldAt }));
+    const state = (await drawn())[k].grid, words = (await nowAt())[k] ?? "", notes = (await legend()).note, on = await evaluate(`${LENS}.arms[${k}].scene.field.drawings.get("slice").uniforms.uSpLoading.value`);
+    return { ok: state?.status === "drawn" && state.stale && state.heldAt === heldAt && state.why === "checking" && on === 0 && found.some((one) => one.value !== null) && found.every((one) => (one.value !== null ? valued(one) : blanked(one))) && words.includes(`shown as at ${heldAt} s`) && notes.includes(`The field shown is as at ${heldAt} s`), state, words, wrong: found.filter((one) => !(one.value !== null ? valued(one) : blanked(one))).slice(0, 2) };
   };
   const pixelsAt = async (k) => {
     const found = [];
@@ -642,7 +747,7 @@ async function checkRows(t) {
   const meanLine = await lineOf("solved");
   await seek(0.25);
   const meanLoading = await loadingAt(0);
-  check("grids: 15.9 while a run's check is held before any of its rows, the run plays: 30 frames place its bodies at the playhead (at least 20 times apart, none held); the card says the rows of the time shown are held first, and that the check reads the run's other data files before its fields' rows, with its store's own count of the run's data files fetched since the check began, of all of them, and that a field is drawn at a time once its rows are held, the bodies playing meanwhile; the field stands in the look of loading", meanwhile.placings >= 20 && meanwhile.shown >= 20 && meanwhile.waiting === 0 && meanwhile.held === 0 && /held so far, those of the time shown first \(the check reads the run's other data files before its fields' rows, and its store has fetched \d+ of the run's \d+ data files since the check began\)/.test(meanLine?.text ?? "") && (meanLine?.text ?? "").includes("the bodies play meanwhile") && meanLoading.ok, JSON.stringify({ meanwhile, line: meanLine?.text, loading: meanLoading.ok }));
+  check("grids: 15.9 while a run's check is held before any of its rows, the run plays: 30 frames place its bodies at the playhead (at least 20 times apart, none held); the card says the rows of the time shown are held first, and that the check reads the run's other data files first and the rows of the time shown before the tracks' rows, with its store's own count of the run's data files fetched since the check began, of all of them, and that a field is drawn at a time once its rows are held, the newest row held before it meanwhile, the bodies playing meanwhile; the field stands in the look of loading", meanwhile.placings >= 20 && meanwhile.shown >= 20 && meanwhile.waiting === 0 && meanwhile.held === 0 && /held so far, those of the time shown first \(the check reads the run's other data files first, and the rows of the time shown before the tracks' rows; its store has fetched \d+ of the run's \d+ data files since the check began\)/.test(meanLine?.text ?? "") && (meanLine?.text ?? "").includes("until then the newest saved row it holds before that time is drawn") && (meanLine?.text ?? "").includes("the bodies play meanwhile") && meanLoading.ok, JSON.stringify({ meanwhile, line: meanLine?.text, loading: meanLoading.ok }));
 
   // ---- 15.2 Part way (the rows of 0 and 0.25 s held, not that of 0.5 s): 0.25 s is drawn, each pixel the reader's own;
   // at 0.5 s, and at the blend between 0.25 and 0.5 s, the picture of 0.25 s stands, said as 0.25 s's (section 18.9:
@@ -688,10 +793,9 @@ async function checkRows(t) {
   // down when its scene is made again), the other run's still drawn; once the check ends, the reader's words and code.
   await heldOpen(gridPackage("level-wrong"), SOLVED_FIELD, 0.25, BEFORE_WRONG);
   const wrong = { reader: await reader(), at025: await drawnAt(0) };
-  const keyWrong = (await drawn())[0].grid?.key, pixelsWrong = await pixelsAt(0);
   await seek(WRONG_ROW.time);
-  wrong.atWrong = await staleAt(0, 0.25, keyWrong, pixelsWrong);
-  check("grids: 15.5 a planted fault in the level of the saved row at 0.75 s: before the check reaches that row, the rows before it are drawn (0.25 s, each pixel the reader's own), and at 0.75 s the picture of 0.25 s stands, said with its time, nothing of that row drawn", wrong.reader?.state === "checking" && wrong.reader.held >= 3 && wrong.at025.ok && wrong.atWrong.ok, JSON.stringify(wrong));
+  wrong.atWrong = await behindAt(0, WRONG_ROW.time - 0.25);
+  check("grids: 15.5 a planted fault in the level of the saved row at 0.75 s: before the check reaches that row, the rows before it are drawn (0.25 s, each pixel the reader's own), and at 0.75 s the newest row the check holds before it, 0.5 s's, is drawn as saved, each pixel the reader's own value then, said with its time, nothing of that row drawn", wrong.reader?.state === "checking" && wrong.reader.held >= 3 && wrong.at025.ok && wrong.atWrong.ok, JSON.stringify(wrong));
   // A body of the run chosen before the refusal: outlined (the outline stands apart from the arm's scene).
   const outlined = () => evaluate(`(${LENS}.outline?.state().shown ?? []).filter((hull) => hull.drawn).length`);
   await evaluate(`${VIEWER}.select("spatial:solved:body-0")`);
@@ -795,6 +899,68 @@ async function checkRows(t) {
   const notMoved = await firstRows({ notMoved: true }), againMoved = await firstRows();
   check("grids: a planted fault is caught: the ask not moved with the playhead", !notMoved.ok && againMoved.ok, JSON.stringify({ failedWithTheFault: !notMoved.ok, heldAgain: againMoved.ok, notMoved: notMoved.order }));
 
+  // ---- 15.11 A run played while its check runs (VIEWER_AND_PACKAGER.md, section 19.12). The check paced at the row's own
+  // gate (each row it holds, then 0.7 s), the run played from 0.25 s at a quarter speed while the check goes on: (a) the
+  // check is asked for the playhead's own rows first, then only rows ahead of it (the reader's `firstWants`), never the
+  // time before it as at rest; (b) each frame the field shows the newest saved row at or before the playhead the check
+  // holds (as of that frame or within a read of it, 300 ms), as saved, said with its time and "being checked", the look of loading only
+  // where it holds none, the playhead's own drawn level once held, never a time past the playhead; (c) the line under the
+  // field's scale says what the picture is of, in view. Planted, each caught: the rows at rest asked while it plays; the
+  // row behind the playhead left out (the picture drawn last, or the look of loading, stands); the line left out.
+  const PACED = `${ROW}.paced = 0; C.gate = (run, check) => { if (run.id !== "solved" || !check) return null; const n = check.held.get("solved-level")?.size ?? 0; if (n === ${ROW}.paced) return null; ${ROW}.paced = n; return new Promise((done) => setTimeout(done, 700)); };`;
+  const playedChecking = async (plant = "") => {
+    await heldOpen(GRID_PACKAGE, SOLVED_FIELD, 0.25, "null", PACED);
+    if (plant) await evaluate(plant);
+    return evaluate(`(async () => {
+      const lens = ${LENS}, arm = lens.arms[0], run = arm.run, source = arm.scene.field.source, frame = () => new Promise((done) => requestAnimationFrame(done));
+      const keyOf = new Map([0, 0.25, 0.5, 0.75, 1].map((time) => { const rows = run.fieldRows("solved-level", time, "at"); return [rows.segment + "\\n" + rows.rows[0], time]; }));
+      const frames = [], began = performance.now();
+      lens.player.speed = 0.25;
+      lens.player.play();
+      while (performance.now() - began < 6000 && lens.player.playing && lens.timeOf(arm) < 0.95) {
+        await frame();
+        const t = lens.timeOf(arm), held = [...(run.check?.held.get("solved-level") ?? [])].map((key) => keyOf.get(key)).filter((time) => time !== undefined);
+        const state = source.state, line = ${ROOT_}.querySelector("cells-legend .legend-scale-status"), box = line?.getBoundingClientRect(), legendBox = ${ROOT_}.querySelector("cells-legend")?.getBoundingClientRect();
+        frames.push({ at: performance.now(), t, checking: run.check?.state === "checking", wants: (run.firstWants ?? []).map((want) => want.time), newest: held.filter((time) => time <= t + 1e-9).reduce((a, b) => Math.max(a, b), -1), status: state.status, stale: Boolean(state.stale), why: state.why ?? null, heldAt: state.stale ? state.heldAt : null, said: lens.chrome().legend.scale?.status ?? null, line: line?.textContent ?? null, inView: Boolean(line) && box.height > 0 && box.top >= legendBox.top && box.bottom <= Math.min(legendBox.bottom, innerHeight) });
+      }
+      lens.player.pause();
+      return frames;
+    })()`);
+  };
+  const playedRight = (frames) => {
+    const during = frames.filter((one) => one.checking);
+    // (a) After the playhead's own, only rows ahead of where it was when the check was asked.
+    const asked = during.every((one) => one.wants.length >= 1 && one.wants.slice(1).every((time) => time > one.wants[0]));
+    // (b) The newest row held at or before the playhead, or one held since a read ago (300 ms: a row the check held is read
+    // for the picture once, unless the check left its files held), never older; or the playhead's own drawn level.
+    const shows = during.map((one, k) => {
+      if (one.status === "drawn" && !one.stale) return true;
+      if (one.newest < 0) return one.status === "loading" && one.why === "checking";
+      const then = [...during.slice(0, k + 1)].reverse().find((other) => other.at <= one.at - 300) ?? during[0];
+      return one.stale && one.why === "checking" && one.heldAt <= one.newest && one.heldAt >= then.newest;
+    });
+    const behind = during.filter((one) => one.stale && one.why === "checking").length;
+    const neverPast = frames.every((one) => one.heldAt === null || one.heldAt <= one.t + 1e-9);
+    // (c) The line, in view, of this frame's state or the one before.
+    const lineRight = during.every((one, k) => {
+      const words = one.stale ? `Shown as at ${one.heldAt} s: the time shown is being checked` : one.status === "loading" ? "Being checked: drawn once the run's check holds it" : null;
+      if (one.said !== words) return false;
+      return words === null || ((one.line === words || one.line === during[k - 1]?.said) && one.inView);
+    });
+    return { ok: during.length >= 20 && behind >= 5 && asked && shows.every(Boolean) && neverPast && lineRight, during: during.length, behind, asked, shows: shows.filter(Boolean).length, neverPast, lineRight };
+  };
+  const playedFrames = await playedChecking();
+  const played = playedRight(playedFrames);
+  check("grids: 15.11 a run played while its check runs, the check paced: it is asked for the playhead's own rows first, then only rows ahead of the playhead; each frame the field shows the newest saved row at or before the playhead the check holds, as saved, said with its time and \"being checked\" (the look of loading only where it holds none, the playhead's own drawn once held, never a time past the playhead); the line under the field's scale says it, in view", played.ok, JSON.stringify({ played, frames: playedFrames.filter((_, k) => k % 6 === 0).slice(0, 12).map((one) => [one.t.toFixed(3), one.wants.join("/"), one.newest, one.stale ? one.heldAt : one.status]) }));
+  const atRestPlayed = `(() => { const checks = ${LENS}.checks, real = checks.firstWants; checks.firstWants = function (run, shown) { const player = this.view.player, was = player.playing; player.playing = false; try { return real.call(this, run, shown); } finally { player.playing = was; } }; return true; })()`;
+  const behindLeftOut = `(() => { ${LENS}.arms[0].scene.field.source.behind = () => null; return true; })()`;
+  const lineLeftOut = `(() => { const lens = ${LENS}; lens.keptChrome = lens.chrome; lens.chrome = function () { const c = lens.keptChrome.call(this); if (c.legend?.scale) c.legend = { ...c.legend, scale: { ...c.legend.scale, status: null } }; return c; }; return true; })()`;
+  for (const [name, plant] of [["the rows at rest (the times either side) asked of a run's check while the run plays", atRestPlayed], ["the newest row the check holds at or before the playhead left out while the run plays (the picture drawn last, or the look of loading, stands)", behindLeftOut], ["the line under the field's scale left out while the run plays during its check", lineLeftOut]]) {
+    const failed = !playedRight(await playedChecking(plant)).ok, again = playedRight(await playedChecking()).ok;
+    check(`grids: a planted fault is caught: ${name}`, failed && again, JSON.stringify({ failedWithTheFault: failed, heldAgain: again }));
+  }
+  await evaluate(ungate);
+
   // ---- 15.8 On a phone's window in the dark theme: the card's line of a check under way, and of a run refused with its
   // reader's codes, stand whole in the window.
   await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
@@ -805,16 +971,26 @@ async function checkRows(t) {
     await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
     await atRest();
   };
+  // And the line of what the field shows (section 19.12) on the legend's toggle, the legend folded: in view, unscrolled.
+  const toggled = `(() => { const toggle = ${ROOT_}.querySelector("cells-legend .legend-toggle"), status = toggle?.querySelector(".legend-toggle-status"), box = status?.getBoundingClientRect(), folded = !${ROOT_}.querySelector("cells-legend")?.classList.contains("is-open"); return { folded, words: status?.textContent ?? null, inView: Boolean(box) && box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight }; })()`;
+  const toggleRight = (found) => found.folded && found.words === "Being checked: drawn once the run's check holds it" && found.inView;
   await heldOpen(GRID_PACKAGE, SOLVED_FIELD, 0.25, FIRST);
   await cardOpen();
   const narrowChecking = await evaluate(`(() => { const whole = ${whole}; return { line: whole('.sp-check[data-run="solved"][data-state="checking"]'), dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
+  narrowChecking.toggle = toggleRight(await evaluate(toggled));
   await picture("spatial-check-phone-checking");
   await unhold();
   await heldOpen(gridPackage("level-wrong"), SOLVED_FIELD, 0.25, "null");
   await cardOpen();
   const narrowRefused = await evaluate(`(() => { const whole = ${whole}; return { line: whole('.sp-check[data-run="solved"][data-state="refused"]'), codes: whole('.sp-check-problems[data-run="solved"]'), wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
   await picture("spatial-check-phone-refused");
-  check("grids: 15.8 on a phone's window in the dark theme, the card's line of a check under way, and of a run refused with the reader's codes, each stand whole in the window", Object.values(narrowChecking).every(Boolean) && Object.values(narrowRefused).every(Boolean), JSON.stringify({ narrowChecking, narrowRefused }));
+  check("grids: 15.8 on a phone's window in the dark theme, the card's line of a check under way, and of a run refused with the reader's codes, each stand whole in the window; while the check runs the line of what the field shows stands on the legend's toggle, the legend folded, in the window", Object.values(narrowChecking).every(Boolean) && Object.values(narrowRefused).every(Boolean), JSON.stringify({ narrowChecking, narrowRefused }));
+  await heldOpen(GRID_PACKAGE, SOLVED_FIELD, 0.25, FIRST, `const realChrome = v.current.constructor.prototype.chrome; v.current.constructor.prototype.chrome = function () { const c = realChrome.call(this); if (c.legend?.scale) c.legend = { ...c.legend, scale: { ...c.legend.scale, status: null } }; return c; };`);
+  const togglePlanted = toggleRight(await evaluate(toggled));
+  await heldOpen(GRID_PACKAGE, SOLVED_FIELD, 0.25, FIRST);
+  const toggleAgain = toggleRight(await evaluate(toggled));
+  check("grids: a planted fault is caught: the line of what the field shows left off the legend's toggle on a phone", !togglePlanted && toggleAgain, JSON.stringify({ failedWithTheFault: !togglePlanted, heldAgain: toggleAgain }));
+  await unhold();
   await evaluate(ungate);
   await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });

@@ -42,6 +42,68 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "fr89-repaired-reaction-parity": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.reversible_saturable_detailed_balance@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "7813b80b97baaff8c53555ad4c112ceb907eb836",
+      "record_revision": "80f78261289cf7a8b7d5ae956b24448ba0034ad8",
+      "sources": {
+        "Public law and reacting world": "docs/library/cells/operators/operator.local_species_reactions@1.md#L127",
+        "Signed net from the complete turnovers": "src/cells/operators/species_reactions.py#L2867",
+        "Step-scaled spectral bound": "src/cells/operators/species_reactions.py#L3031",
+        "Mixed-node heat choice": "src/cells/operators/species_reactions.py#L3324",
+        "Net rate and equilibrium derivative controls": "tests/unit/test_species_reactions.py#L816",
+        "Four-species mixed control": "tests/unit/test_species_reactions_halfstep.py#L1466",
+        "Species world fixture": "validation/tissue/species_reactions_fixtures.py#L50"
+      },
+      "record_inputs": {
+        "Haldane and mixed heat proofs": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+        "Equilibrium spectrum proof": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+        "Cases and publications": "lean/checks/data/saturable_reaction.json"
+      },
+      "driver": "lean/checks/saturable_reaction.py",
+      "record": "lean/PROGRESS.md#fr89-landed-replay"
+    },
+    "fr89-scaled-step-range": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.reversible_saturable_detailed_balance@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "7813b80b97baaff8c53555ad4c112ceb907eb836",
+      "record_revision": "80f78261289cf7a8b7d5ae956b24448ba0034ad8",
+      "sources": {
+        "Step-scaled rate over stock": "src/cells/operators/species_reactions.py#L2963",
+        "Compiled stage admission": "src/cells/operators/species_reactions.py#L3060",
+        "Signed extent and stage heat": "src/cells/operators/species_reactions.py#L3144",
+        "One-way amounts": "src/cells/operators/species_reactions.py#L3517",
+        "Composite runner": "src/cells/execution/runner.py#L469",
+        "Host overflow controls": "tests/unit/test_species_reactions.py#L1007",
+        "Compiled regression controls": "tests/unit/test_species_reactions_composition.py#L1223",
+        "Reaction layout fixture": "tests/unit/test_species_reactions_halfstep.py#L60",
+        "Species world fixture": "validation/tissue/species_reactions_fixtures.py#L50"
+      },
+      "record_inputs": {
+        "Equilibrium bound and signed extent": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+        "Rate and layout helpers": "lean/checks/saturable_reaction.py",
+        "Rate cases": "lean/checks/data/saturable_reaction.json"
+      },
+      "driver": "lean/checks/saturable_reaction_range.py",
+      "record": "lean/PROGRESS.md#fr89-landed-replay"
+    },
     "fr89-saturable-reaction-parity": {
       "kind": "engine",
       "models": [
@@ -5744,11 +5806,13 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "fr89-repaired-reaction-parity",
+          "fr89-scaled-step-range",
           "fr89-saturable-reaction-parity"
         ],
-        "result": "768 ordinary active observations and 128 disabled observations passed in NumPy and compiled CPU JAX. In the range control at capacity 10³⁰⁸ mM/s and share 2, both one-way turnovers fit in float64 but the signed net is +∞, NaN or −∞ at three finite states. Halving the capacity passed."
+        "result": "After D499, all 768 active and 128 disabled observations passed. NumPy and compiled CPU JAX matched the signed and one-way rates at both capacities for B = 3.96, 4.00 and 4.04 mM. At 10³⁰⁸ mM/s the previous +∞, NaN and −∞ became finite forward flux, exact zero and finite reverse flux. The equilibrium derivative test passed for shares 1 through 8."
       },
       "biology": {
         "status": "open",
@@ -5886,10 +5950,11 @@
       "id": "reaction-equilibrium-spectral-bound",
       "category": "reactions-and-binding",
       "title": "A sparse bound on passive reaction relaxation at equilibrium",
-      "statement": "For each nonzero real equilibrium mode of the passive network, the relaxation rate is nonnegative and bounded by the smaller of the trace and the largest species-row estimate. SSPRK(3,3) preserves neutral modes and contracts positive modes when the scaled rate is at most one and the step is positive.",
+      "statement": "For each nonzero real equilibrium mode of the passive network, the relaxation rate is nonnegative and bounded by the smaller of the trace and the largest species-row estimate. SSPRK(3,3) preserves neutral modes and contracts positive modes when the scaled rate is at most one and the step is positive. For a linear pair with equal coefficients, the integrated forward amount minus the reverse amount equals the signed extent. It is positive for A > B on the admitted positive step interval.",
       "assumptions": [
         "Effective stocks are positive, equilibrium one-way turnovers are nonnegative, and the perturbation satisfies the stoichiometric equilibrium eigen-equations.",
-        "The derivative of the rate prefactor cancels at zero affinity. The finite-step claim is about the equilibrium linearization."
+        "The derivative of the rate prefactor cancels at zero affinity. The finite-step claim is about the equilibrium linearization.",
+        "The explicit extent uses a single A ⇌ B reaction with equal first-order coefficients. Strict positivity requires A > B and 0 < 2c ≤ 1, where c is the half-step times the coefficient."
       ],
       "uses": [
         "saturable-reaction-balance"
@@ -5904,18 +5969,23 @@
           "CellsProofs.Chemistry.ReactionSpectralBound.row_energy_bound": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
           "CellsProofs.Chemistry.ReactionSpectralBound.mode_energy": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
           "CellsProofs.Chemistry.ReactionSpectralBound.rho_bound": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
-          "CellsProofs.Chemistry.ReactionSpectralBound.ssprk_gain": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean"
+          "CellsProofs.Chemistry.ReactionSpectralBound.ssprk_gain": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+          "CellsProofs.Chemistry.ReactionSpectralBound.linear_pair_extent": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+          "CellsProofs.Chemistry.ReactionSpectralBound.linear_pair_extent_pos": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean"
         },
         "sources": {
-          "Imported Mathlib finite Cauchy–Schwarz inequality, specialized to the stock and absolute stoichiometric weights": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L182"
+          "Imported Mathlib finite Cauchy–Schwarz inequality, specialized to the stock and absolute stoichiometric weights": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L182",
+          "Cells specializes the local SSPRK gain and proves the two-species extent by polynomial arithmetic": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean#L115"
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "fr89-repaired-reaction-parity",
+          "fr89-scaled-step-range",
           "fr89-saturable-reaction-parity"
         ],
-        "result": "Four equilibrium networks exercised both branches of the bound and a zero mode. The five-route Jacobian matched the independent dense form. Separately, at 100 fmol per stock, unit share, capacity 10³⁰⁶ mM/s and half-step 10⁻³⁰⁷ s, both complete turnovers are finite but their sum overflows. The exact hρ is 0.2. The public operator refuses."
+        "result": "The five-route Jacobian matched the dense reference. After D499 both CPU backends admitted the previously refused hρ = 0.2 step. All five execution modes matched seven admission and six transfer cases, including refusal at hρ = 4 and a positive 5 × 10⁻¹⁹ fmol transfer. Five complete one-tick runs gave the expected decisions and amounts."
       },
       "biology": {
         "status": "open",
@@ -5953,6 +6023,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "fr89-repaired-reaction-parity",
           "fr89-saturable-reaction-parity"
         ],
         "result": "A four-species nonreversing passive route had endpoint share −1.56789 × 10⁻⁵ pJ and stage heat +2.13334 × 10⁻⁵ pJ. Both CPU backends booked the stage value, and the public operator accepted. The mixed-node energy residual was at most 1.11 × 10⁻¹⁵ pJ."

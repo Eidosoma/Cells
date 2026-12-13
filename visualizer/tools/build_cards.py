@@ -61,12 +61,15 @@ READINGS_FORMAT = "cells.visualizer.experiment_cards_readings@1"
 # The engine's archives of its record, each with the file its words were taken from: its docs reset of 30 November
 # 2026 (D454, commit 20fd379cc) moved decisions D1 to D400 and the entries of 8 to 25 November out of
 # docs/DECISIONS.md and PROGRESS.md, word for word, and replaced docs/CURRENT_PLAN.md, whose text as it stood before
-# the reset its lead archived on 5 December 2026 (D471). A map source that names an archive is looked for, at a
-# revision before the archive existed, in the file it was taken from.
+# the reset its lead archived on 5 December 2026 (D471). On 11 December 2026 (main d88495f1a) the README's status
+# overview of 26 November moved to docs/STATUS.md, its words kept and only its links made relative to its new place. A
+# map source that names an archive is looked for, at a revision before the archive existed, in the file it was taken
+# from.
 ARCHIVED_FROM = {
     "docs/history/DECISIONS_D001_D400.md": "docs/DECISIONS.md",
     "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md": "PROGRESS.md",
     "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md": "docs/CURRENT_PLAN.md",
+    "docs/STATUS.md": "README.md",
 }
 SOURCE = ROOT / "data" / "replays" / "cards.source.json"
 READINGS = ROOT / "data" / "replays" / "cards.readings.json"

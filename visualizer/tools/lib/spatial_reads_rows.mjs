@@ -10,9 +10,10 @@ const MODEL = "rod-bacterium.ecoli";
 /**
  * Run the rows. `t` is what the check gives: { page, evaluate, check, until, atRest, picture, base, VIEWER }; `named`
  * the packages: `medium` (bodies-in-medium, 32 bodies), `many` (bodies-in-medium at 256 bodies, or null where the check
- * serves none: its row says it is skipped).
+ * serves none: its row says it is skipped); `sizes`, the sizes whose rows are run (the check's parts run the rows at 256
+ * bodies in a part of their own: tools/lib/spatial_parts.mjs).
  */
-export async function readsRows(t, { medium, many = null }) {
+export async function readsRows(t, { medium, many = null, sizes = [32, 256] }) {
   const { page, evaluate, check, until, atRest, picture, base, VIEWER } = t;
   const LENS = `${VIEWER}.current`;
   const open = async (query) => {
@@ -64,7 +65,7 @@ export async function readsRows(t, { medium, many = null }) {
   };
   const heldPlant = `(() => { const lens = ${LENS}; lens.realShow = lens.show; lens.show = function (jumped) { if (this.arms.some((arm) => arm.scene?.field?.source.reading)) { this.waiting = true; return; } return this.realShow.call(this, jumped); }; return true; })()`;
 
-  for (const [name, n] of [[medium, 32], [many, 256]]) {
+  for (const [name, n] of [[medium, 32], [many, 256]].filter(([, n]) => sizes.includes(n))) {
     if (!name) {
       console.log(`  skipped: reads: at ${n} bodies, the check serves no package of ${n} bodies (it is given one by CELLS_MEDIUM_256)`);
       continue;

@@ -274,8 +274,15 @@ class Picked {
     const binding = (view.bodies.bindingsOf?.(run)?.bodies ?? []).find((one) => one.turning.some((part) => part.entity === entityId));
     const part = binding?.turning.find((one) => one.entity === entityId);
     if (!part) return null;
-    const model = scene.model, machine = model?.machine ?? null;
-    return { entity: entityId, state: turningStateOf(run, part, binding.places), motor: motorOf(machine, machine?.drawn ? (model.motorParts?.(entityId) ?? null) : null), door: machineDoor(view.pageScene?.catalogue ?? null, machine) };
+    const model = scene.model, machine = model?.machine ?? null, state = turningStateOf(run, part, binding.places);
+    // Where its thread is drawn in its forms (section 19.6): its motor's turning as read from its recorded angle (the run's),
+    // and what its thread is drawn as (the picture's own), each said again as the playhead moves.
+    const p = scene.partIndex?.get(entityId);
+    if (model?.filament && p !== undefined && scene.motorWordsAt) {
+      state.push({ role: "sense", id: part.phase, place: null, label: "the run's", words: "Its motor, read from its recorded angle", read: (time, side) => scene.motorWordsAt(p, time, side) });
+      state.push({ role: "form", id: "", place: null, label: "the picture's own", words: "Its thread", read: (time, side) => scene.threadWordsAt(p, time, side) });
+    }
+    return { entity: entityId, state, motor: motorOf(machine, machine?.drawn ? (model.motorParts?.(entityId) ?? null) : null), door: machineDoor(view.pageScene?.catalogue ?? null, machine) };
   }
 
   /** The member chosen of a quantity that lists members (the lens's, its id), or null. */

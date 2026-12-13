@@ -154,6 +154,24 @@ const JUNCTION = { light: "#eef3f6", dark: "#d4dde3" };
 const WAY = { light: "#12283a", dark: "#e6edf3" };
 /** The second arm's tone, the card's (--sp-arm-1, spatial_card.js): in one space its shapes are drawn in it, the first arm's in the page's accent. */
 const SECOND_ARM = "#c5771f";
+
+/**
+ * What of the camera and the screen the frame's step (watch) last told the scenes and the words over the picture of,
+ * into `out` (VIEW_KEY numbers): where the camera stands, how it is turned, its projection (its field of view, its
+ * shape and the offset the cards' room gives the picture), the screen's size and the cards' room on the left. Its turn
+ * and its projection count too (VIEWER_AND_PACKAGER.md, section 19.12): a camera turned where it stands (its up brought
+ * back to the page's once a preset or the opening's own is left) left the words where the turn before would have put
+ * them, mid-picture.
+ */
+export const VIEW_KEY = 15;
+export function viewKey(camera, stage, out = new Float64Array(VIEW_KEY)) {
+  const p = camera.position, q = camera.quaternion, m = camera.projectionMatrix.elements;
+  out[0] = p.x, out[1] = p.y, out[2] = p.z, out[3] = q.x, out[4] = q.y, out[5] = q.z, out[6] = q.w;
+  out[7] = camera.fov, out[8] = m[0], out[9] = m[5], out[10] = m[8], out[11] = m[9];
+  out[12] = stage.width ?? 0, out[13] = stage.height ?? 0, out[14] = stage.cardsLeft ?? 0;
+  return out;
+}
+
 /**
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
@@ -171,10 +189,16 @@ export class SpatialLens {
    * viewer's own opening. `fetches`: what the page's fetch of the package's files waits for (spatial_fetch.js,
    * FetchWaits), said on the card; none for a folder the visitor chose, or a lens of other code.
    */
-  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, local = false, root = null, document = globalThis.document, species = [], machines = null, hints = false, fetches = null } = {}) {
+  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, local = false, unlisted = false, root = null, document = globalThis.document, species = [], machines = null, hints = false, fetches = null } = {}) {
     this.stage = stage;
     /** Whether the page is its own server's (tools/serve.mjs). On any other page a package marked private is refused. */
     this.local = local;
+    /**
+     * Whether this is an unlisted experiment's page, opened by its link (docs/HOSTING_AND_API.md, section 11; the owner's
+     * decision of 11 December 2026): the one package at its own address, which may be marked private or state no licence.
+     * Its card says what it is. On a public page the refusal stays whole.
+     */
+    this.unlisted = unlisted;
     this.labels = labels;
     this.id = "spatial";
     this.name = name;
@@ -256,9 +280,12 @@ export class SpatialLens {
       if (this.pkg.manifest) this.name = this.pkg.experiment.title || this.name;
       if (!this.pkg.level || this.pkg.blocked) return this.fail(this.pkg.blocked || "The package cannot be read.", this.pkg.problems);
       // A package that may not be staged is not played on a public page either, whatever else is true of it (section 13.1).
-      const refused = this.local ? null : stagingRefusal(this.pkg.manifest, "This package");
+      const refused = this.local || this.unlisted ? null : stagingRefusal(this.pkg.manifest, "This package");
       if (refused) return this.fail(refused);
-      this.runs = await Promise.all(this.pkg.runs.map((entry) => this.pkg.openRun(entry.run_id)));
+      // Each run given without the document its provenance names (its evidence: nothing of it is drawn), so that its bodies
+      // are drawn first; the run's whole check reads it before it says anything (the reader's evidence "later"; the view's
+      // third speed round), and the check's line says it is being read meanwhile (spatial_checks.js).
+      this.runs = await Promise.all(this.pkg.runs.map((entry) => this.pkg.openRun(entry.run_id, { evidence: "later" })));
       const unread = this.runs.find((run) => run.blocked);
       if (unread) return this.fail(`${unread.label}: ${unread.blocked}`, unread.problems);
       // A shape of a kind the picture has no class for (spatial_kinds.js), or a population's shape it cannot draw yet, is
@@ -447,7 +474,12 @@ export class SpatialLens {
       this.show(true);
     }
     this.checks.start(); // each run's whole check, once its first picture is drawn
-    this.onChrome?.();
+    // The package's first picture: its chrome after it is drawn, so that the bodies wait for no card (section 18.23). Arms
+    // the visitor chose since (a comparison, a run): at once, as before, so that no frame reads a card of the arms before
+    // (its table has a cell for each arm that was shown).
+    if (this.builtOnce) this.onChrome?.();
+    else this.chromeSoon();
+    this.builtOnce = true;
   }
 
   /**
@@ -566,7 +598,13 @@ export class SpatialLens {
   /** A path's colours are read: the frame is drawn again, and the legend's words follow. */
   pathPainted() {
     this.stage?.invalidate?.();
-    this.onChrome?.();
+    this.chromeSoon();
+  }
+
+  /** The chrome after a read that ended: once, after the next frame (the page's onChromeSoon); at once where the page gives none. */
+  chromeSoon() {
+    if (this.onChromeSoon) this.onChromeSoon();
+    else this.onChrome?.();
   }
 
   /**
@@ -691,7 +729,7 @@ export class SpatialLens {
       return Promise.resolve();
     }
     this.reading = true;
-    this.onChrome?.();
+    this.chromeSoon(); // "being read", after the next frame: the picture waits for no card
     const arms = this.arms, member = this.memberOf(id);
     this.colourRefusal = null;
     // Each arm's range (src/spatial/range.js): of a quantity of one number from the index, of the member chosen its own,
@@ -718,7 +756,7 @@ export class SpatialLens {
         this.colouring = { trackId: id, track, member, ranges, scale: this.scaleFor(track, ranges, member) };
         this.recolour();
       }
-      this.onChrome?.();
+      this.chromeSoon(); // a read that ended: once, after the next frame
     });
   }
 
@@ -919,6 +957,28 @@ export class SpatialLens {
     this.placeNote();
   }
 
+  /**
+   * The words over the picture (that the numbers are invented, that a body is the viewer's model) wrap within the room the
+   * page's cards leave, never wider, so that none stands behind a card (VIEWER_AND_PACKAGER.md, section 19.12): set where
+   * that room changed, never at a frame otherwise.
+   */
+  fitNotes() {
+    if (!this.stage) return;
+    this.noteRoom = this.noteRoomOf();
+    const { width = 0, insets = {}, cardsLeft = 0 } = this.stage ?? {}, free = Math.max(200, width - Math.max(insets.left || 0, cardsLeft) - (insets.right || 0) - 24);
+    for (const tag of this.tags ?? []) {
+      if (!String(tag.kind ?? "").includes("label-region") || !tag.element) continue;
+      tag.element.style.maxWidth = `${Math.round(free)}px`;
+      tag.width = tag.element.offsetWidth;
+      tag.height = tag.element.offsetHeight;
+    }
+  }
+
+  /** What the words over the picture are fitted to: the room, and where the cards on the left end (the stage's `cardsLeft`). */
+  noteRoomOf() {
+    return `${this.room()}/${this.stage?.cardsLeft ?? 0}`;
+  }
+
   /** What the opening view is fitted to: the page's size and what its cards cover. */
   room() {
     const { width, height, insets = {} } = this.stage;
@@ -934,9 +994,10 @@ export class SpatialLens {
     const stage = this.stage, camera = stage?.camera;
     if (!camera || !this.built) return;
     if (this.fitted && this.fitted.room !== this.room() && Math.abs(stage.rig.distance - this.fitted.distance) < 1e-6 && stage.rig.azimuth === 0 && stage.rig.polar === 1.12) this.fit();
-    const p = camera.position, seen = this.seen;
-    if (seen && seen[0] === p.x && seen[1] === p.y && seen[2] === p.z && seen[3] === camera.fov && seen[4] === stage.height) return;
-    this.seen = [p.x, p.y, p.z, camera.fov, stage.height];
+    if (this.noteRoom !== this.noteRoomOf()) this.fitNotes();
+    const now = viewKey(camera, stage, (this.viewNow ??= new Float64Array(VIEW_KEY))), seen = this.seen;
+    if (seen && now.every((value, k) => value === seen[k])) return;
+    this.seen = Float64Array.from(now);
     for (const arm of this.arms) arm.scene?.setView({ camera, height: stage.height, ratio: stage.renderer?.getPixelRatio?.() }); // drawn pixels to the page's (spatial_body.js, judge)
     this.placeNote();
     // While a body model is drawn the camera may come very near: the picture's words then keep one place of the screen (spatial_body.js, pin).
@@ -977,6 +1038,7 @@ export class SpatialLens {
     // Both then keep their place on the screen however near the camera comes (spatial_body.js, pin).
     const model = this.bodies.names(this.labels, new T.Vector3(0, this.noteRise(), 0));
     if (model) this.tags.push(model);
+    this.fitNotes(); // within the room the cards leave, from their first frame
     this.pinned = model ? [...this.tags] : null;
     this.seen = null;
     // Runs with no shape have nothing to draw: the picture says where their values are, and names no arm over nothing.
@@ -1047,10 +1109,7 @@ export class SpatialLens {
     const time = this.player.time, side = this.player.side;
     const moved = this.player.playing && !jumped && this.shown.time !== null && this.shown.side === "at" && side === "at" ? { from: this.shown.time, to: time } : null;
     const ready = this.arms.map((arm) => {
-      const needs = new Set(), keep = new Set(), at = this.timeOf(arm);
-      for (const id of arm.run.tracks.keys()) arm.run.touch(id, at, side, needs, keep);
-      // And the static arrays of each domain's epoch then (a surface's: what joins what, its vertices where they stand still).
-      for (const domain of arm.run.domains.values()) domain.touch(at, side, needs, keep);
+      const at = this.timeOf(arm), { needs, keep } = this.touched(arm, at, side);
       // And a field on a grid's bricks (spatial_field.js, FieldGuest.asks) and an exchange's stretch's rows
       // (spatial_exchange.js, ExchangeGuest.asks): asked for there, their resources kept, and never waited for here.
       this.fields.of(arm)?.asks(at, side, keep);
@@ -1082,6 +1141,26 @@ export class SpatialLens {
     if (this.exchanges.id) this.exchanges.sayTotals(); // a body's card says its total again where the stretch's rows changed
     this.readout();
     this.stage?.invalidate?.();
+  }
+
+  /**
+   * What an arm's own rows need at a time: every track's resources and the static arrays of each domain's epoch (a
+   * surface's: what joins what, its vertices where they stand still), as the reader's touch finds them: { needs, keep }.
+   * Asked of the reader at once (RunView.touchAll, the view's third speed round): it touches every track and domain only
+   * where the rows a frame needs can have changed since the frame's last call, and keeps what it kept then once each is
+   * found still read (one let go meanwhile asks again: a frame is never placed from rows let go). Its rule is the reader's
+   * own (touchKey): the same segment of every stream, on a saved row or between two as it stood, the chunks of the rows
+   * about the time, every domain's epoch and the side. A run whose reader gives no such call is touched whole.
+   */
+  touched(arm, at, side) {
+    const run = arm.run, needs = new Set(), keep = new Set();
+    if (typeof run.touchAll === "function") {
+      if (run.touchAll(at, side, needs, keep)) this.touchesSpared = (this.touchesSpared ?? 0) + 1;
+      return { needs, keep };
+    }
+    for (const id of run.tracks.keys()) run.touch(id, at, side, needs, keep);
+    for (const domain of run.domains.values()) domain.touch(at, side, needs, keep);
+    return { needs, keep };
   }
 
   /**
@@ -1181,8 +1260,12 @@ export class SpatialLens {
     const asked = (this.prefetched ??= new WeakMap()).get(run);
     if (asked !== undefined && Math.abs(ahead - asked) < this.player.speed * 0.25) return;
     this.prefetched.set(run, ahead);
-    for (const id of run.tracks.keys()) run.touch(id, ahead, "at", needs, keep);
-    for (const domain of run.domains.values()) domain.touch(ahead, "at", needs, keep);
+    // In a slot of its own ("ahead"), so that asking ahead does not make the next frame touch whole.
+    if (typeof run.touchAll === "function") run.touchAll(ahead, "at", needs, keep, "ahead");
+    else {
+      for (const id of run.tracks.keys()) run.touch(id, ahead, "at", needs, keep);
+      for (const domain of run.domains.values()) domain.touch(ahead, "at", needs, keep);
+    }
     for (const name of needs) run.store.read(name).catch(() => {});
   }
 
@@ -1427,6 +1510,17 @@ export class SpatialLens {
   }
 
   /**
+   * How the threads of a body model are drawn (section 19.7): "forms" (each in its form, a bundle by rule, the picture's
+   * own) or "rigid" (as the run turns them). The models' scenes are made again; the address keeps it in the model's word.
+   */
+  setThreads(mode) {
+    if (!this.bodies.setThreads(mode)) return;
+    this.rescale(true);
+    this.onAddress?.();
+    this.onChrome?.();
+  }
+
+  /**
    * The picture's scale as it now should be: fitted to everything the runs' shapes pass through, or, while a body model
    * is drawn and a part it draws is kept in the middle, to the model (spatial_body.js). Where it changed, or with
    * `remake`, the scenes are made again at it and the state is shown again. Returns whether they were.
@@ -1537,7 +1631,7 @@ export class SpatialLens {
   exchangeRead() {
     if (!this.built) return;
     this.guestRead();
-    this.onChrome?.();
+    this.chromeSoon();
   }
 
   /**
@@ -1622,6 +1716,20 @@ export class SpatialLens {
     for (const guest of this.fields.guests.values()) (guest.opacity = value), guest.drawings.get("volume")?.lay();
     this.stage?.invalidate?.();
     if (settled) this.onAddress?.(), this.onChrome?.();
+  }
+
+  /**
+   * How a grid of cells is drawn between the cells' middles (VIEWER_AND_PACKAGER.md, section 19.11): "cells" (each cell its
+   * own value, as saved), "smooth" (blended between the cells' middles, the picture's own), or null (the view's own:
+   * smoothly). The number a press gives is the reader's own either way.
+   */
+  setFieldBetween(between) {
+    this.fields.between = between === "cells" || between === "smooth" ? between : null;
+    for (const guest of this.fields.guests.values()) guest.source.smooth = (this.fields.between ?? "smooth") === "smooth";
+    if (this.built) this.show(true);
+    this.stage?.invalidate?.();
+    this.onAddress?.();
+    this.onChrome?.();
   }
 
   /** The level of a grid read, by its factor (the visitor's), or chosen by the picture's size and the reader's budget (null). */
@@ -1848,7 +1956,7 @@ export class SpatialLens {
     this.trail();
     if (this.active) this.show(true);
     this.stage?.invalidate?.();
-    this.onChrome?.();
+    this.chromeSoon();
   }
 
   /** The page laid its cards out again: where the workbench stands at the picture's right, the picture is fitted to the room it leaves. */
@@ -1862,9 +1970,20 @@ export class SpatialLens {
     const pkg = this.pkg, experiment = pkg?.experiment ?? {};
     // The package's own terms, as it states them: who may see it, and its licence.
     const terms = pkg?.licence ? [{ name: `The package's own files · ${pkg.visibility === "private" ? "private" : "public"}`, licence: pkg.licence }] : [];
-    const card = { heading: this.name, organism: (pkg?.manifest?.subjects ?? []).map((subject) => subject.label).join(" · "), stats: [], own: () => [this.card.own()], sources: terms };
+    const card = { heading: this.name, organism: (pkg?.manifest?.subjects ?? []).map((subject) => subject.label).join(" · "), stats: [], own: () => [this.unlistedWords(), this.card.own()].filter(Boolean), sources: terms };
     if (this.failed || !this.built) return { card, status: this.failed ? this.failed.words : this.idle ? null : this.status, stamp: experiment.status || "", quiet: true };
     return this.chromeWith(card, experiment, legendOf(this));
+  }
+
+  /**
+   * On an unlisted experiment's page, what it is, first on its card: opened by its link, not part of the public site; and
+   * the package's own visibility and licence as its manifest gives them. Null on any other page.
+   */
+  unlistedWords() {
+    if (!this.unlisted) return null;
+    const manifest = this.pkg?.manifest;
+    const terms = manifest ? ` Its manifest marks it ${typeof manifest.visibility === "string" ? manifest.visibility : "with no visibility"}, and ${typeof manifest.licence === "string" && manifest.licence.trim() ? `states the licence ${manifest.licence}` : "states no licence"}.` : "";
+    return h("p", { class: "sp-unlisted", role: "note" }, `An unlisted experiment, opened by its link: it is not part of the public site, and nothing on the site leads to it.${terms}`);
   }
 
   /** What the page shows round the picture once it stands: the card, the legend (with a scale, where colour carries a quantity: src/ui/legend.js) and the timeline. */

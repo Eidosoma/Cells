@@ -42,7 +42,11 @@ PROTEIN_KEYS = {"count", "membrane", "sources", "membrane_from"}  # how many pro
 # A ribosome's measured size and shape, the viewer's own measure of a PDB entry (tools/measure_particle.py; schema/SPECIES_SHAPES.md)
 RIBOSOME_KEYS = {"large", "small", "across_nm", "farthest_nm", "between_nm", "of", "entry", "beside", "measured", "sources", "note"}
 # An appendage: a thread or a hair that stands out from the cell (schema/SPECIES.md, "Appendages are a general part").
-APPENDAGE_KEYS = {"kind", "label", "count", "length_um", "width_nm", "where", "from", "base", "sources"}
+APPENDAGE_KEYS = {"kind", "label", "count", "length_um", "width_nm", "where", "from", "base", "sources", "hook", "forms", "swims", "reversed", "changes"}
+# A flagellum's forms and how they follow its motor (schema/SPECIES.md, "A flagellum's forms"): given all together or not at all.
+FLAGELLUM_TURNING = ("hook", "forms", "swims", "reversed", "changes")
+FORM_KEYS = {"id", "label", "hand", "radius_um", "across_um", "pitch_um", "sources"}
+CHANGE_KEYS = {"leave_s", "dwell_s", "join_s", "from", "basis", "sources"}
 APPENDAGE_KINDS = ("flagellum", "pilus")
 APPENDAGE_WHERE = ("all over", "one pole", "both poles", "one side")
 APPENDAGE_FROM = ("cell membrane", "inner membrane", "outer membrane")
@@ -110,6 +114,55 @@ def ribosome_problems(block, sources):
     cited = block.get("sources")
     if not (isinstance(cited, list) and cited and all(key in sources for key in cited)):
         problems.append(f"{at}.sources names keys of the species' sources")
+    return problems
+
+
+def turning_problems(item, at, sources):
+    """What is wrong with a flagellum's forms and how they follow its motor (schema/SPECIES.md, "A flagellum's forms"): the
+    five keys given together, on a flagellum alone; each form a hand, a helical radius or width and a pitch; the sense the
+    species swims by, seen from the thread's far end, in one of its forms; the forms a reversed thread takes, in order; the
+    times of a change, with what they rest on; and each with sources the species names."""
+    given = [key for key in FLAGELLUM_TURNING if key in item]
+    if not given:
+        return []
+    if item.get("kind") != "flagellum":
+        return [f"{at} gives {', '.join(given)}, which only a flagellum takes"]
+    if len(given) != len(FLAGELLUM_TURNING):
+        return [f"{at} gives {', '.join(given)} without {', '.join(key for key in FLAGELLUM_TURNING if key not in item)}: a flagellum's forms and how they follow its motor are given together"]
+    problems = []
+    cites = lambda block: isinstance(block, dict) and isinstance(block.get("sources"), list) and block["sources"] and all(key in sources for key in block["sources"])  # noqa: E731
+    hook = item["hook"]
+    if not (isinstance(hook, dict) and set(hook) == {"length_nm", "sources"} and positive(hook.get("length_nm")) and cites(hook)):
+        problems.append(f"{at}.hook is {{length_nm, sources}}: a length above zero, with sources the species names")
+    forms, ids = item["forms"], []
+    if not (isinstance(forms, list) and forms):
+        problems.append(f"{at}.forms is a list of forms")
+        forms = []
+    for k, form in enumerate(forms):
+        where = f"{at}.forms[{k}]"
+        if not (isinstance(form, dict) and not set(form) - FORM_KEYS):
+            problems.append(f"{where} takes {', '.join(sorted(FORM_KEYS))}")
+            continue
+        if not (isinstance(form.get("id"), str) and form["id"].strip() and isinstance(form.get("label"), str) and form["label"].strip()) or form["id"] in ids:
+            problems.append(f"{where} has an id of its own and a label")
+        ids.append(form.get("id"))
+        if form.get("hand") not in ("left", "right"):
+            problems.append(f"{where}.hand is left or right")
+        if ("radius_um" in form) == ("across_um" in form) or not positive(form.get("radius_um", form.get("across_um"))):
+            problems.append(f"{where} gives its helix's radius_um or its width across_um, one of them, above zero")
+        if not positive(form.get("pitch_um")):
+            problems.append(f"{where}.pitch_um is a length above zero")
+        if not cites(form):
+            problems.append(f"{where}.sources names keys of the species' sources")
+    swims = item["swims"]
+    if not (isinstance(swims, dict) and set(swims) == {"turning", "seen_from", "form", "sources"} and swims.get("turning") in ("counter-clockwise", "clockwise") and swims.get("seen_from") == "far end" and swims.get("form") in ids and cites(swims)):
+        problems.append(f"{at}.swims is {{turning, seen_from, form, sources}}: counter-clockwise or clockwise, seen from the thread's far end, one of its forms, with sources")
+    reversed_ = item["reversed"]
+    if not (isinstance(reversed_, dict) and set(reversed_) == {"forms", "sources"} and isinstance(reversed_.get("forms"), list) and reversed_["forms"] and all(one in ids for one in reversed_["forms"]) and (not isinstance(swims, dict) or swims.get("form") not in reversed_["forms"]) and cites(reversed_)):
+        problems.append(f"{at}.reversed is {{forms, sources}}: the forms a reversed thread takes, in order, none of them the one it swims by, with sources")
+    changes = item["changes"]
+    if not (isinstance(changes, dict) and set(changes) == CHANGE_KEYS and all(positive(changes.get(key)) for key in ("leave_s", "dwell_s", "join_s")) and changes.get("from") == "foot" and changes.get("basis") in ("measured", "assumed") and cites(changes)):
+        problems.append(f"{at}.changes is {{leave_s, dwell_s, join_s, from, basis, sources}}: three times above zero, a change running from the foot, measured or a model's assumption, with sources")
     return problems
 
 
@@ -439,6 +492,7 @@ class Reader:
             base = item.get("base")
             if base is not None and not (isinstance(base, dict) and set(base) == {"id", "label", "mark", "value"} and all(isinstance(value, str) and value.strip() for value in base.values())):
                 problems.append(f"{at}.base gives an id, a label, and the mark and value of its proteins")
+            problems.extend(turning_problems(item, at, sources))
         held = set(ANIMAL_ORGANELLES if organelles is None and parts.get("nucleus") else organelles or [])
         # A wall's thickness, and the size and number of the organelles the cell holds: each a number or a range of two.
         if "wall_nm" in parts:

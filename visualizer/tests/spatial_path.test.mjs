@@ -2,8 +2,8 @@
 // entity's saved places read whole (src/spatial/places.js), the line the view draws through them and its colour
 // (src/lenses/spatial_path.js), and the view's side (the choice, the address, the legend's words). What a path must
 // be is written here by hand from the fixtures' own rules (tools/make_replay_fixtures.py): never from the view's own
-// answer. The packages are the conformance fixtures, whose numbers are invented. About three seconds: it writes and
-// packs four fixtures and runs no world.
+// answer. The packages are the conformance fixtures, whose numbers are invented. About five seconds: it writes and
+// packs six fixtures and runs no world.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -24,7 +24,7 @@ const scratch = mkdtempSync(path.join(ROOT, "out", "spatial-path-"));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
-const PACKED = ["moving-rod", "lives", "heading", "body-with-part"];
+const PACKED = ["moving-rod", "lives", "heading", "body-with-part", "populations", "field-exchange"];
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status, 0);
 for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
@@ -127,6 +127,18 @@ test("whose path: a body a recorded pose moves in the world, or a part with a re
   // A body with a part fixed on it and a part turned on it: the body has a path, its parts have none of their own.
   const body = await open("body-with-part", "body-a");
   assert.deepEqual(pathEntities(body).map((entity) => entity.id), ["body-0"]);
+  // A population's position track (revision 2.0, step 6) holds each member's place, at its row of each epoch's table, and
+  // lists no entity: it is passed by for every entity (it was read as a list of entities, and threw). The population's
+  // whole (`all-bodies`) has no place of its own; each member has its own, reached by the member's id.
+  const crowd = await open("populations", "bodies-a");
+  assert.equal(placeSource(crowd, "all-bodies").none, "the run records no place of its own for “The bodies”: no position, and no pose that moves its frame");
+  const member = placeSource(crowd, "bodies:0");
+  assert.deepEqual([member.track.id, member.role, member.member, member.place], ["places", "value", 0, -1]);
+  assert.deepEqual(pathEntities(crowd), []);
+  // A population with no position track at all (field-exchange's crowd): neither its whole nor a member has a path.
+  const swarm = await open("field-exchange", "crowd");
+  assert.deepEqual(pathEntities(swarm), []);
+  assert.equal(placeSource(swarm, "swarm:0").none, 'the run records no place of the member "swarm:0": no position track of its population');
 });
 
 test("the line through the saved places: every place where it was saved, joined to the next; so far ends on the playhead's sample; whole draws the rest; kept in the middle it is only moved", async () => {

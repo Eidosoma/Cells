@@ -48,8 +48,14 @@ async function packageFile(folder, file) {
   return found.isFile() ? here : null;
 }
 
-/** The play packages of a folder, for the local page's list: each folder that holds a manifest, with its own words. */
-export async function listPackages(dir) {
+/**
+ * The play packages of a folder, for the local page's list: each folder that holds a manifest, with its own words. A
+ * site's release lists its packages with this same function (tools/stage_site.mjs), so that the two lists cannot drift;
+ * it names the packages it carries and does not list (`notListed`), each then given with `"listed": false`, which the
+ * landing leaves out (docs/HOSTING_AND_API.md, section 11). The local server names none: its page lists every package.
+ */
+export async function listPackages(dir, { notListed = [] } = {}) {
+  const hidden = new Set(notListed);
   const found = [];
   for (const item of (await readdir(dir, { withFileTypes: true }).catch(() => [])).sort((a, b) => a.name.localeCompare(b.name))) {
     if (!item.isDirectory() || !PACKAGE_NAME.test(item.name)) continue;
@@ -61,7 +67,7 @@ export async function listPackages(dir) {
     } catch {
       manifest = null;
     }
-    found.push({ id: item.name, title: typeof manifest?.experiment?.title === "string" ? manifest.experiment.title : item.name, level: manifest?.level ?? null, example: typeof manifest?.example?.says === "string" ? manifest.example.says : null });
+    found.push({ id: item.name, title: typeof manifest?.experiment?.title === "string" ? manifest.experiment.title : item.name, level: manifest?.level ?? null, example: typeof manifest?.example?.says === "string" ? manifest.example.says : null, ...(hidden.has(item.name) ? { listed: false } : {}) });
   }
   return found;
 }

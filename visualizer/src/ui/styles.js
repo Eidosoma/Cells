@@ -74,6 +74,7 @@ cells-legend.card, .view.card, .panel-body, .tl-speeds, .index-list, .species-li
 
 cells-legend { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: 236px; padding: 6px; overflow-y: auto; }
 .legend-toggle { display: none; width: 100%; justify-content: space-between; align-items: center; padding: 6px 8px; font-family: var(--font-display); font-weight: 600; }
+.legend-toggle-status { display: block; margin-top: 2px; font-family: var(--font-body, inherit); font-size: 12px; font-weight: 500; line-height: 1.3; text-align: left; }
 .chevron { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-135deg); transition: transform .15s; }
 .is-open .chevron { transform: rotate(45deg); }
 .legend-body { display: grid; gap: 1px; }
@@ -554,6 +555,9 @@ cells-trace { display: grid; gap: 4px; }
    stamp is shown, and the bar's end holds only the List, which stays whole. */
 @media (min-width: 760px) { .tab-example .bar-end { max-width: calc(100% - 300px); overflow: hidden; } }
 .tab-example .stamp { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Over an example's picture, which may be dark where the bar stands (a replay's field), the stamp stands on the plate the
+   page's other words over the picture have (.label-region), so that it can be read. */
+.tab-example .stamp:not(:empty) { color: var(--fg); background: color-mix(in srgb, var(--bg) 66%, transparent); padding: 1px 7px; border-radius: 5px; }
 /* A part of an example shown there (the tissue line): its pictures and their heads reach up to the bar, so the bar stays on
    one line and the stamp is shortened where the line is short, its first words (the part's standing) kept. A phone shows
    no stamp and its row of tabs scrolls, as everywhere. */

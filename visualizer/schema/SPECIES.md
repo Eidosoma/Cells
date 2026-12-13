@@ -204,6 +204,27 @@ says the engine models an organism unless the project's record says so.
     The scene carries, in the species' entry, only each machine's `id`, `label`, `called`,
     `at` and `file`; the file is published beside the page and fetched when the visitor
     looks closer.
+  - **A flagellum's forms, and how they follow its motor** (12 December 2026; the spatial
+    replay's body model draws by them, `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md`,
+    section 19). A flagellum's entry may give five keys more, all together or none, each
+    with its sources:
+    - `hook`: `{length_nm, sources}`, the hook between the motor and the thread;
+    - `forms`: a list, each `{id, label, hand, radius_um | across_um, pitch_um, sources}`:
+      the helix's hand (`left` or `right`), its helical radius or its whole width across
+      (one of the two, as the source states it) and its pitch;
+    - `swims`: `{turning, seen_from, form, sources}`: the sense its motor turns while the
+      cell swims (`counter-clockwise` or `clockwise`), seen from the thread's `far end`,
+      and the form (an id of `forms`) its threads then take;
+    - `reversed`: `{forms, sources}`: the forms a thread takes, in order, while its motor
+      turns the other way;
+    - `changes`: `{leave_s, dwell_s, join_s, from, basis, sources}`: how long a thread
+      takes to leave its swimming form (and the bundle), how long it stays in each reversed
+      form before the next, and how long it takes to come back; `from` is `foot` (a change
+      runs from the foot to the tip); `basis` is `measured`, or `assumed` where a source
+      gives the times as its own model's assumption, which the page then says.
+    A file that gives none of them keeps the replay's rigid helix, and the page says why.
+    The species reader refuses one key without the others, an id named that no form has,
+    a swimming form among the reversed ones, and a source the species does not list.
 - **A species may be held back from the picture.** Where the viewer cannot yet draw what
   a species' cell needs, its files are kept and checked like any other, and the map's
   overlay names it under `species_held` with since when, how the page names it and why.
