@@ -58,6 +58,9 @@ export class Stage {
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     this.listeners = new Set();
+    // What draws a picture of its own before each picture, from the camera as it then stands (after every tick has
+    // moved it): a field's cloud draws the depth of what it stops at (lenses/spatial_cloud.js).
+    this.beforeDraw = new Set();
     this.afterRender = new Set();
     this.paletteListeners = new Set();
     this.palette = readPalette(host);
@@ -182,6 +185,7 @@ export class Stage {
 
   /** One picture: the scene as it always was drawn, with the finishing passes over it where a view asked for them. */
   draw() {
+    for (const callback of this.beforeDraw) callback();
     const finish = this.finish?.active ? this.finish : null;
     if (!finish) {
       this.renderer.render(this.scene, this.camera);
@@ -357,6 +361,7 @@ export class Stage {
     this.disposed = true;
     cancelAnimationFrame(this.frameRequest);
     this.listeners.clear();
+    this.beforeDraw.clear();
     this.afterRender.clear();
     this.paletteListeners.clear();
     this.frames?.stop();

@@ -831,6 +831,7 @@ export class SpatialLens {
     this.workbench.rest();
     stage.dress?.({ rich: false }); // the other views keep the look they had
     stage.scene.remove(this.root);
+    if (this.cloudDraw) stage.beforeDraw?.delete(this.cloudDraw); // drawn again by the first cloud frame on coming back
     if (stage.scene) stage.scene.environment = null;
     const sun = stage.sun, before = this.sunBefore;
     if (sun && before) {
@@ -865,6 +866,7 @@ export class SpatialLens {
     this.exchanges.dispose();
     this.trails.dispose();
     this.outline?.dispose();
+    if (this.cloudDraw) this.stage?.beforeDraw?.delete(this.cloudDraw);
     this.cloudDepth?.dispose();
     this.studio?.dispose?.();
     this.environment?.dispose?.();
@@ -1311,16 +1313,32 @@ export class SpatialLens {
     if (!on && !this.clouded) return;
     const models = this.arms.map((arm) => arm.scene?.body?.model).filter(Boolean);
     for (const model of models) model.cloud?.(on);
+    this.cloudDraw ??= () => this.cloudDepthNow();
     if (!on) {
       this.clouded = false;
       cloudOrder([this.root], false);
+      this.stage?.beforeDraw?.delete(this.cloudDraw);
       return;
     }
     this.clouded = true;
     cloudOrder([this.root], true);
+    // The depth is drawn just before each picture, from the camera as it then stands: what ticks after this one (a
+    // preset's aim) moves the camera after the lens's step, and a depth drawn here would lag it by a frame.
+    if (this.stage.beforeDraw) this.stage.beforeDraw.add(this.cloudDraw);
+    else this.cloudDepthNow();
+  }
+
+  /** The depth of what each volume shown stops at, drawn now (cloudFrame), and given to each. */
+  cloudDepthNow() {
+    const volumes = [];
+    for (const guest of this.fields.guests.values()) {
+      const volume = guest.drawings.get("volume");
+      if (volume?.mesh.visible) volumes.push(volume);
+    }
+    if (!volumes.length) return;
+    const models = this.arms.map((arm) => arm.scene?.body?.model).filter((model) => model?.cloud);
     this.cloudDepth ??= new CloudDepth(this.stage);
-    const envelopes = models.flatMap((model) => (model.cloud ? model.envelopes : [])), apart = models.filter((model) => model.cloud).map((model) => model.root);
-    const texture = this.cloudDepth.draw([this.root], envelopes, apart);
+    const texture = this.cloudDepth.draw([this.root], models.flatMap((model) => model.envelopes), models.map((model) => model.root));
     for (const volume of volumes) volume.stops(texture);
   }
 

@@ -5476,8 +5476,10 @@ row })`, from the chunks' `value_min` and `value_max`, which carry `row_start` a
 ### 20.3 Cells in a cloud (A): the bodies seen, the cloud in front of them, and no more
 
 1. **A depth of what the cloud stops at** (`src/lenses/spatial_cloud.js`, `CloudDepth`). At each frame a volume is
-   drawn, before the picture, one pass draws the depth of what stops the cloud into a texture of the drawing buffer's
-   size: each body's envelope (the forms a press finds the bodies by: one instanced draw a form for every body, placed
+   drawn, just before the picture (the stage's `beforeDraw`, `src/core/stage.js`: from the camera as it stands once
+   every tick has moved it; drawn in the lens's own step it lagged a preset's aim, which ticks after it, by a frame, and
+   each body's held patch of cloud sat beside the body when seen close), one pass draws the depth of what stops the
+   cloud into a texture of the drawing buffer's size: each body's envelope (the forms a press finds the bodies by: one instanced draw a form for every body, placed
    at every frame already, otherwise drawn in no pass), which stands for every piece of the body, since they all lie
    inside it, and every other opaque thing under the lens (an opaque slice, a level surface marched on a grid, the
    exchange's marks, a body no model draws). The body models' own groups are left out of the pass: their envelopes stand

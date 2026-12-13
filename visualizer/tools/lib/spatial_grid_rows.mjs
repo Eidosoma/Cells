@@ -371,8 +371,8 @@ export async function gridRows(t) {
   await caught(
     "the cloud's march not stopping at the bodies (as before: a body inside the cloud drawn over it whole)",
     async () => (await cloudOverBodies()).holds,
-    `(() => { const lens = ${LENS}; lens.realCloudFrame = lens.cloudFrame; lens.cloudFrame = function () { lens.realCloudFrame.call(this); for (const volume of ${volumesOf}) volume.stops(null); }; lens.stage.invalidate(); return true; })()`,
-    `(() => { const lens = ${LENS}; lens.cloudFrame = lens.realCloudFrame; delete lens.realCloudFrame; lens.stage.invalidate(); return true; })()`
+    `(() => { const lens = ${LENS}; lens.realDepthNow = lens.cloudDepthNow; lens.cloudDepthNow = function () { lens.realDepthNow.call(this); for (const volume of ${volumesOf}) volume.stops(null); }; lens.stage.invalidate(); return true; })()`,
+    `(() => { const lens = ${LENS}; delete lens.cloudDepthNow; delete lens.realDepthNow; lens.stage.invalidate(); return true; })()`
   );
   await caught(
     "no limit to the cloud over a body (the whole column in front of it)",
