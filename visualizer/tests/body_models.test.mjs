@@ -20,8 +20,8 @@ import * as T from "three";
 import { CONVENTION, bindByConvention, placeOf } from "../src/bodies/binding.js";
 import { BodyModel, FAINT, PLACE_DISPLAYS } from "../src/bodies/body_model.js";
 import { BODY_MODELS, bodyChoice, bodyChoices } from "../src/bodies/registry.js";
-import { FAR_HUE, RodBacterium } from "../src/bodies/rod_bacterium.js";
-import { SpatialLens } from "../src/lenses/spatial.js";
+import { FAR_TONE, RodBacterium } from "../src/bodies/rod_bacterium.js";
+import { SpatialLens, VIEW_KEY, viewKey } from "../src/lenses/spatial.js";
 import { BodyChoice, BodyScene, ILLUSTRATION, STATE_TONE, stateKey } from "../src/lenses/spatial_body.js";
 import { CATEGORY, sequenceStops } from "../src/lenses/spatial_colour.js";
 import { StoodFor } from "../src/lenses/spatial_kinds.js";
@@ -473,16 +473,22 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
   assert.equal(meshes(), 0);
   model.setLevel(at(30));
   assert.deepEqual([model.levelId, meshes()], ["far", 5], "one silhouette, one line for all five threads, and one form each that a press chooses the rod, each of the five threads and the picture's own parts by");
-  // Its tone (VIEWER_AND_PACKAGER.md, section 19.12): what fills a whole cell, its ribosomes' (FAR_HUE), not the
-  // membrane's teal (the look before, beside glassy whole cells). Planted: the membrane's teal, found.
-  const farHues = () => {
+  // Its tone (VIEWER_AND_PACKAGER.md, section 19.12): lit as the cell is, in the colour found so that it comes to what a
+  // whole cell comes to on the screen just above the size where the level changes (FAR_TONE, measured), in each theme,
+  // not the membrane's teal. Planted: the membrane's teal, found.
+  const farTones = () => {
     const found = [];
-    model.layer("silhouette").traverse((object) => object.isMesh && !(object.material.colorWrite === false) && found.push(object.material.userData.hue ?? null));
+    model.layer("silhouette").traverse((object) => object.isMesh && !(object.material.colorWrite === false) && found.push(object.material.isMeshStandardMaterial ? `#${object.material.color.getHexString(T.SRGBColorSpace)}` : null));
     return found;
   };
-  assert.deepEqual(farHues(), [FAR_HUE], "a far body in the tone a whole cell reads in");
-  model.layer("silhouette").traverse((object) => object.isMesh && (object.material.userData.hue = "bioMembrane"));
-  assert.notDeepEqual(farHues(), [FAR_HUE], "planted: the membrane's teal, found");
+  assert.deepEqual(farTones(), [FAR_TONE.light], "a far body in the tone a whole cell comes to on the screen");
+  model.setPalette({ ...model.palette, dark: false, bioMembrane: "#2fb3a3", ghost: "#8a94a0" });
+  assert.deepEqual(farTones(), [FAR_TONE.light], "kept as the page's colours are set again");
+  model.setPalette({ ...model.palette, dark: true, bioMembrane: "#2aa596", ghost: "#8a94a0" });
+  assert.deepEqual(farTones(), [FAR_TONE.dark], "the dark theme's");
+  model.setPalette({ ...model.palette, dark: false });
+  model.layer("silhouette").traverse((object) => object.isMesh && object.material.color.set("#2fb3a0"));
+  assert.notDeepEqual(farTones(), [FAR_TONE.light], "planted: the membrane's teal, found");
   model.setLevel(at(45));
   assert.equal(model.levelId, "whole");
   assert.equal(at(34), 1, "just under the level's size, it holds");
@@ -599,6 +605,75 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   assert.match(legend.note.more, /which a part's panel lists with the picture's own choices\. Each thread takes the tone of its turning part's recorded state: the key gives each tone its word\. .*The runs are side by side at equal time from each run's start\. .*Light and shadow are the picture's own\.$/);
   assert.ok(!/The run names its body's model|Not recorded by the run/.test(JSON.stringify(legend)), "those words stand in a part's panel");
   assert.equal(legend.example, "Invented numbers · no run of Cells' engine");
+  // The words over the picture keep their place on the screen (BodyChoice.pin), from where the camera stands now, also
+  // when it moved since the last frame was drawn and no frame follows (section 19.12: a camera set at once). Planted: the
+  // pin from the matrices of the frame before, found (the words mid-picture).
+  {
+    const camera = new T.PerspectiveCamera(34, 1440 / 813, 0.01, 1000), stage = { camera, width: 1440, height: 813, insets: { left: 296, right: 0 }, cardsLeft: 296, rig: { distance: 0 } };
+    // Placed as the rig places it, its position and its turn set, its matrices not made (lookAt would make them).
+    const aim = new T.PerspectiveCamera();
+    const look = (at) => (aim.position.set(...at), aim.lookAt(0, 0, 0), camera.position.copy(aim.position), camera.quaternion.copy(aim.quaternion), (stage.rig.distance = camera.position.length()));
+    look([3, -9, 25]);
+    camera.updateMatrixWorld(); // the frame before, drawn
+    const onScreen = (fault) => {
+      look([3 * 2.2, -9 * 2.2, 25 * 2.2]); // moved, no frame drawn
+      const notes = [{ anchor: new T.Vector3() }], kept = camera.updateMatrixWorld;
+      if (fault) camera.updateMatrixWorld = () => {};
+      BodyChoice.prototype.pin.call({ id: ID }, notes, stage);
+      camera.updateMatrixWorld = kept;
+      camera.updateMatrixWorld();
+      const v = notes[0].anchor.clone().project(camera);
+      look([3, -9, 25]);
+      camera.updateMatrixWorld();
+      return [Math.round(((v.x + 1) / 2) * 1440), Math.round(((1 - v.y) / 2) * 813)];
+    };
+    assert.deepEqual(onScreen(false), [868, 150], "the words at the picture's top, clear of the cards, after a move with no frame drawn");
+    assert.notDeepEqual(onScreen(true), [868, 150], "planted: pinned from the frame before, found");
+    // And pinned again where the camera only turned, standing where it stood (its up brought back to the page's): the
+    // frame's step looks at its turn too (viewKey). Planted: the key without the turn (the step before), found blind to it.
+    const before = viewKey(camera, stage, new Float64Array(VIEW_KEY));
+    camera.quaternion.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), 0.6));
+    const turned = viewKey(camera, stage, new Float64Array(VIEW_KEY)), same = (a, b) => a.every((value, k) => value === b[k]);
+    const blind = (key) => [...key.slice(0, 3), ...key.slice(7)];
+    assert.deepEqual([same(before, turned), same(blind(before), blind(turned))], [false, true], "a turn alone is seen; planted: without the turn, not seen");
+    // The lens's own step: told of the turn, it pins the words again.
+    let pins = 0;
+    const kept = lens.bodies.pin;
+    lens.bodies.pin = (...args) => ((pins += 1), kept.apply(lens.bodies, args));
+    const keptStage = lens.stage, keptPinned = lens.pinned;
+    lens.stage = { ...stage, invalidate() {}, rig: { ...stage.rig, azimuth: 0, polar: 0 }, renderer: null };
+    lens.pinned = [{ anchor: new T.Vector3() }];
+    lens.seen = null;
+    lens.watch();
+    const first = pins;
+    lens.watch();
+    camera.quaternion.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.6));
+    lens.watch();
+    assert.deepEqual([first, pins], [1, 2], "pinned once, not again while nothing moved, and again after a turn alone");
+    // A preset's up eased back to the page's turns the camera after the lens's own step, its last step with no frame
+    // after it: the lens is told of the turn then (spatial_presets.js, easeUp). Planted: the step not told, found.
+    const presets = lens.hints.camera, view = presets.view;
+    const eased = (fault) => {
+      camera.up.set(1, 0, 0); // the preset's own up, the camera turned by it
+      lens.stage.rig.target = new T.Vector3();
+      camera.lookAt(lens.stage.rig.target);
+      lens.seen = null;
+      lens.watch();
+      presets.upEase = { from: camera.up.clone(), elapsed: 0, duration: 400 };
+      if (fault) presets.view = new Proxy(view, { get: (target, key) => (key === "watch" ? undefined : target[key]) });
+      presets.easeUp(500);
+      presets.view = view;
+      const now = viewKey(camera, lens.stage, new Float64Array(VIEW_KEY));
+      return [presets.upEase, now.every((value, k) => value === lens.seen[k])];
+    };
+    assert.deepEqual(eased(false), [null, true], "the lens told of the camera's last turn");
+    assert.deepEqual(eased(true), [null, false], "planted: not told, found");
+    camera.up.set(0, 1, 0);
+    lens.bodies.pin = kept;
+    lens.stage = keptStage;
+    lens.pinned = keptPinned;
+    lens.seen = null;
+  }
   // The key's tones are those the threads are drawn in: each state's colour as a tone over their grey (section 19.12).
   const keyTone = (hex) => new T.Color(hex).lerp(new T.Color("#8a94a0"), 1 - STATE_TONE).getStyle();
   assert.deepEqual([legend.scale.label, legend.scale.steps], ["Turning state, on each thread", [{ colour: keyTone(CATEGORY.light[0]), text: "forward" }, { colour: keyTone(CATEGORY.light[1]), text: "reverse" }]]);

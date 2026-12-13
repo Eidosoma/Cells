@@ -911,7 +911,7 @@ with a model, the silhouette is drawn first and the whole cell follows. For the 
 
 | Level | From | What is drawn |
 | --- | --- | --- |
-| `far` | the start | A silhouette: the envelope's outside as one form, in the tone of what fills the cell (its ribosomes', lighter) with a light rim, 19.12 (in the membrane's teal before), each thread a line one pixel wide |
+| `far` | the start | A silhouette: the envelope's outside as one form, lit as the cell is, in the colour found so that it comes to the tone a whole cell comes to on the screen just above the size where the level changes (measured, 19.12; in the membrane's teal before), each thread a line one pixel wide |
 | `whole` | the rod 36 pixels long | The whole cell as the Scope view draws it to scale, uncut; each thread still a line |
 | `near` | the rod 125 pixels long, where a thread is about a pixel and a half wide | The whole cell, each thread a tube to scale |
 | `motor` | the machine's widest part 24 pixels across, at the body's nearest foot, for a body drawn whole whose entry names its organism (section 17.6) | The whole cell, each thread a tube to scale beginning where the machine ends, and at each foot the machine its species' file names, drawn from the machine's own file in place of the drum |
@@ -5227,12 +5227,18 @@ overlap on the screen the nearer's glass would be drawn under the farther's. The
 chromosome) could be one draw for all without that; the glass would stay a draw a body. Not built: the lead's to choose.
 
 **A far body, and a body seen from a preset (point 4).** A far body was one solid form in the membrane's teal beside
-glassy whole cells. It is still one form (the far level costs what it did: 7 draws and 353,027 triangles at 32 bodies),
-now in the tone of what fills a whole cell, its ribosomes' (`FAR_HUE`), a little lighter, with a light rim as the
-membrane's glass has: a pale lavender where it was teal. Whether it reads as the same cell is the lead's to judge from
-the pictures; a closer look, the membrane's own glass round an inside, doubled the far level's triangles (703,491 at 32
-bodies, 5,627,907 at 256) and was taken back. Held by the Node test of the levels (`tests/body_models.test.mjs`: the
-silhouette's tone; planted, the membrane's teal). And a large body seen from a
+glassy whole cells, and a body changed colour as it crossed the size where the level changes. It is still one form (the
+far level costs what it did: 7 draws and 353,027 triangles at 32 bodies), now in the tone a whole cell comes to on the
+screen just above that size, the picture's own; nothing recorded. Measured on the demonstration, from the preset "The
+whole chamber, from above" (bodies about 45 pixels long), at eight bodies' middles, each over the field and over the
+page's ground with the bodies drawn and hidden: a whole cell's middle lets through 3% of what lies behind it and shows
+#5678a2 (light theme) and #5e7ca3 (dark). An unlit form in that tone matched there and not on the 256-body medium, seen
+from the side, where whole cells read #76a1ca against it: a whole cell's tone follows the light. The far form is
+therefore lit as the cell is, in the colour (`FAR_TONE`, #6d92ba light, #7fa2cc dark) that two rounds of measuring
+found to make it come to the whole cells' tone beside it: on the demonstration from 1.4 times that preset's distance
+(17 bodies far, 15 whole) far #5479a3 against whole #5579a3 (light) and #5b7ba3 against #5b7ba3 (dark); on the 256-body
+medium (244 far, 11 whole) #78a3d4 against #76a1ca. Held by the Node test of the levels (`tests/body_models.test.mjs`:
+the colour in each theme, lit; planted, the membrane's teal). And a large body seen from a
 package's preset was drawn far: a preset placed without a flight puts the camera in its own step of a frame, after the
 lens's own step (`watch`) has told each arm where the camera stood, and no frame follows, so every body kept the
 level the camera before had asked for. The preset now tells the lens where it put the camera (`PresetCamera.aim`,
@@ -5241,13 +5247,12 @@ bodies, each 40 to 49 pixels long there, at the whole level (before: 26 far, the
 opening's camera). Held by the bodies' row 9b (the package's preset chosen at once, from a camera four times as far:
 every body at the level its size from the preset's camera asks, some whole); planted, the placing not told to the lens.
 
-**Hairs (point 5): not done.** The model's hairs are the Scope view's own (`cell_scenery.js`, `pilus`): the same glass
-(0.5 opaque), at most the same 120 of them, at the species' file's width (7 to 10 nm). The floor the Scope view keeps
-for a thread (0.035 of the cell's frame) is narrower than a hair in the model's frame (0.078): it changes nothing. On
-the model's whole and near levels a hair is about a pixel wide and draws as a dark line; in the Scope view's picture
-(its "Schematic" sizes by default, a cell some 1,200 pixels long) a hair is wider, and pale. Not measured: the Scope
-view at "To scale". Two ways, for the lead: hairs drawn wider than to scale where they are under a few pixels (the
-picture's own, said), or drawn there in the glass's pale tone without its darker rim.
+**Hairs (point 5).** The model's hairs are the Scope view's own (`cell_scenery.js`, `pilus`), at the species' file's
+width (7 to 10 nm), as thin as they are: about a pixel wide on a whole or near cell, all edge, where the glass's darker
+rim drew them as dense dark lines. They keep their width; their glass is drawn without that rim and lit a little from
+within (`HAIR_LIFT`), in its pale tone. The Scope view "To scale", a cell some 300 pixels long, draws them as thin
+grey lines too, no paler. Held by the Node test of 32 bodies (the hairs' glass pale and without its rim; planted, the
+rim put back).
 
 **A tint and a tone (point 6).** A quantity of the body colours its envelope as a see-through tint over the cell
 (`SEE.tint`, 0.45 opaque, drawn after the cell's own glass), the cell drawn under it; the skin was opaque, and the cell
@@ -5258,23 +5263,38 @@ which stays drawn under it: the cell's own tones show through the colour"; the s
 states' full colours), each with its fault planted (the opaque skin over a hidden cell; the legend silent of the tint;
 the full colour), and the Node tests of the model (the same, planted the same).
 
-**Exchange marks (point 7).** A mark was a cube near two thirds of its cell's side, which walled the bodies in. It is
-a third of its cell's side (`MARK`), at its middle, the same for every mark, opaque in its colour, so that the bodies
-among the cells are seen between the marks; the legend says so ("A mark's size is the picture's own: a third of its
-cell's side, the same for every mark, so that the bodies are seen among them; it is no amount"). The exchanges' rows
-read each mark's colour at its cell's middle, as before.
+**Exchange marks (point 7).** A mark was a box near two thirds of each side of its cell, which walled the bodies in;
+on the demonstration, whose cells are 1 by 1 by 5 um, a third of each side still drew columns. A mark is now a cube,
+each side a third of its cell's smallest side (`MARK`), at its cell's middle, the same for every mark whatever the
+cell's shape, opaque in its colour, so that the bodies among the cells are seen between the marks; the legend says so
+("A mark's size is the picture's own: a cube a third of its cell's smallest side, the same for every mark, so that the
+bodies are seen among them; it is no amount"). Held by the Node test of an exchange (a cube on its grid and on one
+made five times as deep; planted, a column); the exchanges' rows read each mark's colour at its cell's middle, as before.
 
-**A chosen motor (point 8): not done.** A press on a motor chooses its turning part, which is outlined as any
-part is: by the outline's band, a few pixels wide on the screen, about the part's own form, here the thread as it is
-drawn (its form's tube, `ownHull("thread")`). A thread is a pixel or two wide: the band is all that shows of it, a dark
-blue band along the whole thread (wider still where the camera is near). Any other part is wider than the band, and is
-seen inside it. To draw it as on another part: a band no wider than the part it outlines, or the part itself lit, for the
-lead to choose.
+**A chosen motor (point 8).** A press on a motor chooses its turning part, outlined by the outline's band, 2.5 pixels
+each side of the part's form. A thread is a pixel or two wide: the band was all that showed of it, a dark band along
+the whole thread. Where a thread is thinner on the screen than the band (its diameter by its body's size there,
+`threadPixels`), it is now lit in the outline's ink itself, and neither its form nor the room it turns in is banded
+(`Outline.find`, `BodyScene.light`); a wider one is outlined as any other part, and what a part sweeps where it turns
+too fast to follow is outlined as before. Held by the Node test of 32 bodies (a thin thread lit, not banded; a wide one
+outlined, not lit; found again as the camera moves the width across the band; planted, the thread's width not known,
+so a thin thread banded) and by the bodies rows 3 and 15 (a thread pressed, 0.48 pixels wide, and one chosen before
+its motor's turning is read, 0.35 pixels wide, each lit in the ink with nothing of it outlined; planted, a thin thread
+banded).
 
 **Small things (point 9).** The card's "Its numbers as it ran" keeps its value column at least nine letters wide
 beside a long name (a name's column at most 45%). The words over the picture (that the numbers are invented, that a
 body is the viewer's model) stand in the middle of the room the cards leave, the cards on the left counted (the stage's
-`cardsLeft`, set by the page), and wrap within it: they stood behind the left cards. A chart's event numbers over its
+`cardsLeft`, set by the page), and wrap within it: they stood behind the left cards. They keep that place after a
+camera that turned where it stood: a picture of the opening view taken 2.2 times farther off showed them mid-picture,
+over a swimmer, where the camera before its last turn would have put them (the up of the opening's own camera eased
+back to the page's after the camera was moved, its last step after the lens's own step and with no frame after it, and
+the frame's step looking only at where the camera stood). The frame's step now looks at the camera's turn and
+projection and the screen's width too (`viewKey`), the ease's step tells the lens of the turn as a preset's placing
+does, and the pin takes the camera's matrices as it stands (`tests/body_models.test.mjs`: the words at the picture's
+top after a move with no frame drawn, and after a turn alone; planted, each step put back). A chart's event numbers over its
 time axis never overlap: a number too close to the one before stands a row higher, over its own time (three rows at
 most), and a run too close even for that is numbered once, as a range ("7–17") at its middle; every event is still
-marked and named below (`tests/spatial_charts.test.mjs`, planted: every number on one row).
+marked and named below (`tests/spatial_charts.test.mjs`, planted: every number on one row). The bar's stamp over an
+example's picture (a replay's "Demonstration with invented numbers: ...") stands on the plate the page's other words
+over the picture have, so that it reads over a dark field.

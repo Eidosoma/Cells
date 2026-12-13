@@ -154,6 +154,24 @@ const JUNCTION = { light: "#eef3f6", dark: "#d4dde3" };
 const WAY = { light: "#12283a", dark: "#e6edf3" };
 /** The second arm's tone, the card's (--sp-arm-1, spatial_card.js): in one space its shapes are drawn in it, the first arm's in the page's accent. */
 const SECOND_ARM = "#c5771f";
+
+/**
+ * What of the camera and the screen the frame's step (watch) last told the scenes and the words over the picture of,
+ * into `out` (VIEW_KEY numbers): where the camera stands, how it is turned, its projection (its field of view, its
+ * shape and the offset the cards' room gives the picture), the screen's size and the cards' room on the left. Its turn
+ * and its projection count too (VIEWER_AND_PACKAGER.md, section 19.12): a camera turned where it stands (its up brought
+ * back to the page's once a preset or the opening's own is left) left the words where the turn before would have put
+ * them, mid-picture.
+ */
+export const VIEW_KEY = 15;
+export function viewKey(camera, stage, out = new Float64Array(VIEW_KEY)) {
+  const p = camera.position, q = camera.quaternion, m = camera.projectionMatrix.elements;
+  out[0] = p.x, out[1] = p.y, out[2] = p.z, out[3] = q.x, out[4] = q.y, out[5] = q.z, out[6] = q.w;
+  out[7] = camera.fov, out[8] = m[0], out[9] = m[5], out[10] = m[8], out[11] = m[9];
+  out[12] = stage.width ?? 0, out[13] = stage.height ?? 0, out[14] = stage.cardsLeft ?? 0;
+  return out;
+}
+
 /**
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
@@ -977,9 +995,9 @@ export class SpatialLens {
     if (!camera || !this.built) return;
     if (this.fitted && this.fitted.room !== this.room() && Math.abs(stage.rig.distance - this.fitted.distance) < 1e-6 && stage.rig.azimuth === 0 && stage.rig.polar === 1.12) this.fit();
     if (this.noteRoom !== this.noteRoomOf()) this.fitNotes();
-    const p = camera.position, seen = this.seen;
-    if (seen && seen[0] === p.x && seen[1] === p.y && seen[2] === p.z && seen[3] === camera.fov && seen[4] === stage.height) return;
-    this.seen = [p.x, p.y, p.z, camera.fov, stage.height];
+    const now = viewKey(camera, stage, (this.viewNow ??= new Float64Array(VIEW_KEY))), seen = this.seen;
+    if (seen && now.every((value, k) => value === seen[k])) return;
+    this.seen = Float64Array.from(now);
     for (const arm of this.arms) arm.scene?.setView({ camera, height: stage.height, ratio: stage.renderer?.getPixelRatio?.() }); // drawn pixels to the page's (spatial_body.js, judge)
     this.placeNote();
     // While a body model is drawn the camera may come very near: the picture's words then keep one place of the screen (spatial_body.js, pin).

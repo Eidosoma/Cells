@@ -261,6 +261,10 @@ export class PresetCamera {
     camera.updateMatrixWorld();
     if (t >= 1) this.upEase = null;
     this.view.stage.invalidate?.();
+    // The lens is told of the turn in this frame, as aim tells it of a place (VIEWER_AND_PACKAGER.md, section 19.12): its
+    // own step ran before this one, and the turn's last step draws no frame after it. Without it the words over the
+    // picture stayed where the camera before the last step would have put them, mid-picture.
+    this.view.watch?.();
     return Boolean(this.upEase);
   }
 
