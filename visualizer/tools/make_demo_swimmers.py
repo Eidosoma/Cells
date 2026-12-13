@@ -1046,8 +1046,8 @@ def finish(folder, plan, count, swimmers, motors, positions, times, events, left
     view_from = WORDS["camera"]
     presets = [
         {"preset_id": "box", "label": WORDS["camera_label"], "frame_id": "world", "position": list(view_from), "target": [0.0, 0.0, 0.0], "up": [0.0, 0.0, 1.0]},
-        {"preset_id": "side", "label": "From the side", "frame_id": "world", "position": [0.0, -2.6 * box[1][1] - WORDS.get("far", 1.2) * box[0][1], 0.0], "target": [0.0, 0.0, 0.0], "up": [0.0, 0.0, 1.0]},
-        {"preset_id": "above", "label": "From above", "frame_id": "world", "position": [0.0, -0.05 * box[0][1], (WORDS.get("far", 1.2) + 0.2) * box[0][1] + 3.0 * box[2][1]], "target": [0.0, 0.0, 0.0], "up": [0.0, 1.0, 0.0]},
+        {"preset_id": "side", "label": "From the side", "frame_id": "world", "position": [0.0, 2.6 * box[1][1] + WORDS.get("far", 1.2) * box[0][1], 0.0], "target": [0.0, 0.0, 0.0], "up": [0.0, 0.0, 1.0]},  # on the -y side, +x to the right
+        {"preset_id": "above", "label": "From above", "frame_id": "world", "position": [0.0, -0.05 * box[0][1], -(WORDS.get("far", 1.2) + 0.2) * box[0][1] - 3.0 * box[2][1]], "target": [0.0, 0.0, 0.0], "up": [0.0, 1.0, 0.0]},  # above the box (box[a][1] is the low side), +x to the right
     ]
     hints = {
         "says": WORDS["hints"],
