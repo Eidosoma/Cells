@@ -5724,7 +5724,10 @@ from what spread.
    drawn against now, in the exchange's unit, the reader's sums.
 5. **The legend's lines.** "Eaten, as recorded: what every body took from the field, the exchange “…”, summed by cell
    over the last 2 s before the playhead, from the run's own rows: nothing worked out and nothing spread; between two
-   saved rows the picture holds." Then the scale's two ends and when each is used, and, with a body chosen, its colour.
+   saved rows the picture holds." Then the scale's two ends and when each is used, and, with a body chosen, its colour;
+   and that near the eye the cloud is drawn thinner and close up capped, as the water is ("Near the eye the cloud is
+   drawn thinner, as the water is, from 10% of its opaqueness at the eye to all of it … away; close up, a line of sight
+   takes less of it, at the closest no more than 64%: the picture's own.").
 6. **What a frame costs.** A search among the exchange's saved times for the stretch's first and last row; where they are
    the rows the textures hold, nothing more. Where they changed, the reader sums the rows and the two textures are written
    once. The scales cost a sum for each stretch and each body once (on the full tank, 61 stretches and 28 bodies), a body
@@ -5736,3 +5739,56 @@ from what spread.
    card, each cell the reader's own sum over the last seconds, the cloud drawn, the address carrying it (planted: the sums
    left at nothing, every body's and the chosen body's both: the medium opens with a body chosen, and its own sums,
    drawn apart, alone still draw its track, so a plant that empties every body's sums alone is not caught).
+
+## 21. A box about the whole medium, and the cards at the left
+
+Found on 13 December 2026 on a package whose medium has a see-through box as its own recorded shape, about its whole
+field and every swimmer, and on the cards at the left of every view.
+
+1. **A press meets the bodies inside the box.** A press on a see-through shape takes what lies inside it, the shape
+   only where nothing there can be chosen (SHAPES.md, "As built"; `takesShell`). But while the picture is coloured by a quantity a
+   shape does not record (a package's opening colours its bodies by the level each met), that shape is drawn as faint
+   glass, in one form with the others and its two sides not apart, and as such it took every press it met: the box,
+   met first, swallowed every press and hover on the swimmers inside it (all 23 bodies' middles on the screen gave the
+   box). A see-through shape drawn as faint glass now lets a press through as its near side would (`spatial_scene.js`,
+   `fadedExit`, its parts' far sides found from inside): the 23 give their bodies or their parts, and the box is chosen
+   where nothing else lies under the pointer (6 of 20 places across the picture). Seen from inside the box, a press
+   meets what lies in front of the eye first, as before.
+2. **The box under the pointer is outlined by its rim.** An outline is a hull of the shape drawn by its far side a
+   few pixels wider behind it (section 15); an opaque shape hides all of it but the rim. A see-through shape writes no
+   depth, so its hull showed through the whole of it: hovered, a box about the medium laid the ink over everything it
+   holds, and the picture "turned all blue". A see-through shape's hull is now drawn after everything else, after a
+   mask of the shape's own near side that writes the depth alone (`spatial_outline.js`, GLASS_VERTEX, GLASS_ORDER):
+   inside the shape's outline the hull lies behind the mask, so only the rim shows, as an opaque shape's does. Seen
+   from inside the shape (the eye within its box), neither is drawn: a shape has no outline to show from within. The
+   mask and the hull stop no cloud's march, and the mask's depth, written last, hides nothing drawn.
+3. **The cards at the left are one column.** In a wide window the view's card and the legend stand in one column
+   that scrolls as one (`viewer.js`, fitCard; `styles.js`, `.cards-left`): each card is drawn whole at its own height,
+   the legend under the card and at the column's foot where there is room, and where the two are taller than the
+   window the column scrolls, never a box inside it. Before, the card was held to a least height of its own above a
+   long legend and stood as a small box with scroll bars both ways, its title, question and runs' choice cut. The
+   column lets the pointer through between its cards, to the picture. On a phone each card keeps its own place, as
+   before (the column is no box there). Every view's cards are the same two, so the Machines view, Scope, Proteins,
+   the Engine and Laws take the column with the experiments page. Measured at 1440 by 813, the card's height in the box
+   it scrolled in, before, against its content's: the experiments page 150 of 12,007 pixels (the full tank), the
+   Machines view 150 of 536 (the planarian) and 179 of 295 (E. coli), Proteins 423 of 668 (the planarian); after, every
+   card and legend whole, none scrolling inside itself, nothing past an edge sideways. A window of 761 pixels or more is
+   wide; at 760 and under the page takes the phone's layout. **The colour bar stays in view** (section 19.12 holds as it
+   is): the legend's colour bar block (its title, the line of what the picture is now, the bar, its ends and words;
+   `legend.js`, `.legend-scale-block`) sticks to the column's foot while the legend lies below the window, and an
+   example's note sticks under it as before; the rest of the legend scrolls with the card. For that the legend's box
+   reaches up behind the card (`--cards-lift`, the card's height and the gap, set by the viewer as the card's height
+   changes), its look drawn from its own first line down; scrolled to the column's end, the block stands in its place
+   under the card and covers none of it. On a phone the legend folds to its toggle with the line on it, as before.
+4. **The replay's bar clears the column.** The view's card (268 pixels) may now stand at the column's foot beside the
+   bar, which began at 268 pixels; in a wide window the bar now begins at 300, past the column and its scroll bar, in
+   every layout: as opened, with the charts open, with a part's panel open, and with both, down to 761 pixels.
+5. **Rows.** Node: faint glass under a colour lets a press through as glass does (the kernel, the inner, the outer;
+   planted: faint glass taking every press); a see-through shape's outline its mask before its hull, after everything
+   else, stopping no cloud (planted: no mask). Browser: the bodies part on `medium-boxed` (the medium with its box,
+   opened as a visitor opens it, its field drawn as a volume): every body's middle on the screen gives its body, the box
+   only where nothing else lies (planted: the box taking every press it meets); the box hovered changes a rim's few
+   pixels (planted: no mask). The pages part: the card and the legend one column, nothing scrolling inside it, the colour bar
+   in view at the column's head and in its place at its end (planted: the card held to a height of its own); the grids
+   part's rows of the line under the field's scale, in view, unchanged; the bar's play button wholly seen and pressable in the four layouts, wide and
+   at 761 pixels, with the column at its head and at its foot (planted: the bar at 268 pixels).

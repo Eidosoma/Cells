@@ -44,7 +44,8 @@ import { writeFieldPackages } from "../tools/lib/spatial_field_packages.mjs";
 import { writeModelledPackages } from "../tools/lib/spatial_modelled_packages.mjs";
 import { listOf as listOfModels, sourceOf as madeFrom } from "../src/lenses/spatial_modelled.js";
 import { WATER, cutBox, levelOf, parseField, sliceNormal, thinWater, waterOpening } from "../src/lenses/spatial_field.js";
-import { CLOUD_ORDER, OVER_BODY } from "../src/lenses/spatial_cloud.js";
+import { CLOUD_ORDER, OVER_BODY, OVER_CLOUD, stopsCloud } from "../src/lenses/spatial_cloud.js";
+import { GLASS_ORDER, Outline } from "../src/lenses/spatial_outline.js";
 import { EATEN } from "../src/lenses/spatial_eaten.js";
 import { BUDGET, MODES, NONE, gridBox, gridRule, levelNote, marchLevel } from "../src/lenses/spatial_field_grid.js";
 import { workedAlong } from "../src/lenses/spatial_field_path.js";
@@ -963,6 +964,24 @@ test("a see-through shape is glass in its finish, in order from every direction,
   [id, point] = press([0, 0, -30], [0, 0, 0]);
   assert.equal(id, "spatial:forms-a:body-0");
   near(point, [0, 0, -3], 2e-2);
+  // Outlined under the pointer, a see-through shape shows its rim only, never a wash of the ink over what it holds
+  // (spatial_outline.js, GLASS_VERTEX): its hull is drawn after everything else, after a mask of its own near side that
+  // writes the depth alone, so that inside its outline the hull lies behind the mask; an opaque shape's hull is as before.
+  // Planted: the glass's hull drawn as an opaque shape's, with no mask (the whole of it in the ink), found.
+  {
+    const outline = new Outline({ palette: {} }, new T.Group());
+    outline.set([{ run, scene: pressed }], { hover: "spatial:forms-a:body-0", chosen: "spatial:forms-a:core-0", marked: null });
+    const others = Math.max(...[...pressed.forms.values()].map((form) => form.mesh.renderOrder));
+    // (Neither the mask nor the hull stops a cloud's march: spatial_cloud.js, stopsCloud.)
+    const rim = (hull) => Boolean(hull.mask) && hull.mask.parent === hull.mesh && hull.mask.material.colorWrite === false && hull.mask.material.depthWrite === true && hull.mask.material.side === T.FrontSide && hull.mask.instanceMatrix === hull.mesh.instanceMatrix && hull.mask.renderOrder === GLASS_ORDER && hull.mesh.renderOrder > GLASS_ORDER && GLASS_ORDER > others + OVER_CLOUD && !stopsCloud(hull.mask) && !stopsCloud(hull.mesh);
+    const isGlass = (hull) => hull.target?.material?.userData?.see === "front", glassHull = outline.shown.find(isGlass);
+    assert.ok(glassHull && outline.shown.length > 1 && outline.shown.every((hull) => (isGlass(hull) ? rim(hull) : !hull.mask && hull.mesh.renderOrder === 1)), JSON.stringify(outline.shown.map((hull) => ({ glass: isGlass(hull), mask: Boolean(hull.mask), order: hull.mesh.renderOrder }))));
+    const mask = glassHull.mask;
+    glassHull.mask = null;
+    assert.equal(rim(glassHull), false, "planted: the glass's hull with no mask, found");
+    glassHull.mask = mask;
+    outline.dispose();
+  }
   pressed.dispose();
 
   // Two see-through bodies one inside the other, and a solid one inside the inner one; another body, solid, behind the
@@ -989,6 +1008,27 @@ test("a see-through shape is glass in its finish, in order from every direction,
   };
   assert.deepEqual([take(0), take(1), take(3)], ["spatial:made:kernel", "spatial:made:inner", "spatial:made:outer"]);
   nested.dispose();
+  // The same, the picture coloured by a quantity none of them records: each is drawn as faint glass, one form with the
+  // others and its sides not apart, and a press is let through the see-through ones all the same (spatial_scene.js,
+  // fadedExit): the kernel, the inner, the outer. Planted: faint glass taking every press it meets, as before 13 December
+  // 2026 (a box about a whole medium, faded under a colour, swallowed every press on the bodies inside it), found.
+  const faded = new ArmScene(stand([ball("outer", 4, [0, 0, 0], true), ball("inner", 2, [0, 0, 0], true), ball("kernel", 0.5, [0, 0, 0], false), ball("behind", 1, [3, 0, -10], false)]), { scale: 1, colours: COLOURS, colouring: { trackId: "none", scale: null } });
+  faded.place(0);
+  const fadedTake = (x) => {
+    camera.position.set(x, 0, 30);
+    camera.lookAt(new T.Vector3(x, 0, 0));
+    camera.updateMatrixWorld(true);
+    faded.setView({ camera, height: W });
+    faded.group.updateMatrixWorld(true);
+    return Stage.prototype.pick.call(caster, W / 2, W / 2, [faded.group])?.id ?? null;
+  };
+  assert.ok([...faded.forms.values()].every((form) => form.finish === "faded" && !form.side), JSON.stringify([...faded.forms.keys()]));
+  assert.deepEqual([fadedTake(0), fadedTake(1), fadedTake(3)], ["spatial:made:kernel", "spatial:made:inner", "spatial:made:outer"]);
+  const filters = [...faded.forms.values()].map((form) => [form, form.mesh.userData.pickFilter]);
+  for (const [form] of filters) delete form.mesh.userData.pickFilter;
+  assert.equal(fadedTake(0), "spatial:made:outer", "planted: faint glass taking every press it meets, found");
+  for (const [form, filter] of filters) if (filter) form.mesh.userData.pickFilter = filter;
+  faded.dispose();
 
   // A see-through capsule along +z, 10 long and 2 round, about the origin, a solid ball 0.5 round at its middle and a
   // see-through ellipsoid of radii (4, 1, 1) inside it. A press straight down its axis enters by one cap and leaves by
@@ -3962,6 +4002,7 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
     assert.ok(eaten.ends.body > 0 && eaten.ends.body <= eaten.ends.group && eaten.ends.bodies === 32);
     assert.ok(many.address().field.includes("way=eaten;stretch=all"));
     assert.ok(many.chrome().legend.note.text.some((line) => line.startsWith("Eaten, as recorded: what every body took from the field") && line.includes("the whole run so far")));
+    assert.ok(many.chrome().legend.note.text.some((line) => line.startsWith("Near the eye the cloud is drawn thinner, as the water is, from 10% of its opaqueness at the eye") && line.includes("at the closest no more than 64%")), "Eaten's legend says it is thinned and capped as the water is");
     assert.ok(many.chrome().legend.items.some((item) => item.swatch === "sp-field-eaten" && item.label.startsWith("Eaten, as recorded")), "the key takes Eaten's scale");
     const shifted = new Float32Array(whole.length);
     for (let k = 0; k + 1 < whole.length; k += 1) shifted[k + 1] = whole[k];

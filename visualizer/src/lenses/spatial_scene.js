@@ -222,9 +222,18 @@ export class ArmScene {
     // A see-through part is ordered by its whole shape's reach (a capsule's, not its shaft's), and a press that enters
     // one of a shape's parts may leave by another: each shape's far sides are listed, every part of it.
     this.farSides = this.shapes.map(() => []);
+    // A see-through shape drawn as faint glass while the picture is coloured by a quantity it does not record is one form
+    // with its other shapes, not two sides: a press that meets it is let through to what lies inside it all the same
+    // (fadedExit), its parts listed here. Before 13 December 2026 it took every press it met, and a box about the whole
+    // medium, faded under a colour, swallowed every press and hover on the bodies inside it.
+    this.fadedSides = this.shapes.map(() => []);
     const add = (unit, finish, item, reachInPicture) => {
       item.si = this.shapeIndex.get(item.shape.representation_id);
-      if (!this.seeHere(item.si, finish)) return void put(`${unit}:${finish}`, unit, finish, null, null, item, reachInPicture);
+      if (!this.seeHere(item.si, finish)) {
+        const form = put(`${unit}:${finish}`, unit, finish, null, null, item, reachInPicture);
+        if (finish === "faded" && this.seeing[item.si] === 1) this.fadedSides[item.si].push({ form, item });
+        return;
+      }
       item.reach = this.kinds[item.si].reach() * scale;
       const bin = Math.floor(4 * Math.log2(Math.max(item.reach, 1e-9)));
       const back = put(`${unit}:${finish}:back:${bin}`, unit, finish, "back", bin, item, reachInPicture), front = put(`${unit}:${finish}:front:${bin}`, unit, finish, "front", bin, item, reachInPicture);
@@ -279,6 +288,8 @@ export class ArmScene {
       };
       if (form.side === "back") form.mesh.userData.unpickable = true; // a press meets a see-through shape where it enters it
       if (form.side === "front") this.shell(form.mesh, (hit, caster, out) => this.exitOf(form, hit, caster, out));
+      // Faint glass that draws a see-through shape: that shape's instances let a press through as its near side would.
+      else if (form.finish === "faded" && form.parts.some((item) => this.seeing[item.si] === 1)) this.shell(form.mesh, (hit, caster, out) => this.fadedExit(form, hit, caster, out), (hit) => this.seeing[form.parts[hit.instanceId]?.si] === 1);
       this.group.add(form.mesh);
     }
     // The order see-through glass is drawn in: every far side before every near side, the larger sizes' far sides first
@@ -496,9 +507,28 @@ export class ArmScene {
    * Make `mesh` the near side of a see-through shape's glass: a press that meets it is let through to what lies inside the
    * shape (takesShell), and `exit(hit, caster, out)` puts into `out` where a ray leaves the same shape (its far side).
    */
-  shell(mesh, exit) {
+  shell(mesh, exit, only = null) {
     mesh.userData.shellExit = exit;
-    mesh.userData.pickFilter = (hit) => this.takesShell(hit);
+    mesh.userData.pickFilter = (hit) => (only && !only(hit)) || this.takesShell(hit);
+  }
+
+  /**
+   * Where a ray leaves a see-through shape drawn as faint glass (one form, its sides not apart) whose instance it met:
+   * every part of that shape, seen from inside (its far side), as exitOf finds a near side's.
+   */
+  fadedExit(form, hit, caster, out) {
+    const item = form.parts[hit.instanceId];
+    if (!item) return;
+    const probe = (this.probe ??= new T.Mesh()), back = (this.backSide ??= new T.MeshBasicMaterial({ side: T.BackSide }));
+    for (const part of this.fadedSides[item.si]) {
+      const k = part.form.parts.indexOf(part.item);
+      if (k < 0) continue;
+      probe.geometry = part.form.mesh.geometry;
+      probe.material = back;
+      part.form.mesh.getMatrixAt(k, this.matrix);
+      probe.matrixWorld.multiplyMatrices(part.form.mesh.matrixWorld, this.matrix);
+      probe.raycast(caster, out);
+    }
   }
 
   /**
