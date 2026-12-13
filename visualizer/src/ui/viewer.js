@@ -1937,7 +1937,8 @@ class CellsViewer extends HTMLElement {
         )
       : null;
     return [
-      h("p", { class: "card-title" }, heading),
+      // Its own title too, for a pointer's rest: a card may hold its head to a few lines (the experiments card: spatial_card.js).
+      h("p", { class: "card-title", title: typeof heading === "string" ? heading : null }, heading),
       // A search of what the view draws (the Laws library). Typing may redraw the card: the new field keeps the focus and the caret.
       find
         ? h("input", {
@@ -2237,7 +2238,10 @@ class CellsViewer extends HTMLElement {
    */
   liftCards() {
     const column = this.cardsLeft, wide = this.getBoundingClientRect().width >= 760;
-    const pinned = [...this.legend.querySelectorAll(".legend-scale-block, .legend-item.is-held, .legend-note.is-marked")];
+    // A note held (legend.js: one that says a mark standing nowhere else in view); an example's note of words that stand in the
+    // stamp, on the picture and in the held key lies in its place at the legend's end (13 December 2026: pinned, it covered
+    // the experiments card's choices in a window 813 pixels high).
+    const pinned = [...this.legend.querySelectorAll(".legend-scale-block, .legend-item.is-held, .legend-note.is-marked.is-held")];
     if (!wide) {
       for (const name of ["--cards-lift", "--cards-width", "--cards-foot"]) column.style.removeProperty(name);
       for (const element of pinned) element.style.bottom = "";

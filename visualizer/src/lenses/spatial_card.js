@@ -8,7 +8,8 @@
 // chart's cursor, its word that the state is the one just before an event) is filled by `readout`.
 //
 // A new section is one method that returns its element (or null where it has nothing to show), put in its place in
-// `own`'s list.
+// `own`'s list: a choice among the choices (`choices`), long words in a fold of their own (`fold`), and what must stay
+// in view beside them (VIEWER_AND_PACKAGER.md, section 20.12). The card's open folds are its only state of its own.
 
 import { emit, h } from "../ui/dom.js";
 import { MEMBERS_LONG, charts, eventName, lineupWords, number, seconds, valueWords } from "./spatial_words.js";
@@ -60,6 +61,7 @@ export class SpatialCard {
     this.measureLine = null;
     this.nowLine = null;
     this.folds = new Set(); // the folds the visitor opened (fold): kept across the card's builds
+    this.touched = new Set(); // the folds the visitor opened or closed: none is opened by itself again (fold)
     this.crowdChoices = []; // a population's choices, among the card's (populationControl)
     this.fieldWords = []; // the field's lines at the playhead and along a path, in its fold (fieldControl)
   }
@@ -86,7 +88,7 @@ export class SpatialCard {
         ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
         h("p", { class: "sp-refused sp-idle", role: "status" }, view.idle.words),
         this.choices(compare.choices, this.armChoice()),
-        h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
+        h("p", { class: "sp-standing sp-experiment-standing" }, `${experiment.status} · ${judged}`),
         view.idle.problems.length ? h("ul", { class: "sp-problems" }, ...view.idle.problems.slice(0, 12).map((problem) => h("li", {}, h("code", {}, problem.code), ` ${problem.says}`))) : null,
         ...this.openingFolds(experiment, view.hints?.section?.({ camera: false }) ?? null),
         this.fold("comparison", "The comparison", compare.words)
@@ -145,7 +147,7 @@ export class SpatialCard {
       this.sideNote,
       this.measureSection(),
       traces,
-      h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
+      h("p", { class: "sp-standing sp-experiment-standing" }, `${experiment.status} · ${judged}`),
       // The long words, folded: how the package asked to be first shown, and what of it was applied, left or kept by the
       // address (spatial_hints.js), in view instead where it could not be read or was dropped.
       ...this.openingFolds(experiment, view.hints?.section?.({ camera: false }) ?? null),
@@ -165,8 +167,11 @@ export class SpatialCard {
    * last build; null where it would hold nothing. Opened, the values in it are written at once (readout).
    */
   fold(id, summary, ...content) {
+    const { auto = false } = content[0] && !content[0].nodeType && !Array.isArray(content[0]) && typeof content[0] === "object" ? content.shift() : {};
     const items = content.flat(Infinity).filter(Boolean);
     if (!items.length) return null;
+    // Opened by itself where what it holds was set (`auto`), until the visitor opens or closes it.
+    if (auto && !this.touched.has(id)) this.folds.add(id);
     return h(
       "details",
       {
@@ -176,6 +181,7 @@ export class SpatialCard {
         ontoggle: (event) => {
           const open = event.currentTarget.open;
           if (open === this.folds.has(id)) return;
+          this.touched.add(id);
           if (open) this.folds.add(id);
           else this.folds.delete(id);
           if (open) this.readout();
@@ -189,7 +195,7 @@ export class SpatialCard {
   /**
    * The visitor's choices, together: each choice on one line where its words and its longest value it can take fit
    * there on a wide card (`sp-inline`), else its value under its words, the card's full width, so that the value taken
-   * reads whole. On a phone every value stands under its words (CHOICE_STYLES).
+   * reads whole. On a phone every value stands under its words, and the card takes the phone's width (CHOICE_STYLES).
    */
   choices(...items) {
     const group = h("div", { class: "sp-choices", role: "group", "aria-label": "What is shown" }, ...items);
@@ -210,7 +216,8 @@ export class SpatialCard {
     const words = this.view.hints?.words?.() ?? null, warned = Boolean(hinted && (words?.status !== "read" || words?.unknown));
     return [
       warned ? hinted : null,
-      experiment.question ? this.fold("question", "The experiment and its question", h("p", { class: "sp-question" }, experiment.question)) : null,
+      // The experiment's whole name (the card's head holds it to two lines: CHOICE_STYLES) and its question.
+      this.fold("question", "The experiment and its question", this.view.name ? h("p", { class: "sp-title-whole" }, this.view.name) : null, experiment.question ? h("p", { class: "sp-question" }, experiment.question) : null),
       warned ? null : this.fold("opening", "How the package opened", hinted),
     ];
   }
@@ -494,6 +501,7 @@ export class SpatialCard {
     const view = this.view, fields = view.fields, offered = fields.offered();
     this.fieldLines = [];
     this.fieldCharts = []; // the field along a body's path: its chart's cursor moved with the others'
+    this.fieldWords = []; // the field's fold (own): nothing where no field is shown
     const refused = fields.refusal ? h("p", { class: "sp-refused sp-field-refused", role: "status" }, fields.refusal) : null;
     if (!offered.length) return refused;
     const unitWords = (unit) => (unit && unit !== "1" ? unit : "no unit");
@@ -605,12 +613,10 @@ export class SpatialCard {
       ...slice,
       ...level,
       way,
-      stretch,
-      ...opacity,
-      power,
-      between,
-      levelRead,
-      endsBox,
+      // Eaten's stretch, and the field's finer settings, each in a small fold under its choice, closed at first and opened
+      // by itself where the address (or the visitor, before) set one of them, so that a link shows what it set.
+      this.fold("field-eaten", "Eaten's stretch", { auto: fields.eatStretch === "all" || fields.eatLength !== null }, stretch),
+      this.fold("field-settings", "The field's settings", { auto: fields.opacity !== null || fields.power !== null || fields.between !== null || fields.factor !== null || fields.ends !== null }, ...opacity, power, between, levelRead, endsBox),
       whose,
       refused,
     ];
@@ -1275,6 +1281,11 @@ const CHOICE_STYLES = `
 .view .sp-controls .sp-fold>summary{cursor:pointer;font-weight:650;color:var(--fg)}
 .view .sp-controls .sp-fold>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sp-fold-body{display:grid;gap:8px;margin-top:6px}
+.view .sp-controls .sp-choices .sp-fold{border-top:0;padding-top:0}
+.view .sp-controls .sp-choices .sp-fold>summary{font-size:11px;color:var(--muted)}
+.sp-choices .sp-fold-body{gap:5px;margin-top:4px}
+.sp-title-whole{margin:0;font-weight:650}
+.view-card:has(> .sp-controls) .card-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .view .sp-fold .sp-models-list,.view .sp-fold .sp-problems{max-height:none;overflow:visible}
 @media (max-width: 760px){.sp-choices .sp-choice.sp-inline{grid-template-columns:minmax(0,1fr)}.view-card:has(> .sp-controls){width:min(calc(100vw - 32px),380px)}}
 `;

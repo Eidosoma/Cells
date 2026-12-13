@@ -195,7 +195,7 @@ class CellsLegend extends HTMLElement {
     // note itself stays in view. (Its class is `legend-note-rest`: `legend-note-more` is the disclosure of a list of notes.)
     const rest = typeof note?.text === "string" && note.more ? note.more : null;
     if (rest && !(folded && lines.length)) body.append(h("p", { class: "legend-note legend-note-plain legend-note-rest" }, rest));
-    if (note && !(folded && lines.length)) body.append(Array.isArray(note.text) ? this.notes(note) : h("p", { class: `${note.swatch ? "legend-note" : "legend-note legend-note-plain"}${marked ? " is-marked" : ""}` }, note.swatch ? statusSwatch(note.swatch) : null, note.text));
+    if (note && !(folded && lines.length)) body.append(Array.isArray(note.text) ? this.notes(note) : h("p", { class: `${note.swatch ? "legend-note" : "legend-note legend-note-plain"}${marked ? " is-marked" : ""}${marked && note.held ? " is-held" : ""}` }, note.swatch ? statusSwatch(note.swatch) : null, note.text));
     else if (note) body.querySelector(".legend-keys")?.append(...[].concat(note.text, rest ?? []).map((text) => h("p", { class: "legend-key legend-key-note" }, text)));
     this.append(
       h(

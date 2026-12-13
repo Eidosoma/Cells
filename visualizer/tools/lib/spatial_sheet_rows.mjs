@@ -246,7 +246,7 @@ export async function sheetRows(t) {
   // ---- 6. On a phone's window in the dark theme: the card's sheet and summaries, and the legend's junctions, in the window.
   async function narrowRows() {
     const inWindow = async (selector, words = null) => {
-      const found = await page("Runtime.evaluate", { expression: `(() => { const found = [...${ROOT_}.querySelectorAll(${JSON.stringify(selector)})].find((item) => ${words === null} || item.textContent.includes(${JSON.stringify(words ?? "")})); found?.scrollIntoView({ block: "nearest" }); return found; })()` });
+      const found = await page("Runtime.evaluate", { expression: `(() => { const found = [...${ROOT_}.querySelectorAll(${JSON.stringify(selector)})].find((item) => ${words === null} || item.textContent.includes(${JSON.stringify(words ?? "")})); const fold = found?.closest("details.sp-fold"); if (fold && !fold.open) fold.open = true; found?.scrollIntoView({ block: "nearest" }); return found; })()` });
       if (!found.result?.objectId) return false;
       const box = await page("DOM.getBoxModel", { objectId: found.result.objectId }).catch(() => null);
       const size = await evaluate("({ width: innerWidth, height: innerHeight })");

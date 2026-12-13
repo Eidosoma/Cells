@@ -235,6 +235,7 @@ import { bodiesRows } from "./lib/spatial_bodies_rows.mjs";
 import { readsRows } from "./lib/spatial_reads_rows.mjs";
 import { writeBodyPackages } from "./lib/spatial_body_packages.mjs";
 import { hintsRows } from "./lib/spatial_hints_rows.mjs";
+import { FULL_TANK, cardRows } from "./lib/spatial_card_rows.mjs";
 import { writeHintPackages } from "./lib/spatial_hints_packages.mjs";
 import { fetchRows } from "./lib/spatial_fetch_rows.mjs";
 import { speedRows } from "./lib/spatial_speed_rows.mjs";
@@ -313,6 +314,10 @@ if (!made) writeTestPackages(ROOT, OWN, fixtures, packages);
 // The committed recording (tests/engine-packages/README.md says which is the latest), served under the run's own name.
 const ROTOR = "m0-free-rotor", ROTOR_SOURCE = "m0-free-rotor";
 if (!made) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", "engine-packages", ROTOR_SOURCE), path.join(packages, ROTOR)).status !== 0) throw new Error("the engine's run could not be packed");
+// The demonstration full tank (tools/make_demo_full_tank.py: invented numbers, the same bytes on every make; about 20 s to
+// make and pack), for the experiments card's rows (tools/lib/spatial_card_rows.mjs).
+const demoSource = path.join(fixtures, "..", "demo-source");
+if (!made) if (python(path.join(ROOT, "tools", "make_demo_full_tank.py"), demoSource).status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(demoSource, FULL_TANK), path.join(packages, FULL_TANK)).status !== 0) throw new Error("the demonstration full tank could not be packed");
 // The fixture of the whole picture, `bodies-in-medium` (step 8: 32 bodies in one medium, each with its model, its five
 // turning parts, an exchange and what models it), written into a folder of its own (the check's own `bodies-in-medium` is
 // another package of the same name) and served as MEDIUM_PACKAGE.
@@ -395,7 +400,7 @@ if (MAKING_ONLY) {
   console.log(`the spatial check's packages are made in ${path.relative(process.cwd(), packages) || "."}`);
   process.exit(0);
 }
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...FETCH_VARIANTS.map(fetchPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, ...HINT_VARIANTS_SHOWN, "level-pair", EARLIER, ...(MANY ? [MANY] : [])].sort(); // what the server lists
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...FETCH_VARIANTS.map(fetchPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, ...HINT_VARIANTS_SHOWN, "level-pair", EARLIER, FULL_TANK, ...(MANY ? [MANY] : [])].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -1072,7 +1077,7 @@ try {
     // picture's words, the legend, the card, the bar); its shapes still an illustration, the model having no geometry; and
     // its standing, for development and not judged, on the card and in the bar.
     const rotorWords = rotorOpened
-      ? await evaluate(`(() => { const v = ${VIEWER}, root = v.shadowRoot, lens = v.current, meshes = []; lens.root.traverse((object) => object.isMesh && meshes.push(object)); return { labels: [...root.querySelectorAll(".label, .label-example")].map((label) => label.textContent), example: root.querySelectorAll(".label-example").length, legend: root.querySelector("cells-legend")?.textContent || "", card: v.viewCard?.textContent || "", stamp: root.querySelector(".stamp")?.textContent || "", standing: root.querySelector(".sp-standing")?.textContent || "", finishes: [...new Set(meshes.map((mesh) => mesh.material.userData.finish).filter((finish) => finish && finish !== "mark"))] }; })()`)
+      ? await evaluate(`(() => { const v = ${VIEWER}, root = v.shadowRoot, lens = v.current, meshes = []; lens.root.traverse((object) => object.isMesh && meshes.push(object)); return { labels: [...root.querySelectorAll(".label, .label-example")].map((label) => label.textContent), example: root.querySelectorAll(".label-example").length, legend: root.querySelector("cells-legend")?.textContent || "", card: v.viewCard?.textContent || "", stamp: root.querySelector(".stamp")?.textContent || "", standing: root.querySelector(".sp-experiment-standing")?.textContent || "", finishes: [...new Set(meshes.map((mesh) => mesh.material.userData.finish).filter((finish) => finish && finish !== "mark"))] }; })()`)
       : {};
     check("the engine's run carries no mark of invented numbers: not on the picture, in the legend, on the card or in the bar", rotorOpened && rotorWords.example === 0 && ![...rotorWords.labels, rotorWords.legend, rotorWords.card, rotorWords.stamp].some((text) => /invented/i.test(text)), JSON.stringify({ ...rotorWords, legend: rotorWords.legend?.slice(0, 160), card: rotorWords.card?.slice(0, 160) }));
     await evaluate(`${VIEWER}.select("spatial:drag-1x:rotor")`);
@@ -1130,6 +1135,9 @@ try {
     await evaluate(`caches.delete("cells-packages").then(() => true)`);
     check("a planted fault is caught: a page that opened Cache Storage (a keep's own store)", !planted.held && planted.caches.includes("cells-packages") && (await noKeep()).held, JSON.stringify(planted));
   }
+  // ---- the experiments card: the visitor's choices first, the long words folded (VIEWER_AND_PACKAGER.md, section 20.12):
+  // its rows, in their own module, on the demonstration full tank and the whole picture's medium.
+  if (section("pages")) await cardRows({ page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE });
 
   // ======== A body drawn by a model, a part's path, the phone's window (the part `models`'s section; tools/lib/spatial_parts.mjs).
   if (section("models")) {
@@ -1193,7 +1201,9 @@ try {
       return key.found && key.text === "Illustration: not a run. The viewer's model of E. coli" && key.scrolled === 0 && key.inside && key.above && key.shown;
     };
     check("the model's key in the legend is read whole without scrolling inside the legend: its box lies in the legend's, above the note that stays at the legend's foot", await keyWhole(), JSON.stringify(await keyRead()));
-    await caught("the model's key, read with the note at the legend's foot made tall enough to cover it", keyWhole, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = "700px"`, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = ""`);
+    // (Planted with the note held at the foot first: a note of an example's words alone lies at the legend's end in a wide
+    // window's column, held there only where it says a mark standing nowhere else in view: section 20.12.)
+    await caught("the model's key, read with the note at the legend's foot made tall enough to cover it", keyWhole, `(() => { const note = ${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked"); note.classList.add("is-held", "planted-held"); note.style.minHeight = "700px"; })()`, `(() => { const note = ${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked"); if (note.classList.contains("planted-held")) note.classList.remove("is-held", "planted-held"); note.style.minHeight = ""; })()`);
     await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
     await atRest();
     check("in the dark theme too the model's key is read whole without scrolling inside the legend", await keyWhole(), JSON.stringify(await keyRead()));
@@ -2808,7 +2818,7 @@ try {
     await press(".view-toggle");
     await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
     await atRest();
-    const narrowCompare = await evaluate(`(() => { const root = ${ROOT_}, seen = (selector) => { const found = root.querySelector(selector); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }; return { choice: seen('select[aria-label="Comparison"]'), change: seen(".sp-change-says"), space: seen(".sp-space-choice"), overlaid: ${LENS}.comparing.overlaid, dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
+    const narrowCompare = await evaluate(`(() => { const root = ${ROOT_}, seen = (selector) => { const found = root.querySelector(selector); if (!found) return false; const fold = found.closest("details.sp-fold"); if (fold && !fold.open) fold.open = true; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }; return { choice: seen('select[aria-label="Comparison"]'), change: seen(".sp-change-says"), space: seen(".sp-space-choice"), overlaid: ${LENS}.comparing.overlaid, dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
     await picture("spatial-compare-narrow-dark");
     await press(".legend-toggle");
     await until(`${ROOT_}.querySelector("cells-legend").classList.contains("is-open")`, 10000);
@@ -2821,7 +2831,7 @@ try {
         await press(".view-toggle");
         await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
       }
-      return evaluate(`(() => { const found = ${ROOT_}.querySelector(${JSON.stringify(selector)}); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; })()`);
+      return evaluate(`(() => { const found = ${ROOT_}.querySelector(${JSON.stringify(selector)}); if (!found) return false; const fold = found.closest("details.sp-fold"); if (fold && !fold.open) fold.open = true; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; })()`);
     };
     await press(".legend-toggle"); // the legend folded again, out of the card's way
     await until(`!${ROOT_}.querySelector("cells-legend").classList.contains("is-open")`, 10000);
