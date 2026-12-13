@@ -5803,8 +5803,13 @@ middle", under the events and what the run models) on the tank, inside a box of 
    stays held (section 19.12: what the picture is now, under the scale's title), and so does the key that an
    illustration is not a run (section 9: the model's key read whole without scrolling, in both themes and on a phone).
 7. **Measured after** (every fold closed, 1440 by 813, the column at its head): the card's whole height on the full tank
-   931 pixels, its choices from 215 pixels ("Look from") to 625 (the foot of "Keep in the middle"), every one in the
-   window above the blocks held at the column's foot.
+   931 pixels (11,987 before), its choices from 215 pixels ("Look from") to 625 (the foot of "Keep in the middle"), every
+   one in the window above the blocks held at the column's foot (from 669); the patch 931 (9,734), its choices to 625;
+   `bodies-in-medium` 1,213 (10,530), its choices to 885, a refusal of the model and the trails' words among them, so
+   that "What moved" and those after it are a scroll of the column away. On a phone (390 by 844, the card opened) the
+   full tank and the patch 1,330 pixels (15,738 and 12,372 before), `bodies-in-medium` 1,619 (13,842). Every value taken
+   reads whole in its select on each, wide and on the phone. The values' fold opened, the full tank's card is 5,006
+   pixels, the patch's 3,160 and `bodies-in-medium`'s 7,439.
 8. **Rows.** Browser (the pages part, `tools/lib/spatial_card_rows.mjs`, on the full tank packed by the check and on
    `bodies-in-medium`): every choice in the window of 813 pixels on the full tank without scrolling the column, above
    the blocks held at its foot, among the choices and above the long words, each fold closed (planted: the choices
@@ -5858,7 +5863,8 @@ field and every swimmer, and on the cards at the left of every view.
    wide; at 760 and under the page takes the phone's layout. **The colour bar stays in view** (section 19.12 holds as it
    is): the legend's colour bar block (its title, the line of what the picture is now, the bar, its ends and words;
    `legend.js`, `.legend-scale-block`) sticks to the column's foot while the legend lies below the window, and an
-   example's note sticks under it as before; the rest of the legend scrolls with the card. For that the legend's box
+   example's note sticks under it as before (since section 20.12, point 6, the spatial replay's note does so only where
+   it says a mark standing nowhere else in view); the rest of the legend scrolls with the card. For that the legend's box
    reaches up behind the card (`--cards-lift`, the card's height and the gap, set by the viewer as the card's height
    changes), its look drawn from its own first line down; scrolled to the column's end, the block stands in its place
    under the card and covers none of it. On a phone the legend folds to its toggle with the line on it, as before.

@@ -67,6 +67,20 @@ export async function cardRows(t) {
   await picture("spatial-card-choices-tank");
   await caught("a choice held below the window (the choices pushed down by 400 pixels)", async () => (await inWindow()).ok, `(() => { ${ROOT_}.querySelector(".sp-choices").style.marginTop = "400px"; return true; })()`, `(() => { ${ROOT_}.querySelector(".sp-choices").style.marginTop = ""; return true; })()`);
 
+  // ---- 1b. What an example's note said at the column's foot stands in view elsewhere (section 20.12, point 6): the picture's
+  // words that the numbers are invented and that the bodies are an illustration, the page's stamp, and the key held in view
+  // that an illustration is not a run, each drawn in the window.
+  const elsewhere = () =>
+    evaluate(`(() => {
+      const root = ${ROOT_}, shown = (el) => { if (!el || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false; const box = el.getBoundingClientRect(); return !el.classList.contains("is-off") && box.width > 0 && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth; };
+      const label = [...root.querySelectorAll(".label-example")].find((el) => /^Invented numbers/.test(el.textContent)), model = [...root.querySelectorAll(".label-model, .label-example")].find((el) => el.textContent.startsWith("Illustration: not a run")), key = [...root.querySelectorAll("cells-legend .legend-item.is-held")].find((el) => el.textContent.startsWith("Illustration: not a run")), stamp = root.querySelector(".stamp");
+      const note = root.querySelector("cells-legend .legend-note.is-marked");
+      return { invented: shown(label), model: shown(model), key: shown(key), stamp: shown(stamp) && /invented numbers/i.test(stamp.textContent), noteLetGo: Boolean(note) && !note.classList.contains("is-held") };
+    })()`);
+  const said = await elsewhere();
+  check("card: on the full tank at 813 pixels the example's note lies at the legend's end, and what it says stands in view elsewhere: the picture's words that the numbers are invented and that the bodies are an illustration, the stamp, and the legend's key held at the foot, each drawn in the window", Object.values(said).every(Boolean), JSON.stringify(said));
+  await caught("the picture's words that the numbers are invented hidden", async () => Object.values(await elsewhere()).every(Boolean), `(() => { const label = [...${ROOT_}.querySelectorAll(".label-example")].find((el) => /^Invented numbers/.test(el.textContent)); label.style.visibility = "hidden"; label.dataset.planted = "1"; return true; })()`, `(() => { const label = ${ROOT_}.querySelector('.label-example[data-planted="1"]'); label.style.visibility = ""; delete label.dataset.planted; return true; })()`);
+
   // ---- 2. A choice put back below the long words is caught: the card's choices are its first controls, all of them.
   const below = async () => {
     const found = await layout();
@@ -131,7 +145,8 @@ export async function cardRows(t) {
     await until(`${LENS}.arms.every((arm) => ["sound", "refused", "error"].includes(arm.run.check?.state))`, 240000);
     await atRest();
     const again = await choices(), keys = Object.keys(chosen).filter((key) => !["Look from", "Keep in the middle"].includes(key));
-    return { ok: keys.length >= 8 && keys.every((key) => same(again[key], chosen[key])), again };
+    const field = await evaluate(`new URLSearchParams(location.search).get("field")`);
+    return { ok: keys.length >= 8 && keys.every((key) => same(again[key], chosen[key])) && field === new URLSearchParams(address).get("field"), again, field };
   };
   const carried = await linked(address);
   check("card: the address carries every choice made on the card (the field's ways, the water, the volume's way, the colour, the bodies, the path, what moved), and a link opens the card on them", Object.values(made).every((value) => value !== null) && carried.ok, JSON.stringify({ made, address, chosen, again: carried.again }).slice(0, 1500));
