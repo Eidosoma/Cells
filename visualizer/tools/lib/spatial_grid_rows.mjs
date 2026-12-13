@@ -529,7 +529,7 @@ async function checkRows(t) {
       C.slice = 0;
       C.gate = (run, check) => ${ROW}.gate(run, check);
       ${before}
-      v.showPackage(v.localPackage(${JSON.stringify(pkg)}));
+      v.showPackage(v.pagePackage(${JSON.stringify(pkg)}));
       v.current.setField(${JSON.stringify(field)});
       v.current.seek(${time});
       return true;

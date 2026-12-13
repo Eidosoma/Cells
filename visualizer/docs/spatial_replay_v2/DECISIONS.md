@@ -262,6 +262,20 @@ species and no model."
 - **A graphics card is assumed.** Every viewer of the page has a browser that draws on one, and nothing here is
   designed down to drawing in software.
 
+## 16. An unlisted experiment, opened by its own address
+
+**Decision (11 December 2026, the owner): an unlisted experiment.** Until private experiments stand behind a login,
+an address `https://<the site>/experiments/<UUID>/` may play a package marked private where the owner has placed its
+files in the folder of unlisted experiments on the server, outside the site's public folder and every release. The
+page at that address plays that one package and no other, lists nothing, holds no analytics script, and asks not to
+be indexed; the public page's refusal of a private manifest stands whole. It is an unlisted link, not a login:
+whoever has the address can open the experiment and pass it on, and it is withdrawn by taking the folder away. A
+login comes later (`visualizer/docs/HOSTING_AND_API.md`, section 11).
+
+The same day the owner asked that the public site carry replay packages: they enter a release by a tracked list
+(`visualizer/data/site/packages.json`), each marked public with a licence stated, sound by both validators, and
+within a cap (`visualizer/docs/HOSTING_AND_API.md`, section 11).
+
 ## Earlier decisions these change
 
 The owner's decisions of 19 November 2026 on the experiment package, and what the engine's lead settled on 20

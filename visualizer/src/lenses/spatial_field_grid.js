@@ -576,7 +576,15 @@ bool spEnter(vec3 o, vec3 d, out float t0, out float t1) {
   return t1 > t0;
 }`;
 
-/** A see-through volume: front to back along the ray, each step's opacity the picture's own (uSpOpacity), its colour the value's. */
+/**
+ * A see-through volume: front to back along the ray, each step's opacity the picture's own (uSpOpacity), its colour the
+ * value's. The steps a pixel marches follow the length of its own ray inside the box: one and a half to a cell of the level
+ * read, along the ray (the cells it crosses, by the level's cell size, uSpGridStep), and never more than the box's whole
+ * diagonal's (uSpSteps, the most any ray of the box needs). A ray that grazes a corner crosses few cells and marches few
+ * steps; the diagonal's marches as many as before (section 18.23). Each step's opacity is that of its own length, so a
+ * ray's whole opacity is the same however many steps it takes; its colour, the values' mean along it, moves by the march's
+ * sum alone.
+ */
 export const VOLUME_FRAGMENT = `
 uniform float uSpOpacity;
 uniform int uSpSteps;
@@ -593,11 +601,12 @@ void main() {
   vec3 o = uSpEye, d = normalize(vSpRay - uSpEye);
   float t0, t1;
   if (uSpLoading > 0.5 || !spEnter(o, d, t0, t1)) discard;
-  float dt = (t1 - t0) / float(uSpSteps);
+  int steps = min(uSpSteps, max(1, int(ceil(1.5 * length(abs(d) * (t1 - t0) / uSpGridStep)))));
+  float dt = (t1 - t0) / float(steps);
   vec3 colour = vec3(0.0);
   float alpha = 0.0;
   for (int s = 0; s < 2048; s++) {
-    if (s >= uSpSteps || alpha > 0.98) break;
+    if (s >= steps || alpha > 0.98) break;
     vec3 p = o + d * (t0 + (float(s) + 0.5) * dt);
     bool ok;
     float v = spGrid(p, ok);

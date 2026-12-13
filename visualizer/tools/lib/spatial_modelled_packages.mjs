@@ -12,6 +12,9 @@
 //               piece the viewer's Laws library holds; `two-only` in drag-2, of its shaft, whose `model` names one in
 //               words that no library holds)
 //   snapshot    the manifest says the package was made from a frozen snapshot, by its identity
+//   checkout    the manifest says the package was made from a checkout, in the recorder's own words (the engine's
+//               rotor, tests/engine-packages/m0-free-rotor, was a checkout's while the lane's stand-in stood, and is a
+//               frozen snapshot's since the lead recorded it at revision 2.0's promotion: this keeps the form's example)
 //   producer    the manifest says the package was made by a producer that ran no Cells engine, by its code's name
 //   odd         the manifest's source is of none of the recorder's three forms: passed over
 //
@@ -23,7 +26,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path";
 
 export const MODELLED_PACKAGE = "driven-shaft";
-export const MODELLED_VARIANTS = Object.freeze(["unmodelled", "apart", "snapshot", "producer", "odd"]);
+export const MODELLED_VARIANTS = Object.freeze(["unmodelled", "apart", "snapshot", "checkout", "producer", "odd"]);
 export const modelledPackage = (variant) => `${MODELLED_PACKAGE}-${variant}`;
 /** The name the fixture bodies-in-medium (tools/make_replay_fixtures.py) is served under to the card's rows, packed as it is. */
 export const MEDIUM_PACKAGE = "medium-models";
@@ -52,6 +55,7 @@ const modelOf = (view) => view.detail.physical_approximation;
 /** The three forms the recorder writes (src/cells/records/spatial_replay.py, source_statement), and one of none. */
 const SOURCES = {
   snapshot: { frozen_snapshot: true, git_revision: HEX("revision", 40), clean: true, patch_sha256: createHash("sha256").update("").digest("hex"), snapshot_manifest_sha256: HEX("snapshot", 64), snapshot_name: "an-invented-snapshot" },
+  checkout: { frozen_snapshot: false, says: "Made from a checkout, not from a frozen snapshot: the engine's source is not named by a snapshot's identity, and the run is for development only." },
   producer: { engine: false, name: "an invented producer", revision: "v0.1.2", clean: false, patch_sha256: HEX("patch", 64), says: "Invented words of a producer that ran no Cells engine" },
   odd: { frozen_snapshot: "maybe", url: "https://example.org/never-fetched" },
 };

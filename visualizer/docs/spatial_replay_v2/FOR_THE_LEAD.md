@@ -1647,3 +1647,92 @@ The lead also said yes to the lane's request of the same day: the engine's coupl
 features (two cells with coupled rotors in one shared field on a grid) is recorded with recorder 0.4.0 as a public
 package, right after revision 2.0 lands on main; its public title and its kinds of entity and of event are agreed
 then.
+
+### Revision 2.0 landed: the lead, 11 and 12 December 2026 (D499)
+
+The lane mended D3 as the lead said and pushed the head (`2d6b120ca`): the declared set a track is held against, and
+a comparison's own look-up, hold only entities whose id is within the limit, in both validators; the sweep of long
+strings makes pairs (a long id, and a second thing elsewhere that names it and is wrong in a way of its own).
+
+**One row was answered before the push.** The lead's check of the two rows that hold D1 for an entity expected two
+codes, `entity.id` and `track.entity`. Both validators give three: `entity.id`, `track.entity`, and one `track.array`
+for each of the track's entries, each quoting its array and the track and never the entity. The third is the rule
+that already stood for any track that names no declared entity (a track of a fixture given an entity declared nowhere
+is said `track.entity` and `track.array` before D1, after it and at the head alike). The lead agreed, and the push
+was not held: it "matches the existing undeclared-entity rule across both validators without adding a special case".
+Making it two would have been a new rule (a track whose entities are refused has its entries passed over).
+
+**The landing.** The lead merged the head, made the promotion pass and landed revision 2.0 on main (`da7a19d4f`, tag
+`spatial-replay-v2-rev20-landed-2026-12-11`), recorded as D499 (`7813b80b9`):
+
+| The promotion pass | As landed |
+| --- | --- |
+| The gate's two lists | `visualizer/tools/pack_fields.py` is in the parity files (`scripts/gates/freeze_snapshot.py`) and in the watched files (`scripts/gates/gate_steps.py`): a change to the fields' packager goes through the gate as the other tools of the contract do. |
+| The contract's status | `visualizer/schema/SPATIAL_REPLAY.md` is frozen at revision 2.0: formats `@3`, `schema_version` `3.0.0`, recorder `0.4.0`. A package of revision 1.7 or earlier (`@2`) is refused by its format. |
+| Milestone 0 | Recorded again by the lead from a clean frozen snapshot (`frozen_snapshot: true`, 11 files, 75,095 bytes); its binaries, views, indexes and events are bit for bit those of the checkout's build. The site's list packs the rotor from that folder at staging time, so the site carries the lead's recording. |
+| The gate | Passed, with the engine's tests of the recorder (143), the cross-language parity (60 of 60) and the privacy scan at 0 for all four counts; D499 gives the whole of it. |
+
+**What follows, in two hand-overs.** The lane's follow-up head holds no file the gate watches: the Engine map level
+with main after the landing, the site's play packages, the unlisted links, and the view's first speed round. The
+reader's speed round and the view's use of it change files under `visualizer/src/spatial/`, so they come after it as
+a second head, through the gate, with the old-against-new sweeps and the values sweeps run on it.
+
+### The second head: the reader's speed round and the view's use of it, for the gate, 12 December 2026
+
+The lead is asked for a gate and a merge, and for no decision: nothing of a format, a schema, the contract's documents,
+a validator's verdict, a tool, the fixtures' maker or the engine changes. What was built and what it gains, by counts
+in the page, is in `VIEWER_AND_PACKAGER.md`, 18.23 to 18.25.
+
+**The watched files that change: seven.** Six under `visualizer/src/spatial/`: `package.js`, `places.js`,
+`exchange_reader.js`, `grid_reader.js`, `resolver.js` and `arrays.js`. And the parity test,
+`visualizer/tests/spatial_replay.test.mjs`, at the lead's word of 12 December 2026 (its bounds by the clock, below).
+`check.js`, `contract.js` and the schemas are as main has them.
+
+| What changes | How |
+| --- | --- |
+| The reader's calls | Every call that stood keeps its name and its answers; `framesAt` is word for word as it was, since the parity file counts its calls. The new calls stand beside the old (`touchAll`, `framesAtOnce`, `lifeSpans` and `aliveIn`, `readPlacesMany`, `fieldRowView` and `fieldRowChanges`, the members' spans), each held against the call it stands beside, bit for bit, with a planted fault (`tests/spatial_reader_speed.test.mjs`). The exchange's sums are kept as they go, in the same order and so the same bits. `placeSource` no longer throws on a population's position track. |
+| The evidence read later | `openRun(id, { evidence: "later" })`: a run is placed and its bodies drawn before the document its provenance names is read; the run's whole check reads it before it says anything. In the end the same problems are said in the same words. What a visitor sees differently: a run whose evidence alone is wrong was not drawn and is now drawn and then refused by its check; the page says the evidence is being read meanwhile, never that it is absent and never that the run is sound. A run that cannot be played is read again with its evidence and given as before. |
+| A keep of a package's files | The resolver can keep a package's data files under their digests, in memory or in the browser's own store. It is built and **turned on nowhere**: no page passes a keep, the browser checks hold that on each kind of page (the public page, an unlisted page, the local page) with a planted fault, and it is the owner's to turn on, for the public page alone. |
+| The browser check | The `spatial` scenario, alone at its limit of forty minutes, is ten scenarios that run side by side; a Node test holds that their rows are the rows the whole had, none twice and none lost. |
+
+**How the lane held it.** Main's tree (the reader and the tools of the head the lead landed) against this head's, by
+the sweeps of the promotion:
+
+| Sweep | Result |
+| --- | --- |
+| Old against new: 23 fixtures, 37,678 variants | The tools' validator says the same on all 37,678; the reader says the same on all 37,016 it is given; no difference of any kind; the two validators agree on all 37,016 in the new tree. |
+| The values, and the exchange's values: 364 and 3,900 variants | No difference. |
+| The hostile set: 3,244 variants | Each as before, no failure. |
+
+No reader file changed after the head the sweeps ran on. No time by the clock is claimed: the machine was loaded
+throughout, so the gains are stated as counts and the clock's measures are owed.
+
+**The parity test's bounds by the clock, at the lead's word.** The lane said that the test's 10-second bounds miss
+under this machine's load (a load of 40 to 67 through 12 December; D499 records the same of the gate's own run), and
+the lead answered: "prefer deterministic complexity/problem-count assertions plus a generous safety wall cap (e.g.
+>= 30 s) so loaded cores don't false-fail", and that the stale comment on the rotor may be brought level while the file
+is open. As built, in the one file, with the 60 tests keeping their names:
+
+| What | Before | Now |
+| --- | --- | --- |
+| Every bound by the clock | The reader 10 s; the tools' validator 20 s or 30 s | A cap of 120 s for each, as a safety net. At a load of 45 the planted package `many` took 40 s by the clock and 7 s of the process's own time, so a cap of 30 s would still miss. |
+| Counts, on each of the 17 planted packages | The codes equal in both validators | Also: both say as many problems; each report is at most 8 KiB a problem or note and 64 KiB more (a sentence or a place that quotes a megabyte breaks it, whatever the clock says); and at most 16 problems where the fault said one for each of thousands of entries (`longid`, `arrayid`). |
+| The two tests' own timeouts | 120 s and 180 s | Thirty minutes flat and 8 minutes: whole, the first took 42 to 76 s at a load of 35 to 50 and 327 s at a load of 60. |
+| The comment on the rotor | "the lane's development recording … from a checkout" | The lead's recording from a clean frozen snapshot since the promotion (D499); no row was false. |
+
+**What it costs, said plainly.** Eight rows hold a fault of time alone, which no count the test can see holds without
+a hook in the reader or the tools (none was added: the reader is as the sweeps ran on it): F5, F10, F11, F12, F13, B5,
+B6 and the key of a stream's words. Their faults took 10 to 35 s on a quiet machine, which is under the new cap, so
+the return of one of them is now caught only where it takes more than two minutes. The rows whose faults walked
+billions of places (B2, B3) are still caught by the cap. And the new counts are argued from each fault's own account
+in the file's comments: none was shown to fail with its fault planted, since the faults are mended in the reader and
+no old reader was built for it.
+
+**Offered, not built:** a bound on the process's own CPU time (`process.cpuUsage()`) around the reader's checks that
+run in the test's process. `many` used 7.2 to 7.8 s of it while the clock ranged from 19 to 40 s, so such a bound
+would give the eight rows their sensitivity back without the clock's misses. It would come through the gate, in the
+same file, if the lead wants it.
+
+**One proposal, built nowhere:** a thinned copy of every body's places, for the trails of a long run (a coarser level
+of a pose or position array, as a grid has levels). It would be new data in a package and would change what is drawn,
+so it is written down only.

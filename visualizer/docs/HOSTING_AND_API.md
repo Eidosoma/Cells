@@ -301,8 +301,10 @@ the root as canonical, so that search engines list one page.
 
 **Recommendation.** Keep one export and one staged folder. The site's release is made from that
 folder by a tool that adds a document wrapper, a base address and a short host profile, and
-changes nothing else; a test holds that the page inside is the artifact's page byte for byte. The
-site keeps the artifact's packing of files, so its read-back is file-by-file identity, and the page
+changes nothing else of it; a test holds that the page inside is the artifact's page byte for byte.
+The site keeps the artifact's packing of files, so its read-back is file-by-file identity (and,
+since 11 December 2026, a release also carries the replay packages the site's list names, which
+the artifact does not, each file of them in its `release.json` too: section 11), and the page
 learns what its host allows from the host profile, never by looking at its own hostname.
 
 ```
@@ -350,8 +352,9 @@ staging writes one block into the page, and the artifact page has none:
 
 The viewer reads capabilities from it: `links` says whether an address with a query string can be
 shared (offer "Copy a link to this view" only then), `api` where a Stage 1 service answers (none
-on the artifact), `release` what to show in the page's stamp. With no block, the viewer behaves as
-on the artifact today. One reader, one set of defaults, one test.
+on the artifact), `release` what to show in the page's stamp, and `packages` (since 11 December
+2026, section 11) where a release holds the replay packages it carries. With no block, the viewer
+behaves as on the artifact today, and offers no package. One reader, one set of defaults, one test.
 
 **three.js.** Two ways keep one bundle for both targets: leave it on cdnjs for both (the site's
 content policy then names cdnjs), or have the bundle import the bare name `three` and let a small
@@ -835,14 +838,23 @@ when it comes, needs three things this design does not have yet, and they are no
 
 - a login, and a server that checks it before it sends a private file: a static file server
   cannot (so Stage 1's small service, or the server's own access rules, would hold that door);
-- a folder of its own, outside the public release folder, with its own catalogue: the public
-  export lists every file it publishes by name (`out/cells-architecture.files.json`), and a
-  release refuses any file the export did not list, so a private file cannot enter a public
-  release by standing in the wrong folder;
+- a folder of its own, outside the public release folder, with its own catalogue: the public export lists every file it publishes by name (`out/cells-architecture.files.json`), and a
+  release refuses any file the export did not list, and carries a replay package only where the
+  site's tracked list names it (section 11), so a private file cannot enter a public release by
+  standing in the wrong folder;
 - its own rule in the licence test, which today knows one class of published data.
 
 Until then the rule is the simple one: nothing private is staged, and the public folder holds only
-what the public export lists.
+what the public export lists and the replay packages the site's list names, each refused where its
+manifest marks it private or states no licence (section 11).
+
+**An unlisted experiment** (the owner's decision of 11 December 2026). Until a login exists, the owner
+may give an address of the form `/experiments/<UUID>/` that opens a package marked private, where the
+owner has put its files in a folder of unlisted experiments on the server, outside the public folder
+(section 11). **It is an unlisted link, not a login.** Whoever has the address can open the experiment
+and pass it on; the address stands in the visitor's browser history and in the logs of anything in
+front of the server; it is withdrawn by taking the folder away. Private data still needs the three
+things above, and a login is not built.
 
 ### What the server must do (for whoever sets up the container)
 
@@ -851,7 +863,8 @@ These are properties, not a product; any static file server that can do them wil
 - Serve the site folder read-only, and nothing else of the machine. No secret, key or
   credential inside the container or the folder.
 - Compress HTML, JSON, JavaScript and font style sheets as it sends them, or serve compressed
-  copies the release wrote beside the files. The largest file is the page, 5.1 MB.
+  copies the release wrote beside the files (a replay package's binary resources have copies too,
+  and are not compressed as they are sent: section 11). The largest file is the page, 5.1 MB.
 - Headers as in section 2: files under `/r/` cached for a year and marked immutable; the pointer
   page revalidated on every visit.
 - A content policy as in section 6, without a limit on framing, and with scripts and fonts from
@@ -895,7 +908,9 @@ certificates or accounts.
     does not publish is refused, and `--files` holds the folder to the export's own list);
   - `vendor/three/<version>/` (from `node_modules`, at the version the page names) and `vendor/fonts/`;
   - `release.json`;
-  - with `--compress`, `.br` and `.gz` copies.
+    - with `--compress`, `.br` and `.gz` copies;
+  - with `--packages DIR` (since 11 December 2026), the replay packages the site's list names, under `packages/`, with
+    their list (section 11).
 
   Two rewrites are counted. Every occurrence of three.js's cdnjs address becomes the release's own copy, and the tool
   stops unless the count equals the imports in the page's module script (8 on Version 49). The one Google Fonts link
@@ -915,7 +930,8 @@ certificates or accounts.
 - **`tools/check_site.mjs`** is the acceptance check. It serves a site folder on 127.0.0.1 as the example server does,
   opens the root page and `/r/<id>/` at three addresses each in headless Chrome, and holds five things: no request to
   another host, no missing file, no console error, the host profile read, and a tab press that keeps the address. It
-  records bytes as sent beside raw.
+  records bytes as sent beside raw. Where a release carries replay packages, it holds them too, with faults planted
+  (section 11).
 - **What the site says of itself** (20 November 2026, for Version 53). Each release's `index.html` and `root.html` carry,
   from the About words the staged page carries (`data/site/about.json`, which the staging holds equal to the tracked file),
   a title and a description; `https://cells.eidosoma.ai/` as canonical (`SITE` in `tools/stage_site.mjs`, the one place the
@@ -938,7 +954,9 @@ certificates or accounts.
   `tools/check_site.mjs` holds each of them, on both pages, the cover on a slow line by the browser's own throttling.
 - **`deploy/`** is an example container (Caddy with a rate-limit module, in two forms: behind a proxy, or with its own
   certificate). It has not been validated or started.
-- **`tests/stage_site.test.mjs`** runs in `npm test`, in about a second.
+- **`tests/stage_site.test.mjs`** runs in `npm test`, in about a second, and some 6 seconds more since the replay
+  packages and unlisted experiments (section 11) came in: the packager and the two validators run on each way a package
+  is refused, and on the owner's tool's checks.
 
 **Measured on Version 49** (the staged folder of the artifact's Version 49, staged with `--compress`, 121 s):
 
@@ -955,8 +973,10 @@ certificates or accounts.
 
 **A release, step by step:**
 
-1. **Stage.** Run the gate and `npm run stage -- --new out/publish-vNN` as for the artifact. Then run
-   `node tools/stage_site.mjs --staged out/publish-vNN --site SITE --id vNN --compress --files out/cells-architecture.files.json`.
+1. **Stage.** Run the gate and `npm run stage -- --new out/publish-vNN` as for the artifact. Then make the replay
+   packages the site's list names, `node tools/make_site_packages.mjs --out out/site-packages-vNN` (section 11), and run
+   `node tools/stage_site.mjs --staged out/publish-vNN --site SITE --id vNN --compress --files out/cells-architecture.files.json --packages out/site-packages-vNN`
+   (`--no-packages` for a release that carries none: one of the two is asked for).
 2. **Check.** Run `node tools/check_site.mjs --site SITE --id vNN` (45 s). On the server, read
    `/r/vNN/` back and check the headers of one file of each kind.
 3. **Pointer.** Run `node tools/stage_site.mjs --site SITE --id vNN --release`, which checks the release against its
@@ -970,3 +990,331 @@ certificate: decision 11), pinning the images, DNS, opening the ports, and makin
 content policy allows inline scripts, and the hashes that would replace that are in each `release.json` but not sent.
 The fonts are whole files, every script each family covers. Google Fonts sends subsets cut by script, but the checks'
 logs hold no sizes for them, so the two are not compared. No font tool is installed to cut the files.
+
+---
+
+## 11. Replay packages on the site (11 December 2026)
+
+The owner asked on 11 December 2026 for the site to carry replay packages, so that a visitor sees what revision 2.0 of
+the spatial replay draws, and later the same day for an unlisted experiment, opened by its own link (below). This
+section is what was built for both, on the branch `visualizer-site-packages` (from `spatial-replay-20` at
+`af190ff14`). It changes no file the engine's gate watches: nothing of `src/spatial/`, the schema,
+the two validators, the packager, the fixtures' maker, `tests/spatial_replay.test.mjs`, `tests/engine-packages/` or
+`visualizer/package.json`. **Nothing is staged on the live site**: that step is the lane lead's, on the owner's word.
+
+### How a package enters a release
+
+A package enters a release by a tracked list, never by standing in a folder.
+
+- **The list**, `data/site/packages.json` (`cells.visualizer.site_packages@1`), names each package the site carries: its
+  id on the site, and where it is made from in the checkout, either a source package under `tests/engine-packages/` or a
+  fixture of the fixtures' maker by its name. As it ships it names two:
+
+  | Id on the site | Made from | What it is |
+  | --- | --- | --- |
+  | `m0-free-rotor` | `tests/engine-packages/m0-free-rotor` | The engine's own run of Milestone 0, packed at staging time. After promotion that folder holds the lead's recording, and the site carries it with no change here |
+  | `bodies-in-medium` | the fixture `bodies-in-medium` | The whole picture: 32 bodies in one medium, its document of hints with the four additions to an opening, invented numbers, said to be an example by its own manifest. It is the fixture as the maker writes it, not the variant that names an organism |
+
+- **The step that makes them**: `node tools/make_site_packages.mjs --out DIR` (`tools/lib/site_packages.mjs`,
+  `makeSitePackages`). Each package is packed by the packager (`tools/pack_replay.py`), from its source package or from
+  the fixture the maker writes. They are the packager's own play packages: nothing is computed and nothing is filled in.
+  DIR then holds exactly the list's packages.
+- **The staging**: `tools/stage_site.mjs --packages DIR`, or `--no-packages` for a release that carries none (one of the
+  two is asked for wherever the list names packages). Before anything is written, each package is held
+  (`sitePackages`) to:
+  - its place on the list: a folder the list does not name, or anything else beside the packages, is refused by name,
+    and so is a package the list names that was not made;
+  - its manifest's terms (`stagingRefusal`: marked public, a licence stated) and its level (play);
+  - the cap (below);
+  - the tools' validator and the reader's whole check (`checkPackage`), which must both find it sound;
+  - its files: exactly the files the reader's whole check reads. A file under a package's folder that no reader reads
+    belongs to no package, and is refused by name.
+
+  A package in the staged folder (the artifact's) is refused by name, as before. Then each package is copied to
+  `r/<id>/packages/<package>/`. `packages/index.json` is written by `listPackages` of `tools/serve.mjs`, the function the
+  local server lists with, run on the folders as they stand in the release, so the two lists cannot drift. Every file of
+  every package is in `release.json` with its bytes and SHA-256, as every file of a release is. `release.json` also says
+  which list it was (its digest), the caps, and each package's id, title, terms and size.
+- **What the release says of them.** `llms.txt` has a section, "Replay packages": each package by its title and its
+  address, whether it is an example, its terms and its manifest. Their files are said by format with the rest. The
+  sitemap names the root alone, as it names no card and no file: every page's canonical address is the root.
+- **The cap.** `PACKAGE_CAP_BYTES` is 256 MiB a package (its files' bytes as they stand), and
+  `RELEASE_PACKAGES_CAP_BYTES` is 1 GiB for all of one release's packages together, four at the cap. The site keeps
+  three releases, each with its own copy, so at most 3 GiB of packages, with their compressed copies beside them. Both
+  numbers are for the owner to confirm.
+
+### What the page does with them
+
+One fact used to mean two things (`packagesBase()` in `src/ui/viewer.js`). They are now kept apart:
+
+- **Whether the page has packages** (`packagesBase`). On a local page, its server says so in its head (`<meta
+  name="cells-packages">`, as before). On a site's release, its host profile says so (`"packages": "packages/"`, read by
+  `src/core/host.js`): a folder relative to the page.
+- **Whether the page is local** (`localPage`): only a page with the local server's word and no host profile. A page that
+  carries a host profile is never local, whatever its head says, so the local server's word written into a release does
+  not turn the public page into a local one.
+
+A third kind of page, an unlisted experiment's, is below ("Unlisted experiments"). On a site's public page:
+
+- lists the packages staged with it on the Experiments landing, above the first path's cards, under "Replays in 3D".
+  Each is listed by its own title, with its words of an example where its manifest says it is one
+  (`src/ui/landing.js`, `stagedSection`). `package=<id>` in the address opens one, and the page writes `package=` for
+  those packages only;
+- offers neither open action: no folder of this machine, and no package by an address. A package the release's list
+  does not name is refused in words as it is read ("This page carries no package “…”: it plays only the packages
+  published with it"), and nothing of it is fetched (`stagedOnly`);
+- refuses a manifest marked private, or one that states no licence, whatever else is true of it, in the reader's path.
+  The package's view (`src/lenses/spatial.js`) is made with `local` false, and refuses in `stagingRefusal`'s own words.
+  The staging's refusal is the first door and the page's the second;
+- keeps the site's own rules for a page: the host profile, the content policy, and the one analytics script on the live
+  entry page only.
+
+A package opened from the landing's list writes no `package=` into the address, as on the local page: a visitor who
+copies the address then shares the landing, and the link to a package is `?lens=experiments&package=<id>`. Whether
+the site's page should write it is for the lane's lead to decide.
+
+The local page is as it was, and loads no analytics. The artifact's page has no profile and no word of a server, and
+offers no package.
+
+### Addresses and the base
+
+A package's files are fetched at `packages/<id>/…`, relative to the page. On `/r/<id>/` that is the release's own
+folder. On the root page, its `<base href="/r/<id>/">` sends the same fetches into the same folder, and keeps sending
+them there after the pointer has moved on. A shared link `?lens=experiments&package=<id>`, with the viewer's other
+words, opens cold at both.
+
+### Compression and caching
+
+A package's JSON documents and its binary resources both get `.br` and `.gz` copies (`--compress`: `COMPRESSIBLE` now
+includes `.bin`). A copy is sent with its `Content-Encoding` where the request accepts it, and the browser hands the page
+the file's own bytes, so a resource arrives as the bytes the reader holds to its digest, compressed or not. Nothing
+binary is compressed as it is sent: the example server's `encode gzip` compresses text alone.
+
+On the two packages as the list ships (staged on a scratch site from `3e41eabb6`): 17 JSON documents, 650,279 bytes
+raw and 23,612 as their brotli copies; 20 binary resources, 260,176 bytes raw and 9,275 as their brotli copies. These are
+invented and recorded numbers that compress very well; a real run's arrays may compress far less.
+
+Everything under `/r/` is cached for a year and immutable, packages too. But the reader asks for a package's files with
+`cache: "no-store"` (`src/spatial/resolver.js`, which the gate watches and this round does not change), so the browser
+keeps none of them, and a visitor who opens a package again fetches it again.
+
+### What a visit costs
+
+The page runs the whole check of each run it shows, so a visitor who opens a package fetches every file of it that a
+player reads: all of it but the packager's report, which the staging's whole check reads and no player does. Measured by
+`tools/check_site.mjs` on a release staged from this branch, each address opened cold (the page and its own files
+included; "the package's own" counts its files alone):
+
+| Package | Page | To the first picture | To the check's end | The package's own files, to the check's end |
+| --- | --- | --- | --- | --- |
+| `m0-free-rotor` | the root page | 25 requests, 7,416.5 kB raw, 1,642.2 kB sent | the same | 17 requests, 75.6 kB raw, 13.8 kB sent |
+| `m0-free-rotor` | `/r/<id>/` | 25 requests, 7,416.2 kB raw, 1,642.3 kB sent | the same | 17 requests, 75.6 kB raw, 13.8 kB sent |
+| `bodies-in-medium` | the root page | 17 requests, 8,091.7 kB raw, 1,644.0 kB sent | 26 requests, 8,110.1 kB raw, 1,645.2 kB sent | 18 requests, 769.2 kB raw, 16.8 kB sent |
+| `bodies-in-medium` | `/r/<id>/` | 17 requests, 8,091.4 kB raw, 1,644.1 kB sent | 26 requests, 8,109.8 kB raw, 1,645.3 kB sent | 18 requests, 769.2 kB raw, 16.8 kB sent |
+
+Nearly all of a cold visit is the page with three.js and the fonts (the page is 6.26 MB raw); the packages' own files
+are sent as their brotli copies. "The first picture" is when the check, which looks every quarter
+second, first saw the view built: a bound from above. Milestone 0's run is read whole before its first picture.
+
+A package at the cap would cost a visitor up to 256 MiB raw on every visit, less as sent where it compresses, before
+every run of it is said to be sound; on a slow line, minutes. For a large package to be worth staging, the reader's check
+on the page would have to read less than the whole package. One way: hold each resource to its digest as the view
+fetches it (as the reader already does), and leave the whole check (every row of every field) to the staging and to the
+release's digests in `release.json`, which a page could trust for the release it was served from. The reader's fetch
+would also have to let the browser keep what it fetched (`cache: "no-store"` today). Neither is built here.
+
+The site's check keeps no byte budget for a visit, and none is added: what it holds is that a visit to a package fetches
+every file of that package, from the release's own folder, and nothing of another. The fetch check's budgets
+(`tools/references/fetches.json`) are the artifact's page's, which carries no package.
+
+### What the site's check holds
+
+`tools/check_site.mjs` serves a scratch site as the example server does, and where the release carries packages it
+holds them too:
+
+- **Without a browser.** `packages/index.json` as served is `listPackages`'s own list of the folders that stand in the
+  release, and names exactly the packages `release.json` says were carried. Both pages' host profile names
+  `packages/`, and no page of the release carries the local server's word. `llms.txt` names each package by its title,
+  its address and its manifest. The release matches its `release.json`.
+- **In the browser, at the root page and at `/r/<id>/`.** The Experiments landing lists exactly the carried packages,
+  each by its title and its words of an example, with no open action (no folder, no file input, no words of this
+  machine), and the page says it is not local; a press on a listed package opens it. Each package, opened cold at its
+  address: its first picture drawn, every run's whole check ended sound, played (the playhead moves, and the address
+  names the package and stays where it was); every file a player reads fetched from the release's own folder, the root
+  page's through its base address, nothing of another package, no file missing; no host but the site's own, no console
+  error. `bodies-in-medium` opens on its whole picture by its hint alone. The bytes and requests to the first picture and
+  to the check's end are recorded.
+- **Faults planted, each caught.**
+
+  | Planted | Caught by |
+  | --- | --- |
+  | A package marked private, among the packages to stage | The staging (`sitePackages`), by name and reason |
+  | A package that states no licence | The staging, by name and reason |
+  | A package over the cap (the cap given one byte less than the package) | The staging, with its bytes and the cap |
+  | A package the list does not name | The staging, by name |
+  | A stray file in a package's folder, and one beside the packages | The staging, each by name |
+  | A file of a package changed after staging (one byte of a binary resource) | The release's own check (`verifyRelease`), and the page: its reader refuses the run |
+  | A package marked private put into the release's `packages/` and its list by hand, after staging | The release's own check, and the page: the reader refuses it in `stagingRefusal`'s words (the second door) |
+  | A package that states no licence, put there in the same way | The release's own check, and the page, in its words |
+  | A package put into `packages/` that the release's list does not name | The release's own check, and the page: refused unread, nothing of it fetched |
+  | The local server's word (`<meta name="cells-packages">`) written into the release's root page | The release's own check, and the page: it does not turn local (no folder offered, its packages the release's own, the private package still refused) |
+  | The artifact's page (the release's page without its host profile) | The page offers and opens no package, and fetches nothing of `packages/` |
+  | The analytics script put into the unlisted page | The check: the page holds a script of analytics (its route's content policy would also block it) |
+  | An unlisted experiment named in a list (its UUID written into the release's `packages/index.json`) | The check's search of every file of the release for an unlisted experiment's UUID |
+  | The unlisted page opening a package named by a word of its address (its own address line changed to take `package=`) | The check: it fetched a package of the release |
+  | A public page playing a manifest marked private (the root page with its reader's refusal taken out) | The check: the package marked private was played |
+  | The route answering an address above a package's folder (its path joined as it came) | The check: another experiment's manifest was sent |
+
+- **Unlisted experiments**, on a scratch folder of them beside the site, made by the owner's tool, each a copy of the
+  first carried package's own files: one marked private, one public, one marked private that states no licence. The tool
+  says the page would play each. The release's `unlisted.html` has its base, its profile of the kind `unlisted`,
+  `noindex, nofollow` and `no-referrer`, and no analytics script; the route answers its address with it and with those
+  headers, and its files `no-store`; twelve other addresses (a UUID with no folder, a malformed one, in capitals, of
+  another version, the address without its slash, the prefix alone, a folder's own address, a folder of the package,
+  paths above the package's folder spelt three ways, the pointer by its own name) are answered as any missing page; and
+  no file of the release names an unlisted experiment. In the browser, each opens cold at its address, its first picture
+  drawn and every run's check sound; it plays, and the address it writes stays at its path and names no package; its
+  card says what it is, and its visibility and licence; no analytics script, no analytics request and no other host; it
+  fetches its package from its own folder alone; a word of the address naming a package of the release is not taken; the
+  Engine tab works and keeps the path; `?lens=engine` opens cold there; the landing's place says what it is; the release's
+  unlisted page at another address opens nothing; and the public pages refuse that same package however it is asked for.
+  All of it on the candidate release, before either pointer moves.
+
+  The staging's own refusals are held in `npm test` too (`tests/stage_site.test.mjs`): a folder the list does not
+  name, a file beside the packages, a file no reader reads, private, no licence, a source package, a resource changed
+  after it was made (the tools' validator), a package the list names that was not made, over either cap; and the list's
+  own form.
+
+### Two findings, for the owner
+
+- **The licence.** The owner said on 19 November 2026 that the site's public data is under a Creative Commons licence
+  (section 9, decision 5, taken as CC BY 4.0). Both packages state `MIT`: the engine's driver writes it for Milestone 0
+  (`validation/spatial_replay/m0_rotor.py`), and the fixtures' maker for the fixture. What knows of it today:
+  - the site's licence test (`tests/licence_classes.test.mjs`) holds the sources behind the viewer's data records under
+    `data/`, one class of published data. It reads no package, and knows nothing of a package's terms;
+  - the staging holds only that a package states a licence (`stagingRefusal`), not which one;
+  - the page says a package's terms on its card as the package states them (among its sources: "The package's own
+    files · public", MIT), and `llms.txt` says them for each package ("Terms: MIT, marked public"). Nothing on the site
+    names CC BY for any data.
+
+  For the packages to stay MIT, the site's own words (About, `llms.txt`) would say that its data is under CC BY 4.0
+  except where a file states terms of its own, and the licence test would gain a rule for a package's terms. For them to
+  take CC BY 4.0, the engine's driver and the fixtures' maker (which the gate watches) would write it, and the staging
+  could refuse a package whose terms are not the site's. Neither licence is changed here.
+- **The bodies' picture.** On the public page as built, a visitor can draw the example's bodies with one of the viewer's own
+  species models. The body switch ("Drawn as") offers one, the viewer's model of the rod-shaped bacterium with flagella
+  that its Scope view draws. The package opens with its own recorded shapes and says why: "The run names a model of the
+  kind “rod_bacterium” for its bodies, and no organism whose sizes the picture could take: it opens with its own recorded
+  shapes. “Drawn as” offers the model." Chosen by the switch or by `body=` in the address, the bodies are drawn with that
+  model, and the page says the model is the viewer's own ("The viewer's model of …: the cell its Scope view draws, whole
+  and to scale"), with what the run records of its 32 rods and their 160 turning parts. Nothing on the page says the
+  example's bodies are of that organism, but the picture then shows them as one. No rule is built; the owner decides.
+
+### Unlisted experiments (the owner's decision of 11 December 2026)
+
+Later, private experiments will stand behind a login. Until then, for an experiment that will be published soon, the
+owner can give an address of the form `https://cells.eidosoma.ai/experiments/<UUID>/` that opens a package marked
+private, **where the owner has put that package's files in the right folder on the server**. Whoever has the address can
+open it; nothing on the site leads to it. **It is an unlisted link, not a login.**
+
+**Three kinds of page.** The page decides which it is from its host profile and nothing else (`pageKind` in
+`src/ui/viewer.js`):
+
+| Kind | What makes a page one | What it plays | Open actions | A package marked private |
+| --- | --- | --- | --- | --- |
+| Local | the local server's word in its head, and no host profile | its server's packages | a folder of this machine, a package by an address | played |
+| Public | a release's host profile (its `index.html` and `root.html`) | the packages staged with its release (`packages/`) | none | refused, however it is asked for |
+| Unlisted | a release's host profile of the kind `unlisted` (its `unlisted.html`) | the one package at its own address, `/experiments/<UUID>/package/` | none | played; a package marked public plays there too |
+
+A page with no host profile and no word of a local server (the artifact's page, a file on disk) has no package.
+
+**The unlisted page.** Each release writes `unlisted.html`: the same page as its `index.html` after the head, with the
+release's folder as its base address (as the root page's), a host profile of the kind `unlisted` (which names no
+packages), `<meta name="robots" content="noindex, nofollow">` and `<meta name="referrer" content="no-referrer">`, and **no
+analytics script at all**: its address is the secret, and the live entry page's script would send it. It is a page of its
+own that never holds the script, rather than a page whose script decides not to send. It has no canonical address, no
+link preview and no structured data. The page:
+
+- reads the UUID from its own path (`/experiments/<UUID>/`, exactly), holds it to the form of a version 4 UUID in lower
+  case (`unlistedIdOf` in `src/core/host.js`), and opens nothing where the form does not hold. It takes no package from
+  a word of the address, and offers no open action;
+- plays that package whether its manifest marks it private or public. The public page's refusal stays whole: a package
+  marked private under a release's `packages/`, or reached by any address from a public page, is refused as before;
+- says what it is, first on its card: "An unlisted experiment, opened by its link: it is not part of the public site, and
+  nothing on the site leads to it", and the package's own visibility and licence as its manifest gives them. In the
+  landing's place it says the same, offers that one experiment again, and lists nothing;
+- lists nothing: no unlisted experiment is named on the Experiments landing, in `packages/index.json`, `release.json`,
+  the sitemap or `llms.txt`, and there is no list of them anywhere, on the page or on the server. An unlisted page cannot
+  find another;
+- is otherwise the whole viewer: its other tabs work as on the site, and the address it writes stays under
+  `/experiments/<UUID>/` with the viewer's usual words, so a shared address with those words opens cold.
+
+**A package that states no licence.** The contract asks every manifest to state a licence, and both validators say so
+of one that states none (`manifest.licence`): the public staging refuses it, and so does the public page. The page's
+reader opens such a manifest all the same (it is a word of the package's terms, not of its data, and every run's whole
+check still holds the data), so the unlisted page plays it, as the owner asked, and its card says that it states no
+licence. The owner's tool says both.
+
+**Where the files stand, and how the server reaches them.** Outside the release and outside the site's public folder:
+
+```
+<site>/index.html              the public pointer: a release's root.html
+<site>/.unlisted.html          the unlisted page's pointer: a release's unlisted.html (a hidden name, served by its route alone)
+<site>/r/<id>/unlisted.html    each release's unlisted page
+<unlisted>/<UUID>/             a folder of unlisted experiments beside the site: one folder a UUID, a play package as the packager writes it
+```
+
+Nothing there is staged, copied, compressed or listed by any tool of the site: the owner puts the files there. The
+unlisted page's pointer moves with a step of its own, `node tools/stage_site.mjs --site SITE --id vNN --unlisted`, apart
+from the public pointer (`--release`). So the owner can open an unlisted experiment on a candidate release before the
+public pointer moves: move the unlisted pointer to the candidate, open the link, and move it back to the live release if
+the candidate is not released. The retention (`--retain`) never removes the release either pointer names.
+
+The example server (`deploy/caddy/site.caddy`, `deploy/compose.yaml`, `deploy/README.md`; the owner applies it):
+
+- `/experiments/<UUID>/`, whatever the query, is answered with `.unlisted.html`, and only where the folder of that UUID
+  holds a manifest; `/experiments/<UUID>/package/<file>` with that folder's file, the folder as its root, so nothing
+  above it is reached. No folder is listed, nothing hidden is served, and any other address under `/experiments/` (a
+  UUID not in its form or with no folder, a folder's own address, a path that leaves the package's folder) is answered
+  exactly as any missing page. The UUID's form is the page's own (`UUID_V4`), held equal by the test;
+- both send `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`, and a content policy that allows no
+  analytics (`sitePolicy({ unlisted: true })`). The page is `no-cache`; a package's files are `no-store` (never kept by
+  a cache: the owner may replace them, or take them away). They are the owner's files as they stand, with no compressed
+  copies: text is compressed as it is sent;
+- the folder of unlisted experiments is mounted read-only at `/srv/unlisted` (`CELLS_UNLISTED`);
+- the access log writes `/experiments/-` in place of the UUID (a log filter of Caddy 2.6 or later).
+
+`robots.txt` does not name the prefix, on purpose. A `Disallow` would keep a search engine from fetching the page, and so
+from seeing its `noindex`, while an address it found elsewhere could still be listed by its bare link. It would also tell
+every reader of `robots.txt` where unlisted experiments stand. The `noindex` in the page's head and in its header is what
+keeps an unlisted page out of an index.
+
+**The owner's tool**, `tools/unlisted_experiment.mjs`:
+
+- `new --root DIR` makes a fresh version 4 UUID from the system's randomness and its empty folder, and prints the
+  address and where the package's files go;
+- `check --root DIR --id UUID` runs both validators on what stands there, and says in words whether the page would play
+  it, with its manifest's visibility and licence.
+
+It copies nothing, reads nothing but that folder, refuses a root inside the checkout, a release or a site's folder, and
+writes no path of a machine into any file.
+
+**What it protects, and what it does not.** An unlisted link is not a login. Whoever has the address can open the
+experiment, and pass it on. The address stands in the visitor's browser history, in anything that saw the visitor's
+traffic, and in the logs of anything in front of the server (the example's own log leaves the UUID out). A UUID of 122
+random bits cannot be guessed, but it can be shared. It is withdrawn by taking the folder away: the address then answers
+as any missing page. A login is what private data needs, and it is not built.
+
+**What a visit costs here.** The page's whole check fetches the whole package, as on the public page. No cap applies to
+an unlisted package, since no tool of the site stages it: a large one costs every visitor all of its bytes on every
+visit (its files are `no-store`), before every run of it is said to be sound. Measured on the scratch release: a cold visit to an unlisted experiment
+that is a copy of Milestone 0's package makes 24 requests, 7.41 MB raw and 2.03 MB as sent by the check's server. That
+server compresses the unlisted page as it sends it; the example server sends the pointer's brotli copy, as for the root
+page, and the owner's files as they stand, the JSON documents compressed as they are sent.
+
+### Not changed here
+
+`src/spatial/` is not changed. The gate watches the whole folder, `staging.js` with it, although this round's brief
+said `staging.js` stood outside the gate's lists. `visualizer/package.json` is watched too, so no npm script is added.
+The specification's sections 13.1 and 14, and the row of `MILESTONE_0.md` on the staging refusal, are the data
+builder's documents: the words they would need are in the round's report.

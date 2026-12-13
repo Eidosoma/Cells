@@ -4,6 +4,7 @@
 //
 //   placeSource(run, entityId)        // which track records where the entity is in the world, or why none does
 //   await readPlaces(run, source)     // { n, t, xyz, ok, segs, spans, limits, joins, stretches, ... }: its saved places
+//   await readPlacesMany(run, sources) // the same for many entities (or members) at once, each chunk read once for all
 //   rowAt(places, time, side)         // the last saved place at or before a time, on a side of it
 //   stretchesOf(places)               // the unbroken stretches: rows that a straight line may join
 //
@@ -67,7 +68,8 @@ export function placeSource(run, entityId) {
   }
   const entity = run.entities.get(entityId);
   if (!entity) return { none: `the run has no part ${JSON.stringify(entityId)}` };
-  const position = [...run.tracks.values()].find((track) => track.kind === "position" && track.entities.includes(entityId));
+  // A population's position track lists no entity (its rows are its members', reached above by a member's id): passed by.
+  const position = [...run.tracks.values()].find((track) => track.kind === "position" && track.entities?.includes(entityId));
   if (position) {
     if (position.declared.origin?.kind === "illustrative") return { none: `the position of ${said(run, entityId)}, “${position.label}”, is an illustration` };
     if (position.frame && position.frame !== "world") return { none: `the position of ${said(run, entityId)} is given in the frame “${position.frame}”, not in the world: its places in the world are not saved as they stand` };
@@ -154,6 +156,143 @@ export async function readPlaces(run, source) {
   if (!member && (!life || life.birth_s !== null || life.death_s !== null)) {
     ok ??= new Uint8Array(n).fill(1);
     for (let g = 0; g < segments.length; g += 1) for (let row = segs[g]; row < segs[g + 1]; row += 1) if (!run.lives(entity, t[row], limits[g] && row === segs[g + 1] - 1 ? "before" : "at")) ok[row] = 0;
+  }
+  const places = { runId: run.id, entity, trackId: track.id, stream: track.stream, n, t, xyz, ok, segs, spans, limits, joins, stretches: null, low: [Infinity, Infinity, Infinity], high: [-Infinity, -Infinity, -Infinity], note: null };
+  for (let row = 0; row < n; row += 1) {
+    if (ok && !ok[row]) continue;
+    for (let axis = 0; axis < 3; axis += 1) {
+      const value = xyz[3 * row + axis];
+      if (value < places.low[axis]) places.low[axis] = value;
+      if (value > places.high[axis]) places.high[axis] = value;
+    }
+  }
+  if (!(places.low[0] <= places.high[0])) (places.low = [0, 0, 0]), (places.high = [0, 0, 0]);
+  places.stretches = stretchesOf(places);
+  return places;
+}
+
+/**
+ * Many entities' saved places at once (the reader's speed round, point 5: the trails of many bodies): for each of
+ * `sources` (as `placeSource` gives them), the object `readPlaces` gives it, the same numbers in arrays of its own. The
+ * entities whose places one track holds in one array (every body on one pose track, or one position track) are read
+ * in one pass: each segment's resources asked for together, then each chunk of its times, of the array and of its mask
+ * read once and each entity's columns copied out of it with its stride, in the same turn. The members of a population
+ * on one track are read so too (the reader's speed round, again): each member's row of each segment's epoch's table
+ * found as `readPlaces` finds it (memberRows: the tables read once, and held), then each chunk read once and each
+ * member's columns at its row copied out of it, and its life from its population's tables held as `readPlaces` holds it.
+ * Resolves to the list, in the order of `sources`.
+ */
+export async function readPlacesMany(run, sources) {
+  const out = new Array(sources.length), store = run.store, groups = new Map(), crowds = new Map(), grouped = new Set();
+  for (const [k, source] of sources.entries()) {
+    if (source.none || !store) continue;
+    const member = source.member !== undefined;
+    if (!member && !(source.place >= 0)) continue;
+    const key = `${source.track.id}\n${source.role}`, into = member ? crowds : groups;
+    if (!into.has(key)) into.set(key, []);
+    into.get(key).push(k);
+    grouped.add(k);
+  }
+  // A source that names none (placeSource's { none }) gives null.
+  for (const [k, source] of sources.entries()) if (!grouped.has(k)) out[k] = source.none ? null : await readPlaces(run, source);
+  for (const members of groups.values()) {
+    const { track, role } = sources[members[0]];
+    const segments = (run.streams.get(track.stream)?.segments ?? []).filter((segment) => track.entries.get(segment.id));
+    const n = segments.reduce((sum, segment) => sum + segment.rows, 0);
+    const masked = segments.some((segment) => track.entries.get(segment.id).arrays.validity);
+    const t = new Float64Array(n), xyz = members.map(() => new Float64Array(3 * n)), ok = members.map(() => (masked ? new Uint8Array(n).fill(1) : null));
+    const segs = new Int32Array(segments.length + 1), limits = new Uint8Array(segments.length), joins = new Float64Array(segments.length), spans = [];
+    let at = 0;
+    for (const [g, segment] of segments.entries()) {
+      const entry = track.entries.get(segment.id), policy = entry.policy?.[role];
+      segs[g] = at;
+      limits[g] = segment.leftLimit ? 1 : 0;
+      spans.push({ start: segment.start, end: segment.end, endInclusive: segment.endInclusive });
+      joins[g] = policy === "linear" && Number.isFinite(entry.policy?.max_gap_s) ? entry.policy.max_gap_s : Infinity;
+      const arrays = [segment.timeId, entry.arrays[role], ...(entry.arrays.validity ? [entry.arrays.validity] : [])];
+      // Every resource of the segment's chunks asked for together, then each chunk read once for every entity.
+      await Promise.all([...new Set(arrays.flatMap((id) => store.descriptor(id).chunks.map((chunk) => chunk.resource)))].map((name) => store.read(name)));
+      await copyRows(store, segment.timeId, 0, 1, t, at);
+      await copyColumns(store, entry.arrays[role], members.map((k) => 3 * sources[k].place), 3, xyz, at);
+      if (entry.arrays.validity) await copyColumns(store, entry.arrays.validity, members.map((k) => sources[k].place), 1, ok, at);
+      at += segment.rows;
+    }
+    segs[segments.length] = n;
+    for (const [m, k] of members.entries()) out[k] = placesOf(run, sources[k].entity, track, { n, t: Float64Array.from(t), xyz: xyz[m], ok: ok[m], segs: Int32Array.from(segs), spans: spans.map((span) => ({ ...span })), limits: Uint8Array.from(limits), joins: Float64Array.from(joins) });
+  }
+  for (const members of crowds.values()) {
+    const { track, role } = sources[members[0]];
+    // Each member's row of each segment's epoch's table (-1: not in it, and no place there), as readPlaces finds it.
+    const rows = [];
+    for (const k of members) rows.push(new Map((await run.memberRows(sources[k].entity, track.id)).map((item) => [item.segment, item.row])));
+    const segments = (run.streams.get(track.stream)?.segments ?? []).filter((segment) => track.entries.get(segment.id));
+    const n = segments.reduce((sum, segment) => sum + segment.rows, 0);
+    const masked = segments.some((segment) => track.entries.get(segment.id).arrays.validity);
+    const t = new Float64Array(n), xyz = members.map(() => new Float64Array(3 * n)), ok = members.map(() => (masked ? new Uint8Array(n).fill(1) : null));
+    const segs = new Int32Array(segments.length + 1), limits = new Uint8Array(segments.length), joins = new Float64Array(segments.length), spans = [];
+    let at = 0;
+    for (const [g, segment] of segments.entries()) {
+      const entry = track.entries.get(segment.id), policy = entry.policy?.[role];
+      segs[g] = at;
+      limits[g] = segment.leftLimit ? 1 : 0;
+      spans.push({ start: segment.start, end: segment.end, endInclusive: segment.endInclusive });
+      joins[g] = policy === "linear" && Number.isFinite(entry.policy?.max_gap_s) ? entry.policy.max_gap_s : Infinity;
+      const here = rows.map((found) => found.get(segment.id) ?? -1), present = [...here.keys()].filter((m) => here[m] >= 0);
+      const arrays = [segment.timeId, ...(present.length ? [entry.arrays[role], ...(entry.arrays.validity ? [entry.arrays.validity] : [])] : [])];
+      await Promise.all([...new Set(arrays.flatMap((id) => store.descriptor(id).chunks.map((chunk) => chunk.resource)))].map((name) => store.read(name)));
+      await copyRows(store, segment.timeId, 0, 1, t, at);
+      if (present.length) {
+        await copyColumns(store, entry.arrays[role], present.map((m) => 3 * here[m]), 3, present.map((m) => xyz[m]), at);
+        if (entry.arrays.validity) await copyColumns(store, entry.arrays.validity, present.map((m) => here[m]), 1, present.map((m) => ok[m]), at);
+      }
+      for (const [m, row] of here.entries()) if (row < 0) (ok[m] ??= new Uint8Array(n).fill(1)).fill(0, at, at + segment.rows);
+      at += segment.rows;
+    }
+    segs[segments.length] = n;
+    for (const [m, k] of members.entries()) {
+      // A member's life, from its population's tables: no place outside it (as readPlaces holds it).
+      let mine = ok[m];
+      const life = await run.lifeOf(sources[k].entity);
+      if (life && (life.birth_s !== null || life.death_s !== null)) {
+        mine ??= new Uint8Array(n).fill(1);
+        for (let g = 0; g < segments.length; g += 1) {
+          for (let row = segs[g]; row < segs[g + 1]; row += 1) {
+            const before = limits[g] && row === segs[g + 1] - 1, time = t[row], { birth_s: birth, death_s: death } = life;
+            if (!(before ? (birth === null || birth < time) && (death === null || time <= death) : (birth === null || birth <= time) && (death === null || time < death))) mine[row] = 0;
+          }
+        }
+      }
+      out[k] = placesOf(run, sources[k].entity, track, { n, t: Float64Array.from(t), xyz: xyz[m], ok: mine, segs: Int32Array.from(segs), spans: spans.map((span) => ({ ...span })), limits: Uint8Array.from(limits), joins: Float64Array.from(joins) }, true);
+    }
+  }
+  return out;
+}
+
+/** Copy, for each of `firsts`, `width` numbers a row from that place of each row on, out of an array of the store into its
+ *  own of `outs` from row `at` on: each chunk read once for all of them, in the turn it is found read. */
+async function copyColumns(store, id, firsts, width, outs, at) {
+  const descriptor = store.descriptor(id), across = descriptor.shape.slice(1).reduce((product, size) => product * size, 1);
+  for (const [k, chunk] of descriptor.chunks.entries()) {
+    let view = store.chunk(id, k);
+    for (let tries = 0; !view && tries < 4; tries += 1) {
+      await store.read(chunk.resource);
+      view = store.chunk(id, k);
+    }
+    if (!view) throw new ReplayProblem("resource.held", `${store.file}: the array ${JSON.stringify(id)} could not be held long enough to be read whole.`, store.file, `arrays.${id}`);
+    for (const [m, first] of firsts.entries()) {
+      const out = outs[m], start = (at + chunk.row_start) * width;
+      for (let row = 0; row < chunk.row_count; row += 1) for (let n = 0; n < width; n += 1) out[start + row * width + n] = view[row * across + first + n];
+    }
+  }
+}
+
+/** One entity's places, from its rows copied out (readPlacesMany): its lifetime held (a declared entity's; a member's is
+ *  held by its caller), its least and greatest, its stretches, as `readPlaces` makes them. */
+function placesOf(run, entity, track, { n, t, xyz, ok, segs, spans, limits, joins }, member = false) {
+  const life = member ? null : run.read?.lives?.get(entity);
+  if (!member && (!life || life.birth_s !== null || life.death_s !== null)) {
+    ok ??= new Uint8Array(n).fill(1);
+    for (let g = 0; g < spans.length; g += 1) for (let row = segs[g]; row < segs[g + 1]; row += 1) if (!run.lives(entity, t[row], limits[g] && row === segs[g + 1] - 1 ? "before" : "at")) ok[row] = 0;
   }
   const places = { runId: run.id, entity, trackId: track.id, stream: track.stream, n, t, xyz, ok, segs, spans, limits, joins, stretches: null, low: [Infinity, Infinity, Infinity], high: [-Infinity, -Infinity, -Infinity], note: null };
   for (let row = 0; row < n; row += 1) {

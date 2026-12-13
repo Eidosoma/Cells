@@ -3,6 +3,7 @@
 // stands before a publish, as one command.
 //
 //   node tools/check_all.mjs [--out DIR] [--jobs N] [--only PATTERN] [--limit MINUTES] [--list] [--suite FILE]
+//   node tools/check_all.mjs --spatial-rows DIR      (tools/references/spatial_rows.json written again from DIR's logs)
 //
 // Each scenario is one run of one of the check tools, with its own browser. A run takes
 // a place of the browser lock (tools/lib/browser_lock.mjs), so as many run at once as there
@@ -44,6 +45,7 @@ import { buildPage, DEFAULT_RUNS, ROOT } from "./lib/build_page.mjs";
 import { BROWSER_CPUS, places } from "./lib/browser_lock.mjs";
 import { changedLines } from "./lib/git_state.mjs";
 import { measuresIn } from "./lib/measures.mjs";
+import { PARTS, PART_MINUTES, rowsAccount, rowsOf } from "./lib/spatial_parts.mjs";
 
 const args = process.argv.slice(2);
 const value = (name, fallback = null) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -56,6 +58,10 @@ const DEV = "secreted-species-dev-run--secreted-species-dev-run", EXAMPLE = "exa
 // and not listed or published.
 const SHEET = "e07-v1--a-donor-fast-k1-d37-s1.0--seed5";
 const LIMIT_MS = Math.max(1000, (Number(value("--limit", 40)) || 40) * 60 * 1000);
+// The spatial check's packages, made once into this folder before its parts start (tools/check_spatial.mjs --packages).
+const SPATIAL_PACKAGES = path.join(out, "spatial-packages");
+// The spatial check's rows at a known head, each with its part (tools/references/spatial_rows.json; tools/lib/spatial_parts.mjs).
+const SPATIAL_ROWS = path.join(ROOT, "tools", "references", "spatial_rows.json");
 
 // The scenarios, the longest first. `minutes` is a rough length on one core, used only for the order.
 const flux = (name, env, minutes = 4) => ({ name: `flux-${name}`, tool: "check_cellflux.mjs", args: [pictures], env: { NAME: `flux-${name}`, ...env }, minutes });
@@ -70,8 +76,10 @@ const SUITE = [
   // The spatial replay's view (tools/check_spatial.mjs) on conformance fixtures it writes and packs itself, and on the
   // engine's real run of Milestone 0, packed from its committed source package (tests/engine-packages): opened from the
   // landing's list on a page whose server keeps packages, played, stepped, read just before an event, and by its address;
-  // and the charts' workbench on a package of its own (about a minute more since 7 December 2026).
-  { name: "spatial", tool: "check_spatial.mjs", args: [pictures], env: {}, minutes: 3 },
+  // and the charts' workbench on a package of its own. In parts since 12 December 2026 (tools/lib/spatial_parts.mjs), each
+  // its own scenario `spatial-<part>` side by side, on packages made once before them all (SPATIAL_PACKAGES): alone, the
+  // whole had reached the limit of 40 minutes. `--only '^spatial'` runs every part.
+  ...Object.keys(PARTS).map((part) => ({ name: `spatial-${part}`, tool: "check_spatial.mjs", args: [pictures], env: { SPATIAL_PART: part, SPATIAL_PACKAGES: SPATIAL_PACKAGES }, minutes: PART_MINUTES[part] })),
   // The origin-of-life view on the map's page (tools/check_origin.mjs): wide in both themes, a phone, by address, and the pair of forms on a check-only scene.
   { name: "origin-main", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-main" }, minutes: 2 },
   { name: "origin-dark", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-dark", THEME: "dark" }, minutes: 2 },
@@ -210,6 +218,17 @@ const SUITE = [
   { name: "layers-example", tool: "check_layers.mjs", args: ["example", DEFAULT_RUNS, pictures], env: { RUN: EXAMPLE }, minutes: 1 },
 ];
 
+// --spatial-rows DIR: tools/references/spatial_rows.json written again from the logs of a run of every spatial part in DIR
+// (each row with its part), where rows were added or taken away on purpose; nothing is run.
+if (args.includes("--spatial-rows")) {
+  const from = path.resolve(value("--spatial-rows")), rows = [];
+  for (const part of Object.keys(PARTS)) for (const row of rowsOf(await readFile(path.join(from, `spatial-${part}.log`), "utf8"))) rows.push([part, row]);
+  const head = execFileSync("git", ["-C", ROOT, "rev-parse", "--short=9", "HEAD"], { encoding: "utf8" }).trim();
+  const text = `{\n  "revision": ${JSON.stringify(head)},\n  "note": ${JSON.stringify(`The rows of the browser check's spatial scenario in its parts, from ${path.relative(ROOT, from) || from}, each with its part (tools/lib/spatial_parts.mjs); the closing rows are every part's own.`)},\n  "rows": [\n${rows.map((one) => `    ${JSON.stringify(one)}`).join(",\n")}\n  ]\n}\n`;
+  await writeFile(SPATIAL_ROWS, text);
+  console.log(`wrote ${path.relative(process.cwd(), SPATIAL_ROWS)}: ${rows.length} rows of ${Object.keys(PARTS).length} parts`);
+  process.exit(0);
+}
 const MADE = value("--suite") ? JSON.parse(readFileSync(path.resolve(value("--suite")), "utf8")) : null;
 const only = value("--only") ? new RegExp(value("--only")) : null;
 const chosen = (MADE || SUITE).filter((item) => !only || only.test(item.name));
@@ -254,6 +273,19 @@ if (needs && !(runs.includes(DEV) && runs.includes(EXAMPLE))) {
 }
 // One build of the page, so that the species' proteins are written once and not by every scenario at its start.
 if (!MADE) await buildPage({});
+// The spatial check's packages, made once for all its parts (they only read them): what a part costs to start is then its
+// browser and its servers alone. The fixtures are written and packed here, one process at a time.
+if (chosen.some((item) => item.env?.SPATIAL_PACKAGES)) {
+  const making = spawn(process.execPath, [path.join(ROOT, "tools", "check_spatial.mjs"), "--packages", SPATIAL_PACKAGES], { cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+  let said = "";
+  making.stdout.on("data", (chunk) => (said += chunk));
+  making.stderr.on("data", (chunk) => (said += chunk));
+  const code = await new Promise((resolve) => making.on("close", resolve));
+  if (code !== 0) {
+    console.error(`the spatial check's packages could not be made:\n${said.slice(-2000)}`);
+    process.exit(2);
+  }
+}
 const slots = places().length;
 const jobs = Math.max(1, Math.min(Number(value("--jobs", slots)) || slots, slots));
 console.log(`${chosen.length} scenarios on ${revision ?? "an unknown revision"}${dirty ? " (with uncommitted changes)" : ""}, ${jobs} at a time; logs in ${path.relative(process.cwd(), out) || "."}`);
@@ -371,6 +403,23 @@ if (apart.length) {
 const list = chosen.map((item) => results.get(item.name));
 const good = (result) => result.exit === 0 && result.checks !== null && result.passed === result.checks;
 const bad = list.filter((result) => !good(result));
+// The spatial check's parts that ran, their rows held against the whole's at a known head: every row in exactly one part,
+// none twice and none lost (tools/lib/spatial_parts.mjs, rowsAccount). A row lost or said twice fails the command; a row
+// the reference does not hold is said as new.
+let spatialRows = null;
+const spatialRan = list.filter((result) => result.name.startsWith("spatial-") && result.checks !== null);
+if (spatialRan.length) {
+  const reference = JSON.parse(await readFile(SPATIAL_ROWS, "utf8"));
+  const byPart = {};
+  for (const result of spatialRan) byPart[result.name.slice("spatial-".length)] = rowsOf(await readFile(path.join(out, result.log), "utf8"));
+  const account = rowsAccount(reference, byPart);
+  spatialRows = { reference: reference.revision, ...account, held: account.lost.length === 0 && account.twice.length === 0 };
+  const parts = Object.entries(account.counts).map(([part, [said, expected]]) => `${part} ${said} of ${expected}`).join(", ");
+  console.log(`${spatialRows.held ? "pass" : "FAIL"}  the spatial check's rows in its parts against the whole's at ${reference.revision}: ${account.lost.length} lost, ${account.twice.length} twice, ${account.new.length} new (${parts})${account.notRun.length ? `; not run: ${account.notRun.join(", ")}` : ""}`);
+  for (const [part, row] of account.lost.slice(0, 5)) console.log(`      lost in ${part}: ${row.slice(0, 200)}`);
+  for (const row of account.twice.slice(0, 5)) console.log(`      twice: ${row.slice(0, 200)}`);
+  for (const [part, row] of account.new.slice(0, 5)) console.log(`      new in ${part}: ${row.slice(0, 200)}`);
+}
 const summary = {
   format: "cells.visualizer.check_all@1",
   revision,
@@ -387,10 +436,11 @@ const summary = {
   // The scenarios a measure over its bound beside others sent to the alone phase: each measure's value both times, and the result alone.
   sent_alone: list.filter((result) => result.sent_alone).map((result) => ({ name: result.name, passed: good(result), measures: result.both })),
   checks: { passed: list.reduce((sum, result) => sum + (result.passed || 0), 0), of: list.reduce((sum, result) => sum + (result.checks || 0), 0) },
+  spatial_rows: spatialRows,
 };
 await writeFile(path.join(out, "summary.json"), JSON.stringify(summary, null, 1) + "\n");
 const minutes = (summary.seconds / 60).toFixed(1);
 if (bad.length) console.log(`${bad.length} of ${list.length} scenarios did not pass (${bad.map((result) => result.name).join(", ")}); ${summary.checks.passed} of ${summary.checks.of} checks passed; ${minutes} minutes`);
 else if (summary.skipped.length) console.log(`${summary.passed} scenarios passed and ${summary.skipped.length} skipped (${summary.skipped.join(", ")}): ${summary.checks.passed} of ${summary.checks.of} checks; ${minutes} minutes`);
 else console.log(`all ${list.length} scenarios passed: ${summary.checks.passed} of ${summary.checks.of} checks; ${minutes} minutes`);
-process.exit(bad.length ? 1 : 0);
+process.exit(bad.length || (spatialRows && !spatialRows.held) ? 1 : 0);

@@ -14,6 +14,8 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readPlaces } from "../src/spatial/places.js";
+import { sourceOf } from "../src/lenses/spatial_path.js";
 import * as T from "three";
 import { DRAWS, SpatialLens } from "../src/lenses/spatial.js";
 import { markPlace, stretchRows, wayOf } from "../src/lenses/spatial_exchange.js";
@@ -29,7 +31,7 @@ import { BLANK, SEE_ORDER } from "../src/lenses/spatial_finish.js";
 import { CATEGORY, colourChoices, divergingStops, scaleOf, sequenceStops } from "../src/lenses/spatial_colour.js";
 import { BOUNDED, RANGE_LIMIT, rangeOf } from "../src/spatial/range.js";
 import { KINDS, THRESHOLDS as TH, distance, leastDeficient } from "../tools/lib/colour_vision.mjs";
-import { checkPackage, openPackage } from "../src/spatial/package.js";
+import { checkPackage, memberRow, openPackage } from "../src/spatial/package.js";
 import { armsOf, casesOf, openingOf, pairedTrack } from "../src/spatial/comparisons.js";
 import { LIMITS, differenceOf, differenceRefusal, sweepModel, sweepPlace, sweepScene } from "../src/charts/compare.js";
 import { THEMES, svgOf } from "../src/charts/scene.js";
@@ -55,7 +57,7 @@ import { writeTestPackages } from "../tools/lib/spatial_test_packages.mjs";
 import { POPULATION_VARIANTS as CROWD_VARIANTS, writePopulationPackages } from "../tools/lib/spatial_population_packages.mjs";
 import { STRIDE, aliveCount, histogramOf, livingAt } from "../src/lenses/spatial_population.js";
 import { undrawnCrowd } from "../src/lenses/spatial_kinds.js";
-import { NAMES } from "../src/spatial/contract.js";
+import { NAMES, memberParts } from "../src/spatial/contract.js";
 import { createServer, listPackages } from "../tools/serve.mjs";
 import { barLength } from "../src/ui/dom.js";
 
@@ -1391,6 +1393,58 @@ test("colour by value: the quantities offered, the range of each over both runs,
   await new Promise((resolve) => setTimeout(resolve, 60));
   for (let k = 0; k < 388 && !lens.built; k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
   await lens.setColour("shaft-speed");
+  // The colours written only where they change (VIEWER_AND_PACKAGER.md, section 18.23): placed twice at one time, the
+  // second sends nothing to the card; placed at another, what is sent is what a whole repaint writes (planted: a paint
+  // that keeps a shape's colour from before, which the comparison with the whole repaint finds).
+  {
+    const scene = lens.arms[0].scene;
+    const placeAt = async (time) => {
+      lens.player.seek(time, "at");
+      await Promise.all(lens.arms.map((arm) => arm.run.prepare(lens.timeOf(arm), { side: "at" })));
+      lens.show(true);
+    };
+    const colours = () => [...scene.forms.values()].map((form) => [...(form.mesh.instanceColor?.array ?? [])].map((value) => Math.round(value * 1e6)).join(",")).join("|");
+    const whole = () => {
+      scene.paintedAt.fill(-1);
+      scene.paint(lens.timeOf(lens.arms[0]), "at");
+      return colours();
+    };
+    await placeAt(0.5);
+    const first = scene.colourUploads ?? 0;
+    await placeAt(0.5);
+    const sent = scene.colourUploads ?? 0;
+    await placeAt(0.5);
+    assert.equal(scene.colourUploads ?? 0, sent, `nothing sent again where nothing changed (${first} sent first, ${sent} after the second placing)`);
+    await placeAt(2.5);
+    const incremental = colours(), after = scene.colourUploads ?? 0, repainted = whole();
+    assert.ok(after > sent, `sent where a colour changed (${sent} before, ${after} after)`);
+    assert.equal(incremental, repainted, "what is sent where a colour changed is what a whole repaint writes");
+    await placeAt(0.5);
+    const kept = scene.paintedRGB.slice();
+    await placeAt(2.5);
+    scene.paintedRGB.set(kept); // the planted fault: each shape taken as painted with its colour of 0.5 s, kept at 2.5 s
+    scene.paintedAt.fill(0);
+    await placeAt(0.5);
+    const planted = colours();
+    assert.notEqual(planted, whole(), "planted: a colour kept from before is found");
+    // The colour taken away and given again at one time: the scenes are made again (recolour), each shape painted whole;
+    // and the theme changed and changed back: every shape written again. Each is what a whole repaint writes.
+    await lens.setColour(null);
+    await lens.setColour("shaft-speed");
+    await placeAt(0.5);
+    const again = lens.arms[0].scene, before = [...again.forms.values()].map((form) => [...(form.mesh.instanceColor?.array ?? [])].join(",")).join("|");
+    again.paintedAt.fill(-1);
+    again.paint(lens.timeOf(lens.arms[0]), "at");
+    assert.equal(before, [...again.forms.values()].map((form) => [...(form.mesh.instanceColor?.array ?? [])].join(",")).join("|"), "the colour given again at one time");
+    again.setTheme(true);
+    await placeAt(0.5);
+    again.setTheme(false);
+    await placeAt(0.5);
+    const themed = [...again.forms.values()].map((form) => [...(form.mesh.instanceColor?.array ?? [])].join(",")).join("|");
+    again.paintedAt.fill(-1);
+    again.paint(lens.timeOf(lens.arms[0]), "at");
+    assert.equal(themed, [...again.forms.values()].map((form) => [...(form.mesh.instanceColor?.array ?? [])].join(",")).join("|"), "the theme changed and changed back");
+  }
   const legend = lens.chrome().legend;
   assert.deepEqual([legend.scale.label, legend.scale.unit, legend.scale.ticks.map((tick) => tick.text), legend.items.map((item) => item.swatch)], ["Angular speed", "rad/s", ["-64", "0", "64"], ["sp-context-form", "sp-mark", "sp-blank", "sp-faded"]]);
   // How the quantity that colours is modelled: a press in the scale's head opens the first run's entry of it.
@@ -2123,7 +2177,9 @@ test("two runs lined up at an event: each read at its own time, the offset said,
   // The test's own package, by hand: the value is 8 max(0, t - s), s the switch, 0.25 s in "early", 0.5 s in "late".
   const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "lined-up")), document: null });
   await lens.ready;
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  // Until the arms are built (their scenes made after the first reads), not a fixed wait: under a slow reader (each read
+  // held back 40 ms) 60 ms passed before them, and the lineups were none (turned on 11 December 2026).
+  await rested(lens);
   const [early, late] = lens.arms;
   const at = async (time, side = "at") => {
     lens.player.seek(time, side);
@@ -2176,7 +2232,7 @@ test("two runs lined up at an event: each read at its own time, the offset said,
   // are offered, each by its order among the events of its kind, and each lines the runs up at offset 0.
   const shaft = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "driven-shaft")), document: null });
   await shaft.ready;
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  await rested(shaft);
   assert.deepEqual(shaft.lineups().map((item) => [item.id, item.n, item.of, item.events.map((event) => event.time)]), [["example.torque_set#1", 0, 2, [2, 2]], ["example.torque_set#2", 1, 2, [3, 3]]]);
   shaft.setLineup("example.torque_set#2");
   assert.deepEqual(shaft.lining.offsets, [0, 0]);
@@ -2511,6 +2567,87 @@ async function rested(lens) {
  * not be (empty where nothing is). Each is planted a fault in the tests below, and must then find it.
  */
 const NEVER = {
+  /**
+   * A frame is never placed from rows let go: every resource a whole touch of each arm's tracks and domains finds at the
+   * time shown is read (VIEWER_AND_PACKAGER.md, section 18.23: the view touches again only where the chunks about the time
+   * changed, and keeps what it kept once each is found still read).
+   */
+  placedFromLetGo(lens) {
+    const found = [];
+    if (lens.shown?.time === null || lens.shown?.time === undefined) return found;
+    for (const arm of lens.arms) {
+      const needs = new Set(), keep = new Set(), at = lens.timeOf(arm);
+      for (const id of arm.run.tracks.keys()) arm.run.touch(id, at, lens.shown.side, needs, keep);
+      for (const domain of arm.run.domains.values()) domain.touch(at, lens.shown.side, needs, keep);
+      for (const name of needs) found.push(`${arm.run.id}: ${name} let go`);
+    }
+    return found;
+  },
+  /** The legend's words as the view gives them now: its items' labels and its note (what the page draws of it). */
+  legendWords(lens) {
+    const legend = legendOfView(lens);
+    return JSON.stringify({ items: (legend.items ?? []).map((item) => item.label), note: legend.note ?? null });
+  },
+  /**
+   * A legend is never left stale: the words the page drew last (each time the view asked for the legend or the chrome) are
+   * the legend's words now (section 18.23: a field's words are drawn again in the legend alone, where they change).
+   */
+  legendStale(lens, drawn) {
+    const now = this.legendWords(lens);
+    return now === drawn ? [] : [`drawn ${drawn.slice(0, 160)}; now ${now.slice(0, 160)}`];
+  },
+  /**
+   * A body is never drawn outside its life, nor left undrawn inside it: each shape of an entity is alive in the scene at
+   * the time placed where the reader's own `alive` says so (the scene compares each with its span: lifeSpans, the view's
+   * third speed round).
+   */
+  lifeWrong(lens) {
+    const found = [];
+    for (const arm of lens.arms) {
+      const scene = arm.scene, run = arm.run, at = lens.timeOf(arm), side = lens.shown.side;
+      scene.shapes.forEach((shape, i) => {
+        if (scene.kinds[i].crowd) return;
+        const wanted = run.alive(shape.entity_id, at, side) ? 1 : 0;
+        if (scene.alive[i] !== wanted) found.push(`${run.id}: ${shape.entity_id} drawn ${scene.alive[i] ? "alive" : "not alive"} at ${at} ${side}`);
+      });
+    }
+    return found;
+  },
+  /**
+   * A trail is never drawn for another body: each body's trail holds its own places, as the reader reads them for that
+   * body alone (readPlaces of its own source), in the order the trails list the bodies (readPlacesMany reads them at once).
+   */
+  async trailOfAnother(lens, readPlaces, sourceOf) {
+    const found = [];
+    for (const arm of lens.arms) {
+      const trails = lens.trails.held.get(arm.run)?.trails;
+      for (const body of trails?.bodies ?? []) {
+        const own = await readPlaces(arm.run, sourceOf(arm.run, body.id));
+        if (own.n !== body.places.n || own.xyz.some((value, k) => !Object.is(value, body.places.xyz[k]))) found.push(`${arm.run.id}: ${body.id}'s trail is not its own places`);
+      }
+    }
+    return found;
+  },
+  /**
+   * The evidence is never said sound or absent while it is being read: while a run's evidence (the document its provenance
+   * names, left for later) is not read, the check's words say it is being read, never that the run is sound; where its read
+   * failed, they say so.
+   */
+  evidenceSaidWrong(lens) {
+    const found = [];
+    for (const arm of lens.arms) {
+      const run = arm.run, said = lens.checks.said(run, { named: false });
+      if (!said) continue;
+      const state = run.evidenceState;
+      if ((state === "later" || state === "reading") && (said.state === "sound" || !/evidence[^.]*being read/.test(said.words))) found.push(`${run.id}: "${said.words.slice(0, 80)}" while its evidence is ${state}`);
+      if (state === "failed" && !/evidence[^.]*could not be read/.test(said.words)) found.push(`${run.id}: its evidence's failed read not said`);
+    }
+    return found;
+  },
+  /** No page passes a keep: the resolvers the page makes (src/ui/viewer.js: the package's, the unlisted page's) give none. */
+  keepPassed(source) {
+    return [...source.matchAll(/httpResolver\(([^;]*?)\)/g)].filter(([, args]) => /\bkeep\b/.test(args)).map(([call]) => call.slice(0, 120));
+  },
   /** A refused case is never a run: no arm, and no valued mark of a sweep, is a refused pick. */
   refusedAsRun(lens, marks = []) {
     const refused = new Set(lens.pkg.refused.map((pick) => pick.run_id)), found = [];
@@ -3066,14 +3203,39 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     run.releaseField("solved-level", { budget: 0 });
     run.releaseField("solved-level", { budget });
     run.store.delay = (name) => (files.has(name) ? pause(200) : null);
+    // The page's legend, as the page draws it each time the view asks for the legend or the chrome (never left stale).
+    let drawn = NEVER.legendWords(lens);
+    const draw = () => (drawn = NEVER.legendWords(lens));
+    Object.assign(lens, { onLegend: draw, onChrome: draw, onChromeSoon: draw });
     lens.player.seek(0.375, "at");
     await Promise.all(lens.arms.map((one) => one.run.prepare(lens.timeOf(one), { side: "at" })));
     lens.show(true);
+    await pause(0);
+    assert.ok(/Shown as at an earlier time/.test(drawn) && NEVER.legendStale(lens, drawn).length === 0, drawn.slice(0, 300));
     const meanwhile = guest.drawn().grid;
     assert.deepEqual([lens.waiting, lens.shown.time, meanwhile.status, meanwhile.stale, meanwhile.heldAt, meanwhile.why, lens.pending], [false, 0.375, "drawn", true, 0.25, "reading", true], "placed at once while the field's rows are read, the field shown as at 0.25 s, and not at rest");
     while (lens.pending) (await pause(20), lens.show(true));
-    run.store.delay = null;
+    await pause(0);
+    assert.ok(!/Shown as at an earlier time/.test(drawn) && NEVER.legendStale(lens, drawn).length === 0, "the legend follows once read");
     assert.deepEqual([guest.drawn().grid.status, guest.drawn().grid.stale], ["drawn", false], "once read, drawn at the time shown");
+    await at(0.25);
+    // Planted: a guest that tells no one its words changed; once read, the legend drawn still says the picture is of an
+    // earlier time, and the rule finds it.
+    run.releaseField("solved-level", { budget: 0 });
+    run.releaseField("solved-level", { budget });
+    lens.player.seek(0.375, "at");
+    await Promise.all(lens.arms.map((one) => one.run.prepare(lens.timeOf(one), { side: "at" })));
+    lens.show(true);
+    await pause(0);
+    const said = guest.onSaid;
+    guest.onSaid = () => {};
+    while (lens.pending) (await pause(20), lens.show(true));
+    await pause(0);
+    const planted = NEVER.legendStale(lens, drawn);
+    guest.onSaid = said;
+    run.store.delay = null;
+    Object.assign(lens, { onLegend: null, onChrome: null, onChromeSoon: null });
+    assert.ok(planted.length > 0 && /Shown as at an earlier time/.test(drawn), "planted: the legend left stale is found");
     await at(0.25);
   }
   assert.deepEqual([lens.address().field, source.levels, source.factors, guest.drawn().grid.status, guest.drawn().grid.factor, lens.fields.volumeOffered()], ["solved-level;drawn=slice+volume", 3, [1, 2, 4], "drawn", 1, true]);
@@ -3111,6 +3273,17 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
   assert.equal(source.levelFound(guest.epoch.grid, guest.epoch, 0.25, "at"), 2);
   source.pixels = 10;
   assert.equal(source.levelFound(guest.epoch.grid, guest.epoch, 0.25, "at"), 0);
+  // The picture's pixels to one of the run's units, as the guest is told them by its scene (FieldGuest.fit): the scene's
+  // pixels to one of the picture's units at the scene's scale. A grid ten pixels to a unit of the picture, drawn at a
+  // thousandth of its size, spans a hundredth of a pixel to a unit of its run: read at its coarsest level. (Turned on 11
+  // December 2026: the scale was left out, and such a grid was read at its finest; planted, so it reads 0 again.)
+  guest.fit({ pixelsPerUnit: () => 10, scale: 0.001 });
+  source.levelAsked = null;
+  assert.deepEqual([source.pixels, source.levelFound(guest.epoch.grid, guest.epoch, 0.25, "at")], [0.01, 2]);
+  guest.fit({ pixelsPerUnit: () => 10 }); // planted: a scene that gives no scale, as the guest took it before
+  source.levelAsked = null;
+  assert.deepEqual([source.pixels, source.levelFound(guest.epoch.grid, guest.epoch, 0.25, "at")], [10, 0]);
+  source.pixels = 10;
   // Over the reader's budget (lowered here to 1,000 bytes): a coarser level, and the legend says which and why.
   source.budget = 1000;
   const over = source.levelFound(guest.epoch.grid, guest.epoch, 0.25, "at");
@@ -3391,7 +3564,7 @@ test("two arms each with a population, side by side and in one space, and a fiel
 // ---------------------------------------------------------------- how a part is modelled (MODELLED_PARTS.md)
 //
 // The card "How it is modelled" from what a package carries today (src/lenses/spatial_modelled.js): the fixture
-// driven-shaft and five packages made from it (tools/lib/spatial_modelled_packages.mjs), and a run of 32 rods
+// driven-shaft and six packages made from it (tools/lib/spatial_modelled_packages.mjs), and a run of 32 rods
 // (tools/lib/spatial_test_packages.py, rods-many). About 3 s: the variants are copies of a packed fixture, the rods are
 // written and packed once (2 MB), and each lens is opened once with nothing drawn.
 test("how a part is modelled: every field of each entry that applies, nothing for a part none applies to, an entry's card side by side in two runs, the source of the run in its three forms, the list of what the run models, the next body of a type", async () => {
@@ -3426,7 +3599,9 @@ test("how a part is modelled: every field of each entry that applies, nothing fo
   apart.dispose();
   // What made the package, in the recorder's three forms; anything else passed over.
   const made = (name) => madeFrom(JSON.parse(readFileSync(path.join(variants, name, "experiment_package.json"), "utf8")));
-  assert.deepEqual(["snapshot", "producer", "odd"].map((name) => made(name)?.form ?? null), ["snapshot", "producer", null]);
+  assert.deepEqual(["snapshot", "checkout", "producer", "odd"].map((name) => made(name)?.form ?? null), ["snapshot", "checkout", "producer", null]);
+  // The checkout form in the recorder's own words (its example since the engine's rotor is a frozen snapshot's).
+  assert.equal(made("checkout").words, "Made from a checkout, with no frozen snapshot: the engine's source is not named. The package says: Made from a checkout, not from a frozen snapshot: the engine's source is not named by a snapshot's identity, and the run is for development only.");
   assert.match(made("snapshot").words, /^Made from a frozen snapshot of revision [0-9a-f]{12}, “an-invented-snapshot”, with no change of its own\.$/);
   assert.equal(made("producer").words, "Made by an invented producer at revision v0.1.2, which ran no Cells engine, with changes of its own. It says: Invented words of a producer that ran no Cells engine.");
   assert.ok(["checkout", "snapshot"].includes(madeFrom(JSON.parse(readFileSync(path.join(ROOT, "tests", "engine-packages", "m0-free-rotor", "experiment_package.json"), "utf8")))?.form)); // a run of the engine: a checkout's or a frozen snapshot's, its fields in full
@@ -3555,6 +3730,323 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
   many.dispose();
 });
 
+// A frame's touch of the reader (VIEWER_AND_PACKAGER.md, sections 18.23 and 18.25): the view asks the reader's touchAll,
+// which touches again only where the chunks about the time changed. Three packages packed into small chunks (so that a
+// time stands near a chunk's edge often): rods-many, bodies-in-medium (its field's domain, a track of two segments) and
+// the driven shaft (a segment that ends in a left limit), each swept through every saved time, the middle after it and
+// just before the next, on each side, forwards and back, each time read first: what the view needs and keeps is the
+// whole touch's at every one. Then a resource let go asks again, and a touch planted to keep without looking (the
+// reader's touchAll given back its last keep) is found by the never-draw rule; a key planted that never changes (the
+// reader's touchKey) is found by the sweep. About 10 s (three packages packed, about 4,600 touches compared).
+test("a frame's touch of the reader: asked again only where the chunks about the time changed, what it keeps the whole touch's, and never a frame placed from rows let go (planted: a touch that does not look again)", async () => {
+  const rods = path.join(scratch, "rods");
+  if (!existsSync(path.join(rods, "rods-many"))) writeTestPackages(ROOT, ["rods-many"], fixtures, rods);
+  const wholeOf = (run) => (at, side) => {
+    const needs = new Set(), keep = new Set();
+    for (const id of run.tracks.keys()) run.touch(id, at, side, needs, keep);
+    for (const domain of run.domains.values()) domain.touch(at, side, needs, keep);
+    return { needs, keep };
+  };
+  const sorted = (set) => [...set].sort();
+  const small = path.join(scratch, "small-chunks"), sparedAll = [];
+  for (const [name, target] of [["rods-many", 65536], ["bodies-in-medium", 4096], ["driven-shaft", 1024]]) {
+    if (!existsSync(path.join(small, name))) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(small, name), "--target", String(target)).status, 0);
+    const view = await viewOf(path.join(small, name));
+    const one = view.arms[0], run = one.run, whole = wholeOf(run);
+    // Every saved time of every stream, and the middle between each two.
+    const saved = new Set();
+    for (const stream of run.streams.values()) for (const segment of stream.segments) {
+      const chunks = run.store.descriptor(segment.timeId).chunks;
+      for (const k of chunks.keys()) {
+        await run.store.read(chunks[k].resource);
+        for (const time of run.store.chunk(segment.timeId, k)) saved.add(time);
+      }
+    }
+    // On each side, a saved time, then the middle after it, then the next saved time: the view's last touch is the time
+    // before's, so that a time on a saved row and one between it and the next follow each other.
+    const ordered = [...saved].sort((a, b) => a - b), places = [];
+    for (const side of ["at", "before"]) {
+      for (let k = 0; k < ordered.length; k += 1) {
+        places.push([ordered[k], side]);
+        if (k + 1 < ordered.length) places.push([(ordered[k] + ordered[k + 1]) / 2, side], [ordered[k] + 0.999 * (ordered[k + 1] - ordered[k]), side]);
+      }
+    }
+    const chunked = Object.values(run.store.index.arrays).filter((array) => array.chunks.length > 1).length;
+    assert.ok(chunked > 0 && ordered.length > 8, `${name}: ${chunked} arrays of more than one chunk, ${ordered.length} saved times`);
+    let spared = view.touchesSpared ?? 0;
+    const differ = [];
+    for (const [at, side] of [...places, ...[...places].reverse()]) {
+      await run.prepare(at, { side });
+      const mine = view.touched(one, at, side), all = whole(at, side);
+      if (JSON.stringify([sorted(mine.needs), sorted(mine.keep)]) !== JSON.stringify([sorted(all.needs), sorted(all.keep)])) differ.push({ at, side, mine: [mine.needs.size, mine.keep.size], all: [all.needs.size, all.keep.size] });
+    }
+    spared = (view.touchesSpared ?? 0) - spared;
+    assert.deepEqual(differ.slice(0, 4), [], `${name}: ${differ.length} of ${2 * places.length} times differ`);
+    sparedAll.push(`${name}: ${spared} of ${2 * places.length}`);
+    if (name === "rods-many") {
+      // Planted: a key that never changes (the reader's touchKey giving one array whatever the time): the chunks of the
+      // time before are kept at every time, and the sweep finds it.
+      const fixed = new Float64Array(1), realKey = run.touchKey;
+      run.touchKey = () => fixed;
+      let planted = 0;
+      for (const [at, side] of places) {
+        await run.prepare(at, { side });
+        const mine = view.touched(one, at, side), all = whole(at, side);
+        if (JSON.stringify(sorted(mine.keep)) !== JSON.stringify(sorted(all.keep))) planted += 1;
+      }
+      run.touchKey = realKey;
+      run.touchedLast = null;
+      assert.ok(planted > 0, "planted: a key that never changes is found");
+    }
+    view.dispose();
+  }
+  // Spared where a chunk holds more than a row or two (rods-many's); bodies-in-medium's and the shaft's chunks, this small,
+  // hold one row or two, and a time on the next row reads another chunk.
+  assert.ok(/^rods-many: [1-9]/.test(sparedAll[0]), sparedAll.join("; "));
+  const lens = await viewOf(path.join(rods, "rods-many"));
+  const arm = lens.arms[0], run = arm.run, whole = wholeOf(run);
+  // A resource kept, let go meanwhile by another read's eviction (the budget set to nothing): the view asks the reader
+  // again, and says the resource is needed; it is never taken for read.
+  const at = run.start + 0.5 * (run.end - run.start);
+  await run.prepare(at);
+  lens.touched(arm, at, "at");
+  assert.ok(lens.touched(arm, at, "at").needs.size === 0, "kept and read");
+  const budget = run.store.budget;
+  run.store.budget = 0;
+  run.store.evict(new Set());
+  run.store.budget = budget;
+  const after = lens.touched(arm, at, "at");
+  assert.ok(after.needs.size > 0 && JSON.stringify(sorted(after.needs)) === JSON.stringify(sorted(whole(at, "at").needs)), JSON.stringify([...after.needs].slice(0, 3)));
+  // Planted: a touch that keeps what it kept without looking again (neither where the time stands nor whether what it kept
+  // is still read: the reader's touchAll giving back its last keep): its kept rows let go, it asks for nothing, and the
+  // rule finds the frame it would place from them.
+  await run.prepare(at);
+  lens.player.seek(at, "at");
+  lens.show(true);
+  assert.deepEqual(NEVER.placedFromLetGo(lens), []);
+  const kept = lens.touched(arm, at, "at").keep, realTouchAll = run.touchAll;
+  run.touchAll = function (time, side, needs, keep, slot) {
+    if (!this.touchedLast) return realTouchAll.call(this, time, side, needs, keep, slot);
+    for (const name of this.touchedLast.keep) keep.add(name);
+    return true;
+  };
+  for (const name of kept) run.store.release(name);
+  const planted = lens.touched(arm, at, "at");
+  run.touchAll = realTouchAll;
+  assert.equal(planted.needs.size, 0, "the planted view asks for nothing");
+  lens.shown = { time: at, side: "at" };
+  assert.ok(NEVER.placedFromLetGo(lens).length > 0, "and the frame it would place is found placed from rows let go");
+  // The view as it is: asks again.
+  assert.ok(lens.touched(arm, at, "at").needs.size > 0);
+  lens.dispose();
+});
+
+// The reader's calls the view takes in its third speed round (VIEWER_AND_PACKAGER.md, section 18.25), each held by a
+// never-draw rule with its fault planted: each body's life compared with its span (lifeSpans) at every saved time, each
+// birth and death and between, on both sides (planted: a death a step late); every body's trail read at once
+// (readPlacesMany) and each its own (planted: two bodies' places swapped); each run opened with its evidence read later,
+// the check's words saying it is being read until it is, and failed where its read failed (planted: a check said sound
+// while it is read); and no page passing a keep (planted: one that does). And the members of a population (the reader's
+// further round): each member's life by its population's spans (memberSpans once a population a placing, memberRow again
+// only where the spans change, memberAliveIn), no run.alive asked of a member while placing (planted: a birth a step
+// late; a member's row kept across a change of the table in force), and the members' trails in one read, each its own
+// (planted: two members' places swapped). About a second (1.1 s with the members, on two loaded processors).
+test("the reader's calls the view takes: lives by their spans, members' by their population's, every trail in one read and each its own, the evidence read later and said so, and no keep passed (planted: a death and a member's birth a step late, a member's row kept across tables, two trails swapped, sound said too soon, a keep)", async () => {
+  // Lives: the fixture lives, each entity at every saved time of its run, at each birth and death and just before.
+  const lens = await viewOf(path.join(packages, "lives"));
+  const arm = lens.arms[0], run = arm.run, scene = arm.scene;
+  const times = new Set([run.start, run.end]);
+  for (const id of run.entities.keys()) {
+    const life = run.read?.lives?.get(id);
+    for (const time of [life?.birth_s, life?.death_s]) if (Number.isFinite(time)) for (const at of [time - 1 / 1024, time, time + 1 / 1024]) if (at >= run.start && at <= run.end) times.add(at);
+  }
+  for (let k = 0; k <= 16; k += 1) times.add(run.start + (k * (run.end - run.start)) / 16);
+  const placeAt = async (at, side) => {
+    lens.player.seek(at, side);
+    await Promise.all(lens.arms.map((one) => one.run.prepare(lens.timeOf(one), { side })));
+    lens.show(true);
+  };
+  const wrong = [];
+  for (const at of [...times].sort((a, b) => a - b)) for (const side of ["at", "before"]) {
+    await placeAt(at, side);
+    wrong.push(...NEVER.lifeWrong(lens));
+  }
+  assert.deepEqual(wrong, []);
+  assert.ok(scene.spans && [...scene.lifeOf].some((k) => k >= 0), "the scene's lives are its spans'");
+  // Planted: a death a step late (the span of the entity that dies first, a 1/512 s more): just after its death it is
+  // drawn alive, and the rule finds it.
+  const spans = scene.spans, dying = [...spans.death.keys()].filter((k) => Number.isFinite(spans.death[k]) && spans.death[k] < run.end).sort((a, b) => spans.death[a] - spans.death[b])[0];
+  assert.ok(dying !== undefined, "an entity dies inside the run");
+  const death = spans.death[dying];
+  spans.death[dying] = death + 1 / 512;
+  await placeAt(death + 1 / 1024, "at");
+  const planted = NEVER.lifeWrong(lens);
+  spans.death[dying] = death;
+  assert.ok(planted.length > 0, "planted: a death a step late is found");
+  await placeAt(death + 1 / 1024, "at");
+  assert.deepEqual(NEVER.lifeWrong(lens), []);
+  lens.dispose();
+
+  // Members: the fixture populations, whose shapes stand on two members of its population (bodies:4, there throughout;
+  // bodies:13, in no table before 0.5 s and born there), its table in force changing at 0.5 s. At every saved time, each
+  // birth, death and epoch's edge and a step either side, on both sides, each member drawn exactly where run.alive says;
+  // while placing, no run.alive asked of a member and memberSpans once a population a placing.
+  const crowd = await viewOf(path.join(packages, "populations"));
+  const crowdRun = crowd.arms[0].run, crowdScene = crowd.arms[0].scene, population = [...crowdRun.populations.keys()][0];
+  const memberShapes = crowdScene.shapes.filter((shape, i) => !crowdScene.kinds[i].crowd && memberParts(shape.entity_id)?.[0] === population).map((shape) => shape.entity_id);
+  assert.deepEqual(memberShapes.sort(), ["bodies:13", "bodies:4"]);
+  const crowdTimes = new Set([crowdRun.start, crowdRun.end]);
+  for (const epoch of crowdRun.populations.get(population).epochs) {
+    await crowdRun.prepare(epoch.start_s);
+    const spans = crowdRun.memberSpans(population, epoch.start_s, "at");
+    for (const time of [epoch.start_s, ...spans.birth, ...spans.death]) if (Number.isFinite(time)) for (const at of [time - 1 / 1024, time, time + 1 / 1024]) if (at >= crowdRun.start && at <= crowdRun.end) crowdTimes.add(at);
+  }
+  for (let k = 0; k <= 16; k += 1) crowdTimes.add(crowdRun.start + (k * (crowdRun.end - crowdRun.start)) / 16);
+  const asked = { alive: 0, spans: 0, placings: 0 }, realAlive = crowdRun.alive, realSpans = crowdRun.memberSpans;
+  let placing = false;
+  crowdRun.alive = function (...args) { if (placing) asked.alive += 1; return realAlive.apply(this, args); };
+  crowdRun.memberSpans = function (...args) { if (placing) asked.spans += 1; return realSpans.apply(this, args); };
+  const placeCrowd = async (at, side) => {
+    crowd.player.seek(at, side);
+    await crowdRun.prepare(crowd.timeOf(crowd.arms[0]), { side });
+    placing = true;
+    asked.placings += 1;
+    crowd.show(true);
+    placing = false;
+  };
+  const crowdWrong = [];
+  for (const at of [...crowdTimes].sort((a, b) => a - b)) for (const side of ["at", "before"]) {
+    await placeCrowd(at, side);
+    crowdWrong.push(...NEVER.lifeWrong(crowd));
+  }
+  assert.deepEqual(crowdWrong, []);
+  assert.ok(asked.alive === 0 && asked.spans > 0 && asked.spans <= asked.placings, JSON.stringify(asked));
+  // Planted: bodies:13's birth a step late in the spans the scene reads (a copy of each table's, made once for it): just
+  // after its birth it is not drawn, though alive, and the rule finds it.
+  const late = new WeakMap();
+  crowdRun.memberSpans = function (...args) {
+    const spans = realSpans.apply(this, args);
+    if (!spans) return spans;
+    if (!late.has(spans)) {
+      const birth = Float64Array.from(spans.birth), row = memberRow(spans, "bodies:13");
+      if (row >= 0) birth[row] += 1 / 512;
+      late.set(spans, Object.freeze({ ...spans, birth }));
+    }
+    return late.get(spans);
+  };
+  await placeCrowd(0.5 + 1 / 1024, "at");
+  assert.ok(NEVER.lifeWrong(crowd).some((one) => one.includes("bodies:13")), "planted: a member's birth a step late is found");
+  crowdRun.memberSpans = realSpans;
+  await placeCrowd(0.5 + 1 / 1024, "at");
+  assert.deepEqual(NEVER.lifeWrong(crowd), []);
+  // Planted: a member's row kept across a change of the table in force (its row of the second table, where it is born
+  // at 0.5 s, used in the first, where no row is its own): at 0.3 s it is drawn, though no table then lists it.
+  await placeCrowd(0.75, "at");
+  const kept = new Map(crowdScene.memberRowOf);
+  crowdScene.memberRowOf = { get: (id) => kept.get(id) && { ...kept.get(id), spans: crowdScene.memberSpansOf.get(memberParts(id)[0]) }, set: () => {} };
+  await placeCrowd(0.3, "at");
+  const stale = NEVER.lifeWrong(crowd);
+  crowdScene.memberRowOf = new Map();
+  assert.ok(stale.some((one) => one.includes("bodies:13")), "planted: a member's row kept across tables is found");
+  await placeCrowd(0.3, "at");
+  assert.deepEqual(NEVER.lifeWrong(crowd), []);
+  crowdRun.alive = realAlive;
+  // The members' trails, every member's in one read (readPlacesMany, members among the sources), each its own; fewer
+  // chunk views than one read a member (readPlaces, one after another). Planted: two members' places swapped: found.
+  crowd.setSelection(`spatial:${crowdRun.id}:bodies:4`);
+  const memberTrails = async () => {
+    crowd.setTrails("whole");
+    for (let k = 0; k < 400 && (crowd.trails.busy || ![...crowd.trails.held.values()][0]?.trails); k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    crowd.show(true);
+  };
+  const chunk = crowdRun.store.chunk;
+  let views = 0;
+  crowdRun.store.chunk = function (...args) { views += 1; return chunk.apply(this, args); };
+  await memberTrails();
+  const together = views;
+  const trailMembers = [...crowd.trails.held.values()][0].trails.bodies.map((one) => one.id);
+  views = 0;
+  for (const id of trailMembers) await readPlaces(crowdRun, sourceOf(crowdRun, id));
+  const oneByOne = views;
+  crowdRun.store.chunk = chunk;
+  assert.ok(trailMembers.length >= 2 && trailMembers.every((id) => memberParts(id)?.[0] === population), JSON.stringify(trailMembers));
+  assert.ok(together < oneByOne, JSON.stringify({ together, oneByOne }));
+  assert.deepEqual(await NEVER.trailOfAnother(crowd, readPlaces, sourceOf), []);
+  const realTrails = crowd.trails.read;
+  crowd.trails.read = async function (...args) {
+    const out = await realTrails.apply(this, args);
+    [out[0].places, out[1].places] = [out[1].places, out[0].places];
+    return out;
+  };
+  crowd.setTrails(null);
+  await memberTrails();
+  const swappedMembers = await NEVER.trailOfAnother(crowd, readPlaces, sourceOf);
+  crowd.trails.read = realTrails;
+  assert.ok(swappedMembers.length >= 2, "planted: two members' trails swapped are found");
+  crowd.dispose();
+
+  // Every body's trail at once, each its own: exchange-many's 32 bodies, the whole of each.
+  const folder = path.join(scratch, "exchange-trails");
+  if (!existsSync(path.join(folder, "exchange-many"))) writeTestPackages(ROOT, ["exchange-many"], fixtures, folder);
+  const many = await viewOf(path.join(folder, "exchange-many"));
+  many.setSelection("spatial:side-by-side:body-5");
+  const trailsRead = async () => {
+    many.setTrails("whole");
+    for (let k = 0; k < 400 && (many.trails.busy || ![...many.trails.held.values()][0]?.trails); k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    many.show(true);
+  };
+  await trailsRead();
+  assert.equal([...many.trails.held.values()][0].trails.bodies.length, 32);
+  assert.deepEqual(await NEVER.trailOfAnother(many, readPlaces, sourceOf), []);
+  // Planted: the read at once given back with two bodies' places swapped (the sources' order lost): found.
+  const realRead = many.trails.read;
+  many.trails.read = async function (...args) {
+    const out = await realRead.apply(this, args);
+    [out[0].places, out[1].places] = [out[1].places, out[0].places];
+    return out;
+  };
+  many.setTrails(null);
+  await trailsRead();
+  const swapped = await NEVER.trailOfAnother(many, readPlaces, sourceOf);
+  many.trails.read = realRead;
+  assert.ok(swapped.length >= 2, "planted: two trails swapped are found");
+  many.dispose();
+
+  // The evidence read later: the driven shaft's runs opened by the view with it left for later, the check's words (a page's
+  // stage stood in, its entries as the check makes them) saying it is being read until it is read, then not.
+  const shaft = await viewOf(path.join(packages, "driven-shaft"));
+  assert.ok(shaft.arms.length > 0 && shaft.arms.every((one) => one.run.evidenceState === "later"), JSON.stringify(shaft.arms.map((one) => one.run.evidenceState)));
+  shaft.stage = {};
+  for (const one of shaft.arms) shaft.checks.entries.set(one.run, { run: one.run, token: shaft.checks.token, state: "checking", check: null, settled: false });
+  assert.deepEqual(NEVER.evidenceSaidWrong(shaft), []);
+  assert.match(shaft.checks.said(shaft.arms[0].run).words, /evidence \(the document its provenance names\) is being read first/);
+  // Planted: the check said sound while the evidence is still to be read: found.
+  shaft.checks.entries.get(shaft.arms[0].run).state = "sound";
+  assert.ok(NEVER.evidenceSaidWrong(shaft).length > 0, "planted: sound said while the evidence is read is found");
+  shaft.checks.entries.get(shaft.arms[0].run).state = "checking";
+  // Read: the words go on to the check's own; and a read that fails is said failed, never read.
+  await shaft.arms[0].run.readEvidence();
+  assert.equal(shaft.arms[0].run.evidenceState, "read");
+  assert.doesNotMatch(shaft.checks.said(shaft.arms[0].run).words, /evidence/);
+  if (shaft.arms[1]) {
+    const other = shaft.arms[1].run;
+    other.evidenceLater = () => Promise.reject(new Error("a read cut short"));
+    await other.readEvidence().catch(() => {});
+    Object.assign(shaft.checks.entries.get(other), { state: "error", error: "a read cut short", settled: true });
+    assert.equal(other.evidenceState, "failed");
+    assert.match(shaft.checks.said(other).words, /evidence \(the document its provenance names\) could not be read \(a read cut short\)/);
+    assert.deepEqual(NEVER.evidenceSaidWrong(shaft), []);
+  }
+  shaft.stage = null;
+  shaft.dispose();
+
+  // No page passes a keep: the page's own resolvers (src/ui/viewer.js) give none; planted, one that does is found.
+  const viewer = readFileSync(path.join(ROOT, "src", "ui", "viewer.js"), "utf8");
+  assert.ok([...viewer.matchAll(/httpResolver\(/g)].length >= 2);
+  assert.deepEqual(NEVER.keepPassed(viewer), []);
+  assert.equal(NEVER.keepPassed(viewer.replace("httpResolver(base, { fetch: fetches.fetch })", 'httpResolver(base, { fetch: fetches.fetch, keep: cacheKeep("cells-packages") })')).length, 1);
+});
+
 // 32 bodies, each with five turning parts (the check's own rods-many), played: what one drawn frame asks of the reader is
 // counted, so that a cost that grows with the bodies, or something read again for each part it carries, cannot come back
 // unseen, whatever the machine's load (the lane's measure of 9 December 2026: 815 ms a frame while playing, 21 ms still).
@@ -3575,7 +4067,7 @@ test("32 bodies with five turning parts each, played: a frame reads each body's 
   }
   // What the view asks, and apart from it what the reader asks of itself to answer it (`inner.`).
   let depth = 0;
-  for (const name of ["pose", "frame", "sample", "framesAt", "touch"]) {
+  for (const name of ["pose", "frame", "sample", "framesAt", "framesAtOnce", "entitiesAt", "alive", "touch"]) {
     const real = run[name];
     run[name] = function (...args) {
       const key = depth ? `inner.${name}` : name;
@@ -3602,11 +4094,16 @@ test("32 bodies with five turning parts each, played: a frame reads each body's 
   // pose or frame asked alone, by the view or by the reader for it; the parts' angles at most twice, for their sharpness.
   // (Turned on 10 December 2026, the frames' round: it held 32 poses and 64 frames a frame, counted with the reader's own
   // calls among them, each body's frame read once by its pose and each part's composed in the view.)
-  // The run's tracks touched once a frame by the placing, and again by the read ahead only once the time ahead has moved on
-  // a quarter of a second of play (VIEWER_AND_PACKAGER.md, section 18.11): over 30 frames a sixtieth of a second apart,
-  // at most three frames touch them twice (every frame did before).
-  assert.ok(seen.every((one) => one.touch >= run.tracks.size) && seen.filter((one) => one.touch > run.tracks.size).length <= 3, JSON.stringify(seen.map((one) => one.touch)));
-  assert.deepEqual([most("framesAt"), most("pose") + most("inner.pose"), most("frame") + most("inner.frame"), most("sample") + most("inner.sample") <= 2 * 160], [1, 0, 0, true], JSON.stringify(seen.slice(0, 3)));
+  // The run's tracks touched by the placing only where the chunks of the rows about the time changed (section 18.23; turned
+  // on 11 December 2026: every frame touched every track before), and by the read ahead only once the time ahead has moved
+  // on a quarter of a second of play (section 18.11): over 30 frames a sixtieth of a second apart, most frames touch none.
+  const touchedFrames = seen.filter((one) => (one.touch ?? 0) > 0).length;
+  assert.ok(touchedFrames <= 6 && seen.every((one) => (one.touch ?? 0) === 0 || one.touch >= run.tracks.size), JSON.stringify(seen.map((one) => one.touch ?? 0)));
+  assert.deepEqual(NEVER.placedFromLetGo(lens), []);
+  // Read in one pass (framesAtOnce, the view's third speed round: no entitiesAt for each phase track), each body's life
+  // compared with its span (lifeSpans: no alive asked). Turned on 12 December 2026: framesAt once a frame before, and
+  // its 160 entitiesAt, and an alive for every shape.
+  assert.deepEqual([most("framesAtOnce"), most("framesAt"), most("entitiesAt") + most("inner.entitiesAt"), most("alive"), most("pose") + most("inner.pose"), most("frame") + most("inner.frame"), most("sample") + most("inner.sample") <= 2 * 160], [1, 0, 0, 0, 0, 0, true], JSON.stringify(seen.slice(0, 3)));
   // The swept forms shown in a few draws: the rings of one size and the bodies of one outline each instanced, not one draw
   // each (640 at 32 rods in two arms before; spatial_swept.js, SweptBatch).
   const scene = lens.arms[0].scene, shown = scene.rings.filter((ring) => ring.mesh.visible).length + scene.bodies.filter((body) => body.batch !== undefined || body.made).length;
