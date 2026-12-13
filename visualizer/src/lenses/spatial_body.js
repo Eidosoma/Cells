@@ -62,7 +62,14 @@ const PINNED_AT = 150;
  */
 const WRAPS_UNDER = 664, WRAPPED_LOWER = 30;
 /** What the picture, the legend and a panel all say of a model drawn (rule 11). */
-export const ILLUSTRATION = "Illustration: not a run";
+export const ILLUSTRATION = "An illustration, not recorded by the run";
+/**
+ * What the picture says of a body drawn by the viewer's model (sections 9 and 17, BODY_MODELS.md): its form is the model's,
+ * an illustration, and where it is and how it moves is the run's; said so that no reader takes it to be about the run
+ * itself (13 December 2026: "Illustration: not a run" read as if the replay were none). The same words over the picture
+ * and first in the legend's notes; the key and a part's panel say the same in their own few words.
+ */
+export const formWords = (many, species) => (many ? `The bodies' form is the viewer's model of ${species}, an illustration; where they are and how they move is the run's` : `The body's form is the viewer's model of ${species}, an illustration; where it is and how it moves is the run's`);
 /** What the page says where a run names no model and the viewer's convention bound it. */
 export const GUESSED = "The run names no model of its body: the viewer bound it by its own convention, a guess";
 /** The word the page's address gives for the runs' own recorded shapes, where a package would open drawn by its model (`body=shapes`). */
@@ -604,6 +611,7 @@ export class BodyScene {
       }
       // A part the outline lights in its ink (thinner on the screen than the outline's band: light), whatever colours it.
       tone = this.lit.get(part.entity) ?? tone;
+      if (model.litPart) model.litPart[k] = this.lit.has(part.entity) ? 1 : 0; // a lit thread too fast to follow, no fainter than before
       if (places.turning) model.paint(places.turning, k, tone);
       this.swept[k]?.tint(tone === undefined ? this.ghost : tone);
     }
@@ -1080,7 +1088,7 @@ export class BodyChoice {
     const choice = this.choice;
     if (!choice) return null;
     const many = this.view.arms.some((arm) => (this.of(arm)?.model.bodies ?? 0) > 1);
-    const note = labels.add({ text: `${ILLUSTRATION} · ${many ? "the bodies are" : "the body is"} the viewer's model of ${choice.params.species.label}, moved as the run recorded`, anchor, priority: 975, kind: "note label-region label-model", lift: 34 });
+    const note = labels.add({ text: formWords(many, choice.params.species.label), anchor, priority: 975, kind: "note label-region label-model", lift: 34 });
     note.boost = 1000;
     return note;
   }
@@ -1132,8 +1140,8 @@ export class BodyChoice {
     const foot = part ? (model.footSays?.(p) ?? null) : null;
     const link = (source) => ({ text: source.text, url: source.doi ? `https://doi.org/${source.doi}` : source.url });
     return {
-      drawn: `The viewer's model of ${says.label}: an illustration, not a run. The run's own shapes (${shapes}) are a press away, under “Drawn as” on the card.`,
-      plain: `${ILLUSTRATION}. Its form is the viewer's model of ${says.label}; its motion is the run's.`,
+      drawn: `The viewer's model of ${says.label}: an illustration of the form, not recorded by the run. The run's own shapes (${shapes}) are a press away, under “Drawn as” on the card.`,
+      plain: `Its form is the viewer's model of ${says.label}, an illustration not recorded by the run; where it is and how it moves is the run's.`,
       sections: [
         {
           title: `The model drawn · ${ILLUSTRATION}`,
@@ -1178,10 +1186,10 @@ export class BodyChoice {
         label: `${said.label}: the picture's own`,
         eyebrow: view.name,
         kind: "part",
-        plain: `${ILLUSTRATION}. The picture's own: no part of the run.`,
+        plain: "The picture's own, an illustration: nothing of it is recorded by the run.",
         facts: [
           ["Run", arm.label],
-          ["Drawn as", `Part of the viewer's model of ${says.label}, drawn on ${whose}: an illustration, not a run.`],
+          ["Drawn as", `Part of the viewer's model of ${says.label}, drawn on ${whose}: an illustration, not recorded by the run.`],
           ["Bound by", "No port of the run: the run's entries bind the body and each turning part, and nothing of this."],
         ],
         sources: [],
@@ -1232,10 +1240,10 @@ export function bodyLegend(view) {
   // feet; and that the run's own shapes are a press away. The other notes: what it is drawn as, what of it is the run's,
   // where the rest comes from, and where the rest is said in full: a part's panel says what the run's entry binds and
   // what the run does not record (BodyChoice.wordsOf), which the legend has no room for on a phone's window.
-  const first = `${ILLUSTRATION}. ${many ? "The bodies are" : "The body is"} the viewer's model of ${says.species}, moved as the run recorded.`, last = "The run's own recorded shapes are a press away: “Drawn as” on the card.";
+  const first = `${formWords(many, says.species)}.`, last = "The run's own recorded shapes are a press away: “Drawn as” on the card.";
   const guess = guessed ? `${GUESSED}.` : null, shown = scene.display ? [displayWords(scene.display, view.colouring)] : [];
   return {
-    items: [{ label: `${ILLUSTRATION}. The viewer's model of ${says.species}`, swatch: "sp-model", passive: true, held: true }], // held in view (legend.js)
+    items: [{ label: `The viewer's model of ${says.species}: an illustration of the form, not recorded by the run`, swatch: "sp-model", passive: true, held: true }], // held in view (legend.js)
     // A level or beads shown: what they stand for, and what is not drawn (these words stay in view with the colour's key).
     // The threads' forms and the bundle are said among the notes (section 19.6): the note at the legend's foot keeps to the marks.
     stays: [first, ...(guess ? [guess] : []), ...(says.mounts ? [says.mounts] : []), ...shown, last],

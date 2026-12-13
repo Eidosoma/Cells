@@ -115,7 +115,7 @@ class CellsLegend extends HTMLElement {
         item.passive ? "div" : "button",
         {
           // A key with no count (a model system's view, src/ui/entry_views.js) is neither empty nor counted.
-          // A key held in view (`held`: one that says an illustration is not a run) stands pinned with the colour bar at the
+          // A key held in view (`held`: one that says what of the picture is an illustration) stands pinned with the colour bar at the
           // foot of a wide window's column (styles.js, .cards-left).
           class: "legend-item" + (!item.passive && isolate === item.id ? " is-on" : "") + (item.count || item.count === undefined ? "" : " is-empty") + (item.held ? " is-held" : ""),
           type: item.passive ? null : "button",

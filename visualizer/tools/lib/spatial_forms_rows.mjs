@@ -259,13 +259,14 @@ export async function formsRows(t, named = FORMS_ROW_PACKAGES, sizes = [32]) {
         const lens = ${LENS}, info = lens.stage.renderer.info, frame = () => new Promise((resolve) => requestAnimationFrame(resolve)), run = lens.arms[0].run;
         lens.player.pause();
         for (let k = 0; k < 4; k += 1) await frame();
-        // Ten frames played first, which make what a part's sweep needs the first time it is shown; then 30 counted.
+        // Forty frames played first, which make what a part's sweep needs the first time it is shown and in which the threads
+        // fade into their swept forms at true speed (VIEWER_AND_PACKAGER.md, section 19.13: about half a second); then 30 counted.
         const calls = [], triangles = [];
         let before = null;
         info.autoReset = false;
-        for (let k = -9; k <= 30; k += 1) {
+        for (let k = -39; k <= 30; k += 1) {
           if (k === 1) before = { geometries: info.memory.geometries, textures: info.memory.textures };
-          const time = 0.6 + k / 60;
+          const time = 0.7 + k / 60;
           await run.prepare(time);
           info.reset();
           lens.player.playing = true;

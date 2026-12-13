@@ -78,8 +78,8 @@ cells-legend { position: absolute; left: max(16px, env(safe-area-inset-left, 0px
    the legend under the card (viewer.js, fitCard). The column lets the pointer through between its cards, to the picture;
    its cards take it.
    The legend's colour bar block (its title, the line of what the picture is now, the bar: legend.js, .legend-scale-block)
-   stays in view, pinned at the column's foot while the legend lies below the window, with the keys that say an
-   illustration is not a run (.legend-item.is-held) and the note of an example's words under them (each one's foot set by
+   stays in view, pinned at the column's foot while the legend lies below the window, with the keys that say what
+   is an illustration (.legend-item.is-held) and the note of an example's words under them (each one's foot set by
    the viewer, liftCards; what the column brings into view by a press stands above them, --cards-foot): each sticks to the foot of the column within the legend's box, which therefore reaches up to the column's head,
    behind the card (--cards-lift, the card's height and the gap, set by the viewer), its look drawn from the legend's own
    first line down (::before); where the column is scrolled to its end the block stands in its place under the card,

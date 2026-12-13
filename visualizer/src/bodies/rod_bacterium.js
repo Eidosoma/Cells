@@ -80,6 +80,19 @@ const LINE_BASE = 0.85; // how opaque a thread drawn as a line is, as the Scope 
 // as a cell with its bundle behind it. Both the picture's own.
 const SHEATH_GLASS = 0.18;
 /**
+ * How a thread too fast to be followed is drawn, by strength (section 19.13): `thread`, the least share of its own opacity
+ * it is drawn with at its angle at that instant, and `shell`, how opaque the faint shell it turns in is where the line of
+ * sight grazes it. `held` is the strength the view draws; the others are kept for a picture beside it. As before 13
+ * December 2026 (0.4 and 0.18), the bundle at true speed read as a solid shape behind a swimmer; a whisper of motion is
+ * the look asked for.
+ */
+export const FAST = Object.freeze({
+  before: Object.freeze({ thread: 0.4, shell: SHEATH_GLASS }),
+  lighter: Object.freeze({ thread: 0.22, shell: 0.11 }),
+  whisper: Object.freeze({ thread: 0.1, shell: 0.06 }),
+  held: "whisper",
+});
+/**
  * The colour a far body is drawn in (buildSilhouette), in each theme, the picture's own, lit as the cell is: found so
  * that on the screen it comes to what a whole cell comes to just above the size where the level changes, so that a
  * body keeps its tone as it crosses that size (VIEWER_AND_PACKAGER.md, section 19.12: measured on the demonstration,
@@ -87,7 +100,7 @@ const SHEATH_GLASS = 0.18;
  * dark, the far bodies beside them within a level of it; lit, so that it follows the light as the cell does).
  */
 export const FAR_TONE = { light: "#6d92ba", dark: "#7fa2cc" };
-const SOFT_THREAD = 0.4;
+export const SOFT_THREAD = 0.4;
 /** How many bodies of a form are drawn whole at once at most: the nearest of those whose size on the screen asks for it (the picture's own bound; 4 before section 19.11, which left 28 of 32 bodies of one length silhouettes). */
 export const WHOLE_SLOTS = 64;
 /** The level that draws the machine at each foot (its number among `levels`). */
@@ -295,7 +308,12 @@ export class RodBacterium extends BodyModel {
 
   constructor(options) {
     super(options);
+    // A thread too fast to be followed (section 19.11): the least share it is drawn with, and its shell's opacity; and the
+    // threads the outline lights in its ink (BodyScene.light: chosen, under the pointer, kept in the middle), each drawn
+    // at least as SOFT_THREAD however faint the others, so that a chosen thread is found as before.
+    this.fast = { ...FAST[FAST.held] };
     const { params, bindings } = this, perMicron = this.perMicron, B = this.bodies, P = this.count;
+    this.litPart = new Uint8Array(P);
     // Each body's form: the cell membrane's shape. Bodies of one form share one layout and one drawing of each part.
     this.forms = [];
     this.formOf = new Int32Array(B);
@@ -1030,8 +1048,8 @@ export class RodBacterium extends BodyModel {
     geometry.setAttribute("aSpTint", this.sheathTints);
     geometry.setAttribute("aSpShare", this.sheathShares);
     geometry.setAttribute("aSpPart", this.sheathPart);
-    const material = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0, transparent: true, opacity: SHEATH_GLASS, depthWrite: false, side: T.DoubleSide });
-    material.userData.base = SHEATH_GLASS;
+    const material = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0, transparent: true, opacity: this.fast.shell, depthWrite: false, side: T.DoubleSide });
+    material.userData.base = this.fast.shell;
     // A thin wall: seen most where the line of sight grazes it, a fifth of that where it looks straight through.
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", "float spFacing = abs(dot(normalize(normal), normalize(vViewPosition)));\ndiffuseColor.a *= mix(0.2, 1.0, pow(1.0 - spFacing, 2.0));\n#include <opaque_fragment>");
@@ -1818,12 +1836,26 @@ export class RodBacterium extends BodyModel {
       tints[3 * p] = from ? from.r : this.tintRgb[3 * p];
       tints[3 * p + 1] = from ? from.g : this.tintRgb[3 * p + 1];
       tints[3 * p + 2] = from ? from.b : this.tintRgb[3 * p + 2];
-      // A thread in its forms too fast to be followed stays drawn softly at its angle at that instant, in its shell (section 19.11).
-      shares[p] = this.formsLive && this.threadForm ? Math.max(this.partShare[p], SOFT_THREAD) : this.partShare[p];
+      // A thread in its forms too fast to be followed stays drawn softly at its angle at that instant, in its shell (section
+      // 19.11); a thread lit in the outline's ink, no fainter than SOFT_THREAD.
+      shares[p] = this.formsLive && this.threadForm ? Math.max(this.partShare[p], this.litPart[p] ? SOFT_THREAD : this.fast.thread) : this.partShare[p];
     }
     this.tints.needsUpdate = true;
     this.shares.needsUpdate = true;
     this.wearSkin();
+  }
+
+  /**
+   * How a thread too fast to be followed is drawn (FAST): a strength by its name, or { thread, shell }; the shell's opacity
+   * and each thread's least share are written at once (wear, painted), nothing made.
+   */
+  setFast(strength) {
+    const given = typeof strength === "string" ? FAST[strength] : strength;
+    if (!given) return;
+    this.fast = { thread: given.thread, shell: given.shell };
+    if (this.sheathMaterial) this.sheathMaterial.userData.base = this.fast.shell;
+    this.wear();
+    this.painted();
   }
 
   /** The threads' materials as the port's share has it, and the tones of their own dress and of no value, from the palette. */

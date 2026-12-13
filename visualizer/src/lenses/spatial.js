@@ -150,6 +150,16 @@ const TURN = 2 * Math.PI;
  * slower still).
  */
 const MOST_SAVED = 4;
+/**
+ * How a turning part's sharpness is judged while the run plays (VIEWER_AND_PACKAGER.md, section 19.13): by the turns its
+ * recorded phase makes in a frame of the page's nominal length (`frame`, in seconds of the visitor's time: the run's
+ * recorded rate over the drawn frame's stretch, times the play's speed, times this), never by one drawn frame's own
+ * length, which varies from frame to frame (a frame with a cloud drawn takes two to six times as long) and carried a
+ * thread across the line between "followed" and "too fast" and back, frame by frame; and the picture shown follows that
+ * judgement over time, never switched in one frame (`fade`, the seconds of the visitor's time in which it covers about
+ * two thirds of the way; within `snap` of it, at it, so that a thread is wholly swept, or wholly itself, once it is).
+ */
+export const SHARP = Object.freeze({ frame: 1 / 60, fade: 0.12, snap: 0.005 });
 /** A junction's band where nothing colours it, pale against the cells; and the arrow of its way, in the page's ink (--fg). */
 const JUNCTION = { light: "#eef3f6", dark: "#d4dde3" };
 const WAY = { light: "#12283a", dark: "#e6edf3" };
@@ -1188,21 +1198,36 @@ export class SpatialLens {
     // The run's turning frames, found once for the arm.
     const turned = (arm.turned ??= [...run.frames].filter(([, found]) => found.frame.phase_attachment).map(([id]) => id));
     for (const id of turned) {
-      if (scene.wantsSharpness && !scene.wantsSharpness(id)) scene.skipSharpness(id);
-      else scene.setSharpness(id, this.sharpOf(arm, id));
+      if (scene.wantsSharpness && !scene.wantsSharpness(id)) {
+        scene.skipSharpness(id);
+        arm.sharpShown?.delete(id); // seen again, it starts where its judgement then stands
+      } else scene.setSharpness(id, this.sharpOf(arm, id));
     }
   }
 
   /**
    * How sharply one turning frame of an arm is drawn over the stretch the arm's reading holds (sharpen): 1 where the frame
-   * does not move. Each frame's last reading is kept from the frame before (`arm.phases`): where play goes on, this frame's
-   * stretch starts where that one ended, and its first reading is that one's last.
+   * does not move (a pause, a jump), at once. While the run plays, the judgement is the sharpness of the turns the frame's
+   * recorded phase makes in a frame of the page's nominal length (SHARP.frame), at the run's recorded rate over the drawn
+   * frame's stretch and the play's speed; and what is drawn moves toward it over the visitor's time (SHARP.fade), from
+   * where it stood (`arm.sharpShown`: 1 after a pause, so that the threads fade into their swept forms as play begins; a
+   * frame seen again after it was left unread starts at its judgement). Each frame's last reading is kept from the frame
+   * before (`arm.phases`): where play goes on, this frame's stretch starts where that one ended, and its first reading is
+   * that one's last.
    */
   sharpOf(arm, id) {
-    const reading = arm.reading, attachment = arm.run.frames.get(id)?.frame.phase_attachment;
-    if (!reading?.moving || !attachment) return 1;
-    const kept = (arm.phases ??= new Map());
-    return sharpness(this.sweptTurns(arm.run, attachment.track_id, reading.from, reading.to, kept.get(id) ?? kept.set(id, { time: NaN, value: NaN, segment: null }).get(id)), 1);
+    const reading = arm.reading, attachment = arm.run.frames.get(id)?.frame.phase_attachment, shown = (arm.sharpShown ??= new Map());
+    if (!reading?.moving || !attachment) {
+      shown.set(id, 1);
+      return 1;
+    }
+    const kept = (arm.phases ??= new Map()), span = reading.to - reading.from, speed = Math.abs(this.player?.speed ?? 1) || 1;
+    const turns = this.sweptTurns(arm.run, attachment.track_id, reading.from, reading.to, kept.get(id) ?? kept.set(id, { time: NaN, value: NaN, segment: null }).get(id));
+    const judged = sharpness(span > 0 ? (turns / span) * speed * SHARP.frame : 0, 1), was = shown.get(id);
+    // The visitor's time the drawn frame took: its stretch of the run at the play's speed.
+    const eased = was === undefined ? judged : was + (judged - was) * (1 - Math.exp(-span / speed / SHARP.fade)), now = Math.abs(judged - eased) < SHARP.snap ? judged : eased;
+    shown.set(id, now);
+    return now;
   }
 
   /**

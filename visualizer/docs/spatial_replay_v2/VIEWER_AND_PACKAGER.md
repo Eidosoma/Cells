@@ -936,8 +936,14 @@ view's own builders, with no size of its own.
 **What is illustration, and how it is marked.** Everything of a model that the run did not record
 (`schema/QUANTITY_LAYERS.md`, rule 11):
 
-- **On the picture:** "Illustration: not a run · the body is the viewer's model of …, moved as the run recorded",
-  for as long as a model is drawn. While one is, those words and the words that the numbers are invented keep one
+- **On the picture:** "The body's form is the viewer's model of …, an illustration; where it is and how it moves is
+  the run's" ("The bodies' form …; where they are and how they move …" for many), for as long as a model is drawn.
+  (Until 13 December 2026 "Illustration: not a run · the body is the viewer's model of …, moved as the run recorded",
+  which read as if the replay itself were no run; rule 11's sense is kept: the form is the model's, an illustration
+  not recorded by the run, and its places and motion the run's. The legend's key now reads "The viewer's model of …:
+  an illustration of the form, not recorded by the run", the first of its notes as the picture's words, and a part's
+  panel "Its form is the viewer's model of …, an illustration not recorded by the run; where it is and how it moves is
+  the run's". A shape a package draws for context keys as "An illustration, not recorded by the run".) While one is, those words and the words that the numbers are invented keep one
   place on the screen, since the camera may come near. On a phone's window, which is narrower than the words are
   long, they wrap inside it and are held that much lower, clear of the page's controls.
 - **In the legend:** its own key, whose model it is, what of it is the run's, where its sizes come from, and that
@@ -5423,6 +5429,44 @@ most), and a run too close even for that is numbered once, as a range ("7–17")
 marked and named below (`tests/spatial_charts.test.mjs`, planted: every number on one row). The bar's stamp over an
 example's picture (a replay's "Demonstration with invented numbers: ...") stands on the plate the page's other words
 over the picture have, so that it reads over a dark field.
+
+### 19.13 A thread too fast to follow: judged by the run's rate, faded over time, and drawn as a whisper
+
+Found on 13 December 2026: at a speed of 0.01 the threads flipped, frame by frame, between their own forms and the
+picture of a thread too fast to follow (at 0.001 they were steadily the first, at 0.1 steadily the second).
+
+1. **The cause.** How sharply a turning part is drawn was the turns its recorded phase made over one drawn frame's
+   stretch of the run (13.4). That stretch is the frame's own length times the play's speed, and a frame with a cloud
+   drawn takes two to six times as long as one without and varies from frame to frame (on the full tank with its water:
+   37 ms at the middle, 64 ms at nine in ten, 183 ms at the most): at 0.01 a drawn frame covered 0.3 ms of the run at
+   the middle and up to 2 ms, and a thread turning on the order of a hundred times a second crossed the line between
+   "followed" and "too fast" (a sixteenth to an eighth of a turn a frame) and back: in 300 frames playing at 0.01 on the full tank with its water, 92 of its 95 threads
+   changed side 1,186 times; without the water, none.
+2. **The mend** (`spatial.js`, SHARP, `sharpOf`). The judgement is the turns at the run's recorded rate over the drawn
+   frame's stretch, in a frame of the page's nominal length (a sixtieth of a second) at the play's speed: by the run's
+   speed and the thread's recorded turning rate, never by one frame's own length. And what is drawn moves toward that
+   judgement over the visitor's time, by 1 - exp(-dt / 0.12 s) of the way at a frame of dt seconds (and at it once within
+   0.005 of it), never switched in one frame, about half a second from one picture to the other: from sharp at a pause (a pause and a jump draw sharp at once, as before), so that the threads fade into their
+   swept forms as play begins; a part seen again after it was left unread starts at its judgement. After: in 300 frames
+   at 0.01 with the water, no thread changed side (each steadily in its own forms, as at 0.001); at 0.1 each thread
+   faded into the picture of a thread too fast to follow (116 changes of side among the 95 threads in the 300 frames).
+3. **The whisper** (`rod_bacterium.js`, FAST). At true speed the bundle read as a solid shape behind a swimmer: each
+   thread drawn at its angle at that instant at least 0.4 of its own opacity, inside a shell 0.18 opaque where the line
+   of sight grazes it. It is now a whisper of motion: the thread at least a tenth of its opacity, the shell 0.06; the
+   strength of before and a lighter one (0.22 and 0.11) are kept for a picture beside it (`setFast`). What a thread too
+   fast to follow is drawn as is unchanged otherwise: nothing says a turning the run does not record, the change from
+   followed to too fast does not jump (its share and its shell's change with the sharpness), a press meets the thread by
+   the room its helix turns in, and a thread chosen, under the pointer or kept in the middle is drawn no fainter than 0.4,
+   so that it is still found.
+4. **Rows.** The browser check's frames stated at a speed (the models and pages parts) are now a second of frames, each a
+   sixtieth of a second played at that speed, past the fade (planted, as before: a frame stated at true speed read as
+   followed); the bodies part's count of a playing frame's draws plays forty frames before it counts, past the fade, and
+   the modelled part's 32 rods played count their frames once every part stands wholly at its judgement (sixty at most).
+   Node: the played shaft's sharpness at frames of 1/64 and 1/128 s by the rate and the fade; 32 frames of
+   1/64 and 1/16 s in turn cross no line and back, no frame's change past what the fade allows in its time (planted: the
+   judgement on each drawn frame's own length, 20 crossings and more, found); the whisper held, the strength of before set
+   and written at once, the thread never fading to nothing (planted), a thread lit no fainter than 0.4 (planted: the lit
+   mark lost).
 
 ## 20. A field read in three dimensions: a cloud with whole cells in it
 
