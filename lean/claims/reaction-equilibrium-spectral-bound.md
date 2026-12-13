@@ -2,12 +2,13 @@
 
 # A sparse bound on passive reaction relaxation at equilibrium
 
-For each nonzero real equilibrium mode of the passive network, the relaxation rate is nonnegative and bounded by the smaller of the trace and the largest species-row estimate. SSPRK(3,3) preserves neutral modes and contracts positive modes when the scaled rate is at most one and the step is positive.
+For each nonzero real equilibrium mode of the passive network, the relaxation rate is nonnegative and bounded by the smaller of the trace and the largest species-row estimate. SSPRK(3,3) preserves neutral modes and contracts positive modes when the scaled rate is at most one and the step is positive. For a linear pair with equal coefficients, the integrated forward amount minus the reverse amount equals the signed extent. It is positive for A > B on the admitted positive step interval.
 
 ## Assumptions
 
 - Effective stocks are positive, equilibrium one-way turnovers are nonnegative, and the perturbation satisfies the stoichiometric equilibrium eigen-equations.
 - The derivative of the rate prefactor cancels at zero affinity. The finite-step claim is about the equilibrium linearization.
+- The explicit extent uses a single A ⇌ B reaction with equal first-order coefficients. Strict positivity requires A > B and 0 < 2c ≤ 1, where c is the half-step times the coefficient.
 
 ## Lean proof
 
@@ -18,16 +19,34 @@ For each nonzero real equilibrium mode of the passive network, the relaxation ra
 - [CellsProofs.Chemistry.ReactionSpectralBound.mode_energy](../CellsProofs/Chemistry/ReactionSpectralBound.lean#L72)
 - [CellsProofs.Chemistry.ReactionSpectralBound.rho_bound](../CellsProofs/Chemistry/ReactionSpectralBound.lean#L93)
 - [CellsProofs.Chemistry.ReactionSpectralBound.ssprk_gain](../CellsProofs/Chemistry/ReactionSpectralBound.lean#L115)
+- [CellsProofs.Chemistry.ReactionSpectralBound.linear_pair_extent](../CellsProofs/Chemistry/ReactionSpectralBound.lean#L131)
+- [CellsProofs.Chemistry.ReactionSpectralBound.linear_pair_extent_pos](../CellsProofs/Chemistry/ReactionSpectralBound.lean#L147)
 
 Direct proof subject `cells.operator.local_species_reactions@1`
 
-Proof sources [Imported Mathlib finite Cauchy–Schwarz inequality, specialized to the stock and absolute stoichiometric weights](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L182)
+Proof sources [Imported Mathlib finite Cauchy–Schwarz inequality, specialized to the stock and absolute stoichiometric weights](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L182) · [Cells specializes the local SSPRK gain and proves the two-species extent by polynomial arithmetic](../CellsProofs/Chemistry/ReactionSpectralBound.lean#L115)
 
 Uses [A saturable passive reaction keeps its Haldane equilibrium and flux direction](saturable-reaction-balance.md)
 
 ## Numerical comparison
 
-**Failed.** Four equilibrium networks exercised both branches of the bound and a zero mode. The five-route Jacobian matched the independent dense form. Separately, at 100 fmol per stock, unit share, capacity 10³⁰⁶ mM/s and half-step 10⁻³⁰⁷ s, both complete turnovers are finite but their sum overflows. The exact hρ is 0.2. The public operator refuses.
+**Checked.** The five-route Jacobian matched the dense reference. After D499 both CPU backends admitted the previously refused hρ = 0.2 step. All five execution modes matched seven admission and six transfer cases, including refusal at hρ = 4 and a positive 5 × 10⁻¹⁹ fmol transfer. Five complete one-tick runs gave the expected decisions and amounts.
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.reversible_saturable_detailed_balance@1`
+
+**Operators** `cells.operator.local_species_reactions@1`
+
+[Public law and reacting world](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/docs/library/cells/operators/operator.local_species_reactions%401.md#L127) · [Signed net from the complete turnovers](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/src/cells/operators/species_reactions.py#L2867) · [Step-scaled spectral bound](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/src/cells/operators/species_reactions.py#L3031) · [Mixed-node heat choice](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/src/cells/operators/species_reactions.py#L3324) · [Net rate and equilibrium derivative controls](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/tests/unit/test_species_reactions.py#L816) · [Four-species mixed control](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/tests/unit/test_species_reactions_halfstep.py#L1466) · [Species world fixture](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/validation/tissue/species_reactions_fixtures.py#L50) · [Haldane and mixed heat proofs](https://github.com/Eidosoma/Cells/blob/80f78261289cf7a8b7d5ae956b24448ba0034ad8/lean/CellsProofs/Chemistry/SaturableReaction.lean) · [Equilibrium spectrum proof](https://github.com/Eidosoma/Cells/blob/80f78261289cf7a8b7d5ae956b24448ba0034ad8/lean/CellsProofs/Chemistry/ReactionSpectralBound.lean) · [Cases and publications](https://github.com/Eidosoma/Cells/blob/80f78261289cf7a8b7d5ae956b24448ba0034ad8/lean/checks/data/saturable_reaction.json) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/80f78261289cf7a8b7d5ae956b24448ba0034ad8/lean/checks/saturable_reaction.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/80f78261289cf7a8b7d5ae956b24448ba0034ad8/lean/PROGRESS.md#fr89-landed-replay)
+
+[Tested engine 7813b80b97ba](https://github.com/Eidosoma/Cells/commit/7813b80b97baaff8c53555ad4c112ceb907eb836) · [Evidence checkpoint 80f78261289c](https://github.com/Eidosoma/Cells/commit/80f78261289cf7a8b7d5ae956b24448ba0034ad8)
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.reversible_saturable_detailed_balance@1`
+
+**Operators** `cells.operator.local_species_reactions@1`
+
+[Step-scaled rate over stock](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/src/cells/operators/species_reactions.py#L2963) · [Compiled stage admission](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/src/cells/operators/species_reactions.py#L3060) · [Signed extent and stage heat](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/src/cells/operators/species_reactions.py#L3144) · [One-way amounts](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/src/cells/operators/species_reactions.py#L3517) · [Composite runner](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/src/cells/execution/runner.py#L469) · [Host overflow controls](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/tests/unit/test_species_reactions.py#L1007) · [Compiled regression controls](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/tests/unit/test_species_reactions_composition.py#L1223) · [Reaction layout fixture](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/tests/unit/test_species_reactions_halfstep.py#L60) · [Species world fixture](https://github.com/Eidosoma/Cells/blob/7813b80b97baaff8c53555ad4c112ceb907eb836/validation/tissue/species_reactions_fixtures.py#L50) · [Equilibrium bound and signed extent](https://github.com/Eidosoma/Cells/blob/80f78261289cf7a8b7d5ae956b24448ba0034ad8/lean/CellsProofs/Chemistry/ReactionSpectralBound.lean) · [Rate and layout helpers](https://github.com/Eidosoma/Cells/blob/80f78261289cf7a8b7d5ae956b24448ba0034ad8/lean/checks/saturable_reaction.py) · [Rate cases](https://github.com/Eidosoma/Cells/blob/80f78261289cf7a8b7d5ae956b24448ba0034ad8/lean/checks/data/saturable_reaction.json) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/80f78261289cf7a8b7d5ae956b24448ba0034ad8/lean/checks/saturable_reaction_range.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/80f78261289cf7a8b7d5ae956b24448ba0034ad8/lean/PROGRESS.md#fr89-landed-replay)
+
+[Tested engine 7813b80b97ba](https://github.com/Eidosoma/Cells/commit/7813b80b97baaff8c53555ad4c112ceb907eb836) · [Evidence checkpoint 80f78261289c](https://github.com/Eidosoma/Cells/commit/80f78261289cf7a8b7d5ae956b24448ba0034ad8)
 
 **Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.reversible_saturable_detailed_balance@1`
 

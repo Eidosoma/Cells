@@ -3097,18 +3097,14 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - **PASS (`done = 0`, `41.0 min` total, `PRELOCK=lane`, all three merge trees `6af47faaa84e`, `7f593a9d4bc4`, and `541bcc8b09d0` verified bit-for-bit identical to gated trial snapshots `M1`–`M3` / top `b457b4635baf` on `main` `7813b80b9`):** `preflight` 0, `ruff` 0 (`3` `.py` files), IDs `12,274 → 12,278` (`+4` additions only, `0` missing), pre-lock `8/8` + **`60/60` Node parity (`fail 0`, `skipped 0`)**, `crossrev` **`11/11` identical** (`0` declared, `182 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`519` ran + `8` reused, `1,567 s`, cold `0`), warm G1 **`113/113` equal** (`problems 0`, `272 s`, cold `0`), privacy scan `0/0/0/0`. (Preserved prior attempts under `stack-viz-docs-20261212/out` and `stack-a-viz-docs-replay-20261212/out` hit `300 s` wall caps on `test_cycle_kind.py` under shared-host `load 55–62`; zero code defects.)
 - **Scheduled cold nightly (`20261213`):** `/mnt/workspaces/Cells/nightly/20261213/verdict.json` **PASSED** on `7813b80b9` (`tiers_exit = 0`, `changed = []`, `map_verdict = "passed"`, `526` traced).
 
+## D501: `visualizer` head 3 (`ce46d7fde`) and Lean FR-89 verification update (`67780b509`) landed; stale `selection-stopped` marker cleared after passing `20261213` nightly
 
+2026-12-13.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
+- **Stale `selection-stopped` cleared after `20261213` cold nightly pass:** `/mnt/workspaces/Cells/gate-cache/selection-stopped` (written `2026-12-12` on a single `300 s` `strace` timeout in `tests/unit/test_rotary_load_free_rotors.py`, `0` assertion failures) was cleared with written explanation in `/mnt/workspaces/Cells/nightly/20261212/selection-stopped.cleared-20261213.txt` after cold nightly `20261213` (`7813b80b9`, `/mnt/workspaces/Cells/nightly/20261213/verdict.json`) passed (`tiers_exit = 0`, `changed = []`, `map_verdict = "passed"`, `526` traced) and published a fresh `cells.scope_map@3` to `/mnt/workspaces/Cells/gate-cache/scope-map.json`.
+- **`visualizer` head 3 (`origin/visualizer` `62bbacd49` → `ce46d7fde`, `59` files strictly under `visualizer/`, `0` `src/` files):**
+  - Adds `process.cpuUsage()` CPU-time bounds beside the `120 s` safety wall cap in `visualizer/tests/spatial_replay.test.mjs`, prioritized `gridCheck().first()` field-row verification order in `visualizer/src/spatial/grid_reader.js` and `package.js` (`3` watched files total; zero format, schema, verdict, or engine changes), and the view's flagella, many-whole-cells, live-field-following, and unlisted demonstration package round (`129/129` browser `3,500/3,500`, `1,173` `npm test`, `183/183` site check).
+  - **Governed non-`src/` scoped Lane A gate (`/mnt/workspaces/Cells/gate-viz-62bbacd49-20261213/out2/{stack.json,stack.log,gate/gate.log}`, D223/D229/D358):** **PASS (`done = 0`, `9.8 min`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact landing tree `980189f9050c` verified identical to gated trial `0d0cc195b6bc` on `main` `7d0f1b340`):** `preflight` 0, IDs `12,278 → 12,278` (`0` additions, `0` missing), pre-lock `7/7` + **`60/60` Node parity (`fail 0`, `171.0 s`)**, `strace`-selected Tiers 1+2 **`101/101` `0 changed`** (`94` ran + `7` reused, `353 s`, cold `0`), privacy scan `0/0/0/0`. (Preserved `out` timed out solely on `test_cycle_kind.py` during a host `load 34` burst; zero defects.)
+- **Lean FR-89 verification merge (`lean-fr89-landed-20261212` `59ea2ea0c` → `67780b509`, `9` files strictly under `lean/`):**
+  - Clears both historical FR-89 numerical range failures (`saturable-reaction-balance`, `reaction-equilibrium-spectral-bound`) in `lean/claims.json` and claim records after replaying the published D499 CPU fix (`2fa76c45e`), and adds `lean/checks/saturable_reaction_range.py` plus linear reaction extent proof in `ReactionSpectralBound.lean`.
+  - Verified via `/mnt/workspaces/Cells/lead-tools/lean-ready.sh 59ea2ea0c /mnt/workspaces/Cells/lean-fr89-landed-20261212 HEAD`: **`GO`** (`Lane B gate done = 0` on exact tip, empty patch, clean trial merge, `9` `lean/`-only files, privacy `0/0/0/0`).
