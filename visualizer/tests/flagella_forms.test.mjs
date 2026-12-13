@@ -446,9 +446,9 @@ test("a thread in its forms that turns too fast to be followed is drawn as the r
   model.setFast("before");
   assert.deepEqual([model.fast, model.sheathMaterial.userData.base, Math.fround(drawnAt(0).thread)], [{ thread: 0.4, shell: 0.18 }, 0.18, Math.fround(0.4)]);
   model.setFast(FAST.held);
-  // A thread lit in the outline's ink (chosen, under the pointer, kept in the middle) is drawn no fainter than SOFT_THREAD
-  // at true speed, however faint the others, so that a chosen thread is found as before. Planted: the lit mark lost (the
-  // chosen thread as faint as the others), found.
+  // A thread lit in the outline's ink (chosen, under the pointer or marked, where thinner on the screen than the outline's
+  // band) is drawn no fainter than SOFT_THREAD at true speed, however faint the others, so that a chosen thread is found
+  // as before. Planted: the lit mark lost (the chosen thread as faint as the others), found.
   model.litPart[7] = 1;
   const litDrawn = () => ({ lit: drawnAt(0).thread, other: model.shares.array[8] });
   const found = litDrawn(), holds = (one) => one.lit >= SOFT_THREAD && Math.abs(one.other - model.fast.thread) < 1e-6;

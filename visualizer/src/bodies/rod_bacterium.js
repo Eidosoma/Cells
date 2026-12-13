@@ -309,8 +309,9 @@ export class RodBacterium extends BodyModel {
   constructor(options) {
     super(options);
     // A thread too fast to be followed (section 19.11): the least share it is drawn with, and its shell's opacity; and the
-    // threads the outline lights in its ink (BodyScene.light: chosen, under the pointer, kept in the middle), each drawn
-    // at least as SOFT_THREAD however faint the others, so that a chosen thread is found as before.
+    // threads the outline lights in its ink (BodyScene.light: chosen, under the pointer or marked, where thinner on the
+    // screen than its band; a wider one is outlined), each drawn at least as SOFT_THREAD however faint the others, so that
+    // a chosen thread is found as before.
     this.fast = { ...FAST[FAST.held] };
     const { params, bindings } = this, perMicron = this.perMicron, B = this.bodies, P = this.count;
     this.litPart = new Uint8Array(P);

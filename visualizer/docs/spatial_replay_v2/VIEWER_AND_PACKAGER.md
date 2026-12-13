@@ -5457,8 +5457,11 @@ picture of a thread too fast to follow (at 0.001 they were steadily the first, a
    strength of before and a lighter one (0.22 and 0.11) are kept for a picture beside it (`setFast`). What a thread too
    fast to follow is drawn as is unchanged otherwise: nothing says a turning the run does not record, the change from
    followed to too fast does not jump (its share and its shell's change with the sharpness), a press meets the thread by
-   the room its helix turns in, and a thread chosen, under the pointer or kept in the middle is drawn no fainter than 0.4,
-   so that it is still found.
+   the room its helix turns in, and a thread the outline lights in its ink (chosen, under the pointer or marked by an
+   entry, where it is thinner on the screen than the outline's band) is drawn no fainter than 0.4, so that it is still
+   found; a wider one keeps the others' share and is outlined by its hull. A part kept in the middle and not chosen is
+   drawn as the others are: measured on the full tank at 15 s, the first thread of `swimmer-5` chosen drew at 0.4 from
+   the whole box and near it, and kept in the middle alone at 0.1.
 4. **Rows.** The browser check's frames stated at a speed (the models and pages parts) are now a second of frames, each a
    sixtieth of a second played at that speed, past the fade (planted, as before: a frame stated at true speed read as
    followed); the bodies part's count of a playing frame's draws plays forty frames before it counts, past the fade, and
