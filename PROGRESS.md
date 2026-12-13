@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-13 UTC (post-D502).
+Last updated: 2026-12-13 UTC (post-D503).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D502; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D503; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-13 (D502)
+## Active tracks as of 2026-12-13 (D503)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,11 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 13 December 2026
+
+- **Engine Stack 2 landed — FR-65/FR-73 Phase A1 `cells.operator.cell_growth@1` (`065a51bc6`) and public frozen-snapshot Demo A Spatial Replay v2 package (`d87680e85`) (D503):**
+  - **FR-65/FR-73 Phase A1 (`6b252ede5` → `065a51bc6`, `18` files, `0` new test files):** adds `cells.operator.cell_growth@1` (rod/sphere/explicit continuous growth, buffered/unbuffered $\Psi_{\text{cell}}$ closure on representable stored endpoints closing Lean Finding 2 with `cell_growth_accounting.py` exit `0`, Mode 1/Mode 2 capacitance relaxation with `Q_c + Q_o = 0`, `max_voxel_volume_fraction` supporting total & increment grids closing Lean Finding 1b, `species_common.check_volume_changers` scoped water-only by default with `cell_growth@1` opted in strictly for `local_species_reactions@1`, fail-closed `REFUSED` in `validation/regions/readouts.py`, and `LiveMotorSession` compile-once online growth & `spherocylinder_grand_resistance` drag scaling).
+  - **Demo A public package (`e913878ed` → `d87680e85`, `8` files, `760 KB`):** records `visualizer/tests/engine-packages/coupled-bioenergetic-swimmers/` (`MIT`, `"Coupled bioenergetic swimmers in a buffered 3D field"`, recorder `0.4.0`, `0` problems/`0` notes in both Python & Node validators) from clean frozen snapshot of `f4996e40f`.
+  - **[2-head Lane A full `src/` stack gate v3](/mnt/workspaces/Cells/stack-engine2-a1-bug1-demoa-20261213/out3/gate/gate.log) PASS (`done = 0`, `26.4 min`, `PRELOCK=lane`, exact trees `59dc68baa6c6`/`c9657cc2bb51`):** `ruff` 0 (`13` files), IDs `12,301 → 12,308` (`+7`), prelock `8/8` (`120 s`), `crossrev` `11/11` identical (`168 s`), Tiers 1+2 `527/527` `0 changed` (`1,127 s`), G1 `113/113` equal (`167 s`), cold `0`, privacy `0/0/0/0`.
 
 - **Engine Stack 1 landed — FR-84 Phase 2d increment grid (`851c4feb9`), FR-65/FR-73 Phases A0 & A2 (`e0366122e`), and FR-91 liquid replacement beside site internalisation (`3874113c8`) (D502):**
   - **FR-84 Phase 2d (`683755254` → `851c4feb9`, `16` files, `0` new test files):** opt-in `grid.storage_mode = "increment"` + `baseline_concentration_mM` (`MOVING_FIELD_EXCHANGE_INCREMENT_GRID_DESIGN.md`), pure-host increment reconstruction in `continuum_replay.py` & `wave2_coupled_swimmers.py`, widened centered split-log guard closing Lean Findings 1a & 3 (`field_increment_native.py` & `field_increment.py` exit `0`, `17/17` NumPy & JAX CPU), `27` audited A7 sites, lifting the `55,000 mM Water` 1-ULP ceiling (`2.57e-14 pJ` / `3.31e-23 fmol` at `V_vox = 1 pL`).
