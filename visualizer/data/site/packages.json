@@ -8,6 +8,11 @@
    "why": "The engine's own run of Milestone 0, packed at staging time from the folder the lead records it into at promotion: the site carries whatever stands there then."
   },
   {
+   "id": "coupled-bioenergetic-swimmers",
+   "from": { "source": "tests/engine-packages/coupled-bioenergetic-swimmers" },
+   "why": "The engine's own run of two coupled bioenergetic swimmers in a buffered field in three dimensions, its first with a field on a grid, bodies drawn by the viewer's model and an exchange; packed at staging time from the folder the lead records it into: the site carries whatever stands there then."
+  },
+  {
    "id": "bodies-in-medium",
    "from": { "fixture": "bodies-in-medium" },
    "why": "The whole picture of revision 2.0 as the fixtures' maker writes it: 32 bodies in one medium, invented numbers, said to be an example by its own manifest."
