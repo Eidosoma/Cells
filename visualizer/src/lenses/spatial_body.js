@@ -140,6 +140,7 @@ export class BodyScene {
     this.colour = new T.Color();
     this.ghost = new T.Color("#8a94a0");
     this.stateTone = STATE_TONE; // how much of a recorded state's colour a thread takes over its own grey (paint)
+    this.lit = new Map(); // a turning part's entity -> the outline's ink, where it is lit in place of a band (light)
     this.at = new T.Vector3();
     this.setPalette({ dark });
   }
@@ -505,6 +506,7 @@ export class BodyScene {
     }
     // Each thread's form and each body's bundle at the time (section 19), from what was read once and the time alone.
     this.formsAt(time, side);
+    this.lastPaint = { time, side, scene }; // for a part lit or let go between two placings (light)
     this.paint(time, side, scene);
     model.painted();
     model.apply(scale);
@@ -600,9 +602,29 @@ export class BodyScene {
         // the key's tones are these (stateKey).
         tone = this.toneOf(this.stateScales.get(part.state), this.valueOf(part.state, part.entity, 0, this.ask[k], time, side))?.lerp(this.ghost, 1 - this.stateTone) ?? undefined;
       }
+      // A part the outline lights in its ink (thinner on the screen than the outline's band: light), whatever colours it.
+      tone = this.lit.get(part.entity) ?? tone;
       if (places.turning) model.paint(places.turning, k, tone);
       this.swept[k]?.tint(tone === undefined ? this.ghost : tone);
     }
+  }
+
+  /**
+   * The turning parts the outline lights in its ink (`ink`), in place of its band about each (spatial_outline.js: a
+   * thread thinner on the screen than the band, which would show as a dark band along it; VIEWER_AND_PACKAGER.md, section
+   * 19.12): each drawn in the ink, and painted again at once where the parts lit changed.
+   */
+  light(entities, ink) {
+    const key = [...entities].join("\n");
+    if (key === (this.litKey ?? "") && (!entities.length || this.litInk?.equals(ink))) return;
+    this.litKey = key;
+    this.litInk = ink.clone();
+    this.lit.clear();
+    for (const entity of entities) this.lit.set(entity, this.litInk);
+    if (!this.lastPaint) return;
+    const { time, side, scene } = this.lastPaint;
+    this.paint(time, side, scene);
+    this.model.painted();
   }
 
   /**
@@ -1074,6 +1096,11 @@ export class BodyChoice {
     const { right = 0 } = stage.insets || {}, left = Math.max(stage.insets?.left || 0, stage.cardsLeft || 0), camera = stage.camera;
     const x = left + (stage.width - left - right) / 2, y = PINNED_AT + (stage.width < WRAPS_UNDER ? WRAPPED_LOWER : 0);
     const at = (this.pinnedAt ??= new T.Vector3());
+    // From where the camera stands now: the rig moves it before the lens's step, and its matrices are made only when the
+    // frame is drawn, after. From those of the frame before, a move with no frame after it (a preset or the address placed
+    // at once, a camera set by a script) left the words where that frame's camera would have put them (VIEWER_AND_PACKAGER.md,
+    // section 19.12: mid-picture, over a swimmer, after the camera went 2.2 times farther off).
+    camera.updateMatrixWorld();
     at.set((x / stage.width) * 2 - 1, 1 - (y / stage.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(stage.rig.distance).add(camera.position);
     for (const note of notes) note.anchor.copy(at);
   }

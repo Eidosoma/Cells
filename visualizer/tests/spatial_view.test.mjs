@@ -18,7 +18,7 @@ import { readPlaces } from "../src/spatial/places.js";
 import { sourceOf } from "../src/lenses/spatial_path.js";
 import * as T from "three";
 import { DRAWS, SpatialLens } from "../src/lenses/spatial.js";
-import { markPlace, stretchRows, wayOf } from "../src/lenses/spatial_exchange.js";
+import { MARK, markPlace, stretchRows, wayOf } from "../src/lenses/spatial_exchange.js";
 import { SpatialCard, endSide } from "../src/lenses/spatial_card.js";
 import { charts, lineupWords, valueWords } from "../src/lenses/spatial_words.js";
 import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
@@ -3764,6 +3764,22 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
     const mark = guest.markOf(cell), wanted = new T.Color().setRGB(...scale.at(all.amounts[all.cells.indexOf(cell)], rgb), T.SRGBColorSpace);
     assert.ok(Math.abs(mark.linear[0] - wanted.r) < 1e-6 && Math.abs(mark.linear[2] - wanted.b) < 1e-6, `cell ${cell}`);
     assert.deepEqual(mark.place, markPlace(guest.grid, cell, [0, 0, 0]));
+  }
+  // A mark is a cube a third of its cell's smallest side, at its cell's middle, whatever the cell's shape
+  // (VIEWER_AND_PACKAGER.md, section 19.12): on this grid, and on one made five times as deep. Planted: each side a third
+  // of its own cell's side, a column on that grid, found.
+  {
+    const sides = () => { const m = guest.mesh.instanceMatrix.array; return [m[0], m[5], m[10]]; };
+    const cube = (s) => Math.abs(s[0] - s[1]) < 1e-12 && Math.abs(s[1] - s[2]) < 1e-12 && Math.abs(s[0] / (Math.min(...guest.grid.spacing) * MARK) - 1) < 1e-6; // to 32 bits
+    assert.ok(cube(sides()), JSON.stringify(sides()));
+    const kept = guest.grid;
+    guest.grid = { ...kept, spacing: [kept.spacing[0], kept.spacing[1], kept.spacing[2] * 5] };
+    guest.write(guest.cells);
+    assert.ok(cube(sides()), `a cube on a cell five times as deep: ${JSON.stringify(sides())}`);
+    guest.mesh.instanceMatrix.array[10] = guest.grid.spacing[2] * MARK;
+    assert.equal(cube(sides()), false, "planted: a column, found");
+    guest.grid = kept;
+    guest.write(guest.cells);
   }
   const share = (found) => found.amounts[[...found.cells].indexOf(186)];
   assert.equal(guest.markOf(186).amount, share(all));

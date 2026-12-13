@@ -122,14 +122,18 @@ export async function formsRows(t, named = FORMS_ROW_PACKAGES, sizes = [32]) {
     );
     // Opened with a thread chosen (its card open) before its motor's turning is read: once it is, the thread is outlined by
     // its own form alone, never by the view's swept form about its part's axis, which it has left (the outline found
-    // again). Planted: the outline found before the turning is read, kept once it is.
+    // again); thinner on the screen than the outline's band, it is lit in the outline's ink itself and nothing of it is
+    // outlined (VIEWER_AND_PACKAGER.md, section 19.12). Planted: the outline found before the turning is read, kept once it is.
     const chosenId = await evaluate(`"spatial:" + ${LENS}.arms[0].run.id + ":" + ${MODEL_}.turning[1].entity`);
     await open(`package=${P.rod}&time=0.47&select=${encodeURIComponent(chosenId)}`);
     // What the outline draws: its hulls shown and drawn (a hull it keeps for the machine at the foot is not drawn while the
     // body is not near enough for the machine to be drawn).
-    const outlinedNow = () => evaluate(`JSON.stringify(${LENS}.outline.state().shown)`);
-    const ownOnly = async () => JSON.stringify(JSON.parse(await outlinedNow()).filter((hull) => hull.drawn)) === JSON.stringify([{ own: "thread", drawn: true }]);
-    check("bodies: 15. opened with a thread chosen before its motor's turning is read: once it is, the thread is outlined by its own form alone, never by the swept form about its part's axis that it has left", await ownOnly(), await outlinedNow());
+    const outlinedNow = () => evaluate(`(() => { const lens = ${LENS}, model = ${MODEL_}, ink = lens.outline.uniforms.uInk.value, tint = [0, 1, 2].map((n) => model.tints.array[3 + n]); return JSON.stringify({ shown: lens.outline.state().shown, across: model.threadPixels(model.turning[1].entity), lit: Math.abs(tint[0] - ink.r) < 1e-4 && Math.abs(tint[1] - ink.g) < 1e-4 && Math.abs(tint[2] - ink.b) < 1e-4 }); })()`);
+    const ownOnly = async () => {
+      const found = JSON.parse(await outlinedNow()), drawn = JSON.stringify(found.shown.filter((hull) => hull.drawn));
+      return found.across !== null && (found.across < 5 ? found.lit && drawn === "[]" : !found.lit && drawn === JSON.stringify([{ own: "thread", drawn: true }]));
+    };
+    check("bodies: 15. opened with a thread chosen before its motor's turning is read: once it is, the thread is outlined by its own form alone, or lit in the outline's ink where it is thinner on the screen than the band, never by the swept form about its part's axis that it has left", await ownOnly(), await outlinedNow());
     const outlineAgain = (changed) => `(async () => { const lens = ${LENS}, scene = lens.arms[0].scene.body, model = scene.model; ${changed} model.formsLive = false; for (const swept of scene.swept) if (swept) swept.mesh.userData.unpickable = false; lens.outline.again(); lens.outlined(); scene.motors = null; await scene.readMotors(); return true; })()`;
     await caught(
       "the outline found before the motors' turning is read, kept once it is",

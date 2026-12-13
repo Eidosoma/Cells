@@ -37,7 +37,7 @@ import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { bindByConvention, bindRun, placeOf } from "../src/bodies/binding.js";
 import { bodyChoice, modelOfKind } from "../src/bodies/registry.js";
-import { RodBacterium, WHOLE_SLOTS } from "../src/bodies/rod_bacterium.js";
+import { HAIR_LIFT, RodBacterium, WHOLE_SLOTS } from "../src/bodies/rod_bacterium.js";
 import { MOST_BEADS } from "../src/bodies/body_model.js";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { BodyScene, GUESSED, parseOwnId } from "../src/lenses/spatial_body.js";
@@ -192,6 +192,15 @@ test("32 bodies with five turning parts each, drawn by their models: one drawing
   // pieces, section 19.12.)
   const lighter = one.forms[0].wholeSets[0].filter((many) => many.userData.lod === "whole").length;
   assert.ok(lighter === 3 && drawn() <= 16 + (model.threadForm ? 3 : 0) + lighter + (slots - 1) * one.forms[0].wholeSets[0].length, `${drawn()} objects in all, ${lighter} of a cell lighter`);
+  // Its hairs as thin as the species' file gives them, in the glass's pale tone without its darker rim (section 19.12):
+  // lit a little from within, no rim of glass seen edge-on. Planted: the glass's rim put back, found.
+  {
+    const hair = one.forms[0].hairObjects[0].material, pale = (m) => !m.userData.rim && m.emissive.r >= HAIR_LIFT - 1e-9 && m.userData.paleHair === true;
+    assert.ok(pale(hair));
+    hair.userData.rim = { uRimStrength: { value: 0.2 } };
+    assert.equal(pale(hair), false, "planted: the glass's rim, found");
+    delete hair.userData.rim;
+  }
   one.dispose();
   // What a whole cell costs (VIEWER_AND_PACKAGER.md, section 19.12): at the whole level, a body under 125 pixels long, its
   // pieces finer than a pixel are drawn lighter (the ribosomes four-faced, the chromosome's tube with a quarter of its
@@ -824,6 +833,37 @@ test("a level of detail for each body by its size on the screen: near one body t
   body.model.ownHull = () => null;
   assert.ok(!outlined(), "planted: no hull where the model says it draws no such part");
   body.model.ownHull = own;
+  // A chosen turning part whose thread is thinner on the screen than the outline's band (2.5 pixels each side) is lit in
+  // the ink itself, and nothing of it is banded (its form, the room it turns in); a wider one is outlined as any other
+  // part, not lit (VIEWER_AND_PACKAGER.md, section 19.12). Planted: the thread's width on the screen not known (the rule
+  // before), so a thin thread is banded, found.
+  {
+    const part = body.model.turning[0].entity, id = `spatial:${run.id}:${part}`, keep = body.model.threadPixels;
+    // `then`: the camera moved after the part was chosen, its thread now that wide, and the outline followed.
+    const chosen = (pixels, then = undefined) => {
+      body.model.threadPixels = () => pixels;
+      const outline = new Outline({ palette: {} }, new T.Group());
+      outline.set([{ run, scene }], { hover: null, chosen: id, marked: null });
+      if (then !== undefined) {
+        body.model.threadPixels = () => then;
+        outline.follow();
+      }
+      const ink = outline.uniforms.uInk.value, tint = new T.Color().fromArray(body.model.tints.array, 0);
+      // (What the part sweeps where it turns too fast to follow, a wide form, is outlined as any other part: not counted here.)
+      const found = { shown: outline.state().shown, bands: outline.state().shown.filter((hull) => hull.drawn !== false && (hull.own || hull.instances)).length, lit: Math.abs(tint.r - ink.r) < 1e-6 && Math.abs(tint.g - ink.g) < 1e-6 && Math.abs(tint.b - ink.b) < 1e-6 };
+      outline.set([{ run, scene }], { hover: null, chosen: null, marked: null });
+      outline.dispose();
+      body.model.threadPixels = keep;
+      return found;
+    };
+    const thin = chosen(1);
+    assert.deepEqual({ bands: thin.bands, lit: thin.lit }, { bands: 0, lit: true }, `a thin thread lit in the ink, not banded: ${JSON.stringify(thin)}`);
+    assert.deepEqual(["thin then wide", "wide then thin"].map((way, n) => { const one = n ? chosen(40, 1) : chosen(1, 40); return [way, one.bands > 0, one.lit]; }), [["thin then wide", true, false], ["wide then thin", false, true]], "found again as the thread's width on the screen crosses the band");
+    const wide = chosen(40);
+    assert.ok(wide.bands > 0 && !wide.lit, `a wide thread outlined, not lit: ${JSON.stringify(wide)}`);
+    const planted = chosen(null);
+    assert.notDeepEqual({ bands: planted.bands, lit: planted.lit }, { bands: 0, lit: true }, "planted: a thin thread banded, found");
+  }
   scene.dispose();
   body.dispose();
   for (const one of [far32, near32, far256, near256]) one.model.dispose();

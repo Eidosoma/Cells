@@ -555,6 +555,9 @@ cells-trace { display: grid; gap: 4px; }
    stamp is shown, and the bar's end holds only the List, which stays whole. */
 @media (min-width: 760px) { .tab-example .bar-end { max-width: calc(100% - 300px); overflow: hidden; } }
 .tab-example .stamp { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Over an example's picture, which may be dark where the bar stands (a replay's field), the stamp stands on the plate the
+   page's other words over the picture have (.label-region), so that it can be read. */
+.tab-example .stamp:not(:empty) { color: var(--fg); background: color-mix(in srgb, var(--bg) 66%, transparent); padding: 1px 7px; border-radius: 5px; }
 /* A part of an example shown there (the tissue line): its pictures and their heads reach up to the bar, so the bar stays on
    one line and the stamp is shortened where the line is short, its first words (the part's standing) kept. A phone shows
    no stamp and its row of tabs scrolls, as everywhere. */

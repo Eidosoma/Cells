@@ -78,9 +78,14 @@ const LINE_BASE = 0.85; // how opaque a thread drawn as a line is, as the Scope 
 // softly at its angle at that instant (never less than SOFT_THREAD of its opacity), so that a still at true speed reads
 // as a cell with its bundle behind it. Both the picture's own.
 const SHEATH_GLASS = 0.18;
-/** The tone a far body is drawn in (buildSilhouette): what fills a whole cell, its ribosomes', a little lighter. */
-export const FAR_HUE = "bioRibosome";
-const FAR_SHADE = 0.25;
+/**
+ * The colour a far body is drawn in (buildSilhouette), in each theme, the picture's own, lit as the cell is: found so
+ * that on the screen it comes to what a whole cell comes to just above the size where the level changes, so that a
+ * body keeps its tone as it crosses that size (VIEWER_AND_PACKAGER.md, section 19.12: measured on the demonstration,
+ * bodies about 45 pixels long seen from above, a whole cell's middle #5579a3 in the light theme and #5b7ba3 in the
+ * dark, the far bodies beside them within a level of it; lit, so that it follows the light as the cell does).
+ */
+export const FAR_TONE = { light: "#6d92ba", dark: "#7fa2cc" };
 const SOFT_THREAD = 0.4;
 /** How many bodies of a form are drawn whole at once at most: the nearest of those whose size on the screen asks for it (the picture's own bound; 4 before section 19.11, which left 28 of 32 bodies of one length silhouettes). */
 export const WHOLE_SLOTS = 64;
@@ -126,6 +131,20 @@ function meanEdge(geometry) {
     n += 1;
   }
   return n ? sum / n : Infinity;
+}
+
+/** How much a hair's glass is lit from within (paleHair): its pale tone, as the middle of the glass reads. */
+export const HAIR_LIFT = 0.35;
+
+/**
+ * A hair's glass in its pale tone, without the darker rim of glass seen edge-on (VIEWER_AND_PACKAGER.md, section 19.12):
+ * the hairs stay as thin as the species' file gives them, which on a whole or near cell is about a pixel, all edge, where
+ * the rim drew each as a dense dark line; here the glass is lit a little from within (HAIR_LIFT), as its middle reads.
+ */
+function paleHair(material) {
+  material.emissive.setScalar(HAIR_LIFT);
+  material.userData.paleHair = true;
+  return material;
 }
 
 /** A geometry's surface, the sum of its faces' areas, in its own units. */
@@ -691,16 +710,20 @@ export class RodBacterium extends BodyModel {
 
 
   /**
-   * Far off: each cell in the tone a whole cell reads in from afar, smaller (VIEWER_AND_PACKAGER.md, section 19.12): one
-   * solid form of its envelope's outside, as before, in the tone of what fills the cell (its ribosomes', FAR_HUE, lighter
-   * by FAR_SHADE) and with a light rim as the membrane's glass has, so that a far body and a whole one read as one cell
-   * at two sizes; no longer in the membrane's teal. One form a body, as before: the far level costs what it did.
+   * Far off: each cell in the tone a whole cell comes to on the screen just above the size where the level changes
+   * (FAR_TONE, measured; VIEWER_AND_PACKAGER.md, section 19.12), lit as the cell is: one solid form of its envelope's
+   * outside, as before, no longer in the membrane's teal, so that a body keeps its tone as it crosses that size. One
+   * form a body, as before: the far level costs what it did.
    */
   buildSilhouette() {
     const group = this.innerOf("silhouette");
     for (const form of this.forms) {
       const { zone, ctx } = this.cellZone(form, "silhouette"), membrane = ctx.part("membrane");
-      membrane.add(new T.Mesh(shellSolid(form.layout, form.outermost), membrane.material({ hue: FAR_HUE, shade: FAR_SHADE, roughness: 0.35, rim: 0.6 })));
+      // Entered in the membrane's part, so that it fades with it where the other port carries a colour; its colour is set
+      // after the part's colours, in the page's theme (dressed); no rim, as a whole cell's middle has none.
+      const tone = membrane.material({ hue: null, roughness: 0.42, rim: 0 });
+      (this.farTones ??= []).push(tone);
+      membrane.add(new T.Mesh(shellSolid(form.layout, form.outermost), tone));
       this.drawMany(form, zone, group);
     }
     this.buildProxy();
@@ -929,7 +952,7 @@ export class RodBacterium extends BodyModel {
       });
       // Its hairs, all over it: kept, to be found by a press as the picture's own.
       const hairs = [], gap = (name) => form.shells.find((shell) => shell.name === name)?.gap ?? 0;
-      const env = { frame, u: frame.u, real: true, cut: above, parts, random: seeded(4203), skinAt: layout.skinAt, instanced, shells: { wallGap: gap("wall"), outerGap: gap("outer") }, thinnest: 0, clear: [], clearBy: 0, glass: (options) => ctx.neutral(options), line: (options) => ctx.neutralLine(options), fan, add: (object) => (hairs.push(object), ctx.illustrate(object)) };
+      const env = { frame, u: frame.u, real: true, cut: above, parts, random: seeded(4203), skinAt: layout.skinAt, instanced, shells: { wallGap: gap("wall"), outerGap: gap("outer") }, thinnest: 0, clear: [], clearBy: 0, glass: (options) => paleHair(ctx.neutral({ ...options, glass: 0 })), line: (options) => ctx.neutralLine(options), fan, add: (object) => (hairs.push(object), ctx.illustrate(object)) };
       for (const spec of params.hairs) APPENDAGES.pilus(env, spec, null);
       // A drawing of the whole cell for each of the few bodies near enough to be drawn whole (slots).
       for (let slot = 0; slot < form.slots.length; slot += 1) this.drawMany(form, zone, group, slot);
@@ -1620,6 +1643,7 @@ export class RodBacterium extends BodyModel {
 
   dressed() {
     super.dressed();
+    for (const material of this.farTones ?? []) material.color.set(FAR_TONE[this.dark ? "dark" : "light"]); // after the part's own colours
     this.wear();
     for (const form of this.forms) if (form.skins) for (const mesh of [form.skins.valued, form.skins.blank]) setTheme(mesh.material, this.dark);
   }
@@ -1805,6 +1829,16 @@ export class RodBacterium extends BodyModel {
     // And the thread above it, as it is drawn there (a tube to scale), in place of the room a press finds it by.
     if (what === "thread") return this.motorParts(entity) && this.tubes ? { geometry: this.tubes.geometry, most: 1 } : null;
     return what === "foot" && this.drumGeometry && this.turning.some((part) => part.entity === entity) ? { geometry: this.drumGeometry, most: 1 } : null;
+  }
+
+  /**
+   * How wide a turning part's thread is on the screen at its body, in the page's pixels (its diameter as the species'
+   * file gives it, by the body's own size there, `bodyPixels`); null where the model has no such part. The outline asks
+   * it: a thread thinner than its band is lit, not banded (spatial_outline.js; VIEWER_AND_PACKAGER.md, section 19.12).
+   */
+  threadPixels(entity) {
+    const p = this.turning.findIndex((part) => part.entity === entity), b = p >= 0 ? this.partBody[p] : -1;
+    return b < 0 || !(this.bodyPixels[b] > 0) ? null : 2 * this.thread.radius * this.bodyPixels[b]; // none judged without a screen
   }
 
   /** The matrices of that part's pieces in the model's own coordinates at the frame last placed, into `out`: how many, 0 where it is not drawn. */
