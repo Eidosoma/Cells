@@ -146,13 +146,83 @@ export async function machineFiles(scene, { machinesDir = DEFAULT_MACHINES } = {
   return { files, problems };
 }
 
-// A machine's shape (schema/MACHINE_SHAPES.md): one file a machine under data/catalogue/shapes/, published beside the page
-// at shapes/<species>.<machine>.json, where a view fetches it. Returns { files: [{ path, source }], problems: [] }.
+// A machine's shape (schema/MACHINE_SHAPES.md): one file a machine under data/catalogue/shapes/, named by its path in the
+// catalogue, shapes/<species>.<machine>.json, and published in packs (shapePacks, below). Returns { files: [{ path, source }],
+// problems: [] }.
 export const DEFAULT_SHAPES = path.join(ROOT, "data", "catalogue", "shapes");
 const SHAPE_FILE = /^[a-z0-9][a-z0-9_-]*\.[a-z0-9][a-z0-9_-]*\.json$/;
 export async function shapeFiles({ shapesDir = DEFAULT_SHAPES } = {}) {
   const names = (await readdir(shapesDir).catch(() => [])).filter((name) => SHAPE_FILE.test(name)).sort();
   return { files: names.map((name) => ({ path: `shapes/${name}`, source: path.join(shapesDir, name) })), problems: [] };
+}
+
+// The shapes as they are published (schema/MACHINE_SHAPES.md, "Published in packs", 13 December 2026). One file a machine
+// was one published file a machine, and an artifact's version holds at most 511 files (tools/stage_publish.py): the bench's
+// 104 shapes took the page's count from 497 to 552. So the shape files stay one a machine in the tree (each its tool's,
+// byte for byte), and are gathered here into packs, each the shapes of one source (the name's first word: human, animals,
+// ecoli...) drawn in one group of the bench, in name order, cut where a pack would reach SHAPE_PACK_LIMIT bytes (cutInOrder:
+// as few packs as hold them, the largest of them the smallest). A view asks for the pack the page's map names
+// (`catalogue.shape_packs`: a shape's path to its pack's) the first time a machine of it is drawn at Shape, and keeps it.
+// The export writes the packs beside the page, the local server answers them, and a page for the disk carries them.
+export const SHAPE_PACK_FORMAT = "cells.visualizer.machine-shapes@1";
+export const SHAPE_PACK_LIMIT = 400_000;
+export const SHAPE_PACK = /^shapes\/pack-[a-z0-9]+(?:-[a-z0-9]+)*\.json$/;
+const UNIT_GROUP = "ions"; // the units' tray (src/lenses/machines_data.js, IONS)
+
+/** The group each shape is drawn in: the group of the kind whose entry's size names it, or the units' for a unit's size. */
+async function shapeGroups({ cataloguePath = DEFAULT_CATALOGUE, benchesDir = DEFAULT_BENCHES } = {}) {
+  const groups = new Map();
+  let core;
+  try {
+    core = JSON.parse(await readFile(cataloguePath, "utf8"));
+  } catch {
+    return groups;
+  }
+  const kinds = new Map((core.kinds || []).map((kind) => [kind.id, kind.group]));
+  const walk = (value, group) => {
+    if (Array.isArray(value)) for (const item of value) walk(item, group);
+    else if (value && typeof value === "object") {
+      if (typeof value.surface?.file === "string" && !groups.has(value.surface.file)) groups.set(value.surface.file, group);
+      for (const item of Object.values(value)) walk(item, group);
+    }
+  };
+  for (const name of (await readdir(benchesDir).catch(() => [])).filter((file) => file.endsWith(".json")).sort()) {
+    const bench = JSON.parse(await readFile(path.join(benchesDir, name), "utf8"));
+    for (const entry of bench.entries || []) walk(entry, kinds.get(entry.id) || "other");
+  }
+  walk(core.unit_sizes || {}, UNIT_GROUP);
+  return groups;
+}
+
+/**
+ * The shapes gathered into packs. Returns { files: [{ path, text, members: [shape paths] }], map: { shape path: pack path },
+ * problems: [] }. A pack is `{"format":…,"shapes":{"shapes/<name>.json":<that file as it is>,…}}`, each member's text as its
+ * file holds it, so that a member read from a pack is its file's own.
+ */
+export async function shapePacks({ shapesDir = DEFAULT_SHAPES, cataloguePath = DEFAULT_CATALOGUE, benchesDir = DEFAULT_BENCHES, limit = SHAPE_PACK_LIMIT } = {}) {
+  const { files } = await shapeFiles({ shapesDir });
+  const groups = await shapeGroups({ cataloguePath, benchesDir });
+  const keyed = new Map();
+  for (const file of files) {
+    const key = `${path.basename(file.path).split(".")[0]}-${groups.get(file.path) || "other"}`;
+    if (!keyed.has(key)) keyed.set(key, []);
+    keyed.get(key).push(file);
+  }
+  const head = `{"format":${JSON.stringify(SHAPE_PACK_FORMAT)},"shapes":{`, tail = "}}\n";
+  const packs = [], map = {};
+  for (const key of [...keyed.keys()].sort()) {
+    const members = keyed.get(key);
+    const texts = await Promise.all(members.map(async (file) => `${JSON.stringify(file.path)}:${(await readFile(file.source, "utf8")).trim()}`));
+    const cuts = cutInOrder(texts.map((text) => Buffer.byteLength(text)), { overhead: Buffer.byteLength(head) + Buffer.byteLength(tail), limit });
+    if (!cuts) throw new Error(`shapes: one of ${key}'s shapes alone would reach ${limit} bytes in a pack`);
+    cuts.forEach((places, k) => {
+      const name = `shapes/pack-${key}${k === 0 ? "" : `-${k + 1}`}.json`;
+      if (!SHAPE_PACK.test(name)) throw new Error(`shapes: ${name} is no pack's name`);
+      packs.push({ path: name, text: `${head}${places.map((at) => texts[at]).join(",")}${tail}`, members: places.map((at) => members[at].path) });
+      for (const at of places) map[members[at].path] = name;
+    });
+  }
+  return { files: packs, map, problems: [] };
 }
 
 // Each species' bench of the Machines catalogue (schema/MACHINE_CATALOGUE.md): one file a species under
@@ -499,6 +569,9 @@ export async function buildPage({ scenePath = DEFAULT_SCENE, preparedScene, thre
   if (lawsPath && !data.laws && (await modified(lawsPath)) !== null) data.laws = JSON.parse(await readFile(lawsPath, "utf8"));
   if (lawPortPath && !data.law_port && (await modified(lawPortPath)) !== null) data.law_port = JSON.parse(await readFile(lawPortPath, "utf8"));
   if (cataloguePath && !data.catalogue && (await modified(cataloguePath)) !== null) data.catalogue = JSON.parse(await readFile(cataloguePath, "utf8"));
+  // The page's map of its shapes to the packs they are published in (shapePacks): asked for by that path, beside the page or in it.
+  const packed = data.catalogue ? await shapePacks({ cataloguePath }) : { files: [], map: {} };
+  if (packed.files.length) data.catalogue = { ...data.catalogue, shape_packs: packed.map };
   if (aboutPath && !data.about && (await modified(aboutPath)) !== null) data.about = JSON.parse(await readFile(aboutPath, "utf8"));
   const listing = (await readCards(cardsPath))?.listing;
   const index = made !== undefined ? made : await readReplays(runsDir);
@@ -540,8 +613,8 @@ export async function buildPage({ scenePath = DEFAULT_SCENE, preparedScene, thre
     for (const file of prepared.files) {
       inline += `\n<script type="application/json" data-file="${file.path}">${file.text.replaceAll("<", "\\u003c")}</script>`;
     }
-    for (const file of [...(await proteinFiles(data, { proteinsDir, membersDir })).files, ...(await machineFiles(data, { machinesDir })).files, ...(await modelFiles(data)).files, ...(await shapeFiles()).files, ...(await benchFiles()).files]) {
-      const text = (await readFile(file.source, "utf8")).replaceAll("<", "\\u003c");
+    for (const file of [...(await proteinFiles(data, { proteinsDir, membersDir })).files, ...(await machineFiles(data, { machinesDir })).files, ...(await modelFiles(data)).files, ...packed.files, ...(await benchFiles()).files]) {
+      const text = (file.text ?? (await readFile(file.source, "utf8"))).replaceAll("<", "\\u003c");
       inline += `\n<script type="application/json" data-file="${file.path}">${text}</script>`;
     }
   }

@@ -10,7 +10,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { ROOT, modelFiles, shapeFiles } from "../tools/lib/build_page.mjs";
+import { ROOT, modelFiles, shapeFiles, shapePacks, SHAPE_PACK, SHAPE_PACK_FORMAT, SHAPE_PACK_LIMIT } from "../tools/lib/build_page.mjs";
 import { CellLens } from "../src/lenses/cell.js";
 import { EntryCardLens, entryId, levelId } from "../src/lenses/entry_card.js";
 import { LADDER, MODELLED, notInEngine, modelSystems, modelSystemOf, cellTypesOf, cellTypeOf, switchRows, switchSections } from "../src/scene/entries.js";
@@ -271,7 +271,7 @@ test("a model system's run files are published beside the page, at the path the 
   assert.equal(broken.problems.length, 2);
 });
 
-test("a machine's shapes are published beside the page, one file a machine, at shapes/<species>.<machine>.json (schema/MACHINE_SHAPES.md)", async () => {
+test("a machine's shapes, one file a machine at shapes/<species>.<machine>.json, are published beside the page in packs (schema/MACHINE_SHAPES.md)", async () => {
   const { files, problems } = await shapeFiles();
   assert.deepEqual(problems, []);
   assert.ok(files.length >= 6, `${files.length} shape files`);
@@ -281,4 +281,29 @@ test("a machine's shapes are published beside the page, one file a machine, at s
   }
   // A folder that is not there publishes nothing, and says nothing is wrong.
   assert.deepEqual(await shapeFiles({ shapesDir: path.join(ROOT, "data", "no-such-folder") }), { files: [], problems: [] });
+  // Published in packs (13 December 2026: the shapes one file a machine took the page past an artifact's 511 files): each shape
+  // in one pack, as its file holds it; a pack's name no shape file's can be; each pack under its limit, of one source and group.
+  const packs = await shapePacks();
+  assert.deepEqual(Object.keys(packs.map).sort(), files.map((file) => file.path).sort(), "every shape is in a pack");
+  const members = [];
+  for (const pack of packs.files) {
+    assert.match(pack.path, SHAPE_PACK);
+    assert.doesNotMatch(pack.path, /^shapes\/[a-z0-9][a-z0-9_-]*\.[a-z0-9][a-z0-9_-]*\.json$/);
+    assert.ok(Buffer.byteLength(pack.text) < SHAPE_PACK_LIMIT, `${pack.path}: ${Buffer.byteLength(pack.text)} bytes`);
+    const read = JSON.parse(pack.text);
+    assert.equal(read.format, SHAPE_PACK_FORMAT);
+    assert.deepEqual(Object.keys(read.shapes), pack.members);
+    assert.equal(new Set(pack.members.map((member) => path.basename(member).split(".")[0])).size, 1, `${pack.path}: one source`);
+    for (const member of pack.members) {
+      assert.equal(packs.map[member], pack.path);
+      assert.ok(pack.text.includes(`${JSON.stringify(member)}:${readFileSync(path.join(ROOT, "data", "catalogue", member), "utf8").trim()}`), `${member}: its file's own text`);
+    }
+    members.push(...pack.members);
+  }
+  assert.equal(members.length, new Set(members).size, "no shape in two packs");
+  // The shapes' share of what one version of an artifact holds (511 files, the page among them; tools/stage_publish.py): a
+  // budget that the bench's growth meets here, not at the staging. 104 shapes took 46 packs on 13 December 2026.
+  assert.ok(packs.files.length <= 60, `${packs.files.length} packs of the shapes, over their budget of 60 files`);
+  // The same packs whoever asks: the export, the local server and a page for the disk all call shapePacks.
+  assert.deepEqual((await shapePacks()).files.map((pack) => pack.path), packs.files.map((pack) => pack.path));
 });

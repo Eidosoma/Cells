@@ -16,7 +16,7 @@ import http from "node:http";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { MANIFEST_FILE, safePath } from "../src/spatial/contract.js";
-import { buildPage, splitUnitEvidence, proteinFiles, machineFiles, modelFiles, shapeFiles, benchFiles, landingFiles, wrap, contentSecurityPolicy, ROOT, THREE_CDN, THREE_LOCAL, DEFAULT_SCENE, DEFAULT_RUNS, DEFAULT_PROTEINS, DEFAULT_MEMBERS, DEFAULT_MACHINES, DEFAULT_CARDS } from "./lib/build_page.mjs";
+import { buildPage, splitUnitEvidence, proteinFiles, machineFiles, modelFiles, shapePacks, benchFiles, landingFiles, wrap, contentSecurityPolicy, ROOT, THREE_CDN, THREE_LOCAL, DEFAULT_SCENE, DEFAULT_RUNS, DEFAULT_PROTEINS, DEFAULT_MEMBERS, DEFAULT_MACHINES, DEFAULT_CARDS } from "./lib/build_page.mjs";
 
 // Reports script errors and blocked loads back to this server, in previews only.
 const REPORTER = `<script>
@@ -76,14 +76,16 @@ export function createServer({ scene = DEFAULT_SCENE, runs = DEFAULT_RUNS, offli
   // `packages` is a folder of play packages, or null: a server made without one says nothing of packages to its page,
   // so the tools that picture and check the page see it as a published page is.
   // The files beside the page, by the address the page fetches them at. Listed again with each page, so a rebuilt scene is followed.
-  let beside = new Map(), machined = new Map(), evidence;
+  let beside = new Map(), machined = new Map(), shapePacked = new Map(), evidence;
   const list = async () => {
     const data = JSON.parse(await readFile(scene, "utf8"));
     // A machine's file (schema/MACHINES.md), as it is published beside the page.
     const made = machines ? await machineFiles(data, { machinesDir: machines }) : { files: [], problems: [] };
     for (const problem of made.problems) log(`[server] machines: ${problem}`);
     // And a model system's run files (schema/MODEL_SYSTEMS.md), beside the page in the same way.
-    machined = new Map([...made.files, ...(await modelFiles(data)).files, ...(await shapeFiles()).files, ...(await benchFiles()).files].map((file) => [`/${file.path}`, file.source]));
+    machined = new Map([...made.files, ...(await modelFiles(data)).files, ...(await benchFiles()).files].map((file) => [`/${file.path}`, file.source]));
+    // The machines' shapes, in the packs they are published in (lib/build_page.mjs, shapePacks), and not one file a machine.
+    shapePacked = new Map((await shapePacks()).files.map((file) => [`/${file.path}`, file.text]));
     const found = proteins ? await proteinFiles(data, { proteinsDir: proteins, membersDir: members }) : { files: [], problems: [] };
     for (const problem of found.problems) log(`[server] proteins: ${problem}`);
     beside = new Map(found.files.map((file) => [`/${file.path}`, file.source]));
@@ -141,7 +143,7 @@ export function createServer({ scene = DEFAULT_SCENE, runs = DEFAULT_RUNS, offli
       if (url.pathname.startsWith("/machines/") || url.pathname.startsWith("/models/") || url.pathname.startsWith("/shapes/") || url.pathname.startsWith("/catalogue/")) {
         if (!machined.size) await list();
         const source = machined.get(url.pathname);
-        const file = source ? await readFile(source).catch(() => null) : null;
+        const file = shapePacked.get(url.pathname) ?? (source ? await readFile(source).catch(() => null) : null);
         if (!file) response.writeHead(404).end("not found");
         else response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(file);
         return;
