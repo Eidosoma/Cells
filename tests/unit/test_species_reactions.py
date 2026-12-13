@@ -24,6 +24,7 @@ compiled CPU JAX value+grad regression for FR-89 float64 overflow / equilibrium 
 import copy
 import math
 import re
+import warnings
 from decimal import Decimal, getcontext
 from types import SimpleNamespace
 
@@ -1119,3 +1120,171 @@ def test_fr89_spectral_bound_and_stage_rates_float64_overflow_host():
         assert float(st_c_np.reaction_dissipated_energy_pJ[0]) > 0.0
         assert float(st_c_np.reaction_work_pJ[0]) == 0.0
         assert abs(float(model_c.balances(st_c_np, p_c)["energy"])) <= 1e-12
+
+
+def test_driven_only_large_delta_mu_masks_passive_exponentials(bound):
+    """Driven-only routes with large |delta_mu_RT| (~1400 RT) must mask passive exponentials so
+    observe, half_step, stage_report, and compiled CPU JAX (+ grad) emit zero RuntimeWarnings,
+    keep finite readouts/affinities, and match an identical delta_mu_RT == 0 control bitwise on
+    conserved stocks and extents while leaving passive m == 0 affinities intact."""
+    import jax
+    import jax.numpy as jnp
+
+    from cells.laws.reactions.mass_action import reversible_flux_entries
+
+    jax.config.update("jax_enable_x64", True)
+
+    def make_driven(mu_p):
+        raw = rfx.face_free_network(
+            ("P",),
+            [
+                rfx.species("S", moieties={"m": 1}, mu=0.0),
+                rfx.species("P", moieties={"m": 1}, mu=float(mu_p)),
+            ],
+            [rfx.mass_action("drive", {"cells": ["cell_0"]}, {"S": 1}, {"P": 1}, 1.0)],
+            rfx.always(["drive"]),
+            profile=dict(S=dict(cell_0=1.0), P=dict(cell_0=1.0)),
+            end=0.01,
+            dt=0.001,
+        )
+        spec = parse_spec(raw)
+        model = get_model(spec.model)
+        state, p = model.initial_values(spec)
+        return spec, model, model.operators[0], state, p
+
+    spec_hi, model, op, state, p_hi = make_driven(1400.0)
+    spec_0, _, _, _, p_0 = make_driven(0.0)
+    p_hi_k0 = p_hi._replace(reaction_rate_constant=np.array([0.0], dtype=np.float64))
+    h = 0.0005
+    ctrl_on = control(p_hi, [1.0])
+    ctrl_off = control(p_hi, [0.0])
+
+    st_j = type(state)(*(jnp.asarray(v) for v in state))
+    p_j = type(p_hi)(*(jnp.asarray(v) for v in p_hi))
+
+    @jax.jit
+    def eval_jax(mu_rt, rate_k, mult_j, law):
+        pj = p_j._replace(
+            reaction_standard_mu_RT=mu_rt,
+            reaction_rate_constant=rate_k,
+            reaction_route_law=law,
+        )
+        net_j = species_reactions.network(pj, mult_j, xp=jnp)
+        n_j = species_reactions.node_amounts(st_j, pj, xp=jnp)
+
+        def rate_and_aff(amt):
+            r = species_reactions.route_rates(amt, net_j, pj, xp=jnp)
+            return r.rate[0], r.affinity[0]
+
+        (rate0, aff0), grad_n = jax.value_and_grad(rate_and_aff, has_aux=True)(n_j)
+        st_next, ok = op.half_step(
+            st_j, h, SimpleNamespace(reaction_multiplier=mult_j), pj, xp=jnp
+        )
+        return (
+            st_next.amount_increment,
+            st_next.reaction_extent_fmol,
+            st_next.reaction_standard_energy_pJ,
+            st_next.reaction_work_pJ,
+            ok,
+            rate0,
+            aff0,
+            grad_n,
+        )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+
+        # 1. Host NumPy: observe, half_step, stage_report under delta_mu_RT = 1400 vs 0 control.
+        obs_hi = op.observe({}, state, ctrl_on, p_hi, None, model, spec_hi)
+        obs_0 = op.observe({}, state, ctrl_on, p_0, None, model, spec_0)
+        assert np.all(np.isfinite(obs_hi["reaction_rate_fmol_per_s"]))
+        assert np.all(np.isfinite(obs_hi["reaction_affinity_RT"]))
+        assert float(obs_hi["reaction_affinity_RT"][0]) == 0.0
+        assert bits(obs_hi["reaction_rate_fmol_per_s"]) == bits(obs_0["reaction_rate_fmol_per_s"])
+        assert bits(obs_hi["reaction_affinity_RT"]) == bits(obs_0["reaction_affinity_RT"])
+
+        st_hi, ok_hi = op.half_step(state, h, ctrl_on, p_hi, xp=np)
+        st_0, ok_0 = op.half_step(state, h, ctrl_on, p_0, xp=np)
+        assert bool(ok_hi) and bool(ok_0)
+        for field in (
+            "amount_increment",
+            "reaction_extent_fmol",
+            "reaction_produced_fmol",
+            "reaction_consumed_fmol",
+        ):
+            assert bits(getattr(st_hi, field)) == bits(getattr(st_0, field)), field
+        assert math.isfinite(float(st_hi.reaction_standard_energy_pJ[0]))
+        assert math.isfinite(float(st_hi.reaction_work_pJ[0]))
+        bal = model.balances(st_hi, p_hi)
+        for ledger in ("local", "outside", "total"):
+            assert float(np.max(np.abs(bal[ledger]))) == 0.0, ledger
+        model.check_values(st_hi, spec_hi, steps=[1])
+
+        rep_hi = species_reactions.stage_report(state, ctrl_on, p_hi, 2 * h)
+        assert rep_hi["admitted"] and rep_hi["valid"]
+
+        # Zero-rate and zero-multiplier driven routes (0 * inf = NaN without guard).
+        for p_case, ctrl_case in ((p_hi_k0, ctrl_on), (p_hi, ctrl_off)):
+            obs_z = op.observe({}, state, ctrl_case, p_case, None, model, spec_hi)
+            assert float(obs_z["reaction_rate_fmol_per_s"][0]) == 0.0
+            assert float(obs_z["reaction_affinity_RT"][0]) == 0.0
+            st_z, ok_z = op.half_step(state, h, ctrl_case, p_case, xp=np)
+            assert bool(ok_z)
+            assert float(st_z.reaction_extent_fmol[0]) == 0.0
+            assert bits(st_z.amount_increment) == bits(state.amount_increment)
+
+        # 2. Compiled CPU JAX (value + grad + half_step with dynamic law so passive branch traces).
+        mu_hi_j = jnp.array([0.0, 1400.0], dtype=jnp.float64)
+        mu_0_j = jnp.array([0.0, 0.0], dtype=jnp.float64)
+        k1_j = jnp.array([1.0], dtype=jnp.float64)
+        k0_j = jnp.array([0.0], dtype=jnp.float64)
+        m_on_j = jnp.array([1.0], dtype=jnp.float64)
+        m_off_j = jnp.array([0.0], dtype=jnp.float64)
+        law_j = jnp.array([species_reactions.DRIVEN_MASS_ACTION], dtype=jnp.int64)
+
+        inc_hi, ext_hi, std_hi, wrk_hi, ok_j_hi, r_j_hi, a_j_hi, g_j_hi = eval_jax(
+            mu_hi_j, k1_j, m_on_j, law_j
+        )
+        inc_0, ext_0, _, _, ok_j_0, r_j_0, a_j_0, g_j_0 = eval_jax(mu_0_j, k1_j, m_on_j, law_j)
+        assert bool(ok_j_hi) and bool(ok_j_0)
+        assert math.isfinite(float(r_j_hi)) and float(a_j_hi) == 0.0
+        assert math.isfinite(float(std_hi[0])) and math.isfinite(float(wrk_hi[0]))
+        assert bits(r_j_hi) == bits(r_j_0) and bits(a_j_hi) == bits(a_j_0)
+        assert bits(inc_hi) == bits(inc_0) and bits(ext_hi) == bits(ext_0)
+        assert np.all(np.isfinite(np.asarray(g_j_hi)))
+        assert bits(g_j_hi) == bits(g_j_0)
+
+        for k_case, m_case in ((k0_j, m_on_j), (k1_j, m_off_j)):
+            inc_z, ext_z, _, _, ok_jz, r_jz, a_jz, g_jz = eval_jax(mu_hi_j, k_case, m_case, law_j)
+            assert bool(ok_jz) and float(r_jz) == 0.0 and float(a_jz) == 0.0
+            assert float(ext_z[0]) == 0.0 and bits(inc_z) == bits(state.amount_increment)
+            assert np.all(np.isfinite(np.asarray(g_jz))) and np.all(np.asarray(g_jz) == 0.0)
+
+        # 3. Passive route with multiplier == 0 keeps reaction_affinity_RT intact in observe.
+        spec_b, model_b, op_b, st_b, p_b = bound
+        obs_b_on = op_b.observe({}, st_b, control(p_b, np.ones(5)), p_b, None, model_b, spec_b)
+        obs_b_off = op_b.observe({}, st_b, control(p_b, np.zeros(5)), p_b, None, model_b, spec_b)
+        assert float(obs_b_off["reaction_rate_fmol_per_s"][0]) == 0.0
+        assert float(obs_b_off["reaction_affinity_RT"][0]) != 0.0
+        assert bits(obs_b_off["reaction_affinity_RT"][0]) == bits(
+            obs_b_on["reaction_affinity_RT"][0]
+        )
+
+    # 4. Non-vacuous planted unmasked check: calling reversible_flux_entries unmasked overflows exp.
+    net_hi = species_reactions.network(p_hi, np.array([1.0]), xp=np)
+    n_hi = species_reactions.node_amounts(state, p_hi, xp=np)
+    unmasked_log_a = np.log(
+        n_hi[net_hi.entry_row, net_hi.node[:, None]]
+        / (net_hi.route_volume * p_hi.reaction_standard_concentration_mM)[:, None]
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        with pytest.raises(RuntimeWarning, match="overflow encountered in exp"):
+            reversible_flux_entries(
+                unmasked_log_a,
+                net_hi.entry_alpha,
+                net_hi.entry_beta,
+                net_hi.delta_mu_RT,
+                net_hi.passive_scale,
+                xp=np,
+            )
