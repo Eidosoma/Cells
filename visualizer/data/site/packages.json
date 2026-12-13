@@ -17,6 +17,24 @@
    "from": { "maker": "tools/make_demo_swimmers.py" },
    "listed": false,
    "why": "A demonstration of the viewer's whole picture on many whole cells: 32 swimmers in a glucose field, every number invented and said to be by its own manifest (docs/spatial_replay_v2/DEMO_SWIMMERS.md). Carried and not listed, by the owner's decision of 12 December 2026: it plays by its address alone."
+  },
+  {
+   "id": "demo-patch",
+   "from": { "maker": "tools/make_demo_patch.py" },
+   "listed": false,
+   "why": "A demonstration of the viewer's ways to read a field in three dimensions: swimmers at a patch of glucose in a deep box, which they hollow in tracks, and the product they give off in their wakes, two fields on one grid; every number invented and said to be by its own manifest (docs/spatial_replay_v2/DEMO_SWIMMERS.md). Carried and not listed: it plays by its address alone."
+  },
+  {
+   "id": "demo-full-tank",
+   "from": { "maker": "tools/make_demo_full_tank.py" },
+   "listed": false,
+   "why": "A demonstration of the viewer's ways to read a field in three dimensions: a deep tank whose glucose is the same everywhere at the start, so that only what the swimmers eat tells one place from another; every number invented and said to be by its own manifest (docs/spatial_replay_v2/DEMO_SWIMMERS.md). Carried and not listed: it plays by its address alone."
+  },
+  {
+   "id": "demo-long-box",
+   "from": { "maker": "tools/make_demo_long_box.py" },
+   "listed": false,
+   "why": "A demonstration of the viewer's ways to read a field in three dimensions: a long box whose glucose falls steeply near one end, where the swimmers use it up so that the steep part moves along the box; every number invented and said to be by its own manifest (docs/spatial_replay_v2/DEMO_SWIMMERS.md). Carried and not listed: it plays by its address alone."
   }
  ]
 }

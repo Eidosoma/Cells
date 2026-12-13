@@ -5,9 +5,10 @@
 // interval, the motion by its one rule, the bundle behind each running swimmer, the written schedule's cases there, and
 // the package's words that it is invented, not a result and not the engine's.
 //
-// About 15 s: two small makes and a pack (Python), both validators, and one lens built in Node on the packed package.
-// Its reason: the package is reached by no other test, and what the flagella's picture reads of it is held only here.
-// No engine is run and no browser is started.
+// About 21 s: two small makes and a pack (Python), both validators, and one lens built in Node on the packed package;
+// then a row for each of the fields with depth (the patch, the full tank, the long box: about 5, 3 and 9 s), each a
+// small make, a pack and both validators. Its reason: the packages are reached by no other test, and what the
+// flagella's picture reads of them, and their books, are held only here. No engine is run and no browser is started.
 //
 //   node --test tests/demo_swimmers.test.mjs
 
@@ -286,3 +287,128 @@ test("the written schedule's cases are there, and the package says that it is in
   const { lens } = await lensOn();
   assert.deepEqual([lens.bodies.address(), lens.bodies.opening().why], ["rod-bacterium.ecoli", null]);
 });
+
+// The fields with depth: the same tool set for another world by a maker beside it (DEMO_SWIMMERS.md, "Fields with
+// depth"), each on its small make. Rows of one test, the same for each world.
+const WORLDS = [
+  { maker: "make_demo_patch.py", id: "demo-patch-small", fields: ["glucose", "product"] },
+  { maker: "make_demo_full_tank.py", id: "demo-full-tank-small", fields: ["glucose"] },
+  { maker: "make_demo_long_box.py", id: "demo-long-box-small", fields: ["glucose"] },
+];
+const TYPED_ALL = { ...TYPED, float32: Float32Array };
+/** A source package's arrays, read from its own index and data file. */
+const arraysOf = (folder) => {
+  const index = json(path.join(folder, "runs", RUN, "source_arrays.json"));
+  return (id) => {
+    const entry = index.arrays[id], chunk = entry.chunks[0].source, bytes = readFileSync(path.join(folder, "runs", RUN, chunk.resource));
+    const Kind = TYPED_ALL[entry.dtype], copy = bytes.buffer.slice(bytes.byteOffset + chunk.byte_offset, bytes.byteOffset + chunk.byte_offset + chunk.byte_length);
+    return { values: new Kind(copy), shape: entry.shape, chunk: entry.chunks[0] };
+  };
+};
+/** Kahan's sum of values[from, to). */
+const kahan = (values, from = 0, to = values.length) => {
+  let total = 0, carry = 0;
+  for (let k = from; k < to; k += 1) {
+    const y = values[k] - carry, t = total + y;
+    carry = t - total - y;
+    total = t;
+  }
+  return total;
+};
+
+for (const world of WORLDS) {
+  test(`${world.id}: sound to both validators and the staging, opens on the glucose drawn as a volume at 0 s, each field with its unit and its own range, the level each body met read from the saved field, and the books kept: what the swimmers took is what the field lost, to the 32-bit rounding of its saved values`, async () => {
+    const made = path.join(scratch, world.id), folder = path.join(made, world.id), play = path.join(scratch, "packed", world.id);
+    const run = python(path.join(ROOT, "tools", world.maker), made, "--small");
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(readdirSync(made), [world.id]);
+    const packing = python(path.join(ROOT, "tools", "pack_replay.py"), folder, play);
+    assert.equal(packing.status, 0, packing.stderr || packing.stdout);
+    const tools = python(path.join(ROOT, "tools", "check_replay_package.py"), play, "--json");
+    assert.equal(tools.status, 0, tools.stdout.slice(-2000));
+    const said = JSON.parse(tools.stdout);
+    assert.deepEqual([said.readable, said.problems, said.notes], [true, [], []]);
+    const whole = await checkPackage(folderResolver(play));
+    assert.ok(whole.readable, JSON.stringify(whole.problems.slice(0, 5)));
+    assert.deepEqual(whole.notes, []);
+    const manifest = json(path.join(play, "experiment_package.json"));
+    assert.equal(stagingRefusal(manifest), null);
+    const hint = await (await openPackage(folderResolver(play))).hint();
+    assert.equal(hint.status, "read");
+    assert.deepEqual([hint.opening.run_id, hint.opening.time_s, hint.opening.centre_on, hint.opening.fields_drawn.map((item) => [item.field_id, item.drawn])], [RUN, 0, null, [["glucose", ["volume"]]]]);
+
+    const view = json(path.join(folder, "runs", RUN, "view.json")), raw = arraysOf(folder);
+    const trackOf = (id) => view.tracks.find((item) => item.track_id === id);
+    const valuesOf = (id) => raw(trackOf(id).segments[0].arrays.value);
+    const names = trackOf("swimmer-pose").entity_ids, count = names.length;
+    assert.deepEqual(view.fields.map((item) => item.field_id), world.fields);
+    const grid = view.fields[0].epochs[0].grid, [nx, ny, nz] = grid.shape, width = nx * ny * nz;
+    assert.ok(grid.shape.every((n) => n >= 16) && grid.spacing.every((h) => h === 1000), "at least 16 cells of 1 um along every axis");
+    const perCell = 1e-3; // a uM in a cell of 1 um^3, in amol
+    const uptakeTimes = raw("uptake-time").values, fieldTimes = raw("medium-time").values, place = raw("swimmer-position").values, bodyTimes = raw("bodies-time").values;
+    const cellOf = (p) => [0, 1, 2].reduce((cell, a, k) => cell + Math.min(Math.floor((p[a] - grid.low[a]) / grid.spacing[a]), grid.shape[a] - 1) * [1, nx, nx * ny][k], 0);
+    // Each field: its unit and its own range in the index, the level each swimmer met read from its saved values.
+    for (const id of world.fields) {
+      const field = view.fields.find((item) => item.field_id === id), samples = view.tracks.find((item) => item.kind === "field" && item.field_id === id);
+      assert.equal(field.quantity.unit, "uM", id);
+      assert.ok(field.label, id);
+      const values = raw(samples.segments[0].arrays.value);
+      assert.equal(values.shape.slice(1).reduce((a, b) => a * b, 1), width);
+      assert.ok(Number.isFinite(values.chunk.value_min) && values.chunk.value_max > values.chunk.value_min, `${id}: its own range`);
+      const met = view.tracks.find((item) => item.kind === "quantity" && item.quantity.sampled_from?.field_id === id);
+      assert.ok(met, `the level met of ${id}`);
+      assert.deepEqual(met.entity_ids, names);
+      const metValues = raw(met.segments[0].arrays.value).values;
+      let checked = 0;
+      for (const [k, t] of fieldTimes.entries()) {
+        const r = uptakeTimes.indexOf(t), n = bodyTimes.indexOf(t);
+        for (let b = 0; b < count; b += 1) {
+          const want = values.values[k * width + cellOf(place.subarray(3 * (n * count + b), 3 * (n * count + b) + 3))];
+          assert.ok(Math.abs(metValues[r * count + b] - want) <= 1e-9 * Math.max(1, Math.abs(want)), `${id} met by ${names[b]} at ${t} s`);
+          checked += 1;
+        }
+      }
+      assert.ok(checked > 0);
+    }
+    // Each field's books: the saved field's sum is the toy's own sum of the medium (`inMedium`) to the 32-bit rounding of
+    // its values, and each row of the exchange is what the swimmers' totals (`held`) gained.
+    const books = (fieldId, held, inMedium, exchangeId) => {
+      const field = raw(view.tracks.find((item) => item.kind === "field" && item.field_id === fieldId).segments[0].arrays.value).values;
+      for (const [k, t] of fieldTimes.entries()) {
+        const r = uptakeTimes.indexOf(t), saved = kahan(field, k * width, (k + 1) * width) * perCell, toy = inMedium[r];
+        assert.ok(r >= 0 && Math.abs(saved - toy) <= 1e-7 * toy + 1e-12, `${fieldId}'s saved sum at ${t} s: ${saved} against ${toy}`);
+      }
+      const exchange = trackOf(exchangeId).segments[0].arrays, amount = raw(exchange.amount), valid = raw(exchange.validity).values, slots = amount.shape[2];
+      for (let r = 0; r < uptakeTimes.length; r += 1) {
+        for (let b = 0; b < count; b += 1) {
+          assert.equal(valid[r * count + b], r === 0 ? 0 : 1, "only the exchange's first row is masked");
+          if (r === 0) continue;
+          const moved = kahan(amount.values, (r * count + b) * slots, (r * count + b + 1) * slots), gained = held.values[r * count + b] - held.values[(r - 1) * count + b];
+          assert.ok(moved >= 0 && Math.abs(moved - gained) <= 1e-12 * Math.max(1, held.values[r * count + b]), `${exchangeId}: swimmer ${b} row ${r}: ${moved} moved, ${gained} gained`);
+        }
+      }
+    };
+    // The glucose: what the medium has plus what the swimmers hold is the start, to rounding of the toy's own sums.
+    const left = valuesOf("glucose-left").values, stock = valuesOf("stock");
+    for (let r = 0; r < uptakeTimes.length; r += 1) assert.ok(Math.abs(left[r] + kahan(stock.values, r * count, (r + 1) * count) - left[0]) <= 1e-10 * left[0], `glucose at ${uptakeTimes[r]} s`);
+    books("glucose", stock, left, "uptake");
+    assert.ok(left.at(-1) < left[0], "the swimmers take some glucose");
+    if (world.fields.includes("product")) {
+      // The product: what the swimmers gave is what the medium has and what broke down, and nothing at the start.
+      const given = valuesOf("given"), made = valuesOf("product-made").values, broken = valuesOf("product-broken").values;
+      for (let r = 0; r < uptakeTimes.length; r += 1) assert.ok(Math.abs(kahan(given.values, r * count, (r + 1) * count) - made[r] - broken[r]) <= 1e-10 * Math.max(1, made[r] + broken[r]), `product at ${uptakeTimes[r]} s`);
+      books("product", given, made, "release");
+      assert.deepEqual([made[0], broken[0], made.at(-1) > 0, broken.at(-1) > 0], [0, 0, true, true]);
+      assert.deepEqual(trackOf("release").amount.positive, "to_field");
+    }
+    // The words: invented, not a result, not the engine's; every piece and kind in the example namespace.
+    const words = json(path.join(folder, "experiment_package.json"));
+    assert.match(words.experiment.title, /invented numbers/);
+    assert.match(words.experiment.description, /not a run of Cells' engine and not a result/);
+    for (const entry of view.detail.physical_approximation) {
+      assert.match(entry.says, /^Invented/, entry.id);
+      for (const piece of entry.pieces ?? []) assert.match(piece.id, /^example\./, piece.id);
+      for (const item of entry.parameters ?? []) assert.match(item.source, /^Invented: /, item.parameter_id);
+    }
+  });
+}
