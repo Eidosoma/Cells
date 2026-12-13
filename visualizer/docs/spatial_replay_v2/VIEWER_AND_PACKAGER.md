@@ -912,7 +912,7 @@ with a model, the silhouette is drawn first and the whole cell follows. For the 
 | Level | From | What is drawn |
 | --- | --- | --- |
 | `far` | the start | A silhouette: the envelope's outside as one form, lit as the cell is, in the colour found so that it comes to the tone a whole cell comes to on the screen just above the size where the level changes (measured, 19.12; in the membrane's teal before), each thread a line one pixel wide |
-| `whole` | the rod 36 pixels long | The whole cell as the Scope view draws it to scale, uncut; each thread still a line |
+| `whole` | the rod 36 pixels long | The whole cell as the Scope view draws it to scale, uncut, its finest pieces lighter, its envelope's shells each in one pass and its ribosomes and chromosome one draw for every body (19.12); each thread still a line |
 | `near` | the rod 125 pixels long, where a thread is about a pixel and a half wide | The whole cell, each part in the detail its size on the screen asks for (19.12: as at `whole` while small, the full cell from about 800 pixels), each thread a tube to scale |
 | `motor` | the machine's widest part 24 pixels across, at the body's nearest foot, for a body drawn whole whose entry names its organism (section 17.6) | The whole cell, each thread a tube to scale beginning where the machine ends, and at each foot the machine its species' file names, drawn from the machine's own file in place of the drum |
 
@@ -5279,6 +5279,51 @@ the viewer's model, 1440 by 900):
 The public example's opening asks 29 of its bodies for the whole level; on origin/main four of its one form could be,
 the rest drawn far. Its cost now is the whole level's draws, about eleven a body (step 3: one draw per kind across
 bodies).
+
+**What a frame costs with many bodies whole (point C).** Measured first, at the same still camera, three rounds, with
+one kind of thing at a time left out of the picture (moved to a layer the camera does not draw), the renderer's own
+time on the processor timed in the page round its draw (no observer). Frames come at the display's refresh: origin/main's
+16.6 ms is its floor. On the public example's opening (29 whole) the frame was 31 to 36 ms in 328 draws: left out,
+the envelope's glass brought it to 19 to 20 ms and 125 draws (the renderer's time from 14 to 18 ms to 3.2 to 3.7), the
+ribosomes to 24 to 28, the hairs to 27 to 28, every other kind (the chromosome, the messenger threads, the threads, the
+far forms, the field, the outline, the words over the picture, the finishing passes) within the frame's own spread;
+the script outside the renderer 0.02 to 0.1 ms. On the demonstration's "box" (32 whole) the same: 36 to 39 ms, 22 to 23
+without the glass, 25 to 28 without the ribosomes. The glass was seven draws a body: the membrane and two shells,
+each seen through from both sides and so drawn twice by three.js, its back and then its front, sorted far to near
+with every other body's, so that its material changed at nearly every draw (about 55 microseconds a draw on the
+processor), and a form a press finds the chromatin by in the Scope view, drawn with no colour and no depth.
+
+What changed, at the whole level only (near, every body is drawn as before):
+- each shell of the envelope is drawn from both sides in one pass (`envelopeOf`, its own material, `forceSinglePass`),
+  three draws a body, not six, each body still its own draw so that the glass is drawn far to near where bodies
+  overlap;
+- each form's ribosomes at their lightest (four-faced) are one draw for every body drawn so, one a subunit
+  (`crowdOf`): every piece's tetrahedron set once at its place in the cell, in its colour, flat as it was, and that
+  form drawn once for each body by its row of the whole cells' placings (`aSpRow`, an instance each, written where the
+  bodies drawn so change: `crowdRows`); the chromosome's light tube likewise (`crowdOne`). What is seen through stays a
+  draw a body;
+- a form that draws nothing, no colour and no depth, is not drawn (the chromatin's press form: nothing presses it in
+  the model).
+
+Alternated, three rounds each, a frame's median of 30, 1440 by 900, the load 3 to 5:
+
+| | origin/main `7813b80b9` | `92b0db32f` | Now |
+| --- | ---: | ---: | ---: |
+| Public example's opening, still | 10 draws, 15.8 to 17.6 ms | 328 draws, 31.9 to 36.3 ms | 128 draws, 17.6 to 20.2 ms |
+| The demonstration's "box", still | 401 draws, 36.5 to 50.2 ms (6 near) | 360 draws, 35.0 to 39.7 ms | 160 draws, 21.0 to 23.3 ms |
+| Public example's opening, playing | 16.5 to 18.6 ms | | 17.7 to 18.9 ms |
+| The demonstration's "box", playing | 52.8 to 58.5 ms | | 35.2 to 38.3 ms |
+
+The box played is still two refreshes: the lens's own step there is about 6 ms (the bodies placed, 3.4 ms of it,
+1.8 ms the model's; the field's and the rest's, 2.8 ms) and the renderer's about 11 ms. Not brought down here.
+
+Nothing visible moved: the whole cells' middles on the "box" (eight bodies, 7 by 7 pixels each) #5578a3 before and
+after in the light theme, #5d7ca5 and #5d7ca4 in the dark, #5a7ca4 without the field; the followed body at the
+demonstration's opening #5780a5 both; over the whole picture a mean of 0.01 to 0.03 levels apart, at most 22 at a few
+edges (1,092 of 1,170,720 pixels past 8 on the "box"), and two bodies that overlap drawn in the same order (a pair of
+crops). Held by the Node test of 32 bodies (the three shells each in one pass at the whole level and in two near,
+planted two passes; the ribosomes and the chromosome of every body whole in three draws and none by a slot, every
+piece kept, planted the crowds' rows not written; no slot draws a form that draws nothing).
 
 **A far body, and a body seen from a preset (point 4).** A far body was one solid form in the membrane's teal beside
 glassy whole cells, and a body changed colour as it crossed the size where the level changes. It is still one form (the

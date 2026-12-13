@@ -656,6 +656,9 @@ export class RodBacterium extends BodyModel {
     form.template.updateMatrixWorld(true);
     zone.root.traverse((object) => {
       if (!(object.isMesh || object.isLine || object.isPoints)) return;
+      // What draws nothing (a form a press in the Scope view finds the chromatin by, no colour and no depth) is not drawn:
+      // nothing presses it here, and it was a draw a body for no mark (VIEWER_AND_PACKAGER.md, section 19.12).
+      if ([].concat(object.material ?? []).every((material) => material.colorWrite === false && material.depthWrite === false)) return;
       const many = manyOf(object, object.matrixWorld, slot === null ? form.placings : form.wholePlacings, slot);
       if (!many) return;
       group.add(many);
@@ -674,8 +677,113 @@ export class RodBacterium extends BodyModel {
         group.add(tier.mesh);
         form.wholeSets[slot].push(tier.mesh);
       }
-      form.tiers[slot].push({ meshes: tiers.map((tier) => tier.mesh), from: tiers.map((tier) => tier.from), shown: -1 });
+      const entry = { meshes: tiers.map((tier) => tier.mesh), from: tiers.map((tier) => tier.from), shown: -1 };
+      // Many small pieces at their lightest, and an opaque form's lightest (the chromosome's): every body's in one draw
+      // (crowdOf), not a draw a body. What is seen through stays a draw a body, drawn from far to near.
+      if (tiers.length >= 3 || (tiers[0].mesh && !many.material.transparent && !object.isInstancedMesh)) entry.crowd = this.crowdOf(form, object, many, group);
+      form.tiers[slot].push(entry);
     });
+  }
+
+  /**
+   * Every body's small pieces of one kind (the ribosomes' subunits) at their lightest, four-faced (detailOf), in one draw
+   * for all the form's bodies drawn so (VIEWER_AND_PACKAGER.md, section 19.12): the pieces' four-faced forms set once in
+   * one form, each at its piece's place and in its piece's colour, flat as they were, and that form drawn once for each
+   * such body by its row of the whole cells' placings (`aSpRow`, one an instance, written where the bodies drawn so
+   * change: crowdRows). A draw a body of some 6,800 forms of four faces each kept the graphics card waiting.
+   */
+  crowdOf(form, object, many, group) {
+    const crowds = (form.crowds ??= new Map());
+    if (crowds.has(object)) return crowds.get(object);
+    if (!object.isInstancedMesh) return this.crowdOne(form, object, many, group);
+    const tetra = form.lightGeometries.get(object)[0].geometry, pieces = object.count, local = object.matrixWorld;
+    // A four-faced form's four corners (its faces flat: the material draws each face by its own slope).
+    const corners = [], p = tetra.attributes.position;
+    for (let i = 0; i < p.count; i += 1) {
+      const v = new T.Vector3().fromBufferAttribute(p, i);
+      if (!corners.some((c) => c.distanceToSquared(v) < 1e-18)) corners.push(v);
+    }
+    const faces = [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]], n = corners.length;
+    const position = new Float32Array(3 * n * pieces), color = new Float32Array(3 * n * pieces), index = new Uint32Array(12 * pieces);
+    const m = new T.Matrix4(), own = new T.Matrix4(), v = new T.Vector3(), c = new T.Color(1, 1, 1), middle = new T.Vector3();
+    for (const corner of corners) middle.add(corner);
+    middle.divideScalar(n);
+    for (let k = 0; k < pieces; k += 1) {
+      object.getMatrixAt(k, own);
+      m.multiplyMatrices(local, own);
+      if (object.instanceColor) object.getColorAt(k, c);
+      for (let i = 0; i < n; i += 1) {
+        v.copy(corners[i]).applyMatrix4(m).toArray(position, 3 * (k * n + i));
+        c.toArray(color, 3 * (k * n + i));
+      }
+      // Each face wound outwards, as the form's own were.
+      for (let f = 0; f < 4; f += 1) {
+        const [a, b, d] = faces[f], ab = corners[b].clone().sub(corners[a]), ad = corners[d].clone().sub(corners[a]), out = corners[a].clone().sub(middle);
+        const outward = ab.cross(ad).dot(out) > 0;
+        index.set(outward ? [k * n + a, k * n + b, k * n + d] : [k * n + a, k * n + d, k * n + b], 12 * k + 3 * f);
+      }
+    }
+    const geometry = new T.InstancedBufferGeometry();
+    geometry.setIndex(new T.BufferAttribute(index, 1));
+    geometry.setAttribute("position", new T.BufferAttribute(position, 3));
+    geometry.setAttribute("color", new T.BufferAttribute(color, 3));
+    const rows = new T.InstancedBufferAttribute(new Float32Array(form.slots.length), 1);
+    rows.setUsage(T.DynamicDrawUsage);
+    geometry.setAttribute("aSpRow", rows);
+    geometry.instanceCount = 0;
+    const from = many.material, material = from.clone();
+    material.onBeforeCompile = from.onBeforeCompile;
+    material.customProgramCacheKey = from.customProgramCacheKey;
+    material.vertexColors = Boolean(object.instanceColor);
+    material.flatShading = true;
+    const mesh = new T.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    mesh.raycast = noRaycast;
+    mesh.renderOrder = many.renderOrder;
+    mesh.castShadow = many.castShadow;
+    mesh.receiveShadow = many.receiveShadow;
+    if (many.customDepthMaterial) mesh.customDepthMaterial = many.customDepthMaterial;
+    mesh.visible = false;
+    mesh.userData.crowd = true;
+    group.add(mesh);
+    const crowd = { mesh, rows, from, n: 0, pieces };
+    crowds.set(object, crowd);
+    return crowd;
+  }
+
+  /** A crowd of one opaque form at its lightest (crowdOf): its lighter faces set once where the form stands in the cell, drawn once for each body drawn so. */
+  crowdOne(form, object, many, group) {
+    const light = form.lightGeometries.get(object)[0].geometry, made = light.clone().applyMatrix4(object.matrixWorld), geometry = new T.InstancedBufferGeometry();
+    if (made.index) geometry.setIndex(made.index);
+    for (const name of ["position", "normal"]) if (made.attributes[name]) geometry.setAttribute(name, made.attributes[name]);
+    const rows = new T.InstancedBufferAttribute(new Float32Array(form.slots.length), 1);
+    rows.setUsage(T.DynamicDrawUsage);
+    geometry.setAttribute("aSpRow", rows);
+    geometry.instanceCount = 0;
+    const from = many.material, material = from.clone();
+    material.onBeforeCompile = from.onBeforeCompile;
+    material.customProgramCacheKey = from.customProgramCacheKey;
+    const mesh = new T.Mesh(geometry, material);
+    for (const key of ["frustumCulled", "raycast", "renderOrder", "castShadow", "receiveShadow", "customDepthMaterial"]) mesh[key] = many[key];
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    mesh.userData.crowd = true;
+    group.add(mesh);
+    const crowd = { mesh, rows, from, n: 0 };
+    form.crowds.set(object, crowd);
+    return crowd;
+  }
+
+  /** Which bodies each crowd of a form draws (crowdOf): those whose pieces of its kind are at their lightest now. */
+  crowdRows(form) {
+    if (!form.crowds) return;
+    for (const crowd of form.crowds.values()) crowd.n = 0;
+    for (let slot = 0; slot < form.slots.length; slot += 1) for (const entry of form.tiers[slot]) if (entry.crowd && entry.shown === 0) entry.crowd.rows.array[entry.crowd.n++] = slot;
+    for (const crowd of form.crowds.values()) {
+      crowd.mesh.geometry.instanceCount = crowd.n;
+      crowd.mesh.visible = crowd.n > 0;
+      crowd.rows.needsUpdate = true;
+    }
   }
 
   /**
@@ -700,8 +808,13 @@ export class RodBacterium extends BodyModel {
     let kinds = made.get(object);
     if (kinds === undefined) {
       kinds = null;
-      const triangles = (g.index ? g.index.count : g.attributes.position.count) / 3;
-      if (object.isInstancedMesh && object.count >= 300) {
+      const triangles = (g.index ? g.index.count : g.attributes.position.count) / 3, glass = [].concat(object.material)[0];
+      if (object.isMesh && !object.isInstancedMesh && (object.renderOrder === 6 || object.renderOrder === 7) && glass?.transparent && glass.side === T.DoubleSide) {
+        // The envelope's glass at the whole level (a body at most 125 pixels long): each of its three shells drawn from
+        // both sides in one pass, in a material of its own (envelopeOf), not in two, its back and then its front; near,
+        // each in its two passes as the Scope view draws it.
+        kinds = [{ geometry: g, material: "envelope", from: 0, lod: "whole" }, { geometry: null, from: 0, lod: "near" }];
+      } else if (object.isInstancedMesh && object.count >= 300) {
         g.computeBoundingSphere();
         const middle = g.boundingSphere.center, surface = surfaceOf(g), across = (2 * g.boundingSphere.radius * scale) / cell;
         // A regular four-faced form of circumradius R has a surface of 8 R^2 / sqrt(3); an eight-faced one, 4 sqrt(3) R^2;
@@ -724,7 +837,24 @@ export class RodBacterium extends BodyModel {
       }
       made.set(object, kinds);
     }
-    return kinds && kinds.map((kind) => ({ mesh: kind.geometry === null ? many : kind.geometry === "none" ? null : this.lighter(kind.geometry, many, slot), from: kind.from, lod: kind.lod }));
+    return kinds && kinds.map((kind) => ({ mesh: kind.geometry === null ? many : kind.geometry === "none" ? null : this.lighter(kind.geometry, many, slot, kind.material === "envelope" ? this.envelopeOf(form, many.material) : many.material), from: kind.from, lod: kind.lod }));
+  }
+
+  /**
+   * A shell of a form's envelope at the whole level (detailOf): the shell's own material, placed as it is, both its
+   * sides drawn in one pass (three.js draws a see-through form seen from both sides in two, its back and then its front:
+   * at the whole level 203 draws of 328 on the public example's opening, and most of its frame,
+   * VIEWER_AND_PACKAGER.md, section 19.12), its colours set with the shell's own (dressed). One for every slot of the form.
+   */
+  envelopeOf(form, from) {
+    const glass = (form.envelope ??= new Map());
+    if (glass.has(from)) return glass.get(from);
+    const own = from.clone();
+    own.onBeforeCompile = from.onBeforeCompile;
+    own.customProgramCacheKey = from.customProgramCacheKey;
+    own.forceSinglePass = true;
+    glass.set(from, own);
+    return own;
   }
 
   /**
@@ -760,12 +890,12 @@ export class RodBacterium extends BodyModel {
   }
 
   /** A lighter drawing of `many` (an object of a slot's whole cell): `light`'s faces at this slot's row, with the full drawing's own pieces and colours (nothing of them copied). */
-  lighter(light, many, slot) {
+  lighter(light, many, slot, material = many.material) {
     const geometry = new T.BufferGeometry();
     if (light.index) geometry.setIndex(light.index);
     for (const [name, attribute] of Object.entries(light.attributes)) geometry.setAttribute(name, attribute);
     geometry.setAttribute("aSpRow", new T.BufferAttribute(new Float32Array(light.attributes.position.count).fill(slot), 1));
-    const mesh = new T.InstancedMesh(geometry, many.material, 1);
+    const mesh = new T.InstancedMesh(geometry, material, 1);
     mesh.instanceMatrix = many.instanceMatrix;
     if (many.instanceColor) mesh.instanceColor = many.instanceColor;
     mesh.count = many.count;
@@ -796,7 +926,8 @@ export class RodBacterium extends BodyModel {
       if (k === entry.shown && !always) continue;
       changed ||= k !== entry.shown;
       entry.shown = k;
-      entry.meshes.forEach((mesh, j) => mesh && (mesh.visible = j === k && Boolean(mesh.userData.base)));
+      // (The lightest of a kind drawn in a crowd for every body is not drawn by the slot: crowdRows.)
+      entry.meshes.forEach((mesh, j) => mesh && (mesh.visible = j === k && !(j === 0 && entry.crowd) && Boolean(mesh.userData.base)));
     }
     return changed;
   }
@@ -808,12 +939,15 @@ export class RodBacterium extends BodyModel {
   detail() {
     let changed = false;
     for (const form of this.forms) {
+      let tiers = false;
       for (let slot = 0; slot < form.slots.length; slot += 1) {
         const b = form.slots[slot];
         if (!(b >= 0 && this.bodyShown[b] === 1)) continue;
-        if (this.bodyLevel[b] > 1 && this.bodyLevel[b] < MOTOR_LEVEL) changed = this.showTiers(form, slot, b) || changed;
+        if (this.bodyLevel[b] > 1 && this.bodyLevel[b] < MOTOR_LEVEL) tiers = this.showTiers(form, slot, b) || tiers;
         changed = this.hairStrength(form, slot, b) || changed; // its hairs as strong as they are wide on the screen
       }
+      if (tiers) this.crowdRows(form);
+      changed ||= tiers;
     }
     return changed;
   }
@@ -1366,6 +1500,7 @@ export class RodBacterium extends BodyModel {
         this.showTiers(form, slot, shown ? b : -1, true);
         this.hairStrength(form, slot, shown ? b : -1);
       }
+      this.crowdRows(form);
       // A level in each body's cytoplasm, filled to its share of the scale, in its colour.
       let filled = 0;
       for (let j = 0; j < bodies.length; j += 1) {
@@ -1758,6 +1893,28 @@ export class RodBacterium extends BodyModel {
   dressed() {
     super.dressed();
     for (const material of this.farTones ?? []) material.color.set(FAR_TONE[this.dark ? "dark" : "light"]); // after the part's own colours
+    // Each crowd of small pieces (crowdOf) as its pieces' own material now is.
+    for (const form of this.forms) {
+      for (const crowd of form.crowds?.values() ?? []) {
+        const own = crowd.mesh.material, from = crowd.from;
+        own.color.copy(from.color);
+        own.emissive?.copy(from.emissive);
+        own.opacity = from.opacity;
+        own.transparent = from.transparent;
+        own.depthWrite = from.depthWrite;
+      }
+    }
+    // Each shell of a form's envelope at the whole level (envelopeOf) as the shell's own material now is.
+    for (const form of this.forms) {
+      for (const [from, own] of form.envelope ?? []) {
+        own.color.copy(from.color);
+        own.emissive?.copy(from.emissive);
+        own.transparent = from.transparent;
+        own.depthWrite = from.depthWrite;
+        own.opacity = from.opacity;
+        own.visible = from.visible;
+      }
+    }
     // Each slot's hairs (hairOf) as the form's hairs now are, at their strength on the screen.
     for (const form of this.forms) {
       for (const hair of form.hairSlots ?? []) {
@@ -2052,7 +2209,9 @@ export class RodBacterium extends BodyModel {
     this.threadForm?.dispose();
     this.hullTube?.dispose();
     this.markTube?.dispose();
-    for (const form of this.forms) for (const kinds of form.lightGeometries?.values() ?? []) for (const kind of kinds ?? []) if (kind.geometry && kind.geometry !== "none") kind.geometry.dispose();
+    for (const form of this.forms) for (const kinds of form.lightGeometries?.values() ?? []) for (const kind of kinds ?? []) if (kind.geometry && kind.geometry !== "none" && kind.material !== "envelope") kind.geometry.dispose();
+    for (const form of this.forms) for (const own of form.envelope?.values() ?? []) own.dispose();
+    for (const form of this.forms) for (const crowd of form.crowds?.values() ?? []) (crowd.mesh.geometry.dispose(), crowd.mesh.material.dispose());
     for (const form of this.forms) for (const hair of form.hairSlots ?? []) hair?.mesh.material.dispose();
     for (const placings of [this.threads, this.footings, this.motorTurns, this.motorFeet, this.sheathRows, ...this.forms.map((form) => form.placings)]) placings?.dispose();
     super.dispose();
