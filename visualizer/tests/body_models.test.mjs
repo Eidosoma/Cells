@@ -20,7 +20,7 @@ import * as T from "three";
 import { CONVENTION, bindByConvention, placeOf } from "../src/bodies/binding.js";
 import { BodyModel, FAINT, PLACE_DISPLAYS } from "../src/bodies/body_model.js";
 import { BODY_MODELS, bodyChoice, bodyChoices } from "../src/bodies/registry.js";
-import { FAR_INSIDE, RodBacterium } from "../src/bodies/rod_bacterium.js";
+import { FAR_HUE, RodBacterium } from "../src/bodies/rod_bacterium.js";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { BodyChoice, BodyScene, ILLUSTRATION, STATE_TONE, stateKey } from "../src/lenses/spatial_body.js";
 import { CATEGORY, sequenceStops } from "../src/lenses/spatial_colour.js";
@@ -472,25 +472,17 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
   };
   assert.equal(meshes(), 0);
   model.setLevel(at(30));
-  // The silhouette is the cell as it reads from afar (VIEWER_AND_PACKAGER.md, section 19.12): the membrane's glass round
-  // its inside, two forms.
-  assert.deepEqual([model.levelId, meshes()], ["far", 6], "the silhouette's two forms, one line for all five threads, and one form each that a press chooses the rod, each of the five threads and the picture's own parts by");
-  // Its look: the membrane's own glass as the whole level draws it (see-through, writing no depth, both sides), round an
-  // inside in its ribosomes' tone at FAR_INSIDE; never one solid form (the look before, a teal capsule). Planted: the
-  // solid form, found.
-  const farMaterials = () => {
+  assert.deepEqual([model.levelId, meshes()], ["far", 5], "one silhouette, one line for all five threads, and one form each that a press chooses the rod, each of the five threads and the picture's own parts by");
+  // Its tone (VIEWER_AND_PACKAGER.md, section 19.12): what fills a whole cell, its ribosomes' (FAR_HUE), not the
+  // membrane's teal (the look before, beside glassy whole cells). Planted: the membrane's teal, found.
+  const farHues = () => {
     const found = [];
-    model.layer("silhouette").traverse((object) => object.isMesh && !(object.material.colorWrite === false) && found.push(object.material));
+    model.layer("silhouette").traverse((object) => object.isMesh && !(object.material.colorWrite === false) && found.push(object.material.userData.hue ?? null));
     return found;
   };
-  const farLook = () => {
-    const found = farMaterials();
-    const glass = found.filter((m) => m.transparent && m.depthWrite === false && m.side === T.DoubleSide && m.opacity < 1), inside = found.filter((m) => m.transparent && Math.abs(m.opacity - FAR_INSIDE) < 1e-9);
-    return found.length === 2 && glass.length === 1 && inside.length === 1;
-  };
-  assert.ok(farLook(), `a far body: the membrane's glass round its inside ${JSON.stringify(farMaterials().map((m) => [m.type, m.transparent, m.opacity, m.depthWrite, m.side]))}`);
-  model.layer("silhouette").traverse((object) => object.isMesh && Object.assign(object.material, { transparent: false, opacity: 1, depthWrite: true }));
-  assert.equal(farLook(), false, "planted: one solid form, found");
+  assert.deepEqual(farHues(), [FAR_HUE], "a far body in the tone a whole cell reads in");
+  model.layer("silhouette").traverse((object) => object.isMesh && (object.material.userData.hue = "bioMembrane"));
+  assert.notDeepEqual(farHues(), [FAR_HUE], "planted: the membrane's teal, found");
   model.setLevel(at(45));
   assert.equal(model.levelId, "whole");
   assert.equal(at(34), 1, "just under the level's size, it holds");

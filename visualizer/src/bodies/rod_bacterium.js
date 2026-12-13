@@ -78,8 +78,9 @@ const LINE_BASE = 0.85; // how opaque a thread drawn as a line is, as the Scope 
 // softly at its angle at that instant (never less than SOFT_THREAD of its opacity), so that a still at true speed reads
 // as a cell with its bundle behind it. Both the picture's own.
 const SHEATH_GLASS = 0.18;
-/** How opaque the inside of a far body is drawn (buildSilhouette): enough that its tone reads through the membrane's glass. */
-export const FAR_INSIDE = 0.55;
+/** The tone a far body is drawn in (buildSilhouette): what fills a whole cell, its ribosomes', a little lighter. */
+export const FAR_HUE = "bioRibosome";
+const FAR_SHADE = 0.25;
 const SOFT_THREAD = 0.4;
 /** How many bodies of a form are drawn whole at once at most: the nearest of those whose size on the screen asks for it (the picture's own bound; 4 before section 19.11, which left 28 of 32 bodies of one length silhouettes). */
 export const WHOLE_SLOTS = 64;
@@ -690,19 +691,16 @@ export class RodBacterium extends BodyModel {
 
 
   /**
-   * Far off: each cell as the whole cell reads from afar, smaller (VIEWER_AND_PACKAGER.md, section 19.12): the cell
-   * membrane's own glass shell, as the whole level draws it, round a body in the tone of what fills it (its ribosomes'),
-   * so that a far body and a whole one read as one cell at two sizes; no longer one solid form in the membrane's tone.
+   * Far off: each cell in the tone a whole cell reads in from afar, smaller (VIEWER_AND_PACKAGER.md, section 19.12): one
+   * solid form of its envelope's outside, as before, in the tone of what fills the cell (its ribosomes', FAR_HUE, lighter
+   * by FAR_SHADE) and with a light rim as the membrane's glass has, so that a far body and a whole one read as one cell
+   * at two sizes; no longer in the membrane's teal. One form a body, as before: the far level costs what it did.
    */
   buildSilhouette() {
     const group = this.innerOf("silhouette");
     for (const form of this.forms) {
-      const { zone, ctx } = this.cellZone(form, "silhouette"), membrane = ctx.part("membrane"), layout = form.layout;
-      const inside = new T.Mesh(shellSolid(layout, -0.4 * Math.max(0, layout.BEVEL)), membrane.material({ hue: "bioRibosome", opacity: FAR_INSIDE, roughness: 0.42, depthWrite: false, rim: 0.3 }));
-      inside.renderOrder = 5;
-      inside.userData.farInside = true;
-      membrane.add(inside);
-      membrane.add(membraneShell(layout, membrane, { clip: false }));
+      const { zone, ctx } = this.cellZone(form, "silhouette"), membrane = ctx.part("membrane");
+      membrane.add(new T.Mesh(shellSolid(form.layout, form.outermost), membrane.material({ hue: FAR_HUE, shade: FAR_SHADE, roughness: 0.35, rim: 0.6 })));
       this.drawMany(form, zone, group);
     }
     this.buildProxy();

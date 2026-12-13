@@ -36,6 +36,9 @@ const NOTES = [
   { when: (p) => p.example, says: (p) => `${p.example}.`, plain: true, coloured: true },
   { when: (p) => p.view.reading, says: "Reading the range of the quantity chosen.", plain: true },
   { when: (p) => p.carried || p.colouredShapes.some((shape) => shape.origin?.kind === "illustrative" && !kindOf(shape).mark), says: "A coloured illustration: its colour is the recorded quantity, its form an illustration.", coloured: true },
+  // A model's envelope coloured as a see-through tint over its cell (VIEWER_AND_PACKAGER.md, section 19.12): its pixels
+  // are the key's colour mixed with the cell under it, and the legend says so.
+  { when: (p) => p.tinted, says: "On a body drawn by the viewer's model the colour is a see-through tint over its cell, which stays drawn under it: the cell's own tones show through the colour.", coloured: true },
   { when: (p) => p.all.some((shape) => shape.origin?.kind === "illustrative"), says: "An illustration is drawn for context: the run records its motion and quantities, not its form.", plain: true },
   { when: (p) => p.view.traced, says: "No shape is recorded: the card traces each value, broken at a missing sample or a boundary.", plain: true },
   { when: (p) => p.overlaid, says: (p) => `The two runs are drawn in one space, about one origin, each in its own tone: the package says that their coordinates are shared.${p.overlaid.factor !== 1 ? ` The second run's lengths are brought from ${p.overlaid.units[1]} to ${p.overlaid.units[0]}.` : ""}`, plain: true },
@@ -139,6 +142,7 @@ export function legendOf(view) {
     colouredShapes: colouring ? scenes.flatMap((scene) => scene.shapes.filter((shape, i) => scene.covered[i])) : [],
     // A model takes the colour at the place of the port the quantity is recorded for: a coloured illustration.
     carried: Boolean(colouring && model) && scenes.some((scene) => scene.body && placeOf(scene.body.binding, colouring.track)),
+    tinted: Boolean(colouring && model) && scenes.some((scene) => scene.body?.model?.carrier === "body" && scene.body.model.skinned),
     seeThrough,
     junctions,
     arrows,
