@@ -16,7 +16,9 @@
 // the owner's tool of its folders (tools/unlisted_experiment.mjs), and the example server's route of it.
 // No browser and no world: about 1 second, and some 10 seconds more for the packages (the packager, and the two validators
 // on each case that reaches them), and some 6 more for the package a maker makes and the release that does not list it
-// (11 s for the packages' test at a load of 50).
+// (11 s for the packages' test at a load of 50). And the caches a staging keeps: packages kept by every file they were
+// made from (a maker and a source package made, kept, and made again after each of three changes: about 5 s), and
+// compressed copies kept by their file's bytes (three more stagings of the small release: under a second).
 //
 //   node --test tests/stage_site.test.mjs
 
@@ -354,6 +356,32 @@ test("compressed copies unpack to their files, and the retention lists what lies
       if (file.br) assert.deepEqual(zlib.brotliDecompressSync(await readFile(path.join(release, `${file.path}.br`))), raw, file.path);
       if (file.gz) assert.deepEqual(zlib.gunzipSync(await readFile(path.join(release, `${file.path}.gz`))), raw, file.path);
     }
+    // Kept copies (--compress-cache): staged twice from a cache of them, then once with one byte of a file changed. Each
+    // file's copies are the same bytes as a staging without the cache makes of the same file; the second staging takes
+    // from the cache every copy of a file whose bytes it compressed before; the changed file is compressed anew.
+    const cache = path.join(folder, "compressed"), said = [];
+    const counted = (lines) => lines.map((line) => /; (\d+) files' copies kept from an earlier staging, (\d+) compressed\)/.exec(line)).filter(Boolean).map((match) => [Number(match[1]), Number(match[2])]).at(-1);
+    const copiesOf = async (id, files) => Object.fromEntries(await Promise.all(files.filter((file) => file.br || file.gz).map(async (file) => [file.path, [file.sha256, file.br ? sha(await readFile(path.join(site, "r", id, `${file.path}.br`))) : null, file.gz ? sha(await readFile(path.join(site, "r", id, `${file.path}.gz`))) : null]])));
+    const plain = Object.fromEntries(Object.values(await copiesOf("v1", record.files)).map(([raw, br, gz]) => [raw, [br, gz]]));
+    const sameAsPlain = (copies) => Object.values(copies).filter(([raw]) => plain[raw]).every(([raw, br, gz]) => plain[raw][0] === br && plain[raw][1] === gz);
+    const first = await stageRelease({ staged, site, id: "k1", date: "2026-11-01", three, log: (line) => said.push(line), compress: true, compressCache: cache });
+    const cold = counted(said);
+    const second = await stageRelease({ staged, site, id: "k2", date: "2026-11-01", three, log: (line) => said.push(line), compress: true, compressCache: cache });
+    const warm = counted(said);
+    assert.equal(cold[0], 0, "a cache that holds nothing keeps nothing");
+    assert.ok(warm[0] > 0 && warm[0] + warm[1] === cold[0] + cold[1] && warm[1] < cold[1], `the second staging takes from the cache what it compressed before (cold ${cold}, warm ${warm})`);
+    for (const one of [first.record, second.record]) assert.ok(sameAsPlain(await copiesOf(one.release, one.files)), `${one.release}: the same copies as without the cache`);
+    const changedName = (await readdir(staged)).find((name) => name.endsWith(".json") && !name.startsWith("upload-"));
+    await writeFile(path.join(staged, changedName), `${await readFile(path.join(staged, changedName), "utf8")} `);
+    const third = await stageRelease({ staged, site, id: "k3", date: "2026-11-01", three, log: (line) => said.push(line), compress: true, compressCache: cache });
+    const changed = counted(said);
+    assert.equal(changed[1], warm[1] + 1, `the file with a changed byte (${changedName}) is compressed anew, and only it (warm ${warm}, changed ${changed})`);
+    const file = third.record.files.find((one) => one.path === changedName);
+    assert.ok(file && (file.br || file.gz), changedName);
+    const raw = await readFile(path.join(site, "r", "k3", changedName));
+    if (file.br) assert.deepEqual(zlib.brotliDecompressSync(await readFile(path.join(site, "r", "k3", `${changedName}.br`))), raw, changedName);
+    if (file.gz) assert.deepEqual(zlib.gunzipSync(await readFile(path.join(site, "r", "k3", `${changedName}.gz`))), raw, changedName);
+    for (const id of ["k1", "k2", "k3"]) await rm(path.join(site, "r", id), { recursive: true, force: true });
     for (const [id, date] of [["v2", "2026-11-02"], ["v3", "2026-11-03"], ["v10", "2026-11-03"]]) await stageRelease({ staged, site, id, date, three, log: quiet });
     await movePointerTo({ site, id: "v1", log: quiet });
     assert.deepEqual(await retain({ site, keep: 2, log: quiet }), { kept: ["v10", "v3"], beyond: ["v2"] });
@@ -538,6 +566,46 @@ test("a release carries exactly the site's list's packages, each the packager's 
     assert.ok(leadsTo(`${llmsLinked}\n- [${madeTitle}](${packageAddress("made")}).\n`, "made", madeTitle), "a planted line of it in llms.txt is found");
     assert.ok(leadsTo(sitemapLinked.replace("</urlset>", `  <url><loc>${packageAddress("made")}</loc></url>\n</urlset>`), "made", madeTitle), "its planted address in the sitemap is found");
     assert.deepEqual(listedPackages(listedIndex.packages.map(({ listed, ...item }) => item)).map((item) => item.id), ["made", "shaft"], "its mark taken out, the landing would list it");
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test("a package made once is kept by every file it was made from: a change to its maker, to a helper the maker imports or to a file of its source folder misses the cache, and a kept package is the same bytes as one made", async () => {
+  const folder = await mkdtemp(path.join(ROOT, "out", "stage-site-kept-"));
+  try {
+    // A maker of the test's own (standing for tools/), which imports a helper beside it and the fixtures' maker, and a
+    // source package in a tree of the test's own (standing for the checkout), a copy of Milestone 0's run.
+    const makers = path.join(folder, "makers"), root = path.join(folder, "tree"), cache = path.join(folder, "cache");
+    await mkdir(makers, { recursive: true });
+    await writeFile(path.join(makers, "kept_helper.py"), 'WHICH = "heading"\n');
+    await writeFile(path.join(makers, "make_kept.py"), `import sys\nfrom pathlib import Path\nsys.dont_write_bytecode = True\nsys.path.insert(0, str(Path(__file__).resolve().parent))\nsys.path.insert(0, ${JSON.stringify(path.join(ROOT, "tools"))})\nimport kept_helper\nimport make_replay_fixtures\nsys.exit(make_replay_fixtures.main([sys.argv[1], "--only", kept_helper.WHICH]))\n`);
+    const source = path.join(root, "tests", "engine-packages", "rotor");
+    await cp(path.join(ROOT, "tests", "engine-packages", "m0-free-rotor"), source, { recursive: true });
+    const listFile = path.join(folder, "list.json");
+    await writeFile(listFile, JSON.stringify({ format: LIST_FORMAT, packages: [{ id: "kept", from: { maker: "tools/make_kept.py" } }, { id: "rotor", from: { source: "tests/engine-packages/rotor" } }] }));
+    let round = 0;
+    const make = async () => {
+      const out = path.join(folder, `out-${round++}`);
+      const made = await makeSitePackages({ list: readPackageList(listFile), out, root, makers, cache, log: quiet });
+      return { out, kept: Object.fromEntries(made.map((item) => [item.id, item.kept])) };
+    };
+    const first = await make();
+    assert.deepEqual(first.kept, { kept: false, rotor: false }, "a cache that holds nothing keeps nothing");
+    const again = await make();
+    assert.deepEqual(again.kept, { kept: true, rotor: true }, "nothing changed: both kept");
+    for (const id of ["kept", "rotor"]) assert.deepEqual(await snapshot(path.join(again.out, id)), await snapshot(path.join(first.out, id)), `${id}: the kept package is the same bytes as the one made`);
+    // Each change misses the cache for the package made from what changed, and for it alone; the next make keeps it again.
+    for (const [what, change, missed] of [
+      ["the helper the maker imports", () => writeFile(path.join(makers, "kept_helper.py"), 'WHICH = "heading"  # changed\n'), "kept"],
+      ["the maker", async () => writeFile(path.join(makers, "make_kept.py"), `${await readFile(path.join(makers, "make_kept.py"), "utf8")}# changed\n`), "kept"],
+      ["a file of the source folder", async () => writeFile(path.join(source, "experiment_package.json"), `${await readFile(path.join(source, "experiment_package.json"), "utf8")}\n`), "rotor"],
+    ]) {
+      await change();
+      const after = await make();
+      assert.deepEqual(after.kept, { kept: missed !== "kept", rotor: missed !== "rotor" }, `a change to ${what} misses the cache for ${missed} alone`);
+      assert.deepEqual((await make()).kept, { kept: true, rotor: true }, `after ${what}: kept again`);
+    }
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
