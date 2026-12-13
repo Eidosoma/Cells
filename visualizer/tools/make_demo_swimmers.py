@@ -1046,8 +1046,8 @@ def finish(folder, plan, count, swimmers, motors, positions, times, events, left
     view_from = WORDS["camera"]
     presets = [
         {"preset_id": "box", "label": WORDS["camera_label"], "frame_id": "world", "position": list(view_from), "target": [0.0, 0.0, 0.0], "up": [0.0, 0.0, 1.0]},
-        {"preset_id": "side", "label": "From the side", "frame_id": "world", "position": [0.0, -2.6 * box[1][1] - 1.2 * box[0][1], 0.0], "target": [0.0, 0.0, 0.0], "up": [0.0, 0.0, 1.0]},
-        {"preset_id": "above", "label": "From above", "frame_id": "world", "position": [0.0, -0.05 * box[0][1], 1.4 * box[0][1] + 3.0 * box[2][1]], "target": [0.0, 0.0, 0.0], "up": [0.0, 1.0, 0.0]},
+        {"preset_id": "side", "label": "From the side", "frame_id": "world", "position": [0.0, -2.6 * box[1][1] - WORDS.get("far", 1.2) * box[0][1], 0.0], "target": [0.0, 0.0, 0.0], "up": [0.0, 0.0, 1.0]},
+        {"preset_id": "above", "label": "From above", "frame_id": "world", "position": [0.0, -0.05 * box[0][1], (WORDS.get("far", 1.2) + 0.2) * box[0][1] + 3.0 * box[2][1]], "target": [0.0, 0.0, 0.0], "up": [0.0, 1.0, 0.0]},
     ]
     hints = {
         "says": WORDS["hints"],
@@ -1138,7 +1138,7 @@ WORLD_WORDS = {
         "stored": STORED,
         "events": "Only swimmer 1's events are saved (it beginning to tumble, its motors stopping and starting again); every swimmer's state and every motor's are in their tracks.",
         "hints": "Opens at the run's start on the whole long box, its glucose seen through as a volume: high along the box and falling steeply near one end, just past which the swimmers start. Invented numbers: an illustration, not a result.",
-        "camera": (40000.0, -190000.0, 90000.0), "camera_label": "The whole box",
+        "camera": (0.0, -340000.0, 170000.0), "camera_label": "The whole box", "far": 2.6,
     },
 }
 
