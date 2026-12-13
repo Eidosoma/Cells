@@ -5309,3 +5309,3606 @@ def adi_cn_3d_step_buffered_readout(
             fluxes_all[d] = _place_rows(fluxes_all[d], bp.unheld_idx, fluxes_u[d], xp=xp)
 
     return grid_out, q_tot, src_tot, sink_tot, work_tot, mag_tot, tuple(fluxes_all), ok_tot
+
+
+# ------------------------------------------------------------------ FR-84 Phase 2d increment-form kernels
+
+
+def _increment_pos_ok(n_base, d, *, xp):
+    """Exact positivity and finiteness predicate for increment-form inventory N = n_base + d > 0."""
+    n_tot = n_base + d
+    return (
+        xp.isfinite(n_base)
+        & (n_base >= 0.0)
+        & xp.isfinite(d)
+        & (d > -n_base)
+        & xp.isfinite(n_tot)
+        & (n_tot > 0.0)
+    )
+
+
+def _log_conc_increment(n_base, d, volume, *, xp):
+    """Cancellation- and warning-free ln((n_base + d) / volume) for valid n_base >= 0,
+    n_base + d > 0, and volume > 0.
+
+    Masks numerator and denominator of every inactive branch before subtraction, division, and
+    logarithm evaluation so neither NumPy nor compiled JAX emits warnings, NaNs, or non-finite
+    gradients. On the valid split branch (``n_base > 0`` and ``|d| <= 0.5 * n_base``), uses the
+    centered form ``log1p(((n_base - volume) + d) / volume)`` whenever
+    ``0.5 * volume <= n_base <= 2.0 * volume`` (Sterbenz-exact ``n_base - volume``) and
+    ``|(n_base - volume) + d| <= 0.5 * volume``, so ultra-tiny perturbations around unit
+    concentration retain exact sign and 53-bit precision across the full split domain.
+    """
+    valid_split = (n_base > 0.0) & (xp.abs(d) <= 0.5 * n_base)
+    in_sterbenz = (
+        valid_split
+        & (volume > 0.0)
+        & (0.5 * volume <= n_base)
+        & (0.5 * n_base <= volume)
+    )
+    safe_nb_c = xp.where(in_sterbenz, n_base, 1.0)
+    safe_v_c = xp.where(in_sterbenz, volume, 1.0)
+    safe_d_c = xp.where(in_sterbenz, d, 0.0)
+    diff_c = (safe_nb_c - safe_v_c) + safe_d_c
+    near_one = in_sterbenz & (xp.abs(diff_c) <= 0.5 * safe_v_c)
+    num_one = xp.where(near_one, diff_c, 0.0)
+    den_one = xp.where(near_one, safe_v_c, 1.0)
+    log_one = xp.log1p(num_one / den_one)
+
+    use_split = valid_split & (~near_one)
+    safe_nb_s = xp.where(use_split, n_base, 1.0)
+    safe_v_s = xp.where(use_split, volume, 1.0)
+    safe_d_s = xp.where(use_split, d, 0.0)
+    log_split = _safe_log_ratio(safe_nb_s, safe_v_s, xp=xp) + xp.log1p(safe_d_s / safe_nb_s)
+
+    n_tot = n_base + d
+    use_gen = ~valid_split
+    safe_n_g = xp.where(use_gen & (n_tot > 0.0), n_tot, 1.0)
+    safe_v_g = xp.where(use_gen & (volume > 0.0), volume, 1.0)
+    log_gen = _safe_log_ratio(safe_n_g, safe_v_g, xp=xp)
+    return xp.where(near_one, log_one, xp.where(use_split, log_split, log_gen))
+
+
+def _ideal_dF_increment_change_terms(n_base, d0, d1, volume, temperature_K, *, xp):
+    """Exact cancellation-free decomposition of F(n_base + d1; V) - F(n_base + d0; V) using
+    dd = d1 - d0 directly without bulk n_base subtraction:
+        F(n1; V) - F(n0; V) = RT * [dd * ln(n0 / V) + n0 * phi(1 + dd / n0)],
+    with exact unchanged 0.0 short-circuit and overflow-free extreme ratio tail fallback
+    (< 2^-40 or > 2^40)."""
+    pos = (
+        _increment_pos_ok(n_base, d0, xp=xp)
+        & _increment_pos_ok(n_base, d1, xp=xp)
+        & xp.isfinite(volume)
+        & (volume > 0.0)
+        & xp.isfinite(temperature_K)
+    )
+    unchanged = pos & (d1 == d0)
+
+    nb = xp.where(pos, n_base, 1.0)
+    sd0 = xp.where(pos, d0, 0.0)
+    sd1 = xp.where(pos, d1, 0.0)
+    vol = xp.where(pos, volume, 1.0)
+    dd = sd1 - sd0
+    s0 = nb + sd0
+    s1 = nb + sd1
+
+    s0_tiny = xp.where(s0 < 1e-290, s0, 0.0)
+    s1_tiny = xp.where(s1 < 1e-290, s1, 0.0)
+    inv_ratio_below = 1.0 / ideal_mixing.RATIO_BELOW  # exact 2^40
+    tiny = (s1 < s0 * ideal_mixing.RATIO_BELOW) | (
+        (s0 < 1e-290) & (s1 < 1e-290) & (s1_tiny * inv_ratio_below < s0)
+    )
+    huge = (s0 < s1 * ideal_mixing.RATIO_BELOW) | (
+        (s0 < 1e-290) & (s1 < 1e-290) & (s0_tiny * inv_ratio_below < s1)
+    )
+    extreme = tiny | huge
+
+    log_c0 = _log_conc_increment(nb, sd0, vol, xp=xp)
+    log_c1 = _log_conc_increment(nb, sd1, vol, xp=xp)
+
+    safe_s0 = xp.where(extreme, 1.0, s0)
+    safe_s1 = xp.where(extreme, 1.0, s1)
+    safe_dd = xp.where(extreme, 0.0, dd)
+
+    t1 = xp.where(extreme, s1 * (log_c1 - 1.0), dd * log_c0)
+    t2 = xp.where(
+        extreme,
+        -s0 * (log_c0 - 1.0),
+        safe_s0 * ideal_mixing.phi(safe_dd / safe_s0, safe_s1 / safe_s0, xp=xp),
+    )
+    scale = 1e-3 * R * temperature_K
+    return pos, unchanged, scale, t1, t2
+
+
+def ideal_dF_increment_change_pJ(n_base, d0, d1, volume, temperature_K, *, xp):
+    """Exact change-scale ideal free-energy change F(n_base + d1; V) - F(n_base + d0; V) (pJ)
+    eliminating O(n_base * eps) bulk cancellation across the full FP64 dynamic range."""
+    pos, unchanged, scale, t1, t2 = _ideal_dF_increment_change_terms(
+        n_base, d0, d1, volume, temperature_K, xp=xp
+    )
+    return xp.where(pos, xp.where(unchanged, 0.0, scale * (t1 + t2)), xp.nan)
+
+
+def ideal_dF_increment_change_magnitude_pJ(n_base, d0, d1, volume, temperature_K, *, xp):
+    """Absolute change-scale term magnitude of ideal_dF_increment_change_pJ for ledger bounds."""
+    pos, unchanged, scale, t1, t2 = _ideal_dF_increment_change_terms(
+        n_base, d0, d1, volume, temperature_K, xp=xp
+    )
+    return xp.where(pos, xp.where(unchanged, 0.0, scale * (xp.abs(t1) + xp.abs(t2))), xp.nan)
+
+
+def _rate_heat_pair_delta(n_a, n_b, dn_ab, *, xp):
+    """Cancellation-free, overflow-free, manifestly non-negative (n_a - n_b) * ln(n_a / n_b) >= 0
+    where `dn_ab = n_a - n_b` is supplied directly from increments without bulk cancellation."""
+    valid = (
+        xp.isfinite(n_a)
+        & xp.isfinite(n_b)
+        & xp.isfinite(dn_ab)
+        & (n_a > 0.0)
+        & (n_b > 0.0)
+    )
+    sa = xp.where(valid, n_a, 1.0)
+    sb = xp.where(valid, n_b, 1.0)
+    abs_dn = xp.where(valid, xp.abs(dn_ab), 0.0)
+    hi = xp.maximum(sa, sb)
+    lo = xp.minimum(sa, sb)
+    huge = (lo < hi * 1e-150) | (abs_dn > lo * 1e150)
+    safe_lo = xp.where(huge, 1.0, lo)
+    safe_abs = xp.where(huge, 0.0, abs_dn)
+    log_ratio = xp.where(huge, xp.log(hi) - xp.log(lo), xp.log1p(safe_abs / safe_lo))
+    return xp.where(valid, abs_dn * log_ratio, 0.0)
+
+
+def secretion_jensen_f_e(e, u, eta, *, xp):
+    """Exact non-negative finite-amplitude secretion Jensen function:
+        f_sec(u, eta) = phi(u) - (1 + eta) * phi((u + eta) / (1 + eta)) >= 0
+    accepting cancellation-free `e = u - 1` directly alongside `u > 0` and `eta >= 0`."""
+    valid = xp.isfinite(e) & xp.isfinite(u) & xp.isfinite(eta) & (u > 0.0) & (eta > 0.0)
+    safe_eta = xp.where(valid, eta, 0.0)
+    safe_u = xp.where(valid, u, 1.0)
+    safe_e = xp.where(valid, e, 0.0)
+
+    small_e = xp.abs(safe_e) < ideal_mixing.SERIES_BELOW
+    inv = 1.0 / (1.0 + safe_eta)
+    inv2 = inv * inv
+    t_inv = safe_eta * inv  # exact 1 - inv, cancellation-free for tiny eta
+    i2 = t_inv
+    i3 = 0.5 * t_inv * (1.0 + inv)
+    i4 = t_inv * (1.0 + inv + inv2) / 3.0
+    i5 = 0.25 * t_inv * (1.0 + inv) * (1.0 + inv2)
+    series_e = safe_e * safe_e * (
+        0.5 * i2 - safe_e * (i3 / 3.0 - safe_e * (0.25 * i4 - 0.2 * safe_e * i5))
+    )
+
+    small_eta = (~small_e) & (safe_eta < 1e-3 * xp.minimum(1.0, safe_u))
+    quad = xp.zeros_like(safe_u)
+    for pt, wt in zip(_GL3_PTS, _GL3_WTS, strict=True):
+        t = pt * safe_eta
+        r = (safe_u + t) / (1.0 + t)
+        dr = safe_e / (1.0 + t)
+        tiny_r = r < ideal_mixing.RATIO_BELOW
+        safe_dr = xp.where(tiny_r | (~small_eta), 0.0, dr)
+        safe_r = xp.where(tiny_r & small_eta, xp.where(r > 0.0, r, 1.0), 1.0)
+        psi = xp.where(tiny_r, r - 1.0 - xp.log(safe_r), dr - xp.log1p(safe_dr))
+        quad = quad + wt * psi
+    quad = quad * safe_eta
+
+    e_shifted = safe_e / (1.0 + safe_eta)
+    r_shifted = (safe_u + safe_eta) / (1.0 + safe_eta)
+    direct = ideal_mixing.phi(safe_e, safe_u, xp=xp) - (1.0 + safe_eta) * ideal_mixing.phi(
+        e_shifted, r_shifted, xp=xp
+    )
+    val = xp.where(small_e, series_e, xp.where(small_eta, quad, direct))
+    return xp.where(valid, val, 0.0)
+
+
+def _diffusion_1d_cn_substep_increment(
+    d_arr,
+    n_base,
+    n_res_ref_low,
+    dn_res_low,
+    dn_res_base_low,
+    n_res_ref_high,
+    dn_res_high,
+    dn_res_base_high,
+    v_res_low,
+    v_res_high,
+    r_int,
+    bc_low,
+    bc_high,
+    c_low,
+    c_high,
+    dn_bc_low,
+    dn_bc_high,
+    cp,
+    inv_d,
+    sm_z,
+    sm_v0,
+    sm_vn,
+    sm_inv_denom,
+    sub_neg,
+    res_z_low,
+    res_z_high,
+    inv_s00,
+    inv_s01,
+    inv_s10,
+    inv_s11,
+    voxel_volume_pL,
+    temperature_K,
+    *,
+    has_reservoirs: bool,
+    face_flux_readout: str,
+    xp,
+):
+    """One exact increment-form 1D Crank-Nicolson substep BE(sigma) o EE(sigma) along axis -1
+    of `d_arr [S_g, B1, B2, n]` (voxel increments delta = N - n_base).
+
+    Because n_base [S_g] is spatially uniform per species, its discrete Laplacian vanishes
+    identically: constant bulk backgrounds (e.g. 55,000 mM Water) experience exact 0.0 drift
+    and 0.0 pJ dissipation at any diffusivity or voxel volume.
+    """
+    n = d_arr.shape[-1]
+    rt = 1e-3 * R * temperature_K
+    v_vox = voxel_volume_pL
+    nb = n_base[:, None, None, None]  # [S_g, 1, 1, 1]
+    r = r_int[:, None, None, None]
+    d_bc_l = dn_bc_low[:, None, None, None]
+    d_bc_h = dn_bc_high[:, None, None, None]
+    n_bc_l = (c_low * v_vox)[:, None, None, None]
+    n_bc_h = (c_high * v_vox)[:, None, None, None]
+
+    is_periodic = bc_low == BC_PERIODIC
+    has_dir_low = bc_low == BC_DIRICHLET
+    has_dir_high = bc_high == BC_DIRICHLET
+
+    n0_pos_mask = _increment_pos_ok(nb, d_arr, xp=xp)
+    in_vox_ok = xp.all(n0_pos_mask)
+    n0_raw = nb + d_arr
+    safe_n0 = xp.where(n0_pos_mask, n0_raw, 1.0)
+    dir_l_ok = has_dir_low & xp.isfinite(n_bc_l) & (n_bc_l > 0.0)
+    dir_h_ok = has_dir_high & xp.isfinite(n_bc_h) & (n_bc_h > 0.0)
+    safe_n_bc_l = xp.where(dir_l_ok, n_bc_l, 1.0)
+    safe_n_bc_h = xp.where(dir_h_ok, n_bc_h, 1.0)
+
+    if has_reservoirs:
+        has_res_low = bc_low == BC_FINITE_RESERVOIR
+        has_res_high = bc_high == BC_FINITE_RESERVOIR
+        has_ext_low = has_dir_low | has_res_low
+        has_ext_high = has_dir_high | has_res_high
+        n_res_l0 = n_res_ref_low + dn_res_low
+        n_res_h0 = n_res_ref_high + dn_res_high
+        res_in_ok = xp.where(
+            has_res_low,
+            xp.all(
+                xp.isfinite(n_res_ref_low)
+                & (n_res_ref_low > 0.0)
+                & xp.isfinite(dn_res_low)
+                & xp.isfinite(dn_res_base_low)
+                & xp.isfinite(n_res_l0)
+                & (n_res_l0 > 0.0)
+            )
+            & xp.isfinite(v_res_low)
+            & (v_res_low > 0.0),
+            True,
+        ) & xp.where(
+            has_res_high,
+            xp.all(
+                xp.isfinite(n_res_ref_high)
+                & (n_res_ref_high > 0.0)
+                & xp.isfinite(dn_res_high)
+                & xp.isfinite(dn_res_base_high)
+                & xp.isfinite(n_res_h0)
+                & (n_res_h0 > 0.0)
+            )
+            & xp.isfinite(v_res_high)
+            & (v_res_high > 0.0),
+            True,
+        )
+        safe_v_res_l = xp.where(
+            has_res_low & xp.isfinite(v_res_low) & (v_res_low > 0.0), v_res_low, 1.0
+        )
+        safe_v_res_h = xp.where(
+            has_res_high & xp.isfinite(v_res_high) & (v_res_high > 0.0), v_res_high, 1.0
+        )
+        safe_n_res_l0 = xp.where(
+            has_res_low & xp.isfinite(n_res_l0) & (n_res_l0 > 0.0), n_res_l0, 1.0
+        )
+        safe_n_res_h0 = xp.where(
+            has_res_high & xp.isfinite(n_res_h0) & (n_res_h0 > 0.0), n_res_h0, 1.0
+        )
+        u_res_l0_d = dn_res_base_low + (v_vox / safe_v_res_l) * dn_res_low
+        u_res_h0_d = dn_res_base_high + (v_vox / safe_v_res_h) * dn_res_high
+        n_res_eq_l0 = v_vox * (safe_n_res_l0 / safe_v_res_l)
+        n_res_eq_h0 = v_vox * (safe_n_res_h0 / safe_v_res_h)
+        u_ext_l0_d = xp.where(has_res_low, u_res_l0_d[:, None, None, None], d_bc_l)
+        u_ext_h0_d = xp.where(has_res_high, u_res_h0_d[:, None, None, None], d_bc_h)
+        n_ext_l0 = xp.where(has_res_low, n_res_eq_l0[:, None, None, None], safe_n_bc_l)
+        n_ext_h0 = xp.where(has_res_high, n_res_eq_h0[:, None, None, None], safe_n_bc_h)
+        res_l0_ok = (
+            has_res_low
+            & xp.isfinite(n_res_l0)
+            & (n_res_l0 > 0.0)
+            & xp.isfinite(v_res_low)
+            & (v_res_low > 0.0)
+        )
+        res_h0_ok = (
+            has_res_high
+            & xp.isfinite(n_res_h0)
+            & (n_res_h0 > 0.0)
+            & xp.isfinite(v_res_high)
+            & (v_res_high > 0.0)
+        )
+        ext_l0_ok = xp.where(has_res_low, res_l0_ok[:, None, None, None], dir_l_ok)
+        ext_h0_ok = xp.where(has_res_high, res_h0_ok[:, None, None, None], dir_h_ok)
+    else:
+        has_res_low = False
+        has_res_high = False
+        has_ext_low = has_dir_low
+        has_ext_high = has_dir_high
+        res_in_ok = xp.asarray(True)
+        u_ext_l0_d = d_bc_l
+        u_ext_h0_d = d_bc_h
+        n_ext_l0 = safe_n_bc_l
+        n_ext_h0 = safe_n_bc_h
+        ext_l0_ok = dir_l_ok
+        ext_h0_ok = dir_h_ok
+
+    r_bc_l = xp.where(has_ext_low, 2.0 * r, 0.0)
+    r_bc_h = xp.where(has_ext_high, 2.0 * r, 0.0)
+
+    # -------------------- 1. Explicit half-sweep EE(sigma) on delta --------------------
+    m_low_ee = xp.where(has_ext_low, r_bc_l * (u_ext_l0_d - d_arr[..., :1]), 0.0)
+    m_high_ee = xp.where(has_ext_high, r_bc_h * (u_ext_h0_d - d_arr[..., -1:]), 0.0)
+
+    if n == 1:
+        delta_ee = m_low_ee + m_high_ee
+        d_star = d_arr + delta_ee
+        star_pos_mask = _increment_pos_ok(nb, d_star, xp=xp)
+        safe_n_star = xp.where(star_pos_mask, nb + d_star, 1.0)
+        w_self = 1.0 - r_bc_l - r_bc_h
+        ee_self_ok = n0_pos_mask & star_pos_mask
+        ee_low_ok = ext_l0_ok & star_pos_mask
+        ee_high_ok = ext_h0_ok & star_pos_mask
+        q_ee_vox = (
+            xp.maximum(0.0, w_self)
+            * _n_dst_phi_delta(
+                xp.where(ee_self_ok, safe_n0, 1.0),
+                xp.where(ee_self_ok, safe_n_star, 1.0),
+                xp.where(ee_self_ok, -delta_ee, 0.0),
+                xp=xp,
+            )
+            + xp.where(
+                has_ext_low,
+                r_bc_l
+                * _n_dst_phi_delta(
+                    xp.where(ee_low_ok, n_ext_l0, 1.0),
+                    xp.where(ee_low_ok, safe_n_star, 1.0),
+                    xp.where(ee_low_ok, u_ext_l0_d - d_star, 0.0),
+                    xp=xp,
+                ),
+                0.0,
+            )
+            + xp.where(
+                has_ext_high,
+                r_bc_h
+                * _n_dst_phi_delta(
+                    xp.where(ee_high_ok, n_ext_h0, 1.0),
+                    xp.where(ee_high_ok, safe_n_star, 1.0),
+                    xp.where(ee_high_ok, u_ext_h0_d - d_star, 0.0),
+                    xp=xp,
+                ),
+                0.0,
+            )
+        )
+        m_int_ee = None
+        m_wrap_ee = xp.zeros_like(m_low_ee)
+    else:
+        m_int_ee = r * (d_arr[..., :-1] - d_arr[..., 1:])
+        m_wrap_ee = xp.where(is_periodic, r * (d_arr[..., -1:] - d_arr[..., :1]), 0.0)
+        delta_ee = _divergence_1d(m_int_ee, m_wrap_ee, m_low_ee, m_high_ee, n, xp=xp)
+        d_star = d_arr + delta_ee
+        star_pos_mask = _increment_pos_ok(nb, d_star, xp=xp)
+        safe_n_star = xp.where(star_pos_mask, nb + d_star, 1.0)
+
+        d_left_0 = xp.where(
+            is_periodic, d_arr[..., -1:], xp.where(has_ext_low, u_ext_l0_d, d_arr[..., :1])
+        )
+        d_left = xp.concatenate((d_left_0, d_arr[..., :-1]), axis=-1)
+        d_right_n = xp.where(
+            is_periodic, d_arr[..., :1], xp.where(has_ext_high, u_ext_h0_d, d_arr[..., -1:])
+        )
+        d_right = xp.concatenate((d_arr[..., 1:], d_right_n), axis=-1)
+
+        n_left_0 = xp.where(
+            is_periodic, safe_n0[..., -1:], xp.where(has_ext_low, n_ext_l0, safe_n0[..., :1])
+        )
+        n_left = xp.concatenate((n_left_0, safe_n0[..., :-1]), axis=-1)
+        n_right_n = xp.where(
+            is_periodic, safe_n0[..., :1], xp.where(has_ext_high, n_ext_h0, safe_n0[..., -1:])
+        )
+        n_right = xp.concatenate((safe_n0[..., 1:], n_right_n), axis=-1)
+
+        n_left_0_ok = xp.where(
+            is_periodic, n0_pos_mask[..., -1:], xp.where(has_ext_low, ext_l0_ok, n0_pos_mask[..., :1])
+        )
+        n_left_ok = xp.concatenate((n_left_0_ok, n0_pos_mask[..., :-1]), axis=-1)
+        n_right_n_ok = xp.where(
+            is_periodic, n0_pos_mask[..., :1], xp.where(has_ext_high, ext_h0_ok, n0_pos_mask[..., -1:])
+        )
+        n_right_ok = xp.concatenate((n0_pos_mask[..., 1:], n_right_n_ok), axis=-1)
+
+        idx_line = xp.arange(n)[None, None, None, :]
+        w_left = xp.where(idx_line == 0, xp.where(is_periodic, r, r_bc_l), r)
+        w_right = xp.where(idx_line == (n - 1), xp.where(is_periodic, r, r_bc_h), r)
+        w_self = 1.0 - w_left - w_right
+        ee_self_ok = n0_pos_mask & star_pos_mask
+        ee_left_ok = n_left_ok & star_pos_mask
+        ee_right_ok = n_right_ok & star_pos_mask
+        q_ee_vox = (
+            xp.maximum(0.0, w_self)
+            * _n_dst_phi_delta(
+                xp.where(ee_self_ok, safe_n0, 1.0),
+                xp.where(ee_self_ok, safe_n_star, 1.0),
+                xp.where(ee_self_ok, -delta_ee, 0.0),
+                xp=xp,
+            )
+            + w_left
+            * _n_dst_phi_delta(
+                xp.where(ee_left_ok, n_left, 1.0),
+                xp.where(ee_left_ok, safe_n_star, 1.0),
+                xp.where(ee_left_ok, d_left - d_star, 0.0),
+                xp=xp,
+            )
+            + w_right
+            * _n_dst_phi_delta(
+                xp.where(ee_right_ok, n_right, 1.0),
+                xp.where(ee_right_ok, safe_n_star, 1.0),
+                xp.where(ee_right_ok, d_right - d_star, 0.0),
+                xp=xp,
+            )
+        )
+
+    w_self_ok = xp.all(xp.isfinite(w_self) & (w_self >= 0.0))
+    ee_bc_l_ok = dir_l_ok & n0_pos_mask[..., :1]
+    ee_bc_h_ok = dir_h_ok & n0_pos_mask[..., -1:]
+    q_ee_bc = xp.where(
+        has_dir_low,
+        r_bc_l
+        * _n_dst_phi_delta(
+            xp.where(ee_bc_l_ok, safe_n0[..., :1], 1.0),
+            xp.where(ee_bc_l_ok, safe_n_bc_l, 1.0),
+            xp.where(ee_bc_l_ok, d_arr[..., :1] - d_bc_l, 0.0),
+            xp=xp,
+        ),
+        0.0,
+    ) + xp.where(
+        has_dir_high,
+        r_bc_h
+        * _n_dst_phi_delta(
+            xp.where(ee_bc_h_ok, safe_n0[..., -1:], 1.0),
+            xp.where(ee_bc_h_ok, safe_n_bc_h, 1.0),
+            xp.where(ee_bc_h_ok, d_arr[..., -1:] - d_bc_h, 0.0),
+            xp=xp,
+        ),
+        0.0,
+    )
+    q_ee_s = rt * (xp.sum(q_ee_vox, axis=(1, 2, 3)) + xp.sum(q_ee_bc, axis=(1, 2, 3)))
+
+    if has_reservoirs:
+        m_face = float(d_arr.shape[1] * d_arr.shape[2])
+        r_res_l = xp.where(has_res_low, (m_face * v_vox / safe_v_res_l) * (2.0 * r_int), 0.0)
+        r_res_h = xp.where(has_res_high, (m_face * v_vox / safe_v_res_h) * (2.0 * r_int), 0.0)
+        cfl_res_ok = xp.all(
+            xp.where(has_res_low, xp.isfinite(r_res_l) & (r_res_l >= 0.0) & (r_res_l <= 1.0), True)
+        ) & xp.all(
+            xp.where(has_res_high, xp.isfinite(r_res_h) & (r_res_h >= 0.0) & (r_res_h <= 1.0), True)
+        )
+        dm_l_ee = xp.sum(m_low_ee, axis=(1, 2, 3))
+        dm_h_ee = xp.sum(m_high_ee, axis=(1, 2, 3))
+        dn_res_l_star = xp.where(has_res_low, dn_res_low - dm_l_ee, dn_res_low)
+        dn_res_h_star = xp.where(has_res_high, dn_res_high - dm_h_ee, dn_res_high)
+        n_res_l_star = n_res_ref_low + dn_res_l_star
+        n_res_h_star = n_res_ref_high + dn_res_h_star
+        res_star_ok = xp.where(
+            has_res_low,
+            xp.all(xp.isfinite(dn_res_l_star) & xp.isfinite(n_res_l_star) & (n_res_l_star > 0.0)),
+            True,
+        ) & xp.where(
+            has_res_high,
+            xp.all(xp.isfinite(dn_res_h_star) & xp.isfinite(n_res_h_star) & (n_res_h_star > 0.0)),
+            True,
+        )
+        safe_n_res_l_star = xp.where(
+            has_res_low & xp.isfinite(n_res_l_star) & (n_res_l_star > 0.0), n_res_l_star, 1.0
+        )
+        safe_n_res_h_star = xp.where(
+            has_res_high & xp.isfinite(n_res_h_star) & (n_res_h_star > 0.0), n_res_h_star, 1.0
+        )
+        u_res_l_star_d = dn_res_base_low + (v_vox / safe_v_res_l) * dn_res_l_star
+        u_res_h_star_d = dn_res_base_high + (v_vox / safe_v_res_h) * dn_res_h_star
+        n_res_eq_l_star = (v_vox * (safe_n_res_l_star / safe_v_res_l))[:, None, None, None]
+        n_res_eq_h_star = (v_vox * (safe_n_res_h_star / safe_v_res_h))[:, None, None, None]
+        w_res_self_l = xp.maximum(0.0, 1.0 - r_res_l)
+        w_res_self_h = xp.maximum(0.0, 1.0 - r_res_h)
+        q_ee_res_l = xp.where(
+            has_res_low,
+            rt
+            * (
+                w_res_self_l
+                * _n_dst_phi_delta(
+                    safe_n_res_l0, safe_n_res_l_star, xp.where(has_res_low, dm_l_ee, 0.0), xp=xp
+                )
+                + 2.0
+                * r_int
+                * xp.sum(
+                    _n_dst_phi_delta(
+                        safe_n0[..., :1],
+                        n_res_eq_l_star,
+                        xp.where(has_res_low, d_arr[..., :1] - u_res_l_star_d[:, None, None, None], 0.0),
+                        xp=xp,
+                    ),
+                    axis=(1, 2, 3),
+                )
+            ),
+            0.0,
+        )
+        q_ee_res_h = xp.where(
+            has_res_high,
+            rt
+            * (
+                w_res_self_h
+                * _n_dst_phi_delta(
+                    safe_n_res_h0, safe_n_res_h_star, xp.where(has_res_high, dm_h_ee, 0.0), xp=xp
+                )
+                + 2.0
+                * r_int
+                * xp.sum(
+                    _n_dst_phi_delta(
+                        safe_n0[..., -1:],
+                        n_res_eq_h_star,
+                        xp.where(has_res_high, d_arr[..., -1:] - u_res_h_star_d[:, None, None, None], 0.0),
+                        xp=xp,
+                    ),
+                    axis=(1, 2, 3),
+                )
+            ),
+            0.0,
+        )
+        q_ee_s = q_ee_s + q_ee_res_l + q_ee_res_h
+    else:
+        cfl_res_ok = xp.asarray(True)
+        res_star_ok = xp.asarray(True)
+
+    # -------------------- 2. Implicit half-sweep BE(sigma) on delta --------------------
+    rhs_low = xp.where(has_dir_low, r_bc_l * d_bc_l, 0.0)
+    rhs_high = xp.where(has_dir_high, r_bc_h * d_bc_h, 0.0)
+    if n == 1:
+        rhs = d_star + rhs_low + rhs_high
+    else:
+        idx_line = xp.arange(n)[None, None, None, :]
+        rhs = (
+            d_star
+            + xp.where(idx_line == 0, rhs_low, 0.0)
+            + xp.where(idx_line == (n - 1), rhs_high, 0.0)
+        )
+
+    y = thomas_solve_last_axis(rhs, cp, inv_d, sub_neg, xp=xp)
+    if n >= 3:
+        v_dot_y = sm_v0[:, None, None] * y[..., 0] + sm_vn[:, None, None] * y[..., -1]
+        corr = (v_dot_y * sm_inv_denom[:, None, None])[..., None] * sm_z[:, None, None, :]
+        y_base = xp.where(is_periodic, y - corr, y)
+    else:
+        y_base = y
+
+    if has_reservoirs:
+        beta_l = safe_v_res_l / v_vox
+        beta_h = safe_v_res_h / v_vox
+        b_l = xp.where(
+            has_res_low,
+            beta_l * dn_res_base_low + dn_res_l_star + 2.0 * r_int * xp.sum(y_base[..., 0], axis=(1, 2)),
+            0.0,
+        )
+        b_h = xp.where(
+            has_res_high,
+            beta_h * dn_res_base_high
+            + dn_res_h_star
+            + 2.0 * r_int * xp.sum(y_base[..., -1], axis=(1, 2)),
+            0.0,
+        )
+        u_l_d = inv_s00 * b_l + inv_s01 * b_h  # [S_g], == v_vox * c_res_l1 - n_base
+        u_h_d = inv_s10 * b_l + inv_s11 * b_h  # [S_g], == v_vox * c_res_h1 - n_base
+        d1 = (
+            y_base
+            + xp.where(has_res_low, u_l_d[:, None, None, None] * res_z_low[:, None, None, :], 0.0)
+            + xp.where(has_res_high, u_h_d[:, None, None, None] * res_z_high[:, None, None, :], 0.0)
+        )
+        u_ext_l1_d = xp.where(has_res_low, u_l_d[:, None, None, None], d_bc_l)
+        u_ext_h1_d = xp.where(has_res_high, u_h_d[:, None, None, None], d_bc_h)
+    else:
+        d1 = y_base
+        u_ext_l1_d = d_bc_l
+        u_ext_h1_d = d_bc_h
+
+    # D266 single-expression flux reconstruction from d1 (and u_ext_*1_d)
+    d1_pos_mask = _increment_pos_ok(nb, d1, xp=xp)
+    safe_n1 = xp.where(d1_pos_mask, nb + d1, 1.0)
+    m_low_be = xp.where(has_ext_low, r_bc_l * (u_ext_l1_d - d1[..., :1]), 0.0)
+    m_high_be = xp.where(has_ext_high, r_bc_h * (u_ext_h1_d - d1[..., -1:]), 0.0)
+    if n == 1:
+        d_new = d_star + m_low_be + m_high_be
+        q_rate_int = xp.zeros((d_arr.shape[0],), dtype=xp.float64)
+        m_int_be = None
+        m_wrap_be = xp.zeros_like(m_low_be)
+    else:
+        m_int_be = r * (d1[..., :-1] - d1[..., 1:])
+        m_wrap_be = xp.where(is_periodic, r * (d1[..., -1:] - d1[..., :1]), 0.0)
+        d_new = d_star + _divergence_1d(m_int_be, m_wrap_be, m_low_be, m_high_be, n, xp=xp)
+        rate_int_ok = d1_pos_mask[..., :-1] & d1_pos_mask[..., 1:]
+        rate_wrap_ok = is_periodic & d1_pos_mask[..., -1:] & d1_pos_mask[..., :1]
+        q_rate_int = rt * (
+            r_int
+            * xp.sum(
+                _rate_heat_pair_delta(
+                    xp.where(rate_int_ok, safe_n1[..., :-1], 1.0),
+                    xp.where(rate_int_ok, safe_n1[..., 1:], 1.0),
+                    xp.where(rate_int_ok, d1[..., :-1] - d1[..., 1:], 0.0),
+                    xp=xp,
+                ),
+                axis=(1, 2, 3),
+            )
+            + xp.where(
+                is_periodic,
+                r_int
+                * xp.sum(
+                    _rate_heat_pair_delta(
+                        xp.where(rate_wrap_ok, safe_n1[..., -1:], 1.0),
+                        xp.where(rate_wrap_ok, safe_n1[..., :1], 1.0),
+                        xp.where(rate_wrap_ok, d1[..., -1:] - d1[..., :1], 0.0),
+                        xp=xp,
+                    ),
+                    axis=(1, 2, 3),
+                ),
+                0.0,
+            )
+        )
+
+    if has_reservoirs:
+        dm_l_be = xp.sum(m_low_be, axis=(1, 2, 3))
+        dm_h_be = xp.sum(m_high_be, axis=(1, 2, 3))
+        dn_res_l_new = xp.where(has_res_low, dn_res_l_star - dm_l_be, dn_res_low)
+        dn_res_h_new = xp.where(has_res_high, dn_res_h_star - dm_h_be, dn_res_high)
+        n_res_l_new = n_res_ref_low + dn_res_l_new
+        n_res_h_new = n_res_ref_high + dn_res_h_new
+        n_res_l1 = beta_l * (n_base + u_l_d)
+        n_res_h1 = beta_h * (n_base + u_h_d)
+        safe_n_res_l_new = xp.where(
+            has_res_low & xp.isfinite(n_res_l_new) & (n_res_l_new > 0.0), n_res_l_new, 1.0
+        )
+        safe_n_res_h_new = xp.where(
+            has_res_high & xp.isfinite(n_res_h_new) & (n_res_h_new > 0.0), n_res_h_new, 1.0
+        )
+        n_ext_l1 = xp.where(
+            has_res_low, (v_vox * (safe_n_res_l_new / safe_v_res_l))[:, None, None, None], safe_n_bc_l
+        )
+        n_ext_h1 = xp.where(
+            has_res_high, (v_vox * (safe_n_res_h_new / safe_v_res_h))[:, None, None, None], safe_n_bc_h
+        )
+        q_breg_res = rt * (
+            xp.where(
+                has_res_low,
+                _n_dst_phi_delta(
+                    safe_n_res_l_star, safe_n_res_l_new, xp.where(has_res_low, dm_l_be, 0.0), xp=xp
+                ),
+                0.0,
+            )
+            + xp.where(
+                has_res_high,
+                _n_dst_phi_delta(
+                    safe_n_res_h_star, safe_n_res_h_new, xp.where(has_res_high, dm_h_be, 0.0), xp=xp
+                ),
+                0.0,
+            )
+        )
+        schur_dn_l = beta_l * (u_l_d - dn_res_base_low)
+        schur_dn_h = beta_h * (u_h_d - dn_res_base_high)
+        scale_res_l = xp.maximum(
+            xp.maximum(
+                xp.maximum(xp.abs(beta_l * u_l_d), xp.abs(beta_l * dn_res_base_low)),
+                xp.maximum(xp.abs(dn_res_l_star), xp.abs(dm_l_be)),
+            ),
+            1e-300,
+        )
+        scale_res_h = xp.maximum(
+            xp.maximum(
+                xp.maximum(xp.abs(beta_h * u_h_d), xp.abs(beta_h * dn_res_base_high)),
+                xp.maximum(xp.abs(dn_res_h_star), xp.abs(dm_h_be)),
+            ),
+            1e-300,
+        )
+        recon_res_ok = xp.where(
+            has_res_low,
+            xp.all(
+                xp.abs((dn_res_l_star - dm_l_be) - schur_dn_l)
+                <= THOMAS_RECON_ULPS * np.finfo(float).eps * scale_res_l
+            ),
+            True,
+        ) & xp.where(
+            has_res_high,
+            xp.all(
+                xp.abs((dn_res_h_star - dm_h_be) - schur_dn_h)
+                <= THOMAS_RECON_ULPS * np.finfo(float).eps * scale_res_h
+            ),
+            True,
+        )
+        res_pos_ok = xp.where(
+            has_res_low,
+            xp.all(
+                xp.isfinite(dn_res_l_new)
+                & xp.isfinite(u_l_d)
+                & xp.isfinite(n_res_l1)
+                & (n_res_l1 > 0.0)
+                & xp.isfinite(n_res_l_new)
+                & (n_res_l_new > 0.0)
+            ),
+            True,
+        ) & xp.where(
+            has_res_high,
+            xp.all(
+                xp.isfinite(dn_res_h_new)
+                & xp.isfinite(u_h_d)
+                & xp.isfinite(n_res_h1)
+                & (n_res_h1 > 0.0)
+                & xp.isfinite(n_res_h_new)
+                & (n_res_h_new > 0.0)
+            ),
+            True,
+        )
+        res_l1_ok = (
+            has_res_low
+            & xp.isfinite(n_res_l_new)
+            & (n_res_l_new > 0.0)
+            & xp.isfinite(v_res_low)
+            & (v_res_low > 0.0)
+        )
+        res_h1_ok = (
+            has_res_high
+            & xp.isfinite(n_res_h_new)
+            & (n_res_h_new > 0.0)
+            & xp.isfinite(v_res_high)
+            & (v_res_high > 0.0)
+        )
+        ext_l1_ok = xp.where(has_res_low, res_l1_ok[:, None, None, None], dir_l_ok)
+        ext_h1_ok = xp.where(has_res_high, res_h1_ok[:, None, None, None], dir_h_ok)
+    else:
+        dn_res_l_new = dn_res_low
+        dn_res_h_new = dn_res_high
+        n_ext_l1 = safe_n_bc_l
+        n_ext_h1 = safe_n_bc_h
+        ext_l1_ok = dir_l_ok
+        ext_h1_ok = dir_h_ok
+        q_breg_res = 0.0
+        recon_res_ok = xp.asarray(True)
+        res_pos_ok = xp.asarray(True)
+
+    rate_bc_l_ok = ext_l1_ok & d1_pos_mask[..., :1]
+    rate_bc_h_ok = ext_h1_ok & d1_pos_mask[..., -1:]
+    breg_ok = star_pos_mask & d1_pos_mask
+    q_rate_bc = rt * (
+        xp.where(
+            has_ext_low,
+            2.0
+            * r_int
+            * xp.sum(
+                _rate_heat_pair_delta(
+                    xp.where(rate_bc_l_ok, n_ext_l1, 1.0),
+                    xp.where(rate_bc_l_ok, safe_n1[..., :1], 1.0),
+                    xp.where(rate_bc_l_ok, u_ext_l1_d - d1[..., :1], 0.0),
+                    xp=xp,
+                ),
+                axis=(1, 2, 3),
+            ),
+            0.0,
+        )
+        + xp.where(
+            has_ext_high,
+            2.0
+            * r_int
+            * xp.sum(
+                _rate_heat_pair_delta(
+                    xp.where(rate_bc_h_ok, n_ext_h1, 1.0),
+                    xp.where(rate_bc_h_ok, safe_n1[..., -1:], 1.0),
+                    xp.where(rate_bc_h_ok, u_ext_h1_d - d1[..., -1:], 0.0),
+                    xp=xp,
+                ),
+                axis=(1, 2, 3),
+            ),
+            0.0,
+        )
+    )
+    q_breg = (
+        rt
+        * xp.sum(
+            _n_dst_phi_delta(
+                xp.where(breg_ok, safe_n_star, 1.0),
+                xp.where(breg_ok, safe_n1, 1.0),
+                xp.where(breg_ok, d_star - d1, 0.0),
+                xp=xp,
+            ),
+            axis=(1, 2, 3),
+        )
+        + q_breg_res
+    )
+    q_tot_s = q_ee_s + q_rate_int + q_rate_bc + q_breg
+
+    # Boundary source, sink, and work strictly on Dirichlet faces (W_bc == 0 on finite_reservoir faces)
+    m_low_dir = xp.where(has_dir_low, m_low_ee + m_low_be, 0.0)
+    m_high_dir = xp.where(has_dir_high, m_high_ee + m_high_be, 0.0)
+    bc_src_s = xp.sum(xp.maximum(m_low_dir, 0.0), axis=(1, 2, 3)) + xp.sum(
+        xp.maximum(m_high_dir, 0.0), axis=(1, 2, 3)
+    )
+    bc_sink_s = xp.sum(xp.maximum(-m_low_dir, 0.0), axis=(1, 2, 3)) + xp.sum(
+        xp.maximum(-m_high_dir, 0.0), axis=(1, 2, 3)
+    )
+    safe_cl = xp.where(has_dir_low & (c_low > 0.0), c_low, 1.0)
+    safe_ch = xp.where(has_dir_high & (c_high > 0.0), c_high, 1.0)
+    w_low_s = xp.where(has_dir_low, rt * xp.log(safe_cl) * xp.sum(m_low_dir, axis=(1, 2, 3)), 0.0)
+    w_high_s = xp.where(has_dir_high, rt * xp.log(safe_ch) * xp.sum(m_high_dir, axis=(1, 2, 3)), 0.0)
+    bc_work_s = w_low_s + w_high_s
+
+    mag_diff_s = (
+        xp.abs(q_ee_s)
+        + xp.abs(q_rate_int)
+        + xp.abs(q_rate_bc)
+        + xp.abs(q_breg)
+        + xp.abs(w_low_s)
+        + xp.abs(w_high_s)
+    )
+
+    if face_flux_readout == FACE_FLUX_NONE:
+        face_flux = None
+    else:
+        f_ee = _assemble_face_flux_1d(m_int_ee, m_wrap_ee, m_low_ee, m_high_ee, n, xp=xp)
+        f_be = _assemble_face_flux_1d(m_int_be, m_wrap_be, m_low_be, m_high_be, n, xp=xp)
+        f_sub = f_ee + f_be
+        if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+            face_flux = xp.sum(f_sub, axis=(1, 2))
+        else:
+            face_flux = f_sub
+
+    # Tightened per-species Thomas reconstruction check at the increment scale
+    recon_err_s = xp.max(xp.abs(d_new - d1), axis=(1, 2, 3))
+    scale_s = xp.maximum(
+        xp.maximum(
+            xp.max(xp.abs(d1), axis=(1, 2, 3)),
+            xp.maximum(xp.max(xp.abs(d_star), axis=(1, 2, 3)), xp.max(xp.abs(rhs), axis=(1, 2, 3))),
+        ),
+        1e-300,
+    )
+    recon_ok = xp.all(recon_err_s <= THOMAS_RECON_ULPS * np.finfo(float).eps * scale_s)
+    pos_ok = (
+        in_vox_ok
+        & xp.all(star_pos_mask)
+        & xp.all(d1_pos_mask)
+        & xp.all(_increment_pos_ok(nb, d_new, xp=xp))
+    )
+    heat_ok = xp.all(xp.isfinite(q_tot_s) & (q_tot_s >= -HEAT_FLOOR_PJ)) & xp.all(
+        xp.isfinite(bc_work_s) & xp.isfinite(bc_src_s) & xp.isfinite(bc_sink_s)
+    )
+    ok = (
+        res_in_ok
+        & w_self_ok
+        & cfl_res_ok
+        & res_star_ok
+        & pos_ok
+        & res_pos_ok
+        & recon_ok
+        & recon_res_ok
+        & heat_ok
+    )
+    return (
+        d_new,
+        dn_res_l_new,
+        dn_res_h_new,
+        q_tot_s,
+        bc_src_s,
+        bc_sink_s,
+        bc_work_s,
+        mag_diff_s,
+        face_flux,
+        ok,
+    )
+
+
+def _run_axis_sweep_increment(
+    d_grid,
+    n_base,
+    n_res_ref_low,
+    dn_res_low,
+    dn_res_base_low,
+    n_res_ref_high,
+    dn_res_high,
+    dn_res_base_high,
+    v_res_low,
+    v_res_high,
+    axis: int,
+    substeps,
+    r_int,
+    bc_low,
+    bc_high,
+    c_low,
+    c_high,
+    dn_bc_low,
+    dn_bc_high,
+    cp,
+    inv_d,
+    sm_z,
+    sm_v0,
+    sm_vn,
+    sm_inv_denom,
+    sub_neg,
+    res_z_low,
+    res_z_high,
+    inv_s00,
+    inv_s01,
+    inv_s10,
+    inv_s11,
+    voxel_volume_pL,
+    temperature_K,
+    *,
+    has_reservoirs: bool,
+    face_flux_readout: str,
+    xp,
+):
+    """Run `substeps` consecutive increment-form 1D ADI-CN sweeps along `axis` (1=z, 2=y, 3=x)."""
+    s_g = d_grid.shape[0]
+    arr = d_grid if axis == 3 else xp.moveaxis(d_grid, axis, -1)
+    n = arr.shape[-1]
+    z_s = xp.zeros((s_g,), dtype=xp.float64)
+    if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+        flux_init = xp.zeros((s_g, n + 1), dtype=xp.float64)
+    elif face_flux_readout == FACE_FLUX_FULL_FACES:
+        flux_init = xp.zeros((s_g, arr.shape[1], arr.shape[2], n + 1), dtype=xp.float64)
+    else:
+        flux_init = xp.zeros((0,), dtype=xp.float64)
+
+    def one(carry):
+        cur, drl, drh, q, src, sink, work, mag, flx, ok = carry
+        nxt, drl_n, drh_n, dq, dsrc, dsink, dwork, dmag, dflx, step_ok = (
+            _diffusion_1d_cn_substep_increment(
+                cur,
+                n_base,
+                n_res_ref_low,
+                drl,
+                dn_res_base_low,
+                n_res_ref_high,
+                drh,
+                dn_res_base_high,
+                v_res_low,
+                v_res_high,
+                r_int,
+                bc_low,
+                bc_high,
+                c_low,
+                c_high,
+                dn_bc_low,
+                dn_bc_high,
+                cp,
+                inv_d,
+                sm_z,
+                sm_v0,
+                sm_vn,
+                sm_inv_denom,
+                sub_neg,
+                res_z_low,
+                res_z_high,
+                inv_s00,
+                inv_s01,
+                inv_s10,
+                inv_s11,
+                voxel_volume_pL,
+                temperature_K,
+                has_reservoirs=has_reservoirs,
+                face_flux_readout=face_flux_readout,
+                xp=xp,
+            )
+        )
+        flx_n = flx if face_flux_readout == FACE_FLUX_NONE else (flx + dflx)
+        return (
+            nxt,
+            drl_n,
+            drh_n,
+            q + dq,
+            src + dsrc,
+            sink + dsink,
+            work + dwork,
+            mag + dmag,
+            flx_n,
+            ok & step_ok,
+        )
+
+    init = (arr, dn_res_low, dn_res_high, z_s, z_s, z_s, z_s, z_s, flux_init, xp.asarray(True))
+    if xp is np:
+        carry = init
+        for _ in range(int(substeps)):
+            carry = one(carry)
+    else:
+        import jax
+
+        carry = jax.lax.fori_loop(0, substeps, lambda _, c: one(c), init)
+
+    arr_out, drl_out, drh_out, q_s, src_s, sink_s, work_s, mag_s, flx_out, ok = carry
+    grid_out = arr_out if axis == 3 else xp.moveaxis(arr_out, -1, axis)
+    if face_flux_readout == FACE_FLUX_FULL_FACES and axis != 3:
+        flx_out = xp.moveaxis(flx_out, -1, axis)
+    return grid_out, drl_out, drh_out, q_s, src_s, sink_s, work_s, mag_s, flx_out, ok
+
+
+def adi_cn_3d_step_phase2c_increment(
+    d_grid,
+    res_increments,
+    p,
+    temperature_K,
+    *,
+    has_reservoirs: bool,
+    face_flux_readout: str,
+    res_ref=None,
+    xp,
+):
+    """Increment-form Strang-split 3D ADI Crank-Nicolson diffusion step over dt_exch:
+        X(h/2) o Y(h/2) o Z(h) o Y(h/2) o X(h/2),
+    supporting optional `finite_reservoir` boundary faces and directional signed face-transfer
+    readouts (`"none"`, `"axis_totals"`, `"full_faces"`).
+
+    Returns `(d_grid_new, res_increments_new, q_diff_s, bc_src_s, bc_sink_s, bc_work_s,
+    mag_diff_s, (flux_x, flux_y, flux_z), ok_scalar_bool)`.
+    """
+    s_g, nz, ny, nx = d_grid.shape
+    v_vox = p.field_voxel_volume_pL
+    n_base = p.field_baseline_amount_fmol
+    q_tot = xp.zeros((s_g,), dtype=xp.float64)
+    src_tot = xp.zeros((s_g,), dtype=xp.float64)
+    sink_tot = xp.zeros((s_g,), dtype=xp.float64)
+    work_tot = xp.zeros((s_g,), dtype=xp.float64)
+    mag_tot = xp.zeros((s_g,), dtype=xp.float64)
+    ok_tot = xp.asarray(True)
+    cur = d_grid
+
+    if has_reservoirs:
+        res_ref_use = p.field_reservoir_initial_amount_fmol if res_ref is None else res_ref
+        ref_6 = xp.ones((s_g, 6), dtype=xp.float64)
+        inc_6 = xp.zeros((s_g, 6), dtype=xp.float64)
+        if xp is np:
+            ref_6[:, p.field_reservoir_face_indices] = res_ref_use
+            inc_6[:, p.field_reservoir_face_indices] = res_increments
+        else:
+            ref_6 = ref_6.at[:, p.field_reservoir_face_indices].set(res_ref_use)
+            inc_6 = inc_6.at[:, p.field_reservoir_face_indices].set(res_increments)
+        res_ref_pairs = (
+            (ref_6[:, 0], ref_6[:, 1]),
+            (ref_6[:, 2], ref_6[:, 3]),
+            (ref_6[:, 4], ref_6[:, 5]),
+        )
+        res_inc_pairs = [
+            (inc_6[:, 0], inc_6[:, 1]),
+            (inc_6[:, 2], inc_6[:, 3]),
+            (inc_6[:, 4], inc_6[:, 5]),
+        ]
+    else:
+        dummy_ref = xp.ones((s_g,), dtype=xp.float64)
+        dummy_inc = xp.zeros((s_g,), dtype=xp.float64)
+        res_ref_pairs = ((dummy_ref, dummy_ref),) * 3
+        res_inc_pairs = [(dummy_inc, dummy_inc)] * 3
+
+    if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+        fluxes = [
+            xp.zeros((s_g, nx + 1), dtype=xp.float64),
+            xp.zeros((s_g, ny + 1), dtype=xp.float64),
+            xp.zeros((s_g, nz + 1), dtype=xp.float64),
+        ]
+    elif face_flux_readout == FACE_FLUX_FULL_FACES:
+        fluxes = [
+            xp.zeros((s_g, nz, ny, nx + 1), dtype=xp.float64),
+            xp.zeros((s_g, nz, ny + 1, nx), dtype=xp.float64),
+            xp.zeros((s_g, nz + 1, ny, nx), dtype=xp.float64),
+        ]
+    else:
+        fluxes = [None, None, None]
+
+    sweeps = (
+        (3, 0, "x"),
+        (2, 1, "y"),
+        (1, 2, "z"),
+        (2, 1, "y"),
+        (3, 0, "x"),
+    )
+    zero_s = xp.zeros((s_g,), dtype=xp.float64)
+    for grid_ax, dim_idx, tag in sweeps:
+        rl_ref, rh_ref = res_ref_pairs[dim_idx]
+        drl_in, drh_in = res_inc_pairs[dim_idx]
+        if has_reservoirs:
+            v_rl = p.field_bc_reservoir_volume_pL[dim_idx, 0]
+            v_rh = p.field_bc_reservoir_volume_pL[dim_idx, 1]
+            dn_rbl = p.field_bc_reservoir_base_increment_fmol[:, dim_idx, 0]
+            dn_rbh = p.field_bc_reservoir_base_increment_fmol[:, dim_idx, 1]
+            rz_l = getattr(p, f"field_res_{tag}_z_low")
+            rz_h = getattr(p, f"field_res_{tag}_z_high")
+            is00 = getattr(p, f"field_res_{tag}_inv_s00")
+            is01 = getattr(p, f"field_res_{tag}_inv_s01")
+            is10 = getattr(p, f"field_res_{tag}_inv_s10")
+            is11 = getattr(p, f"field_res_{tag}_inv_s11")
+        else:
+            v_rl = 1.0
+            v_rh = 1.0
+            dn_rbl = zero_s
+            dn_rbh = zero_s
+            rz_l = rz_h = is00 = is01 = is10 = is11 = None
+        cur, drl_out, drh_out, dq, dsrc, dsink, dwork, dmag, dflx, ok = _run_axis_sweep_increment(
+            cur,
+            n_base,
+            rl_ref,
+            drl_in,
+            dn_rbl,
+            rh_ref,
+            drh_in,
+            dn_rbh,
+            v_rl,
+            v_rh,
+            grid_ax,
+            p.field_substeps_xyz[dim_idx],
+            p.field_r_xyz[:, dim_idx],
+            p.field_bc_kind[dim_idx, 0],
+            p.field_bc_kind[dim_idx, 1],
+            p.field_bc_dirichlet_mM[:, dim_idx, 0],
+            p.field_bc_dirichlet_mM[:, dim_idx, 1],
+            p.field_bc_dirichlet_increment_fmol[:, dim_idx, 0],
+            p.field_bc_dirichlet_increment_fmol[:, dim_idx, 1],
+            getattr(p, f"field_thomas_{tag}_cp"),
+            getattr(p, f"field_thomas_{tag}_inv_d"),
+            getattr(p, f"field_thomas_{tag}_sm_z"),
+            getattr(p, f"field_thomas_{tag}_sm_v0"),
+            getattr(p, f"field_thomas_{tag}_sm_vn"),
+            getattr(p, f"field_thomas_{tag}_sm_inv_denom"),
+            getattr(p, f"field_thomas_{tag}_sub_neg"),
+            rz_l,
+            rz_h,
+            is00,
+            is01,
+            is10,
+            is11,
+            v_vox,
+            temperature_K,
+            has_reservoirs=has_reservoirs,
+            face_flux_readout=face_flux_readout,
+            xp=xp,
+        )
+        if has_reservoirs:
+            res_inc_pairs[dim_idx] = (drl_out, drh_out)
+        if face_flux_readout != FACE_FLUX_NONE:
+            fluxes[dim_idx] = fluxes[dim_idx] + dflx
+        q_tot = q_tot + dq
+        src_tot = src_tot + dsrc
+        sink_tot = sink_tot + dsink
+        work_tot = work_tot + dwork
+        mag_tot = mag_tot + dmag
+        ok_tot = ok_tot & ok
+
+    if has_reservoirs:
+        inc_all = xp.stack(
+            (
+                res_inc_pairs[0][0],
+                res_inc_pairs[0][1],
+                res_inc_pairs[1][0],
+                res_inc_pairs[1][1],
+                res_inc_pairs[2][0],
+                res_inc_pairs[2][1],
+            ),
+            axis=1,
+        )
+        res_inc_out = inc_all[:, p.field_reservoir_face_indices]
+    else:
+        res_inc_out = res_increments
+
+    return cur, res_inc_out, q_tot, src_tot, sink_tot, work_tot, mag_tot, tuple(fluxes), ok_tot
+
+
+def adi_cn_3d_step_increment(d_grid, p, temperature_K, *, xp):
+    """Increment-form Strang-split 3D ADI Crank-Nicolson diffusion step without reservoirs or
+    face-flux readouts. Returns `(d_grid_new, q_diff_s, bc_src_s, bc_sink_s, bc_work_s,
+    mag_diff_s, ok_scalar_bool)`."""
+    d_new, _, q_t, src_t, sink_t, work_t, mag_t, _, ok_t = adi_cn_3d_step_phase2c_increment(
+        d_grid,
+        None,
+        p,
+        temperature_K,
+        has_reservoirs=False,
+        face_flux_readout=FACE_FLUX_NONE,
+        xp=xp,
+    )
+    return d_new, q_t, src_t, sink_t, work_t, mag_t, ok_t
+
+
+def sample_ports_increment(d_grid, indices, weights, *, xp):
+    """Sample footprint increments delta_samp [S_g, P] directly from increment grid
+    d_grid [S_g, Nz, Ny, Nx] with zero bulk baseline cancellation."""
+    s_g = d_grid.shape[0]
+    flat = d_grid.reshape((s_g, -1))
+    gathered = flat[:, indices]  # [S_g, P, K]
+    return xp.sum(weights[None, :, :] * gathered, axis=2)
+
+
+def sample_ports_partitioned_increment(d_grid, n_base, indices, weights, sigma, *, xp):
+    """Sample Law A* volume-partitioned footprint stocks directly from increment grid `d_grid`:
+        delta_samp = sum_k w_{p,k} * d_{s,v_{p,k}},
+        n_in = sigma_p * n_base + sigma_p * delta_samp.
+
+    Inserts `jax.lax.optimization_barrier` on `sigma * n_base` in JAX mode to prevent XLA LLVM
+    FMA contraction from breaking host-vs-device bitwise parity.
+    Returns `(n_in [S_g, P], delta_samp [S_g, P])`.
+    """
+    delta_samp = sample_ports_increment(d_grid, indices, weights, xp=xp)
+    sig_nb = sigma[None, :] * n_base[:, None]
+    if xp is not np:
+        import jax
+
+        sig_nb = jax.lax.optimization_barrier(sig_nb)
+    n_in = sig_nb + sigma[None, :] * delta_samp
+    return n_in, delta_samp
+
+
+def unstage_ports_overlapping_increment(
+    d_grid,
+    n_base,
+    indices,
+    weights,
+    sigma,
+    n_stage_in,
+    ds,
+    voxel_volume_pL,
+    temperature_K,
+    *,
+    xp,
+):
+    """Simultaneous 0-ULP permutation-invariant multi-port unstaging under Law A* in exact
+    increment form, eliminating bulk n_base cancellation across staging inner energy, uptake &
+    secretion pre-mixing heat, returned parcel targets, and remainder return heat.
+
+    `d_grid`: [S_g, Nz, Ny, Nx]; `n_base`: [S_g]; `indices`, `weights`: [P, K]; `sigma`: [P];
+    `n_stage_in`, `ds`: [S_g, P] (`ds > 0` uptake, `ds < 0` secretion).
+    Returns `(d_grid_out [S_g, Nz, Ny, Nx], q_stencil_p [P], df_stage_p [P], mag_stage_s [S_g],
+    slot_debit_fmol [S_g, P, K], ok_scalar_bool)`.
+    """
+    s_g, nz, ny, nx = d_grid.shape
+    n_vox = nz * ny * nx
+    p_cnt, k_st = indices.shape
+    rt = 1e-3 * R * temperature_K
+    nb_2d = n_base[:, None]  # [S_g, 1]
+    nb_3d = n_base[:, None, None]  # [S_g, 1, 1]
+    nb_4d = n_base[:, None, None, None]  # [S_g, 1, 1, 1]
+
+    idx_ok = xp.all((indices >= 0) & (indices < n_vox))
+    w_ok = xp.all(xp.isfinite(weights) & (weights >= 0.0))
+    sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
+    grid_in_ok = xp.all(_increment_pos_ok(nb_4d, d_grid, xp=xp))
+    in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
+    ds_fin_ok = xp.all(xp.isfinite(ds))
+    n_stage_out = n_stage_in - ds
+    out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
+
+    safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
+    safe_w = xp.where(xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
+    safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+    safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
+    safe_ds = xp.where(xp.isfinite(ds) & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), ds, 0.0)
+    safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
+
+    flat_d = d_grid.reshape((s_g, n_vox))
+    flat_pos = _increment_pos_ok(nb_2d, flat_d, xp=xp)
+    safe_flat_d = xp.where(flat_pos, flat_d, 0.0)
+    safe_flat_nb = xp.where(flat_pos, nb_2d, 1.0)
+    safe_flat_n = safe_flat_nb + safe_flat_d
+
+    d0 = safe_flat_d[:, safe_idx]  # [S_g, P, K]
+    n0 = nb_3d + d0
+    n0_ok = xp.all(_increment_pos_ok(nb_3d, flat_d[:, safe_idx], xp=xp))
+    safe_n0 = xp.where(_increment_pos_ok(nb_3d, d0, xp=xp), n0, 1.0)
+
+    w = safe_w[None, :, :]  # [1, P, K]
+    active_w = w > 0.0
+    w_tilde = safe_sigma[None, :, None] * w  # [1, P, K]
+    v_eff = safe_sigma[None, :] * voxel_volume_pL  # [1, P]
+
+    d_samp = xp.sum(w * d0, axis=2)  # [S_g, P]
+    samp_pos = _increment_pos_ok(nb_2d, d_samp, xp=xp)
+    samp_ok = xp.all(samp_pos)
+    safe_nb_samp = xp.where(samp_pos, nb_2d, 1.0)
+    safe_d_samp = xp.where(samp_pos, d_samp, 0.0)
+    safe_n_samp = safe_nb_samp + safe_d_samp
+
+    nonzero = safe_ds != 0.0
+    is_up = safe_ds > 0.0
+    is_sec = safe_ds < 0.0
+
+    # Exact staging-node inner free-energy change at effective volume V_{o_p}^{eff} = sigma_p V_vox
+    log_c_in = _log_conc_increment(safe_nb_samp, safe_d_samp, voxel_volume_pL, xp=xp)
+    s0_tiny = xp.where(safe_in < 1e-290, safe_in, 0.0)
+    s1_tiny = xp.where(safe_out < 1e-290, safe_out, 0.0)
+    inv_ratio_below = 1.0 / ideal_mixing.RATIO_BELOW
+    tiny_st = (safe_out < safe_in * ideal_mixing.RATIO_BELOW) | (
+        (safe_in < 1e-290) & (safe_out < 1e-290) & (s1_tiny * inv_ratio_below < safe_in)
+    )
+    huge_st = (safe_in < safe_out * ideal_mixing.RATIO_BELOW) | (
+        (safe_in < 1e-290) & (safe_out < 1e-290) & (s0_tiny * inv_ratio_below < safe_out)
+    )
+    extreme_st = tiny_st | huge_st
+    log_c_out = _safe_log_ratio(safe_out, v_eff, xp=xp)
+    safe_in_st = xp.where(extreme_st, 1.0, safe_in)
+    safe_out_st = xp.where(extreme_st, 1.0, safe_out)
+    safe_dds = xp.where(extreme_st, 0.0, -safe_ds)
+    t1_st = xp.where(extreme_st, safe_out * (log_c_out - 1.0), (-safe_ds) * log_c_in)
+    t2_st = xp.where(
+        extreme_st,
+        -safe_in * (log_c_in - 1.0),
+        safe_in_st * ideal_mixing.phi(safe_dds / safe_in_st, safe_out_st / safe_in_st, xp=xp),
+    )
+    df_stage_sp = xp.where(nonzero, rt * (t1_st + t2_st), 0.0)
+    mag_stage_chem_sp = xp.where(nonzero, rt * (xp.abs(t1_st) + xp.abs(t2_st)), 0.0)
+
+    # -------------------- Uptake branch (dS > 0) --------------------
+    ds_up = xp.where(is_up, safe_ds, 0.0)  # [S_g, P]
+    safe_in_up = xp.where(is_up, safe_in, 1.0)
+    safe_out_up = xp.where(is_up, safe_out, 1.0)
+    alpha = xp.where(is_up[:, :, None] & active_w, w_tilde * safe_n0, 0.0) / safe_in_up[:, :, None]
+    piv_up = xp.argmax(alpha, axis=2)  # [S_g, P]
+    is_piv_up = xp.arange(k_st)[None, None, :] == piv_up[:, :, None]
+    debit_raw = alpha * ds_up[:, :, None]
+    other_debit = xp.sum(xp.where(is_piv_up, 0.0, debit_raw), axis=2, keepdims=True)
+    debit = xp.where(is_piv_up, ds_up[:, :, None] - other_debit, debit_raw)
+    debit = xp.where(active_w, debit, 0.0)
+
+    # Cancellation-free pre-mixing heat: ds_up * phi(n0 / n_samp) = (ds_up / n_samp) * [n_samp * phi(n0 / n_samp)]
+    safe_n_samp_up = xp.where(is_up, safe_n_samp, 1.0)
+    mask_up_w = is_up[:, :, None] & active_w
+    q_pre_up = (
+        rt
+        * (ds_up / safe_n_samp_up)
+        * xp.sum(
+            xp.where(
+                mask_up_w,
+                w
+                * _n_dst_phi_delta(
+                    xp.where(mask_up_w, safe_n0, 1.0),
+                    xp.where(mask_up_w, safe_n_samp_up[:, :, None], 1.0),
+                    xp.where(mask_up_w, d0 - safe_d_samp[:, :, None], 0.0),
+                    xp=xp,
+                ),
+                0.0,
+            ),
+            axis=2,
+        )
+    )
+    # Increment-form returned parcel target eliminating gamma -> 1 rounding
+    tilde_d_up = d0 - (ds_up / safe_in_up)[:, :, None] * safe_n0
+    deep_up = ds_up[:, :, None] >= 0.5 * safe_in_up[:, :, None]
+    tilde_n_up = xp.where(
+        is_up[:, :, None],
+        xp.where(deep_up, (safe_out_up / safe_in_up)[:, :, None] * safe_n0, nb_3d + tilde_d_up),
+        safe_n0,
+    )
+
+    # -------------------- Secretion branch (dS < 0, M = -dS > 0) --------------------
+    m_sec = xp.where(is_sec, -safe_ds, 0.0)  # [S_g, P]
+    safe_in_sec = xp.where(is_sec, safe_in, 1.0)
+    huge_eta = is_sec & (safe_in_sec <= m_sec * 1e-100)
+    safe_eta_num = xp.where(is_sec & ~huge_eta, m_sec, 0.0)
+    safe_eta_den = xp.where(is_sec & ~huge_eta, safe_in_sec, 1.0)
+    eta = safe_eta_num / safe_eta_den
+    piv_sec = xp.argmax(xp.broadcast_to(w, (s_g, p_cnt, k_st)), axis=2)
+    is_piv_sec = xp.arange(k_st)[None, None, :] == piv_sec[:, :, None]
+    credit_raw = w * m_sec[:, :, None]
+    other_credit = xp.sum(xp.where(is_piv_sec, 0.0, credit_raw), axis=2, keepdims=True)
+    credit = xp.where(is_piv_sec, m_sec[:, :, None] - other_credit, credit_raw)
+    credit = xp.where(active_w, credit, 0.0)
+
+    mask_sec_norm = is_sec[:, :, None] & (~huge_eta[:, :, None]) & active_w
+    safe_n_samp_sec = xp.where(is_sec, safe_n_samp, 1.0)
+    u_sec_num = xp.where(mask_sec_norm, safe_n0, 1.0)
+    u_sec_den = xp.where(mask_sec_norm, safe_n_samp_sec[:, :, None], 1.0)
+    huge_u_sec = mask_sec_norm & (u_sec_den <= u_sec_num * 1e-150)
+    u_sec_normal = xp.where(huge_u_sec, 1.0, u_sec_num) / xp.where(huge_u_sec, 1.0, u_sec_den)
+    e_sec_num = xp.where(mask_sec_norm & (~huge_u_sec), d0 - safe_d_samp[:, :, None], 0.0)
+    e_sec_den = xp.where(mask_sec_norm & (~huge_u_sec), safe_n_samp_sec[:, :, None], 1.0)
+    e_sec_normal = e_sec_num / e_sec_den
+    sig_n0_sec = xp.where(is_sec[:, :, None] & active_w, safe_sigma[None, :, None] * safe_n0, 1.0)
+    tiny_u_sec = mask_sec_norm & (
+        (u_sec_normal <= 0.0)
+        | (
+            (u_sec_num <= u_sec_den * 1e-30)
+            & (sig_n0_sec <= m_sec[:, :, None] * 1e-30)
+        )
+    )
+    safe_eta_b = xp.where(mask_sec_norm & (eta[:, :, None] > 0.0), eta[:, :, None], 1.0)
+    f_sec_tiny = xp.where(
+        safe_eta_b > 1.0,
+        safe_eta_b * xp.log1p(1.0 / xp.where(safe_eta_b > 1.0, safe_eta_b, 1.0)),
+        safe_eta_b * (xp.log1p(safe_eta_b) - xp.log(safe_eta_b)),
+    )
+    u_for_jensen = xp.where(tiny_u_sec | huge_u_sec, 1.0, u_sec_normal)
+    e_for_jensen = xp.where(tiny_u_sec | huge_u_sec, 0.0, e_sec_normal)
+    f_sec_normal = xp.where(
+        tiny_u_sec,
+        f_sec_tiny,
+        secretion_jensen_f_e(e_for_jensen, u_for_jensen, eta[:, :, None], xp=xp),
+    )
+    term_sec_normal = safe_in_sec[:, :, None] * f_sec_normal
+    mask_sec_w = is_sec[:, :, None] & active_w
+    mask_sec_huge_u = mask_sec_w & (~huge_eta[:, :, None]) & huge_u_sec
+    mask_sec_huge = mask_sec_w & huge_eta[:, :, None]
+    dm_sec_sig_raw = safe_sigma[None, :, None] * (d0 - safe_d_samp[:, :, None])
+    dm_sec_huge_u = xp.where(mask_sec_huge_u, dm_sec_sig_raw, 0.0)
+    dm_sec_huge = xp.where(mask_sec_huge, dm_sec_sig_raw, 0.0)
+    safe_out_sec = xp.where(is_sec, safe_out, 1.0)[:, :, None]
+    term_sec_huge_u = xp.maximum(
+        0.0,
+        _n_dst_phi_delta(
+            xp.where(mask_sec_huge_u, sig_n0_sec, 1.0),
+            xp.where(mask_sec_huge_u, safe_in_sec[:, :, None], 1.0),
+            dm_sec_huge_u,
+            xp=xp,
+        )
+        - _n_dst_phi_delta(
+            xp.where(mask_sec_huge_u, sig_n0_sec + m_sec[:, :, None], 1.0),
+            xp.where(mask_sec_huge_u, safe_out_sec, 1.0),
+            dm_sec_huge_u,
+            xp=xp,
+        ),
+    )
+    term_sec_huge = _n_dst_phi_delta(
+        xp.where(mask_sec_huge, sig_n0_sec, 1.0),
+        xp.where(mask_sec_huge, safe_in_sec[:, :, None], 1.0),
+        dm_sec_huge,
+        xp=xp,
+    )
+    term_sec = xp.where(
+        huge_eta[:, :, None],
+        term_sec_huge,
+        xp.where(huge_u_sec, term_sec_huge_u, term_sec_normal),
+    )
+    q_pre_sec = rt * xp.sum(
+        xp.where(is_sec[:, :, None] & active_w, w * term_sec, 0.0),
+        axis=2,
+    )
+    sec_div_ok = xp.all(xp.where(is_sec, m_sec < safe_sigma[None, :] * 1e300, True))
+    safe_m_sec_div = xp.where(is_sec & (m_sec < safe_sigma[None, :] * 1e300), m_sec, 0.0)
+    tilde_d_sec = d0 + (safe_m_sec_div / safe_sigma[None, :])[:, :, None]
+    tilde_n_sec = nb_3d + tilde_d_sec
+
+    # -------------------- Combine per-port slot debits (positive = from_field) --------------------
+    slot_debit = xp.where(
+        is_up[:, :, None],
+        debit,
+        xp.where(is_sec[:, :, None], -credit, 0.0),
+    )
+    delta_n = -slot_debit
+    w_tilde_act = xp.where(nonzero[:, :, None] & active_w, w_tilde, 0.0)
+
+    # -------------------- Canonical order-invariant scatter-add directly onto d_grid --------------------
+    any_nonzero = xp.any(nonzero)
+    idx_flat = safe_idx.reshape(-1)
+    delta_flat = delta_n.reshape((s_g, p_cnt * k_st))
+    w_act_flat = w_tilde_act.reshape((s_g, p_cnt * k_st))
+    if xp is np:
+        if bool(any_nonzero):
+            delta_total = _canonical_scatter_add_batched(n_vox, idx_flat, delta_flat, xp=np)
+            w_tilde_act_vox = _canonical_scatter_add_batched(n_vox, idx_flat, w_act_flat, xp=np)
+            flat_d_new = safe_flat_d + delta_total
+        else:
+            delta_total = np.zeros((s_g, n_vox), dtype=np.float64)
+            w_tilde_act_vox = np.zeros((s_g, n_vox), dtype=np.float64)
+            flat_d_new = safe_flat_d.copy()
+    else:
+        delta_total_raw = _canonical_scatter_add_batched(n_vox, idx_flat, delta_flat, xp=xp)
+        w_tilde_act_vox_raw = _canonical_scatter_add_batched(n_vox, idx_flat, w_act_flat, xp=xp)
+        delta_total = xp.where(any_nonzero, delta_total_raw, xp.zeros((s_g, n_vox), dtype=xp.float64))
+        flat_d_new = xp.where(any_nonzero, safe_flat_d + delta_total_raw, safe_flat_d)
+        w_tilde_act_vox = xp.where(
+            any_nonzero,
+            w_tilde_act_vox_raw,
+            xp.zeros((s_g, n_vox), dtype=xp.float64),
+        )
+
+    part_ok = xp.all(
+        xp.isfinite(w_tilde_act_vox)
+        & (w_tilde_act_vox <= 1.0 + PARTITION_SLACK_ULPS * np.finfo(float).eps)
+    )
+
+    # -------------------- Exact O(S_g (V + P K)) per-port attributed return heat --------------------
+    d1_vox = flat_d_new[:, safe_idx]  # [S_g, P, K]
+    vox1_pos = _increment_pos_ok(nb_3d, d1_vox, xp=xp)
+    up_pos_ok = xp.all(xp.where(is_up[:, :, None] & active_w, vox1_pos, True))
+    sec_pos_ok = xp.all(xp.where(is_sec[:, :, None] & active_w, vox1_pos, True))
+    safe_n1_vox = xp.where(nonzero[:, :, None] & active_w & vox1_pos, nb_3d + d1_vox, 1.0)
+
+    tilde_d = xp.where(
+        is_up[:, :, None],
+        tilde_d_up,
+        xp.where(is_sec[:, :, None], tilde_d_sec, d0),
+    )
+    tilde_n = xp.where(
+        is_up[:, :, None],
+        tilde_n_up,
+        xp.where(is_sec[:, :, None], tilde_n_sec, safe_n0),
+    )
+    tilde_pos = xp.isfinite(tilde_n) & (tilde_n > 0.0) & xp.isfinite(tilde_d)
+    tilde_ok = xp.all(
+        xp.where(is_up[:, :, None] & active_w, xp.isfinite(tilde_n) & (tilde_n >= 0.0), True)
+    ) & xp.all(xp.where(is_sec[:, :, None] & active_w, tilde_pos, True))
+    ret_active = nonzero[:, :, None] & active_w & vox1_pos & tilde_pos
+    safe_tilde_n = xp.where(ret_active, tilde_n, 1.0)
+    dm_ret = xp.where(
+        ret_active,
+        xp.where(is_up[:, :, None] & deep_up, safe_tilde_n - safe_n1_vox, tilde_d - d1_vox),
+        0.0,
+    )
+    n1_phi_port = xp.where(
+        tilde_pos,
+        _n_dst_phi_delta(
+            safe_tilde_n,
+            xp.where(ret_active, safe_n1_vox, 1.0),
+            dm_ret,
+            xp=xp,
+        ),
+        safe_n1_vox,
+    )
+    q_ret_port_sp = rt * xp.sum(
+        xp.where(nonzero[:, :, None] & active_w, w_tilde * n1_phi_port, 0.0),
+        axis=2,
+    )
+
+    act_vox = w_tilde_act_vox > 0.0
+    w_rem_vox = xp.maximum(0.0, 1.0 - w_tilde_act_vox)
+    safe_w_act_vox = xp.where(act_vox, w_tilde_act_vox, 1.0)
+    flat_new_pos = _increment_pos_ok(nb_2d, flat_d_new, xp=xp)
+    safe_flat_n_new = xp.where(act_vox & flat_new_pos, nb_2d + flat_d_new, 1.0)
+    rem_active = act_vox & flat_new_pos & (w_rem_vox > 0.0)
+    q_rem_vox = xp.where(
+        act_vox & (w_rem_vox > 0.0),
+        rt
+        * w_rem_vox
+        * _n_dst_phi_delta(
+            xp.where(rem_active, safe_flat_n, 1.0),
+            xp.where(rem_active, safe_flat_n_new, 1.0),
+            xp.where(rem_active, -delta_total, 0.0),
+            xp=xp,
+        ),
+        0.0,
+    )
+    share_sp = xp.where(
+        nonzero[:, :, None] & active_w,
+        w_tilde_act / safe_w_act_vox[:, safe_idx],
+        0.0,
+    )
+    q_ret_rem_sp = xp.sum(share_sp * q_rem_vox[:, safe_idx], axis=2)
+
+    q_pre_sp = xp.where(is_up, q_pre_up, xp.where(is_sec, q_pre_sec, 0.0))
+    q_stencil_sp = xp.where(nonzero, q_pre_sp + q_ret_port_sp + q_ret_rem_sp, 0.0)
+
+    d_grid_new = flat_d_new.reshape((s_g, nz, ny, nx))
+    q_stencil_p = species_sum(q_stencil_sp, xp=xp)
+    df_stage_p = species_sum(df_stage_sp, xp=xp)
+    mag_terms = mag_stage_chem_sp + xp.abs(q_stencil_sp)
+    mag_stage_s = xp.sum(xp.sort(mag_terms, axis=1), axis=1)
+
+    grid_ok = xp.all(_increment_pos_ok(nb_4d, d_grid_new, xp=xp))
+    heat_ok = xp.all(xp.isfinite(q_stencil_sp) & (q_stencil_sp >= -HEAT_FLOOR_PJ))
+    df_ok = xp.all(xp.isfinite(df_stage_sp) & xp.isfinite(mag_stage_chem_sp))
+    debit_ok = xp.all(xp.isfinite(slot_debit))
+    ok = (
+        idx_ok
+        & w_ok
+        & sigma_ok
+        & grid_in_ok
+        & in_ok
+        & ds_fin_ok
+        & out_ok
+        & n0_ok
+        & samp_ok
+        & part_ok
+        & up_pos_ok
+        & sec_pos_ok
+        & sec_div_ok
+        & tilde_ok
+        & grid_ok
+        & heat_ok
+        & df_ok
+        & debit_ok
+    )
+    d_grid_out = xp.where(ok, d_grid_new, d_grid)
+    slot_debit_out = xp.where(ok, slot_debit, 0.0)
+    return d_grid_out, q_stencil_p, df_stage_p, mag_stage_s, slot_debit_out, ok
+
+
+def unstage_ports_increment(
+    d_grid,
+    n_base,
+    indices,
+    weights,
+    n_stage_in,
+    ds,
+    voxel_volume_pL,
+    temperature_K,
+    *,
+    xp,
+):
+    """Increment-form disjoint multi-voxel unstaging (Phase 1 / disjoint_only).
+    Returns `(d_grid_out, q_stencil_p [P], df_stage_p [P], mag_stage_s [S_g], ok_scalar_bool)`."""
+    p_cnt = indices.shape[0]
+    sigma_ones = xp.ones((p_cnt,), dtype=xp.float64)
+    d_out, q_p, df_p, mag_s, _, ok = unstage_ports_overlapping_increment(
+        d_grid,
+        n_base,
+        indices,
+        weights,
+        sigma_ones,
+        n_stage_in,
+        ds,
+        voxel_volume_pL,
+        temperature_K,
+        xp=xp,
+    )
+    return d_out, q_p, df_p, mag_s, ok
+
+
+def buffered_speciation_change_increment_pJ(
+    u0,
+    u1,
+    n_l0,
+    dn_l,
+    n_b0,
+    dn_b,
+    volume_pL,
+    temperature_K,
+    bp: BufferedClosureParams,
+    *,
+    xp,
+):
+    """Exact change-scale ΔS_c(state 0 -> state 1; V) (pJ) per entity `[M]` accepting direct
+    increments `dn_l` and `dn_b` without bulk subtraction.
+
+    - General `cells.binding.rapid_binding@1`: passes `dn_l, dn_b` directly to `rb.booked_change_pJ`.
+    - Monoprotic v1 `cells.kind.rapid_proton_buffer@1`: evaluates the exact change-scale formula
+      with cancellation-free `dn * log_c_h0 + n_h0 * phi(dn / n_h0, (n_h0 + dn) / n_h0)`.
+    Returns `(d_sc [M], ok [M])`.
+    """
+    m_cnt = n_l0.shape[1]
+    l_g = bp.lig_idx.shape[0]
+    b_g = bp.bind_idx.shape[0]
+    vol = xp.broadcast_to(xp.asarray(volume_pL, dtype=xp.float64), (m_cnt,))
+    n_l1 = n_l0 + dn_l
+    n_b1 = n_b0 + dn_b
+    pos = (
+        xp.isfinite(vol)
+        & (vol > 0.0)
+        & xp.all(xp.isfinite(u0) & xp.isfinite(u1), axis=0)
+        & xp.all(
+            xp.isfinite(n_l0)
+            & (n_l0 > 0.0)
+            & xp.isfinite(dn_l)
+            & (dn_l > -n_l0)
+            & xp.isfinite(n_l1)
+            & (n_l1 > 0.0),
+            axis=0,
+        )
+        & xp.all(
+            xp.isfinite(n_b0)
+            & (n_b0 >= 0.0)
+            & xp.isfinite(dn_b)
+            & xp.isfinite(n_b1)
+            & (n_b1 >= 0.0),
+            axis=0,
+        )
+    )
+    unchanged = xp.all(dn_l == 0.0, axis=0) & xp.all(dn_b == 0.0, axis=0)
+    active = pos & (~unchanged)
+    safe_v = xp.where(active, vol, 1.0)
+    safe_u0 = xp.where(active[None, :], u0, 0.0)
+    safe_u1 = xp.where(active[None, :], u1, 0.0)
+    safe_nl0 = xp.where(active[None, :], n_l0, 1.0)
+    safe_dnl = xp.where(active[None, :], dn_l, 0.0)
+    safe_nl1 = xp.where(active[None, :], n_l1, 1.0)
+    safe_nb0 = xp.where(active[None, :], n_b0, 0.0)
+    safe_dnb = xp.where(active[None, :], dn_b, 0.0)
+    safe_nb1 = xp.where(active[None, :], n_b1, 0.0)
+
+    rt = 1e-3 * R * temperature_K
+    log_v = xp.log(safe_v)
+    ratio_ok = xp.all((safe_nl1 > safe_nl0 * 1e-12) & (safe_nl0 > safe_nl1 * 1e-12), axis=0)
+    d_u = safe_u1 - safe_u0
+    d_max = xp.max(xp.abs(d_u), axis=0)
+    u_abs_max = xp.maximum(xp.max(xp.abs(safe_u0), axis=0), xp.max(xp.abs(safe_u1), axis=0))
+    v_x_ok = xp.all((safe_u0 + log_v[None, :] < 300.0) & (safe_u1 + log_v[None, :] < 300.0), axis=0)
+
+    if not bp.is_general:
+        k_in = xp.where(bp.k_mM >= 1e-300, bp.k_mM, 1.0)
+        k_ok = xp.all(bp.k_mM >= 1e-300)
+        log_k = xp.log(k_in)[:, None]
+        z0 = safe_u0[0:1, :] - log_k
+        z1 = safe_u1[0:1, :] - log_k
+        k_ratio_ok = xp.all((z0 < 300.0) & (z1 < 300.0), axis=0)
+        safe_for_booked = (
+            active & k_ok & ratio_ok & (d_max < 300.0) & (u_abs_max < 300.0) & v_x_ok & k_ratio_ok
+        )
+
+        u0_h = xp.where(safe_for_booked, safe_u0[0], 0.0)
+        u1_h = xp.where(safe_for_booked, safe_u1[0], 0.0)
+        d_h = u1_h - u0_h
+        h0_in = xp.exp(u0_h)
+        h1_in = xp.exp(u1_h)
+        n_h0 = xp.where(safe_for_booked, safe_nl0[0], 1.0)
+        dn_h = xp.where(safe_for_booked, safe_dnl[0], 0.0)
+        n_h1 = n_h0 + dn_h
+        b0_in = xp.where(safe_for_booked[None, :], safe_nb0, 0.0)
+        db_in = xp.where(safe_for_booked[None, :], safe_dnb, 0.0)
+        b1_in = b0_in + db_in
+        v_in = xp.where(safe_for_booked, safe_v, 1.0)
+        k = k_in[:, None]
+        p0 = h0_in[None, :] / (h0_in[None, :] + k)
+        small_dh = xp.abs(d_h[None, :]) < 0.5
+        d_log_p = xp.where(
+            small_dh,
+            xp.log1p(p0 * xp.expm1(xp.where(small_dh, d_h[None, :], 0.0))),
+            xp.log((k + h1_in[None, :]) / (k + h0_in[None, :])),
+        )
+        log_p0 = xp.log1p(h0_in[None, :] / k)
+        dual = (
+            h0_in * v_in * xp.expm1(d_h)
+            - n_h1 * d_h
+            + xp.sum(b1_in * d_log_p, axis=0)
+        )
+        totals = -dn_h * u0_h + xp.sum(db_in * log_p0, axis=0)
+        log_c_h0 = _safe_log_ratio(n_h0, v_in, xp=xp)
+        ideal_h = dn_h * log_c_h0 + n_h0 * ideal_mixing.phi(dn_h / n_h0, n_h1 / n_h0, xp=xp)
+        d_sc = xp.where(safe_for_booked, -rt * (dual + totals + ideal_h), 0.0)
+
+        need_fb = active & (~safe_for_booked)
+        log_p0_fb = xp.logaddexp(0.0, z0)
+        log_p1_fb = xp.logaddexp(0.0, z1)
+        both_large_pos = (z0 > 40.0) & (z1 > 40.0)
+        d_log_p_fb = xp.where(
+            both_large_pos, safe_u1[0:1, :] - safe_u0[0:1, :], log_p1_fb - log_p0_fb
+        )
+        p0_fb = _sigmoid_overflow_free(z0, xp=xp)
+        p1_fb = _sigmoid_overflow_free(z1, xp=xp)
+        bound0 = xp.sum(xp.where(safe_nb0 > 0.0, safe_nb0 * p0_fb, 0.0), axis=0, keepdims=True)
+        bound1 = xp.sum(xp.where(safe_nb1 > 0.0, safe_nb1 * p1_fb, 0.0), axis=0, keepdims=True)
+        lig0 = _sc_lig_term_rt(safe_u0, safe_nl0, bound0, safe_v, xp=xp)
+        lig1 = _sc_lig_term_rt(safe_u1, safe_nl1, bound1, safe_v, xp=xp)
+        bind_diff = -xp.sum(
+            xp.where(safe_nb1 > 0.0, safe_nb1 * d_log_p_fb, 0.0)
+            + xp.where(safe_dnb != 0.0, safe_dnb * log_p0_fb, 0.0),
+            axis=0,
+        )
+        d_sc_fb = rt * ((lig1 - lig0) + bind_diff)
+        d_sc_out = xp.where(need_fb, d_sc_fb, xp.where(active, d_sc, 0.0))
+        ok = pos & xp.isfinite(d_sc_out)
+        return d_sc_out, ok
+
+    shift_max = xp.max(xp.abs(xp.einsum("bfl,lm->bfm", bp.counts, d_u)), axis=(0, 1))
+    safe_for_booked = (
+        active & ratio_ok & (shift_max < 300.0) & (d_max < 300.0) & (u_abs_max < 300.0) & v_x_ok
+    )
+    held_in = xp.broadcast_to(safe_for_booked[None, :], (l_g, m_cnt))
+    member_in = xp.broadcast_to(safe_for_booked[None, :], (b_g, m_cnt))
+    u0_in = xp.where(safe_for_booked[None, :], safe_u0, 0.0)
+    u1_in = xp.where(safe_for_booked[None, :], safe_u1, 0.0)
+    nl0_in = xp.where(safe_for_booked[None, :], safe_nl0, 1.0)
+    dnl_in = xp.where(safe_for_booked[None, :], safe_dnl, 0.0)
+    nb0_in = xp.where(safe_for_booked[None, :], safe_nb0, 0.0)
+    dnb_in = xp.where(safe_for_booked[None, :], safe_dnb, 0.0)
+    v_in = xp.where(safe_for_booked, safe_v, 1.0)
+    d_sc, defined = rb.booked_change_pJ(
+        u1_in,
+        u0_in,
+        nl0_in,
+        dnl_in,
+        nb0_in,
+        dnb_in,
+        bp.log_beta,
+        bp.counts,
+        bp.present,
+        held_in,
+        member_in,
+        v_in,
+        temperature_K,
+        xp=xp,
+    )
+    need_fb = active & (~safe_for_booked)
+    _, log_p0, p0 = rb._forms(safe_u0, bp.log_beta, bp.counts, bp.present, xp=xp)
+    _, log_p1, p1 = rb._forms(safe_u1, bp.log_beta, bp.counts, bp.present, xp=xp)
+    bound0 = xp.einsum("bm,bfm,bfl->lm", safe_nb0, p0, bp.counts)
+    bound1 = xp.einsum("bm,bfm,bfl->lm", safe_nb1, p1, bp.counts)
+    lig0 = _sc_lig_term_rt(safe_u0, safe_nl0, bound0, safe_v, xp=xp)
+    lig1 = _sc_lig_term_rt(safe_u1, safe_nl1, bound1, safe_v, xp=xp)
+    bind_diff = -xp.sum(
+        xp.where(safe_nb1 > 0.0, safe_nb1 * (log_p1 - log_p0), 0.0)
+        + xp.where(safe_dnb != 0.0, safe_dnb * log_p0, 0.0),
+        axis=0,
+    )
+    d_sc_fb = rt * ((lig1 - lig0) + bind_diff)
+    d_sc_out = xp.where(need_fb, d_sc_fb, xp.where(active, d_sc, 0.0))
+    ok = pos & xp.where(active, xp.where(need_fb, True, defined), True) & xp.isfinite(d_sc_out)
+    return d_sc_out, ok
+
+
+def buffered_grid_free_energy_change_increment_pJ(
+    n_base,
+    d_grid0,
+    d_grid,
+    u0_flat,
+    voxel_volume_pL,
+    temperature_K,
+    bp: BufferedClosureParams,
+    *,
+    xp,
+):
+    """Exact change-scale buffered grid free-energy change ΔF_grid^buf (pJ) in increment form,
+    immune to O(V * N_base * eps) bulk cancellation.
+
+    Returns `(df_grid_scalar, mag_grid_scalar, ok_scalar_bool)`.
+    """
+    s_g = d_grid.shape[0]
+    n_vox = d_grid.size // s_g
+    b_g = bp.bind_idx.shape[0]
+    nb4 = n_base[:, None, None, None]
+
+    df_ideal_vox = ideal_dF_increment_change_pJ(
+        nb4, d_grid0, d_grid, voxel_volume_pL, temperature_K, xp=xp
+    )
+    mag_ideal_vox = ideal_dF_increment_change_magnitude_pJ(
+        nb4, d_grid0, d_grid, voxel_volume_pL, temperature_K, xp=xp
+    )
+    df_ideal_s = compensated_axis_sum(df_ideal_vox.reshape((s_g, n_vox)), axis=1, xp=xp)
+    df_ideal = species_sum(df_ideal_s, xp=xp)
+    mag_ideal = species_sum(xp.sum(mag_ideal_vox, axis=(1, 2, 3)), xp=xp)
+    ok = xp.all(xp.isfinite(df_ideal_vox) & xp.isfinite(mag_ideal_vox))
+    if b_g == 0:
+        return df_ideal, mag_ideal, ok
+
+    flat0 = d_grid0.reshape((s_g, n_vox))
+    flat1 = d_grid.reshape((s_g, n_vox))
+    nb_l = _gather_rows(n_base, bp.lig_idx, xp=xp)[:, None]
+    nb_b = _gather_rows(n_base, bp.bind_idx, xp=xp)[:, None]
+    d_l0 = _gather_rows(flat0, bp.lig_idx, xp=xp)
+    d_l1 = _gather_rows(flat1, bp.lig_idx, xp=xp)
+    d_b0 = _gather_rows(flat0, bp.bind_idx, xp=xp)
+    d_b1 = _gather_rows(flat1, bp.bind_idx, xp=xp)
+    dn_l = d_l1 - d_l0
+    dn_b = d_b1 - d_b0
+    n_l0 = nb_l + d_l0
+    n_b0 = nb_b + d_b0
+    n_l1 = nb_l + d_l1
+    n_b1 = nb_b + d_b1
+    u1_flat, _, _, ok1 = solve_buffered_equilibrium(
+        n_l1 / voxel_volume_pL, n_b1 / voxel_volume_pL, bp, xp=xp
+    )
+    d_sc_v, ok_sc = buffered_speciation_change_increment_pJ(
+        u0_flat, u1_flat, n_l0, dn_l, n_b0, dn_b, voxel_volume_pL, temperature_K, bp, xp=xp
+    )
+    df_sc = compensated_axis_sum(d_sc_v, axis=0, xp=xp)
+    mag_sc = xp.sum(xp.abs(d_sc_v))
+    ok_all = ok & xp.all(ok1) & xp.all(ok_sc) & xp.isfinite(df_sc) & xp.isfinite(mag_sc)
+    return df_ideal + df_sc, mag_ideal + mag_sc, ok_all
+
+
+def volume_gauge_bridge_diff_increment_pJ(
+    n_in_sg_p,
+    ds_sg_p,
+    sigma_p,
+    v_vox,
+    temperature_K,
+    bp: BufferedClosureParams,
+    *,
+    xp,
+):
+    """Exact change-scale volume-gauge bridge change per port `[P]` accepting `ds = n_in - n_out`
+    directly without bulk `n_in - n_out` subtraction.
+
+    Vanishes bit-for-bit whenever `sigma_p == 1.0` or `ds[:, p] == 0.0`.
+    Returns `(d_psi_p [P], mag_p [P], ok [P])`.
+    """
+    p_cnt = n_in_sg_p.shape[1]
+    rt = 1e-3 * R * temperature_K
+    b_g = bp.bind_idx.shape[0]
+    u_g = bp.unheld_idx.shape[0]
+
+    sig_ok = xp.isfinite(sigma_p) & (sigma_p > 0.0) & (sigma_p <= 1.0)
+    ds_ok = xp.all(xp.isfinite(ds_sg_p), axis=0)
+    safe_sig = xp.where(sig_ok, sigma_p, 1.0)
+    log_sig = xp.where(sig_ok & (sigma_p != 1.0), xp.log(safe_sig), 0.0)
+
+    d_psi = xp.zeros((p_cnt,), dtype=xp.float64)
+    mag = xp.zeros((p_cnt,), dtype=xp.float64)
+    ok = sig_ok & ds_ok
+
+    if u_g > 0:
+        ds_u = _gather_rows(ds_sg_p, bp.unheld_idx, xp=xp)
+        d_psi = d_psi + rt * species_sum(ds_u, xp=xp) * log_sig
+        mag = mag + rt * species_sum(xp.abs(ds_u), xp=xp) * xp.abs(log_sig)
+
+    if b_g > 0:
+        n_l_in = _gather_rows(n_in_sg_p, bp.lig_idx, xp=xp)
+        n_b_in = _gather_rows(n_in_sg_p, bp.bind_idx, xp=xp)
+        ds_l = _gather_rows(ds_sg_p, bp.lig_idx, xp=xp)
+        ds_b = _gather_rows(ds_sg_p, bp.bind_idx, xp=xp)
+        n_l_out = n_l_in - ds_l
+        n_b_out = n_b_in - ds_b
+        buf_changed = (
+            (xp.any(ds_l != 0.0, axis=0) | xp.any(ds_b != 0.0, axis=0))
+            & (sigma_p != 1.0)
+            & sig_ok
+            & ds_ok
+        )
+        pos_in = xp.all(xp.isfinite(n_l_in) & (n_l_in > 0.0), axis=0) & xp.all(
+            xp.isfinite(n_b_in) & (n_b_in >= 0.0), axis=0
+        )
+        pos_out = xp.all(xp.isfinite(n_l_out) & (n_l_out > 0.0), axis=0) & xp.all(
+            xp.isfinite(n_b_out) & (n_b_out >= 0.0), axis=0
+        )
+        v0 = xp.broadcast_to(xp.asarray(v_vox, dtype=xp.float64), (p_cnt,))
+        v_eff = safe_sig * v0
+        vol_ok = xp.isfinite(v0) & (v0 > 0.0) & xp.isfinite(v_eff) & (v_eff > 0.0)
+        safe_v0 = xp.where(vol_ok, v0, 1.0)
+        safe_veff = xp.where(vol_ok, v_eff, 1.0)
+        buf_valid = buf_changed & pos_in & pos_out & vol_ok
+        safe_l_in = xp.where(buf_valid[None, :], n_l_in, 1.0)
+        safe_l_out = xp.where(buf_valid[None, :], n_l_out, 1.0)
+        safe_b_in = xp.where(buf_valid[None, :], n_b_in, 0.0)
+        safe_b_out = xp.where(buf_valid[None, :], n_b_out, 0.0)
+
+        log_veff = xp.log(safe_veff)
+        c_eff_ok = (
+            xp.all(xp.log(safe_l_in) - log_veff[None, :] < _LOG_EXP_CLIP, axis=0)
+            & xp.all(xp.log(safe_l_out) - log_veff[None, :] < _LOG_EXP_CLIP, axis=0)
+            & xp.all(
+                xp.where(
+                    safe_b_in > 0.0,
+                    xp.log(xp.where(safe_b_in > 0.0, safe_b_in, 1.0)) - log_veff[None, :],
+                    0.0,
+                )
+                < _LOG_EXP_CLIP,
+                axis=0,
+            )
+            & xp.all(
+                xp.where(
+                    safe_b_out > 0.0,
+                    xp.log(xp.where(safe_b_out > 0.0, safe_b_out, 1.0)) - log_veff[None, :],
+                    0.0,
+                )
+                < _LOG_EXP_CLIP,
+                axis=0,
+            )
+        )
+        eval_ok = buf_valid & c_eff_ok
+        v0_in = xp.where(eval_ok, safe_v0, 1.0)
+        veff_in = xp.where(eval_ok, safe_veff, 1.0)
+        l_in_e = xp.where(eval_ok[None, :], safe_l_in, 1.0)
+        l_out_e = xp.where(eval_ok[None, :], safe_l_out, 1.0)
+        b_in_e = xp.where(eval_ok[None, :], safe_b_in, 0.0)
+        b_out_e = xp.where(eval_ok[None, :], safe_b_out, 0.0)
+        dnl_e = xp.where(eval_ok[None, :], -ds_l, 0.0)
+        dnb_e = xp.where(eval_ok[None, :], -ds_b, 0.0)
+
+        u_in_0, _, _, ok_in0 = solve_buffered_equilibrium(
+            l_in_e / v0_in[None, :], b_in_e / v0_in[None, :], bp, xp=xp
+        )
+        u_out_0, _, _, ok_out0 = solve_buffered_equilibrium(
+            l_out_e / v0_in[None, :], b_out_e / v0_in[None, :], bp, xp=xp
+        )
+        u_in_e, _, _, ok_ine = solve_buffered_equilibrium(
+            l_in_e / veff_in[None, :], b_in_e / veff_in[None, :], bp, xp=xp
+        )
+        u_out_e, _, _, ok_oute = solve_buffered_equilibrium(
+            l_out_e / veff_in[None, :], b_out_e / veff_in[None, :], bp, xp=xp
+        )
+        dsc_0, ok_sc0 = buffered_speciation_change_increment_pJ(
+            u_in_0, u_out_0, l_in_e, dnl_e, b_in_e, dnb_e, v0_in, temperature_K, bp, xp=xp
+        )
+        dsc_e, ok_sce = buffered_speciation_change_increment_pJ(
+            u_in_e, u_out_e, l_in_e, dnl_e, b_in_e, dnb_e, veff_in, temperature_K, bp, xp=xp
+        )
+        ds_buf_sum = species_sum(xp.where(eval_ok[None, :], ds_l, 0.0), xp=xp) + species_sum(
+            xp.where(eval_ok[None, :], ds_b, 0.0), xp=xp
+        )
+        ds_buf_abs = species_sum(xp.abs(xp.where(eval_ok[None, :], ds_l, 0.0)), xp=xp) + species_sum(
+            xp.abs(xp.where(eval_ok[None, :], ds_b, 0.0)), xp=xp
+        )
+        d_psi_b = rt * ds_buf_sum * log_sig + (dsc_e - dsc_0)
+        mag_b = rt * ds_buf_abs * xp.abs(log_sig) + xp.abs(dsc_e) + xp.abs(dsc_0)
+        ok_b = eval_ok & ok_in0 & ok_out0 & ok_ine & ok_oute & ok_sc0 & ok_sce
+        d_psi = d_psi + xp.where(buf_changed, d_psi_b, 0.0)
+        mag = mag + xp.where(buf_changed, mag_b, 0.0)
+        ok = ok & xp.where(buf_changed, ok_b, True)
+
+    return d_psi, mag, ok & xp.isfinite(d_psi) & xp.isfinite(mag)
+
+
+def unstage_ports_buffered_increment(
+    d_grid,
+    n_base,
+    indices,
+    weights,
+    sigma,
+    n_stage_in,
+    ds,
+    voxel_volume_pL,
+    temperature_K,
+    bp: BufferedClosureParams,
+    *,
+    xp,
+):
+    """Exact Fractional-Volume Well-Mixed Return for Phase 2b buffered/mixed continuum grids in
+    increment form (eliminating bulk n_base subtraction from both buffered and unheld rows).
+
+    Returns `(d_grid_out [S_g, Nz, Ny, Nx], q_stencil_p [P], df_stage_p [P],
+    mag_stage_s [S_g], slot_debit_fmol [S_g, P, K], ok_scalar_bool)`.
+    """
+    b_g = bp.bind_idx.shape[0]
+    u_g = bp.unheld_idx.shape[0]
+    if b_g == 0:
+        return unstage_ports_overlapping_increment(
+            d_grid,
+            n_base,
+            indices,
+            weights,
+            sigma,
+            n_stage_in,
+            ds,
+            voxel_volume_pL,
+            temperature_K,
+            xp=xp,
+        )
+
+    s_g, nz, ny, nx = d_grid.shape
+    n_vox = nz * ny * nx
+    p_cnt, k_st = indices.shape
+    l_g = bp.lig_idx.shape[0]
+    s_buf = l_g + b_g
+    buf_idx = xp.concatenate((bp.lig_idx, bp.bind_idx), axis=0)
+    rt = 1e-3 * R * temperature_K
+    nb_4d = n_base[:, None, None, None]
+
+    idx_ok = xp.all((indices >= 0) & (indices < n_vox))
+    w_ok = xp.all(xp.isfinite(weights) & (weights >= 0.0))
+    sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
+    grid_in_ok = xp.all(_increment_pos_ok(nb_4d, d_grid, xp=xp))
+    in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
+    ds_fin_ok = xp.all(xp.isfinite(ds))
+    n_stage_out = n_stage_in - ds
+    out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
+
+    safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
+    safe_w = xp.where(xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
+    safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+    safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
+    safe_ds = xp.where(xp.isfinite(ds) & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), ds, 0.0)
+    safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
+
+    active_w_pk = safe_w > 0.0
+    w_tilde_pk = safe_sigma[:, None] * safe_w
+    v_eff = safe_sigma * voxel_volume_pL
+
+    # -------------------- 1. Buffered closure species --------------------
+    flat_d_all = d_grid.reshape((s_g, n_vox))
+    flat_d_buf = _gather_rows(flat_d_all, buf_idx, xp=xp)
+    nb_buf = _gather_rows(n_base, buf_idx, xp=xp)
+    flat_n_buf = nb_buf[:, None] + flat_d_buf
+    safe_flat_n_buf = xp.where(xp.isfinite(flat_n_buf) & (flat_n_buf > 0.0), flat_n_buf, 1.0)
+    n_in_buf = _gather_rows(safe_in, buf_idx, xp=xp)
+    ds_buf = _gather_rows(safe_ds, buf_idx, xp=xp)
+    n_out_buf = _gather_rows(safe_out, buf_idx, xp=xp)
+    port_buf_active = xp.any(ds_buf != 0.0, axis=0)
+    any_buf_active = xp.any(port_buf_active)
+
+    _, x_vox0, forms_vox0, ok_vox0 = solve_buffered_equilibrium(
+        safe_flat_n_buf[:l_g] / voxel_volume_pL,
+        safe_flat_n_buf[l_g:] / voxel_volume_pL,
+        bp,
+        xp=xp,
+    )
+    u_in, x_in, forms_in, ok_in_eq = solve_buffered_equilibrium(
+        n_in_buf[:l_g] / v_eff[None, :],
+        n_in_buf[l_g:] / v_eff[None, :],
+        bp,
+        xp=xp,
+    )
+    u_out, x_out, forms_out, ok_out_eq = solve_buffered_equilibrium(
+        n_out_buf[:l_g] / v_eff[None, :],
+        n_out_buf[l_g:] / v_eff[None, :],
+        bp,
+        xp=xp,
+    )
+
+    df_ideal_buf_sp = xp.where(
+        ds_buf != 0.0,
+        ideal_dF_anchor_change_pJ(n_in_buf, -ds_buf, v_eff[None, :], temperature_K, xp=xp),
+        0.0,
+    )
+    mag_ideal_buf_sp = xp.where(
+        ds_buf != 0.0,
+        ideal_dF_anchor_change_magnitude_pJ(n_in_buf, -ds_buf, v_eff[None, :], temperature_K, xp=xp),
+        0.0,
+    )
+    d_sc_stage_p, ok_sc_stage = buffered_speciation_change_increment_pJ(
+        u_in,
+        u_out,
+        n_in_buf[:l_g],
+        -ds_buf[:l_g],
+        n_in_buf[l_g:],
+        -ds_buf[l_g:],
+        v_eff,
+        temperature_K,
+        bp,
+        xp=xp,
+    )
+    df_stage_buf_p = xp.where(port_buf_active, species_sum(df_ideal_buf_sp, xp=xp) + d_sc_stage_p, 0.0)
+
+    x_v0_pk = x_vox0[:, safe_idx]
+    f_v0_pk = forms_vox0[:, :, safe_idx]
+    phi_pre_pk = speciation_divergence_total(
+        x_v0_pk, f_v0_pk, x_in[:, :, None], forms_in[:, :, :, None], bp, xp=xp
+    )
+    q_pre_buf_p = xp.where(
+        port_buf_active,
+        rt * v_eff * xp.sum(xp.where(active_w_pk, safe_w * phi_pre_pk, 0.0), axis=1),
+        0.0,
+    )
+
+    # Exact cancellation-free fractional-volume slot debits:
+    # w_tilde * (N_0 - n_out / sigma) == w_tilde * (d_0 - d_samp) + w * ds
+    d0_buf_pk = flat_d_buf[:, safe_idx]  # [S_buf, P, K]
+    d_samp_buf = xp.sum(safe_w[None, :, :] * d0_buf_pk, axis=2)  # [S_buf, P]
+    debit_raw = xp.where(
+        port_buf_active[None, :, None] & active_w_pk[None, :, :],
+        w_tilde_pk[None, :, :] * (d0_buf_pk - d_samp_buf[:, :, None])
+        + safe_w[None, :, :] * ds_buf[:, :, None],
+        0.0,
+    )
+    piv = xp.argmax(safe_w, axis=1)
+    is_piv = xp.arange(k_st)[None, :] == piv[:, None]
+    other_debit = xp.sum(xp.where(is_piv[None, :, :], 0.0, debit_raw), axis=2, keepdims=True)
+    slot_debit_buf = xp.where(
+        port_buf_active[None, :, None] & active_w_pk[None, :, :],
+        xp.where(is_piv[None, :, :], ds_buf[:, :, None] - other_debit, debit_raw),
+        0.0,
+    )
+
+    delta_buf_flat = (-slot_debit_buf).reshape((s_buf, p_cnt * k_st))
+    w_act_pk = xp.where(port_buf_active[:, None] & active_w_pk, w_tilde_pk, 0.0)
+    idx_flat = safe_idx.reshape(-1)
+    if xp is np:
+        if bool(any_buf_active):
+            delta_buf_tot = _canonical_scatter_add_batched(n_vox, idx_flat, delta_buf_flat, xp=np)
+            w_act_vox = _canonical_scatter_add_1d(n_vox, idx_flat, w_act_pk.reshape(-1), xp=np)
+            flat_d_buf_new = flat_d_buf + delta_buf_tot
+        else:
+            w_act_vox = np.zeros((n_vox,), dtype=np.float64)
+            flat_d_buf_new = flat_d_buf.copy()
+    else:
+        delta_buf_tot = _canonical_scatter_add_batched(n_vox, idx_flat, delta_buf_flat, xp=xp)
+        w_act_vox_raw = _canonical_scatter_add_1d(n_vox, idx_flat, w_act_pk.reshape(-1), xp=xp)
+        flat_d_buf_new = xp.where(any_buf_active, flat_d_buf + delta_buf_tot, flat_d_buf)
+        w_act_vox = xp.where(any_buf_active, w_act_vox_raw, xp.zeros((n_vox,), dtype=xp.float64))
+
+    part_ok = xp.all(
+        xp.isfinite(w_act_vox) & (w_act_vox <= 1.0 + PARTITION_SLACK_ULPS * np.finfo(float).eps)
+    )
+    flat_n_buf_new = nb_buf[:, None] + flat_d_buf_new
+    buf_pos_ok = xp.all(_increment_pos_ok(nb_buf[:l_g, None], flat_d_buf_new[:l_g], xp=xp)) & xp.all(
+        xp.isfinite(flat_d_buf_new[l_g:])
+        & xp.isfinite(flat_n_buf_new[l_g:])
+        & (flat_n_buf_new[l_g:] >= 0.0)
+    )
+    safe_flat_n_buf_new = xp.where(
+        xp.isfinite(flat_n_buf_new) & (flat_n_buf_new > 0.0), flat_n_buf_new, 1.0
+    )
+    _, x_vox1, forms_vox1, ok_vox1 = solve_buffered_equilibrium(
+        safe_flat_n_buf_new[:l_g] / voxel_volume_pL,
+        xp.where(
+            xp.isfinite(flat_n_buf_new[l_g:]) & (flat_n_buf_new[l_g:] >= 0.0),
+            flat_n_buf_new[l_g:],
+            0.0,
+        )
+        / voxel_volume_pL,
+        bp,
+        xp=xp,
+    )
+
+    x_v1_pk = x_vox1[:, safe_idx]
+    f_v1_pk = forms_vox1[:, :, safe_idx]
+    phi_ret_port_pk = speciation_divergence_total(
+        x_out[:, :, None], forms_out[:, :, :, None], x_v1_pk, f_v1_pk, bp, xp=xp
+    )
+    q_ret_port_buf_p = xp.where(
+        port_buf_active,
+        rt * voxel_volume_pL * xp.sum(xp.where(active_w_pk, w_tilde_pk * phi_ret_port_pk, 0.0), axis=1),
+        0.0,
+    )
+
+    act_vox = w_act_vox > 0.0
+    w_rem_vox = xp.maximum(0.0, 1.0 - w_act_vox)
+    safe_w_act_vox = xp.where(act_vox, w_act_vox, 1.0)
+    phi_rem_vox = speciation_divergence_total(x_vox0, forms_vox0, x_vox1, forms_vox1, bp, xp=xp)
+    q_rem_vox = xp.where(
+        act_vox & (w_rem_vox > 0.0),
+        rt * voxel_volume_pL * w_rem_vox * phi_rem_vox,
+        0.0,
+    )
+    share_pk = xp.where(
+        port_buf_active[:, None] & active_w_pk,
+        w_act_pk / safe_w_act_vox[safe_idx],
+        0.0,
+    )
+    q_ret_rem_buf_p = xp.sum(share_pk * q_rem_vox[safe_idx], axis=1)
+    q_stencil_buf_p = xp.where(
+        port_buf_active, q_pre_buf_p + q_ret_port_buf_p + q_ret_rem_buf_p, 0.0
+    )
+
+    flat_d_new_all = _place_rows(flat_d_all, buf_idx, flat_d_buf_new, xp=xp)
+    slot_debit_all = _place_rows(
+        xp.zeros((s_g, p_cnt, k_st), dtype=xp.float64), buf_idx, slot_debit_buf, xp=xp
+    )
+    q_stencil_p = q_stencil_buf_p
+    df_stage_p = df_stage_buf_p
+
+    mag_buf_sp = mag_ideal_buf_sp.copy() if xp is np else mag_ideal_buf_sp
+    mag_buf_s = xp.sum(xp.sort(mag_buf_sp, axis=1), axis=1)
+    extra_buf_mag = xp.sum(xp.sort(xp.abs(d_sc_stage_p) + xp.abs(q_stencil_buf_p)))
+    mag_stage_s = _place_rows(xp.zeros((s_g,), dtype=xp.float64), buf_idx, mag_buf_s, xp=xp)
+    if xp is np:
+        mag_stage_s[int(bp.lig_idx[0])] += float(extra_buf_mag)
+    else:
+        mag_stage_s = mag_stage_s.at[bp.lig_idx[0]].add(extra_buf_mag)
+
+    # -------------------- 2. Unheld species via increment-form Law A* --------------------
+    ok_unheld = xp.asarray(True)
+    if u_g > 0:
+        d_u = _gather_rows(d_grid, bp.unheld_idx, xp=xp)
+        nb_u = _gather_rows(n_base, bp.unheld_idx, xp=xp)
+        nin_u = _gather_rows(n_stage_in, bp.unheld_idx, xp=xp)
+        ds_u = _gather_rows(ds, bp.unheld_idx, xp=xp)
+        du_new, qu_p, dfu_p, magu_u, sdu, ok_unheld = unstage_ports_overlapping_increment(
+            d_u,
+            nb_u,
+            indices,
+            weights,
+            sigma,
+            nin_u,
+            ds_u,
+            voxel_volume_pL,
+            temperature_K,
+            xp=xp,
+        )
+        flat_d_new_all = _place_rows(
+            flat_d_new_all, bp.unheld_idx, du_new.reshape((u_g, n_vox)), xp=xp
+        )
+        slot_debit_all = _place_rows(slot_debit_all, bp.unheld_idx, sdu, xp=xp)
+        q_stencil_p = q_stencil_p + qu_p
+        df_stage_p = df_stage_p + dfu_p
+        mag_stage_s = _place_rows(mag_stage_s, bp.unheld_idx, magu_u, xp=xp)
+
+    d_grid_new = flat_d_new_all.reshape((s_g, nz, ny, nx))
+    ok = (
+        idx_ok
+        & w_ok
+        & sigma_ok
+        & grid_in_ok
+        & in_ok
+        & ds_fin_ok
+        & out_ok
+        & part_ok
+        & buf_pos_ok
+        & xp.all(ok_vox0)
+        & xp.all(ok_in_eq)
+        & xp.all(ok_out_eq)
+        & xp.all(ok_sc_stage)
+        & xp.all(ok_vox1)
+        & xp.all(xp.isfinite(q_stencil_buf_p) & (q_stencil_buf_p >= -HEAT_FLOOR_PJ))
+        & xp.all(xp.isfinite(df_stage_buf_p))
+        & xp.all(xp.isfinite(slot_debit_buf))
+        & xp.all(_increment_pos_ok(nb_4d, d_grid_new, xp=xp))
+        & ok_unheld
+    )
+    d_grid_out = xp.where(ok, d_grid_new, d_grid)
+    slot_debit_out = xp.where(ok, slot_debit_all, 0.0)
+    return d_grid_out, q_stencil_p, df_stage_p, mag_stage_s, slot_debit_out, ok
+
+
+def _be_1d_facilitated_monoprotic_increment(
+    d_star_buf,
+    nb_buf,
+    x_star,
+    forms_star,
+    r_h,
+    r_b,
+    bc_low,
+    bc_high,
+    x_bc_l,
+    x_bc_h,
+    forms_bc_l,
+    forms_bc_h,
+    cp_b,
+    inv_d_b,
+    sm_z_b,
+    sm_v0_b,
+    sm_vn_b,
+    sm_inv_denom_b,
+    sub_neg_b,
+    dn_bc_b_l,
+    dn_bc_b_h,
+    k_mM,
+    voxel_volume_pL,
+    *,
+    return_face_flux: bool = False,
+    xp,
+):
+    """Exact Backward-Euler facilitated monoprotic 1D solve in increment form: linear Thomas/SM
+    for buffer total increments `d1_b` directly from `d_star_buf[1:]`, damped log-space M-matrix
+    Newton for free proton `h^(1)`, and D266 single-expression face-flux reconstruction directly
+    onto increments."""
+    b_g = k_mM.shape[0]
+    b1, b2, n = d_star_buf.shape[1], d_star_buf.shape[2], d_star_buf.shape[3]
+    v_vox = voxel_volume_pL
+
+    is_periodic = bc_low == BC_PERIODIC
+    has_dir_low = bc_low == BC_DIRICHLET
+    has_dir_high = bc_high == BC_DIRICHLET
+    r_b_4 = r_b[:, None, None, None]
+    r_bc_bl = xp.where(has_dir_low, 2.0 * r_b_4, 0.0)
+    r_bc_bh = xp.where(has_dir_high, 2.0 * r_b_4, 0.0)
+    d_bc_bl = dn_bc_b_l[:, None, None, None]
+    d_bc_bh = dn_bc_b_h[:, None, None, None]
+
+    # 1. Exact linear 1D Thomas/SM solve for buffer total increments d1_b
+    d_star_b = d_star_buf[1:]
+    rhs_bl = xp.where(has_dir_low, r_bc_bl * d_bc_bl, 0.0)
+    rhs_bh = xp.where(has_dir_high, r_bc_bh * d_bc_bh, 0.0)
+    if n == 1:
+        rhs_b = d_star_b + rhs_bl + rhs_bh
+    else:
+        idx_line = xp.arange(n)[None, None, None, :]
+        rhs_b = (
+            d_star_b
+            + xp.where(idx_line == 0, rhs_bl, 0.0)
+            + xp.where(idx_line == (n - 1), rhs_bh, 0.0)
+        )
+    yb = thomas_solve_last_axis(rhs_b, cp_b, inv_d_b, sub_neg_b, xp=xp)
+    if n >= 3:
+        v_dot_yb = sm_v0_b[:, None, None] * yb[..., 0] + sm_vn_b[:, None, None] * yb[..., -1]
+        corr_b = (v_dot_yb * sm_inv_denom_b[:, None, None])[..., None] * sm_z_b[:, None, None, :]
+        d1_b = xp.where(is_periodic, yb - corr_b, yb)
+    else:
+        d1_b = yb
+    nb_b_4 = nb_buf[1:, None, None, None]
+    arr1_b = nb_b_4 + d1_b
+    b1_mM = arr1_b / v_vox
+    b1_ok = xp.all(xp.isfinite(d1_b) & xp.isfinite(b1_mM) & (b1_mM >= 0.0))
+    safe_b1 = xp.where(xp.isfinite(b1_mM) & (b1_mM >= 0.0), b1_mM, 0.0)
+
+    # 2. Strictly monotone 1D tridiagonal M-matrix damped log-space Newton for free proton h^(1)
+    h_star_tot = (nb_buf[0] + d_star_buf[0]) / v_vox
+    h_bc_l = x_bc_l[0]
+    h_bc_h = x_bc_h[0]
+    a_bc_l = forms_bc_l[:, 1]
+    a_bc_h = forms_bc_h[:, 1]
+
+    in_ok = (
+        b1_ok
+        & xp.isfinite(r_h)
+        & (r_h >= 0.0)
+        & (r_h <= 1e150)
+        & xp.all(xp.isfinite(r_b) & (r_b >= 0.0) & (r_b <= 1e150))
+        & xp.all(xp.isfinite(h_star_tot) & (xp.abs(h_star_tot) <= 1e150))
+        & xp.all(safe_b1 <= 1e150)
+        & xp.isfinite(h_bc_l)
+        & xp.isfinite(h_bc_h)
+        & (xp.abs(h_bc_l) <= 1e150)
+        & (xp.abs(h_bc_h) <= 1e150)
+    )
+    safe_r_h = xp.where(in_ok, r_h, 0.0)
+    safe_r_b = xp.where(in_ok, r_b, 0.0)
+    safe_r_b_4 = safe_r_b[:, None, None, None]
+    safe_b1_n = xp.where(in_ok, safe_b1, 0.0)
+    safe_h_star = xp.where(in_ok, h_star_tot, 1.0)
+    safe_r_bc_hl = xp.where(has_dir_low, 2.0 * safe_r_h, 0.0)
+    safe_r_bc_hh = xp.where(has_dir_high, 2.0 * safe_r_h, 0.0)
+    safe_r_bc_bl = xp.where(has_dir_low, 2.0 * safe_r_b, 0.0)
+    safe_r_bc_bh = xp.where(has_dir_high, 2.0 * safe_r_b, 0.0)
+
+    b_bc_0 = safe_r_bc_hl * xp.where(in_ok, h_bc_l, 0.0) + xp.sum(
+        xp.where(has_dir_low & in_ok, 2.0 * safe_r_b * a_bc_l, 0.0)
+    )
+    b_bc_n = safe_r_bc_hh * xp.where(in_ok, h_bc_h, 0.0) + xp.sum(
+        xp.where(has_dir_high & in_ok, 2.0 * safe_r_b * a_bc_h, 0.0)
+    )
+    if n == 1:
+        rhs_h = safe_h_star + b_bc_0 + b_bc_n
+        deg = xp.broadcast_to(
+            (xp.where(has_dir_low, 2.0, 0.0) + xp.where(has_dir_high, 2.0, 0.0))[None, None, None],
+            (b1, b2, 1),
+        )
+    else:
+        idx_3 = xp.arange(n)[None, None, :]
+        rhs_h = safe_h_star + xp.where(idx_3 == 0, b_bc_0, 0.0) + xp.where(idx_3 == (n - 1), b_bc_n, 0.0)
+        deg_0 = xp.where(is_periodic, 2.0, 1.0 + xp.where(has_dir_low, 2.0, 0.0))
+        deg_n = xp.where(is_periodic, 2.0, 1.0 + xp.where(has_dir_high, 2.0, 0.0))
+        deg = xp.where(idx_3 == 0, deg_0, xp.where(idx_3 == (n - 1), deg_n, 2.0))
+        deg = xp.broadcast_to(deg, (b1, b2, n))
+
+    k_4 = k_mM[:, None, None, None]
+    u_hi_cap = 300.0
+
+    def _lap_apply(val, r_val):
+        if n == 1:
+            return (1.0 + deg * r_val) * val
+        flux_int = r_val * (val[..., :-1] - val[..., 1:])
+        flux_wrap = xp.where(is_periodic, r_val * (val[..., -1:] - val[..., :1]), 0.0)
+        d0 = flux_int[..., :1] - flux_wrap + xp.where(has_dir_low, 2.0 * r_val * val[..., :1], 0.0)
+        dn = -flux_int[..., -1:] + flux_wrap + xp.where(has_dir_high, 2.0 * r_val * val[..., -1:], 0.0)
+        if n == 2:
+            diff_term = xp.concatenate((d0, dn), axis=-1)
+        else:
+            d_mid = flux_int[..., 1:] - flux_int[..., :-1]
+            diff_term = xp.concatenate((d0, d_mid, dn), axis=-1)
+        return val + diff_term
+
+    def _residual_and_scale(u_val):
+        u_c = xp.clip(u_val, -_LOG_EXP_CLIP, u_hi_cap)
+        h = xp.exp(u_c)
+        a_k = safe_b1_n * (h[None, ...] / (h[None, ...] + k_4))
+        lhs = _lap_apply(h, safe_r_h) + xp.sum(_lap_apply(a_k, safe_r_b_4), axis=0)
+        res = lhs - rhs_h
+        scale = xp.maximum(h + xp.sum(a_k, axis=0) + xp.abs(rhs_h), 1e-300)
+        return res, scale, h
+
+    def _newton_iter(_, u_cur):
+        res, scale, h = _residual_and_scale(u_cur)
+        rel_norm = xp.max(xp.abs(res) / scale, axis=-1)
+        done = rel_norm <= 1e-15
+
+        denom_k = h[None, ...] + k_4
+        s_k = safe_b1_n * (k_4 / denom_k) * (h[None, ...] / denom_k)
+        c_j = h + xp.sum(s_k, axis=0)
+        lam_j = safe_r_h * h + xp.sum(safe_r_b_4 * s_k, axis=0)
+        diag = c_j + deg * lam_j
+        if n == 1:
+            du_raw = -res / xp.where(diag > 0.0, diag, 1.0)
+        elif n == 2:
+            c_off = xp.where(is_periodic, 2.0, 1.0)
+            sub = -c_off * lam_j[..., :1]
+            sup = -c_off * lam_j[..., 1:]
+            du_raw = _thomas_solve_varying_last_axis(sub, diag, sup, -res, xp=xp)
+        else:
+            sub = -lam_j[..., :-1]
+            sup = -lam_j[..., 1:]
+            c0n = xp.where(is_periodic, -lam_j[..., -1], 0.0)
+            cn0 = xp.where(is_periodic, -lam_j[..., 0], 0.0)
+            du_raw = _cyclic_tridiag_solve_last_axis(sub, diag, sup, c0n, cn0, -res, is_periodic, xp=xp)
+
+        du_raw = xp.where(done[..., None] | (~xp.isfinite(du_raw)), 0.0, du_raw)
+        du_max = xp.max(xp.abs(du_raw), axis=-1, keepdims=True)
+        cap = xp.minimum(1.0, FACILITATED_STEP_CAP / xp.maximum(du_max, 1e-300))
+        du = cap * du_raw
+
+        chosen = xp.zeros((b1, b2), dtype=xp.float64)
+        found = done
+        if xp is np:
+            for step_t in FACILITATED_LINE_LADDER:
+                u_try = xp.clip(u_cur + step_t * du, -_LOG_EXP_CLIP, u_hi_cap)
+                r_try, sc_try, _ = _residual_and_scale(u_try)
+                norm_try = xp.max(xp.abs(r_try) / sc_try, axis=-1)
+                accept = xp.isfinite(norm_try) & (
+                    (norm_try <= rel_norm)
+                    | ((step_t == 1.0) & (du_max[..., 0] <= FACILITATED_FULL_STEP) & (norm_try <= 1e-13))
+                ) & (~found)
+                chosen = xp.where(accept, step_t, chosen)
+                found = found | accept
+        else:
+            import jax
+
+            ladder = xp.asarray(FACILITATED_LINE_LADDER, dtype=xp.float64)
+
+            def _ls_body(j, carry):
+                ch, fd = carry
+                step_t = ladder[j]
+                u_try = xp.clip(u_cur + step_t * du, -_LOG_EXP_CLIP, u_hi_cap)
+                r_try, sc_try, _ = _residual_and_scale(u_try)
+                norm_try = xp.max(xp.abs(r_try) / sc_try, axis=-1)
+                accept = xp.isfinite(norm_try) & (
+                    (norm_try <= rel_norm)
+                    | ((j == 0) & (du_max[..., 0] <= FACILITATED_FULL_STEP) & (norm_try <= 1e-13))
+                ) & (~fd)
+                return (xp.where(accept, step_t, ch), fd | accept)
+
+            chosen, found = jax.lax.fori_loop(
+                0, len(FACILITATED_LINE_LADDER), _ls_body, (chosen, found)
+            )
+        chosen = xp.where(found, chosen, FACILITATED_LINE_LADDER[-1])
+        return xp.where(
+            done[..., None], u_cur, xp.clip(u_cur + chosen[..., None] * du, -_LOG_EXP_CLIP, u_hi_cap)
+        )
+
+    u0 = xp.clip(
+        xp.log(xp.where(xp.isfinite(x_star[0]) & (x_star[0] > 0.0), x_star[0], 1.0)),
+        -_LOG_EXP_CLIP,
+        u_hi_cap,
+    )
+    if xp is np:
+        u1 = u0
+        for i in range(FACILITATED_NEWTON_STEPS):
+            u1 = _newton_iter(i, u1)
+    else:
+        import jax
+
+        u1 = jax.lax.fori_loop(0, FACILITATED_NEWTON_STEPS, _newton_iter, u0)
+
+    res_fin, scale_fin, h1 = _residual_and_scale(u1)
+    newton_ok = (
+        in_ok
+        & xp.all(xp.isfinite(u1) & (u1 < (u_hi_cap - 1.0)) & xp.isfinite(h1) & (h1 > 0.0))
+        & xp.all(xp.isfinite(res_fin) & (xp.abs(res_fin) <= FACILITATED_RESIDUAL_RTOL * scale_fin))
+    )
+
+    # 3. Speciation at (h1, B1) and D266 single-expression face-flux reconstruction onto increments
+    denom1 = h1[None, ...] + k_4
+    a1 = safe_b1_n * (h1[None, ...] / denom1)
+    b1_base = safe_b1_n * (k_4 / denom1)
+    forms1 = xp.stack((b1_base, a1), axis=1)
+    x1 = h1[None, ...]
+
+    m_low_h = xp.where(has_dir_low, safe_r_bc_hl * v_vox * (h_bc_l - h1[..., :1]), 0.0)
+    m_high_h = xp.where(has_dir_high, safe_r_bc_hh * v_vox * (h_bc_h - h1[..., -1:]), 0.0)
+    m_low_a = xp.where(
+        has_dir_low,
+        safe_r_bc_bl[:, None, None, None] * v_vox * (a_bc_l[:, None, None, None] - a1[..., :1]),
+        0.0,
+    )
+    m_high_a = xp.where(
+        has_dir_high,
+        safe_r_bc_bh[:, None, None, None] * v_vox * (a_bc_h[:, None, None, None] - a1[..., -1:]),
+        0.0,
+    )
+    b_bc_l = forms_bc_l[:, 0]
+    b_bc_h = forms_bc_h[:, 0]
+    m_low_b = xp.where(
+        has_dir_low,
+        safe_r_bc_bl[:, None, None, None] * v_vox * (b_bc_l[:, None, None, None] - b1_base[..., :1]),
+        0.0,
+    )
+    m_high_b = xp.where(
+        has_dir_high,
+        safe_r_bc_bh[:, None, None, None] * v_vox * (b_bc_h[:, None, None, None] - b1_base[..., -1:]),
+        0.0,
+    )
+
+    if n == 1:
+        m_int_h = xp.zeros((b1, b2, 1), dtype=xp.float64)
+        m_wrap_h = xp.zeros_like(m_low_h)
+        m_int_a = xp.zeros((b_g, b1, b2, 1), dtype=xp.float64)
+        m_wrap_a = xp.zeros_like(m_low_a)
+        m_int_b = xp.zeros((b_g, b1, b2, 1), dtype=xp.float64)
+        m_wrap_b = xp.zeros_like(m_low_b)
+    else:
+        m_int_h = safe_r_h * v_vox * (h1[..., :-1] - h1[..., 1:])
+        m_wrap_h = xp.where(is_periodic, safe_r_h * v_vox * (h1[..., -1:] - h1[..., :1]), 0.0)
+        m_int_a = safe_r_b_4 * v_vox * (a1[..., :-1] - a1[..., 1:])
+        m_wrap_a = xp.where(is_periodic, safe_r_b_4 * v_vox * (a1[..., -1:] - a1[..., :1]), 0.0)
+        m_int_b = safe_r_b_4 * v_vox * (b1_base[..., :-1] - b1_base[..., 1:])
+        m_wrap_b = xp.where(
+            is_periodic, safe_r_b_4 * v_vox * (b1_base[..., -1:] - b1_base[..., :1]), 0.0
+        )
+
+    m_int_H = m_int_h + xp.sum(m_int_a, axis=0)
+    m_wrap_H = m_wrap_h + xp.sum(m_wrap_a, axis=0)
+    m_low_H = m_low_h + xp.sum(m_low_a, axis=0)
+    m_high_H = m_high_h + xp.sum(m_high_a, axis=0)
+
+    # Preserve exact mu_b rate-heat coupling against q_rate_a + q_rate_b
+    m_int_B = m_int_a + m_int_b
+    m_wrap_B = m_wrap_a + m_wrap_b
+    m_low_B = m_low_a + m_low_b
+    m_high_B = m_high_a + m_high_b
+
+    d_new_H = d_star_buf[0] + _divergence_1d(m_int_H, m_wrap_H, m_low_H, m_high_H, n, xp=xp)
+    d_new_B = d_star_buf[1:] + _divergence_1d(m_int_B, m_wrap_B, m_low_B, m_high_B, n, xp=xp)
+    d_new_buf = xp.concatenate((d_new_H[None, ...], d_new_B), axis=0)
+    m_low_be = xp.concatenate((m_low_H[None, ...], m_low_B), axis=0)
+    m_high_be = xp.concatenate((m_high_H[None, ...], m_high_B), axis=0)
+
+    arr_new_H = nb_buf[0] + d_new_H
+    h1_tot_check = (h1 + xp.sum(a1, axis=0)) * v_vox
+    recon_h_ok = xp.all(
+        xp.abs(arr_new_H - h1_tot_check)
+        <= xp.maximum(FACILITATED_RESIDUAL_RTOL * xp.maximum(xp.abs(h1_tot_check), 1e-300), 1e-300)
+    )
+    recon_b_err = xp.max(xp.abs(d_new_B - d1_b))
+    recon_b_scale = xp.maximum(xp.max(xp.abs(arr1_b)), 1e-300)
+    recon_b_ok = recon_b_err <= THOMAS_RECON_ULPS * np.finfo(float).eps * recon_b_scale
+
+    q_rate_l = _species_be_rate_heat_m(
+        x1, xp.asarray([safe_r_h], dtype=xp.float64), bc_low, bc_high, x_bc_l, x_bc_h, v_vox, xp=xp
+    )
+    q_rate_a = _species_be_rate_heat_m(a1, safe_r_b, bc_low, bc_high, a_bc_l, a_bc_h, v_vox, xp=xp)
+    q_rate_b = _species_be_rate_heat_m(b1_base, safe_r_b, bc_low, bc_high, b_bc_l, b_bc_h, v_vox, xp=xp)
+    q_breg_l = v_vox * xp.sum(_c_dst_phi_ratio(x_star, x1, xp=xp), axis=(1, 2, 3))
+    q_breg_b = v_vox * xp.sum(_c_dst_phi_ratio(forms_star, forms1, xp=xp), axis=(1, 2, 3, 4))
+    q_be_l = q_rate_l + q_breg_l
+    q_be_b = q_rate_a + q_rate_b + q_breg_b
+
+    arr_new_B = nb_b_4 + d_new_B
+    pos_ok = xp.all(_increment_pos_ok(nb_buf[0], d_new_H, xp=xp)) & xp.all(
+        xp.isfinite(d_new_B) & xp.isfinite(arr_new_B) & (arr_new_B >= 0.0)
+    )
+    ok = in_ok & b1_ok & newton_ok & recon_h_ok & recon_b_ok & pos_ok
+    if return_face_flux:
+        m_int_be = xp.concatenate((m_int_H[None, ...], m_int_B), axis=0)
+        m_wrap_be = xp.concatenate((m_wrap_H[None, ...], m_wrap_B), axis=0)
+        f_be = _assemble_face_flux_1d(m_int_be, m_wrap_be, m_low_be, m_high_be, n, xp=xp)
+        return d_new_buf, x1, forms1, q_be_l, q_be_b, m_low_be, m_high_be, ok, f_be
+    return d_new_buf, x1, forms1, q_be_l, q_be_b, m_low_be, m_high_be, ok
+
+
+def _be_1d_immobile_general_increment(
+    d_star_buf,
+    nb_buf,
+    u_star,
+    x_star,
+    forms_star,
+    r_l,
+    bc_low,
+    bc_high,
+    x_bc_l,
+    x_bc_h,
+    bp: BufferedClosureParams,
+    voxel_volume_pL,
+    *,
+    return_face_flux: bool = False,
+    xp,
+):
+    """Exact Backward-Euler 1D solve in increment form for general `cells.binding.rapid_binding@1`
+    with immobile binders (D_B = 0)."""
+    l_g = bp.lig_idx.shape[0]
+    b_g = bp.bind_idx.shape[0]
+    b1, b2, n = d_star_buf.shape[1], d_star_buf.shape[2], d_star_buf.shape[3]
+    b_lines = b1 * b2
+    v_vox = voxel_volume_pL
+
+    is_periodic = bc_low == BC_PERIODIC
+    has_dir_low = bc_low == BC_DIRICHLET
+    has_dir_high = bc_high == BC_DIRICHLET
+
+    nb_l = nb_buf[:l_g, None, None, None]
+    nb_b = nb_buf[l_g:, None, None, None]
+    t_l_star = (nb_l + d_star_buf[:l_g]).reshape((l_g, b_lines, n)) / v_vox
+    t_b_fixed = (nb_b + d_star_buf[l_g:]).reshape((b_g, b_lines, n)) / v_vox
+    safe_tb = xp.where(xp.isfinite(t_b_fixed) & (t_b_fixed >= 0.0), t_b_fixed, 0.0)
+
+    r_l_3 = r_l[:, None, None]
+    r_bc_ll = xp.where(has_dir_low, 2.0 * r_l, 0.0)
+    r_bc_lh = xp.where(has_dir_high, 2.0 * r_l, 0.0)
+    b_bc_0 = (r_bc_ll * x_bc_l)[:, None, None]
+    b_bc_n = (r_bc_lh * x_bc_h)[:, None, None]
+
+    if n == 1:
+        rhs_l = t_l_star + b_bc_0 + b_bc_n
+        deg = xp.broadcast_to(
+            (xp.where(has_dir_low, 2.0, 0.0) + xp.where(has_dir_high, 2.0, 0.0))[None, None],
+            (b_lines, 1),
+        )
+    else:
+        idx_n = xp.arange(n)[None, :]
+        rhs_l = (
+            t_l_star
+            + xp.where(idx_n[None, :, :] == 0, b_bc_0, 0.0)
+            + xp.where(idx_n[None, :, :] == (n - 1), b_bc_n, 0.0)
+        )
+        deg_0 = xp.where(is_periodic, 2.0, 1.0 + xp.where(has_dir_low, 2.0, 0.0))
+        deg_n = xp.where(is_periodic, 2.0, 1.0 + xp.where(has_dir_high, 2.0, 0.0))
+        deg = xp.broadcast_to(
+            xp.where(idx_n == 0, deg_0, xp.where(idx_n == (n - 1), deg_n, 2.0)),
+            (b_lines, n),
+        )
+
+    held_all = xp.ones((l_g, b_lines, n), dtype=bool)
+    eye_l = xp.eye(l_g, dtype=xp.float64)
+
+    def _lap_l(x_val):
+        if n == 1:
+            return (1.0 + deg[None, :, :] * r_l_3) * x_val
+        f_int = r_l_3 * (x_val[..., :-1] - x_val[..., 1:])
+        f_wrap = xp.where(is_periodic, r_l_3 * (x_val[..., -1:] - x_val[..., :1]), 0.0)
+        d0 = f_int[..., :1] - f_wrap + xp.where(has_dir_low, 2.0 * r_l_3 * x_val[..., :1], 0.0)
+        dn = -f_int[..., -1:] + f_wrap + xp.where(has_dir_high, 2.0 * r_l_3 * x_val[..., -1:], 0.0)
+        if n == 2:
+            dt = xp.concatenate((d0, dn), axis=-1)
+        else:
+            dt = xp.concatenate((d0, f_int[..., 1:] - f_int[..., :-1], dn), axis=-1)
+        return x_val + dt
+
+    def _res_scale(u_val):
+        u_c = xp.clip(u_val, -_LOG_EXP_CLIP, _LOG_EXP_CLIP)
+        x = xp.exp(u_c)
+        _, _, p = rb._forms(u_c, bp.log_beta, bp.counts, bp.present, xp=xp)
+        mean, absolute, _ = rb._moments(p, bp.counts, xp=xp)
+        bound = xp.einsum("bmn,blmn->lmn", safe_tb, mean)
+        lhs = _lap_l(x) + bound
+        res = lhs - rhs_l
+        scale = xp.maximum(x + xp.einsum("bmn,blmn->lmn", safe_tb, absolute) + xp.abs(rhs_l), 1e-300)
+        return res, scale, x
+
+    def _newton_iter(_, u_cur):
+        res, scale, x = _res_scale(u_cur)
+        rel_norm = xp.max(xp.abs(res) / scale, axis=(0, 2))
+        done = rel_norm <= 1e-15
+
+        hess = rb._hessian(u_cur, safe_tb, bp.log_beta, bp.counts, bp.present, held_all, xp=xp)
+        h_bnll = xp.moveaxis(hess, (0, 1), (2, 3))
+        lam_bnl = xp.moveaxis(r_l_3 * x, 0, -1)
+        diag_ll = h_bnll + (deg[:, :, None] * lam_bnl)[:, :, :, None] * eye_l[None, None, :, :]
+        rhs_bnl = -xp.moveaxis(res, 0, -1)
+
+        if n == 1:
+            du_bnl = xp.linalg.solve(diag_ll[:, 0], rhs_bnl[:, 0, :, None])[:, None, :, 0]
+        elif n == 2:
+            c_off = xp.where(is_periodic, 2.0, 1.0)
+            sub_d = -c_off * lam_bnl[:, :1, :]
+            sup_d = -c_off * lam_bnl[:, 1:, :]
+            du_bnl = _block_tridiag_solve_last_axis(
+                sub_d, diag_ll, sup_d, rhs_bnl[..., None], xp=xp
+            )[..., 0]
+        else:
+            sub_d = -lam_bnl[:, :-1, :]
+            sup_d = -lam_bnl[:, 1:, :]
+            c0n_d = xp.where(is_periodic, -lam_bnl[:, -1, :], 0.0)
+            cn0_d = xp.where(is_periodic, -lam_bnl[:, 0, :], 0.0)
+            du_bnl = _block_cyclic_tridiag_solve(
+                sub_d, diag_ll, sup_d, c0n_d, cn0_d, rhs_bnl, is_periodic, xp=xp
+            )
+
+        du_raw = xp.moveaxis(du_bnl, -1, 0)
+        du_raw = xp.where(done[None, :, None] | (~xp.isfinite(du_raw)), 0.0, du_raw)
+        du_max = xp.max(xp.abs(du_raw), axis=(0, 2))
+        cap = xp.minimum(1.0, FACILITATED_STEP_CAP / xp.maximum(du_max, 1e-300))
+        du = cap[None, :, None] * du_raw
+
+        chosen = xp.zeros((b_lines,), dtype=xp.float64)
+        found = done
+        if xp is np:
+            for step_t in FACILITATED_LINE_LADDER:
+                u_try = xp.clip(u_cur + step_t * du, -_LOG_EXP_CLIP, _LOG_EXP_CLIP)
+                r_try, sc_try, _ = _res_scale(u_try)
+                norm_try = xp.max(xp.abs(r_try) / sc_try, axis=(0, 2))
+                accept = xp.isfinite(norm_try) & (
+                    (norm_try <= rel_norm)
+                    | ((step_t == 1.0) & (du_max <= FACILITATED_FULL_STEP) & (norm_try <= 1e-13))
+                ) & (~found)
+                chosen = xp.where(accept, step_t, chosen)
+                found = found | accept
+        else:
+            import jax
+
+            ladder = xp.asarray(FACILITATED_LINE_LADDER, dtype=xp.float64)
+
+            def _ls_body_gen(j, carry):
+                ch, fd = carry
+                step_t = ladder[j]
+                u_try = xp.clip(u_cur + step_t * du, -_LOG_EXP_CLIP, _LOG_EXP_CLIP)
+                r_try, sc_try, _ = _res_scale(u_try)
+                norm_try = xp.max(xp.abs(r_try) / sc_try, axis=(0, 2))
+                accept = xp.isfinite(norm_try) & (
+                    (norm_try <= rel_norm)
+                    | ((j == 0) & (du_max <= FACILITATED_FULL_STEP) & (norm_try <= 1e-13))
+                ) & (~fd)
+                return (xp.where(accept, step_t, ch), fd | accept)
+
+            chosen, found = jax.lax.fori_loop(
+                0, len(FACILITATED_LINE_LADDER), _ls_body_gen, (chosen, found)
+            )
+        chosen = xp.where(found, chosen, FACILITATED_LINE_LADDER[-1])
+        return xp.where(
+            done[None, :, None],
+            u_cur,
+            xp.clip(u_cur + chosen[None, :, None] * du, -_LOG_EXP_CLIP, _LOG_EXP_CLIP),
+        )
+
+    u0 = u_star.reshape((l_g, b_lines, n))
+    if xp is np:
+        u1 = u0
+        for i in range(FACILITATED_NEWTON_STEPS):
+            u1 = _newton_iter(i, u1)
+    else:
+        import jax
+
+        u1 = jax.lax.fori_loop(0, FACILITATED_NEWTON_STEPS, _newton_iter, u0)
+
+    res_fin, sc_fin, x1_flat = _res_scale(u1)
+    newton_ok = (
+        xp.all(xp.isfinite(u1) & xp.isfinite(x1_flat) & (x1_flat > 0.0))
+        & xp.all(xp.isfinite(res_fin) & (xp.abs(res_fin) <= FACILITATED_RESIDUAL_RTOL * sc_fin))
+    )
+    x1_s, forms1_s = rb.speciation(u1, safe_tb, bp.log_beta, bp.counts, bp.present, xp=xp)
+    x1 = x1_s.reshape((l_g, b1, b2, n))
+    f_g = bp.present.shape[1]
+    forms1 = forms1_s.reshape((b_g, f_g, b1, b2, n))
+
+    r_l_4 = r_l[:, None, None, None]
+    m_low_l = xp.where(
+        has_dir_low, 2.0 * r_l_4 * v_vox * (x_bc_l[:, None, None, None] - x1[..., :1]), 0.0
+    )
+    m_high_l = xp.where(
+        has_dir_high, 2.0 * r_l_4 * v_vox * (x_bc_h[:, None, None, None] - x1[..., -1:]), 0.0
+    )
+    if n == 1:
+        m_int_l = xp.zeros((l_g, b1, b2, 1), dtype=xp.float64)
+        m_wrap_l = xp.zeros_like(m_low_l)
+    else:
+        m_int_l = r_l_4 * v_vox * (x1[..., :-1] - x1[..., 1:])
+        m_wrap_l = xp.where(is_periodic, r_l_4 * v_vox * (x1[..., -1:] - x1[..., :1]), 0.0)
+
+    d_new_l = d_star_buf[:l_g] + _divergence_1d(m_int_l, m_wrap_l, m_low_l, m_high_l, n, xp=xp)
+    d_new_b = d_star_buf[l_g:]
+    d_new_buf = xp.concatenate((d_new_l, d_new_b), axis=0)
+    m_low_be = xp.concatenate((m_low_l, xp.zeros((b_g, b1, b2, 1), dtype=xp.float64)), axis=0)
+    m_high_be = xp.concatenate((m_high_l, xp.zeros((b_g, b1, b2, 1), dtype=xp.float64)), axis=0)
+
+    arr_new_l = nb_l + d_new_l
+    arr_new_b = nb_b + d_new_b
+    t_l_new = arr_new_l.reshape((l_g, b_lines * n)) / v_vox
+    t_b_new = arr_new_b.reshape((b_g, b_lines * n)) / v_vox
+    margin = rb.joint_margin(
+        t_l_new,
+        t_b_new,
+        bp.counts,
+        bp.present,
+        bp.margin_vertices,
+        xp.ones((l_g, b_lines * n), dtype=bool),
+        xp=xp,
+    )
+    pos_ok = (
+        xp.all(_increment_pos_ok(nb_l, d_new_l, xp=xp))
+        & xp.all(xp.isfinite(d_new_b) & xp.isfinite(arr_new_b) & (arr_new_b >= 0.0))
+        & xp.all(margin > 0.0)
+    )
+
+    q_rate_l = _species_be_rate_heat_m(x1, r_l, bc_low, bc_high, x_bc_l, x_bc_h, v_vox, xp=xp)
+    phi_l, phi_b = speciation_divergence_split(x_star, forms_star, x1, forms1, bp, xp=xp)
+    q_be_l = q_rate_l + v_vox * xp.sum(phi_l, axis=(1, 2, 3))
+    q_be_b = v_vox * xp.sum(phi_b, axis=(1, 2, 3))
+    if return_face_flux:
+        z_int_b = xp.zeros((b_g, b1, b2, max(n - 1, 1)), dtype=xp.float64)
+        z_end_b = xp.zeros((b_g, b1, b2, 1), dtype=xp.float64)
+        m_int_be = xp.concatenate((m_int_l, z_int_b), axis=0)
+        m_wrap_be = xp.concatenate((m_wrap_l, z_end_b), axis=0)
+        f_be = _assemble_face_flux_1d(m_int_be, m_wrap_be, m_low_be, m_high_be, n, xp=xp)
+        return d_new_buf, x1, forms1, q_be_l, q_be_b, m_low_be, m_high_be, newton_ok & pos_ok, f_be
+    return d_new_buf, x1, forms1, q_be_l, q_be_b, m_low_be, m_high_be, newton_ok & pos_ok
+
+
+def _diffusion_1d_cn_substep_buffered_increment(
+    d_buf,
+    nb_buf,
+    r_l,
+    r_b,
+    equal_d,
+    immobile_b,
+    bc_low,
+    bc_high,
+    dn_bc_l,
+    dn_bc_h,
+    u_bc_l,
+    u_bc_h,
+    forms_bc_l,
+    forms_bc_h,
+    cp_buf,
+    inv_d_buf,
+    sm_z_buf,
+    sm_v0_buf,
+    sm_vn_buf,
+    sm_inv_denom_buf,
+    sub_neg_buf,
+    voxel_volume_pL,
+    temperature_K,
+    bp: BufferedClosureParams,
+    *,
+    face_flux_readout: str = FACE_FLUX_NONE,
+    xp,
+):
+    """One exact buffered & facilitated 1D Crank-Nicolson substep in increment form."""
+    want_flux = face_flux_readout != FACE_FLUX_NONE
+    l_g = bp.lig_idx.shape[0]
+    b_g = bp.bind_idx.shape[0]
+    f_g = forms_bc_l.shape[1]
+    b1, b2, n = d_buf.shape[1], d_buf.shape[2], d_buf.shape[3]
+    v_vox = voxel_volume_pL
+    rt = 1e-3 * R * temperature_K
+    nb_4 = nb_buf[:, None, None, None]
+
+    is_periodic = bc_low == BC_PERIODIC
+    has_dir_low = bc_low == BC_DIRICHLET
+    has_dir_high = bc_high == BC_DIRICHLET
+
+    x_bc_l = xp.exp(xp.clip(u_bc_l, -_LOG_EXP_CLIP, _LOG_EXP_CLIP))
+    x_bc_h = xp.exp(xp.clip(u_bc_h, -_LOG_EXP_CLIP, _LOG_EXP_CLIP))
+
+    # -------------------- 1. Explicit half-sweep EE(sigma) onto increments --------------------
+    n_buf0 = nb_4 + d_buf
+    _, x0, forms0, ok_eq0 = solve_buffered_equilibrium(
+        n_buf0[:l_g] / v_vox, n_buf0[l_g:] / v_vox, bp, xp=xp
+    )
+
+    x_mix, q_mix_l, m_int_x, m_wrap_x, m_low_x, m_high_x = _ee_1d_species_step(
+        x0, r_l, bc_low, bc_high, x_bc_l, x_bc_h, v_vox, xp=xp
+    )
+    forms0_flat = forms0.reshape((b_g * f_g, b1, b2, n))
+    r_bf = xp.repeat(r_b, f_g)
+    f_bc_l_flat = forms_bc_l.reshape((b_g * f_g,))
+    f_bc_h_flat = forms_bc_h.reshape((b_g * f_g,))
+    forms_mix_flat, q_mix_bf, m_int_bf, m_wrap_bf, m_low_bf, m_high_bf = _ee_1d_species_step(
+        forms0_flat, r_bf, bc_low, bc_high, f_bc_l_flat, f_bc_h_flat, v_vox, xp=xp
+    )
+    forms_mix = forms_mix_flat.reshape((b_g, f_g, b1, b2, n))
+    q_mix_b = xp.sum(q_mix_bf.reshape((b_g, f_g)), axis=1)
+
+    m_int_f = m_int_bf.reshape((b_g, f_g, b1, b2, -1))
+    m_wrap_f = m_wrap_bf.reshape((b_g, f_g, b1, b2, 1))
+    m_low_f = m_low_bf.reshape((b_g, f_g, b1, b2, 1))
+    m_high_f = m_high_bf.reshape((b_g, f_g, b1, b2, 1))
+
+    if not bp.is_general:
+        m_int_L_ee = m_int_x + xp.sum(m_int_f[:, 1, ...], axis=0)[None, ...]
+        m_wrap_L_ee = m_wrap_x + xp.sum(m_wrap_f[:, 1, ...], axis=0)[None, ...]
+        m_low_L_ee = m_low_x + xp.sum(m_low_f[:, 1, ...], axis=0)[None, ...]
+        m_high_L_ee = m_high_x + xp.sum(m_high_f[:, 1, ...], axis=0)[None, ...]
+        m_int_B_ee = xp.sum(m_int_f, axis=1)
+        m_wrap_B_ee = xp.sum(m_wrap_f, axis=1)
+        m_low_B_ee = xp.sum(m_low_f, axis=1)
+        m_high_B_ee = xp.sum(m_high_f, axis=1)
+    else:
+        pres = bp.present[:, :, None]
+        cnt = xp.where(pres, bp.counts, 0.0)
+        m_int_L_ee = m_int_x + xp.einsum("bfl,bfijk->lijk", cnt, m_int_f)
+        m_wrap_L_ee = m_wrap_x + xp.einsum("bfl,bfijk->lijk", cnt, m_wrap_f)
+        m_low_L_ee = m_low_x + xp.einsum("bfl,bfijk->lijk", cnt, m_low_f)
+        m_high_L_ee = m_high_x + xp.einsum("bfl,bfijk->lijk", cnt, m_high_f)
+        p_mask = bp.present[:, :, None, None, None]
+        m_int_B_ee = xp.sum(xp.where(p_mask, m_int_f, 0.0), axis=1)
+        m_wrap_B_ee = xp.sum(xp.where(p_mask, m_wrap_f, 0.0), axis=1)
+        m_low_B_ee = xp.sum(xp.where(p_mask, m_low_f, 0.0), axis=1)
+        m_high_B_ee = xp.sum(xp.where(p_mask, m_high_f, 0.0), axis=1)
+
+    m_int_tot_ee = xp.concatenate((m_int_L_ee, m_int_B_ee), axis=0)
+    m_wrap_tot_ee = xp.concatenate((m_wrap_L_ee, m_wrap_B_ee), axis=0)
+    m_low_ee = xp.concatenate((m_low_L_ee, m_low_B_ee), axis=0)
+    m_high_ee = xp.concatenate((m_high_L_ee, m_high_B_ee), axis=0)
+    d_star = d_buf + _divergence_1d(m_int_tot_ee, m_wrap_tot_ee, m_low_ee, m_high_ee, n, xp=xp)
+    n_star = nb_4 + d_star
+    ee_pos_ok = xp.all(_increment_pos_ok(nb_4[:l_g], d_star[:l_g], xp=xp)) & xp.all(
+        xp.isfinite(d_star[l_g:]) & xp.isfinite(n_star[l_g:]) & (n_star[l_g:] >= 0.0)
+    )
+
+    u_star, x_star, forms_star, ok_eq_star = solve_buffered_equilibrium(
+        n_star[:l_g] / v_vox, n_star[l_g:] / v_vox, bp, xp=xp
+    )
+    phi_reeq_l, phi_reeq_b = speciation_divergence_split(
+        x_mix, forms_mix, x_star, forms_star, bp, xp=xp
+    )
+    q_reeq_l = v_vox * xp.sum(phi_reeq_l, axis=(1, 2, 3))
+    q_reeq_b = v_vox * xp.sum(phi_reeq_b, axis=(1, 2, 3))
+    q_ee_buf = rt * xp.concatenate((q_mix_l + q_reeq_l, q_mix_b + q_reeq_b), axis=0)
+
+    # -------------------- 2. Implicit half-sweep BE(sigma) on increments --------------------
+    def _be_equal_d(_):
+        r_all = xp.concatenate((r_l, r_b), axis=0)
+        r_4 = r_all[:, None, None, None]
+        r_bc_l = xp.where(has_dir_low, 2.0 * r_4, 0.0)
+        r_bc_h = xp.where(has_dir_high, 2.0 * r_4, 0.0)
+        d_bc_l = dn_bc_l[:, None, None, None]
+        d_bc_h = dn_bc_h[:, None, None, None]
+        rhs_l = xp.where(has_dir_low, r_bc_l * d_bc_l, 0.0)
+        rhs_h = xp.where(has_dir_high, r_bc_h * d_bc_h, 0.0)
+        if n == 1:
+            rhs = d_star + rhs_l + rhs_h
+        else:
+            idx_line = xp.arange(n)[None, None, None, :]
+            rhs = (
+                d_star
+                + xp.where(idx_line == 0, rhs_l, 0.0)
+                + xp.where(idx_line == (n - 1), rhs_h, 0.0)
+            )
+        y = thomas_solve_last_axis(rhs, cp_buf, inv_d_buf, sub_neg_buf, xp=xp)
+        if n >= 3:
+            v_dot_y = sm_v0_buf[:, None, None] * y[..., 0] + sm_vn_buf[:, None, None] * y[..., -1]
+            corr = (v_dot_y * sm_inv_denom_buf[:, None, None])[..., None] * sm_z_buf[:, None, None, :]
+            d1 = xp.where(is_periodic, y - corr, y)
+        else:
+            d1 = y
+
+        m_low_b = xp.where(has_dir_low, r_bc_l * (d_bc_l - d1[..., :1]), 0.0)
+        m_high_b = xp.where(has_dir_high, r_bc_h * (d_bc_h - d1[..., -1:]), 0.0)
+        if n == 1:
+            d_new = d_star + m_low_b + m_high_b
+            m_int_b = None
+            m_wrap_b = None
+        else:
+            m_int_b = r_4 * (d1[..., :-1] - d1[..., 1:])
+            m_wrap_b = xp.where(is_periodic, r_4 * (d1[..., -1:] - d1[..., :1]), 0.0)
+            d_new = d_star + _divergence_1d(m_int_b, m_wrap_b, m_low_b, m_high_b, n, xp=xp)
+
+        recon_err_s = xp.max(xp.abs(d_new - d1), axis=(1, 2, 3))
+        scale_s = xp.maximum(
+            xp.maximum(
+                xp.max(xp.abs(d1), axis=(1, 2, 3)),
+                xp.maximum(xp.max(xp.abs(d_star), axis=(1, 2, 3)), xp.max(xp.abs(rhs), axis=(1, 2, 3))),
+            ),
+            1e-300,
+        )
+        recon_ok = xp.all(recon_err_s <= THOMAS_RECON_ULPS * np.finfo(float).eps * scale_s)
+        n1 = nb_4 + d1
+        _, x1, forms1, ok_eq1 = solve_buffered_equilibrium(
+            n1[:l_g] / v_vox, n1[l_g:] / v_vox, bp, xp=xp
+        )
+        q_rate_l = _species_be_rate_heat_m(x1, r_l, bc_low, bc_high, x_bc_l, x_bc_h, v_vox, xp=xp)
+        forms1_flat = forms1.reshape((b_g * f_g, b1, b2, n))
+        q_rate_bf = _species_be_rate_heat_m(
+            forms1_flat, r_bf, bc_low, bc_high, f_bc_l_flat, f_bc_h_flat, v_vox, xp=xp
+        )
+        if bp.is_general:
+            q_rate_b = xp.sum(xp.where(bp.present, q_rate_bf.reshape((b_g, f_g)), 0.0), axis=1)
+        else:
+            q_rate_b = xp.sum(q_rate_bf.reshape((b_g, f_g)), axis=1)
+        phi_breg_l, phi_breg_b = speciation_divergence_split(
+            x_star, forms_star, x1, forms1, bp, xp=xp
+        )
+        q_be_l = q_rate_l + v_vox * xp.sum(phi_breg_l, axis=(1, 2, 3))
+        q_be_b = q_rate_b + v_vox * xp.sum(phi_breg_b, axis=(1, 2, 3))
+        n_new = nb_4 + d_new
+        pos1_ok = xp.all(_increment_pos_ok(nb_4[:l_g], d_new[:l_g], xp=xp)) & xp.all(
+            xp.isfinite(d_new[l_g:]) & xp.isfinite(n_new[l_g:]) & (n_new[l_g:] >= 0.0)
+        )
+        if want_flux:
+            m_wrap_f = xp.zeros_like(m_low_b) if m_wrap_b is None else m_wrap_b
+            f_be = _assemble_face_flux_1d(m_int_b, m_wrap_f, m_low_b, m_high_b, n, xp=xp)
+            return d_new, q_be_l, q_be_b, m_low_b, m_high_b, recon_ok & xp.all(ok_eq1) & pos1_ok, f_be
+        return d_new, q_be_l, q_be_b, m_low_b, m_high_b, recon_ok & xp.all(ok_eq1) & pos1_ok
+
+    def _be_unequal_d(_):
+        if not bp.is_general:
+            out_m = _be_1d_facilitated_monoprotic_increment(
+                d_star,
+                nb_buf,
+                x_star,
+                forms_star,
+                r_l[0],
+                r_b,
+                bc_low,
+                bc_high,
+                x_bc_l,
+                x_bc_h,
+                forms_bc_l,
+                forms_bc_h,
+                cp_buf[1:],
+                inv_d_buf[1:],
+                sm_z_buf[1:],
+                sm_v0_buf[1:],
+                sm_vn_buf[1:],
+                sm_inv_denom_buf[1:],
+                sub_neg_buf[1:],
+                dn_bc_l[1:],
+                dn_bc_h[1:],
+                bp.k_mM,
+                v_vox,
+                return_face_flux=want_flux,
+                xp=xp,
+            )
+            if want_flux:
+                d_new, _, _, q_be_l, q_be_b, m_low_b, m_high_b, ok_be, f_be = out_m
+                return d_new, q_be_l, q_be_b, m_low_b, m_high_b, ok_be, f_be
+            d_new, _, _, q_be_l, q_be_b, m_low_b, m_high_b, ok_be = out_m
+            return d_new, q_be_l, q_be_b, m_low_b, m_high_b, ok_be
+        if l_g == 1 and f_g == 2:
+            def _do_monoprotic(_):
+                out_m = _be_1d_facilitated_monoprotic_increment(
+                    d_star,
+                    nb_buf,
+                    x_star,
+                    forms_star,
+                    r_l[0],
+                    r_b,
+                    bc_low,
+                    bc_high,
+                    x_bc_l,
+                    x_bc_h,
+                    forms_bc_l,
+                    forms_bc_h,
+                    cp_buf[1:],
+                    inv_d_buf[1:],
+                    sm_z_buf[1:],
+                    sm_v0_buf[1:],
+                    sm_vn_buf[1:],
+                    sm_inv_denom_buf[1:],
+                    sub_neg_buf[1:],
+                    dn_bc_l[1:],
+                    dn_bc_h[1:],
+                    bp.k_mM,
+                    v_vox,
+                    return_face_flux=want_flux,
+                    xp=xp,
+                )
+                if want_flux:
+                    d_new, _, _, q_be_l, q_be_b, m_low_b, m_high_b, ok_be, f_be = out_m
+                    return d_new, q_be_l, q_be_b, m_low_b, m_high_b, ok_be, f_be
+                d_new, _, _, q_be_l, q_be_b, m_low_b, m_high_b, ok_be = out_m
+                return d_new, q_be_l, q_be_b, m_low_b, m_high_b, ok_be
+
+            def _do_immob(_):
+                out_i = _be_1d_immobile_general_increment(
+                    d_star,
+                    nb_buf,
+                    u_star,
+                    x_star,
+                    forms_star,
+                    r_l,
+                    bc_low,
+                    bc_high,
+                    x_bc_l,
+                    x_bc_h,
+                    bp,
+                    v_vox,
+                    return_face_flux=want_flux,
+                    xp=xp,
+                )
+                if want_flux:
+                    d_new, _, _, q_be_l, q_be_b, m_low_b, m_high_b, ok_be, f_be = out_i
+                    return d_new, q_be_l, q_be_b, m_low_b, m_high_b, ok_be & immobile_b, f_be
+                d_new, _, _, q_be_l, q_be_b, m_low_b, m_high_b, ok_be = out_i
+                return d_new, q_be_l, q_be_b, m_low_b, m_high_b, ok_be & immobile_b
+
+            if xp is np:
+                return _do_monoprotic(None) if bool(bp.is_b4) else _do_immob(None)
+            import jax
+
+            return jax.lax.cond(bp.is_b4, _do_monoprotic, _do_immob, None)
+
+        out_g = _be_1d_immobile_general_increment(
+            d_star,
+            nb_buf,
+            u_star,
+            x_star,
+            forms_star,
+            r_l,
+            bc_low,
+            bc_high,
+            x_bc_l,
+            x_bc_h,
+            bp,
+            v_vox,
+            return_face_flux=want_flux,
+            xp=xp,
+        )
+        if want_flux:
+            d_new, _, _, q_be_l, q_be_b, m_low_b, m_high_b, ok_be, f_be = out_g
+            return d_new, q_be_l, q_be_b, m_low_b, m_high_b, ok_be & immobile_b, f_be
+        d_new, _, _, q_be_l, q_be_b, m_low_b, m_high_b, ok_be = out_g
+        return d_new, q_be_l, q_be_b, m_low_b, m_high_b, ok_be & immobile_b
+
+    if xp is np:
+        be_out = _be_equal_d(None) if bool(equal_d) else _be_unequal_d(None)
+    else:
+        import jax
+
+        be_out = jax.lax.cond(equal_d, _be_equal_d, _be_unequal_d, None)
+
+    if want_flux:
+        d_new, q_be_l, q_be_b, m_low_be, m_high_be, ok_be, f_be = be_out
+    else:
+        d_new, q_be_l, q_be_b, m_low_be, m_high_be, ok_be = be_out
+
+    q_be_buf = rt * xp.concatenate((q_be_l, q_be_b), axis=0)
+    q_tot_buf = q_ee_buf + q_be_buf
+
+    m_low_tot = m_low_ee + m_low_be
+    m_high_tot = m_high_ee + m_high_be
+    bc_src_buf = xp.sum(xp.maximum(m_low_tot, 0.0), axis=(1, 2, 3)) + xp.sum(
+        xp.maximum(m_high_tot, 0.0), axis=(1, 2, 3)
+    )
+    bc_sink_buf = xp.sum(xp.maximum(-m_low_tot, 0.0), axis=(1, 2, 3)) + xp.sum(
+        xp.maximum(-m_high_tot, 0.0), axis=(1, 2, 3)
+    )
+    base_bc_l = forms_bc_l[:, 0]
+    base_bc_h = forms_bc_h[:, 0]
+    log_mu_l = xp.concatenate(
+        (u_bc_l, xp.log(xp.where(has_dir_low & (base_bc_l > 0.0), base_bc_l, 1.0))), axis=0
+    )
+    log_mu_h = xp.concatenate(
+        (u_bc_h, xp.log(xp.where(has_dir_high & (base_bc_h > 0.0), base_bc_h, 1.0))), axis=0
+    )
+    w_low_buf = xp.where(has_dir_low, rt * log_mu_l * xp.sum(m_low_tot, axis=(1, 2, 3)), 0.0)
+    w_high_buf = xp.where(has_dir_high, rt * log_mu_h * xp.sum(m_high_tot, axis=(1, 2, 3)), 0.0)
+    bc_work_buf = w_low_buf + w_high_buf
+    mag_diff_buf = xp.abs(q_ee_buf) + xp.abs(q_be_buf) + xp.abs(w_low_buf) + xp.abs(w_high_buf)
+
+    heat_ok = xp.all(xp.isfinite(q_tot_buf) & (q_tot_buf >= -HEAT_FLOOR_PJ)) & xp.all(
+        xp.isfinite(bc_work_buf) & xp.isfinite(bc_src_buf) & xp.isfinite(bc_sink_buf)
+    )
+    ok = xp.all(ok_eq0) & ee_pos_ok & xp.all(ok_eq_star) & ok_be & heat_ok
+    if want_flux:
+        f_ee = _assemble_face_flux_1d(m_int_tot_ee, m_wrap_tot_ee, m_low_ee, m_high_ee, n, xp=xp)
+        f_sub = f_ee + f_be
+        face_flux = (
+            xp.sum(f_sub, axis=(1, 2)) if face_flux_readout == FACE_FLUX_AXIS_TOTALS else f_sub
+        )
+        return d_new, q_tot_buf, bc_src_buf, bc_sink_buf, bc_work_buf, mag_diff_buf, ok, face_flux
+    return d_new, q_tot_buf, bc_src_buf, bc_sink_buf, bc_work_buf, mag_diff_buf, ok
+
+
+def _run_axis_sweep_buffered_increment(
+    d_buf,
+    nb_buf,
+    axis: int,
+    substeps,
+    r_l,
+    r_b,
+    equal_d,
+    immobile_b,
+    bc_low,
+    bc_high,
+    dn_bc_l,
+    dn_bc_h,
+    u_bc_l,
+    u_bc_h,
+    forms_bc_l,
+    forms_bc_h,
+    cp_buf,
+    inv_d_buf,
+    sm_z_buf,
+    sm_v0_buf,
+    sm_vn_buf,
+    sm_inv_denom_buf,
+    sub_neg_buf,
+    voxel_volume_pL,
+    temperature_K,
+    bp: BufferedClosureParams,
+    *,
+    face_flux_readout: str = FACE_FLUX_NONE,
+    xp,
+):
+    s_buf = d_buf.shape[0]
+    arr = d_buf if axis == 3 else xp.moveaxis(d_buf, axis, -1)
+    z_s = xp.zeros((s_buf,), dtype=xp.float64)
+    want_flux = face_flux_readout != FACE_FLUX_NONE
+
+    if not want_flux:
+        def one(carry):
+            cur, q, src, sink, work, mag, ok = carry
+            nxt, dq, dsrc, dsink, dwork, dmag, step_ok = (
+                _diffusion_1d_cn_substep_buffered_increment(
+                    cur,
+                    nb_buf,
+                    r_l,
+                    r_b,
+                    equal_d,
+                    immobile_b,
+                    bc_low,
+                    bc_high,
+                    dn_bc_l,
+                    dn_bc_h,
+                    u_bc_l,
+                    u_bc_h,
+                    forms_bc_l,
+                    forms_bc_h,
+                    cp_buf,
+                    inv_d_buf,
+                    sm_z_buf,
+                    sm_v0_buf,
+                    sm_vn_buf,
+                    sm_inv_denom_buf,
+                    sub_neg_buf,
+                    voxel_volume_pL,
+                    temperature_K,
+                    bp,
+                    xp=xp,
+                )
+            )
+            return (nxt, q + dq, src + dsrc, sink + dsink, work + dwork, mag + dmag, ok & step_ok)
+
+        init = (arr, z_s, z_s, z_s, z_s, z_s, xp.asarray(True))
+        if xp is np:
+            carry = init
+            for _ in range(int(substeps)):
+                carry = one(carry)
+        else:
+            import jax
+
+            carry = jax.lax.fori_loop(0, substeps, lambda _, c: one(c), init)
+
+        arr_out, q_s, src_s, sink_s, work_s, mag_s, ok = carry
+        grid_out = arr_out if axis == 3 else xp.moveaxis(arr_out, -1, axis)
+        return grid_out, q_s, src_s, sink_s, work_s, mag_s, ok
+
+    n = arr.shape[-1]
+    if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+        flux_init = xp.zeros((s_buf, n + 1), dtype=xp.float64)
+    else:
+        flux_init = xp.zeros((s_buf, arr.shape[1], arr.shape[2], n + 1), dtype=xp.float64)
+
+    def one_flux(carry):
+        cur, q, src, sink, work, mag, flx, ok = carry
+        nxt, dq, dsrc, dsink, dwork, dmag, step_ok, dflx = (
+            _diffusion_1d_cn_substep_buffered_increment(
+                cur,
+                nb_buf,
+                r_l,
+                r_b,
+                equal_d,
+                immobile_b,
+                bc_low,
+                bc_high,
+                dn_bc_l,
+                dn_bc_h,
+                u_bc_l,
+                u_bc_h,
+                forms_bc_l,
+                forms_bc_h,
+                cp_buf,
+                inv_d_buf,
+                sm_z_buf,
+                sm_v0_buf,
+                sm_vn_buf,
+                sm_inv_denom_buf,
+                sub_neg_buf,
+                voxel_volume_pL,
+                temperature_K,
+                bp,
+                face_flux_readout=face_flux_readout,
+                xp=xp,
+            )
+        )
+        return (nxt, q + dq, src + dsrc, sink + dsink, work + dwork, mag + dmag, flx + dflx, ok & step_ok)
+
+    init_f = (arr, z_s, z_s, z_s, z_s, z_s, flux_init, xp.asarray(True))
+    if xp is np:
+        carry_f = init_f
+        for _ in range(int(substeps)):
+            carry_f = one_flux(carry_f)
+    else:
+        import jax
+
+        carry_f = jax.lax.fori_loop(0, substeps, lambda _, c: one_flux(c), init_f)
+
+    arr_out, q_s, src_s, sink_s, work_s, mag_s, flx_out, ok = carry_f
+    grid_out = arr_out if axis == 3 else xp.moveaxis(arr_out, -1, axis)
+    if face_flux_readout == FACE_FLUX_FULL_FACES and axis != 3:
+        flx_out = xp.moveaxis(flx_out, -1, axis)
+    return grid_out, q_s, src_s, sink_s, work_s, mag_s, flx_out, ok
+
+
+def adi_cn_3d_step_buffered_readout_increment(
+    d_grid, p, temperature_K, bp: BufferedClosureParams, *, face_flux_readout: str, xp
+):
+    """Increment-form Strang-split 3D ADI Crank-Nicolson diffusion step for buffered & mixed
+    grids with optional signed face-transfer readouts (`"none"`, `"axis_totals"`, `"full_faces"`).
+
+    Unheld species (including high-molarity solvent such as 55,000 mM Water) advance purely via
+    `_run_axis_sweep_increment` with exact 0.0 drift on uniform backgrounds.
+    Returns `(d_grid_out, q_tot, src_tot, sink_tot, work_tot, mag_tot, (fx, fy, fz), ok_tot)`.
+    """
+    b_g = bp.bind_idx.shape[0]
+    if b_g == 0:
+        d_out, _, q_t, src_t, sink_t, work_t, mag_t, flx_t, ok_t = adi_cn_3d_step_phase2c_increment(
+            d_grid,
+            None,
+            p,
+            temperature_K,
+            has_reservoirs=False,
+            face_flux_readout=face_flux_readout,
+            xp=xp,
+        )
+        return d_out, q_t, src_t, sink_t, work_t, mag_t, flx_t, ok_t
+
+    want_flux = face_flux_readout != FACE_FLUX_NONE
+    s_g, nz, ny, nx = d_grid.shape
+    l_g = bp.lig_idx.shape[0]
+    u_g = bp.unheld_idx.shape[0]
+    s_buf = l_g + b_g
+    buf_idx = xp.concatenate((bp.lig_idx, bp.bind_idx), axis=0)
+    v_vox = p.field_voxel_volume_pL
+    n_base = p.field_baseline_amount_fmol
+
+    cur_buf = _gather_rows(d_grid, buf_idx, xp=xp)
+    nb_buf = _gather_rows(n_base, buf_idx, xp=xp)
+    q_buf = xp.zeros((s_buf,), dtype=xp.float64)
+    src_buf = xp.zeros((s_buf,), dtype=xp.float64)
+    sink_buf = xp.zeros((s_buf,), dtype=xp.float64)
+    work_buf = xp.zeros((s_buf,), dtype=xp.float64)
+    mag_buf = xp.zeros((s_buf,), dtype=xp.float64)
+    ok_tot = xp.asarray(True)
+
+    if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+        fluxes_buf = [
+            xp.zeros((s_buf, nx + 1), dtype=xp.float64),
+            xp.zeros((s_buf, ny + 1), dtype=xp.float64),
+            xp.zeros((s_buf, nz + 1), dtype=xp.float64),
+        ]
+        fluxes_all = [
+            xp.zeros((s_g, nx + 1), dtype=xp.float64),
+            xp.zeros((s_g, ny + 1), dtype=xp.float64),
+            xp.zeros((s_g, nz + 1), dtype=xp.float64),
+        ]
+    elif face_flux_readout == FACE_FLUX_FULL_FACES:
+        fluxes_buf = [
+            xp.zeros((s_buf, nz, ny, nx + 1), dtype=xp.float64),
+            xp.zeros((s_buf, nz, ny + 1, nx), dtype=xp.float64),
+            xp.zeros((s_buf, nz + 1, ny, nx), dtype=xp.float64),
+        ]
+        fluxes_all = [
+            xp.zeros((s_g, nz, ny, nx + 1), dtype=xp.float64),
+            xp.zeros((s_g, nz, ny + 1, nx), dtype=xp.float64),
+            xp.zeros((s_g, nz + 1, ny, nx), dtype=xp.float64),
+        ]
+    else:
+        fluxes_buf = [None, None, None]
+        fluxes_all = [None, None, None]
+
+    sweeps = (
+        (3, 0, "x"),
+        (2, 1, "y"),
+        (1, 2, "z"),
+        (2, 1, "y"),
+        (3, 0, "x"),
+    )
+    for grid_ax, dim_idx, tag in sweeps:
+        r_l = _gather_rows(p.field_r_xyz[:, dim_idx], bp.lig_idx, xp=xp)
+        r_b = _gather_rows(p.field_r_xyz[:, dim_idx], bp.bind_idx, xp=xp)
+        out_sw = _run_axis_sweep_buffered_increment(
+            cur_buf,
+            nb_buf,
+            grid_ax,
+            p.field_substeps_xyz[dim_idx],
+            r_l,
+            r_b,
+            p.field_buf_equal_d_xyz[dim_idx],
+            p.field_buf_immobile_binders_xyz[dim_idx],
+            p.field_bc_kind[dim_idx, 0],
+            p.field_bc_kind[dim_idx, 1],
+            _gather_rows(p.field_bc_dirichlet_increment_fmol[:, dim_idx, 0], buf_idx, xp=xp),
+            _gather_rows(p.field_bc_dirichlet_increment_fmol[:, dim_idx, 1], buf_idx, xp=xp),
+            p.field_bc_free_u[:, dim_idx, 0],
+            p.field_bc_free_u[:, dim_idx, 1],
+            p.field_bc_forms_mM[:, :, dim_idx, 0],
+            p.field_bc_forms_mM[:, :, dim_idx, 1],
+            _gather_rows(getattr(p, f"field_thomas_{tag}_cp"), buf_idx, xp=xp),
+            _gather_rows(getattr(p, f"field_thomas_{tag}_inv_d"), buf_idx, xp=xp),
+            _gather_rows(getattr(p, f"field_thomas_{tag}_sm_z"), buf_idx, xp=xp),
+            _gather_rows(getattr(p, f"field_thomas_{tag}_sm_v0"), buf_idx, xp=xp),
+            _gather_rows(getattr(p, f"field_thomas_{tag}_sm_vn"), buf_idx, xp=xp),
+            _gather_rows(getattr(p, f"field_thomas_{tag}_sm_inv_denom"), buf_idx, xp=xp),
+            _gather_rows(getattr(p, f"field_thomas_{tag}_sub_neg"), buf_idx, xp=xp),
+            v_vox,
+            temperature_K,
+            bp,
+            face_flux_readout=face_flux_readout,
+            xp=xp,
+        )
+        if want_flux:
+            cur_buf, dq, dsrc, dsink, dwork, dmag, dflx, ok = out_sw
+            fluxes_buf[dim_idx] = fluxes_buf[dim_idx] + dflx
+        else:
+            cur_buf, dq, dsrc, dsink, dwork, dmag, ok = out_sw
+        q_buf = q_buf + dq
+        src_buf = src_buf + dsrc
+        sink_buf = sink_buf + dsink
+        work_buf = work_buf + dwork
+        mag_buf = mag_buf + dmag
+        ok_tot = ok_tot & ok
+
+    d_grid_out = _place_rows(xp.zeros_like(d_grid), buf_idx, cur_buf, xp=xp)
+    q_tot = _place_rows(xp.zeros((s_g,), dtype=xp.float64), buf_idx, q_buf, xp=xp)
+    src_tot = _place_rows(xp.zeros((s_g,), dtype=xp.float64), buf_idx, src_buf, xp=xp)
+    sink_tot = _place_rows(xp.zeros((s_g,), dtype=xp.float64), buf_idx, sink_buf, xp=xp)
+    work_tot = _place_rows(xp.zeros((s_g,), dtype=xp.float64), buf_idx, work_buf, xp=xp)
+    mag_tot = _place_rows(xp.zeros((s_g,), dtype=xp.float64), buf_idx, mag_buf, xp=xp)
+    if want_flux:
+        for d in range(3):
+            fluxes_all[d] = _place_rows(fluxes_all[d], buf_idx, fluxes_buf[d], xp=xp)
+
+    if u_g > 0:
+        cur_u = _gather_rows(d_grid, bp.unheld_idx, xp=xp)
+        nb_u = _gather_rows(n_base, bp.unheld_idx, xp=xp)
+        qu = xp.zeros((u_g,), dtype=xp.float64)
+        srcu = xp.zeros((u_g,), dtype=xp.float64)
+        sinku = xp.zeros((u_g,), dtype=xp.float64)
+        worku = xp.zeros((u_g,), dtype=xp.float64)
+        magu = xp.zeros((u_g,), dtype=xp.float64)
+        dummy_ref = xp.ones((u_g,), dtype=xp.float64)
+        dummy_inc = xp.zeros((u_g,), dtype=xp.float64)
+        if face_flux_readout == FACE_FLUX_AXIS_TOTALS:
+            fluxes_u = [
+                xp.zeros((u_g, nx + 1), dtype=xp.float64),
+                xp.zeros((u_g, ny + 1), dtype=xp.float64),
+                xp.zeros((u_g, nz + 1), dtype=xp.float64),
+            ]
+        elif face_flux_readout == FACE_FLUX_FULL_FACES:
+            fluxes_u = [
+                xp.zeros((u_g, nz, ny, nx + 1), dtype=xp.float64),
+                xp.zeros((u_g, nz, ny + 1, nx), dtype=xp.float64),
+                xp.zeros((u_g, nz + 1, ny, nx), dtype=xp.float64),
+            ]
+        else:
+            fluxes_u = [None, None, None]
+        for grid_ax, dim_idx, tag in sweeps:
+            cur_u, _, _, dq, dsrc, dsink, dwork, dmag, dflx, ok_u = _run_axis_sweep_increment(
+                cur_u,
+                nb_u,
+                dummy_ref,
+                dummy_inc,
+                dummy_inc,
+                dummy_ref,
+                dummy_inc,
+                dummy_inc,
+                1.0,
+                1.0,
+                grid_ax,
+                p.field_substeps_xyz[dim_idx],
+                _gather_rows(p.field_r_xyz[:, dim_idx], bp.unheld_idx, xp=xp),
+                p.field_bc_kind[dim_idx, 0],
+                p.field_bc_kind[dim_idx, 1],
+                _gather_rows(p.field_bc_dirichlet_mM[:, dim_idx, 0], bp.unheld_idx, xp=xp),
+                _gather_rows(p.field_bc_dirichlet_mM[:, dim_idx, 1], bp.unheld_idx, xp=xp),
+                _gather_rows(p.field_bc_dirichlet_increment_fmol[:, dim_idx, 0], bp.unheld_idx, xp=xp),
+                _gather_rows(p.field_bc_dirichlet_increment_fmol[:, dim_idx, 1], bp.unheld_idx, xp=xp),
+                _gather_rows(getattr(p, f"field_thomas_{tag}_cp"), bp.unheld_idx, xp=xp),
+                _gather_rows(getattr(p, f"field_thomas_{tag}_inv_d"), bp.unheld_idx, xp=xp),
+                _gather_rows(getattr(p, f"field_thomas_{tag}_sm_z"), bp.unheld_idx, xp=xp),
+                _gather_rows(getattr(p, f"field_thomas_{tag}_sm_v0"), bp.unheld_idx, xp=xp),
+                _gather_rows(getattr(p, f"field_thomas_{tag}_sm_vn"), bp.unheld_idx, xp=xp),
+                _gather_rows(getattr(p, f"field_thomas_{tag}_sm_inv_denom"), bp.unheld_idx, xp=xp),
+                _gather_rows(getattr(p, f"field_thomas_{tag}_sub_neg"), bp.unheld_idx, xp=xp),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                v_vox,
+                temperature_K,
+                has_reservoirs=False,
+                face_flux_readout=face_flux_readout,
+                xp=xp,
+            )
+            if want_flux:
+                fluxes_u[dim_idx] = fluxes_u[dim_idx] + dflx
+            qu = qu + dq
+            srcu = srcu + dsrc
+            sinku = sinku + dsink
+            worku = worku + dwork
+            magu = magu + dmag
+            ok_tot = ok_tot & ok_u
+        d_grid_out = _place_rows(d_grid_out, bp.unheld_idx, cur_u, xp=xp)
+        q_tot = _place_rows(q_tot, bp.unheld_idx, qu, xp=xp)
+        src_tot = _place_rows(src_tot, bp.unheld_idx, srcu, xp=xp)
+        sink_tot = _place_rows(sink_tot, bp.unheld_idx, sinku, xp=xp)
+        work_tot = _place_rows(work_tot, bp.unheld_idx, worku, xp=xp)
+        mag_tot = _place_rows(mag_tot, bp.unheld_idx, magu, xp=xp)
+        if want_flux:
+            for d in range(3):
+                fluxes_all[d] = _place_rows(fluxes_all[d], bp.unheld_idx, fluxes_u[d], xp=xp)
+
+    return d_grid_out, q_tot, src_tot, sink_tot, work_tot, mag_tot, tuple(fluxes_all), ok_tot
+
+
+def adi_cn_3d_step_buffered_increment(d_grid, p, temperature_K, bp: BufferedClosureParams, *, xp):
+    """Increment-form Strang-split 3D ADI Crank-Nicolson diffusion step for buffered & mixed
+    grids without face-flux readouts. Returns `(d_grid_out, q_tot, src_tot, sink_tot, work_tot,
+    mag_tot, ok_tot)`."""
+    d_out, q_t, src_t, sink_t, work_t, mag_t, _, ok_t = adi_cn_3d_step_buffered_readout_increment(
+        d_grid, p, temperature_K, bp, face_flux_readout=FACE_FLUX_NONE, xp=xp
+    )
+    return d_out, q_t, src_t, sink_t, work_t, mag_t, ok_t

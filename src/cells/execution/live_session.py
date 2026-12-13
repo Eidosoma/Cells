@@ -3759,8 +3759,16 @@ class LiveMotorSession:
             )
 
         p = self._host_layout
-        grid = np.asarray(self._checkpoint.state.field_amount_fmol, dtype=np.float64)
-        _, nz, ny, nx = grid.shape
+        is_increment = hasattr(self._checkpoint.state, "field_amount_increment_fmol")
+        if is_increment:
+            d_grid = np.asarray(
+                self._checkpoint.state.field_amount_increment_fmol, dtype=np.float64
+            )
+            n_base = np.asarray(p.field_baseline_amount_fmol, dtype=np.float64)
+            _, nz, ny, nx = d_grid.shape
+        else:
+            grid = np.asarray(self._checkpoint.state.field_amount_fmol, dtype=np.float64)
+            _, nz, ny, nx = grid.shape
         shape_xyz = (nx, ny, nz)
         n_vox = nz * ny * nx
         k_st = int(self._checkpoint.state.field_anchored_voxels.shape[1])
@@ -3777,7 +3785,7 @@ class LiveMotorSession:
             xp=np,
         )
         if isinstance(self._field_op, cfe.BufferedContinuumFieldExchange):
-            # Exact arithmetic of continuum_field_exchange.py:apply_event_buffered (L3403-3427).
+            # Exact arithmetic of continuum_field_exchange.py:apply_event_buffered / apply_event_increment.
             if bool(p.field_enforce_disjoint) and bool(cg.footprints_overlap(idx, w, xp=np)):
                 raise ConfigError(
                     "live_session_overlapping_ports_disjoint_mode: candidate positions overlap "
@@ -3790,8 +3798,14 @@ class LiveMotorSession:
                     "or out-of-range Law A* overlap partition sigma_p"
                 )
             sigma = np.asarray(sigma_raw, dtype=np.float64)
-            n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
-            c_tot_in = n_in / (sigma[None, :] * p.field_voxel_volume_pL)
+            if is_increment:
+                n_in, delta_samp = cg.sample_ports_partitioned_increment(
+                    d_grid, n_base, idx, w, sigma, xp=np
+                )
+                c_tot_in = (n_base[:, None] + delta_samp) / p.field_voxel_volume_pL
+            else:
+                n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
+                c_tot_in = n_in / (sigma[None, :] * p.field_voxel_volume_pL)
             if not (
                 bool(np.all(np.isfinite(n_in) & (n_in > 0.0)))
                 and bool(np.all(np.isfinite(c_tot_in) & (c_tot_in > 0.0)))
@@ -3827,8 +3841,13 @@ class LiveMotorSession:
                     "in overlap_mode='disjoint_only'"
                 )
             sigma = np.ones((len(self._port_ids),), dtype=np.float64)
-            n_in = cg.sample_ports(grid, idx, w, xp=np)
-            c_sample = n_in / p.field_voxel_volume_pL
+            if is_increment:
+                delta_samp = cg.sample_ports_increment(d_grid, idx, w, xp=np)
+                n_in = n_base[:, None] + delta_samp
+                c_sample = n_in / p.field_voxel_volume_pL
+            else:
+                n_in = cg.sample_ports(grid, idx, w, xp=np)
+                c_sample = n_in / p.field_voxel_volume_pL
         else:
             # Exact arithmetic of continuum_field_exchange.py:1756-1765 (Adviser Amendment 2).
             sigma_raw, _ = cg.compute_overlap_partitions(idx, w, n_vox, xp=np)
@@ -3838,8 +3857,14 @@ class LiveMotorSession:
                     "or out-of-range Law A* overlap partition sigma_p"
                 )
             sigma = np.asarray(sigma_raw, dtype=np.float64)
-            n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
-            c_sample = n_in / (sigma[None, :] * p.field_voxel_volume_pL)
+            if is_increment:
+                n_in, delta_samp = cg.sample_ports_partitioned_increment(
+                    d_grid, n_base, idx, w, sigma, xp=np
+                )
+                c_sample = (n_base[:, None] + delta_samp) / p.field_voxel_volume_pL
+            else:
+                n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
+                c_sample = n_in / (sigma[None, :] * p.field_voxel_volume_pL)
 
         proton_row = self._declared_proton_row()
         if proton_row is not None and proton_row in self._field_species_ids:
