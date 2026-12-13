@@ -323,9 +323,9 @@ if (!made) if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), mediu
 // alone, from the fixtures; and from its own folder the whole picture with a body that does not fit, with a taxon the
 // viewer holds, and with every display a place takes. And the motors that stop, reverse and start again, of one rod and
 // of 32 bodies (VIEWER_AND_PACKAGER.md, section 19).
-const BODY_WORK = path.join(scratch, "body-variants"), BODY_VARIANTS_SHOWN = ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only", "medium-mixed", "medium-taxon", "medium-displays", "rod-motors", "medium-motors"];
+const BODY_WORK = path.join(scratch, "body-variants"), BODY_VARIANTS_SHOWN = ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only", "medium-mixed", "medium-taxon", "medium-displays", "rod-motors", "medium-motors", "medium-boxed"];
 if (!made) writeBodyPackages(ROOT, fixtures, BODY_WORK, packages, ["rod-contrary", "rod-taxon-none", "populations-posed", "populations-pose-only", "rod-motors"]);
-if (!made) writeBodyPackages(ROOT, mediumFixture, BODY_WORK, packages, ["medium-mixed", "medium-taxon", "medium-displays", "medium-motors"]);
+if (!made) writeBodyPackages(ROOT, mediumFixture, BODY_WORK, packages, ["medium-mixed", "medium-taxon", "medium-displays", "medium-motors", "medium-boxed"]);
 // A package's hints (tools/lib/spatial_hints_packages.mjs): the fixture bodies-in-medium as served here, its document of
 // hints dropped (its first chart given a scale), and its document's digest given wrong in the manifest (not read); and the
 // fixture field-rule with a document whose field is shown first in ways it cannot take (a volume of a rule, a word no
@@ -845,6 +845,76 @@ try {
     // (since the card's choices first, 13 December 2026: the heading of the fold that holds them).
     const room = await evaluate(`(() => { const v = ${VIEWER}, card = v.viewCard.getBoundingClientRect(), select = v.shadowRoot.querySelector('select[aria-label="Colour by"]').getBoundingClientRect(), table = v.shadowRoot.querySelector(".sp-fold-values > summary").getBoundingClientRect(); return { card: [card.top, card.bottom], select: [select.top, select.bottom], table: [table.top, table.bottom] }; })()`);
     check("while the picture is coloured, the card keeps its Colour by and the head of its values in sight above the legend", room.select[0] >= room.card[0] && room.select[1] <= room.card[1] && room.table[0] + 40 <= room.card[1], JSON.stringify(room));
+    // The card and the legend stand in one column at the left that scrolls as one (viewer.js, fitCard; styles.js,
+    // .cards-left): each drawn whole, neither a box that scrolls inside itself either way, nothing standing past the
+    // card's right edge, the legend under the card, and the page itself never scrolled sideways. Planted: the card held to
+    // a height of its own, as before (a small box with its own scroll bar above a long legend), found.
+    const column = () => evaluate(`(() => {
+      const v = ${VIEWER}, card = v.viewCard, legend = v.legend, column = card.parentElement, inner = (el) => { const box = el.getBoundingClientRect(); return el.scrollHeight > Math.round(box.height) + 1 || el.scrollWidth > Math.round(box.width) + 1; };
+      const edge = card.getBoundingClientRect().right, past = [...card.querySelectorAll("*")].filter((el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.right > edge + 0.5; }).length;
+      // The legend's own lines begin under the card (its box reaches up behind the card, styles.js: its look from there).
+      const first = [...legend.querySelectorAll(".legend-body > *")].find((el) => getComputedStyle(el).position !== "sticky" && el.getClientRects().length);
+      // Its colour bar block, where it has one: in view at the column's head (pinned at its foot, or in its place), and at the
+      // column's end in its place under the card, covering none of it.
+      const block = legend.querySelector(".legend-scale-block"), view = column.getBoundingClientRect(), seen = (b) => b.top >= view.top - 0.5 && b.bottom <= view.bottom + 0.5;
+      column.scrollTop = 0;
+      const atHead = block ? seen(block.getBoundingClientRect()) : true;
+      column.scrollTop = column.scrollHeight;
+      const atEnd = block ? block.getBoundingClientRect().top >= card.getBoundingClientRect().bottom - 0.5 : true;
+      column.scrollTop = 0;
+      return { one: column === legend.parentElement && column.classList.contains("cards-left") && getComputedStyle(column).display === "flex", card: inner(card), legend: inner(legend), past, under: !first || first.getBoundingClientRect().top >= card.getBoundingClientRect().bottom, block: Boolean(block), atHead, atEnd, sideways: document.documentElement.scrollWidth > innerWidth || column.scrollWidth > column.getBoundingClientRect().width + 1 };
+    })()`);
+    const asOne = (found) => found.one && !found.card && !found.legend && found.past === 0 && found.under && found.atHead && found.atEnd && !found.sideways;
+    const columnFound = await column();
+    check("the card and the legend stand in one column that scrolls as one: each whole, neither scrolling inside itself either way, nothing past the card's edge, the legend under the card, its colour bar in view at the column's head and in its place under the card at its end", asOne(columnFound) && columnFound.block, JSON.stringify(columnFound));
+    await evaluate(`(${VIEWER}.viewCard.style.maxHeight = "150px", true)`);
+    await atRest();
+    const capped = await column();
+    await evaluate(`(${VIEWER}.viewCard.style.maxHeight = "", true)`);
+    await atRest();
+    const freed = await column();
+    check("a planted fault is caught: the card held to a height of its own, scrolling inside itself above the legend", !asOne(capped) && capped.card && asOne(freed), JSON.stringify({ capped, freed }));
+    // The replay's bar clears the left column in every layout a wide window has: as opened, with the charts open, with a
+    // part's panel open, and with both, at this window's size and at the narrowest that is still wide (761 pixels; at 760
+    // and under the page takes the phone's layout): its play button wholly seen, inside the bar, right of the column, and
+    // what a press at its middle and about it meets. Planted: the bar where it stood before the column (268
+    // pixels from the left), found where the card reaches the foot.
+    const barClear = (plant = "") => evaluate(`(async () => {
+      const v = ${VIEWER}, lens = v.current, root = v.shadowRoot, bar = root.querySelector("cells-timeline"), play = bar.querySelector(".tl-play"), column = root.querySelector(".cards-left");
+      ${plant}
+      const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const part = "spatial:" + lens.arms[0].run.id + ":" + lens.arms[0].scene.shapes[0].entity_id, found = [];
+      for (const [charts, panel] of [[false, false], [true, false], [false, true], [true, true]]) {
+        lens.workbench.toggle(charts);
+        v.select(panel ? part : null);
+        // The column at its head (a long card then stands beside the bar) and at its foot (the legend does).
+        for (const at of ["head", "foot"]) {
+          await frame();
+          column.scrollTop = at === "head" ? 0 : column.scrollHeight;
+          await frame();
+          // The button is round: a press is met at its middle and at seven tenths of its radius each way along the axes.
+          const p = play.getBoundingClientRect(), c = column.getBoundingClientRect(), b = bar.getBoundingClientRect(), x0 = (p.left + p.right) / 2, y0 = (p.top + p.bottom) / 2, r = 0.7 * Math.min(p.width, p.height) / 2;
+          const met = [[x0, y0], [x0 - r, y0], [x0 + r, y0], [x0, y0 - r], [x0, y0 + r]].every(([x, y]) => { const hit = root.elementFromPoint(x, y); return hit === play || play.contains(hit); });
+          found.push({ charts, panel, at, play: [Math.round(p.left), Math.round(p.right)], column: Math.round(c.right), bar: [Math.round(b.left), Math.round(b.right)], met, clear: p.left >= c.right && p.left >= b.left && p.right <= b.right && met });
+        }
+      }
+      lens.workbench.toggle(false);
+      v.select(null);
+      column.scrollTop = 0;
+      return found;
+    })()`);
+    const bars = [];
+    for (const [width, height] of [[WIDTH, HEIGHT], [761, 800]]) {
+      await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await atRest();
+      bars.push({ width, layouts: await barClear() });
+    }
+    check("the replay's bar clears the left column, its play button wholly seen and pressable, as opened, with the charts open, with a part's panel open and with both, wide and at the narrowest wide window (761 pixels)", bars.every((one) => one.layouts.length === 8 && one.layouts.every((layout) => layout.clear)), JSON.stringify(bars));
+    const barBefore = await barClear(`bar.style.left = "268px";`);
+    await evaluate(`(${VIEWER}.shadowRoot.querySelector("cells-timeline").style.left = "", true)`);
+    await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+    await atRest();
+    check("a planted fault is caught: the replay's bar where it stood before the column, its play button under the card", barBefore.some((layout) => !layout.clear), JSON.stringify(barBefore));
     await picture("spatial-colour-speed");
     await press(".sp-event-before");
     await until(`${LENS}.player.side === "before"`, 10000);
@@ -1369,7 +1439,10 @@ try {
     const mountsInView = () => evaluate(`(() => { const legend = ${VIEWER}.shadowRoot.querySelector("cells-legend"), note = legend.querySelector(".legend-note.is-marked"); if (!note) return false; const box = legend.getBoundingClientRect(), at = note.getBoundingClientRect(); return note.textContent.includes(${JSON.stringify(mountsSaid)}) && legend.scrollTop === 0 && at.height > 0 && at.top >= box.top && at.bottom <= box.bottom + 0.5 && at.top >= 0 && at.bottom <= innerHeight; })()`);
     const schematicInView = async () => (await mountsInView()) && (await keyWhole());
     check("the legend says that the run's mounts are schematic and where the model put the feet, in view under the model's key with nothing scrolled, and a part's panel says where its own foot stands", (await schematicInView()) && footPanel.labels.includes("Where its foot stands") && footPanel.text.includes("The run declares this part's mount an illustration: it does not record where the part stands on the rod. The model puts its thread's foot at the point of the rod's surface nearest that mount, 225 nm from it."), JSON.stringify({ labels: footPanel.labels, legend: onPage.legend.slice(0, 160) }));
-    await caught("that the legend's words on the schematic mounts are in view, read with the legend scrolled to its other words", schematicInView, `${VIEWER}.shadowRoot.querySelector("cells-legend").scrollTop = 60`, `${VIEWER}.shadowRoot.querySelector("cells-legend").scrollTop = 0`);
+    // (Planted, the note let go of the foot it holds in view: in a wide window's column the legend no longer scrolls inside
+    // itself, and the note, unpinned, lies at the legend's end under the card, out of view; before the column, the legend was
+    // scrolled to its other words.)
+    await caught("that the legend's words on the schematic mounts are in view, read with the legend scrolled to its other words", schematicInView, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.position = "static"`, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.position = ""`);
     await evaluate(`(${VIEWER}.select(null), ${LENS}.stage.rig.setView({ distance: 1.5, azimuth: -1.2, polar: 1.25 }), ${LENS}.stage.invalidate())`);
     await atRest();
     await picture("spatial-body-schematic");
