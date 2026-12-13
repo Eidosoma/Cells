@@ -129,6 +129,8 @@ START_FROM_WALL = None  # nm: where a world sets it, the least distance from a w
 AIM = None  # a world's own rule for a swimmer's heading at the start: (b, place) -> heading, or None for chance's
 SPREAD_MODES = False  # a world whose glucose spreads too fast for an explicit step keeps it in its modes (Modes, below)
 KEEP_RATE = 0.0  # a second: there, the modes that decay faster than this are dropped as they arise
+ENDS = None  # µM (low, high): a world whose two x faces are held at those levels, the ramp between them at the start
+READ_SPREAD = False  # a swimmer reads the level as spread at the last fold (Modes.spread_at), not less its own last takings
 RESPONSE_MOST = 1.0  # the most share of its own rate of episodes the response sets: above 1, a falling level makes it reverse more often
 
 
@@ -166,6 +168,13 @@ def cluster(at, radius):
             offset = tuple(chance.uniform(-radius, radius) for _ in range(3))
             if math.sqrt(dot(offset, offset)) <= radius:
                 return tuple(at[a] + offset[a] for a in range(3))
+    return place
+
+
+def slab(x_from, x_to, margin):
+    """Every swimmer starts between x = `x_from` and `x_to`, anywhere across the box at least `margin` from its walls."""
+    def place(b, chance):
+        return (chance.uniform(x_from, x_to), *(chance.uniform(SWIM_LOW[a] + margin, SWIM_HIGH[a] - margin) for a in (1, 2)))
     return place
 
 
@@ -243,7 +252,24 @@ WORLDS = {
         "GROUP_AT": (-150000.0, 0.0, 0.0), "GROUP_RADIUS": 16000.0, "EPISODE_RATE": 3.0, "WANDER": 2.0, "GAIN": 1.0,
     },
 }
+WORLDS["gradient"] = {
+    "PACKAGE_ID": "demo-gradient", "SMALL_ID": "demo-gradient-small", "MADE_BY": "visualizer/tools/make_demo_gradient.py", "MADE": "2026-12-13T00:00:00Z",
+    "FULL": {"id": "demo-gradient", "swimmers": 32, "seconds": 30, "script_at": 1280}, "SMALL": {"id": "demo-gradient-small", "swimmers": 4, "seconds": 6, "script_at": 64},
+    "SPACING": (2000.0, 2000.0, 2000.0), "SHAPE": (96, 32, 32), "MOTION": "box", "STENCIL": "block", "START_TILT": 1.0,
+    "FIELD_EVERY": 64, "SPREAD_EVERY": 2, "FIELD_DTYPE": "float32", "SLOTS": 27,
+    "BACKGROUND": 0.0, "RICH_PEAK": 1000.0,
+    "UPTAKE_MOST": 800.0, "UPTAKE_HALF": 300.0, "SPREADING": 600.0, "OFFSET": 50.0,
+    # The glucose spreads as it does in water, kept in the box's own modes about the ramp that its two held faces keep
+    # (a sink at nothing at -x, a source at the most at +x), folded every 1/64 s so that what a swimmer takes between
+    # two folds is a small share of what its cells hold.
+    "SPREAD_MODES": True, "KEEP_RATE": 30.0, "ENDS": (0.0, 1000.0), "READ_SPREAD": True,
+    "START_FROM": (-92000.0, 0.0), "START_MARGIN": 4000.0,
+    # Runs longer while the level met rises, and cut short while it falls (up to 5 times as many episodes), with a
+    # memory of half a second, so that the swimmers climb and stay at the high end as a loose crowd.
+    "RESPONSE_MOST": 5.0, "MEMORY": 0.5,
+}
 GROUP_AT, GROUP_RADIUS = (0.0, 0.0, 0.0), 0.0  # a world's own (WORLDS): where its swimmers start together
+START_FROM, START_MARGIN = (0.0, 0.0), 0.0  # a world's own (WORLDS): the stretch along x its swimmers start in, and how far from the other walls
 TEXTBOOK = "A textbook figure, not invented"  # the one kind of number in these demonstrations not invented
 
 
@@ -269,6 +295,11 @@ def use(name):
         GLUCOSE_START = lambda x, y, z: BACKGROUND  # noqa: E731  (the same everywhere)
         START = cluster(GROUP_AT, GROUP_RADIUS)
         WORDS["spreading_numbers"] = (("spreading_um2_s", SPREADING, f"{TEXTBOOK}: glucose spreads in water at about 600 µm² a second (6 × 10⁻¹⁰ m²/s), a figure any textbook gives; the toy uses it as it is"), ("keep_rate_per_s", KEEP_RATE, "the fastest a mode of the spreading decays and is kept: one that decays faster is dropped as it arises, since it is gone within 1/30 s"), ("background_uM", BACKGROUND, "the level everywhere at the start"), ("group_at_um", GROUP_AT[0] / 1000.0, "where along the box the middle of the group the swimmers start in stands, across it at its middle"), ("group_radius_um", GROUP_RADIUS / 1000.0, "the radius of the ball the swimmers start in"))
+    elif name == "gradient":
+        low, high = ENDS
+        GLUCOSE_START = lambda x, y, z: low + (high - low) * (x - LOW[0]) / (-2.0 * LOW[0])  # noqa: E731  (the ramp)
+        START = slab(START_FROM[0], START_FROM[1], START_MARGIN)
+        WORDS["spreading_numbers"] = (("spreading_um2_s", SPREADING, f"{TEXTBOOK}: glucose spreads in water at about 600 µm² a second (6 × 10⁻¹⁰ m²/s), a figure any textbook gives; the toy uses it as it is"), ("keep_rate_per_s", KEEP_RATE, "the fastest a mode of the spreading across the box decays and is kept: one that decays faster is dropped as it arises, since it is gone within 1/30 s; every mode along the box alone is kept"), ("low_face_uM", low, "the level the -x face is held at, a sink: nothing"), ("high_face_uM", high, "the level the +x face is held at, a source: the most"), ("start_from_um", START_FROM[0] / 1000.0, "where along the box the stretch the swimmers start in begins"), ("start_to_um", START_FROM[1] / 1000.0, "where it ends: the swimmers start spread through the low half"))
     elif name == "tank":
         GLUCOSE_START = lambda x, y, z: BACKGROUND  # noqa: E731  (the same everywhere)
         START = None
@@ -343,6 +374,10 @@ PARAMETERS = {
     "keep_rate_per_s": ("The fastest a mode of the spreading decays and is kept", "1/s"),
     "group_at_um": ("Where along the box the swimmers' group starts", "um"),
     "group_radius_um": ("The radius of the ball the swimmers start in", "um"),
+    "low_face_uM": ("The level the -x face is held at", "uM"),
+    "high_face_uM": ("The level the +x face is held at", "uM"),
+    "start_from_um": ("Where along the box the swimmers' starting stretch begins", "um"),
+    "start_to_um": ("Where along the box the swimmers' starting stretch ends", "um"),
 }
 
 
@@ -505,21 +540,46 @@ class Modes:
     rate D (λx + λy + λz), λ = (4 / h²) sin²(π k / 2n). The field is the sum of the modes kept (those that decay slower
     than KEEP_RATE a second) and what was taken since the last fold, held cell by cell; a fold adds that to the modes and
     lets every mode decay exactly over the time since. Mode (0, 0, 0) is the whole box's glucose, which a fold changes by
-    what was taken and nothing else, so the books close to rounding. It reads and writes as the list of levels does."""
+    what was taken and nothing else, so the books close to rounding. It reads and writes as the list of levels does.
 
-    def __init__(self, start):
+    With `ends` (low, high), the two faces across x are held at those levels instead (a source at one end, a sink at the
+    other). The field is then the straight ramp between them, which the law keeps as it is, and modes about it that are
+    naught at the two faces: a sine along x (k = 1 .. n), a cosine along y and z. Every mode (k, 0, 0) is kept, since
+    only these hold glucose in all and pass it through the faces; a fold counts what each passes in at the high face and
+    out at the low one over its time (`came_in`, `went_out`), from its exact decay, so the books close to rounding."""
+
+    def __init__(self, start, ends=None):
         nx, ny, nz = SHAPE
         self.n = nx * ny * nz
+        self.ends = ends
         tables, rates = [], []
         for axis, count in enumerate(SHAPE):
             h = SPACING[axis] / 1000.0
+            if ends and axis == 0:  # held at the two faces: sines, naught there
+                tables.append([[math.sqrt((1.0 if k == count else 2.0) / count) * math.sin(math.pi * k * (i + 0.5) / count) for i in range(count)] for k in range(1, count + 1)])
+                rates.append([SPREADING * 4.0 / (h * h) * math.sin(math.pi * k / (2.0 * count)) ** 2 for k in range(1, count + 1)])
+                continue
             tables.append([[(1.0 if k == 0 else math.sqrt(2.0)) / math.sqrt(count) * math.cos(math.pi * k * (i + 0.5) / count) for i in range(count)] for k in range(count)])
             rates.append([SPREADING * 4.0 / (h * h) * math.sin(math.pi * k / (2.0 * count)) ** 2 for k in range(count)])
-        self.modes = [(k, l, m) for k in range(nx) for l in range(ny) for m in range(nz) if rates[0][k] + rates[1][l] + rates[2][m] <= KEEP_RATE]
+        self.modes = [(k, l, m) for k in range(nx) for l in range(ny) for m in range(nz) if rates[0][k] + rates[1][l] + rates[2][m] <= KEEP_RATE or (ends and l == 0 and m == 0)]
         self.rate = [rates[0][k] + rates[1][l] + rates[2][m] for k, l, m in self.modes]
         self.fx, self.fy, self.fz = tables
         self.a = [0.0] * len(self.modes)
-        self.a[0] = start * math.sqrt(self.n)  # the same level everywhere: mode (0, 0, 0) alone
+        if ends:
+            hx, hy, hz = (s / 1000.0 for s in SPACING)
+            low, high = ends
+            self.base = [low + (high - low) * (i + 0.5) / nx for i in range(nx)]  # the ramp, at each cell's middle
+            self.base_sum = math.fsum(self.base) * ny * nz
+            self.came_in = self.went_out = 0.0  # amol through the high face and the low one, since the start
+            area = ny * hy * nz * hz
+            self.ramp_flow = SPREADING * (high - low) / (nx * hx) * area * AMOL_PER_UM3_UM  # amol a second, in at the high face and out at the low
+            # Mode (k, 0, 0): its level in the cells next to a face is a φx(face cell) / sqrt(ny nz) and naught at the
+            # face, half a cell away; what passes in through that face, a second, for each unit of a.
+            reach = SPREADING * (2.0 / hx) * hy * hz * math.sqrt(ny * nz) * AMOL_PER_UM3_UM
+            self.through = [(idx, -reach * self.fx[k][0], -reach * self.fx[k][nx - 1], math.fsum(self.fx[k]) * math.sqrt(ny * nz)) for idx, (k, l, m) in enumerate(self.modes) if l == 0 and m == 0]
+        else:
+            self.base = None
+            self.a[0] = start * math.sqrt(self.n)  # the same level everywhere: mode (0, 0, 0) alone
         self.fresh, self.cache = {}, {}
 
     def weights(self, cell):
@@ -531,23 +591,42 @@ class Modes:
     def __getitem__(self, cell):
         smooth = self.cache.get(cell)
         if smooth is None:
-            smooth = self.cache[cell] = sum(map(operator.mul, self.a, self.weights(cell)))
+            smooth = self.cache[cell] = sum(map(operator.mul, self.a, self.weights(cell))) + (self.base[cell % SHAPE[0]] if self.base else 0.0)
         return smooth - self.fresh.get(cell, 0.0)
 
     def __setitem__(self, cell, value):
         self.fresh[cell] = self.fresh.get(cell, 0.0) + (self[cell] - value)
+
+    def spread_at(self, cell):
+        """A cell's level as spread at the last fold, before what was taken since: what a swimmer meets where the
+        glucose spreads within milliseconds, which its own last takings, held cell by cell till the fold, would hide."""
+        return self[cell] + self.fresh.get(cell, 0.0)
 
     def fold(self, seconds):
         """Add what was taken since the last fold to the modes, then let each decay over `seconds`."""
         a = self.a
         for cell, taken in self.fresh.items():
             a = [x - taken * w for x, w in zip(a, self.weights(cell))]
+        if self.ends:
+            # What passes the faces over the fold's time: the ramp's steady flow, and each mode (k, 0, 0)'s, from its
+            # level decaying exactly (the integral of a e^(-r t) over the time).
+            came, went = [self.ramp_flow * seconds], [self.ramp_flow * seconds]
+            for idx, at_low, at_high, _ in self.through:
+                r = self.rate[idx]
+                spent = a[idx] * (-math.expm1(-r * seconds) / r)
+                came.append(at_high * spent)
+                went.append(-at_low * spent)
+            self.came_in += math.fsum(came)
+            self.went_out += math.fsum(went)
         self.a = [x * math.exp(-r * seconds) for x, r in zip(a, self.rate)]
         self.fresh, self.cache = {}, {}
         return self
 
     def total(self):
-        """The sum of the levels over every cell: mode (0, 0, 0)'s share, less what is taken and not yet folded."""
+        """The sum of the levels over every cell: mode (0, 0, 0)'s share (or, with held ends, the ramp's and each mode
+        (k, 0, 0)'s), less what is taken and not yet folded."""
+        if self.ends:
+            return self.base_sum + math.fsum(self.a[idx] * held for idx, _, _, held in self.through) - math.fsum(self.fresh.values())
         return self.a[0] * math.sqrt(self.n) - math.fsum(self.fresh.values())
 
     def dense(self):
@@ -576,6 +655,8 @@ class Modes:
                 base = nx * (y + ny * z)
                 for i in range(nx):
                     level[base + i] = sum(map(operator.mul, coeffs, across[i]))
+        if self.base:
+            level = [v + self.base[c % nx] for c, v in enumerate(level)]
         for cell, taken in self.fresh.items():
             level[cell] -= taken
         return level
@@ -653,9 +734,12 @@ def make(folder_out, plan):
     spread_k = tuple(SPREADING * (SPREAD_EVERY * DT) / (h / 1000.0) ** 2 for h in SPACING)
     total_at_start = math.fsum(level) * per_cell
     if SPREAD_MODES:  # spreading too fast for an explicit step: the field kept in its modes, from the same level everywhere
-        if max(level) != min(level):
+        if ENDS:  # the two x faces held, the ramp between them at the start
+            level = Modes(0.0, ends=ENDS)
+        elif max(level) != min(level):
             raise ValueError("a field kept in its modes starts at the same level everywhere")
-        level = Modes(level[0])
+        else:
+            level = Modes(level[0])
     # The product, where the world has one: nothing at the start, given off where the glucose is taken.
     product = [0.0] * len(level) if PRODUCT else None
     product_k = tuple(PRODUCT["spreading"] * (SPREAD_EVERY * DT) / (h / 1000.0) ** 2 for h in SPACING) if PRODUCT else None
@@ -670,6 +754,7 @@ def make(folder_out, plan):
     motor_states, swimmer_states, tumbling_rows = [], [], []
     uptake_cells, uptake_amounts, uptake_valid, stocks, left = [], [], [], [], []
     release_cells, release_amounts, givens, made = [], [], [], []
+    came_in, went_out = [], []  # with held ends: amol in through the high face and out through the low, since the start
     field_rows, product_rows, events = [], [], []
     sequence = {}
 
@@ -711,6 +796,9 @@ def make(folder_out, plan):
                 s.gave = {}
                 givens.append(s.given)
         left.append((level.total() if SPREAD_MODES else math.fsum(level)) * per_cell)
+        if ENDS:
+            came_in.append(level.came_in)
+            went_out.append(level.went_out)
         if PRODUCT:
             made.append(math.fsum(product) * per_cell)
             broken_rows.append(broken[0])
@@ -870,7 +958,7 @@ def make(folder_out, plan):
         for s in swimmers:
             cell_of(s.place)  # inside the grid, or the make is refused
             block = stencil(s.place)
-            here = sum(level[cell] * share for cell, share in block)
+            here = sum((level.spread_at(cell) if READ_SPREAD else level[cell]) * share for cell, share in block)
             s.memory += (here - s.memory) * DT / MEMORY
             s.signal = (here - s.memory) / (s.memory + OFFSET)
             rate = UPTAKE_MOST * here / (UPTAKE_HALF + here) * DT
@@ -907,7 +995,8 @@ def make(folder_out, plan):
     motor_states.extend(motor_states[-len(motors):])
     tumbling_rows.append(tumbling_rows[-1])
     second = {"cells": release_cells, "amounts": release_amounts, "givens": givens, "made": made, "broken": broken_rows, "rows": product_rows} if PRODUCT else None
-    return write(folder, plan, swimmers, motors, positions, orientations, phases, motor_states, swimmer_states, tumbling_rows, uptake_cells, uptake_amounts, uptake_valid, stocks, left, field_rows, events, total_at_start, {"walls_turned": walls_turned, "closest_nm": closest}, second)
+    ends = {"in": came_in, "out": went_out} if ENDS else None
+    return write(folder, plan, swimmers, motors, positions, orientations, phases, motor_states, swimmer_states, tumbling_rows, uptake_cells, uptake_amounts, uptake_valid, stocks, left, field_rows, events, total_at_start, {"walls_turned": walls_turned, "closest_nm": closest}, second, ends)
 
 
 # ---------------------------------------------------------------- the package
@@ -918,7 +1007,7 @@ def say(key, text):
     return WORDS.get(key, text)
 
 
-def write(folder, plan, swimmers, motors, positions, orientations, phases, motor_states, swimmer_states, tumbling_rows, uptake_cells, uptake_amounts, uptake_valid, stocks, left, field_rows, events, total_at_start, counts, second=None):
+def write(folder, plan, swimmers, motors, positions, orientations, phases, motor_states, swimmer_states, tumbling_rows, uptake_cells, uptake_amounts, uptake_valid, stocks, left, field_rows, events, total_at_start, counts, second=None, ends=None):
     count, steps = len(swimmers), plan["seconds"] * STEPS_PER_S
     end = float(plan["seconds"])
     times = [n * DT for n in range(steps + 1)]
@@ -962,6 +1051,9 @@ def write(folder, plan, swimmers, motors, positions, orientations, phases, motor
                 raise ValueError(f"no level met by swimmer {b} at {t}")
             met.append(found)
     arrays.add("level-met-values", "float64", ["sample", "entity"], [len(uptake_times), count], met, times=uptake_times)
+    if ends:  # what came in through the high face and went out through the low, since the start
+        arrays.add("glucose-in-values", "float64", ["sample", "entity"], [len(uptake_times), 1], ends["in"], times=uptake_times)
+        arrays.add("glucose-out-values", "float64", ["sample", "entity"], [len(uptake_times), 1], ends["out"], times=uptake_times)
     product_field = None
     if second:
         # The second field, the product given off where the glucose is taken: its values, what each swimmer gave and where,
@@ -1021,6 +1113,11 @@ def write(folder, plan, swimmers, motors, positions, orientations, phases, motor
         {"track_id": "glucose-left", "kind": "quantity", "label": "Glucose left in the medium", "entity_ids": ["medium"], "stream_id": "uptake", "quantity": {"meaning": "The glucose in the whole medium: each cell's level times its volume, added (invented)", "unit": "amol", "role": "state"}, "segments": [{"segment_id": "s0", "arrays": {"value": "glucose-left-values"}, "interpolation": {"value": "linear", "max_gap_s": UPTAKE_EVERY * DT, "basis": smooth}}], "origin": TOY},
         {"track_id": "uptake", "kind": "exchange", "label": "Glucose each swimmer took from the medium", "field_id": "glucose", "entity_ids": names, "stream_id": "uptake", "amount": {"meaning": "The glucose a swimmer took from a cell since the row before (invented)", "unit": "amol", "positive": "from_field"}, "segments": [{"segment_id": "s0", "topology_epoch": "g0", "arrays": {"cell": "uptake-cell", "amount": "uptake-amount", "validity": "uptake-valid"}, "interpolation": {"cell": "sample_only", "amount": "sample_only"}}], "origin": TOY},
     ]
+    if ends:
+        tracks += [
+            {"track_id": "glucose-in", "kind": "quantity", "label": "Glucose in through the high end", "entity_ids": ["medium"], "stream_id": "uptake", "quantity": {"meaning": "The glucose that has come into the box through its +x face, held at its most, since the start (invented)", "unit": "amol", "role": "state"}, "segments": [{"segment_id": "s0", "arrays": {"value": "glucose-in-values"}, "interpolation": {"value": "linear", "max_gap_s": UPTAKE_EVERY * DT, "basis": smooth}}], "origin": TOY},
+            {"track_id": "glucose-out", "kind": "quantity", "label": "Glucose out through the low end", "entity_ids": ["medium"], "stream_id": "uptake", "quantity": {"meaning": "The glucose that has gone out of the box through its -x face, held at nothing, since the start (invented)", "unit": "amol", "role": "state"}, "segments": [{"segment_id": "s0", "arrays": {"value": "glucose-out-values"}, "interpolation": {"value": "linear", "max_gap_s": UPTAKE_EVERY * DT, "basis": smooth}}], "origin": TOY},
+        ]
     if second:
         tracks += [
             {"track_id": "product-samples", "kind": "field", "label": "Product, saved", "field_id": "product", "entity_ids": ["medium"], "stream_id": "medium", "segments": [{"segment_id": "s0", "topology_epoch": "p0", "arrays": {"value": "product-values"}, "interpolation": policy}], "origin": TOY},
@@ -1074,12 +1171,12 @@ def write(folder, plan, swimmers, motors, positions, orientations, phases, motor
          "pieces": [{"id": "example.operator.glucoseUptake@1", "role": "operator"}],
          "parameters": numbers(("uptake_most_amol_s", UPTAKE_MOST, "the most a swimmer takes a second, far more than would let a hollow go unseen"), ("uptake_half_uM", UPTAKE_HALF, "the level at which it takes half that"), ("cell_um", SPACING[0] / 1000.0, say("cell", "the grid's cell along the chamber, 5 µm through its depth")), *((("product_yield", PRODUCT["yield"], "the share of what a swimmer takes that it gives off as the product, into the same cell"),) if second else ())),
          "reads": {"fields": ["glucose"]}, "sets": {"tracks": ["uptake", "stock", "glucose-samples", "glucose-left", *(["release", "given", "product-samples", "product-made"] if second else [])]}},
-        {"id": "spreading", "label": say("spreading_label", "How the glucose spreads"), "applies_to": {"tracks": ["glucose-samples", "glucose-left", *(["product-samples", "product-made", "product-broken"] if second else [])]},
+        {"id": "spreading", "label": say("spreading_label", "How the glucose spreads"), "applies_to": {"tracks": ["glucose-samples", "glucose-left", *(["product-samples", "product-made", "product-broken"] if second else []), *(["glucose-in", "glucose-out"] if ends else [])]},
          "says": say("spreading", "Invented: every 1/16 s, each pair of neighbouring cells exchanges a share of the difference of their levels, and nothing passes the walls. It is far slower than glucose spreads in water: at that rate a box this size would even out in seconds and no hollow would show."),
          "resolved": ["The level of each cell"], "eliminated": ["The flow of the water"],
          "pieces": [{"id": say("spreading_piece", "example.operator.slowSpreading@1"), "role": "operator"}],
          "parameters": numbers(*WORDS.get("spreading_numbers", (("spreading_um2_s", SPREADING, "far slower than glucose spreads in water"), ("background_uM", BACKGROUND, "the level at the start"), ("rich_peak_uM", RICH_PEAK, "the rich region's level more than that, at its middle"), ("rich_width_um", RICH_WIDTH / 1000.0, "how far the rich region reaches")))),
-         "reads": {"fields": ["glucose", *(["product"] if second else [])]}, "sets": {"tracks": ["glucose-samples", "glucose-left", *(["product-samples", "product-made", "product-broken"] if second else [])]}},
+         "reads": {"fields": ["glucose", *(["product"] if second else [])]}, "sets": {"tracks": ["glucose-samples", "glucose-left", *(["product-samples", "product-made", "product-broken"] if second else []), *(["glucose-in", "glucose-out"] if ends else [])]}},
     ]
     run_wide = {"id": "invented", "applies_to": "run", "says": say("run_wide", "Invented numbers: a toy of invented rules, stepped forward by the viewer's demonstration tool, wrote every number of this run. It is an illustration for the viewer: not a run of Cells' engine, not a model of anything measured, and not a result.")}
     field_every = f"1/{STEPS_PER_S // FIELD_EVERY} s" if STEPS_PER_S % FIELD_EVERY == 0 else f"{FIELD_EVERY * DT:g} s"
@@ -1282,6 +1379,25 @@ WORLD_WORDS = {
         "events": "Only swimmer 1's events are saved (it beginning to tumble, its motors stopping and starting again); every swimmer's state and every motor's are in their tracks.",
         "hints": "Opens at the run's start on the whole box, its glucose seen through as a volume: the same everywhere, until the swimmers' eating makes one broad smooth fall about them. Invented numbers, but for the rate the glucose spreads at: an illustration, not a result.",
         "camera": (0.0, -545000.0, 272000.0), "camera_label": "The whole box", "far": 2.6,
+    },
+    "gradient": {
+        "title": "{count} swimmers drawn as E. coli climbing a glucose gradient: a demonstration with invented numbers",
+        "question": "What does the viewer show of swimmers that climb a level rising smoothly from one end of a box to the other, and gather at the high end, where their eating makes a paler hollow against the level the ends hold?",
+        "description": "An illustration for the viewer: {count} rod-shaped swimmers run and tumble in a box 192 by 64 by 64 µm, in cells of 2 µm, whose glucose rises in a straight ramp from nothing at its -x face to its most at its +x face, the two faces held at those levels as the ends of such a chamber are on a bench, and spreads as fast as glucose does in water. The swimmers start spread through the low half; they run longer while the level they meet is rising, climb the ramp and gather at the high end as a loose crowd, where their eating makes a paler hollow against the ramp.",
+        "wrote": " A toy of invented rules wrote every number, but for the rate the glucose spreads at, a textbook figure.",
+        "run_wide": "Invented numbers: a toy of invented rules, stepped forward by the viewer's demonstration tool, wrote every number of this run, but for the rate the glucose spreads at (glucose's in water, a textbook figure). It is an illustration for the viewer: not a run of Cells' engine, not a model of anything measured, and not a result.",
+        "run_label": "{count} swimmers climbing a glucose gradient, invented",
+        "motion": ALONG_SAYS, "walls": BOX_WALLS, "walls_reach": "how near a wall the turn begins",
+        "uptake": "Invented and exaggerated: in each toy step each swimmer takes glucose from the eight cells of 2 µm whose middles are nearest its own, each by its share as a level is interpolated between them, at a rate that saturates with the level at its middle, never more than a cell holds; what it takes is what the medium loses, and it holds it. A swimmer where there is next to nothing takes next to nothing: in the low end of the box, it takes little until it has climbed.",
+        "cell": "the grid's cell, 2 µm along every axis",
+        "spreading_piece": "example.operator.heldEndsInModes@1",
+        "spreading": "Invented, at a rate not invented: the glucose spreads between neighbouring cells at 600 µm² a second, as glucose does in water (a textbook figure), closed at the four side walls and held at the two end faces: the -x face at nothing (a sink) and the +x face at the most (a source), as the ends of such a chamber are on a bench. Left to itself the straight ramp between them stays as it is. An explicit step would have to be about a millisecond at 2 µm, so the field is the ramp and the grid's own modes about it (a sine along the box, naught at the two faces; a cosine across it), each of which decays at its own rate exactly: every 1/64 s what the swimmers took since is added to the modes, and every mode decays over that time. A mode across the box that decays faster than 30 times a second is dropped as it arises (it would fall by e within 1/30 s); every mode along the box alone is kept, since only these hold glucose in all and pass it through the faces. What passes each face is counted from each mode's exact decay (Glucose in through the high end, Glucose out through the low end), so that the books close to rounding: what the box holds is its start, less what the swimmers took, plus what came in and less what went out.",
+        "spreading_label": "How the glucose spreads, and the ends held",
+        "saved": "The swimmers and their motors are saved at every toy step (1/128 s); the uptake, what each swimmer holds, the level each met, the glucose left and what passed each end every 1/16 s; the glucose field every 1/2 s, which changes smoothly and is taken to change at a constant rate between saved rows.",
+        "stored": STORED,
+        "events": "Only swimmer 1's events are saved (it beginning to tumble, its motors stopping and starting again); every swimmer's state and every motor's are in their tracks.",
+        "hints": "Opens at the run's start on the whole box, its glucose seen through as a volume: rising from nothing at the left end to its most at the right, the swimmers spread through the low half. Invented numbers, but for the rate the glucose spreads at: an illustration, not a result.",
+        "camera": (0.0, -300000.0, 150000.0), "camera_label": "The whole box", "far": 2.6,
     },
 }
 

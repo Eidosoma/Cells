@@ -41,6 +41,12 @@
    "from": { "maker": "tools/make_demo_wide_tank.py" },
    "listed": false,
    "why": "A demonstration of the viewer's ways to read a field in three dimensions: a wide tank whose glucose spreads as fast as in water, so that the swimmers' eating is one broad smooth fall and no single track can be told in the field; every number invented but that rate, a textbook figure, each said to be so by its own manifest (docs/spatial_replay_v2/DEMO_SWIMMERS.md). Carried and not listed: it plays by its address alone."
+  },
+  {
+   "id": "demo-gradient",
+   "from": { "maker": "tools/make_demo_gradient.py" },
+   "listed": false,
+   "why": "A demonstration of the viewer's ways to read a field in three dimensions: swimmers that climb a glucose ramp held at the ends of a box and gather at its high end, where their eating lowers it; every number invented but the rate the glucose spreads at, a textbook figure, each said to be so by its own manifest (docs/spatial_replay_v2/DEMO_SWIMMERS.md). Carried and not listed: it plays by its address alone."
   }
  ]
 }

@@ -5,9 +5,9 @@
 // interval, the motion by its one rule, the bundle behind each running swimmer, the written schedule's cases there, and
 // the package's words that it is invented, not a result and not the engine's.
 //
-// About 27 s: two small makes and a pack (Python), both validators, and one lens built in Node on the packed package;
-// then a row for each of the fields with depth (the patch, the full tank, the long box, the wide tank: about 5, 3, 9
-// and 7 s), each a small make, a pack and both validators. Its reason: the packages are reached by no other test, and
+// About 37 s: two small makes and a pack (Python), both validators, and one lens built in Node on the packed package;
+// then a row for each of the fields with depth (the patch, the full tank, the long box, the wide tank, the gradient:
+// about 5, 3, 9, 7 and 10 s), each a small make, a pack and both validators. Its reason: the packages are reached by no other test, and
 // what the flagella's picture reads of them, and their books, are held only here. No engine is run and no browser is
 // started.
 //
@@ -295,7 +295,8 @@ const WORLDS = [
   { maker: "make_demo_patch.py", id: "demo-patch-small", fields: ["glucose", "product"] },
   { maker: "make_demo_full_tank.py", id: "demo-full-tank-small", fields: ["glucose"] },
   { maker: "make_demo_long_box.py", id: "demo-long-box-small", fields: ["glucose"] },
-  { maker: "make_demo_wide_tank.py", id: "demo-wide-tank-small", fields: ["glucose"] },
+  { maker: "make_demo_wide_tank.py", id: "demo-wide-tank-small", fields: ["glucose"], textbook: true },
+  { maker: "make_demo_gradient.py", id: "demo-gradient-small", fields: ["glucose"], textbook: true, ends: true },
 ];
 const TYPED_ALL = { ...TYPED, float32: Float32Array };
 /** A source package's arrays, read from its own index and data file. */
@@ -390,11 +391,18 @@ for (const world of WORLDS) {
         }
       }
     };
-    // The glucose: what the medium has plus what the swimmers hold is the start, to rounding of the toy's own sums.
+    // The glucose: what the medium has plus what the swimmers hold is the start, to rounding of the toy's own sums;
+    // where the ends are held, less what came in through the high end and plus what went out through the low.
     const left = valuesOf("glucose-left").values, stock = valuesOf("stock");
-    for (let r = 0; r < uptakeTimes.length; r += 1) assert.ok(Math.abs(left[r] + kahan(stock.values, r * count, (r + 1) * count) - left[0]) <= 1e-10 * left[0], `glucose at ${uptakeTimes[r]} s`);
+    const held = trackOf("glucose-in") ? [valuesOf("glucose-in").values, valuesOf("glucose-out").values] : null;
+    assert.equal(Boolean(held), world.ends === true, "the ends' tracks where, and only where, the ends are held");
+    for (let r = 0; r < uptakeTimes.length; r += 1) {
+      const passed = held ? held[1][r] - held[0][r] : 0;
+      assert.ok(Math.abs(left[r] + kahan(stock.values, r * count, (r + 1) * count) + passed - left[0]) <= 1e-10 * left[0], `glucose at ${uptakeTimes[r]} s`);
+    }
+    if (held) assert.ok(held[0].at(-1) > 0 && held[1].at(-1) > 0, "glucose came in at the high end and went out at the low");
     books("glucose", stock, left, "uptake");
-    assert.ok(left.at(-1) < left[0], "the swimmers take some glucose");
+    assert.ok(kahan(stock.values, (uptakeTimes.length - 1) * count, uptakeTimes.length * count) > 0, "the swimmers take some glucose");
     if (world.fields.includes("product")) {
       // The product: what the swimmers gave is what the medium has and what broke down, and nothing at the start.
       const given = valuesOf("given"), made = valuesOf("product-made").values, broken = valuesOf("product-broken").values;
@@ -410,8 +418,8 @@ for (const world of WORLDS) {
     for (const entry of view.detail.physical_approximation) {
       assert.match(entry.says, /^Invented/, entry.id);
       for (const piece of entry.pieces ?? []) assert.match(piece.id, /^example\./, piece.id);
-      // Every number invented, but the one rate the wide tank takes from a textbook, said to be so.
-      for (const item of entry.parameters ?? []) assert.match(item.source, item.parameter_id === "spreading_um2_s" && world.id === "demo-wide-tank-small" ? /^A textbook figure, not invented: / : /^Invented: /, item.parameter_id);
+      // Every number invented, but the one rate the wide tank and the gradient take from a textbook, said to be so.
+      for (const item of entry.parameters ?? []) assert.match(item.source, item.parameter_id === "spreading_um2_s" && world.textbook ? /^A textbook figure, not invented: / : /^Invented: /, item.parameter_id);
     }
   });
 }
