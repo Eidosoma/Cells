@@ -242,7 +242,7 @@ def use(name):
     else:
         GLUCOSE_START = step_along(RICH_AT[0], RICH_WIDTH, RICH_PEAK, BACKGROUND)
         START = low_end(RICH_AT[0], START_LOW_END)
-        WORDS["spreading_numbers"] = (spreading, ("background_uM", BACKGROUND, "the level at the start at the low end"), ("high_uM", RICH_PEAK, "the level at the start towards the high end, more than that"), ("step_at_um", RICH_AT[0] / 1000.0, "where along the box the level falls steeply at the start"), ("step_width_um", RICH_WIDTH / 1000.0, "how steeply it falls there"), ("start_length_um", START_LOW_END / 1000.0, "the stretch of the low end the swimmers start in"))
+        WORDS["spreading_numbers"] = (spreading, ("background_uM", BACKGROUND, "the level at the start at the low end"), ("high_uM", RICH_PEAK, "the level at the start towards the high end, more than that"), ("step_at_um", RICH_AT[0] / 1000.0, "where along the box the level falls steeply at the start"), ("step_width_um", RICH_WIDTH / 1000.0, "how steeply it falls there"), ("start_length_um", START_LOW_END / 1000.0, "the stretch just past the fall, on the high side, the swimmers start in"))
 
 # ---------------------------------------------------------------- the manifest's parameters: label and unit
 
@@ -305,7 +305,7 @@ PARAMETERS = {
     "high_uM": ("Glucose at the start towards the high end, more than at the low end", "uM"),
     "step_at_um": ("Where along the box the level falls steeply at the start", "um"),
     "step_width_um": ("How steeply the level falls there", "um"),
-    "start_length_um": ("The stretch of the low end the swimmers start in", "um"),
+    "start_length_um": ("The stretch past the fall the swimmers start in", "um"),
 }
 
 
@@ -1128,7 +1128,7 @@ WORLD_WORDS = {
     "long-box": {
         "title": "{count} swimmers drawn as E. coli in a long box whose glucose they use up along it: a demonstration with invented numbers",
         "question": "What does the viewer show of a level that falls steeply along a long box, where the steep part moves along it as the swimmers use the glucose up?",
-        "description": "An illustration for the viewer: {count} rod-shaped swimmers run and tumble in a box 240 by 24 by 24 µm, in cells of 1 µm. Its glucose is high towards one end and falls steeply near the other at the start; the swimmers start on the low side, swim up the level and use it up, so that where it falls steeply moves along the box as the run plays.",
+        "description": "An illustration for the viewer: {count} rod-shaped swimmers run and tumble in a box 240 by 24 by 24 µm, in cells of 1 µm. Its glucose is high along the box and falls steeply near one end at the start; the swimmers start just past the fall, on the high side, and use the glucose up as they go, so that the edge of what they have eaten, where the level rises steeply to the full part, moves along the box as the run plays.",
         "run_label": "{count} swimmers in a long box, invented",
         "motion": ALONG_SAYS, "walls": BOX_WALLS, "walls_reach": "how near a wall the turn begins",
         "uptake": CELL_UPTAKE,
@@ -1137,7 +1137,7 @@ WORLD_WORDS = {
         "saved": "The swimmers and their motors are saved at every toy step (1/128 s); the uptake, what each swimmer holds, the level each met and the glucose left every 1/16 s; the glucose field every 1/2 s.",
         "stored": STORED,
         "events": "Only swimmer 1's events are saved (it beginning to tumble, its motors stopping and starting again); every swimmer's state and every motor's are in their tracks.",
-        "hints": "Opens at the run's start on the whole long box, its glucose seen through as a volume: high towards one end, falling steeply near the other, where the swimmers start. Invented numbers: an illustration, not a result.",
+        "hints": "Opens at the run's start on the whole long box, its glucose seen through as a volume: high along the box and falling steeply near one end, just past which the swimmers start. Invented numbers: an illustration, not a result.",
         "camera": (40000.0, -190000.0, 90000.0), "camera_label": "The whole box",
     },
 }

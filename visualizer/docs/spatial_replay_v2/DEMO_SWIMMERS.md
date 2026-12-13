@@ -275,10 +275,9 @@ follows it as it swims. A preset in a swimmer's own frame would follow it too, b
 
 ## Fields with depth
 
-Three more packages, made by the same tool for another world each, to show the viewer's ways to read a field in three
-dimensions: a cloud with whole cells in it, a slice, several planes at once, the change since the first saved row, and
-level surfaces one behind another. The chamber above has two layers through its depth, so none of these can be judged
-on it. Each package below has a box at least 16 cells deep along every axis, in cells of 1 µm. The rules of the
+Three more packages, made by the same tool for another world each. They are demonstrations of the viewer's ways to
+read a field in three dimensions: drawn as a volume with whole cells in it, as a slice, or as a level surface. The
+chamber above has two layers through its depth, so a field's depth cannot be judged on it. Each package below has a box at least 16 cells deep along every axis, in cells of 1 µm. The rules of the
 swimmers' chamber hold for each, by the same words: every number invented and said to be, not a run of Cells' engine
 and not a result, and standing in for no other run or study.
 
@@ -310,8 +309,8 @@ They share every rule of the swimmers' chamber: the motors, the episodes, the sp
   field's sum therefore keeps its books to that rounding, a few parts in a hundred million. The toy's own sums (the
   glucose left, what each swimmer holds) keep them to the rounding of 64 bits. The level each swimmer met is read from
   the saved values.
-- **The exchange** has 32 slots, since in 1/16 s a swimmer's eight cells can move on along every axis. A make that
-  needs more is refused.
+- **The exchange** has 32 slots in the patch and the tank, and 24 in the long box (the most its make needs), since in
+  1/16 s a swimmer's eight cells can move on along every axis. A make that needs more is refused.
 - **The opening.** Each opens paused at 0 s on the whole box, its glucose drawn as a volume (`drawn: ["volume"]`), and
   nothing kept in the middle. The presets are "The whole box", "From the side" and "From above".
 - **What is saved.** The swimmers and their motors every 1/128 s; the uptake, what each swimmer holds and the level it
@@ -355,7 +354,8 @@ swimmers eat tells one place from another.
 - **By 30 s:** tracks cross from about 5 s, and 24% of the glucose is eaten.
   - The mean loss is about 0.4 everywhere from 4 µm inside the walls to the middle, and the busiest 6 µm block has
     lost 57%.
-  - The corners are left nearly as they were: each corner's 4 µm cube has lost 3% or less on average.
+  - The corners are left nearly as they were: each corner's 4 µm cube has lost 3% or less on average, though a track
+    clips the edge of one or two of them (the most any of their cells lost is three quarters).
 
 ### The long box
 
