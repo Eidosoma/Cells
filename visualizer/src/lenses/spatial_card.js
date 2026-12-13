@@ -28,6 +28,8 @@ import { EATEN } from "./spatial_eaten.js";
 const BUDGET_MIB = 256;
 /** A table of more values than this is written at most four times a second while the run plays (readout). */
 export const MANY_VALUES = 16;
+/** A choice stands on one line on a wide card where its words and its longest value are no longer than this, in letters (choices). */
+const INLINE_CHARS = 28;
 
 /** What a population calls its members, in the plural and in small letters: "Body" gives "bodies". */
 export const pluralOf = (label) => (/[^aeiou]y$/i.test(label) ? `${label.slice(0, -1)}ies` : /(s|x|ch|sh)$/i.test(label) ? `${label}es` : `${label}s`).toLowerCase();
@@ -57,26 +59,37 @@ export class SpatialCard {
     this.sideNote = null;
     this.measureLine = null;
     this.nowLine = null;
+    this.folds = new Set(); // the folds the visitor opened (fold): kept across the card's builds
+    this.crowdChoices = []; // a population's choices, among the card's (populationControl)
+    this.fieldWords = []; // the field's lines at the playhead and along a path, in its fold (fieldControl)
   }
 
-  /** The card's own part, made anew: the page puts it under the card's heading. */
+  /**
+   * The card's own part, made anew: the page puts it under the card's heading. The visitor's choices stand first,
+   * together (`.sp-choices`), each a select with its words, or a checkbox where it is yes or no; the long words are
+   * folded below them (`fold`), closed at first, each fold kept open or closed across the card's builds. What must stay
+   * in view is never folded: a refused pick, a run that stopped or failed, a check under way or one that refused, a
+   * fetch waited for, the opening's and the package's warnings, the camera's line, the experiment's standing (where a
+   * demonstration says its numbers are invented), the line of a model that it is an illustration, and the unlisted
+   * line the lens puts first (spatial.js, unlistedWords).
+   */
   own() {
     const view = this.view, experiment = view.pkg?.experiment ?? {};
     this.moving = [];
     if (view.idle) {
-      // No run is open: the package's words, why, the comparisons it states and every run to choose. Nothing is drawn.
+      // No run is open: the runs to choose first, then the package's words, folded, and why nothing is shown.
       const judged = experiment.judgement?.judged ? `Judged: ${experiment.judgement.answer}` : "Not judged";
+      const compare = this.comparisonParts();
       return h(
         "div",
         { class: "sp-controls" },
-        experiment.question ? h("p", { class: "sp-question" }, experiment.question) : null,
-        h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
         ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
         h("p", { class: "sp-refused sp-idle", role: "status" }, view.idle.words),
-        view.hints?.section?.() ?? null,
+        this.choices(compare.choices, this.armChoice()),
+        h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
         view.idle.problems.length ? h("ul", { class: "sp-problems" }, ...view.idle.problems.slice(0, 12).map((problem) => h("li", {}, h("code", {}, problem.code), ` ${problem.says}`))) : null,
-        view.comparing.section(this),
-        this.armChoice()
+        ...this.openingFolds(experiment, view.hints?.section?.({ camera: false }) ?? null),
+        this.fold("comparison", "The comparison", compare.words)
       );
     }
     if (view.failed) {
@@ -96,41 +109,150 @@ export class SpatialCard {
     // with the reader's codes, under the standing; a check ended sound below the values. Never said to be sound before
     // its check has ended.
     const checked = view.checks?.cardLines?.() ?? { top: [], foot: [] };
+    // Made before the choices are put together: each sets what its fold below holds (the field's lines at the playhead,
+    // a population's words, a comparison's words).
+    const compare = this.comparisonParts(), field = this.fieldControl(), crowd = this.populationControl();
+    const events = (view.player.run.events?.length ?? 0) + (view.player.run.intervals?.length ?? 0);
+    // Where nothing is drawn, the traces are the view: in view under the choices (made before the values' fold's chart).
+    const traces = view.traced ? this.traces() : null;
     return h(
       "div",
       { class: "sp-controls" },
-      h("p", { class: "sp-question" }, experiment.question),
-      h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
+      // What must be seen before anything is chosen, and is there only when something is wrong or under way.
       ...this.completionRows(),
       ...checked.top,
       view.fetchLine?.line() ?? null, // a fetch of the package's waited for, with its press (spatial_fetch.js)
       ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
       ...view.openingWords().map((words) => h("p", { class: "sp-standing sp-opening", role: "status" }, words)),
-      // How the package asked to be first shown, and what of it was applied, left or kept by the address (spatial_hints.js).
-      view.hints?.section?.() ?? null,
-      view.comparing.section(this),
-      this.armChoice(),
-      this.lineupChoice(),
-      this.drawnAs(),
-      this.pathControl(),
-      this.trailsControl(),
-      // Where nothing is drawn, the traces are the view: first, above the values at the playhead.
-      view.traced ? this.traces() : null,
-      // Above the values: in sight when the legend takes its room for a scale.
-      this.colourControl(),
-      this.fieldControl(),
-      this.exchangeControl(),
-      this.populationControl(),
-      this.table(),
+      // The visitor's choices, in the order they are reached for most.
+      this.choices(
+        compare.choices,
+        this.armChoice(),
+        this.lineupChoice(),
+        this.lookFrom(),
+        field,
+        this.colourControl(),
+        this.drawnAs(),
+        this.trailsControl(),
+        this.exchangeControl(),
+        this.pathControl(),
+        this.followChoice(),
+        this.crowdChoices
+      ),
+      // In view under the choices: where the camera looks from, that the state shown is the one just before an event,
+      // measuring from a part chosen, the traces where nothing is drawn, and the experiment's standing.
+      this.cameraWords(),
       this.sideNote,
       this.measureSection(),
-      this.charting(),
-      this.events(),
-      ...checked.foot,
-      // What the runs model and what made the package: below the values, which stay in sight above the legend.
-      this.modelledControl(),
-      this.followChoice()
+      traces,
+      h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
+      // The long words, folded: how the package asked to be first shown, and what of it was applied, left or kept by the
+      // address (spatial_hints.js), in view instead where it could not be read or was dropped.
+      ...this.openingFolds(experiment, view.hints?.section?.({ camera: false }) ?? null),
+      this.fold("comparison", "The comparison", compare.words),
+      this.fold("values", "Values at the time shown", this.table(), this.charting()),
+      this.fold("field", "The field at the time shown", this.fieldWords),
+      this.fold("population", crowd?.getAttribute("aria-label") ?? "The population", crowd),
+      this.fold("events", `Events of the run (${events})`, this.events()),
+      this.fold("check", "The run's check", checked.foot),
+      // What the runs model and what made the package.
+      this.fold("models", view.arms.length > 1 ? "What the runs model" : "What the run models", this.modelledControl())
     );
+  }
+
+  /**
+   * A fold of the card's long words, by its id: a `details` closed at first, or as the visitor left it at the card's
+   * last build; null where it would hold nothing. Opened, the values in it are written at once (readout).
+   */
+  fold(id, summary, ...content) {
+    const items = content.flat(Infinity).filter(Boolean);
+    if (!items.length) return null;
+    return h(
+      "details",
+      {
+        class: `sp-fold sp-fold-${id}`,
+        dataset: { fold: id },
+        open: this.folds.has(id),
+        ontoggle: (event) => {
+          const open = event.currentTarget.open;
+          if (open === this.folds.has(id)) return;
+          if (open) this.folds.add(id);
+          else this.folds.delete(id);
+          if (open) this.readout();
+        },
+      },
+      h("summary", {}, summary),
+      h("div", { class: "sp-fold-body" }, ...items)
+    );
+  }
+
+  /**
+   * The visitor's choices, together: each choice on one line where its words and its longest value it can take fit
+   * there on a wide card (`sp-inline`), else its value under its words, the card's full width, so that the value taken
+   * reads whole. On a phone every value stands under its words (CHOICE_STYLES).
+   */
+  choices(...items) {
+    const group = h("div", { class: "sp-choices", role: "group", "aria-label": "What is shown" }, ...items);
+    for (const label of group.querySelectorAll?.("label.sp-choice") ?? []) {
+      const select = label.querySelector("select"), words = label.firstElementChild?.textContent ?? "";
+      if (!select) continue;
+      const longest = Math.max(0, ...[...select.options].filter((option) => !option.disabled || option.selected).map((option) => option.textContent.length));
+      if (words.length + longest <= INLINE_CHARS) label.classList.add("sp-inline");
+    }
+    return group;
+  }
+
+  /**
+   * The experiment's question, and how the package asked to be first shown, each folded; the latter in view instead
+   * where its document could not be read or was dropped, or the address names an opening this viewer does not read.
+   */
+  openingFolds(experiment, hinted) {
+    const words = this.view.hints?.words?.() ?? null, warned = Boolean(hinted && (words?.status !== "read" || words?.unknown));
+    return [
+      warned ? hinted : null,
+      experiment.question ? this.fold("question", "The experiment and its question", h("p", { class: "sp-question" }, experiment.question)) : null,
+      warned ? null : this.fold("opening", "How the package opened", hinted),
+    ];
+  }
+
+  /**
+   * The comparison's section (spatial_compare.js), parted: its choice, the visitor's choices of its repeats and of one
+   * space, and its lines that say a pick is refused or that the runs shown are not its arms, among the choices; its own
+   * words, its lines and a sweep's chart, folded.
+   */
+  comparisonParts() {
+    const section = this.view.comparing.section(this);
+    if (!section) return { choices: [], words: [] };
+    const choices = [...section.children].filter((child) => child.matches?.(".sp-compare-choice, .sp-refused, .sp-repeats, .sp-space-choice"));
+    for (const child of choices) child.remove();
+    return { choices, words: section.children.length ? [section] : [] };
+  }
+
+  /** "Look from": the camera's places the package suggests, chosen as a press on one chose it (spatial_hints.js, choosePreset). */
+  lookFrom() {
+    const hints = this.view.hints;
+    if (!hints?.words || hints.words()?.status !== "read") return null;
+    const offered = hints.camera.offered(), chosen = hints.camera.chosen?.id ?? "";
+    if (!offered.length) return null;
+    return h(
+      "label",
+      { class: "sp-choice sp-look-from" },
+      h("span", {}, "Look from"),
+      h(
+        "select",
+        { class: "run-select", "aria-label": "Look from", onchange: (event) => event.target.value && hints.choosePreset(event.target.value) },
+        chosen ? null : h("option", { value: "", selected: true, disabled: true }, "Where the camera stands"),
+        ...offered.map((item) => h("option", { value: item.id, selected: chosen === item.id, dataset: { preset: item.id } }, item.label))
+      )
+    );
+  }
+
+  /** Where the camera looks from, and what of it the visitor should know (a part let go for it), in view under the choices. */
+  cameraWords() {
+    const hints = this.view.hints;
+    if (!hints?.words || hints.words()?.status !== "read" || !hints.camera.offered().length) return null;
+    const said = hints.camera.words();
+    return said ? h("p", { class: "sp-standing sp-hint-camera", role: "status" }, said) : null;
   }
 
   /**
@@ -197,6 +319,9 @@ export class SpatialCard {
     const view = this.view, choices = view.bodies.choices();
     const refused = view.bodies.refusal ? h("p", { class: "sp-refused", role: "status" }, view.bodies.refusal) : null;
     if (!choices.length) return refused;
+    // Each model by its species' short name, as the legend's key names it, so that the value taken reads whole on the
+    // card; its whole name is the option's title, and the legend's note says it.
+    const short = (choice) => view.bodies.all?.().find((one) => one.id === choice.id)?.params?.species?.label ?? choice.label;
     return [h(
       "label",
       { class: "sp-choice sp-drawn" },
@@ -205,9 +330,9 @@ export class SpatialCard {
         "select",
         { class: "run-select", "aria-label": "Drawn as", onchange: (event) => view.setBody(event.target.value || null) },
         h("option", { value: "", selected: !view.bodies.id }, `The run's own recorded shapes`),
-        ...choices.map((choice) => h("option", { value: choice.id, selected: view.bodies.id === choice.id, disabled: !choice.offered, title: choice.why ? `This run cannot be drawn with it: ${choice.why}.` : `The viewer's model of ${choice.label}: an illustration, moved as the run recorded` }, `The viewer's model of ${choice.label}${choice.offered ? "" : ": does not fit this run"}`))
+        ...choices.map((choice) => h("option", { value: choice.id, selected: view.bodies.id === choice.id, disabled: !choice.offered, title: choice.why ? `This run cannot be drawn with it: ${choice.why}.` : `The viewer's model of ${choice.label}: an illustration, moved as the run recorded` }, `The viewer's model of ${short(choice)}${choice.offered ? "" : ": does not fit this run"}`))
       )
-    ), view.bodies.id ? h("p", { class: "sp-drawn-says" }, "An illustration, moved by the run's recorded pose and angles. The legend says what is the run's.") : null, this.threadsControl(), refused];
+    ), this.threadsControl(), view.bodies.id ? h("p", { class: "sp-drawn-says" }, "An illustration, moved by the run's recorded pose and angles. The legend says what is the run's.") : null, refused];
   }
 
   /**
@@ -226,8 +351,8 @@ export class SpatialCard {
       h(
         "select",
         { class: "run-select", "aria-label": "Threads", onchange: (event) => view.setThreads(event.target.value) },
-        h("option", { value: "forms", selected: threads.mode === "forms", title: "Each thread in the form its motor's recorded turning calls for, and the threads whose motors turn the way the species swims in a bundle behind the body: the picture's own, from the species' file" }, "As their motors turn: forms and a bundle, the picture's own"),
-        h("option", { value: "rigid", selected: threads.mode === "rigid", title: "Each thread the one rigid helix of before, turned by its part's recorded angle" }, "Rigid, as the run turns them")
+        h("option", { value: "forms", selected: threads.mode === "forms", title: "Each thread in the form its motor's recorded turning calls for, and the threads whose motors turn the way the species swims in a bundle behind the body: the picture's own, from the species' file" }, "As their motors turn"),
+        h("option", { value: "rigid", selected: threads.mode === "rigid", title: "Each thread the one rigid helix of before, turned by its part's recorded angle" }, "Rigid")
       )
     );
   }
@@ -349,7 +474,7 @@ export class SpatialCard {
     ];
     if (!chosen) return out;
     out.push(...hintNotes(ex.hinted?.id === ex.id ? ex.hinted : null, "sp-hint-exchange"));
-    out.push(h("label", { class: "sp-choice sp-exchange-stretch" }, h("span", {}, "Over"), h("select", { class: "run-select", "aria-label": "Over", onchange: (event) => view.setExchangeWay({ stretch: event.target.value }) }, h("option", { value: "sofar", selected: ex.stretch === "sofar" }, "The whole run so far"), h("option", { value: "last", selected: ex.stretch === "last" }, "The last stretch before the playhead"))));
+    out.push(h("label", { class: "sp-choice sp-exchange-stretch" }, h("span", {}, "Over"), h("select", { class: "run-select", "aria-label": "Over", onchange: (event) => view.setExchangeWay({ stretch: event.target.value }) }, h("option", { value: "sofar", selected: ex.stretch === "sofar" }, "The whole run so far"), h("option", { value: "last", selected: ex.stretch === "last", title: "The last stretch before the playhead" }, "The last stretch"))));
     if (ex.stretch === "last") out.push(h("label", { class: "sp-choice sp-exchange-last" }, h("span", {}, "Its length, s"), h("input", { class: "sp-exchange-length", type: "number", min: "0", step: "any", value: String(ex.lengthOf()), "aria-label": "The stretch's length in seconds", onchange: (event) => Number(event.target.value) > 0 && view.setExchangeWay({ length: Number(event.target.value) }) })));
     // Whose: every body together, or one body's own share: each body listed where there are few, else the one chosen.
     const home = view.arms.find((arm) => ex.trackOf(arm))?.run ?? view.arms[0]?.run, named = view.selected ? parseId(view.selected) : null;
@@ -388,7 +513,12 @@ export class SpatialCard {
     const gridded = fields.gridded(), first = view.arms.map((arm) => fields.fieldOf(arm)).find(Boolean);
     // What each arm's field is at the playhead: filled by readout, as the time moves through its epochs.
     this.fieldLines = view.arms.map((arm) => ({ arm, line: h("p", { class: "sp-field-now", role: "status" }), level: h("p", { class: "sp-field-now sp-field-level-why", role: "status", hidden: true }) }));
-    const pressed = (name, label) => h("button", { class: `pill-button sp-field-${name}`, type: "button", "aria-pressed": String(fields.drawn.has(name)), onclick: () => view.setFieldDrawn(name, !fields.drawn.has(name)) }, label);
+    // Each way a checkbox, since the ways are drawn together as the visitor chooses; the last way drawn cannot be let go
+    // (the field is drawn one way at least: setFieldDrawn keeps it), so its box is not offered to be cleared.
+    const pressed = (name, label) => {
+      const on = fields.drawn.has(name), last = on && fields.drawn.size === 1;
+      return h("label", { class: "sp-check-choice", title: last ? "The field is drawn one way at least: choose another way to let this one go" : null }, h("input", { type: "checkbox", class: `sp-field-${name}`, checked: on, disabled: last, onchange: (event) => view.setFieldDrawn(name, event.target.checked) }), h("span", {}, label));
+    };
     const slider = (label, cls, { min, max, step, value, words, set }) => {
       const output = h("output", {}, words(value));
       return h(
@@ -416,7 +546,7 @@ export class SpatialCard {
     const endsBox = h(
       "div",
       { class: "sp-field-ends" },
-      h("label", {}, h("span", {}, "Scale "), h("select", { class: "run-select", "aria-label": "Scale of the field", onchange: (event) => view.setFieldEnds(event.target.value === "set" && ends ? [ends[0], ends[1] > ends[0] ? ends[1] : ends[0] + 1] : null) }, h("option", { value: "", selected: !fields.ends }, gridded ? "From the saved values at level 0" : "From the rule's own numbers"), h("option", { value: "set", selected: Boolean(fields.ends) }, "Set by hand"))),
+      h("label", {}, h("span", {}, "Scale "), h("select", { class: "run-select", "aria-label": "Scale of the field", onchange: (event) => view.setFieldEnds(event.target.value === "set" && ends ? [ends[0], ends[1] > ends[0] ? ends[1] : ends[0] + 1] : null) }, h("option", { value: "", selected: !fields.ends, title: gridded ? "From the saved values at level 0" : "From the rule's own numbers" }, gridded ? "Saved values at level 0" : "From the rule's own numbers"), h("option", { value: "set", selected: Boolean(fields.ends) }, "Set by hand"))),
       ...(fields.ends
         ? [
             h("label", {}, h("span", {}, "Least "), h("input", { class: "sp-field-least", type: "number", step: "any", value: String(fields.ends[0]), "aria-label": "Least of the field's scale", onchange: (event) => setEnds(event.target.closest(".sp-field-ends")) })),
@@ -433,42 +563,44 @@ export class SpatialCard {
     // The water's power (section 20.10): how opaque it is by its level, the view's own by how the field starts, or the visitor's.
     const eating = fields.way === "eaten" && fields.eatenOffered();
     const power = gridded && fields.drawn.has("volume") && !eating
-      ? h("label", { class: "sp-choice sp-field-power" }, h("span", {}, "Water"), h("select", { class: "run-select", "aria-label": "How opaque the water is by its level", onchange: (event) => view.setFieldPower(event.target.value === "" ? null : Number(event.target.value)) }, h("option", { value: "", selected: fields.power === null }, "By how the field starts: the view's own"), ...[4, 2, 1, 0].map((p) => h("option", { value: String(p), selected: fields.power === p }, p === 0 ? "Even: every value as opaque" : `As its level to the power ${p}`))))
+      ? h("label", { class: "sp-choice sp-field-power" }, h("span", {}, "Water"), h("select", { class: "run-select", "aria-label": "How opaque the water is by its level", onchange: (event) => view.setFieldPower(event.target.value === "" ? null : Number(event.target.value)) }, h("option", { value: "", selected: fields.power === null, title: "By how the field starts: the view's own" }, "The view's own"), ...[4, 2, 1, 0].map((p) => h("option", { value: String(p), selected: fields.power === p, title: p === 0 ? "Even: every value as opaque" : `As its level to the power ${p}` }, p === 0 ? "Even" : `Level to the power ${p}`))))
       : null;
     // How the volume is drawn (sections 20.10, 20.11): water that clears, or Eaten, as recorded, where the run records the
     // field's exchange; Eaten's stretch: the last seconds before the playhead (its length the visitor's), or the whole run so far.
     const way = gridded && fields.drawn.has("volume") && fields.eatenOffered()
-      ? h("label", { class: "sp-choice sp-field-way" }, h("span", {}, "Volume"), h("select", { class: "run-select", "aria-label": "How the volume is drawn", onchange: (event) => view.setFieldWay(event.target.value) }, h("option", { value: "water", selected: !eating }, "Water that clears: the field's level"), h("option", { value: "eaten", selected: eating }, "Eaten, as recorded: the bodies' uptake")))
+      ? h("label", { class: "sp-choice sp-field-way" }, h("span", {}, "Volume"), h("select", { class: "run-select", "aria-label": "How the volume is drawn", onchange: (event) => view.setFieldWay(event.target.value) }, h("option", { value: "water", selected: !eating, title: "Water that clears: the field's level" }, "Water that clears"), h("option", { value: "eaten", selected: eating, title: "Eaten, as recorded: the bodies' uptake" }, "Eaten, as recorded")))
       : null;
     const stretch = eating
       ? h(
           "div",
           { class: "sp-field-stretch" },
-          h("label", { class: "sp-choice" }, h("span", {}, "Over"), h("select", { class: "run-select", "aria-label": "Eaten over", onchange: (event) => view.setFieldWay("eaten", { stretch: event.target.value }) }, h("option", { value: "last", selected: fields.eatStretch !== "all" }, "The last seconds before the playhead"), h("option", { value: "all", selected: fields.eatStretch === "all" }, "The whole run so far"))),
+          h("label", { class: "sp-choice" }, h("span", {}, "Over"), h("select", { class: "run-select", "aria-label": "Eaten over", onchange: (event) => view.setFieldWay("eaten", { stretch: event.target.value }) }, h("option", { value: "last", selected: fields.eatStretch !== "all", title: "The last seconds before the playhead" }, "The last seconds"), h("option", { value: "all", selected: fields.eatStretch === "all" }, "The whole run so far"))),
           fields.eatStretch !== "all" ? h("label", { class: "sp-choice" }, h("span", {}, "Seconds"), h("input", { class: "sp-field-last", type: "number", min: "0.1", step: "any", value: String(fields.eatLength ?? EATEN.length), "aria-label": "The last seconds", onchange: (event) => view.setFieldWay("eaten", { length: Number(event.target.value) }) })) : null
         )
       : null;
     const factors = gridded ? [...new Set(view.arms.flatMap((arm) => fields.of(arm)?.source.factors ?? []))] : [];
-    const levelRead = factors.length > 1 ? h("label", { class: "sp-choice sp-field-factor" }, h("span", {}, "Level read"), h("select", { class: "run-select", "aria-label": "Level read", onchange: (event) => view.setFieldFactor(event.target.value ? Number(event.target.value) : null) }, h("option", { value: "", selected: fields.factor === null }, "By the picture's size and the reader's budget"), ...factors.map((factor, k) => h("option", { value: String(factor), selected: fields.factor === factor }, k ? `Level ${k}: the packager's, factor ${factor}` : "Level 0: as saved")))) : null;
+    const levelRead = factors.length > 1 ? h("label", { class: "sp-choice sp-field-factor" }, h("span", {}, "Level read"), h("select", { class: "run-select", "aria-label": "Level read", onchange: (event) => view.setFieldFactor(event.target.value ? Number(event.target.value) : null) }, h("option", { value: "", selected: fields.factor === null, title: "By the picture's size and the reader's budget" }, "By size and budget"), ...factors.map((factor, k) => h("option", { value: String(factor), selected: fields.factor === factor }, k ? `Level ${k}: the packager's, factor ${factor}` : "Level 0: as saved")))) : null;
     const members = first?.quantity?.members ?? [];
     const member = members.length ? h("label", { class: "sp-choice sp-field-member" }, h("span", {}, "Member"), h("select", { class: "run-select", "aria-label": "Member of the field", onchange: (event) => view.setFieldMember(event.target.value) }, ...members.map((one, k) => h("option", { value: one.member_id, selected: (fields.member ?? members[0].member_id) === one.member_id }, one.label ?? one.member_id)))) : null;
     const along = gridded ? this.fieldAlong(first) : null;
     // A grid of cells drawn as a slice or a volume: how between the cells' middles (section 19.11), the picture's own
     // smooth way or each cell its own value, as saved; a press gives the reader's own value either way.
     const celled = gridded && (fields.drawn.has("slice") || fields.drawn.has("volume")) && view.arms.some((arm) => fields.fieldOf(arm)?.epochs.some((epoch) => epoch.grid?.values_at === "cell"));
-    const between = celled ? h("label", { class: "sp-choice sp-field-between" }, h("span", {}, "Between cells"), h("select", { class: "run-select", "aria-label": "Between cells", onchange: (event) => view.setFieldBetween(event.target.value) }, h("option", { value: "smooth", selected: (fields.between ?? "smooth") === "smooth" }, "Smoothly between the cells' middles: the picture's own"), h("option", { value: "cells", selected: fields.between === "cells" }, "Each cell its own value, as saved"))) : null;
+    const between = celled ? h("label", { class: "sp-choice sp-field-between" }, h("span", {}, "Between cells"), h("select", { class: "run-select", "aria-label": "Between cells", onchange: (event) => view.setFieldBetween(event.target.value) }, h("option", { value: "smooth", selected: (fields.between ?? "smooth") === "smooth", title: "Smoothly between the cells' middles: the picture's own" }, "Smooth: the picture's own"), h("option", { value: "cells", selected: fields.between === "cells", title: "Each cell its own value, as saved" }, "Each cell as saved"))) : null;
     // In one space one run's field is drawn at a time: whose.
     const stating = view.arms.filter((arm) => arm.run.fields?.has(fields.id));
     const whose = view.comparing?.overlaid && stating.length > 1 ? h("label", { class: "sp-choice sp-field-of" }, h("span", {}, "Field of"), h("select", { class: "run-select", "aria-label": "Field of", onchange: (event) => view.setFieldOf(event.target.value) }, ...stating.map((arm) => h("option", { value: arm.run.id, selected: fields.ofRun() === arm.run.id }, arm.label)))) : null;
+    // What each arm's field is at the playhead, and the field along a body's path: the field's fold (own), below the choices.
+    this.fieldWords = [...this.fieldLines.flatMap(({ arm, line }) => [...(view.arms.length > 1 ? [h("p", { class: `sp-field-now sp-arm-${arm.k}` }, arm.label)] : []), line]), along];
     return [
       choose,
       ...hintNotes(fields.hinted?.id === fields.id ? fields.hinted : null, "sp-hint-field"),
-      ...this.fieldLines.flatMap(({ arm, line }) => {
-        // An arm whose field cannot take a way chosen draws the viewer's default for it, said here in the reader's words.
-        const fallback = fields.fallbackOf(arm), said = fallback ? h("p", { class: "sp-standing sp-field-fallback", role: "status" }, `${view.arms.length > 1 ? `In “${arm.label}”, t` : "T"}${fallback.slice(1)}.`) : null;
-        return [...(view.arms.length > 1 ? [h("p", { class: `sp-field-now sp-arm-${arm.k}` }, arm.label)] : []), line, said];
+      // An arm whose field cannot take a way chosen draws the viewer's default for it, said here in the reader's words.
+      ...view.arms.map((arm) => {
+        const fallback = fields.fallbackOf(arm);
+        return fallback ? h("p", { class: "sp-standing sp-field-fallback", role: "status" }, `${view.arms.length > 1 ? `In “${arm.label}”, t` : "T"}${fallback.slice(1)}.`) : null;
       }),
-      h("div", { class: "sp-field-drawn", role: "group", "aria-label": "How the field is drawn" }, pressed("slice", "Slice"), pressed("level", "Level surface"), gridded && fields.volumeOffered() ? pressed("volume", "Volume") : null),
+      h("div", { class: "sp-field-drawn sp-ways", role: "group", "aria-label": "How the field is drawn" }, pressed("slice", "Slice"), pressed("level", "Level surface"), gridded && fields.volumeOffered() ? pressed("volume", "Volume") : null),
       member,
       ...slice,
       ...level,
@@ -478,7 +610,6 @@ export class SpatialCard {
       power,
       between,
       levelRead,
-      along,
       endsBox,
       whose,
       refused,
@@ -568,6 +699,7 @@ export class SpatialCard {
     this.recordedLines = [];
     this.distributions = [];
     this.lineageLine = null;
+    this.crowdChoices = [];
     if (!shown.length) return null;
     // One block for each population shown, by its id (the first arm's words): what it is and how it is drawn, the viewer's
     // count in each arm, what the run records over it beside that count, and finding a member by its number.
@@ -612,10 +744,13 @@ export class SpatialCard {
     // Lineage: the picture's own lines, off as every package opens, where a population is drawn by its own shapes.
     const crowds = shown.some((item) => item.as === "shapes");
     this.lineageLine = crowd.lineage && crowds ? h("p", { class: "sp-crowd-lineage-says", role: "status" }) : null;
-    const lineage = crowds ? h("button", { type: "button", class: "pill-button sp-crowd-lineage", "aria-pressed": String(crowd.lineage), title: "Lines from where a parent was last recorded to where each of its daughters is: the picture's own, not recorded", onclick: () => view.setLineage(!crowd.lineage) }, "Lineage: the picture's own lines") : null;
+    // Yes or no: a checkbox beside its words.
+    const lineage = crowds ? h("label", { class: "sp-check-choice sp-crowd-lineage-choice", title: "Lines from where a parent was last recorded to where each of its daughters is: the picture's own, not recorded" }, h("input", { type: "checkbox", class: "sp-crowd-lineage", checked: crowd.lineage, onchange: () => view.setLineage(!crowd.lineage) }), h("span", {}, "Lineage: the picture's own lines")) : null;
     const unread = crowd.words ? h("p", { class: "sp-refused", role: "status" }, crowd.words) : null;
     const first = firsts[0];
-    return h("section", { class: "sp-crowd", "aria-label": `${first.entity?.label ?? first.population.id}: ${firsts.length > 1 ? "the populations" : "the population"}` }, ...blocks, member, choose, figures, lineage, this.lineageLine, unread);
+    // Its choices stand among the card's choices (own); its words, the member chosen and the histograms, in its fold.
+    this.crowdChoices = [choose, lineage, this.lineageLine, unread];
+    return h("section", { class: "sp-crowd", "aria-label": `${first.entity?.label ?? first.population.id}: ${firsts.length > 1 ? "the populations" : "the population"}` }, ...blocks, member, figures);
   }
 
   /**
@@ -1120,6 +1255,30 @@ export class SpatialCard {
   }
 }
 
+/**
+ * The card's choices first and its long words folded (own, choices, fold; VIEWER_AND_PACKAGER.md, section 20.12): a group
+ * of rules of their own, after the card's others, so that the page's layout of its cards (src/ui/styles.js) is not touched.
+ */
+const CHOICE_STYLES = `
+.sp-controls .sp-choices{display:grid;gap:5px}
+.sp-choices .sp-choice{gap:2px}
+.sp-choices .sp-choice>span{line-height:1.25}
+.sp-choices .run-select{padding:2px 5px;font-size:12px}
+.sp-choices .sp-choice.sp-inline{grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:8px}
+.sp-choices .sp-arms{display:grid;gap:6px}
+.sp-choices .sp-ways{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;margin:0}
+.sp-choices .sp-ways>span{font-size:11px;font-weight:650;color:var(--muted)}
+.sp-check-choice{display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer}
+.sp-check-choice input{margin:0;accent-color:var(--accent)}
+.sp-check-choice:has(input:disabled){cursor:default}
+.view .sp-controls .sp-fold{font-size:12px;line-height:1.4;border-top:1px solid var(--line);padding-top:5px}
+.view .sp-controls .sp-fold>summary{cursor:pointer;font-weight:650;color:var(--fg)}
+.view .sp-controls .sp-fold>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sp-fold-body{display:grid;gap:8px;margin-top:6px}
+.view .sp-fold .sp-models-list,.view .sp-fold .sp-problems{max-height:none;overflow:visible}
+@media (max-width: 760px){.sp-choices .sp-choice.sp-inline{grid-template-columns:minmax(0,1fr)}.view-card:has(> .sp-controls){width:min(calc(100vw - 32px),380px)}}
+`;
+
 export const CARD_STYLES = `
 .sp-controls{display:grid;gap:8px;font-size:12px}
 .sp-question{margin:0;font-size:13px;line-height:1.35}
@@ -1196,4 +1355,4 @@ export const CARD_STYLES = `
 .sp-recorded-distribution figcaption{font-size:11px;line-height:1.35;font-variant-numeric:tabular-nums}
 .sp-recorded-bars{display:flex;align-items:flex-end;gap:2px;height:34px}
 .sp-recorded-bar{flex:1;min-height:1px;background:var(--fg)}
-`;
+` + CHOICE_STYLES;

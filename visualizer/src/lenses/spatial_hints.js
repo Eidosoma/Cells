@@ -406,13 +406,17 @@ export class HintChoice {
     return { ...plain, head, says, kept, left, listed: [...this.listed], own: Boolean(this.applied) };
   }
 
-  /** The card's section: what the hint did and why, the producer's words as the package's, the press, and the camera's presets. */
-  section() {
+  /**
+   * The card's section: what the hint did and why, the producer's words as the package's, the press, and the camera's
+   * presets. With `camera` false the presets and the camera's line are left to the card, which offers them among the
+   * visitor's choices ("Look from", spatial_card.js) and says the camera's line in view under them.
+   */
+  section({ camera = true } = {}) {
     const words = this.words();
     if (!words) return null;
-    const view = this.view, offered = words.status === "read" ? this.camera.offered() : [];
+    const view = this.view, offered = camera && words.status === "read" ? this.camera.offered() : [];
     const line = (cls, text) => (text ? h("p", { class: cls, role: "status" }, text) : null);
-    const presetWords = this.camera.words();
+    const presetWords = camera ? this.camera.words() : null;
     return h(
       "section",
       { class: "sp-hints", "aria-label": "How the package is first shown", dataset: { status: words.status, declined: this.declined ?? "" } },

@@ -435,7 +435,7 @@ const open = async (url) => {
   if (!(await until(`Boolean(${VIEWER} && ${VIEWER}.current)`, 60000))) throw new Error("the page did not start");
 };
 const middle = (selector) =>
-  evaluate(`(() => { const found = ${VIEWER}.shadowRoot.querySelector(${JSON.stringify(selector)}); if (!found) return null; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; })()`);
+  evaluate(`(() => { const found = ${VIEWER}.shadowRoot.querySelector(${JSON.stringify(selector)}); if (!found) return null; const fold = found.closest("details.sp-fold"); if (fold && !fold.open) fold.open = true; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; })()`);
 const press = async (selector) => {
   const at = await middle(selector);
   if (!at) throw new Error(`nothing matches ${selector}`);
@@ -841,8 +841,9 @@ try {
     legendWords = await scaleWords();
     check("coloured by the speed, each arm's shaft takes the colour of its value at the time, on one scale centred on zero", alike(await colourOf(0, "shaft-shape"), top) && alike(await colourOf(1, "shaft-shape"), three) && legendWords.title === "Angular speedrad/s" && same(legendWords.ticks, ["-64", "0", "64"]) && legendWords.said.startsWith("Centred on zero. Saved samples of both runs: -64 rad/s to 64 rad/s."), `${JSON.stringify(await colourOf(0, "shaft-shape"))} ${JSON.stringify(legendWords)}`);
     check("the body, which records no speed, is drawn as faint glass, and the legend says why", (await colourOf(0, "body-shape")).every((part) => part.form === "sphere:faded") && legendWords.text.includes("Glass: not recorded here") && legendWords.text.includes("A coloured illustration: its colour is the recorded quantity, its form an illustration"), legendWords.text.slice(0, 300));
-    // The scale takes the legend's room, and the card above it still shows the control that chose the colour and the head of its values.
-    const room = await evaluate(`(() => { const v = ${VIEWER}, card = v.viewCard.getBoundingClientRect(), select = v.shadowRoot.querySelector('select[aria-label="Colour by"]').getBoundingClientRect(), table = v.shadowRoot.querySelector(".sp-values").getBoundingClientRect(); return { card: [card.top, card.bottom], select: [select.top, select.bottom], table: [table.top, table.bottom] }; })()`);
+    // The scale takes the legend's room, and the card above it still shows the control that chose the colour and the head of its values
+    // (since the card's choices first, 13 December 2026: the heading of the fold that holds them).
+    const room = await evaluate(`(() => { const v = ${VIEWER}, card = v.viewCard.getBoundingClientRect(), select = v.shadowRoot.querySelector('select[aria-label="Colour by"]').getBoundingClientRect(), table = v.shadowRoot.querySelector(".sp-fold-values > summary").getBoundingClientRect(); return { card: [card.top, card.bottom], select: [select.top, select.bottom], table: [table.top, table.bottom] }; })()`);
     check("while the picture is coloured, the card keeps its Colour by and the head of its values in sight above the legend", room.select[0] >= room.card[0] && room.select[1] <= room.card[1] && room.table[0] + 40 <= room.card[1], JSON.stringify(room));
     await picture("spatial-colour-speed");
     await press(".sp-event-before");
@@ -1099,7 +1100,7 @@ try {
     await openAt(ROD, 5 * STEP);
     let onPage = await pictureWords();
     const offered = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.textContent, option.disabled])`);
-    check("a package opens drawn with the run's own recorded shapes, and the card offers “Drawn as”: those, or the viewer's model of a species that fits", same(await drawnWith(), [["shapes", 5], ["shapes", 5]]) && onPage.drawn === "" && same(offered, [["", "The run's own recorded shapes", false], [MODEL, "The viewer's model of E. coli, a rod-shaped bacterium with flagella", false]]) && !onPage.legend.includes("The viewer's model") && !onPage.labels.includes(modelWords) && !/body=/.test(onPage.address), JSON.stringify({ offered, drawn: await drawnWith(), address: onPage.address }));
+    check("a package opens drawn with the run's own recorded shapes, and the card offers “Drawn as”: those, or the viewer's model of a species that fits", same(await drawnWith(), [["shapes", 5], ["shapes", 5]]) && onPage.drawn === "" && same(offered, [["", "The run's own recorded shapes", false], [MODEL, "The viewer's model of E. coli", false]]) && !onPage.legend.includes("The viewer's model") && !onPage.labels.includes(modelWords) && !/body=/.test(onPage.address), JSON.stringify({ offered, drawn: await drawnWith(), address: onPage.address }));
     await picture("spatial-body-recorded");
     const bothModelled = async () => same(await drawnWith(), [["rod-bacterium", 1], ["rod-bacterium", 1]]);
     const modelledBefore = await bothModelled();
@@ -1557,7 +1558,7 @@ try {
     // A run the model does not fit: the body of this fixture is a capsule 16 nm long. The model is listed, not offered, with the reason.
     await openAt("body-with-part", 0);
     const unfit = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.textContent, option.disabled, option.title])`);
-    check("a run the model does not fit: it is listed, not offered, and says why in words", unfit.length === 2 && unfit[1][0] === MODEL && unfit[1][1] === "The viewer's model of E. coli, a rod-shaped bacterium with flagella: does not fit this run" && unfit[1][2] === true && unfit[1][3].startsWith("This run cannot be drawn with it: its rod is 16 nm long and 4 nm across, more than 2 times away from the 2.5 µm by 1 µm the file of E. coli draws its cell"), JSON.stringify(unfit));
+    check("a run the model does not fit: it is listed, not offered, and says why in words", unfit.length === 2 && unfit[1][0] === MODEL && unfit[1][1] === "The viewer's model of E. coli: does not fit this run" && unfit[1][2] === true && unfit[1][3].startsWith("This run cannot be drawn with it: its rod is 16 nm long and 4 nm across, more than 2 times away from the 2.5 µm by 1 µm the file of E. coli draws its cell"), JSON.stringify(unfit));
     // A package with no body to bind (a shaft on a body that stands still) is offered no model: its card is as it was
     // before there were any. Asked for by the address all the same, the card says why the run's own shapes are drawn.
     await openAt("driven-shaft", 1.25);
