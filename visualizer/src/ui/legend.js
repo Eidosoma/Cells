@@ -197,7 +197,8 @@ class CellsLegend extends HTMLElement {
       h(
         "button",
         { class: "legend-toggle", type: "button", "aria-expanded": open ? "true" : "false", onclick: () => emit(this, "cells-legend-toggle") },
-        h("span", {}, title),
+        // On a phone, where the legend stands folded to its toggle, the scale's line of what the picture is now stands on it.
+        h("span", {}, title, scale?.status ? h("span", { class: "legend-toggle-status" }, scale.status) : null),
         h("span", { class: "chevron", "aria-hidden": "true" })
       ),
       body

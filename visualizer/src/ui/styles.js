@@ -74,6 +74,7 @@ cells-legend.card, .view.card, .panel-body, .tl-speeds, .index-list, .species-li
 
 cells-legend { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: 236px; padding: 6px; overflow-y: auto; }
 .legend-toggle { display: none; width: 100%; justify-content: space-between; align-items: center; padding: 6px 8px; font-family: var(--font-display); font-weight: 600; }
+.legend-toggle-status { display: block; margin-top: 2px; font-family: var(--font-body, inherit); font-size: 12px; font-weight: 500; line-height: 1.3; text-align: left; }
 .chevron { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-135deg); transition: transform .15s; }
 .is-open .chevron { transform: rotate(45deg); }
 .legend-body { display: grid; gap: 1px; }

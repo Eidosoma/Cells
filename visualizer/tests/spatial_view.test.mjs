@@ -38,6 +38,7 @@ import { THEMES, svgOf } from "../src/charts/scene.js";
 import { Series } from "../src/spatial/series.js";
 import { lengthFactor } from "../src/lenses/spatial_compare.js";
 import { fieldStatus, legendOf as legendOfView } from "../src/lenses/spatial_legend.js";
+import { FIRST_PER_ROW, aheadOf } from "../src/lenses/spatial_checks.js";
 import { writeComparisonPackages } from "../tools/lib/spatial_compare_packages.mjs";
 import { writeFieldPackages } from "../tools/lib/spatial_field_packages.mjs";
 import { writeModelledPackages } from "../tools/lib/spatial_modelled_packages.mjs";
@@ -3370,6 +3371,64 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
   const worked = await workedAlong(lens, arm, run.fields.get("solved-level"), "body-2");
   const reader = Array.from(worked.series.t, (time) => run.field("solved-level", lens.inspector.find("spatial:solved:body-2").place(time, "at").at, time, "at", { level: 0 }).value ?? null);
   assert.deepEqual([worked.series.sampleOnly, Array.from(worked.series.v).map((value, k) => (worked.series.ok[k] ? value : null))], [true, reader]);
+  // While the run's whole check runs (VIEWER_AND_PACKAGER.md, section 19.12; the check's say stood in for: a lens with no
+  // stage holds nothing back): the playhead's rows not held, the newest saved row at or before it the check holds is drawn
+  // as saved, each value the reader's own at that time, said with it and "being checked"; the look of loading only where
+  // it holds none. Planted: the row behind left out (the picture drawn last, 0 s's, stands).
+  {
+    const checks = lens.checks, upTo = { time: 0 };
+    const checking = (time) => ((upTo.time = time), (checks.behind = new WeakMap()));
+    checks.held = (one, field, time) => time <= upTo.time + 1e-9;
+    checking(0);
+    await at(0);
+    checking(0.5);
+    await at(0.875);
+    const shown = guest.drawn().grid;
+    assert.deepEqual([shown.status, shown.stale, shown.why, shown.heldAt, lens.shown.time, disagree(0.5, 0), lens.chrome().legend.scale.status], ["drawn", true, "checking", 0.5, 0.875, [], "Shown as at 0.5 s: the time shown is being checked"]);
+    checking(-1);
+    source.forget();
+    await at(0.875);
+    assert.deepEqual([guest.drawn().grid.status, guest.drawn().grid.why, lens.chrome().legend.scale.status], ["loading", "checking", "Being checked: drawn once the run's check holds it"]);
+    checking(0);
+    await at(0);
+    checking(0.5);
+    source.behind = () => null;
+    await at(0.875);
+    assert.equal(guest.drawn().grid.heldAt, 0, "planted: the row behind the playhead left out, found");
+    delete source.behind;
+    delete checks.held;
+    checks.behind = new WeakMap();
+    await at(0.25);
+  }
+  // The rows a check is asked to hold first while the page plays (RunChecks.firstWants, aheadOf): after the playhead's own,
+  // rows ahead of it, each one the playhead reaches later than the check, at its pace, holds it, by half as much again; as
+  // many as the check holds in two seconds; at rest, the times either side as before. Planted: the rows at rest asked while
+  // the page plays (the first row ahead one the playhead reaches before the check holds it).
+  {
+    const times = Float64Array.from({ length: 241 }, (_, k) => k * 0.125);
+    const reachedAfter = (plan, now, own = 2) => {
+      for (let j = 0; j < plan.count && plan.from + j * plan.stride < times.length; j += 1) if (times[plan.from + j * plan.stride] - now < plan.speed * plan.perRow * (own + 1 + j) * 1.5 - 1e-9) return false;
+      return true;
+    };
+    const slow = aheadOf(times, 9.3, { speed: 1, perRow: 0.135 }), quick = aheadOf(times, 9.3, { speed: 1, perRow: 0.01 }), slowed = aheadOf(times, 9.3, { speed: 0.125, perRow: 0.135 });
+    assert.deepEqual([slow.stride, slow.count, times[slow.from], quick.stride, quick.count, slowed.stride], [2, 16, 10, 1, 256, 1]);
+    assert.ok([slow, quick, slowed].every((plan) => plan.from % plan.stride === 0 && reachedAfter(plan, 9.3)));
+    assert.equal(aheadOf(times, 9.3, { speed: 1 }).perRow, FIRST_PER_ROW);
+    const runOf = { fieldTimes: () => ({ status: "times", times, segments: [{ segment: "s0", rows: 241 }] }) }, shown = { fieldId: "f", time: 9.3, side: "at" };
+    const speedWas = lens.player.speed;
+    lens.player.playing = true;
+    lens.player.speed = 1;
+    const playing = lens.checks.firstWants(runOf, shown).map((want) => want.time);
+    lens.player.playing = false;
+    lens.player.speed = speedWas;
+    const resting = lens.checks.firstWants(runOf, shown).map((want) => want.time);
+    // The playhead's own; the rows ahead (from 10.5 s, every third, eight); then the lattice's rows between the playhead
+    // and them, nearest first (9.375, 9.75 and 10.125 s), so that a row still being held as the playhead nears it stays asked.
+    const plan = aheadOf(times, 9.3, { speed: 1 });
+    assert.deepEqual([playing[0], playing.length, playing[1], playing.slice(1 + plan.count), resting], [9.3, 1 + plan.count + 3, 10.5, [9.375, 9.75, 10.125], [9.3, 9.375, 9.25]]);
+    const atRestPlayed = { from: 75, stride: 1, count: 2, perRow: FIRST_PER_ROW, speed: 1 };
+    assert.equal(reachedAfter(atRestPlayed, 9.3), false, "planted: the rows at rest asked while the page plays, found");
+  }
   // Never more than the budget: with nothing held and a budget of 100 bytes, nothing is read and it says where it stopped.
   run.releaseField("solved-level", { budget: 0 });
   const stopped = await workedAlong(lens, arm, run.fields.get("solved-level"), "body-2", { budget: 100 });

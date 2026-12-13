@@ -15,9 +15,11 @@
 //                carries the key of what it holds; a key that is not the playhead's own is never drawn as the
 //                playhead's: until the playhead's rows are held, the picture drawn last stands, said with the time it is
 //                of (`stale`, `heldAt`), or, where none of this epoch was drawn, the look of loading. Nor is a saved row
-//                its run's whole check has not held (spatial_checks.js, `held`) ever drawn: the last held picture, or
-//                the look of loading, stands there, said "being checked", and nothing of the row is read for the card
-//                until it is held; a run the check refused draws nothing of its field.
+//                its run's whole check has not held (spatial_checks.js, `held`) ever drawn: the newest saved row at or
+//                before the playhead that the check holds is drawn there, as saved, said with the time it was saved at
+//                and "being checked" (`behind`, VIEWER_AND_PACKAGER.md, section 19.12), the look of loading only where the
+//                check holds none, and nothing of the playhead's row is read for the card until it is held; a run the
+//                check refused draws nothing of its field.
 //   GRID_COMMON  the shader's one rule for a value at a place (spGrid): a cell's own value in the cell, nothing blended;
 //                a `sample_only` node's value in the region nearest it, nothing blended (the legend says it is known at
 //                its node only); `linear` nodes blended in the cell between eight nodes; and between two saved times the
@@ -368,13 +370,20 @@ export class GridSource {
     const checks = this.guest.checks;
     if (checks && !checks.held(this.run, this.field.field_id, wanted.time, wanted.side)) {
       const refused = checks.refused(this.run);
-      // Not held yet: the picture drawn last (of rows the check held), said with the time it is of; never of a run refused.
-      if (!refused && this.stale(wanted, "checking")) return this.state;
+      // Not held yet: the newest saved row at or before the playhead the check holds, drawn as saved (`behind`: read
+      // first where the card lacks it, `reads` for the lens), else the picture drawn last (of rows the check held), said
+      // with the time it is of; never of a run refused.
+      const reads = refused ? (this.behindWant = null) : this.behind(wanted);
+      if (!refused && this.stale(wanted, "checking")) {
+        this.state.reads = reads;
+        return this.state;
+      }
       this.forget();
       const state = (this.unchecked ??= { status: "loading", why: "checking", reason: null });
       state.status = refused ? "none" : "loading";
       state.why = refused ? "refused" : "checking";
       state.reason = refused ? "The reader's whole check refused this run: nothing of it is drawn." : "Its saved row is drawn once the reader's whole check of the run has held it.";
+      state.reads = reads;
       state.wanted = wanted;
       state.sampleTime = wanted.sampleTime;
       state.nextTime = wanted.nextTime;
@@ -487,6 +496,7 @@ export class GridSource {
     // Its earlier saved row as saved: a picture of the time that row was saved at.
     const saved = { ...done, time: done.shownAs ?? done.sampleTime ?? done.time, side: "at", how: "saved", u: 0, shownAs: undefined };
     const time = saved.time, now = wanted.shownAs ?? wanted.time;
+    if (!at && time > now + 1e-9) return; // a row read ahead of the playhead (readAhead) waits for the playhead
     // Nearer the playhead than the picture drawn last, on its side of it (as play goes, forwards or back), never past it.
     if (at && Math.abs(now - time) >= Math.abs(now - at.time)) return;
     if (at && Math.sign(now - time) !== Math.sign(now - at.time) && time !== now) return;
@@ -500,6 +510,66 @@ export class GridSource {
     this.useRows(done);
     this.uniforms.uSpGridU.value = 0;
     this.markDrawn(saved);
+  }
+
+  /**
+   * While the run's whole check runs and the playhead's rows are not held yet (VIEWER_AND_PACKAGER.md, section 19.12): the
+   * newest saved row at or before the playhead that the check holds (RunChecks.heldBefore) is drawn as saved, said with the
+   * time it was saved at (`stale`, "checking"), where the picture drawn last is of an earlier time, or of none; never a
+   * row past the playhead, never one the check has not held, never another level, box or slab. Where the card lacks its
+   * bricks, returns its want for the lens to read (GridSource.request), the row read last drawn meanwhile where it is newer
+   * (catchUp); else the row the playhead reaches next among those the check holds, where the card lacks it and nothing is
+   * being read (`readAhead`), so that it is drawn at once as the playhead passes it; else null.
+   */
+  behind(wanted) {
+    const checks = this.guest.checks, now = wanted.shownAs ?? wanted.time, at = this.drawnAt, fieldId = this.field.field_id;
+    const time = checks?.heldBefore?.(this.run, fieldId, now) ?? null;
+    if (time === null) this.behindWant = null;
+    // The picture drawn is of that time, or of a later one at or before the playhead the check holds: it stands.
+    const stands = time !== null && this.key !== null && at && at.epoch === wanted.epoch && at.member === wanted.member && this.sameShape(at, wanted) && at.time >= time && at.time <= now && checks.held(this.run, fieldId, at.time, at.side);
+    if (time !== null && !stands) {
+      const saved = (this.behindWant = this.savedAt(wanted, time, this.behindWant));
+      if (saved && saved.key !== this.key) {
+        if (!this.held(saved)) {
+          // Its bricks being read: meanwhile the saved row read last, where it is newer than the picture drawn and held, is
+          // drawn as saved (catchUp), so that a play that holds a newer row before each read ends still moves on.
+          this.catchUp(wanted);
+          return saved;
+        }
+        const read = this.putRows(saved);
+        if (read.some((one) => one && one.status !== "read")) {
+          this.forget(); // a texture the picture drew may have been written in part: the look of loading, never a part of two
+          return saved;
+        }
+        this.useRows(saved);
+        this.uniforms.uSpGridU.value = 0;
+        this.markDrawn(saved);
+      }
+    }
+    return this.readAhead(wanted, now);
+  }
+
+  /** The row the playhead reaches next among those the check holds (RunChecks.heldAfter), to read now: its want, or null. */
+  readAhead(wanted, now) {
+    if (this.reading) return null; // one read at a time: the row behind the playhead goes first
+    const time = this.guest.checks?.heldAfter?.(this.run, this.field.field_id, now) ?? null;
+    if (time === null) return (this.aheadWant = null);
+    const next = (this.aheadWant = this.savedAt(wanted, time, this.aheadWant));
+    if (!next || next.key === this.key || this.lastRead?.key === next.key) return null;
+    return this.held(next) ? null : next;
+  }
+
+  /**
+   * What one saved time wants at the level, box and member the playhead's want has, as saved (one row, no weight), made
+   * apart from the playhead's (`want` keeps that one to move on in place): null where the time is in another epoch or its
+   * rows are not found. `kept`, one made before, is given back while it is the same time and shape.
+   */
+  savedAt(wanted, time, kept = null) {
+    if (kept && kept.time === time && kept.epoch === wanted.epoch && kept.member === wanted.member && this.sameShape(kept, wanted)) return kept;
+    const found = this.run.fieldRows(this.field.field_id, time, "at");
+    if (found.status !== "grid" || found.epoch_id !== wanted.epoch.epoch_id) return null;
+    const r0 = found.rows[0], rows = `${wanted.epoch.epoch_id}|${wanted.factor}|${JSON.stringify(wanted.box)}|${wanted.member}|${found.segment}`;
+    return { status: "grid", epoch: wanted.epoch, grid: wanted.grid, level: wanted.level, factor: wanted.factor, box: wanted.box, how: "saved", u: 0, sampleTime: time, nextTime: undefined, time, side: "at", member: wanted.member, segment: found.segment, r0, r1: -1, whole: wanted.whole, slab: wanted.slab, shownAs: undefined, rows, key: `${rows}#${r0},-1` };
   }
 
   /**
@@ -518,6 +588,7 @@ export class GridSource {
     state.wanted = wanted;
     state.heldAt = at.time;
     state.heldSide = at.side;
+    state.reads = null; // a saved row to read, while the check runs (behind): set by the draw that asks for it
     state.how = at.how;
     state.factor = this.factor;
     state.sampleTime = wanted.sampleTime;
