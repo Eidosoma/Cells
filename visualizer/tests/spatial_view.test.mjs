@@ -17,7 +17,8 @@ import { fileURLToPath } from "node:url";
 import { readPlaces } from "../src/spatial/places.js";
 import { sourceOf } from "../src/lenses/spatial_path.js";
 import * as T from "three";
-import { DRAWS, SpatialLens } from "../src/lenses/spatial.js";
+import { DRAWS, SHARP, SpatialLens } from "../src/lenses/spatial.js";
+import { sharpness } from "../src/layers/machine_motion.js";
 import { MARK, markPlace, stretchRows, wayOf } from "../src/lenses/spatial_exchange.js";
 import { SpatialCard, endSide } from "../src/lenses/spatial_card.js";
 import { charts, lineupWords, valueWords } from "../src/lenses/spatial_words.js";
@@ -1493,7 +1494,7 @@ test("colour by value: the quantities offered, the range of each over both runs,
   // How the quantity that colours is modelled: a press in the scale's head opens the first run's entry of it.
   assert.deepEqual([legend.scale.select, legend.scale.selectWords], ["spatial-entry:drag-1:speed-rule", "How it is modelled"]);
   assert.ok(legend.note.text.includes("A coloured illustration: its colour is the recorded quantity, its form an illustration."), legend.note.text.join(" | "));
-  assert.deepEqual(legend.items.map((item) => item.label), ["Illustration: not a run", "A turning mark", "No value at this time", "Glass: not recorded here"]);
+  assert.deepEqual(legend.items.map((item) => item.label), ["An illustration, not recorded by the run", "A turning mark", "No value at this time", "Glass: not recorded here"]);
   await lens.setColour(null);
   assert.equal(lens.chrome().legend.scale, undefined);
   lens.dispose();
@@ -2189,11 +2190,13 @@ test("the playhead has a side, steps along saved samples through an event's left
   assert.deepEqual([player.playing, player.time, player.side], [false, 2, "before"]);
 
   // Played for real: the lens measures the stretch of each frame it draws. It is given its clock as the page's stage gives
-  // it, each drawn frame's length in milliseconds (`update`), and nothing here calls its rule (`sharpen`). By hand, at true
-  // speed from 0.5 s: a frame of 1/64 s, 15.625 ms, covers 0.5 to 0.515625 s of each run's own time, over which drag-1's
-  // shaft turns 64 x 1/64 = 1 rad, 1 / 2 pi of a turn (past an eighth: swept, sharpness 0), and drag-2's 0.5 rad, 0.0796 of
-  // a turn (between a sixteenth and an eighth: 1 - s^2 (3 - 2 s), s = 16 x 0.0796 - 1); then a frame of 1/128 s covers
-  // 0.515625 to 0.5234375 s, drag-1's 0.5 rad and drag-2's 0.25 rad (under a sixteenth: sharp).
+  // it, each drawn frame's length in milliseconds (`update`), and nothing here calls its rule (`sharpen`). Its judgement
+  // (VIEWER_AND_PACKAGER.md, section 19.13) is the turns at the run's recorded rate over the frame's stretch in a frame of
+  // the page's nominal length (SHARP.frame, 1/60 s) at the play's speed, whatever the drawn frame's own length: at true
+  // speed drag-1's shaft turns 64 rad/s, 64 / 2 pi / 60 = 0.1698 of a turn a nominal frame (past an eighth: swept,
+  // sharpness 0), drag-2's 32 rad/s, 0.0849 (between a sixteenth and an eighth: 1 - s^2 (3 - 2 s), s = 16 x 0.0849 - 1);
+  // and what is drawn moves toward it over the visitor's time, from 1 at the pause, by 1 - exp(-dt / SHARP.fade) of the
+  // way at a frame of dt seconds. From 0.5 s: a frame of 1/64 s covers 0.5 to 0.515625 s, then one of 1/128 s to 0.5234375.
   const stage = { ...standInStage({ reducedMotion: false }), scene: new T.Scene() };
   const played = new SpatialLens(stage, { add: (spec) => ({ ...spec }), clear() {} }, { resolver: folderResolver(path.join(packages, "driven-shaft")), document: null, autoplay: false });
   await played.ready;
@@ -2206,13 +2209,49 @@ test("the playhead has a side, steps along saved samples through an event's left
     const s = Math.min(1, Math.max(0, 16 * turns - 1));
     return 1 - s * s * (3 - 2 * s);
   };
+  const judged = [64, 32].map((rate) => sharpAt((rate / (2 * Math.PI)) * SHARP.frame));
+  let shown = [1, 1];
   for (const [ms, from, to] of [[15.625, 0.5, 0.515625], [7.8125, 0.515625, 0.5234375]]) {
     await Promise.all(played.arms.map((arm) => arm.run.prepare(to)));
     played.update(ms, 0, ms);
     assert.deepEqual([played.waiting, played.player.playing, played.player.time, played.stretch.from, played.stretch.to], [false, true, to, from, to]);
-    near(played.arms.map((arm) => arm.scene.sharp.get("shaft-frame")), [64, 32].map((rate) => sharpAt((rate * (to - from)) / (2 * Math.PI))), 1e-9);
+    shown = shown.map((was, n) => was + (judged[n] - was) * (1 - Math.exp(-(ms / 1000) / SHARP.fade)));
+    near(played.arms.map((arm) => arm.scene.sharp.get("shaft-frame")), shown, 1e-9);
   }
-  near(played.arms.map((arm) => arm.scene.sharp.get("shaft-frame")), [sharpAt(0.25 / Math.PI), 1], 1e-9);
+  // Steady whatever the frames' lengths (the owner's 0.01 that blinked while a cloud lengthened some frames): frames of
+  // 1/64 s and 1/16 s in turn, 32 of them, take drag-2's shaft (0.0796 and 0.318 of a turn a drawn frame, either side of
+  // the line at a half) across no line and back: at most one crossing of a half by each shaft (drag-1's fade into its
+  // swept form) and no frame's change more than the fade allows in its time (1 - exp(-dt / SHARP.fade)). Planted: the
+  // judgement put back on each drawn frame's own length (the rule before 13 December 2026), found by the count of crossings.
+  const crossings = async () => {
+    const last = played.arms.map((arm) => arm.scene.sharp.get("shaft-frame")), count = [0, 0];
+    let over = 0;
+    for (let k = 0; k < 32; k += 1) {
+      const ms = k % 2 ? 62.5 : 15.625, to = played.player.time + ms / 1000, fade = 1 - Math.exp(-(ms / 1000) / SHARP.fade);
+      await Promise.all(played.arms.map((arm) => arm.run.prepare(to)));
+      played.update(ms, 0, ms);
+      played.arms.forEach((arm, n) => {
+        const now = arm.scene.sharp.get("shaft-frame");
+        if ((now >= 0.5) !== (last[n] >= 0.5)) count[n] += 1;
+        if (Math.abs(now - last[n]) > fade + 1e-9) over += 1;
+        last[n] = now;
+      });
+    }
+    return { count, over, time: played.player.time };
+  };
+  const steady = await crossings();
+  assert.ok(steady.count.every((n) => n <= 1) && steady.over === 0 && steady.time < 2, JSON.stringify(steady));
+  played.realSharpOf = played.sharpOf;
+  played.sharpOf = function (arm, id) {
+    const reading = arm.reading, attachment = arm.run.frames.get(id)?.frame.phase_attachment, kept = (arm.phases ??= new Map());
+    if (!reading?.moving || !attachment) return 1;
+    return sharpness(this.sweptTurns(arm.run, attachment.track_id, reading.from, reading.to, kept.get(id) ?? kept.set(id, { time: NaN, value: NaN, segment: null }).get(id)), 1);
+  };
+  played.seek(0.5);
+  played.player.play();
+  const blinking = await crossings();
+  assert.ok(blinking.count[1] >= 20 && blinking.over > 0, `planted: the judgement on each drawn frame's own length, found: ${JSON.stringify(blinking)}`);
+  played.sharpOf = played.realSharpOf;
   played.dispose();
 });
 

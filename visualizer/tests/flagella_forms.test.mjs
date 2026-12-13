@@ -23,7 +23,7 @@ import * as T from "three";
 import { bindRun } from "../src/bodies/binding.js";
 import { filamentOf, newThreadState, senseAt, senseRuns, sideOf, threadState } from "../src/bodies/filament_forms.js";
 import { bodyChoice } from "../src/bodies/registry.js";
-import { RodBacterium } from "../src/bodies/rod_bacterium.js";
+import { FAST, RodBacterium, SOFT_THREAD } from "../src/bodies/rod_bacterium.js";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { BodyScene } from "../src/lenses/spatial_body.js";
 import { ArmScene } from "../src/lenses/spatial_scene.js";
@@ -421,7 +421,7 @@ test("a thread in its forms that turns too fast to be followed is drawn as the r
   for (let c = 0; c < 4; c += 1) for (let r = 0; r < 4; r += 1) foot[4 * c + r] = [0, 1, 2, 3].reduce((sum, k) => sum + model.bodyMatrices[16 * b + 4 * k + r] * model.footLocal[16 * p + 4 * c + k], 0);
   assert.ok([...foot].every((value, n) => Math.abs(value - rows[16 * 7 + n]) <= 1e-6 * Math.max(1, Math.abs(value))), "a room stands in its thread's foot's frame");
   // Too fast to follow, the thread itself stays drawn softly at its angle at that instant (VIEWER_AND_PACKAGER.md, section
-  // 19.11): its opacity never below 0.4 of its own, its shell's the rest of the sharpness; from followed to too fast,
+  // 19.11, 19.13): its opacity never below the model's least (`fast.thread`) of its own, its shell's the rest of the sharpness; from followed to too fast,
   // nothing jumps (each by at most the step of sharpness taken). Planted: the thread let fade to nothing (a still at true
   // speed then shows the shells alone, no cell with its bundle behind it).
   const drawnAt = (sharp) => {
@@ -430,7 +430,7 @@ test("a thread in its forms that turns too fast to be followed is drawn as the r
     return { thread: model.shares.array[7], shell: 1 - sharp };
   };
   const steps = Array.from({ length: 41 }, (_, k) => drawnAt(1 - k / 40));
-  const soft = (list) => list.at(-1).thread >= 0.4 && list.every((one, k) => k === 0 || (Math.abs(one.thread - list[k - 1].thread) <= 1 / 40 + 1e-6 && Math.abs(one.shell - list[k - 1].shell) <= 1 / 40 + 1e-6));
+  const soft = (list) => list.at(-1).thread >= model.fast.thread && model.fast.thread > 0 && list.every((one, k) => k === 0 || (Math.abs(one.thread - list[k - 1].thread) <= 1 / 40 + 1e-6 && Math.abs(one.shell - list[k - 1].shell) <= 1 / 40 + 1e-6));
   assert.ok(soft(steps), JSON.stringify(steps.filter((_, k) => k % 10 === 0)));
   const painted = model.painted;
   model.painted = function () {
@@ -439,6 +439,25 @@ test("a thread in its forms that turns too fast to be followed is drawn as the r
   };
   assert.equal(soft(Array.from({ length: 41 }, (_, k) => drawnAt(1 - k / 40))), false, "planted: the thread let fade to nothing at true speed");
   model.painted = painted;
+  // The strength drawn is a whisper (section 19.13, FAST.held): the thread at a tenth of its own opacity at least, its
+  // shell 0.06 where the line of sight grazes it; the strength of before (0.4 and 0.18) and a lighter one are kept for a
+  // picture beside it, and setting one writes the shell's material and every thread's least share at once.
+  assert.deepEqual([FAST.held, model.fast, model.sheathMaterial.userData.base], ["whisper", { thread: 0.1, shell: 0.06 }, 0.06]);
+  model.setFast("before");
+  assert.deepEqual([model.fast, model.sheathMaterial.userData.base, Math.fround(drawnAt(0).thread)], [{ thread: 0.4, shell: 0.18 }, 0.18, Math.fround(0.4)]);
+  model.setFast(FAST.held);
+  // A thread lit in the outline's ink (chosen, under the pointer, kept in the middle) is drawn no fainter than SOFT_THREAD
+  // at true speed, however faint the others, so that a chosen thread is found as before. Planted: the lit mark lost (the
+  // chosen thread as faint as the others), found.
+  model.litPart[7] = 1;
+  const litDrawn = () => ({ lit: drawnAt(0).thread, other: model.shares.array[8] });
+  const found = litDrawn(), holds = (one) => one.lit >= SOFT_THREAD && Math.abs(one.other - model.fast.thread) < 1e-6;
+  assert.ok(holds(found), JSON.stringify({ found, fast: model.fast }));
+  const marks = model.litPart;
+  model.litPart = new Uint8Array(model.count);
+  assert.equal(holds(litDrawn()), false, "planted: the lit mark lost, found");
+  model.litPart = marks;
+  model.litPart[7] = 0;
   model.partShare.fill(0);
   model.painted();
   // Far off, as far as makes every body's room under a pixel: no angle read, nothing swept, every thread drawn as itself.

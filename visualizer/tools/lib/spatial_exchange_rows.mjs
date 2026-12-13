@@ -247,7 +247,11 @@ export async function exchangeRows(t) {
     const real = v.blockedRects;
     v.blockedRects = function () { reads += 1; return real.call(this); };
     lens.player.play();
-    for (let k = 0; k < 10; k += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    // The first frames (ten at least) make what a part's sweep needs; and the threads fade into their swept forms at true
+    // speed over about half a second (VIEWER_AND_PACKAGER.md, section 19.13): counted once every part is wholly where its
+    // judgement stands (sixty frames at most), so that its sweep's first wholly swept frame is among the first frames.
+    const settled = () => lens.arms.every((arm) => [...(arm.sharpShown?.values() ?? [])].every((value) => value === 0 || value === 1));
+    for (let k = 0; k < 60 && (k < 10 || !settled()); k += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
     const geometries = info.geometries, began = performance.now();
     writes = 0;
     wrote = false;
