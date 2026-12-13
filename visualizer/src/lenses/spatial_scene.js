@@ -61,6 +61,8 @@
 
 import * as T from "../three.js";
 import { apply } from "../spatial/math.js";
+import { memberParts } from "../spatial/contract.js";
+import { memberAliveIn, memberRow } from "../spatial/package.js";
 import { levelFor, toPicture, unitForm } from "./spatial_forms.js";
 import { BLANK, SEE_ORDER, finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { entityId, pointId } from "./spatial_ids.js";
@@ -68,6 +70,9 @@ import { colourRead } from "./spatial_colour.js";
 import { CurveSweep, MARKER_SIZE, StoodFor, kindOf, markPixels } from "./spatial_kinds.js";
 import { wayOf } from "./spatial_junctions.js";
 import { SweptBatch, SweptBody, SweptMark } from "./spatial_swept.js";
+
+/** An entity's place in the reader's life spans (ArmScene.lifeIndex): not found yet; asked of the reader; not held. */
+export const LIFE_UNKNOWN = -3, LIFE_ASK = -2, LIFE_NONE = -1;
 
 export { MARKER_PIXELS, MARK_FLOOR, markPixels } from "./spatial_kinds.js";
 const ORIGIN = Object.freeze([0, 0, 0]);
@@ -369,6 +374,10 @@ export class ArmScene {
     // no typed read (a stand-in).
     this.frameSlots = new Map(); // a frame's id -> its slot: { stamp, k, available, loading, position, orientation } (or { stamp, frame } alone)
     this.typedFrames = typeof run.framesAt === "function";
+    this.framesOnce = typeof run.framesAtOnce === "function";
+    // Each shape's entity's place in the reader's life spans (RunView.lifeSpans), found the first time it is placed
+    // (lifeIndex): LIFE_UNKNOWN until then.
+    this.lifeOf = new Int32Array(n).fill(LIFE_UNKNOWN);
     const frames = this.typedFrames ? run.frames.size : 0;
     this.frameRead = { positions: new Float64Array(3 * frames), orientations: new Float64Array(4 * frames), valid: new Uint8Array(frames) }; // what framesAt writes into
     const wanted = new Set(this.shapes.map((shape) => shape.frame_id));
@@ -606,6 +615,7 @@ export class ArmScene {
 
   setColours(colours) {
     this.colours = colours;
+    this.paintedAt?.fill(-1); // every tone written again here: the value's colours with it at the next placing
     for (const form of this.forms.values()) {
       form.parts.forEach((item, k) => form.mesh.setColorAt(k, this.toneOf(item.shape, item.part)));
       if (form.mesh.instanceColor) form.mesh.instanceColor.needsUpdate = true;
@@ -620,6 +630,7 @@ export class ArmScene {
   setTheme(dark) {
     this.dark = dark;
     this.blankColour.set(BLANK[dark ? "dark" : "light"][0]);
+    this.paintedAt?.fill(-1); // every shape painted again at the next placing: the look of no value is another grey
     for (const material of this.materials.values()) setTheme(material, dark);
     for (const body of this.bodies) setTheme(body.clear, dark);
     for (const drawing of this.drawings) drawing.setTheme(dark);
@@ -628,6 +639,7 @@ export class ArmScene {
   /** The scale that colours the picture, made again for the page's theme (src/lenses/spatial_colour.js). */
   setScale(scale) {
     if (this.colouring) this.colouring.scale = scale;
+    this.paintedAt?.fill(-1); // every shape painted again on the new scale
   }
 
   /**
@@ -638,7 +650,13 @@ export class ArmScene {
    * (`colourSlots`) and, for a quantity of members, the member's (`memberAt`): nothing is read for a member not shown.
    */
   paint(time, side) {
-    const { run, rgb } = this, { trackId, scale, memberAt } = this.colouring;
+    const { run, rgb } = this, { trackId, scale, memberAt } = this.colouring, n = this.shapes.length;
+    // What each shape was painted with last (its colour, or the look of no value: -1 where it was never painted), and
+    // which shapes take another now: only those are written, and a form's colours are sent to the card only where one of
+    // its parts changed (section 18.23). Between two saved rows of a quantity held as it was, nothing is written.
+    // In 64 bits, as the scale gives them: a colour held in 32 would never be found the same again.
+    const painted = (this.paintedRGB ??= new Float64Array(3 * n)), at = (this.paintedAt ??= new Int8Array(n).fill(-1)), changed = (this.paintChanged ??= new Uint8Array(n));
+    changed.fill(0);
     for (let i = 0; i < this.shapes.length; i += 1) {
       if (!this.covered[i] || !this.shown[i] || this.drawingOf[i]) continue; // a drawing of its own colours itself
       const all = this.colourRow(time, side), values = all?.values ?? null;
@@ -655,14 +673,21 @@ export class ArmScene {
         ok = found.value !== undefined && scale.at(found.value, rgb) !== null;
       }
       this.blankAt[i] = ok ? 0 : 1;
-      if (ok) this.valueColour[i].setRGB(rgb[0], rgb[1], rgb[2], T.SRGBColorSpace);
+      const same = ok ? at[i] === 0 && painted[3 * i] === rgb[0] && painted[3 * i + 1] === rgb[1] && painted[3 * i + 2] === rgb[2] : at[i] === 1;
+      if (same) continue;
+      changed[i] = 1;
+      at[i] = ok ? 0 : 1;
+      if (ok) {
+        painted.set(rgb, 3 * i);
+        this.valueColour[i].setRGB(rgb[0], rgb[1], rgb[2], T.SRGBColorSpace);
+      }
     }
     for (const form of this.forms.values()) {
       if (form.finish === "faded") continue;
       let painted = false, looked = false;
       for (let k = 0; k < form.parts.length; k += 1) {
         const item = form.parts[k], i = item.si;
-        if (!this.covered[i] || item.part === "tick" || item.own || !this.shown[i]) continue; // a part of its own tone keeps it
+        if (!changed[i] || !this.covered[i] || item.part === "tick" || item.own || !this.shown[i]) continue; // a part of its own tone keeps it
         const blank = this.blankAt[i];
         if (form.look.getZ(k) !== blank) {
           form.look.setZ(k, blank);
@@ -672,17 +697,18 @@ export class ArmScene {
         form.mesh.setColorAt(k, blank ? this.blankColour : this.valueColour[i]);
         painted = true;
       }
-      if (painted) form.mesh.instanceColor.needsUpdate = true;
+      if (painted) (form.mesh.instanceColor.needsUpdate = true), (this.colourUploads = (this.colourUploads ?? 0) + 1);
       if (looked) form.look.needsUpdate = true;
     }
     for (let k = 0; k < this.rings.length; k += 1) {
       const i = this.rings[k].index;
+      if (this.covered[i] && !changed[i]) continue;
       this.rings[k].tint(!this.covered[i] ? this.colours.mark : this.blankAt[i] ? this.blankColour : this.valueColour[i]);
     }
     // A shape's swept form takes its colour, or the look of no value; one the quantity does not cover keeps its tone.
     for (let k = 0; k < this.bodies.length; k += 1) {
       const body = this.bodies[k], i = body.index;
-      if (this.covered[i] && this.shown[i]) body.tint(this.blankAt[i] ? null : this.valueColour[i]);
+      if (changed[i] && this.covered[i] && this.shown[i]) body.tint(this.blankAt[i] ? null : this.valueColour[i]);
     }
     for (let k = 0; k < this.drawings.length; k += 1) {
       const drawing = this.drawings[k];
@@ -894,13 +920,70 @@ export class ArmScene {
   }
 
   /**
-   * The frames the scene places at the time placed (and every frame they hang from), read once a placing (RunView.framesAt,
-   * with the list made once: `frameAsk`) into the scene's own buffers, and the reader's answer. Its list of frames is the
+   * An entity's place in the reader's life spans, made once a run (RunView.lifeSpans; the view's third speed round): its
+   * index there; LIFE_ASK for a member of a population, whose life is its row of the table in force (memberLives), and
+   * where the reader gives no spans; LIFE_NONE for an entity the run does not hold.
+   */
+  lifeIndex(entityId) {
+    const run = this.run;
+    if (this.spans === undefined) this.spans = typeof run.lifeSpans === "function" ? run.lifeSpans() : null;
+    const spans = this.spans;
+    if (!spans) return LIFE_ASK;
+    const parts = memberParts(entityId);
+    if (parts && spans.populations.has(parts[0])) return LIFE_ASK;
+    return spans.index.get(entityId) ?? LIFE_NONE;
+  }
+
+  /**
+   * Whether an entity whose place in the spans is `k` (lifeIndex) is alive at a time, on a side: the comparison the reader's
+   * aliveIn makes (within the run's stretch; on the side `before`, the limit from the left), made here with no call; a
+   * place LIFE_ASK is a member's (memberLives), or asks run.alive (a reader with neither says alive).
+   */
+  livesWith(k, entityId, time, side) {
+    if (k === LIFE_ASK) return this.memberLives(entityId, time, side);
+    if (k < 0) return false;
+    const spans = this.spans;
+    if (side === "before") return spans.start < time && time <= spans.end && spans.birth[k] < time && time <= spans.death[k];
+    return spans.start <= time && time <= spans.end && spans.birth[k] <= time && time < spans.death[k];
+  }
+
+  /**
+   * Whether a member of a population lives at a time, on a side (the view's third speed round, the reader's further round):
+   * its population's spans asked once a population a placing (RunView.memberSpans: the table in force then, one object for
+   * as long as it is in force), the member's row of them worked out again only where the spans are another object
+   * (memberRow), and the comparison made here (memberAliveIn): what run.alive says, with no call of the run a member a
+   * frame. Spans not read yet (undefined) are asked again at the next call, never kept: the member is not drawn meanwhile,
+   * as run.alive says. Where the reader has no memberSpans, or the id is no member of a population of the run, run.alive
+   * is asked as before (a reader with neither says alive).
+   */
+  memberLives(entityId, time, side) {
+    const run = this.run, parts = typeof run.memberSpans === "function" ? memberParts(entityId) : null;
+    if (!parts || !run.populations?.has(parts[0])) return !run.alive || run.alive(entityId, time, side);
+    const held = (this.memberSpansOf ??= new Map()), rows = (this.memberRowOf ??= new Map());
+    if (this.memberStamp !== this.stamp || this.memberTime !== time || this.memberSide !== side) {
+      (this.memberStamp = this.stamp), (this.memberTime = time), (this.memberSide = side);
+      held.clear();
+    }
+    let spans = held.get(parts[0]);
+    if (spans === undefined) {
+      spans = run.memberSpans(parts[0], time, side);
+      if (spans !== undefined) held.set(parts[0], spans);
+    }
+    let row = rows.get(entityId);
+    if (!row || row.spans !== spans) rows.set(entityId, (row = { spans, row: memberRow(spans, entityId) }));
+    return memberAliveIn(spans, row.row, time, side);
+  }
+
+  /**
+   * The frames the scene places at the time placed (and every frame they hang from), read once a placing (RunView.framesAtOnce,
+   * framesAt in one pass, where the reader has it, else framesAt; with the list made once: `frameAsk`) into the scene's own buffers, and the reader's answer. Its list of frames is the
    * reader's own (`ids`, the same at every call), read once.
    */
   readFrames(time, side) {
     if (this.framesStamp !== this.stamp) {
-      this.framesFound = this.run.framesAt(time, side, this.frameAsk);
+      // In one pass where the reader gives it (RunView.framesAtOnce: the same arrays and answer as framesAt, each phase
+      // track's stream found once and no entitiesAt; the view's third speed round), else framesAt.
+      this.framesFound = this.framesOnce ? this.run.framesAtOnce(time, side, this.frameAsk) : this.run.framesAt(time, side, this.frameAsk);
       this.framesStamp = this.stamp;
       this.frameIndex ??= new Map(this.framesFound.ids.map((id, k) => [id, k]));
     }
@@ -922,7 +1005,9 @@ export class ArmScene {
       const shape = this.shapes[i], kind = this.kinds[i];
       this.shown[i] = 0;
       // A population's shape is no entity's: each of its members is drawn only while it is alive (its drawing reads them).
-      this.alive[i] = kind.crowd || !run.alive || run.alive(shape.entity_id, time, side) ? 1 : 0;
+      // An entity's life is compared here with its span, its place found once; a member's is asked of the reader.
+      if (!kind.crowd && this.lifeOf[i] === LIFE_UNKNOWN) this.lifeOf[i] = this.lifeIndex(shape.entity_id);
+      this.alive[i] = kind.crowd || this.livesWith(this.lifeOf[i], shape.entity_id, time, side) ? 1 : 0;
       if (!this.alive[i]) {
         gone += 1; // an entity outside its life is not there to draw, whatever its arrays hold
         continue;

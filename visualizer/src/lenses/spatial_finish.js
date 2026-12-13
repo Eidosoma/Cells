@@ -62,7 +62,7 @@ const FINISH = {
  * glass, drawn on both sides in one pass. An illustration's engraved ring is drawn `line` opaque on glass, fainter on
  * the far side, and the bands of no value at least SEE_BLANK.
  */
-export const SEE = Object.freeze({ back: { opacity: 0.16, rim: 0.3, line: 0.24, side: T.BackSide }, front: { opacity: 0.24, rim: 0.5, line: 0.34, side: T.FrontSide }, both: { opacity: 0.22, rim: 0.45, line: 0.3, side: T.DoubleSide } });
+export const SEE = Object.freeze({ back: { opacity: 0.16, rim: 0.3, line: 0.24, side: T.BackSide }, front: { opacity: 0.24, rim: 0.5, line: 0.34, side: T.FrontSide }, tint: { opacity: 0.45, rim: 0.5, line: 0.34, side: T.FrontSide }, both: { opacity: 0.22, rim: 0.45, line: 0.3, side: T.DoubleSide } });
 const SEE_BLANK = 0.6;
 /**
  * Where see-through glass stands in the order of what is drawn over the opaque picture (three.js's renderOrder): far

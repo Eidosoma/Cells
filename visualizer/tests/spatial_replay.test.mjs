@@ -27,7 +27,7 @@ import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFi
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { NAMES, TYPED } from "../src/spatial/contract.js";
-import { levelMade } from "../src/spatial/grid_reader.js";
+import { Pacer, levelMade } from "../src/spatial/grid_reader.js";
 import { apply } from "../src/spatial/math.js";
 import { DIMENSIONS, HANDS, SHAPES, bricksWrong } from "../src/spatial/check.js";
 import { brickPlace } from "../src/spatial/arrays.js";
@@ -68,6 +68,64 @@ function ownBytes(b, i, id) {
 const files = (folder, under = "") => readdirSync(path.join(folder, under), { withFileTypes: true }).flatMap((item) => (item.isDirectory() ? files(folder, path.join(under, item.name)) : [path.join(under, item.name)])).sort();
 const sameFolders = (a, b) => assert.deepEqual(files(a).map((file) => [file, digest(readFileSync(path.join(a, file)))]), files(b).map((file) => [file, digest(readFileSync(path.join(b, file)))]));
 const codesOf = (report) => [...new Set(report.problems.map((item) => item.code))].sort();
+// Bounds by the clock (the engine's lead, 12 December 2026). A machine at a load of 40 to 50, its processors shared with
+// other work, ran the reader's checks of this file past 10 s where they take a few (the planted package "many": 40 s by
+// the clock at a load near 45, 7 s of the process's own time; the tools' validator 22 s of its 30). So every bound by the
+// clock here is a safety net: 120 s for the reader and for the tools' validator alike (none below 30 s), which such a
+// machine does not reach and a walk that takes minutes still does. Where the test can see a count that the fault a row
+// was written for would have pushed past its bound (the problems said, the report's length), the count holds the fault;
+// where it cannot without a hook in the reader or in the tools' validator, the cap alone holds it, with a bound on the
+// reader's own processor time where the reader runs in this process (CPU_BOUND, below). Each test's own timeout covers the
+// sum of its caps, but for the bounded test's thirty minutes (its comment says why).
+const READER_CAP = 120_000, TOOLS_CAP = 120_000;
+// What a report may hold, as a count: every problem's words are bounded where it is made (its sentence cut at 2,000
+// characters, its place at 448 from each end), so a report is at most 8 KiB a problem or note, and 64 KiB besides (the
+// tools' report states its runs too). A sentence or a place that quoted an id, a key or a parent of a megabyte (B7, F6, D1,
+// D3, the long ids) puts a megabyte in each problem and passes it whatever the clock says.
+const wordsBound = (problems) => 8192 * problems + 65536;
+/** The process's own processor time since `start` (process.cpuUsage), user and system, in seconds. */
+const cpuSince = (start) => {
+  const used = process.cpuUsage(start);
+  return (used.user + used.system) / 1e6;
+};
+// Bounds on the process's own processor time (the engine's lead, 12 December 2026: a bound "around the in-process reader
+// checks ... will restore full regression sensitivity without shared-load wall-clock flakes"). Load stretches a check's
+// time by the clock, not the processor time it takes itself (the planted package "many": 10 to 40 s by the clock, 7.0 to
+// 8.0 s of its own), so each reader check that runs in this process is held to its own processor time, beside the wall
+// cap, which stays. Each bound is at least three times the most it took in four runs at a load of 45 to 61 on eight
+// shared processors, and, where the row's comment gives its fault's time, under half of that where both can hold; where
+// they cannot (F11, F10, and B5 read at its own 12,000), the bound is the three times, still under the fault's time.
+// The tools' validator and the child that reads the kept package run in processes of their own, whose processor time
+// spawnSync does not give (nor process.cpuUsage or process.resourceUsage, which are this process's alone): those rows
+// keep their caps alone.
+const CPU_BOUND = {
+  bricks: 1, // B2 (the reader's stack): 0.23 to 0.29 s
+  levels: 1, // B3 (4096 ** 3 offsets): under 0.01 s
+  many: 24, // F4 (the reader's stack): 7.0 to 8.0 s
+  wide: 1.5, // F12 (the axes times the maps): 0.30 to 0.37 s
+  finite: 6, // F13 (the reader 35 s): 1.6 to 2.0 s
+  noted: 14, // F11 (past 20 s): 4.0 to 4.4 s; half of 20 is under three times 4.4
+  chain: 2.5, // F5 (past 10 s): 0.63 to 0.77 s
+  places: 1, // F6: 0.24 to 0.25 s
+  over: 1, // 0.11 to 0.16 s
+  ties: 7.5, // B5 (12 s at 12,000 starts, so about 33 s at this row's 20,000): 2.3 to 2.4 s
+  entries: 8.5, // B6 (each break walked every entry): 2.4 to 2.8 s
+  times: 14, // A4 (a Set past 2 ** 24 threw): 4.3 to 4.4 s
+  stop: 1.5, // B7: 0.27 to 0.46 s
+  longid: 1, // the reader out of memory: 0.10 to 0.19 s
+  arrayid: 1, // D1a: 0.08 to 0.10 s
+  entityid: 4, // D3 (past 10 s at af190ff14): 1.0 to 1.3 s
+  directionid: 4.5, // D3 (past 10 s at af190ff14): 1.2 to 1.4 s
+  streamid: 1, // the stream's key (past 10 s at 69fb90eab): 0.21 to 0.26 s
+  root: 1, // D1: 0.07 to 0.10 s
+  events: 8.5, // F10 (the reader 12 s): 2.76 to 2.81 s; half of 12 is under three times 2.81
+};
+/** Hold a reader check to its own processor time since `start`: at most `bound` seconds. Returns the seconds it took. */
+function withinCpu(start, bound, words) {
+  const spent = cpuSince(start);
+  assert.ok(spent < bound, `${words} took ${spent.toFixed(2)} s of the process's own processor time, past its ${bound} s`);
+  return spent;
+}
 
 // ---------------------------------------------------------------- the packages: written once, here
 
@@ -1502,6 +1560,31 @@ const SOURCE_BREACHES = [
   { of: "many-turns", name: "a source array that gives bricks, which only a packager would cut", code: "chunk.brick", make: (folder) => (["experiment_package.json", "runs/turns-a/view.json"].forEach((name) => edit(path.join(folder, name), (d) => d.required_capabilities.push("array_bricks@1"))), edit(path.join(folder, "runs", "turns-a", "source_arrays.json"), (i) => (i.arrays["sparse-angle-values"].bricks = [1]))) },
 ];
 
+/**
+ * What each run of a package says when checked whole, asked for nothing first and then asked for its first field's rows
+ * at its end and its start first (RunView.fieldRowsFirst): [plain, asked], each a list of each run's state, problems
+ * and notes, every code, place and word in order. The order a page asks for rows in changes nothing said.
+ */
+async function saidBothWays(folder) {
+  const out = [];
+  for (const asking of [false, true]) {
+    const pkg = await openPackage(folderResolver(folder)), said = [];
+    for (const entry of pkg.runs) {
+      const run = await pkg.openRun(entry.run_id).catch((error) => error);
+      if (!run?.verify) {
+        said.push(String(run?.code ?? run));
+        continue;
+      }
+      const field = run.read?.grids?.entries?.[0]?.field;
+      if (asking && field) run.fieldRowsFirst([{ fieldId: field, time: run.end }, { fieldId: field, time: run.start }]);
+      await run.verify();
+      said.push(JSON.stringify([run.id, run.check?.state ?? null, ...[run.problems, run.notes].map((list) => list.map((item) => [item.code, item.file, item.field, item.says]))]));
+    }
+    out.push(said);
+  }
+  return out;
+}
+
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
   const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts", "forms-other", "driven-shaft-negative-zero", "driven-shaft-float32", "junctions-compact-reordered", "junctions-compact-category", "field-exchange-paired"].map((name) => path.join(play, name));
   const sources = FIXTURES.map((name) => path.join(fixtures, name));
@@ -1527,6 +1610,18 @@ test("the two validators pass the sound packages and give the same code for each
   const reports = JSON.parse(said.stdout), clean = sources.length + sound.length;
   for (const report of reports.slice(0, clean)) assert.deepEqual(report.problems, [], report.folder);
   for (const folder of sound) assert.deepEqual(await checkPackage(folderResolver(folder)), { readable: true, problems: [], notes: [] }, folder);
+  // The packages with a field on a grid, whose whole check a page may ask for rows first: each said word for word and in
+  // order whether asked or not, sound and broken (the rows asked first held before the tracks' rows, 12 December 2026).
+  const gridded = new Set();
+  for (const name of FIXTURES) {
+    const pkg = await openPackage(folderResolver(path.join(play, name)));
+    for (const entry of pkg.runs) if ((await pkg.openRun(entry.run_id)).read?.grids?.entries?.length) gridded.add(name);
+  }
+  assert.ok(gridded.has("field-grid") && gridded.has("bodies-in-medium"), [...gridded].join(", "));
+  for (const name of gridded) {
+    const [plain, asked] = await saidBothWays(path.join(play, name));
+    assert.deepEqual(asked, plain, `${name}, asked for rows first`);
+  }
   const known = new Set(Object.keys(JSON.parse(tool("check_replay_package.py", "--codes", "--json").stdout)));
   // Every row is held before the test says what is wrong, so that one run names every row that fails.
   const wrong = [];
@@ -1536,6 +1631,10 @@ test("the two validators pass the sound packages and give the same code for each
     const theirs = codesOf(reports[clean + k]), ours = codesOf(await checkPackage(folderResolver(folders[k])));
     if (JSON.stringify(theirs) !== JSON.stringify(wanted)) wrong.push(`the tools' validator on ${breach.name}: ${JSON.stringify(theirs)}, ${JSON.stringify(reports[clean + k].problems.map((item) => item.says))}`);
     if (JSON.stringify(ours) !== JSON.stringify(wanted)) wrong.push(`the reader's validator on ${breach.name}: ${JSON.stringify(ours)}`);
+    if (gridded.has(breach.of)) {
+      const [plain, asked] = await saidBothWays(folders[k]);
+      if (JSON.stringify(asked) !== JSON.stringify(plain)) wrong.push(`the reader's words on ${breach.name}, asked for rows first: ${JSON.stringify(asked).slice(0, 300)} where asked for none: ${JSON.stringify(plain).slice(0, 300)}`);
+    }
     for (const code of wanted) assert.ok(known.has(code));
   }
   for (const [k, breach] of SOURCE_BREACHES.entries()) {
@@ -1576,18 +1675,29 @@ for cells, per, factor, dtype, values in json.load(sys.stdin):
     out.append([list(made), list(valid)])
 json.dump(out, sys.stdout)
 `;
-test("work a package's numbers ask for past its bytes is bounded in both validators (B2, B3 of the lead's review)", { timeout: 120_000 }, async () => {
+// Its timeout: thirty minutes flat, not the sum of its 40 caps (two for the bricks, two for the levels, two for each of the
+// 17 planted packages and two for the one kept whole: 80 minutes), so that a walk that never ends is ended within a
+// gate's patience. Whole, it took 42 to 76 s on a machine at a load of 35 to 50 and 327 s at a load of 60.
+test("work a package's numbers ask for past its bytes is bounded in both validators (B2, B3 of the lead's review)", { timeout: 1_800_000 }, async (t) => {
   const folder = path.join(scratch, "bounded", "bricks");
   cpSync(path.join(play, GRID.of), folder, { recursive: true });
   const unused = { array_id: "no-rows-bricked", dtype: "float32", byte_order: "little", order: "C", shape: [0, 2000, 2000, 2000], axes: ["sample", "z", "y", "x"], index_maps: {}, bricks: [1, 1, 1], chunks: [] };
   breaker(folder, GRID.run).index((i) => (i.arrays[unused.array_id] = unused));
   restamp(folder);
-  const said = python([path.join(TOOLS, "check_replay_package.py"), "--json", folder], { timeout: 20_000 });
-  assert.equal(said.signal, null, "the tools' validator ran past 20 s on bricks of no rows");
+  const said = python([path.join(TOOLS, "check_replay_package.py"), "--json", folder], { timeout: TOOLS_CAP });
+  assert.equal(said.signal, null, `the tools' validator ran past ${TOOLS_CAP / 1000} s on bricks of no rows`);
   assert.deepEqual([JSON.parse(said.stdout)].flat()[0].problems, []);
-  let started = performance.now();
+  // The measure can fail: a walk of the test's own that takes a known 0.3 s of the process's processor time is past a
+  // bound of 0.1 s (so a bound that never trips is found).
+  {
+    const start = process.cpuUsage(), until = start.user + 300_000;
+    while (process.cpuUsage().user < until);
+    assert.throws(() => withinCpu(start, 0.1, "the planted walk"), assert.AssertionError);
+  }
+  let started = performance.now(), cpu = process.cpuUsage();
   assert.deepEqual(await checkPackage(folderResolver(folder)), { readable: true, problems: [], notes: [] });
-  assert.ok(performance.now() - started < 10_000, "the reader's validator ran past 10 s on bricks of no rows");
+  const bricks = withinCpu(cpu, CPU_BOUND.bricks, "the reader's validator on bricks of no rows");
+  assert.ok(performance.now() - started < READER_CAP, `the reader's validator ran past ${READER_CAP / 1000} s on bricks of no rows`);
   const rows = [[[1, 1, 1], 1, 4096, "float64"]];
   for (const per of [1, 3]) for (const dtype of ["float32", "float64"]) for (const factor of [2, 4, 8, 16]) rows.push([[3, 5, 7], per, factor, dtype]);
   const given = rows.map(([cells, per, factor, dtype]) => {
@@ -1595,15 +1705,18 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     const values = Array.from({ length: size }, (_, k) => Math.sin(k * 0.37) * 10 ** (k % 5));
     return [cells, per, factor, dtype, dtype === "float32" ? values.map(Math.fround) : values];
   });
-  const made = spawnSync("python3", ["-I", "-B", "-c", LEVEL_ROWS, path.join(ROOT, "..", "src")], { input: JSON.stringify(given), encoding: "utf8", timeout: 20_000, maxBuffer: 64 << 20 });
-  assert.equal(made.signal, null, "the tools' level_row ran past 20 s");
+  const made = spawnSync("python3", ["-I", "-B", "-c", LEVEL_ROWS, path.join(ROOT, "..", "src")], { input: JSON.stringify(given), encoding: "utf8", timeout: TOOLS_CAP, maxBuffer: 64 << 20 });
+  assert.equal(made.signal, null, `the tools' level_row ran past ${TOOLS_CAP / 1000} s`);
   assert.equal(made.status, 0, made.stderr);
   started = performance.now();
+  cpu = process.cpuUsage();
   const ours = given.map(([cells, per, factor, dtype, values]) => {
     const level = levelMade(TYPED[dtype].from(values), null, cells, per, 1, factor, "cell", dtype);
     return [Array.from(level.values), Array.from(level.valid)];
   });
-  assert.ok(performance.now() - started < 10_000, "the reader's levelMade ran past 10 s");
+  const levels = withinCpu(cpu, CPU_BOUND.levels, "the reader's levelMade");
+  t.diagnostic(`bricks and levels: the reader's own processor time ${bricks.toFixed(2)} s of ${CPU_BOUND.bricks} and ${levels.toFixed(2)} s of ${CPU_BOUND.levels}`);
+  assert.ok(performance.now() - started < READER_CAP, `the reader's levelMade ran past ${READER_CAP / 1000} s`);
   assert.deepStrictEqual(JSON.parse(made.stdout), ours);
   // The search the review asked for. F4: a run of 300,000 problems (an index of 300,000 arrays that are no descriptors)
   // spread into one call passed the reader's stack. F12: an array of 30,000 axes of one place, each but the first mapped,
@@ -1759,20 +1872,34 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
     events.events = Array.from({ length: 40000 }, (_, k) => small(k));
     writeFileSync(file, JSON.stringify(events));
   };
+  // The problems at most that a package whose fault was one problem for each planted entry or chunk says now, said once:
+  // the track named by a million characters over 16,000 entries naming no segment, and the array of that id over 4,000
+  // chunks (each said once for each before, quoting the id).
+  const MOST = { longid: 16, arrayid: 16 };
   const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]], ["ties", SHAFT, ties], ["entries", SHAFT, entries], ["times", HEADING, timesMany], ["stop", TURNS, stop, ["frame.parent"]], ["longid", HEADING, longId], ["arrayid", TURNS, arrayId, ["array.descriptor"]], ["entityid", TURNS, entityId("quantity"), ["entity.id", "track.array", "track.entity"]], ["directionid", TURNS, entityId("direction"), ["entity.id", "track.array", "track.entity"]], ["streamid", SHAFT, streamId], ["root", TURNS, root, null, true]];
   for (const [name, row, change, expected, whole] of planted) {
     const at = path.join(scratch, "bounded", name);
     cpSync(path.join(play, row.of), at, { recursive: true });
     change(breaker(at, row.run));
     restamp(at);
-    const theirs = python([path.join(TOOLS, "check_replay_package.py"), "--json", at], { timeout: 30_000, maxBuffer: 512 << 20 });
-    assert.equal(theirs.signal, null, `the tools' validator ran past 30 s on ${name}`);
+    const theirs = python([path.join(TOOLS, "check_replay_package.py"), "--json", at], { timeout: TOOLS_CAP, maxBuffer: 512 << 20 });
+    assert.equal(theirs.signal, null, `the tools' validator ran past ${TOOLS_CAP / 1000} s on ${name}`);
     started = performance.now();
+    cpu = process.cpuUsage();
     const ours = await checkPackage(folderResolver(at));
-    assert.ok(performance.now() - started < 10_000, `the reader's validator ran past 10 s on ${name}`);
+    const spent = withinCpu(cpu, CPU_BOUND[name], `the reader's validator on ${name}`);
+    assert.ok(performance.now() - started < READER_CAP, `the reader's validator ran past ${READER_CAP / 1000} s on ${name}`);
+    const report = [JSON.parse(theirs.stdout)].flat()[0], written = JSON.stringify(ours).length;
     // Its report can be written whole (B7: 2,000 sentences each quoting a stop of 3 MB could not be).
-    assert.ok(JSON.stringify(ours).length < 256 << 20, `the reader's report of ${name} is past 256 MiB`);
-    assert.deepEqual(codesOf(ours), codesOf([JSON.parse(theirs.stdout)].flat()[0]), name);
+    assert.ok(written < 256 << 20, `the reader's report of ${name} is past 256 MiB`);
+    assert.deepEqual(codesOf(ours), codesOf(report), name);
+    // The counts. Both say as many problems; each report holds at most its words' bound (wordsBound); and where the fault
+    // was a problem for each planted entry, at most MOST.
+    assert.equal(ours.problems.length, report.problems.length, `${name}: the problems said by the reader and by the tools`);
+    assert.ok(written <= wordsBound(ours.problems.length + ours.notes.length), `${name}: the reader's report is ${written} characters for ${ours.problems.length + ours.notes.length} problems and notes`);
+    assert.ok(theirs.stdout.length <= wordsBound(report.problems.length + (report.notes?.length ?? 0)), `${name}: the tools' report is ${theirs.stdout.length} characters for ${report.problems.length} problems`);
+    if (MOST[name] !== undefined) assert.ok(ours.problems.length <= MOST[name], `${name}: ${ours.problems.length} problems, more than ${MOST[name]}`);
+    t.diagnostic(`${name}: ${ours.problems.length} problems said by both; reports of ${written} and ${theirs.stdout.length} characters; the reader's own processor time ${spent.toFixed(2)} s of ${CPU_BOUND[name]}`);
     if (expected) assert.deepEqual(codesOf(ours), expected, name);
     if (whole) assert.deepEqual(ours.problems, [JSON.parse(theirs.stdout)].flat()[0].problems, name);
     if (whole) assert.ok(JSON.stringify(ours.problems).length < 16_000, `${name}: ${JSON.stringify(ours.problems).length} characters`);
@@ -1789,9 +1916,9 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
   }
   restamp(kept);
   const reader = `const [root, folder] = process.argv.slice(1); const { checkPackage } = await import(new URL("src/spatial/package.js", root)); const { folderResolver } = await import(new URL("tools/lib/package_folder.mjs", root)); const report = await checkPackage(folderResolver(folder)); console.log(JSON.stringify(report.problems.map((item) => item.code)));`;
-  const child = spawnSync(process.execPath, ["--max-old-space-size=256", "--input-type=module", "-e", reader, pathToFileURL(`${ROOT}/`).href, kept], { encoding: "utf8", timeout: 30_000 });
+  const child = spawnSync(process.execPath, ["--max-old-space-size=256", "--input-type=module", "-e", reader, pathToFileURL(`${ROOT}/`).href, kept], { encoding: "utf8", timeout: READER_CAP });
   assert.equal(child.stdout.trim(), "[]", child.stderr.slice(-400));
-  const tools = python([path.join(TOOLS, "check_replay_package.py"), "--json", kept], { timeout: 30_000 });
+  const tools = python([path.join(TOOLS, "check_replay_package.py"), "--json", kept], { timeout: TOOLS_CAP });
   assert.deepEqual([JSON.parse(tools.stdout)].flat()[0].problems, []);
 });
 
@@ -4224,18 +4351,21 @@ words = {"id": "events-toy", "title": "A toy", "question": "Is an event's sample
 rec.write(sys.argv[2], experiment=words, subjects=[{"id": "toy", "label": "A toy"}], runs=[run], provenance={"says": "Written by a test of the viewer."}, created_utc="2026-12-01T00:00:00Z", licence="MIT", visibility="public", example={"says": C.EXAMPLE_SAYS, "made_by": "visualizer/tests/spatial_replay.test.mjs"})
 `;
 
-test("an event's held sample is found once for every event, in both validators (F10 of the search)", { skip: engineSkip, timeout: 180_000 }, async () => {
+// Its timeout: its two caps, and as much again for the engine's recorder and the packager, which have none of their own.
+test("an event's held sample is found once for every event, in both validators (F10 of the search)", { skip: engineSkip, timeout: 2 * (READER_CAP + TOOLS_CAP) }, async (t) => {
   const written = path.join(scratch, "events-many", "written"), played = path.join(scratch, "events-many", "played");
   const wrote = spawnSync(ENGINE_PYTHON, ["-I", "-B", "-c", EVENTS_RECORD, path.join(ROOT, "..", "src"), written], { encoding: "utf8" });
   assert.equal(wrote.status, 0, wrote.stderr);
   const pack = tool("pack_replay.py", written, played);
   assert.equal(pack.status, 0, pack.stdout + pack.stderr);
-  const theirs = python([path.join(TOOLS, "check_replay_package.py"), "--json", played], { timeout: 30_000 });
-  assert.equal(theirs.signal, null, "the tools' validator ran past 30 s");
+  const theirs = python([path.join(TOOLS, "check_replay_package.py"), "--json", played], { timeout: TOOLS_CAP });
+  assert.equal(theirs.signal, null, `the tools' validator ran past ${TOOLS_CAP / 1000} s`);
   assert.deepEqual([JSON.parse(theirs.stdout)].flat()[0].problems, []);
-  const started = performance.now();
+  const started = performance.now(), cpu = process.cpuUsage();
   assert.deepEqual(await checkPackage(folderResolver(played)), { readable: true, problems: [], notes: [] });
-  assert.ok(performance.now() - started < 10_000, "the reader's validator ran past 10 s");
+  const spent = withinCpu(cpu, CPU_BOUND.events, "the reader's validator on the many events");
+  t.diagnostic(`the reader's own processor time ${spent.toFixed(2)} s of ${CPU_BOUND.events}`);
+  assert.ok(performance.now() - started < READER_CAP, `the reader's validator ran past ${READER_CAP / 1000} s`);
 });
 
 test("a package the engine's recorder writes packs, passes the reader's validator, and reads by hand at its cuts on both sides, on entities, a curve and a surface", { skip: engineSkip }, async () => {
@@ -4324,8 +4454,9 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 
 // The engine's first real run for the spatial replay (docs/spatial_replay_v2/MILESTONE_0.md): one free overdamped rotor
 // under an outside torque, in two arms, recorded by the engine's recorder and committed byte for byte as its source
-// package (on this branch, the lane's development recording of revision 2.0, from a checkout: tests/engine-packages/
-// README.md). Its numbers are the engine's. What it must read is derived here by hand from its
+// package: since the promotion of revision 2.0 (D499) the lead's recording, from a clean frozen snapshot of the promotion
+// head, in the place of the lane's checkout stand-in (tests/engine-packages/README.md, which names its revision and
+// snapshot). Its numbers are the engine's. What it must read is derived here by hand from its
 // manifest's parameters and the schedule its driver sets (validation/spatial_replay/m0_rotor.py), never read back from
 // this reader:
 //   - a step of 1/64 s to 3.5 s; an outside torque of 8 pN nm from 0 s, -8 from 2 s and 0 from 3 s; a drag of 0.25
@@ -4346,10 +4477,11 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 //   - at each change the run saved the speed of the step that starts there, so the earlier segment's last row (its
 //     left-limit sample) is masked: just before a change the speed is unavailable, never the 0 that the masked row
 //     stores, while the angle, the totals and the torque read on both sides.
-// Confirmed against the engine's own arrays of these runs (their trajectory.npz, read with NumPy), by the test's builder
-// and again at its merge: the package's angle, work and heat are those arrays' bytes, its times are their accepted
-// steps, and its speed their observed speed, with the row at each change moved to the later segment
-// (tests/engine-packages/README.md).
+// Confirmed against the engine's own arrays of these runs (their trajectory.npz, read with NumPy) for the lane's
+// recordings before it, by the test's builder and again at its merge: the package's angle, work and heat are those
+// arrays' bytes, its times are their accepted steps, and its speed their observed speed, with the row at each change
+// moved to the later segment (tests/engine-packages/README.md). The lead's recording is held by the same rows, derived by
+// hand, as those were.
 // Its seconds: under one (0.7 to 1 s here: two packs and three validations of 74 KB; no world, no browser). Its reason: the
 // first package of a real run, where every other package of this file holds invented numbers.
 const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor"); // the recording that stands there (its README)
@@ -5149,6 +5281,93 @@ test("the whole check, paced (the scale round): the same verdict, the page given
       } });
       walked.store.evict();
       assert.deepEqual([[...finished], walked.check.state, walked.store.pinned.size, walked.store.held().bytes <= budget], [[], "sound", 0, true], `${name}: asked for first at each pause`);
+    }
+    // The rows asked for first are held before the tracks' rows (12 December 2026: a page that shows a field waited for
+    // every track's rows before): the row at the run's start, asked for before the check, is held before any track's step;
+    // asked for anew between the tracks' steps, the row at its end is held at the next. Counted by the tracks' steps the
+    // check has taken (checkRows, which each is), and the step names (Pacer's) in order.
+    {
+      const field = run.read.grids.entries[0].field;
+      // A check counted by its steps' names (Pacer's), and the tracks' steps it has taken so far.
+      const counted = async (work) => {
+        const seen = { tracks: 0, names: [] }, step = Pacer.prototype.step;
+        Pacer.prototype.step = function (done, where) {
+          seen.names.push(where);
+          if (where === "a track's rows") seen.tracks += 1;
+          return step.call(this, done, where);
+        };
+        try {
+          await work(seen);
+        } finally {
+          Pacer.prototype.step = step;
+        }
+        return seen;
+      };
+      const stepsOf = (asking) => counted(async () => {
+        const one = await (await openPackage(folderResolver(folder))).openRun(runId);
+        if (asking) one.fieldRowsFirst({ fieldId: field, time: one.end });
+        await one.verify({ slice: 0, pause: async () => {} });
+      });
+      const plain = await stepsOf(false), total = plain.tracks;
+      // Planted for the rule (`old`): the rows asked for first named only once every track's step is taken, as before.
+      const heldAt = async (old) => {
+        let at = null, state = null;
+        await counted(async (seen) => {
+          const first = await (await openPackage(folderResolver(folder))).openRun(runId);
+          if (old) {
+            const now = first.firstRowsNow.bind(first);
+            first.firstRowsNow = () => (seen.tracks >= total ? now() : []);
+          }
+          first.fieldRowsFirst({ fieldId: field, time: first.start });
+          await first.verify({ slice: 0, pause: async () => {
+            if (at === null && first.fieldRowsHeld(field, first.start)) at = seen.tracks;
+          } });
+          state = first.check.state;
+        });
+        return { at, state };
+      };
+      const asked = await heldAt(false), old = await heldAt(true);
+      assert.deepEqual([asked.at, asked.state, total > 0], [0, "sound", true], `${name}: the row asked for first, held before any track's step`);
+      assert.equal(old.at, total, `${name}: the planted old order (the rows asked for taken after the tracks) is found by the row above`);
+      // Asked anew at a pause after a track's step: the row at the run's end, held before the next track's step.
+      let askedAt = null, heldEnd = null;
+      await counted(async (seen) => {
+        const moved = await (await openPackage(folderResolver(folder))).openRun(runId);
+        await moved.verify({ slice: 0, pause: async () => {
+          if (askedAt === null && seen.tracks >= 1 && seen.names.at(-1) === "a track's rows") [askedAt] = [seen.tracks, moved.fieldRowsFirst({ fieldId: field, time: moved.end })];
+          else if (askedAt !== null && heldEnd === null && moved.fieldRowsHeld(field, moved.end)) heldEnd = seen.tracks;
+        } });
+      });
+      assert.ok(askedAt !== null && askedAt < total && heldEnd === askedAt, `${name}: asked after the track's step ${askedAt} of ${total}, held after ${heldEnd}`);
+      // Nothing asked: the check's steps are as they were, every track's step before any step of a field's rows (step
+      // names counted at c376a1231: bodies-in-medium 720, field-grid 585); asked, the same steps, in another order.
+      const askedSteps = await stepsOf(true), lastTrack = plain.names.lastIndexOf("a track's rows");
+      const opening = new Set(["a data file read", "a population's tables", "a track's rows"]);
+      assert.deepEqual([plain.names.length, plain.names.slice(0, lastTrack + 1).every((step) => opening.has(step)), [...askedSteps.names].sort(), askedSteps.names.indexOf("a row held") < askedSteps.names.indexOf("a track's rows")], [name === "field-grid" ? 585 : 720, true, [...plain.names].sort(), true], `${name}: the steps asked nothing, and asked`);
+    }
+    // A row asked for first that is bad (a value not finite in it; a mask's value 2 in it): not said held, and the run
+    // refused in the words of the check asked for nothing. In a copy, its data file and its digest written anew.
+    if (name === "field-grid") {
+      const item = run.read.grids.entries[0];
+      for (const [label, id, write] of [["a value not finite", item.arrays.value, (bytes, at) => bytes.writeFloatLE(Number.NaN, at)], ["a mask's value 2", item.arrays.validity, (bytes, at) => bytes.writeUInt8(2, at)]]) {
+        const copy = path.join(scratch, "asked-bad-row", label.replace(/\W+/g, "-"));
+        cpSync(folder, copy, { recursive: true });
+        const indexFile = path.join(copy, "runs", runId, "replay.json"), index = JSON.parse(readFileSync(indexFile, "utf8")), chunk = index.arrays[id].chunks[0];
+        const file = path.join(copy, "runs", runId, chunk.resource), bytes = readFileSync(file);
+        write(bytes, chunk.byte_offset);
+        writeFileSync(file, bytes);
+        index.resources[chunk.resource].sha256 = createHash("sha256").update(bytes).digest("hex");
+        writeFileSync(indexFile, `${JSON.stringify(index, null, 1)}\n`);
+        restamp(copy);
+        const plainBad = await checkPackage(folderResolver(copy)), bad = await (await openPackage(folderResolver(copy))).openRun(runId);
+        bad.fieldRowsFirst({ fieldId: item.field, time: bad.start });
+        let everHeld = false;
+        await bad.verify({ slice: 0, pause: async () => {
+          everHeld ||= bad.fieldRowsHeld(item.field, bad.start);
+        } });
+        const words = (problems) => problems.map((problem) => [problem.code, problem.says]);
+        assert.deepEqual([everHeld, bad.check.state, plainBad.problems.length > 0, words(bad.problems)], [false, "refused", true, words(plainBad.problems)], `${name}: ${label} in the row asked for first`);
+      }
     }
     const stop = new AbortController();
     stop.abort(new Error("stopped by the page"));

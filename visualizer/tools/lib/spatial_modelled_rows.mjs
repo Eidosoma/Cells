@@ -24,6 +24,12 @@ import { STATUS, seconds } from "../../src/lenses/spatial_words.js";
 import { pageId as machinePageId } from "../../src/lenses/machines_data.js";
 import { motorPress } from "./spatial_bodies_rows.mjs";
 
+/** How the card's line of what made a package begins, in each of the recorder's three forms (spatial_modelled.js, sourceWords). */
+const SOURCE_LEADS = Object.freeze({ snapshot: "Made from a frozen snapshot of revision", checkout: "Made from a checkout", producer: "Made by" });
+/** What the card's words must name of a source the reader reads (pkg.source()), in its own form: a checkout's own words; a
+ * snapshot's revision (its first twelve figures) and name; a producer's name and revision. */
+const sourceNamed = (source) => (!source ? "The package names what made it in none of the recorder's three forms." : source.form === "checkout" ? source.says.trim().replace(/\.$/, "") : source.form === "snapshot" ? `revision ${source.git_revision.slice(0, 12)}, “${source.snapshot_name}”` : `${source.name} at revision ${source.revision}`);
+
 export const SECTIONS = Object.freeze(["outline", "card", "source", "list", "sides", "address", "many", "engine", "plants", "values", "medium", "pairs", "back", "phone", "follow", "motor"]);
 
 /** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, ROTOR, MEDIUM, COMPARED, TAXON, DISPLAYS }. */
@@ -323,16 +329,30 @@ export async function modelledRows(t) {
 
   // ---- 3. What made the package, where the manifest says it in one of the recorder's three forms (the reader's
   // pkg.source()); anything else passed over. And beside the run's words on a part's card, what the run names as its source.
+  // The three forms from the three invented variants; the engine's rotor in whichever form its manifest states (a
+  // checkout's while the lane's stand-in stood, a frozen snapshot's since the lead recorded it at revision 2.0's
+  // promotion): the card's form and words are what the reader reads from the manifest, never a form fixed here.
   if (runs("source")) {
+    /** The card's line of what made the package ([form, words], or null) and the reader's pkg.source() of its manifest, asked
+     * of the reader's own call (the prototype's), so that a source given to the page's package is never the judge's. */
+    const madeNow = () => evaluate(`(() => { const found = ${ROOT_}.querySelector(".sp-made-from"), pkg = ${LENS}.pkg; return { card: found ? [found.dataset.form, found.textContent] : null, source: Object.getPrototypeOf(pkg).source.call(pkg) }; })()`);
     const madeOf = async (name) => {
       await open(`package=${name}&time=0`);
-      return evaluate(`(() => { const found = ${ROOT_}.querySelector(".sp-made-from"); return found ? [found.dataset.form, found.textContent] : null; })()`);
+      return madeNow();
     };
-    const made = { snapshot: await madeOf(modelledPackage("snapshot")), producer: await madeOf(modelledPackage("producer")), odd: await madeOf(modelledPackage("odd")), engine: await madeOf(ROTOR) };
-    check("modelled: 3. the card says what made the package in the recorder's three forms (a frozen snapshot, a checkout, a producer that ran no engine), and passes over anything else", made.snapshot?.[0] === "snapshot" && made.producer?.[0] === "producer" && made.producer[1].startsWith("Made by an invented producer at revision v0.1.2") && made.engine?.[0] === "checkout" && made.odd === null, JSON.stringify(made));
+    /** The card's line holds the form the reader reads, begins as that form's words begin and names what they name; none where none is read. */
+    const heldTo = (made) => (made.source ? made.card?.[0] === made.source.form && made.card[1].startsWith(SOURCE_LEADS[made.source.form]) && made.card[1].includes(sourceNamed(made.source)) : made.card === null);
+    const made = {};
+    for (const name of ["snapshot", "checkout", "producer", "odd"]) made[name] = await madeOf(modelledPackage(name));
+    made.engine = await madeOf(ROTOR);
+    check("modelled: 3. the card says what made the package in the recorder's three forms (a frozen snapshot, a checkout, a producer that ran no engine), and passes over anything else", ["snapshot", "checkout", "producer"].every((form) => made[form].source?.form === form) && made.odd.source === null && Object.values(made).every(heldTo) && made.producer.card[1].startsWith("Made by an invented producer at revision v0.1.2") && made.checkout.card[1].includes("not from a frozen snapshot") && ["snapshot", "checkout"].includes(made.engine.source?.form), JSON.stringify(made));
+    // Planted: the page's package said to have been made in the other of the engine's two forms than its manifest states
+    // (a source given to the page's package alone, the card made again): found.
+    const other = made.engine.source?.form === "snapshot" ? { form: "checkout", says: "Made from a checkout, planted." } : { form: "snapshot", git_revision: "0".repeat(40), clean: true, patch_sha256: "0".repeat(64), snapshot_manifest_sha256: "0".repeat(64), snapshot_name: "planted" };
+    await caught("the engine's run said to have been made in a form its manifest does not state", async () => heldTo(await madeNow()), `(() => { const pkg = ${LENS}.pkg; pkg.source = () => (${JSON.stringify(other)}); ${VIEWER}.renderChrome(); return true; })()`, `(() => { delete ${LENS}.pkg.source; ${VIEWER}.renderChrome(); return true; })()`);
     await select("spatial:drag-1x:rotor");
-    const whose = (await card()).whose, source = await evaluate(`${LENS}.pkg.source()`);
-    check("modelled: 3. beside the run's own words a part's card says that they are the run's, and what the run names as its source, as the reader reads it", whose?.startsWith("The run's own words, as it wrote them. Made from a checkout") && source?.form === "checkout" && whose.includes(source.says.trim().replace(/\.$/, "")), JSON.stringify({ whose, source }));
+    const whose = (await card()).whose, source = await evaluate(`(() => { const pkg = ${LENS}.pkg; return Object.getPrototypeOf(pkg).source.call(pkg); })()`);
+    check("modelled: 3. beside the run's own words a part's card says that they are the run's, and what the run names as its source, as the reader reads it", Boolean(source) && whose?.startsWith(`The run's own words, as it wrote them. ${SOURCE_LEADS[source.form]}`) && whose.includes(sourceNamed(source)), JSON.stringify({ whose, source }));
   }
 
   // ---- 4. Three ways to a component: from the list of what the run models on the card, by each entry's label (a press
@@ -629,28 +649,45 @@ export async function modelledRows(t) {
     // write is timed where it is made (the run time's words given a setter of their own that notes the time and writes
     // through), not where the observer hears of it after the rest of the frame's work; every write the observer hears went
     // through it. (Turned on 10 December 2026: timed by the observer, it read 230 ms between two writes, with the machine's
-    // processors busy, where the page timed its quarter second from the start of its writing: section 18.21.)
+    // processors busy, where the page timed its quarter second from the start of its writing: section 18.21.) And it follows
+    // the frames the page draws, whatever their pace: every frame that begins a third of a second or more after the end of
+    // the page's last writing (its own quarter second's start: the card's `live.written`) and moves the time shown writes
+    // (none is missed), where before three writes were asked of every play of 1.5 s, which a page starved of frames (two
+    // frames 1,730 ms apart, under the throttle with the card busy) cannot give (turned on 11 December 2026: section 18.23).
     const playOnce = async () => {
       await seek(0.25);
       await watch(60);
       const said = await evaluate(`(async () => {
         const lens = ${LENS}, body = ${ROOT_}.querySelector("cells-panel > .panel-body"), dd = [...body.querySelectorAll(":scope > .facts > dt")].find((dt) => dt.textContent === "Run time")?.nextElementSibling;
         if (!dd) return { writes: 0, heard: 0, least: null, top: body.scrollTop };
-        const made = [], words = Object.getOwnPropertyDescriptor(Node.prototype, "textContent");
+        const made = [], frames = [], words = Object.getOwnPropertyDescriptor(Node.prototype, "textContent");
         Object.defineProperty(dd, "textContent", { configurable: true, get() { return words.get.call(this); }, set(value) { made.push(performance.now()); words.set.call(this, value); } });
+        let watching = true;
+        // Each frame by the time it began (the animation frame's own time, before any of its callbacks ran), with the end of
+        // the page's last writing and the player's time as it began.
+        const frame = (began) => watching && (frames.push({ began, written: lens.inspector?.live?.written ?? -Infinity, time: lens.player.time }), requestAnimationFrame(frame));
         lens.player.play();
+        requestAnimationFrame(frame);
         await new Promise((resolve) => setTimeout(resolve, 1500));
+        watching = false;
         // The writes made while it played, taken before the pause (whose own write, made at once, the observer hears later).
         const played = made.slice(), heard = window.cellsFactsSeen.times.length;
         lens.player.pause();
         delete dd.textContent;
         const gaps = played.slice(1).map((t, k) => t - played[k]);
-        return { writes: played.length, heard, least: gaps.length ? Math.min(...gaps) : null, top: body.scrollTop };
+        // A frame missed: one that began a third of a second or more after the end of the page's last writing and moved the
+        // time shown, with no write before the next frame began.
+        let missed = 0;
+        for (let k = 0; k + 1 < frames.length; k += 1) {
+          const one = frames[k], next = frames[k + 1];
+          if (one.began - one.written >= 333 && next.time !== one.time && !played.some((at) => at >= one.began && at < next.began)) missed += 1;
+        }
+        return { writes: played.length, heard, least: gaps.length ? Math.min(...gaps) : null, top: body.scrollTop, frames: frames.length, missed };
       })()`);
       await seen();
       return said;
     };
-    const playingOk = (said) => said.writes >= 3 && said.heard === said.writes && said.least >= 240 && said.top === 60;
+    const playingOk = (said) => said.frames >= 2 && said.writes >= 1 && said.missed === 0 && said.heard === said.writes && (said.least === null || said.least >= 240) && said.top === 60;
     const playing = await playOnce();
     check("modelled: while the run plays, the card's run time follows it, written at most four times a second (each write timed where it is made), the panel's scroll kept", playingOk(playing), JSON.stringify(playing));
     await caught("the card's run time written at every drawn frame while the run plays (no quarter second kept)", async () => playingOk(await playOnce()), `(() => { const inspector = ${LENS}.inspector; inspector.realReadout = inspector.readoutLive; inspector.readoutLive = function () { if (this.live) this.live.written = -Infinity; return this.realReadout(); }; return true; })()`, `(() => { const inspector = ${LENS}.inspector; inspector.readoutLive = inspector.realReadout; return true; })()`);
@@ -730,6 +767,7 @@ export async function modelledRows(t) {
         const model = lens.bodies.of(arm)?.model ?? null, machine = model?.machine ?? null, motor = lead?.querySelector(".sp-motor"), door = motor?.querySelector(".sp-motor-door");
         const kind = machine ? ((v.model.raw.catalogue?.kinds ?? []).find((item) => item.id === machine.id && item.machine_file && (item.species ?? []).includes(machine.species?.id)) ?? null) : null;
         return {
+          forms: Boolean(model?.filament),
           selected, part, label: part ? (run.entities.get(part)?.label ?? null) : null, heading: panel?.querySelector("h2")?.textContent ?? null, playing: lens.player.playing, time, side, runTime: facts["Run time"] ?? null,
           shown, expected, whose: lead?.querySelector(".sp-run-whose")?.textContent ?? null, source: lens.pkg.source(),
           turning: lead?.querySelector(".sp-turning")?.dataset.entity ?? null, stateTime: lead?.querySelector(".sp-ts-time")?.textContent ?? null, stateWhose: lead?.querySelector(".sp-turning-whose")?.textContent ?? null, lines, state,
@@ -747,17 +785,22 @@ export async function modelledRows(t) {
         const block = said.shown.find((item) => item.id === one.id);
         if (!block || !same(block.fields, wanted(one.entry)) || !same(block.pieces, one.pieces) || !same(block.numbers, one.numbers)) bad.push(["entry", one.id, block?.numbers, one.numbers]);
       }
-      const named = !source ? "The package names what made it in none of the recorder's three forms." : source.form === "checkout" ? source.says.trim().replace(/\.$/, "") : source.form === "snapshot" ? source.git_revision.slice(0, 12) : `${source.name} at revision ${source.revision}`;
+      const named = sourceNamed(source);
       if (!said.whose?.startsWith("The run's own words, as it wrote them.") || !said.whose.includes(named)) bad.push(["whose", said.whose]);
       const when = `${seconds(said.time)}${said.side === "before" ? ", just before the event" : ""}`;
       if (said.runTime !== when || said.stateTime !== `At ${when}, the time shown:`) bad.push(["time", said.runTime, said.stateTime, when]);
       return bad;
     };
     /** What of the part's state drawn is not the reader's: each line its entry binds, in order, each value the reader's sample at the time shown with how it was got. */
+    // Where the model draws its threads in their forms (VIEWER_AND_PACKAGER.md, section 19.6), the run's lines are followed
+    // by two more: the motor's sense read from the part's angle (its track the angle's; the run's, read by the picture)
+    // and the thread's form (the picture's own). They are no sample of a track, and are judged by rows 15 to 17 of the
+    // bodies (tools/lib/spatial_forms_rows.mjs); here, that they stand after the run's lines, and only where the model has the forms.
+    const FORMS_LINES = new Set(["sense", "form"]);
     const stateBad = (said) => {
-      const bad = [];
-      if (!said.lines.length || !same(said.state.map((line) => [line.role, line.track, line.place]), said.lines)) bad.push(["lines", said.state.map((line) => [line.role, line.track, line.place]), said.lines]);
-      for (const line of said.state) if (line.value !== (line.read.value === null ? "" : String(line.read.value)) || line.how !== `${STATUS[line.read.status]}${line.read.sampleTime !== null ? `, saved at ${seconds(line.read.sampleTime)}` : ""}`) bad.push(["value", line]);
+      const bad = [], own = said.state.filter((line) => !FORMS_LINES.has(line.role)), wanted = [...said.lines, ...(said.forms && said.lines.length ? [["sense", said.lines[0][1], ""], ["form", "", ""]] : [])];
+      if (!said.lines.length || !same(said.state.map((line) => [line.role, line.track, line.place]), wanted)) bad.push(["lines", said.state.map((line) => [line.role, line.track, line.place]), wanted]);
+      for (const line of own) if (line.value !== (line.read.value === null ? "" : String(line.read.value)) || line.how !== `${STATUS[line.read.status]}${line.read.sampleTime !== null ? `, saved at ${seconds(line.read.sampleTime)}` : ""}`) bad.push(["value", line]);
       if (!said.stateWhose?.startsWith("The run's own values")) bad.push(["whose", said.stateWhose]);
       return bad;
     };
@@ -945,12 +988,14 @@ export async function modelledRows(t) {
     // of the machine's box on the screen whose ray meets the machine, a press that chooses another body's thread does so
     // only where that thread, as it is drawn, lies before the machine on the ray (the model's threadOnRay): the room alone,
     // which draws nothing, never takes a press from the machine drawn behind it. Planted: the room giving way to the
-    // machine at its own body's foot alone (as before this round): no place of the machine answers.
+    // machine at its own body's foot alone (as before this round): no place of the machine answers. With the threads rigid
+    // (the way back, VIEWER_AND_PACKAGER.md section 19.7), as it was written for: in their forms body 8's thread has left
+    // its part's axis for the bundle, and no room stands there (the forms' press gives way by the same rule: section 19.10).
     const CROSSED = 0.64;
     const crossed = async (planted) => {
       await page("Emulation.setCPUThrottlingRate", { rate: Math.max(4, t.throttle ?? 1) });
       try {
-        await open(`package=${TAXON}&time=${CROSSED}&field=level`);
+        await open(`package=${TAXON}&time=${CROSSED}&field=level&body=${encodeURIComponent("rod-bacterium.ecoli;threads=rigid")}`);
         await evaluate(`(() => { const lens = ${LENS}; lens.setExchange(null); lens.setTrails(null); ${VIEWER}.select(null); return true; })()`);
         await atRest();
         if (planted) await evaluate(`(() => { const model = ${LENS}.arms[0].scene.body.model; model.roomGivesWay = function (hit, p) { return this.motorAhead(hit, this.partBody[p]); }; return true; })()`);

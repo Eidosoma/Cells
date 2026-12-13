@@ -303,8 +303,14 @@ test("a turning part's card: its state at the time shown, each the reader's with
   for (const [time, side, key] of [[0.5, "at", "0.5"], [0.53, "at", "0.53"], [0.875, "before", "0.875before"], [0.875, "at", "0.875"]]) {
     at(medium, time, side);
     await run.prepare(time, { side });
-    const card = medium.describe(ID), lines = card.turning.state;
+    // The run's own values first; then, where the thread is drawn in its forms (VIEWER_AND_PACKAGER.md, section 19.6), its
+    // motor's turning as read from its angle (the run's: forward until the drive's reversal at 0.875 s, the side `before`
+    // the limit from the left) and its thread's form, the picture's own, each said as whose it is.
+    const card = medium.describe(ID), all = card.turning.state, lines = all.filter((line) => !["sense", "form"].includes(line.role)), shaped = all.filter((line) => ["sense", "form"].includes(line.role));
     assert.deepEqual(lines.map((line) => [line.role, line.id, line.place]), [["angle", phase, place(phase)], ["state", bound.state, place(bound.state)], ...atMotor.map((id) => ["motor", id, place(id)])], `${time} ${side}`);
+    await medium.bodies.of(medium.arms[0]).readMotors();
+    assert.deepEqual(shaped.map((line) => [line.role, line.label]), [["sense", "the run's"], ["form", "the picture's own"]]);
+    assert.equal(shaped[0].read(time, side).value, key === "0.875" ? -1 : 1, `${time} ${side}: the motor's sense, read from its angle`);
     lines.forEach((line) => {
       const said = line.read(time, side), sample = run.sample(line.id, time, side, { entity: line.place });
       assert.equal(said.value, sample.value, `${line.id} at ${time} ${side}: the reader's value`);
@@ -313,7 +319,7 @@ test("a turning part's card: its state at the time shown, each the reader's with
     const [angle, state, rate] = lines.map((line) => line.read(time, side));
     assert.ok(Math.abs(angle.value - byHand[key][0]) < 1e-9 && state.text === byHand[key][1] && Math.abs(rate.value - byHand[key][2]) < 1e-9, `${time} ${side}: by hand`);
   }
-  assert.deepEqual(medium.describe(ID).turning.state.map((line) => line.read(0.53, "at").title.split(",")[0]), [STATUS.interpolated, STATUS.held, STATUS.held]);
+  assert.deepEqual(medium.describe(ID).turning.state.filter((line) => !["sense", "form"].includes(line.role)).map((line) => line.read(0.53, "at").title.split(",")[0]), [STATUS.interpolated, STATUS.held, STATUS.held]);
 
   // How it is modelled stands for a turning part: the run-wide entry and the turning parts' own, each why; the parts' entry
   // reads the drive (a track of the 32 bodies: no one value on a part's card) and sets this part's state at its own place.

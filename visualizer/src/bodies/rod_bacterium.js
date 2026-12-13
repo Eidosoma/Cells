@@ -27,11 +27,17 @@
 // What the species' file gives: everything else.
 //
 // What is the picture's own, each said by `says` and marked as illustration by the view:
-//   - a thread stands straight out along the axis its part turns about, as one rigid helix: it does not bend at a
-//     hook, trail behind the cell or join a bundle;
-//   - a thread whose part is recorded as turning the other way is the same helix, turned the other way by the
-//     recorded phase: its form does not change;
-//   - how a thread waves (the Scope view's helix), and which way round it winds, a hand no source of the file states;
+//   - where the species' file gives a flagellum's forms (filament_forms.js; VIEWER_AND_PACKAGER.md, section 19), the
+//     standard picture: each thread in the form its motor's recorded turning calls for (the form its species swims by
+//     while the motor turns that way, the reversed forms while it turns the other way, as it stood while it stands
+//     still), each change running from the foot to the tip over the file's time, its hook bent, and the threads whose
+//     motors turn the swimming way in a bundle behind the body, which end of the rod is behind read from the body's
+//     recorded places; each thread turned about its own centreline by its own part's recorded angle and by nothing else
+//     (thread_forms.js draws it). The forms, the hook, the bundle and the times are the file's, and the picture's own;
+//   - otherwise (a file with no forms, or the visitor's choice of rigid threads): a thread stands straight out along the
+//     axis its part turns about, as one rigid helix: it does not bend at a hook, trail behind the cell or join a bundle;
+//     a thread whose part is recorded as turning the other way is the same helix, turned the other way by the recorded
+//     phase; how it waves (the Scope view's helix), and which way round it winds, a hand no source of the file states;
 //   - far off, a thread is a line one pixel wide, wider than it is.
 // A part the model draws that no port binds (a body's hairs, the drum at a thread's foot) answers a press with what it
 // is and that it is the picture's own (`ownSays`), never with a part of the run.
@@ -60,12 +66,29 @@ import { membraneShell, outerShell, shellSolid, shellsOf } from "../lenses/parts
 import { BLANK, finishMaterial, ringSpacing, setTheme } from "../lenses/spatial_finish.js";
 import { BodyModel, FAINT, MOST_BEADS, Placings, composeInto, manyOf, multiplyInto, noRaycast, placed, pressable } from "./body_model.js";
 import { CONVENTION } from "./binding.js";
+import { filamentOf, newThreadState } from "./filament_forms.js";
 import { FootMachine, MOTOR_DETAIL, machineProblems } from "./foot_machine.js";
+import { ThreadForms } from "./thread_forms.js";
 
 const X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0);
 const LINE_BASE = 0.85; // how opaque a thread drawn as a line is, as the Scope view's neutral line
-/** How many bodies of a form are drawn whole at once at most: the nearest of those whose size on the screen asks for it (the picture's own bound). */
-export const WHOLE_SLOTS = 4;
+/** How opaque the room a thread in its forms turns in is drawn, where the thread turns too fast to be followed: as faint as the view's swept forms (spatial_body.js, SHEATH). */
+// The shell a thread in its forms turns in where it turns too fast to be followed (section 19.11): as a long exposure shows
+// a helix turning, a thin wall at the helix's radius, faint, and seen most at its edges; and the thread itself, drawn
+// softly at its angle at that instant (never less than SOFT_THREAD of its opacity), so that a still at true speed reads
+// as a cell with its bundle behind it. Both the picture's own.
+const SHEATH_GLASS = 0.18;
+/**
+ * The colour a far body is drawn in (buildSilhouette), in each theme, the picture's own, lit as the cell is: found so
+ * that on the screen it comes to what a whole cell comes to just above the size where the level changes, so that a
+ * body keeps its tone as it crosses that size (VIEWER_AND_PACKAGER.md, section 19.12: measured on the demonstration,
+ * bodies about 45 pixels long seen from above, a whole cell's middle #5579a3 in the light theme and #5b7ba3 in the
+ * dark, the far bodies beside them within a level of it; lit, so that it follows the light as the cell does).
+ */
+export const FAR_TONE = { light: "#6d92ba", dark: "#7fa2cc" };
+const SOFT_THREAD = 0.4;
+/** How many bodies of a form are drawn whole at once at most: the nearest of those whose size on the screen asks for it (the picture's own bound; 4 before section 19.11, which left 28 of 32 bodies of one length silhouettes). */
+export const WHOLE_SLOTS = 64;
 /** The level that draws the machine at each foot (its number among `levels`). */
 export const MOTOR_LEVEL = 3;
 /**
@@ -95,6 +118,55 @@ export const byRod = (point, centre, axis, half, radius) => {
 
 /** A length in the run's unit, in words with that unit, to three figures. */
 const lengthWords = (value, unit) => `${Number(value.toPrecision(3)).toLocaleString("en-US")} ${unit}`;
+
+/** The mean length of a geometry's edges in its own units, from at most about 2,000 of its faces (one edge each): how fine its faces are (lightOf). */
+function meanEdge(geometry) {
+  const p = geometry.attributes.position, index = geometry.index, count = index ? index.count : p.count, a = new T.Vector3(), b = new T.Vector3();
+  const step = 3 * Math.max(1, Math.floor(count / 3 / 2000));
+  let sum = 0, n = 0;
+  for (let k = 0; k + 2 < count; k += step) {
+    a.fromBufferAttribute(p, index ? index.getX(k) : k);
+    b.fromBufferAttribute(p, index ? index.getX(k + 1) : k + 1);
+    sum += a.distanceTo(b);
+    n += 1;
+  }
+  return n ? sum / n : Infinity;
+}
+
+/**
+ * How large on the screen, in pixels, a part of a whole cell is before the near level draws it in more detail (detailOf,
+ * VIEWER_AND_PACKAGER.md, section 19.12): a small piece four-faced under `dot` across, eight-faced under `small` and
+ * twenty-faced under `round`, a tube with fewer rings and faces under `tube` across, faces much finer than a pixel not
+ * drawn under `fine`; a drawing kept until the size is `give` past the bound, either way.
+ */
+export const DETAIL = Object.freeze({ dot: 2.5, small: 5, round: 8, tube: 2, fine: 1, give: 0.1 });
+
+/** How much a hair's glass is lit from within (paleHair): its pale tone, as the middle of the glass reads. */
+export const HAIR_LIFT = 0.35;
+
+/**
+ * A hair's glass in its pale tone, without the darker rim of glass seen edge-on (VIEWER_AND_PACKAGER.md, section 19.12):
+ * the hairs stay as thin as the species' file gives them, which on a whole or near cell is about a pixel, all edge, where
+ * the rim drew each as a dense dark line; here the glass is lit a little from within (HAIR_LIFT), as its middle reads.
+ */
+function paleHair(material) {
+  material.emissive.setScalar(HAIR_LIFT);
+  material.userData.paleHair = true;
+  return material;
+}
+
+/** A geometry's surface, the sum of its faces' areas, in its own units. */
+function surfaceOf(geometry) {
+  const p = geometry.attributes.position, index = geometry.index, count = index ? index.count : p.count, a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
+  let sum = 0;
+  for (let k = 0; k + 2 < count; k += 3) {
+    a.fromBufferAttribute(p, index ? index.getX(k) : k);
+    b.fromBufferAttribute(p, index ? index.getX(k + 1) : k + 1);
+    c.fromBufferAttribute(p, index ? index.getX(k + 2) : k + 2);
+    sum += b.sub(a).cross(c.sub(a)).length() / 2;
+  }
+  return sum;
+}
 
 /** A capsule's axis, its middle and its half length, in the body's frame. */
 const lieOf = (capsule) => ({ axis: new T.Vector3(...capsule.axis).normalize(), centre: capsule.position ?? [0, 0, 0], half: capsule.length / 2 });
@@ -248,12 +320,23 @@ export class RodBacterium extends BodyModel {
       form.slots = new Int32Array(Math.min(WHOLE_SLOTS, form.bodies.length)).fill(-1);
       form.wholePlacings = new Placings(form.slots.length);
       form.wholeSets = Array.from(form.slots, () => []);
+      form.tiers = Array.from(form.slots, () => []); // each slot's parts drawn by their size on the screen (detailOf)
     }
     this.bodySlot = new Int32Array(B).fill(-1);
     // A flagellum's thread and its foot, in the run's length unit: the species' sizes, and the Scope view's helix and drum.
     this.thread = threadSizes(params.flagellum, 1 / perMicron);
     this.outermost = Math.max(0, ...this.forms.map((form) => form.outermost * form.unit));
     this.foot = footDrum(1 / perMicron, this.outermost, this.thread.radius);
+    // The threads in their forms and the bundle (section 19), where the species' file gives a flagellum's forms and the
+    // visitor has not asked for rigid threads (`threads: "rigid"`): drawn so once the view has read the motors' turning
+    // (`formsLive`), and until then as the rigid helix. `formStates` and `bodyEnd` are written by the view at each frame:
+    // each thread's state (filament_forms.js, threadState) and the end of each rod its bundle stands behind (sideOf).
+    this.threadsAsked = options.threads === "rigid" ? "rigid" : "forms";
+    this.filament = this.threadsAsked === "rigid" ? null : filamentOf(params.flagellum, 1 / perMicron);
+    this.formsLive = false;
+    this.threadForm = this.filament ? new ThreadForms(this.filament, P, this.thread.length + this.filament.hook.length, this.thread.radius) : null;
+    this.formStates = this.filament ? this.turning.map(() => newThreadState()) : [];
+    this.bodyEnd = new Float64Array(B);
     // Which way each thread leaves its rod, in its mount's coordinates: along the part's axis, as its entry says
     // (`leaves`), or for the convention on the side that faces away from the rod. And where its foot stands: on the
     // mount the run states; or, where the foot is the model's to place, at the point of the rod's surface nearest that
@@ -280,6 +363,17 @@ export class RodBacterium extends BodyModel {
       const { orientation: turn } = part.attachment.mount;
       m.compose(new T.Vector3(this.feet[3 * p], this.feet[3 * p + 1], this.feet[3 * p + 2]), new T.Quaternion(...turn), one).multiply(up).toArray(this.footLocal, 16 * p);
     });
+    // Each body's long axis in its own frame, and the end of its rod its parts lean to on average (the run's own mounts:
+    // +1 the end at +axis, -1 the other, 0 neither), where a bundle stands while the body does not move along its axis.
+    this.axisOf = new Float64Array(3 * B);
+    this.lean = new Int8Array(B);
+    bindings.forEach((binding, b) => {
+      const { axis } = lieOf(binding.body.capsule);
+      this.axisOf.set([axis.x, axis.y, axis.z], 3 * b);
+      let sum = 0;
+      for (let p = this.firstPart[b]; p < this.firstPart[b + 1]; p += 1) sum += this.out[p].clone().applyQuaternion(new T.Quaternion(...this.turning[p].attachment.mount.orientation)).dot(axis);
+      this.lean[b] = Math.abs(sum) > 1e-9 ? Math.sign(sum) : 0;
+    });
     this.threads = new Placings(P); // each thread's frame in the picture, drawn as a line
     this.tubeRows = new Placings(P); // and of the threads drawn as tubes (those of bodies near the camera), first to last
     this.tubeTints = new T.InstancedBufferAttribute(new Float32Array(3 * P), 3).setUsage(T.DynamicDrawUsage);
@@ -303,7 +397,7 @@ export class RodBacterium extends BodyModel {
     this.beadCount = new Int8Array(P);
     this.beadRgb = new Float32Array(3 * P);
     this.beadClock = 0;
-    this.inners = []; // the groups that draw the cell under the envelope: not drawn while its skin is
+    this.inners = []; // the groups that draw the cell under the envelope: drawn under its skin too, which tints them
     this.lineMaterial = null;
     this.tubeMaterial = null;
     // Scratch a frame writes through: made here, once.
@@ -368,16 +462,62 @@ export class RodBacterium extends BodyModel {
 
   get reach() {
     if (this.farthest === undefined) {
+      // A thread in its forms is its hook longer and its widest form's helix wide: wherever it runs from its foot (into the
+      // bundle or not), no point of it stands further than that from its foot.
+      const longest = this.filament ? Math.max(this.thread.length + this.thread.wave.reach, this.thread.length + this.filament.hook.length + this.filament.widest) : this.thread.length + this.thread.wave.reach;
       let far = this.span / 2;
-      for (let p = 0; p < this.count; p += 1) far = Math.max(far, Math.hypot(this.feet[3 * p], this.feet[3 * p + 1], this.feet[3 * p + 2]) + this.thread.length + this.thread.wave.reach);
+      for (let p = 0; p < this.count; p += 1) far = Math.max(far, Math.hypot(this.feet[3 * p], this.feet[3 * p + 1], this.feet[3 * p + 2]) + longest);
       this.farthest = far;
     }
     return this.farthest;
   }
 
-  /** A thread's room across, in the run's length unit: its helix's whole width with the thread's own, as what it sweeps is (sweptOf). */
+  /** A thread's room across, in the run's length unit: its helix's whole width with the thread's own, as what it sweeps is (sweptOf); in its forms, the widest form's. */
   get turnRoom() {
-    return 2 * (this.thread.wave.reach + this.thread.radius);
+    return 2 * (Math.max(this.thread.wave.reach, this.filament?.widest ?? 0) + this.thread.radius);
+  }
+
+  /** +1 where part p's thread leaves along +axis of its part's turn, -1 along -axis: the sense of a positive phase seen from the thread's far end is counter-clockwise where it is +1. */
+  wayOf(p) {
+    const about = this.turning[p].attachment.axis_in_mount, out = this.out[p];
+    return out.x * about[0] + out.y * about[1] + out.z * about[2] < 0 ? -1 : 1;
+  }
+
+  /** The filament's length past its hook, in the run's length unit (the thread's length the file gives). */
+  get filamentLength() {
+    return this.thread.length;
+  }
+
+  /**
+   * The threads drawn in their forms from now on: called by the view once it has read the motors' turning (spatial_body.js,
+   * readMotors). Each thread's centreline in the bundle is written then, once (writeSpines).
+   */
+  goLive() {
+    if (!this.threadForm || this.formsLive) return;
+    this.writeSpines();
+    this.formsLive = true;
+  }
+
+  /**
+   * Each thread's centreline in the bundle, in its foot's frame, behind either end of its rod (thread_forms.js,
+   * writeSpine), from the run's capsule and mount and the file's sizes: the clearance from the rod's axis its radius, the
+   * widest form's helix and the thread's own; the convergence past its end one swimming form's pitch. Threads of one
+   * capsule, foot and way out share one centreline, worked out once.
+   */
+  writeSpines() {
+    const done = new Map(), inverse = new T.Matrix4(), turn = new T.Quaternion(), filament = this.filament, pitch = filament.forms[filament.swims.form].pitch;
+    for (let p = 0; p < this.count; p += 1) {
+      const capsule = this.bindings[this.partBody[p]].body.capsule, { axis, centre, half } = lieOf(capsule);
+      const out = this.out[p].clone().applyQuaternion(turn.set(...this.turning[p].attachment.mount.orientation));
+      const foot = [this.feet[3 * p], this.feet[3 * p + 1], this.feet[3 * p + 2]], key = [...centre, axis.x, axis.y, axis.z, half, capsule.radius, ...foot, out.x, out.y, out.z, ...this.footLocal.subarray(16 * p, 16 * p + 16)].join(",");
+      if (done.has(key)) {
+        this.threadForm.copySpine(done.get(key), p);
+        continue;
+      }
+      inverse.fromArray(this.footLocal, 16 * p).invert();
+      this.threadForm.writeSpine(p, { centre, axis: [axis.x, axis.y, axis.z], half, radius: capsule.radius, clear: capsule.radius + filament.widest + this.thread.radius, foot, out: [out.x, out.y, out.z], toFoot: inverse, pitch });
+      done.set(key, p);
+    }
   }
 
   /** How far the model put turning part p's foot from the mount the run declares, in the run's length unit: zero for a stated mount. */
@@ -487,11 +627,10 @@ export class RodBacterium extends BodyModel {
     else if (name === "motors") this.buildMotors();
   }
 
-  /** A group that draws the cell under the envelope in a layer: hidden while a quantity colours the envelope's skin. */
+  /** A group that draws the cell under the envelope in a layer: drawn under the skin while a quantity colours it, tinted. */
   innerOf(name) {
     const group = new T.Group();
     this.layer(name).add(group);
-    group.visible = this.carrier !== "body";
     this.inners.push(group);
     return group;
   }
@@ -517,22 +656,318 @@ export class RodBacterium extends BodyModel {
     form.template.updateMatrixWorld(true);
     zone.root.traverse((object) => {
       if (!(object.isMesh || object.isLine || object.isPoints)) return;
+      // What draws nothing (a form a press in the Scope view finds the chromatin by, no colour and no depth) is not drawn:
+      // nothing presses it here, and it was a draw a body for no mark (VIEWER_AND_PACKAGER.md, section 19.12).
+      if ([].concat(object.material ?? []).every((material) => material.colorWrite === false && material.depthWrite === false)) return;
       const many = manyOf(object, object.matrixWorld, slot === null ? form.placings : form.wholePlacings, slot);
       if (!many) return;
       group.add(many);
       if (slot === null) return;
       many.userData.base = many.visible; // shown with its slot, where it is shown at all
       form.wholeSets[slot].push(many);
+      if (form.hairObjects?.includes(object)) this.hairOf(form, zone, object, many, slot);
+      // What is finer than a pixel at the whole level is drawn lighter there, and at the near level while it is still
+      // small on the screen: each part's drawings by its size there (detailOf), one of them shown (showTiers).
+      const tiers = this.detailOf(form, zone, object, many, slot);
+      if (!tiers) return;
+      many.userData.lod = "near";
+      for (const tier of tiers) {
+        if (!tier.mesh || tier.mesh === many) continue;
+        tier.mesh.userData = { ...many.userData, lod: tier.lod };
+        group.add(tier.mesh);
+        form.wholeSets[slot].push(tier.mesh);
+      }
+      const entry = { meshes: tiers.map((tier) => tier.mesh), from: tiers.map((tier) => tier.from), shown: -1 };
+      // Many small pieces at their lightest, and an opaque form's lightest (the chromosome's): every body's in one draw
+      // (crowdOf), not a draw a body. What is seen through stays a draw a body, drawn from far to near.
+      if (tiers.length >= 3 || (tiers[0].mesh && !many.material.transparent && !object.isInstancedMesh)) entry.crowd = this.crowdOf(form, object, many, group);
+      form.tiers[slot].push(entry);
     });
   }
 
+  /**
+   * Every body's small pieces of one kind (the ribosomes' subunits) at their lightest, four-faced (detailOf), in one draw
+   * for all the form's bodies drawn so (VIEWER_AND_PACKAGER.md, section 19.12): the pieces' four-faced forms set once in
+   * one form, each at its piece's place and in its piece's colour, flat as they were, and that form drawn once for each
+   * such body by its row of the whole cells' placings (`aSpRow`, one an instance, written where the bodies drawn so
+   * change: crowdRows). A draw a body of some 6,800 forms of four faces each kept the graphics card waiting.
+   */
+  crowdOf(form, object, many, group) {
+    const crowds = (form.crowds ??= new Map());
+    if (crowds.has(object)) return crowds.get(object);
+    if (!object.isInstancedMesh) return this.crowdOne(form, object, many, group);
+    const tetra = form.lightGeometries.get(object)[0].geometry, pieces = object.count, local = object.matrixWorld;
+    // A four-faced form's four corners (its faces flat: the material draws each face by its own slope).
+    const corners = [], p = tetra.attributes.position;
+    for (let i = 0; i < p.count; i += 1) {
+      const v = new T.Vector3().fromBufferAttribute(p, i);
+      if (!corners.some((c) => c.distanceToSquared(v) < 1e-18)) corners.push(v);
+    }
+    const faces = [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]], n = corners.length;
+    const position = new Float32Array(3 * n * pieces), color = new Float32Array(3 * n * pieces), index = new Uint32Array(12 * pieces);
+    const m = new T.Matrix4(), own = new T.Matrix4(), v = new T.Vector3(), c = new T.Color(1, 1, 1), middle = new T.Vector3();
+    for (const corner of corners) middle.add(corner);
+    middle.divideScalar(n);
+    for (let k = 0; k < pieces; k += 1) {
+      object.getMatrixAt(k, own);
+      m.multiplyMatrices(local, own);
+      if (object.instanceColor) object.getColorAt(k, c);
+      for (let i = 0; i < n; i += 1) {
+        v.copy(corners[i]).applyMatrix4(m).toArray(position, 3 * (k * n + i));
+        c.toArray(color, 3 * (k * n + i));
+      }
+      // Each face wound outwards, as the form's own were.
+      for (let f = 0; f < 4; f += 1) {
+        const [a, b, d] = faces[f], ab = corners[b].clone().sub(corners[a]), ad = corners[d].clone().sub(corners[a]), out = corners[a].clone().sub(middle);
+        const outward = ab.cross(ad).dot(out) > 0;
+        index.set(outward ? [k * n + a, k * n + b, k * n + d] : [k * n + a, k * n + d, k * n + b], 12 * k + 3 * f);
+      }
+    }
+    const geometry = new T.InstancedBufferGeometry();
+    geometry.setIndex(new T.BufferAttribute(index, 1));
+    geometry.setAttribute("position", new T.BufferAttribute(position, 3));
+    geometry.setAttribute("color", new T.BufferAttribute(color, 3));
+    const rows = new T.InstancedBufferAttribute(new Float32Array(form.slots.length), 1);
+    rows.setUsage(T.DynamicDrawUsage);
+    geometry.setAttribute("aSpRow", rows);
+    geometry.instanceCount = 0;
+    const from = many.material, material = from.clone();
+    material.onBeforeCompile = from.onBeforeCompile;
+    material.customProgramCacheKey = from.customProgramCacheKey;
+    material.vertexColors = Boolean(object.instanceColor);
+    material.flatShading = true;
+    const mesh = new T.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    mesh.raycast = noRaycast;
+    mesh.renderOrder = many.renderOrder;
+    mesh.castShadow = many.castShadow;
+    mesh.receiveShadow = many.receiveShadow;
+    if (many.customDepthMaterial) mesh.customDepthMaterial = many.customDepthMaterial;
+    mesh.visible = false;
+    mesh.userData.crowd = true;
+    group.add(mesh);
+    const crowd = { mesh, rows, from, n: 0, pieces };
+    crowds.set(object, crowd);
+    return crowd;
+  }
 
-  /** Far off: each envelope's outside as one solid form in the membrane's tone. */
+  /** A crowd of one opaque form at its lightest (crowdOf): its lighter faces set once where the form stands in the cell, drawn once for each body drawn so. */
+  crowdOne(form, object, many, group) {
+    const light = form.lightGeometries.get(object)[0].geometry, made = light.clone().applyMatrix4(object.matrixWorld), geometry = new T.InstancedBufferGeometry();
+    if (made.index) geometry.setIndex(made.index);
+    for (const name of ["position", "normal"]) if (made.attributes[name]) geometry.setAttribute(name, made.attributes[name]);
+    const rows = new T.InstancedBufferAttribute(new Float32Array(form.slots.length), 1);
+    rows.setUsage(T.DynamicDrawUsage);
+    geometry.setAttribute("aSpRow", rows);
+    geometry.instanceCount = 0;
+    const from = many.material, material = from.clone();
+    material.onBeforeCompile = from.onBeforeCompile;
+    material.customProgramCacheKey = from.customProgramCacheKey;
+    const mesh = new T.Mesh(geometry, material);
+    for (const key of ["frustumCulled", "raycast", "renderOrder", "castShadow", "receiveShadow", "customDepthMaterial"]) mesh[key] = many[key];
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    mesh.userData.crowd = true;
+    group.add(mesh);
+    const crowd = { mesh, rows, from, n: 0 };
+    form.crowds.set(object, crowd);
+    return crowd;
+  }
+
+  /** Which bodies each crowd of a form draws (crowdOf): those whose pieces of its kind are at their lightest now. */
+  crowdRows(form) {
+    if (!form.crowds) return;
+    for (const crowd of form.crowds.values()) crowd.n = 0;
+    for (let slot = 0; slot < form.slots.length; slot += 1) for (const entry of form.tiers[slot]) if (entry.crowd && entry.shown === 0) entry.crowd.rows.array[entry.crowd.n++] = slot;
+    for (const crowd of form.crowds.values()) {
+      crowd.mesh.geometry.instanceCount = crowd.n;
+      crowd.mesh.visible = crowd.n > 0;
+      crowd.rows.needsUpdate = true;
+    }
+  }
+
+  /**
+   * The drawings of an object of a whole cell, lightest first, each with the length of the cell on the screen (in pixels)
+   * from which it is shown at the near level (VIEWER_AND_PACKAGER.md, section 19.12): the whole level (a body at most 125
+   * pixels long) shows the first, the motor level the last, the full drawing, and the near level the one its size on the
+   * screen asks for, so that a part's detail follows its size there. Null for an object drawn as it is at every level.
+   *  - many small pieces (the ribosomes: a few hundred and more): a four-faced form at the piece's own middle that covers
+   *    as much of the screen as the piece, on the mean over every way it is seen (its surface the piece's: a convex form's
+   *    mean shadow is a quarter of its surface), while a piece is under DETAIL.dot pixels across; an eight-faced one of
+   *    the same surface while it is under DETAIL.small, a twenty-faced one under DETAIL.round; the full piece above, so
+   *    that the cell reads in the same tone
+   *  - a tube (the chromosome): a quarter of its rings and three faces round, at its own width and path, while it is
+   *    under DETAIL.tube pixels across; the full tube above
+   *  - an object whose faces are much finer than a pixel at the whole level (the messenger threads, a few nanometres
+   *    across): not drawn while its faces are under DETAIL.fine pixels on the screen; drawn above
+   * Each made once with its slot, never at a frame.
+   */
+  detailOf(form, zone, object, many, slot) {
+    const made = (form.lightGeometries ??= new Map()), cell = form.layout.frame.long * new T.Vector3().setFromMatrixScale(zone.root.matrixWorld).x;
+    const scale = new T.Vector3().setFromMatrixScale(object.matrixWorld).x, g = object.geometry;
+    let kinds = made.get(object);
+    if (kinds === undefined) {
+      kinds = null;
+      const triangles = (g.index ? g.index.count : g.attributes.position.count) / 3, glass = [].concat(object.material)[0];
+      if (object.isMesh && !object.isInstancedMesh && (object.renderOrder === 6 || object.renderOrder === 7) && glass?.transparent && glass.side === T.DoubleSide) {
+        // The envelope's glass at the whole level (a body at most 125 pixels long): each of its three shells drawn from
+        // both sides in one pass, in a material of its own (envelopeOf), not in two, its back and then its front; near,
+        // each in its two passes as the Scope view draws it.
+        kinds = [{ geometry: g, material: "envelope", from: 0, lod: "whole" }, { geometry: null, from: 0, lod: "near" }];
+      } else if (object.isInstancedMesh && object.count >= 300) {
+        g.computeBoundingSphere();
+        const middle = g.boundingSphere.center, surface = surfaceOf(g), across = (2 * g.boundingSphere.radius * scale) / cell;
+        // A regular four-faced form of circumradius R has a surface of 8 R^2 / sqrt(3); an eight-faced one, 4 sqrt(3) R^2;
+        // a twenty-faced one, 9.5745 R^2.
+        kinds = [
+          { geometry: new T.TetrahedronGeometry(Math.sqrt((surface * Math.sqrt(3)) / 8), 0).translate(middle.x, middle.y, middle.z), from: 0, lod: "whole" },
+          { geometry: new T.OctahedronGeometry(Math.sqrt(surface / (4 * Math.sqrt(3))), 0).translate(middle.x, middle.y, middle.z), from: DETAIL.dot / across, lod: "between" },
+          { geometry: new T.IcosahedronGeometry(Math.sqrt(surface / 9.5745), 0).translate(middle.x, middle.y, middle.z), from: DETAIL.small / across, lod: "between" },
+          { geometry: null, from: DETAIL.round / across, lod: "near" },
+        ];
+      } else if (object.isMesh && g.type === "TubeGeometry" && triangles > 4000) {
+        const q = g.parameters, across = (2 * q.radius * scale) / cell;
+        kinds = [
+          { geometry: new T.TubeGeometry(q.path, Math.max(16, Math.round(q.tubularSegments / 4)), q.radius, 3, q.closed), from: 0, lod: "whole" },
+          { geometry: null, from: DETAIL.tube / across, lod: "near" },
+        ];
+      } else if (object.isMesh && triangles > 20000) {
+        const edge = (meanEdge(g) * scale) / cell;
+        if (edge * 125 < 1 / 4) kinds = [{ geometry: "none", from: 0, lod: null }, { geometry: null, from: DETAIL.fine / edge, lod: "near" }];
+      }
+      made.set(object, kinds);
+    }
+    return kinds && kinds.map((kind) => ({ mesh: kind.geometry === null ? many : kind.geometry === "none" ? null : this.lighter(kind.geometry, many, slot, kind.material === "envelope" ? this.envelopeOf(form, many.material) : many.material), from: kind.from, lod: kind.lod }));
+  }
+
+  /**
+   * A shell of a form's envelope at the whole level (detailOf): the shell's own material, placed as it is, both its
+   * sides drawn in one pass (three.js draws a see-through form seen from both sides in two, its back and then its front:
+   * at the whole level 203 draws of 328 on the public example's opening, and most of its frame,
+   * VIEWER_AND_PACKAGER.md, section 19.12), its colours set with the shell's own (dressed). One for every slot of the form.
+   */
+  envelopeOf(form, from) {
+    const glass = (form.envelope ??= new Map());
+    if (glass.has(from)) return glass.get(from);
+    const own = from.clone();
+    own.onBeforeCompile = from.onBeforeCompile;
+    own.customProgramCacheKey = from.customProgramCacheKey;
+    own.forceSinglePass = true;
+    glass.set(from, own);
+    return own;
+  }
+
+  /**
+   * A slot's hairs with a material of their own, whose strength follows the hairs' width on the screen (hairStrength,
+   * VIEWER_AND_PACKAGER.md, section 19.12): a hair is as wide as the species' file gives it, a fraction of a pixel on a
+   * whole cell, and drawn at a whole pixel's strength there each one gathered with the others into a halo stronger than
+   * the cell. Its colours are the form's hairs' own, set again with them (dressed).
+   */
+  hairOf(form, zone, object, many, slot) {
+    const from = object.material, own = from.clone();
+    own.onBeforeCompile = from.onBeforeCompile;
+    own.customProgramCacheKey = from.customProgramCacheKey;
+    many.material = own;
+    const cell = form.layout.frame.long * new T.Vector3().setFromMatrixScale(zone.root.matrixWorld).x, scale = new T.Vector3().setFromMatrixScale(object.matrixWorld).x;
+    const g = object.geometry, radius = g.parameters?.radiusTop ?? (g.computeBoundingBox(), Math.min(g.boundingBox.max.x - g.boundingBox.min.x, g.boundingBox.max.z - g.boundingBox.min.z) / 2);
+    (form.hairSlots ??= [])[slot] = { mesh: many, from, across: (2 * radius * scale) / cell, strength: 1 };
+  }
+
+  /**
+   * How strongly a slot's hairs are drawn (hairOf): as much of a pixel as a hair is wide on the screen there, at most a
+   * whole one (a hair a third of a pixel wide at a third of its strength), so that the hairs fade with distance and do
+   * not gather; full where nothing judged the body's size on a screen. Whether it changed.
+   */
+  hairStrength(form, slot, b) {
+    const hair = form.hairSlots?.[slot];
+    if (!hair) return false;
+    const pixels = b >= 0 && this.bodyPixels[b] > 0 ? this.bodyPixels[b] * form.shape.length_um * this.perMicron : Infinity;
+    const strength = Math.min(1, hair.across * pixels);
+    if (Math.abs(strength - hair.strength) < 0.01) return false;
+    hair.strength = strength;
+    hair.mesh.material.opacity = hair.from.opacity * strength;
+    return true;
+  }
+
+  /** A lighter drawing of `many` (an object of a slot's whole cell): `light`'s faces at this slot's row, with the full drawing's own pieces and colours (nothing of them copied). */
+  lighter(light, many, slot, material = many.material) {
+    const geometry = new T.BufferGeometry();
+    if (light.index) geometry.setIndex(light.index);
+    for (const [name, attribute] of Object.entries(light.attributes)) geometry.setAttribute(name, attribute);
+    geometry.setAttribute("aSpRow", new T.BufferAttribute(new Float32Array(light.attributes.position.count).fill(slot), 1));
+    const mesh = new T.InstancedMesh(geometry, material, 1);
+    mesh.instanceMatrix = many.instanceMatrix;
+    if (many.instanceColor) mesh.instanceColor = many.instanceColor;
+    mesh.count = many.count;
+    for (const key of ["frustumCulled", "raycast", "castShadow", "receiveShadow", "customDepthMaterial", "renderOrder", "visible"]) mesh[key] = many[key];
+    return mesh;
+  }
+
+  /**
+   * Which of a part's drawings (detailOf) a body at `level`, its cell `pixels` long on the screen, shows: the lightest at
+   * the whole level, the full one at the motor level and where nothing was judged on a screen (pixels not known), and at
+   * the near level the one its size asks for, the one shown kept until the size is clearly another's (DETAIL.give).
+   */
+  tierOf(entry, level, pixels) {
+    const last = entry.from.length - 1;
+    if (level <= 1) return 0;
+    if (level >= MOTOR_LEVEL || !(pixels > 0)) return last;
+    let k = 0;
+    for (let j = 1; j <= last; j += 1) if (pixels >= entry.from[j] * (j <= entry.shown ? 1 - DETAIL.give : 1 + DETAIL.give)) k = j;
+    return k;
+  }
+
+  /** Each part of a slot's whole cell drawn as body `b`'s level and size ask (tierOf), or none where `b` is -1: whether any changed (`always`: set again whatever was shown). */
+  showTiers(form, slot, b, always = false) {
+    const level = b >= 0 ? this.bodyLevel[b] : 0, pixels = b >= 0 ? this.bodyPixels[b] * form.shape.length_um * this.perMicron : 0;
+    let changed = false;
+    for (const entry of form.tiers[slot]) {
+      const k = b >= 0 ? this.tierOf(entry, level, pixels) : -1;
+      if (k === entry.shown && !always) continue;
+      changed ||= k !== entry.shown;
+      entry.shown = k;
+      // (The lightest of a kind drawn in a crowd for every body is not drawn by the slot: crowdRows.)
+      entry.meshes.forEach((mesh, j) => mesh && (mesh.visible = j === k && !(j === 0 && entry.crowd) && Boolean(mesh.userData.base)));
+    }
+    return changed;
+  }
+
+  /**
+   * At a frame whose levels did not change (BodyScene.fit): each body drawn near takes the drawings its size on the
+   * screen now asks for (showTiers). Whether any changed; nothing is made, and a body whose drawings stand is untouched.
+   */
+  detail() {
+    let changed = false;
+    for (const form of this.forms) {
+      let tiers = false;
+      for (let slot = 0; slot < form.slots.length; slot += 1) {
+        const b = form.slots[slot];
+        if (!(b >= 0 && this.bodyShown[b] === 1)) continue;
+        if (this.bodyLevel[b] > 1 && this.bodyLevel[b] < MOTOR_LEVEL) tiers = this.showTiers(form, slot, b) || tiers;
+        changed = this.hairStrength(form, slot, b) || changed; // its hairs as strong as they are wide on the screen
+      }
+      if (tiers) this.crowdRows(form);
+      changed ||= tiers;
+    }
+    return changed;
+  }
+
+
+  /**
+   * Far off: each cell in the tone a whole cell comes to on the screen just above the size where the level changes
+   * (FAR_TONE, measured; VIEWER_AND_PACKAGER.md, section 19.12), lit as the cell is: one solid form of its envelope's
+   * outside, as before, no longer in the membrane's teal, so that a body keeps its tone as it crosses that size. One
+   * form a body, as before: the far level costs what it did.
+   */
   buildSilhouette() {
     const group = this.innerOf("silhouette");
     for (const form of this.forms) {
       const { zone, ctx } = this.cellZone(form, "silhouette"), membrane = ctx.part("membrane");
-      membrane.add(new T.Mesh(shellSolid(form.layout, form.outermost), membrane.material({ hue: "bioMembrane", roughness: 0.35, rim: 0.5 })));
+      // Entered in the membrane's part, so that it fades with it where the other port carries a colour; its colour is set
+      // after the part's colours, in the page's theme (dressed); no rim, as a whole cell's middle has none.
+      const tone = membrane.material({ hue: null, roughness: 0.42, rim: 0 });
+      (this.farTones ??= []).push(tone);
+      membrane.add(new T.Mesh(shellSolid(form.layout, form.outermost), tone));
       this.drawMany(form, zone, group);
     }
     this.buildProxy();
@@ -557,7 +992,58 @@ export class RodBacterium extends BodyModel {
     line.raycast = noRaycast;
     this.lines = line;
     this.layer("lines").add(line);
+    // And each thread in its form (thread_forms.js), placed by its foot's frame: shown in place of the rigid line once the
+    // motors' turning is read (placed). The same rows, colours and shares as the rigid line's.
+    if (this.threadForm) {
+      const formed = this.threadForm.lineGeometry();
+      formed.setAttribute("aSpTint", this.tints);
+      formed.setAttribute("aSpShare", this.shares);
+      formed.setAttribute("aSpPart", new T.InstancedBufferAttribute(Float32Array.from({ length: this.count }, (_, p) => p), 1));
+      this.formLineMaterial = placed(this.threadForm.formed(new T.LineBasicMaterial({ transparent: true, color: 0xffffff, toneMapped: false })), this.threads, { tinted: true });
+      this.formLineMaterial.userData.base = LINE_BASE;
+      const formLine = new T.Line(formed, this.formLineMaterial);
+      formLine.frustumCulled = false;
+      formLine.raycast = noRaycast;
+      formLine.visible = false;
+      this.formLines = formLine;
+      this.layer("lines").add(formLine);
+      this.buildSheaths();
+    }
     this.wear();
+  }
+
+  /**
+   * The room each thread's helix turns in, about its centreline as it is drawn (thread_forms.js, `sheath`): where a thread
+   * in its forms turns too fast to be followed, this stands in its place, faded in by the lens's sharpness for the part as
+   * the view's swept form is for a rigid thread (whose swept form stands about the part's axis, which a thread in the bundle
+   * has left). One form, an instance for each thread shown so, first to last; clear glass in the thread's own colour.
+   */
+  buildSheaths() {
+    if (this.sheaths || !this.threadForm) return;
+    const P = this.count, geometry = this.threadForm.tubeGeometry(8);
+    this.sheathRows = new Placings(P);
+    this.sheathTints = new T.InstancedBufferAttribute(new Float32Array(3 * P), 3).setUsage(T.DynamicDrawUsage);
+    this.sheathShares = new T.InstancedBufferAttribute(new Float32Array(P), 1).setUsage(T.DynamicDrawUsage);
+    this.sheathPart = new T.InstancedBufferAttribute(new Float32Array(P), 1).setUsage(T.DynamicDrawUsage);
+    geometry.setAttribute("aSpTint", this.sheathTints);
+    geometry.setAttribute("aSpShare", this.sheathShares);
+    geometry.setAttribute("aSpPart", this.sheathPart);
+    const material = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0, transparent: true, opacity: SHEATH_GLASS, depthWrite: false, side: T.DoubleSide });
+    material.userData.base = SHEATH_GLASS;
+    // A thin wall: seen most where the line of sight grazes it, a fifth of that where it looks straight through.
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", "float spFacing = abs(dot(normalize(normal), normalize(vViewPosition)));\ndiffuseColor.a *= mix(0.2, 1.0, pow(1.0 - spFacing, 2.0));\n#include <opaque_fragment>");
+    };
+    material.customProgramCacheKey = () => "cells-sheath-wall";
+    this.sheathMaterial = placed(this.threadForm.formed(material, { sheath: true }), this.sheathRows, { tinted: true });
+    const mesh = new T.InstancedMesh(geometry, this.sheathMaterial, 1);
+    mesh.instanceMatrix = new T.InstancedBufferAttribute(new T.Matrix4().toArray(new Float32Array(16)), 16, false, P);
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    mesh.raycast = noRaycast;
+    mesh.visible = false;
+    this.sheaths = mesh;
+    this.root.add(mesh);
   }
 
   /** Each thread as a tube to scale: one form, an instance for every thread. */
@@ -579,6 +1065,28 @@ export class RodBacterium extends BodyModel {
     tubes.raycast = noRaycast;
     this.tubes = tubes;
     this.layer("tubes").add(tubes);
+    // And each thread in its form, a tube to scale moved onto it on the graphics card: the same rows (its foot's frame), its
+    // part read by `aSpPart` (the rows are packed first to last).
+    if (this.threadForm) {
+      const formed = this.threadForm.tubeGeometry(6);
+      formed.setAttribute("aSpTint", this.tubeTints);
+      formed.setAttribute("aSpShare", this.tubeShares);
+      this.tubePart = new T.InstancedBufferAttribute(new Float32Array(this.count), 1).setUsage(T.DynamicDrawUsage);
+      formed.setAttribute("aSpPart", this.tubePart);
+      const glass = cellContext(this.hostOf(this.forms[0]), zone).neutral({ ...THREAD_GLASS });
+      zone.neutrals.splice(zone.neutrals.indexOf(glass), 1);
+      glass.color.set(0xffffff);
+      glass.userData.base = THREAD_GLASS.opacity;
+      this.formTubeMaterial = placed(this.threadForm.formed(glass), this.tubeRows, { tinted: true });
+      const formTubes = new T.InstancedMesh(formed, this.formTubeMaterial, 1);
+      formTubes.instanceMatrix = new T.InstancedBufferAttribute(new T.Matrix4().toArray(new Float32Array(16)), 16, false, this.count);
+      formTubes.count = 0;
+      formTubes.frustumCulled = false;
+      formTubes.raycast = noRaycast;
+      formTubes.visible = false;
+      this.formTubes = formTubes;
+      this.layer("tubes").add(formTubes);
+    }
     this.wear();
   }
 
@@ -623,7 +1131,10 @@ export class RodBacterium extends BodyModel {
    */
   buildProxy() {
     if (this.rooms) return;
-    const unseen = (this.unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    // What a press finds the bodies and the threads' rooms by draws nothing, and is not drawn at all (a material not
+    // visible is left out of every frame, and a press's ray still meets it): drawn with no colour and no depth, it cost
+    // 8 draws and 175,232 triangles a frame at 32 bodies for no mark (VIEWER_AND_PACKAGER.md, section 19.12).
+    const unseen = (this.unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, visible: false }));
     for (const form of this.forms) {
       const proxy = pressable(shellSolid(form.layout, form.outermost), unseen, form.bodies.length);
       proxy.userData.pick = (hit) => (Number.isInteger(hit?.instanceId) && hit.instanceId < form.bodies.length ? (this.pick?.(this.bindings[form.bodies[hit.instanceId]].body.entity) ?? null) : null);
@@ -641,7 +1152,12 @@ export class RodBacterium extends BodyModel {
     // machine on the ray (roomGivesWay). Where the machine is drawn, the thread is outlined as it is drawn there, a tube to
     // scale (ownHull "thread"), and not by its room.
     rooms.userData.pickFilter = (hit) => !(Number.isInteger(hit?.instanceId) && hit.instanceId < this.count && this.roomGivesWay(hit, hit.instanceId));
-    rooms.userData.outlineSkip = (k) => k < this.count && this.atMotor(this.partBody[k]);
+    // In their forms the threads have left their parts' axes: a press finds each by the room its helix turns in about its
+    // own centreline as it is drawn now (formsRaycast), and each is outlined by its own form (ownHull "thread"), not by
+    // this room about its part's axis.
+    const plain = rooms.raycast.bind(rooms);
+    rooms.raycast = (caster, out) => (this.formsLive && this.threadForm ? this.formsRaycast(rooms, caster, out) : plain(caster, out));
+    rooms.userData.outlineSkip = (k) => (this.formsLive && Boolean(this.threadForm)) || (k < this.count && this.atMotor(this.partBody[k]));
     rooms.userData.modelParts = true;
     this.roomLocal = new T.Matrix4().makeTranslation(0, long - height / 2, 0).toArray(new Float64Array(16));
     this.rooms = rooms;
@@ -683,12 +1199,12 @@ export class RodBacterium extends BodyModel {
       });
       // Its hairs, all over it: kept, to be found by a press as the picture's own.
       const hairs = [], gap = (name) => form.shells.find((shell) => shell.name === name)?.gap ?? 0;
-      const env = { frame, u: frame.u, real: true, cut: above, parts, random: seeded(4203), skinAt: layout.skinAt, instanced, shells: { wallGap: gap("wall"), outerGap: gap("outer") }, thinnest: 0, clear: [], clearBy: 0, glass: (options) => ctx.neutral(options), line: (options) => ctx.neutralLine(options), fan, add: (object) => (hairs.push(object), ctx.illustrate(object)) };
+      const env = { frame, u: frame.u, real: true, cut: above, parts, random: seeded(4203), skinAt: layout.skinAt, instanced, shells: { wallGap: gap("wall"), outerGap: gap("outer") }, thinnest: 0, clear: [], clearBy: 0, glass: (options) => paleHair(ctx.neutral({ ...options, glass: 0 })), line: (options) => ctx.neutralLine(options), fan, add: (object) => (hairs.push(object), ctx.illustrate(object)) };
       for (const spec of params.hairs) APPENDAGES.pilus(env, spec, null);
       // A drawing of the whole cell for each of the few bodies near enough to be drawn whole (slots).
+      form.hairObjects = hairs; // and the forms they are drawn with, for the outline (ownMatrices) and their strength (hairOf)
       for (let slot = 0; slot < form.slots.length; slot += 1) this.drawMany(form, zone, group, slot);
       form.hairs = this.hairSegments(form, hairs);
-      form.hairObjects = hairs; // and the forms they are drawn with, for the outline (ownMatrices)
     }
     // The foot of each thread on its mount, where the species' file names a machine there: the Scope view's plain drum.
     if (params.flagellum.base) {
@@ -829,8 +1345,20 @@ export class RodBacterium extends BodyModel {
    * Whether thread p, as it is drawn (its middle line, `threadLine`, a tube of the thread's own radius, begun above the
    * machine where one is drawn at its foot), lies on the ray from `origin` along `direction` (in the world) nearer than
    * `before`. `object` is the room's mesh, whose world the threads are placed in. Nothing is made but the matrices once.
+   * In their forms: the thread's own helix as drawn now (thread_forms.js `nearest`), within its own radius, not its room.
    */
   threadOnRay(object, p, origin, direction, before) {
+    if (this.formsLive && this.threadForm) {
+      const b = this.partBody[p];
+      if (!this.bodyShown[b] || !this.partShown[p]) return false;
+      const row = (this.formRow ??= new Float64Array(16)), whole = (this.formWhole ??= new T.Matrix4()), inverse = (this.formInverse ??= new T.Matrix4());
+      multiplyInto(row, 0, this.bodyMatrices, 16 * b, this.footLocal, 16 * p);
+      whole.copy(object.matrixWorld).multiply((this.formPlacing ??= new T.Matrix4()).fromArray(row));
+      inverse.copy(whole).invert();
+      const local = (this.formRay ??= new T.Ray()).set(origin, direction).applyMatrix4(inverse), found = this.threadForm.nearest(p, local.origin, local.direction);
+      if (found.t === Infinity || found.distance > this.thread.radius) return false;
+      return origin.distanceTo(local.at(found.t, (this.formOn ??= new T.Vector3())).applyMatrix4(whole)) < before;
+    }
     const row = (this.threadRow ??= new Float64Array(16));
     multiplyInto(row, 0, this.partMatrices, 16 * p, this.threadLocal, 16 * p);
     const start = this.atMotor(this.partBody[p]) ? this.threadStart(p) : 0;
@@ -843,6 +1371,60 @@ export class RodBacterium extends BodyModel {
       if (origin.distanceTo(ray.at(t, at).applyMatrix4(whole)) < before) return true;
     }
     return false;
+  }
+
+  /**
+   * Where a ray (in the world `object` stands in) first meets the room thread p's helix turns in, about its centreline as
+   * it is drawn at the frame last placed (its weight in the bundle, the bundle's end, where it begins: its row of the forms'
+   * state): { distance, point } along the ray, or a distance of Infinity. Nothing is made but the matrices, once.
+   */
+  formsMeet(object, p, ray) {
+    const found = (this.metForm ??= { distance: Infinity, point: new T.Vector3() }), data = this.threadForm.stateData, o = 16 * p;
+    found.distance = Infinity;
+    const b = this.partBody[p];
+    if (!this.bodyShown[b] || !this.partShown[p]) return found;
+    const row = (this.formRow ??= new Float64Array(16)), whole = (this.formWhole ??= new T.Matrix4()), inverse = (this.formInverse ??= new T.Matrix4()), local = (this.formRay ??= new T.Ray());
+    multiplyInto(row, 0, this.bodyMatrices, 16 * b, this.footLocal, 16 * p);
+    whole.copy(object.matrixWorld).multiply((this.formPlacing ??= new T.Matrix4()).fromArray(row));
+    inverse.copy(whole).invert();
+    local.copy(ray).applyMatrix4(inverse);
+    const t = this.threadForm.raycast(p, local.origin, local.direction, data[o + 1], data[o + 2], data[o + 3], data[o + 13] + this.thread.radius);
+    if (t === Infinity) return found;
+    local.at(t, found.point).applyMatrix4(whole);
+    found.distance = ray.origin.distanceTo(found.point);
+    return found;
+  }
+
+  /**
+   * A press on the threads in their forms: of the threads whose room (the room their helix turns in about their own
+   * centreline, formsMeet) the ray meets, the first along the ray that the ray passes through as it is drawn (within the
+   * thread's own width of its helix as drawn now, thread_forms.js `nearest`); where it passes through none, the one drawn
+   * nearest the ray as it is seen (how near it comes over how far along the ray). Its hit stands on the ray, where the ray
+   * comes nearest the thread, by its part's number: as a hit on the room about a part's axis does, so that the room gives
+   * way to a machine on the same ray (roomGivesWay) by the same rule. Threads in a bundle share its room: the one whose
+   * own helix the press meets is what was pressed.
+   */
+  formsRaycast(object, caster, out) {
+    if (!this.root.visible) return;
+    let best = -1, score = Infinity, distance = Infinity;
+    const local = (this.pressRay ??= new T.Ray()), whole = (this.pressWhole ??= new T.Matrix4()), inverse = (this.pressInverse ??= new T.Matrix4()), row = (this.pressRow ??= new Float64Array(16));
+    const point = (this.pressPoint ??= new T.Vector3()), kept = (this.pressKept ??= new T.Vector3()), column = (this.pressColumn ??= new T.Vector3());
+    for (let p = 0; p < this.count; p += 1) {
+      const met = this.formsMeet(object, p, caster.ray);
+      if (met.distance === Infinity || met.distance < caster.near || met.distance > caster.far) continue;
+      multiplyInto(row, 0, this.bodyMatrices, 16 * this.partBody[p], this.footLocal, 16 * p);
+      whole.copy(object.matrixWorld).multiply((this.pressPlacing ??= new T.Matrix4()).fromArray(row));
+      inverse.copy(whole).invert();
+      local.copy(caster.ray).applyMatrix4(inverse);
+      const found = this.threadForm.nearest(p, local.origin, local.direction), scale = column.setFromMatrixColumn(whole, 0).length();
+      if (found.t === Infinity) continue;
+      // The point of the ray nearest the thread (its point on the thread, carried back onto the ray).
+      caster.ray.closestPointToPoint(local.at(found.t, point).applyMatrix4(whole), point);
+      // Through it (scored naught, and the nearest along the ray of those), else how near it is seen.
+      const along = caster.ray.origin.distanceTo(point), seen = found.distance <= this.thread.radius ? 0 : (found.distance * scale) / Math.max(along, 1e-12);
+      if (seen < score || (seen === score && along < distance)) (score = seen), (best = p), (distance = along), kept.copy(point);
+    }
+    if (best >= 0 && distance >= caster.near && distance <= caster.far) out.push({ distance, point: kept.clone(), object, instanceId: best });
   }
 
   // ------------------------------------------------------------ placing
@@ -913,8 +1495,12 @@ export class RodBacterium extends BodyModel {
           form.wholePlacings.set(slot, scratch);
           whole += 1;
         } else form.wholePlacings.hide(slot);
-        for (const many of form.wholeSets[slot]) many.visible = shown && many.userData.base;
+        // Each part by the body's level and its size on the screen (showTiers); an object with one drawing, at every level.
+        for (const many of form.wholeSets[slot]) if (many.userData.lod === undefined) many.visible = shown && many.userData.base;
+        this.showTiers(form, slot, shown ? b : -1, true);
+        this.hairStrength(form, slot, shown ? b : -1);
       }
+      this.crowdRows(form);
       // A level in each body's cytoplasm, filled to its share of the scale, in its colour.
       let filled = 0;
       for (let j = 0; j < bodies.length; j += 1) {
@@ -948,7 +1534,12 @@ export class RodBacterium extends BodyModel {
       }
     }
     const rooms = this.rooms?.instanceMatrix.array ?? null, tints = this.tints.array, shares = this.shares.array, markShares = this.markShares.array;
-    let feet = 0, tubes = 0, lines = 0, motors = 0;
+    // The threads in their forms, once the motors' turning is read: each placed by its foot's frame, its turn and its form
+    // in its row of the forms' state (thread_forms.js), the rigid line and tube not drawn; else as before.
+    const live = this.formsLive && Boolean(this.threadForm);
+    if (this.formLines) (this.formLines.visible = live), (this.lines.visible = !live);
+    if (this.formTubes) (this.formTubes.visible = live), (this.tubes.visible = !live);
+    let feet = 0, tubes = 0, lines = 0, motors = 0, sheaths = 0;
     for (let p = 0; p < this.count; p += 1) {
       const b = partBody[p], motor = this.atMotor(b);
       if (!bodyShown[b]) {
@@ -979,6 +1570,24 @@ export class RodBacterium extends BodyModel {
       multiplyInto(scratch, 0, partMatrices, 16 * p, this.threadLocal, 16 * p);
       // At the machine's level the thread begins where the machine's turning line ends: its row moved along its own +y.
       const start = motor ? this.threadStart(p) : 0;
+      if (live) {
+        // Its turn about its own axis: the part's own frame as the reader composes it (the recorded angle) against its
+        // foot's, taken in 64 bits and within a turn: its thread's frame is its foot's turned about +y by it. The row is the
+        // foot's frame; the bundle's end and the thread's weight in it, the body's and its own (written by the view).
+        multiplyInto(scratch, 16, bodyMatrices, 16 * b, this.footLocal, 16 * p);
+        const turn = Math.atan2(-(scratch[0] * scratch[24] + scratch[1] * scratch[25] + scratch[2] * scratch[26]), scratch[0] * scratch[16] + scratch[1] * scratch[17] + scratch[2] * scratch[18]);
+        const end = this.bodyEnd[b], state = this.formStates[p], sheath = this.partShare[p] < 0.999 ? 1 - this.partShare[p] : 0;
+        this.threadForm.write(p, turn, Math.abs(end) * state.join, end < 0 ? -1 : 1, start, state, sheath);
+        for (let n = 0; n < 16; n += 1) scratch[n] = scratch[16 + n];
+        if (sheath > 0 && this.sheaths) {
+          this.sheathRows.set(sheaths, scratch);
+          if (start) for (let n = 0; n < 3; n += 1) this.sheathRows.data[16 * sheaths + 12 + n] += start * scratch[4 + n];
+          for (let n = 0; n < 3; n += 1) this.sheathTints.array[3 * sheaths + n] = tints[3 * p + n];
+          this.sheathShares.array[sheaths] = sheath;
+          this.sheathPart.array[sheaths] = p;
+          sheaths += 1;
+        }
+      }
       // A tube where its body is near (first to last, its tone and share with it), else a line.
       if (bodyLevel[b] >= 2) {
         this.threads.hide(p);
@@ -986,6 +1595,7 @@ export class RodBacterium extends BodyModel {
         if (start) for (let n = 0; n < 3; n += 1) this.tubeRows.data[16 * tubes + 12 + n] += start * scratch[4 + n];
         for (let n = 0; n < 3; n += 1) this.tubeTints.array[3 * tubes + n] = tints[3 * p + n];
         this.tubeShares.array[tubes] = shares[p];
+        if (this.tubePart) this.tubePart.array[tubes] = p;
         tubes += 1;
       } else (this.threads.set(p, scratch), (lines += 1));
       if (rooms) {
@@ -1000,6 +1610,18 @@ export class RodBacterium extends BodyModel {
     this.threads.upload();
     this.tubeRows.upload();
     this.tubeTints.needsUpdate = this.tubeShares.needsUpdate = true;
+    if (live) {
+      this.threadForm.upload();
+      if (this.tubePart) this.tubePart.needsUpdate = true;
+    }
+    if (this.sheaths) {
+      this.sheaths.count = live ? sheaths : 0;
+      this.sheaths.visible = live && sheaths > 0;
+      if (live && sheaths) {
+        this.sheathRows.upload();
+        this.sheathTints.needsUpdate = this.sheathShares.needsUpdate = this.sheathPart.needsUpdate = true;
+      }
+    }
     this.motorsDrawn = motors;
     if (motors) {
       this.motorFeet.upload();
@@ -1009,6 +1631,7 @@ export class RodBacterium extends BodyModel {
     for (const mesh of this.motorMeshes) mesh.count = motors;
     if (this.drums) this.drums.count = feet;
     if (this.tubes) this.tubes.count = tubes;
+    if (this.formTubes) this.formTubes.count = tubes;
     if (this.rooms) {
       this.rooms.instanceMatrix.needsUpdate = true;
       this.rooms.boundingSphere = null; // as the envelopes'
@@ -1188,7 +1811,8 @@ export class RodBacterium extends BodyModel {
       tints[3 * p] = from ? from.r : this.tintRgb[3 * p];
       tints[3 * p + 1] = from ? from.g : this.tintRgb[3 * p + 1];
       tints[3 * p + 2] = from ? from.b : this.tintRgb[3 * p + 2];
-      shares[p] = this.partShare[p];
+      // A thread in its forms too fast to be followed stays drawn softly at its angle at that instant, in its shell (section 19.11).
+      shares[p] = this.formsLive && this.threadForm ? Math.max(this.partShare[p], SOFT_THREAD) : this.partShare[p];
     }
     this.tints.needsUpdate = true;
     this.shares.needsUpdate = true;
@@ -1198,7 +1822,7 @@ export class RodBacterium extends BodyModel {
   /** The threads' materials as the port's share has it, and the tones of their own dress and of no value, from the palette. */
   wear() {
     const port = this.shareOf("turning");
-    for (const material of [this.lineMaterial, this.tubeMaterial]) if (material) material.opacity = material.userData.base * port;
+    for (const material of [this.lineMaterial, this.tubeMaterial, this.formLineMaterial, this.formTubeMaterial, this.sheathMaterial]) if (material) material.opacity = material.userData.base * port;
     if (this.palette) this.ghost.set(this.palette.ghost || "#8a94a0");
     this.blank.set(BLANK[this.dark ? "dark" : "light"][0]);
     // The machine's parts: each role's colour in the page's palette, faint as the threads are while the body's place carries a colour.
@@ -1213,11 +1837,13 @@ export class RodBacterium extends BodyModel {
   /**
    * The envelopes while a quantity of the body colours them: each body's outside as one surface in the illustration's
    * finish (spatial_finish.js), which shows the colour as the legend gives it and, with no value, the look of no value.
-   * The cell under it is not drawn meanwhile: the skin is opaque. Made when first wanted, for each form.
+   * The cell under it is drawn meanwhile, seen through the skin, which tints it (SEE.tint). Made when first wanted, for each form.
    */
   wearSkin() {
     const shown = this.carrier === "body" && this.skinned;
-    for (const group of this.inners) group.visible = !shown;
+    // The cell stays drawn under its skin, which tints it (SEE.tint): the colour reads, and what is inside is seen through
+    // it (VIEWER_AND_PACKAGER.md, section 19.12; the skin was opaque, and hid the cell, before).
+    for (const group of this.inners) group.visible = true;
     for (const form of this.forms) {
       if (shown && !form.skins) form.skins = this.makeSkins(form);
       if (!form.skins) continue;
@@ -1236,7 +1862,8 @@ export class RodBacterium extends BodyModel {
         look[4 * v + 3] = spacing;
       }
       geometry.setAttribute("aSpLook", new T.BufferAttribute(look, 4));
-      const mesh = pressable(geometry, finishMaterial("illustrated", { numbers: this.dress.numbers ?? null, dark: this.dark }), form.bodies.length);
+      const mesh = pressable(geometry, finishMaterial("illustrated", { numbers: this.dress.numbers ?? null, dark: this.dark, see: "tint" }), form.bodies.length);
+      mesh.renderOrder = 8; // over the cell's own glass (its shells, 6 and 7), as a tint of it
       mesh.raycast = noRaycast;
       mesh.castShadow = mesh.receiveShadow = true;
       if (!blank) mesh.setColorAt(0, this.colour.set(0xffffff));
@@ -1265,6 +1892,41 @@ export class RodBacterium extends BodyModel {
 
   dressed() {
     super.dressed();
+    for (const material of this.farTones ?? []) material.color.set(FAR_TONE[this.dark ? "dark" : "light"]); // after the part's own colours
+    // Each crowd of small pieces (crowdOf) as its pieces' own material now is.
+    for (const form of this.forms) {
+      for (const crowd of form.crowds?.values() ?? []) {
+        const own = crowd.mesh.material, from = crowd.from;
+        own.color.copy(from.color);
+        own.emissive?.copy(from.emissive);
+        own.opacity = from.opacity;
+        own.transparent = from.transparent;
+        own.depthWrite = from.depthWrite;
+      }
+    }
+    // Each shell of a form's envelope at the whole level (envelopeOf) as the shell's own material now is.
+    for (const form of this.forms) {
+      for (const [from, own] of form.envelope ?? []) {
+        own.color.copy(from.color);
+        own.emissive?.copy(from.emissive);
+        own.transparent = from.transparent;
+        own.depthWrite = from.depthWrite;
+        own.opacity = from.opacity;
+        own.visible = from.visible;
+      }
+    }
+    // Each slot's hairs (hairOf) as the form's hairs now are, at their strength on the screen.
+    for (const form of this.forms) {
+      for (const hair of form.hairSlots ?? []) {
+        if (!hair) continue;
+        const own = hair.mesh.material, from = hair.from;
+        own.color.copy(from.color);
+        own.emissive.copy(from.emissive);
+        own.transparent = true;
+        own.depthWrite = from.depthWrite;
+        own.opacity = from.opacity * hair.strength;
+      }
+    }
     this.wear();
     for (const form of this.forms) if (form.skins) for (const mesh of [form.skins.valued, form.skins.blank]) setTheme(mesh.material, this.dark);
   }
@@ -1316,6 +1978,49 @@ export class RodBacterium extends BodyModel {
     };
   }
 
+  /**
+   * What the model says of its threads' forms and the bundle (section 19): { live, size, choices, unrecorded, legend, why }.
+   * `why`, where the threads are the rigid helix, says why (the visitor asked for it, or the species' file gives no forms);
+   * `live` whether the forms are drawn now (the motors' turning read).
+   */
+  formsSays() {
+    const file = this.params.species.label, sourced = (keys) => {
+      const names = (keys ?? []).map((key) => cite(this.params.sources[key])).filter(Boolean);
+      return names.length ? ` (${names.join("; ")})` : "";
+    };
+    const filament = this.filament;
+    if (!filament) {
+      const given = Boolean(filamentOf(this.params.flagellum, 1));
+      // The legend keeps to a line where the file gives no forms (why the threads are rigid); where the visitor chose them
+      // rigid, the card's "Threads" says so and the legend is as it was before the forms.
+      return { live: false, why: given ? "the visitor asked for the threads rigid, as the run turns them" : `the species' file of ${file} gives no forms for its flagella`, size: null, choices: null, unrecorded: null, legend: given ? null : `Threads: rigid: the species' file of ${file} gives no forms for its flagella, so each is the one helix of before, turned by its part's recorded angle.` };
+    }
+    const um = (value) => `${Number((value / this.perMicron).toPrecision(3))} µm`, formWords = (form) => `${form.label}, ${form.hand > 0 ? "right" : "left"}-handed, of helical radius ${um(form.radius)} and pitch ${um(form.pitch)}${sourced(form.sources)}`;
+    const swim = filament.forms[filament.swims.form], reversed = filament.reversed.forms.map((k) => filament.forms[k].label), { leave, dwell, join, basis } = filament.changes;
+    const sense = filament.swims.sense > 0 ? "counter-clockwise" : "clockwise";
+    const times = `a change from the swimming form takes ${leave} s, a reversed form stands ${dwell} s before the next, and the change back takes ${join} s${sourced(filament.changes.sources)}${basis === "assumed" ? ": a model's own assumption in that paper, not a measurement" : ""}`;
+    return {
+      live: this.formsLive,
+      why: null,
+      size: ["Its threads' forms", `From the species' file, the picture's own: ${filament.forms.map(formWords).join("; ")}. While its motor turns ${sense} seen from the thread's far end, the way ${file} swims${sourced(filament.swims.sources)}, a thread is ${swim.label}; turning the other way it becomes ${reversed.join(", then ")}${sourced(filament.reversed.sources)}; ${times}. Its hook is ${Number(filament.hook.nm.toPrecision(3))} nm long${sourced(filament.hook.sources)}.`],
+      choices: [
+        `Each thread's form follows its motor's turning, which the run records by the part's angle and nothing more: ${swim.label} while the motor turns the way ${file} swims (${sense} seen from the thread's far end), ${reversed.join(", then ")} while it turns the other way, and as it stood while it stands still. The forms, their sizes and their hands are the species' file's; the run records none of them.`,
+        `A change of form runs from the foot to the tip over the file's time for it, and only while the motor turns; where changes overlap, at most three forms are drawn along a thread, and the thread's axis does not bend where two forms meet (the real filament does). How long a change takes is ${basis === "assumed" ? "a model's own assumption in the file's source" : "the file's"}, not the run's.`,
+        `The threads whose motors turn the way ${file} swims are drawn in a bundle behind the body, behind the end of the rod opposite the way the run records the body moving over the last ${join} s (where it does not move, the end its parts lean to); each bends at its hook, runs back along the rod and joins the line of its axis past its end. A thread whose motor reverses leaves the bundle, and when the motors stop the threads relax out of it. The bundle is the picture's own rule: the run records none of it.`,
+        "Each thread in the bundle is still turned by its own part's recorded angle, about its own centreline: the threads are not made to turn together, and nothing keeps them apart, so two may pass through one another.",
+        `Where a thread turns too fast to be followed (at true speed, most often), it is drawn softly at its angle at that instant, inside a faint shell where its helix turns, as a long exposure would show it, faded in as the turning quickens, so that nothing jumps: the picture's own.`,
+      ],
+      unrecorded: "each thread's form, the bend at its hook, the bundle and how long a change of form takes",
+      // In a sentence, short enough that a phone's opened legend still leaves the model's words in view: the legend's note
+      // says already that the run records each part's angle and that each thread is turned by it; the forms, their
+      // sizes, sources and times are in a turning part's panel. Until the motors' turning is read the threads are rigid,
+      // and the legend says nothing of forms.
+      // (No longer: on a phone's opened legend a line more, from as few as seven letters more, stands it over the picture's
+      // words at the window's top. That a thread too thin to see is drawn a pixel wide is said in a part's panel, choices.)
+      legend: this.formsLive ? "Each thread's form, hook, bundle, blur: the picture's own." : null,
+    };
+  }
+
   says() {
     const { params, bindings, thread, forms } = this, first = bindings[0], unit = first.unit, per = this.perMicron, file = params.species.label;
     const sourced = (keys) => {
@@ -1342,27 +2047,35 @@ export class RodBacterium extends BodyModel {
       ...(params.parts.ribosomes ? [["Its ribosomes", `${params.parts.ribosomes.toLocaleString("en-US")}, the file's count${params.parts.ribosome ? `, each as the two subunits the viewer measured from the Protein Data Bank's entry ${params.parts.ribosome.entry}` : ""}; where each lies is the picture's choice.`]] : []),
       ...(params.parts.chromosome_kbp ? [["Its chromosome", `One closed thread through the cell's middle, for the ${params.parts.chromosome_kbp.toLocaleString("en-US")} kbp the file gives: its width, its length and how it winds are the picture's choice.`]] : []),
     ];
-    const cited = [...new Set([...(params.shapeSources ?? []), ...(params.parts.envelope?.sources ?? []), ...(spec.sources ?? []), ...params.hairs.flatMap((hair) => hair.sources ?? []), ...(params.parts.ribosome?.sources ?? [])])];
+    const cited = [...new Set([...(params.shapeSources ?? []), ...(params.parts.envelope?.sources ?? []), ...(spec.sources ?? []), ...(this.filament?.sources ?? []), ...params.hairs.flatMap((hair) => hair.sources ?? []), ...(params.parts.ribosome?.sources ?? [])])];
     const leaving = declared ? "along the axis its part turns about, the way the run's entry says it leaves the rod" : "along the axis its part turns about, on the side of its mount that faces away from the rod";
-    const states = this.turning.some((part) => part.state), motor = this.motorSays();
+    const states = this.turning.some((part) => part.state), motor = this.motorSays(), shaped = this.formsSays();
+    // The threads in their forms once the motors' turning is read (section 19); else the rigid helix, said as before.
+    const live = shaped.live && shaped.choices;
+    const rigid = [
+      `Each thread stands straight out ${leaving}, as one rigid helix: it does not bend at a hook, trail behind the cell or join a bundle. The run records none of that.`,
+      "A thread whose part is recorded as turning the other way is the same helix turned the other way: the run records no change of its form.",
+      "How a thread waves is the Scope view's choice, and so is the hand of its helix: no source of the species' file states one.",
+    ];
     return {
       species: file,
       label: `${file}, a ${this.constructor.label}`,
       form: `The viewer's model of ${file}, a ${this.constructor.label}: the cell its Scope view draws, whole and to scale.`,
       moved: B > 1 ? `The run records where each of its ${B} rods is and how it is turned, and the angle${states ? " and the state" : ""} of each of their ${n} turning parts: each thread is turned by its part's angle, by the amount recorded and no more.` : `The run records where the rod is and how it is turned, and the angle${states ? " and the state" : ""} of each of its ${n} turning ${n === 1 ? "part" : "parts"}: each thread is turned by its part's angle, by the amount recorded and no more.`,
-      sizes: motor ? [...sizes, motor.size] : sizes,
+      sizes: [...sizes, ...(shaped.size ? [shaped.size] : []), ...(motor ? [motor.size] : [])],
       // What the run did not record, and so is an illustration (answer 4): each said, and marked so by the view.
-      unrecorded: ["its envelope's wall and outer membrane", ...(params.parts.ribosomes ? ["its ribosomes"] : []), ...(params.parts.chromosome_kbp ? ["its chromosome"] : []), ...(params.hairs.length ? ["its hairs"] : []), "each thread's form, length and width", ...(motor ? [motor.unrecorded] : params.flagellum.base ? ["the drum at each thread's foot"] : [])],
+      unrecorded: ["its envelope's wall and outer membrane", ...(params.parts.ribosomes ? ["its ribosomes"] : []), ...(params.parts.chromosome_kbp ? ["its chromosome"] : []), ...(params.hairs.length ? ["its hairs"] : []), "each thread's form, length and width", ...(shaped.unrecorded ? [shaped.unrecorded] : []), ...(motor ? [motor.unrecorded] : params.flagellum.base ? ["the drum at each thread's foot"] : [])],
       choices: [
-        `Each thread stands straight out ${leaving}, as one rigid helix: it does not bend at a hook, trail behind the cell or join a bundle. The run records none of that.`,
-        "A thread whose part is recorded as turning the other way is the same helix turned the other way: the run records no change of its form.",
-        "How a thread waves is the Scope view's choice, and so is the hand of its helix: no source of the species' file states one.",
+        // Rigid (the visitor's choice, or a file with no forms: the legend's line says which), or until the motors' turning is read.
+        ...(live ? shaped.choices : [...rigid, ...(shaped.choices ? ["The motors' turning is being read: until it is, each thread is drawn as one rigid helix."] : [])]),
         "Until a thread to scale would be about a pixel and a half wide on the screen, it is drawn as a line one pixel wide, which is wider than it is.",
         ...(placedHere ? [entriesPlace ? `The run's entries say that the feet of ${placedHere === n ? "its turning parts" : `${placedHere} of its ${n} turning parts`} are the model's to place: the run records that each such part turns and by how much, and not where it stands on the rod. The model puts each such thread's foot at the point of the rod's surface nearest the mount the run declares, and the thread stands there as every thread does. A mount the run states is never moved.` : `The run declares ${placedHere === n ? "the mounts of its turning parts" : `the mounts of ${placedHere} of its ${n} turning parts`} as illustrations: it records that each such part turns and by how much, and not where the part stands on the rod. The model puts each such thread's foot at the point of the rod's surface nearest the mount the run declares, and the thread stands there as every thread does. A mount the run records is never moved.`] : []),
         ...(motor ? motor.choices : []),
       ],
       // For the legend, in a line: the machine at each foot, as it is drawn or why it is not (null where no foot is drawn).
       machine: motor ? motor.legend : params.flagellum.base ? `At each thread's foot the machine is drawn as a plain drum: ${this.machineWhy() ?? "the picture's own"}.` : null,
+      // For the legend, in a line: the threads' forms and the bundle, whose they are; or why the threads are rigid.
+      threads: shaped.legend,
       // For the legend, in a line: that the run's mounts are schematic and where the model put the feet; null where every mount is stated.
       mounts: placedHere ? (entriesPlace ? `The run's entries leave ${placedHere === n ? "its parts' feet" : `the feet of ${placedHere} of its ${n} turning parts`} to the model: it puts each such thread's foot on the rod's surface, at the point nearest its mount.` : `The run's mounts are schematic${placedHere === n ? "" : ` for ${placedHere} of its ${n} turning parts`}: the model puts each such thread's foot on the rod's surface, at the point nearest its mount.`) : null,
       sources: cited.map((key) => ({ id: key, short: cite(params.sources[key]), ...params.sources[key] })).filter((source) => source.text),
@@ -1392,9 +2105,28 @@ export class RodBacterium extends BodyModel {
     // The machine at a foot: its parts that stand (the picture's own), or its parts that turn (outlined with the turning
     // part they turn with), each as one form; only where the part's body has a machine to show.
     if (what === "motor" || what === "rotor") return this.motorParts(entity) ? { geometry: what === "motor" ? this.motor.hulls.still : this.motor.hulls.turning, most: 1 } : null;
+    // A thread in its forms, at every level: its own form, moved onto it on the graphics card as it is drawn (thread_forms.js,
+    // the outline's own shader by `vertex`), in place of the room about its part's axis that it has left.
+    if (what === "thread" && this.formsLive && this.threadForm) {
+      const p = this.turning.findIndex((part) => part.entity === entity);
+      return p < 0 ? null : { geometry: (this.hullTube ??= this.threadForm.tubeGeometry(6)), most: 1, vertex: (project) => this.threadForm.hullVertex(project), uniforms: { ...this.threadForm.uniforms, uSpOnePart: { value: p } }, target: this.rooms };
+    }
     // And the thread above it, as it is drawn there (a tube to scale), in place of the room a press finds it by.
     if (what === "thread") return this.motorParts(entity) && this.tubes ? { geometry: this.tubes.geometry, most: 1 } : null;
+    // A rigid thread's mark of the choice (the outline's, where it is thinner on the screen than the band): its line as a
+    // tube to scale, at every level, which the outline pushes out to two pixels at least (VIEWER_AND_PACKAGER.md, 19.12).
+    if (what === "mark") return !this.formsLive && this.turning.some((part) => part.entity === entity) ? { geometry: (this.markTube ??= new T.TubeGeometry(new T.CatmullRomCurve3(this.threadLine.points), 2 * this.threadLine.points.length, this.thread.radius, 5, false)), most: 1 } : null;
     return what === "foot" && this.drumGeometry && this.turning.some((part) => part.entity === entity) ? { geometry: this.drumGeometry, most: 1 } : null;
+  }
+
+  /**
+   * How wide a turning part's thread is on the screen at its body, in the page's pixels (its diameter as the species'
+   * file gives it, by the body's own size there, `bodyPixels`); null where the model has no such part. The outline asks
+   * it: a thread thinner than its band is lit, not banded (spatial_outline.js; VIEWER_AND_PACKAGER.md, section 19.12).
+   */
+  threadPixels(entity) {
+    const p = this.turning.findIndex((part) => part.entity === entity), b = p >= 0 ? this.partBody[p] : -1;
+    return b < 0 || !(this.bodyPixels[b] > 0) ? null : 2 * this.thread.radius * this.bodyPixels[b]; // none judged without a screen
   }
 
   /** The matrices of that part's pieces in the model's own coordinates at the frame last placed, into `out`: how many, 0 where it is not drawn. */
@@ -1413,6 +2145,19 @@ export class RodBacterium extends BodyModel {
       return pieces;
     }
     const p = this.turning.findIndex((part) => part.entity === entity), b = p >= 0 ? this.partBody[p] : -1;
+    // A thread in its forms, at any level: its foot's frame, begun where it begins (above the machine where one is drawn).
+    if (what === "thread" && this.formsLive && this.threadForm) {
+      if (p < 0 || !this.bodyShown[b] || !this.partShown[p]) return 0;
+      multiplyInto(this.scratch, 0, this.bodyMatrices, 16 * b, this.footLocal, 16 * p);
+      m.fromArray(this.scratch).multiply(piece.makeTranslation(0, this.atMotor(b) ? this.threadStart(p) : 0, 0)).toArray(out, 0);
+      return 1;
+    }
+    // A rigid thread's mark, at any level: where its line is drawn (begun above the machine where one is drawn).
+    if (what === "mark") {
+      if (p < 0 || !this.bodyShown[b] || !this.partShown[p] || this.formsLive) return 0;
+      this.threadMatrix(p, m).multiply(piece.makeTranslation(0, this.atMotor(b) ? this.threadStart(p) : 0, 0)).toArray(out, 0);
+      return 1;
+    }
     if (p < 0 || !this.bodyShown[b] || this.bodySlot[b] < 0) return 0;
     // The machine's parts, where it is drawn at that foot: what stands in the foot's frame, what turns in the thread's.
     if (what === "motor" || what === "rotor") {
@@ -1461,7 +2206,14 @@ export class RodBacterium extends BodyModel {
 
   dispose() {
     this.unseen?.dispose();
-    for (const placings of [this.threads, this.footings, this.motorTurns, this.motorFeet, ...this.forms.map((form) => form.placings)]) placings?.dispose();
+    this.threadForm?.dispose();
+    this.hullTube?.dispose();
+    this.markTube?.dispose();
+    for (const form of this.forms) for (const kinds of form.lightGeometries?.values() ?? []) for (const kind of kinds ?? []) if (kind.geometry && kind.geometry !== "none" && kind.material !== "envelope") kind.geometry.dispose();
+    for (const form of this.forms) for (const own of form.envelope?.values() ?? []) own.dispose();
+    for (const form of this.forms) for (const crowd of form.crowds?.values() ?? []) (crowd.mesh.geometry.dispose(), crowd.mesh.material.dispose());
+    for (const form of this.forms) for (const hair of form.hairSlots ?? []) hair?.mesh.material.dispose();
+    for (const placings of [this.threads, this.footings, this.motorTurns, this.motorFeet, this.sheathRows, ...this.forms.map((form) => form.placings)]) placings?.dispose();
     super.dispose();
     this.motor?.dispose();
   }

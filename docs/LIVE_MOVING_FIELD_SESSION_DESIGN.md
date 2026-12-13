@@ -4,7 +4,7 @@
 **Date:** 2026-12-09 (UTC); amended and implemented 2026-12-10 (UTC)  
 **Baseline audited:** `main` at `d7c7821c8` (post-D494 FR-84 Phase 2a & post-D495 FR-87)  
 **Engine models covered:** `cells.model.resolved_pump_composite@1` over `cells.model.resolved_pump_tissue@3` (and `@3` directly for propulsion/extent readouts) with `cells.kind.transporter@1` rotors and `cells.operator.continuum_field_exchange@1` (CPU FP64, `ARS(2,2,2)` and IMEX Euler)  
-**Related specifications:** `docs/LIVE_MOTOR_CONTROL_DESIGN.md` (FR-87, D495), `docs/MOVING_FIELD_EXCHANGE_DESIGN.md` (FR-84 Phase 1, D491/D493), `docs/MOVING_FIELD_EXCHANGE_PHASE2_DESIGN.md` (FR-84 Phase 2a landed D494; Phase 2b staged), `docs/COUPLED_ROTARY_LOAD_DESIGN.md` (FR-78, D481), `docs/SCHEDULED_ROTOR_CONTROLS_DESIGN.md` (FR-85, D490).
+**Related specifications:** `docs/LIVE_MOTOR_CONTROL_DESIGN.md` (FR-87, D495), `docs/MOVING_FIELD_EXCHANGE_DESIGN.md` (FR-84 Phase 1, D491/D493), `docs/MOVING_FIELD_EXCHANGE_PHASE2_DESIGN.md` (FR-84 Phase 2a landed D494; Phase 2b landed D496; Phase 2c landed D497), `docs/COUPLED_ROTARY_LOAD_DESIGN.md` (FR-78, D481), `docs/SCHEDULED_ROTOR_CONTROLS_DESIGN.md` (FR-85, D490).
 
 ---
 
@@ -115,7 +115,7 @@ Inspection of `src/cells/kinds/transporter.py`, `src/cells/laws/mechanics/overda
 
 ### 3.1 Session Architecture & Backwards-Compatible Capability Resolution
 
-FR-88 extends `LiveMotorSession` strictly within `src/cells/execution/live_session.py` (with zero edits to `runner.py`, `windows.py`, `row_checks.py`, `grid.py`, `records/io.py`, `transporter.py`, `continuum_field_exchange.py`, `continuum_grid.py`, `surface_pump_v3.py`, or `pump_composite.py`):
+FR-88 extends `LiveMotorSession` inside `src/cells/execution/live_session.py`, paired with the minimal XLA CPU FMA barrier helper `_evaluate_port_positions_m` in `src/cells/operators/continuum_field_exchange.py` (see §§0, 5.1, and 6.4; zero edits to `runner.py`, `windows.py`, `row_checks.py`, `grid.py`, `records/io.py`, `transporter.py`, `continuum_grid.py`, `surface_pump_v3.py`, or `pump_composite.py`):
 
 ```python
 class LiveMotorSession:
@@ -252,7 +252,7 @@ We evaluate two architectural options for the interaction between FR-85 off-grid
 
 | Option | Off-Grid Motor Switch Inside $[t_m, t_{m+1})$? | Traced Kernel / `continuum_field_exchange.py` Edits | D148 Static-Absence | Offline Replay Parity | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| **Option 1 (LOCKED for FR-88 v1)** | On-grid only ($t_k = k\Delta t$); off-grid refused (`live_session_off_grid_fixed_dt_operator`) | **0 lines touched** | **Exact 0-diff** on all Phase 1 / 2a / 2b worlds | **Exact 0-ULP** with existing `continuum_field_trajectories` & `EventGrid` | **LOCKED** |
+| **Option 1 (LOCKED for FR-88 v1)** | On-grid only ($t_k = k\Delta t$); off-grid refused (`live_session_off_grid_fixed_dt_operator`) | Only the lazy `_evaluate_port_positions_m` XLA CPU FMA barrier at the 3 `apply_event*` sites (`continuum_field_exchange.py`, D497) | **Exact 0-diff** on all non-FR-84 worlds; **0-ULP** offline parity on Phase 1 / 2a / 2b worlds | **Exact 0-ULP** with existing `continuum_field_trajectories` & `EventGrid` | **LOCKED** |
 | **Option 2 (Deferred future extension)** | Admitted via time-accumulated exchange clock (`field_interval_elapsed_s` vs $K_{\text{exch}}\Delta t$) | Requires new `STATE_AXES`, new static operator variant, relaxed `bind_check_steps` / `_first_half` / `_second_half`, and offline `EventGrid` split handling | Requires a 4th static variant to keep 0-diff | Requires verifying exact sub-step sum $= K_{\text{exch}}\Delta t$ across splits | Deferred: unnecessary at typical IMEX $\Delta t \le 1\text{ ms}$ |
 
 **Locked Timing Contract (Option 1):**
@@ -272,7 +272,7 @@ We evaluate two architectural options for the interaction between FR-85 off-grid
 ### 3.4 Explicit Boundary Handling & Zero-Silent-Drift Mapping
 
 A finite 3D chemical chamber separates two distinct concepts:
-- **Chemical PDE boundary condition** (`grid.boundaries`, 6 faces in `FACE_KEYS` order: `neumann`, `periodic`, `dirichlet`, or future Phase 2c `finite_reservoir`), which governs diffusive solute flux across box walls and periodic stencil wrapping (`periodic_xyz`).
+- **Chemical PDE boundary condition** (`grid.boundaries`, 6 faces in `FACE_KEYS` order: `neumann`, `periodic`, `dirichlet`, or Phase 2c `finite_reservoir`, D497), which governs diffusive solute flux across box walls and periodic stencil wrapping (`periodic_xyz`).
 - **Kinematic port/body boundary rule** per axis $d \in \{x, y, z\}$ (`AxisBoundaryRule` $\in \{\text{"strict"}, \text{"periodic"}, \text{"reflect"}, \text{"clamp"}\}$), which governs how a moving body/port coordinate crossing `[low_m[d] + margin_d, high_m[d] - margin_d]` maps back into the canonical grid domain.
 
 Notably, a chemotaxis chamber with a maintained axial chemical gradient often pairs **`dirichlet` (or `neumann`) axial faces** with **physically reflecting axial walls** and **`periodic` transverse faces**. Therefore:

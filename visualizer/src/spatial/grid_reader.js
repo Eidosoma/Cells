@@ -87,6 +87,38 @@ function boxOf(store, id, row, box, member, Typed, needs, into = null) {
   return out;
 }
 
+/**
+ * One array's chunks at a row as views of the store's own typed arrays, with no copy (the reader's speed round, point 6):
+ * [{ low: [z, y, x], extent: [z, y, x], values }] of each chunk that holds the row (each brick's, or the row's whole grid),
+ * `values` over the chunk's cells in C order (x fastest), `per` numbers a cell. A chunk not read yet has its resource put
+ * in `needs`, and no part.
+ */
+function partsOf(store, id, row, needs) {
+  const d = store.descriptor(id), layout = brickedShape(d.axes, d.shape), per = layout.per, bricks = Array.isArray(d.bricks) ? d.bricks : null;
+  const out = [];
+  for (const k of chunksIn(store, id, row, layout.grid.map((n) => [0, n]))) {
+    const chunk = d.chunks[k];
+    if (!store.isRead(chunk.resource)) {
+      needs.add(chunk.resource);
+      continue;
+    }
+    const values = store.chunk(id, k), low = bricks ? chunk.brick.map((b, a) => b * bricks[a]) : [0, 0, 0];
+    const extent = bricks ? brickExtent(layout.grid, bricks, chunk.brick) : layout.grid, size = extent[0] * extent[1] * extent[2] * per;
+    const base = (row - chunk.row_start) * size;
+    out.push({ low, extent, values: values.subarray(base, base + size) });
+  }
+  return out;
+}
+
+/** The part of `parts` (partsOf) that holds a cell, and the cell's place in it: [part, n], or null. */
+function partAt(parts, z, y, x) {
+  for (const part of parts) {
+    const [lz, ly, lx] = part.low, [ez, ey, ex] = part.extent;
+    if (z >= lz && z < lz + ez && y >= ly && y < ly + ey && x >= lx && x < lx + ex) return [part, ((z - lz) * ey + (y - ly)) * ex + (x - lx)];
+  }
+  return null;
+}
+
 /** The reader of one field given on a grid: its track's entries, each held by both validators' checks, by segment. */
 export class GridField {
   constructor(run, field, track, entries) {
@@ -345,6 +377,84 @@ export class GridField {
     if (needs.size) return { status: "loading", resources: [...needs] };
     for (let n = 0; n < count; n += 1) if ((present && !present[n]) || (masks && !masks[n])) into[n] = none;
     return { status: "read", size, low: [x0, y0, z0], level: read.factor, sampleTime: times ? times.values[times.offset] : null };
+  }
+
+  /**
+   * One saved row at a level, as views of the chunks' own numbers, with no copy (the reader's speed round, point 6: what
+   * rowInto copies, cell by cell, into the view's array): { status: "read", size, level, sampleTime, per, member, dtype,
+   * values, validity, present }, `size` the level's cells along x, y and z; `values` its chunks at the row, each { low,
+   * extent, values } (partsOf: a brick's, or the whole grid's), the member's number of a cell at `per` x the cell's
+   * place + `member`; `validity` and `present` the same of the row's mask and the grid's present mask, or null where the
+   * entry has none. A cell is the value rowInto writes where both masks hold 1 there, and its `none` elsewhere; a value of
+   * 64 bits is the number rowInto rounds to 32. The views are the store's own: their numbers never change, and holding one
+   * keeps its resource's bytes in memory after the store lets go of them (let go of it at the next row). Loading, or why
+   * none, as rowInto says.
+   */
+  rowView(segment, row, { level = 0, member = 0 } = {}) {
+    const entry = this.entries.get(segment);
+    if (!entry) return unavailable("no_segment", `The field's samples have no segment ${JSON.stringify(segment)}.`);
+    const read = this.levelOf(entry, level);
+    if (!read) return unavailable("no_level", `The field has no level ${level} in this segment.`);
+    const store = this.run.store, rows = store.descriptor(read.value).shape[0];
+    if (!(Number.isInteger(row) && row >= 0 && row < rows)) return unavailable("no_row", `The segment ${JSON.stringify(segment)} has no saved row ${row}.`);
+    const needs = new Set(), segmentAt = this.run.streams.get(this.track.stream_id)?.segments.find((one) => one.id === segment), times = segmentAt ? store.row(segmentAt.timeId, row) : null;
+    if (segmentAt && !times) needs.add(store.resourceOf(segmentAt.timeId, store.chunkOf(segmentAt.timeId, row)));
+    let values, validity, present;
+    try {
+      values = partsOf(store, read.value, row, needs);
+      validity = read.validity ? partsOf(store, read.validity, row, needs) : null;
+      present = read.present ? partsOf(store, read.present, 0, needs) : null;
+    } catch (error) {
+      if (!(error instanceof ReplayProblem)) throw error;
+      this.run.note(error);
+      return unavailable("unread", `The field's samples cannot be read: ${error.says}`);
+    }
+    if (needs.size) return { status: "loading", resources: [...needs] };
+    const d = store.descriptor(read.value), per = brickedShape(d.axes, d.shape).per;
+    return { status: "read", size: [read.cells[2], read.cells[1], read.cells[0]], level: read.factor, sampleTime: times ? times.values[times.offset] : null, per, member, dtype: d.dtype, values, validity, present };
+  }
+
+  /**
+   * Which cells of the level's grid hold another number, in rowInto's 32 bits (with `none` where a value is not given),
+   * at row `b` than at row `a` of one segment (the reader's speed round, point 6: so that a view uploads only those):
+   * { status: "read", count, changed: Uint8Array over the cells in C order (1: changed), low: [x, y, z], high: [x, y, z]
+   * (the box of the changed cells, high excluded; [0, 0, 0] both where none changed) }. Compared bit for bit: +0 and -0,
+   * and a value and `none`, differ; a cell not given at either row is the same. Read from the chunks in place: nothing is
+   * copied. Loading, or why none, as rowView says of either row.
+   */
+  rowChanges(segment, a, b, { level = 0, member = 0, none = NaN } = {}) {
+    const first = this.rowView(segment, a, { level, member }), second = this.rowView(segment, b, { level, member });
+    for (const found of [first, second]) if (found.status !== "read") return found;
+    const [nx, ny, nz] = first.size, per = first.per, changed = new Uint8Array(nx * ny * nz), word = new Float32Array(2), bits = new Uint32Array(word.buffer);
+    const low = [nx, ny, nz], high = [0, 0, 0];
+    let count = 0;
+    const cellOf = (found, z, y, x) => {
+      const at = partAt(found.values, z, y, x), mask = found.validity ? partAt(found.validity, z, y, x) : null, given = found.present ? partAt(found.present, z, y, x) : null;
+      if ((given && !given[0].values[given[1]]) || (mask && !mask[0].values[mask[1]])) return none;
+      return at[0].values[at[1] * per + member];
+    };
+    for (const part of first.values) {
+      const [lz, ly, lx] = part.low, [ez, ey, ex] = part.extent, other = second.values.find((one) => one.low[0] === lz && one.low[1] === ly && one.low[2] === lx);
+      const plain = !first.validity && !first.present && other;
+      for (let z = lz; z < lz + ez; z += 1) {
+        for (let y = ly; y < ly + ey; y += 1) {
+          for (let x = lx, n = ((z - lz) * ey + (y - ly)) * ex; x < lx + ex; x += 1, n += 1) {
+            if (plain) (word[0] = part.values[n * per + member]), (word[1] = other.values[n * per + member]);
+            else (word[0] = cellOf(first, z, y, x)), (word[1] = cellOf(second, z, y, x));
+            if (bits[0] === bits[1]) continue;
+            changed[(z * ny + y) * nx + x] = 1;
+            count += 1;
+            if (x < low[0]) low[0] = x;
+            if (y < low[1]) low[1] = y;
+            if (z < low[2]) low[2] = z;
+            if (x + 1 > high[0]) high[0] = x + 1;
+            if (y + 1 > high[1]) high[1] = y + 1;
+            if (z + 1 > high[2]) high[2] = z + 1;
+          }
+        }
+      }
+    }
+    return { status: "read", count, changed, low: count ? low : [0, 0, 0], high: count ? high : [0, 0, 0] };
   }
 
   /**
@@ -728,12 +838,29 @@ function rowReader(store, id, pacer, used, said) {
  * `failed(field, segment, row)` each row whose own checks did not, at once. `done(names, kept)` is told the resources no
  * row left to read needs, once a row is done: in `kept`, those a row `first()` names needs (the page reads those held),
  * in `names` the rest. `used` and `said` are rowReader's. `pacer` cuts the work into steps (Pacer).
+ *
+ * It is gridCheck(...).all(). A whole check that takes the rows a page asks for first before it comes to the fields
+ * (RunView.verify: before the tracks' rows, and between their steps) calls gridCheck's first() there: it reads the rows
+ * `first()` names and no other (nothing, and no step, where it names none). What it would say (a present mask's words, a
+ * data file that cannot be read) is kept, and said at the start of all(), where it was always said, so that no word moves.
  */
-export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), done = () => {}, held = () => {}, failed = () => {}, first = () => [], used = () => {}, said = null } = {}) {
+export async function verifyGrids(run, touch, timesOf, options = {}) {
+  await gridCheck(run, touch, timesOf, options).all();
+}
+
+/** verifyGrids in two calls: first(), the rows asked first alone, as often as asked; then all(), the rest (verifyGrids). */
+export function gridCheck(run, touch, timesOf, { pacer = new Pacer(), done = () => {}, held = () => {}, failed = () => {}, first = () => [], used = () => {}, said = null } = {}) {
   const read = run.read, grids = read?.grids, store = run.store, file = run.entry.view;
-  if (!grids) return;
-  const note = (code, says, at, where = file) => run.note(new ReplayProblem(code, says, where, at));
-  const tell = said ?? ((problem) => run.note(problem));
+  if (!grids) return { first: async () => {}, all: async () => {} };
+  // What is said while rows asked first are read (first()), kept until all() says it in its place.
+  let early = null, begun = false;
+  const speak = (problem, name) => {
+    if (early) early.push([problem, name]);
+    else if (name === undefined || !said) run.note(problem);
+    else said(problem, name);
+  };
+  const note = (code, says, at, where = file) => speak(new ReplayProblem(code, says, where, at));
+  const tell = (problem, name) => speak(problem, name);
   const timeBounds = (id, times) => {
     for (const [k, chunk] of store.descriptor(id).chunks.entries()) {
       for (const [name, theirs] of [["time_min_s", times[chunk.row_start]], ["time_max_s", times[chunk.row_start + chunk.row_count - 1]]]) {
@@ -746,9 +873,12 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), do
   const readWhole = async (id) => {
     if (!run.index?.sound?.has(id)) return null;
     const got = await rowReader(store, id, pacer, used, tell)(0);
-    if (got.problem) run.note(got.problem);
+    if (got.problem) speak(got.problem);
     return got.values ?? null;
   };
+  // Each grid's present mask, and each entry's state: made once, by the first of first() and all() to need them.
+  let states = null, left = null, byPlace = null, taken = null;
+  const setUp = async () => {
   const presents = new Map();
   for (const [key, present] of grids.presents) {
     if (!present.key) presents.set(key, { ok: true, values: null });
@@ -764,7 +894,7 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), do
   // its epoch), as the tools' validator reads them (held_entry_rows): its arrays (its values, its mask) read through a
   // row at a time; and, where its present mask, its entry and its times allow, the rest of check_on_fields over the
   // same rows (`gated`).
-  const states = grids.entries.map((item) => {
+  states = grids.entries.map((item) => {
     const found = read.tracks.get(item.track), entry = found?.entries?.get(item.segment) ?? null;
     const times = found ? timesOf(found.track.stream_id, item.segment) : undefined;
     const roles = Object.entries(entry?.arrays ?? {}).map(([role, id]) => {
@@ -790,6 +920,12 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), do
     }
     return state;
   });
+  left = new Map();
+  for (const state of states) for (let row = 0; row < state.rows; row += 1) for (const name of needs(state, row)) left.set(name, (left.get(name) ?? 0) + 1);
+  byPlace = new Map(states.map((state, k) => [`${state.item.field}\n${state.item.segment}`, k]));
+  taken = states.map((state) => new Uint8Array(state.rows));
+  };
+  let ready = null;
   // The resources a row needs, and how many rows still to read need each: once none does, it is done.
   const needs = (state, row) => {
     const names = new Set();
@@ -800,10 +936,6 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), do
     }
     return names;
   };
-  const left = new Map();
-  for (const state of states) for (let row = 0; row < state.rows; row += 1) for (const name of needs(state, row)) left.set(name, (left.get(name) ?? 0) + 1);
-  const byPlace = new Map(states.map((state, k) => [`${state.item.field}\n${state.item.segment}`, k]));
-  const taken = states.map((state) => new Uint8Array(state.rows));
   // The rows `first()` names that are still to read, as [state, row].
   const wanted = () => {
     const out = [];
@@ -924,6 +1056,29 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), do
     // A step once a row is done, so that a page may draw it, and ask for other rows first, before the next is chosen.
     await pacer.step(0, "a row held");
   };
+  return {
+    /** The rows `first()` names now and still to read, each read and held (or failed) at once; nothing where it names none. */
+    async first() {
+      if (begun || !(first() ?? []).some((want) => Array.isArray(want?.rows) && want.rows.length)) return;
+      early ??= [];
+      await (ready ??= setUp());
+      for (let pick = wanted()[0]; pick; pick = wanted()[0]) {
+        taken[pick[0]][pick[1]] = 1;
+        await readRow(states[pick[0]], pick[1]);
+      }
+    },
+    /** The rest: what first() kept, said; then every row not read yet, as verifyGrids reads them; then what they say. */
+    async all() {
+      begun = true;
+      await (ready ??= setUp());
+      const kept = early ?? [];
+      early = null;
+      for (const [problem, name] of kept) speak(problem, name);
+      await rest();
+    },
+  };
+
+  async function rest() {
   // Every row of every entry, once: those `first()` names as soon as they are named, then the rest in order.
   let at = 0, row = 0;
   for (;;) {
@@ -1019,6 +1174,7 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), do
       }
       for (const [k, words] of one.of.ranges.wrong()) note("chunk.range", `${store.file}: chunk ${k} of ${JSON.stringify(level.value)} ${words}.`, `arrays.${level.value}.chunks[${k}]`, store.file);
     }
+  }
   }
 }
 

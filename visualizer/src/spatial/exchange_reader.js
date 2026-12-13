@@ -94,6 +94,7 @@ export class ExchangeReader {
     this.track = track;
     this.entries = entries; // segment id -> the entry as checkOnExchanges holds it
     this.held = new Set(); // the resources this exchange asked to keep while it is shown
+    this.soFar = new Map(); // the sums from the run's start kept as they go, by whose and which member (cellsSoFar)
     this.positive = track.amount.positive;
     this.unit = track.amount.unit;
   }
@@ -225,6 +226,11 @@ export class ExchangeReader {
     if (!rows) return { status: "loading", resources: [...needs] };
     const epochs = new Set(rows.map(({ entry }) => entry.epoch));
     if (epochs.size > 1) return unavailable("epochs", "The stretch holds rows of more than one grid epoch, whose cells are numbered apart: ask for each.");
+    return this.eachRows(rows, { entity, member }, visit, seen, needs);
+  }
+
+  /** `each` over rows already found (rowsIn's, or a part of them): each row first to last of each, in their order. */
+  eachRows(rows, { entity = null, member = 0 } = {}, visit, seen = null, needs = new Set()) {
     for (const { entry, first, last } of rows) {
       const m = this.memberPlace(entry, member);
       if (!(Number.isInteger(m) && m >= 0 && m < entry.per)) return unavailable("no_member", `The field has no member ${JSON.stringify(member)}.`);
@@ -261,11 +267,74 @@ export class ExchangeReader {
    * "no_member", "malformed").
    */
   cells(from, to, options = {}) {
+    return this.cellsSoFar(from, to, options) ?? this.cellsAll(from, to, options);
+  }
+
+  /** `cells` by summing every row of the stretch (as it was before the reader's speed round; the reference `cellsSoFar`
+   *  is held to, and what `cells` gives where no kept sums can answer). */
+  cellsAll(from, to, options = {}) {
     const sums = new TypedSums(64);
     const done = this.each(from, to, options, (cell, value) => sums.add(cell, value));
     if (done.status !== "read") return done;
     const { keys, sums: amounts } = sums.sorted();
     return { status: "summed", cells: keys, amounts, positive: this.positive, unit: this.unit, epoch_id: done.epoch, rows: done.rows };
+  }
+
+  /**
+   * `cells` of a stretch that begins before the run's first saved row (from the run's start: every row saved at or before
+   * `to`), from sums kept as they go (the reader's speed round, point 4): each row is summed once, into the sums of the
+   * rows before it, in the order `cells` sums them (each cell's amounts added row after row, body after body, slot after
+   * slot), so that each cell's sum is the same 64-bit number. Kept by whose and which member, with what they were after
+   * every so many rows (sixteen marks along the stream at most), so that a stretch that ends before the sums kept starts
+   * from the last such mark before it. Given only where `cells` would sum: every row of the stretch read (else null, and
+   * `cells` says what it needs), of one grid epoch, of no population's entry, of a member the field has; else null.
+   */
+  cellsSoFar(from, to, { entity = null, member = 0 } = {}) {
+    if (!(typeof from === "number" && typeof to === "number" && from <= to)) return null;
+    const rows = this.rowsIn(from, to, null);
+    if (!rows || rows.some((range) => range.first !== 0 || range.entry.population)) return null;
+    // The first rows of the stream: each segment with an entry, in order, from the first, each whole but the last.
+    const entered = (this.run.streams.get(this.track.stream_id)?.segments ?? []).filter((segment) => this.entries.has(segment.id));
+    if (rows.some((range, k) => range.segment !== entered[k] || (k + 1 < rows.length && range.last !== range.segment.rows - 1))) return null;
+    if (new Set(rows.map(({ entry }) => entry.epoch)).size > 1) return null;
+    const store = this.run.store;
+    for (const { entry, first, last } of rows) for (const id of Object.values(entry.arrays)) for (const k of this.chunksOf(id, first, last)) if (!store.isRead(store.resourceOf(id, k))) return null;
+    const key = `${entity ?? ""}\n${member}`, wanted = rows.reduce((sum, { first, last }) => sum + last - first + 1, 0);
+    let state = this.soFar.get(key);
+    if (!state) {
+      const total = (this.run.streams.get(this.track.stream_id)?.segments ?? []).reduce((sum, segment) => sum + (this.entries.has(segment.id) ? segment.rows : 0), 0);
+      this.soFar.set(key, (state = { sums: new TypedSums(64), at: 0, every: Math.max(1, Math.ceil(total / 16)), marks: new Map() }));
+    }
+    if (wanted < state.at) {
+      // From the last mark at or before the stretch's end: its sums, added into empty ones (0 + a sum is that sum).
+      let mark = 0;
+      for (const at of state.marks.keys()) if (at <= wanted && at > mark) mark = at;
+      state.sums = new TypedSums(64);
+      state.at = mark;
+      if (mark) {
+        const { keys, sums } = state.marks.get(mark);
+        for (let k = 0; k < keys.length; k += 1) state.sums.add(keys[k], sums[k]);
+      }
+    }
+    // The rows after those summed, in order, a mark kept at every `every` rows.
+    while (state.at < wanted) {
+      const stop = Math.min(wanted, (Math.floor(state.at / state.every) + 1) * state.every), part = [];
+      let at = 0;
+      for (const range of rows) {
+        const length = range.last - range.first + 1, low = Math.max(state.at, at), high = Math.min(stop, at + length);
+        if (low < high) part.push({ ...range, first: range.first + low - at, last: range.first + high - 1 - at });
+        at += length;
+      }
+      const done = this.eachRows(part, { entity, member }, (cell, value) => state.sums.add(cell, value));
+      if (done.status !== "read") {
+        this.soFar.delete(key);
+        return null;
+      }
+      state.at = stop;
+      if (stop % state.every === 0 && !state.marks.has(stop)) state.marks.set(stop, state.sums.sorted());
+    }
+    const { keys, sums } = state.sums.sorted();
+    return { status: "summed", cells: keys, amounts: sums, positive: this.positive, unit: this.unit, epoch_id: rows.length ? rows[0].entry.epoch : null, rows: wanted };
   }
 
   /**

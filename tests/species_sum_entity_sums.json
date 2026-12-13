@@ -682,6 +682,16 @@
    "entity_sum(xp.abs(dve), axis=None, xp=xp)"
   ],
   [
+   "operators/osmotic_water.py",
+   "magnitude_terms",
+   "entity_sum(xp.where(finite, mag_buf, 0.0), axis=None, xp=xp)"
+  ],
+  [
+   "operators/osmotic_water.py",
+   "water_ledgers",
+   "entity_sum(xp.where(finite, xp.where(ok_buf, psi_node, xp.nan), 0.0), axis=None, xp=xp)"
+  ],
+  [
    "operators/partition.py",
    "capacitor_state",
    "entity_sum(c * v * v, axis=None, xp=xp)"
@@ -1905,6 +1915,141 @@
    "operators/continuum_field_exchange.py",
    "_reservoir_energy_magnitude_pJ",
    "entity_sum(df_res_mag_sr, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude_buffered_increment",
+   "entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude_buffered_increment",
+   "entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude_increment",
+   "entity_sum(df_mag_vox, axis=(1, 2, 3), xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude_increment",
+   "entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude_increment",
+   "entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual_buffered_increment",
+   "entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual_buffered_increment",
+   "entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual_increment",
+   "compensated_axis_sum(df_vox.reshape((s_g, -1)), axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual_increment",
+   "entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual_increment",
+   "entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_buffered_increment_pJ",
+   "entity_sum(d_psi_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_buffered_increment_pJ",
+   "entity_sum(mag_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_own_ledgers_with_energy",
+   "compensated_axis_sum(dn_init.reshape((s_g, -1)), axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_own_ledgers_with_energy",
+   "entity_sum(row.field_debited_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_increment",
+   "entity_sum(mag_restage_bg + mag_sc_tot_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_increment",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_increment",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(out_abs, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_restage_free_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "own_magnitudes",
+   "entity_sum(xp.abs(row.field_amount_increment_fmol) + xp.abs(p.field_initial_increment_fmol), axis=(1, 2, 3), xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "own_magnitudes",
+   "entity_sum(xp.abs(row.field_debited_fmol), axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "own_valid_increment",
+   "entity_sum(w, axis=1, xp=xp)"
   ],
   [
    "operators/cell_growth.py",

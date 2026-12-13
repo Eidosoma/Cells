@@ -13,7 +13,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [37 of
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 17 of 17 | 17 checked | 16 |
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 19 of 19 | 18 checked · 1 open | 19 |
-| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 25 of 25 | 21 checked · 3 failed · 1 open | 19 |
+| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 25 of 25 | 23 checked · 1 failed · 1 open | 19 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 49 checked · 1 failed · 1 open | 31 |
 | [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 38 of 38 | 35 checked · 2 failed · 1 open | 27 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 4 of 4 | 3 checked · 1 open | 4 |
@@ -24,7 +24,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [37 of
 
 Each category opens its detailed claim table on GitHub. The counts describe the registry at this revision. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
 
-FR-89’s public saturable reaction law is declared inside the local species reaction operator. Its proof covers flux direction, equilibrium and dissipation across all eight affinity shares. Two float64 checks fail at extreme rates. Independent rabbit-muscle measurements give equilibrium ratios of 0.298 and 0.300. The Wave 2 claims also cover finite-reservoir conservation and force-free motor power. [FR-89 proof and exceptions](PROGRESS.md#fr89-saturable-kinetics) · [Paired equilibrium measurements](WET_LAB_EVIDENCE.md#pair-saturable-pgi-haldane-equilibrium) · [Reservoir face balance](claims/reservoir-face-balance.md) · [Force-free resistance](claims/force-free-shaft-resistance.md)
+FR-89’s public saturable reaction law is declared inside the local species reaction operator. Its proof covers flux direction, equilibrium and dissipation across all eight affinity shares. After D499, both extreme-rate controls pass on CPU. The rate returns zero at equilibrium and the spectral check accepts the valid step. Independent rabbit-muscle measurements give equilibrium ratios of 0.298 and 0.300. The Wave 2 claims also cover finite-reservoir conservation and force-free motor power. [FR-89 proof and original failures](PROGRESS.md#fr89-saturable-kinetics) · [Repair and replay](PROGRESS.md#fr89-landed-replay) · [Paired equilibrium measurements](WET_LAB_EVIDENCE.md#pair-saturable-pgi-haldane-equilibrium) · [Reservoir face balance](claims/reservoir-face-balance.md) · [Force-free resistance](claims/force-free-shaft-resistance.md)
 
 The two-reservoir solve now has a proof of invertibility from positive volumes and nonnegative conductances and timestep. Across the Item 5 CPU changes, all 616 saved arrays matched byte for byte in five release-window and restart worlds. Two independent fumarase experiments found greater conversion at two hours with added phosphate. Only one also measured the plateau in both arms. [Reservoir proof and direct solves](PROGRESS.md#fr84-reservoir-solvability) · [Release histories](PROGRESS.md#item5-release-history) · [Fumarase measurements](PROGRESS.md#fr89-fumarase-modifier)
 
@@ -296,6 +296,8 @@ Replay the reaction kinetics, the signed grid and reservoir transfers, or the fo
 
 ```bash
 "$cells_python" -B checks/saturable_reaction.py
+"$cells_python" -B checks/saturable_reaction_range.py
+"$cells_python" -B checks/saturable_reaction_range.py --composite
 "$cells_python" -B checks/reservoir_faces.py
 "$cells_python" -B checks/grand_resistance.py
 ```

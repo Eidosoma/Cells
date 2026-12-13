@@ -18,9 +18,9 @@
 
 export const SECTIONS = Object.freeze(["opens", "camera", "address", "own", "once", "back", "dropped", "four", "whole", "phone"]);
 
-/** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED, UNREAD, RULE, PAIR, LEVELS, MANY }. */
+/** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED, UNREAD, RULE, PAIR, LEVELS, MANY }, and `sizes`, the sizes whose rows of the whole picture are run (the check's parts run those at 256 bodies in a part of their own). */
 export async function hintsRows(t) {
-  const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED = "medium-dropped", UNREAD = "medium-unread", RULE = "rule-drawn", PAIR = "exchange-pair", LEVELS = "level-pair", MANY = null } = t;
+  const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED = "medium-dropped", UNREAD = "medium-unread", RULE = "rule-drawn", PAIR = "exchange-pair", LEVELS = "level-pair", MANY = null, sizes = [32, 256] } = t;
   const runs = (name) => !t.only || t.only.includes(name);
   const LENS = `${VIEWER}.current`, ROOT_ = `${VIEWER}.shadowRoot`;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -137,6 +137,33 @@ export async function hintsRows(t) {
     const again = await section(), there = await evaluate(`(() => { const lens = ${LENS}; return { arm: lens.hints.camera.chosen?.arm.run.id ?? null, up: [lens.stage.camera.up.x, lens.stage.camera.up.y, lens.stage.camera.up.z] }; })()`);
     check("hints: a preset pressed on the card is looked from again, in the run it is offered for, and the card marks it pressed", there.arm === arms[1][0] && same(there.up, preset.up) && again.presets.find(([id]) => id === `${arms[1][0]}/${presetId}`)?.[2] === "true", JSON.stringify({ there, presets: again.presets }));
     await picture("spatial-hints-preset-pressed");
+    // A preset given in the world's frame, pressed on the card while a part is kept in the middle (the comparison's
+    // opening keeps one), shows the place it was made to show: the part let go, the camera at the preset's own place and
+    // target, and the card says so (VIEWER_AND_PACKAGER.md, section 19.11). Planted: the part kept (the rule before: the
+    // preset a way and a distance about it).
+    const worldPress = async () => {
+      await open(`package=${COMPARED}`);
+      await drag();
+      const keptBefore = await evaluate(`${LENS}.follow`);
+      await evaluate(`${ROOT_}.querySelector('.sp-hint-preset[data-preset="${arms[0][0]}/${presetId}"]').click()`);
+      await atRest();
+      const now = await section(), follow = await evaluate(`${LENS}.follow`), placed = await cameraHeld(presetId);
+      return { ok: Boolean(keptBefore) && follow === null && placed.ok && /the part kept in the middle was let go/.test(now.camera ?? ""), keptBefore, follow, placed: placed.ok, camera: now.camera };
+    };
+    const pressedWorld = await worldPress();
+    check("hints: a preset in the world's frame pressed while a part is kept in the middle shows the place it was made to show: the part let go, the camera at the preset's own place and target, and the card says so", pressedWorld.ok, JSON.stringify(pressedWorld));
+    const plantedWorld = (await (async () => {
+      await open(`package=${COMPARED}`);
+      await evaluate(`(() => { const lens = ${LENS}; lens.keptSetFollow = lens.setFollow; lens.setFollow = () => {}; return true; })()`);
+      await drag();
+      await evaluate(`${ROOT_}.querySelector('.sp-hint-preset[data-preset="${arms[0][0]}/${presetId}"]').click()`);
+      await atRest();
+      const follow = await evaluate(`${LENS}.follow`), placed = await cameraHeld(presetId);
+      return { ok: follow === null && placed.ok };
+    })()).ok;
+    await evaluate(`(() => { const lens = ${LENS}; lens.setFollow = lens.keptSetFollow; delete lens.keptSetFollow; return true; })()`);
+    const againWorld = (await worldPress()).ok;
+    check("hints: a planted fault is caught: a preset in the world's frame pressed with the part kept in the middle (a way and a distance about it)", !plantedWorld && againWorld, JSON.stringify({ failedWithTheFault: !plantedWorld, heldAgain: againWorld }));
   }
 
   // ---- 3. The address wins word by word: what it names stands, the hint gives the rest, and the card says which.
@@ -438,7 +465,8 @@ export async function hintsRows(t) {
   // ---- 8. The whole picture by itself (point 5): medium-taxon with no word, as far as the hints reach, drawn by its
   // models; then the whole picture's address, which adds what the four open additions would: the volume, the marks of
   // what moved, every body's trail, and a body's card.
-  if (runs("whole")) {
+  // The rows at 32 bodies, or the one at 256 alone where the check's part of the rows at 256 bodies asks (`t.sizes`).
+  if (runs("whole") && sizes.includes(32)) {
     await open(`package=${TAXON}`);
     const doc = await documentOf(), opening = doc.opening, s = await state();
     const drawn = await evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[0]; return { model: lens.bodies.id, bodies: arm.scene.body?.model.bodies ?? 0, scale: lens.scale, whole: lens.whole, volume: lens.fields.of(arm)?.drawn?.()?.volume ?? null }; })()`);
@@ -453,10 +481,12 @@ export async function hintsRows(t) {
     const nothingLeft = alone.field === hinted.opening.fields_drawn[0].field_id && alone.arms[0].volume === true && alone.exchange === hinted.opening.exchange.track_id && alone.arms[0].marks > 0 && alone.trails !== null && alone.arms[0].trails > 0 && alone.selected === `spatial:${hinted.opening.run_id}:${hinted.opening.select.entity_id}` && alone.card.includes("How it is modelled");
     check("whole: nothing is left for the address to add: with no word in it, the hint alone draws the level seen through, the marks of what moved, every body's trail and a body's card (by its model), beside the run, the time, the camera, the centre and the colour", nothingLeft, JSON.stringify({ ...alone, card: alone.card.slice(0, 80) }));
     await picture("spatial-hints-whole-by-itself-four");
+  }
+  if (runs("whole")) {
     // The same picture by the hint alone and by the address that spells its four out (the same field drawn the same ways,
     // the same marks, the same trails, the same card), at 32 bodies and at 256 where the check serves them.
     const picturesOf = (g) => ({ field: g.field, drawn: g.drawn, exchange: g.exchange, whose: g.whose, stretch: g.stretch, length: g.length, trails: g.trails, trailsOf: g.trailsOf, selected: g.selected, arms: g.arms.map((arm) => ({ volume: arm.volume, marks: arm.marks, sum: arm.sum, trails: arm.trails })) });
-    for (const [name, n] of [[TAXON, 32], [MANY, 256]]) {
+    for (const [name, n] of [[TAXON, 32], [MANY, 256]].filter(([, n]) => sizes.includes(n))) {
       if (!name) {
         check(`whole: skipped: at ${n} bodies, the check serves no package of ${n} bodies (it is given one by CELLS_MEDIUM_256)`, true);
         continue;

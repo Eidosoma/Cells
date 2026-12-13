@@ -245,10 +245,27 @@ CELL_MASK = {
 
 def _tags():
     tags = {
-        ("reads", WATER, STATE, "membrane_area"): (
+        # Water reads the patch areas current at its split part (FR-65/FR-73 Phase A2), so a
+        # change of them at split must precede it (C2's order rule).
+        ("order", WATER, STATE, "membrane_area"): (
+            NOMINAL,
+            "Water's split part reads the patch areas, which membrane state never changes alone: "
+            "its view is the declared area plus an increment only its writers write "
+            "(membrane_state.area), so declared after membrane state it is admitted",
+            (OPS + "membrane_state.py::area",),
+        ),
+        ("order", WATER, INSERTION_1, "membrane_area"): (
             REAL,
-            "Water binds its conductance from the declared patch areas; insertion and the "
-            "partition change areas through membrane state",
+            "Water's split part reads the patch areas before insertion's split part writes them "
+            "through membrane state, a read lagged by half a step (C2's order rule); declared "
+            "after insertion it is admitted",
+            (),
+        ),
+        ("order", WATER, TRAFFICKING, "membrane_area"): (
+            REAL,
+            "Water's split part reads the patch areas before trafficking's split part moves area "
+            "between a plasma patch and a pool's, a read lagged by half a step (C2's order rule); "
+            "trafficking's definition refuses water too (membrane_trafficking.REFUSED)",
             (),
         ),
         ("reads", REPLACEMENT_1, STATE, "membrane_area"): (
@@ -320,6 +337,9 @@ def _tags():
     ]
     tags[("providers", REPLACEMENT_2, STATE, "channel_abundance")] = tags[
         ("providers", REPLACEMENT_1, STATE, "channel_abundance")
+    ]
+    tags[("order", WATER, INSERTION_2, "membrane_area")] = tags[
+        ("order", WATER, INSERTION_1, "membrane_area")
     ]
     tags[("order", EXCHANGE, INSERTION_2, "membrane_area")] = tags[
         ("order", EXCHANGE, INSERTION_1, "membrane_area")
@@ -804,6 +824,12 @@ def _tags():
             + unit_writer,
             producer_code,
         )
+    tags[("order", WATER, PRODUCER, "membrane_area")] = (
+        NOMINAL,
+        "Water's split part reads the patch areas (FR-65/FR-73 Phase A2), which no producer "
+        "changes: " + unit_writer,
+        producer_code,
+    )
     tags[("order", EXCHANGE, PRODUCER, "membrane_area")] = (
         NOMINAL,
         "Exchange's split part reads the patch areas (D191), which no producer changes: "
@@ -1025,7 +1051,7 @@ def _tags():
             "(C2's order rule)",
             (),
         )
-    for reader in (LUMEN_1, LUMEN_2, EXCHANGE):
+    for reader in (WATER, LUMEN_1, LUMEN_2, EXCHANGE):
         tags[("order", reader, CELL_GROWTH, "membrane_area")] = (
             REAL,
             "Its split part reads membrane_area current: declared before "
@@ -2163,9 +2189,10 @@ RULES = (
     ),
     dict(
         rule="no declared path moves a routed node's neutral species across its surface: the "
-        "patch's own permeability, a kind's route, an exchange route, a site population's "
-        "internalisation from the node, or the gene unit's export into the node or outside "
-        "degradation there; a face only in the lift's form (FR-54, item 3)",
+        "patch's own permeability, a kind's route, an exchange route, or the gene unit's export "
+        "into the node or outside degradation there; a face only in the lift's form (FR-54, item "
+        "3), and a site population's outward internalisation only beside events-only equal-volume "
+        "inlet-to-node / node-to-sink replacement without flows, faces or arrival labels (FR-91)",
         laws=(ROUTER, SITES),
         level="data",
         check=OPS + "liquid_routing.py::surface_crossings",
@@ -2177,7 +2204,11 @@ RULES = (
         "(D263 finding 2: a registered route's crossing was admitted where the patch's own was "
         "refused; D327: the gene unit's export and outside degradation each refused by name). A "
         "face at an exchanged node is admitted in the lift's form, one neutral species and no "
-        "other row, under the exact heat or where kh and chi allow",
+        "other row, under the exact heat or where kh and chi allow. Under FR-91, private outward "
+        "patch internalisation of a neutral ligand into its cell is admitted beside events-only "
+        "equal-volume inlet/sink replacement without flows, touching faces, collectors, "
+        "node-to-node links or neutral arrival labels, since each replacement event replaces only "
+        "free solute while preserving bound sites and internalised material bit for bit",
     ),
     dict(
         rule="at a flow's nodes the router's rows have no other writer: the reactions and a site "

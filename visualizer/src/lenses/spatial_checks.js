@@ -22,7 +22,10 @@
 // The rows shown first (the reader's `run.fieldRowsFirst`, VIEWER_AND_PACKAGER.md, section 18.15): before a run's check
 // begins, and again wherever the playhead moves or the field shown changes while it runs (the lens's `show` calls
 // `asks`; the check's pauses and its line's ticker ask too), the check is asked to hold first the saved rows of the field the page shows, at the playhead and at its saved
-// times either side, so that the picture the visitor looks at is held, and drawn, first. The store's budget while a check
+// times either side, so that the picture the visitor looks at is held, and drawn, first; while the page plays, at the
+// playhead and then the saved rows ahead of it that the check can hold before the playhead reaches them, by the check's
+// own pace (aheadOf; section 19.12), and the field draws meanwhile the newest row held at or before the playhead
+// (heldBefore). The store's budget while a check
 // runs is the reader's to keep (its check pins what it reads on in, and lets go of what it alone fetched once it ends):
 // the view holds no budget of its own.
 //
@@ -52,7 +55,8 @@ export class RunChecks {
     this.due = null; // the begin after the first picture: { drawn } while it waits for its frame, { timer } after
     this.lines = new Map(); // a run -> the card's line of its check, written in place as it goes
     this.waiters = new Set(); // { run, test, resolve }: until(), for what waits on a row being held
-    this.times = { pictured: null }; // when the first picture was drawn (performance.now()), for a measuring tool
+    this.times = { pictured: null, of: new WeakMap() }; // when the first picture was drawn (performance.now()), for a measuring tool; a run's fields' saved times (timesOf)
+    this.behind = new WeakMap(); // a run -> the newest saved time held at or before the playhead, as last found (heldBefore)
     this.untick = null; // the stage's tick that keeps a refused run's picture down
     this.disposed = false;
   }
@@ -122,13 +126,13 @@ export class RunChecks {
     // The check reads its data files with no pause between them (each read gives the page the thread): its line is
     // written again in place twice a second meanwhile, so that how far it is stands on the card as it goes, and the rows
     // shown are asked for again where they changed (a field's saved times read since: the times either side).
-    entry.ticker = setInterval(() => (this.current(entry) && !entry.settled ? (this.ask(entry), this.write(entry)) : clearInterval(entry.ticker)), 500);
+    entry.ticker = setInterval(() => (this.current(entry) && !entry.settled ? (this.look(entry), this.ask(entry)) : clearInterval(entry.ticker)), 500);
     const settled = verifying.then(
       () => (clearInterval(entry.ticker), this.ended(entry)),
       (error) => (clearInterval(entry.ticker), this.failed(entry, error))
     );
     this.settling.set(run, settled);
-    this.view.onChrome?.(); // the card: being checked
+    this.view.chromeSoon?.(); // the card: being checked (after the next frame: the picture waits for no card)
   }
 
   /** The field shown of a run, at the playhead (the arm's own time, on its side): { fieldId, time, side }, or null. */
@@ -139,23 +143,103 @@ export class RunChecks {
 
   /**
    * What a run's check is asked to hold first (`run.fieldRowsFirst`): the saved rows of the field shown at the playhead
-   * (`shown`), then at the field's saved time just after it and the one just before it (once its saved times are read).
+   * (`shown`), then, at rest, at the field's saved time just after it and the one just before it (once its saved times are
+   * read); while the page plays, the saved rows ahead of the playhead that the check can hold before the playhead reaches
+   * them (`aheadOf`, by the check's own pace and the play's: VIEWER_AND_PACKAGER.md, section 19.12).
    */
   firstWants(run, shown) {
-    const wants = [shown], times = run.fieldTimes?.(shown.fieldId)?.times;
-    if (times?.length) {
-      let low = 0, high = times.length; // the first saved time after the playhead
-      while (low < high) {
-        const middle = (low + high) >> 1;
-        if (times[middle] <= shown.time) low = middle + 1;
-        else high = middle;
-      }
-      if (low < times.length) wants.push({ fieldId: shown.fieldId, time: times[low], side: "at" });
-      let before = low - 1;
-      while (before >= 0 && times[before] >= shown.time) before -= 1;
-      if (before >= 0) wants.push({ fieldId: shown.fieldId, time: times[before], side: "at" });
+    const wants = [shown], found = this.timesOf(run, shown.fieldId), times = found?.times;
+    const entry = this.of(run);
+    if (entry) entry.ahead = null;
+    if (!times?.length) return wants;
+    const low = after(times, shown.time); // the first saved time after the playhead
+    const playing = Boolean(this.view.player?.playing), speed = this.view.player?.speed;
+    if (playing && speed > 0) {
+      const plan = aheadOf(times, shown.time, { speed, perRow: perRowOf(entry) });
+      if (entry) entry.ahead = plan; // for a measuring tool and the browser check
+      for (let k = plan.from, n = 0; k < times.length && n < plan.count; k += plan.stride, n += 1) wants.push({ fieldId: shown.fieldId, time: times[k], side: "at" });
+      // Then those of the lattice between the playhead and the first asked ahead, nearest first: most are held already
+      // (asked ahead before), and a row the check is still reading as the playhead nears it stays asked, so that the
+      // check leaves its files held for the picture (the reader keeps the files of rows asked first) and the picture
+      // draws it at once as the playhead passes it, never reading it again.
+      for (let k = Math.ceil(low / plan.stride) * plan.stride; k < Math.min(plan.from, times.length); k += plan.stride) wants.push({ fieldId: shown.fieldId, time: times[k], side: "at" });
+      return wants;
     }
+    if (low < times.length) wants.push({ fieldId: shown.fieldId, time: times[low], side: "at" });
+    let before = low - 1;
+    while (before >= 0 && times[before] >= shown.time) before -= 1;
+    if (before >= 0) wants.push({ fieldId: shown.fieldId, time: times[before], side: "at" });
     return wants;
+  }
+
+  /**
+   * A field's saved times once they are read (the reader's `fieldTimes`), kept for the run: { times, offsets } (`offsets`
+   * each segment's first row's place among the times), or null while they are not read.
+   */
+  timesOf(run, fieldId) {
+    let kept = this.times.of.get(run);
+    if (!kept) this.times.of.set(run, (kept = new Map()));
+    const had = kept.get(fieldId);
+    if (had) return had;
+    const read = run.fieldTimes?.(fieldId);
+    if (read?.status !== "times") return null;
+    const offsets = new Map();
+    let at = 0;
+    for (const one of read.segments) {
+      offsets.set(String(one.segment), at);
+      at += one.rows;
+    }
+    const found = { times: read.times, offsets };
+    kept.set(fieldId, found);
+    return found;
+  }
+
+  /**
+   * The newest saved time of a field at or before `time` whose row its run's check holds (`held`), or null where none is
+   * (or the field's saved times are not read): what the field draws, as saved, while the playhead's own rows are not held
+   * (spatial_field_grid.js, GridSource.behind; section 19.12). Found again only where the rows held or the playhead's saved
+   * time changed: from the check's own record of the rows it holds while it runs, else time by time.
+   */
+  heldBefore(run, fieldId, time) {
+    return this.heldAbout(run, fieldId, time)?.before ?? null;
+  }
+
+  /**
+   * The earliest saved time of a field after `time` whose row its run's check holds, or null: the row the playhead reaches
+   * next among those held, which the field reads before the playhead gets there (GridSource.behind; section 19.12).
+   */
+  heldAfter(run, fieldId, time) {
+    return this.heldAbout(run, fieldId, time)?.after ?? null;
+  }
+
+  /** heldBefore and heldAfter: { before, after }, or null where the field's saved times are not read; kept until they change. */
+  heldAbout(run, fieldId, time) {
+    const found = this.timesOf(run, fieldId), times = found?.times;
+    if (!times?.length) return null;
+    const low = after(times, time);
+    const check = run.check, rows = check?.state === "checking" ? check.held?.get(fieldId) : null;
+    const key = `${fieldId}|${low}|${check?.state}|${rows?.size ?? -1}|${this.heldCount(run)}`, memo = this.behind.get(run);
+    if (memo?.key === key) return memo;
+    const near = { key, before: null, after: null };
+    if (rows) {
+      // The rows held, each at its place among the field's saved times: the latest before `low` and the first from it,
+      // each held as `held` says.
+      let k = -1, m = times.length;
+      for (const name of rows) {
+        const cut = name.indexOf("\n"), offset = found.offsets.get(name.slice(0, cut));
+        if (offset === undefined) continue;
+        const at = offset + Number(name.slice(cut + 1));
+        if (at < low && at > k) k = at;
+        if (at >= low && at < m) m = at;
+      }
+      if (k >= 0 && this.held(run, fieldId, times[k], "at")) near.before = times[k];
+      if (m < times.length && this.held(run, fieldId, times[m], "at")) near.after = times[m];
+    } else {
+      for (let k = low - 1; k >= 0 && near.before === null; k -= 1) if (this.held(run, fieldId, times[k], "at")) near.before = times[k];
+      for (let k = low; k < times.length && near.after === null; k += 1) if (this.held(run, fieldId, times[k], "at")) near.after = times[k];
+    }
+    this.behind.set(run, near);
+    return near;
   }
 
   /**
@@ -167,8 +251,9 @@ export class RunChecks {
   ask(entry) {
     const run = entry.run;
     if (!this.current(entry) || entry.settled || typeof run.fieldRowsFirst !== "function") return;
+    if (entry.check) this.pace(entry);
     const shown = this.shownAt(run);
-    let key = "";
+    let key = "", wants = [];
     if (shown) {
       let rows = null;
       try {
@@ -178,10 +263,14 @@ export class RunChecks {
       }
       key = `${shown.fieldId}|${rows?.status === "grid" ? `${rows.segment}:${rows.rows.join(",")}` : `${shown.time}|${shown.side}|${rows?.status}`}`;
       if (rows?.status === "grid") entry.firstAsked ??= `${shown.fieldId}\n${rows.segment}\n${rows.rows[0]}`; // kept for a measuring tool
+      // While the page plays, the rows ahead (firstWants): asked again where they changed, a stride at a time.
+      wants = this.firstWants(run, shown);
+      const plan = entry.ahead;
+      key += plan ? `|ahead ${plan.from}+${plan.stride}x${plan.count}` : "|rest";
     }
     if (key === entry.asked) return;
     entry.asked = key;
-    run.fieldRowsFirst(shown ? this.firstWants(run, shown) : []);
+    run.fieldRowsFirst(wants);
   }
 
   /** The rows shown asked for again of every check due or under way (the lens's `show`: the playhead moved, or the field shown changed). */
@@ -221,6 +310,7 @@ export class RunChecks {
     const check = entry.check;
     if (check.state === "refused" && entry.state !== "refused") return this.refuse(entry);
     const held = heldOf(check);
+    this.pace(entry);
     if (held !== entry.held) {
       entry.held = held;
       this.heldMore(entry);
@@ -232,6 +322,19 @@ export class RunChecks {
       this.view.onChrome?.();
     }
     this.write(entry);
+  }
+
+  /**
+   * When the check under way held more rows: its pace (perRowOf), kept over the last three seconds of its work (two looks
+   * at least), at every look and every ask (a frame of play asks): the reader's pauses come only where a slice of its work
+   * ran past its 8 ms, which a check that waits on its files' fetches seldom does.
+   */
+  pace(entry) {
+    const held = heldOf(entry.check), paces = (entry.paces ??= []);
+    if (!(held > 0) || held === paces[paces.length - 1]?.held) return;
+    const now = performance.now();
+    paces.push({ at: now, held });
+    while (paces.length > 2 && now - paces[0].at > 3000) paces.shift();
   }
 
   /** More of a run's field rows are held: the picture shown again, a probe's card said again, and what waits on them told. */
@@ -426,19 +529,24 @@ export class RunChecks {
       const what = problems.length ? `it says ${problems.length === 1 ? "a problem" : `${count(problems.length)} problems`}${entry.settled ? "" : " so far"}, each below with its code` : "a field's saved row failed its own checks; what is wrong is said once that field's rows are all read";
       return say("refused", `refused by the reader's whole check: ${what}. Its picture is taken down, and nothing of it is drawn.`, problems);
     }
+    // The run's evidence (the document its provenance names) left for later and not read: said failed, never sound.
+    if (entry.state === "error" && run.evidenceState === "failed") return say("error", `the run's evidence (the document its provenance names) could not be read (${String(entry.error ?? "no reason given").replace(/\.$/, "")}): the reader's whole check stopped there, the run is not said to be sound, and a field's saved row the check has not held is not drawn.`);
     if (entry.state === "error") return say("error", `the reader's whole check stopped short (${String(entry.error ?? "no reason given").replace(/\.$/, "")}): the run is not said to be sound, and a field's saved row the check did not hold is not drawn.`, run.problems ?? []);
     // How far it has come, as the reader holds it: the saved rows of its fields its check has held, of all of them. (The
     // reader's `onProgress` tells the check's own steps, which are its measure of work and not a count of values: it is
     // what shows the line again, never a number the card gives.)
-    // The check reads the run's data files that hold no field's rows first, then each saved row of its fields with its
-    // files, those the page shows first (ask): while no row is held yet, how many data files the run's store has fetched
-    // since the check began (the reader's own count, `store.held().fetched`; a file the page fetched to draw counts too),
-    // of the run's data files.
+    // The check reads the run's data files that hold no field's rows first, then the saved rows the page shows (ask), before
+    // the tracks' rows and again between their steps (the reader's order since 12 December 2026, section 18.2), then the
+    // tracks' rows and the rest of its fields' rows: while no row is held yet, how many data files the run's store has
+    // fetched since the check began (the reader's own count, `store.held().fetched`; a file the page fetched to draw counts
+    // too), of the run's data files.
+    // The evidence first (left for later as the run opened): being read until it is, the check says nothing before.
+    if (run.evidenceState === "later" || run.evidenceState === "reading") return say("checking", "being checked whole by the reader: its evidence (the document its provenance names) is being read first, and nothing else of the check is said before it is. It is not said to be sound until the check ends.");
     const rows = rowsOf(run), held = heldOf(entry.check), files = filesOf(run), fetched = Math.min(files, Math.max(0, (run.store?.held?.().fetched ?? 0) - (entry.fetchedAt ?? 0)));
-    const first = files > 0 && held === 0 && fetched < files ? `the check reads the run's other data files before its fields' rows, and its store has fetched ${count(fetched)} of the run's ${count(files)} data files since the check began` : null;
+    const first = files > 0 && held === 0 && fetched < files ? `the check reads the run's other data files first, and the rows of the time shown before the tracks' rows; its store has fetched ${count(fetched)} of the run's ${count(files)} data files since the check began` : null;
     const shown = rows > 0 && this.shownAt(run) && typeof run.fieldRowsFirst === "function" ? ", those of the time shown first" : "";
     const far = rows > 0 ? `${count(held)} of the ${count(rows)} saved rows of its fields held so far${shown}${first ? ` (${first})` : ""}` : first ?? "its data files and arrays are being read";
-    const field = rows > 0 ? ". A field is drawn at a time once the check has held that time's saved rows: until then the field drawn last stands, said with the time it is of, or the look of loading, and the bodies play meanwhile" : "";
+    const field = rows > 0 ? ". A field is drawn at a time once the check has held that time's saved rows: until then the newest saved row it holds before that time is drawn, said with the time it was saved at, or the look of loading where it holds none, and the bodies play meanwhile" : "";
     return say("checking", `being checked whole by the reader: ${far}. It is not said to be sound until the check ends${field}.`);
   }
 
@@ -488,7 +596,7 @@ export class RunChecks {
   measures() {
     return {
       pictured: this.times.pictured,
-      runs: [...this.entries.values()].filter((entry) => entry.token === this.token).map((entry) => ({ run: entry.run.id, state: entry.state, began: entry.began, ended: entry.ended, refusedAt: entry.refusedAt ?? null, firstRow: entry.firstRow, rows: rowsOf(entry.run), held: heldOf(entry.check), done: entry.done, total: entry.total, longest: entry.check?.longest ?? null, longestAt: entry.check?.longestAt ?? null, firstAsked: entry.firstAsked ?? null, firstHeld: firstHeldOf(entry) })),
+      runs: [...this.entries.values()].filter((entry) => entry.token === this.token).map((entry) => ({ run: entry.run.id, state: entry.state, began: entry.began, ended: entry.ended, refusedAt: entry.refusedAt ?? null, firstRow: entry.firstRow, rows: rowsOf(entry.run), held: heldOf(entry.check), done: entry.done, total: entry.total, longest: entry.check?.longest ?? null, longestAt: entry.check?.longestAt ?? null, firstAsked: entry.firstAsked ?? null, firstHeld: firstHeldOf(entry), perRow: perRowOf(entry), ahead: entry.ahead ?? null })),
     };
   }
 
@@ -500,6 +608,62 @@ export class RunChecks {
     for (const waiter of this.waiters) waiter.resolve(false);
     this.waiters.clear();
   }
+}
+
+/** The first place among sorted saved times whose time is after `time` (times.length where none is). */
+function after(times, time) {
+  let low = 0, high = times.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (times[middle] <= time) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** The seconds of the page a row of a check is taken to take until the check has held two rows: then as measured (perRowOf). */
+export const FIRST_PER_ROW = 0.25;
+/** How much later than the check can hold it the playhead reaches a row asked ahead, at least: half as much again. */
+const AHEAD_ROOM = 1.5;
+/** The seconds of the check's work the rows asked ahead fill: as many rows as it holds in that time are asked. */
+const AHEAD_SPAN = 2;
+
+/**
+ * The seconds of the page each of a check's last rows took (over the last three seconds of its work, from the first row
+ * held then until now, so that a check that has held nothing since counts that too), or FIRST_PER_ROW until it has held two.
+ */
+function perRowOf(entry) {
+  const seen = entry?.paces;
+  if (!seen || seen.length < 2) return FIRST_PER_ROW;
+  const first = seen[0], last = seen[seen.length - 1];
+  return Math.max(1e-3, (performance.now() - first.at) / 1000 / Math.max(1, last.held - first.held));
+}
+
+/**
+ * Which saved rows ahead of the playhead a run's check is asked to hold first while the page plays (VIEWER_AND_PACKAGER.md,
+ * section 19.12): { from, stride, count, perRow, speed }, every `stride`-th of the saved `times` from place `from`, `count`
+ * of them. The check holds the rows asked one after another, `perRow` seconds of the page each (as its last rows took);
+ * the playhead moves on `speed` of the run's seconds each second, forwards. After the playhead's own rows (`own`, two at
+ * most) the j-th row asked is held about own + 1 + j rows' time from now, so each is one the playhead reaches later than
+ * that, by half as much again (AHEAD_ROOM): a stride of as many saved rows as the playhead passes while the check holds
+ * one, with that room, and the first where the playhead is once the check has held its own and it. As many as the check
+ * holds in two seconds (AHEAD_SPAN), at least two, in powers of two; all on one lattice (every stride-th place), so that
+ * as the playhead moves on, the rows asked before stay asked.
+ */
+export function aheadOf(times, now, { speed, perRow = FIRST_PER_ROW, own = 2 }) {
+  const n = times.length, spacing = n > 1 ? (times[n - 1] - times[0]) / (n - 1) : 0;
+  const lead = speed * perRow * AHEAD_ROOM;
+  const stride = spacing > 0 ? Math.max(1, Math.ceil(lead / spacing - 1e-9)) : 1;
+  let reach = 0, high = n; // the first saved time at or after where the playhead will be
+  const target = now + lead * (own + 1);
+  while (reach < high) {
+    const middle = (reach + high) >> 1;
+    if (times[middle] < target) reach = middle + 1;
+    else high = middle;
+  }
+  const from = Math.ceil(reach / stride) * stride;
+  const count = 2 ** Math.ceil(Math.log2(Math.max(2, AHEAD_SPAN / perRow)));
+  return { from, stride, count, perRow, speed };
 }
 
 /** The saved rows of a run's fields on a grid, over every entry the reader holds against its grid: what its check holds, row by row. */
