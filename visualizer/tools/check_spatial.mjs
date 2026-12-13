@@ -877,6 +877,46 @@ try {
     await atRest();
     const freed = await column();
     check("a planted fault is caught: the card held to a height of its own, scrolling inside itself above the legend", !asOne(capped) && capped.card && asOne(freed), JSON.stringify({ capped, freed }));
+    // What is pinned at the column's foot is at most PINNED_MOST of its height (viewer.js, liftCards): a note of an
+    // example's words lengthened past the column's height stays in its place in the legend, and the card's head is still
+    // met at the column's head. Planted: the long note pinned at the foot as before, over the card, found. This package's
+    // legend holds no such note here: its last note is marked as one for the row (or one is made), and let go after it.
+    const longNote = (plant) => evaluate(`(async () => {
+      const v = ${VIEWER}, root = v.shadowRoot, column = root.querySelector(".cards-left"), body = v.legend.querySelector(".legend-body");
+      let note = v.legend.querySelector(".legend-note.is-marked"), marked = false, made = false;
+      if (!note) {
+        note = [...v.legend.querySelectorAll(".legend-note")].pop() ?? null;
+        if (note) {
+          note.classList.add("is-marked");
+          marked = true;
+        } else if (body) {
+          note = Object.assign(document.createElement("div"), { className: "legend-note legend-note-plain is-marked" });
+          body.append(note);
+          made = true;
+        }
+      }
+      if (!note) return { note: false };
+      const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const extra = document.createElement("div");
+      extra.textContent = "A long note. ".repeat(600);
+      note.append(extra);
+      v.liftCards();
+      ${plant ? 'note.style.position = "";' : ""}
+      column.scrollTop = 0;
+      await frame();
+      const c = column.getBoundingClientRect(), card = v.viewCard.getBoundingClientRect(), hit = root.elementFromPoint(card.left + 40, Math.max(c.top, card.top) + 24);
+      const found = { note: true, tall: note.offsetHeight > column.offsetHeight, met: Boolean(hit && v.viewCard.contains(hit)), position: getComputedStyle(note).position };
+      extra.remove();
+      note.style.position = "";
+      if (marked) note.classList.remove("is-marked");
+      if (made) note.remove();
+      v.liftCards();
+      await frame();
+      return { ...found, marked, made };
+    })()`);
+    const longFound = await longNote(false), longPlanted = await longNote(true);
+    check("a note of an example's words taller than the column stays in its place in the legend, and the card's head is met at the column's head", longFound.note && longFound.tall && longFound.met && longFound.position === "static", JSON.stringify(longFound));
+    check("a planted fault is caught: a note taller than the column pinned at its foot as before, over the card", longPlanted.note && longPlanted.tall && !longPlanted.met && longPlanted.position === "sticky", JSON.stringify(longPlanted));
     // The replay's bar clears the left column in every layout a wide window has: as opened, with the charts open, with a
     // part's panel open, and with both, at this window's size and at the narrowest that is still wide (761 pixels; at 760
     // and under the page takes the phone's layout): its play button wholly seen, inside the bar, right of the column, and

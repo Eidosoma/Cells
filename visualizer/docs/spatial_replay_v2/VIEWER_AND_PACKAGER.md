@@ -5839,7 +5839,11 @@ field and every swimmer, and on the cards at the left of every view.
    example's note sticks under it as before; the rest of the legend scrolls with the card. For that the legend's box
    reaches up behind the card (`--cards-lift`, the card's height and the gap, set by the viewer as the card's height
    changes), its look drawn from its own first line down; scrolled to the column's end, the block stands in its place
-   under the card and covers none of it. On a phone the legend folds to its toggle with the line on it, as before.
+   under the card and covers none of it. What is pinned at the foot is together at most six tenths of the column's
+   height (`PINNED_MOST`); a block that would pass it stays in its place in the legend and scrolls with it. (Until 13
+   December 2026 nothing bounded it: on `medium-boxed`, opened as its package suggests at 1440 by 813, the note of an
+   example's words, all its field's words in one, was 1,304 pixels tall in a column of 605, and pinned at the foot it
+   covered the card at every scroll.) On a phone the legend folds to its toggle with the line on it, as before.
 4. **The replay's bar clears the column.** The view's card (268 pixels) may now stand at the column's foot beside the
    bar, which began at 268 pixels; in a wide window the bar now begins at 300, past the column and its scroll bar, in
    every layout: as opened, with the charts open, with a part's panel open, and with both, down to 761 pixels.
@@ -5849,6 +5853,8 @@ field and every swimmer, and on the cards at the left of every view.
    opened as a visitor opens it, its field drawn as a volume): every body's middle on the screen gives its body, the box
    only where nothing else lies (planted: the box taking every press it meets); the box hovered changes a rim's few
    pixels (planted: no mask). The pages part: the card and the legend one column, nothing scrolling inside it, the colour bar
-   in view at the column's head and in its place at its end (planted: the card held to a height of its own); the grids
+   in view at the column's head and in its place at its end (planted: the card held to a height of its own), a note
+   taller than the column in its place with the card's head met at the column's head (the legend's last note marked as
+   an example's for the row, since that package's holds none there; planted: the note pinned at the foot as before); the grids
    part's rows of the line under the field's scale, in view, unchanged; the bar's play button wholly seen and pressable in the four layouts, wide and
    at 761 pixels, with the column at its head and at its foot (planted: the bar at 268 pixels).

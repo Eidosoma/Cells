@@ -54,6 +54,9 @@ import { AboutPart, ABOUT_CSS } from "./about.js";
 // "needs" says what the scene must hold for the view to be offered (it is given the page too: see the Experiments tab's).
 // From this width up the species switch stands in the bar; below it, in the view's card.
 const SPECIES_IN_BAR = 1000;
+// In a wide window's left column, what is pinned at its foot (liftCards) is together at most this share of the column's
+// height, so that the card above is never wholly covered.
+const PINNED_MOST = 0.6;
 
 // Whether the scene carries runs of the first replay path (src/lenses/replay.js) for the Experiments tab to show: a page
 // exported without that view keeps its runs, hidden, for the cell view's flux.
@@ -2234,13 +2237,16 @@ class CellsViewer extends HTMLElement {
    * `--cards-lift` is the card's height and the gap under it (nothing where no card stands), `--cards-width` the card's
    * width, which the legend takes, each pinned block's foot its height above the foot (stacked), and `--cards-foot` their
    * height together, above which the column brings what a press goes to. Found again where the card's height changes (a ResizeObserver) and at each fit.
+   * What is pinned is together at most PINNED_MOST of the column's height: a block that would pass it stays in its place
+   * in the legend and scrolls with it (13 December 2026: a conformance package's note, all its field's words in one, was
+   * taller than the column; pinned at its foot, it covered the card at every scroll).
    */
   liftCards() {
     const column = this.cardsLeft, wide = this.getBoundingClientRect().width >= 760;
     const pinned = [...this.legend.querySelectorAll(".legend-scale-block, .legend-item.is-held, .legend-note.is-marked")];
     if (!wide) {
       for (const name of ["--cards-lift", "--cards-width", "--cards-foot"]) column.style.removeProperty(name);
-      for (const element of pinned) element.style.bottom = "";
+      for (const element of pinned) Object.assign(element.style, { bottom: "", position: "" });
       return;
     }
     const card = this.viewCard, shown = !card.hidden && card.getClientRects().length > 0;
@@ -2250,14 +2256,18 @@ class CellsViewer extends HTMLElement {
     else column.style.removeProperty("--cards-width");
     // What is pinned at the foot, stacked from the foot up in the legend's order: the example's note lowest (its own foot,
     // 6 pixels past the column's, is the styles'), the keys held in view above it, the colour bar above them.
+    const most = PINNED_MOST * column.offsetHeight;
     let below = 0;
     for (const element of pinned.reverse()) {
-      if (element.matches(".legend-note.is-marked")) {
-        below = Math.max(0, Math.ceil(element.offsetHeight) - 6);
+      const note = element.matches(".legend-note.is-marked"), height = Math.ceil(element.offsetHeight), loose = (note ? height - 6 : below + height) > most;
+      Object.assign(element.style, { bottom: "", position: loose ? "static" : "" });
+      if (loose) continue;
+      if (note) {
+        below = Math.max(0, height - 6);
         continue;
       }
       element.style.bottom = `${below}px`;
-      below += Math.ceil(element.offsetHeight) + 1;
+      below += height + 1;
     }
     column.style.setProperty("--cards-foot", `${below + 8}px`);
   }
