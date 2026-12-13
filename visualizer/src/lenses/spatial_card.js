@@ -429,6 +429,10 @@ export class SpatialCard {
     // more of the run's length unit; below, from a twentieth of it to fifty times, in twentieths (a chamber of microns in nm).
     const own = gridded && fields.drawn.has("volume") ? fields.opacityFor(first) : 0.1, fine = own < 0.002;
     const opacity = gridded && fields.drawn.has("volume") ? [slider("Opacity", "sp-field-opacity", { min: fine ? own / 20 : 0.001, max: fine ? own * 50 : 0.5, step: fine ? own / 20 : 0.001, value: fields.opacity ?? own, words: (value) => `${number(value)} each ${unit}: the picture's own`, set: (value, settled) => view.setFieldOpacity(value, settled) })] : [];
+    // The water's power (section 20.10): how opaque it is by its level, the view's own by how the field starts, or the visitor's.
+    const power = gridded && fields.drawn.has("volume")
+      ? h("label", { class: "sp-choice sp-field-power" }, h("span", {}, "Water"), h("select", { class: "run-select", "aria-label": "How opaque the water is by its level", onchange: (event) => view.setFieldPower(event.target.value === "" ? null : Number(event.target.value)) }, h("option", { value: "", selected: fields.power === null }, "By how the field starts: the view's own"), ...[4, 2, 1, 0].map((p) => h("option", { value: String(p), selected: fields.power === p }, p === 0 ? "Even: every value as opaque" : `As its level to the power ${p}`))))
+      : null;
     const factors = gridded ? [...new Set(view.arms.flatMap((arm) => fields.of(arm)?.source.factors ?? []))] : [];
     const levelRead = factors.length > 1 ? h("label", { class: "sp-choice sp-field-factor" }, h("span", {}, "Level read"), h("select", { class: "run-select", "aria-label": "Level read", onchange: (event) => view.setFieldFactor(event.target.value ? Number(event.target.value) : null) }, h("option", { value: "", selected: fields.factor === null }, "By the picture's size and the reader's budget"), ...factors.map((factor, k) => h("option", { value: String(factor), selected: fields.factor === factor }, k ? `Level ${k}: the packager's, factor ${factor}` : "Level 0: as saved")))) : null;
     const members = first?.quantity?.members ?? [];
@@ -454,6 +458,7 @@ export class SpatialCard {
       ...slice,
       ...level,
       ...opacity,
+      power,
       between,
       levelRead,
       along,

@@ -1772,6 +1772,18 @@ export class SpatialLens {
   }
 
   /**
+   * The power a volume's water follows its level to (VIEWER_AND_PACKAGER.md, section 20.10): a number from 0 (even, every
+   * value as opaque) to 8, the visitor's, or null (the view's own, by how the field starts: the opening rule).
+   */
+  setFieldPower(value) {
+    this.fields.power = Number.isInteger(value) && value >= 0 && value <= 8 ? value : null;
+    for (const guest of this.fields.guests.values()) (guest.power = this.fields.power), guest.drawings.get("volume")?.lay();
+    this.stage?.invalidate?.();
+    this.onAddress?.();
+    this.onChrome?.();
+  }
+
+  /**
    * How a grid of cells is drawn between the cells' middles (VIEWER_AND_PACKAGER.md, section 19.11): "cells" (each cell its
    * own value, as saved), "smooth" (blended between the cells' middles, the picture's own), or null (the view's own:
    * smoothly). The number a press gives is the reader's own either way.

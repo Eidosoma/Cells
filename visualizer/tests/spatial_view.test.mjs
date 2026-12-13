@@ -43,9 +43,9 @@ import { writeComparisonPackages } from "../tools/lib/spatial_compare_packages.m
 import { writeFieldPackages } from "../tools/lib/spatial_field_packages.mjs";
 import { writeModelledPackages } from "../tools/lib/spatial_modelled_packages.mjs";
 import { listOf as listOfModels, sourceOf as madeFrom } from "../src/lenses/spatial_modelled.js";
-import { cutBox, levelOf, parseField, sliceNormal } from "../src/lenses/spatial_field.js";
-import { CLOUD_ORDER } from "../src/lenses/spatial_cloud.js";
-import { BUDGET, gridBox, levelNote, marchLevel } from "../src/lenses/spatial_field_grid.js";
+import { WATER, cutBox, levelOf, parseField, sliceNormal, thinWater, waterOpening } from "../src/lenses/spatial_field.js";
+import { CLOUD_ORDER, OVER_BODY } from "../src/lenses/spatial_cloud.js";
+import { BUDGET, MODES, NONE, gridBox, gridRule, levelNote, marchLevel } from "../src/lenses/spatial_field_grid.js";
 import { workedAlong } from "../src/lenses/spatial_field_path.js";
 import { fieldId, parseId } from "../src/lenses/spatial_ids.js";
 import { sampledName } from "../src/spatial/fields.js";
@@ -3268,6 +3268,49 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     assert.equal(floorAt(), false, "planted: the floor on the top, found");
     volume.floor.geometry.translate(0, 0, low.z - high.z);
   }
+  // Water that clears (VIEWER_AND_PACKAGER.md, section 20.10). The opening rule: a field high over at least half its first
+  // saved row starts full (the 4th power), one high over less starts as a patch (the 2nd), one at nothing starts full, a
+  // row of no value leaves the 4th; cells with no value are not counted. Planted: the share's bound at a quarter, found
+  // on a patch of a third. Thin water: 1 from the whole box, down to its floor close up, less over a body. The volume
+  // waits for the rule; the scale is the water's amber; the power is the visitor's where set, in the address and the
+  // legend, and back to the rule's.
+  {
+    const full = Float32Array.from({ length: 100 }, (_, k) => (k < 60 ? 1000 : 10)), patch = Float32Array.from({ length: 99 }, (_, k) => (k < 33 ? 900 : 5)), holed = Float32Array.from(full, (v, k) => (k >= 60 ? NONE : v));
+    assert.deepEqual([waterOpening(full).starts, waterOpening(full).power, waterOpening(patch).starts, waterOpening(patch).power, waterOpening(new Float32Array(9)).starts, waterOpening(new Float32Array(9)).power, waterOpening([]).power, waterOpening(holed).share], ["full", 4, "patch", 2, "nothing", 4, 4, 1]);
+    const bound = (values, share) => { const found = waterOpening(values); return found.share >= share ? "full" : "patch"; };
+    assert.notEqual(bound(patch, 0.25), waterOpening(patch).starts, "planted: the share's bound at a quarter, found");
+    const [whole, close, closest] = [1.4, 0.5, 0.01].map(thinWater);
+    assert.ok(whole.near === 1 && whole.overBody === OVER_BODY && close.near < 1 && close.near > WATER.near.floor && close.overBody < OVER_BODY && closest.near === WATER.near.floor, JSON.stringify({ whole, close, closest }));
+    const volume = guest.drawings.get("volume"), u = volume.box.uniforms;
+    assert.deepEqual(lens.fields.scale.legend.gradient.match(/#[0-9a-f]{6}/gi)?.map((hex) => hex.toLowerCase()) ?? lens.fields.scale.legend.gradient, WATER.stops.light, "the field's scale is the water's amber");
+    const opening = guest.opening;
+    guest.opening = null;
+    volume.lay();
+    assert.equal(u.uSpLoading.value, 1, "the volume waits for how the field starts");
+    guest.opening = { status: "read", ...waterOpening(patch), level: 0, factor: 1 };
+    volume.lay();
+    assert.deepEqual([u.uSpLoading.value, u.uSpPower.value], [0, 2]);
+    lens.setFieldPower(1);
+    assert.deepEqual([u.uSpPower.value, lens.address().field.includes("power=1"), lens.chrome().legend.note.text.some((line) => line.startsWith("The water is drawn as opaque as its level to the power 1,") && line.includes("The power is the visitor's"))], [1, true, true]);
+    assert.equal(parseField("solved-level;drawn=volume;power=3").power, 3);
+    lens.setFieldPower(null);
+    assert.equal(u.uSpPower.value, 2);
+    assert.ok(lens.chrome().legend.note.text.some((line) => line.includes("for a field that starts as a patch: 33% of its first saved row")), "the legend says why the power");
+    guest.opening = opening;
+    volume.lay();
+    // No hole blended in (item 8): the rule the march and the slice share (gridRule, the shader's spGridSmooth), between
+    // the cells' middles about a cell with no value, never lends its stand-in to a neighbour: every place takes a value
+    // between the valid cells' own, or none in the hole itself. Planted: the stand-in fetched as a number, found.
+    const box = { low: [0, 0, 0], size: [4, 4, 4] }, cells = Float32Array.from({ length: 64 }, (_, k) => 10 + (k % 7)), hole = 2 + 4 * (2 + 4 * 2);
+    cells[hole] = NONE;
+    const at = (strict) => (c) => { const k = c[0] + 4 * (c[1] + 4 * c[2]), v = cells[k]; return strict && v < -1e38 ? null : v; };
+    const around = [];
+    for (let x = 1.05; x < 3.95; x += 0.3) for (let y = 1.05; y < 3.95; y += 0.3) around.push(gridRule([x, y, 2.5], MODES.smooth, box, at(true)));
+    assert.ok(around.every((v) => v === null || (v >= 10 && v <= 16)) && around.includes(null), "a hole stays a hole, its stand-in lent to none");
+    const lent = [];
+    for (let x = 1.05; x < 3.95; x += 0.3) lent.push(gridRule([x, 2.5, 2.5], MODES.smooth, box, at(false)));
+    assert.ok(lent.some((v) => v !== null && v < 10), "planted: the stand-in blended in, found");
+  }
   // A field's read never holds the bodies (VIEWER_AND_PACKAGER.md, section 18.9): its rows let go and their reads made
   // slow, a later time is placed at once, its bodies' rows read, while the field shows the picture drawn at 0.25 s, said so.
   {
@@ -3431,6 +3474,12 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     assert.ok([slow, quick, slowed].every((plan) => plan.from % plan.stride === 0 && reachedAfter(plan, 9.3)));
     assert.equal(aheadOf(times, 9.3, { speed: 1 }).perRow, FIRST_PER_ROW);
     const runOf = { fieldTimes: () => ({ status: "times", times, segments: [{ segment: "s0", rows: 241 }] }) }, shown = { fieldId: "f", time: 9.3, side: "at" };
+    // A volume whose water follows how the field starts (section 20.10): its first saved row is asked right after the
+    // playhead's own, at rest and while playing; drawn as a slice alone, it is not.
+    const drawnWas = lens.fields.drawn;
+    lens.fields.drawn = new Set(["volume"]);
+    assert.deepEqual(lens.checks.firstWants(runOf, shown).map((want) => want.time).slice(0, 2), [9.3, 0], "the first saved row asked right after the playhead's");
+    lens.fields.drawn = new Set(["slice"]);
     const speedWas = lens.player.speed;
     lens.player.playing = true;
     lens.player.speed = 1;
@@ -3444,6 +3493,7 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     assert.deepEqual([playing[0], playing.length, playing[1], playing.slice(1 + plan.count), resting], [9.3, 1 + plan.count + 3, 10.5, [9.375, 9.75, 10.125], [9.3, 9.375, 9.25]]);
     const atRestPlayed = { from: 75, stride: 1, count: 2, perRow: FIRST_PER_ROW, speed: 1 };
     assert.equal(reachedAfter(atRestPlayed, 9.3), false, "planted: the rows at rest asked while the page plays, found");
+    lens.fields.drawn = drawnWas;
   }
   // Never more than the budget: with nothing held and a budget of 100 bytes, nothing is read and it says where it stopped.
   run.releaseField("solved-level", { budget: 0 });

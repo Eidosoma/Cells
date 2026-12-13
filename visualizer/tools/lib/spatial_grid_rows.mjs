@@ -332,7 +332,9 @@ export async function gridRows(t) {
   // level on a grid four cells deep): its pixels with the cloud, without it, and with neither the cloud nor the bodies,
   // at one camera, what is thin (drawn over the cloud) left out of all three. A body's pixel dimmed past the limit is
   // rightly one of a body behind the box (seen through its whole column) or of a body's edge (the canvas smooths its
-  // edges, the depth does not): a fiftieth of them at most. On 13 December 2026: 0.4% to 0.7% with the limit, 14% without.
+  // edges, the depth does not): a twentieth of them at most. On 13 December 2026: 0.4% to 0.7% with the limit, 14% without,
+  // in the blue scale; 2.6% in the water's amber (section 20.10: a body behind the box, seen through the whole column of an
+  // orange unlike its blue-grey, is changed by more).
   await open("package=medium-models&body=rod-bacterium.ecoli&field=level%3Bdrawn%3Dvolume&time=1");
   const cloudOverBodies = async () => {
     const found = await evaluate(`(() => {
@@ -363,7 +365,7 @@ export async function gridRows(t) {
       }
       return { volumes: volumes.length, models: lens.arms.filter((arm) => arm.scene?.body?.model?.cloud).length, body: n, dimmed, over };
     })()`);
-    return { found, holds: found.volumes > 0 && found.models > 0 && found.body > 2000 && found.dimmed > 0.3 * found.body && found.over < 0.02 * found.body };
+    return { found, holds: found.volumes > 0 && found.models > 0 && found.body > 2000 && found.dimmed > 0.3 * found.body && found.over < 0.05 * found.body };
   };
   const overBodies = await cloudOverBodies();
   check("grids: 7. bodies inside a volume are seen, dimmed by the cloud in front of them and by no more than the picture's limit of cloud over what stops it", overBodies.holds, JSON.stringify(overBodies.found));
@@ -377,10 +379,52 @@ export async function gridRows(t) {
   await caught(
     "no limit to the cloud over a body (the whole column in front of it)",
     async () => (await cloudOverBodies()).holds,
-    `(() => { for (const volume of ${volumesOf}) volume.box.uniforms.uSpOverBody.value = 1; ${LENS}.stage.invalidate(); return true; })()`,
-    `(() => { for (const volume of ${volumesOf}) volume.box.uniforms.uSpOverBody.value = 0.35; ${LENS}.stage.invalidate(); return true; })()`
+    `(() => { for (const volume of ${volumesOf}) { volume.realCamera = volume.box.onCamera; volume.box.onCamera = (camera) => { volume.realCamera(camera); volume.box.uniforms.uSpOverBody.value = 1; }; } ${LENS}.stage.invalidate(); return true; })()`,
+    `(() => { for (const volume of ${volumesOf}) { volume.box.onCamera = volume.realCamera; delete volume.realCamera; } ${LENS}.stage.invalidate(); return true; })()`
   );
   await picture("spatial-grid-cloud-bodies");
+
+  // ---- 7. Water that clears (VIEWER_AND_PACKAGER.md, section 20.10), on the same medium: how the field starts is read
+  // from its first saved row (asked of the run's check right after the playhead's own) and gives the water its power;
+  // the picture is still when still (the march's start jittered by the pixel alone: two pictures at rest are the same);
+  // and close up the water is drawn thinner and less of it lies over a body. Planted: a start jittered at each picture;
+  // the water as thick close up as from the whole box.
+  const waterRead = async () => evaluate(`(() => {
+    const lens = ${LENS}, run = lens.arms[0].run, guest = [...lens.fields.guests.values()][0], volume = guest?.drawings.get("volume"), times = run.fieldTimes("level");
+    return { opening: guest?.opening ? { status: guest.opening.status, starts: guest.opening.starts, power: guest.opening.power } : null, power: volume?.power() ?? null, uniform: volume?.box.uniforms.uSpPower.value ?? null, loading: volume?.box.uniforms.uSpLoading.value ?? null, first: times?.status === "times" ? times.times[0] : null, asked: (run.firstWants ?? []).map((want) => want.time) };
+  })()`);
+  const water = await waterRead();
+  check("grids: 7. a volume's water follows how its field starts: its first saved row asked of the check right after the playhead's, read, and the power drawn by", water.opening?.status === "read" && [2, 4].includes(water.opening.power) && water.power === water.opening.power && water.uniform === water.power && water.loading === 0 && water.asked.length > 1 && water.asked[1] === water.first, JSON.stringify(water));
+  const twoPictures = (plant = "") => evaluate(`(() => {
+    const lens = ${LENS}, stage = lens.stage, gl = stage.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+    const shot = () => { ${plant} stage.draw(); stage.renderer.setRenderTarget(null); const out = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out); return out; };
+    const a = shot(), b = shot();
+    let differ = 0;
+    for (let k = 0; k < a.length; k += 1) if (a[k] !== b[k]) differ += 1;
+    return differ;
+  })()`);
+  const still = await twoPictures();
+  check("grids: 7. a paused picture of a volume is still: two pictures at rest are the same", still === 0, JSON.stringify({ differ: still }));
+  const boiled = await twoPictures(`for (const guest of lens.fields.guests.values()) { const u = guest.drawings.get("volume")?.box.uniforms; if (u) u.uSpOpacity.value *= 1 + 0.2 * Math.random(); }`);
+  check("grids: a planted fault is caught: a volume's picture changing at each picture at rest", boiled > 0, JSON.stringify({ differ: boiled }));
+  await evaluate(`(() => { for (const guest of ${LENS}.fields.guests.values()) guest.drawings.get("volume")?.lay(); ${LENS}.stage.invalidate(); return true; })()`);
+  const thinRead = async () => {
+    const from = await evaluate(`(() => { const v = [...${LENS}.fields.guests.values()][0].drawings.get("volume"); ${LENS}.stage.draw(); return { ...v.thin }; })()`);
+    await evaluate(`(() => { const lens = ${LENS}; lens.hints?.camera?.leave?.(); lens.stage.rig.instant = true; lens.stage.rig.setView({ distance: lens.stage.rig.distance * 0.2 }); lens.stage.invalidate(); return true; })()`);
+    await atRest();
+    const close = await evaluate(`(() => { const v = [...${LENS}.fields.guests.values()][0].drawings.get("volume"); ${LENS}.stage.draw(); return { ...v.thin }; })()`);
+    await evaluate(`(() => { const lens = ${LENS}; lens.stage.rig.setView({ distance: lens.stage.rig.distance / 0.2 }); lens.stage.invalidate(); return true; })()`);
+    await atRest();
+    return { from, close, holds: close.near < from.near && close.near < 0.5 && close.overBody < from.overBody };
+  };
+  const thinner = await thinRead();
+  check("grids: 7. close up the water is drawn thinner, and less of it lies over a body", thinner.holds, JSON.stringify(thinner));
+  await caught(
+    "the water as thick close up as from the whole box",
+    async () => (await thinRead()).holds,
+    `(() => { for (const v of ${volumesOf}) { v.realCamera = v.box.onCamera; v.box.onCamera = (camera) => { v.realCamera(camera); v.thin = { near: 1, overBody: 0.35 }; v.box.uniforms.uSpNear.value = 1; }; } return true; })()`,
+    `(() => { for (const v of ${volumesOf}) { v.box.onCamera = v.realCamera; delete v.realCamera; } return true; })()`
+  );
 
   // ---- 8. The level surface: along cell faces for cells, marched on the card; the probe's march on the processor, by
   // the same rule from the same 32-bit numbers, meets it where the card draws it and nowhere else.
@@ -484,8 +528,13 @@ export async function gridRows(t) {
   await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
   await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
   await open(`${SOLVED}%3Bdrawn%3Dslice%2Bvolume&time=0.25`);
+  // The slice's own colours, read with the water hidden (since section 20.10 the water in front of the slice is lit and
+  // glows on the dark page, so it is not the slice's colour over it).
+  const waterShown = (shown) => evaluate(`(() => { for (const guest of ${LENS}.fields.guests.values()) { const v = guest.drawings.get("volume"); if (v) v.mesh.visible = ${shown}; } ${LENS}.stage.invalidate(); return true; })()`);
+  await waterShown(false);
   const darkCells = [];
   for (const place of middles.slice(0, 6)) darkCells.push(await gridPixel(0, place));
+  await waterShown(true);
   await evaluate(`${ROOT_}.querySelector(".view-toggle").click()`);
   await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
   await atRest();

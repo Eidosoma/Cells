@@ -61,7 +61,7 @@ import { scaleOf } from "./spatial_colour.js";
 import { hasEnds } from "../spatial/range.js";
 import { fieldId as probeId } from "./spatial_ids.js";
 import { number, stopped } from "./spatial_words.js";
-import { BUDGET, GRID_COMMON, GridSource, LEVEL_FRAGMENT, MARCH_COMMON, VOLUME_FRAGMENT, boxGeometry, gridBox, levelNote, levelWords, marchLevel } from "./spatial_field_grid.js";
+import { BUDGET, GRID_COMMON, GridSource, LEVEL_FRAGMENT, MARCH_COMMON, NONE, VOLUME_FRAGMENT, boxGeometry, gridBox, levelNote, levelWords, marchLevel } from "./spatial_field_grid.js";
 import { CLOUD_ORDER, OVER_BODY } from "./spatial_cloud.js";
 
 export const AXES = Object.freeze(["x", "y", "z"]);
@@ -336,6 +336,49 @@ class Polygon {
 const INK = { light: "#12283a", dark: "#e6edf3" };
 /** How strongly a volume's box is drawn in the page's ink (the picture's own): its edges, and its floor's plane, faint. */
 const BOX_EDGE = 0.3, BOX_FLOOR = 0.05;
+/**
+ * Water that clears (VIEWER_AND_PACKAGER.md, section 20.10), the way a field's volume is drawn, all of it the picture's
+ * own and said in the legend: amber from pale where there is little to orange where it is full (`stops`, low, half and
+ * full), the same on the dark page, luminous there (`glow`); each step as opaque as the level there, a share of the
+ * scale's most, to a power: 4 for a field that starts full and 2 for one that starts as a patch (`powers`, by the
+ * opening rule); lit from one side (`light`, in the field's frame, `lit`); and, close up, thinner as the picture spans
+ * less of the box (`near`: down to `floor` of its opaqueness, to `power`), with less over a body.
+ */
+export const WATER = Object.freeze({
+  stops: Object.freeze({ light: ["#ffe0a0", "#ffb45c", "#ff8c1a"], dark: ["#ffe0a0", "#ffb45c", "#ff8c1a"] }),
+  glow: Object.freeze({ light: 0.4, dark: 0.7 }),
+  powers: Object.freeze({ full: 4, patch: 2 }),
+  light: Object.freeze([0.3, -0.4, 0.87]),
+  lit: 0.6,
+  near: Object.freeze({ floor: 0.1, power: 3 }),
+});
+
+/**
+ * How thin the water is drawn for a picture that spans `span` of the box (its larger side against the box's longest, 1 or
+ * more from the whole box): a share of its opaqueness, from 1 down to WATER.near.floor; and the most of the cloud over a
+ * body, from OVER_BODY down to two fifths of it.
+ */
+export function thinWater(span) {
+  const s = Math.min(1, Math.max(0, span)), near = Math.max(WATER.near.floor, s ** WATER.near.power);
+  return { near, overBody: OVER_BODY * (0.4 + 0.6 * near) };
+}
+
+/**
+ * The opening rule (section 20.6, waterOpening): how a field starts, from its first saved row (`values`, NONE where a cell has no
+ * value): its most, and the share of its cells with a value that are at least half that most. A field whose most is
+ * nothing, or with at least half of its box high, starts full and its water follows the level to the 4th power; one
+ * high over less than half its box starts as a patch, to the 2nd.
+ */
+export function waterOpening(values) {
+  let most = -Infinity, valued = 0;
+  for (const value of values) if (value > -1e38) (valued += 1), value > most && (most = value);
+  if (!valued) return { starts: "none", most: null, share: null, power: WATER.powers.full };
+  if (!(most > 0)) return { starts: "nothing", most, share: null, power: WATER.powers.full };
+  let high = 0;
+  for (const value of values) if (value > -1e38 && value >= most / 2) high += 1;
+  const share = high / valued, starts = share >= 0.5 ? "full" : "patch";
+  return { starts, most, share, power: WATER.powers[starts] };
+}
 
 /** A slice of the field: a plane across it, cut to the epoch's box or the scene in sight, coloured by the rule. */
 export class FieldSlice {
@@ -447,6 +490,7 @@ class MarchedBox {
         this.uniforms.uSpClipToGuest.value.multiplyMatrices(inverse, camera.matrixWorld).multiply(camera.projectionMatrixInverse);
         renderer.getDrawingBufferSize(this.uniforms.uSpBuffer.value);
       }
+      this.onCamera?.(camera); // what else follows the camera (a volume's thin water close up)
     };
     guest.group.add(this.mesh);
     this.grid = null;
@@ -491,10 +535,27 @@ export class FieldVolume {
     this.table.minFilter = this.table.magFilter = T.NearestFilter;
     // What the cloud stops at (spatial_cloud.js): none until the lens draws its depth (stops).
     const stops = { uSpDepth: { value: null }, uSpStops: { value: 0 }, uSpBuffer: { value: new T.Vector2(1, 1) }, uSpClipToGuest: { value: new T.Matrix4() }, uSpOverBody: { value: OVER_BODY } };
-    this.box = new MarchedBox(guest, VOLUME_FRAGMENT, { uSpOpacity: { value: 0.1 }, uSpSteps: { value: 64 }, uSpMap: { value: new T.Vector2(0, 0.5) }, uSpTable: { value: this.table }, uSpLoading: { value: 0 }, ...stops }, { transparent: true });
+    // Water that clears (section 20.10, WATER): the level's share of the scale's most, its power, thin water close up, and
+    // the light; until the power is known (the opening rule reads the first saved row), the look of loading.
+    const water = { uSpFull: { value: 1 }, uSpPower: { value: 0 }, uSpNear: { value: 1 }, uSpLit: { value: 0 }, uSpGlow: { value: 0 }, uSpLight: { value: new T.Vector3(...WATER.light).normalize() } };
+    this.box = new MarchedBox(guest, VOLUME_FRAGMENT, { uSpOpacity: { value: 0.1 }, uSpSteps: { value: 64 }, uSpMap: { value: new T.Vector2(0, 0.5) }, uSpTable: { value: this.table }, uSpLoading: { value: 0 }, ...stops, ...water }, { transparent: true });
     this.box.mesh.userData.unpickable = true; // a press names no depth in a see-through volume
     this.box.mesh.raycast = noRaycast;
     this.box.mesh.renderOrder = CLOUD_ORDER; // after every body and its glass (VIEWER_AND_PACKAGER.md, section 20.3)
+    this.thin = thinWater(1); // the water's thinness now ({ near, overBody }), from the camera at each draw
+    const centre = new T.Vector3(), size = new T.Vector3(), scale = new T.Vector3();
+    this.box.onCamera = (camera) => {
+      // How much of the box the picture spans: the camera's distance from the box's middle against the distance at which
+      // the box's whole (its bounding sphere) just fills the picture across its wider side; an orthographic picture by its height.
+      const u = this.box.uniforms, m = this.box.mesh.matrixWorld;
+      size.subVectors(u.uSpBoxHigh.value, u.uSpBoxLow.value);
+      centre.addVectors(u.uSpBoxHigh.value, u.uSpBoxLow.value).multiplyScalar(0.5).applyMatrix4(m);
+      const radius = (size.length() / 2) * scale.setFromMatrixScale(m).x;
+      const span = !(radius > 0) ? 1 : camera.isPerspectiveCamera ? (camera.position.distanceTo(centre) * Math.sin(Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.max(1, camera.aspect ?? 1)))) / ((camera.zoom || 1) * radius) : (camera.top - camera.bottom) / (camera.zoom || 1) / (2 * radius);
+      this.thin = thinWater(span);
+      u.uSpNear.value = this.thin.near;
+      u.uSpOverBody.value = this.thin.overBody;
+    };
     // The water's box (section 20.3, item 5): its twelve edges as thin lines and its floor (the least z) a faint plane, in
     // the page's ink, so that the box reads as water where the cloud is light; children of the cloud, shown with it.
     const ink = { transparent: true, depthWrite: false, toneMapped: false };
@@ -562,11 +623,20 @@ export class FieldVolume {
       u.uSpSteps.value = Math.min(2048, Math.max(8, Math.ceil(Math.hypot(grid.shape[0] / factor, grid.shape[1] / factor, grid.shape[2] / factor) * 1.5)));
     }
     u.uSpOpacity.value = this.guest.opacity;
+    // The power the water follows its level to: the visitor's, else the opening rule's; until it is known, the look of loading.
+    const power = this.power();
+    u.uSpPower.value = power ?? 0;
+    u.uSpLoading.value = this.drawn && power !== null ? 0 : 1;
+  }
+
+  /** The power the water follows its level to now: the visitor's, else the opening rule's (FieldGuest.opening), else null (not read yet). */
+  power() {
+    return this.guest.power ?? this.guest.opening?.power ?? null;
   }
 
   setGrid(state) {
-    this.box.uniforms.uSpLoading.value = state?.status === "drawn" ? 0 : 1;
-    if (state?.status === "drawn") this.lay();
+    this.drawn = state?.status === "drawn";
+    this.lay();
   }
 
   paint(scale, dark) {
@@ -574,7 +644,13 @@ export class FieldVolume {
     const table = scale?.table?.(), data = this.table.image.data;
     if (table) for (let k = 0; k <= TABLE; k += 1) (data[4 * k] = table[3 * k]), (data[4 * k + 1] = table[3 * k + 1]), (data[4 * k + 2] = table[3 * k + 2]), (data[4 * k + 3] = 1);
     this.table.needsUpdate = true;
-    this.box.uniforms.uSpMap.value.set(scale?.map?.a ?? 0, scale?.map?.b ?? 0.5);
+    const u = this.box.uniforms;
+    u.uSpMap.value.set(scale?.map?.a ?? 0, scale?.map?.b ?? 0.5);
+    // The level is a value's share of the scale's most (a field of both signs: of the larger end); lit and glowing as the page's theme says.
+    const most = Math.max(Math.abs(scale?.low ?? 0), Math.abs(scale?.high ?? 0));
+    u.uSpFull.value = most > 0 ? 1 / most : 0;
+    u.uSpLit.value = WATER.lit;
+    u.uSpGlow.value = WATER.glow[dark ? "dark" : "light"];
   }
 
   dispose() {
@@ -697,6 +773,11 @@ export class FieldGuest {
     this.sliceNormal = [0, 0, 1];
     this.value = null; // the level surface's value
     this.opacity = 0.1; // a volume's opacity for each of the run's length units: the picture's own, the visitor's to change
+    this.power = null; // the power a volume's water follows its level to, the visitor's; null: the opening rule's
+    // How the field starts (the opening rule, section 20.6, waterOpening), read once from its epoch's first saved row at the
+    // reader's coarsest level: { status: "read", starts, most, share, power, time, level, factor }, or null until read.
+    this.opening = null;
+    this.openingRead = null; // the read in flight, or null
     this.pose = { position: new T.Vector3(), quaternion: new T.Quaternion() };
     // An epoch on a grid (spatial_field_grid.js): the source of its values at the playhead, shared by every drawing, and
     // what to do once a read it asked for is done (the lens's: show the playhead again).
@@ -804,6 +885,8 @@ export class FieldGuest {
     // An epoch on a grid: its values at the playhead; while they are read (or not yet held by the run's whole check), the
     // picture drawn last, said with the time it is of, or the look of loading; never another time's as the playhead's.
     if (epoch?.grid) {
+      // A volume's water follows how the field starts: its first saved row read once, where it is not yet.
+      if (this.drawings.has("volume") && !this.opening && !this.openingRead) this.readOpening(epoch);
       const wanted = (this.wanted = this.source.want(epoch, time, side)), state = this.source.draw(wanted);
       // Being read: asked for. Being checked (or refused): nothing of the playhead's rows is read, only the newest saved row
       // at or before it that the check holds, where the card lacks it (`reads`: GridSource.behind); the check shows the
@@ -836,6 +919,37 @@ export class FieldGuest {
     group.quaternion.copy(turn);
     group.scale.setScalar(scale);
     group.position.set((at.x - origin[0]) * scale, (at.y - origin[1]) * scale, (at.z - origin[2]) * scale);
+  }
+
+  /**
+   * How the field starts (the opening rule, waterOpening): its epoch's first saved row read once at the reader's coarsest level
+   * (a rule of the picture, said on the card), once the run's whole check holds that row (asked of it first,
+   * spatial_checks.js), into an array of its own; then the volume is laid again and the legend and the card say it.
+   * Nothing waits for it: until it is read the volume draws the look of loading. A row that cannot be read leaves the
+   * water at the power of a field that starts full, said.
+   */
+  readOpening(epoch) {
+    const run = this.run, id = this.field.field_id, times = run.fieldTimes?.(id);
+    if (times?.status !== "times") return;
+    const time = Array.from(times.times).find((t) => t >= (epoch.start_s ?? -Infinity) - 1e-9 && (epoch.end_s == null || t < epoch.end_s));
+    const done = (found) => {
+      this.opening = { status: "read", time: time ?? null, ...found };
+      this.openingRead = null;
+      this.drawings.get("volume")?.lay();
+      this.onRead?.();
+      queueMicrotask(() => this.onSaid?.());
+    };
+    if (time === undefined) return done({ ...waterOpening([]), level: null, factor: null, why: "no saved row in the epoch" });
+    if (this.checks && !this.checks.held(run, id, time, "at")) return; // asked of the check first; read once it holds it
+    const levels = this.source.levelList, level = Math.max(0, levels.length - 1), shape = levels[level]?.shape ?? [1, 1, 1];
+    this.openingRead = (async () => {
+      await this.source.reading?.promise; // one read at a time with the playhead's own
+      const read = await run.prepareField(id, time, { side: "at", level, box: null, budget: this.source.budget });
+      const rows = run.fieldRows(id, time, "at"), values = new Float32Array(shape[0] * shape[1] * shape[2]);
+      const found = read?.status === "read" && rows?.status === "grid" ? run.fieldRow(id, rows.segment, rows.rows[0], { level, box: null, member: this.source.member, into: values, none: NONE }) : read;
+      if (found?.status !== "read") return done({ ...waterOpening([]), level, factor: levels[level]?.factor ?? 1, why: found?.reason ?? found?.why ?? found?.status ?? "unread" });
+      done({ ...waterOpening(values), level, factor: levels[level]?.factor ?? 1 });
+    })().catch((error) => done({ ...waterOpening([]), level, factor: null, why: String(error?.message || error) }));
   }
 
   /** A press on a drawing, at a point of the picture: the probe's id, by the place in the field's frame (64 bits). */
@@ -904,6 +1018,7 @@ export function parseField(text) {
     else if (key === "member" && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(words)) found.member = words;
     else if (key === "along" && /^[A-Za-z0-9]+([._:-][A-Za-z0-9]+)*$/.test(words)) found.along = words;
     else if (key === "between" && (words === "cells" || words === "smooth")) found.between = words;
+    else if (key === "power" && /^[0-8]$/.test(words)) found.power = Number(words);
     else found.unknown.push(item);
   }
   return found;
@@ -935,6 +1050,9 @@ export class FieldChoice {
     // How a grid of cells is drawn between the cells' middles, the visitor's: "cells" (each cell its own value, as saved) or
     // "smooth"; null: the view's own, smoothly (section 19.11).
     this.between = null;
+    // The power a volume's water follows its level to (section 20.10), the visitor's: 0 (even) to 8; null: the view's own,
+    // by how the field starts (the opening rule: FieldGuest.opening).
+    this.power = null;
     this.alongRead = null; // those workings out, by run, field, body and member: Map of promises, made once each
     this.guests = new Map(); // a run -> its FieldGuest
     this.scale = null; // the scale the field is drawn on, once a field is shown
@@ -1003,6 +1121,7 @@ export class FieldChoice {
         if (parsed.member != null) this.member = parsed.member;
         if (parsed.along != null) this.along = parsed.along;
         if (parsed.between != null) this.between = parsed.between;
+        if (parsed.power != null) this.power = parsed.power;
         if (this.drawn.has("volume") && !this.volumeOffered()) this.drawn.delete("volume"), this.drawn.size || this.drawn.add("slice");
         if (parsed.unknown.length) this.refusal = `The address's ${parsed.unknown.map((item) => JSON.stringify(item)).join(", ")} ${parsed.unknown.length > 1 ? "are" : "is"} not read: the field is drawn as the view would draw it.`;
       }
@@ -1014,7 +1133,7 @@ export class FieldChoice {
   /** The runs shown are read (or others are shown): a field asked for meanwhile is taken up, and guests of runs no longer shown are let go. */
   settle() {
     for (const run of [...this.guests.keys()]) if (!this.view.arms.some((arm) => arm.run === run)) this.drop(run);
-    const wanted = this.wanted ?? (this.id ? { id: this.id, drawn: null, axis: null, at: null, turn: null, value: null, ends: null, of: null, opacity: null, factor: null, member: null, along: null, between: null, unknown: [] } : null);
+    const wanted = this.wanted ?? (this.id ? { id: this.id, drawn: null, axis: null, at: null, turn: null, value: null, ends: null, of: null, opacity: null, factor: null, member: null, along: null, between: null, power: null, unknown: [] } : null);
     this.wanted = null;
     this.id = null;
     if (wanted) this.choose(wanted, true);
@@ -1022,7 +1141,7 @@ export class FieldChoice {
 
   key() {
     // A grid's choices are keyed only where one is made: a rule's key is as it was.
-    const grid = this.opacity === null && this.factor === null && this.member === null && this.along === null && this.between === null ? "" : `|${this.opacity}|${this.factor}|${this.member}|${this.along}|${this.between}`;
+    const grid = this.opacity === null && this.factor === null && this.member === null && this.along === null && this.between === null && this.power === null ? "" : `|${this.opacity}|${this.factor}|${this.member}|${this.along}|${this.between}${this.power === null ? "" : `|${this.power}`}`;
     return this.id ? `${this.id}|${[...this.drawn].join("+")}|${this.axis}|${this.at}|${this.turn}|${this.value}|${this.ends}|${this.whose}${grid}` : "";
   }
 
@@ -1093,7 +1212,8 @@ export class FieldChoice {
     const first = view.arms.map((arm) => arm.run.fields?.get(this.id)).find(Boolean);
     const track = { id: `field:${this.id}`, label: first.label, unit: first.quantity?.unit ?? "1", declared: { origin: {} } };
     const ranges = this.ends ? [{ count: 1, low: this.ends[0], high: this.ends[1] }] : [{ count, low, high }];
-    this.scale = scaleOf(track, ranges, { dark, palette: view.stage?.palette ?? null, arms: [] });
+    // Drawn as a volume, the field's scale is the water's amber (section 20.10), the slice's and the level's with it.
+    this.scale = scaleOf(track, ranges, { dark, palette: view.stage?.palette ?? null, arms: [], stops: this.drawsAny("volume") ? WATER.stops[dark ? "dark" : "light"] : null });
     this.scale.legend = { ...this.scale.legend, said: this.scaleWords() };
     if (this.value === null && this.drawn.has("level")) this.value = this.middle();
     for (const arm of view.arms) {
@@ -1101,6 +1221,7 @@ export class FieldChoice {
       if (!guest) continue;
       guest.draw(this.drawnIn(arm)); // the ways chosen, or the viewer's default for one this arm's field cannot take
       guest.opacity = this.opacity ?? this.opacityFor(field);
+      guest.power = this.power; // the visitor's power, or null: the opening rule's (FieldGuest.opening)
       guest.source.asked = this.factor;
       guest.source.member = this.memberOf(field);
       guest.source.smooth = (this.between ?? "smooth") === "smooth"; // a grid of cells drawn smoothly, the view's own, unless the visitor asks for each cell's own
@@ -1120,7 +1241,7 @@ export class FieldChoice {
    * last standing while it is read): the lens is not at rest, though nothing waits for it (section 18.9). A row its run's check has not held yet is the check's to wait for (spatial_checks.js, `pending`).
    */
   get busy() {
-    for (const guest of this.guests.values()) if (guest.source.reading || ((guest.source.state.status === "loading" || guest.source.state.stale) && guest.source.state.why !== "checking")) return true;
+    for (const guest of this.guests.values()) if (guest.source.reading || guest.openingRead || ((guest.source.state.status === "loading" || guest.source.state.stale) && guest.source.state.why !== "checking")) return true;
     return false;
   }
 
@@ -1255,6 +1376,7 @@ export class FieldChoice {
     if (this.ends) words.push(`ends=${this.ends[0]}:${this.ends[1]}`);
     if (this.whose && this.view.comparing?.overlaid) words.push(`of=${this.whose}`);
     if (this.opacity !== null && this.drawn.has("volume")) words.push(`opacity=${this.opacity}`);
+    if (this.power !== null && this.drawn.has("volume")) words.push(`power=${this.power}`);
     if (this.factor !== null) words.push(`factor=${this.factor}`);
     if (this.member !== null) words.push(`member=${this.member}`);
     if (this.along !== null) words.push(`along=${this.along}`);
@@ -1337,6 +1459,32 @@ export class FieldChoice {
  * What the legend says of a field drawn: { items, notes }, or null where none is. Its scale is the field's (the lens's
  * legend takes it), with how its ends were found.
  */
+/**
+ * The legend's lines of the water (section 20.10): how opaque it is drawn, by what power of its level, and why that power
+ * (the visitor's, or how the field starts, read from its first saved row); and that it is drawn thinner close up. `states`
+ * are the arms whose field is on a grid ({ arm, guest }).
+ */
+export function waterWords(fields, states) {
+  const volumes = states.map(({ guest }) => guest.drawings.get("volume")).filter(Boolean), powers = [...new Set(volumes.map((volume) => volume.power()).filter((power) => power !== null))];
+  const lines = [];
+  if (!powers.length) lines.push("How the field starts is being read from its first saved row: the water is drawn once it is.");
+  for (const power of powers) {
+    const opening = fields.power === null ? volumes.find((volume) => volume.power() === power)?.guest.opening : null;
+    const why = fields.power !== null
+      ? "the visitor's"
+      : opening?.starts === "full" || opening?.starts === "patch"
+        ? `the view's own for a field that starts ${opening.starts === "full" ? "full" : "as a patch"}: ${Math.round(100 * opening.share)}% of its first saved row is at least half that row's most (read at ${opening.factor > 1 ? `level ${Math.log2(opening.factor)}, the coarsest the reader has` : "level 0"}, a rule of the picture)`
+        : opening?.starts === "nothing"
+          ? "the view's own: the field starts at nothing"
+          : `the view's own${opening?.why ? `, its first saved row unread (${opening.why})` : ""}`;
+    lines.push(power === 0
+      ? `The water is drawn as opaque wherever it has a value, whatever its level (${why}).`
+      : `The water is drawn as opaque as its level to the power ${power}, its level a value's share of the scale's most, so that where it is used it clears: where a quarter is gone it is ${Math.round(100 * 0.75 ** power)}% as opaque. The power is ${why}; the picture's own, no amount.`);
+  }
+  lines.push(`Close up the water is drawn thinner, as the picture spans less of the box (to ${Math.round(100 * WATER.near.floor)}% of its opaqueness), and less of it lies over a body, so that the cells keep their own colours: the picture's own.`);
+  return lines;
+}
+
 export function fieldLegend(view) {
   const fields = view.fields;
   if (!fields?.id || !fields.scale) return null;
@@ -1413,6 +1561,8 @@ function gridLegend(view, shown, first, grids, forms, everywhere) {
     "Between two saved times the picture follows the track's policy: blended where the run says it is linear and the times are no further apart than it allows, held where it says held, and no value past its largest gap.",
     ...(states.some((item) => item.guest.source.state.why === "checking") ? ["A saved row is drawn only once the reader's whole check of its run has held it (its chunks read and finite, its mask, its least and most, its levels made again): until then the picture drawn last of rows it held stands there, said with the time it is of, or, where none was drawn, the look of loading (the volume and the level surface then draw nothing), never the look of no value; the bodies are placed meanwhile."] : []),
     ...(fields.drawn.has("volume") ? [`How opaque each value is drawn in the volume is the picture's own, ${number(fields.opacity ?? fields.opacityFor(first))} for each ${view.arms[0].run.view.coordinates.length_unit} of the line of sight, the visitor's to change: it is no amount, and no fog the run recorded. Nothing is probed in a volume.`] : []),
+    // Water that clears (section 20.10): what was strengthened, by what power, and why that power; thin water close up.
+    ...(fields.drawn.has("volume") ? waterWords(fields, states) : []),
     // Cells in a cloud (section 20.3): what the picture changed so that the bodies are seen, said.
     ...(fields.drawn.has("volume") && (fields.drawn.has("slice") || fields.drawn.has("level") || view.arms.some((arm) => arm.scene?.body?.model)) ? [`What lies in the volume is seen in it: the cloud in front of a body, a slice or a level surface is held light, at most ${Math.round(100 * OVER_BODY)}% of it, each body's envelope taken as opaque, and the threads and hairs are drawn over the cloud. The picture's own, so that what lies in it is seen.`] : []),
     // Where the visitor sets none: what it is chosen by (section 19.11).
