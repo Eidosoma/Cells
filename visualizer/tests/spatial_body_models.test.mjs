@@ -189,9 +189,16 @@ test("32 bodies with five turning parts each, drawn by their models: one drawing
   }
   // (And where the species' file gives a flagellum's forms, three more: the threads in their forms as a line and as a tube,
   // and the room they turn in, VIEWER_AND_PACKAGER.md, section 19.5; and the whole cell's lighter drawings of its finest
-  // pieces, section 19.12: three at the whole level, the ribosomes' eight- and twenty-faced ones between it and the full.)
+  // pieces, section 19.12: six at the whole level (the envelope's three shells each in one pass among them), the
+  // ribosomes' eight- and twenty-faced ones between it and the full.)
   const lighter = one.forms[0].wholeSets[0].filter((many) => many.userData.lod === "whole" || many.userData.lod === "between").length;
-  assert.ok(lighter === 7 && drawn() <= 16 + (model.threadForm ? 3 : 0) + lighter + (slots - 1) * one.forms[0].wholeSets[0].length, `${drawn()} objects in all, ${lighter} of a cell lighter`);
+  // (And a crowd for each kind of small piece and each opaque form at their lightest, every body's in one draw: three,
+  // the ribosomes' two subunits and the chromosome. A form that draws nothing, no colour and no depth, is not drawn: the
+  // chromatin's, which a press finds it by in the Scope view.)
+  const crowds = one.forms[0].crowds?.size ?? 0;
+  const colourless = (root) => { let n = 0; root.traverse((object) => object.material && [].concat(object.material).every((material) => material.colorWrite === false && material.depthWrite === false) && !object.userData.pick && (n += 1)); return n; };
+  assert.ok(colourless(one.forms[0].template) >= 1 && one.forms[0].wholeSets[0].every((many) => [].concat(many.material).some((material) => material.colorWrite !== false)), "a form that draws nothing is not drawn by a slot");
+  assert.ok(lighter === 10 && crowds === 3 && drawn() <= 16 + (model.threadForm ? 3 : 0) + lighter + crowds + (slots - 1) * one.forms[0].wholeSets[0].length, `${drawn()} objects in all, ${lighter} of a cell lighter, ${crowds} crowds`);
   // Its hairs as thin as the species' file gives them, in the glass's pale tone without its darker rim (section 19.12):
   // lit a little from within, no rim of glass seen edge-on. Planted: the glass's rim put back, found.
   {
@@ -207,12 +214,16 @@ test("32 bodies with five turning parts each, drawn by their models: one drawing
   // rings, the messenger threads not drawn), under a tenth of the faces of the full cell, which the near level draws as
   // the Scope view does. Every ribosome stays drawn, each where it was; a ribosome is at most about a pixel there (under two). Planted: the
   // full cell kept at the whole level.
+  // (A slot's small pieces at their lightest are drawn by the form's crowds, one draw for every body drawn so: counted
+  // with the slot where a crowd draws its row.)
+  const crowdsOf = (slot) => [...(model.forms[0].crowds?.values() ?? [])].filter((crowd) => crowd.mesh.visible && [...crowd.rows.array.subarray(0, crowd.n)].includes(slot));
   const facesShown = (slot) => {
     let faces = 0;
     for (const many of model.forms[0].wholeSets[slot]) if (many.visible && many.isMesh) faces += ((many.geometry.index ? many.geometry.index.count : many.geometry.attributes.position.count) / 3) * (many.isInstancedMesh ? many.count : 1);
+    for (const crowd of crowdsOf(slot)) faces += crowd.mesh.geometry.index.count / 3;
     return faces;
   };
-  const piecesShown = (slot) => model.forms[0].wholeSets[slot].filter((many) => many.visible && many.isInstancedMesh && many.count >= 300).reduce((sum, many) => sum + many.count, 0);
+  const piecesShown = (slot) => model.forms[0].wholeSets[slot].filter((many) => many.visible && many.isInstancedMesh && many.count >= 300).reduce((sum, many) => sum + many.count, 0) + crowdsOf(slot).reduce((sum, crowd) => sum + (crowd.pieces ?? 0), 0);
   model.setLevel(1);
   scene.place(t, "at", [0, 0, 0]);
   const slot0 = model.forms[0].slots.findIndex((b) => b >= 0), atWhole = facesShown(slot0), piecesWhole = piecesShown(slot0);
@@ -220,12 +231,37 @@ test("32 bodies with five turning parts each, drawn by their models: one drawing
   scene.place(t, "at", [0, 0, 0]);
   const atNear = facesShown(slot0), piecesNear = piecesShown(slot0);
   assert.ok(slot0 >= 0 && atWhole < atNear / 10 && atWhole < 100000 && piecesWhole === piecesNear && piecesNear >= 6000, JSON.stringify({ atWhole, atNear, piecesWhole, piecesNear }));
+  // At the whole level the ribosomes of every body drawn whole are two draws for the form (crowdOf), each body a row of
+  // them, none drawn by its slot; every piece kept, where it was (its form's corners each a piece's tetrahedron moved by
+  // the piece's own matrix). Planted: the crowds' rows not written, so no body's ribosomes drawn at all, found.
+  {
+    model.setLevel(1);
+    scene.place(t, "at", [0, 0, 0]);
+    const shownWhole = model.forms[0].slots.filter((b) => b >= 0 && model.bodyShown[b] === 1).length, crowds = [...model.forms[0].crowds.values()];
+    const slotDraws = model.forms[0].wholeSets[slot0].filter((many) => many.visible && many.isInstancedMesh && many.count >= 300).length;
+    // (And the chromosome's light tube, a third crowd: no slot draws it either.)
+    const tubeDraws = model.forms[0].wholeSets[slot0].filter((many) => many.visible && many.userData.lod === "whole" && !many.material.transparent).length;
+    assert.deepEqual([crowds.length, crowds.map((crowd) => crowd.n), slotDraws, tubeDraws, piecesShown(slot0)], [3, [shownWhole, shownWhole, shownWhole], 0, 0, piecesNear], "the ribosomes and the chromosome of every body whole in three draws");
+    const keep = model.crowdRows;
+    for (const crowd of crowds) (crowd.n = 0), (crowd.mesh.visible = false);
+    model.crowdRows = () => {};
+    scene.place(t, "at", [0, 0, 0]);
+    model.placed();
+    const planted = piecesShown(slot0);
+    model.crowdRows = keep;
+    model.placed();
+    assert.ok(planted === 0 && piecesShown(slot0) === piecesNear, `planted: the crowds' rows not written, found: ${planted}`);
+    model.setLevel(2);
+    scene.place(t, "at", [0, 0, 0]);
+  }
   const cellLength = model.forms[0].layout.frame.long, ribosome = Math.max(...model.forms[0].wholeSets[slot0].filter((many) => many.userData.lod === "whole" && many.count >= 300).map((many) => { many.geometry.computeBoundingSphere(); return 2 * many.geometry.boundingSphere.radius; }));
   assert.ok(ribosome < 2 * (cellLength / 125), `a ribosome (${ribosome}) is under two pixels at the whole level's largest (a pixel ${cellLength / 125})`);
   // At the near level each part's detail follows its size on the screen (detailOf, section 19.12): a body whose cell is
-  // 150 pixels long draws its parts as the whole level does (the ribosomes four-faced, the chromosome light, no messenger
-  // threads); 500 pixels long, its ribosomes twenty-faced; 1,500, the full cell, as where no screen judged its size and
-  // at the motor level whatever its size. Every ribosome drawn at every size.
+  // 150 pixels long draws its inside as the whole level does (the ribosomes four-faced, the chromosome light, no messenger
+  // threads) and its envelope's three shells from both sides, as near every body does; 500 pixels long, its ribosomes
+  // twenty-faced; 1,500, the full cell, as where no screen judged its size and at the motor level whatever its size.
+  // Every ribosome drawn at every size. (At the whole level each shell of the envelope is drawn in one pass, the same
+  // faces in half the draws.)
   const form0 = model.forms[0], b0 = form0.slots[slot0], perPixel = 1 / (form0.shape.length_um * model.perMicron);
   const lods = () => [...new Set(form0.wholeSets[slot0].filter((many) => many.visible && many.userData.lod).map((many) => many.userData.lod))].sort().join(",");
   const sized = (pixels) => {
@@ -234,8 +270,24 @@ test("32 bodies with five turning parts each, drawn by their models: one drawing
     return { pixels, faces: facesShown(slot0), pieces: piecesShown(slot0), lods: lods() };
   };
   const sizes = [150, 500, 1500].map(sized);
-  assert.deepEqual(sizes.map((one) => [one.lods, one.pieces]), [["whole", piecesNear], ["between,whole", piecesNear], ["near", piecesNear]], JSON.stringify(sizes));
+  // (The lightest drawings are the crowds', not the slot's: its own drawings shown are the shells' and the rest, "near".)
+  assert.deepEqual(sizes.map((one) => [one.lods, one.pieces]), [["near", piecesNear], ["between,near", piecesNear], ["near", piecesNear]], JSON.stringify(sizes));
   assert.ok(sizes[0].faces === atWhole && sizes[1].faces < atNear / 3 && sizes[2].faces === atNear, JSON.stringify({ atWhole, atNear, sizes }));
+  // The whole level's shells: each drawn in one pass, its material's own colours; near, in the Scope view's two.
+  {
+    model.setLevel(1);
+    scene.place(t, "at", [0, 0, 0]);
+    const glass = form0.wholeSets[slot0].filter((many) => many.visible && many.material?.transparent && many.material.side === T.DoubleSide);
+    const single = glass.filter((many) => many.material.forceSinglePass === true).length;
+    model.setLevel(2);
+    scene.place(t, "at", [0, 0, 0]);
+    const glassNear = form0.wholeSets[slot0].filter((many) => many.visible && many.material?.transparent && many.material.side === T.DoubleSide);
+    assert.deepEqual([glass.length, single, glassNear.filter((many) => many.material.forceSinglePass === true).length], [3, 3, 0], "three shells, each in one pass at the whole level, in two near");
+    // Planted: the whole level's shells in two passes again, found.
+    for (const own of form0.envelope.values()) own.forceSinglePass = false;
+    assert.equal(glass.filter((many) => many.material.forceSinglePass === true).length, 0, "planted: two passes, found");
+    for (const own of form0.envelope.values()) own.forceSinglePass = true;
+  }
   assert.deepEqual([model.tierOf({ from: [0, 100, 200], shown: 0 }, MOTOR_LEVEL, 10), model.tierOf({ from: [0, 100, 200], shown: 2 }, 2, 190), model.tierOf({ from: [0, 100, 200], shown: 1 }, 2, 215)], [2, 2, 1], "the motor level full whatever the size; a drawing kept until the size is clearly another's");
   // A slot's hairs as strong as they are wide on the screen (hairOf, hairStrength): a hair a third of a pixel wide at a
   // third of its strength, a whole one and wider at its own; their width the species' file's. Planted: the strength
