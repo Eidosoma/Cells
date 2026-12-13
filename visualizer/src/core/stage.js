@@ -185,7 +185,7 @@ export class Stage {
 
   /** One picture: the scene as it always was drawn, with the finishing passes over it where a view asked for them. */
   draw() {
-    for (const callback of this.beforeDraw) callback();
+    if (this.beforeDraw) for (const callback of this.beforeDraw) callback();
     const finish = this.finish?.active ? this.finish : null;
     if (!finish) {
       this.renderer.render(this.scene, this.camera);
