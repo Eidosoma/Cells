@@ -803,7 +803,7 @@ export class MachinesLens {
    * Where the file cannot be read, the ellipsoids stay and the panel says why.
    */
   async drawSurface(entry, built, surface) {
-    const found = await (this.surfaces ??= new Map()).get(surface.file) || (await loadShape(surface.file));
+    const found = await (this.surfaces ??= new Map()).get(surface.file) || (await loadShape(surface.file, { pack: this.catalogue.shapePack(surface.file) }));
     if (found.status === "found") this.surfaces.set(surface.file, found);
     if (this.built.get(entry.id) !== built || this.disposed) return; // chosen otherwise meanwhile
     if (found.status !== "found") {

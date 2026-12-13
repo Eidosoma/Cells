@@ -22,10 +22,26 @@ numbers the viewer worked out itself.
 - A shape file for every machine and unit the catalogue measures (22 since 19 November 2026, with the vault's; 21 since 18 November 2026; the
   list is under "How each file is made"). A unit of the law inventory (the sodium pump, SERCA)
   draws its measure's shape as a machine does.
-- Published beside the page at **`shapes/<species>.<machine>.json`**: the exporter lists every
-  such file (`tools/lib/build_page.mjs`, `shapeFiles`), the local server serves it at that path,
-  and staging takes it with the page's other files. A view fetches it by that path, as it fetches
-  a machine's file (`loadBeside`).
+- Named by its path, **`shapes/<species>.<machine>.json`**, which the catalogue gives (`size.surface.file`).
+  Until 13 December 2026 each was published beside the page at that path, one published file a
+  machine; with the bench's 104 shapes the page's files came to 552, past the 511 one version of an
+  artifact holds (`tools/stage_publish.py`; 497 before them).
+- **Published in packs** since then (`tools/lib/build_page.mjs`, `shapePacks`). The files stay one a
+  measure in the tree, each its tool's, byte for byte; the export gathers them into packs,
+  `shapes/pack-<source>-<group>[-<n>].json` (format `cells.visualizer.machine-shapes@1`:
+  `{"format": …, "shapes": {"shapes/<name>.json": <that file as it is>, …}}`). A pack holds the shapes
+  of one source (the name's first word: `human`, `animals`, `ecoli`…) drawn in one group of the
+  bench, in name order, cut where a pack would reach 400,000 bytes (`cutInOrder`: as few packs as hold
+  them, the largest of them the smallest). The page carries the map from a shape's path to its pack
+  (`catalogue.shape_packs`), and a view asks for the pack, once for all its machines, the first time
+  one of them is drawn at Shape (`loadShape`, `pack`); a pack that does not hold the machine gives it
+  no shape, and one that cannot be read is said so. The export writes the packs beside the page
+  (`<page's name>.shapes/`), the local server answers them and no shape file one a machine, and a
+  page for the disk carries the packs. On 13 December 2026, 104 shapes in 46 packs: the page's
+  files 494 of 511. To see one machine at Shape a visitor fetches its pack: a median of 264 KB (90 KB
+  as gzip serves it) and at most 373 KB (130 KB), where its own file was a median of 81 KB (29 KB) and
+  at most 246 KB (87 KB); every other machine of the pack then costs nothing. The shapes' packs are
+  held to 60 files (`tests/entries_page.test.mjs`).
 - A machine with no shape file is left as it is: the view offers its three ellipsoid levels and
   no Shape level.
 

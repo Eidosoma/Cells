@@ -314,7 +314,8 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   budget, both widths) and its triangles. Every measured machine and unit has one since 18
   November 2026: E. coli's six (and seventeen more since 13 December 2026: every machine of its bench), the human's nine (the vault's since 19 November 2026; twenty more since 13 December 2026), and the animals' 80S and five units (eighteen more since 13 December 2026). The builder stops where
   the shape's entry is not the measured one, or a surface names a chain or part the size does not.
-  The page asks for a shape file only where the size names one. On every bench, a chosen machine at
+  The page asks for a shape file only where the size names one, through the pack it is published in (since 13 December
+  2026: the page's `catalogue.shape_packs`, `schema/MACHINE_SHAPES.md`). On every bench, a chosen machine at
   Shape stays within the ceiling: the bench's cost plus its heaviest shape (the innexin channel's
   11,680 triangles; on E. coli's, the chemoreceptor core unit's 11,760) is held by the tests.
 - **A label of the species' own.** Where a species' dossier names a machine by one term that adds a
