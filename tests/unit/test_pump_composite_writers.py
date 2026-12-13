@@ -1140,3 +1140,49 @@ def test_cell_growth_reference2_buffered_dilution_vs_quad_decimal_and_plants(mon
         jax_works.append(w_j)
     assert jax_works[0] == jax_works[1] == float(st_np_f.growth_volume_work_pJ[0])
 
+    # --- 1-ULP dilute voxel-cap parity across NumPy, runtime-p JAX, and constant-p JAX
+    #     (both "total" and "increment" continuum storage; exact equality at 3/32 admitted,
+    #     1-ULP overshoot nextafter(0.0032768, inf) / 0.032768 > 0.10 refused).
+    h_cap = 2.0**-11
+    dv_cap = 2.0**-21
+    for mode_cap in ("total", "increment"):
+        for spacing_cap, target_cap, lim_cap, exp_ok_cap in (
+            (2.0**-18, 3e15 * 2.0**-59, 3 / 32, True),
+            (3.2e-6, math.nextafter(0.0032768, math.inf), 0.1, False),
+        ):
+            v0_cap = target_cap - dv_cap
+            raw_cap = _cg_grounded_phase2b_world(
+                spacing_m=spacing_cap,
+                v_cell=v0_cap,
+                v_m0=0.0,
+                volume_rate=dv_cap / h_cap,
+                dt=2 * h_cap,
+                end_time=8 * h_cap,
+                max_dilute=lim_cap,
+            )
+            next(o["grid"] for o in raw_cap["model"]["operators"] if "grid" in o)[
+                "storage_mode"
+            ] = mode_cap
+            spec_cap = parse_spec(raw_cap)
+            model_cap = get_model(spec_cap.model)
+            st_cap, p_cap = model_cap.initial_values(spec_cap)
+            op_cap = next(o for o in model_cap.splits if o.LAW_ID == cg_op.LAW_ID)
+            cb_cap = cs.control_values(spec_cap, np.array([0.0]))
+            u_cap = type(cb_cap)(*(np.asarray(v)[0] for v in cb_cap))
+            res_np_c, ok_np_c = model_cap._half_step(op_cap, st_cap, h_cap, u_cap, p_cap, xp=np)
+            assert bool(ok_np_c) is exp_ok_cap
+            assert bool(cg_op.own_valid(res_np_c, p_cap, xp=np))
+            st_jc, p_jc, u_jc = jax.tree.map(jnp.asarray, (st_cap, p_cap, u_cap))
+            step_rt = jax.jit(
+                lambda s, p, u, h, _m=model_cap, _o=op_cap: _m._half_step(_o, s, h, u, p, xp=jnp)
+            )
+            step_ct = jax.jit(
+                lambda s, _m=model_cap, _o=op_cap, _u=u_jc, _p=p_jc: _m._half_step(
+                    _o, s, jnp.asarray(h_cap), _u, _p, xp=jnp
+                )
+            )
+            for res_jc, ok_jc in (step_rt(st_jc, p_jc, u_jc, jnp.asarray(h_cap)), step_ct(st_jc)):
+                assert bool(ok_jc) is exp_ok_cap, (mode_cap, lim_cap)
+                assert bool(cg_op.own_valid(jax.tree.map(np.asarray, res_jc), p_cap, xp=np))
+
+
