@@ -2250,7 +2250,12 @@ class LocalSpeciesReactions(Operator):
         common.check_species_cap(spec, LAW_ID)
         common.check_identities(spec, LAW_ID, tuple(s.identity for s in declaration.species))
         check_turnover_rows(spec, declaration)
-        common.check_volume_changers(spec, LAW_ID, _volume_read_nodes(spec, declaration))
+        common.check_volume_changers(
+            spec,
+            LAW_ID,
+            _volume_read_nodes(spec, declaration),
+            admitted=common.VOLUME_CHANGERS_ADMITTED,
+        )
         common.registry.check_shared_rows(spec, LAW_ID)
         check_replaced_slots(spec, declaration)
         route_tables(declaration, schedule, spec)  # FR-26: a founder's change after its death.

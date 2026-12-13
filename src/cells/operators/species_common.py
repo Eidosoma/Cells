@@ -363,17 +363,16 @@ def finite_nodes(spec):
     return tuple(i for i, c in enumerate(spec.model.extracellular) if not c.reservoir)
 
 
-def check_volume_changers(spec, law, read_nodes):
+def check_volume_changers(spec, law, read_nodes, *, admitted=(WATER,)):
     """FR-43 / D315 and FR-65 (route B, docs/TURNOVER_CHANGING_VOLUME_DESIGN.md §3.5; Phase A1
     docs/GROWTH_DIVISION_MOVING_FIELD_DESIGN.md §2.4.4): `law` reads the volumes current at the
-    split, and VOLUME_CHANGERS_ADMITTED (water and cell_growth@1) are the changers admitted beside
-    it.
+    split, and `admitted` (water by default; `(WATER, CELL_GROWTH)` for operators qualified beside
+    cell_growth@1) are the cell-volume changers admitted beside it.
 
     read_nodes: the outside nodes, by index, at which `law` reads a volume.
-    * A changer of the cell volume outside VOLUME_CHANGERS_ADMITTED is refused: a provider of
-      `volume`, or a writer of water's volume increments
-      (cells.operator.scheduled_cell_replacement@2, which writes a newcomer's volume into water's
-      state).
+    * A changer of the cell volume outside `admitted` is refused: a provider of `volume`, or a
+      writer of water's volume increments (cells.operator.scheduled_cell_replacement@2, which writes
+      a newcomer's volume into water's state).
     * A provider of extracellular_volume other than water is refused where it changes a node of
       read_nodes: at the nodes its changed_volume_nodes names (a restricted lumen's own), or at
       every node where it names none. A changer at nodes `law` never reads is admitted, since its
@@ -383,12 +382,17 @@ def check_volume_changers(spec, law, read_nodes):
     read = frozenset(int(k) for k in read_nodes)
     ids = [c.id for c in spec.model.extracellular]
     for op, declaration, _ in composite_spec.entries(spec):
-        if op.LAW_ID in (law, *VOLUME_CHANGERS_ADMITTED):
+        if op.LAW_ID in (law, *admitted):
             continue
         if "volume" in op.VIEW_FIELDS or "volume_increment_pL" in op.ENTITY_WRITES:
+            if tuple(admitted) == (WATER,):
+                raise ConfigError(
+                    f"{law}: {op.LAW_ID} changes the volumes it reads; water is the one volume "
+                    "changer admitted beside it (FR-43 / D315)"
+                )
             raise ConfigError(
                 f"{law}: {op.LAW_ID} changes the volumes it reads; only "
-                f"{', '.join(VOLUME_CHANGERS_ADMITTED)} are admitted beside it (FR-43 / D315 / FR-65)"
+                f"{', '.join(admitted)} are admitted beside it (FR-43 / D315 / FR-65)"
             )
         if "extracellular_volume" not in op.VIEW_FIELDS:
             continue
