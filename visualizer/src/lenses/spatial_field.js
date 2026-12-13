@@ -723,8 +723,12 @@ export class FieldGuest {
     const wanted = this.source.want(epoch, time, side);
     // A saved row the run's whole check has not held is not read for the card: the check shows the playhead again once
     // it holds it. A run the check refused asks for nothing: its picture is taken down.
+    // Meanwhile the newest saved row at or before the playhead the check holds is drawn (GridSource.behind): its rows kept.
     const checks = this.checks;
-    if (wanted.status === "grid" && checks && !checks.held(this.run, this.field.field_id, wanted.time, wanted.side)) return false;
+    if (wanted.status === "grid" && checks && !checks.held(this.run, this.field.field_id, wanted.time, wanted.side)) {
+      if (this.source.behindWant) this.source.keeps(this.source.behindWant, keep);
+      return false;
+    }
     this.source.keeps(wanted, keep);
     if (this.source.held(wanted)) return false;
     this.source.request(wanted).then(() => this.onRead?.());
@@ -746,8 +750,11 @@ export class FieldGuest {
     // picture drawn last, said with the time it is of, or the look of loading; never another time's as the playhead's.
     if (epoch?.grid) {
       const wanted = (this.wanted = this.source.want(epoch, time, side)), state = this.source.draw(wanted);
-      // Being read: asked for. Being checked (or refused): nothing is read; the check shows the playhead again as it holds more.
+      // Being read: asked for. Being checked (or refused): nothing of the playhead's rows is read, only the newest saved row
+      // at or before it that the check holds, where the card lacks it (`reads`: GridSource.behind); the check shows the
+      // playhead again as it holds more.
       if ((state.status === "loading" || state.stale) && state.why !== "checking") this.source.request(wanted).then(() => this.onRead?.());
+      else if (state.why === "checking" && state.reads) this.source.request(state.reads).then(() => this.onRead?.());
       for (const drawing of this.drawings.values()) drawing.setGrid?.(state);
       // The legend and the card say the level read, a time a value was saved at, the time a picture drawn last is of, being
       // read or being checked: told where that changed.

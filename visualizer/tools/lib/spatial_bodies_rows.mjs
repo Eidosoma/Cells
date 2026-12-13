@@ -327,10 +327,13 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
       // Each row of placings the graphics card reads: the body's frame and its cell's place in it (body 0's row of its
       // silhouettes, or of its whole cell where it is drawn whole: VIEWER_AND_PACKAGER.md, section 19.11).
       const form = model.forms[0], slot0 = model.bodySlot[0], rows = slot0 >= 0 ? form.wholePlacings.data : form.placings.data, at = 16 * (slot0 >= 0 ? slot0 : model.rowOf[0]), cell = model.cellMatrix(0).elements;
-      return { bodies: model.bodies, parts: model.count, drawn, slot: form.wholeSets[0].length, slots: form.slots.length, worst: Math.max(...out) / s, row: Math.max(...[12, 13, 14].map((n) => Math.abs(rows[at + n] - cell[n]))) / s };
+      // A whole cell is held at its two levels of detail, the whole level's lighter drawings beside the near level's, and
+      // shown at one (VIEWER_AND_PACKAGER.md, section 19.12): light, the lighter ones of a slot; shown, those of body 0's slot shown.
+      const set = form.wholeSets[Math.max(0, slot0)];
+      return { bodies: model.bodies, parts: model.count, drawn, slot: form.wholeSets[0].length, light: set.filter((o) => o.userData.lod === "whole").length, shown: set.filter((o) => o.visible).length, slots: form.slots.length, worst: Math.max(...out) / s, row: Math.max(...[12, 13, 14].map((n) => Math.abs(rows[at + n] - cell[n]))) / s };
     })()`);
   const many = await placedRight();
-  check("bodies: 2. 32 bodies, each with its five turning parts, drawn by their models: one drawing for each kind of part (at most 16 objects for all, and a whole cell for each body of a form drawn whole, at most 64), each body where its recorded pose puts it, within a nanometre", many.bodies === 32 && many.parts === 160 && many.drawn <= 16 + (many.slots - 1) * many.slot && many.worst < 1 && many.row < 1, JSON.stringify(many));
+  check("bodies: 2. 32 bodies, each with its five turning parts, drawn by their models: one drawing for each kind of part (at most 16 objects for all, and for each body of a form drawn whole a whole cell, held at its two levels of detail and shown at one, at most 64), each body where its recorded pose puts it, within a nanometre", many.bodies === 32 && many.parts === 160 && many.drawn <= 16 + many.slots * many.slot && many.shown <= many.slot - many.light && many.worst < 1 && many.row < 1, JSON.stringify(many));
   // The body in front where the screen shows it (the first whose middle a press there would find), and a thread, 4,000 nm
   // out along it, that a press would find: what is read and pressed below, whatever the camera's opening view.
   const front = await evaluate(`(() => {

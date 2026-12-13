@@ -3830,7 +3830,8 @@ December 2026"). It changes nothing in the contract, the reader or the validator
 **What is built** (`src/lenses/spatial_checks.js`). Before a run's check begins, and again wherever the playhead moves or
 the field shown changes while it runs (the lens's `show` calls `RunChecks.asks`), the check is asked to hold first the
 saved rows of the field the page shows, where the run gives it: at the playhead (the arm's own time, on its side), then at
-the field's saved time just after it and the one just before it (`RunChecks.shownAt`, `firstWants`, `ask`; the reader's
+the field's saved time just after it and the one just before it (while the page plays, the rows ahead of the playhead
+instead, since 19.12) (`RunChecks.shownAt`, `firstWants`, `ask`; the reader's
 `run.fieldRowsFirst`). It is asked again only where what it asks changed: the field shown, or the playhead's saved rows
 (the reader's `fieldRows`; its time and side while the field's saved times are not read yet), so that a play between two
 saved times asks nothing. The check's own pauses (one after each row it holds, at least) and the card's line, written
@@ -5106,3 +5107,90 @@ carries it); the bodies' row 9 (renamed: every body large enough, not "at most t
 bodies (`tests/spatial_body_models.test.mjs`: a slot for each body of the form, 160 machines at the machine's level);
 the legend's line of the forms (`tests/flagella_forms.test.mjs`, the bodies' row 15). `tools/references/spatial_rows.json`
 says each change.
+
+### 19.12 Many whole cells, made lifelike: the second part
+
+The view's side only, as 19.11: nothing of the format, the reader, the validators or the packager changes. Built on the
+reader's order of 12 December 2026 (18.2: the rows a page asks for first are held before the tracks' rows), merged in.
+
+**A cold open, played at once.** The lead opened the staged demonstration cold through the site and played at once: the
+field stood in the look of loading for the whole of the play, and nothing in view said why. Two causes: the reader held
+a field's rows only after every track's (its own, now changed: 18.2); and the view asked for the playhead's rows and
+those either side (18.15), which by the time the check held them the playhead had passed, so the picture drawn last
+stood. Now, while the page plays:
+
+- *The rows asked for are ahead of the playhead* (`RunChecks.firstWants`, `aheadOf`). After the playhead's own rows, the
+  check is asked for every `stride`-th saved row from the first the playhead reaches only after the check, at its own
+  pace, has held its own rows and that one, by half as much again; `stride` is as many saved rows as the playhead passes
+  while the check holds one, with that room; as many rows as the check holds in two seconds (at least two, in powers of
+  two). The check's pace is measured, not fixed: the seconds of the page each of its rows took over the last three
+  seconds of its work, from its own record of the rows it holds (`perRowOf`, kept at every ask and every look of the
+  check; a quarter second a row until it has held two). Then the rows of that lattice between the playhead and the first
+  asked ahead, nearest first, so that a row the check is reading as the playhead nears it stays asked. All on one lattice,
+  so that as the playhead moves on, the rows asked before stay asked. At rest the times either side, as 18.15 has it.
+- *The newest row held at or before the playhead is drawn* (`GridSource.behind`, `RunChecks.heldBefore`). While the
+  playhead's own rows are not held, the newest saved row at or before it that the check holds is drawn as saved, said
+  with the time it was saved at and "being checked" (the legend, the card, the line below); never a row past the
+  playhead, never one the check has not held, never another level, box or slab. Where the picture lacks its bricks they
+  are read (one read at a time), the row read last drawn meanwhile where it is newer (`catchUp`); and once the row
+  behind is drawn, the row the playhead reaches next among those the check holds is read before the playhead gets there
+  (`readAhead`, `RunChecks.heldAfter`), so that it is drawn as the playhead passes it. The look of loading only where the
+  check holds no row at or before the playhead.
+- *The line in view* (`fieldStatus`, `src/lenses/spatial_legend.js`; `src/ui/legend.js`). While the field shown is not
+  the playhead's, a line under the field's scale's title says what the picture is: "Shown as at 5.125 s: the time shown
+  is being checked" (or "being read"), "Being checked: drawn once the run's check holds it", "Being read"; nothing once
+  the field is level. On a phone, where the legend stands folded to its toggle, the same line stands on the toggle, under
+  the field's name. In view without scrolling at 1440 by 813 and on the phone.
+- *The card's line of the check's order*, level with the reader's: "…held so far, those of the time shown first (the
+  check reads the run's other data files first, and the rows of the time shown before the tracks' rows; its store has
+  fetched N of the run's M data files since the check began)", and "…until then the newest saved row it holds before
+  that time is drawn, said with the time it was saved at, or the look of loading where it holds none…". The card's
+  check also looks at the reader's record twice a second (its ticker), so that a row held between the reader's pauses
+  shows the playhead again at rest: the reader pauses only where a slice of its work runs past its 8 ms, which a check
+  that waits on its files' fetches seldom does.
+
+**Measured** (the lead's probe, on this tree's own server, 1440 by 813, a new profile, played at 1x at once; the
+demonstration package; the machine loaded by other work, so times only side by side; logs and pictures in the lane's
+scratch). "Behind": the playhead's time less the time the picture shown is of, every 250 ms while the check runs, once
+the field shows a saved time after 0.
+
+| | Staged tree (`da633c7f4`) | Reader's order, view as before | Reader's order and this view |
+| --- | ---: | ---: | ---: |
+| First row held, after the play began | 7.1 s | 2.5 s | 2.9 s |
+| Field first shows a time after 0, after the play began (playhead) | 19.8 s (19.7 s) | 4.2 s (4.1 s) | 4.0 s (3.2 s) |
+| Behind the playhead: median, 90%, most | 2.1, 4.1, 5.0 s | 2.4, 6.3, 8.0 s | 0.08, 0.43, 0.54 s |
+| The check ends, after the play began | 30.8 s | 30.2 s | 30.6 s |
+
+The last two side by side within minutes of each other; the staged tree's an hour before, on a busier machine (its
+page built in 14.5 s, against 5.4 and 5.8 s). An earlier run of the view as before on the reader's order, at the staged
+tree's load, stood 6.3 s behind at the median and 15.3 s at most.
+
+**The check's time, split** (cold, left at rest, from the check's start; the lead's question of 19.11). On the staged
+tree: 4.5 s reading the run's data files that hold no field's rows, of which 4.0 s waiting on one (a 4 MB file of the
+bodies' tracks, whose body took 4.0 s to arrive where files of its size took 50 ms before the first picture), then 2.1 s
+of the tables and the tracks, then 3.4 s for the field's 241 rows: 9.9 s. With the reader's order: the same first
+phase (4.3 s on that file), the rows asked first at 5.8 s, the tracks about a second, the rest of the rows 3.5 s: 11.1 s.
+Played, the field's rows take ten times as long (about 7 a second, against 70 at rest): the play's frames share the
+page's thread with the check's slices.
+
+**Held by** the Node test of a field on a grid (`tests/spatial_view.test.mjs`: the row behind drawn as saved, each value
+the reader's own at its time, said; the look of loading where none is held; the rows asked while playing and at rest,
+each ahead row one the playhead reaches after the check holds it; planted, the row behind left out, and the rows at rest
+asked while playing); the grids' row 15.11 (a run played while its check runs, paced by the row's gate: asked for its
+own rows then only rows ahead; each frame the newest held row at or before the playhead, said; the line in view),
+planted three ways (the rows at rest asked while it plays; the row behind left out; the line left out); row 15.8 (the
+line on a phone's folded legend), planted (left off); row 16 (the line while a row is read), planted.
+
+**Rows turned:** "grids: 15.5" (at 0.75 s, the row the check holds before it, 0.5 s's, is now drawn as saved, where the
+picture of 0.25 s stood); "grids: 15.8" (the line on the toggle added to the claim); "grids: 15.9" (the card's words of
+the check's order); "bodies: 2" (a whole cell is held at its two levels of detail and shown at one: point 3 below; the
+bound of objects counts both, and the row now holds that a slot shows no more than one level's).
+`tools/references/spatial_rows.json` says each.
+
+**A whole cell drawn lighter at the whole level (point 3).** At the whole level (a body under 125 pixels long, so that a
+pixel is at least a 125th of the cell), what is finer than a pixel is drawn lighter (`RodBacterium.lightOf`): each
+ribosome four-faced at its own size and place (every one kept), the chromosome's tube with a quarter of its rings and
+three faces round, the messenger threads (a few nanometres across) not drawn; the near level draws the full cell. A
+whole cell there is 80,498 faces, not 1,020,428 (the Node test of 32 bodies by their models). Each lighter drawing is
+made with its slot, never at a frame, and chosen by its body's level. The counts in the browser at each level are the
+next step's.
