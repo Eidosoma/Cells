@@ -763,6 +763,13 @@ bool spEnter(vec3 o, vec3 d, out float t0, out float t1) {
  * steps; the diagonal's marches as many as before (section 18.23). Each step's opacity is that of its own length, so a
  * ray's whole opacity is the same however many steps it takes; its colour, the values' mean along it, moves by the march's
  * sum alone.
+ *
+ * Water that clears (VIEWER_AND_PACKAGER.md, section 20.10): each step's opacity follows the level there, a share of the
+ * scale's most (uSpFull: one over it), to a power (uSpPower; 0: even, as before), so that eaten water clears; thinner
+ * as the picture spans less of the box (uSpNear, 1 from the whole box); lit by how the level falls toward one side
+ * (uSpLit), each colour toward its own deeper tone and never toward black, deeper where more water lies toward the light;
+ * glowing where the level is high (uSpGlow, the dark page's luminous water). The march starts at a place jittered by the
+ * pixel alone, the same at every frame: no band, and a paused page draws one picture.
  */
 export const VOLUME_FRAGMENT = `
 uniform float uSpOpacity;
@@ -770,6 +777,21 @@ uniform int uSpSteps;
 uniform vec2 uSpMap;
 uniform sampler2D uSpTable;
 uniform float uSpLoading;
+uniform float uSpFull;
+uniform float uSpPower;
+uniform float uSpNear;
+uniform float uSpLit;
+uniform float uSpGlow;
+uniform vec3 uSpLight;
+// The level at a value: its share of the scale's most, 0 to 1 (a field of both signs by its size).
+float spLevel(float value) {
+  return clamp(abs(value) * uSpFull, 0.0, 1.0);
+}
+// How far from a place to the box's face toward the light, along the light.
+float spToLight(vec3 p) {
+  vec3 inv = 1.0 / uSpLight, a = (uSpBoxLow - p) * inv, b = (uSpBoxHigh - p) * inv, hi = max(a, b);
+  return max(0.0, min(min(hi.x, hi.y), hi.z));
+}
 // What the march stops at (spatial_cloud.js, VIEWER_AND_PACKAGER.md section 20.3): the depth of every opaque thing and
 // each body's envelope, drawn before the cloud at the drawing buffer's size (uSpBuffer), read back into the guest's frame
 // (uSpClipToGuest); where the march ends at one, the cloud over it is at most uSpOverBody.
@@ -807,14 +829,29 @@ void main() {
   float dt = (t1 - t0) / float(steps);
   vec3 colour = vec3(0.0);
   float alpha = 0.0;
+  // Where the march starts within its first step: by the pixel alone, the same at every frame.
+  float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+  float h = min(uSpGridStep.x, min(uSpGridStep.y, uSpGridStep.z)), opacity = uSpOpacity * uSpNear;
   for (int s = 0; s < 2048; s++) {
     if (s >= steps || alpha > 0.98) break;
-    vec3 p = o + d * (t0 + (float(s) + 0.5) * dt);
+    vec3 p = o + d * (t0 + (float(s) + jitter) * dt);
     bool ok;
     float v = spGrid(p, ok);
     if (!ok) continue;
-    float a = 1.0 - exp(-uSpOpacity * dt);
-    colour += (1.0 - alpha) * a * spRamp(v);
+    float level = spLevel(v), a = 1.0 - exp(-opacity * (uSpPower > 0.0 ? pow(level, uSpPower) : 1.0) * dt);
+    if (a < 1.0e-5) continue;
+    vec3 c = spRamp(v);
+    if (uSpLit > 0.0) {
+      bool lit;
+      float toward = spGrid(p + uSpLight * h, lit);
+      if (lit) {
+        float side = clamp(uSpLit * (level - spLevel(toward)) * 3.0, -1.0, 1.0);
+        c = side > 0.0 ? mix(c, vec3(1.0), 0.3 * side) : mix(c, c * c, -0.6 * side);
+      }
+      c = mix(c, c * c, 0.28 * (1.0 - exp(-opacity * spToLight(p) * 0.5)));
+    }
+    c = min(c * (1.0 + uSpGlow * level), vec3(1.0)); // a glow no brighter than the page can show: the limit over a body holds
+    colour += (1.0 - alpha) * a * c;
     alpha += (1.0 - alpha) * a;
   }
   // Over a body, at most uSpOverBody of cloud: the same colour, held lighter.

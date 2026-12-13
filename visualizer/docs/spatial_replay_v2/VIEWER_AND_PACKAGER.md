@@ -5529,9 +5529,9 @@ row })`, from the chunks' `value_min` and `value_max`, which carry `row_start` a
    reads as a change in it (built with Wakes, 20.4).
 6. **What was measured, and what is left.** A row of the grids part reads it on the whole picture's medium (32 bodies,
    each drawn by its model, in a level on a grid four cells deep), its pixels drawn with the cloud, without it, and with
-   neither: most of the bodies' pixels are dimmed, and no more than a fiftieth are dimmed past the limit (on 13 December
-   2026, 90% dimmed and 0.4% to 0.7% past it; those are bodies behind the box, rightly seen through its whole column,
-   and bodies' edges). Planted, the march not stopping at the bodies (as before: nothing dimmed) and no limit to the cloud over a body
+   neither: most of the bodies' pixels are dimmed, and no more than a twentieth are dimmed past the limit (on 13 December
+   2026, 90% dimmed and 0.4% to 0.7% past it in the blue scale, 2.6% in the water's amber of 20.10; those are bodies
+   behind the box, rightly seen through its whole column, and bodies' edges). Planted, the march not stopping at the bodies (as before: nothing dimmed) and no limit to the cloud over a body
    (14% past it) are each caught. Node rows hold the orders, the envelopes' depth and the box's edges and floor. The
    canvas smooths its edges and the depth does not: at a body's edge the cloud of a pixel is the one its middle finds, so
    an edge may carry a pixel's fringe of the cloud's whole column or of the held one, to be looked for on the close
@@ -5639,3 +5639,51 @@ surfaces with a rim that shows their curve.
 This section first; then A (20.3); then two or three candidates of the look (20.7), the first one swimmer close with its
 bundle seen inside its own wake, then the patch and the full tank, shown to the lead before the rest of 20.4 to 20.8 is
 built. The planes that follow a body, the readouts, coloured trails, charts and presets wait for the lead's word.
+
+### 20.10 Water that clears: how a field's volume is drawn
+
+Chosen on 13 December 2026 from rounds of examples on the four demonstration packages (a full tank, a patch, a long box
+and a wide tank that spreads as fast as glucose in water). It replaces the even fog as the way a field's volume is drawn;
+the even fog stays one choice away (the power 0, below). Wakes and Eaten (20.4) come after it as further ways.
+
+1. **The water.** Amber, from pale where there is little to orange where it is full (`WATER.stops`: #ffe0a0, #ffb45c,
+   #ff8c1a), the same on the dark page, luminous there (`WATER.glow`, 0.4 on the light page and 0.7 on the dark, by the
+   page's theme, nothing to remember). Drawn as a volume, the field's scale is the water's (its slice and its level
+   surface with it); the colour bar's ends are the reader's least and most, as before.
+2. **How opaque, by the level.** Each step of the march is as opaque as the volume's opacity (the visitor's, or two over
+   the box's thinnest side, 19.11) times its level to a power, times the thinness close up (item 5). The level is a
+   value's share of the scale's most (of the larger end for a field of both signs): where a quarter of what was there is
+   used, the water at the 4th power is 32% as opaque, so that what is eaten clears.
+3. **The power, by how the field starts** (the opening rule of 20.6, which now gives the power). From the epoch's first
+   saved row, read once at the reader's coarsest level (a rule of the picture, said in the legend): a field whose most is
+   nothing, or with at least half its cells at least half that row's most, starts full and its water follows the 4th
+   power; one high over less than half its box starts as a patch, at the 2nd (`WATER.powers`). That row is asked of the
+   run's whole check right after the playhead's own rows, and read once the check holds it; until then the volume draws
+   the look of loading, said. A row that cannot be read leaves the 4th power, said. The visitor may set the power on the
+   card ("Water": by how the field starts, the 4th, 2nd or 1st power, or even) and in the address (`power=0` to `8`).
+4. **Lit, keeping the hue.** Each step is lit by how its level falls toward one side (`WATER.light`, strength
+   `WATER.lit` 0.6): the lit side moves a little toward white, the shaded side toward its own colour's deeper tone (its
+   square), never toward black; and a step is deeper where more water lies toward the light. A warm colour so stays warm.
+5. **Thin water close up.** The picture's span is the camera's distance from the box's middle against the distance at
+   which the box's bounding sphere just fills the picture across its wider side (1 or more from the whole box). The
+   water's opaqueness is multiplied by that span to the 3rd power, no less than a tenth (`WATER.near`), and the cloud over a
+   body is at most `OVER_BODY` times (0.4 + 0.6 times that share): at the box's preset nothing changes; at four tenths of
+   its distance the water is a tenth as opaque, a soft amber haze in which the cells keep their own blue-grey. The legend
+   says it: "Close up the water is drawn thinner, as the picture spans less of the box (to 10% of its opaqueness), and
+   less of it lies over a body, so that the cells keep their own colours: the picture's own."
+6. **Still when still.** The march's start within its first step is jittered by the pixel alone, the same at every
+   frame: no band shows, and a paused page draws one picture.
+7. **The legend's lines.** "The water is drawn as opaque as its level to the power 4, its level a value's share of the
+   scale's most, so that where it is used it clears: where a quarter is gone it is 32% as opaque. The power is the view's
+   own for a field that starts full: 100% of its first saved row is at least half that row's most (read at level 0, a
+   rule of the picture); the picture's own, no amount." (or the visitor's, or a patch's), and the line of item 5.
+8. **No hole blended in.** The march reads the slice's own smooth rule (19.11), which never lends a cell's stand-in to
+   its neighbours: where a cell has no value the place takes the cell's own, or none. The two-number textures of 20.7
+   (amount times validity and validity, blended by the card's filter and divided) are a measure of cost, and come with
+   the march's costs (20.8).
+9. **Rows.** Node: the opening rule (full, patch, nothing, a row of no value, cells with no value not counted; planted:
+   the share's bound at a quarter), thin water's ends, the volume waiting for the rule, the scale's amber, the power from
+   the card and the address and back, the legend's words, and the first saved row asked right after the playhead's.
+   Browser (the grids part, on the whole picture's medium): the first saved row asked, read, and the power drawn by; two
+   pictures at rest the same (planted: a picture changing at each draw); close up thinner and less over a body (planted:
+   as thick close up as from the whole box).
