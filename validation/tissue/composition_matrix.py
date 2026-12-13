@@ -44,6 +44,7 @@ from cells.models import pump_composite, pump_composite_adapter
 from cells.numerics import surface_field, surface_imex
 from cells.operators import OPERATORS
 from cells.operators import bath_schedule as bath_operator
+from cells.operators import cell_growth as growth_operator
 from cells.operators import compartments as compartments_operator
 from cells.operators import continuum_field_exchange as continuum_operator
 from cells.operators import liquid_routing as routing_operator
@@ -103,6 +104,7 @@ INTEGER = "cells.operator.integer_unit_population@1"  # FR-43 part 3 (D315).
 LABELS = labels_operator.LAW_ID
 ROUTER = routing_operator.LAW_ID  # FR-54 and FR-57's liquid routing.
 CONTINUUM = continuum_operator.LAW_ID  # FR-84: moving-cell <-> 3D continuum field exchange.
+CELL_GROWTH = growth_operator.LAW_ID  # FR-65 Phase A1: continuous cell volume & membrane growth.
 
 OPS = "src/cells/operators/"
 TESTS = "tests/unit/"
@@ -1016,6 +1018,72 @@ def _tags():
                 "order rule); its definition refuses insertion too (check_writers)",
                 (),
             )
+    # cells.operator.cell_growth@1 (FR-65 Phase A1; docs/GROWTH_DIVISION_MOVING_FIELD_DESIGN.md §2):
+    # provides cell volume, writes cells.operator.membrane_entity_state@1 increments at its split
+    # part, and reads current membrane_area and membrane_capacitance at its split part.
+    tags[("providers", WATER, CELL_GROWTH, "volume")] = (
+        REAL,
+        "Both osmotic water and cells.operator.cell_growth@1 provide cell volume; Phase A2 lifts "
+        "composition by routing growth volume increments into osmotic water",
+        (),
+    )
+    for reader in (
+        COMPARTMENTS,
+        INJECTION,
+        INTEGER,
+        PARTITION,
+        PRODUCER,
+        REPLACEMENT_1,
+        EXCHANGE,
+        SITES,
+    ):
+        tags[("reads", reader, CELL_GROWTH, "volume")] = (
+            REAL,
+            "Reads the declared cell volume as fixed, which cells.operator.cell_growth@1 expands "
+            "during the run",
+            (),
+        )
+    for reader in (REACTIONS, REPLACEMENT_2, TURNOVER, COUPLING, COUPLING_2, poly):
+        tags[("order", reader, CELL_GROWTH, "volume")] = (
+            REAL,
+            "Its split part reads cell volume current: declared before "
+            "cells.operator.cell_growth@1 it would read cell volume lagged by half a step "
+            "(C2's order rule)",
+            (),
+        )
+    for reader in (WATER, LUMEN_1, LUMEN_2, EXCHANGE):
+        tags[("order", reader, CELL_GROWTH, "membrane_area")] = (
+            REAL,
+            "Its split part reads membrane_area current: declared before "
+            "cells.operator.cell_growth@1, which writes membrane_area_increment_m2 at its split "
+            "part, it would read lagged area (C2's order rule)",
+            (),
+        )
+    for writer in (PRODUCER, INSERTION_1, INSERTION_2, TRAFFICKING):
+        for name in ("membrane_area", "membrane_capacitance"):
+            tags[("order", CELL_GROWTH, writer, name)] = (
+                REAL,
+                f"cells.operator.cell_growth@1 reads {name} current at its split part and cannot "
+                f"precede {writer}, which writes cells.operator.membrane_entity_state@1 increments "
+                "at its own split part (C2's order rule)",
+                (),
+            )
+    for writer in (INSERTION_1, INSERTION_2, TRAFFICKING):
+        tags[("order", writer, CELL_GROWTH, "membrane_capacitance")] = (
+            REAL,
+            f"{writer} reads membrane_capacitance current at its split part and cannot precede "
+            "cells.operator.cell_growth@1, which writes membrane_capacitance_increment_F at its "
+            "own split part (C2's order rule)",
+            (),
+        )
+    for name in ("channel_abundance", "membrane_area"):
+        tags[("order", TRAFFICKING, CELL_GROWTH, name)] = (
+            REAL,
+            f"Trafficking reads {name} current at its split part and cannot precede "
+            "cells.operator.cell_growth@1, which writes cells.operator.membrane_entity_state@1 "
+            "increments at its own split part (C2's order rule)",
+            (),
+        )
     return tags
 
 

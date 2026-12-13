@@ -222,6 +222,10 @@ REFUSED = {
         "stages finite extracellular port nodes from a 3D continuum grid; refused beside liquid "
         "routing in Phase 1"
     ),
+    "cells.operator.cell_growth@1": (
+        "expands cell volume, membrane area and capacitance; refused beside liquid routing in "
+        "FR-65 Phase A1"
+    ),
 }
 INLETS_KEY = "liquid_routing_inlets"
 FLOWS_KEY = "liquid_routing_flows"

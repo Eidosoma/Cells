@@ -359,12 +359,13 @@ ROTOR_ADMITTED = (
 
 
 def rotor_errors(pairs, spec):
-    """FR-61, FR-62, FR-71, FR-81 and FR-84: one message per operator outside ROTOR_ADMITTED beside
-    a declared rotor (the transporter kind's rotor axis), except passive closed
-    cells.operator.local_species_reactions@1 declarations admitted by
-    buffered_proton_composition and guarded Phase 1
-    cells.operator.continuum_field_exchange@1 declarations; [] without rotors."""
-    from cells.operators import continuum_field_exchange
+    """FR-61, FR-62, FR-71, FR-81, FR-84 and FR-65 Phase A1: one message per operator outside
+    ROTOR_ADMITTED beside a declared rotor (the transporter kind's rotor axis), except passive
+    closed cells.operator.local_species_reactions@1 declarations admitted by
+    buffered_proton_composition, guarded cells.operator.continuum_field_exchange@1 declarations,
+    and guarded cells.operator.cell_growth@1 (+ required cells.operator.membrane_entity_state@1)
+    declarations; [] without rotors."""
+    from cells.operators import cell_growth, continuum_field_exchange, membrane_state
     from cells.registry import buffered_proton_composition as composition
 
     rotors = [
@@ -372,6 +373,15 @@ def rotor_errors(pairs, spec):
     ]  # fmt: skip
     if not rotors:
         return []
+    growth_pair = next(
+        ((op, decl) for op, decl in pairs if op.LAW_ID == cell_growth.LAW_ID and decl is not None),
+        None,
+    )
+    growth_admitted = (
+        cell_growth.admitted_beside_rotors(spec, growth_pair[1])
+        if growth_pair is not None
+        else (False, None)
+    )
     errors = []
     for op, declaration in pairs:
         if op.LAW_ID in ROTOR_ADMITTED:
@@ -393,6 +403,17 @@ def rotor_errors(pairs, spec):
                 f"{op.LAW_ID} is refused beside the rotor(s) {rotors}: {reason} "
                 f"(FR-84, D327)"
             )
+            continue
+        if op.LAW_ID == cell_growth.LAW_ID and declaration is not None:
+            admitted, reason = growth_admitted
+            if admitted:
+                continue
+            errors.append(
+                f"{op.LAW_ID} is refused beside the rotor(s) {rotors}: {reason} "
+                f"(FR-65, D327)"
+            )
+            continue
+        if op.LAW_ID == membrane_state.LAW_ID and declaration is not None and growth_admitted[0]:
             continue
         errors.append(
             f"{op.LAW_ID} is refused beside the rotor(s) {rotors} until a world qualifies the pair "
