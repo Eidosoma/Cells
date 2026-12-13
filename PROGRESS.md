@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-13 UTC (post-D503).
+Last updated: 2026-12-13 UTC (post-D504).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D503; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D504; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-13 (D503)
+## Active tracks as of 2026-12-13 (D504)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,10 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 13 December 2026
+
+- **Bug #1 landed — unused passive-exponential guard in `species_reactions.py` (`036747b85`, D504):**
+  - Masks unused passive exponentials (`passive_active = net.passive & (net.passive_scale > 0.0)`, zero-`exp` `end_affinity`, preserving `-0.0` D148 signed-zero parity on `reactions_idle`) in `src/cells/operators/species_reactions.py`, eliminating overflow warnings and `0 * inf = NaN` corruption on driven-only (`k_passive == 0`) or switched-off (`multiplier == 0`) passive routes at `+1400 RT` (Round 2 review `APPROVE`, `+1` ID in `tests/unit/test_species_reactions.py`, `0` new test files).
+  - **[Solo Lane A full `src/` gate](/mnt/workspaces/Cells/gate-bug1-20261213/out/gate.log) PASS (`done = 0`, `32.9 min`, `PRELOCK=lane`, exact tree `ef9f80efc477`):** `ruff` 0 (`2` files), IDs `12,308 → 12,309` (`+1`), prelock `8/8` (`163 s`), `crossrev` `8/11` identical + `3/11` exact match to `14` declared `LocalSpeciesReactions` `.checked_step.txt` JAXPRs (`226 s`), Tiers 1+2 `527/527` `0 changed` (`1,384 s`), G1 `113/113` equal (`200 s`), cold `0`, privacy `0/0/0/0`.
 
 - **Engine Stack 2 landed — FR-65/FR-73 Phase A1 `cells.operator.cell_growth@1` (`065a51bc6`) and public frozen-snapshot Demo A Spatial Replay v2 package (`d87680e85`) (D503):**
   - **FR-65/FR-73 Phase A1 (`6b252ede5` → `065a51bc6`, `18` files, `0` new test files):** adds `cells.operator.cell_growth@1` (rod/sphere/explicit continuous growth, buffered/unbuffered $\Psi_{\text{cell}}$ closure on representable stored endpoints closing Lean Finding 2 with `cell_growth_accounting.py` exit `0`, Mode 1/Mode 2 capacitance relaxation with `Q_c + Q_o = 0`, `max_voxel_volume_fraction` supporting total & increment grids closing Lean Finding 1b, `species_common.check_volume_changers` scoped water-only by default with `cell_growth@1` opted in strictly for `local_species_reactions@1`, fail-closed `REFUSED` in `validation/regions/readouts.py`, and `LiveMotorSession` compile-once online growth & `spherocylinder_grand_resistance` drag scaling).
