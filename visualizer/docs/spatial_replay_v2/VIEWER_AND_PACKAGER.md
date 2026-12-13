@@ -5423,3 +5423,184 @@ most), and a run too close even for that is numbered once, as a range ("7–17")
 marked and named below (`tests/spatial_charts.test.mjs`, planted: every number on one row). The bar's stamp over an
 example's picture (a replay's "Demonstration with invented numbers: ...") stands on the plate the page's other words
 over the picture have, so that it reads over a dark field.
+
+## 20. A field read in three dimensions: a cloud with whole cells in it
+
+Designed on 13 December 2026 on the branch `visualizer-field-3d`, made from the lane's head `62bbacd49`, before the
+code. Nothing of the format changes: no field of a package, no call of the reader, no validator; a package that plays
+today plays the same. The owner chose on 13 December 2026 three ways to draw a field in depth (Wakes, Food cloud,
+Eaten as recorded) and how they look: "lush 3D, impressive and also directionally scientifically accurate even some
+things are estimated and modified for a 'better understanding' effect". For a field's picture the rule is eased
+accordingly: the picture may strengthen, smooth and estimate so that what happens is understood, as long as its
+direction is the run's (more is drawn where the run has more, a loss where and when the run lost); nothing is moved in
+time, no change is drawn where the run has none, no body or event is made up, and what was strengthened or estimated
+is said in one plain line of the legend. Every number the page gives (a probe, a readout, a chart, the ends of a colour
+bar) stays the reader's, or is said to be worked out. The bodies, their places and their turning stay as recorded.
+
+### 20.1 What part 0 found
+
+Looked at on the demonstration (its glucose on 56 by 40 by 2 cells), on the fixture `bodies-in-medium` made with 32
+bodies on 128 cells an axis (one field, 1.986 to 2.0 uM: much the same everywhere, a small loss in a high level), on
+`field-grid` at 128 cells an axis, and on the first demonstration package with a deep field (a patch of glucose in a box
+of 48 by 32 by 24 cells, and a product that starts at nothing).
+
+- **The volume** (section 14) is its box drawn by its far faces, see-through, in the order 5, tested against the depth
+  and writing none, marched from where the ray enters the box to where it leaves it, whatever lies between. Where an
+  opaque piece of a body (the ribosomes, the chromosome, a drum) lies in front of the box's far face, the whole pixel
+  fails the depth test: no fog is drawn there, not even the fog between the camera and the body. A body inside the
+  cloud is drawn over it whole, never dimmed. The envelope's glass (the orders 6 and 7) is drawn after the volume and
+  over it, never dimmed: a body behind the cloud has its inside dimmed and its glass bright on top of the fog.
+- **The level surface** is opaque and writes its own depth at its crossing: it sorts rightly with the bodies' opaque
+  parts and their glass.
+- **The slice** is an opaque plane writing depth: at the floor it is right; through the middle it hides every body
+  below it.
+- **Cost** (a frame's median of 30, the cores shared with another's jobs at the time, so as differences only): at pixel
+  ratio 1 the volume's march is lost in the noise; at pixel ratio 2 it adds about 15 to 25 ms over the slice on a field
+  of 128 cells an axis. The march's cost follows the pixels.
+
+### 20.2 The third row: the reader gives it
+
+The epoch's first saved row, held beside the playhead's one or two, needs nothing under `src/spatial/`: `fieldTimes`
+gives the saved times and the segments (the epoch's first saved time, and its segment and row); `fieldNeeds` and
+`prepareField` at that time read its resources (a saved time needs one row); `fieldRow(id, segment, row, { level, box,
+into })` writes it into an array the lens keeps; before each read for the playhead, `releaseField(id, { keep })` is
+given the union of both wants' resources, and the store never lets go of what a field holds (`grid_reader.js`, `prepare`
+and `keepOnly`). The lens counts the three rows against the budget itself (`prepareField` checks only its own call's
+bytes), so the level read is chosen by their sum; a row the run's whole check has not held is never drawn, the first
+row too, and the first row is put among the rows the lens asks the check for first (18.15's `fieldRowsFirst`), so that
+Wakes does not wait for the check's end; at a change of epoch the first row is the new epoch's, said. The reader gives
+no field's least and most by row (only the run's, `fieldRange`); where a way needs the first row's most, it is the most
+of that row's own saved values, read from the row (a small head for the reader: `fieldRange(id, { level, segment,
+row })`, from the chunks' `value_min` and `value_max`, which carry `row_start` and `row_count`).
+
+### 20.3 Cells in a cloud (A): the bodies seen, the cloud in front of them, and no more
+
+1. **A depth of what the cloud stops at.** Before the cloud is drawn, one pass draws only the depth of what stops it:
+   every opaque piece (the ribosomes' crowds, the chromosome, the drums and the machines, the far bodies, the exchange's
+   marks, an opaque plane) and each body's envelope (the forms a press finds the bodies by: one instanced draw a form
+   for every body, built already and drawn in no other pass), into a depth the cloud reads. A level surface marched on a
+   grid writes its own depth there too.
+2. **The cloud drawn after every body and its glass,** marching from where the ray enters the box to the nearer of where
+   it leaves and that depth: the fog in front of a body is composited over it, so the body is dimmed by what lies
+   between; behind a body the march stops at its envelope (a whole cell lets 3% of what lies behind it through, 19.12,
+   so the envelope is taken as opaque, and the legend says so).
+3. **The cells win.** A swimmer takes from the cell at its own middle, so the strongest change sits on it and its
+   bundle: a cloud composited rightly would wrap every swimmer in its own glow and bury one in a patch's core. How much
+   cloud may lie over a body is limited (`OVER_BODY`, chosen by eye on the candidates of 20.9, about a third), and the
+   legend's line of what was changed to be understood says so ("the cloud in front of a body is held light, so that the
+   body is seen"). Where the march ends on the box's far face (nothing stops it), it is drawn whole.
+4. **What the march does at each thing drawn:**
+
+| Drawn | In the depth the cloud stops at | Drawn before or after the cloud |
+| --- | --- | --- |
+| A body's opaque pieces (ribosomes, chromosome, drums, a machine) | yes | before: dimmed by the cloud in front, at most `OVER_BODY` |
+| A body's envelope (its three shells of glass) | yes, by the press forms | before: as its pieces |
+| A far body (one form) | yes | before |
+| The threads (lines and tubes) and the hairs | no (a pixel or less, see-through) | after, over the cloud, tested against the depth of the envelopes and the opaque pieces, so that a thread behind a body stays behind it; never dimmed, said in the legend's line |
+| The trails | no | after, over the cloud, as the threads |
+| The exchange's marks | yes (opaque) | before |
+| The outline of what is chosen or pointed at | no | after, over the cloud: a choice is always seen |
+| A level surface marched on a grid (section 14) | yes, at its crossing | before |
+| The cloud's own level surfaces (Food cloud) | no: they are crossings within the same march | in the cloud |
+| An opaque plane (a floor) | yes | before |
+
+   The threads', the hairs' and the trails' order is raised past the cloud's only while a cloud is drawn, so that
+   nothing else changes.
+5. **The water before anything is gone.** Wakes at 0 s would be an empty page. The box reads as water from the first
+   frame: its twelve edges drawn as thin lines and its floor a faint plane, in the page's neutral tone, and the water a
+   faint even body (the picture's own, said), so that a wake reads as a change in it.
+
+### 20.4 The three ways: one march, an amount for each
+
+Each step of the march reads an amount from textures the lens writes when a saved row is read, once a row and never at
+a frame; the amount is turned into how opaque the step is by a curve, and into a colour by the way's own ramp, then lit
+(20.7). Between saved times the two rows' amounts are blended by the reader's weight, so nothing is moved in time.
+
+| Way | The amount | Recorded | Worked out |
+| --- | --- | --- | --- |
+| **Wakes** | where the level has fallen since the epoch's first saved row, by how much; where it has risen, by how much, in a colour of its own (a rise is never hidden) | the first row and the playhead's rows | the difference, on the processor in 32 bits from the reader's rows |
+| **Food cloud** | the level itself, clear where it is near nothing, and two or three see-through level surfaces one inside another at set parts of the first saved row's most (where that row is nothing everywhere, at parts of the run's most, said) | the playhead's rows, the first row's most | how opaque, by a curve; the surfaces' places |
+| **Eaten, as recorded** | the exchange's rows summed by grid cell over the run so far; for every body, or the chosen body's in one colour and all the others' in another. An exchange that gives to the field is drawn as **Given off, as recorded** | the exchange's rows (the reader's sums, `exchangeCells`, as the marks read them, section 16) | nothing but the sums' look; no spreading in it |
+
+Wakes mixes what the bodies took with what spread, and its legend says so; Eaten is eating (or giving) alone.
+
+### 20.5 The scales: locked for the whole run
+
+A scale that grows with the amount would cancel the growth (a cloud as strong at 5 s as at 30 s), and pictures at
+different times could not be compared: every way's scale is locked for the run, as the level's is.
+
+- **Wakes.** Its end is the first saved row's most less the run's least: the run's least is the index's
+  (`fieldRange`), the first row's most is read from the row. Where the start is much the same everywhere and nothing
+  rises above it, that is the run's largest loss (the cell that started at the most and ends at the least); where the
+  start is not even, it bounds the largest loss from above, by no more than the first row's own spread, and the legend
+  says it is a bound. A rise's end is the run's most less the first row's least, the same way.
+- **Food cloud.** The run's range, as today (`fieldRange` at level 0).
+- **Eaten.** The whole run's sums by cell, read once after the first picture and never in a frame (`exchangeCells` over
+  the run); their most is the end. Until it is read, the cloud waits, said.
+- **By the logarithm**, one choice away for every way (for Wakes by default): it needs a lower end chosen on purpose,
+  below which the water is clear, or the least spreading turns the whole tank to haze. It is chosen by eye on the full
+  tank at 30 s, away from every track, and said; until that package is here, a thousandth of the end is the proposal.
+- **What never changes in a run normalises the textures.** The amounts written are normalised by the run's own range
+  (for Wakes the end above, for Food cloud the run's range, for Eaten the whole run's most), and the scale's ends are
+  given to the card as numbers, so that a scale set by hand rewrites nothing. The ends of every colour bar are the
+  reader's numbers, or are said to be worked out.
+
+### 20.6 Which way a field opens as
+
+Least against most does not tell a full tank from a patch (a field that starts at nothing everywhere would open as
+Wakes and a loss floored at 0 would draw nothing; a box high over most of its length would open as a patch, and its
+cloud would be fog). How much of the box starts high does: from the first saved row (at the coarsest level the reader
+has, a rule of the picture, said on the card), the share of its cells with a value that are at least half that row's
+most.
+
+- The first row is nothing everywhere (its most is 0): **Wakes**, whose rises carry it (the product that is given off).
+- At least half the box starts high: **Wakes** (a full tank, a long box high over most of its length).
+- Less than half: **Food cloud** (a patch, a plume).
+
+| Field | Its first saved row | Share starting high | Opens as |
+| --- | --- | ---: | --- |
+| The demonstration's glucose (56 by 40 by 2) | 1,000 to 1,199.5 uM | 1.00 | Wakes |
+| `bodies-in-medium`, 128 cells an axis, `level` | 2 uM everywhere | 1.00 | Wakes |
+| `field-grid`, 128 cells an axis, `solved-level` | 1.06 to 14.66 | 0.53 | Wakes (a slope; Food cloud one choice away) |
+| The patch's glucose (48 by 32 by 24) | 5 to 988.5 uM, mean 61 | 0.04 | Food cloud |
+| The patch's product | 0 everywhere | (nothing) | Wakes (its rises) |
+| The full tank | (to be read when packed) | about 1, as described | Wakes |
+| The long box | (to be read when packed) | over half, as described | Wakes |
+
+All three ways and today's slice, level surface and plain volume stay one choice away; an opening's `drawn: volume`
+takes this rule; the page's address may name a way (`way=wakes`, `food`, `eaten`).
+
+### 20.7 The look
+
+Chosen by eye, on candidates shown to the lead before the rest is built (20.9): a cloud with depth to the eye, lit by
+the amount's own gradient or softly from one side, a glow where it is strongest, smooth between the cells' middles and
+between saved times, colours that read on the dark and the light page and beside the cells' own tones; the level
+surfaces with a rim that shows their curve.
+
+- **Still when still.** The march's start is jittered by the pixel alone (a hash of its place, the same at every
+  frame), so that no band shows and a paused page draws one picture; nothing is hashed by the frame.
+- **The level surfaces' crossings refined,** as section 14's level surface refines its own (found between two steps,
+  then halved), never left at a step.
+- **Smooth, and no hole blended in.** The amounts are written as two numbers a cell, the amount times whether there is
+  a value and whether there is one, so that the card's linear filter blends both and the march divides: a cell with no
+  value (masked, not present, a brick not read) never lends its stand-in number to its neighbours, and where too little
+  of a step's neighbourhood has a value the step is no value. Cells' middles lie at the texture's texel centres and
+  nodes at theirs, so the filter blends between them as 19.11's slice does. A row of the checks with a planted hole
+  holds it.
+
+### 20.8 Smooth on a lighter card: what the march costs
+
+- **How fine the march:** steps a cell (a half, one, one and a half, two), a choice and in the address (`march=`).
+- **The cloud marched at the page's own pixels or fewer,** whatever the screen's ratio, into a picture of its own, and
+  composited at the screen's pixels against the bodies' depth, choosing for each pixel the cloud's sample whose depth is
+  nearest its own, so that no edge of a body bleeds.
+- **A gradient stored or read at each step:** the gradient written with the amount when a row is written (three numbers
+  more a cell) against one worked out at each step (six reads more a step), both measured.
+- The defaults by counts at pixel ratio 1 and 2 with 32 whole cells in the box while playing, measured on cores no other
+  job holds; until then, one step a cell, the page's own pixels, and the gradient stored.
+
+### 20.9 Order
+
+This section first; then A (20.3); then two or three candidates of the look (20.7), the first one swimmer close with its
+bundle seen inside its own wake, then the patch and the full tank, shown to the lead before the rest of 20.4 to 20.8 is
+built. The planes that follow a body, the readouts, coloured trails, charts and presets wait for the lead's word.
