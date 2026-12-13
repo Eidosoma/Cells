@@ -275,21 +275,24 @@ follows it as it swims. A preset in a swimmer's own frame would follow it too, b
 
 ## Fields with depth
 
-Three more packages, made by the same tool for another world each. They are demonstrations of the viewer's ways to
+Four more packages, made by the same tool for another world each. They are demonstrations of the viewer's ways to
 read a field in three dimensions: drawn as a volume with whole cells in it, as a slice, or as a level surface. The
-chamber above has two layers through its depth, so a field's depth cannot be judged on it. Each package below has a box at least 16 cells deep along every axis, in cells of 1 µm. The rules of the
-swimmers' chamber hold for each, by the same words: every number invented and said to be, not a run of Cells' engine
-and not a result, and standing in for no other run or study.
+chamber above has two layers through its depth, so a field's depth cannot be judged on it. Each package below has a
+box at least 16 cells deep along every axis, in cells of 1 µm (2 µm in the wide tank). The rules of the swimmers'
+chamber hold for each, by the same words: every number invented and said to be (in the wide tank, all but the rate its
+glucose spreads at, a textbook figure, said to be so), not a run of Cells' engine and not a result, and standing in for
+no other run or study.
 
     python3 -I tools/make_demo_patch.py FOLDER       [--small]   # FOLDER/demo-patch:     two fields, 12 swimmers
     python3 -I tools/make_demo_full_tank.py FOLDER   [--small]   # FOLDER/demo-full-tank: a tank that starts full, 28
     python3 -I tools/make_demo_long_box.py FOLDER    [--small]   # FOLDER/demo-long-box:  a long box, 32
+    python3 -I tools/make_demo_wide_tank.py FOLDER   [--small]   # FOLDER/demo-wide-tank: spreading as in water, 32
 
 Each of these small makers sets the one tool (`tools/make_demo_swimmers.py`) for its world (`use`, from `WORLDS`) and
 makes one package, as the site's list asks of a maker. There is no second copy of the tool's code. With `--small`,
 each writes 4 swimmers for 6 s, for the test. The swimmers' chamber is made as before, byte for byte.
 
-### What the three share
+### What they share
 
 They share every rule of the swimmers' chamber: the motors, the episodes, the spells, the pauses, the response, swimmer
 1's schedule, the bodies and their models, the events of swimmer 1 alone, and the exchange. These are changed:
@@ -309,12 +312,12 @@ They share every rule of the swimmers' chamber: the motors, the episodes, the sp
   field's sum therefore keeps its books to that rounding, a few parts in a hundred million. The toy's own sums (the
   glucose left, what each swimmer holds) keep them to the rounding of 64 bits. The level each swimmer met is read from
   the saved values.
-- **The exchange** has 32 slots in the patch and the tank, and 24 in the long box (the most its make needs), since in
-  1/16 s a swimmer's eight cells can move on along every axis. A make that needs more is refused.
+- **The exchange** has 32 slots in the patch and the tank, 24 in the long box (the most its make needs) and 27 in the
+  wide tank, since in 1/16 s a swimmer's eight cells can move on along every axis. A make that needs more is refused.
 - **The opening.** Each opens paused at 0 s on the whole box, its glucose drawn as a volume (`drawn: ["volume"]`), and
   nothing kept in the middle. The presets are "The whole box", "From the side" and "From above".
 - **What is saved.** The swimmers and their motors every 1/128 s; the uptake, what each swimmer holds and the level it
-  met every 1/16 s; the fields every 1/4 s (1/2 s in the long box).
+  met every 1/16 s; the fields every 1/4 s (1/2 s in the long box, 1 s in the wide tank).
 
 ### The patch: two fields
 
@@ -382,7 +385,70 @@ the box as the run plays.
   - the swimmers and their motors, about 10 MB;
   - the exchange, 4.4 MB.
 
-### Every invented number of the three
+### The wide tank: spreading as in water
+
+In the three above, the glucose spreads thousands of times more slowly than a sugar does in water, which is what leaves
+tracks standing. Here it spreads as glucose does in water, 600 µm² a second, a textbook figure: the only number of
+these demonstrations not invented, and said to be so in its parameter's source, the run-wide words and the
+description.
+
+- **The box.** 384 by 96 by 48 µm, in cells of 2 µm (192 by 48 by 24: 221,184 cells), sealed. At this rate the loss
+  reaches about 270 µm (√(4Dt)) in 30 s.
+  - A box of 256 by 128 by 64 µm, tried first, let the far end lose 7% while the group lost 16%.
+  - This one is long enough for its far end to lose little, and narrow enough to be saved every second within about
+    60 MB.
+- **The swimmers.** Thirty-two start in a ball of 16 µm radius about x = −150 µm, near the −x end. Short runs, a
+  wandering heading and a weak response (gain 1) keep them a loose group: by 30 s they stand from x = −186 to −46 µm.
+  They eat strongly: at most 400 amol a second each, half that at 300 µM.
+- **By 30 s:**
+  - The largest loss anywhere is 0.32 of the start, and the cells that hold a swimmer have lost 0.28 on average.
+  - The last 16 µm at the −x end lost 0.30, and the far end 0.022.
+  - The fall along the box is above half its depth over 84 µm at 5 s, 110 µm at 15 s and 148 µm at 30 s. Across the
+    box (96 µm) it evens out within seconds.
+- **No track is left.** No cell differs from the mean of its six neighbours by more than 0.4 µM (0.08 µM at 30 s), in
+  a fall 316 µM deep. A single swimmer's eating is seen only in the exchange's rows.
+- **How it is stepped.** An explicit step at 2 µm would have to be under 1.1 ms. Instead, the field is kept in the
+  grid's own modes of its spreading law (between neighbouring cells, closed at the walls): a cosine along each axis,
+  each mode decaying exactly at its own rate.
+  - Every 1/16 s, what the swimmers took since is added to the modes, and each mode decays over that time.
+  - A mode that decays faster than 30 times a second is dropped as it arises. It would fall by e within 1/30 s and be
+    gone long before the next saved row. 472 modes of 221,184 are kept: up to the 27th cosine along the box, the 6th
+    across it and the 3rd through its depth, about 14 µm of detail along the box.
+  - On a small grid with every mode kept, this matches the explicit spreading to 1e-4 µM (a check done once, outside
+    the test).
+- **The books.** The first mode is the whole box's glucose, and only what is taken changes it.
+  - What the medium holds plus what the swimmers hold is the start to 3 parts in 10¹⁴.
+  - The saved 32-bit field's sum is the toy's to 1 part in 10¹⁰.
+- **Saved rows.** The field is saved every 1 s, since it changes smoothly, and is blended linearly between saved rows.
+- **Weight.** 48.3 MB of arrays in all:
+  - the glucose at level 0, 27.4 MB;
+  - the packager's coarser levels, 3.9 MB, with 1 MB of their masks;
+  - the swimmers and their motors, about 10.6 MB;
+  - the exchange, 5 MB.
+
+| What | The wide tank |
+| --- | --- |
+| Swimmers | 32 (4 in the small make) |
+| The run | 30 s (6 s in the small make) |
+| The box (the grid) | 384 by 96 by 48 µm from (−192, −48, −24) µm; cells 2 µm along every axis: 192 by 48 by 24 |
+| Glucose at the start | 1,000 µM everywhere |
+| Spreading | 600 µm² a second: a textbook figure for glucose in water, **the one number not invented** |
+| Modes kept | those that decay at most 30 times a second (472); the faster ones, which fall by e within 1/30 s, are dropped as they arise |
+| Folds of what is taken into the modes | every 1/16 s |
+| Uptake | at most 400 amol a second; half that at 300 µM; from the eight nearest cells by their shares |
+| Where the swimmers start | within 16 µm of (−150, 0, 0) µm |
+| Heading at the start | any way |
+| Episodes of reversal | 3 a second while none is under way, before the response |
+| Wander of the heading | 2 rad over the square root of a second, about an axis across the swimmer |
+| The response | memory 1 s; gain 1; at least 0.2 of their own rate; the ratio's offset 50 µM |
+| Walls | within 5 µm, until heading 10° away: 2 turns/s × (reach ÷ gap)², ≤ 0.8 rad a step |
+| Saved rows of the field | every 1 s (31 rows of 221,184 cells in 32 bits, 27.4 MB at level 0) |
+| The exchange's slots | 27 |
+| The seed | 20261212 |
+
+### Every invented number of the patch, the full tank and the long box
+
+(The wide tank's are in its own table, above.)
 
 Each is invented. Where a row gives one value, it is each world's; otherwise the patch, the tank and the long box, in
 that order. Every number not here is the swimmers' chamber's (above).
@@ -426,4 +492,5 @@ Rows of `tests/demo_swimmers.test.mjs`, one for each world, on its small make:
   - each row of each exchange is what the swimmers' totals gained;
   - in the patch, what the swimmers gave off is what the medium holds and what broke down, and the product starts at
     nothing;
-- the words say invented, and every piece is in the namespace `example`.
+- the words say invented, every piece is in the namespace `example`, and every parameter's source says invented but
+  the wide tank's rate of spreading, whose source says it is a textbook figure, not invented.

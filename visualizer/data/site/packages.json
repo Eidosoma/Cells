@@ -35,6 +35,12 @@
    "from": { "maker": "tools/make_demo_long_box.py" },
    "listed": false,
    "why": "A demonstration of the viewer's ways to read a field in three dimensions: a long box whose glucose falls steeply near one end, where the swimmers use it up so that the steep part moves along the box; every number invented and said to be by its own manifest (docs/spatial_replay_v2/DEMO_SWIMMERS.md). Carried and not listed: it plays by its address alone."
+  },
+  {
+   "id": "demo-wide-tank",
+   "from": { "maker": "tools/make_demo_wide_tank.py" },
+   "listed": false,
+   "why": "A demonstration of the viewer's ways to read a field in three dimensions: a wide tank whose glucose spreads as fast as in water, so that the swimmers' eating is one broad smooth fall and no single track can be told in the field; every number invented but that rate, a textbook figure, each said to be so by its own manifest (docs/spatial_replay_v2/DEMO_SWIMMERS.md). Carried and not listed: it plays by its address alone."
   }
  ]
 }
