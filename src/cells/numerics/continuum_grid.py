@@ -5331,28 +5331,38 @@ def _log_conc_increment(n_base, d, volume, *, xp):
     """Cancellation- and warning-free ln((n_base + d) / volume) for valid n_base >= 0,
     n_base + d > 0, and volume > 0.
 
-    Masks numerator and denominator of every inactive branch before division and logarithm
-    evaluation so neither NumPy nor compiled JAX emits warnings or NaNs. Includes a centered
-    log1p(((n_base - volume) + d) / volume) branch near C_base == 1.0 mM (n_base == volume)
-    so ultra-tiny perturbations around unit concentration retain exact sign and 53-bit precision.
+    Masks numerator and denominator of every inactive branch before subtraction, division, and
+    logarithm evaluation so neither NumPy nor compiled JAX emits warnings, NaNs, or non-finite
+    gradients. On the valid split branch (``n_base > 0`` and ``|d| <= 0.5 * n_base``), uses the
+    centered form ``log1p(((n_base - volume) + d) / volume)`` whenever
+    ``0.5 * volume <= n_base <= 2.0 * volume`` (Sterbenz-exact ``n_base - volume``) and
+    ``|(n_base - volume) + d| <= 0.5 * volume``, so ultra-tiny perturbations around unit
+    concentration retain exact sign and 53-bit precision across the full split domain.
     """
-    near_one = (
-        (n_base > 0.0)
-        & (xp.abs(n_base - volume) <= 0.25 * volume)
-        & (xp.abs(d) <= 0.25 * volume)
+    valid_split = (n_base > 0.0) & (xp.abs(d) <= 0.5 * n_base)
+    in_sterbenz = (
+        valid_split
+        & (volume > 0.0)
+        & (0.5 * volume <= n_base)
+        & (0.5 * n_base <= volume)
     )
-    num_one = xp.where(near_one, (n_base - volume) + d, 0.0)
-    den_one = xp.where(near_one, volume, 1.0)
+    safe_nb_c = xp.where(in_sterbenz, n_base, 1.0)
+    safe_v_c = xp.where(in_sterbenz, volume, 1.0)
+    safe_d_c = xp.where(in_sterbenz, d, 0.0)
+    diff_c = (safe_nb_c - safe_v_c) + safe_d_c
+    near_one = in_sterbenz & (xp.abs(diff_c) <= 0.5 * safe_v_c)
+    num_one = xp.where(near_one, diff_c, 0.0)
+    den_one = xp.where(near_one, safe_v_c, 1.0)
     log_one = xp.log1p(num_one / den_one)
 
-    use_split = (~near_one) & (n_base > 0.0) & (xp.abs(d) <= 0.5 * n_base)
+    use_split = valid_split & (~near_one)
     safe_nb_s = xp.where(use_split, n_base, 1.0)
     safe_v_s = xp.where(use_split, volume, 1.0)
     safe_d_s = xp.where(use_split, d, 0.0)
     log_split = _safe_log_ratio(safe_nb_s, safe_v_s, xp=xp) + xp.log1p(safe_d_s / safe_nb_s)
 
     n_tot = n_base + d
-    use_gen = (~near_one) & (~use_split)
+    use_gen = ~valid_split
     safe_n_g = xp.where(use_gen & (n_tot > 0.0), n_tot, 1.0)
     safe_v_g = xp.where(use_gen & (volume > 0.0), volume, 1.0)
     log_gen = _safe_log_ratio(safe_n_g, safe_v_g, xp=xp)

@@ -56,6 +56,17 @@ LICENCE = "MIT"
 ECOLI_TAXON = 83333
 
 
+def _grid_divergence_state_fmol(state: Any) -> np.ndarray:
+    """Return voxel inventory array for interval divergence closure without bulk cancellation.
+
+    Uses ``field_amount_increment_fmol`` directly when present (increment storage mode)
+    and falls back to ``field_amount_fmol`` in ``total`` mode.
+    """
+    if hasattr(state, "field_amount_increment_fmol"):
+        return np.asarray(state.field_amount_increment_fmol, dtype=np.float64)
+    return np.asarray(state.field_amount_fmol, dtype=np.float64)
+
+
 def _rodrigues(omega_vec: np.ndarray, dt_s: float) -> np.ndarray:
     """Exact SO(3) rotation matrix exp([omega]x * dt)."""
     theta_vec = np.asarray(omega_vec, dtype=np.float64) * float(dt_s)
@@ -866,7 +877,7 @@ def run_and_record(
         pos_lab = {f"p_{i}": np.asarray(init_positions[i], dtype=np.float64) for i in range(2)}
         rot_q = {f"cell_{i}": np.eye(3, dtype=np.float64) for i in range(2)}
         prev_sugar: list[float] | None = None
-        prev_grid = np.asarray(sess.checkpoint.state.field_amount_fmol, dtype=np.float64).copy()
+        prev_grid = _grid_divergence_state_fmol(sess.checkpoint.state).copy()
         s_idx = np.arange(5, dtype=np.int64)[:, None, None]
 
         recorder.record_initial(
@@ -926,7 +937,7 @@ def run_and_record(
 
             # Check Phase 2c 3D buffered discrete divergence closure across interval
             st = sess.checkpoint.state
-            g_after = np.asarray(st.field_amount_fmol, dtype=np.float64)
+            g_after = _grid_divergence_state_fmol(st)
             g_exch = prev_grid.copy()
             flat_ex = g_exch.reshape((5, -1))
             np.add.at(

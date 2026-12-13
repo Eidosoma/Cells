@@ -3328,6 +3328,28 @@ class _SynthContinuumState(NamedTuple):
     rotor_angle_rad: np.ndarray
 
 
+class _SynthIncrementContinuumState(NamedTuple):
+    field_step_count: np.ndarray
+    field_amount_increment_fmol: np.ndarray
+    field_sampled_concentration_mM: np.ndarray
+    field_anchored_voxels: np.ndarray
+    field_last_interval_slot_debit_fmol: np.ndarray
+    amount: np.ndarray
+    rotor_angle_rad: np.ndarray
+
+
+class _SynthPhase1IncrementState(NamedTuple):
+    field_step_count: np.ndarray
+    field_amount_increment_fmol: np.ndarray
+    field_sampled_concentration_mM: np.ndarray
+    field_anchored_voxels: np.ndarray
+    field_anchored_weights: np.ndarray
+    field_stage_in_amount_fmol: np.ndarray
+    field_last_interval_uptake_fmol: np.ndarray
+    amount: np.ndarray
+    rotor_angle_rad: np.ndarray
+
+
 def _continuum_spec(*, k_exch=2, swap_ports=False, rotor_controls=None):
     """Minimal pure-dict 3D continuum spec (3x2x2 grid, 2 cells, 2 ports, 2 rotors; zero JAX)."""
     mems = (
@@ -3828,3 +3850,205 @@ def test_continuum_replay_b3_b4_b5_regressions(tmp_path):
         with pytest.raises(crep.RecordingRefused, match=match):
             crep.ContinuumReplayRecorder(b5_root / "bad", spec_b5, metadata=meta, options=bad_opts)
     assert list(b5_root.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "case",
+    ("implicit_baselines", "explicit_and_phase1_disjoint"),
+)
+def test_continuum_replay_increment_storage_parity_debits_and_refusals(tmp_path, case):
+    """FR-84 Phase 2d / Lean Finding 1a: pure-host increment-mode display reconstruction across
+    explicit and implicit baselines, exact sub-ULP debit preservation, Phase 1 weight recovery,
+    and up-front refusals (zero JAX)."""
+    meta = _continuum_metadata()
+    dt = 5e-5
+    v_vox = 1e-3  # 1 um^3 in pL
+    nz, ny, nx = 2, 2, 3
+
+    if case == "implicit_baselines":
+        # Exercise all 4 implicit initial forms:
+        # uniform, gaussian_pulse, linear_gradient, and explicit_array.
+        explicit_arr = np.linspace(2.0, 4.2, nx * ny * nz, dtype=np.float64)
+        spec_inc = _continuum_spec(k_exch=2)
+        spec_inc["model"]["species"].extend([{"id": "Grad"}, {"id": "Expl"}])
+        for cell in spec_inc["model"]["cells"]:
+            cell["initial_amount_fmol"]["Grad"] = 1e-3
+            cell["initial_amount_fmol"]["Expl"] = 1e-3
+        op = spec_inc["model"]["operators"][0]
+        op["grid"]["storage_mode"] = "increment"
+        op["species"] = [
+            {"id": "Sugar", "initial": {"form": "uniform", "concentration_mM": 4.0}},
+            {
+                "id": "Water",
+                "initial": {
+                    "form": "gaussian_pulse",
+                    "baseline_mM": 55000.0,
+                    "pulses": [
+                        {"amplitude_mM": 1.0, "center_m": [1.5e-6, 1.0e-6, 1.0e-6], "sigma_m": 1e-6}
+                    ],
+                },
+            },
+            {
+                "id": "Grad",
+                "initial": {
+                    "form": "linear_gradient",
+                    "base_mM": 10.0,
+                    "gradient_mM_per_m": [1e6, 2e6, 4e6],
+                    "origin_m": [0.5e-6, 0.0, 0.0],
+                },
+            },
+            {
+                "id": "Expl",
+                "initial": {
+                    "form": "explicit_array",
+                    "concentration_mM": explicit_arr.reshape((nz, ny, nx)).tolist(),
+                },
+            },
+        ]
+        # Exact analytical implicit baselines (mM * v_vox):
+        # Sugar: 4.0, Water: 55000.0, Grad at box center (1.5, 1.0, 1.0) um:
+        #   10 + 1*(1.5-0.5) + 2*1.0 + 4*1.0 = 17.0, Expl: mean(explicit_arr) = 3.1.
+        expected_base = (
+            np.array([4.0, 55000.0, 17.0, float(np.mean(explicit_arr))], dtype=np.float64) * v_vox
+        )
+        tiny_transfer = 2.0**-50  # strictly sub-ULP on 55.0 fmol (ulp(55.0) = 2^-47)
+        d0 = np.zeros((4, nz, ny, nx), dtype=np.float64)
+        d0[0] = 0.25 * v_vox
+        d0[2] = -0.5 * v_vox
+        d0[3] = (explicit_arr.reshape((nz, ny, nx)) - float(np.mean(explicit_arr))) * v_vox
+        d2 = d0.copy()
+        d2[0, 0, 0, 0] -= 0.125 * v_vox
+        d2[1, 0, 0, 0] += tiny_transfer  # sub-ULP on 55.0 fmol bulk display grid
+        tot0 = expected_base[:, None, None, None] + d0
+        tot2 = expected_base[:, None, None, None] + d2
+        assert tot2[1, 0, 0, 0] == tot0[1, 0, 0, 0]
+        debits_2 = np.zeros((4, 2, 2), dtype=np.float64)
+        debits_2[0, 0, 0] = 0.125 * v_vox
+        debits_2[1, 0, 0] = -tiny_transfer
+        samp = np.array(
+            [[4.25, 4.25], [55000.0, 55000.0], [16.5, 16.5], [3.1, 3.1]], dtype=np.float64
+        )
+        vox = np.array([[0, 1], [10, 11]], dtype=np.int64)
+        amt_c = np.array(
+            [[1e-3, 1e-3], [55.0, 55.0], [4e-3, 4e-3], [1e-3, 1e-3], [1e-3, 1e-3]],
+            dtype=np.float64,
+        )
+        ang0 = np.array([0.0, 0.0], dtype=np.float64)
+        ang2 = np.array([0.5, 0.25], dtype=np.float64)
+        s0_inc = _SynthIncrementContinuumState(
+            np.int64(0), d0, samp, vox, np.zeros_like(debits_2), amt_c, ang0
+        )
+        s2_inc = _SynthIncrementContinuumState(
+            np.int64(2), d2, samp, vox, debits_2, amt_c, ang2
+        )
+
+        spec_tot = _continuum_spec(k_exch=2)
+        spec_tot["model"]["species"] = list(spec_inc["model"]["species"])
+        spec_tot["model"]["cells"] = [dict(c) for c in spec_inc["model"]["cells"]]
+        spec_tot["model"]["operators"][0]["species"] = [
+            {"id": s} for s in ("Sugar", "Water", "Grad", "Expl")
+        ]
+        s0_tot = _SynthContinuumState(
+            np.int64(0), tot0, samp, vox, np.zeros_like(debits_2), amt_c, ang0
+        )
+        s2_tot = _SynthContinuumState(
+            np.int64(2), tot2, samp, vox, debits_2, amt_c, ang2
+        )
+
+        pkg_inc, pkg_tot = tmp_path / "inc-implicit", tmp_path / "tot-implicit"
+        for pkg, sp, st0, st2 in (
+            (pkg_inc, spec_inc, s0_inc, s2_inc),
+            (pkg_tot, spec_tot, s0_tot, s2_tot),
+        ):
+            with crep.ContinuumReplayRecorder(pkg, sp, metadata=meta) as r:
+                r.record_initial(0.0, st0)
+                r.record_live_segment(_continuum_segment(2 * dt, st2))
+                rep = r.finalize()
+            assert [rep["readable"], rep["problems"], rep["notes"]] == [True, [], []]
+
+        # Display concentration grids match total mode bit-for-bit across all 4 species.
+        for sp_id in ("Sugar", "Water", "Grad", "Expl"):
+            aid = f"field-conc-{sp_id}-samples-value-s0"
+            got_bytes = stored(pkg_inc, aid, "run-0").tobytes()
+            ref_bytes = stored(pkg_tot, aid, "run-0").tobytes()
+            assert got_bytes == ref_bytes
+        # Sub-ULP debit on 55,000 mM Water is preserved bit-for-bit (never from display totals).
+        tracks_inc, _ = entries(pkg_inc, "run-0")
+        ex_w = stored(pkg_inc, tracks_inc["exchange-Water"][0]["arrays"]["amount"], "run-0")
+        assert bits(float(ex_w[1, 0, 0])) == bits(-tiny_transfer)
+        return
+
+    # Case 2: explicit baseline_concentration_mM (including 0.0), Phase 1 disjoint increment
+    # reconstruction without field_last_interval_slot_debit_fmol, and up-front/runtime refusals.
+    spec_p1 = _continuum_spec(k_exch=2)
+    op = spec_p1["model"]["operators"][0]
+    op["overlap_mode"] = "disjoint_only"
+    op["grid"]["storage_mode"] = "increment"
+    op["species"] = [
+        {
+            "id": "Sugar",
+            "initial": {"form": "uniform", "concentration_mM": 4.0},
+            "baseline_concentration_mM": 0.0,
+        },
+        {
+            "id": "Water",
+            "initial": {"form": "uniform", "concentration_mM": 55000.0},
+            "baseline_concentration_mM": 50000.0,
+        },
+    ]
+    base_p1 = np.array([0.0, 50000.0 * v_vox], dtype=np.float64)
+    d0 = np.stack(
+        [np.full((nz, ny, nx), 4.0 * v_vox), np.full((nz, ny, nx), 5000.0 * v_vox)], axis=0
+    )
+    d2 = d0.copy()
+    d2[0, 0, 0, 0] -= 0.0625 * v_vox
+    d2[0, 0, 0, 1] -= 0.0625 * v_vox
+    vox = np.array([[0, 1], [10, 11]], dtype=np.int64)
+    w = np.array([[0.5, 0.5], [0.5, 0.5]], dtype=np.float64)
+    stage_in = np.array([[4.0 * v_vox, 4.0 * v_vox], [55.0, 55.0]], dtype=np.float64)
+    uptake = np.array([[0.125 * v_vox, 0.0], [0.0, 0.0]], dtype=np.float64)
+    samp = np.array([[4.0, 4.0], [55000.0, 55000.0]], dtype=np.float64)
+    amt_c = np.array([[1e-3, 1e-3], [55.0, 55.0], [4e-3, 4e-3]], dtype=np.float64)
+    s0_p1 = _SynthPhase1IncrementState(
+        np.int64(0), d0, samp, vox, w, stage_in, np.zeros_like(uptake), amt_c, np.zeros(2)
+    )
+    s2_p1 = _SynthPhase1IncrementState(
+        np.int64(2), d2, samp, vox, w, stage_in, uptake, amt_c, np.array([0.5, 0.25])
+    )
+    pkg_p1 = tmp_path / "inc-phase1"
+    with crep.ContinuumReplayRecorder(pkg_p1, spec_p1, metadata=meta) as r:
+        r.record_initial(0.0, s0_p1)
+        r.record_live_segment(_continuum_segment(2 * dt, s2_p1))
+        rep = r.finalize()
+    assert [rep["readable"], rep["problems"], rep["notes"]] == [True, [], []]
+    got_sugar = stored(pkg_p1, "field-conc-Sugar-samples-value-s0", "run-0")
+    got_water = stored(pkg_p1, "field-conc-Water-samples-value-s0", "run-0")
+    assert np.array_equal(got_sugar[0], (base_p1[0] + d0[0]) / v_vox)
+    assert np.array_equal(got_water[0], (base_p1[1] + d0[1]) / v_vox)
+    tracks_p1, _ = entries(pkg_p1, "run-0")
+    ex_s = stored(pkg_p1, tracks_p1["exchange-Sugar"][0]["arrays"]["amount"], "run-0")
+    assert np.allclose(ex_s[1, 0], [0.0625 * v_vox, 0.0625 * v_vox], atol=0.0, rtol=0.0)
+
+    # Up-front refusals (leave staging parent empty) & runtime increment-state refusals.
+    ref_root = tmp_path / "refusals"
+    ref_root.mkdir()
+    bad_mode = _continuum_spec(k_exch=2)
+    bad_mode["model"]["operators"][0]["grid"]["storage_mode"] = "bogus"
+    with pytest.raises(crep.RecordingRefused, match="unsupported grid.storage_mode"):
+        crep.ContinuumReplayRecorder(ref_root / "bad-mode", bad_mode, metadata=meta)
+    bad_tot_base = _continuum_spec(k_exch=2)
+    bad_tot_base["model"]["operators"][0]["species"][0]["baseline_concentration_mM"] = 1.0
+    with pytest.raises(crep.RecordingRefused, match="baseline_concentration_mM"):
+        crep.ContinuumReplayRecorder(ref_root / "bad-base", bad_tot_base, metadata=meta)
+    assert list(ref_root.iterdir()) == []
+
+    # Mismatched total state on increment spec and d <= -baseline must fail closed.
+    with pytest.raises(crep.RecordingRefused, match="field_amount_increment_fmol"):
+        with crep.ContinuumReplayRecorder(ref_root / "mismatch", spec_p1, metadata=meta) as r:
+            r.record_initial(0.0, _continuum_state(0))
+    d_bad = d0.copy()
+    d_bad[1, 0, 0, 0] = -base_p1[1]
+    with pytest.raises(crep.RecordingRefused, match="positivity"):
+        with crep.ContinuumReplayRecorder(ref_root / "nonpos", spec_p1, metadata=meta) as r:
+            r.record_initial(0.0, s0_p1._replace(field_amount_increment_fmol=d_bad))
+    assert list(ref_root.iterdir()) == []

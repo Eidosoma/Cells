@@ -4432,6 +4432,22 @@ def test_continuum_field_exchange_phase2d_increment_grid_precision_equivalence_a
             (1.0, 1e-12, 2e-12, 1.0),     # centered 1.0 mM log1p
             (1.0, 1e-12, 1e-12 - 1e-18, 1.0),  # tiny negative step at 1.0 mM
             (1.0, 0.0, -1e-18, 1.0),      # tiny negative step starting at exact 1.0 mM
+            # Lean Finding 3 near-unit split-log controls across 0.5 * V <= base <= 2.0 * V
+            (15.0 / 16.0, 1.0 / 16.0, math.nextafter(1.0 / 16.0, math.inf), 1.0),
+            (13.0 / 16.0, 3.0 / 16.0, math.nextafter(3.0 / 16.0, -math.inf), 1.0),
+            (2.0, -1.0, math.nextafter(-1.0, math.inf), 1.0),
+            (173.0 / 128.0, 83.0 / 128.0, math.nextafter(83.0 / 128.0, math.inf), 2.0),
+            (173.0 / 512.0, 83.0 / 512.0, math.nextafter(83.0 / 512.0, -math.inf), 0.5),
+            *(
+                (
+                    num / 256.0,
+                    1.0 - num / 256.0,
+                    math.nextafter(1.0 - num / 256.0, sign * math.inf),
+                    1.0,
+                )
+                for num in (173, 178, 346, 356, 384)
+                for sign in (-1, 1)
+            ),
         ]
         for nb, d0, d1, v_vox in extra_cases:
             nb_list.append(nb)
@@ -4479,8 +4495,32 @@ def test_continuum_field_exchange_phase2d_increment_grid_precision_equivalence_a
                 assert rel <= tol, f"case {i} (nb={nb_a[i]}, d0={d0_a[i]}, d1={d1_a[i]}, v={v_a[i]}): rel={rel}"
                 assert rel_j <= tol, f"jit case {i}: rel={rel_j}"
                 assert (df_np[i] > 0.0) == (ref > 0)
+                assert (df_jit[i] > 0.0) == (ref > 0)
         assert max_rel_55k <= 1e-15
         assert max_rel_all <= 2e-15
+
+        # Direct _log_conc_increment centered-log exactness, warning-freedom at 1e308 / inactive
+        # lanes, and finite reverse-mode jax.grad across all branches (Lean Finding 3).
+        nb_log = np.array([173.0 / 256.0, 384.0 / 256.0, 2.0, 1e308, 1.0, 0.0], dtype=np.float64)
+        d_log = np.array([83.0 / 256.0, -0.5, -1.0, 0.0, -2.0, 2.0], dtype=np.float64)
+        v_log = np.array([1.0, 1.0, 1.0, 1e308, 0.0, 1.0], dtype=np.float64)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            lc_np = cg._log_conc_increment(nb_log, d_log, v_log, xp=np)
+            lc_j, (g_nb, g_d, g_v) = jax.jit(
+                lambda b, d, v: (
+                    cg._log_conc_increment(b, d, v, xp=jnp),
+                    jax.grad(
+                        lambda b_, d_, v_: jnp.sum(cg._log_conc_increment(b_, d_, v_, xp=jnp)),
+                        argnums=(0, 1, 2),
+                    )(b, d, v),
+                )
+            )(jnp.asarray(nb_log), jnp.asarray(d_log), jnp.asarray(v_log))
+        assert np.all(lc_np[:4] == 0.0) and np.all(np.asarray(lc_j)[:4] == 0.0)
+        assert np.all(np.isfinite(lc_np)) and np.all(np.isfinite(np.asarray(lc_j)))
+        for g_arr in (g_nb, g_d, g_v):
+            assert np.all(np.isfinite(np.asarray(g_arr)))
+        assert np.allclose(np.asarray(g_d)[:3], [1.0, 1.0, 1.0], rtol=1e-15, atol=0.0)
 
         # Buffered speciation 80-digit Decimal check (v1 monoprotic & cells.binding.rapid_binding@1)
         from cells.laws.reactions import rapid_binding as rb_law
