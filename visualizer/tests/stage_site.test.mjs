@@ -486,8 +486,8 @@ test("a release carries exactly the site's list's packages, each the packager's 
       assert.throws(() => readPackageList(listFile), refusal);
     }
     // The tracked list, as it ships: Milestone 0's run from its folder and the fixture of the whole picture, both listed,
-    // and the demonstrations from their makers (the swimmers, and the three fields with depth), carried and not listed.
-    assert.deepEqual(readPackageList().packages.map((item) => [item.id, item.from, item.listed ?? true]), [["m0-free-rotor", { source: "tests/engine-packages/m0-free-rotor" }, true], ["bodies-in-medium", { fixture: "bodies-in-medium" }, true], ["demo-swimmers", { maker: "tools/make_demo_swimmers.py" }, false], ["demo-patch", { maker: "tools/make_demo_patch.py" }, false], ["demo-full-tank", { maker: "tools/make_demo_full_tank.py" }, false], ["demo-long-box", { maker: "tools/make_demo_long_box.py" }, false]]);
+    // and the demonstrations from their makers (the swimmers, and the four fields with depth), carried and not listed.
+    assert.deepEqual(readPackageList().packages.map((item) => [item.id, item.from, item.listed ?? true]), [["m0-free-rotor", { source: "tests/engine-packages/m0-free-rotor" }, true], ["bodies-in-medium", { fixture: "bodies-in-medium" }, true], ["demo-swimmers", { maker: "tools/make_demo_swimmers.py" }, false], ["demo-patch", { maker: "tools/make_demo_patch.py" }, false], ["demo-full-tank", { maker: "tools/make_demo_full_tank.py" }, false], ["demo-long-box", { maker: "tools/make_demo_long_box.py" }, false], ["demo-wide-tank", { maker: "tools/make_demo_wide_tank.py" }, false]]);
 
     // A package made by a maker of the checkout (a test's own, standing for tools/ in its scratch: a few lines that write
     // one of the fixtures' small packages), carried and not listed beside one that is listed.

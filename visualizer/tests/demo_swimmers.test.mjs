@@ -5,10 +5,11 @@
 // interval, the motion by its one rule, the bundle behind each running swimmer, the written schedule's cases there, and
 // the package's words that it is invented, not a result and not the engine's.
 //
-// About 21 s: two small makes and a pack (Python), both validators, and one lens built in Node on the packed package;
-// then a row for each of the fields with depth (the patch, the full tank, the long box: about 5, 3 and 9 s), each a
-// small make, a pack and both validators. Its reason: the packages are reached by no other test, and what the
-// flagella's picture reads of them, and their books, are held only here. No engine is run and no browser is started.
+// About 27 s: two small makes and a pack (Python), both validators, and one lens built in Node on the packed package;
+// then a row for each of the fields with depth (the patch, the full tank, the long box, the wide tank: about 5, 3, 9
+// and 7 s), each a small make, a pack and both validators. Its reason: the packages are reached by no other test, and
+// what the flagella's picture reads of them, and their books, are held only here. No engine is run and no browser is
+// started.
 //
 //   node --test tests/demo_swimmers.test.mjs
 
@@ -294,6 +295,7 @@ const WORLDS = [
   { maker: "make_demo_patch.py", id: "demo-patch-small", fields: ["glucose", "product"] },
   { maker: "make_demo_full_tank.py", id: "demo-full-tank-small", fields: ["glucose"] },
   { maker: "make_demo_long_box.py", id: "demo-long-box-small", fields: ["glucose"] },
+  { maker: "make_demo_wide_tank.py", id: "demo-wide-tank-small", fields: ["glucose"] },
 ];
 const TYPED_ALL = { ...TYPED, float32: Float32Array };
 /** A source package's arrays, read from its own index and data file. */
@@ -343,8 +345,8 @@ for (const world of WORLDS) {
     const names = trackOf("swimmer-pose").entity_ids, count = names.length;
     assert.deepEqual(view.fields.map((item) => item.field_id), world.fields);
     const grid = view.fields[0].epochs[0].grid, [nx, ny, nz] = grid.shape, width = nx * ny * nz;
-    assert.ok(grid.shape.every((n) => n >= 16) && grid.spacing.every((h) => h === 1000), "at least 16 cells of 1 um along every axis");
-    const perCell = 1e-3; // a uM in a cell of 1 um^3, in amol
+    assert.ok(grid.shape.every((n) => n >= 16) && grid.spacing.every((h) => h === grid.spacing[0]) && [1000, 2000].includes(grid.spacing[0]), "at least 16 cells of 1 or 2 um along every axis");
+    const perCell = (grid.spacing[0] / 1000) ** 3 * 1e-3; // a uM in a cell, in amol
     const uptakeTimes = raw("uptake-time").values, fieldTimes = raw("medium-time").values, place = raw("swimmer-position").values, bodyTimes = raw("bodies-time").values;
     const cellOf = (p) => [0, 1, 2].reduce((cell, a, k) => cell + Math.min(Math.floor((p[a] - grid.low[a]) / grid.spacing[a]), grid.shape[a] - 1) * [1, nx, nx * ny][k], 0);
     // Each field: its unit and its own range in the index, the level each swimmer met read from its saved values.
@@ -408,7 +410,8 @@ for (const world of WORLDS) {
     for (const entry of view.detail.physical_approximation) {
       assert.match(entry.says, /^Invented/, entry.id);
       for (const piece of entry.pieces ?? []) assert.match(piece.id, /^example\./, piece.id);
-      for (const item of entry.parameters ?? []) assert.match(item.source, /^Invented: /, item.parameter_id);
+      // Every number invented, but the one rate the wide tank takes from a textbook, said to be so.
+      for (const item of entry.parameters ?? []) assert.match(item.source, item.parameter_id === "spreading_um2_s" && world.id === "demo-wide-tank-small" ? /^A textbook figure, not invented: / : /^Invented: /, item.parameter_id);
     }
   });
 }
