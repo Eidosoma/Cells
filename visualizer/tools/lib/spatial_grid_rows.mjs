@@ -621,7 +621,7 @@ export async function gridRows(t) {
   await evaluate(`${ROOT_}.querySelector(".view-toggle").click()`);
   await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
   await atRest();
-  const seen = `(selector) => { const found = ${ROOT_}.querySelector(selector); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }`;
+  const seen = `(selector) => { const found = ${ROOT_}.querySelector(selector); if (!found) return false; const fold = found.closest("details.sp-fold"); if (fold && !fold.open) fold.open = true; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }`;
   const narrow = await evaluate(`(() => { const seen = ${seen}; return { drawn: seen(".sp-field-drawn"), volume: seen(".sp-field-volume"), opacity: seen(".sp-field-opacity"), level: seen(".sp-field-factor"), dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
   check("grids: on a phone's window in the dark theme, the grid's controls stand in the window, and each cell of the slice is the scale's colour in that theme", Object.values(narrow).every(Boolean) && darkCells.every((found) => (found.value !== null ? valued(found) : blanked(found))), JSON.stringify({ narrow, wrong: darkCells.filter((found) => !(found.value !== null ? valued(found) : blanked(found))).slice(0, 2) }));
   await picture("spatial-grid-phone-card");
@@ -1153,7 +1153,7 @@ async function checkRows(t) {
   // reader's codes, stand whole in the window.
   await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
   await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
-  const whole = `(selector) => { const found = ${ROOT_}.querySelector(selector); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }`;
+  const whole = `(selector) => { const found = ${ROOT_}.querySelector(selector); if (!found) return false; const fold = found.closest("details.sp-fold"); if (fold && !fold.open) fold.open = true; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }`;
   const cardOpen = async () => {
     await evaluate(`${ROOT_}.querySelector(".view-toggle").click()`);
     await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);

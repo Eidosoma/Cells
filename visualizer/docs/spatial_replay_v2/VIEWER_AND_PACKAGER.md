@@ -5784,6 +5784,93 @@ from what spread.
    left at nothing, every body's and the chosen body's both: the medium opens with a body chosen, and its own sums,
    drawn apart, alone still draw its track, so a plant that empties every body's sums alone is not caught).
 
+### 20.12 The experiments card: the visitor's choices first, the long words folded
+
+Found on 13 December 2026: the experiments page's card held everything about the experiment in one run of words and
+controls, and its choices could not be found in it. Measured at 1440 by 813 at the opening, with the card's whole
+height (its scroll height): the full tank 11,987 pixels (15,738 on a phone), the patch 9,734 (12,372) and the fixture
+`bodies-in-medium` 10,530 (13,842). What made it long: on the tank the values at the time shown (3,892 pixels, a row for
+each motor's angle), the events (5,219), what the run models (836), the package's words on its opening (336) and the
+field's lines at the time shown (162); on the patch the events (4,732) and the values (2,020); on `bodies-in-medium` the
+values (6,179) and the events (1,536). Its choices stood from 645 pixels down ("Drawn as") to 11,915 ("Keep in the
+middle", under the events and what the run models) on the tank, inside a box of 150 pixels that scrolled.
+
+1. **The choices stand first, together** (`spatial_card.js`: `own`, `choices`), in the order the visitor reaches for
+   them: the runs (a comparison, its arms, lining them up), "Look from" (the package's camera presets, once buttons in
+   the hints' section, now a select whose first entry, while none is chosen, is "Where the camera stands"), the field
+   and how it is drawn with its settings, "Colour by", "Drawn as" with "Threads", the trails, what moved with its
+   stretch, whose and its member, the path, "Keep in the middle", and a population's own choices (its histogram, and
+   lineage, a checkbox). Each is a select with its words, on one line where its words and its longest value fit there
+   (28 letters together), else its value under its words at the card's full width, so that the value taken reads whole;
+   on a phone every value stands under its words, and the card takes the phone's width (at most 380 pixels). The words
+   of a few values were made short for that, the whole words kept as the option's title: "The viewer's model of E.
+   coli" (its whole name in the legend's note), "As their motors turn" and "Rigid", "Water that clears" and "Eaten, as
+   recorded", "The view's own" and "Level to the power 2", "Smooth: the picture's own" and "Each cell as saved",
+   "Saved values at level 0", "By size and budget", "The last stretch", "The last seconds". What every choice does,
+   and the word each keeps in the page's address, are as they were.
+2. **How the field is drawn** stays three checkboxes, "Slice", "Level surface" and "Volume", since the ways combine
+   (`drawn=slice+level`); the last way drawn is not offered to be cleared, since the field is drawn one way at least.
+   The volume's way ("Water that clears" or "Eaten, as recorded") is a select shown while the volume is drawn. The
+   field's finer settings (its opacity, the water's power, between cells, the level read and the scale) stand in a
+   small fold, "The field's settings", under the volume's way, and Eaten's stretch in one of its own under Eaten: each
+   closed at first and opened by itself where the address (or the visitor, before) set one of what it holds, so that a
+   link that says `power=2` shows what it set, until the visitor opens or closes it.
+3. **The long words are folded below the choices**, each fold the browser's own `details`, closed at first, its state
+   kept across the card's builds (`fold`): the experiment's whole name and its question; how the package opened (the
+   package's own words on it, what was applied, kept and left, and the press to the viewer's own opening); a
+   comparison's own words and its lines; the values at the time shown (the table, the chart, the workbench's door and
+   the steps); the field at the time shown (each arm's epoch and the field along a path); a population's words (its
+   count, what the run records over it, the member chosen and finding one by its number); the events; the run's check
+   ended sound; what the runs model and what made the package. Nothing is removed. Opened, a fold's values are written
+   at once.
+4. **What stays in view, never folded.** A pick a check refused, a run that stopped or failed with its stretches, a
+   check under way or one that refused (section 18.2), a fetch waited for (18.10), the opening's words, and the hints'
+   section itself where its document could not be read or was dropped or the address names an opening this viewer does
+   not read: above the choices, and there only when something is wrong or under way. Under its control: what of a
+   package's opening fell back for a choice, a field's way that fell back for an arm, a choice's own refusal, a slice's
+   place, a level surface's value and why none is drawn, the line that a body model is an illustration (section 9),
+   the trails' and the exchange's words. Under the choices: the camera's line (section 19.11: a part let go for a
+   preset is said there), "Shown just before the event", measuring from a part chosen, the traces where nothing is drawn
+   (they are the view), and the experiment's standing, where a demonstration says its numbers are invented. The line
+   that an experiment is unlisted stays first on the card (`spatial.js`, `unlistedWords`). The line in view of what a
+   field's picture is of while its rows are checked or read is the legend's (section 19.12), not the card's folded lines.
+5. **The card's head** holds the experiment's name to two lines at most (the whole name in the first fold, and as the
+   title's own title for a pointer's rest: `viewer.js`, `card`), with the subjects' line under it.
+6. **The column's foot.** The legend's blocks held at a wide column's foot (section 21) covered the card's lower
+   choices: at 813 pixels the colour bar, the key "Illustration: not a run" and an example's note took the window from
+   572 pixels down. The note now leaves the foot where it says only what stands in view elsewhere: that the numbers are
+   invented (the page's stamp and the picture's own words), that the model is an illustration and whose (the key held in
+   view, and the picture), and that the run's own shapes are a press away (the card's "Drawn as"); it lies in its place
+   at the legend's end. A note that says a mark standing nowhere else in view stays held (`held`, `spatial_legend.js`;
+   `is-held`, `legend.js`; `liftCards`, `viewer.js`): a guess where the convention bound the run, the schematic mounts
+   and where the model put the feet (section 9), a level or beads shown, and a path (section 10). The colour bar's block
+   stays held (section 19.12: what the picture is now, under the scale's title), and so does the key that an
+   illustration is not a run (section 9: the model's key read whole without scrolling, in both themes and on a phone).
+7. **Measured after** (every fold closed, 1440 by 813, the column at its head): the card's whole height on the full tank
+   931 pixels (11,987 before), its choices from 215 pixels ("Look from") to 625 (the foot of "Keep in the middle"), every
+   one in the window above the blocks held at the column's foot (from 669); the patch 931 (9,734), its choices to 625;
+   `bodies-in-medium` 1,213 (10,530), its choices to 885, a refusal of the model and the trails' words among them, so
+   that "What moved" and those after it are a scroll of the column away. On a phone (390 by 844, the card opened) the
+   full tank and the patch 1,330 pixels (15,738 and 12,372 before), `bodies-in-medium` 1,619 (13,842). Every value taken
+   reads whole in its select on each, wide and on the phone. The values' fold opened, the full tank's card is 5,006
+   pixels, the patch's 3,160 and `bodies-in-medium`'s 7,439.
+8. **Rows.** Browser (the pages part, `tools/lib/spatial_card_rows.mjs`, on the full tank packed by the check and on
+   `bodies-in-medium`): every choice in the window of 813 pixels on the full tank without scrolling the column, above
+   the blocks held at its foot, among the choices and above the long words, each fold closed (planted: the choices
+   pushed down 400 pixels); a choice put back below the long words is caught (planted: "Path" after the last fold); each
+   fold closed at first, opened by a press on its heading with its words shown, kept open when the card is built again,
+   closed by a second press (planted: a card that forgets its folds); the address carries every choice made on the card
+   and a link opens the card on them (planted: an address that lost its colour); every value taken reads whole in its
+   select on a wide window and on a phone's (planted: a select of 60 pixels). Rows brought level: the hints' presets are
+   read and chosen from "Look from" and the camera's line from the card; the models part's "Drawn as" offers the model
+   by its short name; the pages part's head of the values is the heading of their fold, the engine's run's standing is
+   read by its own class (it stands under the choices now), and the server's list of packages holds the full tank; a
+   check's press on a control in
+   a fold opens the fold first, as a visitor does; the phone's rows of the field's, the grid's, the population's, the
+   sheet's, the hints' and the comparison's sections open the fold that holds what they look for; the models part's
+   plant that makes the note at the legend's foot tall enough to cover the model's key holds that note at the foot first
+   (a note of an example's words alone is no longer held there).
+
 ## 21. A box about the whole medium, and the cards at the left
 
 Found on 13 December 2026 on a package whose medium has a see-through box as its own recorded shape, about its whole
@@ -5820,7 +5907,8 @@ field and every swimmer, and on the cards at the left of every view.
    wide; at 760 and under the page takes the phone's layout. **The colour bar stays in view** (section 19.12 holds as it
    is): the legend's colour bar block (its title, the line of what the picture is now, the bar, its ends and words;
    `legend.js`, `.legend-scale-block`) sticks to the column's foot while the legend lies below the window, and an
-   example's note sticks under it as before; the rest of the legend scrolls with the card. For that the legend's box
+   example's note sticks under it as before (since section 20.12, point 6, the spatial replay's note does so only where
+   it says a mark standing nowhere else in view); the rest of the legend scrolls with the card. For that the legend's box
    reaches up behind the card (`--cards-lift`, the card's height and the gap, set by the viewer as the card's height
    changes), its look drawn from its own first line down; scrolled to the column's end, the block stands in its place
    under the card and covers none of it. On a phone the legend folds to its toggle with the line on it, as before.

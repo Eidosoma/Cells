@@ -195,10 +195,16 @@ export function legendOf(view) {
   function withBody(notes) {
     const first = pkg.example ? [notes[0]] : [], others = pkg.example ? notes.slice(1) : notes;
     const every = [...first, ...(model ? (colouring ? model.stays : model.notes) : []), ...(path ? [...path.stays, ...(path.coloured ? [path.coloured] : []), ...(colouring ? [] : path.notes)] : []), ...others];
-    if (colouring && !path) return { text: every.join(" ") };
+    // `held`: whether the note says a mark that stands nowhere else in view (VIEWER_AND_PACKAGER.md, sections 9 and 20.12):
+    // a guess, the schematic mounts, a level or beads shown, a path. The words that the numbers are invented stand in the
+    // page's stamp and on the picture, that the model is an illustration and whose in the key held in view and on the
+    // picture, and the way back to the run's own shapes is the card's "Drawn as": a note of those alone is not held at the
+    // foot of a wide window's column (viewer.js, liftCards), where it would cover the card's choices.
+    const held = Boolean(path) || (model ? model.stays.length > 2 : false);
+    if (colouring && !path) return { text: every.join(" "), held };
     const models = model ? (path && colouring ? model.stays.slice(0, -1) : model.stays) : [];
     const inSight = [...first, ...models, ...(path?.stays ?? [])];
-    return { text: inSight.join(" "), more: every.filter((words) => !inSight.includes(words)).join(" ") };
+    return { text: inSight.join(" "), more: every.filter((words) => !inSight.includes(words)).join(" "), held };
   }
 }
 

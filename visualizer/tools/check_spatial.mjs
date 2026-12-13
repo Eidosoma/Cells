@@ -235,6 +235,7 @@ import { bodiesRows } from "./lib/spatial_bodies_rows.mjs";
 import { readsRows } from "./lib/spatial_reads_rows.mjs";
 import { writeBodyPackages } from "./lib/spatial_body_packages.mjs";
 import { hintsRows } from "./lib/spatial_hints_rows.mjs";
+import { FULL_TANK, cardRows } from "./lib/spatial_card_rows.mjs";
 import { writeHintPackages } from "./lib/spatial_hints_packages.mjs";
 import { fetchRows } from "./lib/spatial_fetch_rows.mjs";
 import { speedRows } from "./lib/spatial_speed_rows.mjs";
@@ -313,6 +314,10 @@ if (!made) writeTestPackages(ROOT, OWN, fixtures, packages);
 // The committed recording (tests/engine-packages/README.md says which is the latest), served under the run's own name.
 const ROTOR = "m0-free-rotor", ROTOR_SOURCE = "m0-free-rotor";
 if (!made) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", "engine-packages", ROTOR_SOURCE), path.join(packages, ROTOR)).status !== 0) throw new Error("the engine's run could not be packed");
+// The demonstration full tank (tools/make_demo_full_tank.py: invented numbers, the same bytes on every make; about 20 s to
+// make and pack), for the experiments card's rows (tools/lib/spatial_card_rows.mjs).
+const demoSource = path.join(fixtures, "..", "demo-source");
+if (!made) if (python(path.join(ROOT, "tools", "make_demo_full_tank.py"), demoSource).status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(demoSource, FULL_TANK), path.join(packages, FULL_TANK)).status !== 0) throw new Error("the demonstration full tank could not be packed");
 // The fixture of the whole picture, `bodies-in-medium` (step 8: 32 bodies in one medium, each with its model, its five
 // turning parts, an exchange and what models it), written into a folder of its own (the check's own `bodies-in-medium` is
 // another package of the same name) and served as MEDIUM_PACKAGE.
@@ -395,7 +400,7 @@ if (MAKING_ONLY) {
   console.log(`the spatial check's packages are made in ${path.relative(process.cwd(), packages) || "."}`);
   process.exit(0);
 }
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...FETCH_VARIANTS.map(fetchPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, ...HINT_VARIANTS_SHOWN, "level-pair", EARLIER, ...(MANY ? [MANY] : [])].sort(); // what the server lists
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...FETCH_VARIANTS.map(fetchPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, ...HINT_VARIANTS_SHOWN, "level-pair", EARLIER, FULL_TANK, ...(MANY ? [MANY] : [])].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -435,7 +440,7 @@ const open = async (url) => {
   if (!(await until(`Boolean(${VIEWER} && ${VIEWER}.current)`, 60000))) throw new Error("the page did not start");
 };
 const middle = (selector) =>
-  evaluate(`(() => { const found = ${VIEWER}.shadowRoot.querySelector(${JSON.stringify(selector)}); if (!found) return null; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; })()`);
+  evaluate(`(() => { const found = ${VIEWER}.shadowRoot.querySelector(${JSON.stringify(selector)}); if (!found) return null; const fold = found.closest("details.sp-fold"); if (fold && !fold.open) fold.open = true; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; })()`);
 const press = async (selector) => {
   const at = await middle(selector);
   if (!at) throw new Error(`nothing matches ${selector}`);
@@ -845,8 +850,9 @@ try {
     legendWords = await scaleWords();
     check("coloured by the speed, each arm's shaft takes the colour of its value at the time, on one scale centred on zero", alike(await colourOf(0, "shaft-shape"), top) && alike(await colourOf(1, "shaft-shape"), three) && legendWords.title === "Angular speedrad/s" && same(legendWords.ticks, ["-64", "0", "64"]) && legendWords.said.startsWith("Centred on zero. Saved samples of both runs: -64 rad/s to 64 rad/s."), `${JSON.stringify(await colourOf(0, "shaft-shape"))} ${JSON.stringify(legendWords)}`);
     check("the body, which records no speed, is drawn as faint glass, and the legend says why", (await colourOf(0, "body-shape")).every((part) => part.form === "sphere:faded") && legendWords.text.includes("Glass: not recorded here") && legendWords.text.includes("A coloured illustration: its colour is the recorded quantity, its form an illustration"), legendWords.text.slice(0, 300));
-    // The scale takes the legend's room, and the card above it still shows the control that chose the colour and the head of its values.
-    const room = await evaluate(`(() => { const v = ${VIEWER}, card = v.viewCard.getBoundingClientRect(), select = v.shadowRoot.querySelector('select[aria-label="Colour by"]').getBoundingClientRect(), table = v.shadowRoot.querySelector(".sp-values").getBoundingClientRect(); return { card: [card.top, card.bottom], select: [select.top, select.bottom], table: [table.top, table.bottom] }; })()`);
+    // The scale takes the legend's room, and the card above it still shows the control that chose the colour and the head of its values
+    // (since the card's choices first, 13 December 2026: the heading of the fold that holds them).
+    const room = await evaluate(`(() => { const v = ${VIEWER}, card = v.viewCard.getBoundingClientRect(), select = v.shadowRoot.querySelector('select[aria-label="Colour by"]').getBoundingClientRect(), table = v.shadowRoot.querySelector(".sp-fold-values > summary").getBoundingClientRect(); return { card: [card.top, card.bottom], select: [select.top, select.bottom], table: [table.top, table.bottom] }; })()`);
     check("while the picture is coloured, the card keeps its Colour by and the head of its values in sight above the legend", room.select[0] >= room.card[0] && room.select[1] <= room.card[1] && room.table[0] + 40 <= room.card[1], JSON.stringify(room));
     // The card and the legend stand in one column at the left that scrolls as one (viewer.js, fitCard; styles.js,
     // .cards-left): each drawn whole, neither a box that scrolls inside itself either way, nothing standing past the
@@ -1075,7 +1081,7 @@ try {
     // picture's words, the legend, the card, the bar); its shapes still an illustration, the model having no geometry; and
     // its standing, for development and not judged, on the card and in the bar.
     const rotorWords = rotorOpened
-      ? await evaluate(`(() => { const v = ${VIEWER}, root = v.shadowRoot, lens = v.current, meshes = []; lens.root.traverse((object) => object.isMesh && meshes.push(object)); return { labels: [...root.querySelectorAll(".label, .label-example")].map((label) => label.textContent), example: root.querySelectorAll(".label-example").length, legend: root.querySelector("cells-legend")?.textContent || "", card: v.viewCard?.textContent || "", stamp: root.querySelector(".stamp")?.textContent || "", standing: root.querySelector(".sp-standing")?.textContent || "", finishes: [...new Set(meshes.map((mesh) => mesh.material.userData.finish).filter((finish) => finish && finish !== "mark"))] }; })()`)
+      ? await evaluate(`(() => { const v = ${VIEWER}, root = v.shadowRoot, lens = v.current, meshes = []; lens.root.traverse((object) => object.isMesh && meshes.push(object)); return { labels: [...root.querySelectorAll(".label, .label-example")].map((label) => label.textContent), example: root.querySelectorAll(".label-example").length, legend: root.querySelector("cells-legend")?.textContent || "", card: v.viewCard?.textContent || "", stamp: root.querySelector(".stamp")?.textContent || "", standing: root.querySelector(".sp-experiment-standing")?.textContent || "", finishes: [...new Set(meshes.map((mesh) => mesh.material.userData.finish).filter((finish) => finish && finish !== "mark"))] }; })()`)
       : {};
     check("the engine's run carries no mark of invented numbers: not on the picture, in the legend, on the card or in the bar", rotorOpened && rotorWords.example === 0 && ![...rotorWords.labels, rotorWords.legend, rotorWords.card, rotorWords.stamp].some((text) => /invented/i.test(text)), JSON.stringify({ ...rotorWords, legend: rotorWords.legend?.slice(0, 160), card: rotorWords.card?.slice(0, 160) }));
     await evaluate(`${VIEWER}.select("spatial:drag-1x:rotor")`);
@@ -1133,6 +1139,9 @@ try {
     await evaluate(`caches.delete("cells-packages").then(() => true)`);
     check("a planted fault is caught: a page that opened Cache Storage (a keep's own store)", !planted.held && planted.caches.includes("cells-packages") && (await noKeep()).held, JSON.stringify(planted));
   }
+  // ---- the experiments card: the visitor's choices first, the long words folded (VIEWER_AND_PACKAGER.md, section 20.12):
+  // its rows, in their own module, on the demonstration full tank and the whole picture's medium.
+  if (section("pages")) await cardRows({ page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE });
 
   // ======== A body drawn by a model, a part's path, the phone's window (the part `models`'s section; tools/lib/spatial_parts.mjs).
   if (section("models")) {
@@ -1173,7 +1182,7 @@ try {
     await openAt(ROD, 5 * STEP);
     let onPage = await pictureWords();
     const offered = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.textContent, option.disabled])`);
-    check("a package opens drawn with the run's own recorded shapes, and the card offers “Drawn as”: those, or the viewer's model of a species that fits", same(await drawnWith(), [["shapes", 5], ["shapes", 5]]) && onPage.drawn === "" && same(offered, [["", "The run's own recorded shapes", false], [MODEL, "The viewer's model of E. coli, a rod-shaped bacterium with flagella", false]]) && !onPage.legend.includes("The viewer's model") && !onPage.labels.includes(modelWords) && !/body=/.test(onPage.address), JSON.stringify({ offered, drawn: await drawnWith(), address: onPage.address }));
+    check("a package opens drawn with the run's own recorded shapes, and the card offers “Drawn as”: those, or the viewer's model of a species that fits", same(await drawnWith(), [["shapes", 5], ["shapes", 5]]) && onPage.drawn === "" && same(offered, [["", "The run's own recorded shapes", false], [MODEL, "The viewer's model of E. coli", false]]) && !onPage.legend.includes("The viewer's model") && !onPage.labels.includes(modelWords) && !/body=/.test(onPage.address), JSON.stringify({ offered, drawn: await drawnWith(), address: onPage.address }));
     await picture("spatial-body-recorded");
     const bothModelled = async () => same(await drawnWith(), [["rod-bacterium", 1], ["rod-bacterium", 1]]);
     const modelledBefore = await bothModelled();
@@ -1196,7 +1205,9 @@ try {
       return key.found && key.text === "The viewer's model of E. coli: an illustration of the form, not recorded by the run" && key.scrolled === 0 && key.inside && key.above && key.shown;
     };
     check("the model's key in the legend is read whole without scrolling inside the legend: its box lies in the legend's, above the note that stays at the legend's foot", await keyWhole(), JSON.stringify(await keyRead()));
-    await caught("the model's key, read with the note at the legend's foot made tall enough to cover it", keyWhole, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = "700px"`, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = ""`);
+    // (Planted with the note held at the foot first: a note of an example's words alone lies at the legend's end in a wide
+    // window's column, held there only where it says a mark standing nowhere else in view: section 20.12.)
+    await caught("the model's key, read with the note at the legend's foot made tall enough to cover it", keyWhole, `(() => { const note = ${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked"); note.classList.add("is-held", "planted-held"); note.style.minHeight = "700px"; })()`, `(() => { const note = ${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked"); if (note.classList.contains("planted-held")) note.classList.remove("is-held", "planted-held"); note.style.minHeight = ""; })()`);
     await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
     await atRest();
     check("in the dark theme too the model's key is read whole without scrolling inside the legend", await keyWhole(), JSON.stringify(await keyRead()));
@@ -1634,7 +1645,7 @@ try {
     // A run the model does not fit: the body of this fixture is a capsule 16 nm long. The model is listed, not offered, with the reason.
     await openAt("body-with-part", 0);
     const unfit = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.textContent, option.disabled, option.title])`);
-    check("a run the model does not fit: it is listed, not offered, and says why in words", unfit.length === 2 && unfit[1][0] === MODEL && unfit[1][1] === "The viewer's model of E. coli, a rod-shaped bacterium with flagella: does not fit this run" && unfit[1][2] === true && unfit[1][3].startsWith("This run cannot be drawn with it: its rod is 16 nm long and 4 nm across, more than 2 times away from the 2.5 µm by 1 µm the file of E. coli draws its cell"), JSON.stringify(unfit));
+    check("a run the model does not fit: it is listed, not offered, and says why in words", unfit.length === 2 && unfit[1][0] === MODEL && unfit[1][1] === "The viewer's model of E. coli: does not fit this run" && unfit[1][2] === true && unfit[1][3].startsWith("This run cannot be drawn with it: its rod is 16 nm long and 4 nm across, more than 2 times away from the 2.5 µm by 1 µm the file of E. coli draws its cell"), JSON.stringify(unfit));
     // A package with no body to bind (a shaft on a body that stands still) is offered no model: its card is as it was
     // before there were any. Asked for by the address all the same, the card says why the run's own shapes are drawn.
     await openAt("driven-shaft", 1.25);
@@ -2811,7 +2822,7 @@ try {
     await press(".view-toggle");
     await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
     await atRest();
-    const narrowCompare = await evaluate(`(() => { const root = ${ROOT_}, seen = (selector) => { const found = root.querySelector(selector); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }; return { choice: seen('select[aria-label="Comparison"]'), change: seen(".sp-change-says"), space: seen(".sp-space-choice"), overlaid: ${LENS}.comparing.overlaid, dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
+    const narrowCompare = await evaluate(`(() => { const root = ${ROOT_}, seen = (selector) => { const found = root.querySelector(selector); if (!found) return false; const fold = found.closest("details.sp-fold"); if (fold && !fold.open) fold.open = true; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }; return { choice: seen('select[aria-label="Comparison"]'), change: seen(".sp-change-says"), space: seen(".sp-space-choice"), overlaid: ${LENS}.comparing.overlaid, dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
     await picture("spatial-compare-narrow-dark");
     await press(".legend-toggle");
     await until(`${ROOT_}.querySelector("cells-legend").classList.contains("is-open")`, 10000);
@@ -2824,7 +2835,7 @@ try {
         await press(".view-toggle");
         await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
       }
-      return evaluate(`(() => { const found = ${ROOT_}.querySelector(${JSON.stringify(selector)}); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; })()`);
+      return evaluate(`(() => { const found = ${ROOT_}.querySelector(${JSON.stringify(selector)}); if (!found) return false; const fold = found.closest("details.sp-fold"); if (fold && !fold.open) fold.open = true; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; })()`);
     };
     await press(".legend-toggle"); // the legend folded again, out of the card's way
     await until(`!${ROOT_}.querySelector("cells-legend").classList.contains("is-open")`, 10000);

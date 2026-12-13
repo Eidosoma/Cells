@@ -189,13 +189,15 @@ class CellsLegend extends HTMLElement {
     }
     // A note that carries an example's words (`example`, the view's mark) stays in the legend's view, at its foot, however
     // long the keys above it run (styles.js .legend-note.is-marked): the mark is never below the legend's fold. A list of
-    // notes (an array) is drawn as its own lines and is not marked.
+    // notes (an array) is drawn as its own lines and is not marked. In a wide window's column it is held at the foot
+    // (`is-held`) unless its view says it need not be (`held: false`: the spatial replay's note of words that stand in view
+    // elsewhere, spatial_legend.js).
     const marked = Boolean(example && typeof note?.text === "string" && note.text.includes(example));
     // A view's further words beside a paragraph (`note.more`) stand above the note and scroll with the keys: only the
     // note itself stays in view. (Its class is `legend-note-rest`: `legend-note-more` is the disclosure of a list of notes.)
     const rest = typeof note?.text === "string" && note.more ? note.more : null;
     if (rest && !(folded && lines.length)) body.append(h("p", { class: "legend-note legend-note-plain legend-note-rest" }, rest));
-    if (note && !(folded && lines.length)) body.append(Array.isArray(note.text) ? this.notes(note) : h("p", { class: `${note.swatch ? "legend-note" : "legend-note legend-note-plain"}${marked ? " is-marked" : ""}` }, note.swatch ? statusSwatch(note.swatch) : null, note.text));
+    if (note && !(folded && lines.length)) body.append(Array.isArray(note.text) ? this.notes(note) : h("p", { class: `${note.swatch ? "legend-note" : "legend-note legend-note-plain"}${marked ? " is-marked" : ""}${marked && note.held !== false ? " is-held" : ""}` }, note.swatch ? statusSwatch(note.swatch) : null, note.text));
     else if (note) body.querySelector(".legend-keys")?.append(...[].concat(note.text, rest ?? []).map((text) => h("p", { class: "legend-key legend-key-note" }, text)));
     this.append(
       h(
