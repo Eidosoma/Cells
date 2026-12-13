@@ -297,7 +297,7 @@ if (chosen.some((item) => item.env?.SPATIAL_PACKAGES)) {
 }
 const slots = places().length;
 const jobs = Math.max(1, Math.min(Number(value("--jobs", slots)) || slots, slots));
-console.log(`${chosen.length} scenarios of the ${RELEASE ? "release" : "routine"} set on ${revision ?? "an unknown revision"}${dirty ? " (with uncommitted changes)" : ""}, ${jobs} at a time; logs in ${path.relative(process.cwd(), out) || "."}`);
+console.log(`${chosen.length} scenarios on ${revision ?? "an unknown revision"}${dirty ? " (with uncommitted changes)" : ""}, ${jobs} at a time, the ${RELEASE ? "release" : "routine"} set; logs in ${path.relative(process.cwd(), out) || "."}`);
 
 // ---------------------------------------------------------------- the scenarios, a few at a time
 const began = Date.now();
