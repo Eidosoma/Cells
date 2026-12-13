@@ -2121,9 +2121,10 @@ RULES = (
     ),
     dict(
         rule="no declared path moves a routed node's neutral species across its surface: the "
-        "patch's own permeability, a kind's route, an exchange route, a site population's "
-        "internalisation from the node, or the gene unit's export into the node or outside "
-        "degradation there; a face only in the lift's form (FR-54, item 3)",
+        "patch's own permeability, a kind's route, an exchange route, or the gene unit's export "
+        "into the node or outside degradation there; a face only in the lift's form (FR-54, item "
+        "3), and a site population's outward internalisation only beside events-only equal-volume "
+        "inlet-to-node / node-to-sink replacement without flows, faces or arrival labels (FR-91)",
         laws=(ROUTER, SITES),
         level="data",
         check=OPS + "liquid_routing.py::surface_crossings",
@@ -2135,7 +2136,11 @@ RULES = (
         "(D263 finding 2: a registered route's crossing was admitted where the patch's own was "
         "refused; D327: the gene unit's export and outside degradation each refused by name). A "
         "face at an exchanged node is admitted in the lift's form, one neutral species and no "
-        "other row, under the exact heat or where kh and chi allow",
+        "other row, under the exact heat or where kh and chi allow. Under FR-91, private outward "
+        "patch internalisation of a neutral ligand into its cell is admitted beside events-only "
+        "equal-volume inlet/sink replacement without flows, touching faces, collectors, "
+        "node-to-node links or neutral arrival labels, since each replacement event replaces only "
+        "free solute while preserving bound sites and internalised material bit for bit",
     ),
     dict(
         rule="at a flow's nodes the router's rows have no other writer: the reactions and a site "
