@@ -5475,40 +5475,63 @@ row })`, from the chunks' `value_min` and `value_max`, which carry `row_start` a
 
 ### 20.3 Cells in a cloud (A): the bodies seen, the cloud in front of them, and no more
 
-1. **A depth of what the cloud stops at.** Before the cloud is drawn, one pass draws only the depth of what stops it:
-   every opaque piece (the ribosomes' crowds, the chromosome, the drums and the machines, the far bodies, the exchange's
-   marks, an opaque plane) and each body's envelope (the forms a press finds the bodies by: one instanced draw a form
-   for every body, built already and drawn in no other pass), into a depth the cloud reads. A level surface marched on a
-   grid writes its own depth there too.
-2. **The cloud drawn after every body and its glass,** marching from where the ray enters the box to the nearer of where
-   it leaves and that depth: the fog in front of a body is composited over it, so the body is dimmed by what lies
+1. **A depth of what the cloud stops at** (`src/lenses/spatial_cloud.js`, `CloudDepth`). At each frame a volume is
+   drawn, before the picture, one pass draws the depth of what stops the cloud into a texture of the drawing buffer's
+   size: each body's envelope (the forms a press finds the bodies by: one instanced draw a form for every body, placed
+   at every frame already, otherwise drawn in no pass), which stands for every piece of the body, since they all lie
+   inside it, and every other opaque thing under the lens (an opaque slice, a level surface marched on a grid, the
+   exchange's marks, a body no model draws). The body models' own groups are left out of the pass: their envelopes stand
+   for them, so the pass costs one draw a form, not the crowds again. The scene's lights are drawn with the pass, so
+   that no lit material is set up again for a pass without them. Its layer is 28, which no other pass uses (the finish's
+   are 29 and 30).
+2. **The cloud drawn after every body and its glass** (order 9.5, after the shells at 6 and 7 and their tint at 8),
+   not tested against the picture's depth but marching from where the ray enters the box to the nearer of where it
+   leaves and that depth: the fog in front of a body is composited over it, so the body is dimmed by what lies
    between; behind a body the march stops at its envelope (a whole cell lets 3% of what lies behind it through, 19.12,
-   so the envelope is taken as opaque, and the legend says so).
-3. **The cells win.** A swimmer takes from the cell at its own middle, so the strongest change sits on it and its
-   bundle: a cloud composited rightly would wrap every swimmer in its own glow and bury one in a patch's core. How much
-   cloud may lie over a body is limited (`OVER_BODY`, chosen by eye on the candidates of 20.9, about a third), and the
-   legend's line of what was changed to be understood says so ("the cloud in front of a body is held light, so that the
-   body is seen"). Where the march ends on the box's far face (nothing stops it), it is drawn whole.
+   so the envelope is taken as opaque, and the legend says so). While a cloud is drawn the envelopes also write their
+   depth into the picture itself, after the glass and before the cloud (order 9, drawing no colour), so that what is
+   drawn over the cloud stays behind a body where it lies behind it.
+3. **What lies in the cloud wins.** A swimmer takes from the cell at its own middle, so the strongest change sits on it
+   and its bundle: a cloud composited rightly would wrap every swimmer in its own glow and bury one in a patch's core.
+   How much cloud may lie over whatever stops the march (a body, a slice, a level surface) is limited (`OVER_BODY`, 35%
+   for now, to be chosen by eye on the candidates of 20.9): the same colour, held lighter. The legend's line says so:
+   "What lies in the volume is seen in it: the cloud in front of a body, a slice or a level surface is held light, at
+   most 35% of it, each body's envelope taken as opaque, and the threads and hairs are drawn over the cloud." Where the
+   march ends on the box's far face (nothing stops it), it is drawn whole.
 4. **What the march does at each thing drawn:**
 
 | Drawn | In the depth the cloud stops at | Drawn before or after the cloud |
 | --- | --- | --- |
-| A body's opaque pieces (ribosomes, chromosome, drums, a machine) | yes | before: dimmed by the cloud in front, at most `OVER_BODY` |
+| A body's opaque pieces (ribosomes, chromosome, drums, a machine) | by its envelope | before: dimmed by the cloud in front, at most `OVER_BODY` |
 | A body's envelope (its three shells of glass) | yes, by the press forms | before: as its pieces |
-| A far body (one form) | yes | before |
-| The threads (lines and tubes) and the hairs | no (a pixel or less, see-through) | after, over the cloud, tested against the depth of the envelopes and the opaque pieces, so that a thread behind a body stays behind it; never dimmed, said in the legend's line |
-| The trails | no | after, over the cloud, as the threads |
+| A far body (one form) | by its envelope | before |
+| The threads (lines and tubes) and the hairs | no (a pixel or less, see-through) | after, over the cloud, tested against the envelopes' depth, so that a thread behind a body stays behind it; never dimmed, said in the legend's line |
+| The trails, a body's path | no | after, over the cloud, as the threads |
 | The exchange's marks | yes (opaque) | before |
 | The outline of what is chosen or pointed at | no | after, over the cloud: a choice is always seen |
-| A level surface marched on a grid (section 14) | yes, at its crossing | before |
+| An opaque slice of the same field or another | yes | before: seen through the cloud in front of it, at most `OVER_BODY` |
+| A level surface marched on a grid (section 14) | yes, at its crossing | before, as a slice |
 | The cloud's own level surfaces (Food cloud) | no: they are crossings within the same march | in the cloud |
-| An opaque plane (a floor) | yes | before |
+| The box's edges | no | after, over the cloud |
+| The box's floor (a faint see-through plane) | no: it lies on the box's own face, where the march ends | before, under the cloud |
 
-   The threads', the hairs' and the trails' order is raised past the cloud's only while a cloud is drawn, so that
-   nothing else changes.
+   What is thin (a line, dots, or a mesh marked `thin`) has its order raised past the cloud's only while a cloud is
+   drawn, and an opaque thin thing (a trail at full strength, the outline) is drawn as see-through meanwhile at its own
+   opacity, since what is opaque is drawn before everything see-through whatever its order; all of it is put back once
+   no cloud is drawn, so that nothing else changes.
 5. **The water before anything is gone.** Wakes at 0 s would be an empty page. The box reads as water from the first
-   frame: its twelve edges drawn as thin lines and its floor a faint plane, in the page's neutral tone, and the water a
-   faint even body (the picture's own, said), so that a wake reads as a change in it.
+   frame: its twelve edges drawn as thin lines and its floor a faint plane, in the page's ink (30% and 5%, the picture's
+   own), drawn with every volume; and, in Wakes, the water a faint even body (the picture's own, said), so that a wake
+   reads as a change in it (built with Wakes, 20.4).
+6. **What was measured, and what is left.** A row of the grids part reads it on the whole picture's medium (32 bodies,
+   each drawn by its model, in a level on a grid four cells deep), its pixels drawn with the cloud, without it, and with
+   neither: most of the bodies' pixels are dimmed, and no more than a fiftieth are dimmed past the limit (on 13 December
+   2026, 90% dimmed and 0.4% to 0.7% past it; those are bodies behind the box, rightly seen through its whole column,
+   and bodies' edges). Planted, the march not stopping at the bodies (as before: nothing dimmed) and no limit to the cloud over a body
+   (14% past it) are each caught. Node rows hold the orders, the envelopes' depth and the box's edges and floor. The
+   canvas smooths its edges and the depth does not: at a body's edge the cloud of a pixel is the one its middle finds, so
+   an edge may carry a pixel's fringe of the cloud's whole column or of the held one, to be looked for on the close
+   candidate at the screen's ratio 2.
 
 ### 20.4 The three ways: one march, an amount for each
 

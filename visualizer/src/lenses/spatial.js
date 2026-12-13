@@ -126,6 +126,7 @@ import { RunChecks } from "./spatial_checks.js";
 import { FETCH_STYLES, FetchLine } from "./spatial_fetch.js";
 import { SpatialChart } from "./spatial_chart.js";
 import { MODELLED_STYLES, entryOf, markedBy, parseEntryId } from "./spatial_modelled.js";
+import { CloudDepth, cloudOrder } from "./spatial_cloud.js";
 import { h, emit } from "../ui/dom.js";
 
 const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
@@ -864,6 +865,7 @@ export class SpatialLens {
     this.exchanges.dispose();
     this.trails.dispose();
     this.outline?.dispose();
+    this.cloudDepth?.dispose();
     this.studio?.dispose?.();
     this.environment?.dispose?.();
   }
@@ -1286,7 +1288,40 @@ export class SpatialLens {
       this.stage?.invalidate?.();
     }
     this.watch();
+    this.cloudFrame();
     return this.player.playing || Boolean(this.waiting && !this.fetches?.held) || Boolean(this.ease);
+  }
+
+  /**
+   * Cells in a cloud (spatial_cloud.js, VIEWER_AND_PACKAGER.md section 20.3), at each frame a field's volume is drawn:
+   * the bodies' envelopes write their depth after their glass, what is thin is drawn after the cloud, and the depth of
+   * what the cloud stops at is drawn before the picture, from where the camera stands now, for each volume's march (a
+   * model's envelopes stand for its group, whose pieces lie inside them). Where no volume is drawn, all is as before.
+   */
+  cloudFrame() {
+    // Where no field is shown and none was clouded, nothing at all.
+    if (!this.fields.guests.size && !this.clouded) return;
+    const volumes = (this.cloudVolumes ??= []);
+    volumes.length = 0;
+    for (const guest of this.fields.guests.values()) {
+      const volume = guest.drawings.get("volume");
+      if (volume?.mesh.visible) volumes.push(volume);
+    }
+    const on = volumes.length > 0 && Boolean(this.stage?.renderer);
+    if (!on && !this.clouded) return;
+    const models = this.arms.map((arm) => arm.scene?.body?.model).filter(Boolean);
+    for (const model of models) model.cloud?.(on);
+    if (!on) {
+      this.clouded = false;
+      cloudOrder([this.root], false);
+      return;
+    }
+    this.clouded = true;
+    cloudOrder([this.root], true);
+    this.cloudDepth ??= new CloudDepth(this.stage);
+    const envelopes = models.flatMap((model) => (model.cloud ? model.envelopes : [])), apart = models.filter((model) => model.cloud).map((model) => model.root);
+    const texture = this.cloudDepth.draw([this.root], envelopes, apart);
+    for (const volume of volumes) volume.stops(texture);
   }
 
   /** Go to a time of the run, paused. Asked before the package is read, it is made once the run is there. */

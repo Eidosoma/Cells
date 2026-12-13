@@ -770,6 +770,14 @@ uniform int uSpSteps;
 uniform vec2 uSpMap;
 uniform sampler2D uSpTable;
 uniform float uSpLoading;
+// What the march stops at (spatial_cloud.js, VIEWER_AND_PACKAGER.md section 20.3): the depth of every opaque thing and
+// each body's envelope, drawn before the cloud at the drawing buffer's size (uSpBuffer), read back into the guest's frame
+// (uSpClipToGuest); where the march ends at one, the cloud over it is at most uSpOverBody.
+uniform sampler2D uSpDepth;
+uniform float uSpStops;
+uniform vec2 uSpBuffer;
+uniform mat4 uSpClipToGuest;
+uniform float uSpOverBody;
 vec3 spRamp(float value) {
   float t = clamp(uSpMap.x * value + uSpMap.y, 0.0, 1.0);
   float x = t * 3072.0;
@@ -780,6 +788,21 @@ void main() {
   vec3 o = uSpEye, d = normalize(vSpRay - uSpEye);
   float t0, t1;
   if (uSpLoading > 0.5 || !spEnter(o, d, t0, t1)) discard;
+  // The march ends at the nearest thing that stops it, where one lies within the box along this ray.
+  bool stopped = false;
+  if (uSpStops > 0.5) {
+    vec2 uv = gl_FragCoord.xy / uSpBuffer;
+    float z = texture2D(uSpDepth, uv).r;
+    if (z < 1.0) {
+      vec4 at = uSpClipToGuest * vec4(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+      float ts = dot(at.xyz / at.w - o, d);
+      if (ts < t1) {
+        t1 = ts;
+        stopped = true;
+      }
+    }
+  }
+  if (t1 <= t0) discard;
   int steps = min(uSpSteps, max(1, int(ceil(1.5 * length(abs(d) * (t1 - t0) / uSpGridStep)))));
   float dt = (t1 - t0) / float(steps);
   vec3 colour = vec3(0.0);
@@ -793,6 +816,11 @@ void main() {
     float a = 1.0 - exp(-uSpOpacity * dt);
     colour += (1.0 - alpha) * a * spRamp(v);
     alpha += (1.0 - alpha) * a;
+  }
+  // Over a body, at most uSpOverBody of cloud: the same colour, held lighter.
+  if (stopped && alpha > uSpOverBody) {
+    colour *= uSpOverBody / alpha;
+    alpha = uSpOverBody;
   }
   if (alpha < 0.004) discard;
   // The scale's colours are linear: the page's, as every material of the view gives them.

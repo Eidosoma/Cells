@@ -62,6 +62,7 @@ import { hasEnds } from "../spatial/range.js";
 import { fieldId as probeId } from "./spatial_ids.js";
 import { number, stopped } from "./spatial_words.js";
 import { BUDGET, GRID_COMMON, GridSource, LEVEL_FRAGMENT, MARCH_COMMON, VOLUME_FRAGMENT, boxGeometry, gridBox, levelNote, levelWords, marchLevel } from "./spatial_field_grid.js";
+import { CLOUD_ORDER, OVER_BODY } from "./spatial_cloud.js";
 
 export const AXES = Object.freeze(["x", "y", "z"]);
 /** How far a slice may be turned from square across its axis, in degrees, either way. */
@@ -333,6 +334,8 @@ class Polygon {
 
 /** The page's ink, in each theme: a field's edges. */
 const INK = { light: "#12283a", dark: "#e6edf3" };
+/** How strongly a volume's box is drawn in the page's ink (the picture's own): its edges, and its floor's plane, faint. */
+const BOX_EDGE = 0.3, BOX_FLOOR = 0.05;
 
 /** A slice of the field: a plane across it, cut to the epoch's box or the scene in sight, coloured by the rule. */
 export class FieldSlice {
@@ -433,12 +436,17 @@ class MarchedBox {
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     if (transparent) this.mesh.renderOrder = 5;
-    // Before each draw: the camera's place in the guest's frame, and the frame's matrix into clip space (for a level's depth).
+    // Before each draw: the camera's place in the guest's frame, and the frame's matrix into clip space (for a level's depth);
+    // for a cloud that stops at what lies in it, clip space's matrix back into the guest's frame and the drawing buffer's size.
     const eye = new T.Vector3(), inverse = new T.Matrix4();
     this.mesh.onBeforeRender = (renderer, scene, camera) => {
       inverse.copy(this.mesh.matrixWorld).invert();
       this.uniforms.uSpEye.value.copy(eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse));
       this.uniforms.uSpToClip.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.mesh.matrixWorld);
+      if (this.uniforms.uSpClipToGuest) {
+        this.uniforms.uSpClipToGuest.value.multiplyMatrices(inverse, camera.matrixWorld).multiply(camera.projectionMatrixInverse);
+        renderer.getDrawingBufferSize(this.uniforms.uSpBuffer.value);
+      }
     };
     guest.group.add(this.mesh);
     this.grid = null;
@@ -481,9 +489,52 @@ export class FieldVolume {
     this.guest = guest;
     this.table = new T.DataTexture(new Float32Array(4 * (TABLE + 1)), TABLE + 1, 1, T.RGBAFormat, T.FloatType);
     this.table.minFilter = this.table.magFilter = T.NearestFilter;
-    this.box = new MarchedBox(guest, VOLUME_FRAGMENT, { uSpOpacity: { value: 0.1 }, uSpSteps: { value: 64 }, uSpMap: { value: new T.Vector2(0, 0.5) }, uSpTable: { value: this.table }, uSpLoading: { value: 0 } }, { transparent: true });
+    // What the cloud stops at (spatial_cloud.js): none until the lens draws its depth (stops).
+    const stops = { uSpDepth: { value: null }, uSpStops: { value: 0 }, uSpBuffer: { value: new T.Vector2(1, 1) }, uSpClipToGuest: { value: new T.Matrix4() }, uSpOverBody: { value: OVER_BODY } };
+    this.box = new MarchedBox(guest, VOLUME_FRAGMENT, { uSpOpacity: { value: 0.1 }, uSpSteps: { value: 64 }, uSpMap: { value: new T.Vector2(0, 0.5) }, uSpTable: { value: this.table }, uSpLoading: { value: 0 }, ...stops }, { transparent: true });
     this.box.mesh.userData.unpickable = true; // a press names no depth in a see-through volume
     this.box.mesh.raycast = noRaycast;
+    this.box.mesh.renderOrder = CLOUD_ORDER; // after every body and its glass (VIEWER_AND_PACKAGER.md, section 20.3)
+    // The water's box (section 20.3, item 5): its twelve edges as thin lines and its floor (the least z) a faint plane, in
+    // the page's ink, so that the box reads as water where the cloud is light; children of the cloud, shown with it.
+    const ink = { transparent: true, depthWrite: false, toneMapped: false };
+    this.edges = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ ...ink, opacity: BOX_EDGE }));
+    this.edges.userData.thin = true; // over the cloud (spatial_cloud.js)
+    this.floor = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ ...ink, opacity: BOX_FLOOR, side: T.DoubleSide }));
+    this.floor.renderOrder = 4; // under every body's glass and the cloud
+    for (const part of [this.edges, this.floor]) {
+      part.frustumCulled = false;
+      part.raycast = noRaycast;
+      part.userData.unpickable = true;
+      this.box.mesh.add(part);
+    }
+  }
+
+  /** The box's edges and floor, from the grid's box (setEpoch). */
+  frame() {
+    const low = this.box.uniforms.uSpBoxLow.value, high = this.box.uniforms.uSpBoxHigh.value;
+    const size = new T.Vector3().subVectors(high, low), middle = new T.Vector3().addVectors(high, low).multiplyScalar(0.5);
+    const solid = new T.BoxGeometry(size.x, size.y, size.z).translate(middle.x, middle.y, middle.z);
+    this.edges.geometry.dispose();
+    this.edges.geometry = new T.EdgesGeometry(solid);
+    solid.dispose();
+    this.floor.geometry.dispose();
+    this.floor.geometry = new T.PlaneGeometry(size.x, size.y).translate(middle.x, middle.y, low.z);
+  }
+
+  /**
+   * The depth of what the cloud stops at, drawn before the cloud at this frame (spatial_cloud.js), or none: with it the
+   * march ends at the nearest thing that stops it, and the box is drawn whatever lies in front of its far faces (the
+   * march itself stops there); without it, as before, tested against the picture's depth.
+   */
+  stops(texture) {
+    const u = this.box.uniforms, on = Boolean(texture);
+    u.uSpDepth.value = texture ?? null;
+    u.uSpStops.value = on ? 1 : 0;
+    if (this.box.material.depthTest === on) {
+      this.box.material.depthTest = !on;
+      this.box.material.needsUpdate = true;
+    }
   }
 
   get mesh() {
@@ -495,7 +546,9 @@ export class FieldVolume {
   }
 
   setEpoch(epoch) {
+    const grid = this.box.grid;
     this.box.setEpoch(epoch);
+    if (this.box.grid && this.box.grid !== grid) this.frame();
     this.lay(epoch);
   }
 
@@ -517,6 +570,7 @@ export class FieldVolume {
   }
 
   paint(scale, dark) {
+    for (const part of [this.edges, this.floor]) linearOf(INK[dark ? "dark" : "light"], part.material.color);
     const table = scale?.table?.(), data = this.table.image.data;
     if (table) for (let k = 0; k <= TABLE; k += 1) (data[4 * k] = table[3 * k]), (data[4 * k + 1] = table[3 * k + 1]), (data[4 * k + 2] = table[3 * k + 2]), (data[4 * k + 3] = 1);
     this.table.needsUpdate = true;
@@ -524,6 +578,7 @@ export class FieldVolume {
   }
 
   dispose() {
+    for (const part of [this.edges, this.floor]) part.geometry.dispose(), part.material.dispose();
     this.box.dispose();
     this.table.dispose();
   }
@@ -1358,6 +1413,8 @@ function gridLegend(view, shown, first, grids, forms, everywhere) {
     "Between two saved times the picture follows the track's policy: blended where the run says it is linear and the times are no further apart than it allows, held where it says held, and no value past its largest gap.",
     ...(states.some((item) => item.guest.source.state.why === "checking") ? ["A saved row is drawn only once the reader's whole check of its run has held it (its chunks read and finite, its mask, its least and most, its levels made again): until then the picture drawn last of rows it held stands there, said with the time it is of, or, where none was drawn, the look of loading (the volume and the level surface then draw nothing), never the look of no value; the bodies are placed meanwhile."] : []),
     ...(fields.drawn.has("volume") ? [`How opaque each value is drawn in the volume is the picture's own, ${number(fields.opacity ?? fields.opacityFor(first))} for each ${view.arms[0].run.view.coordinates.length_unit} of the line of sight, the visitor's to change: it is no amount, and no fog the run recorded. Nothing is probed in a volume.`] : []),
+    // Cells in a cloud (section 20.3): what the picture changed so that the bodies are seen, said.
+    ...(fields.drawn.has("volume") && (fields.drawn.has("slice") || fields.drawn.has("level") || view.arms.some((arm) => arm.scene?.body?.model)) ? [`What lies in the volume is seen in it: the cloud in front of a body, a slice or a level surface is held light, at most ${Math.round(100 * OVER_BODY)}% of it, each body's envelope taken as opaque, and the threads and hairs are drawn over the cloud. The picture's own, so that what lies in it is seen.`] : []),
     // Where the visitor sets none: what it is chosen by (section 19.11).
     ...(fields.drawn.has("volume") && fields.opacity == null && fields.thinnestOf(first) ? [`Unless the visitor sets it, it is two over the box's thinnest side, ${number(fields.thinnestOf(first))} ${view.arms[0].run.view.coordinates.length_unit}, so that a line across that side is about 86% opaque and any other line through the box more.`] : []),
     ...(everywhere ? ["A rule that holds everywhere has no edge: it is drawn over the scene in sight, which is all the picture shows of it."] : []),

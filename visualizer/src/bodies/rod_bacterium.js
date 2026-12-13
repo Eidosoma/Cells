@@ -69,6 +69,7 @@ import { CONVENTION } from "./binding.js";
 import { filamentOf, newThreadState } from "./filament_forms.js";
 import { FootMachine, MOTOR_DETAIL, machineProblems } from "./foot_machine.js";
 import { ThreadForms } from "./thread_forms.js";
+import { ENVELOPE_ORDER } from "../lenses/spatial_cloud.js";
 
 const X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0);
 const LINE_BASE = 0.85; // how opaque a thread drawn as a line is, as the Scope view's neutral line
@@ -871,6 +872,7 @@ export class RodBacterium extends BodyModel {
     const cell = form.layout.frame.long * new T.Vector3().setFromMatrixScale(zone.root.matrixWorld).x, scale = new T.Vector3().setFromMatrixScale(object.matrixWorld).x;
     const g = object.geometry, radius = g.parameters?.radiusTop ?? (g.computeBoundingBox(), Math.min(g.boundingBox.max.x - g.boundingBox.min.x, g.boundingBox.max.z - g.boundingBox.min.z) / 2);
     (form.hairSlots ??= [])[slot] = { mesh: many, from, across: (2 * radius * scale) / cell, strength: 1 };
+    many.userData.thin = true; // drawn over a cloud (spatial_cloud.js)
   }
 
   /**
@@ -1042,6 +1044,7 @@ export class RodBacterium extends BodyModel {
     mesh.frustumCulled = false;
     mesh.raycast = noRaycast;
     mesh.visible = false;
+    mesh.userData.thin = true; // drawn over a cloud (spatial_cloud.js)
     this.sheaths = mesh;
     this.root.add(mesh);
   }
@@ -1063,6 +1066,7 @@ export class RodBacterium extends BodyModel {
     tubes.count = 0;
     tubes.frustumCulled = false;
     tubes.raycast = noRaycast;
+    tubes.userData.thin = true; // drawn over a cloud (spatial_cloud.js)
     this.tubes = tubes;
     this.layer("tubes").add(tubes);
     // And each thread in its form, a tube to scale moved onto it on the graphics card: the same rows (its foot's frame), its
@@ -1084,6 +1088,7 @@ export class RodBacterium extends BodyModel {
       formTubes.frustumCulled = false;
       formTubes.raycast = noRaycast;
       formTubes.visible = false;
+      formTubes.userData.thin = true; // drawn over a cloud (spatial_cloud.js)
       this.formTubes = formTubes;
       this.layer("tubes").add(formTubes);
     }
@@ -1135,8 +1140,10 @@ export class RodBacterium extends BodyModel {
     // visible is left out of every frame, and a press's ray still meets it): drawn with no colour and no depth, it cost
     // 8 draws and 175,232 triangles a frame at 32 bodies for no mark (VIEWER_AND_PACKAGER.md, section 19.12).
     const unseen = (this.unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, visible: false }));
+    // The bodies' envelopes in a material of their own: while a cloud is drawn they write their depth (cloud).
+    const envelope = (this.unseenBody = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, visible: false }));
     for (const form of this.forms) {
-      const proxy = pressable(shellSolid(form.layout, form.outermost), unseen, form.bodies.length);
+      const proxy = pressable(shellSolid(form.layout, form.outermost), envelope, form.bodies.length);
       proxy.userData.pick = (hit) => (Number.isInteger(hit?.instanceId) && hit.instanceId < form.bodies.length ? (this.pick?.(this.bindings[form.bodies[hit.instanceId]].body.entity) ?? null) : null);
       // A machine drawn at a foot is seen through the envelope's glass: where a press's ray meets it, the envelope gives way.
       proxy.userData.pickFilter = (hit) => !(Number.isInteger(hit?.instanceId) && this.motorAhead(hit, form.bodies[hit.instanceId]));
@@ -2119,6 +2126,26 @@ export class RodBacterium extends BodyModel {
     return what === "foot" && this.drumGeometry && this.turning.some((part) => part.entity === entity) ? { geometry: this.drumGeometry, most: 1 } : null;
   }
 
+  /** Each form's envelope as a press finds it (buildProxy): what a cloud stops at for every body of the form (spatial_cloud.js). */
+  get envelopes() {
+    return this.forms.map((form) => form.proxy).filter(Boolean);
+  }
+
+  /**
+   * While a cloud of a field is drawn (`on`, VIEWER_AND_PACKAGER.md, section 20.3): each body's envelope writes its depth,
+   * after the body's own glass and before the cloud (ENVELOPE_ORDER), drawing no colour, so that what is drawn after
+   * the cloud (the threads, the hairs) stays behind a body where it lies behind it; put back as it was after.
+   */
+  cloud(on) {
+    const material = this.unseenBody;
+    if (!material || material.visible === on) return;
+    material.visible = on;
+    material.transparent = on;
+    material.depthWrite = on;
+    material.needsUpdate = true;
+    for (const proxy of this.envelopes) proxy.renderOrder = on ? ENVELOPE_ORDER : 0;
+  }
+
   /**
    * How wide a turning part's thread is on the screen at its body, in the page's pixels (its diameter as the species'
    * file gives it, by the body's own size there, `bodyPixels`); null where the model has no such part. The outline asks
@@ -2206,6 +2233,7 @@ export class RodBacterium extends BodyModel {
 
   dispose() {
     this.unseen?.dispose();
+    this.unseenBody?.dispose();
     this.threadForm?.dispose();
     this.hullTube?.dispose();
     this.markTube?.dispose();

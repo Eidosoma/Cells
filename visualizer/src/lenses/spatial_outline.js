@@ -131,6 +131,7 @@ export class Outline {
     hull.mesh.matrixWorldAutoUpdate = false;
     hull.mesh.userData.unpickable = true;
     hull.mesh.renderOrder = 1;
+    hull.mesh.userData.thin = true; // over a cloud, while one is drawn: a choice is always seen (spatial_cloud.js)
     hull.mesh.visible = false;
     const size = this.size;
     hull.mesh.onBeforeRender = (renderer) => {
