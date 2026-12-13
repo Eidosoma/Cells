@@ -45,6 +45,7 @@ import { writeModelledPackages } from "../tools/lib/spatial_modelled_packages.mj
 import { listOf as listOfModels, sourceOf as madeFrom } from "../src/lenses/spatial_modelled.js";
 import { WATER, cutBox, levelOf, parseField, sliceNormal, thinWater, waterOpening } from "../src/lenses/spatial_field.js";
 import { CLOUD_ORDER, OVER_BODY } from "../src/lenses/spatial_cloud.js";
+import { EATEN } from "../src/lenses/spatial_eaten.js";
 import { BUDGET, MODES, NONE, gridBox, gridRule, levelNote, marchLevel } from "../src/lenses/spatial_field_grid.js";
 import { workedAlong } from "../src/lenses/spatial_field_path.js";
 import { fieldId, parseId } from "../src/lenses/spatial_ids.js";
@@ -3281,6 +3282,8 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     assert.notEqual(bound(patch, 0.25), waterOpening(patch).starts, "planted: the share's bound at a quarter, found");
     const [whole, close, closest] = [1.4, 0.5, 0.01].map(thinWater);
     assert.ok(whole.near === 1 && whole.overBody === OVER_BODY && close.near < 1 && close.near > WATER.near.floor && close.overBody < OVER_BODY && closest.near === WATER.near.floor, JSON.stringify({ whole, close, closest }));
+    // Close up, no line of sight more than `most` of water: 0.98 from the whole box, about 64% at the closest.
+    assert.ok(whole.most === 0.98 && close.most < 0.98 && close.most > closest.most && Math.abs(closest.most - 0.638) < 1e-9, JSON.stringify({ whole, close, closest }));
     const volume = guest.drawings.get("volume"), u = volume.box.uniforms;
     assert.deepEqual(lens.fields.scale.legend.gradient.match(/#[0-9a-f]{6}/gi)?.map((hex) => hex.toLowerCase()) ?? lens.fields.scale.legend.gradient, WATER.stops.light, "the field's scale is the water's amber");
     const opening = guest.opening;
@@ -3296,6 +3299,7 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     lens.setFieldPower(null);
     assert.equal(u.uSpPower.value, 2);
     assert.ok(lens.chrome().legend.note.text.some((line) => line.includes("for a field that starts as a patch: 33% of its first saved row")), "the legend says why the power");
+    assert.ok(lens.chrome().legend.items.some((item) => item.swatch === "sp-field-water" && item.label.startsWith("Water that clears")) && !lens.chrome().legend.items.some((item) => item.swatch === "sp-field-volume" || item.swatch === "sp-field-slice"), "the keys take the water's amber");
     guest.opening = opening;
     volume.lay();
     // No hole blended in (item 8): the rule the march and the slice share (gridRule, the shader's spGridSmooth), between
@@ -3924,6 +3928,67 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
   assert.deepEqual([trails.bodies.length, trails.drawn(5), trails.drawn(7), trails.drawn(0)], [32, [[0, 1], [1, 2], [6, 7], [7, 8]], [[3, 4], [6, 7], [7, 8]], [[0, 1], [1, 2], [2, 3], [3, 4], [6, 7], [7, 8]]]);
   assert.deepEqual([trails.own.drawRange.start, trails.own.drawRange.count], [2 * trails.pairStart[5], 8]);
   assert.match(many.trails.words(), /^The trails of 32 bodies of the kind of Body 6: each whole path, 288 saved places in one draw/);
+  // Eaten, as recorded (VIEWER_AND_PACKAGER.md, section 20.11): the field's volume drawn from its exchange, each cell the
+  // reader's own sum over the stretch (the whole run so far, or the last seconds), written at the reader's cell number;
+  // the scales the most any cell takes and the middle of each body's own most; the body chosen apart, on its own scale;
+  // the address, the card and the legend say it; water again one choice away. Planted: sums written a cell off, found.
+  {
+    many.setSelection(null); // none chosen: every body together
+    many.setField("level;drawn=volume");
+    many.setFieldWay("eaten", { stretch: "all" });
+    const fieldArm = many.arms[0], run = fieldArm.run, eatenOf = () => many.fields.of(fieldArm)?.eaten;
+    const ready = async (time) => {
+      for (let k = 0; k < 600; k += 1) {
+        many.player.seek(time, "at");
+        many.show(true);
+        if (eatenOf()?.state.status === "drawn" && !eatenOf().endsReading) break;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+    };
+    await ready(0.75);
+    const fguest = many.fields.of(fieldArm);
+    assert.ok(fguest, JSON.stringify({ id: many.fields.id, refusal: many.fields.refusal, arms: many.arms.map((one) => one.run.id), drawn: [...many.fields.drawn], overlaid: Boolean(many.comparing?.overlaid), whose: many.fields.ofRun() }));
+    const eaten = fguest.eaten, volume = fguest.drawings.get("volume"), u = volume.box.uniforms;
+    const sums = (from, to, entity = null) => {
+      const found = run.exchangeCells("uptake", from, to, { entity }), out = new Float32Array(eaten.all.data.length);
+      for (let k = 0; k < found.cells.length; k += 1) out[found.cells[k]] += found.amounts[k];
+      return out;
+    };
+    const same = (a, b) => a.length === b.length && a.every((value, k) => Math.abs(value - b[k]) <= 1e-6 * Math.max(1, Math.abs(b[k])));
+    const whole = sums(run.start - 1, 0.75), end = sums(run.start - 1, run.end);
+    assert.ok(fguest.way === "eaten" && eaten.state.status === "drawn" && u.uSpWay.value === 1 && u.uSpLoading.value === 0 && u.uSpEaten.value === eaten.all.texture, JSON.stringify(eaten.state));
+    assert.ok(same(eaten.all.data, whole), "every cell the reader's own sum from the run's start");
+    assert.ok(Math.abs(eaten.ends.group - Math.max(...end)) <= 1e-6 * Math.max(...end), "the scale: the most any cell takes over the whole run");
+    assert.ok(eaten.ends.body > 0 && eaten.ends.body <= eaten.ends.group && eaten.ends.bodies === 32);
+    assert.ok(many.address().field.includes("way=eaten;stretch=all"));
+    assert.ok(many.chrome().legend.note.text.some((line) => line.startsWith("Eaten, as recorded: what every body took from the field") && line.includes("the whole run so far")));
+    assert.ok(many.chrome().legend.items.some((item) => item.swatch === "sp-field-eaten" && item.label.startsWith("Eaten, as recorded")), "the key takes Eaten's scale");
+    const shifted = new Float32Array(whole.length);
+    for (let k = 0; k + 1 < whole.length; k += 1) shifted[k + 1] = whole[k];
+    assert.equal(same(shifted, whole), false, "planted: sums written a cell off, found");
+    // The last half second before the playhead: the rows after 0.25 s, at or before 0.75 s.
+    many.setFieldWay("eaten", { stretch: "last", length: 0.5 });
+    eaten.key = null;
+    await ready(0.75);
+    assert.ok(same(eaten.all.data, sums(0.25, 0.75)) && many.address().field.includes("way=eaten;last=0.5"));
+    // Close up, one body's scale; from the whole box, every body's together. Planted: the switch at no closeness, found.
+    const thinWas = volume.thin;
+    volume.thin = thinWater(0.2);
+    const closeEnd = volume.eatenEnd();
+    volume.thin = thinWater(2);
+    assert.deepEqual([closeEnd, volume.eatenEnd()], [eaten.ends.body, eaten.ends.group]);
+    assert.ok(thinWater(0.2).near < EATEN.close && !(thinWater(0.2).near < 0), "planted: no closeness ever switches the scale, found");
+    volume.thin = thinWas;
+    // A body chosen: its own sums apart, on its own scale, the others' on one body's.
+    many.setSelection("spatial:side-by-side:body-0");
+    eaten.key = null;
+    await ready(0.75);
+    assert.ok(fguest.eatenChoice.chosen === "body-0" && same(eaten.own.data, sums(0.25, 0.75, "body-0")) && eaten.ends.own > 0 && u.uSpChosenEnd.value === eaten.ends.own && volume.eatenEnd() === eaten.ends.body);
+    many.setSelection(null);
+    many.setFieldWay(null);
+    many.show(true);
+    assert.equal(many.fields.of(fieldArm).drawings.get("volume").box.uniforms.uSpWay.value, 0, "water again");
+  }
   many.dispose();
 });
 

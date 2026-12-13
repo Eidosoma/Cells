@@ -1784,6 +1784,23 @@ export class SpatialLens {
   }
 
   /**
+   * How the volume is drawn (VIEWER_AND_PACKAGER.md, sections 20.10 and 20.11): "eaten" (Eaten, as recorded, from the
+   * field's exchange) or anything else for water that clears; and Eaten's stretch: `stretch` "all" (the whole run so far)
+   * or "last" (the last `length` seconds before the playhead), each left as it was where not given.
+   */
+  setFieldWay(way, { stretch, length } = {}) {
+    const fields = this.fields;
+    fields.way = way === "eaten" ? "eaten" : null;
+    if (stretch !== undefined) fields.eatStretch = stretch === "all" ? "all" : null;
+    if (length !== undefined) fields.eatLength = Number.isFinite(length) && length > 0 ? length : null;
+    this.fields.prepare();
+    this.show(true);
+    this.stage?.invalidate?.();
+    this.onAddress?.();
+    this.onChrome?.();
+  }
+
+  /**
    * How a grid of cells is drawn between the cells' middles (VIEWER_AND_PACKAGER.md, section 19.11): "cells" (each cell its
    * own value, as saved), "smooth" (blended between the cells' middles, the picture's own), or null (the view's own:
    * smoothly). The number a press gives is the reader's own either way.

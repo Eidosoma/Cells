@@ -22,6 +22,7 @@ import { recordedAlong, workedAlong } from "./spatial_field_path.js";
 import { parseId } from "./spatial_ids.js";
 import { entryCardId, eventEntries, listOf, sourceWords } from "./spatial_modelled.js";
 import { exchangesWith } from "./spatial_exchange.js";
+import { EATEN } from "./spatial_eaten.js";
 
 /** The reader's budget for a field shown, in MiB (spatial_field_grid.js, BUDGET). */
 const BUDGET_MIB = 256;
@@ -430,8 +431,22 @@ export class SpatialCard {
     const own = gridded && fields.drawn.has("volume") ? fields.opacityFor(first) : 0.1, fine = own < 0.002;
     const opacity = gridded && fields.drawn.has("volume") ? [slider("Opacity", "sp-field-opacity", { min: fine ? own / 20 : 0.001, max: fine ? own * 50 : 0.5, step: fine ? own / 20 : 0.001, value: fields.opacity ?? own, words: (value) => `${number(value)} each ${unit}: the picture's own`, set: (value, settled) => view.setFieldOpacity(value, settled) })] : [];
     // The water's power (section 20.10): how opaque it is by its level, the view's own by how the field starts, or the visitor's.
-    const power = gridded && fields.drawn.has("volume")
+    const eating = fields.way === "eaten" && fields.eatenOffered();
+    const power = gridded && fields.drawn.has("volume") && !eating
       ? h("label", { class: "sp-choice sp-field-power" }, h("span", {}, "Water"), h("select", { class: "run-select", "aria-label": "How opaque the water is by its level", onchange: (event) => view.setFieldPower(event.target.value === "" ? null : Number(event.target.value)) }, h("option", { value: "", selected: fields.power === null }, "By how the field starts: the view's own"), ...[4, 2, 1, 0].map((p) => h("option", { value: String(p), selected: fields.power === p }, p === 0 ? "Even: every value as opaque" : `As its level to the power ${p}`))))
+      : null;
+    // How the volume is drawn (sections 20.10, 20.11): water that clears, or Eaten, as recorded, where the run records the
+    // field's exchange; Eaten's stretch: the last seconds before the playhead (its length the visitor's), or the whole run so far.
+    const way = gridded && fields.drawn.has("volume") && fields.eatenOffered()
+      ? h("label", { class: "sp-choice sp-field-way" }, h("span", {}, "Volume"), h("select", { class: "run-select", "aria-label": "How the volume is drawn", onchange: (event) => view.setFieldWay(event.target.value) }, h("option", { value: "water", selected: !eating }, "Water that clears: the field's level"), h("option", { value: "eaten", selected: eating }, "Eaten, as recorded: the bodies' uptake")))
+      : null;
+    const stretch = eating
+      ? h(
+          "div",
+          { class: "sp-field-stretch" },
+          h("label", { class: "sp-choice" }, h("span", {}, "Over"), h("select", { class: "run-select", "aria-label": "Eaten over", onchange: (event) => view.setFieldWay("eaten", { stretch: event.target.value }) }, h("option", { value: "last", selected: fields.eatStretch !== "all" }, "The last seconds before the playhead"), h("option", { value: "all", selected: fields.eatStretch === "all" }, "The whole run so far"))),
+          fields.eatStretch !== "all" ? h("label", { class: "sp-choice" }, h("span", {}, "Seconds"), h("input", { class: "sp-field-last", type: "number", min: "0.1", step: "any", value: String(fields.eatLength ?? EATEN.length), "aria-label": "The last seconds", onchange: (event) => view.setFieldWay("eaten", { length: Number(event.target.value) }) })) : null
+        )
       : null;
     const factors = gridded ? [...new Set(view.arms.flatMap((arm) => fields.of(arm)?.source.factors ?? []))] : [];
     const levelRead = factors.length > 1 ? h("label", { class: "sp-choice sp-field-factor" }, h("span", {}, "Level read"), h("select", { class: "run-select", "aria-label": "Level read", onchange: (event) => view.setFieldFactor(event.target.value ? Number(event.target.value) : null) }, h("option", { value: "", selected: fields.factor === null }, "By the picture's size and the reader's budget"), ...factors.map((factor, k) => h("option", { value: String(factor), selected: fields.factor === factor }, k ? `Level ${k}: the packager's, factor ${factor}` : "Level 0: as saved")))) : null;
@@ -457,6 +472,8 @@ export class SpatialCard {
       member,
       ...slice,
       ...level,
+      way,
+      stretch,
       ...opacity,
       power,
       between,

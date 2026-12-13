@@ -5651,7 +5651,7 @@ the even fog stays one choice away (the power 0, below). Wakes and Eaten (20.4) 
    page's theme, nothing to remember). Drawn as a volume, the field's scale is the water's (its slice and its level
    surface with it); the colour bar's ends are the reader's least and most, as before.
 2. **How opaque, by the level.** Each step of the march is as opaque as the volume's opacity (the visitor's, or two over
-   the box's thinnest side, 19.11) times its level to a power, times the thinness close up (item 5). The level is a
+   the box's thinnest side, 19.11) times its level to a power, times the thinness near the eye (item 5). The level is a
    value's share of the scale's most (of the larger end for a field of both signs): where a quarter of what was there is
    used, the water at the 4th power is 32% as opaque, so that what is eaten clears.
 3. **The power, by how the field starts** (the opening rule of 20.6, which now gives the power). From the epoch's first
@@ -5664,13 +5664,20 @@ the even fog stays one choice away (the power 0, below). Wakes and Eaten (20.4) 
 4. **Lit, keeping the hue.** Each step is lit by how its level falls toward one side (`WATER.light`, strength
    `WATER.lit` 0.6): the lit side moves a little toward white, the shaded side toward its own colour's deeper tone (its
    square), never toward black; and a step is deeper where more water lies toward the light. A warm colour so stays warm.
-5. **Thin water close up.** The picture's span is the camera's distance from the box's middle against the distance at
-   which the box's bounding sphere just fills the picture across its wider side (1 or more from the whole box). The
-   water's opaqueness is multiplied by that span to the 3rd power, no less than a tenth (`WATER.near`), and the cloud over a
-   body is at most `OVER_BODY` times (0.4 + 0.6 times that share): at the box's preset nothing changes; at four tenths of
-   its distance the water is a tenth as opaque, a soft amber haze in which the cells keep their own blue-grey. The legend
-   says it: "Close up the water is drawn thinner, as the picture spans less of the box (to 10% of its opaqueness), and
-   less of it lies over a body, so that the cells keep their own colours: the picture's own."
+5. **Thin water near the eye, and less of it close up.** Each step's opaqueness is multiplied by its distance from the
+   eye, smoothly, from a tenth at the eye to all of it at half the box's thinnest side (`WATER.near.floor`,
+   `WATER.near.length`): the cells just in front of the eye are a soft haze, and the water further off keeps its whole
+   opaqueness, so that from inside the box its structure is still seen. The picture's span (the camera's distance from
+   the box's middle against the distance at which the box's bounding sphere just fills the picture across its wider side,
+   1 or more from the whole box) to the 3rd power, no less than a tenth, is its closeness (`thinWater`): it thins no water,
+   but no line of sight takes more than 0.6 + 0.38 times it of water (0.98 from the whole box, about 64% at the closest),
+   and the cloud over a body is at most `OVER_BODY` times (0.4 + 0.6 times it). At the box's preset nothing changes;
+   close up among the cells the water is a soft amber haze in which they keep their own blue-grey. An earlier rule thinned
+   all the water by the span alone; measured from the box's middle, it drove the water to a tenth from inside the box,
+   where the gradient then seemed to vanish. The legend says it: "Near the eye the water is drawn thinner, from 10% of its
+   opaqueness at the eye to all of it … µm away (half the box's thinnest side); close up, a line of sight takes less
+   water, at the closest no more than 64%, and less of it lies over a body, so that the cells near the eye keep their own
+   colours and the water further off its own: the picture's own."
 6. **Still when still.** The march's start within its first step is jittered by the pixel alone, the same at every
    frame: no band shows, and a paused page draws one picture.
 7. **The legend's lines.** "The water is drawn as opaque as its level to the power 4, its level a value's share of the
@@ -5686,4 +5693,46 @@ the even fog stays one choice away (the power 0, below). Wakes and Eaten (20.4) 
    the card and the address and back, the legend's words, and the first saved row asked right after the playhead's.
    Browser (the grids part, on the whole picture's medium): the first saved row asked, read, and the power drawn by; two
    pictures at rest the same (planted: a picture changing at each draw); close up thinner and less over a body (planted:
-   as thick close up as from the whole box).
+   as thick close up as from the whole box); from inside the box, the eye at its middle, the water further off still
+   plainly seen, the mean change the cloud makes to a pixel over 40 of 255 (planted: the water thinned everywhere).
+
+### 20.11 Eaten, as recorded: a second way to draw the volume
+
+Where a run records an exchange of the field (section 16), the card offers the volume drawn as what the bodies took from
+the field, or gave to it: "Volume: Eaten, as recorded: the bodies' uptake". On a field that spreads as fast as glucose in
+water a body's own track is gone from the field within a second (the wide tank of 20.10's examples), and only the
+exchange's rows still hold it; on a field that spreads slowly it is the same track the water's tunnels show, told apart
+from what spread.
+
+1. **What is summed** (`src/lenses/spatial_eaten.js`, EatenCells). Each cell's sum of the exchange's saved rows over a
+   stretch (from, to], the reader's own (`exchangeCells`), at the reader's cell number on the field's own grid (level 0):
+   nothing worked out and nothing spread; between two saved rows the picture holds. The stretch is the last seconds before
+   the playhead (the view's own, 2 s, `EATEN.length`; the visitor sets the length on the card and in the address,
+   `last=`), or the whole run so far (`stretch=all`): a busy tank fills with the whole run's tracks, the last seconds
+   never do.
+2. **The scales**, read once in the background after the first picture, the cloud waiting meanwhile, said: the most any
+   cell takes over any such stretch ending at a saved time, every body together (or over the whole run); and the most one
+   body takes, each body's own most so and their middle. The cloud is drawn against every body's scale, and against one
+   body's where a body is chosen or the picture is close (its closeness under a half, 20.10 item 5), so that one body's
+   track is seen and not drowned in the group's. A population's members, never named one by one, have no body scale; the
+   group's stands for it.
+3. **The body chosen** stands apart: its own sums in blue (`EATEN.chosen`) on its own scale (its own most), every other
+   body's lighter (half the opacity) in the warm scale.
+4. **The look.** A warm scale from pale to deep rose (`EATEN.stops`: #ffe7b0, #ff9a2e, #d4145a) on clear water; each step
+   as opaque as its sum's share of the end, to the power 0.5, with the water's opacity, its thinness near the eye and its
+   cap on a line of sight close up (20.10 item 5), and the page's glow; no light from one side (the sums are no surface). The colour bar is Eaten's own: from nothing to the end
+   drawn against now, in the exchange's unit, the reader's sums.
+5. **The legend's lines.** "Eaten, as recorded: what every body took from the field, the exchange “…”, summed by cell
+   over the last 2 s before the playhead, from the run's own rows: nothing worked out and nothing spread; between two
+   saved rows the picture holds." Then the scale's two ends and when each is used, and, with a body chosen, its colour.
+6. **What a frame costs.** A search among the exchange's saved times for the stretch's first and last row; where they are
+   the rows the textures hold, nothing more. Where they changed, the reader sums the rows and the two textures are written
+   once. The scales cost a sum for each stretch and each body once (on the full tank, 61 stretches and 28 bodies), a body
+   at a time between frames; a quicker way (the reader's running sums) waits for the costs of (c).
+7. **Rows.** Node, on the many bodies' exchange: each cell the reader's own sum from the run's start and over the last
+   half second; the scales (every body's the most any cell takes over the whole run; one body's the middle of 32); the
+   body chosen apart on its own scale; one body's scale close up and every body's from afar; the address, the legend, and
+   water again (planted: sums written a cell off). Browser (the grids part, on the whole picture's medium): offered on the
+   card, each cell the reader's own sum over the last seconds, the cloud drawn, the address carrying it (planted: the sums
+   left at nothing, every body's and the chosen body's both: the medium opens with a body chosen, and its own sums,
+   drawn apart, alone still draw its track, so a plant that empties every body's sums alone is not caught).

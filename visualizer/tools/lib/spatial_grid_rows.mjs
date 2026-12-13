@@ -45,7 +45,7 @@ export async function gridRows(t) {
   const cardText = (selector) => evaluate(`[...${ROOT_}.querySelectorAll(${JSON.stringify(selector)})].map((item) => item.textContent)`);
   const address = () => evaluate(`new URL(location.href).searchParams.get("field")`);
   const drawn = () => evaluate(`${LENS}.arms.map((arm) => arm.scene.field?.drawn() ?? null)`);
-  const legend = () => evaluate(`(() => { const l = ${LENS}.chrome().legend; return { items: l.items.map((item) => item.label), scale: l.scale ? { label: l.scale.label, unit: l.scale.unit, ticks: l.scale.ticks?.map((tick) => tick.text), said: l.scale.said } : null, note: [l.note?.text, l.note?.more].flat().filter(Boolean).join(" ") }; })()`);
+  const legend = () => evaluate(`(() => { const l = ${LENS}.chrome().legend; return { items: l.items.map((item) => item.label), swatches: l.items.map((item) => item.swatch), scale: l.scale ? { label: l.scale.label, unit: l.scale.unit, ticks: l.scale.ticks?.map((tick) => tick.text), said: l.scale.said } : null, note: [l.note?.text, l.note?.more].flat().filter(Boolean).join(" ") }; })()`);
   const marks = () => evaluate(`[...${ROOT_}.querySelectorAll("cells-timeline .tl-extra")].map((mark) => [mark.dataset.time, mark.textContent])`);
   const panelFacts = () => evaluate(`(() => { const terms = [...${ROOT_}.querySelectorAll("cells-panel .facts dt")]; return { head: ${ROOT_}.querySelector("cells-panel h2")?.textContent || "", facts: Object.fromEntries(terms.map((term) => [term.textContent, term.nextElementSibling?.textContent || ""])) }; })()`);
   /** The card's words of the first arm's epoch at the playhead (each arm's line under its label). */
@@ -310,7 +310,7 @@ export async function gridRows(t) {
   await open(`package=${GRID_PACKAGE}&field=solved-level%3Bdrawn%3Dvolume&time=0.25`);
   const volumeRead = async () => {
     const l = await legend(), card = (await cardText(".sp-field-opacity output"))[0] ?? "";
-    return (await drawn())[0].volume === true && l.items.includes("A see-through volume: how opaque is the picture's own, no amount") && /How opaque each value is drawn in the volume is the picture's own, [0-9.]+ for each nm of the line of sight, the visitor's to change: it is no amount, and no fog the run recorded\. Nothing is probed in a volume\./.test(l.note) && /^[0-9.]+ each nm: the picture's own$/.test(card);
+    return (await drawn())[0].volume === true && l.items.includes("Water that clears: as opaque as its level to a power, the picture's own, no amount") && l.swatches.includes("sp-field-water") && !l.swatches.includes("sp-field-volume") && /How opaque each value is drawn in the volume is the picture's own, [0-9.]+ for each nm of the line of sight, the visitor's to change: it is no amount, and no fog the run recorded\. Nothing is probed in a volume\./.test(l.note) && /^[0-9.]+ each nm: the picture's own$/.test(card);
   };
   check("grids: 7. the volume is drawn and offered on the card; the legend and the card say its opacity is the picture's own, the visitor's to change, and no amount", (await volumeRead()) && (await evaluate(`Boolean(${ROOT_}.querySelector(".sp-field-volume"))`)), JSON.stringify({ legend: await legend(), card: await cardText(".sp-field-opacity output") }));
   await caught("a volume's opacity said as an amount", volumeRead, `(() => { const lens = ${LENS}; lens.realChrome = lens.chrome; lens.chrome = function () { const c = lens.realChrome.call(this); if (c.legend?.note) c.legend.note = { ...c.legend.note, text: c.legend.note.text.map((line) => line.replace(/is the picture's own, ([0-9.]+) for each nm of the line of sight, the visitor's to change: it is no amount, and no fog the run recorded/, "is $1 uM for each nm of the line of sight: the amount of the medium along it")) }; return c; }; return true; })()`, `(() => { const lens = ${LENS}; lens.chrome = lens.realChrome; return true; })()`);
@@ -415,16 +415,99 @@ export async function gridRows(t) {
     const close = await evaluate(`(() => { const v = [...${LENS}.fields.guests.values()][0].drawings.get("volume"); ${LENS}.stage.draw(); return { ...v.thin }; })()`);
     await evaluate(`(() => { const lens = ${LENS}; lens.stage.rig.setView({ distance: lens.stage.rig.distance / 0.2 }); lens.stage.invalidate(); return true; })()`);
     await atRest();
-    return { from, close, holds: close.near < from.near && close.near < 0.5 && close.overBody < from.overBody };
+    return { from, close, holds: close.near < from.near && close.near < 0.5 && close.overBody < from.overBody && close.most < from.most };
   };
   const thinner = await thinRead();
   check("grids: 7. close up the water is drawn thinner, and less of it lies over a body", thinner.holds, JSON.stringify(thinner));
   await caught(
     "the water as thick close up as from the whole box",
     async () => (await thinRead()).holds,
-    `(() => { for (const v of ${volumesOf}) { v.realCamera = v.box.onCamera; v.box.onCamera = (camera) => { v.realCamera(camera); v.thin = { near: 1, overBody: 0.35 }; v.box.uniforms.uSpNear.value = 1; }; } return true; })()`,
+    `(() => { for (const v of ${volumesOf}) { v.realCamera = v.box.onCamera; v.box.onCamera = (camera) => { v.realCamera(camera); v.thin = { near: 1, most: 0.98, overBody: 0.35 }; v.box.uniforms.uSpMost.value = 0.98; v.box.uniforms.uSpOverBody.value = 0.35; }; } return true; })()`,
     `(() => { for (const v of ${volumesOf}) { v.box.onCamera = v.realCamera; delete v.realCamera; } return true; })()`
   );
+
+  // ---- 7. From inside the box (section 20.10, item 5): the eye moved along its line of sight to the box's middle, the
+  // water near the eye is thin and the water further off keeps its opaqueness, so the picture is still plainly the water's:
+  // its pixels with the cloud and without it differ, on the mean, by at least a set amount. Planted: the water thinned
+  // everywhere from inside (as the picture's span, measured from the box's middle, once thinned it).
+  const insideRead = async () => {
+    const found = await evaluate(`(() => {
+      const lens = ${LENS}, stage = lens.stage, gl = stage.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, v = [...lens.fields.guests.values()][0].drawings.get("volume");
+      const m = v.mesh.matrixWorld, u = v.box.uniforms, lo = u.uSpBoxLow.value.clone().applyMatrix4(m), hi = u.uSpBoxHigh.value.clone().applyMatrix4(m), rig = stage.rig, cam = stage.camera;
+      const middle = lo.clone().add(hi).multiplyScalar(0.5), was = { distance: rig.distance, target: rig.target.clone() };
+      lens.hints?.camera?.leave?.();
+      rig.instant = true;
+      rig.target.copy(middle);
+      rig.setView({ distance: 0.05 * lo.distanceTo(hi) });
+      lens.update?.(0, lens.player.time);
+      const shot = () => { stage.draw(); stage.renderer.setRenderTarget(null); const out = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out); return out; };
+      const bodies = lens.arms.flatMap((arm) => arm.scene.group.children.filter((child) => child !== arm.scene.field?.group && child.visible));
+      for (const body of bodies) body.visible = false;
+      const cloud = shot();
+      v.mesh.visible = false;
+      const bare = shot();
+      v.mesh.visible = true;
+      for (const body of bodies) body.visible = true;
+      rig.target.copy(was.target);
+      rig.setView({ distance: was.distance });
+      stage.invalidate();
+      let sum = 0;
+      for (let k = 0; k < cloud.length; k += 4) sum += (Math.abs(cloud[k] - bare[k]) + Math.abs(cloud[k + 1] - bare[k + 1]) + Math.abs(cloud[k + 2] - bare[k + 2])) / 3;
+      return { mean: +(sum / (w * h)).toFixed(2), length: u.uSpNearLength.value };
+    })()`);
+    await atRest();
+    return { found, holds: found.mean > 40 };
+  };
+  const inside = await insideRead();
+  check("grids: 7. from inside the box the water further from the eye is still plainly seen, thin only near the eye", inside.holds, JSON.stringify(inside.found));
+  let thinned = null; // the planted picture's mean, said in the log, so that the bound is seen to fall between the two
+  await caught(
+    "the water thinned everywhere from inside the box",
+    async () => {
+      const read = await insideRead();
+      thinned ??= read.found.mean;
+      return read.holds;
+    },
+    `(() => { for (const v of ${volumesOf}) { v.nearWas = v.box.uniforms.uSpNearLength.value; v.box.uniforms.uSpNearLength.value = 1e12; } return true; })()`,
+    `(() => { for (const v of ${volumesOf}) { v.box.uniforms.uSpNearLength.value = v.nearWas; delete v.nearWas; } return true; })()`
+  );
+  console.log(`  from inside the box, the mean change the cloud makes: ${inside.found.mean} as drawn, ${thinned} thinned everywhere (the bound 40)`);
+
+  // ---- 7. Eaten, as recorded (VIEWER_AND_PACKAGER.md, section 20.11), on the same medium: the card offers it where the run
+  // records the field's exchange; drawn, its cloud is the bodies' uptake over the last seconds, each cell the reader's own
+  // sum, and the picture is not the water's; the address carries it. Planted: the sums left at nothing (nothing drawn):
+  // every body's and the chosen body's both, since the medium opens with a body chosen, whose own sums are drawn apart
+  // (in blue, on its own scale) and alone would still draw its track.
+  await evaluate(`(${LENS}.setFieldWay("eaten"), true)`);
+  await until(`(() => { const g = [...${LENS}.fields.guests.values()][0]; return g?.eaten?.state.status === "drawn" && !g.eaten.endsReading; })()`, 60000).catch(() => {});
+  await atRest();
+  const eatenShot = async () => evaluate(`(() => {
+    const lens = ${LENS}, stage = lens.stage, gl = stage.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, g = [...lens.fields.guests.values()][0], e = g?.eaten;
+    const shot = () => { stage.draw(); stage.renderer.setRenderTarget(null); const out = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out); return out; };
+    // What the march itself draws: the same picture with its opacity at nothing (the cloud still shown, so that its box and
+    // what a shown cloud changes about the bodies are in both).
+    const v = g.drawings.get("volume"), u = v.box.uniforms, opacity = u.uSpOpacity.value;
+    const with_ = shot();
+    u.uSpOpacity.value = 0;
+    const without = shot();
+    u.uSpOpacity.value = opacity;
+    let changed = 0;
+    for (let k = 0; k < with_.length; k += 4) if (Math.abs(with_[k] - without[k]) + Math.abs(with_[k + 1] - without[k + 1]) + Math.abs(with_[k + 2] - without[k + 2]) > 12) changed += 1;
+    const run = lens.arms[0].run, s = e?.state ?? {}, found = e ? run.exchangeCells(e.track.track_id, s.from, s.to) : null;
+    let matches = Boolean(found?.status === "summed");
+    if (matches) { const sums = new Float64Array(e.all.data.length); for (let k = 0; k < found.cells.length; k += 1) sums[found.cells[k]] += found.amounts[k]; matches = sums.every((x, k) => Math.abs(x - e.all.data[k]) <= 1e-6 * Math.max(1, Math.abs(x))); }
+    return { way: g.way, status: s.status ?? null, from: s.from ?? null, to: s.to ?? null, chosen: g.eatenChoice.chosen, cells: found?.cells?.length ?? null, matches, changed, key: lens.chrome().legend.items.some((item) => item.swatch === "sp-field-eaten"), card: Boolean(${ROOT_}.querySelector(".sp-field-way")), address: new URL(location.href).searchParams.get("field") };
+  })()`);
+  const eatenDrawn = await eatenShot();
+  check("grids: 7. a volume drawn as Eaten, as recorded: offered on the card, each cell the reader's own sum over the last seconds, the cloud drawn, and the address carries it", eatenDrawn.way === "eaten" && eatenDrawn.status === "drawn" && eatenDrawn.matches && eatenDrawn.cells > 0 && eatenDrawn.changed > 200 && eatenDrawn.key && eatenDrawn.card && /;way=eaten/.test(eatenDrawn.address ?? ""), JSON.stringify(eatenDrawn));
+  await caught(
+    "Eaten's sums left at nothing",
+    async () => { const found = await eatenShot(); return found.changed > 200; },
+    `(() => { const e = [...${LENS}.fields.guests.values()][0].eaten; e.realData = [e.all.data.slice(), e.own.data.slice()]; for (const one of [e.all, e.own]) { one.data.fill(0); one.texture.needsUpdate = true; } ${LENS}.stage.invalidate(); return true; })()`,
+    `(() => { const e = [...${LENS}.fields.guests.values()][0].eaten; [e.all, e.own].forEach((one, k) => { one.data.set(e.realData[k]); one.texture.needsUpdate = true; }); delete e.realData; ${LENS}.stage.invalidate(); return true; })()`
+  );
+  await evaluate(`(${LENS}.setFieldWay(null), true)`);
+  await atRest();
 
   // ---- 8. The level surface: along cell faces for cells, marched on the card; the probe's march on the processor, by
   // the same rule from the same 32-bit numbers, meets it where the card draws it and nowhere else.

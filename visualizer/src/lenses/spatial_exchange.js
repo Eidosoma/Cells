@@ -66,7 +66,7 @@ export function wayOf(track, amount) {
  * the reader gives them (asked: `run.exchangeTimes`): read here as the charts read a stream's times.
  */
 const TIMES = new WeakMap();
-function exchangeTimes(view, run, track) {
+export function exchangeTimes(view, run, track) {
   if (!TIMES.has(run)) TIMES.set(run, new Map());
   const held = TIMES.get(run);
   if (!held.has(track.track_id)) {
