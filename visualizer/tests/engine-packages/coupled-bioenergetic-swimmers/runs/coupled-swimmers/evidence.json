@@ -1,0 +1,25 @@
+{
+ "run_id": "coupled-swimmers",
+ "recorder": {
+  "module": "cells.records.continuum_replay",
+  "version": "0.4.0"
+ },
+ "source": {
+  "frozen_snapshot": true,
+  "git_revision": "f4996e40fa39f083cf7c1632dd6acda6863bd80c",
+  "clean": true,
+  "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "snapshot_manifest_sha256": "89635137dc4bd59f6b338096d7db369e0649b3390b7e5326e45103fb8701e44b",
+  "snapshot_name": "snapshot"
+ },
+ "identities": {
+  "model": "cells.model.resolved_pump_composite@1",
+  "inner_model": "cells.model.resolved_pump_tissue@3",
+  "operator": "cells.operator.continuum_field_exchange@1",
+  "solver": "cells.solver.imex_ars222_face_electromigration@1",
+  "precision": "float64",
+  "backend": "cpu",
+  "jit": true,
+  "definition_sha256": "353b04505497cb946552fa35c1013d51640218ab328d5d93c8da766e12a639ed"
+ }
+}
