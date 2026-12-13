@@ -2519,6 +2519,11 @@ def check_stage_read_rows(spec):
         buffered_held = {row[1] for row in rows} & held_baths
         for op, declaration in _entries(spec):
             if op.LAW_ID in WATER_LAWS:
+                if (
+                    getattr(declaration, "buffered_osmolarity", False)
+                    and kind_id == "cells.kind.rapid_proton_buffer@1"
+                ):
+                    continue
                 raise ConfigError(
                     f"{op.LAW_ID} sums every stored row as free particles, so beside the stage "
                     f"read of {kind_id}, which stores totals, it counts bound ligands twice: "

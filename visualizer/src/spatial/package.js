@@ -45,7 +45,7 @@ import { HINTS, drawnLeft, exchangeLeft, fieldEntries, openingLeft, presentation
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, cutSentence, folderOf, problemOf, isCount, joinPath, memberId, memberNumber, memberParts, nestsPast, own, ownValue, safePath, sameTime } from "./contract.js";
 import { epochAt, valueAt } from "./fields.js";
 import { ExchangeReader, verifyExchanges } from "./exchange_reader.js";
-import { GridField, Pacer, verifyGrids } from "./grid_reader.js";
+import { GridField, Pacer, gridCheck } from "./grid_reader.js";
 import { bodyModelOf, declarationsOf, entitiesOfType, entriesOf, modelledBy, pairedEntries, physicalOf, sourceOf } from "./modelled.js";
 import { IDENTITY, arc, arcInto, compose, composeInto, norm, phaseAttachment, phaseAttachmentInto, slerp } from "./math.js";
 
@@ -3035,7 +3035,9 @@ export class RunView {
    * held, a data file read: no measure of time, nor of cells alone), `total` the cells of fields' rows it reads, so that
    * `done` passes `total`: a page may say only that it goes on. While it runs and after, `this.check` says where it
    * stands: { state: "checking" | "sound" | "refused", done, total, longest, longestAt, held, problems }
-   * (RunView.fieldRowsHeld). A page may say which rows it wants held first (RunView.fieldRowsFirst).
+   * (RunView.fieldRowsHeld). A page may say which rows it wants held first (RunView.fieldRowsFirst): those are held as
+   * soon as the check can take them, before the tracks' rows, and asked for again between the tracks' steps; then the
+   * check goes on in its own order. Nothing it says, nor their order, changes for it.
    *
    * The store's budget is the page's, and stays so: the check holds beyond it only the run's data files that are not
    * fields' rows (it holds every other array at once: a track's rows against their times, lives and events, the
@@ -3184,8 +3186,10 @@ export class RunView {
    * Which saved rows of fields a page wants the whole check (verify) to hold first: `wants`, a list of { fieldId, time,
    * side } (side "at" unless said), or one such, in place of the list given before; none, or an empty list, asks for
    * nothing first. It may be given before the check and while it runs (as the playhead moves): the check takes the rows
-   * those times need (fieldRows) next, in the order given, then goes on in its own order. The verdict, the codes and what
-   * "sound" means do not change: a run is sound only when every row is held. A time whose rows cannot be found yet (its
+   * those times need (fieldRows) next, in the order given, as soon as it can take them (once the run's data files that
+   * are not fields' rows are read: before the tracks' rows, and between their steps), then goes on in its own order. The
+   * verdict, the codes, their words and order, and what "sound" means do not change: a run is sound only when every row
+   * is held. A time whose rows cannot be found yet (its
    * field's saved times not read) is found once they are: the check reads them first; one whose times are not as the
    * index says is not found (the check says why, in its place). Returns the rows asked for that can be found now, those
    * of a time a field gives on a grid: [{ fieldId, segment, rows }].
@@ -3216,8 +3220,10 @@ export class RunView {
 
   /**
    * The rest of the whole check (verify), once every data file but those of fields' rows was read: `rowsOnly` names those
-   * (read with their rows by verifyGrids, which `used`, `said` and `done` are told of); `ensure` reads again any other the
-   * page let go meanwhile, before the arrays in it are read on.
+   * (read with their rows by the fields' check, gridCheck, which `used`, `said` and `done` are told of); `ensure` reads
+   * again any other the page let go meanwhile, before the arrays in it are read on. The rows a page asked for first
+   * (fieldRowsFirst) are taken first of all, and again after each track's step (gridCheck's first()); the rest of the
+   * fields' rows after the tracks, as always (all()).
    */
   async verifyHeld(store, pacer, { rowsOnly, ensure, used, said, done }) {
     const touch = (id) => {
@@ -3237,9 +3243,45 @@ export class RunView {
     };
     const timesOf = new Map(); // segment's time array -> its times, where they could be read
     const whole = (parts) => (parts.length === 1 ? parts[0] : Float64Array.from(parts.flatMap((part) => [...part])));
+    // The fields given on a grid (revision 2.0, step 6): their arrays, present masks, least and most, and levels, a row at
+    // a time; each row whose own checks pass is said held (this.check). A segment's times the tracks' loop below has not
+    // touched yet are read as touch reads them but saying nothing (what cannot be read is said where the loop touches it).
+    const check = this.check;
+    let looped = false;
+    const grids = gridCheck(this, touch, (stream, segment) => {
+      const parts = timesOf.get(`${stream}\n${segment}`);
+      if (parts || looped) return parts ? whole(parts) : undefined;
+      const id = this.streams.get(stream)?.segments.find((one) => one.id === segment)?.timeId, chunks = id ? store.descriptor(id)?.chunks : null, found = [];
+      for (let k = 0; k < (chunks?.length ?? -1); k += 1) {
+        if (rowsOnly.has(chunks[k].resource) || !store.isRead(chunks[k].resource)) return undefined;
+        try {
+          found.push(store.chunk(id, k));
+        } catch (error) {
+          if (!(error instanceof ReplayProblem)) throw error;
+          return undefined;
+        }
+      }
+      return chunks ? whole(found) : undefined;
+    }, {
+      pacer,
+      used,
+      said,
+      done,
+      first: () => this.firstRowsNow(),
+      held: (field, segment, row) => {
+        if (!check) return;
+        if (!check.held.has(field)) check.held.set(field, new Set());
+        check.held.get(field).add(`${segment}\n${row}`);
+      },
+      failed: () => {
+        if (check?.state === "checking") check.state = "refused";
+      },
+    });
     // Each population's tables first (revision 2.0, step 5): where it is held, its members' lives are the run's for the rows
-    // below, and a member's id where an entity's is taken names a number of its tables (entity.id).
+    // below, and a member's id where an entity's is taken names a number of its tables (entity.id). Before them, the rows
+    // a page asked for first.
     await ensure();
+    await grids.first();
     for (const population of this.populations.values()) population.verify();
     for (const population of this.populations.values()) population.verifyJoins();
     await pacer.step(0, "a population's tables");
@@ -3285,32 +3327,14 @@ export class RunView {
           if (entry) {
             await pacer.step(Object.values(parts).reduce((sum, part) => sum + (part ?? []).reduce((n, chunk) => n + chunk.length, 0), 0), "a track's rows");
             await ensure();
+            await grids.first();
           }
         }
       }
     }
-    // The fields given on a grid (revision 2.0, step 6): their arrays, present masks, least and most, and levels, a
-    // row at a time, those a page asked for first (fieldRowsFirst) first; each row whose own checks pass is said held
-    // (this.check).
-    const check = this.check;
-    await verifyGrids(this, touch, (stream, segment) => {
-      const parts = timesOf.get(`${stream}\n${segment}`);
-      return parts ? whole(parts) : undefined;
-    }, {
-      pacer,
-      used,
-      said,
-      done,
-      first: () => this.firstRowsNow(),
-      held: (field, segment, row) => {
-        if (!check) return;
-        if (!check.held.has(field)) check.held.set(field, new Set());
-        check.held.get(field).add(`${segment}\n${row}`);
-      },
-      failed: () => {
-        if (check?.state === "checking") check.state = "refused";
-      },
-    });
+    // The rest of the fields' rows, those a page asks for first still first; what the rows asked first said, in its place.
+    looped = true;
+    await grids.all();
     // The exchanges between bodies and a field (revision 2.0, step 6): their rows, read only for an entry held against its
     // grid and its population's epoch (D490), as the tools' validator reads them (check_on_exchanges).
     await ensure();

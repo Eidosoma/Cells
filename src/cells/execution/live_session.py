@@ -58,6 +58,7 @@ from cells.laws.reactions import rapid_proton_buffer as proton_closure
 from cells.models import surface_pump_v3
 from cells.numerics import clock_instants, surface_imex
 from cells.numerics import continuum_grid as cg
+from cells.operators import cell_growth as growth_op_mod
 from cells.operators import continuum_field_exchange as cfe
 from cells.operators import species_reactions as rxn_op_mod
 from cells.records import io as records_io
@@ -348,11 +349,32 @@ class PortBoundaryMapping:
 
 
 @dataclass(frozen=True)
+class LiveGrowthRateSnapshot:
+    """Immutable record of staged physical cell-growth rates effective from `time` onward."""
+
+    time: float
+    step_index: int
+    volume_rates_pL_per_s: Mapping[str, float]
+    area_rates_m2_per_s: Mapping[str, float]
+    is_rate_change: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "time": float(self.time),
+            "step_index": int(self.step_index),
+            "volume_rates_pL_per_s": {k: float(v) for k, v in self.volume_rates_pL_per_s.items()},
+            "area_rates_m2_per_s": {k: float(v) for k, v in self.area_rates_m2_per_s.items()},
+            "is_rate_change": bool(self.is_rate_change),
+        }
+
+
+@dataclass(frozen=True)
 class LiveControlUpdateResult:
     """Result of an atomic combined `LiveMotorSession.set_controls(...)` transaction."""
 
     rotors: LiveRotorControlSnapshot | None
     ports: LivePortPositionSnapshot | None
+    growth: LiveGrowthRateSnapshot | None = None
 
 
 @dataclass(frozen=True)
@@ -525,6 +547,187 @@ class PropulsionMobilityCoupling:
     def propulsion_mobility(self) -> tuple[np.ndarray, np.ndarray]:
         """Return read-only copies of (M_v [3, G] in m/rad, M_Omega [3, G] dimensionless)."""
         return _readonly_copy(self._m_v), _readonly_copy(self._m_omega)
+
+
+def spherocylinder_body_resistance_si(
+    length_m: float,
+    radius_m: float,
+    viscosity_Pa_s: float,
+    *,
+    body_axis: Sequence[float] | np.ndarray = (0.0, 0.0, 1.0),
+) -> np.ndarray:
+    """Pure deterministic closed-form Stokes resistance tensor R_BB(L, R; eta) [6, 6] in SI units
+    for a rod / spherocylinder of total length L >= 2 R and radius R (Happel & Brenner /
+    Tirado-de la Torre, Design §2.5).
+
+    Basis: (v_x, v_y, v_z [m/s], Omega_x, Omega_y, Omega_z [rad/s]).
+    """
+    L = _positive_real(length_m, "length_m", prefix="live_session_invalid_propulsion")
+    R = _positive_real(radius_m, "radius_m", prefix="live_session_invalid_propulsion")
+    eta = _positive_real(viscosity_Pa_s, "viscosity_Pa_s", prefix="live_session_invalid_propulsion")
+    if L < 2.0 * R * (1.0 - 1e-12):
+        raise ConfigError(
+            f"live_session_invalid_propulsion: spherocylinder length_m={L!r} must be >= 2*radius_m={2.0 * R!r}"
+        )
+    axis_t = _parse_vec3(body_axis, "body_axis", prefix="live_session_invalid_propulsion")
+    axis = np.asarray(axis_t, dtype=np.float64)
+    norm = float(np.linalg.norm(axis))
+    if not math.isfinite(norm) or norm <= 0.0:
+        raise ConfigError("live_session_invalid_propulsion: body_axis must be a non-zero 3-vector")
+    e = axis / norm
+
+    q = R / L
+    ln_lr = math.log(L / R)
+    d_par = ln_lr - 0.207 + 0.980 * q - 0.133 * q * q
+    d_perp = ln_lr + 0.839 + 0.185 * q + 0.233 * q * q
+    d_rperp = ln_lr - 0.662 + 0.917 * q - 0.050 * q * q
+    if d_par <= 0.0 or d_perp <= 0.0 or d_rperp <= 0.0:
+        raise ConfigError(
+            f"live_session_invalid_propulsion: invalid aspect ratio L/R={L / R!r} yields non-positive drag denominator"
+        )
+    gamma_par = (2.0 * math.pi * eta * L) / d_par
+    gamma_perp = (4.0 * math.pi * eta * L) / d_perp
+    gamma_r_par = 4.0 * math.pi * eta * R * R * L
+    gamma_r_perp = (math.pi * eta * (L**3)) / (3.0 * d_rperp)
+
+    p_par = np.outer(e, e)
+    p_perp = np.eye(3, dtype=np.float64) - p_par
+    r_bb = np.zeros((6, 6), dtype=np.float64)
+    r_bb[:3, :3] = gamma_par * p_par + gamma_perp * p_perp
+    r_bb[3:, 3:] = gamma_r_par * p_par + gamma_r_perp * p_perp
+    return _readonly_copy(r_bb)
+
+
+def spherocylinder_grand_resistance(
+    length_m: float,
+    radius_m: float,
+    viscosity_Pa_s: float,
+    flagellar_blocks: Mapping[str, Any] | Sequence[Mapping[str, Any]],
+    *,
+    body_axis: Sequence[float] | np.ndarray = (0.0, 0.0, 1.0),
+    coupling_id: str | None = None,
+    tolerance_rtol: float = 1e-10,
+) -> GrandResistanceCoupling:
+    """Build an SPD `GrandResistanceCoupling` combining the closed-form spherocylinder body
+    resistance R_BB(L, R; eta) with caller-supplied flagellar shaft blocks (Design §2.5).
+
+    `flagellar_blocks` may be either:
+    - a mapping with keys `rotor_ids`, `R_BW` (or `r_bw`, shape `[6, G]`), `R_WW` (or `r_ww`,
+      shape `[G, G]`), and optional `R_BB_extra` (or `r_bb_extra`, shape `[6, 6]`), `coupling_id`,
+      `tolerance_rtol`; or
+    - a non-empty sequence of per-flagellum mappings, each with `rotor_id`, `R_BW` (or `r_bw`,
+      length-6 vector), `R_WW` (or `r_ww`, positive scalar), and optional `R_BB_extra` (`[6, 6]`).
+    """
+    r_bb = np.array(
+        spherocylinder_body_resistance_si(length_m, radius_m, viscosity_Pa_s, body_axis=body_axis),
+        dtype=np.float64,
+        copy=True,
+    )
+    eff_cid = coupling_id
+    eff_rtol = tolerance_rtol
+
+    if isinstance(flagellar_blocks, Mapping):
+        if "rotor_ids" not in flagellar_blocks:
+            raise ConfigError(
+                "live_session_invalid_propulsion: flagellar_blocks mapping requires 'rotor_ids'"
+            )
+        rids = _parse_rotor_ids_tuple(flagellar_blocks["rotor_ids"], "flagellar_blocks.rotor_ids")
+        g = len(rids)
+        raw_bw = flagellar_blocks.get("R_BW", flagellar_blocks.get("r_bw"))
+        raw_ww = flagellar_blocks.get("R_WW", flagellar_blocks.get("r_ww"))
+        if raw_bw is None or raw_ww is None:
+            raise ConfigError(
+                "live_session_invalid_propulsion: flagellar_blocks mapping requires 'R_BW' and 'R_WW'"
+            )
+        r_bw = _parse_real_matrix_2d(raw_bw, 6, g, "flagellar_blocks.R_BW")
+        r_ww = _parse_real_matrix_2d(raw_ww, g, g, "flagellar_blocks.R_WW")
+        raw_extra = flagellar_blocks.get("R_BB_extra", flagellar_blocks.get("r_bb_extra"))
+        if raw_extra is not None:
+            r_bb = r_bb + _parse_real_matrix_2d(raw_extra, 6, 6, "flagellar_blocks.R_BB_extra")
+        if eff_cid is None and "coupling_id" in flagellar_blocks:
+            eff_cid = flagellar_blocks["coupling_id"]
+        if "tolerance_rtol" in flagellar_blocks:
+            eff_rtol = flagellar_blocks["tolerance_rtol"]
+    elif isinstance(flagellar_blocks, Sequence) and not isinstance(
+        flagellar_blocks, (str, bytes)
+    ):
+        if not flagellar_blocks:
+            raise ConfigError(
+                "live_session_invalid_propulsion: flagellar_blocks sequence must be non-empty"
+            )
+        rids_list: list[str] = []
+        bw_cols: list[np.ndarray] = []
+        ww_diag: list[float] = []
+        for idx, blk in enumerate(flagellar_blocks):
+            if not isinstance(blk, Mapping):
+                raise ConfigError(
+                    f"live_session_invalid_propulsion: flagellar_blocks[{idx}] must be a mapping"
+                )
+            rid = blk.get("rotor_id")
+            if type(rid) is not str or not rid:
+                raise ConfigError(
+                    f"live_session_invalid_propulsion: flagellar_blocks[{idx}].rotor_id must be a non-empty string"
+                )
+            raw_bw = blk.get("R_BW", blk.get("r_bw"))
+            raw_ww = blk.get("R_WW", blk.get("r_ww"))
+            if raw_bw is None or raw_ww is None:
+                raise ConfigError(
+                    f"live_session_invalid_propulsion: flagellar_blocks[{idx}] requires 'R_BW' and 'R_WW'"
+                )
+            if isinstance(raw_bw, (str, bytes)):
+                raise ConfigError(
+                    f"live_session_invalid_propulsion: flagellar_blocks[{idx}].R_BW must be a 1D finite length-6 vector"
+                )
+            raw_bw_obj = np.asarray(raw_bw)
+            if raw_bw_obj.ndim != 1 or raw_bw_obj.shape != (6,):
+                raise ConfigError(
+                    f"live_session_invalid_propulsion: flagellar_blocks[{idx}].R_BW must have 1D shape (6,) (got {raw_bw_obj.shape})"
+                )
+            if raw_bw_obj.dtype == bool or any(isinstance(v, bool) for v in raw_bw_obj.tolist()):
+                raise ConfigError(
+                    f"live_session_invalid_propulsion: flagellar_blocks[{idx}].R_BW entries must be finite reals"
+                )
+            try:
+                bw_arr = np.asarray(raw_bw_obj, dtype=np.float64)
+            except (TypeError, ValueError) as exc:
+                raise ConfigError(
+                    f"live_session_invalid_propulsion: flagellar_blocks[{idx}].R_BW must contain finite reals"
+                ) from exc
+            if not np.all(np.isfinite(bw_arr)):
+                raise ConfigError(
+                    f"live_session_invalid_propulsion: flagellar_blocks[{idx}].R_BW must be a finite length-6 vector"
+                )
+            ww_val = _positive_real(
+                raw_ww, f"flagellar_blocks[{idx}].R_WW", prefix="live_session_invalid_propulsion"
+            )
+            raw_extra = blk.get("R_BB_extra", blk.get("r_bb_extra"))
+            if raw_extra is not None:
+                r_bb = r_bb + _parse_real_matrix_2d(
+                    raw_extra, 6, 6, f"flagellar_blocks[{idx}].R_BB_extra"
+                )
+            rids_list.append(rid)
+            bw_cols.append(bw_arr)
+            ww_diag.append(ww_val)
+        rids = _parse_rotor_ids_tuple(rids_list, "flagellar_blocks.rotor_ids")
+        g = len(rids)
+        r_bw = np.column_stack(bw_cols)
+        r_ww = np.diag(np.asarray(ww_diag, dtype=np.float64))
+    else:
+        raise ConfigError(
+            "live_session_invalid_propulsion: flagellar_blocks must be a mapping or sequence of mappings"
+        )
+
+    mat = np.zeros((6 + g, 6 + g), dtype=np.float64)
+    mat[:6, :6] = r_bb
+    mat[:6, 6:] = r_bw
+    mat[6:, :6] = r_bw.T
+    mat[6:, 6:] = r_ww
+    return GrandResistanceCoupling(
+        rotor_ids=rids,
+        matrix_si=mat,
+        coupling_id=eff_cid,
+        tolerance_rtol=eff_rtol,
+    )
 
 
 PropulsionCoupling = GrandResistanceCoupling | PropulsionMobilityCoupling
@@ -851,6 +1054,56 @@ def _reconstruct_history_from_spec(
     return history
 
 
+def _extract_cell_growth(
+    spec: SimulationSpec,
+) -> tuple[Any, growth_op_mod.CellGrowthDeclaration, tuple[growth_op_mod.CellGrowthSchedule, ...]] | None:
+    if not isinstance(spec.model, composite_spec.CompositeModel):
+        return None
+    for op, decl, sched in composite_spec.entries(spec):
+        if op.LAW_ID == growth_op_mod.LAW_ID:
+            return op, decl, sched
+    return None
+
+
+def _reconstruct_growth_history(
+    declaration: growth_op_mod.CellGrowthDeclaration,
+    schedules: tuple[growth_op_mod.CellGrowthSchedule, ...],
+    start_time: float,
+    dt: float,
+) -> list[LiveGrowthRateSnapshot]:
+    times: set[float] = {0.0}
+    for s in schedules:
+        for c in s.changes:
+            if c.time <= start_time or clock_instants.same_instant(c.time, start_time):
+                times.add(float(c.time))
+    ordered = sorted(times)
+    sched_by_cell = {s.cell_id: s for s in schedules}
+    history: list[LiveGrowthRateSnapshot] = []
+    for idx_t, t_val in enumerate(ordered):
+        vols: dict[str, float] = {}
+        areas: dict[str, float] = {}
+        for c in declaration.cells:
+            vr, ar = growth_op_mod.rates_at(sched_by_cell[c.cell_id], t_val)
+            vols[c.cell_id] = _norm_zero(float(vr))
+            areas[c.cell_id] = _norm_zero(float(ar))
+        step_k = int(round(t_val / dt)) if dt > 0.0 else 0
+        is_change = (
+            idx_t == 0
+            or vols != dict(history[-1].volume_rates_pL_per_s)
+            or areas != dict(history[-1].area_rates_m2_per_s)
+        )
+        history.append(
+            LiveGrowthRateSnapshot(
+                time=float(t_val),
+                step_index=step_k,
+                volume_rates_pL_per_s=MappingProxyType(vols),
+                area_rates_m2_per_s=MappingProxyType(areas),
+                is_rate_change=is_change,
+            )
+        )
+    return history
+
+
 def _extract_continuum_field(
     spec: SimulationSpec,
 ) -> tuple[Any, cfe.ContinuumFieldDeclaration, cfe.TrajectorySchedule] | None:
@@ -1107,6 +1360,7 @@ class LiveMotorSession:
         live_resistance: bool | Literal["auto"] = "auto",
         live_drag: bool | Literal["auto"] = "auto",
         live_ports: bool | Literal["auto"] = "auto",
+        live_growth: bool | Literal["auto"] = "auto",
         propulsion: Mapping[str, PropulsionCoupling] | None = None,
         checkpoint: Checkpoint | None = None,
     ) -> None:
@@ -1118,6 +1372,7 @@ class LiveMotorSession:
         req_res = _capability_flag(live_resistance, "live_resistance")
         req_drag = _capability_flag(live_drag, "live_drag")
         req_ports = _capability_flag(live_ports, "live_ports")
+        req_growth = _capability_flag(live_growth, "live_growth")
 
         validated = windows._validate_simulation_spec(spec)
         declaration = _extract_rotor_declaration(validated)
@@ -1237,6 +1492,35 @@ class LiveMotorSession:
             else:  # "auto"
                 enable_ports = not has_future_waypoints
 
+        # Resolve FR-65 Phase A1 live_growth capability against cell_growth@1.
+        growth_entry_init = _extract_cell_growth(validated)
+        if growth_entry_init is None:
+            if req_growth is True:
+                raise ConfigError(
+                    "live_session_capability_unavailable: live_growth=True requires "
+                    f"{growth_op_mod.LAW_ID}"
+                )
+            enable_growth = False
+        else:
+            _, _, growth_sched_init = growth_entry_init
+            has_future_growth = any(
+                c.time > start_time and not clock_instants.same_instant(c.time, start_time)
+                for s in growth_sched_init
+                for c in s.changes
+            )
+            if req_growth is False:
+                enable_growth = False
+            elif req_growth is True:
+                if has_future_growth:
+                    raise ConfigError(
+                        "live_session_future_growth_schedule: input spec declares offline "
+                        f"{growth_op_mod.CONTROLS_KEY} changes strictly after start_time={start_time!r} s; "
+                        "pass live_growth=False for prescribed growth schedules or omit future changes"
+                    )
+                enable_growth = True
+            else:  # "auto"
+                enable_growth = not has_future_growth
+
         base_spec = _normalize_spec_capabilities(
             validated,
             declaration,
@@ -1301,7 +1585,19 @@ class LiveMotorSession:
         self._live_resistance: bool = enable_res
         self._live_drag: bool = enable_drag
         self._live_ports: bool = enable_ports
+        self._live_growth: bool = enable_growth
         self._fixed_dt_operators: tuple[str, ...] = _fixed_dt_operators(base_spec)
+
+        # FR-65 Phase A1 cell_growth@1 metadata.
+        growth_entry = _extract_cell_growth(base_spec)
+        self._has_cell_growth: bool = growth_entry is not None
+        self._growth_op: Any = growth_entry[0] if growth_entry is not None else None
+        self._growth_decl: growth_op_mod.CellGrowthDeclaration | None = (
+            growth_entry[1] if growth_entry is not None else None
+        )
+        self._growth_schedule: tuple[growth_op_mod.CellGrowthSchedule, ...] | None = (
+            growth_entry[2] if growth_entry is not None else None
+        )
 
         # FR-88 continuum field, reactions, and proton-buffer metadata.
         field_entry = _extract_continuum_field(base_spec)
@@ -1464,6 +1760,36 @@ class LiveMotorSession:
                     self._current_port_pos, ckpt.time
                 )
 
+        # Reconstruct FR-65 Phase A1 live growth history & overlay.
+        self._growth_cell_ids: tuple[str, ...] = (
+            tuple(c.cell_id for c in self._growth_decl.cells)
+            if self._growth_decl is not None
+            else ()
+        )
+        self._growth_cells_by_id: dict[str, growth_op_mod.GrowingCell] = (
+            {c.cell_id: c for c in self._growth_decl.cells}
+            if self._growth_decl is not None
+            else {}
+        )
+        self._growth_cell_slot_by_id: dict[str, int] = {
+            cid: self._cell_ids.index(cid) for cid in self._growth_cell_ids
+        }
+        self._growth_history: list[LiveGrowthRateSnapshot] = []
+        self._current_growth_vol_rates: dict[str, float] = {}
+        self._current_growth_area_rates: dict[str, float] = {}
+        self._growth_overlay: dict[str, np.ndarray] = {}
+        if self._growth_decl is not None and self._growth_schedule is not None:
+            g_hist = _reconstruct_growth_history(
+                self._growth_decl, self._growth_schedule, ckpt.time, self.dt
+            )
+            self._growth_history = g_hist
+            self._current_growth_vol_rates = dict(g_hist[-1].volume_rates_pL_per_s)
+            self._current_growth_area_rates = dict(g_hist[-1].area_rates_m2_per_s)
+            if self._live_growth:
+                self._growth_overlay = self._assemble_growth_overlay(
+                    self._current_growth_vol_rates, self._current_growth_area_rates
+                )
+
         # Validate optional propulsion couplings against initial active physical loads.
         self._propulsion: Mapping[str, PropulsionCoupling] = MappingProxyType({})
         if propulsion is not None:
@@ -1471,7 +1797,7 @@ class LiveMotorSession:
                 propulsion, self._current_resistance, self._current_drag
             )
 
-        self._verify_control_domain(self._rotor_overlay | self._port_overlay, ckpt.time)
+        self._verify_control_domain(self._combined_overlay(), ckpt.time)
 
     # ------------------------------------------------------------------ lifecycle & properties
 
@@ -1630,23 +1956,89 @@ class LiveMotorSession:
         return MappingProxyType({pid: self._cumulative_reflections[pid] for pid in self._port_ids})
 
     @property
+    def has_cell_growth(self) -> bool:
+        return self._has_cell_growth
+
+    @property
+    def growth_cell_ids(self) -> tuple[str, ...]:
+        return self._growth_cell_ids
+
+    @property
+    def current_growth_rates(self) -> LiveGrowthRateSnapshot | None:
+        if not self._has_cell_growth:
+            return None
+        if self._live_growth:
+            return self._growth_history[-1]
+        assert self._growth_decl is not None and self._growth_schedule is not None
+        sched_by_cell = {s.cell_id: s for s in self._growth_schedule}
+        vols: dict[str, float] = {}
+        areas: dict[str, float] = {}
+        for c in self._growth_decl.cells:
+            vr, ar = growth_op_mod.rates_at(sched_by_cell[c.cell_id], self.time)
+            vols[c.cell_id] = _norm_zero(float(vr))
+            areas[c.cell_id] = _norm_zero(float(ar))
+        return LiveGrowthRateSnapshot(
+            time=self.time,
+            step_index=self.step_index,
+            volume_rates_pL_per_s=MappingProxyType(vols),
+            area_rates_m2_per_s=MappingProxyType(areas),
+            is_rate_change=False,
+        )
+
+    @property
+    def growth_rate_history(self) -> tuple[LiveGrowthRateSnapshot, ...]:
+        if not self._has_cell_growth:
+            return ()
+        return tuple(self._growth_history)
+
+    @property
     def propulsion_couplings(self) -> Mapping[str, PropulsionCoupling]:
         return self._propulsion
 
     @property
     def capabilities(self) -> Mapping[str, bool]:
-        return MappingProxyType(
-            {
-                "direction": self._live_direction,
-                "resistance": self._live_resistance,
-                "drag": self._live_drag,
-                "torque": any(r.external_source is not None for r in self._declaration.rotors),
-                "locked": True,
-                "ports": self._live_ports,
-            }
-        )
+        caps: dict[str, bool] = {
+            "direction": self._live_direction,
+            "resistance": self._live_resistance,
+            "drag": self._live_drag,
+            "torque": any(r.external_source is not None for r in self._declaration.rotors),
+            "locked": True,
+            "ports": self._live_ports,
+        }
+        if self._has_cell_growth:
+            caps["growth"] = self._live_growth
+        return MappingProxyType(caps)
 
     # ------------------------------------------------------------------ control assembly helpers
+
+    def _combined_overlay(self) -> dict[str, np.ndarray]:
+        if not self._port_overlay and not self._growth_overlay:
+            return self._rotor_overlay
+        out = dict(self._rotor_overlay)
+        if self._port_overlay:
+            out.update(self._port_overlay)
+        if self._growth_overlay:
+            out.update(self._growth_overlay)
+        return out
+
+    def _assemble_growth_overlay(
+        self,
+        volume_rates_pL_per_s: Mapping[str, float],
+        area_rates_m2_per_s: Mapping[str, float],
+    ) -> dict[str, np.ndarray]:
+        cap = int(self._base_spec.execution.capacity)
+        v_arr = np.zeros(cap, dtype=np.float64)
+        a_arr = np.zeros(cap, dtype=np.float64)
+        for cid in self._growth_cell_ids:
+            slot = self._growth_cell_slot_by_id[cid]
+            v_arr[slot] = _norm_zero(float(volume_rates_pL_per_s[cid]))
+            a_arr[slot] = _norm_zero(float(area_rates_m2_per_s[cid]))
+        v_arr.setflags(write=False)
+        a_arr.setflags(write=False)
+        return {
+            "growth_volume_rate_pL_s": v_arr,
+            "growth_area_rate_m2_s": a_arr,
+        }
 
     def _assemble_port_overlay(
         self, positions_m: Mapping[str, tuple[float, float, float]], at_time: float
@@ -1717,7 +2109,7 @@ class LiveMotorSession:
     def _build_control_row(
         self, at_time: float, *, overlay: Mapping[str, np.ndarray] | None = None
     ) -> Any:
-        ov = (self._rotor_overlay | self._port_overlay) if overlay is None else overlay
+        ov = self._combined_overlay() if overlay is None else overlay
         idx = int(np.searchsorted(self._base_clock, at_time, side="right") - 1)
         idx = max(0, min(idx, len(self._base_clock) - 1))
         fields = [
@@ -1729,11 +2121,7 @@ class LiveMotorSession:
     def _build_controls_batch(
         self, times: np.ndarray, *, overlay: Mapping[str, np.ndarray] | None = None
     ) -> Any:
-        ov = (
-            ((self._rotor_overlay | self._port_overlay) if self._port_overlay else self._rotor_overlay)
-            if overlay is None
-            else overlay
-        )
+        ov = self._combined_overlay() if overlay is None else overlay
         t_arr = np.asarray(times, dtype=np.float64)
         n = len(t_arr)
         idx = np.searchsorted(self._base_clock, t_arr, side="right") - 1
@@ -1774,11 +2162,7 @@ class LiveMotorSession:
         else:
             padded_steps = chunk_steps
 
-        ov = (
-            (self._rotor_overlay | self._port_overlay)
-            if self._port_overlay
-            else self._rotor_overlay
-        )
+        ov = self._combined_overlay()
         t0 = float(chunk_times_start[0])
         base_idx = bisect_right(self._base_clock_tuple, t0) - 1
         base_idx = max(0, min(base_idx, len(self._base_clock_tuple) - 1))
@@ -1908,6 +2292,14 @@ class LiveMotorSession:
                 raise ConfigError(
                     "live_session_control_domain_invalid: staged live continuum field control row "
                     "failed continuum_field_exchange.control_valid validation"
+                )
+        if self._growth_op is not None:
+            with np.errstate(all="ignore"):
+                growth_ok = bool(self._growth_op.control_valid(ctrl_row, self._host_layout, xp=np))
+            if not growth_ok:
+                raise ConfigError(
+                    "live_session_control_domain_invalid: staged live cell growth control row "
+                    "failed cell_growth.control_valid validation"
                 )
 
     def _validate_propulsion_against_loads(
@@ -2461,7 +2853,9 @@ class LiveMotorSession:
         # Adviser Amendment 2: enforce GrandResistanceCoupling consistency on EVERY load setter.
         if self._propulsion:
             self._validate_propulsion_against_loads(self._propulsion, new_res, new_drag)
-        self._verify_control_domain(new_overlay | self._port_overlay, self.time)
+        self._verify_control_domain(
+            new_overlay | self._port_overlay | self._growth_overlay, self.time
+        )
         return self._commit_rotor_update(
             new_dirs, new_res, new_drag, new_torque, new_locked, new_overlay
         )
@@ -2815,10 +3209,123 @@ class LiveMotorSession:
         new_pos_dict, snap, new_port_overlay, new_wraps, new_refs = self._prepare_port_update(
             positions, boundary_mode=boundary_mode, wall_margin_m=wall_margin_m
         )
-        self._verify_control_domain(self._rotor_overlay | new_port_overlay, self.time)
+        self._verify_control_domain(
+            self._rotor_overlay | new_port_overlay | self._growth_overlay, self.time
+        )
         return self._commit_port_update(
             new_pos_dict, snap, new_port_overlay, new_wraps, new_refs
         )
+
+    def _prepare_growth_update(
+        self, growth_rates: Mapping[str, Any]
+    ) -> tuple[dict[str, float], dict[str, float], LiveGrowthRateSnapshot, dict[str, np.ndarray]]:
+        if not self._has_cell_growth:
+            raise ConfigError(
+                f"live_session_capability_unavailable: growth_rates requires {growth_op_mod.LAW_ID}"
+            )
+        if not self._live_growth:
+            raise ConfigError(
+                "live_session_capability_disabled: live_growth is disabled on this session"
+            )
+        if not isinstance(growth_rates, Mapping) or not growth_rates:
+            raise ConfigError(
+                "live_session_invalid_control: growth_rates must be a non-empty mapping keyed by cell_id"
+            )
+        new_vols = dict(self._current_growth_vol_rates)
+        new_areas = dict(self._current_growth_area_rates)
+        for cid, entry in growth_rates.items():
+            if cid not in self._growth_cells_by_id:
+                raise ConfigError(
+                    f"live_session_invalid_control: growth_rates names undeclared growing cell {cid!r}"
+                )
+            cell_decl = self._growth_cells_by_id[cid]
+            if isinstance(entry, Mapping):
+                unknown = set(entry) - {"volume_rate_pL_per_s", "area_rate_m2_per_s"}
+                if unknown or not entry:
+                    raise ConfigError(
+                        f"live_session_invalid_control: growth_rates[{cid!r}] keys must be a "
+                        f"non-empty subset of ('volume_rate_pL_per_s', 'area_rate_m2_per_s'); "
+                        f"unknown={sorted(unknown)}"
+                    )
+                if "volume_rate_pL_per_s" in entry:
+                    vr = _finite_real(
+                        entry["volume_rate_pL_per_s"], f"growth_rates[{cid!r}].volume_rate_pL_per_s"
+                    )
+                    if vr < 0.0:
+                        raise ConfigError(
+                            f"live_session_invalid_control: negative volume_rate_pL_per_s ({vr}) "
+                            f"for cell {cid!r} is refused"
+                        )
+                    new_vols[cid] = _norm_zero(vr)
+                if "area_rate_m2_per_s" in entry:
+                    ar = _finite_real(
+                        entry["area_rate_m2_per_s"], f"growth_rates[{cid!r}].area_rate_m2_per_s"
+                    )
+                    if ar < 0.0:
+                        raise ConfigError(
+                            f"live_session_invalid_control: negative area_rate_m2_per_s ({ar}) "
+                            f"for cell {cid!r} is refused"
+                        )
+                    if ar > 0.0 and cell_decl.area_coupling != growth_op_mod.AREA_COUPLING_EXPLICIT:
+                        raise ConfigError(
+                            f"live_session_invalid_control: cell {cid!r} cannot set positive "
+                            f"area_rate_m2_per_s with area_coupling={cell_decl.area_coupling!r}"
+                        )
+                    if ar > 0.0 and not cell_decl.patches:
+                        raise ConfigError(
+                            f"live_session_invalid_control: cell {cid!r} has no patches for "
+                            "positive area_rate_m2_per_s"
+                        )
+                    new_areas[cid] = _norm_zero(ar)
+            else:
+                vr = _finite_real(entry, f"growth_rates[{cid!r}]")
+                if vr < 0.0:
+                    raise ConfigError(
+                        f"live_session_invalid_control: negative volume_rate_pL_per_s ({vr}) "
+                        f"for cell {cid!r} is refused"
+                    )
+                new_vols[cid] = _norm_zero(vr)
+
+        is_change = (
+            new_vols != self._current_growth_vol_rates
+            or new_areas != self._current_growth_area_rates
+        )
+        snap = LiveGrowthRateSnapshot(
+            time=self.time,
+            step_index=self.step_index,
+            volume_rates_pL_per_s=MappingProxyType(dict(new_vols)),
+            area_rates_m2_per_s=MappingProxyType(dict(new_areas)),
+            is_rate_change=is_change,
+        )
+        new_ov = self._assemble_growth_overlay(new_vols, new_areas)
+        return new_vols, new_areas, snap, new_ov
+
+    def _commit_growth_update(
+        self,
+        new_vols: dict[str, float],
+        new_areas: dict[str, float],
+        snap: LiveGrowthRateSnapshot,
+        new_overlay: dict[str, np.ndarray],
+    ) -> LiveGrowthRateSnapshot:
+        self._current_growth_vol_rates = new_vols
+        self._current_growth_area_rates = new_areas
+        self._growth_overlay = new_overlay
+        if self._growth_history and clock_instants.same_instant(
+            self._growth_history[-1].time, snap.time
+        ):
+            self._growth_history[-1] = snap
+        else:
+            self._growth_history.append(snap)
+        return snap
+
+    def set_growth_rates(
+        self, growth_rates: Mapping[str, Any]
+    ) -> LiveGrowthRateSnapshot:
+        """Atomically validate and stage updated cell-growth rates from `self.time` onward."""
+        self._require_open()
+        new_vols, new_areas, snap, new_ov = self._prepare_growth_update(growth_rates)
+        self._verify_control_domain(self._rotor_overlay | self._port_overlay | new_ov, self.time)
+        return self._commit_growth_update(new_vols, new_areas, snap, new_ov)
 
     def set_propulsion_couplings(
         self, propulsion: Mapping[str, PropulsionCoupling]
@@ -2843,13 +3350,15 @@ class LiveMotorSession:
         boundary_mode: str | Sequence[str] = "strict",
         wall_margin_m: Sequence[float] | np.ndarray = (0.0, 0.0, 0.0),
         propulsion: Mapping[str, PropulsionCoupling] | None = None,
+        growth_rates: Mapping[str, Any] | None = None,
     ) -> LiveControlUpdateResult:
-        """Atomically validate and stage combined rotor controls, continuum port positions, and/or
-        propulsion couplings from `self.time` onward.
+        """Atomically validate and stage combined rotor controls, continuum port positions,
+        cell-growth rates, and/or propulsion couplings from `self.time` onward.
 
-        Strong exception guarantee: validates all rotor controls, port positions, `GrandResistanceCoupling`
-        Schur-complement consistency against candidate `(coupling_resistance, drag)`, and combined
-        `control_domain` / `control_valid` checks BEFORE mutating any attribute on `self`.
+        Strong exception guarantee: validates all rotor controls, port positions, growth rates,
+        `GrandResistanceCoupling` Schur-complement consistency against candidate
+        `(coupling_resistance, drag)`, and combined `control_domain` / `control_valid` checks
+        BEFORE mutating any attribute on `self`.
         """
         self._require_open()
         if coupling_per is not None and coupling_resistance is None:
@@ -2862,10 +3371,12 @@ class LiveMotorSession:
         )
         has_ports = port_positions is not None
         has_propulsion = propulsion is not None
-        if not (has_rotor or has_ports or has_propulsion):
+        has_growth = growth_rates is not None
+        if not (has_rotor or has_ports or has_propulsion or has_growth):
             raise ConfigError(
                 "live_session_empty_control_update: supply at least one of directions, "
-                "coupling_resistance, drag, torque, locked, port_positions, or propulsion"
+                "coupling_resistance, drag, torque, locked, port_positions, propulsion, or "
+                "growth_rates"
             )
 
         if has_rotor:
@@ -2899,6 +3410,17 @@ class LiveMotorSession:
             new_wraps = self._cumulative_wraps
             new_refs = self._cumulative_reflections
 
+        if has_growth:
+            assert growth_rates is not None
+            new_g_vols, new_g_areas, growth_snap, new_growth_ov = self._prepare_growth_update(
+                growth_rates
+            )
+        else:
+            new_g_vols = self._current_growth_vol_rates
+            new_g_areas = self._current_growth_area_rates
+            growth_snap = None
+            new_growth_ov = self._growth_overlay
+
         if has_propulsion:
             cand_propulsion = self._validate_propulsion_map(propulsion, new_res, new_drag)
         else:
@@ -2906,7 +3428,7 @@ class LiveMotorSession:
                 self._validate_propulsion_against_loads(self._propulsion, new_res, new_drag)
             cand_propulsion = self._propulsion
 
-        self._verify_control_domain(new_rotor_ov | new_port_ov, self.time)
+        self._verify_control_domain(new_rotor_ov | new_port_ov | new_growth_ov, self.time)
 
         # Atomic commit.
         rotor_snap = (
@@ -2921,9 +3443,16 @@ class LiveMotorSession:
             if has_ports and port_snap is not None
             else None
         )
+        committed_growth_snap = (
+            self._commit_growth_update(new_g_vols, new_g_areas, growth_snap, new_growth_ov)
+            if has_growth and growth_snap is not None
+            else None
+        )
         if has_propulsion:
             self._propulsion = cand_propulsion
-        return LiveControlUpdateResult(rotors=rotor_snap, ports=committed_port_snap)
+        return LiveControlUpdateResult(
+            rotors=rotor_snap, ports=committed_port_snap, growth=committed_growth_snap
+        )
 
     # ------------------------------------------------------------------ zero-anchored time grid
 
@@ -3759,8 +4288,16 @@ class LiveMotorSession:
             )
 
         p = self._host_layout
-        grid = np.asarray(self._checkpoint.state.field_amount_fmol, dtype=np.float64)
-        _, nz, ny, nx = grid.shape
+        is_increment = hasattr(self._checkpoint.state, "field_amount_increment_fmol")
+        if is_increment:
+            d_grid = np.asarray(
+                self._checkpoint.state.field_amount_increment_fmol, dtype=np.float64
+            )
+            n_base = np.asarray(p.field_baseline_amount_fmol, dtype=np.float64)
+            _, nz, ny, nx = d_grid.shape
+        else:
+            grid = np.asarray(self._checkpoint.state.field_amount_fmol, dtype=np.float64)
+            _, nz, ny, nx = grid.shape
         shape_xyz = (nx, ny, nz)
         n_vox = nz * ny * nx
         k_st = int(self._checkpoint.state.field_anchored_voxels.shape[1])
@@ -3777,7 +4314,7 @@ class LiveMotorSession:
             xp=np,
         )
         if isinstance(self._field_op, cfe.BufferedContinuumFieldExchange):
-            # Exact arithmetic of continuum_field_exchange.py:apply_event_buffered (L3403-3427).
+            # Exact arithmetic of continuum_field_exchange.py:apply_event_buffered / apply_event_increment.
             if bool(p.field_enforce_disjoint) and bool(cg.footprints_overlap(idx, w, xp=np)):
                 raise ConfigError(
                     "live_session_overlapping_ports_disjoint_mode: candidate positions overlap "
@@ -3790,8 +4327,14 @@ class LiveMotorSession:
                     "or out-of-range Law A* overlap partition sigma_p"
                 )
             sigma = np.asarray(sigma_raw, dtype=np.float64)
-            n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
-            c_tot_in = n_in / (sigma[None, :] * p.field_voxel_volume_pL)
+            if is_increment:
+                n_in, delta_samp = cg.sample_ports_partitioned_increment(
+                    d_grid, n_base, idx, w, sigma, xp=np
+                )
+                c_tot_in = (n_base[:, None] + delta_samp) / p.field_voxel_volume_pL
+            else:
+                n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
+                c_tot_in = n_in / (sigma[None, :] * p.field_voxel_volume_pL)
             if not (
                 bool(np.all(np.isfinite(n_in) & (n_in > 0.0)))
                 and bool(np.all(np.isfinite(c_tot_in) & (c_tot_in > 0.0)))
@@ -3827,8 +4370,13 @@ class LiveMotorSession:
                     "in overlap_mode='disjoint_only'"
                 )
             sigma = np.ones((len(self._port_ids),), dtype=np.float64)
-            n_in = cg.sample_ports(grid, idx, w, xp=np)
-            c_sample = n_in / p.field_voxel_volume_pL
+            if is_increment:
+                delta_samp = cg.sample_ports_increment(d_grid, idx, w, xp=np)
+                n_in = n_base[:, None] + delta_samp
+                c_sample = n_in / p.field_voxel_volume_pL
+            else:
+                n_in = cg.sample_ports(grid, idx, w, xp=np)
+                c_sample = n_in / p.field_voxel_volume_pL
         else:
             # Exact arithmetic of continuum_field_exchange.py:1756-1765 (Adviser Amendment 2).
             sigma_raw, _ = cg.compute_overlap_partitions(idx, w, n_vox, xp=np)
@@ -3838,8 +4386,14 @@ class LiveMotorSession:
                     "or out-of-range Law A* overlap partition sigma_p"
                 )
             sigma = np.asarray(sigma_raw, dtype=np.float64)
-            n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
-            c_sample = n_in / (sigma[None, :] * p.field_voxel_volume_pL)
+            if is_increment:
+                n_in, delta_samp = cg.sample_ports_partitioned_increment(
+                    d_grid, n_base, idx, w, sigma, xp=np
+                )
+                c_sample = (n_base[:, None] + delta_samp) / p.field_voxel_volume_pL
+            else:
+                n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
+                c_sample = n_in / (sigma[None, :] * p.field_voxel_volume_pL)
 
         proton_row = self._declared_proton_row()
         if proton_row is not None and proton_row in self._field_species_ids:
@@ -4193,6 +4747,40 @@ class LiveMotorSession:
             out[transporter.ROTOR_COUPLING_SCHEDULE_KEY] = rcc_entries
         return out
 
+    def export_growth_controls(self) -> list[dict[str, Any]]:
+        """Export realized live cell-growth rate history in standard `growth_controls` schema."""
+        if not self._has_cell_growth or self._growth_decl is None:
+            raise ConfigError(
+                f"live_session_capability_unavailable: export_growth_controls requires {growth_op_mod.LAW_ID}"
+            )
+        if not self._live_growth:
+            assert self._growth_schedule is not None
+            return growth_op_mod.controls_to_dict(self._growth_schedule)[growth_op_mod.CONTROLS_KEY]
+        out: list[dict[str, Any]] = []
+        history = self._growth_history
+        for cell_decl in self._growth_decl.cells:
+            cid = cell_decl.cell_id
+            pts: list[tuple[float, float, float]] = [
+                (
+                    float(history[0].time),
+                    float(history[0].volume_rates_pL_per_s[cid]),
+                    float(history[0].area_rates_m2_per_s[cid]),
+                )
+            ]
+            for snap in history[1:]:
+                vr = float(snap.volume_rates_pL_per_s[cid])
+                ar = float(snap.area_rates_m2_per_s[cid])
+                if vr != pts[-1][1] or ar != pts[-1][2]:
+                    pts.append((float(snap.time), vr, ar))
+            sched_rows: list[dict[str, Any]] = []
+            for t_val, vr, ar in pts:
+                row: dict[str, Any] = {"time": t_val, "volume_rate_pL_per_s": vr}
+                if cell_decl.area_coupling == growth_op_mod.AREA_COUPLING_EXPLICIT and ar != 0.0:
+                    row["area_rate_m2_per_s"] = ar
+                sched_rows.append(row)
+            out.append({"cell_id": cid, "schedule": sched_rows})
+        return out
+
     def export_replay_spec(
         self,
         *,
@@ -4239,6 +4827,8 @@ class LiveMotorSession:
             exp.pop(transporter.ROTOR_COUPLING_SCHEDULE_KEY, None)
         if self._live_ports:
             exp[cfe.TRAJECTORIES_KEY] = self.export_continuum_trajectories()
+        if self._live_growth:
+            exp[growth_op_mod.CONTROLS_KEY] = self.export_growth_controls()
 
         if observation_times is None:
             filtered = [float(t) for t in exp.get("observation_times", ()) if float(t) <= target_end]
@@ -4285,6 +4875,7 @@ class LiveMotorSession:
         *,
         policy: WindowPolicy = DEFAULT_POLICY,
         live_ports: bool | Literal["auto"] = "auto",
+        live_growth: bool | Literal["auto"] = "auto",
         propulsion: Mapping[str, PropulsionCoupling] | None = None,
     ) -> LiveMotorSession:
         """Restore a `LiveMotorSession` from a standard schema-v1 snapshot directory (no D239
@@ -4304,6 +4895,7 @@ class LiveMotorSession:
             live_resistance=bool(declaration.scheduled_resistance),
             live_drag=bool(declaration.scheduled_drag),
             live_ports=live_ports,
+            live_growth=live_growth,
             propulsion=propulsion,
             checkpoint=saved.checkpoint,
         )
@@ -4316,6 +4908,7 @@ __all__ = [
     "LiveExtentsReadout",
     "LiveFieldReadout",
     "LiveFieldSample",
+    "LiveGrowthRateSnapshot",
     "LiveMotorSession",
     "LivePortPositionSnapshot",
     "LiveRotorControlSnapshot",
@@ -4324,4 +4917,6 @@ __all__ = [
     "PortBoundaryMapping",
     "PropulsionCoupling",
     "PropulsionMobilityCoupling",
+    "spherocylinder_body_resistance_si",
+    "spherocylinder_grand_resistance",
 ]

@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-13 UTC (post-D500).
+Last updated: 2026-12-13 UTC (post-D504).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D500; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D504; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-13 (D500)
+## Active tracks as of 2026-12-13 (D504)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -29,12 +29,31 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A4:** Landed (`6b82af179`).
 - **Spatial replay v2 revision `2.0` (`@3` / `3.0.0`, recorder `0.4.0`, `da7a19d4f`, tag `spatial-replay-v2-rev20-landed-2026-12-11`; D499), `visualizer` follow-up (`1088dbab1`), & 3D continuum replay exporter (`cbc5b97e5`; D500) — LANDED ON `main` (D458–D494, D499–D500):**
   Breaking revision `2.0` (`@3`, `schema_version 3.0.0`, recorder `0.4.0`, refusing `@2` packages) landed at `da7a19d4f` (`tag spatial-replay-v2-rev20-landed-2026-12-11`, `60/60` automated Node parity in `gate.sh`, Milestone 0 re-recorded from a clean frozen snapshot), followed by `1088dbab1` (Engine map/Laws library/cards at `7813b80b9`, public site replay packages, unlisted experiment links, view & reader speed rounds, `120 s` parity clock caps) and `cbc5b97e5` (pure-host zero-JAX `src/cells/records/continuum_replay.py`, public `MIT` Wave 2 Demo A driver `validation/spatial_replay/wave2_coupled_swimmers.py`, and `+4` pure-host D224 unit tests). Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
-- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`, `3e5d73939`, `c20be5a24`; D471, D480, D493, D494, D496, D498, D499):**
-  Merged through `16e93dadc` (`c20be5a24`, plus `c1f67d03f` at `3e5d73939`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`166`** verified claims (`63/166` with paired wet-lab evidence across `93` comparisons; **`75/75` standalone laws & `37/37` operators — 100% coverage**), covering FR-84 Phase 2b/2c, FR-88 `GrandResistance`, FR-89 `SaturableReaction` + `ReactionSpectralBound`, reservoir solvability, moving-port inventory across division, and field increment arithmetic.
+- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`, `3e5d73939`, `c20be5a24`, `67780b509`; D471, D480, D493, D494, D496, D498, D499, D501):**
+  Merged through `59ea2ea0c` (`67780b509`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`166`** verified claims (`63/166` with paired wet-lab evidence across `93` comparisons; **`75/75` standalone laws & `37/37` operators — 100% coverage**), now clearing both FR-89 extreme-range numerical failures after the published D499 CPU fix (`2fa76c45e`) alongside FR-84 Phase 2b/2c, FR-88 `GrandResistance`, reservoir solvability, moving-port inventory across division, and field increment arithmetic.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 13 December 2026
+
+- **Bug #1 landed — unused passive-exponential guard in `species_reactions.py` (`036747b85`, D504):**
+  - Masks unused passive exponentials (`passive_active = net.passive & (net.passive_scale > 0.0)`, zero-`exp` `end_affinity`, preserving `-0.0` D148 signed-zero parity on `reactions_idle`) in `src/cells/operators/species_reactions.py`, eliminating overflow warnings and `0 * inf = NaN` corruption on driven-only (`k_passive == 0`) or switched-off (`multiplier == 0`) passive routes at `+1400 RT` (Round 2 review `APPROVE`, `+1` ID in `tests/unit/test_species_reactions.py`, `0` new test files).
+  - **[Solo Lane A full `src/` gate](/mnt/workspaces/Cells/gate-bug1-20261213/out/gate.log) PASS (`done = 0`, `32.9 min`, `PRELOCK=lane`, exact tree `ef9f80efc477`):** `ruff` 0 (`2` files), IDs `12,308 → 12,309` (`+1`), prelock `8/8` (`163 s`), `crossrev` `8/11` identical + `3/11` exact match to `14` declared `LocalSpeciesReactions` `.checked_step.txt` JAXPRs (`226 s`), Tiers 1+2 `527/527` `0 changed` (`1,384 s`), G1 `113/113` equal (`200 s`), cold `0`, privacy `0/0/0/0`.
+
+- **Engine Stack 2 landed — FR-65/FR-73 Phase A1 `cells.operator.cell_growth@1` (`065a51bc6`) and public frozen-snapshot Demo A Spatial Replay v2 package (`d87680e85`) (D503):**
+  - **FR-65/FR-73 Phase A1 (`6b252ede5` → `065a51bc6`, `18` files, `0` new test files):** adds `cells.operator.cell_growth@1` (rod/sphere/explicit continuous growth, buffered/unbuffered $\Psi_{\text{cell}}$ closure on representable stored endpoints closing Lean Finding 2 with `cell_growth_accounting.py` exit `0`, Mode 1/Mode 2 capacitance relaxation with `Q_c + Q_o = 0`, `max_voxel_volume_fraction` supporting total & increment grids closing Lean Finding 1b, `species_common.check_volume_changers` scoped water-only by default with `cell_growth@1` opted in strictly for `local_species_reactions@1`, fail-closed `REFUSED` in `validation/regions/readouts.py`, and `LiveMotorSession` compile-once online growth & `spherocylinder_grand_resistance` drag scaling).
+  - **Demo A public package (`e913878ed` → `d87680e85`, `8` files, `760 KB`):** records `visualizer/tests/engine-packages/coupled-bioenergetic-swimmers/` (`MIT`, `"Coupled bioenergetic swimmers in a buffered 3D field"`, recorder `0.4.0`, `0` problems/`0` notes in both Python & Node validators) from clean frozen snapshot of `f4996e40f`.
+  - **[2-head Lane A full `src/` stack gate v3](/mnt/workspaces/Cells/stack-engine2-a1-bug1-demoa-20261213/out3/gate/gate.log) PASS (`done = 0`, `26.4 min`, `PRELOCK=lane`, exact trees `59dc68baa6c6`/`c9657cc2bb51`):** `ruff` 0 (`13` files), IDs `12,301 → 12,308` (`+7`), prelock `8/8` (`120 s`), `crossrev` `11/11` identical (`168 s`), Tiers 1+2 `527/527` `0 changed` (`1,127 s`), G1 `113/113` equal (`167 s`), cold `0`, privacy `0/0/0/0`.
+
+- **Engine Stack 1 landed — FR-84 Phase 2d increment grid (`851c4feb9`), FR-65/FR-73 Phases A0 & A2 (`e0366122e`), and FR-91 liquid replacement beside site internalisation (`3874113c8`) (D502):**
+  - **FR-84 Phase 2d (`683755254` → `851c4feb9`, `16` files, `0` new test files):** opt-in `grid.storage_mode = "increment"` + `baseline_concentration_mM` (`MOVING_FIELD_EXCHANGE_INCREMENT_GRID_DESIGN.md`), pure-host increment reconstruction in `continuum_replay.py` & `wave2_coupled_swimmers.py`, widened centered split-log guard closing Lean Findings 1a & 3 (`field_increment_native.py` & `field_increment.py` exit `0`, `17/17` NumPy & JAX CPU), `27` audited A7 sites, lifting the `55,000 mM Water` 1-ULP ceiling (`2.57e-14 pJ` / `3.31e-23 fmol` at `V_vox = 1 pL`).
+  - **FR-65/FR-73 Phases A0 & A2 (`d908c0e6a` incl. `1c8cbd2c1` → `e0366122e`, `17` files, `0` new test files):** grounded-finite & $O(N)$ diagonal multi-gauge field refresh lifting `FIELD_INPUT_NODE_CAP = 64`, shared arbitrary-$\sigma > 0$ `buffered_volume_gauge.py` (Lean `volume_gauge.py` PASS), `GROWTH_DIVISION_MOVING_FIELD_DESIGN.md`, dynamic `view.membrane_area` osmotic conductance, and opt-in `buffered_osmolarity: true` on `ideal_osmosis_linear_compliance_water@1` (`2` audited A7 sites).
+  - **FR-91 (`2559c37ad` → `3874113c8`, `5` files, `0` new test files):** fail-closed events-only equal-volume `liquid_routing@1` replacement beside outward-patch neutral-ligand `site_occupancy@1` internalisation (Round 1 review `APPROVE`, zero runtime kernel edits, `<= 4.44e-16 pJ` energy closure, `DOP853 <= 5e-7`, exact event-time restart parity, `+1.39 s` Tier 1 / `+12.35 s` Tier 2).
+  - **[3-head Lane A full `src/` stack gate](/mnt/workspaces/Cells/stack-engine1-inc-a0a2-fr91-20261213/out/gate/gate.log) PASS (`done = 0`, `30.0 min`, `PRELOCK=lane`, exact trees `c7eaaf0831b7`/`4953f64fd98d`/`76e365c5bc88`):** `ruff` 0 (`28` files), IDs `12,278 → 12,301` (`+23`), prelock `16/16`, `crossrev` `11/11` identical (`214 s`), Tiers 1+2 `527/527` `0 changed` (`1,152 s`), G1 `113/113` equal (`173 s`), cold `0`, privacy `0/0/0/0`.
+
+- **`visualizer` head 3 (`ce46d7fde`) and Lean FR-89 verification update (`67780b509`) landed (D501):**
+  - **`visualizer` head 3 (`62bbacd49` → `ce46d7fde`, `59` files strictly under `visualizer/`, `3` watched files):** adds `process.cpuUsage()` CPU-time bounds beside `120 s` caps in `visualizer/tests/spatial_replay.test.mjs`, prioritized `gridCheck().first()` ordering in `grid_reader.js`/`package.js`, and the view's flagella, many-whole-cells, live-field-following, and unlisted demonstration package round (`129/129` browser `3,500/3,500`, `1,173` `npm test`, `183/183` site check). [Scoped Lane A gate](/mnt/workspaces/Cells/gate-viz-62bbacd49-20261213/out2/gate/gate.log) **PASS (`done = 0`, `9.8 min`, `CHECKS=tiers`, `SELECT=auto`, exact tree `980189f9050c`):** `7/7` prelock, `60/60` Node parity (`fail 0`, `171.0 s`), `101/101` `strace`-selected Tiers 1+2 (`0 changed`, `353 s`), privacy `0/0/0/0`. Cleared stale `20261212` `selection-stopped` marker after passing `20261213` cold nightly (`/mnt/workspaces/Cells/nightly/20261212/selection-stopped.cleared-20261213.txt`).
+  - **Lean FR-89 verification update (`59ea2ea0c` → `67780b509`, `9` `lean/`-only files):** clears both historical FR-89 numerical failures in `lean/claims.json` after replaying D499 (`2fa76c45e`) and adds linear reaction extent proof (`Lane B done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`).
 
 - **`visualizer` follow-up (`1088dbab1`), D499 docs sync (`9ef8d668c`), and pure-host 3D continuum Spatial Replay v2 exporter (`cbc5b97e5`) landed; `20261213` cold nightly green (D500):**
   - **`visualizer` follow-up (`59a126fbc` → `1088dbab1`, `67` files strictly under `visualizer/`):** Engine map, Laws library & cards at `7813b80b9` (`351/351` files, `166` Lean claims), site replay packages (`256 MiB` public cap, private blocked), unlisted experiment link mode, view & reader speed rounds (`6` watched reader files, `check.js`/`contract.js` untouched), and `120 s` parity clock caps with deterministic count checks.

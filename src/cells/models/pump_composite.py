@@ -144,6 +144,7 @@ def implementation(
     buffered_continuum_field=False,
     continuum_field_phase2c=None,
     extended_species_reactions=False,
+    continuum_field_increment=None,
 ):
     """The composite for one inner identity, ordered operator law tuple and, from a definition,
     the inner model's declared structure (I2: the composite then takes the inner protocol from
@@ -157,8 +158,9 @@ def implementation(
     self-moved route shares the composition it had before the midpoint existed. When
     ``buffered_bath_schedule`` is True (FR-83), ``cells.operator.scheduled_bath_composition@1``
     uses its buffered-bath variant; when ``overlapping_continuum_field`` is True (FR-84 Phase 2a),
-    ``buffered_continuum_field`` is True (FR-84 Phase 2b), or ``continuum_field_phase2c`` is set
-    (FR-84 Phase 2c opt-in face-flux readouts / finite_reservoir boundary faces),
+    ``buffered_continuum_field`` is True (FR-84 Phase 2b), ``continuum_field_phase2c`` is set
+    (FR-84 Phase 2c opt-in face-flux readouts / finite_reservoir boundary faces), or
+    ``continuum_field_increment`` is set (FR-84 Phase 2d increment-form grid storage),
     ``cells.operator.continuum_field_exchange@1`` uses its corresponding static variant; when
     ``extended_species_reactions`` is True (FR-89), ``cells.operator.local_species_reactions@1``
     uses its extended reversible saturable variant; False/None leaves every other world's
@@ -176,6 +178,7 @@ def implementation(
         bool(buffered_continuum_field),
         continuum_field_phase2c,
         bool(extended_species_reactions),
+        continuum_field_increment,
     )
 
 
@@ -191,6 +194,7 @@ def _implementation(
     buffered_continuum_field=False,
     continuum_field_phase2c=None,
     extended_species_reactions=False,
+    continuum_field_increment=None,
 ):
     from cells.operators import OPERATORS, bath_schedule, continuum_field_exchange, species_reactions
 
@@ -205,6 +209,8 @@ def _implementation(
     ops = tuple(
         bath_schedule.BUFFERED_OPERATOR
         if buffered_bath_schedule and law == bath_schedule.LAW_ID
+        else continuum_field_exchange.increment_operator(*continuum_field_increment)
+        if continuum_field_increment is not None and law == continuum_field_exchange.LAW_ID
         else continuum_field_exchange.phase2c_operator(*continuum_field_phase2c)
         if continuum_field_phase2c is not None and law == continuum_field_exchange.LAW_ID
         else continuum_field_exchange.BUFFERED_OPERATOR
@@ -224,12 +230,20 @@ def model_for(spec_model):
 
     inner = INNERS[spec_model.inner_model] if spec_model.inner_model in INNERS else None
     structure = None if inner is None else inner.inner_structure(spec_model)
-    p2c_continuum = continuum_field_exchange.phase2c_variant_key(spec_model)
+    inc_continuum = continuum_field_exchange.increment_variant_key(spec_model)
+    p2c_continuum = (
+        None
+        if inc_continuum is not None
+        else continuum_field_exchange.phase2c_variant_key(spec_model)
+    )
     buffered_continuum = (
-        p2c_continuum is None and continuum_field_exchange.uses_buffered_staging(spec_model)
+        inc_continuum is None
+        and p2c_continuum is None
+        and continuum_field_exchange.uses_buffered_staging(spec_model)
     )
     overlapping_continuum = (
-        p2c_continuum is None
+        inc_continuum is None
+        and p2c_continuum is None
         and not buffered_continuum
         and continuum_field_exchange.uses_overlapping_staging(spec_model)
     )
@@ -243,6 +257,7 @@ def model_for(spec_model):
         buffered_continuum_field=buffered_continuum,
         continuum_field_phase2c=p2c_continuum,
         extended_species_reactions=species_reactions.uses_extended_passive_kinetics(spec_model),
+        continuum_field_increment=inc_continuum,
     )
 
 
@@ -344,12 +359,13 @@ ROTOR_ADMITTED = (
 
 
 def rotor_errors(pairs, spec):
-    """FR-61, FR-62, FR-71, FR-81 and FR-84: one message per operator outside ROTOR_ADMITTED beside
-    a declared rotor (the transporter kind's rotor axis), except passive closed
-    cells.operator.local_species_reactions@1 declarations admitted by
-    buffered_proton_composition and guarded Phase 1
-    cells.operator.continuum_field_exchange@1 declarations; [] without rotors."""
-    from cells.operators import continuum_field_exchange
+    """FR-61, FR-62, FR-71, FR-81, FR-84 and FR-65 Phase A1: one message per operator outside
+    ROTOR_ADMITTED beside a declared rotor (the transporter kind's rotor axis), except passive
+    closed cells.operator.local_species_reactions@1 declarations admitted by
+    buffered_proton_composition, guarded cells.operator.continuum_field_exchange@1 declarations,
+    and guarded cells.operator.cell_growth@1 (+ required cells.operator.membrane_entity_state@1)
+    declarations; [] without rotors."""
+    from cells.operators import cell_growth, continuum_field_exchange, membrane_state
     from cells.registry import buffered_proton_composition as composition
 
     rotors = [
@@ -357,6 +373,15 @@ def rotor_errors(pairs, spec):
     ]  # fmt: skip
     if not rotors:
         return []
+    growth_pair = next(
+        ((op, decl) for op, decl in pairs if op.LAW_ID == cell_growth.LAW_ID and decl is not None),
+        None,
+    )
+    growth_admitted = (
+        cell_growth.admitted_beside_rotors(spec, growth_pair[1])
+        if growth_pair is not None
+        else (False, None)
+    )
     errors = []
     for op, declaration in pairs:
         if op.LAW_ID in ROTOR_ADMITTED:
@@ -378,6 +403,17 @@ def rotor_errors(pairs, spec):
                 f"{op.LAW_ID} is refused beside the rotor(s) {rotors}: {reason} "
                 f"(FR-84, D327)"
             )
+            continue
+        if op.LAW_ID == cell_growth.LAW_ID and declaration is not None:
+            admitted, reason = growth_admitted
+            if admitted:
+                continue
+            errors.append(
+                f"{op.LAW_ID} is refused beside the rotor(s) {rotors}: {reason} "
+                f"(FR-65, D327)"
+            )
+            continue
+        if op.LAW_ID == membrane_state.LAW_ID and declaration is not None and growth_admitted[0]:
             continue
         errors.append(
             f"{op.LAW_ID} is refused beside the rotor(s) {rotors} until a world qualifies the pair "
@@ -1601,11 +1637,17 @@ class Composition:
 
         if any(op is bath_schedule.BUFFERED_OPERATOR for op in operators):
             self.structure_key += (("buffered_bath_schedule", True),)
+        inc_op = next(
+            (op for op in operators if getattr(op, "_INCREMENT_KEY", None) is not None),
+            None,
+        )
         p2c_op = next(
             (op for op in operators if getattr(op, "_PHASE2C_KEY", None) is not None),
             None,
         )
-        if p2c_op is not None:
+        if inc_op is not None:
+            self.structure_key += (("continuum_field_increment", inc_op._INCREMENT_KEY),)
+        elif p2c_op is not None:
             self.structure_key += (("continuum_field_phase2c", p2c_op._PHASE2C_KEY),)
         elif any(op is continuum_field_exchange.BUFFERED_OPERATOR for op in operators):
             self.structure_key += (("buffered_continuum_field", True),)

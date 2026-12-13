@@ -242,6 +242,8 @@ REFUSED = {
     "neither tool reads its counters",
     "cells.operator.continuum_field_exchange@1": "exchanges neutral solute between finite staging "
     "ports and a 3D continuum grid; neither tool reads its voxel inventories or restage increments",
+    "cells.operator.cell_growth@1": "expands cell volume and membrane state; neither tool reads "
+    "its volume or membrane increments",
 }
 
 

@@ -137,6 +137,33 @@ export async function hintsRows(t) {
     const again = await section(), there = await evaluate(`(() => { const lens = ${LENS}; return { arm: lens.hints.camera.chosen?.arm.run.id ?? null, up: [lens.stage.camera.up.x, lens.stage.camera.up.y, lens.stage.camera.up.z] }; })()`);
     check("hints: a preset pressed on the card is looked from again, in the run it is offered for, and the card marks it pressed", there.arm === arms[1][0] && same(there.up, preset.up) && again.presets.find(([id]) => id === `${arms[1][0]}/${presetId}`)?.[2] === "true", JSON.stringify({ there, presets: again.presets }));
     await picture("spatial-hints-preset-pressed");
+    // A preset given in the world's frame, pressed on the card while a part is kept in the middle (the comparison's
+    // opening keeps one), shows the place it was made to show: the part let go, the camera at the preset's own place and
+    // target, and the card says so (VIEWER_AND_PACKAGER.md, section 19.11). Planted: the part kept (the rule before: the
+    // preset a way and a distance about it).
+    const worldPress = async () => {
+      await open(`package=${COMPARED}`);
+      await drag();
+      const keptBefore = await evaluate(`${LENS}.follow`);
+      await evaluate(`${ROOT_}.querySelector('.sp-hint-preset[data-preset="${arms[0][0]}/${presetId}"]').click()`);
+      await atRest();
+      const now = await section(), follow = await evaluate(`${LENS}.follow`), placed = await cameraHeld(presetId);
+      return { ok: Boolean(keptBefore) && follow === null && placed.ok && /the part kept in the middle was let go/.test(now.camera ?? ""), keptBefore, follow, placed: placed.ok, camera: now.camera };
+    };
+    const pressedWorld = await worldPress();
+    check("hints: a preset in the world's frame pressed while a part is kept in the middle shows the place it was made to show: the part let go, the camera at the preset's own place and target, and the card says so", pressedWorld.ok, JSON.stringify(pressedWorld));
+    const plantedWorld = (await (async () => {
+      await open(`package=${COMPARED}`);
+      await evaluate(`(() => { const lens = ${LENS}; lens.keptSetFollow = lens.setFollow; lens.setFollow = () => {}; return true; })()`);
+      await drag();
+      await evaluate(`${ROOT_}.querySelector('.sp-hint-preset[data-preset="${arms[0][0]}/${presetId}"]').click()`);
+      await atRest();
+      const follow = await evaluate(`${LENS}.follow`), placed = await cameraHeld(presetId);
+      return { ok: follow === null && placed.ok };
+    })()).ok;
+    await evaluate(`(() => { const lens = ${LENS}; lens.setFollow = lens.keptSetFollow; delete lens.keptSetFollow; return true; })()`);
+    const againWorld = (await worldPress()).ok;
+    check("hints: a planted fault is caught: a preset in the world's frame pressed with the part kept in the middle (a way and a distance about it)", !plantedWorld && againWorld, JSON.stringify({ failedWithTheFault: !plantedWorld, heldAgain: againWorld }));
   }
 
   // ---- 3. The address wins word by word: what it names stands, the hint gives the rest, and the card says which.

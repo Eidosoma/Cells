@@ -1,0 +1,95 @@
+{
+ "format": "cells.experiment_package@3",
+ "schema_version": "3.0.0",
+ "level": "source",
+ "experiment": {
+  "id": "coupled-bioenergetic-swimmers",
+  "title": "Coupled bioenergetic swimmers in a buffered 3D field",
+  "question": "How do two autonomous bioenergetic swimmers with coupled rotary motors exchange solutes and propel through a shared buffered 3D continuum?",
+  "description": "Two 1 fL bioenergetic cells with membrane transport cycles, reversible intracellular saturable metabolism, coupled two-shaft overdamped rotary motors, and low-Reynolds rigid-body propulsion swim through a 6x4x4 buffered 3D continuum with periodic y/z walls, reflecting x walls, overlapping trilinear footprints, and mid-interval motor reversal.",
+  "status": "Development spatial replay run of coupled continuum swimmers: not judged",
+  "judgement": {
+   "judged": false
+  }
+ },
+ "subjects": [
+  {
+   "id": "bioenergetic-swimmers",
+   "label": "Two coupled motile cells in a buffered 3D continuum",
+   "taxon": 83333
+  }
+ ],
+ "parameters": [
+  {
+   "parameter_id": "dt_s",
+   "label": "Inner integration step",
+   "unit": "s"
+  },
+  {
+   "parameter_id": "exchange_interval_steps",
+   "label": "Exchange cadence",
+   "unit": "1"
+  },
+  {
+   "parameter_id": "end_s",
+   "label": "Simulation horizon",
+   "unit": "s"
+  },
+  {
+   "parameter_id": "grid_spacing_um",
+   "label": "Voxel edge length",
+   "unit": "um"
+  }
+ ],
+ "runs": [
+  {
+   "run_id": "coupled-swimmers",
+   "case_id": "coupled-swimmers",
+   "label": "Two bioenergetic swimmers in a buffered 3D continuum",
+   "view": "runs/coupled-swimmers/view.json",
+   "source_arrays": "runs/coupled-swimmers/source_arrays.json",
+   "parameters": {
+    "dt_s": 5e-05,
+    "exchange_interval_steps": 2,
+    "end_s": 0.002,
+    "grid_spacing_um": 1.0
+   }
+  }
+ ],
+ "comparisons": [],
+ "provenance": {
+  "says": "Recorded directly from LiveMotorSession by validation/spatial_replay/wave2_coupled_swimmers.py.",
+  "model": "cells.model.resolved_pump_composite@1",
+  "inner_model": "cells.model.resolved_pump_tissue@3",
+  "operator": "cells.operator.continuum_field_exchange@1",
+  "recorder": {
+   "module": "cells.records.continuum_replay",
+   "version": "0.4.0"
+  },
+  "source": {
+   "frozen_snapshot": true,
+   "git_revision": "f4996e40fa39f083cf7c1632dd6acda6863bd80c",
+   "clean": true,
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "snapshot_manifest_sha256": "89635137dc4bd59f6b338096d7db369e0649b3390b7e5326e45103fb8701e44b",
+   "snapshot_name": "snapshot"
+  }
+ },
+ "visibility": "public",
+ "licence": "MIT",
+ "required_capabilities": [
+  "body_model@1",
+  "entity_quantity@1",
+  "events@1",
+  "field_exchange@1",
+  "field_grid@1",
+  "phase_attachment@1",
+  "raw_binary@1",
+  "rigid_pose@1"
+ ],
+ "optional_capabilities": [],
+ "created_utc": "2026-12-13T17:30:22Z",
+ "presentation": {
+  "file": "presentation.json"
+ }
+}

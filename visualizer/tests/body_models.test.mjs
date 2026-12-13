@@ -20,9 +20,9 @@ import * as T from "three";
 import { CONVENTION, bindByConvention, placeOf } from "../src/bodies/binding.js";
 import { BodyModel, FAINT, PLACE_DISPLAYS } from "../src/bodies/body_model.js";
 import { BODY_MODELS, bodyChoice, bodyChoices } from "../src/bodies/registry.js";
-import { RodBacterium } from "../src/bodies/rod_bacterium.js";
-import { SpatialLens } from "../src/lenses/spatial.js";
-import { BodyChoice, BodyScene, ILLUSTRATION } from "../src/lenses/spatial_body.js";
+import { FAR_TONE, RodBacterium } from "../src/bodies/rod_bacterium.js";
+import { SpatialLens, VIEW_KEY, viewKey } from "../src/lenses/spatial.js";
+import { BodyChoice, BodyScene, ILLUSTRATION, STATE_TONE, stateKey } from "../src/lenses/spatial_body.js";
 import { CATEGORY, sequenceStops } from "../src/lenses/spatial_colour.js";
 import { StoodFor } from "../src/lenses/spatial_kinds.js";
 import { ArmScene } from "../src/lenses/spatial_scene.js";
@@ -85,7 +85,9 @@ test("the registry: one table of models, each a kind of body that names no speci
   assert.equal(bodyChoice("no-such-model.ecoli", SCENE.species), null);
   assert.deepEqual(bodyChoices([]), [], "a scene with no species offers no model");
   // The model's code names no species: its choices come from the scene alone.
-  for (const file of ["body_model.js", "binding.js", "registry.js", "rod_bacterium.js", "foot_machine.js"]) assert.ok(!/coli|ecoli|Escherichia/i.test(readFileSync(path.join(ROOT, "src", "bodies", file), "utf8")), `${file} names a species`);
+  for (const file of ["body_model.js", "binding.js", "registry.js", "rod_bacterium.js", "foot_machine.js", "filament_forms.js", "thread_forms.js"]) assert.ok(!/coli|ecoli|Escherichia/i.test(readFileSync(path.join(ROOT, "src", "bodies", file), "utf8")), `${file} names a species`);
+  // Nor a form of a flagellum: the forms, their names and their sizes are the species' file's (section 19).
+  for (const file of ["rod_bacterium.js", "filament_forms.js", "thread_forms.js"]) assert.ok(!/semi-coiled|curly/i.test(readFileSync(path.join(ROOT, "src", "bodies", file), "utf8")), `${file} names a form`);
   // Its ports: a pose, turning parts with a phase and a state where one is recorded, and places for quantities, each display built.
   assert.equal(RodBacterium.ports.pose, true);
   assert.deepEqual({ ...RodBacterium.ports.turning }, { least: 1, most: Infinity, phase: true, state: "optional" });
@@ -182,7 +184,9 @@ test("sizes to scale from the species' file: the envelope's shells, each thread,
   assert.deepEqual(choice.params.flagellum, flagellum);
   assert.deepEqual(choice.params.parts.envelope, parts.envelope);
   assert.equal(choice.params.machine.file, "machines/ecoli.flagellar-motor.json");
-  const model = new RodBacterium({ params: choice.params, bindings: [binding] }), form = model.forms[0];
+  // The rigid helix, the way back (VIEWER_AND_PACKAGER.md, section 19.7), whose sizes this holds; the threads in their forms
+  // are held in tests/flagella_forms.test.mjs, and their reach below.
+  const model = new RodBacterium({ params: choice.params, bindings: [binding], threads: "rigid" }), form = model.forms[0];
   // The rod is the run's own capsule, 1,500 between its ends' middles and 500 round: 2,500 nm long and 1,000 across,
   // which is also what the file draws (2.5 µm by 1 µm): the cell's frame is then the Scope view's own.
   assert.deepEqual([model.span, form.shape.length_um, form.shape.across_um], [2500, cell.shape.length_um, cell.shape.across_um]);
@@ -196,12 +200,19 @@ test("sizes to scale from the species' file: the envelope's shells, each thread,
   near([model.thread.length, model.thread.radius * 2], [middle(flagellum.length_um) * 1000, middle(flagellum.width_nm)], 1e-9);
   near([model.thread.length, model.thread.radius], [7500, 15], 1e-9);
   assert.ok(model.reach > 1250 + 7500 && model.reach < 1250 + 7500 + 250, "the model reaches as far as a thread's tip");
+  // In their forms (the standard where the file gives them) a thread is its hook longer and its widest form's helix wide:
+  // the file's 50 nm and the semi-coiled form's 0.25 µm, read from the file here.
+  const shaped = new RodBacterium({ params: choice.params, bindings: [binding] }), widest = Math.max(...flagellum.forms.map((one) => one.radius_um ?? one.across_um / 2)) * 1000;
+  near([shaped.reach], [1250 + 7500 + flagellum.hook.length_nm + widest], 1e-9);
+  shaped.dispose();
   // The whole cell, built: the hairs and the ribosomes the file counts, each at the file's size, each drawn once for
   // each body (here one: each piece an instance).
   model.setLevel(1);
   assert.equal(model.levelId, "whole");
   const meshes = [];
-  model.root.traverse((object) => object.isInstancedMesh && object.count >= 100 && meshes.push(object));
+  // (The full drawings, which the near level draws; the lighter ones of the same pieces, VIEWER_AND_PACKAGER.md section
+  // 19.12, are held in tests/spatial_body_models.test.mjs.)
+  model.root.traverse((object) => object.isInstancedMesh && object.count >= 100 && (object.userData.lod ?? "near") === "near" && meshes.push(object));
   const counts = meshes.map((mesh) => mesh.count).sort((a, b) => a - b);
   // 120 of the file's 200 to 500 hairs (the Scope view's own most), and both subunits of every one of its 6,800 ribosomes.
   assert.deepEqual(counts, [Math.min(Math.round(middle(pilus.count)), 120), parts.ribosomes, parts.ribosomes]);
@@ -248,7 +259,8 @@ test("a part turns by its recorded phase and no more: each thread stands in its 
   // Bound by the convention (every shape of a bound entity stands for nothing drawn), as a run that lists no entries is.
   const rod = await open("moving-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species), bindings = [bindByConvention(rod)];
   const scale = 0.002, origin = [40000, -20000, 5000];
-  const body = new BodyScene(rod, choice, bindings), scene = new ArmScene(rod, { scale, colours: COLOURS, body });
+  // The rigid helix, the way back (section 19.7): each thread one form along +y, held point by point to the fixture's rule.
+  const body = new BodyScene(rod, choice, bindings, { threads: "rigid" }), scene = new ArmScene(rod, { scale, colours: COLOURS, body });
   const model = body.model;
   // The shapes the package declares for the rod and its parts are not drawn; their places are still read.
   assert.equal(scene.forms.size, 0);
@@ -304,9 +316,20 @@ test("a part turns by its recorded phase and no more: each thread stands in its 
   scene.place(97 * DT, "at", origin);
   model.setLevel(0);
   scene.place(97 * DT, "at", origin);
-  // Each thread's tone is its own instance's (the lines' one form, `tints`).
+  // Each thread's tone is its own instance's (the lines' one form, `tints`): the state's colour as a tone over the thread's
+  // own grey, half of each (VIEWER_AND_PACKAGER.md, section 19.12), never a repaint; the key's tones are the same.
+  // Planted: the state's full colour (a repaint), found.
   const tone = (k) => `#${new T.Color().setRGB(...model.tints.array.subarray(3 * k, 3 * k + 3)).getHexString(T.SRGBColorSpace)}`;
-  assert.deepEqual([0, 1, 2, 3, 4].map(tone), [CATEGORY.light[0], CATEGORY.light[1], CATEGORY.light[0], CATEGORY.light[0], CATEGORY.light[0]]);
+  const toned = (hex) => `#${new T.Color(hex).lerp(body.ghost, 1 - STATE_TONE).getHexString(T.SRGBColorSpace)}`;
+  const forward = toned(CATEGORY.light[0]), reverse = toned(CATEGORY.light[1]);
+  assert.deepEqual([0, 1, 2, 3, 4].map(tone), [forward, reverse, forward, forward, forward]);
+  assert.deepEqual(stateKey([{ text: "forward", colour: CATEGORY.light[0] }], body.ghost).map((step) => `#${new T.Color(step.colour).getHexString(T.SRGBColorSpace)}`), [forward]);
+  body.stateTone = 1;
+  scene.place(97 * DT, "at", origin);
+  assert.equal(tone(1), CATEGORY.light[1], "planted: the state's full colour, a repaint");
+  assert.notEqual(tone(1), reverse, "planted: a repaint, found");
+  body.stateTone = STATE_TONE;
+  scene.place(97 * DT, "at", origin);
   // Too fast to follow, by the view's own word for the part's frame: the thread is not drawn, and what it sweeps is.
   scene.setSharpness("part-2-frame", 0);
   scene.place(97 * DT, "at", origin);
@@ -339,7 +362,7 @@ test("a part turns by its recorded phase and no more: each thread stands in its 
   // cap's centre (-750, 0, 0) towards the mount 725 nm from it, so (-750 - 10,500/29, (10,000/29) cos a,
   // (10,000/29) sin a) for part k at a = 72 k degrees, 225 nm from the mount. The thread is turned by the recorded
   // phase about the axis through that foot, and no more; the foot's drum and what the thread sweeps stand there too.
-  const loose = await open("schematic-mounts", "rates-1"), placed = new BodyScene(loose, choice, [bindByConvention(loose)]), other = new ArmScene(loose, { scale, colours: COLOURS, body: placed }), moved = placed.model;
+  const loose = await open("schematic-mounts", "rates-1"), placed = new BodyScene(loose, choice, [bindByConvention(loose)], { threads: "rigid" }), other = new ArmScene(loose, { scale, colours: COLOURS, body: placed }), moved = placed.model;
   const round = (k) => (2 * Math.PI * k) / 5;
   const footOf = (k) => [-750 - 10500 / 29, (10000 / 29) * Math.cos(round(k)), (10000 / 29) * Math.sin(round(k))];
   for (let k = 0; k < 5; k += 1) {
@@ -380,7 +403,8 @@ test("a part turns by its recorded phase and no more: each thread stands in its 
 });
 
 test("the levels of detail follow the body's size on the screen: a silhouette, the whole cell with its threads as lines, then as tubes; a model with a machine to show has one level more", async () => {
-  const rod = await open("moving-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species), bindings = [bindByConvention(rod)], model = new RodBacterium({ params: choice.params, bindings });
+  // The rigid helix, the way back (section 19.7), whose objects this counts; the threads' forms add theirs (flagella_forms.test.mjs).
+  const rod = await open("moving-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species), bindings = [bindByConvention(rod)], model = new RodBacterium({ params: choice.params, bindings, threads: "rigid" });
   // The fourth, the machine at each foot, is shown only where a body has one to show (tests/spatial_body_models.test.mjs):
   // a run bound by the convention names no organism, so it never asks for it, however near.
   assert.deepEqual(RodBacterium.levels.map((level) => [level.id, [...level.layers]]), [["far", ["silhouette", "lines"]], ["whole", ["whole", "lines"]], ["near", ["whole", "tubes"]], ["motor", ["whole", "tubes", "motors"]]]);
@@ -449,6 +473,22 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
   assert.equal(meshes(), 0);
   model.setLevel(at(30));
   assert.deepEqual([model.levelId, meshes()], ["far", 5], "one silhouette, one line for all five threads, and one form each that a press chooses the rod, each of the five threads and the picture's own parts by");
+  // Its tone (VIEWER_AND_PACKAGER.md, section 19.12): lit as the cell is, in the colour found so that it comes to what a
+  // whole cell comes to on the screen just above the size where the level changes (FAR_TONE, measured), in each theme,
+  // not the membrane's teal. Planted: the membrane's teal, found.
+  const farTones = () => {
+    const found = [];
+    model.layer("silhouette").traverse((object) => object.isMesh && !(object.material.colorWrite === false) && found.push(object.material.isMeshStandardMaterial ? `#${object.material.color.getHexString(T.SRGBColorSpace)}` : null));
+    return found;
+  };
+  assert.deepEqual(farTones(), [FAR_TONE.light], "a far body in the tone a whole cell comes to on the screen");
+  model.setPalette({ ...model.palette, dark: false, bioMembrane: "#2fb3a3", ghost: "#8a94a0" });
+  assert.deepEqual(farTones(), [FAR_TONE.light], "kept as the page's colours are set again");
+  model.setPalette({ ...model.palette, dark: true, bioMembrane: "#2aa596", ghost: "#8a94a0" });
+  assert.deepEqual(farTones(), [FAR_TONE.dark], "the dark theme's");
+  model.setPalette({ ...model.palette, dark: false });
+  model.layer("silhouette").traverse((object) => object.isMesh && object.material.color.set("#2fb3a0"));
+  assert.notDeepEqual(farTones(), [FAR_TONE.light], "planted: the membrane's teal, found");
   model.setLevel(at(45));
   assert.equal(model.levelId, "whole");
   assert.equal(at(34), 1, "just under the level's size, it holds");
@@ -565,14 +605,85 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   assert.match(legend.note.more, /which a part's panel lists with the picture's own choices\. Each thread takes the tone of its turning part's recorded state: the key gives each tone its word\. .*The runs are side by side at equal time from each run's start\. .*Light and shadow are the picture's own\.$/);
   assert.ok(!/The run names its body's model|Not recorded by the run/.test(JSON.stringify(legend)), "those words stand in a part's panel");
   assert.equal(legend.example, "Invented numbers · no run of Cells' engine");
-  assert.deepEqual([legend.scale.label, legend.scale.steps], ["Turning state, on each thread", [{ colour: CATEGORY.light[0], text: "forward" }, { colour: CATEGORY.light[1], text: "reverse" }]]);
+  // The words over the picture keep their place on the screen (BodyChoice.pin), from where the camera stands now, also
+  // when it moved since the last frame was drawn and no frame follows (section 19.12: a camera set at once). Planted: the
+  // pin from the matrices of the frame before, found (the words mid-picture).
+  {
+    const camera = new T.PerspectiveCamera(34, 1440 / 813, 0.01, 1000), stage = { camera, width: 1440, height: 813, insets: { left: 296, right: 0 }, cardsLeft: 296, rig: { distance: 0 } };
+    // Placed as the rig places it, its position and its turn set, its matrices not made (lookAt would make them).
+    const aim = new T.PerspectiveCamera();
+    const look = (at) => (aim.position.set(...at), aim.lookAt(0, 0, 0), camera.position.copy(aim.position), camera.quaternion.copy(aim.quaternion), (stage.rig.distance = camera.position.length()));
+    look([3, -9, 25]);
+    camera.updateMatrixWorld(); // the frame before, drawn
+    const onScreen = (fault) => {
+      look([3 * 2.2, -9 * 2.2, 25 * 2.2]); // moved, no frame drawn
+      const notes = [{ anchor: new T.Vector3() }], kept = camera.updateMatrixWorld;
+      if (fault) camera.updateMatrixWorld = () => {};
+      BodyChoice.prototype.pin.call({ id: ID }, notes, stage);
+      camera.updateMatrixWorld = kept;
+      camera.updateMatrixWorld();
+      const v = notes[0].anchor.clone().project(camera);
+      look([3, -9, 25]);
+      camera.updateMatrixWorld();
+      return [Math.round(((v.x + 1) / 2) * 1440), Math.round(((1 - v.y) / 2) * 813)];
+    };
+    assert.deepEqual(onScreen(false), [868, 150], "the words at the picture's top, clear of the cards, after a move with no frame drawn");
+    assert.notDeepEqual(onScreen(true), [868, 150], "planted: pinned from the frame before, found");
+    // And pinned again where the camera only turned, standing where it stood (its up brought back to the page's): the
+    // frame's step looks at its turn too (viewKey). Planted: the key without the turn (the step before), found blind to it.
+    const before = viewKey(camera, stage, new Float64Array(VIEW_KEY));
+    camera.quaternion.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), 0.6));
+    const turned = viewKey(camera, stage, new Float64Array(VIEW_KEY)), same = (a, b) => a.every((value, k) => value === b[k]);
+    const blind = (key) => [...key.slice(0, 3), ...key.slice(7)];
+    assert.deepEqual([same(before, turned), same(blind(before), blind(turned))], [false, true], "a turn alone is seen; planted: without the turn, not seen");
+    // The lens's own step: told of the turn, it pins the words again.
+    let pins = 0;
+    const kept = lens.bodies.pin;
+    lens.bodies.pin = (...args) => ((pins += 1), kept.apply(lens.bodies, args));
+    const keptStage = lens.stage, keptPinned = lens.pinned;
+    lens.stage = { ...stage, invalidate() {}, rig: { ...stage.rig, azimuth: 0, polar: 0 }, renderer: null };
+    lens.pinned = [{ anchor: new T.Vector3() }];
+    lens.seen = null;
+    lens.watch();
+    const first = pins;
+    lens.watch();
+    camera.quaternion.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.6));
+    lens.watch();
+    assert.deepEqual([first, pins], [1, 2], "pinned once, not again while nothing moved, and again after a turn alone");
+    // A preset's up eased back to the page's turns the camera after the lens's own step, its last step with no frame
+    // after it: the lens is told of the turn then (spatial_presets.js, easeUp). Planted: the step not told, found.
+    const presets = lens.hints.camera, view = presets.view;
+    const eased = (fault) => {
+      camera.up.set(1, 0, 0); // the preset's own up, the camera turned by it
+      lens.stage.rig.target = new T.Vector3();
+      camera.lookAt(lens.stage.rig.target);
+      lens.seen = null;
+      lens.watch();
+      presets.upEase = { from: camera.up.clone(), elapsed: 0, duration: 400 };
+      if (fault) presets.view = new Proxy(view, { get: (target, key) => (key === "watch" ? undefined : target[key]) });
+      presets.easeUp(500);
+      presets.view = view;
+      const now = viewKey(camera, lens.stage, new Float64Array(VIEW_KEY));
+      return [presets.upEase, now.every((value, k) => value === lens.seen[k])];
+    };
+    assert.deepEqual(eased(false), [null, true], "the lens told of the camera's last turn");
+    assert.deepEqual(eased(true), [null, false], "planted: not told, found");
+    camera.up.set(0, 1, 0);
+    lens.bodies.pin = kept;
+    lens.stage = keptStage;
+    lens.pinned = keptPinned;
+    lens.seen = null;
+  }
+  // The key's tones are those the threads are drawn in: each state's colour as a tone over their grey (section 19.12).
+  const keyTone = (hex) => new T.Color(hex).lerp(new T.Color("#8a94a0"), 1 - STATE_TONE).getStyle();
+  assert.deepEqual([legend.scale.label, legend.scale.steps], ["Turning state, on each thread", [{ colour: keyTone(CATEGORY.light[0]), text: "forward" }, { colour: keyTone(CATEGORY.light[1]), text: "reverse" }]]);
   assert.ok(!/smooth and glossy/.test(JSON.stringify(legend.items)), "no key of the declared capsule the model stands in place of");
   // A part's panel: what it is drawn as, that it is an illustration, what the run records of it, each size with its source.
   const panel = lens.describe("spatial:rates-1:part-1"), fact = (name) => panel.facts.find(([label]) => label === name)?.[1];
   assert.equal(fact("Drawn as"), "The viewer's model of E. coli, a rod-shaped bacterium with flagella: an illustration, not a run. The run's own shapes (capsule (an illustration), marker (an illustration)) are a press away, under “Drawn as” on the card.");
   assert.equal(panel.plain, "Invented numbers · no run of Cells' engine. Nothing here is a finding.");
   assert.equal(panel.sections[0].title, "The model drawn · Illustration: not a run");
-  assert.deepEqual(panel.sections[0].items.map((item) => item.label), ["What it is", "What the run records of it", "What the run's entry binds", "The rod", "Its envelope", "Its flagella", "Type 1 fimbriae", "Its ribosomes", "Its chromosome", "What the run does not record", "The picture's own choices", "Sources of its sizes"]);
+  assert.deepEqual(panel.sections[0].items.map((item) => item.label), ["What it is", "What the run records of it", "What the run's entry binds", "The rod", "Its envelope", "Its flagella", "Type 1 fimbriae", "Its ribosomes", "Its chromosome", "Its threads' forms", "What the run does not record", "The picture's own choices", "Sources of its sizes"]);
   assert.equal(panel.sections[0].items[2].lines[0], "The run's entry “rod-0-model” binds this part: a flagellum, its frame “part-1-frame”, leaving along +axis, its foot on its mount, its state the track “part-state”.");
   assert.match(panel.sections[0].items[1].lines[0], /^This part's angle and its state:/);
   assert.ok(!panel.sections[0].items.some((item) => item.label === "Where its foot stands"), "its mount is recorded: the foot stands on it, and nothing more is said");
@@ -593,7 +704,19 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   // Each body's skin is an instance of its form's skins (in its colour, or in the look of no value), its colour its own.
   const first = lens.arms[0].scene.body.model, second = lens.arms[1].scene.body.model;
   const skin = (model) => model.forms[0].skins.valued, colourOf = (model) => new T.Color().fromArray(skin(model).instanceColor.array, 0);
-  assert.deepEqual([first.carrier, skin(first).visible, skin(first).count, first.inners.some((group) => group.visible)], ["body", true, 1, false]);
+  // A tint over the cell, never a cover (VIEWER_AND_PACKAGER.md, section 19.12): the skin is see-through glass in its
+  // colour, drawn over the cell's own glass, and the cell under it stays drawn. Planted: the cell hidden under an opaque
+  // skin (the look before), found.
+  const tints = (model) => model.inners.every((group) => group.visible) && skin(model).material.transparent && skin(model).material.opacity < 1 && skin(model).material.userData.see === "tint" && skin(model).renderOrder > 7;
+  assert.deepEqual([first.carrier, skin(first).visible, skin(first).count, tints(first)], ["body", true, 1, true]);
+  {
+    const material = skin(first).material, was = { transparent: material.transparent, opacity: material.opacity };
+    Object.assign(material, { transparent: false, opacity: 1 });
+    for (const group of first.inners) group.visible = false;
+    assert.equal(tints(first), false, "planted: an opaque skin over a hidden cell, found");
+    Object.assign(material, was);
+    first.wearSkin();
+  }
   assert.equal(`#${colourOf(first).getHexString(T.SRGBColorSpace)}`, sequenceStops(null, false)[1]);
   assert.equal(skin(first).material.userData.finish, "illustrated", "its form is still an illustration's");
   // The second run's is -75, an eighth of the way: between the ramp's first two stops.

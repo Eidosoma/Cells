@@ -723,8 +723,12 @@ export class FieldGuest {
     const wanted = this.source.want(epoch, time, side);
     // A saved row the run's whole check has not held is not read for the card: the check shows the playhead again once
     // it holds it. A run the check refused asks for nothing: its picture is taken down.
+    // Meanwhile the newest saved row at or before the playhead the check holds is drawn (GridSource.behind): its rows kept.
     const checks = this.checks;
-    if (wanted.status === "grid" && checks && !checks.held(this.run, this.field.field_id, wanted.time, wanted.side)) return false;
+    if (wanted.status === "grid" && checks && !checks.held(this.run, this.field.field_id, wanted.time, wanted.side)) {
+      if (this.source.behindWant) this.source.keeps(this.source.behindWant, keep);
+      return false;
+    }
     this.source.keeps(wanted, keep);
     if (this.source.held(wanted)) return false;
     this.source.request(wanted).then(() => this.onRead?.());
@@ -746,8 +750,11 @@ export class FieldGuest {
     // picture drawn last, said with the time it is of, or the look of loading; never another time's as the playhead's.
     if (epoch?.grid) {
       const wanted = (this.wanted = this.source.want(epoch, time, side)), state = this.source.draw(wanted);
-      // Being read: asked for. Being checked (or refused): nothing is read; the check shows the playhead again as it holds more.
+      // Being read: asked for. Being checked (or refused): nothing of the playhead's rows is read, only the newest saved row
+      // at or before it that the check holds, where the card lacks it (`reads`: GridSource.behind); the check shows the
+      // playhead again as it holds more.
       if ((state.status === "loading" || state.stale) && state.why !== "checking") this.source.request(wanted).then(() => this.onRead?.());
+      else if (state.why === "checking" && state.reads) this.source.request(state.reads).then(() => this.onRead?.());
       for (const drawing of this.drawings.values()) drawing.setGrid?.(state);
       // The legend and the card say the level read, a time a value was saved at, the time a picture drawn last is of, being
       // read or being checked: told where that changed.
@@ -841,6 +848,7 @@ export function parseField(text) {
     else if (key === "factor" && /^(1|2|4|8|16|32|64)$/.test(words)) found.factor = Number(words);
     else if (key === "member" && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(words)) found.member = words;
     else if (key === "along" && /^[A-Za-z0-9]+([._:-][A-Za-z0-9]+)*$/.test(words)) found.along = words;
+    else if (key === "between" && (words === "cells" || words === "smooth")) found.between = words;
     else found.unknown.push(item);
   }
   return found;
@@ -869,6 +877,9 @@ export class FieldChoice {
     this.factor = null; // the level of a grid read, by its factor, the visitor's; null: chosen by size and budget
     this.member = null; // the member drawn of a field that lists members (its id); null: its first
     this.along = null; // the body whose path the field's value is charted along, worked out by the viewer (its id), or null
+    // How a grid of cells is drawn between the cells' middles, the visitor's: "cells" (each cell its own value, as saved) or
+    // "smooth"; null: the view's own, smoothly (section 19.11).
+    this.between = null;
     this.alongRead = null; // those workings out, by run, field, body and member: Map of promises, made once each
     this.guests = new Map(); // a run -> its FieldGuest
     this.scale = null; // the scale the field is drawn on, once a field is shown
@@ -936,6 +947,7 @@ export class FieldChoice {
         if (parsed.factor != null) this.factor = parsed.factor;
         if (parsed.member != null) this.member = parsed.member;
         if (parsed.along != null) this.along = parsed.along;
+        if (parsed.between != null) this.between = parsed.between;
         if (this.drawn.has("volume") && !this.volumeOffered()) this.drawn.delete("volume"), this.drawn.size || this.drawn.add("slice");
         if (parsed.unknown.length) this.refusal = `The address's ${parsed.unknown.map((item) => JSON.stringify(item)).join(", ")} ${parsed.unknown.length > 1 ? "are" : "is"} not read: the field is drawn as the view would draw it.`;
       }
@@ -947,7 +959,7 @@ export class FieldChoice {
   /** The runs shown are read (or others are shown): a field asked for meanwhile is taken up, and guests of runs no longer shown are let go. */
   settle() {
     for (const run of [...this.guests.keys()]) if (!this.view.arms.some((arm) => arm.run === run)) this.drop(run);
-    const wanted = this.wanted ?? (this.id ? { id: this.id, drawn: null, axis: null, at: null, turn: null, value: null, ends: null, of: null, opacity: null, factor: null, member: null, along: null, unknown: [] } : null);
+    const wanted = this.wanted ?? (this.id ? { id: this.id, drawn: null, axis: null, at: null, turn: null, value: null, ends: null, of: null, opacity: null, factor: null, member: null, along: null, between: null, unknown: [] } : null);
     this.wanted = null;
     this.id = null;
     if (wanted) this.choose(wanted, true);
@@ -955,7 +967,7 @@ export class FieldChoice {
 
   key() {
     // A grid's choices are keyed only where one is made: a rule's key is as it was.
-    const grid = this.opacity === null && this.factor === null && this.member === null && this.along === null ? "" : `|${this.opacity}|${this.factor}|${this.member}|${this.along}`;
+    const grid = this.opacity === null && this.factor === null && this.member === null && this.along === null && this.between === null ? "" : `|${this.opacity}|${this.factor}|${this.member}|${this.along}|${this.between}`;
     return this.id ? `${this.id}|${[...this.drawn].join("+")}|${this.axis}|${this.at}|${this.turn}|${this.value}|${this.ends}|${this.whose}${grid}` : "";
   }
 
@@ -1036,10 +1048,12 @@ export class FieldChoice {
       guest.opacity = this.opacity ?? this.opacityFor(field);
       guest.source.asked = this.factor;
       guest.source.member = this.memberOf(field);
+      guest.source.smooth = (this.between ?? "smooth") === "smooth"; // a grid of cells drawn smoothly, the view's own, unless the visitor asks for each cell's own
       guest.onRead = () => view.guestRead?.(); // the playhead shown again once a read is done (never waited for)
       // What the guest says of what it draws (a row being read, the time a picture is of) is the legend's: drawn again alone.
       guest.onSaid = () => (view.onLegend ? view.onLegend() : view.onChrome?.());
       guest.checks = view.checks ?? null; // a saved row is drawn only once its run's whole check holds it (spatial_checks.js)
+      guest.playing = () => Boolean(view.player?.playing); // a read in flight runs to its end while the page plays (GridSource.request)
       guest.set({ room: this.rooms.get(arm.run), point: this.pointFor(arm), normal: sliceNormal(this.axis, this.turn), value: this.value });
       guest.paint(this.scale, dark);
     }
@@ -1087,12 +1101,23 @@ export class FieldChoice {
     return this.view.arms.some((arm) => this.fieldOf(arm)?.epochs.some((epoch) => epoch.grid));
   }
 
-  /** A volume's opacity where the visitor sets none: two over the diagonal of its first grid (so that a line across it is about 86% opaque), the picture's own. */
+  /**
+   * A volume's opacity where the visitor sets none, the picture's own: two over the thinnest side of its first grid's box
+   * (thinnestOf), so that a line through the box across that side is about 86% opaque, and any other line through it
+   * more: what is looked through decides it, not the box's diagonal, which in a thin chamber (56 by 40 by 10 um) left a
+   * look down through it about a quarter opaque, and the field's range hardly seen (section 19.11).
+   */
   opacityFor(field) {
-    const grid = field.epochs.find((epoch) => epoch.grid)?.grid;
-    if (!grid) return 0.1;
-    const box = gridBox(grid);
-    return Number((2 / Math.hypot(...box.high.map((h, a) => h - box.low[a]))).toPrecision(3));
+    const thinnest = this.thinnestOf(field);
+    return thinnest ? Number((2 / thinnest).toPrecision(3)) : 0.1;
+  }
+
+  /** The thinnest side of a field's first grid's box, in the run's length unit (a side of naught, one layer, left out); null where it has no grid. */
+  thinnestOf(field) {
+    const grid = field?.epochs.find((epoch) => epoch.grid)?.grid;
+    if (!grid) return null;
+    const box = gridBox(grid), sides = box.high.map((h, a) => h - box.low[a]).filter((side) => side > 0);
+    return sides.length ? Math.min(...sides) : null;
   }
 
   /** The member drawn of a field that lists members: its place in the list (the visitor's, by its id), else the first. */
@@ -1178,6 +1203,7 @@ export class FieldChoice {
     if (this.factor !== null) words.push(`factor=${this.factor}`);
     if (this.member !== null) words.push(`member=${this.member}`);
     if (this.along !== null) words.push(`along=${this.along}`);
+    if (this.between !== null) words.push(`between=${this.between}`);
     return words.join(";");
   }
 
@@ -1308,7 +1334,7 @@ function gridLegend(view, shown, first, grids, forms, everywhere) {
   const states = shown.map((arm) => ({ arm, guest: fields.of(arm) })).filter((item) => item.guest?.epoch?.grid);
   const cells = grids.some(({ epoch }) => epoch.grid.values_at === "cell"), linear = grids.some(({ epoch }) => epoch.grid.between === "linear"), nearest = grids.some(({ epoch }) => epoch.grid.values_at === "node" && epoch.grid.between !== "linear");
   const items = [
-    ...(fields.drawsAny("slice") ? [{ label: `${first.label}: a slice, coloured by its saved values`, swatch: "sp-field-slice", passive: true }] : []),
+    ...(fields.drawsAny("slice") ? [{ label: `${first.label}: a slice, coloured by its saved values${cells && (fields.between ?? "smooth") === "smooth" ? ", blended between the cells' middles" : ""}`, swatch: "sp-field-slice", passive: true }] : []),
     ...(fields.drawn.has("volume") ? [{ label: "A see-through volume: how opaque is the picture's own, no amount", swatch: "sp-field-volume", passive: true }] : []),
     ...(fields.drawn.has("level") ? [{ label: `Where it is ${number(fields.value ?? 0)}${unit}: a level surface${cells || nearest ? ", along cell faces" : ""}`, swatch: "sp-field-level", passive: true }] : []),
     ...(view.colouring ? [] : [{ label: "No value here", swatch: "sp-blank", passive: true }]),
@@ -1320,7 +1346,10 @@ function gridLegend(view, shown, first, grids, forms, everywhere) {
   ];
   const notes = [
     `${first.label} is drawn from its saved values${rules ? ", and from its rule in an epoch given by one" : ""}: nothing is drawn where the grid gives no value, outside it, or where the run masks a value or leaves the medium out.`,
-    ...(cells ? ["Each cell is drawn in its own value's colour: nothing is blended between cells."] : []),
+    // A grid of cells: each cell its own value's colour (the visitor's choice), or blended between the cells' middles, the
+    // view's own (section 19.11), said with what a press gives and the choice that shows each cell's own.
+    ...(cells && (fields.between ?? "smooth") === "cells" ? ["Each cell is drawn in its own value's colour: nothing is blended between cells."] : []),
+    ...(cells && (fields.between ?? "smooth") === "smooth" ? [`Between the cells' middles the ${fields.drawn.has("volume") && fields.drawsAny("slice") ? "slice and the volume are" : fields.drawn.has("volume") ? "volume is" : "slice is"} blended from the cells about each place: the picture's own, each value between those cells' own and never past them${fields.drawn.has("level") ? " (the level surface stays along cell faces)" : ""}. A press gives the reader's own value of the cell; each cell drawn in its own value, as saved, is one choice away (“Between cells” on the card).`] : []),
     ...(linear ? ["Between nodes the run says the field is linear: the picture blends the eight nodes about each place, on the graphics card."] : []),
     ...(nearest ? ["A value kept at its nodes only is known at its node and nowhere else: each node's value is drawn about it, nothing blended, and a probe between nodes gives none."] : []),
     ...states.map(({ arm, guest }) => `${view.arms.length > 1 ? `${arm.label}: ` : ""}${levelNote(guest.epoch.grid, guest.source.factor, guest.source.over, guest.source.asked)}`),
@@ -1329,6 +1358,8 @@ function gridLegend(view, shown, first, grids, forms, everywhere) {
     "Between two saved times the picture follows the track's policy: blended where the run says it is linear and the times are no further apart than it allows, held where it says held, and no value past its largest gap.",
     ...(states.some((item) => item.guest.source.state.why === "checking") ? ["A saved row is drawn only once the reader's whole check of its run has held it (its chunks read and finite, its mask, its least and most, its levels made again): until then the picture drawn last of rows it held stands there, said with the time it is of, or, where none was drawn, the look of loading (the volume and the level surface then draw nothing), never the look of no value; the bodies are placed meanwhile."] : []),
     ...(fields.drawn.has("volume") ? [`How opaque each value is drawn in the volume is the picture's own, ${number(fields.opacity ?? fields.opacityFor(first))} for each ${view.arms[0].run.view.coordinates.length_unit} of the line of sight, the visitor's to change: it is no amount, and no fog the run recorded. Nothing is probed in a volume.`] : []),
+    // Where the visitor sets none: what it is chosen by (section 19.11).
+    ...(fields.drawn.has("volume") && fields.opacity == null && fields.thinnestOf(first) ? [`Unless the visitor sets it, it is two over the box's thinnest side, ${number(fields.thinnestOf(first))} ${view.arms[0].run.view.coordinates.length_unit}, so that a line across that side is about 86% opaque and any other line through the box more.`] : []),
     ...(everywhere ? ["A rule that holds everywhere has no edge: it is drawn over the scene in sight, which is all the picture shows of it."] : []),
     ...(view.comparing?.overlaid ? [`In one space one run's field is drawn at a time: this is ${view.arms.find((arm) => arm.run.id === fields.ofRun())?.label}'s.`] : view.arms.length > 1 ? ["Both runs' fields are drawn on one scale."] : []),
     "A press on the slice or a level surface gives the reader's own value there, at level 0.",

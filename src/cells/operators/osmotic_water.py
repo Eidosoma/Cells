@@ -17,8 +17,14 @@ Contract (operators/contract.py):
   bath water work;
 * view: the current cell and outside volumes as @3's ``volume`` and
   ``extracellular_volume``; the view follows the split, so @3's domain is evaluated
-  at the current volumes and re-checked at the step end. The water conductances are
-  bound from the declared patch areas, so no other operator may provide an area;
+  at the current volumes and re-checked at the step end. ``membrane_area`` is a current
+  split read (door S): when no operator changes it the bound conductance ``1e15 A0 Lp``
+  runs unchanged; when ``cells.operator.membrane_entity_state@1`` provides a live area
+  the conductance scales dynamically as ``1e15 A(t) Lp``;
+* buffered osmolarity (FR-65/FR-73 Phase A2, opt-in ``buffered_osmolarity: true``):
+  beside ``cells.kind.rapid_proton_buffer@1`` or ``cells.binding.rapid_binding@1``,
+  computes exact envelope-theorem ``Pi_buf`` and volume-gauge ``Psi_cell(n; V0 -> V)``
+  via ``cells.numerics.buffered_volume_gauge`` without double-counting bound complexes;
 * accepted writes: the cell volume increments, which a later operator may set at its
   events (cells.operator.scheduled_cell_replacement@2) with removed and supplied volumes booked in the
   local and total water ledgers; node_free_energy_pJ is water's endpoint free energy per
@@ -34,8 +40,9 @@ Contract (operators/contract.py):
 """
 
 from bisect import bisect_right
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
 from functools import cached_property
+from types import MappingProxyType
 from typing import NamedTuple
 
 import jax.numpy as jnp
@@ -50,10 +57,11 @@ from cells.laws.electrochemistry import R
 from cells.models import surface_pump as first
 from cells.models import surface_pump_v2 as second
 from cells.models import surface_pump_v3 as ionic
+from cells.numerics import buffered_volume_gauge as bvg
 from cells.numerics import osmotic_water as water
 from cells.numerics.extracellular_field import scatter
 from cells.numerics.species_sums import entity_sum, species_sum
-from cells.operators.contract import Operator
+from cells.operators.contract import Operator, Read
 
 LAW_ID = water.LAW_ID
 EXPLICIT_STEP_BOUND = ionic.EXPLICIT_STEP_BOUND
@@ -90,8 +98,267 @@ WATER_LAYOUT_FIELDS = (
 )
 
 
+@dataclass(frozen=True)
+class BufferedWater(water_spec.Water):
+    """Opt-in buffered-osmolarity water declaration (FR-65/FR-73 Phase A2).
+
+    Default definitions without ``buffered_osmolarity: true`` remain plain ``water_spec.Water``
+    instances so existing refusal tests and D148 static-absence guarantees stay untouched.
+    """
+
+    buffered_osmolarity: bool = True
+
+
+def _has_v1_buffer(p):
+    """Static: layout carries monoprotic ``cells.kind.rapid_proton_buffer@1`` fields."""
+    return "proton_buffer_rows" in type(p)._fields
+
+
+def _has_general_buffer(p):
+    """Static: layout carries general ``cells.binding.rapid_binding@1`` fields."""
+    return "binding_rows" in type(p)._fields
+
+
+def _has_buffer(p):
+    """Static: layout carries any rapid-binding buffer closure."""
+    return _has_v1_buffer(p) or _has_general_buffer(p)
+
+
+def _has_dynamic_area(p, view):
+    """Static/identity dispatch: True only when ``view`` provides a dynamic ``membrane_area``."""
+    return view is not None and view.membrane_area is not p.membrane_area
+
+
 def water_parameters(p):
     return water.Parameters(*(getattr(p, "water_" + k) for k in water.Parameters._fields))
+
+
+def _water_parameters(p, view=None, *, xp=jnp):
+    """Bound water parameters, with conductance rescaled to ``view.membrane_area`` when dynamic."""
+    q = water_parameters(p)
+    if not _has_dynamic_area(p, view):
+        return q
+    safe_a0 = xp.where(p.membrane_active, p.membrane_area, 1.0)
+    scale = xp.where(p.membrane_active, view.membrane_area / safe_a0, 0.0)
+    return q._replace(conductance_pL_per_Pa_s=q.conductance_pL_per_Pa_s * scale)
+
+
+def _buffered_setup(amount_fmol, imperm_fmol, active_mask, p, *, xp):
+    """Build ``(bp, n_eff, n_imp_eff, buffered_mask, nonmember_ok)`` from ``p``'s closure layout.
+
+    Supports arbitrary per-node binder membership masks (``proton_buffer_member`` /
+    ``binding_member``): binder rows that are inactive traces at a buffered node are zeroed in
+    ``n_eff[bind_idx]`` and moved into ``n_imp_eff`` so they contribute once as unheld ideal
+    solutes to both ``Pi_buf`` and ``Psi_cell`` without spurious binding.
+    """
+    n_arr = xp.asarray(amount_fmol, dtype=xp.float64)
+    n_imp = xp.asarray(imperm_fmol, dtype=xp.float64)
+    active = xp.asarray(active_mask, dtype=bool)
+    s_cnt = n_arr.shape[0]
+    species = xp.arange(s_cnt, dtype=xp.int64)
+
+    if _has_v1_buffer(p):
+        rows = xp.asarray(p.proton_buffer_rows, dtype=xp.int64)
+        lig_idx = rows[:1]
+        bind_idx = rows[1:]
+        b_cnt = bind_idx.shape[0]
+        u_cnt = s_cnt - (1 + b_cnt)
+        is_closure = xp.any(species[:, None] == rows[None, :], axis=1)
+        unheld_idx = (
+            np.flatnonzero(~is_closure).astype(np.int64)
+            if xp is np
+            else jnp.nonzero(~is_closure, size=u_cnt)[0].astype(jnp.int64)
+        )
+        member = xp.asarray(p.proton_buffer_member, dtype=bool) & active[None, :]
+        buffered = xp.any(member, axis=0)
+        n_b_raw = n_arr[bind_idx]
+        nonmember_ok = xp.all(
+            xp.where(member, True, xp.isfinite(n_b_raw) & (n_b_raw >= 0.0)), axis=0
+        )
+        n_b_masked = xp.where(member, n_b_raw, 0.0)
+        if xp is np:
+            n_eff = n_arr.copy()
+            n_eff[bind_idx] = n_b_masked
+        else:
+            n_eff = n_arr.at[bind_idx].set(n_b_masked)
+        n_nonmember = species_sum(
+            xp.where(member, 0.0, xp.where(xp.isfinite(n_b_raw) & (n_b_raw >= 0.0), n_b_raw, 0.0)),
+            xp=xp,
+        )
+        n_imp_eff = n_imp + n_nonmember
+        bp = bvg.BufferedVolumeParams(
+            is_general=False,
+            lig_idx=lig_idx,
+            bind_idx=bind_idx,
+            unheld_idx=unheld_idx,
+            k_mM=xp.asarray(p.proton_buffer_k_mM, dtype=xp.float64),
+            log_beta=xp.zeros((0, 0), dtype=xp.float64),
+            counts=xp.zeros((0, 0, 0), dtype=xp.float64),
+            present=xp.zeros((0, 0), dtype=bool),
+            comp_l=xp.zeros((0, 0), dtype=xp.float64),
+            comp_b=xp.zeros((0, 0), dtype=xp.float64),
+            margin_vertices=None,
+        )
+        return bp, n_eff, n_imp_eff, buffered, nonmember_ok
+
+    rows = xp.asarray(p.binding_rows, dtype=xp.int64)
+    nl = p.binding_held.shape[0]
+    nb = p.binding_member.shape[0]
+    lig_idx = rows[:nl]
+    bind_idx = rows[nl:]
+    u_cnt = s_cnt - (nl + nb)
+    is_closure = xp.any(species[:, None] == rows[None, :], axis=1)
+    unheld_idx = (
+        np.flatnonzero(~is_closure).astype(np.int64)
+        if xp is np
+        else jnp.nonzero(~is_closure, size=u_cnt)[0].astype(jnp.int64)
+    )
+    member = xp.asarray(p.binding_member, dtype=bool) & active[None, :]
+    held = xp.asarray(p.binding_held, dtype=bool) & active[None, :]
+    buffered = xp.any(held, axis=0)
+    n_b_raw = n_arr[bind_idx]
+    nonmember_ok = xp.all(
+        xp.where(member, True, xp.isfinite(n_b_raw) & (n_b_raw >= 0.0)), axis=0
+    )
+    n_b_masked = xp.where(member, n_b_raw, 0.0)
+    if xp is np:
+        n_eff = n_arr.copy()
+        n_eff[bind_idx] = n_b_masked
+        comp_l = np.zeros((nl, nl), dtype=np.float64)
+        comp_l[0, :] = 1.0
+        comp_b = np.zeros((nl, nb), dtype=np.float64)
+        comp_b[0, :] = 1.0
+    else:
+        n_eff = n_arr.at[bind_idx].set(n_b_masked)
+        comp_l = jnp.zeros((nl, nl), dtype=jnp.float64).at[0, :].set(1.0)
+        comp_b = jnp.zeros((nl, nb), dtype=jnp.float64).at[0, :].set(1.0)
+    n_nonmember = species_sum(
+        xp.where(member, 0.0, xp.where(xp.isfinite(n_b_raw) & (n_b_raw >= 0.0), n_b_raw, 0.0)),
+        xp=xp,
+    )
+    n_imp_eff = n_imp + n_nonmember
+    bp = bvg.BufferedVolumeParams(
+        is_general=True,
+        lig_idx=lig_idx,
+        bind_idx=bind_idx,
+        unheld_idx=unheld_idx,
+        k_mM=xp.zeros((0,), dtype=xp.float64),
+        log_beta=xp.asarray(p.binding_log_beta, dtype=xp.float64),
+        counts=xp.asarray(p.binding_counts, dtype=xp.float64),
+        present=xp.asarray(p.binding_present, dtype=bool),
+        comp_l=comp_l,
+        comp_b=comp_b,
+        margin_vertices=xp.asarray(p.binding_margin_vertices, dtype=xp.float64),
+    )
+    return bp, n_eff, n_imp_eff, buffered, nonmember_ok
+
+
+def _buffered_osmotic_pressure_Pa(amount_fmol, volume_pL, temperature_K, imperm_fmol, active_mask, p, *, xp):
+    """Exact per-node osmotic pressure ``Pi_buf`` (Pa) on buffered nodes and ideal ``Pi`` on
+    unbuffered active nodes, returning ``(pi_Pa [M], ok [M])``."""
+    active = xp.asarray(active_mask, dtype=bool)
+    n_arr = xp.asarray(amount_fmol, dtype=xp.float64)
+    n_imp = xp.asarray(imperm_fmol, dtype=xp.float64)
+    vol = xp.asarray(volume_pL, dtype=xp.float64)
+    bp, n_eff, n_imp_eff, buffered, nonmember_ok = _buffered_setup(
+        n_arr, n_imp, active, p, xp=xp
+    )
+    buf_mask = active & buffered
+    unbuf_mask = active & ~buffered
+    pi_buf, ok_buf = bvg.buffered_osmotic_pressure_Pa(
+        n_eff, vol, temperature_K, bp, n_imp_m=n_imp_eff, active_mask=buf_mask, xp=xp
+    )
+    ok_buf = ok_buf & xp.where(buf_mask, nonmember_ok, True)
+    safe_v = xp.where(unbuf_mask & (vol > 0.0), vol, 1.0)
+    n_unbuf = xp.where(unbuf_mask[None, :], n_arr, 0.0)
+    imp_unbuf = xp.where(unbuf_mask, n_imp, 0.0)
+    pi_unbuf = R * temperature_K * (species_sum(n_unbuf, xp=xp) + imp_unbuf) / safe_v
+    unbuf_in_ok = (
+        xp.isfinite(vol)
+        & (vol > 0.0)
+        & xp.all(xp.isfinite(n_unbuf) & (n_unbuf >= 0.0), axis=0)
+        & xp.isfinite(imp_unbuf)
+        & (imp_unbuf >= 0.0)
+        & xp.isfinite(pi_unbuf)
+        & (pi_unbuf >= 0.0)
+    )
+    ok_unbuf = xp.where(unbuf_mask, unbuf_in_ok, True)
+    ok = ok_buf & ok_unbuf
+    pi = xp.where(buf_mask, pi_buf, xp.where(unbuf_mask, pi_unbuf, 0.0))
+    return xp.where(active & ok, pi, 0.0), ok
+
+
+def _buffered_volume_change_pJ(
+    amount_fmol, v0_pL, v1_pL, temperature_K, imperm_fmol, finite_mask, p, *, xp
+):
+    """Exact per-node volume-gauge free-energy change ``Psi(n; V0 -> V1)`` (pJ) on finite nodes
+    (buffered via ``buffered_volume_change_pJ``, unbuffered via ideal ``-RT N_tot log(V1/V0)``),
+    returning ``(psi_pJ [M], mag_pJ [M], ok [M])``."""
+    finite = xp.asarray(finite_mask, dtype=bool)
+    n_arr = xp.asarray(amount_fmol, dtype=xp.float64)
+    n_imp = xp.asarray(imperm_fmol, dtype=xp.float64)
+    v0 = xp.asarray(v0_pL, dtype=xp.float64)
+    v1 = xp.asarray(v1_pL, dtype=xp.float64)
+    bp, n_eff, n_imp_eff, buffered, nonmember_ok = _buffered_setup(
+        n_arr, n_imp, finite, p, xp=xp
+    )
+    buf_mask = finite & buffered
+    unbuf_mask = finite & ~buffered
+    psi_buf, mag_buf, ok_buf = bvg.buffered_volume_change_pJ(
+        n_eff, v0, v1, temperature_K, bp, n_imp_m=n_imp_eff, active_mask=buf_mask, xp=xp
+    )
+    ok_buf = ok_buf & xp.where(buf_mask, nonmember_ok, True)
+    vol_ok = xp.isfinite(v0) & (v0 > 0.0) & xp.isfinite(v1) & (v1 > 0.0)
+    safe_v0 = xp.where(unbuf_mask & vol_ok, v0, 1.0)
+    safe_v1 = xp.where(unbuf_mask & vol_ok, v1, 1.0)
+    dv = safe_v1 - safe_v0
+    near_one = xp.abs(dv) < 0.5 * safe_v0
+    log_sig = xp.where(
+        near_one,
+        xp.log1p(xp.where(near_one, dv / safe_v0, 0.0)),
+        xp.log(safe_v1) - xp.log(safe_v0),
+    )
+    n_unbuf = xp.where(unbuf_mask[None, :], n_arr, 0.0)
+    imp_unbuf = xp.where(unbuf_mask, n_imp, 0.0)
+    rt = 1e-3 * R * temperature_K
+    psi_unbuf = -rt * (species_sum(n_unbuf, xp=xp) + imp_unbuf) * log_sig
+    mag_unbuf = (
+        rt * (species_sum(xp.abs(n_unbuf), xp=xp) + xp.abs(imp_unbuf)) * xp.abs(log_sig)
+    )
+    ok_unbuf = xp.where(
+        unbuf_mask,
+        vol_ok
+        & xp.all(xp.isfinite(n_unbuf) & (n_unbuf >= 0.0), axis=0)
+        & xp.isfinite(imp_unbuf)
+        & (imp_unbuf >= 0.0)
+        & xp.isfinite(psi_unbuf),
+        True,
+    )
+    ok = ok_buf & ok_unbuf
+    psi = xp.where(buf_mask, psi_buf, xp.where(unbuf_mask, psi_unbuf, 0.0))
+    mag = xp.where(buf_mask, mag_buf, xp.where(unbuf_mask, mag_unbuf, 0.0))
+    return psi, mag, ok
+
+
+def _buffered_edge_exchange(volume_pL, amount_fmol, availability, q, p, *, xp=np):
+    """Buffered counterpart of ``water.edge_exchange`` using exact envelope-theorem ``Pi_buf``."""
+    volume = xp.where(q.active, volume_pL, 1.0)
+    osmotic, ok = _buffered_osmotic_pressure_Pa(
+        amount_fmol, volume, q.temperature_K, q.impermeant_amount_fmol, q.active, p, xp=xp
+    )
+    extension = volume - q.reference_volume_pL
+    hydrostatic = xp.where(
+        q.active,
+        q.bulk_modulus_Pa * extension / q.reference_volume_pL + q.pressure_offset_Pa,
+        0.0,
+    )
+    potential = hydrostatic - osmotic
+    drive = potential[q.sender] - potential[q.receiver]
+    flow = xp.where(
+        q.edge_active, water.hydraulic_flow(q.conductance_pL_per_Pa_s, availability, drive), 0.0
+    )
+    edges = water.EdgeValues(osmotic, hydrostatic, potential, flow, water.hydraulic_heat(1e-3, flow, drive))
+    return edges, ok
 
 
 def volumes(state, p, *, xp=jnp):
@@ -124,16 +391,24 @@ class WaterRates(NamedTuple):
     edges: object  # osmotic_water.EdgeValues
 
 
-def water_rates(state, availability, p, *, xp=jnp):
-    """Volume rates at frozen amounts; a bath's exchange is supply, not volume change."""
-    e = water.edge_exchange(
-        volumes(state, p, xp=xp), amounts(state, p, xp=xp), availability, water_parameters(p), xp=xp
-    )
+def _water_rates_with_ok(state, availability, p, *, view=None, xp=jnp):
+    """(WaterRates, ok_or_None): volume rates at frozen amounts plus buffered equilibrium ok."""
+    q = _water_parameters(p, view, xp=xp)
+    if _has_buffer(p):
+        e, ok_buf = _buffered_edge_exchange(
+            volumes(state, p, xp=xp), amounts(state, p, xp=xp), availability, q, p, xp=xp
+        )
+        ok = xp.all(xp.where(q.active, ok_buf, True))
+    else:
+        e = water.edge_exchange(
+            volumes(state, p, xp=xp), amounts(state, p, xp=xp), availability, q, xp=xp
+        )
+        ok = None
     flow = e.edge_flow_pL_s
     cell = -scatter(flow, p.volume, (p.membrane_cell,), xp=xp)
     into = scatter(flow, p.extracellular_volume, (p.membrane_outside,), xp=xp)
     supply = xp.where(p.water_bath, -into, 0.0)
-    return WaterRates(
+    rates = WaterRates(
         cell,
         xp.where(p.water_bath, 0.0, into),
         flow,
@@ -142,16 +417,50 @@ def water_rates(state, availability, p, *, xp=jnp):
         1e-3 * p.water_bath_potential_Pa * supply,
         e,
     )
+    return rates, ok
 
 
-def water_rate(state, availability, p, *, xp=jnp):
+def water_rates(state, availability, p, *, view=None, xp=jnp):
+    """Volume rates at frozen amounts; a bath's exchange is supply, not volume change."""
+    return _water_rates_with_ok(state, availability, p, view=view, xp=xp)[0]
+
+
+def _water_rate_from_osmotic(osm_slope, availability, q, p, *, xp):
+    slope = xp.where(
+        finite_nodes(p, xp=xp),
+        q.bulk_modulus_Pa / q.reference_volume_pL + osm_slope,
+        0.0,
+    )
+    edge = xp.where(
+        q.edge_active,
+        q.conductance_pL_per_Pa_s * availability * (slope[q.sender] + slope[q.receiver]),
+        0.0,
+    )
+    nodes = scatter(edge, slope, (q.sender,), xp=xp) + scatter(edge, slope, (q.receiver,), xp=xp)
+    return xp.max(nodes, initial=0.0)
+
+
+def water_rate(state, availability, p, *, view=None, xp=jnp):
     """Gershgorin rate (1/s) of the volume relaxation at the actual state, amounts frozen.
 
-    d(psi)/dV = K / Vref + R T N / V^2 at finite nodes (a bath's volume is
-    fixed); each route adds G a (slope_sender + slope_receiver) to both ends.
+    d(psi)/dV = K / Vref - d(Pi)/dV at finite nodes (a bath's volume is fixed), bounded above by
+    K / Vref + Pi_buf / V (exact upper bound since H = diag(x) + sum T_b Cov_b >= diag(x));
+    unbuffered worlds evaluate the exact original K / Vref + R T N / V^2 expression.
     """
-    q = water_parameters(p)
+    q = _water_parameters(p, view, xp=xp)
     volume = xp.where(q.active, volumes(state, p, xp=xp), 1.0)
+    if _has_buffer(p):
+        pi_buf, ok = _buffered_osmotic_pressure_Pa(
+            amounts(state, p, xp=xp),
+            volume,
+            q.temperature_K,
+            q.impermeant_amount_fmol,
+            q.active,
+            p,
+            xp=xp,
+        )
+        osm_slope = xp.where(ok, pi_buf / volume, xp.inf)
+        return _water_rate_from_osmotic(osm_slope, availability, q, p, xp=xp)
     total = species_sum(amounts(state, p, xp=xp), xp=xp) + q.impermeant_amount_fmol
     slope = xp.where(
         finite_nodes(p, xp=xp),
@@ -175,10 +484,14 @@ def water_control_valid(availability, p, *, xp=jnp):
     )
 
 
-def water_domain_valid(state, p, *, xp=jnp):
-    """Volumes strictly inside their bounds, water fields zero where they have no owner."""
-    q = water_parameters(p)
-    valid = water.domain_valid(volumes(state, p, xp=xp), amounts(state, p, xp=xp), q, xp=xp)
+def _water_domain_valid_core(state, p, q, view, *, xp):
+    """Domain validity excluding the buffered equilibrium check (shared with buffered water_step)."""
+    vols = volumes(state, p, xp=xp)
+    amts = amounts(state, p, xp=xp)
+    valid = water.domain_valid(vols, amts, q, xp=xp)
+    if _has_dynamic_area(p, view):
+        area = view.membrane_area
+        valid &= xp.all(xp.where(p.membrane_active, xp.isfinite(area) & (area > 0.0), True))
     route = p.membrane_active & (q.conductance_pL_per_Pa_s > 0)
     masks = (
         p.active,
@@ -191,6 +504,24 @@ def water_domain_valid(state, p, *, xp=jnp):
     for name, mask in zip(WATER_STATE_AXES, masks, strict=True):
         value = getattr(state, name)
         valid &= xp.all(xp.isfinite(value)) & xp.all(xp.where(mask, True, value == 0))
+    return valid, vols, amts
+
+
+def water_domain_valid(state, p, *, view=None, xp=jnp):
+    """Volumes strictly inside their bounds, water fields zero where they have no owner."""
+    q = _water_parameters(p, view, xp=xp)
+    valid, vols, amts = _water_domain_valid_core(state, p, q, view, xp=xp)
+    if _has_buffer(p):
+        _, ok_buf = _buffered_osmotic_pressure_Pa(
+            amts,
+            xp.where(q.active, vols, 1.0),
+            q.temperature_K,
+            q.impermeant_amount_fmol,
+            q.active,
+            p,
+            xp=xp,
+        )
+        valid &= xp.all(xp.where(q.active, ok_buf, True))
     return valid
 
 
@@ -207,17 +538,40 @@ def _advance(state, h, r, p):
     )
 
 
-def water_step(state, h, availability, p, *, xp=jnp):
+def water_step(state, h, availability, p, *, view=None, xp=jnp):
     """Heun's method for the volumes over h at frozen amounts: (state, valid)."""
-    valid = water_domain_valid(state, p, xp=xp)
-    valid &= 2 * h * water_rate(state, availability, p, xp=xp) <= MAX_WATER_RELAXATION_PER_STEP
-    start = water_rates(state, availability, p, xp=xp)
+    if not _has_buffer(p):
+        valid = water_domain_valid(state, p, view=view, xp=xp)
+        valid &= (
+            2 * h * water_rate(state, availability, p, view=view, xp=xp)
+            <= MAX_WATER_RELAXATION_PER_STEP
+        )
+        start = water_rates(state, availability, p, view=view, xp=xp)
+        predicted = _advance(state, h, start, p)
+        valid &= water_domain_valid(predicted, p, view=view, xp=xp)
+        end = water_rates(predicted, availability, p, view=view, xp=xp)
+        mean = WaterRates(*(0.5 * (a + b) for a, b in zip(start[:-1], end[:-1], strict=True)), None)
+        new = _advance(state, h, mean, p)
+        valid &= water_domain_valid(new, p, view=view, xp=xp)
+        return new, valid
+    # Buffered path: reuse stage Pi_buf and equilibrium validity across domain/rate/rates (2 solves
+    # per Heun half-step instead of 6).
+    q = _water_parameters(p, view, xp=xp)
+    valid, vols0, _ = _water_domain_valid_core(state, p, q, view, xp=xp)
+    start, ok_start = _water_rates_with_ok(state, availability, p, view=view, xp=xp)
+    valid &= ok_start
+    safe_v0 = xp.where(q.active & (vols0 > 0.0), vols0, 1.0)
+    osm_slope = xp.where(ok_start, start.edges.osmotic_pressure_Pa / safe_v0, xp.inf)
+    rate = _water_rate_from_osmotic(osm_slope, availability, q, p, xp=xp)
+    valid &= 2 * h * rate <= MAX_WATER_RELAXATION_PER_STEP
     predicted = _advance(state, h, start, p)
-    valid &= water_domain_valid(predicted, p, xp=xp)
-    end = water_rates(predicted, availability, p, xp=xp)
+    pred_ok, _, _ = _water_domain_valid_core(predicted, p, q, view, xp=xp)
+    end, ok_end = _water_rates_with_ok(predicted, availability, p, view=view, xp=xp)
+    valid &= pred_ok & ok_end
     mean = WaterRates(*(0.5 * (a + b) for a, b in zip(start[:-1], end[:-1], strict=True)), None)
     new = _advance(state, h, mean, p)
-    valid &= water_domain_valid(new, p, xp=xp)
+    new_ok, _, _ = _water_domain_valid_core(new, p, q, view, xp=xp)
+    valid &= new_ok
     return new, valid
 
 
@@ -271,14 +625,29 @@ def water_ledgers(state, p, *, xp):
     finite = finite_nodes(p, xp=xp)
     initial = xp.concatenate((p.volume, p.extracellular_volume))
     delta = xp.concatenate((dv, dve))
-    total_osmolytes = species_sum(amounts(state, p, xp=xp), xp=xp) + q.impermeant_amount_fmol
-    ratio = xp.where(finite, delta / initial, 0.0)
-    dilution = (
-        -1e-3
-        * R
-        * q.temperature_K
-        * entity_sum(xp.where(finite, total_osmolytes * xp.log1p(ratio), 0.0), axis=None, xp=xp)
-    )
+    if _has_buffer(p):
+        psi_node, _, ok_buf = _buffered_volume_change_pJ(
+            amounts(state, p, xp=xp),
+            initial,
+            initial + delta,
+            q.temperature_K,
+            q.impermeant_amount_fmol,
+            finite,
+            p,
+            xp=xp,
+        )
+        dilution = entity_sum(
+            xp.where(finite, xp.where(ok_buf, psi_node, xp.nan), 0.0), axis=None, xp=xp
+        )
+    else:
+        total_osmolytes = species_sum(amounts(state, p, xp=xp), xp=xp) + q.impermeant_amount_fmol
+        ratio = xp.where(finite, delta / initial, 0.0)
+        dilution = (
+            -1e-3
+            * R
+            * q.temperature_K
+            * entity_sum(xp.where(finite, total_osmolytes * xp.log1p(ratio), 0.0), axis=None, xp=xp)
+        )
     stiffness = xp.where(finite, q.bulk_modulus_Pa / q.reference_volume_pL, 0.0)
     pressure = xp.where(
         finite, stiffness * (initial - q.reference_volume_pL) + q.pressure_offset_Pa, 0.0
@@ -300,9 +669,10 @@ def node_free_energy_pJ(state, p, *, xp=jnp):
     owner declaration (docs/PUMP_COMPOSITE_V2_DESIGN.md §1.1, §2.5).
 
     Against the declared volume V0 at the current amounts, on finite nodes (0 elsewhere):
-    the dilution -RT N_tot log(V/V0), which brings @3's chemical term on V0 to the
-    physical one, and the elastic U(V) - U(V0). An operator that changes a node's amounts or
-    volume outside water's step books the change of this term (cells.operator.scheduled_cell_replacement@2).
+    the dilution -RT N_tot log(V/V0) (or exact buffered volume-gauge Psi_cell(n; V0 -> V)
+    beside rapid-binding closures), which brings @3's chemical term on V0 to the physical one,
+    and the elastic U(V) - U(V0). An operator that changes a node's amounts or volume outside
+    water's step books the change of this term (cells.operator.scheduled_cell_replacement@2).
     These are the per-node terms water_ledgers sums into the energy ledger, in the same
     expressions; water_ledgers keeps its own code, so water's programs are unchanged, and
     tests/unit/test_cell_replacement_v2.py holds the two equal to rounding.
@@ -311,10 +681,23 @@ def node_free_energy_pJ(state, p, *, xp=jnp):
     finite = finite_nodes(p, xp=xp)
     initial = xp.concatenate((p.volume, p.extracellular_volume))
     delta = xp.concatenate((state.volume_increment_pL, state.extracellular_volume_increment_pL))
-    total_osmolytes = species_sum(amounts(state, p, xp=xp), xp=xp) + q.impermeant_amount_fmol
-    ratio = xp.where(finite, delta / initial, 0.0)
-    rt = 1e-3 * R * q.temperature_K
-    dilution = -rt * xp.where(finite, total_osmolytes * xp.log1p(ratio), 0.0)
+    if _has_buffer(p):
+        psi_node, _, ok_buf = _buffered_volume_change_pJ(
+            amounts(state, p, xp=xp),
+            initial,
+            initial + delta,
+            q.temperature_K,
+            q.impermeant_amount_fmol,
+            finite,
+            p,
+            xp=xp,
+        )
+        dilution = xp.where(finite, xp.where(ok_buf, psi_node, xp.nan), 0.0)
+    else:
+        total_osmolytes = species_sum(amounts(state, p, xp=xp), xp=xp) + q.impermeant_amount_fmol
+        ratio = xp.where(finite, delta / initial, 0.0)
+        rt = 1e-3 * R * q.temperature_K
+        dilution = -rt * xp.where(finite, total_osmolytes * xp.log1p(ratio), 0.0)
     stiffness = xp.where(finite, q.bulk_modulus_Pa / q.reference_volume_pL, 0.0)
     pressure = xp.where(
         finite, stiffness * (initial - q.reference_volume_pL) + q.pressure_offset_Pa, 0.0
@@ -411,13 +794,28 @@ def bind(spec, declaration, p):
         )
     q = water.validate_parameters(water.Parameters(**values))
     # The held bath's water potential, as edge_exchange computes it at a bath node.
-    held = water.edge_exchange(
-        np.r_[p.volume, p.extracellular_volume],
-        np.concatenate((p.amount_reference, p.extracellular_amount_reference), axis=-1),
-        np.zeros(nm),
-        q,
-        xp=np,
-    ).water_potential_Pa[n:]
+    if _has_buffer(p):
+        e_init, ok_buf = _buffered_edge_exchange(
+            np.r_[p.volume, p.extracellular_volume],
+            np.concatenate((p.amount_reference, p.extracellular_amount_reference), axis=-1),
+            np.zeros(nm),
+            q,
+            p,
+            xp=np,
+        )
+        if not bool(np.all(np.where(q.active, ok_buf, True))):
+            raise ConfigError(
+                "Buffered osmotic water equilibrium failed at the declared initial state"
+            )
+        held = e_init.water_potential_Pa[n:]
+    else:
+        held = water.edge_exchange(
+            np.r_[p.volume, p.extracellular_volume],
+            np.concatenate((p.amount_reference, p.extracellular_amount_reference), axis=-1),
+            np.zeros(nm),
+            q,
+            xp=np,
+        ).water_potential_Pa[n:]
     zeros = (np.zeros(n), np.zeros(o), np.zeros(nm), np.zeros(nm), np.zeros(o), np.zeros(o))
     layout = (*q, bath, np.where(bath, held, 0.0))
     return (
@@ -497,8 +895,13 @@ class OsmoticWater(Operator):
     CONTROL_FIELDS = ("water",)
     EXPERIMENT_KEYS = ("water_controls",)
     VIEW_FIELDS = ("volume", "extracellular_volume")
-    # The water conductance 1e15 A Lp is bound from the declared patch areas.
-    CONFLICTS_VIEW = ("membrane_area",)
+    # Dynamic patch area read (FR-65/FR-73 Phase A2, lifting R14): when
+    # cells.operator.membrane_entity_state@1 provides membrane_area, conductance scales as
+    # 1e15 * view.membrane_area * Lp; without an area provider no view is passed (door S C1
+    # fallback) and bound conductances run unchanged.
+    CONFLICTS_VIEW = ()
+    VIEW_READS = ("membrane_area",)
+    SCOPED_READS = MappingProxyType({"membrane_area": Read("current", "split")})
     VIEW_FOLLOWS_SPLIT = True
     # A later operator may write the cell volumes (a replacement event's newcomer volume,
     # cells.operator.scheduled_cell_replacement@2); it books removed and supplied volumes in these ledgers.
@@ -515,23 +918,35 @@ class OsmoticWater(Operator):
     # ------------------------------------------------------------ definition
 
     def parse(self, raw, base, inner_model):
-        return water_spec.parse_water(raw, base)
+        if "buffered_osmolarity" not in raw:
+            return water_spec.parse_water(raw, base)
+        flag = raw["buffered_osmolarity"]
+        if type(flag) is not bool:
+            raise ConfigError("Water buffered_osmolarity must be a boolean")
+        stripped = {k: v for k, v in raw.items() if k != "buffered_osmolarity"}
+        w = water_spec.parse_water(stripped, base)
+        if not flag:
+            return w
+        return BufferedWater(w.law, w.compartments, w.baths, w.membranes, buffered_osmolarity=True)
 
     def to_dict(self, declaration, base):
         w = declaration
         if (
-            type(w) is not water_spec.Water
+            type(w) not in (water_spec.Water, BufferedWater)
             or any(type(p) is not water_spec.WaterCompartment for p in w.compartments)
             or any(type(p) is not water_spec.WaterBath for p in w.baths)
             or any(type(p) is not water_spec.WaterMembrane for p in w.membranes)
         ):
             raise ConfigError("Require explicit immutable water declaration types")
-        return dict(
+        out = dict(
             law=w.law,
             compartments=[asdict(p) for p in w.compartments],
             baths=[asdict(p) for p in w.baths],
             membranes=[asdict(p) for p in w.membranes],
         )
+        if type(w) is BufferedWater and w.buffered_osmolarity:
+            out["buffered_osmolarity"] = True
+        return out
 
     def parse_schedule(self, raw, base, declaration):
         ids = [p.id for p in base.model.membranes]
@@ -568,13 +983,42 @@ class OsmoticWater(Operator):
     def bind_check_steps(self, spec, declaration, schedule, model):
         return WaterStepChecks(spec, declaration, model)
 
+    def check_definition(self, spec, declaration, schedule, model):
+        if not getattr(declaration, "buffered_osmolarity", False):
+            return
+        from cells.kinds import proton_buffer
+
+        has_buf = any(k == proton_buffer.KIND_ID for k, _ in getattr(spec.model, "kinds", ()))
+        if not has_buf:
+            return
+        if spec.execution.backend != "cpu":
+            raise ConfigError(
+                f"{self.LAW_ID}: buffered_osmolarity beside {proton_buffer.KIND_ID} requires the "
+                f"cpu backend (got {spec.execution.backend!r}; refused fail closed)"
+            )
+        buffered_baths = set(proton_buffer.held_bath_closure_rows(spec.model))
+        if buffered_baths:
+            for op, op_decl, _ in composite_spec.entries(spec):
+                if op.LAW_ID == "cells.operator.scheduled_bath_composition@1":
+                    hit = sorted(set(getattr(op_decl, "baths", ())) & buffered_baths)
+                    if hit:
+                        raise ConfigError(
+                            f"{self.LAW_ID}: buffered_osmolarity binds held bath water potential "
+                            "at t=0 and cannot run beside "
+                            "cells.operator.scheduled_bath_composition@1 on "
+                            f"buffered held bath {hit[0]} (refused fail closed)"
+                        )
+
     def batch_signature(self, declaration):
         w = declaration
-        return (
+        sig = (
             w.law,
             tuple(p.compartment_id for p in w.compartments),
             tuple(p.compartment_id for p in w.baths),
         )
+        if getattr(w, "buffered_osmolarity", False):
+            return (*sig, ("buffered_osmolarity", True))
+        return sig
 
     def working_size(self, spec):
         x = spec.execution
@@ -582,7 +1026,7 @@ class OsmoticWater(Operator):
 
     def summary(self, spec, declaration, schedule, history):
         solver = spec.execution.solver
-        return {
+        out = {
             "water_law": declaration.law,
             "water_step": None if solver == "rk4" else self.STEP_ID,
             "water_rk4": "coupled rhs (rk4)",
@@ -590,6 +1034,9 @@ class OsmoticWater(Operator):
             "water_bath_ids": [c.compartment_id for c in declaration.baths],
             "water_routes": "membranes only; no junction or extracellular-face water",
         }
+        if getattr(declaration, "buffered_osmolarity", False):
+            out["water_buffered_osmolarity"] = True
+        return out
 
     # ------------------------------------------------------------ binding
 
@@ -604,14 +1051,14 @@ class OsmoticWater(Operator):
             extracellular_volume=p.extracellular_volume + state.extracellular_volume_increment_pL,
         )
 
-    def half_step(self, state, h, control, p, *, xp):
-        return water_step(state, h, control.water, p, xp=xp)
+    def half_step(self, state, h, control, p, *, xp, view=None):
+        return water_step(state, h, control.water, p, view=view, xp=xp)
 
     def control_valid(self, control, p, *, xp):
         return water_control_valid(control.water, p, xp=xp)
 
     def rates(self, state, control, p, view, *, xp):
-        w = water_rates(state, control.water, p, xp=xp)
+        w, ok = _water_rates_with_ok(state, control.water, p, view=view, xp=xp)
         rates = dict(
             volume_increment_pL=w.cell,
             extracellular_volume_increment_pL=w.outside,
@@ -620,7 +1067,7 @@ class OsmoticWater(Operator):
             bath_water_supplied_pL=w.supply,
             bath_water_work_pJ=w.work,
         )
-        return rates, None, w
+        return rates, ok, w
 
     def rate_checks(self, state, control, p, valid, *, xp):
         valid = valid & water_domain_valid(state, p, xp=xp)
@@ -641,6 +1088,27 @@ class OsmoticWater(Operator):
         result["energy"] += energy
         return result, ledgers
 
+    def magnitude_terms(self, magnitudes, row, p, *, xp):
+        if not _has_buffer(p):
+            return magnitudes
+        q = water_parameters(p)
+        finite = finite_nodes(p, xp=xp)
+        initial = xp.concatenate((p.volume, p.extracellular_volume))
+        delta = xp.concatenate((row.volume_increment_pL, row.extracellular_volume_increment_pL))
+        _, mag_buf, _ = _buffered_volume_change_pJ(
+            amounts(row, p, xp=xp),
+            initial,
+            initial + delta,
+            q.temperature_K,
+            q.impermeant_amount_fmol,
+            finite,
+            p,
+            xp=xp,
+        )
+        energy_mag = entity_sum(xp.where(finite, mag_buf, 0.0), axis=None, xp=xp)
+        magnitudes[6] = energy_mag if magnitudes[6] is None else magnitudes[6] + energy_mag
+        return magnitudes
+
     def own_ledgers(self, row, p, *, xp):
         return water_ledgers(row, p, xp=xp)[1]
 
@@ -654,7 +1122,7 @@ class OsmoticWater(Operator):
 
     def observe(self, row, state, control, p, view, model, spec):
         n = p.active.size
-        w = water_rates(state, control.water, p, xp=np)
+        w = water_rates(state, control.water, p, view=view, xp=np)
         volume = volumes(state, p, xp=np)
         ci, co = physical_amounts(state, p)
         columns = {k: getattr(state, k) for k in self.STATE_AXES}

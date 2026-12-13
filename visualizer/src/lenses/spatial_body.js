@@ -31,7 +31,10 @@
 import * as T from "../three.js";
 import { bindRun, placeNamed, placeOf } from "../bodies/binding.js";
 import { MOST_BEADS, PLACE_DISPLAYS, signedOf } from "../bodies/body_model.js";
+import { senseAt, senseRuns, sideOf, threadState } from "../bodies/filament_forms.js";
 import { bodyChoices, modelOfKind } from "../bodies/registry.js";
+import { placeSource, readPlacesMany } from "../spatial/places.js";
+import { Series } from "../spatial/series.js";
 import { finishMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { loadBeside } from "./protein_shelves.js";
 import { scaleOf } from "./spatial_colour.js";
@@ -85,7 +88,7 @@ export class BodyScene {
    * of the run feeds its ports, one for each body the model draws (each fits it). `numbers` is the stage's shared set of
    * the resting look (none without a stage).
    */
-  constructor(run, choice, bindings, { numbers = null, dark = false } = {}) {
+  constructor(run, choice, bindings, { numbers = null, dark = false, threads = "forms" } = {}) {
     this.run = run;
     this.choice = choice;
     this.bindings = bindings;
@@ -94,7 +97,11 @@ export class BodyScene {
     // In a replay what moves is the run's: the model's crowd does not jostle and its membrane does not shimmer
     // (schema/QUANTITY_LAYERS.md, rule 12). Light through thin parts and surface grain follow the page's look.
     const still = numbers ? { ...numbers, drift: { value: 0 }, shimmer: { value: 0 } } : null;
-    const model = (this.model = new choice.model({ params: choice.params, bindings, dress: { numbers: still, dark } }));
+    // Its threads in their forms where the species' file gives them (section 19), unless the visitor asked for them rigid.
+    const model = (this.model = new choice.model({ params: choice.params, bindings, dress: { numbers: still, dark }, threads }));
+    // The motors' turning and the bodies' places, read once for the threads' forms (readMotors): null until asked.
+    this.motors = null;
+    this.changed = null; // given by the view: what to do once they are read (draw again, say it in the legend)
     model.pick = (entity) => entityId(run.id, entity);
     model.own = (what, entity) => ownPartId(run.id, what, entity);
     this.group = new T.Group();
@@ -132,6 +139,8 @@ export class BodyScene {
     this.rgb = [0, 0, 0];
     this.colour = new T.Color();
     this.ghost = new T.Color("#8a94a0");
+    this.stateTone = STATE_TONE; // how much of a recorded state's colour a thread takes over its own grey (paint)
+    this.lit = new Map(); // a turning part's entity -> the outline's ink, where it is lit in place of a band (light)
     this.at = new T.Vector3();
     this.setPalette({ dark });
   }
@@ -195,6 +204,9 @@ export class BodyScene {
       mesh.visible = false;
       mesh.frustumCulled = false;
       mesh.userData.pick = () => entityId(this.run.id, part.entity);
+      // Once the threads are drawn in their forms the view's form about the part's axis is never shown, and is neither
+      // pressed nor outlined (the model's own room about each thread stands in its place).
+      mesh.userData.unpickable = this.model.formsLive;
       // A body of revolution about the package's own axis on the package's own mount, placed and faded as the view's swept forms are.
       this.swept[p] = new SweptBody({ frame_id: part.frame }, p, part.attachment, mesh, UP, 0, { solid, clear, loops, spacing: ringSpacing(swept.thick * this.scale) });
       this.group.add(mesh);
@@ -250,7 +262,7 @@ export class BodyScene {
     if (model.assignLevels(model.level ?? 0) || changed) {
       model.placed();
       changed = true;
-    }
+    } else if (model.detail?.()) changed = true; // a body near: its parts' detail by its size on the screen now (VIEWER_AND_PACKAGER.md, section 19.12)
     return changed;
   }
 
@@ -333,6 +345,103 @@ export class BodyScene {
     }
   }
 
+  /**
+   * The motors' turning and the bodies' places, read once for the threads' forms (section 19.2), never in a frame: each
+   * turning part's angle whole (the charts' reader, Series), worked out into where its sense changes as seen from the
+   * thread's far end (senseRuns: across a segment's boundary, a masked row or an exact event that says the track is not
+   * continuous, nothing is read), and let go; and every body's saved places (readPlacesMany), for which end of its rod is
+   * behind. Then the model draws its threads in their forms (goLive), and `changed` is told. Where the species' file
+   * gives no forms, nothing is read. Resolves when done, and never rejects: what could not be read is said (`motors.why`),
+   * and the threads stay the rigid helix.
+   */
+  readMotors() {
+    const model = this.model, run = this.run;
+    if (!model.threadForm) return Promise.resolve();
+    if (this.motors) return this.motors.read;
+    const motors = (this.motors = { state: "reading", runs: [], places: [], why: null, read: null });
+    const breaks = (trackId) => (run.events ?? []).filter((event) => event.time !== null && Array.isArray(event.continuity) && event.continuity.some((item) => item?.track_id === trackId && item.continuous === false)).map((event) => event.time);
+    motors.read = (async () => {
+      try {
+        const series = new Series();
+        const read = await Promise.all(model.turning.map((part) => series.read(run, part.phase, 0)));
+        motors.runs = read.map((one, p) => (one.n > 1 ? senseRuns(one, model.wayOf(p), breaks(model.turning[p].phase)) : null));
+        series.clear();
+        // Each body's places, for which end is behind; a body with none has its bundle where its parts lean (sideOf).
+        try {
+          motors.places = await readPlacesMany(run, this.bindings.map((binding) => placeSource(run, binding.body.entity)));
+        } catch {
+          motors.places = [];
+        }
+        motors.state = "read";
+        if (!this.disposed) {
+          model.goLive();
+          for (const swept of this.swept) if (swept) swept.mesh.userData.unpickable = true;
+        }
+      } catch (error) {
+        motors.state = "failed";
+        motors.why = String(error?.says ?? error?.message ?? error);
+      }
+      if (!this.disposed) this.changed?.(this);
+    })();
+    return motors.read;
+  }
+
+  /**
+   * Each thread's state and each body's bundle at a time (section 19): from the motors' turning and the bodies' places
+   * read once (readMotors) and the time alone, into the model's own arrays: every shown body and every shown part, those
+   * whose turn cannot be seen too (judge): a thread's form and its place in the bundle are seen at sizes where its turn is
+   * not, and they ask for no read of the run.
+   */
+  formsAt(time, side = "at") {
+    const model = this.model, motors = this.motors, filament = model.filament;
+    if (!model.formsLive || motors?.state !== "read") return;
+    const window = filament.changes.join, axis = (this.axisAt ??= [0, 0, 0]), q = model.bodyTurn, a = model.axisOf;
+    for (let b = 0; b < model.bodies; b += 1) {
+      if (!model.bodyShown[b]) continue;
+      // The rod's long axis in the world at the time: its axis in the body's frame turned by the body's recorded turn.
+      const x = a[3 * b], y = a[3 * b + 1], z = a[3 * b + 2], qx = q[4 * b], qy = q[4 * b + 1], qz = q[4 * b + 2], qw = q[4 * b + 3];
+      const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
+      axis[0] = x + qw * tx + (qy * tz - qz * ty);
+      axis[1] = y + qw * ty + (qz * tx - qx * tz);
+      axis[2] = z + qw * tz + (qx * ty - qy * tx);
+      model.bodyEnd[b] = sideOf(motors.places[b] ?? null, time, window, axis, model.lean[b]);
+    }
+    const length = model.filamentLength;
+    for (let p = 0; p < model.count; p += 1) {
+      if (!model.partShown[p] || !model.bodyShown[model.partBody[p]]) continue;
+      threadState(motors.runs[p], time, filament, length, model.formStates[p], side);
+    }
+  }
+
+  /**
+   * What turning part p's motor does at a time, read from its recorded angle, in words for its card (section 19.6): the
+   * run's. { text, title, value }, as a card's line of a value at the time shown is.
+   */
+  motorWordsAt(p, time, side = "at") {
+    const model = this.model, motors = this.motors, filament = model.filament;
+    if (!filament) return { text: "Not read: the picture draws its thread rigid", title: "", value: null };
+    if (motors?.state === "failed") return { text: `Could not be read (${motors.why})`, title: "", value: null };
+    if (motors?.state !== "read") return { text: "Being read from its recorded angle", title: "", value: null };
+    const runs = motors.runs[p], sense = senseAt(runs, time, side);
+    if (sense === null) return { text: "The run gives no two saved angles of it to read a turning from", title: "", value: null };
+    const way = filament.swims.sense > 0 ? "counter-clockwise" : "clockwise", other = filament.swims.sense > 0 ? "clockwise" : "counter-clockwise";
+    const text = sense === 0 ? "Standing still: its recorded angle does not change" : sense === filament.swims.sense ? `Turning ${way} seen from its thread's far end: the way its species swims` : `Turning ${other} seen from its thread's far end: the other way`;
+    return { text, title: "read from the change of its recorded angle between the saved samples on either side of the time shown", value: sense };
+  }
+
+  /** What turning part p's thread is drawn as at a time, in words for its card: the picture's own (section 19.6). */
+  threadWordsAt(p, time, side = "at") {
+    const model = this.model, filament = model.filament, motors = this.motors;
+    if (!filament || motors?.state !== "read") return { text: model.formsSays?.().legend ?? "", title: "", value: null };
+    const state = threadState(motors.runs[p], time, filament, model.filamentLength, (this.wordsState ??= { forms: [0, 0, 0], fronts: [0, 0] }), side);
+    const form = filament.forms[state.forms[0]].label, outer = filament.forms[state.forms[2]].label;
+    const changing = state.changing ? `changing from ${outer} to ${filament.forms[state.toward].label}, ${Math.round(state.done * 100)} in 100 of the way from its foot to its tip` : form;
+    // Its weight in the bundle: its own place in it, times the bundle's strength behind its body at the frame last placed.
+    const weight = state.join * Math.abs(model.bodyEnd[model.partBody[p]]);
+    const bundle = weight >= 0.999 ? "in the bundle" : weight <= 0.001 ? "out of the bundle" : `${Math.round(weight * 100)} in 100 of the way into the bundle`;
+    return { text: `${changing}; ${bundle}`, title: "the picture's own, from the species' file and the motor's recorded turning: the run records no form", value: state.forms[0] };
+  }
+
   /** How many pixels one of the run's length units covers at body b's foot nearest the camera, at the frame placed: at least `pixels`, the body's middle's. */
   nearestFoot(b, scene, pixels) {
     const model = this.model, at = (this.footAt ??= new T.Vector3());
@@ -376,18 +485,28 @@ export class BodyScene {
         for (let n = 0; n < 3; n += 1) model.partAt[3 * k + n] = (p[n] - origin[n]) * scale;
         for (let n = 0; n < 4; n += 1) model.partTurn[4 * k + n] = q[n];
       }
-      const swept = this.swept[k];
+      const swept = this.swept[k], own = model.formsLive;
       if (unseen[b] === 1 && held[b] === 0) {
-        model.showPart(k, swept && !shown ? 0 : 1);
+        model.showPart(k, !own && swept && !shown ? 0 : 1);
         swept?.show(1, false);
         continue;
       }
       // How sharply the part is drawn is the lens's word for its frame (read now where the lens left it unread at the
-      // placing before's size: sharpnessOf); as it goes, what it sweeps stands in its place.
+      // placing before's size: sharpnessOf); as it goes, what it sweeps stands in its place. A thread in its forms has left
+      // its part's axis: the model draws the room its helix turns in about its own centreline (`own`), and the view's form
+      // about the axis is not shown.
       const sharp = scene.sharpnessOf(part.frame);
+      if (own) {
+        model.showPart(k, shown ? sharp : 0);
+        swept?.show(1, false);
+        continue;
+      }
       model.showPart(k, swept ? (shown ? sharp : 0) : 1);
       swept?.show(sharp, shown === 1);
     }
+    // Each thread's form and each body's bundle at the time (section 19), from what was read once and the time alone.
+    this.formsAt(time, side);
+    this.lastPaint = { time, side, scene }; // for a part lit or let go between two placings (light)
     this.paint(time, side, scene);
     model.painted();
     model.apply(scale);
@@ -478,10 +597,34 @@ export class BodyScene {
           // Shown at a place other than the thread (the motor's beads): the thread keeps its own dress.
           model.paint(at.place, k, value === undefined ? null : this.toneOf(colouring.scale, value), this.shareOf(at.display, value, colouring.scale, sign));
         } else tone = value === undefined ? undefined : this.toneOf(colouring.scale, value);
-      } else if (!port && part.state && this.stateScales.get(part.state)) tone = this.toneOf(this.stateScales.get(part.state), this.valueOf(part.state, part.entity, 0, this.ask[k], time, side)) ?? undefined;
+      } else if (!port && part.state && this.stateScales.get(part.state)) {
+        // A recorded state is a tone over the thread's own grey, never a repaint (VIEWER_AND_PACKAGER.md, section 19.12):
+        // the key's tones are these (stateKey).
+        tone = this.toneOf(this.stateScales.get(part.state), this.valueOf(part.state, part.entity, 0, this.ask[k], time, side))?.lerp(this.ghost, 1 - this.stateTone) ?? undefined;
+      }
+      // A part the outline lights in its ink (thinner on the screen than the outline's band: light), whatever colours it.
+      tone = this.lit.get(part.entity) ?? tone;
       if (places.turning) model.paint(places.turning, k, tone);
       this.swept[k]?.tint(tone === undefined ? this.ghost : tone);
     }
+  }
+
+  /**
+   * The turning parts the outline lights in its ink (`ink`), in place of its band about each (spatial_outline.js: a
+   * thread thinner on the screen than the band, which would show as a dark band along it; VIEWER_AND_PACKAGER.md, section
+   * 19.12): each drawn in the ink, and painted again at once where the parts lit changed.
+   */
+  light(entities, ink) {
+    const key = [...entities].join("\n");
+    if (key === (this.litKey ?? "") && (!entities.length || this.litInk?.equals(ink))) return;
+    this.litKey = key;
+    this.litInk = ink.clone();
+    this.lit.clear();
+    for (const entity of entities) this.lit.set(entity, this.litInk);
+    if (!this.lastPaint) return;
+    const { time, side, scene } = this.lastPaint;
+    this.paint(time, side, scene);
+    this.model.painted();
   }
 
   /**
@@ -520,6 +663,7 @@ export class BodyScene {
   }
 
   dispose() {
+    this.disposed = true;
     this.dropSwept();
     this.group.removeFromParent();
     this.model.dispose();
@@ -553,11 +697,63 @@ export class BodyChoice {
     this.followed = null; // the part kept in the middle because a model was chosen, and by nobody's own choice
     this.owed = new Set(); // the BodyScenes whose model wants a level of detail it has not built yet
     this.building = null; // what waits to build one: the stage's next frame drawn, then a task of its own
+    // How the threads are drawn (section 19.7): "forms", the standard where the species' file gives a flagellum's forms
+    // (each thread in its form, a bundle by rule), or "rigid", as the run turns them (the one helix of before). The
+    // address keeps "rigid" in the model's word (`;threads=rigid`).
+    this.threads = "forms";
+    this.motorsWaiting = new Map(); // the BodyScenes whose motors' turning waits for the frame to be drawn -> what waits
   }
 
-  /** Whether a level of detail is still to be built, or a machine's file still to be read: the lens is not at rest until it is (its `pending`). */
+  /**
+   * The threads drawn in their forms ("forms") or rigid ("rigid"), for every model drawn: the scenes are made again.
+   * Returns whether anything changed.
+   */
+  setThreads(mode) {
+    const threads = mode === "rigid" ? "rigid" : "forms";
+    if (threads === this.threads) return false;
+    this.threads = threads;
+    this.forget();
+    return true;
+  }
+
+  /**
+   * The motors' turning a scene's model wants for its threads' forms (BodyScene.readMotors), read after the frame that
+   * first shows the model and not in it, so that the first picture never waits for it; without a stage, at once. Once read,
+   * the picture is placed again where it stands (each thread's form and bundle worked out at the time shown, not left as
+   * they were before the turning was read, on a page paused as on one playing), and the legend says the forms are drawn.
+   */
+  readMotors(scene) {
+    if (!scene.model.threadForm || scene.motors || this.motorsWaiting.has(scene)) return;
+    scene.changed = () => {
+      this.view.show?.(true);
+      // What is outlined found again: a thread chosen or under the pointer before its forms were drawn was outlined by the
+      // view's swept form about its part's axis, which its thread in its forms has left; now by its own form.
+      this.view.outline?.again?.();
+      this.view.outlined?.();
+      this.view.stage?.invalidate();
+      this.view.onChrome?.(); // the legend's words of the threads
+      if (this.view.selected) this.view.onPanel?.();
+    };
+    const stage = this.view.stage;
+    if (!stage?.afterRender) {
+      scene.readMotors();
+      return;
+    }
+    const drawn = () => {
+      stage.afterRender.delete(drawn);
+      this.motorsWaiting.delete(scene);
+      setTimeout(() => {
+        if (this.scenes.get(scene.run) === scene) scene.readMotors();
+      }, 0);
+    };
+    this.motorsWaiting.set(scene, drawn);
+    stage.afterRender.add(drawn);
+    stage.invalidate();
+  }
+
+  /** Whether a level of detail is still to be built, a machine's file or the motors' turning still to be read: the lens is not at rest until it is (its `pending`). */
   get owing() {
-    return this.owed.size > 0 || this.reading.size > 0;
+    return this.owed.size > 0 || this.reading.size > 0 || this.motorsWaiting.size > 0 || [...this.scenes.values()].some((scene) => scene.motors?.state === "reading");
   }
 
   /**
@@ -713,8 +909,14 @@ export class BodyChoice {
       this.wanted = id;
       return false;
     }
-    const before = this.id, said = this.refusal;
+    const before = this.id, said = this.refusal, threadsBefore = this.threads;
     this.refusal = null;
+    // The model's word may say how its threads are drawn (`<model>;threads=rigid`, section 19.7): taken up, and the rest is the model's id.
+    if (typeof id === "string" && id.includes(";")) {
+      const [named, ...words] = id.split(";"), asked = words.map((word) => word.split("=")).find(([key]) => key === "threads")?.[1];
+      id = named || null;
+      if (asked) this.setThreads(asked);
+    }
     if (id === SHAPES) id = null;
     this.declined = !id;
     if (!id) this.id = null;
@@ -729,7 +931,7 @@ export class BodyChoice {
     if (!this.id && !this.refusal) this.refusal = this.opening().why;
     if (this.id !== before) this.forget();
     this.keepInMiddle();
-    return this.id !== before || this.refusal !== said;
+    return this.id !== before || this.refusal !== said || this.threads !== threadsBefore;
   }
 
   /**
@@ -750,9 +952,23 @@ export class BodyChoice {
     return { id: null, why: `${named}, ${because}: it opens with its own recorded shapes. “Drawn as” offers the model.` };
   }
 
-  /** What the page's address carries of the choice: the model's id, the word for the runs' own shapes where the package would open drawn by its model, or null. */
+  /**
+   * What the page's address carries of the choice: the model's id (with `;threads=rigid` where the visitor asked for the
+   * threads rigid, section 19.7), the word for the runs' own shapes where the package would open drawn by its model, or null.
+   */
   address() {
-    return this.id ?? (this.declined && this.opening().id ? SHAPES : null);
+    return this.id ? (this.threads === "rigid" ? `${this.id};threads=rigid` : this.id) : this.declined && this.opening().id ? SHAPES : null;
+  }
+
+  /**
+   * What the card says of the threads while a model is drawn (section 19.7): { given, mode, why }: whether the species'
+   * file gives the flagellum's forms (`given`: the choice is offered), the mode drawn, and, where they are rigid, why.
+   */
+  threadsOf() {
+    const choice = this.choice;
+    if (!choice) return null;
+    const given = Boolean(choice.params?.flagellum?.forms?.length);
+    return { given, mode: given ? this.threads : "rigid", why: given ? (this.threads === "rigid" ? "the visitor asked for them rigid" : null) : `the species' file of ${choice.params.species.label} gives no forms for its flagella` };
   }
 
   /** Which bodies a choice drawn does not draw, and why, in words; null where it draws every one. */
@@ -805,11 +1021,12 @@ export class BodyChoice {
     if (!this.scenes.has(arm.run)) {
       const fit = this.fitOf(arm.run, choice).fit;
       if (!fit.length) return null;
-      const stage = this.view.stage, scene = new BodyScene(arm.run, choice, fit, { numbers: stage?.numbers ?? null, dark: Boolean(stage?.palette?.dark) });
+      const stage = this.view.stage, scene = new BodyScene(arm.run, choice, fit, { numbers: stage?.numbers ?? null, dark: Boolean(stage?.palette?.dark), threads: this.threads });
       scene.setPalette(stage?.palette ?? {});
       if (stage?.afterRender) scene.later = (owing) => this.owe(owing);
       this.scenes.set(arm.run, scene);
       this.readMachine(scene);
+      this.readMotors(scene);
     }
     return this.scenes.get(arm.run);
   }
@@ -821,6 +1038,9 @@ export class BodyChoice {
     const waiting = this.reading.get(scene);
     if (waiting) this.view.stage?.afterRender?.delete(waiting);
     this.reading.delete(scene);
+    const motors = this.motorsWaiting.get(scene);
+    if (motors) this.view.stage?.afterRender?.delete(motors);
+    this.motorsWaiting.delete(scene);
     scene.dispose();
     this.scenes.delete(run);
   }
@@ -872,9 +1092,15 @@ export class BodyChoice {
    */
   pin(notes, stage) {
     if (!this.id || !stage?.camera) return;
-    const { left = 0, right = 0 } = stage.insets || {}, camera = stage.camera;
+    // Clear of the cards on the left too, where the view keeps no room of its own for them (the stage's `cardsLeft`).
+    const { right = 0 } = stage.insets || {}, left = Math.max(stage.insets?.left || 0, stage.cardsLeft || 0), camera = stage.camera;
     const x = left + (stage.width - left - right) / 2, y = PINNED_AT + (stage.width < WRAPS_UNDER ? WRAPPED_LOWER : 0);
     const at = (this.pinnedAt ??= new T.Vector3());
+    // From where the camera stands now: the rig moves it before the lens's step, and its matrices are made only when the
+    // frame is drawn, after. From those of the frame before, a move with no frame after it (a preset or the address placed
+    // at once, a camera set by a script) left the words where that frame's camera would have put them (VIEWER_AND_PACKAGER.md,
+    // section 19.12: mid-picture, over a swimmer, after the camera went 2.2 times farther off).
+    camera.updateMatrixWorld();
     at.set((x / stage.width) * 2 - 1, 1 - (y / stage.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(stage.rig.distance).add(camera.position);
     for (const note of notes) note.anchor.copy(at);
   }
@@ -982,6 +1208,15 @@ function displayWords({ display, sign, past, unsigned }, colouring) {
   return `${label} is drawn as beads crossing the envelope at each motor: ${MOST_BEADS} at ${Number(most.toPrecision(3))}${unit} either way, fewer in proportion; a bead is a share of the scale, not a particle. They move out where the value is positive and in where it is negative: the picture's own way of showing the sign, not a direction the run records; what the sign means is the run's: “${sign}”.`;
 }
 
+/** How much of a recorded state's colour a thread takes over its own grey: a tone of the state, never a repaint (section 19.12). */
+export const STATE_TONE = 0.5;
+
+/** The key to a recorded state's tones on the threads: each step's colour toned over the threads' grey as paint draws it. */
+export function stateKey(steps, ghost) {
+  if (!steps) return null;
+  return steps.map((step) => ({ ...step, colour: new T.Color(step.colour).lerp(ghost, 1 - STATE_TONE).getStyle() }));
+}
+
 /**
  * What the legend says of a model drawn: { items, notes, stays, scale }, or null where the runs' own shapes are drawn.
  * `scale` is the key to a recorded state's tones on the turning parts, for while no quantity is chosen to colour by.
@@ -989,7 +1224,7 @@ function displayWords({ display, sign, past, unsigned }, colouring) {
 export function bodyLegend(view) {
   const bodies = view.bodies, says = bodies?.says?.();
   if (!says) return null;
-  const scene = view.arms.map((arm) => bodies.of(arm)).find(Boolean), state = scene.stateTrack, steps = scene.stateScale?.legend.steps ?? null;
+  const scene = view.arms.map((arm) => bodies.of(arm)).find(Boolean), state = scene.stateTrack, steps = stateKey(scene.stateScale?.legend.steps ?? null, scene.ghost);
   const cited = says.sources.map((source) => source.short).filter(Boolean), many = scene.model.bodies > 1, guessed = bodies.guessed;
   // The legend has little room beside a card. `stays` is what stays in the legend's view under the model's key
   // (spatial_legend.js), with a colour chosen or without: that it is an illustration and whose; where the convention
@@ -1002,6 +1237,7 @@ export function bodyLegend(view) {
   return {
     items: [{ label: `${ILLUSTRATION}. The viewer's model of ${says.species}`, swatch: "sp-model", passive: true }],
     // A level or beads shown: what they stand for, and what is not drawn (these words stay in view with the colour's key).
+    // The threads' forms and the bundle are said among the notes (section 19.6): the note at the legend's foot keeps to the marks.
     stays: [first, ...(guess ? [guess] : []), ...(says.mounts ? [says.mounts] : []), ...shown, last],
     notes: [
       first,
@@ -1015,6 +1251,8 @@ export function bodyLegend(view) {
       ...(state && steps ? [`Each thread takes the tone of its turning part's recorded state: the key gives each tone its word.`] : []),
       // The machine at each thread's foot: drawn from the viewer's own file of it, every size that file's, or why a drum stands there.
       ...(says.machine ? [says.machine] : []),
+      // The threads: their forms and the bundle, the picture's own and following the run's turning; or why they are rigid.
+      ...(says.threads ? [says.threads] : []),
       last,
     ],
     scale: state && steps ? { label: `${state.label}, on each thread`, unit: "", steps, said: `Each thread takes the tone of its turning part's recorded state. Origin: ${state.declared.origin.kind}${state.declared.origin.provider_ref ? ` (${state.declared.origin.provider_ref})` : ""}.` } : null,

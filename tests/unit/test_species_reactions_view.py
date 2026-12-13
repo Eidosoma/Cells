@@ -121,3 +121,84 @@ def test_the_declarations_manifest_reads_the_same_units_and_signs():
     assert entry["fields"]["record_kinds"] == {**op.RECORD_KINDS, **ext.RECORD_KINDS}
     assert "reaction_route_heat_pJ" not in op.RECORD_KINDS
     assert "reaction_dissipation_rate_pJ_per_s" not in op.RECORD_KINDS
+
+
+def test_increment_mode_continuum_grid_writes_view_constants_and_closes_loop(
+    monkeypatch, tmp_path
+):
+    """FR-84 Phase 2d: increment-mode continuum grid emits RECORD_REFERENCES constants and
+    passes run_view validation and loop_closure reconstruction with zero run_view.py edits."""
+    import numpy as np
+
+    from cells.definitions.pump_composite_spec import control_values
+    from cells.execution.runner import Checkpoint, RunResult
+    from cells.operators import continuum_field_exchange as cfe
+    from cells.registry.models import get_model
+    from tests.unit.test_species_exchange import _fr84_raw
+
+    raw = _fr84_raw(
+        c_grid_init={"form": "linear_gradient", "base_mM": 2.0, "gradient_mM_per_m": [1e5, 0.0, 0.0]},
+        grid_shape=(2, 2, 1),
+        spacing_m=(1e-5, 1e-5, 1e-5),
+        bc_x="neumann",
+        bc_y="neumann",
+        bc_z="neumann",
+        diffusivity=1e-10,
+        k_exch=2,
+        dt=0.01,
+        end=0.02,
+        init_pos=(0.5e-5, 0.5e-5, 0.5e-5),
+    )
+    raw["model"]["operators"][0]["grid"]["storage_mode"] = "increment"
+    raw["execution"]["jit"] = False
+    raw["experiment"]["observation_times"] = [0.0, 0.01, 0.02]
+    spec = parse_spec(raw)
+    model = get_model(spec.model)
+    op = model.operators[0]
+    st, p = model.initial_values(spec)
+    times = np.array([0.0, 0.01, 0.02], dtype=np.float64)
+    ctrls = control_values(spec, times)
+    rows = [st]
+    for k in range(2):
+        ctrl = model.CONTROL_TYPE(*(v[k] for v in ctrls))
+        st, ok_e = op.event(st, ctrl, p, xp=np)
+        assert bool(ok_e)
+        st, ok_h1 = op.half_step(st, 0.005, ctrl, p, xp=np)
+        assert bool(ok_h1)
+        st, ok_h2 = op.half_step(st, 0.005, ctrl, p, xp=np)
+        assert bool(ok_h2)
+        rows.append(st)
+    history = model.STATE_TYPE(
+        *(np.stack([np.asarray(r[i]) for r in rows], axis=0) for i in range(len(st)))
+    )
+    obs = model.observe_history(times, history, p, spec.experiment.observation_times, spec)
+    final_ckpt = Checkpoint(state=rows[-1], layout=p, time=0.02, step_index=2, event_index=0)
+    result = RunResult(
+        spec=spec,
+        final=final_ckpt,
+        start_step=0,
+        times=times,
+        history=history,
+        observations=obs,
+        timings={},
+        diagnostics={},
+    )
+    out_dir = tmp_path / "inc_view"
+    monkeypatch.setattr(run_view, "_engine_source", lambda root=None: None)
+    write_run(out_dir, result, view=run_view.Request({"label": "fr84-increment"}))
+    view = load(out_dir)
+    run_view.validate(view, out_dir)
+    const_ids = {c["id"]: c for c in view.get("constants") or []}
+    assert "field_baseline_grid_fmol" in const_ids
+    assert "field_port_reference_amount_fmol" in const_ids
+    records = {r["field"]: r for r in view["records"] if r["owner"] == cfe.LAW_ID}
+    assert "field_amount_fmol" not in records
+    assert records["field_amount_increment_fmol"]["reference"] == {
+        "constant": "field_baseline_grid_fmol"
+    }
+    assert records["field_stage_in_increment_fmol"]["reference"] == {
+        "constant": "field_port_reference_amount_fmol"
+    }
+    closure = run_view.loop_closure(view, out_dir)
+    assert closure["within"] >= 0.0 and "field_amount_increment_fmol" not in closure["zero"]
+

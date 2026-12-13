@@ -249,8 +249,8 @@ def test_it_joins_a_real_definition_and_states_lines_reads_and_units(tmp_path, m
         assert f"def {name}(" in kernel_file.read_text().splitlines()[record["line"] - 1]
     water = pieces["cells.operator.ideal_osmosis_linear_compliance_water@1"]
     assert water["reads"] == [
-        dict(name="membrane_area", mode="fixed", stage="split", scoped=False)
-    ]  # The declared value, read as the physical one (CONFLICTS_VIEW).
+        dict(name="membrane_area", mode="current", stage="split", scoped=False)
+    ]  # Dynamic patch area read at split (FR-65/FR-73 Phase A2, lifting R14).
     assert water["units"]["membrane_area"] == "m2" and water["units"]["water_flow_pL_s"] == "pL/s"
     assert water["units"]["water"] is None  # Not stated: no declaration and no suffix.
     assert {(p["interface"], p["key"]) for p in doc["not_extracted"]} >= {
@@ -284,7 +284,7 @@ def test_it_joins_a_real_definition_and_states_lines_reads_and_units(tmp_path, m
 def test_reads_are_one_per_stage_and_a_cycle_form_gives_its_change_rows(monkeypatch):
     water = "cells.operator.ideal_osmosis_linear_compliance_water@1"
     before = {e["id"]: e for e in declarations.manifest()["pieces"]}[water]["reads"]
-    assert before == [dict(name="membrane_area", mode="fixed", stage="split", scoped=False)]
+    assert before == [dict(name="membrane_area", mode="current", stage="split", scoped=False)]
     # Planted: the field read at two stages, which the manifest must list as two reads.
     cls = type(operator_registry.active().lookup(water))
     two = (contract.Read("fixed", "split"), contract.Read("current", "inner"))
@@ -393,6 +393,8 @@ def test_operator_manifest_variants_surface_union_without_altering_runtime():
         "field_last_interval_face_transfer_z_fmol": ("fmol", "level"),
         "field_reservoir_amount_fmol": ("fmol", "amount"),
         "field_reservoir_amount_increment_fmol": ("fmol", "amount"),
+        "field_amount_increment_fmol": ("fmol", "amount"),
+        "field_stage_in_increment_fmol": ("fmol", "level"),
     }
     for field, (unit, kind) in expected_variant_fields.items():
         assert field in entry["owns"], field

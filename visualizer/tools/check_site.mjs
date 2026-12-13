@@ -58,7 +58,12 @@
 //     hand (the page refuses each in its own words: the second door), a package put beside them that the list does not
 //     name (the page refuses it unread), the local server's word written into the release's pages (the public page does
 //     not turn local: no folder offered, the private package still refused), and the artifact's page (the release's page
-//     without its host profile, as the artifact's is: no package offered or opened).
+//     without its host profile, as the artifact's is: no package offered or opened);
+//   - a package carried and not listed (its list's entry `"listed": false`): packages/index.json and release.json say it
+//     so; llms.txt and the sitemap name it nowhere (its address, its folder or its title); the landing at both pages
+//     leaves it out; it opens cold at its address at both and plays as every package does. Planted, each found: its line
+//     written into llms.txt, its address into the sitemap (no browser), and its mark taken out of a copy of the release's
+//     list, which the landing then lists; and a package marked private and not listed is still refused by its address.
 // No keep (the view's third speed round): the reader's resolver can keep a package's data files in the visitor's browser,
 // and no page passes it one. On the public listed page and on the unlisted page, a package opened twice to the end of
 // its checks: the second visit fetches again every data file the first fetched, and Cache Storage holds nothing of the
@@ -289,7 +294,7 @@ for (const name of ["robots.txt", "sitemap.xml", "llms.txt"]) {
 const robots = served["robots.txt"].text;
 check("robots.txt: every reader may read everything, /r/ is never closed, and the sitemap is named", served["robots.txt"].status === 200 && /^text\/plain/.test(served["robots.txt"].type || "") && /^User-agent: \*$/m.test(robots) && !/^Disallow:\s*\S/m.test(robots) && robots.includes(`Sitemap: ${SITE}sitemap.xml`), JSON.stringify({ status: served["robots.txt"].status, type: served["robots.txt"].type, lines: robots.split("\n").filter((line) => line && !line.startsWith("#")) }));
 check("sitemap.xml: it lists the root", served["sitemap.xml"].status === 200 && /xml/.test(served["sitemap.xml"].type || "") && served["sitemap.xml"].text.includes(`<loc>${SITE}</loc>`), served["sitemap.xml"].type || String(served["sitemap.xml"].status));
-const llms = served["llms.txt"].text;
+const llms = served["llms.txt"].text, sitemapServed = served["sitemap.xml"].text;
 const releaseCards = await readFile(path.join(SITE_DIR, "r", ID, "cards.json"), "utf8").then(JSON.parse, () => null);
 const titles = (releaseCards?.cards || []).map((card) => card.title).filter(Boolean);
 check("llms.txt: the About words, the views, every card's title, the release's files and contracts, and the source", served["llms.txt"].status === 200 && llms.startsWith("# Cells\n") && llms.includes(`${SITE}r/${ID}/release.json`) && llms.includes(`${SITE}?lens=`) && titles.every((title) => llms.includes(title)) && /\]\(https:\/\/github\.com\/[^)]*\/schema\/[A-Z_]+\.md\)/.test(llms) && llms.includes("## Source"), JSON.stringify({ status: served["llms.txt"].status, bytes: llms.length, cards: titles.length, missing: titles.filter((title) => !llms.includes(title)).slice(0, 3) }));
@@ -330,12 +335,22 @@ const manifestOf = async (folder) => JSON.parse(await readFile(path.join(folder,
 if (carried.length) {
   const index = await fetch(`${origin}/r/${ID}/${PACKAGES_FOLDER}/index.json`);
   const served = index.status === 200 ? await index.json().catch(() => null) : null;
-  const own = await listPackages(path.join(RELEASE_DIR, PACKAGES_FOLDER));
+  const own = await listPackages(path.join(RELEASE_DIR, PACKAGES_FOLDER), { notListed: carried.filter((pack) => pack.listed === false).map((pack) => pack.id) });
   check(`${PACKAGES_FOLDER}/index.json, as served, is the local server's own list of the folders that stand in the release (tools/serve.mjs, listPackages), and names exactly the packages release.json says were carried`, JSON.stringify(served?.packages) === JSON.stringify(own) && JSON.stringify(own.map((item) => item.id).sort()) === JSON.stringify(carried.map((pack) => pack.id).sort()), JSON.stringify({ status: index.status, served: served?.packages?.map((item) => item.id), own: own.map((item) => item.id), carried: carried.map((pack) => pack.id) }));
   const profiles = [];
   for (const at of ["/", `/r/${ID}/`]) profiles.push(JSON.parse(/<script type="application\/json" id="cells-host">([\s\S]*?)<\/script>/.exec(await (await fetch(`${origin}${at}`)).text())?.[1] || "null"));
   check(`both pages' host profile names the release's folder of packages (${PACKAGES_FOLDER}/), and no page of the release carries the local server's word`, profiles.every((profile) => profile?.packages === `${PACKAGES_FOLDER}/`) && !(await readFile(path.join(RELEASE_DIR, "index.html"), "utf8")).includes('<meta name="cells-packages"') && !(await readFile(ROOT_PAGE, "utf8")).includes('<meta name="cells-packages"'), JSON.stringify(profiles));
-  check("llms.txt names each package by its title and its address on the site, and its manifest", carried.every((pack) => llms.includes(packageAddress(pack.id)) && llms.includes(pack.title) && llms.includes(`${PACKAGES_FOLDER}/${pack.id}/${MANIFEST_FILE}`)), JSON.stringify(carried.map((pack) => ({ id: pack.id, address: llms.includes(packageAddress(pack.id)), title: llms.includes(pack.title) }))));
+  check("llms.txt names each package the release lists by its title and its address on the site, and its manifest", carried.filter((pack) => pack.listed !== false).every((pack) => llms.includes(packageAddress(pack.id)) && llms.includes(pack.title) && llms.includes(`${PACKAGES_FOLDER}/${pack.id}/${MANIFEST_FILE}`)), JSON.stringify(carried.map((pack) => ({ id: pack.id, listed: pack.listed !== false, address: llms.includes(packageAddress(pack.id)), title: llms.includes(pack.title) }))));
+  // A package carried and not listed: said as such where the release says what it serves, named nowhere a visitor or a
+  // reader of the site is led. Its title counts where no package listed and no card has it.
+  const hidden = carried.filter((pack) => pack.listed === false), sitemap = sitemapServed;
+  const spokenTitles = new Set([...carried.filter((pack) => pack.listed !== false).map((pack) => pack.title), ...titles]);
+  const leadsTo = (text, pack) => text.includes(packageAddress(pack.id)) || text.includes(`package=${pack.id}`) || text.includes(`${PACKAGES_FOLDER}/${pack.id}/`) || (!spokenTitles.has(pack.title) && text.includes(pack.title));
+  if (hidden.length) {
+    check(`a package carried and not listed (${hidden.map((pack) => pack.id).join(", ")}): llms.txt and the sitemap name it nowhere (its address, its folder, its title); ${PACKAGES_FOLDER}/index.json gives it with listed false and release.json says it carried and not listed`, hidden.every((pack) => !leadsTo(llms, pack) && !leadsTo(sitemap, pack) && served?.packages?.find((item) => item.id === pack.id)?.listed === false) && typeof releaseFiles.packages.listed === "string" && carried.every((pack) => typeof pack.listed === "boolean"), JSON.stringify(hidden.map((pack) => ({ id: pack.id, llms: leadsTo(llms, pack), sitemap: leadsTo(sitemap, pack), index: served?.packages?.find((item) => item.id === pack.id) ?? null }))));
+    const plantedLlms = `${llms}\n- [${hidden[0].title}](${packageAddress(hidden[0].id)}).\n`, plantedSitemap = sitemap.replace("</urlset>", `  <url><loc>${packageAddress(hidden[0].id)}</loc></url>\n</urlset>`);
+    check("planted, each found by the same rule: the package not listed written into llms.txt, and its address into the sitemap", leadsTo(plantedLlms, hidden[0]) && leadsTo(plantedSitemap, hidden[0]));
+  } else note("the release carries no package that it does not list: the rows of one are not run");
   const sound = await verifyRelease(RELEASE_DIR);
   check("the release matches its release.json, every file of every package with its bytes and SHA-256 among them", !sound.length && carried.every((pack) => releaseFiles.files.some((file) => file.path === `${PACKAGES_FOLDER}/${pack.id}/${MANIFEST_FILE}`)) && Boolean(fileOf(`${PACKAGES_FOLDER}/index.json`)), sound.slice(0, 3).join("; "));
   note(`the release carries ${carried.length} packages: ${carried.map((pack) => `${pack.id} (${pack.files} files, ${pack.bytes.toLocaleString("en-US")} bytes, ${pack.example ? "an example" : "no example"}, ${pack.licence}, ${pack.visibility})`).join("; ")}; the cap ${releaseFiles.packages.cap_bytes.toLocaleString("en-US")} bytes a package, ${releaseFiles.packages.release_cap_bytes.toLocaleString("en-US")} a release`);
@@ -803,7 +818,7 @@ try {
   // ---------------------------------------------------------------- the play packages, in the browser
   if (carried.length) {
     const LENS = `${V}.current`;
-    const listed = carried.map((pack) => pack.id).sort();
+    const listed = carried.filter((pack) => pack.listed !== false).map((pack) => pack.id).sort(), notListed = carried.filter((pack) => pack.listed === false).map((pack) => pack.id);
     const sumOf = (rows, key) => rows.reduce((total, row) => total + (row[key] ?? 0), 0);
     const costOf = (rows) => ({ requests: rows.length, raw: sumOf(rows, "raw"), sent: sumOf(rows, "sent") });
     /** The view of the package an address opens, read in one go: its id, built, failed (its words), each run's check. */
@@ -848,7 +863,7 @@ try {
         await sleep(250);
       }
       const examples = carried.filter((pack) => pack.example);
-      check(`${which}, the Experiments landing: it lists exactly the packages the release carries, each by its title and its example's words where its manifest says so`, JSON.stringify(landing?.staged) === JSON.stringify(listed) && carried.every((pack) => landing.says.some((said) => said.startsWith(pack.title))) && examples.every((pack) => landing.says.some((said) => said.includes(pack.example))), JSON.stringify({ staged: landing?.staged, says: landing?.says }));
+      check(`${which}, the Experiments landing: it lists exactly the packages the release carries and lists${notListed.length ? ` (not ${notListed.join(", ")}, carried and not listed)` : ""}, each by its title and its example's words where its manifest says so`, JSON.stringify(landing?.staged) === JSON.stringify(listed) && !notListed.some((id) => landing.staged.includes(id)) && carried.filter((pack) => pack.listed !== false).every((pack) => landing.says.some((said) => said.startsWith(pack.title))) && examples.filter((pack) => pack.listed !== false).every((pack) => landing.says.some((said) => said.includes(pack.example))), JSON.stringify({ staged: landing?.staged, says: landing?.says }));
       check(`${which}, the Experiments landing: no open action (no folder of this machine, no file input, no words of this machine), and the page says it is no local page`, landing && !landing.local && !landing.folder && !landing.input && !/this machine|Open a folder/i.test(landing.words) && landing.isLocal === false && landing.base === `${PACKAGES_FOLDER}/`, JSON.stringify({ local: landing?.local, folder: landing?.folder, input: landing?.input, isLocal: landing?.isLocal, base: landing?.base }));
       await picture(`packages-landing-${at === "/" ? "root" : "release"}`);
       // A press on the first listed: that package opens in the tab's place; what the address then names is said.
@@ -868,11 +883,15 @@ try {
 
     // Each package, cold, at both pages. The one whose document of hints opens on the four additions (bodies-in-medium as
     // the list ships) is held to its whole picture by its hint alone.
-    const wholes = [];
+    // What a package's own document of hints opens on, held to what that hint names and to no more of it: the level seen
+    // through always (the row is reached only where a hint names a field drawn); the marks of what moved only where it
+    // names an exchange, every body's trail only where it names one, a part chosen with its card only where it names one.
+    const heldToHint = (w) => Boolean(w) && w.volume === true && (w.exchangeWanted !== null ? w.marks > 0 : w.marks === 0) && (w.trailsWanted ? w.trails > 0 : w.trails === 0) && w.selected === w.selectWanted && (w.selectWanted === null || w.card > 0);
+    const wholes = [], fullWholes = [];
     for (const pack of carried) {
       const files = releaseFiles.files.filter((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${pack.id}/`)).map((file) => file.path.slice(`${PACKAGES_FOLDER}/${pack.id}/`.length));
       for (const [which, at] of pages) {
-        const label = `${which}, the package ${pack.id}`;
+        const label = `${which}, the package ${pack.id}${pack.listed === false ? " (carried and not listed: by its address)" : ""}`;
         const visit = await openPackage(`${at}?lens=experiments&package=${encodeURIComponent(pack.id)}`);
         const state = visit.state;
         check(`${label}: opened cold, its first picture drawn, and every run's whole check ended sound`, state?.lens === "spatial" && state.chosen === pack.id && state.built && !state.failed && state.checks.length > 0 && state.checks.every((item) => item === "sound"), JSON.stringify(state));
@@ -900,12 +919,13 @@ try {
           for (let tries = 0; tries < 120; tries++) {
             whole = await evaluate(`(() => {
               const lens = ${LENS}, hinted = lens.hints.found.opening, arm = lens.arms[0], guest = lens.exchanges.guests.get(arm.run), trails = lens.trails.held.get(arm.run)?.trails;
-              return { field: lens.fields.id, wanted: hinted.fields_drawn[0].field_id, volume: lens.fields.of(arm)?.drawn?.()?.volume ?? null, exchange: lens.exchanges.id, exchangeWanted: hinted.exchange?.track_id ?? null, marks: guest?.cells?.cells.length ?? 0, trails: trails ? trails.bodies.length : 0, selected: ${V}.state.selected, selectWanted: hinted.select ? "spatial:" + hinted.run_id + ":" + hinted.select.entity_id : null, card: (${V}.shadowRoot.querySelector("cells-panel")?.textContent ?? "").length, preset: lens.hints.camera.chosen?.preset.preset_id ?? null, presetWanted: hinted.camera_preset_id ?? null, address: location.search };
+              return { field: lens.fields.id, wanted: hinted.fields_drawn[0].field_id, volume: lens.fields.of(arm)?.drawn?.()?.volume ?? null, exchange: lens.exchanges.id, exchangeWanted: hinted.exchange?.track_id ?? null, marks: guest?.cells?.cells.length ?? 0, trails: trails ? trails.bodies.length : 0, trailsWanted: Boolean(hinted.trails_of), selected: ${V}.state.selected, selectWanted: hinted.select ? "spatial:" + hinted.run_id + ":" + hinted.select.entity_id : null, card: (${V}.shadowRoot.querySelector("cells-panel")?.textContent ?? "").length, preset: lens.hints.camera.chosen?.preset.preset_id ?? null, presetWanted: hinted.camera_preset_id ?? null, address: location.search };
             })()`).catch(() => null);
-            if (whole && whole.volume === true && whole.marks > 0 && whole.trails > 0 && whole.selected === whole.selectWanted && whole.card > 0) break;
+            if (heldToHint(whole)) break;
             await sleep(250);
           }
-          check(`${label}: it opens on its whole picture by its hint alone (no word in the address but the package): the level seen through, the marks of what moved, every body's trail, a body's card, its camera`, whole && whole.field === whole.wanted && whole.volume === true && whole.exchange === whole.exchangeWanted && whole.marks > 0 && whole.trails > 0 && whole.selectWanted !== null && whole.selected === whole.selectWanted && whole.card > 0 && whole.preset === whole.presetWanted, JSON.stringify(whole));
+          check(`${label}: it opens on what its hint names of the whole picture, and on no more of it (no word in the address but the package): the level seen through, its camera, and those its hint names of the marks of what moved, every body's trail and a body's card`, heldToHint(whole) && whole.field === whole.wanted && whole.exchange === whole.exchangeWanted && whole.preset === whole.presetWanted, JSON.stringify(whole));
+          if (heldToHint(whole) && whole.exchangeWanted !== null && whole.trailsWanted && whole.selectWanted !== null) fullWholes.push(pack.id);
           await picture(`package-${pack.id}-whole`);
           // What the page offers of the bodies' picture (said, not judged: the owner decides): the body switch's choices,
           // the words it opens with, and what the page says once a visitor chooses an organism's model by the address.
@@ -925,7 +945,7 @@ try {
     }
 
     const fixtures = carried.filter((pack) => pack.from?.fixture === "bodies-in-medium").map((pack) => pack.id);
-    if (fixtures.length) check("the whole picture's package (the fixture bodies-in-medium) was held to its whole picture by its hint alone", fixtures.every((id) => wholes.includes(id)), JSON.stringify({ fixtures, held: wholes }));
+    if (fixtures.length) check("the whole picture's package (the fixture bodies-in-medium) was held to its whole picture by its hint alone: all four, the level seen through, the marks of what moved, every body's trail and a body's card", fixtures.every((id) => fullWholes.includes(id)), JSON.stringify({ fixtures, held: wholes, all_four: fullWholes }));
 
     // ---------------------------------------------------------------- faults planted after staging: a copy of the release
     const plantedSite = path.join(plants, "site"), planted = path.join(plantedSite, "r", ID), plantedPackages = path.join(planted, PACKAGES_FOLDER);
@@ -956,7 +976,9 @@ try {
       await copyFolder(path.join(RELEASE_DIR, PACKAGES_FOLDER, firstPack.id), path.join(plantedPackages, name));
       await rewrite(path.join(plantedPackages, name, MANIFEST_FILE), JSON.stringify(change(await manifestOf(path.join(plantedPackages, name)))));
     }
-    const plantedList = (await listPackages(plantedPackages)).filter((item) => item.id !== "unlisted");
+    // The list by hand, as the local server makes one: so a package the release carries and does not list loses its mark
+    // (the landing then lists it: found below); and the private copy is marked not listed (still refused by its address).
+    const plantedList = (await listPackages(plantedPackages, { notListed: ["kept"] })).filter((item) => item.id !== "unlisted");
     await rewrite(path.join(plantedPackages, "index.json"), `${JSON.stringify({ packages: plantedList })}\n`);
     // The local server's word written into the release's root page; and the artifact's page beside it (the release's page
     // without its host profile: no profile and no word of a server, as the artifact's page is).
@@ -990,8 +1012,9 @@ try {
         if (turned?.staged?.length) break;
         await sleep(250);
       }
-      check("planted after staging, the local server's word written into the release's root page: the page does not turn local (no folder of this machine offered, its packages still the release's own)", turned?.meta === true && turned.isLocal === false && turned.base === `${PACKAGES_FOLDER}/` && !turned.local && !turned.folder && !turned.input && JSON.stringify(turned.staged) === JSON.stringify(plantedList.map((item) => item.id).sort()), JSON.stringify(turned));
-      await refusedBy("/?lens=experiments&package=kept", /is marked private/, "with the local server's word in the root page, the package marked private is still refused");
+      check("planted after staging, the local server's word written into the release's root page: the page does not turn local (no folder of this machine offered, its packages still the release's own)", turned?.meta === true && turned.isLocal === false && turned.base === `${PACKAGES_FOLDER}/` && !turned.local && !turned.folder && !turned.input && JSON.stringify(turned.staged) === JSON.stringify(plantedList.filter((item) => item.listed !== false).map((item) => item.id).sort()), JSON.stringify(turned));
+      if (notListed.length) check(`planted after staging, the mark of ${notListed.join(", ")} (carried and not listed) taken out of a copy of the release's list: the landing then lists it, which its row above finds`, notListed.every((id) => turned?.staged?.includes(id)), JSON.stringify(turned?.staged));
+      await refusedBy("/?lens=experiments&package=kept", /is marked private/, "with the local server's word in the root page, the package marked private (and not listed) is still refused by its address");
       // The artifact's page: no host profile and no word of a server, so no package is offered or opened.
       await open(`/r/${ID}/artifact.html?lens=experiments&package=${encodeURIComponent(firstPack.id)}`);
       await sleep(1500);

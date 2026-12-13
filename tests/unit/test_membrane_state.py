@@ -139,16 +139,18 @@ def test_a_state_owner_has_no_part_and_a_second_owner_is_refused():
 
 
 def test_operators_that_read_the_declared_area_refuse_the_membrane_state():
-    """Water binds its conductance from the declared areas and replacement scales template
-    pumps by them: both hold membrane_area as declared (CONFLICTS_VIEW)."""
+    """Replacement scales template pumps by the declared areas (CONFLICTS_VIEW); water reads
+    membrane_area current at split (FR-65/FR-73 Phase A2), so placed before membrane state it
+    hits the C2 order rule and placed after it is admitted."""
     from cells.models import pump_composite
 
-    for law in (
-        "cells.operator.ideal_osmosis_linear_compliance_water@1",
-        "cells.operator.scheduled_cell_replacement@1",
-    ):
-        errors = pump_composite.structure_errors(adapter, (OPERATORS[law], OPERATORS[fx.STATE]))
-        assert any(f"{law} reads membrane_area as declared" in e for e in errors), law
+    replacement = "cells.operator.scheduled_cell_replacement@1"
+    errors = pump_composite.structure_errors(adapter, (OPERATORS[replacement], OPERATORS[fx.STATE]))
+    assert any(f"{replacement} reads membrane_area as declared" in e for e in errors), replacement
+    water = "cells.operator.ideal_osmosis_linear_compliance_water@1"
+    before = pump_composite.structure_errors(adapter, (OPERATORS[water], OPERATORS[fx.STATE]))
+    assert any(f"{water} reads the view membrane_area at stage split before" in e for e in before)
+    assert pump_composite.structure_errors(adapter, (OPERATORS[fx.STATE], OPERATORS[water])) == []
 
 
 def two_term(state, p, *, xp):  # Planted: the abundance as it landed, two rounded terms always.

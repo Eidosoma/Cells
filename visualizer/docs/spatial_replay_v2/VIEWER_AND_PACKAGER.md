@@ -911,9 +911,9 @@ with a model, the silhouette is drawn first and the whole cell follows. For the 
 
 | Level | From | What is drawn |
 | --- | --- | --- |
-| `far` | the start | A silhouette: the envelope's outside as one form in the membrane's tone, each thread a line one pixel wide |
-| `whole` | the rod 36 pixels long | The whole cell as the Scope view draws it to scale, uncut; each thread still a line |
-| `near` | the rod 125 pixels long, where a thread is about a pixel and a half wide | The whole cell, each thread a tube to scale |
+| `far` | the start | A silhouette: the envelope's outside as one form, lit as the cell is, in the colour found so that it comes to the tone a whole cell comes to on the screen just above the size where the level changes (measured, 19.12; in the membrane's teal before), each thread a line one pixel wide |
+| `whole` | the rod 36 pixels long | The whole cell as the Scope view draws it to scale, uncut, its finest pieces lighter, its envelope's shells each in one pass and its ribosomes and chromosome one draw for every body (19.12); each thread still a line |
+| `near` | the rod 125 pixels long, where a thread is about a pixel and a half wide | The whole cell, each part in the detail its size on the screen asks for (19.12: as at `whole` while small, the full cell from about 800 pixels), each thread a tube to scale |
 | `motor` | the machine's widest part 24 pixels across, at the body's nearest foot, for a body drawn whole whose entry names its organism (section 17.6) | The whole cell, each thread a tube to scale beginning where the machine ends, and at each foot the machine its species' file names, drawn from the machine's own file in place of the drum |
 
 A level holds its place until the size is clearly another's, by a tenth either way, so that a body at the edge of
@@ -950,7 +950,10 @@ view's own builders, with no size of its own.
 - **In a part's panel:** what the part is drawn as, each size with its source and a link, and the choices below.
 - **A package whose numbers are invented still says so** in all three places.
 
-**The choices of the picture that no source settles,** each said in a part's panel:
+**The choices of the picture that no source settles,** each said in a part's panel. Since section 19, where the species'
+file gives a flagellum's forms (as E. coli's does), choices 1 to 3 hold only for the rigid helix, the way back
+("Threads" on the card, `;threads=rigid`): the standard picture draws each thread in the form its motor's recorded turning
+calls for, bent at its hook and in a bundle by rule, with the forms' hands and sizes the file's (section 19).
 
 1. A thread stands straight out along the axis its part turns about, the way its entry says it leaves (`leaves`);
    the convention takes the side of its mount that faces away from the rod; as one rigid helix. It does not bend at
@@ -983,9 +986,11 @@ view's own builders, with no size of its own.
   `src/layers/machine_motion.js`). The model says what its thread sweeps; the view draws that as a swept body,
   and fades the thread into it by the lens's sharpness for that part's frame.
 - **A recorded state.** With nothing chosen under "Colour by", each thread takes the tone of its part's recorded
-  state, and the legend's key gives each tone its word.
+  state, and the legend's key gives each tone its word. A tone, never a repaint: half the state's colour over the
+  thread's own grey, and the key's tones are those drawn (19.12).
 - **Colour by value.** A quantity of the body tints the envelope: its outside as one surface in the
-  illustration's finish, with the look of no value where it has none. A quantity of the turning parts tints the
+  illustration's finish, with the look of no value where it has none; a see-through tint over the cell, which stays
+  drawn under it (19.12; the skin hid the cell before). A quantity of the turning parts tints the
   threads. What records none is faint glass, as for any shape.
 - **Following, a press, measuring, the chart.** A press on the rod chooses the run's own body, and a press on a
   thread its turning part, each by its instance, at every level of detail; a press on a hair, a foot's drum or a
@@ -1881,7 +1886,8 @@ viewer", a chart of the card's own under the field.
 - **A see-through volume:** the grid's box drawn from its back faces, and along each line of sight a march of 1.5 times
   the box's diagonal in the level's cells (at most 2,048 steps), each step's opacity `1 - exp(-opacity · step)`, its
   colour the scale's, composed front to back and stopped at 98%. The opacity is the picture's own: two over the box's
-  diagonal unless the visitor sets it (a line across the whole box is then about 86% opaque), the visitor's to change on
+  thinnest side unless the visitor sets it (a line across that side is then about 86% opaque, and any other line
+  through the box more; two over its diagonal before section 19.11), the visitor's to change on
   the card, and the legend says it is no amount and no fog the run recorded. A field whose values lie on one layer
   along any axis is not offered as a volume. Nothing is probed in a volume: its box is not among what a press meets.
 - **A level surface** is marched along the line of sight to the first crossing, in the fragment shader, through the
@@ -2211,7 +2217,7 @@ listed where there are 64 or fewer; else the one chosen). **Member** chooses a m
 card says what is drawn now ("what every body together took and gave over (0, 0.75] s, its saved rows from 0 s to 0.75
 s: 506 cells marked") or why nothing is.
 
-- **One draw however many cells.** The marks are one `InstancedMesh` of boxes, each a share (0.62) of its cell, flat, in
+- **One draw however many cells.** The marks are one `InstancedMesh` of boxes, each a share of its cell (0.62; a third since 19.12), flat, in
   the colour of its sum; its two buffers are written only where the stretch's rows, whose, the member or the scale
   change. A frame between the same rows searches the saved times (about twenty steps) and asks the reader nothing. The
   exchange's saved times are read once, as the charts read a stream's (`exchangeTimes`, below).
@@ -2546,7 +2552,7 @@ no organism and stay so; the view's own tools make `medium-taxon`, `bodies-in-me
 
 **Each body at its own level of detail.** The level is judged for each body by its own size on the screen, with the same
 give as before against flicker, and a body whose middle lies further outside the window than its whole span takes the
-first level. Of each form, at most `WHOLE_SLOTS` (four) bodies are drawn whole: the nearest of those whose size asks for
+first level. Of each form, at most `WHOLE_SLOTS` (64; four before section 19.11) bodies are drawn whole: the nearest of those whose size asks for
 it, a body keeping its place while it still does. Each such slot is a drawing of its own of every object of the whole
 cell, placed by one row; every other body is drawn as its silhouette. A thread is a tube where its body is at the
 nearest level and a line otherwise, the tubes and the drums at the feet packed first to last for the bodies near the
@@ -3152,7 +3158,10 @@ the view held the budget at no limit itself while a check ran (`pin` in `spatial
 
 **What a check reads.** Since the reader's loose ends, each data file once: those that hold no field's rows first, then
 each file of fields' rows with its rows (its digest and every check of its rows at once), those the page asks for first
-first (18.15); a row asked for first is read once for the check and the picture together. The data builder's counts, by
+first (18.15); a row asked for first is read once for the check and the picture together. Since 12 December 2026 the rows
+asked for first are held as soon as the check can take them: once the data files that hold no field's rows are read,
+before the population tables and every track's rows, and asked for again after each track's step; the rest of the fields'
+rows after the tracks, as before (18.15). The data builder's counts, by
 the resolver's own calls after one read of the field's saved times: `field-grid`'s run `solved`, 28 data files, 27 fetches
 in its check and none for the picture (before: 67, of which 15 files twice and 10 three or four times, and 1 for the
 picture); the field of 128 cells an axis, 39 data files, 38 fetches of 118.5 MB and none for the picture (before: 98 of
@@ -3823,7 +3832,8 @@ December 2026"). It changes nothing in the contract, the reader or the validator
 **What is built** (`src/lenses/spatial_checks.js`). Before a run's check begins, and again wherever the playhead moves or
 the field shown changes while it runs (the lens's `show` calls `RunChecks.asks`), the check is asked to hold first the
 saved rows of the field the page shows, where the run gives it: at the playhead (the arm's own time, on its side), then at
-the field's saved time just after it and the one just before it (`RunChecks.shownAt`, `firstWants`, `ask`; the reader's
+the field's saved time just after it and the one just before it (while the page plays, the rows ahead of the playhead
+instead, since 19.12) (`RunChecks.shownAt`, `firstWants`, `ask`; the reader's
 `run.fieldRowsFirst`). It is asked again only where what it asks changed: the field shown, or the playhead's saved rows
 (the reader's `fieldRows`; its time and side while the field's saved times are not read yet), so that a play between two
 saved times asks nothing. The check's own pauses (one after each row it holds, at least) and the card's line, written
@@ -3838,6 +3848,38 @@ shown at 0.75 s): asked before the check begins, the first row the check holds i
 shown is held first; held there (one row of the field held), the playhead sent to 0.25 s, the next row the check holds is
 0.25 s's; the check then ends sound. Planted, each caught and held again: the rows shown not asked for (the check's own
 order: its first row another); the ask not moved with the playhead (the next row another than 0.25 s's).
+
+**Before the tracks (the reader, 12 December 2026).** The check took the rows asked for first only when it came to the
+fields, after the population tables and every track's rows, so on a run of many tracks a page that shows a field showed
+the look of loading long after its first picture (the lead measured, on the demonstration package of 32 bodies and 108
+turning parts with one field of 241 saved rows, the first picture at 5.0 s and the first row of the field held at
+40.6 s, the tracks done at about 18 s). The reader's whole check (`RunView.verify`, `verifyHeld`; the fields' part in
+`grid_reader.js`, `gridCheck`, of which `verifyGrids` is the whole) now holds them as soon as it can take them: once
+the run's data files that hold no field's rows are read, before the tables and the tracks' rows, and asked for again
+after each track's step (a page changes what it asks as its playhead moves); then it goes on in its own order. A
+segment's saved times the tracks' loop has not reached yet are read for them as that loop reads them, saying nothing.
+
+What does not change: the verdict, every code and word, and their order (what the rows asked for first would say, a
+present mask's words or a data file that cannot be read, is kept and said where the check has always said it, after the
+tracks; the fields' words are said once every row is read, in the order of the rows, as before); "sound" still means
+every row held; a row asked for first whose own checks fail is failed at once; `fieldRowsHeld`, `fieldRowsFirst`,
+`firstRowsNow` and `check.held`, their meaning and shape; the store's budget and the pins. A check asked for nothing first
+takes the same steps in the same order as before.
+
+Counted by the check's own steps, in Node with a pacer that gives the thread back at every step, on the demonstration
+package (the data builder's counts): asked for the row at 0 s before the check, that row was held after 124 of the
+check's 846 steps and 1,852,538 of its 2,927,738 units of work, with every one of its 115 tracks' rows checked before;
+now after 8 steps and 4,480 units, with none. Asked for a saved row further on at every pause (as a play at 1x asks):
+before, none of the 241 rows was held before the last track's step; now 80. The check's whole work is the same in both:
+846 steps, 2,927,738 units. Held by rows of `tests/spatial_replay.test.mjs` (the paced check's test: on `field-grid` and
+`bodies-in-medium`, the row asked for first held before any track's step, a row asked for between the tracks' steps held
+before the next, the steps asked for nothing as before; planted, the old order put back fails the first; a bad row asked
+for first, not finite or of a mask's value 2, is never held and the run refused in the words of the check asked for
+nothing; and the breaches' test: on every package with a field on a grid, sound and broken, each run's words and their
+order the same asked for rows first or not).
+
+The card's line in `src/lenses/spatial_checks.js` ("the check reads the run's other data files before its fields'
+rows") is still true as it stands: those files are still read first.
 
 **Rows turned:** "grids: 15.1" (the store's budget while the check runs: it held the budget at no limit, the view's
 wrapper's; it holds now that the budget is the page's own, no limit set, and that the page letting the field go evicts
@@ -4649,3 +4691,735 @@ for another reason read all the same, so that the failure says every problem as 
 its spans (it asked the reader's `lives` for each pose row and each phase track it read: 384 a frame at 32 bodies by
 their models, 64 as shapes, counted in Node); a population's members' lives as spans, and their places in one read;
 `touchAll` for a run of populations. Still to come: the field's upload by `fieldRowView` and `fieldRowChanges`.
+
+## 19. Flagella that stop, start and reverse as the run's motors do
+
+Designed on 12 December 2026 on the branch `visualizer-flagella-1`, made from the lane's `visualizer-speed-3` at
+`59a126fbc`, before the code; built on the same branch (19.10). Nothing of the format changes: no field of a package, no
+call of the reader, no validator, recorder, packager or fixture. The owner decided on 12 December 2026 that two things
+are built together, as the standard picture of a rod with flagella for runs that record their motors and not their
+filaments: (1) a filament's form follows its motor's recorded turning; (2) a bundle, and its coming apart, drawn by
+rule. Until now each thread was one rigid helix along its part's axis (section 9, the picture's choices 1 and 2).
+
+Everything this section adds to the picture is the picture's own: the forms, the hook's bend, the bundle and how long a
+change takes. What is the run's is unchanged: each body's pose, each part's angle, and so whether and which way each
+motor turns, read from that angle. The rule that holds it is written once (19.8): a form, a bundle or a change is drawn
+only where the run records the turning it follows, and each thread is turned by its own recorded angle and by nothing
+else.
+
+### 19.1 What the species' file gives, and from where
+
+A flagellum's entry in a species' file (`schema/SPECIES.md`, "Appendages are a general part") may give, beside its
+count, length and width, the five things below. Each number has its source, cited as the file cites its others; the
+model reads them from whichever species' entry holds a rod with flagella and names no species. A file that gives no
+`forms` keeps the rigid helix (19.7). For E. coli (`data/species/ecoli.json`), from open papers read through official
+interfaces (the National Library of Medicine's full-text interface for the open-access subset):
+
+| Key | E. coli | From |
+| --- | --- | --- |
+| `hook_nm` | 50: the hook between the motor and the filament | `zhuang2025` ("a hook about 50 nm in length") |
+| `forms` | normal: left-handed, helix radius 0.175 µm, pitch 2.3 µm; semi-coiled: right-handed, radius 0.25 µm, pitch 1.1 µm; curly I: right-handed, 0.29 µm across, pitch 1.11 µm | normal and semi-coiled: `dvoriashyna2021`, its Table 1, which gives them for E. coli from an earlier paper of real-time imaging that this viewer did not reach (19.9); the hands: `dvoriashyna2021` (normal left-handed, semi-coiled right-handed) and `zhuang2025` (left-handed normal, right-handed semi-coiled or curly); curly I: `htet2025`, its Table 1, an average over values measured for E. coli or Salmonella, or worked out in theory, that a third paper tabulates |
+| `swims` | counter-clockwise, seen from the thread's far end, in the normal form, the threads in a bundle behind the body | `dvoriashyna2021` ("its filaments are gathered in a helical bundle behind the cell body, which rotates in a counter-clockwise (CCW) fashion when viewed from behind the cell"); `zhuang2025` ("approximately 4–8 left-handed flagellar filaments per cell, which form a bundle when the flagellar motor rotates counterclockwise") |
+| `reversed` | the other way: semi-coiled, then curly I, the thread leaving the bundle | `dvoriashyna2021` (the motor turning clockwise, the filament changes "from the normal to the semi-coiled polymorphic form, which occurs gradually from the base of the filament to its distal end, during which the filament separates from the bundle"; "after spending a time ts in a semi-coiled form, the filament transforms to the curly 1 form, keeping its CW rotation"; back counter-clockwise, it "transforms back to the normal polymorph while returning into the bundle") |
+| `changes` | leaving (normal to semi-coiled, from the foot to the tip) 0.04 s; semi-coiled before curly I 0.04 s; joining (back to normal, into the bundle) 0.04 s | `dvoriashyna2021`: its own assumption for its model ("We assume that a tumble lasts a total time of 0.12 s, comparable with the mean value reported in Ref. [37], and that each stage of it ... take a third of this time"), not a measurement, and the page says so |
+
+How long the semi-coiled thread takes to become curly I is not stated: the picture runs that change at the leaving
+time, and says it is its own. A filament's own turn about its axis is the motor's (`dvoriashyna2021`: the filament's
+position in the body's frame turns with the motor's angular velocity, its equation 2).
+
+### 19.2 How a motor's turning is read
+
+- **From the angle, read whole once.** Each bound part's phase track is read whole by the charts' reader (`Series`,
+  `src/spatial/series.js`, unchanged), after the first picture and never in a frame. Until it is read, the threads are
+  drawn rigid, as before, and the legend says that the motors' turning is being read.
+- **Its sense between two saved rows.** For each pair of saved rows that follow one another in one segment of the
+  track's stream, both unmasked, with no exact event between them that says the track is not continuous, the change of
+  the unwrapped angle Δ = φ[n+1] − φ[n] gives the sense: a positive phase is a right-handed turn about the part's axis
+  (the contract, section 7.4), so seen from the far end of a thread that leaves along +axis it is counter-clockwise, and
+  along −axis clockwise (`leaves`, or for the convention the side it takes). σ = sign(Δ × way) is +1 counter-clockwise
+  seen from the far end, −1 clockwise, 0 standing still.
+- **When it counts as standing still.** Where the two saved angles are the same number, or differ by no more than the
+  rounding of numbers of their size (four units in the last place of the larger): the run records no turn. No speed
+  below which a motor counts as still is set: that would be a size of the picture's own.
+- **The swimming sense** is σ that matches the file's (`swims`); the other sense is reversed.
+- **Between two saved rows** the sense is that of the interval the time lies in; on a saved row, that of the interval
+  it begins (the last row: the one it ends). So a change of sense is placed on the saved row where the new interval
+  begins. A change the run made and undid between two saved rows is not seen, and none is invented there.
+- **A break.** Across a segment's boundary, a masked row, or an exact event whose `continuity` says the phase track is
+  not continuous, the change of the angle is no turning: that interval says nothing of the sense, and the picture keeps
+  what it had (no change is begun on it). The thread itself is drawn as the reader places it, as before.
+- **A recorded state** (`state_track_id`) keeps its tone on the thread, as before, and is never read for the form: the
+  model does not know which of its words means which way (point 9 of `BODY_MODELS.md`). What it could give is that the
+  run set something at a time, never which way the motor turns. A part's panel says the state's word and the sense read
+  from the angle side by side, each said as what it is.
+- **What is kept.** For each part, only where its sense changes: a time and a sense for each change, worked out from the
+  series once, and the series let go. A frame finds its place among them from where the last frame found it (a cursor,
+  back or forth): nothing is made and nothing is asked of the reader.
+
+### 19.3 The forms, and how a change is eased
+
+- **Which form.** Turning in the swimming sense: the normal form. Reversed: semi-coiled, and curly I once the thread has
+  been semi-coiled for the dwell the file gives (the passage the source states). Standing still: the thread stands as it
+  is, its form and a change part way along it with it, and its angle does not change (it is the run's).
+- **A change runs from the foot to the tip,** as the source says of both the leaving and the joining: a front moves
+  along the thread over the file's time for that change, behind it the new form, beyond it the old. The front moves only
+  while the motor turns: a motor that stops holds it where it is.
+- **Changes that overlap.** A change begun before the last one has reached the tip runs behind it, so a thread may
+  show three forms at once. The picture draws at most three (two fronts): where more are under way (changes of sense
+  closer together than the leaving time), the outermost part is drawn in the form of the oldest change under way: the
+  picture's own, said.
+- **At a front** the helix's radius eases over a tenth of the outer form's pitch, and its angle runs on without a break.
+  The thread's axis does not bend there (the real filament bends where two forms meet): the picture's own simplification,
+  said.
+- **The helix:** each form's radius, pitch and hand as the file gives them; it opens over its first half turn after
+  the hook, as the Scope view's thread does (that is the Scope view's choice, kept). Its turn about its own axis is the
+  part's recorded angle, read from the part's own frame as the reader composes it (its turn about the axis relative to
+  its foot), taken modulo a whole turn in 64 bits before it is narrowed for the graphics card.
+- **Before a part's first saved interval** its form is the settled form of its first sense: the run records no change
+  there, and none is drawn.
+- **The rule, in one line:** past the file's time for each change, a thread whose motor is recorded turning the other
+  way is never in its normal form nor in the bundle, and one turning in the swimming sense is never in a reversed form.
+
+### 19.4 The hook and the bundle, a rule of the picture
+
+- **The hook.** The first `hook_nm` of each thread from its foot. Along it the thread turns from its part's axis to the
+  way its filament runs; it is drawn at the thread's own width.
+- **Where "behind" is.** From the body's pose track: its places, read whole once (`readPlacesMany`, as every body's
+  trail is read), and its turn at the time drawn (the frame the reader composes). Over the last stretch of run time as
+  long as the file's joining time, each saved interval of its places counts +1 where the body moved along its own long
+  axis one way, −1 the other way (along the axis: where its motion along the axis is larger than across it), and 0 where
+  it stood or moved across. D is the share of that stretch moving one way less the share moving the other, and for the
+  rest of the stretch the side the body's parts' axes lean to on average (the run's own declared mounts; none where they
+  lean to neither). The bundle stands behind on the side sign(D) gives, as strongly as |D|.
+- **When the body does not move,** the bundle stands on the side its mounts lean to, and where they lean to neither
+  there is no bundle: the threads stand out along their parts' axes.
+- **No flicker.** D is a function of the run time alone, never of the frames drawn before, and it changes continuously
+  with the time: where the body's motion along its axis turns round, D passes through naught, the threads relax and the
+  bundle forms again at the other end, each within the joining time. A seek, a pause or a step back draws the same
+  picture at the same time.
+- **Which threads are in it.** Those whose motors turn in the swimming sense. A thread's place in the bundle eases in
+  over the joining time from when its motor turns that way, and out over the leaving time from when it reverses; when its
+  motor stops it relaxes out over the joining time ("when the motors stop the threads relax"). Its weight in the bundle
+  is that, times the strength of the bundle.
+- **Its centreline.** In the bundle: from its foot through the hook's bend, back along the body clear of the envelope (at
+  the rod's radius, the widest form's helix radius and the thread's own), converging onto the line of the rod's own axis
+  over one normal pitch beyond the rod's end, then along that line. Out of it: straight along its part's axis, as
+  before. Between, the two paths blended point by point along the thread by its weight. The bundle's place is the rod's
+  (the run's size) and its lengths are the file's; no other size is the picture's.
+- **Each thread in the bundle is still turned by its own angle,** about its own centreline. The threads are not made to
+  turn together, and nothing keeps them apart: two threads may pass through one another (the picture's own, said).
+- **What is drawn when** one motor reverses: that thread leaves the bundle as its form changes, and the rest stay;
+  some: each of those; all: no bundle, every thread out along its axis in a reversed form; all stop: the threads relax
+  out of the bundle, each in the form it had, standing still. **A body with one thread:** that thread trails behind the
+  body, a bundle of one.
+
+### 19.5 Many bodies and the levels of detail
+
+- **A deformation in the shader, by a few numbers a thread.** One line (for `far` and `whole`) and one tube (for `near`
+  and `motor`), each made once, their points given by the length along the thread and, for the tube, the angle round
+  it. Each thread's instance stands by its foot's frame (not by its part's turned frame) and reads its state from a
+  texture of a row a part: its turn, its weight in the bundle, the bundle's side, and three forms' signed wavenumber and
+  radius with two fronts (sixteen numbers), written each frame for the threads drawn. Its bundled centreline, for each
+  side, is a second texture of 2 × 32 samples a part (place and normal along the thread), written once when the layer is
+  built: in the foot's frame it never changes. Nothing is made at a frame.
+- **What it costs.** A frame writes sixteen numbers a thread and works out its state from its own changes (a cursor);
+  sent to the graphics card, 64 bytes a thread (82 KB at 1,280 threads). The centrelines, once: 2 KB a thread (2.6 MB at
+  1,280). A thread of a body none of whose turns can be seen (section 18.11) has its state left as it was. Counted in
+  19.10, before and after.
+- **At each level:** far and whole, each thread a line in its form and its place in the bundle; near, a tube to scale;
+  motor, the tube beginning where the machine's turning line ends (as before), the hook's bend just above the machine's
+  junction and the machine's own hook straight (its file's).
+- **Too fast to follow.** The view's form a part sweeps stands about the part's axis at its mount (section 9), which a
+  thread in the bundle has left. Where the forms are drawn the model draws that in its place: the room the thread's
+  helix turns in (its radius and the thread's own), about its own centreline, by the same shader with no helix, faded in
+  by the lens's own sharpness for the part, as before.
+- **A press and the outline.** A press finds a thread by the room its helix turns in about its own centreline, tested
+  on the processor along its samples (at a press only); the outline draws the thread's own form by the same deformation.
+  A press still answers with the turning part's own entity.
+
+### 19.6 What the page says
+
+- **The run's:** each motor's angle, and so whether it turns, which way, and when it stops, starts and reverses, read
+  from the angle the run records between its saved rows.
+- **The picture's own:** each thread's form, its hook's bend, the bundle and its coming apart, and how long a change
+  takes, from the species' file and its sources, and the rules of 19.3 and 19.4.
+- **In the legend:** a line that says both: "Each thread's form and the bundle follow its motor's recorded turning: the
+  forms (normal; semi-coiled, then curly I, while it turns the other way), the hook and the bundle are the picture's own,
+  from the species' file; the times of a change are a model's assumption from that file. The motor's turning is the
+  run's." (As built, one shorter sentence beside the note's words that the run records each part's angle and that each
+  thread is turned by it, so that a phone's opened legend still leaves the model's words in view: section 19.10.)
+- **In a part's panel:** "Its motor, read from its recorded angle" (turning in the sense its species swims by, turning
+  the other way, or standing still, with the saved rows it is read between) and "Its thread, the picture's own" (its form
+  or the change under way, and whether it is in the bundle, with the sizes and their sources, and the choices).
+- **The model's choices** (`says`, `ownSays`) say the forms, the hook and the bundle as the picture's own; the old
+  choices 1 and 2 of section 9 are said only where the rigid helix is drawn.
+
+### 19.7 The way back
+
+"Threads" on the card, under "Drawn as", while a model is drawn: "As their motors turn: forms and a bundle, the
+picture's own" (the standard where the species' file gives forms) or "Rigid, as the run turns them": each thread the one
+rigid helix of before, turned by the same recorded angle, drawn exactly as before. The address keeps the choice in the
+model's word: `body=rod-bacterium.ecoli;threads=rigid`. Where the species' file gives no forms, the card says "Threads:
+rigid: the species' file of … gives no forms for its flagella", and so do the legend and the panel.
+
+### 19.8 What the picture must never draw
+
+| Never drawn | Held by |
+| --- | --- |
+| A reversal, stop or start the run does not record | Node: the sense read from a package's angle against the fixture's own rule, at every saved interval; a break read as no change; planted, a sense read from the composed frame (blind to a whole turn a row) and a change placed between rows |
+| A thread in the bundle, or in its normal form, while its motor is recorded reversed (past the change) | Node and browser: at times past the leaving time after each recorded reversal; planted, the form taken from the state's words, and the leaving time doubled in the drawing |
+| A thread turned by anything but its own phase | Node: each thread's turn equal to its part's frame's angle, at several times; planted, one part's angle given to another |
+| A press on a thread answering with another part | Node and browser: a ray at a bundled thread's own centreline answers with its part; planted, the room left about the mount's axis |
+| A size with no source | Node: every form's radius, pitch and hand, the hook and the times read from the file, each with a source key the file holds; planted, a form without sources refused by the species' reader |
+| The new forms drawn for a species whose file gives none | Node and browser: a species file with no `forms` draws the rigid helix and says why; planted, forms drawn regardless |
+| The picture's own said as the run's | Node: the model's words and the panel say the forms, the hook, the bundle and the times are the picture's own, and the legend the forms, the hook and the bundle (section 19.10: a phone's legend has no room for more); planted, the forms said as recorded |
+
+### 19.9 What could not be read
+
+Two papers the open sources lean on were not reached by any official interface (the publisher's pages and the archives'
+article pages ask a browser to prove itself; their full text is not in the open-access subset): N. C. Darnton, L. Turner,
+S. Rojevsky and H. C. Berg (2007), "On torque and tumbling in swimming Escherichia coli", J. Bacteriol. 189: 1756–1764;
+and L. Turner, W. S. Ryu and H. C. Berg (2000), "Real-time imaging of fluorescent flagellar filaments", J. Bacteriol.
+182: 2793–2801. Neither is cited and none of their numbers is used: the file's numbers are those the open papers state.
+
+### 19.10 Built
+
+Built on the same branch as designed above, with these choices made in the building and these places.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| A flagellum's forms from its species' entry (`filamentOf`); a motor's turning read from a series (`senseRuns`, `senseAt`); a thread's state at a time (`threadState`); the bundle's end from a body's places (`sideOf`) | `src/bodies/filament_forms.js` |
+| The threads drawn in their forms on the graphics card: the two textures, the shader (`formed`, `hullVertex`), the line and the tube, the bundled centrelines (`writeSpine`), a thread's point as drawn on the processor (`pointAt`, `nearest`) | `src/bodies/thread_forms.js` |
+| The model in its forms: its layers (`buildLines`, `buildTubes`, `buildSheaths`), each frame's turn and state (`placed`), a press (`formsRaycast`), the outline's form (`ownHull("thread")`), its words (`formsSays`) | `src/bodies/rod_bacterium.js` |
+| The motors' turning and the bodies' places read once (`BodyScene.readMotors`), each frame's states (`formsAt`), the card's lines (`motorWordsAt`, `threadWordsAt`), "Threads" and the address's word (`BodyChoice.setThreads`, `threadsOf`, `address`) | `src/lenses/spatial_body.js`; the card's control `src/lenses/spatial_card.js` (`threadsControl`); `SpatialLens.setThreads`; the part's card lines `src/lenses/spatial_inspector.js` (`turningOf`) |
+| A hull of the model's own shader | `src/lenses/spatial_outline.js` (`hullOf`, a model's `vertex` and `target`) |
+| The species' data and its contract | `data/species/ecoli.json`, built by `tools/build_ecoli_atlas.py` (each number held to its paper's sentence, or its table's row: `paper_tables`); `tools/lib/species.py` (`turning_problems`); `schema/SPECIES.md`; the scene's E. coli entry brought level by the species reader alone |
+| Two packages whose motors stop, reverse and start again, made in scratch | `tools/lib/spatial_body_packages.mjs` (`rod-motors`, `medium-motors`; `rodMotor`, `mediumMotor`) |
+| Node tests | `tests/flagella_forms.test.mjs` (new); `tests/body_models.test.mjs`, `tests/spatial_body_models.test.mjs`, `tests/spatial_part_card.test.mjs` brought level |
+| Browser rows | `tools/lib/spatial_forms_rows.mjs` (rows 15 to 17, run with the bodies' rows); `tools/check_spatial.mjs` serves the two packages |
+
+**Choices made in the building.**
+
+- **The bundle's end is read over the last joining time** of run time (the file's 0.04 s) from the body's saved places,
+  with its turn at the time drawn: the window is the picture's own, the joining time taken for it so that the bundle follows
+  a turn of the body's motion as fast as the file says a thread rejoins.
+- **The bundled centreline** is made once a part, behind each end of its rod (in its foot's frame it never changes): its
+  hook an arc of the hook's length from its part's axis towards the way back; then a smooth curve (centripetal
+  Catmull-Rom) back along the rod at the clearance (the rod's radius, the widest form's helix radius and the thread's own),
+  past the rod's end onto the line of its axis one swimming pitch beyond, and on along it; 32 samples by length (5 along
+  the hook), each with a normal carried without twist (double reflection). Threads of one capsule, foot and way out share
+  one (every body of `bodies-in-medium`'s five).
+- **Between the part's axis and the bundle,** the centreline and its normal are blended point by point by the thread's
+  weight: mid-way a thread is a little shorter than its length (about eight in a hundred at most where the two ways part
+  by an eighth of a turn), the picture's own.
+- **A press** finds, among the threads whose rooms the ray meets, the first along the ray that it passes through as drawn
+  (within the thread's own width of its helix), else the one drawn nearest it as seen. In a bundle the threads share their
+  room; their helices do not. The hit stands on the ray where it comes nearest the thread, as a hit on the room about a
+  part's axis does, so that the room gives way to a machine drawn on the same ray by the rigid threads' rule
+  (`roomGivesWay`, section 18.21), and a thread lies before that machine only by its own helix (`threadOnRay`), never by
+  its room (held in `tests/flagella_forms.test.mjs`: a ray in the room beside the helix does not meet the thread).
+- **What the card says follows the playhead:** the two lines of a turning part's card ("Its motor, read from its recorded
+  angle: the run's"; "Its thread: the picture's own") are among "Its state at the time shown", said again as the playhead
+  moves, as the run's own values there are.
+- **Until the motors' turning is read** (after the first picture), and where it could not be read, the threads are the
+  rigid helix, and the model's choices and the legend say the forms wait for it. Once it is read the picture is placed
+  again where it stands (`BodyChoice.readMotors`), so that on a page opened paused every thread's form and bundle are
+  worked out at the time shown, not left as they stood before (row 15 holds it, with nothing played or sought; planted,
+  the view told only to draw again). And what is outlined is found again (`Outline.again`): a thread chosen before its
+  forms were drawn (a link with `select=`) had been outlined by the view's swept form about its part's axis, which its
+  thread in its forms has left, and stayed so; now by its own form alone (row 15; planted, the outline kept).
+- **The view's swept forms about the parts' axes** are not shown, pressed or outlined while the threads are in their forms
+  (the model's room about each thread stands in their place); with the threads rigid they are as before.
+- **A body so small on the screen that no turn of its threads can be seen** (the view's rule, `BodyScene.judge`: its angles
+  are left unread, and its room not drawn) still has each thread's form and its bundle placed at every frame: they are
+  seen at sizes where a turn is not, and they ask for no read of the run. Row 17 holds it at 256 bodies, most of them
+  that small; planted, those threads left in the forms of the time the fault is planted.
+- **The Scope view's thread builder is unchanged** (`cell_scenery.js`: `threadSizes`, `threadPoints`): the forms are
+  built beside it (`thread_forms.js`), so that the rigid way back is the helix of before exactly, and the Scope view's
+  still cell, which has no motors, keeps its own helix as before (about 0.4 µm across, once in 2.3 µm: the picture's
+  choice, said there). Drawing that still cell's threads in the file's normal form instead is left for later.
+- **The legend's line is one sentence, shorter than 19.6 gives it,** so that on a phone's window the opened legend still
+  leaves the picture's own words of the model in view (the models' row on a phone holds it; the line of 19.6 raised the
+  opened legend's top from 174 to 120 pixels, over those words at 116 to 146; this one to 156): "Each thread's form, hook
+  and bundle are the picture's own." The legend's note says already that the run records each turning part's angle and
+  that each thread is turned by it, by the amount recorded and no more. The forms, their sizes, hands and sources and the
+  times of a change (the picture's own), and when the motor stops or reverses (the run's), are said in a turning part's
+  panel: the legend has no room for them on a phone (naming the times there, "Each thread's form, hook, bundle and timing
+  are the picture's own", puts the legend's toggle at 145 pixels, over the words that end at 146). Until the motors'
+  turning is read, and with the threads rigid by
+  the visitor's choice, the legend is as it was before the forms (the card's "Threads" says the choice); where the
+  species' file gives no forms, the legend's line says why.
+
+**What it costs, counted** (`tests/flagella_forms.test.mjs`, the model's own objects with every level built, a frame
+placed; nothing by the clock):
+
+| A frame of the model's own objects | Rigid helix | In their forms |
+| --- | --- | --- |
+| 32 bodies, far | 4 draws, 353,024 triangles | 4 draws, 353,024 triangles |
+| 32 bodies, near body 9 (it alone whole) | 15 draws, 1,379,252 triangles | 15 draws, 1,385,492 triangles |
+| 256 bodies, far | 4 draws, 2,824,192 triangles | 4 draws, 2,824,192 triangles |
+| 256 bodies, near body 9 | 15 draws, 3,850,420 triangles | 15 draws, 3,856,660 triangles |
+
+The draws are the same: the forms' line and tube stand in place of the rigid ones, one each whatever the number of
+bodies. A thread's tube in its forms is of the tightest form's 14 rings a turn (1,248 more triangles a thread near than the
+rigid tube). Sent to the graphics card each frame: 64 bytes a thread (10,240 at 160 threads, 81,920 at 1,280); once, the
+centrelines, 2,048 bytes a thread (327,680 at 160). Made at a frame: nothing (the arrays, the textures and the states
+are those made with the model, 30 frames placed). Read of the run at a frame: nothing more (the turning and the places are
+read once, after the first picture; the turn is the frame the reader already composes). The work of a frame on the
+processor: each shown thread's state from its own changes (a search among them and at most a few changes walked back), and
+each shown body's end from its places over the window (a search and a few intervals).
+
+**In the page, counted** (the counting of sections 18.23 to 18.25, the renderer's own counts added: a builder's scratch
+tool, not committed; nothing by the clock). The page at 1,440 by 900 on the graphics card, each body drawn by the model;
+ten frames placed first and then 60 counted, each at a fixed time (0.25 s + k/60 s), its rows made ready first, so that
+every tree places the very same times. *Before*: the lane's head this branch began from (`59a126fbc`); *rigid* and
+*forms*: this branch with `;threads=rigid` and as it opens. 32 bodies: `medium-motors`; 256: `bodies-in-medium` at 256.
+
+| A playing frame | 32, before | 32, rigid | 32, forms | 256, before | 256, rigid | 256, forms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Draw calls (least, middle, most) | 11, 13, 13 | 11, 13, 13 | 11, 13, 13 | 12, 14, 14 | 12, 14, 14 | 12, 14, 14 |
+| Triangles (middle) | 690,384 | 690,384 | 1,289,424 | 4,330,968 | 4,330,968 | 4,493,208 |
+| Made in the 60 frames (geometries, textures, programs) | 1, 0, 0 | 1, 0, 0 | 1, 0, 0 | 1, 0, 0 | 1, 0, 0 | 1, 0, 0 |
+| The reader's `sample`, `touch`, `frame`, `pose`, `framesAtOnce` a frame | 206.27, 22.00, 5.13, 2.47, 1.07 | 206.42, 22.00, 5.13, 2.48, 1.07 | 206.27, 22.00, 5.13, 2.47, 1.07 | 214.02, 171.33, 5.27, 2.95, 1.13 | 211.77, 171.33, 5.27, 2.70, 1.13 | 211.47, 171.33, 5.33, 2.85, 1.17 |
+| The forms' own: `formsAt`, a thread's state written, the state's upload | none | 1.07, 0, 0 | 1.07, 170.67, 1.07 | none | 1.13, 0, 0 | 1.17, 1,493.33, 1.17 |
+
+The draws are the same in every column, and nothing more is made: one geometry is made in the 60 frames in every column,
+the tree before and the threads rigid alike, so not by the forms (row 16 of the bodies, which plays ten frames before it
+counts 30, finds none made with the forms or rigid). The triangles: at 32 bodies most bodies are drawn whole, and
+a thread's tube in its forms has the tightest form's 14 rings a turn along its whole length (curly I, a pitch of
+1.11 µm, against the rigid helix's 2.3 µm); at 256 most threads are far lines, and the tubes of the few bodies near add
+less than a twentieth. The reader is asked the same at a frame (each row a placing's own: 1.07 to 1.17 placings a frame);
+a first count of the forms at 256 gave 255.48 samples a frame; counted again with each sample's caller, 211.47, of which
+170.67 are the field's words (`valueWords`) and 36.00 the parts' sharpness (`sweptTurns`): the forms ask the reader for
+no sample (their states come from what was read once), and the first count's extra is not theirs. A thread's state is
+written once for each shown part at each placing, and the states go to the graphics card in one upload. *Read once,
+after the first picture*: the motors' turning and the bodies' places, one read of the run's store (one resource) at 32
+bodies and at 256; the files asked of the server after the first picture are those asked before (10 data files at 32
+bodies, 27 at 256: the field's), on every tree.
+
+**Rows and tests turned,** each with what it held before. In Node: `tests/body_models.test.mjs`'s sizes, the turn of each
+thread point by point, and the objects of the far level held the rigid helix as the only picture: they now build the
+model with its threads rigid (the way back) and hold the same, and the sizes' test also holds a thread's reach in its forms
+from the file (its hook and its widest form); the panel's list of sizes gains "Its threads' forms"; its check that the
+model's code names no species names the two new files, and that none of the three names a form. In
+`tests/spatial_body_models.test.mjs`, the bound on the objects of 32 bodies (16) allows the forms' three (a line, a tube
+and the room they turn in), and the bodies a few pixels on the screen are counted with the threads rigid (their rule
+spares the view's swept forms; the model's rooms are spared by the same rule, held in `tests/flagella_forms.test.mjs`). In
+`tests/spatial_part_card.test.mjs`, a turning part's card holds the run's lines as before and, beside them, the two lines
+of section 19.6 (the motor's sense read from its angle, forward before the drive's reversal at 0.875 s and back at it).
+In the browser: the bodies' rows 2 and 3 (one drawing for each kind of part; a press on a thread by the room it turns in
+about its part's axis), the sweep's row of 12 and the rows of 14 (a body a few pixels on the screen) now open their
+packages with the threads rigid (`;threads=rigid`), as they were written for, their words unchanged; in the models' part,
+the rows after the model is chosen on the card (to scale, each thread where its part's angle puts it, the recorded state's
+tone, the slowed and swept threads) set "Threads" to rigid first, and the schematic mounts' rows open with the threads
+rigid; in the modelled part, the turning part's card on `medium-taxon` (the motor's rows) holds the run's lines as before,
+each the reader's value, and the two lines of section 19.6 after them where the model has the forms, and the press where
+another body's thread's room stands before body 9's machine (section 18.21) opens with the threads rigid, as it was
+written for (in their forms that thread has left its part's axis, and no room stands there); rows 15 to 17 hold the
+threads in their forms (`tools/references/spatial_rows.json` adds them).
+
+### 19.11 Many whole cells, made lifelike: the first part
+
+What the first package of many whole cells showed (a demonstration of 32 swimmers drawn by the model of section 19, in a
+glucose field they eat in tracks) and what stood between it and a lifelike picture, the view's side only: nothing of the
+format, the reader (`src/spatial/`), the validators or the packager changes. The first part mends six points, in the
+lane's order: a field seen draining (14, 10, 11, 12), the bundle at true speed (1) and every body large enough drawn whole
+(2). Measured on the demonstration's packed package and the check's own `medium-motors` (32 bodies of one length), served
+by the check's own server on the lane's machine, loaded by other work: counts, and times only side by side.
+
+**A field stands still while played (14).** Two things, found by reading the page as a cold open plays:
+
+- *While the run's check runs.* The reader's whole check holds a field's rows only after it has read every other data
+  file and checked every track's rows (its own order; `fieldRowsFirst`, which the lens has asked since section 18.15,
+  orders the field's rows among themselves). On the demonstration, from the open: the first picture at 6.6 to 9.9 s,
+  every row held at 21 to 26 s, none before (four opens). Meanwhile the field is in the look of loading, and the legend
+  and the card say it is being checked, the card with the order ("the check reads the run's other data files before its
+  fields"), as 18.2 and 18.9 have it. The view cannot change the reader's order: written for the reader's lead.
+- *Once the check has ended, played at true speed* (the owner's case): the field stood at its first picture for five
+  seconds of play (the time it is of, 0.0125 s, unchanged), said "shown as at" that time. The grid's source stopped the
+  read in flight whenever the playhead reached a new saved time (every 0.125 s here) and began the newer one; a read takes
+  longer than that, so none ever ended. Now, while the page plays, the read in flight runs to its end and the newest want
+  waits for it (`GridSource.request`); the earlier saved row of what it read is drawn as saved, said with the time it was
+  saved at, until the playhead's own rows are held (`catchUp`: never a time past the playhead, never rows the check has
+  not held, never another level, box or slab). Paused or sought, the read in flight is stopped as before. Played after
+  the check: the picture shown moved on from saved time to saved time, 0.18 to 0.45 s behind the playhead (twenty-two
+  readings over seven seconds; 0.25 s, 0.5 s, …, 6.625 s). Held by the grids' row 16
+  "a field keeps up with the play a read behind" (each row read 0.8 s, a saved time every 0.5 s of play); planted, the
+  read stopped at each new saved time.
+
+**The volume's own opacity (10)** is two over the thinnest side of the grid's box, so that a line across that side is
+about 86% opaque and any other line through the box more: what is looked through decides it, not the diagonal. The
+demonstration's chamber, 56 by 40 by 10 um: 2.0e-4 for each nm (2.9e-5 before: looked down through it, about a quarter
+opaque, its range hardly seen). The field-grid fixture's solved level, 100 by 70 by 50 nm: 0.04 (0.0152 before: 53%
+across its thinnest side, now 86%). The legend says it ("Unless the visitor sets it, it is two over the box's thinnest
+side, …"), and the card's slider ranges about it where it is under a thousandth (a twentieth to fifty times, in
+twentieths). Held by the Node test of a field on a grid (`tests/spatial_view.test.mjs`) on the fixture and on a chamber
+of the demonstration's shape; planted, the diagonal's rule.
+
+**A slice close up is a mosaic (11).** A grid of cells is drawn smoothly between the cells' middles, the view's own
+(`MODES.smooth`: each place blended from the eight cells' middles about it, held at the box's edge, the cell's own value
+where one of them has none), in the slice and the volume; the level surface stays along cell faces. It is the default:
+every value it draws lies between the values of the cells it blends, never past them, at the level read, so it says no
+more than the field holds there; the legend says it is the picture's own ("blended between the cells' middles", and a
+note with what a press gives). Each cell its own value, as saved, is one choice away: "Between cells" on the card, and
+the address's word `between=cells`. A press still gives the reader's own value of the cell. Held by the grids' rows 1b
+(the face between two cells the colour of their values blended half and half, as the view's rule gives it; the choice
+and the address); planted, the mosaic drawn while the legend says blended; and by the Node test, planted the same. The
+grids' rows written for each cell's own value open the solved level with `between=cells`, as they were written for.
+
+**A preset pressed while a part is kept in the middle (12).** A preset given in the world's frame, pressed on the card,
+lets go of the part kept in the middle first and shows the place it was made to show; the card says so ("the part kept
+in the middle was let go"). A preset in a frame of its own keeps the part, as it moves with it; a package's opening that
+names both is opened as it asks. Held by the hints' row "a preset in the world's frame pressed while a part is kept in
+the middle"; planted, the part kept.
+
+**The bundle at true speed (1).** A thread in its forms too fast to be followed is drawn softly at its angle at that
+instant, never under 0.4 of its own opacity, inside a faint shell where its helix turns, as a long exposure shows a
+turning helix: a thin wall at the helix's radius (0.18 opaque where the line of sight grazes it, a fifth of that looked
+straight through), faded in as the turning quickens. From "can be followed" to "too fast" nothing jumps: the thread's
+opacity and the shell's change with the lens's sharpness by at most its step. The picture's own, said in the part's
+choices and in the legend ("Each thread's form, hook, bundle, blur: the picture's own", no longer than its line before,
+for a phone's opened legend). Held by the Node test of a thread too fast to follow; planted, the thread let fade to
+nothing (a still at true speed then shows the shells alone).
+
+**Every body large enough drawn whole (2).** `WHOLE_SLOTS`, the bound of bodies of one form drawn whole, is 64 (four
+before, which left 28 of 32 bodies of one length silhouettes; the demonstration had worked round it with eight lengths).
+Each slot is still a drawing of its own of every object of the whole cell, so that three.js orders each body's glass
+among the others'; every slot's drawing is made with the model, none at a frame. On `medium-motors` near its middle, 32
+bodies of one form, the same view and time, the tree before and after (one session each, the machine loaded):
+
+| | Before (4 whole) | After (32 whole) |
+| --- | ---: | ---: |
+| Draw calls a frame | 56 | 391 |
+| Triangles a frame | 4,501,571 | 33,366,147 |
+| Geometries held | 47 | 297 |
+| JS heap | 95.6 MB | 88.4 MB |
+| A frame drawn, median (worst) | 43.5 ms (88.9) | 79.8 ms (131.5) |
+
+About 11 draws and a million triangles a whole cell, most of them its ribosomes: bringing the whole level down is the
+second part's (point 3). Held by the bodies' row 9 ("at the opening's view of 32 bodies of one form, every body whose
+size on the screen asks to be drawn whole is drawn whole"); planted, the bound of four put back; the row of the far and
+near views brought level (near body 9, every body large enough with it), and the Node tests of 32 bodies by their models
+count the slots of a form.
+
+**Rows and tests turned:** the grids' rows of each cell's own value open with `between=cells` (row 7's address then
+carries it); the bodies' row 9 (renamed: every body large enough, not "at most three others"); the Node tests of 32
+bodies (`tests/spatial_body_models.test.mjs`: a slot for each body of the form, 160 machines at the machine's level);
+the legend's line of the forms (`tests/flagella_forms.test.mjs`, the bodies' row 15). `tools/references/spatial_rows.json`
+says each change.
+
+### 19.12 Many whole cells, made lifelike: the second part
+
+The view's side only, as 19.11: nothing of the format, the reader, the validators or the packager changes. Built on the
+reader's order of 12 December 2026 (18.2: the rows a page asks for first are held before the tracks' rows), merged in.
+
+**A cold open, played at once.** The lead opened the staged demonstration cold through the site and played at once: the
+field stood in the look of loading for the whole of the play, and nothing in view said why. Two causes: the reader held
+a field's rows only after every track's (its own, now changed: 18.2); and the view asked for the playhead's rows and
+those either side (18.15), which by the time the check held them the playhead had passed, so the picture drawn last
+stood. Now, while the page plays:
+
+- *The rows asked for are ahead of the playhead* (`RunChecks.firstWants`, `aheadOf`). After the playhead's own rows, the
+  check is asked for every `stride`-th saved row from the first the playhead reaches only after the check, at its own
+  pace, has held its own rows and that one, by half as much again; `stride` is as many saved rows as the playhead passes
+  while the check holds one, with that room; as many rows as the check holds in two seconds (at least two, in powers of
+  two). The check's pace is measured, not fixed: the seconds of the page each of its rows took over the last three
+  seconds of its work, from its own record of the rows it holds (`perRowOf`, kept at every ask and every look of the
+  check; a quarter second a row until it has held two). Then the rows of that lattice between the playhead and the first
+  asked ahead, nearest first, so that a row the check is reading as the playhead nears it stays asked. All on one lattice,
+  so that as the playhead moves on, the rows asked before stay asked. At rest the times either side, as 18.15 has it.
+- *The newest row held at or before the playhead is drawn* (`GridSource.behind`, `RunChecks.heldBefore`). While the
+  playhead's own rows are not held, the newest saved row at or before it that the check holds is drawn as saved, said
+  with the time it was saved at and "being checked" (the legend, the card, the line below); never a row past the
+  playhead, never one the check has not held, never another level, box or slab. Where the picture lacks its bricks they
+  are read (one read at a time), the row read last drawn meanwhile where it is newer (`catchUp`); and once the row
+  behind is drawn, the row the playhead reaches next among those the check holds is read before the playhead gets there
+  (`readAhead`, `RunChecks.heldAfter`), so that it is drawn as the playhead passes it. The look of loading only where the
+  check holds no row at or before the playhead.
+- *The line in view* (`fieldStatus`, `src/lenses/spatial_legend.js`; `src/ui/legend.js`). While the field shown is not
+  the playhead's, a line under the field's scale's title says what the picture is: "Shown as at 5.125 s: the time shown
+  is being checked" (or "being read"), "Being checked: drawn once the run's check holds it", "Being read"; nothing once
+  the field is level. On a phone, where the legend stands folded to its toggle, the same line stands on the toggle, under
+  the field's name. In view without scrolling at 1440 by 813 and on the phone.
+- *The card's line of the check's order*, level with the reader's: "…held so far, those of the time shown first (the
+  check reads the run's other data files first, and the rows of the time shown before the tracks' rows; its store has
+  fetched N of the run's M data files since the check began)", and "…until then the newest saved row it holds before
+  that time is drawn, said with the time it was saved at, or the look of loading where it holds none…". The card's
+  check also looks at the reader's record twice a second (its ticker), so that a row held between the reader's pauses
+  shows the playhead again at rest: the reader pauses only where a slice of its work runs past its 8 ms, which a check
+  that waits on its files' fetches seldom does.
+
+**Measured** (the lead's probe, on this tree's own server, 1440 by 813, a new profile, played at 1x at once; the
+demonstration package; the machine loaded by other work, so times only side by side; logs and pictures in the lane's
+scratch). "Behind": the playhead's time less the time the picture shown is of, every 250 ms while the check runs, once
+the field shows a saved time after 0.
+
+| | Staged tree (`da633c7f4`) | Reader's order, view as before | Reader's order and this view |
+| --- | ---: | ---: | ---: |
+| First row held, after the play began | 7.1 s | 2.5 s | 2.9 s |
+| Field first shows a time after 0, after the play began (playhead) | 19.8 s (19.7 s) | 4.2 s (4.1 s) | 4.0 s (3.2 s) |
+| Behind the playhead: median, 90%, most | 2.1, 4.1, 5.0 s | 2.4, 6.3, 8.0 s | 0.08, 0.43, 0.54 s |
+| The check ends, after the play began | 30.8 s | 30.2 s | 30.6 s |
+
+The last two side by side within minutes of each other; the staged tree's an hour before, on a busier machine (its
+page built in 14.5 s, against 5.4 and 5.8 s). An earlier run of the view as before on the reader's order, at the staged
+tree's load, stood 6.3 s behind at the median and 15.3 s at most.
+
+**The check's time, split** (cold, left at rest, from the check's start; the lead's question of 19.11). On the staged
+tree: 4.5 s reading the run's data files that hold no field's rows, of which 4.0 s waiting on one (a 4 MB file of the
+bodies' tracks, whose body took 4.0 s to arrive where files of its size took 50 ms before the first picture), then 2.1 s
+of the tables and the tracks, then 3.4 s for the field's 241 rows: 9.9 s. With the reader's order: the same first
+phase (4.3 s on that file), the rows asked first at 5.8 s, the tracks about a second, the rest of the rows 3.5 s: 11.1 s.
+Played, the field's rows take ten times as long (about 7 a second, against 70 at rest): the play's frames share the
+page's thread with the check's slices.
+
+**Held by** the Node test of a field on a grid (`tests/spatial_view.test.mjs`: the row behind drawn as saved, each value
+the reader's own at its time, said; the look of loading where none is held; the rows asked while playing and at rest,
+each ahead row one the playhead reaches after the check holds it; planted, the row behind left out, and the rows at rest
+asked while playing); the grids' row 15.11 (a run played while its check runs, paced by the row's gate: asked for its
+own rows then only rows ahead; each frame the newest held row at or before the playhead, said; the line in view),
+planted three ways (the rows at rest asked while it plays; the row behind left out; the line left out); row 15.8 (the
+line on a phone's folded legend), planted (left off); row 16 (the line while a row is read), planted.
+
+**Rows turned:** "grids: 15.5" (at 0.75 s, the row the check holds before it, 0.5 s's, is now drawn as saved, where the
+picture of 0.25 s stood); "grids: 15.8" (the line on the toggle added to the claim); "grids: 15.9" (the card's words of
+the check's order); "bodies: 2" (a whole cell is held at its two levels of detail and shown at one: point 3 below; the
+bound of objects counts both, and the row now holds that a slot shows no more than one level's).
+`tools/references/spatial_rows.json` says each.
+
+**A whole cell drawn lighter at the whole level (point 3).** At the whole level (a body under 125 pixels long, so that a
+pixel is at least a 125th of the cell), what is finer than a pixel is drawn lighter (`RodBacterium.detailOf`): each
+ribosome four-faced at its own place (every one kept), as large as covers as much of the screen as the ribosome on the
+mean over every way it is seen (its surface the ribosome's: a convex form's mean shadow is a quarter of its surface),
+so that the cell reads in the same tone (four-faced at the ribosome's own reach it read paler); the chromosome's tube
+with a quarter of its rings and three faces round; the messenger threads (a few nanometres across) not drawn. The near
+level drew the full cell (now by size: below). A whole cell there is 80,498 faces, not 1,020,428 (the Node test of 32 bodies by their
+models). Each lighter drawing is made with its slot, never at a frame, and chosen by its body's level; a slot holds the
+cell at both levels and shows one (the bodies' row 2).
+
+Counted in the browser (my picture tool with its count of a frame: the renderer's own draws and triangles, a frame's
+median and worst of 30), `medium-motors` (32 bodies of one form) and the 256-body medium, 1440 by 900, the machine
+loaded by other work (frame times only side by side). At 256 bodies the medium's spread never puts more than about ten
+bodies at the whole level's size at once; the bound of 64 is counted by asking every body for the whole level
+whatever its size (the slots fill to 64, the rest stay far).
+
+| | Staged (`da633c7f4`) | With the lighter whole level |
+| --- | ---: | ---: |
+| 32 far | 7 draws, 353,027 triangles, 40.0 ms | 7, 353,027, 28.8 ms |
+| 32 whole | 391 draws, 33,366,147 triangles, 57.5 ms (85) | 359, 3,288,387, 52.0 ms (102); asked whole: 42.4 ms (69) |
+| 25 near, 7 far | 309 draws, 26,575,427 triangles, 52.2 ms | 309, 26,575,427, 52.9 ms |
+| 4 at the machine, 28 far | 61 draws, 4,820,211 triangles, 28.9 ms | 61, 4,820,211, 30.1 ms |
+| 64 whole of 256 | 776 draws, 69,200,899 triangles, 67.7 ms | 712, 9,045,379, 58.8 ms |
+
+Before the bound of 64 (four bodies of a form whole, `c3cce1972`, 19.11): 56 draws, 4,501,571 triangles, 43.5 ms on a
+busier machine. A frame with every body asked whole, the staged tree and this one alternated, three rounds each (a
+frame's median of 30 in each): at 32 bodies 43.3, 43.3 and 41.0 ms before, 34.0, 33.8 and 33.3 ms after; at 64 whole
+of 256, 36.8, 38.6 and 48.1 ms before, 42.7, 40.8 and 60.2 ms after, no faster (what holds that frame is not the
+triangles). So: 32 whole bodies cost fewer triangles than four did, and their frame is about a fifth shorter; the
+draws are not brought down (about eleven a whole cell: its eight drawings shown at the whole level, each glass seen
+from both sides drawn in two passes, its back and its front), nor is the frame at 64 whole of 256. Each slot is a
+drawing of its own so that three.js orders each body's glass among the others'. Drawing every body's pieces of one
+kind in one instanced draw would bring the draws to a few, but three.js sorts a transparent object by its middle, once:
+one draw of every body's membrane would be drawn in the instances' order, not from far to near, and where two bodies
+overlap on the screen the nearer's glass would be drawn under the farther's. The opaque pieces (the ribosomes, the
+chromosome) could be one draw for all without that; the glass would stay a draw a body. Not built: the lead's to choose.
+
+**The near level by the size of each part on the screen (point 3, near).** A near body (from 125 pixels long) was the
+full cell, the Scope view's, about 1.03 million triangles a body: its ribosomes 870,400 (6,800 of each subunit, 80
+and 48 faces), its messenger threads 85,680, its chromosome's tube 45,000 (4,500 rings, five faces round), its
+envelope's three shells 16,428, its hairs 2,400 (120 of 20 faces), its threads' tubes and drums about 4,400. On the
+demonstration, whose camera opens following a swimmer, bodies go from `far` to `near` and seldom stand at `whole`:
+the levels' sizes as set (`whole` from 36 to 125 pixels long), the whole level's size band a narrow band of depth
+there. A body 150 pixels long cost what a body 2,000 pixels long does. Each part of a slot's cell now has its
+drawings, lightest first, each from the length of the cell on the screen from which it is shown (`detailOf`,
+`DETAIL`): a ribosome four-faced while it is under 2.5 pixels across, eight-faced under 5, twenty-faced under 8 (each
+of the piece's own surface, so of the same mean shadow), the full piece above; the chromosome's light tube while it is
+under 2 pixels wide; the messenger threads not drawn while their faces are under a pixel. The whole level shows the
+lightest, the motor level and a body no screen judged the full one, and the near level the one its size asks for, kept
+until the size is a tenth past the bound either way (`tierOf`, `showTiers`; at each frame `detail`, which touches a
+body only where its drawing changes). Every ribosome is drawn at every size. On the demonstration's followed body the
+ribosomes change at 232 and 259 pixels (four- to eight-faced, one subunit then the other), 458 and 544 (eight- to
+twenty-faced), 752 and 831 (to the full piece), the chromosome at 544 and the threads at 607; the motor level begins
+at 831. Through fourteen pictures from 184 to 831 pixels the middle of the body reads #597ea8 to #5b81aa, within two
+levels, and nothing is seen to change at any of those sizes (three runs of crops through the changes, with the
+hand-back of this part).
+
+| The demonstration, 1440 by 900 | `8f763b69e` | `a99b6d756` | With the near level by size |
+| --- | ---: | ---: | ---: |
+| Opening (7 near, 1 whole) | 121 draws, 7,764,975 triangles, 27.1 to 27.8 ms | 121, 7,764,975, 26.8 to 27.7 ms | 105, 1,008,505 (13%), 20.7 to 21.7 ms |
+| One zoom (`far` 0.5) | 62 draws, 3,486,857 triangles (3 near), 18.9 to 19.1 ms | 74, 4,535,753 (4 near), 20.3 to 21.7 ms | 61, 762,273 (17%), 17.9 to 19.1 ms |
+
+Frames alternated tree by tree, three rounds, the load about 9 to 10, a frame's median of 30. The 28.6 against 19.5 ms
+of the first round of measuring at the zoom, with the same draws and triangles, was the machine's load: alternated, the
+two trees' frames at the same draws stand within a millisecond. At the zoom `a99b6d756` has one body more near than
+`8f763b69e`: the camera's last turn after the move is now told to the lens (the words over the picture, point 9), and
+the body's level is judged from where the camera stands. The middle of the followed body: #4f72a0 before, #4f739e
+after at the opening; #4f759f and #50779f at the zoom. Held by the Node test of 32 bodies (a cell 150 pixels long as
+the whole level draws it, 500 pixels twenty-faced, 1,500 the full cell; the motor level full whatever its size; a
+drawing kept until the size is clearly another's; planted, the full cell at every size and level) and its count of a
+frame (a near body 150 pixels long adds 86,298 triangles, full 1,026,228).
+
+What a press finds a body and a thread's room by drew nothing, no colour and no depth, and was drawn every frame: 2
+draws and 177,792 triangles at 32 bodies in one form (on the demonstration's eight forms, 8 draws and 175,232
+triangles of the bodies' forms, and the rooms'). Its material is now not visible: the renderer leaves it out of every frame, and a press's ray still meets it
+(the bodies' row 3, a press on a body; the Node count, planted drawn again).
+
+How many bodies can be whole or near at once, and the public example (`bodies-in-medium`, its own opening, drawn by
+the viewer's model, 1440 by 900):
+
+| | origin/main `7813b80b9` | This tree |
+| --- | ---: | ---: |
+| At once whole or near: the demonstration (8 forms of 4) | 32 | 32 |
+| At once whole or near: the 256-body medium (one form) | 4 | 64 |
+| At once whole or near: `bodies-in-medium` (one form of 32) | 4 | 32 |
+| `bodies-in-medium`'s opening | 4 whole, 28 far: 10 draws, 361,552 triangles, 16.6 ms | 29 whole, 3 far: 328 draws, 3,176,846 triangles, 35.7 ms |
+
+The public example's opening asks 29 of its bodies for the whole level; on origin/main four of its one form could be,
+the rest drawn far. Its cost now is the whole level's draws, about eleven a body (step 3: one draw per kind across
+bodies).
+
+**What a frame costs with many bodies whole (point C).** Measured first, at the same still camera, three rounds, with
+one kind of thing at a time left out of the picture (moved to a layer the camera does not draw), the renderer's own
+time on the processor timed in the page round its draw (no observer). Frames come at the display's refresh: origin/main's
+16.6 ms is its floor. On the public example's opening (29 whole) the frame was 31 to 36 ms in 328 draws: left out,
+the envelope's glass brought it to 19 to 20 ms and 125 draws (the renderer's time from 14 to 18 ms to 3.2 to 3.7), the
+ribosomes to 24 to 28, the hairs to 27 to 28, every other kind (the chromosome, the messenger threads, the threads, the
+far forms, the field, the outline, the words over the picture, the finishing passes) within the frame's own spread;
+the script outside the renderer 0.02 to 0.1 ms. On the demonstration's "box" (32 whole) the same: 36 to 39 ms, 22 to 23
+without the glass, 25 to 28 without the ribosomes. The glass was seven draws a body: the membrane and two shells,
+each seen through from both sides and so drawn twice by three.js, its back and then its front, sorted far to near
+with every other body's, so that its material changed at nearly every draw (about 55 microseconds a draw on the
+processor), and a form a press finds the chromatin by in the Scope view, drawn with no colour and no depth.
+
+What changed, at the whole level only (near, every body is drawn as before):
+- each shell of the envelope is drawn from both sides in one pass (`envelopeOf`, its own material, `forceSinglePass`),
+  three draws a body, not six, each body still its own draw so that the glass is drawn far to near where bodies
+  overlap;
+- each form's ribosomes at their lightest (four-faced) are one draw for every body drawn so, one a subunit
+  (`crowdOf`): every piece's tetrahedron set once at its place in the cell, in its colour, flat as it was, and that
+  form drawn once for each body by its row of the whole cells' placings (`aSpRow`, an instance each, written where the
+  bodies drawn so change: `crowdRows`); the chromosome's light tube likewise (`crowdOne`). What is seen through stays a
+  draw a body;
+- a form that draws nothing, no colour and no depth, is not drawn (the chromatin's press form: nothing presses it in
+  the model).
+
+Alternated, three rounds each, a frame's median of 30, 1440 by 900, the load 3 to 5:
+
+| | origin/main `7813b80b9` | `92b0db32f` | Now |
+| --- | ---: | ---: | ---: |
+| Public example's opening, still | 10 draws, 15.8 to 17.6 ms | 328 draws, 31.9 to 36.3 ms | 128 draws, 17.6 to 20.2 ms |
+| The demonstration's "box", still | 401 draws, 36.5 to 50.2 ms (6 near) | 360 draws, 35.0 to 39.7 ms | 160 draws, 21.0 to 23.3 ms |
+| Public example's opening, playing | 16.5 to 18.6 ms | | 17.7 to 18.9 ms |
+| The demonstration's "box", playing | 52.8 to 58.5 ms | | 35.2 to 38.3 ms |
+
+The box played is still two refreshes: the lens's own step there is about 6 ms (the bodies placed, 3.4 ms of it,
+1.8 ms the model's; the field's and the rest's, 2.8 ms) and the renderer's about 11 ms. Not brought down here.
+
+Nothing visible moved: the whole cells' middles on the "box" (eight bodies, 7 by 7 pixels each) #5578a3 before and
+after in the light theme, #5d7ca5 and #5d7ca4 in the dark, #5a7ca4 without the field; the followed body at the
+demonstration's opening #5780a5 both; over the whole picture a mean of 0.01 to 0.03 levels apart, at most 22 at a few
+edges (1,092 of 1,170,720 pixels past 8 on the "box"), and two bodies that overlap drawn in the same order (a pair of
+crops). Held by the Node test of 32 bodies (the three shells each in one pass at the whole level and in two near,
+planted two passes; the ribosomes and the chromosome of every body whole in three draws and none by a slot, every
+piece kept, planted the crowds' rows not written; no slot draws a form that draws nothing).
+
+**A far body, and a body seen from a preset (point 4).** A far body was one solid form in the membrane's teal beside
+glassy whole cells, and a body changed colour as it crossed the size where the level changes. It is still one form (the
+far level costs what it did: 7 draws and 353,027 triangles at 32 bodies), now in the tone a whole cell comes to on the
+screen just above that size, the picture's own; nothing recorded. Measured on the demonstration, from the preset "The
+whole chamber, from above" (bodies about 45 pixels long), at eight bodies' middles, each over the field and over the
+page's ground with the bodies drawn and hidden: a whole cell's middle lets through 3% of what lies behind it and shows
+#5678a2 (light theme) and #5e7ca3 (dark). An unlit form in that tone matched there and not on the 256-body medium, seen
+from the side, where whole cells read #76a1ca against it: a whole cell's tone follows the light. The far form is
+therefore lit as the cell is, in the colour (`FAR_TONE`, #6d92ba light, #7fa2cc dark) that two rounds of measuring
+found to make it come to the whole cells' tone beside it: on the demonstration from 1.4 times that preset's distance
+(17 bodies far, 15 whole) far #5479a3 against whole #5579a3 (light) and #5b7ba3 against #5b7ba3 (dark); on the 256-body
+medium (244 far, 11 whole) #78a3d4 against #76a1ca. Held by the Node test of the levels (`tests/body_models.test.mjs`:
+the colour in each theme, lit; planted, the membrane's teal). And a large body seen from a
+package's preset was drawn far: a preset placed without a flight puts the camera in its own step of a frame, after the
+lens's own step (`watch`) has told each arm where the camera stood, and no frame follows, so every body kept the
+level the camera before had asked for. The preset now tells the lens where it put the camera (`PresetCamera.aim`,
+`view.watch`). Measured on the demonstration from its preset "The whole chamber, from above": every one of the 32
+bodies, each 40 to 49 pixels long there, at the whole level (before: 26 far, the six near swimmer 1 near, from the
+opening's camera). Held by the bodies' row 9b (the package's preset chosen at once, from a camera four times as far:
+every body at the level its size from the preset's camera asks, some whole); planted, the placing not told to the lens.
+
+**Hairs (point 5).** The model's hairs are the Scope view's own (`cell_scenery.js`, `pilus`), at the species' file's
+width (7 to 10 nm), as thin as they are: about a pixel wide on a whole or near cell, all edge, where the glass's darker
+rim drew them as dense dark lines. They keep their width; their glass is drawn without that rim and lit a little from
+within (`HAIR_LIFT`), in its pale tone. The Scope view "To scale", a cell some 300 pixels long, draws them as thin
+grey lines too, no paler. Held by the Node test of 32 bodies (the hairs' glass pale and without its rim; planted, the
+rim put back).
+
+A hair is a fraction of a pixel wide on a body 45 to 150 pixels long, and drawn at a whole pixel's strength there each
+one gathered with the others into a white halo stronger than the cell. Each slot's hairs therefore have a material of
+their own (`hairOf`), synced with the form's hairs, at an opacity of the hair's width on the screen, a whole one at
+most (`hairStrength`, set at each frame where it changed): a hair a third of a pixel wide is drawn at a third of its
+strength, so that the hairs fade with distance; their width stays the species' file's. Close up they are no brighter
+than the envelope's rim (a body 544 pixels long: the brightest hundredth of the hairs' pixels 153 to 159 in luminance,
+of the rim's 166 to 171). Held by the Node test of 32 bodies (a third of a pixel at a third of the strength, two pixels
+at the whole, a tenth at a tenth; planted, a whole pixel's strength at every width).
+
+The threads at `far` and `whole` are lines a pixel wide at 0.85, wider than a thread there is (0.35 to 0.48 pixels in
+the bodies rows): kept so, so that the bundle behind a swimmer is seen from the box view. A part's panel says so among
+the picture's own choices ("Until a thread to scale would be about a pixel and a half wide on the screen, it is drawn
+as a line one pixel wide, which is wider than it is"), and the legend says nothing otherwise. A clause in the
+legend's line of the threads' forms was tried and is not kept: on a phone's opened legend its note runs to one line
+more with as few as seven letters more ("..., width: ..."; "...; never under a pixel wide"), and the legend then stands
+over the picture's words at the window's top (the models' phone row, and its planted fault, found it: the legend's top
+at 138.7 pixels, not 156.1, over words that end at 146).
+
+**A tint and a tone (point 6).** A quantity of the body colours its envelope as a see-through tint over the cell
+(`SEE.tint`, 0.45 opaque, drawn after the cell's own glass), the cell drawn under it; the skin was opaque, and the cell
+hidden. A recorded state on the threads is a tone over each thread's grey, half and half (`STATE_TONE`), never a
+repaint; the key's tones are those drawn (`stateKey`). Held by the models' rows (the envelope's colour, a tint over the
+cell, and the legend saying so: "On a body drawn by the viewer's model the colour is a see-through tint over its cell,
+which stays drawn under it: the cell's own tones show through the colour"; the state's tones the key's, not the
+states' full colours), each with its fault planted (the opaque skin over a hidden cell; the legend silent of the tint;
+the full colour), and the Node tests of the model (the same, planted the same).
+
+**Exchange marks (point 7).** A mark was a box near two thirds of each side of its cell, which walled the bodies in;
+on the demonstration, whose cells are 1 by 1 by 5 um, a third of each side still drew columns. A mark is now a cube,
+each side a third of its cell's smallest side (`MARK`), at its cell's middle, the same for every mark whatever the
+cell's shape, opaque in its colour, so that the bodies among the cells are seen between the marks; the legend says so
+("A mark's size is the picture's own: a cube a third of its cell's smallest side, the same for every mark, so that the
+bodies are seen among them; it is no amount"). Held by the Node test of an exchange (a cube on its grid and on one
+made five times as deep; planted, a column); the exchanges' rows read each mark's colour at its cell's middle, as before.
+
+**A chosen motor (point 8).** A press on a motor chooses its turning part, outlined by the outline's band, 2.5 pixels
+each side of the part's form. A thread is a pixel or two wide: the band was all that showed of it, a dark band along
+the whole thread. Where a thread is thinner on the screen than the band (its diameter by its body's size there,
+`threadPixels`), it is now lit in the outline's ink itself, and neither its form nor the room it turns in is banded
+(`Outline.find`, `BodyScene.light`); a wider one is outlined as any other part, and what a part sweeps where it turns
+too fast to follow is outlined as before. Held by the Node test of 32 bodies (a thin thread lit, not banded; a wide one
+outlined, not lit; found again as the camera moves the width across the band; planted, the thread's width not known,
+so a thin thread banded) and by the bodies rows 3 and 15 (a thread pressed, 0.48 pixels wide, and one chosen before
+its motor's turning is read, 0.35 pixels wide, each lit in the ink with nothing of it outlined; planted, a thin thread
+banded).
+
+Lit alone, the chosen thread was so close to the others that it had to be looked for. The mark of a choice is the
+picture's own, and may be drawn stronger than the part: a thin thread chosen is also marked by its own form pushed out
+a pixel each side (`LIT_PIXELS`) in the outline's ink, so at least two pixels wide and never the band (its form where
+the model outlines one: in its forms, or at the machine's level; else its line as a tube to scale, the model's "mark").
+The rows say what is drawn: bodies row 3 ("lit in the outline's ink and marked in it two pixels wide at least, its
+room not outlined") and row 15 ("lit in the outline's ink and marked by its own form"); the Node test reads the mark,
+pushed out a pixel each side.
+
+**Small things (point 9).** The card's "Its numbers as it ran" keeps its value column at least nine letters wide
+beside a long name (a name's column at most 45%). The words over the picture (that the numbers are invented, that a
+body is the viewer's model) stand in the middle of the room the cards leave, the cards on the left counted (the stage's
+`cardsLeft`, set by the page), and wrap within it: they stood behind the left cards. They keep that place after a
+camera that turned where it stood: a picture of the opening view taken 2.2 times farther off showed them mid-picture,
+over a swimmer, where the camera before its last turn would have put them (the up of the opening's own camera eased
+back to the page's after the camera was moved, its last step after the lens's own step and with no frame after it, and
+the frame's step looking only at where the camera stood). The frame's step now looks at the camera's turn and
+projection and the screen's width too (`viewKey`), the ease's step tells the lens of the turn as a preset's placing
+does, and the pin takes the camera's matrices as it stands (`tests/body_models.test.mjs`: the words at the picture's
+top after a move with no frame drawn, and after a turn alone; planted, each step put back). A chart's event numbers over its
+time axis never overlap: a number too close to the one before stands a row higher, over its own time (three rows at
+most), and a run too close even for that is numbered once, as a range ("7–17") at its middle; every event is still
+marked and named below (`tests/spatial_charts.test.mjs`, planted: every number on one row). The bar's stamp over an
+example's picture (a replay's "Demonstration with invented numbers: ...") stands on the plate the page's other words
+over the picture have, so that it reads over a dark field.

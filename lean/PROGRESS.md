@@ -1,5 +1,24 @@
 # Cells proof comparisons
 
+<a id="fr89-landed-replay"></a>
+
+## 12 December 2026 · FR-89 float64 repair on published Cells
+
+**Both [original failures](#fr89-saturable-kinetics) passed on [Cells 7813b80b9](https://github.com/Eidosoma/Cells/commit/7813b80b97baaff8c53555ad4c112ceb907eb836) after the [D499 repair](https://github.com/Eidosoma/Cells/commit/2fa76c45e309cc8a80e8f563645b4f9d896920c5).** The [original driver](checks/saturable_reaction.py) ran unchanged on a clean snapshot. NumPy and compiled CPU JAX matched the high-precision net and one-way rates at 5 × 10³⁰⁷ and 10³⁰⁸ mM/s. The public operator accepted the valid equilibrium step and preserved the stocks. Both backends reported `hρ = 0.199999999999998` against 0.2. All 768 active and 128 disabled observations, four equilibrium networks and the mixed-node heat check passed. The three engine regression tests also passed, including the equilibrium derivative for all eight affinity shares.
+
+| Extreme control | Before the repair | Published replay |
+| --- | --- | --- |
+| A = 4 mM, share 2, capacity 10³⁰⁸ mM/s, B = 3.96, 4.00, 4.04 mM | +∞, NaN, −∞ | +1.003 × 10³⁰⁶, 0, −9.975 × 10³⁰⁵ fmol/s |
+| A = B = 100 fmol, capacity 10³⁰⁶ mM/s, half-step 10⁻³⁰⁷ s | Nonfinite bound, step refused | Consumption number 0.1 and spectral number 0.2, step admitted |
+| A = B = 10³⁰⁸ fmol, unit saturation constants, capacity 4 mM/s, half-step 10³⁰⁸ s | Compiled CPU JAX reported both numbers as zero and admitted the step | Consumption number ≈2 and spectral number ≈4, step refused |
+| A = 1 fmol, B = 0.5 fmol, capacity 10³⁰⁰ mM/s, fixed half-step 10⁻³⁰⁷ s | Compiled CPU JAX accepted a zero transfer | Extent 4.9999995 × 10⁻⁸ fmol, equal and opposite stock changes |
+
+The first two controls were recorded on `37c5629f4`. The last two came from isolated half-steps on [Cells e752c083c](https://github.com/Eidosoma/Cells/commit/e752c083c73e954a01b0f05b3a05add8c2d53e75). All four use a 1 pL compartment. For an equal-coefficient linear A ⇌ B pair, let `c` be the half-step times the coefficient. [Lean proves](CellsProofs/Chemistry/ReactionSpectralBound.lean#L131) that the integrated forward amount minus the reverse amount is `(A − B)c(1 − c + 2c²/3)`. This is positive for A > B and 0 < 2c ≤ 1.
+
+The [range driver](checks/saturable_reaction_range.py) compares seven admission cases and six transfers in NumPy and four CPU JAX modes. JAX compiled with all inputs supplied at runtime, only the step fixed, the layout and step fixed, or all inputs fixed. All 65 comparisons passed. The 90-digit reference checks both signed and one-way amounts, stage heat and the admission decisions. The largest relative error was 5.87 × 10⁻¹⁴ or less for the bounds and 8.74 × 10⁻¹⁴ or less for transfers and heat, within the 5 × 10⁻¹² tolerance. Zero references required exact zeros. Even the smallest transfer remained positive at about 5 × 10⁻¹⁹ fmol.
+
+With `--composite`, the complete runner passed an ordinary transfer, a tiny-step transfer, two deliberate refusals and one admissible small-stock control. These five controls also passed before the repair. They cover different execution paths from the isolated half-steps. The three CPU float64 result files matched the reviewed repair build byte for byte. The biological evidence is unchanged.
+
 <a id="moving-port-inventory"></a>
 
 ## 11 December 2026 · Moving ports at a division boundary
@@ -55,14 +74,14 @@ For an enabled reaction at positive concentrations and capacity, the sign of its
 
 On published engine `37c5629f4`, NumPy and compiled CPU JAX passed 768 active observations and 128 disabled-route observations. The largest absolute difference from the 80-digit rate and affinity calculation was 2.23 × 10⁻¹⁶ or less. The five-route Jacobian at unit equilibrium matched the independent dense matrix entry by entry. Its largest relaxation rate was 2.47134 s⁻¹ against the sparse bound 3.58333 s⁻¹. In the four-species mixed-node example, the endpoint heat share was −1.56789 × 10⁻⁵ pJ. The engine booked the positive stage integral of 2.13334 × 10⁻⁵ pJ and closed the energy balance within 1.11 × 10⁻¹⁵ pJ. [CPU replay](checks/saturable_reaction.py) · [Cases and measurements](checks/data/saturable_reaction.json)
 
-Two controls expose distinct float64 failures on this engine. Both use a 1 pL compartment, A ⇌ B, zero standard-potential difference, unit activity standard, and empty saturation and factor maps.
+Two controls exposed distinct float64 failures on this engine. Both passed in the [12 December replay after D499](#fr89-landed-replay). Both use a 1 pL compartment, A ⇌ B, zero standard-potential difference, unit activity standard, and empty saturation and factor maps.
 
 | Control | Exact or high-precision reference | NumPy and compiled CPU JAX |
 | --- | --- | --- |
 | A = 4 mM, B = 3.96, 4.00, 4.04 mM, capacity 10³⁰⁸ mM/s, share 2 | Net +1.003 × 10³⁰⁶, 0, −9.975 × 10³⁰⁵ fmol/s. Both complete one-way fluxes are finite. | Net +∞, NaN, −∞. The dominant exponential overflows before multiplication by the small difference. Halving capacity restores all three results. |
 | A = B = 100 mM, capacity 10³⁰⁶ mM/s, share 1, half-step 10⁻³⁰⁷ s | Net zero, both one-way fluxes 10³⁰⁸ fmol/s, consumption number 0.1, spectral number 0.2. | Fluxes are finite. The spectral midpoint adds the two rates before halving. The stage returns a nonfinite bound and the public operator refuses the step. The row product can also overflow before division by stock. |
 
-Both are extreme-range robustness findings. The failed numerical statuses are tracked separately from the exact proofs. [Net-rate expressions](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/src/cells/operators/species_reactions.py#L2823) · [Spectral arithmetic](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/src/cells/operators/species_reactions.py#L2885)
+The table preserves the original observations on `37c5629f4`. [Net-rate expressions](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/src/cells/operators/species_reactions.py#L2823) · [Spectral arithmetic](https://github.com/Eidosoma/Cells/blob/37c5629f47ce04d0a34b66af953d795856e17212/src/cells/operators/species_reactions.py#L2885)
 
 Two independent labs measured rabbit-muscle phosphoglucose isomerase equilibrium from both directions at 30 °C. Using only their published forward and reverse kinetic fits, the Haldane predictions for F6P/G6P are 0.404 and 0.317. The separately assayed ratios are 0.298 and 0.300. The first study used different additives in the kinetic and endpoint assays. Neither study establishes a common quantitative tolerance or chooses between the two Cells denominators. In a separate fumarase experiment, adding phosphate increased the fraction of sodium fumarate consumed by two hours from about 40% to 63%. The plateau malate/fumarate ratio was 4.4 in both arms to the printed precision. The phosphate-arm ratio was inferred from residual fumarate. [Kahana et al., Tables I–II](https://doi.org/10.1016/S0021-9258(18)64594-6) · [Dyson and Noltmann, Table I and Fig. 13](https://doi.org/10.1016/S0021-9258(18)93559-3) · [Kitahara et al., Fig. 3 and Table 3](https://doi.org/10.2323/jgam.6.108)
 

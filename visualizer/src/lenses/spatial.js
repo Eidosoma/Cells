@@ -154,6 +154,24 @@ const JUNCTION = { light: "#eef3f6", dark: "#d4dde3" };
 const WAY = { light: "#12283a", dark: "#e6edf3" };
 /** The second arm's tone, the card's (--sp-arm-1, spatial_card.js): in one space its shapes are drawn in it, the first arm's in the page's accent. */
 const SECOND_ARM = "#c5771f";
+
+/**
+ * What of the camera and the screen the frame's step (watch) last told the scenes and the words over the picture of,
+ * into `out` (VIEW_KEY numbers): where the camera stands, how it is turned, its projection (its field of view, its
+ * shape and the offset the cards' room gives the picture), the screen's size and the cards' room on the left. Its turn
+ * and its projection count too (VIEWER_AND_PACKAGER.md, section 19.12): a camera turned where it stands (its up brought
+ * back to the page's once a preset or the opening's own is left) left the words where the turn before would have put
+ * them, mid-picture.
+ */
+export const VIEW_KEY = 15;
+export function viewKey(camera, stage, out = new Float64Array(VIEW_KEY)) {
+  const p = camera.position, q = camera.quaternion, m = camera.projectionMatrix.elements;
+  out[0] = p.x, out[1] = p.y, out[2] = p.z, out[3] = q.x, out[4] = q.y, out[5] = q.z, out[6] = q.w;
+  out[7] = camera.fov, out[8] = m[0], out[9] = m[5], out[10] = m[8], out[11] = m[9];
+  out[12] = stage.width ?? 0, out[13] = stage.height ?? 0, out[14] = stage.cardsLeft ?? 0;
+  return out;
+}
+
 /**
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
@@ -939,6 +957,28 @@ export class SpatialLens {
     this.placeNote();
   }
 
+  /**
+   * The words over the picture (that the numbers are invented, that a body is the viewer's model) wrap within the room the
+   * page's cards leave, never wider, so that none stands behind a card (VIEWER_AND_PACKAGER.md, section 19.12): set where
+   * that room changed, never at a frame otherwise.
+   */
+  fitNotes() {
+    if (!this.stage) return;
+    this.noteRoom = this.noteRoomOf();
+    const { width = 0, insets = {}, cardsLeft = 0 } = this.stage ?? {}, free = Math.max(200, width - Math.max(insets.left || 0, cardsLeft) - (insets.right || 0) - 24);
+    for (const tag of this.tags ?? []) {
+      if (!String(tag.kind ?? "").includes("label-region") || !tag.element) continue;
+      tag.element.style.maxWidth = `${Math.round(free)}px`;
+      tag.width = tag.element.offsetWidth;
+      tag.height = tag.element.offsetHeight;
+    }
+  }
+
+  /** What the words over the picture are fitted to: the room, and where the cards on the left end (the stage's `cardsLeft`). */
+  noteRoomOf() {
+    return `${this.room()}/${this.stage?.cardsLeft ?? 0}`;
+  }
+
   /** What the opening view is fitted to: the page's size and what its cards cover. */
   room() {
     const { width, height, insets = {} } = this.stage;
@@ -954,9 +994,10 @@ export class SpatialLens {
     const stage = this.stage, camera = stage?.camera;
     if (!camera || !this.built) return;
     if (this.fitted && this.fitted.room !== this.room() && Math.abs(stage.rig.distance - this.fitted.distance) < 1e-6 && stage.rig.azimuth === 0 && stage.rig.polar === 1.12) this.fit();
-    const p = camera.position, seen = this.seen;
-    if (seen && seen[0] === p.x && seen[1] === p.y && seen[2] === p.z && seen[3] === camera.fov && seen[4] === stage.height) return;
-    this.seen = [p.x, p.y, p.z, camera.fov, stage.height];
+    if (this.noteRoom !== this.noteRoomOf()) this.fitNotes();
+    const now = viewKey(camera, stage, (this.viewNow ??= new Float64Array(VIEW_KEY))), seen = this.seen;
+    if (seen && now.every((value, k) => value === seen[k])) return;
+    this.seen = Float64Array.from(now);
     for (const arm of this.arms) arm.scene?.setView({ camera, height: stage.height, ratio: stage.renderer?.getPixelRatio?.() }); // drawn pixels to the page's (spatial_body.js, judge)
     this.placeNote();
     // While a body model is drawn the camera may come very near: the picture's words then keep one place of the screen (spatial_body.js, pin).
@@ -997,6 +1038,7 @@ export class SpatialLens {
     // Both then keep their place on the screen however near the camera comes (spatial_body.js, pin).
     const model = this.bodies.names(this.labels, new T.Vector3(0, this.noteRise(), 0));
     if (model) this.tags.push(model);
+    this.fitNotes(); // within the room the cards leave, from their first frame
     this.pinned = model ? [...this.tags] : null;
     this.seen = null;
     // Runs with no shape have nothing to draw: the picture says where their values are, and names no arm over nothing.
@@ -1468,6 +1510,17 @@ export class SpatialLens {
   }
 
   /**
+   * How the threads of a body model are drawn (section 19.7): "forms" (each in its form, a bundle by rule, the picture's
+   * own) or "rigid" (as the run turns them). The models' scenes are made again; the address keeps it in the model's word.
+   */
+  setThreads(mode) {
+    if (!this.bodies.setThreads(mode)) return;
+    this.rescale(true);
+    this.onAddress?.();
+    this.onChrome?.();
+  }
+
+  /**
    * The picture's scale as it now should be: fitted to everything the runs' shapes pass through, or, while a body model
    * is drawn and a part it draws is kept in the middle, to the model (spatial_body.js). Where it changed, or with
    * `remake`, the scenes are made again at it and the state is shown again. Returns whether they were.
@@ -1663,6 +1716,20 @@ export class SpatialLens {
     for (const guest of this.fields.guests.values()) (guest.opacity = value), guest.drawings.get("volume")?.lay();
     this.stage?.invalidate?.();
     if (settled) this.onAddress?.(), this.onChrome?.();
+  }
+
+  /**
+   * How a grid of cells is drawn between the cells' middles (VIEWER_AND_PACKAGER.md, section 19.11): "cells" (each cell its
+   * own value, as saved), "smooth" (blended between the cells' middles, the picture's own), or null (the view's own:
+   * smoothly). The number a press gives is the reader's own either way.
+   */
+  setFieldBetween(between) {
+    this.fields.between = between === "cells" || between === "smooth" ? between : null;
+    for (const guest of this.fields.guests.values()) guest.source.smooth = (this.fields.between ?? "smooth") === "smooth";
+    if (this.built) this.show(true);
+    this.stage?.invalidate?.();
+    this.onAddress?.();
+    this.onChrome?.();
   }
 
   /** The level of a grid read, by its factor (the visitor's), or chosen by the picture's size and the reader's budget (null). */
