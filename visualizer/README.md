@@ -992,6 +992,11 @@ npm test                    # the whole sweep: every test, every time (what a ha
 npm run test:quick          # the same files, with the rebuilds from saved downloads skipped where they passed before on the
                             # same inputs (tests/lib/test_cache.mjs; records in out/test-cache or CELLS_TEST_CACHE;
                             # CELLS_TEST_FORCE=1 runs them all); each skip says so, and the sweep's last lines count them
+npm run select              # what to run after a change: the Node test files and the browser check's scenarios the changed
+                            # files can break, as commands to paste (tools/check_select.mjs: what is changed against HEAD,
+                            # or -- A..B, or -- -- PATH ...; --why says which rule took each file). A file no rule knows,
+                            # or one every view goes through, runs everything of its kind; the whole of both still runs
+                            # before anything leaves the lane
 npm run check:input         # real clicks, drags and wheel in headless Chrome (picking, the cut-away, zoom, the atlas, its species sides and its links)
 npm run check:species       # real clicks on the species switch: each species' levels, cell and wording, in every view; CASE=model: a model system in the switch, through every tab and back
 npm run check:shelves       # real clicks on a species' own proteins: a marker, a family opening, closing, the legend and the list; the trail, the search, the map, the colours as drawn, a gathering, the cost of a frame, the doors (syn3a by default; planarian, nofiles, human, ecoli; stack holds any species with several shelves to its own file, SPECIES=thalecress by default; twins: a reviewed entry found by the twin of its gene that is not shown, SPECIES=xenopus)

@@ -28,7 +28,8 @@
     "check:machine": "node tools/check_machine.mjs",
     "check:laws": "node tools/check_laws.mjs",
     "check:origin": "node tools/check_origin.mjs",
-    "check:all": "node tools/check_all.mjs"
+    "check:all": "node tools/check_all.mjs",
+    "select": "node tools/check_select.mjs"
   },
   "dependencies": {
     "three": "0.170.0"
