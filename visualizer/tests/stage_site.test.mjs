@@ -69,6 +69,9 @@ const BESIDE = {
   "cards.json": CARDS,
   "cards.details.json": '{"format":"cells.visualizer.experiment_card_details@1","cards":[]}',
   "stills/sheet.jpg": Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 1, 2, 3, 0xff, 0xd9]),
+  // The machines' shapes in a pack, as the export publishes them (lib/build_page.mjs, shapePacks; 13 December 2026: a staging
+  // refused them while this fixture had none).
+  "shapes/pack-animals-ions.json": JSON.stringify({ format: "cells.visualizer.machine-shapes@1", shapes: { "shapes/animals.kv1-3.json": { format: "cells.visualizer.machine-shape@1", unit_nm: 0.01, meshes: [{ id: "chain-A", vertices: Array.from({ length: 300 }, (_, k) => (k * 37) % 500), triangles: Array.from({ length: 300 }, (_, k) => k % 100) }] } } }),
 };
 
 /** A made-up staged folder, a stand-in for three.js in node_modules, and an empty site. */
@@ -180,6 +183,7 @@ test("a release holds the staged page but for the declared insertions and the tw
     assert.deepEqual(Object.fromEntries(listed.files.map((file) => [file.path, file.sha256])), stands);
     for (const file of listed.files) assert.equal(file.bytes, (await readFile(path.join(release, file.path))).length, file.path);
     assert.equal(listed.files.find((file) => file.path === "runs/sheet--a.json").format, "cells.visualizer.replay@1");
+    assert.equal(listed.files.find((file) => file.path === "shapes/pack-animals-ions.json").format, "cells.visualizer.machine-shapes@1", "a pack of the shapes, listed by its format");
     assert.equal(listed.files.find((file) => file.path === "index.html").format, null);
     assert.deepEqual([listed.release, listed.date, listed.staged.folder, listed.engine.revision], ["v1", "2026-11-19", "publish-v1", "abc12345"]);
     assert.equal(listed.staged.page.sha256, sha(Buffer.from(page)));
@@ -296,6 +300,8 @@ test("a page, a folder or node_modules other than expected stops the staging, an
     [{ page: PAGE(undefined, FONTS_LINK.replace("wght@400;500;600", "wght@400;700")) }, /asks for Inter at 700/],
     // A file the export does not publish.
     [{ beside: { ...BESIDE, "notes.txt": "not published" } }, /1 file\(s\) the export does not publish, for one notes\.txt/],
+    // A machine's shape one file a machine, which the export publishes only in its pack since 13 December 2026.
+    [{ beside: { ...BESIDE, "shapes/animals.kv1-3.json": '{"format":"cells.visualizer.machine-shape@1"}' } }, /1 file\(s\) the export does not publish, for one shapes\/animals\.kv1-3\.json/],
     // A package of the spatial replay (docs/spatial_replay_v2/, decision 5): a private one and one with no licence are refused by
     // name and by reason; a public one is not staged yet either.
     [{ beside: { ...BESIDE, "packages/kept/experiment_package.json": JSON.stringify({ format: "cells.experiment_package@3", visibility: "private", licence: "MIT" }) } }, /packages\/kept is marked private: only a package marked public is staged, and a private one is played through the local server only\.$/],
@@ -328,6 +334,23 @@ test("a page, a folder or node_modules other than expected stops the staging, an
       await rm(folder, { recursive: true, force: true });
     }
   }
+  // The export's own list (--files, cells-architecture.files.json), as the site's staging is given it: the folder with its pack of
+  // shapes is staged; a list that does not name the pack is refused, and nothing is written.
+  {
+    const { folder, staged, three, site } = await setUp();
+    try {
+      const list = path.join(folder, "cells-architecture.files.json");
+      await writeFile(list, JSON.stringify(Object.fromEntries(Object.keys(BESIDE).map((name) => [name, `out/${name}`]))));
+      const { record } = await stageRelease({ staged, site, id: "v1", three, log: quiet, files: list });
+      assert.ok(record.files.some((file) => file.path === "shapes/pack-animals-ions.json"), "the pack is staged by the export's list");
+      await writeFile(list, JSON.stringify(Object.fromEntries(Object.keys(BESIDE).filter((name) => !name.startsWith("shapes/")).map((name) => [name, `out/${name}`]))));
+      const before = await snapshot(site);
+      await assert.rejects(stageRelease({ staged, site, id: "v2", three, log: quiet, files: list }), /the staged folder is not the export's list: 1 more \(shapes\/pack-animals-ions\.json\)/);
+      assert.deepEqual(await snapshot(site), before, "nothing more is written");
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
   // A share picture that is not 1200 by 630, or whose record names another picture or says nothing of what it shows.
   const { folder, staged, three, site } = await setUp();
   try {
@@ -351,6 +374,7 @@ test("compressed copies unpack to their files, and the retention lists what lies
     const release = path.join(site, "r", "v1");
     const copies = record.files.filter((file) => file.br || file.gz);
     assert.ok(copies.some((file) => file.path === "index.html") && !copies.some((file) => /\.(jpg|woff2)$/.test(file.path)), "HTML, JSON, JavaScript and CSS, not pictures or fonts");
+    assert.ok(copies.some((file) => file.path === "shapes/pack-animals-ions.json"), "a pack of the shapes has its copies");
     for (const file of copies) {
       const raw = await readFile(path.join(release, file.path));
       if (file.br) assert.deepEqual(zlib.brotliDecompressSync(await readFile(path.join(release, `${file.path}.br`))), raw, file.path);

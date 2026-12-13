@@ -75,7 +75,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
-import { ROOT, wrap } from "./lib/build_page.mjs";
+import { ROOT, SHAPE_PACK, wrap } from "./lib/build_page.mjs";
 import { changedLines } from "./lib/git_state.mjs";
 import { PACKAGES_FOLDER, PACKAGE_CAP_BYTES, PACKAGE_LIST, RELEASE_PACKAGES_CAP_BYTES, readPackageList, sitePackages } from "./lib/site_packages.mjs";
 import { listPackages } from "./serve.mjs";
@@ -123,7 +123,9 @@ const PUBLISHED = [
   /^runs\/[a-z0-9][a-z0-9._-]*\.json$/,
   /^proteins\/[a-z0-9][a-z0-9_-]*\/(?:shelves|names|members-\d+|unit-evidence)\.json$/,
   /^machines\/[a-z0-9][a-z0-9_-]*\.[a-z0-9][a-z0-9_-]*\.json$/,
-  /^shapes\/[a-z0-9][a-z0-9_-]*\.[a-z0-9][a-z0-9_-]*\.json$/,
+  // The machines' shapes, in the packs the export publishes them in (lib/build_page.mjs, shapePacks), and not one file a
+  // machine: those are the tree's, and no export since 13 December 2026 publishes them.
+  SHAPE_PACK,
   /^catalogue\/[a-z0-9][a-z0-9_-]*\.json$/,
   /^models\/[a-z0-9-]+\/[a-z0-9_.-]+\.json$/,
   /^cards\.json$/,
