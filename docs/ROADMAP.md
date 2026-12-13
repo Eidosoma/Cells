@@ -1,7 +1,8 @@
 # Roadmap
 
-Direction reviewed: **2026-10-28**. This document defines priorities and completion
+Last updated: **2026-12-12 (post-D499)** (direction reviewed **2026-10-28**; active order adopted **2026-11-30**, [D454](DECISIONS.md)). This document defines priorities and completion
 criteria. [Progress](../PROGRESS.md) owns current status, active runs and results;
+[Current plan](CURRENT_PLAN.md) owns the active execution order; [Feature requests](FEATURE_REQUESTS.md) tracks per-feature status; and
 [BETSE coverage](BETSE_CAPABILITY_ROADMAP.md) records the mechanism-level gaps.
 The [earlier roadmap](history/ROADMAP_BEFORE_2026-10-11.md) retains the original
 build sequence and its historical status statements.
@@ -9,7 +10,7 @@ build sequence and its historical status statements.
 On the molecular side, Cells skips protein folding itself. It aims to simulate
 gene regulation beneath folding, and above it the assembly of proteins into
 complexes and machines (from protein cages toward structures such as the
-proteasome and larger) and their use in physiology ([D140](DECISIONS.md)).
+proteasome and larger) and their use in physiology ([D140](history/DECISIONS_D001_D400.md)).
 Cells' wider target is integrated cell physiology, molecular assembly, tissues
 and organs for testing the Plastic Heredity and *How Patterns Return* ideas. The
 [calibration plan](SCIENTIFIC_BASIS.md#calibration-across-the-cells-stack) combines
@@ -29,6 +30,13 @@ Cells model needs its own CPU/GPU evidence before GPU parity is claimed.
 
 **Current order, adopted 30 November 2026 (D454):** [CURRENT_PLAN.md](CURRENT_PLAN.md) (superseding the 12 November D145 gate sequence, archived in [CURRENT_PLAN_BEFORE_2026-11-30.md](history/CURRENT_PLAN_BEFORE_2026-11-30.md)). Active science (**B1–B3**) and engineering/hygiene (**A1–A4**) proceed in parallel. The longer-term priorities below keep their content.
 
+**Platform baseline snapshot (2026-12-12, post-D499):**
+- **Parallel tracks & scaling (`A1–A4`, `B1–B3`, D454–D482):** engineering tracks `A1–A4`, `B1` (`rotary-load-v3` FR-61/FR-62 passed, D463; failed `v1`/`v2` preserved), `B2` (FR-59 Q2(a) Landing 2, D457), profiling-led scaling Ranks #1–#3 (FR-43 sparse reactions `a940280c8` D466, `vector_windows` preflight `545797142` D467 & `SharedLeaf` `b9484bc7e` D469, FR-17 sparse Cholesky `int32` + `<= 3`-band slimming `606aae27b` D476), binary `TwoSum` tree compensated `total` ledger (`fc2b5d7b9` D478), executable Static LoD pair `cells.operator_representation.site_uptake_saturable_sink@1` (`7253576e5`/`e88d96a29`, D462/D464), and NVIDIA L4 GPU device row checks & composite `vector_windows` (`1e475e0b2`, D482 — strictly when `XLA_FLAGS` sets `--xla_gpu_deterministic_ops=true`; unqualified GPU paths stay refused) are on `main`.
+- **Wave 2 bioenergetics, 3D continuum exchange & live motor/field control (`FR-68`, `FR-71–FR-89`, D472–D499):** FR-68 thermodynamic provenance & exact rational Farkas simplex joint-feasibility (`e730ade68` D488, `2fb72899c` D493), FR-71–FR-83 & **FR-86** (`ed8c46b46` D493) bioenergetic cycles, buffered held-bath thermodynamics & coupled rotors, **FR-85** scheduled rotor direction/drag/coupled SPD resistance (`c2ebd3258` D490), **FR-84 Phases 1, 2a, 2b & 2c** conservative moving-cell ↔ 3D continuum field exchange (`cells.operator.continuum_field_exchange@1`: `2730fb2f3` D491 / hardened `d8d1a717b` D493, `d3339c177` D494, `20f074ad2` D496, `f0ad458b4` D497; Phase 2d increment-form 3D grid storage in flight, while buffered `finite_reservoir`, multi-port buffered cells & advection remain deferred), **FR-87** & **FR-88** compile-once live motor & closed-loop moving-port/propulsion control (`cells.execution.live_session.LiveMotorSession`: `405f0a28e` D495, `0e8d3a4eb` D497), and **FR-89** reversible saturable/allosteric/affinity-share passive intracellular metabolic networks (`e4b1ed8a3` D497 + D499 float64 overflow/XLA FTZ repair `2fa76c45e`) are all on `main` and end-to-end verified in coupled Wave 2 Demo A/B (D498).
+- **Item 5 strictly 0-ULP CPU overhead speedups (`3e065a73f`, `15075d163`, D498):** Phase 1 (`#1, #2, #4, #5, #6, #7`) and Phase 2 (`#3, #8, #9, #10`) cut warm host/bookkeeping overhead (warm G1 `270 s → 160 s`, deferred host history `617–1,045×`, vectorized `EventGrid` `31–38×`, warm window prep `10–20×`) at strict `0-ULP` parity.
+- **Spatial Replay v2 revision `2.0` (`da7a19d4f`, tag `spatial-replay-v2-rev20-landed-2026-12-11`, D499):** `@3`, `schema_version 3.0.0`, recorder `0.4.0` (refusing `@2` packages), comparisons, 3D rule & grid fields up to `4 GiB`, populations, exchanges, body models, modelled parts, opening presentation hints, `ID_LIMIT = 256` & hostile-input bounds, Milestone 0 re-recorded from a clean frozen snapshot of `ec30e32a2`, and automated `60/60` cross-language Node parity in `gate.sh` (D492/D499).
+- **Lean 4.19 formal coverage (`3e5d73939`, `c20be5a24`, D499):** **`166`** verified claims (`63/166` paired with wet-lab evidence across `93` comparisons; **`75/75` standalone laws & `37/37` operators — 100% coverage**).
+
 **BETSE parity first, then JUPITER (from 8 November 2026).** The immediate goal
 is BETSE parity of the Cells engine, tested on CPU and the local L4: Cells-engine
 runs compared against output from plain, unmodified BETSE. Parity starts with
@@ -38,7 +46,7 @@ passes is also run on the L4. The JUPITER allocation is 10,000 GH200 GPU-hours
 over about three months; its production design is deferred until parity is
 established. BETSE is a reference only (see `AGENTS.md`). The re-hosted native
 BETSE demonstration (30 October to 8 November) is superseded. Status is in
-[Progress](../PROGRESS.md#current-position).
+[Progress](../PROGRESS.md).
 
 The longer-term user priority is **BETSE scientific compatibility before moving
 Cells production runs to Jupiter**, with CPU development and validation first.
@@ -83,10 +91,12 @@ make unfinished mechanisms compatible.
    benchmarking, intervention and licensing caveats remain implementation inputs.
    Revisit its scope after additional platform capabilities are verified;
    do not automatically extend the search or launch confirmation runs.
-7. **Cell division (high priority, D141).** Division as an engine operation
+7. **Cell division (high priority, D141; prescribed S2–S5a & FR-73 `09a34f2e1` landed, Xenopus lane paused per D452).** Division as an engine operation
    (partition with closed ledgers, new membrane and contacts, lineage), then Xenopus
    early cleavage and the C. elegans early embryo, adding the physiology each needs.
-   See the [cell-division plan](CELL_DIVISION_PLAN.md).
+   See the [cell-division plan](CELL_DIVISION_PLAN.md). FR-65 growth / FR-73 division
+   composition beside moving field-coupled rotary worlds has a post-D499 design draft
+   awaiting prioritization ([CURRENT_PLAN.md](CURRENT_PLAN.md)).
    Mitosis (chromosomes, spindle, kinetochores) is in scope down the road, under the
    endogenous lifecycle (user, 13 November 2026); nothing is built for it now.
 8. **Protein identity and atlas data (path started).** A small curated catalogue gives
@@ -94,7 +104,7 @@ make unfinished mechanisms compatible.
    UniProt, the Human Protein Atlas, PDB and Reactome, with assembly stoichiometry and
    parameter provenance. It is metadata and does not change the physics. See the
    [protein catalogue plan](PROTEIN_CATALOGUE_PLAN.md).
-9. **Golgi apparatus and membrane trafficking (planned, not started).** Proteins
+9. **Golgi apparatus and membrane trafficking (full ER–Golgi–vesicle pathway planned, not started; prescribed surface retrieval/recycling v1 landed as FR-2 `cells.operator.scheduled_membrane_trafficking@1`, D217).** Proteins
    made at the endoplasmic reticulum pass through the Golgi, where they are
    modified, sorted and packaged for the membrane or for secretion. In Cells this
    is the link between gene regulation and the membrane. The plan is a conserved
@@ -115,7 +125,7 @@ make unfinished mechanisms compatible.
 The first [water/volume component](TISSUE_RETURN_CURRENT.md#osmotic-water-and-compliant-volumes)
 couples conservative solvent transfer to passive ions in compliant compartments.
 Its qualification is tracked in Progress. The version on the pump-and-channel
-tissue, `resolved_pump_water@1` and its volume-regulation extension `@2`, was
+tissue, `cells.model.resolved_pump_water@1` and its volume-regulation extension `cells.model.resolved_pump_water@2`, was
 qualified on 11 November 2026. Integration with calcium and assembly comes
 before evolving geometry and fluid fields. Broader
 biophysical mechanics, spatial redistribution and mitochondrial energy dynamics
@@ -188,7 +198,7 @@ cutting and growth remain later work. Ordinary checkpoint branches deliberately
 reject a changed model/topology.
 
 > **Legacy cleanup (25 November 2026, D386).** `resolved_repair@1` to `@4` left the engine; the tag
-> `pre-cleanup-2026-11-25` keeps them. Injury and resealing on the live line is `cells.patch_damage@1`.
+> `pre-cleanup-2026-11-25` keeps them. Injury and resealing on the live line is `cells.kind.patch_damage@1`.
 > Cutting cells out is lost until it is asked for.
 
 The first component, `resolved_repair@1`, gives each membrane patch an explicit
@@ -238,7 +248,7 @@ Source inspection and implementation evidence are recorded separately in
 
 > **Legacy cleanup (25 November 2026, D386).** `resolved_redistribution@1` to `@3` and the mobile compositions
 > below left the engine; the tag `pre-cleanup-2026-11-25` keeps them. Nothing replaces lateral redistribution; the
-> nearest live pieces are `membrane_entity_state@1` and the trafficking operator.
+> nearest live pieces are `cells.operator.membrane_entity_state@1` and the trafficking operator.
 
 Use the [conservative surface-transport component](TISSUE_RETURN_CURRENT.md#lateral-membrane-redistribution)
 for explicitly owned membrane-bound populations. The first ordinary composition,
@@ -277,7 +287,7 @@ and qualification evidence belong in [Progress](../PROGRESS.md).
 > the coupled two-cell model (`emt_mirna_pair@1`, whose going the user approved that day, which ends
 > D149's exception) and the independent graph references, which go with the cleanup's optional batch
 > (the user approved it the same day). After the cleanup none of the three is on `main`. The EMT switch
-> itself runs on the live engine, as `local_species_reactions@1` reactions, in the
+> itself runs on the live engine, as `cells.operator.local_species_reactions@1` reactions, in the
 > [gap-junction replication](GAP_JUNCTION_CANCER_REPLICATION.md). What is not live is the pair written
 > the source's way and the full lineage replication.
 
@@ -328,17 +338,17 @@ paper's table/geometry correspondence also remains a separate question.
 
 ## Milestones
 
-| Milestone | Deliverable | Completion evidence |
-| --- | --- | --- |
-| M0: project foundation | Scientific basis, architecture, experiment plan, decisions, and tracker | Documents are consistent, linked, and explicit about implemented versus planned work |
-| M1: executable CPU foundation | M1a one-cell engine; M1b source-backed regulation; M1c two-cell contact | Analytic fixture and replay tests first; E01/E02 source checks subsequently; pinned numerical settings |
-| M2: memory and relay assays | Checkpoints, branching, cue schedules, observers, stable identities | Restart comparison; selected E03-E06 positive/negative references; full-state and endpoint agreement |
-| M3: fixed 2D tissue | Graph geometry, selective boundaries, E07, and separate viewer | Reproducible cue/removal/boundary/replacement demonstration; viewer does not affect dynamics |
-| M4: GPU execution | Qualified one-GPU execution, then multi-GPU ensembles and coupled spatial partitions; multi-host operation later | Accuracy/precision and partition-interface checks, collective-safe failure/restart, strong/weak scaling and complete memory/communication/output measurements |
-| M5: growth and turnover | Cell-centre mechanics, resource/volume accounting, division, death, changing contacts | Accounting and ancestry checks; capacity/event handling; E08 comparison with scripted renewal |
-| M6: multiscale tissue unit | Detailed regions coupled to fields/compartments or validated reduced models | Interface accounting, multirate/refinement tests, E12 held-out challenge agreement, cost/accuracy profile |
-| M7: first whole-organ preset | Simplest useful organ/function selected and expressed as a data definition | Declared extent and omitted physiology; organ-level validation within scope; repeatable configuration-driven run |
-| M8: coupled organ presets | Two or more organ instances linked through explicit transport/signalling models | Disconnected controls, exchange/delay/accounting tests, coupled functional validation, reproducible world checkpoint |
+| Milestone | Deliverable | Completion evidence | Status (2026-12-12, post-D499) |
+| --- | --- | --- | --- |
+| M0: project foundation | Scientific basis, architecture, experiment plan, decisions, and tracker | Documents are consistent, linked, and explicit about implemented versus planned work | **Complete & maintained:** `cells.declarations@3` with `MANIFEST_VARIANTS` (D498), `23` plain-language library pages (`0` findings), and **`166` verified Lean 4.19 claims** (`63/166` wet-lab across `93` comparisons; `75/75` laws & `37/37` operators — 100%, D499) |
+| M1: executable CPU foundation | M1a one-cell engine; M1b source-backed regulation; M1c two-cell contact | Analytic fixture and replay tests first; E01/E02 source checks subsequently; pinned numerical settings | **Complete:** unified `cells.model.resolved_pump_tissue@3` & `cells.model.resolved_pump_composite@1`; BETSE parity on `@1`–`@3` (CPU & L4); binary `TwoSum` tree compensated `total` ledger (`fc2b5d7b9` D478); Item 5 strictly 0-ULP CPU overhead speedups (`3e065a73f`, `15075d163`, D498) |
+| M2: memory and relay assays | Checkpoints, branching, cue schedules, observers, stable identities | Restart comparison; selected E03-E06 positive/negative references; full-state and endpoint agreement | **Infrastructure landed:** checkpoints/branching, FR-42/44/52/58 labels & cohorts, FR-68 thermodynamic provenance & exact rational Farkas simplex audit (`e730ade68`, `2fb72899c`), compile-once `LiveMotorSession` (FR-87 `405f0a28e`, FR-88 `0e8d3a4eb`), FR-89 reversible saturable metabolic networks (`e4b1ed8a3` + `2fa76c45e` D499); E07-v1 judged negative (kept on record), E07-v2 proposed |
+| M3: fixed 2D tissue | Graph geometry, selective boundaries, E07, and separate viewer | Reproducible cue/removal/boundary/replacement demonstration; viewer does not affect dynamics | **Landed:** 2D tissue + FR-17 sparse solver & Rank #3 `int32`/`<= 3`-band slimming (`606aae27b` D476); **Spatial Replay v2 rev `2.0`** (`@3`, `schema_version 3.0.0`, recorder `0.4.0`, `da7a19d4f`, tag `spatial-replay-v2-rev20-landed-2026-12-11`, D499, `60/60` automated Node parity in `gate.sh`) and `visualizer` viewer |
+| M4: GPU execution | Qualified one-GPU execution, then multi-GPU ensembles and coupled spatial partitions; multi-host operation later | Accuracy/precision and partition-interface checks, collective-safe failure/restart, strong/weak scaling and complete memory/communication/output measurements | **Single-GPU L4 qualified within scope:** NVIDIA L4 device row checks & composite `vector_windows` (`SharedLeaf` `b9484bc7e` D469) landed (`1e475e0b2` D482) strictly under `--xla_gpu_deterministic_ops=true` (unqualified GPU paths stay refused); JUPITER GH200 multi-GPU & distributed tissue partitioning remain future |
+| M5: growth and turnover | Cell-centre mechanics, resource/volume accounting, division, death, changing contacts | Accounting and ancestry checks; capacity/event handling; E08 comparison with scripted renewal | **Partial prerequisites landed:** 2D vertex mechanics (MG1), osmotic water (`cells.model.resolved_pump_water@1` / `cells.model.resolved_pump_water@2`), FR-65 turnover/coupling beside changing volume, prescribed division (S2–S5a), FR-73 both-daughters size-threshold division (`09a34f2e1` D473), FR-61/62/78/81/85 rotary mechanics; XC paused (D452); autonomous division & FR-65/73 moving-field composition open |
+| M6: multiscale tissue unit | Detailed regions coupled to fields/compartments or validated reduced models | Interface accounting, multirate/refinement tests, E12 held-out challenge agreement, cost/accuracy profile | **Core building blocks landed:** executable Static LoD `cells.operator_representation.site_uptake_saturable_sink@1` (`7253576e5`/`e88d96a29`, D462/D464), Wave 2 bioenergetics (`FR-80/82/83/86/89`) & **FR-84 Phases 1–2c** 3D continuum exchange (`cells.operator.continuum_field_exchange@1`: `2730fb2f3`/`d8d1a717b`/`d3339c177`/`20f074ad2`/`f0ad458b4`, Demo A/B D498); Phase 2d increment-form 3D grid storage in flight (advection & buffered `finite_reservoir` deferred); E12 open |
+| M7: first whole-organ preset | Simplest useful organ/function selected and expressed as a data definition | Declared extent and omitted physiology; organ-level validation within scope; repeatable configuration-driven run | **Not started** (awaits M5/M6 prerequisites and organ selection) |
+| M8: coupled organ presets | Two or more organ instances linked through explicit transport/signalling models | Disconnected controls, exchange/delay/accounting tests, coupled functional validation, reproducible world checkpoint | **Not started** (follows M7) |
 
 ## Sequence and dependencies
 
@@ -382,7 +392,15 @@ and larger GPU runs.
 
 ## M4 and M5 implementation slice
 
-CPU and local L4 execution are implemented for selected model families. The
+CPU and local L4 execution are implemented for selected model families; on 7 December 2026,
+local NVIDIA L4 GPU device row checks and composite `vector_windows` (with Rank #2b selective
+`SharedLeaf`, `b9484bc7e` D469, and Rank #3 FR-17 sparse Cholesky `int32`/`<= 3`-band slimming,
+`606aae27b` D476) were qualified and landed (`1e475e0b2`, D482) for `cells.model.resolved_pump_tissue@1`,
+`cells.model.resolved_pump_tissue@2`, `cells.model.resolved_pump_tissue@3`, and
+`cells.model.resolved_pump_composite@1` under dense `cells.solver.capacitive_reduction_gauged_damped_newton@2`
+and FR-17 sparse `cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1` strictly when
+`XLA_FLAGS` sets `--xla_gpu_deterministic_ops=true`, retaining fail-closed refusals for unqualified
+GPU paths (including D336's preserved failure record). The
 [GPU guide](GPU_ENSEMBLES.md) describes the independent-world worker queue and
 offline planning for up to sixteen GPUs. Qualification on Jupiter should proceed
 from one four-GPU node to two and then four nodes, with per-device correctness,
@@ -403,7 +421,12 @@ qualify mechanics and event coupling before testing biological renewal.
 
 ## M6 to M8: tissue units, organs, and coupled organs
 
-First make one explicit fine/coarse interface work. Add spatial fields, 3D
+First make one explicit fine/coarse interface work (the first executable Static LoD pair,
+`cells.operator_representation.site_uptake_saturable_sink@1`, landed at `7253576e5`/`e88d96a29`,
+D462/D464, alongside Wave 2 bioenergetics and conservative moving-cell ↔ 3D continuum exchange
+`cells.operator.continuum_field_exchange@1` Phases 1–2c, FR-84–FR-89, D490–D499; Phase 2d
+increment-form 3D grid storage is in flight, while buffered `finite_reservoir`, multi-port
+buffered cells and advection remain deferred). Add spatial fields, 3D
 geometry, and process-specific rates as required by the chosen tissue question;
 test each addition against a smaller detailed/reference case. A reduced state
 must preserve relevant history and future responses, not only a current label.
