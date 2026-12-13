@@ -326,6 +326,62 @@ export async function gridRows(t) {
   check("grids: 7. nothing is probed in a volume: a press on it chooses no place of the field", !/^spatial-field:/.test((await evaluate(`${VIEWER}.state.selected`)) ?? ""));
   await picture("spatial-grid-volume");
 
+  // ---- 7. Cells in a cloud (VIEWER_AND_PACKAGER.md, section 20.3): bodies inside a volume are seen, dimmed by the cloud
+  // in front of them and by no more than the picture's limit of cloud over what stops it (OVER_BODY, 35%); before, a body
+  // inside the cloud was drawn over it whole. Read on the whole picture's medium (32 bodies each drawn by its model, the
+  // level on a grid four cells deep): its pixels with the cloud, without it, and with neither the cloud nor the bodies,
+  // at one camera, what is thin (drawn over the cloud) left out of all three. A body's pixel dimmed past the limit is
+  // rightly one of a body behind the box (seen through its whole column) or of a body's edge (the canvas smooths its
+  // edges, the depth does not): a fiftieth of them at most. On 13 December 2026: 0.4% to 0.7% with the limit, 14% without.
+  await open("package=medium-models&body=rod-bacterium.ecoli&field=level%3Bdrawn%3Dvolume&time=1");
+  const cloudOverBodies = async () => {
+    const found = await evaluate(`(() => {
+      const lens = ${LENS}, stage = lens.stage, gl = stage.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+      const shot = () => { stage.draw(); stage.renderer.setRenderTarget(null); const out = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out); return out; };
+      const volumes = [...lens.fields.guests.values()].map((guest) => guest.drawings.get("volume")).filter((volume) => volume?.mesh.visible);
+      const bodies = lens.arms.flatMap((arm) => arm.scene.group.children.filter((child) => child !== arm.scene.field?.group && child.visible));
+      const thin = [];
+      lens.root.traverse((o) => (o.isLine || o.isPoints || o.userData?.thin) && o.visible && thin.push(o));
+      for (const o of thin) o.visible = false;
+      const cloud = shot();
+      for (const volume of volumes) volume.mesh.visible = false;
+      const bare = shot();
+      for (const body of bodies) body.visible = false;
+      const empty = shot();
+      for (const body of bodies) body.visible = true;
+      for (const volume of volumes) volume.mesh.visible = true;
+      for (const o of thin) o.visible = true;
+      stage.invalidate();
+      let n = 0, dimmed = 0, over = 0;
+      for (let k = 0; k < w * h; k += 1) {
+        const i = 4 * k, own = Math.abs(bare[i] - empty[i]) + Math.abs(bare[i + 1] - empty[i + 1]) + Math.abs(bare[i + 2] - empty[i + 2]);
+        if (own < 40) continue;
+        n += 1;
+        const by = Math.max(Math.abs(cloud[i] - bare[i]), Math.abs(cloud[i + 1] - bare[i + 1]), Math.abs(cloud[i + 2] - bare[i + 2]));
+        if (by > 6) dimmed += 1;
+        if (by > 0.35 * 255 + 8) over += 1;
+      }
+      return { volumes: volumes.length, models: lens.arms.filter((arm) => arm.scene?.body?.model?.cloud).length, body: n, dimmed, over };
+    })()`);
+    return { found, holds: found.volumes > 0 && found.models > 0 && found.body > 2000 && found.dimmed > 0.3 * found.body && found.over < 0.02 * found.body };
+  };
+  const overBodies = await cloudOverBodies();
+  check("grids: 7. bodies inside a volume are seen, dimmed by the cloud in front of them and by no more than the picture's limit of cloud over what stops it", overBodies.holds, JSON.stringify(overBodies.found));
+  const volumesOf = `[...${LENS}.fields.guests.values()].map((guest) => guest.drawings.get("volume")).filter(Boolean)`;
+  await caught(
+    "the cloud's march not stopping at the bodies (as before: a body inside the cloud drawn over it whole)",
+    async () => (await cloudOverBodies()).holds,
+    `(() => { const lens = ${LENS}; lens.realDepthNow = lens.cloudDepthNow; lens.cloudDepthNow = function () { lens.realDepthNow.call(this); for (const volume of ${volumesOf}) volume.stops(null); }; lens.stage.invalidate(); return true; })()`,
+    `(() => { const lens = ${LENS}; delete lens.cloudDepthNow; delete lens.realDepthNow; lens.stage.invalidate(); return true; })()`
+  );
+  await caught(
+    "no limit to the cloud over a body (the whole column in front of it)",
+    async () => (await cloudOverBodies()).holds,
+    `(() => { for (const volume of ${volumesOf}) volume.box.uniforms.uSpOverBody.value = 1; ${LENS}.stage.invalidate(); return true; })()`,
+    `(() => { for (const volume of ${volumesOf}) volume.box.uniforms.uSpOverBody.value = 0.35; ${LENS}.stage.invalidate(); return true; })()`
+  );
+  await picture("spatial-grid-cloud-bodies");
+
   // ---- 8. The level surface: along cell faces for cells, marched on the card; the probe's march on the processor, by
   // the same rule from the same 32-bit numbers, meets it where the card draws it and nowhere else.
   await open(`package=${GRID_PACKAGE}&field=solved-level%3Bdrawn%3Dlevel%3Bvalue%3D1.5&time=0.25`);

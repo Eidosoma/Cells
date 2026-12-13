@@ -126,6 +126,7 @@ import { RunChecks } from "./spatial_checks.js";
 import { FETCH_STYLES, FetchLine } from "./spatial_fetch.js";
 import { SpatialChart } from "./spatial_chart.js";
 import { MODELLED_STYLES, entryOf, markedBy, parseEntryId } from "./spatial_modelled.js";
+import { CloudDepth, cloudOrder } from "./spatial_cloud.js";
 import { h, emit } from "../ui/dom.js";
 
 const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
@@ -830,6 +831,7 @@ export class SpatialLens {
     this.workbench.rest();
     stage.dress?.({ rich: false }); // the other views keep the look they had
     stage.scene.remove(this.root);
+    if (this.cloudDraw) stage.beforeDraw?.delete(this.cloudDraw); // drawn again by the first cloud frame on coming back
     if (stage.scene) stage.scene.environment = null;
     const sun = stage.sun, before = this.sunBefore;
     if (sun && before) {
@@ -864,6 +866,8 @@ export class SpatialLens {
     this.exchanges.dispose();
     this.trails.dispose();
     this.outline?.dispose();
+    if (this.cloudDraw) this.stage?.beforeDraw?.delete(this.cloudDraw);
+    this.cloudDepth?.dispose();
     this.studio?.dispose?.();
     this.environment?.dispose?.();
   }
@@ -1286,7 +1290,56 @@ export class SpatialLens {
       this.stage?.invalidate?.();
     }
     this.watch();
+    this.cloudFrame();
     return this.player.playing || Boolean(this.waiting && !this.fetches?.held) || Boolean(this.ease);
+  }
+
+  /**
+   * Cells in a cloud (spatial_cloud.js, VIEWER_AND_PACKAGER.md section 20.3), at each frame a field's volume is drawn:
+   * the bodies' envelopes write their depth after their glass, what is thin is drawn after the cloud, and the depth of
+   * what the cloud stops at is drawn before the picture, from where the camera stands now, for each volume's march (a
+   * model's envelopes stand for its group, whose pieces lie inside them). Where no volume is drawn, all is as before.
+   */
+  cloudFrame() {
+    // Where no field is shown and none was clouded, nothing at all.
+    if (!this.fields.guests.size && !this.clouded) return;
+    const volumes = (this.cloudVolumes ??= []);
+    volumes.length = 0;
+    for (const guest of this.fields.guests.values()) {
+      const volume = guest.drawings.get("volume");
+      if (volume?.mesh.visible) volumes.push(volume);
+    }
+    const on = volumes.length > 0 && Boolean(this.stage?.renderer);
+    if (!on && !this.clouded) return;
+    const models = this.arms.map((arm) => arm.scene?.body?.model).filter(Boolean);
+    for (const model of models) model.cloud?.(on);
+    this.cloudDraw ??= () => this.cloudDepthNow();
+    if (!on) {
+      this.clouded = false;
+      cloudOrder([this.root], false);
+      this.stage?.beforeDraw?.delete(this.cloudDraw);
+      return;
+    }
+    this.clouded = true;
+    cloudOrder([this.root], true);
+    // The depth is drawn just before each picture, from the camera as it then stands: what ticks after this one (a
+    // preset's aim) moves the camera after the lens's step, and a depth drawn here would lag it by a frame.
+    if (this.stage.beforeDraw) this.stage.beforeDraw.add(this.cloudDraw);
+    else this.cloudDepthNow();
+  }
+
+  /** The depth of what each volume shown stops at, drawn now (cloudFrame), and given to each. */
+  cloudDepthNow() {
+    const volumes = [];
+    for (const guest of this.fields.guests.values()) {
+      const volume = guest.drawings.get("volume");
+      if (volume?.mesh.visible) volumes.push(volume);
+    }
+    if (!volumes.length) return;
+    const models = this.arms.map((arm) => arm.scene?.body?.model).filter((model) => model?.cloud);
+    this.cloudDepth ??= new CloudDepth(this.stage);
+    const texture = this.cloudDepth.draw([this.root], models.flatMap((model) => model.envelopes), models.map((model) => model.root));
+    for (const volume of volumes) volume.stops(texture);
   }
 
   /** Go to a time of the run, paused. Asked before the package is read, it is made once the run is there. */

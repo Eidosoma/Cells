@@ -44,6 +44,7 @@ import { writeFieldPackages } from "../tools/lib/spatial_field_packages.mjs";
 import { writeModelledPackages } from "../tools/lib/spatial_modelled_packages.mjs";
 import { listOf as listOfModels, sourceOf as madeFrom } from "../src/lenses/spatial_modelled.js";
 import { cutBox, levelOf, parseField, sliceNormal } from "../src/lenses/spatial_field.js";
+import { CLOUD_ORDER } from "../src/lenses/spatial_cloud.js";
 import { BUDGET, gridBox, levelNote, marchLevel } from "../src/lenses/spatial_field_grid.js";
 import { workedAlong } from "../src/lenses/spatial_field_path.js";
 import { fieldId, parseId } from "../src/lenses/spatial_ids.js";
@@ -3251,6 +3252,21 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     assert.equal(seenThrough(), false, "planted: the diagonal's rule, found");
     lens.fields.opacityFor = own;
     assert.ok(lens.chrome().legend.note.text.some((line) => line.includes(`Unless the visitor sets it, it is two over the box's thinnest side, `)), "the legend says what the volume's own opacity is chosen by");
+  }
+  // Cells in a cloud (VIEWER_AND_PACKAGER.md, section 20.3): the cloud drawn after every body's glass; the water's box
+  // with it, its twelve edges thin (over the cloud) and its floor a faint plane on the box's least z, under every glass;
+  // the legend says what lies in the volume is seen in it, held light. Planted: the floor put on the box's top, found.
+  {
+    const volume = guest.drawings.get("volume"), u = volume.box.uniforms, low = u.uSpBoxLow.value, high = u.uSpBoxHigh.value;
+    volume.edges.geometry.computeBoundingBox();
+    const edges = volume.edges.geometry.boundingBox, floorAt = () => { const p = volume.floor.geometry.attributes.position; return [...Array(p.count).keys()].every((k) => Math.abs(p.getZ(k) - low.z) < 1e-3); };
+    assert.ok(volume.mesh.renderOrder === CLOUD_ORDER && volume.edges.parent === volume.mesh && volume.floor.parent === volume.mesh, "the cloud after the glass, its box with it");
+    assert.ok(volume.edges.geometry.attributes.position.count === 24 && edges.min.distanceTo(low) < 1e-3 && edges.max.distanceTo(high) < 1e-3 && volume.edges.userData.thin, `twelve edges on the box, over the cloud: ${JSON.stringify({ n: volume.edges.geometry.attributes.position.count, edges, low, high })}`);
+    assert.ok(floorAt() && volume.floor.renderOrder < 6 && volume.floor.material.transparent && !volume.floor.material.depthWrite, "a faint floor on the least z, under the glass");
+    assert.ok(lens.chrome().legend.note.text.some((line) => line.startsWith("What lies in the volume is seen in it: the cloud in front of a body, a slice or a level surface is held light, at most 35% of it")), "the legend says so");
+    volume.floor.geometry.translate(0, 0, high.z - low.z);
+    assert.equal(floorAt(), false, "planted: the floor on the top, found");
+    volume.floor.geometry.translate(0, 0, low.z - high.z);
   }
   // A field's read never holds the bodies (VIEWER_AND_PACKAGER.md, section 18.9): its rows let go and their reads made
   // slow, a later time is placed at once, its bodies' rows read, while the field shows the picture drawn at 0.25 s, said so.
