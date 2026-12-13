@@ -133,6 +133,14 @@ function meanEdge(geometry) {
   return n ? sum / n : Infinity;
 }
 
+/**
+ * How large on the screen, in pixels, a part of a whole cell is before the near level draws it in more detail (detailOf,
+ * VIEWER_AND_PACKAGER.md, section 19.12): a small piece four-faced under `dot` across, eight-faced under `small` and
+ * twenty-faced under `round`, a tube with fewer rings and faces under `tube` across, faces much finer than a pixel not
+ * drawn under `fine`; a drawing kept until the size is `give` past the bound, either way.
+ */
+export const DETAIL = Object.freeze({ dot: 2.5, small: 5, round: 8, tube: 2, fine: 1, give: 0.1 });
+
 /** How much a hair's glass is lit from within (paleHair): its pale tone, as the middle of the glass reads. */
 export const HAIR_LIFT = 0.35;
 
@@ -312,6 +320,7 @@ export class RodBacterium extends BodyModel {
       form.slots = new Int32Array(Math.min(WHOLE_SLOTS, form.bodies.length)).fill(-1);
       form.wholePlacings = new Placings(form.slots.length);
       form.wholeSets = Array.from(form.slots, () => []);
+      form.tiers = Array.from(form.slots, () => []); // each slot's parts drawn by their size on the screen (detailOf)
     }
     this.bodySlot = new Int32Array(B).fill(-1);
     // A flagellum's thread and its foot, in the run's length unit: the species' sizes, and the Scope view's helix and drum.
@@ -653,49 +662,105 @@ export class RodBacterium extends BodyModel {
       if (slot === null) return;
       many.userData.base = many.visible; // shown with its slot, where it is shown at all
       form.wholeSets[slot].push(many);
-      // At the whole level (a body under 125 pixels long), what is finer than a pixel is drawn lighter (lightOf).
-      const light = this.lightOf(form, zone, object, many, slot);
-      if (light === "fine") many.userData.lod = "near";
-      else if (light) {
-        many.userData.lod = "near";
-        light.userData = { ...many.userData, lod: "whole" };
-        group.add(light);
-        form.wholeSets[slot].push(light);
+      if (form.hairObjects?.includes(object)) this.hairOf(form, zone, object, many, slot);
+      // What is finer than a pixel at the whole level is drawn lighter there, and at the near level while it is still
+      // small on the screen: each part's drawings by its size there (detailOf), one of them shown (showTiers).
+      const tiers = this.detailOf(form, zone, object, many, slot);
+      if (!tiers) return;
+      many.userData.lod = "near";
+      for (const tier of tiers) {
+        if (!tier.mesh || tier.mesh === many) continue;
+        tier.mesh.userData = { ...many.userData, lod: tier.lod };
+        group.add(tier.mesh);
+        form.wholeSets[slot].push(tier.mesh);
       }
+      form.tiers[slot].push({ meshes: tiers.map((tier) => tier.mesh), from: tiers.map((tier) => tier.from), shown: -1 });
     });
   }
 
   /**
-   * What an object of a whole cell is drawn as at the whole level (VIEWER_AND_PACKAGER.md, section 19.12), where a body is
-   * at most 125 pixels long, so that a pixel is at least a 125th of the cell's length: the same placings, material and
-   * pieces, with fewer faces where its own are finer than the pixel. Many small pieces (the ribosomes: a few hundred
-   * and more) as a four-faced form at the piece's own middle that covers as much of the screen as the piece, on the
-   * mean over every way it is seen (its surface the piece's: a convex form's mean shadow is a quarter of its surface), a
-   * piece of about a pixel there (under two), so that the cell reads in the same tone; a tube (the chromosome) with a quarter of
-   * its rings and three faces round, the tube at its own width and path; an object whose faces are all much finer than a
-   * pixel (the messenger threads, a few nanometres across) not drawn ("fine"); anything else as it is (null). Each made
-   * once with its slot, never at a frame; which of the two is shown follows the slot's body's level (placed).
+   * The drawings of an object of a whole cell, lightest first, each with the length of the cell on the screen (in pixels)
+   * from which it is shown at the near level (VIEWER_AND_PACKAGER.md, section 19.12): the whole level (a body at most 125
+   * pixels long) shows the first, the motor level the last, the full drawing, and the near level the one its size on the
+   * screen asks for, so that a part's detail follows its size there. Null for an object drawn as it is at every level.
+   *  - many small pieces (the ribosomes: a few hundred and more): a four-faced form at the piece's own middle that covers
+   *    as much of the screen as the piece, on the mean over every way it is seen (its surface the piece's: a convex form's
+   *    mean shadow is a quarter of its surface), while a piece is under DETAIL.dot pixels across; an eight-faced one of
+   *    the same surface while it is under DETAIL.small, a twenty-faced one under DETAIL.round; the full piece above, so
+   *    that the cell reads in the same tone
+   *  - a tube (the chromosome): a quarter of its rings and three faces round, at its own width and path, while it is
+   *    under DETAIL.tube pixels across; the full tube above
+   *  - an object whose faces are much finer than a pixel at the whole level (the messenger threads, a few nanometres
+   *    across): not drawn while its faces are under DETAIL.fine pixels on the screen; drawn above
+   * Each made once with its slot, never at a frame.
    */
-  lightOf(form, zone, object, many, slot) {
-    const made = (form.lightGeometries ??= new Map()), cell = form.layout.frame.long * new T.Vector3().setFromMatrixScale(zone.root.matrixWorld).x, pixel = cell / 125;
+  detailOf(form, zone, object, many, slot) {
+    const made = (form.lightGeometries ??= new Map()), cell = form.layout.frame.long * new T.Vector3().setFromMatrixScale(zone.root.matrixWorld).x;
     const scale = new T.Vector3().setFromMatrixScale(object.matrixWorld).x, g = object.geometry;
-    let light = made.get(object);
-    if (light === undefined) {
-      light = null;
+    let kinds = made.get(object);
+    if (kinds === undefined) {
+      kinds = null;
       const triangles = (g.index ? g.index.count : g.attributes.position.count) / 3;
       if (object.isInstancedMesh && object.count >= 300) {
         g.computeBoundingSphere();
-        const middle = g.boundingSphere.center;
-        // A regular four-faced form of circumradius R has a surface of 8 R^2 / sqrt(3): as large as the piece's.
-        light = new T.TetrahedronGeometry(Math.sqrt((surfaceOf(g) * Math.sqrt(3)) / 8), 0).translate(middle.x, middle.y, middle.z);
+        const middle = g.boundingSphere.center, surface = surfaceOf(g), across = (2 * g.boundingSphere.radius * scale) / cell;
+        // A regular four-faced form of circumradius R has a surface of 8 R^2 / sqrt(3); an eight-faced one, 4 sqrt(3) R^2;
+        // a twenty-faced one, 9.5745 R^2.
+        kinds = [
+          { geometry: new T.TetrahedronGeometry(Math.sqrt((surface * Math.sqrt(3)) / 8), 0).translate(middle.x, middle.y, middle.z), from: 0, lod: "whole" },
+          { geometry: new T.OctahedronGeometry(Math.sqrt(surface / (4 * Math.sqrt(3))), 0).translate(middle.x, middle.y, middle.z), from: DETAIL.dot / across, lod: "between" },
+          { geometry: new T.IcosahedronGeometry(Math.sqrt(surface / 9.5745), 0).translate(middle.x, middle.y, middle.z), from: DETAIL.small / across, lod: "between" },
+          { geometry: null, from: DETAIL.round / across, lod: "near" },
+        ];
       } else if (object.isMesh && g.type === "TubeGeometry" && triangles > 4000) {
-        const p = g.parameters;
-        light = new T.TubeGeometry(p.path, Math.max(16, Math.round(p.tubularSegments / 4)), p.radius, 3, p.closed);
-      } else if (object.isMesh && triangles > 20000 && meanEdge(g) * scale < pixel / 4) light = "fine";
-      made.set(object, light);
+        const q = g.parameters, across = (2 * q.radius * scale) / cell;
+        kinds = [
+          { geometry: new T.TubeGeometry(q.path, Math.max(16, Math.round(q.tubularSegments / 4)), q.radius, 3, q.closed), from: 0, lod: "whole" },
+          { geometry: null, from: DETAIL.tube / across, lod: "near" },
+        ];
+      } else if (object.isMesh && triangles > 20000) {
+        const edge = (meanEdge(g) * scale) / cell;
+        if (edge * 125 < 1 / 4) kinds = [{ geometry: "none", from: 0, lod: null }, { geometry: null, from: DETAIL.fine / edge, lod: "near" }];
+      }
+      made.set(object, kinds);
     }
-    if (!light || light === "fine") return light;
-    // The lighter faces, at this slot's row, with the full drawing's own pieces and colours (nothing of them copied).
+    return kinds && kinds.map((kind) => ({ mesh: kind.geometry === null ? many : kind.geometry === "none" ? null : this.lighter(kind.geometry, many, slot), from: kind.from, lod: kind.lod }));
+  }
+
+  /**
+   * A slot's hairs with a material of their own, whose strength follows the hairs' width on the screen (hairStrength,
+   * VIEWER_AND_PACKAGER.md, section 19.12): a hair is as wide as the species' file gives it, a fraction of a pixel on a
+   * whole cell, and drawn at a whole pixel's strength there each one gathered with the others into a halo stronger than
+   * the cell. Its colours are the form's hairs' own, set again with them (dressed).
+   */
+  hairOf(form, zone, object, many, slot) {
+    const from = object.material, own = from.clone();
+    own.onBeforeCompile = from.onBeforeCompile;
+    own.customProgramCacheKey = from.customProgramCacheKey;
+    many.material = own;
+    const cell = form.layout.frame.long * new T.Vector3().setFromMatrixScale(zone.root.matrixWorld).x, scale = new T.Vector3().setFromMatrixScale(object.matrixWorld).x;
+    const g = object.geometry, radius = g.parameters?.radiusTop ?? (g.computeBoundingBox(), Math.min(g.boundingBox.max.x - g.boundingBox.min.x, g.boundingBox.max.z - g.boundingBox.min.z) / 2);
+    (form.hairSlots ??= [])[slot] = { mesh: many, from, across: (2 * radius * scale) / cell, strength: 1 };
+  }
+
+  /**
+   * How strongly a slot's hairs are drawn (hairOf): as much of a pixel as a hair is wide on the screen there, at most a
+   * whole one (a hair a third of a pixel wide at a third of its strength), so that the hairs fade with distance and do
+   * not gather; full where nothing judged the body's size on a screen. Whether it changed.
+   */
+  hairStrength(form, slot, b) {
+    const hair = form.hairSlots?.[slot];
+    if (!hair) return false;
+    const pixels = b >= 0 && this.bodyPixels[b] > 0 ? this.bodyPixels[b] * form.shape.length_um * this.perMicron : Infinity;
+    const strength = Math.min(1, hair.across * pixels);
+    if (Math.abs(strength - hair.strength) < 0.01) return false;
+    hair.strength = strength;
+    hair.mesh.material.opacity = hair.from.opacity * strength;
+    return true;
+  }
+
+  /** A lighter drawing of `many` (an object of a slot's whole cell): `light`'s faces at this slot's row, with the full drawing's own pieces and colours (nothing of them copied). */
+  lighter(light, many, slot) {
     const geometry = new T.BufferGeometry();
     if (light.index) geometry.setIndex(light.index);
     for (const [name, attribute] of Object.entries(light.attributes)) geometry.setAttribute(name, attribute);
@@ -706,6 +771,51 @@ export class RodBacterium extends BodyModel {
     mesh.count = many.count;
     for (const key of ["frustumCulled", "raycast", "castShadow", "receiveShadow", "customDepthMaterial", "renderOrder", "visible"]) mesh[key] = many[key];
     return mesh;
+  }
+
+  /**
+   * Which of a part's drawings (detailOf) a body at `level`, its cell `pixels` long on the screen, shows: the lightest at
+   * the whole level, the full one at the motor level and where nothing was judged on a screen (pixels not known), and at
+   * the near level the one its size asks for, the one shown kept until the size is clearly another's (DETAIL.give).
+   */
+  tierOf(entry, level, pixels) {
+    const last = entry.from.length - 1;
+    if (level <= 1) return 0;
+    if (level >= MOTOR_LEVEL || !(pixels > 0)) return last;
+    let k = 0;
+    for (let j = 1; j <= last; j += 1) if (pixels >= entry.from[j] * (j <= entry.shown ? 1 - DETAIL.give : 1 + DETAIL.give)) k = j;
+    return k;
+  }
+
+  /** Each part of a slot's whole cell drawn as body `b`'s level and size ask (tierOf), or none where `b` is -1: whether any changed (`always`: set again whatever was shown). */
+  showTiers(form, slot, b, always = false) {
+    const level = b >= 0 ? this.bodyLevel[b] : 0, pixels = b >= 0 ? this.bodyPixels[b] * form.shape.length_um * this.perMicron : 0;
+    let changed = false;
+    for (const entry of form.tiers[slot]) {
+      const k = b >= 0 ? this.tierOf(entry, level, pixels) : -1;
+      if (k === entry.shown && !always) continue;
+      changed ||= k !== entry.shown;
+      entry.shown = k;
+      entry.meshes.forEach((mesh, j) => mesh && (mesh.visible = j === k && Boolean(mesh.userData.base)));
+    }
+    return changed;
+  }
+
+  /**
+   * At a frame whose levels did not change (BodyScene.fit): each body drawn near takes the drawings its size on the
+   * screen now asks for (showTiers). Whether any changed; nothing is made, and a body whose drawings stand is untouched.
+   */
+  detail() {
+    let changed = false;
+    for (const form of this.forms) {
+      for (let slot = 0; slot < form.slots.length; slot += 1) {
+        const b = form.slots[slot];
+        if (!(b >= 0 && this.bodyShown[b] === 1)) continue;
+        if (this.bodyLevel[b] > 1 && this.bodyLevel[b] < MOTOR_LEVEL) changed = this.showTiers(form, slot, b) || changed;
+        changed = this.hairStrength(form, slot, b) || changed; // its hairs as strong as they are wide on the screen
+      }
+    }
+    return changed;
   }
 
 
@@ -887,7 +997,10 @@ export class RodBacterium extends BodyModel {
    */
   buildProxy() {
     if (this.rooms) return;
-    const unseen = (this.unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    // What a press finds the bodies and the threads' rooms by draws nothing, and is not drawn at all (a material not
+    // visible is left out of every frame, and a press's ray still meets it): drawn with no colour and no depth, it cost
+    // 8 draws and 175,232 triangles a frame at 32 bodies for no mark (VIEWER_AND_PACKAGER.md, section 19.12).
+    const unseen = (this.unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, visible: false }));
     for (const form of this.forms) {
       const proxy = pressable(shellSolid(form.layout, form.outermost), unseen, form.bodies.length);
       proxy.userData.pick = (hit) => (Number.isInteger(hit?.instanceId) && hit.instanceId < form.bodies.length ? (this.pick?.(this.bindings[form.bodies[hit.instanceId]].body.entity) ?? null) : null);
@@ -955,9 +1068,9 @@ export class RodBacterium extends BodyModel {
       const env = { frame, u: frame.u, real: true, cut: above, parts, random: seeded(4203), skinAt: layout.skinAt, instanced, shells: { wallGap: gap("wall"), outerGap: gap("outer") }, thinnest: 0, clear: [], clearBy: 0, glass: (options) => paleHair(ctx.neutral({ ...options, glass: 0 })), line: (options) => ctx.neutralLine(options), fan, add: (object) => (hairs.push(object), ctx.illustrate(object)) };
       for (const spec of params.hairs) APPENDAGES.pilus(env, spec, null);
       // A drawing of the whole cell for each of the few bodies near enough to be drawn whole (slots).
+      form.hairObjects = hairs; // and the forms they are drawn with, for the outline (ownMatrices) and their strength (hairOf)
       for (let slot = 0; slot < form.slots.length; slot += 1) this.drawMany(form, zone, group, slot);
       form.hairs = this.hairSegments(form, hairs);
-      form.hairObjects = hairs; // and the forms they are drawn with, for the outline (ownMatrices)
     }
     // The foot of each thread on its mount, where the species' file names a machine there: the Scope view's plain drum.
     if (params.flagellum.base) {
@@ -1248,9 +1361,10 @@ export class RodBacterium extends BodyModel {
           form.wholePlacings.set(slot, scratch);
           whole += 1;
         } else form.wholePlacings.hide(slot);
-        // At the whole level the lighter drawings (lightOf), nearer the full ones; an object with neither, at every level.
-        const near = shown && bodyLevel[b] > 1;
-        for (const many of form.wholeSets[slot]) many.visible = shown && many.userData.base && (many.userData.lod === undefined || (many.userData.lod === "near") === near);
+        // Each part by the body's level and its size on the screen (showTiers); an object with one drawing, at every level.
+        for (const many of form.wholeSets[slot]) if (many.userData.lod === undefined) many.visible = shown && many.userData.base;
+        this.showTiers(form, slot, shown ? b : -1, true);
+        this.hairStrength(form, slot, shown ? b : -1);
       }
       // A level in each body's cytoplasm, filled to its share of the scale, in its colour.
       let filled = 0;
@@ -1644,6 +1758,18 @@ export class RodBacterium extends BodyModel {
   dressed() {
     super.dressed();
     for (const material of this.farTones ?? []) material.color.set(FAR_TONE[this.dark ? "dark" : "light"]); // after the part's own colours
+    // Each slot's hairs (hairOf) as the form's hairs now are, at their strength on the screen.
+    for (const form of this.forms) {
+      for (const hair of form.hairSlots ?? []) {
+        if (!hair) continue;
+        const own = hair.mesh.material, from = hair.from;
+        own.color.copy(from.color);
+        own.emissive.copy(from.emissive);
+        own.transparent = true;
+        own.depthWrite = from.depthWrite;
+        own.opacity = from.opacity * hair.strength;
+      }
+    }
     this.wear();
     for (const form of this.forms) if (form.skins) for (const mesh of [form.skins.valued, form.skins.blank]) setTheme(mesh.material, this.dark);
   }
@@ -1732,6 +1858,8 @@ export class RodBacterium extends BodyModel {
       // says already that the run records each part's angle and that each thread is turned by it; the forms, their
       // sizes, sources and times are in a turning part's panel. Until the motors' turning is read the threads are rigid,
       // and the legend says nothing of forms.
+      // (No longer: on a phone's opened legend a line more, from as few as seven letters more, stands it over the picture's
+      // words at the window's top. That a thread too thin to see is drawn a pixel wide is said in a part's panel, choices.)
       legend: this.formsLive ? "Each thread's form, hook, bundle, blur: the picture's own." : null,
     };
   }
@@ -1828,6 +1956,9 @@ export class RodBacterium extends BodyModel {
     }
     // And the thread above it, as it is drawn there (a tube to scale), in place of the room a press finds it by.
     if (what === "thread") return this.motorParts(entity) && this.tubes ? { geometry: this.tubes.geometry, most: 1 } : null;
+    // A rigid thread's mark of the choice (the outline's, where it is thinner on the screen than the band): its line as a
+    // tube to scale, at every level, which the outline pushes out to two pixels at least (VIEWER_AND_PACKAGER.md, 19.12).
+    if (what === "mark") return !this.formsLive && this.turning.some((part) => part.entity === entity) ? { geometry: (this.markTube ??= new T.TubeGeometry(new T.CatmullRomCurve3(this.threadLine.points), 2 * this.threadLine.points.length, this.thread.radius, 5, false)), most: 1 } : null;
     return what === "foot" && this.drumGeometry && this.turning.some((part) => part.entity === entity) ? { geometry: this.drumGeometry, most: 1 } : null;
   }
 
@@ -1862,6 +1993,12 @@ export class RodBacterium extends BodyModel {
       if (p < 0 || !this.bodyShown[b] || !this.partShown[p]) return 0;
       multiplyInto(this.scratch, 0, this.bodyMatrices, 16 * b, this.footLocal, 16 * p);
       m.fromArray(this.scratch).multiply(piece.makeTranslation(0, this.atMotor(b) ? this.threadStart(p) : 0, 0)).toArray(out, 0);
+      return 1;
+    }
+    // A rigid thread's mark, at any level: where its line is drawn (begun above the machine where one is drawn).
+    if (what === "mark") {
+      if (p < 0 || !this.bodyShown[b] || !this.partShown[p] || this.formsLive) return 0;
+      this.threadMatrix(p, m).multiply(piece.makeTranslation(0, this.atMotor(b) ? this.threadStart(p) : 0, 0)).toArray(out, 0);
       return 1;
     }
     if (p < 0 || !this.bodyShown[b] || this.bodySlot[b] < 0) return 0;
@@ -1914,7 +2051,9 @@ export class RodBacterium extends BodyModel {
     this.unseen?.dispose();
     this.threadForm?.dispose();
     this.hullTube?.dispose();
-    for (const form of this.forms) for (const light of form.lightGeometries?.values() ?? []) if (light && light !== "fine") light.dispose();
+    this.markTube?.dispose();
+    for (const form of this.forms) for (const kinds of form.lightGeometries?.values() ?? []) for (const kind of kinds ?? []) if (kind.geometry && kind.geometry !== "none") kind.geometry.dispose();
+    for (const form of this.forms) for (const hair of form.hairSlots ?? []) hair?.mesh.material.dispose();
     for (const placings of [this.threads, this.footings, this.motorTurns, this.motorFeet, this.sheathRows, ...this.forms.map((form) => form.placings)]) placings?.dispose();
     super.dispose();
     this.motor?.dispose();

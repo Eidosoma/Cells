@@ -262,7 +262,7 @@ export class BodyScene {
     if (model.assignLevels(model.level ?? 0) || changed) {
       model.placed();
       changed = true;
-    }
+    } else if (model.detail?.()) changed = true; // a body near: its parts' detail by its size on the screen now (VIEWER_AND_PACKAGER.md, section 19.12)
     return changed;
   }
 

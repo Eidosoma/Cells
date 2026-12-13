@@ -189,9 +189,9 @@ test("32 bodies with five turning parts each, drawn by their models: one drawing
   }
   // (And where the species' file gives a flagellum's forms, three more: the threads in their forms as a line and as a tube,
   // and the room they turn in, VIEWER_AND_PACKAGER.md, section 19.5; and the whole cell's lighter drawings of its finest
-  // pieces, section 19.12.)
-  const lighter = one.forms[0].wholeSets[0].filter((many) => many.userData.lod === "whole").length;
-  assert.ok(lighter === 3 && drawn() <= 16 + (model.threadForm ? 3 : 0) + lighter + (slots - 1) * one.forms[0].wholeSets[0].length, `${drawn()} objects in all, ${lighter} of a cell lighter`);
+  // pieces, section 19.12: three at the whole level, the ribosomes' eight- and twenty-faced ones between it and the full.)
+  const lighter = one.forms[0].wholeSets[0].filter((many) => many.userData.lod === "whole" || many.userData.lod === "between").length;
+  assert.ok(lighter === 7 && drawn() <= 16 + (model.threadForm ? 3 : 0) + lighter + (slots - 1) * one.forms[0].wholeSets[0].length, `${drawn()} objects in all, ${lighter} of a cell lighter`);
   // Its hairs as thin as the species' file gives them, in the glass's pale tone without its darker rim (section 19.12):
   // lit a little from within, no rim of glass seen edge-on. Planted: the glass's rim put back, found.
   {
@@ -222,13 +222,39 @@ test("32 bodies with five turning parts each, drawn by their models: one drawing
   assert.ok(slot0 >= 0 && atWhole < atNear / 10 && atWhole < 100000 && piecesWhole === piecesNear && piecesNear >= 6000, JSON.stringify({ atWhole, atNear, piecesWhole, piecesNear }));
   const cellLength = model.forms[0].layout.frame.long, ribosome = Math.max(...model.forms[0].wholeSets[slot0].filter((many) => many.userData.lod === "whole" && many.count >= 300).map((many) => { many.geometry.computeBoundingSphere(); return 2 * many.geometry.boundingSphere.radius; }));
   assert.ok(ribosome < 2 * (cellLength / 125), `a ribosome (${ribosome}) is under two pixels at the whole level's largest (a pixel ${cellLength / 125})`);
-  // Planted: the full cell drawn at the whole level (each slot's lighter drawings never chosen).
-  for (const many of model.forms[0].wholeSets[slot0]) if (many.userData.lod) many.userData.keptLod = many.userData.lod;
-  for (const many of model.forms[0].wholeSets[slot0]) if (many.userData.lod) delete many.userData.lod;
+  // At the near level each part's detail follows its size on the screen (detailOf, section 19.12): a body whose cell is
+  // 150 pixels long draws its parts as the whole level does (the ribosomes four-faced, the chromosome light, no messenger
+  // threads); 500 pixels long, its ribosomes twenty-faced; 1,500, the full cell, as where no screen judged its size and
+  // at the motor level whatever its size. Every ribosome drawn at every size.
+  const form0 = model.forms[0], b0 = form0.slots[slot0], perPixel = 1 / (form0.shape.length_um * model.perMicron);
+  const lods = () => [...new Set(form0.wholeSets[slot0].filter((many) => many.visible && many.userData.lod).map((many) => many.userData.lod))].sort().join(",");
+  const sized = (pixels) => {
+    model.bodyPixels[b0] = pixels * perPixel;
+    model.detail();
+    return { pixels, faces: facesShown(slot0), pieces: piecesShown(slot0), lods: lods() };
+  };
+  const sizes = [150, 500, 1500].map(sized);
+  assert.deepEqual(sizes.map((one) => [one.lods, one.pieces]), [["whole", piecesNear], ["between,whole", piecesNear], ["near", piecesNear]], JSON.stringify(sizes));
+  assert.ok(sizes[0].faces === atWhole && sizes[1].faces < atNear / 3 && sizes[2].faces === atNear, JSON.stringify({ atWhole, atNear, sizes }));
+  assert.deepEqual([model.tierOf({ from: [0, 100, 200], shown: 0 }, MOTOR_LEVEL, 10), model.tierOf({ from: [0, 100, 200], shown: 2 }, 2, 190), model.tierOf({ from: [0, 100, 200], shown: 1 }, 2, 215)], [2, 2, 1], "the motor level full whatever the size; a drawing kept until the size is clearly another's");
+  // A slot's hairs as strong as they are wide on the screen (hairOf, hairStrength): a hair a third of a pixel wide at a
+  // third of its strength, a whole one and wider at its own; their width the species' file's. Planted: the strength
+  // not following the width (a whole pixel's at every size), found.
+  const hair = form0.hairSlots[slot0], hairAt = (across) => (sized(across / hair.across), hair.mesh.material.opacity / hair.from.opacity);
+  assert.ok(hair.across > 0 && hair.across < 0.01 && Math.abs(hairAt(1 / 3) - 1 / 3) < 0.01 && hairAt(2) === 1 && Math.abs(hairAt(0.1) - 0.1) < 0.01, JSON.stringify({ across: hair.across }));
+  hairAt(2);
+  model.hairStrength = () => false;
+  assert.ok(hairAt(1 / 3) > 0.9, "planted: the hairs at a whole pixel's strength whatever their width, found");
+  delete model.hairStrength;
+  // Planted: the full cell at every size and level (a part's lighter drawings never chosen), found at the near level's
+  // smallest and at the whole level.
+  model.tierOf = (entry) => entry.from.length - 1;
+  const plantedNear = sized(150).faces;
   model.setLevel(1);
   scene.place(t, "at", [0, 0, 0]);
-  assert.ok(facesShown(slot0) > 10 * atWhole, "planted: the full cell kept at the whole level, found");
-  for (const many of model.forms[0].wholeSets[slot0]) if (many.userData.keptLod) (many.userData.lod = many.userData.keptLod), delete many.userData.keptLod;
+  assert.ok(plantedNear === atNear && facesShown(slot0) > 10 * atWhole, "planted: the full cell kept at every size, found");
+  delete model.tierOf;
+  model.bodyPixels[b0] = 0;
   model.setLevel(0); // far: what a press meets is the envelope and a thread's room
   scene.place(t, "at", [0, 0, 0]);
   // Each body where its recorded pose puts it, and each thread on its mount, turned by its part's recorded angle.
@@ -765,6 +791,7 @@ test("a level of detail for each body by its size on the screen: near one body t
     let draws = 0, triangles = 0;
     root.traverse((object) => {
       for (let node = object; node; node = node.parent) if (!node.visible) return;
+      if (object.material?.visible === false) return; // left out of every frame by the renderer
       const geometry = object.geometry, instances = object.isInstancedMesh ? object.count : geometry?.isInstancedBufferGeometry ? geometry.instanceCount : 1;
       if (!(object.isMesh || object.isLine || object.isPoints) || instances <= 0) return;
       const per = object.isMesh ? (geometry.index ? geometry.index.count : (geometry.attributes.position?.count ?? 0)) / 3 : 0;
@@ -774,8 +801,11 @@ test("a level of detail for each body by its size on the screen: near one body t
     });
     return { draws, triangles };
   };
-  /** A model of `n` bodies (bodies-in-medium's, copied under other names) with every level built, body `near` near the camera, or none. */
-  const frameOf = (n, near) => {
+  /**
+   * A model of `n` bodies (bodies-in-medium's, copied under other names) with every level built, body `near` near the
+   * camera, or none: its cell `pixels` long on the screen, or its size not judged (0: the near level's full cell).
+   */
+  const frameOf = (n, near, pixels = 0) => {
     const bindings = Array.from({ length: n }, (_, b) => {
       const from = bound.bodies[b % 32], tag = `-${Math.floor(b / 32)}`;
       return { ...from, body: { ...from.body, entity: from.body.entity + tag }, turning: from.turning.map((part) => ({ ...part, entity: part.entity + tag })), entities: from.entities.map((entity) => entity + tag) };
@@ -786,7 +816,7 @@ test("a level of detail for each body by its size on the screen: near one body t
     model.partShown.fill(1);
     for (let b = 0; b < n; b += 1) model.bodyAt.set([(b % 16) * 3, Math.floor(b / 16) * 3, 0], 3 * b);
     model.wantedLevel.fill(0);
-    if (near !== null) (model.wantedLevel[near] = 2), (model.bodyPixels[near] = 1);
+    if (near !== null) (model.wantedLevel[near] = 2), (model.bodyPixels[near] = pixels / (model.forms[model.formOf[near]].shape.length_um * model.perMicron));
     model.assignLevels(2);
     model.apply(0.001);
     // What is built for the bodies: each form's geometry once, whatever their number (its vertices counted).
@@ -803,7 +833,16 @@ test("a level of detail for each body by its size on the screen: near one body t
   assert.ok(far256.draws === far32.draws && near256.draws === near32.draws, "the same draws at 256 bodies as at 32");
   assert.equal(far256.triangles, 8 * far32.triangles, "far, each body costs its silhouette alone: eight times the bodies, eight times the triangles");
   assert.deepEqual([far256.geometries, far256.vertices], [far32.geometries, far32.vertices], "what is built for each form is built once, for 256 bodies as for 32");
-  console.log(`# a frame of the models, draws and triangles: 32 far ${far32.draws}, ${far32.triangles}; 32 near ${near32.draws}, ${near32.triangles}; 256 far ${far256.draws}, ${far256.triangles}; 256 near ${near256.draws}, ${near256.triangles}; built: ${far32.geometries} geometries, ${far32.vertices} vertices`);
+  // A near body 150 pixels long draws its cell as the whole level does (section 19.12): under a tenth of what it adds
+  // full. What a press finds a body by is in no frame: its draws and triangles are not counted. Planted: drawn again
+  // (as before, with no colour and no depth), found by its draws.
+  const near150 = frameOf(32, 9, 150);
+  assert.ok(near150.triangles - far32.triangles < (near32.triangles - far32.triangles) / 10, JSON.stringify({ far: far32.triangles, near: near32.triangles, near150: near150.triangles }));
+  far32.model.unseen.visible = true;
+  const drawnAgain = counted(far32.model.root);
+  far32.model.unseen.visible = false;
+  assert.ok(drawnAgain.draws > far32.draws && drawnAgain.triangles > far32.triangles, `planted: what a press finds drawn, found: ${JSON.stringify([drawnAgain, far32.draws, far32.triangles])}`);
+  console.log(`# a frame of the models, draws and triangles: 32 far ${far32.draws}, ${far32.triangles}; 32 near ${near32.draws}, ${near32.triangles} (its near body 150 pixels long: ${near150.triangles}); 256 far ${far256.draws}, ${far256.triangles}; 256 near ${near256.draws}, ${near256.triangles}; built: ${far32.geometries} geometries, ${far32.vertices} vertices; what a press finds, drawn before: ${drawnAgain.draws - far32.draws} draws, ${drawnAgain.triangles - far32.triangles} triangles`);
   // The outline of a part of the picture's own (a body's hairs), as a press finds it: its hull from the hairs' own form,
   // placed on the processor. Planted: the model saying it draws no such part.
   const body = new BodyScene(run, CHOICE, bound.bodies), scene = new ArmScene(run, { scale: 0.001, colours: COLOURS, body });
@@ -850,14 +889,16 @@ test("a level of detail for each body by its size on the screen: near one body t
       }
       const ink = outline.uniforms.uInk.value, tint = new T.Color().fromArray(body.model.tints.array, 0);
       // (What the part sweeps where it turns too fast to follow, a wide form, is outlined as any other part: not counted here.)
-      const found = { shown: outline.state().shown, bands: outline.state().shown.filter((hull) => hull.drawn !== false && (hull.own || hull.instances)).length, lit: Math.abs(tint.r - ink.r) < 1e-6 && Math.abs(tint.g - ink.g) < 1e-6 && Math.abs(tint.b - ink.b) < 1e-6 };
+      // A lit thread's mark of the choice: its form pushed out a pixel each side in the ink (`marks`, and how far, `px`).
+      const shown = outline.state().shown, marks = [...outline.hulls.values()].filter((hull) => hull.own?.lit && hull.mesh.visible !== false);
+      const found = { shown, bands: shown.filter((hull) => hull.drawn !== false && (hull.own || hull.instances) && !hull.lit).length, marks: marks.length, px: marks.map((hull) => hull.mesh.material.uniforms.uPx.value), lit: Math.abs(tint.r - ink.r) < 1e-6 && Math.abs(tint.g - ink.g) < 1e-6 && Math.abs(tint.b - ink.b) < 1e-6 };
       outline.set([{ run, scene }], { hover: null, chosen: null, marked: null });
       outline.dispose();
       body.model.threadPixels = keep;
       return found;
     };
     const thin = chosen(1);
-    assert.deepEqual({ bands: thin.bands, lit: thin.lit }, { bands: 0, lit: true }, `a thin thread lit in the ink, not banded: ${JSON.stringify(thin)}`);
+    assert.deepEqual({ bands: thin.bands, lit: thin.lit, marks: thin.marks, px: thin.px }, { bands: 0, lit: true, marks: 1, px: [1] }, `a thin thread lit in the ink and marked a pixel wider each side, not banded: ${JSON.stringify(thin)}`);
     assert.deepEqual(["thin then wide", "wide then thin"].map((way, n) => { const one = n ? chosen(40, 1) : chosen(1, 40); return [way, one.bands > 0, one.lit]; }), [["thin then wide", true, false], ["wide then thin", false, true]], "found again as the thread's width on the screen crosses the band");
     const wide = chosen(40);
     assert.ok(wide.bands > 0 && !wide.lit, `a wide thread outlined, not lit: ${JSON.stringify(wide)}`);
