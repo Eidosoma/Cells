@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-12 UTC (post-D499).
+Last updated: 2026-12-13 UTC (post-D500).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D499; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D500; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-12 (D499)
+## Active tracks as of 2026-12-13 (D500)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -27,12 +27,21 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A1:** Complete (+25–26 GiB initially freed, 119 finished worktrees removed, `agent-work/` verified & removed, `git gc`).
   - **A2/A3:** Landed (`d9615afe0`, `a2-r4-cost-stack-landed-2026-12-01`); warm full gates measured `1,525–3,267 s` (`1,877 s` on D466).
   - **A4:** Landed (`6b82af179`).
-- **Spatial replay v2 revision `2.0` (`@3` / `3.0.0`, recorder `0.4.0`, `da7a19d4f`, tag `spatial-replay-v2-rev20-landed-2026-12-11`; D499) & `visualizer` — LANDED ON `main` (D458–D494, D499):**
-  Breaking revision `2.0` (`@3`, `schema_version 3.0.0`, recorder `0.4.0`, refusing `@2` packages) landed at `da7a19d4f` (`tag spatial-replay-v2-rev20-landed-2026-12-11`, `158` files, `60/60` automated Node parity in `gate.sh`, Milestone 0 re-recorded from a clean frozen snapshot of `ec30e32a2`, Engine map/Laws library/cards at `398e54c07`, comparisons, 3D rule & grid fields up to `4 GiB`, populations, exchanges, body models, modelled parts, opening presentation hints, `ID_LIMIT = 256` & hostile-input bounds). Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
+- **Spatial replay v2 revision `2.0` (`@3` / `3.0.0`, recorder `0.4.0`, `da7a19d4f`, tag `spatial-replay-v2-rev20-landed-2026-12-11`; D499), `visualizer` follow-up (`1088dbab1`), & 3D continuum replay exporter (`cbc5b97e5`; D500) — LANDED ON `main` (D458–D494, D499–D500):**
+  Breaking revision `2.0` (`@3`, `schema_version 3.0.0`, recorder `0.4.0`, refusing `@2` packages) landed at `da7a19d4f` (`tag spatial-replay-v2-rev20-landed-2026-12-11`, `60/60` automated Node parity in `gate.sh`, Milestone 0 re-recorded from a clean frozen snapshot), followed by `1088dbab1` (Engine map/Laws library/cards at `7813b80b9`, public site replay packages, unlisted experiment links, view & reader speed rounds, `120 s` parity clock caps) and `cbc5b97e5` (pure-host zero-JAX `src/cells/records/continuum_replay.py`, public `MIT` Wave 2 Demo A driver `validation/spatial_replay/wave2_coupled_swimmers.py`, and `+4` pure-host D224 unit tests). Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
 - **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`, `3e5d73939`, `c20be5a24`; D471, D480, D493, D494, D496, D498, D499):**
   Merged through `16e93dadc` (`c20be5a24`, plus `c1f67d03f` at `3e5d73939`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`166`** verified claims (`63/166` with paired wet-lab evidence across `93` comparisons; **`75/75` standalone laws & `37/37` operators — 100% coverage**), covering FR-84 Phase 2b/2c, FR-88 `GrandResistance`, FR-89 `SaturableReaction` + `ReactionSpectralBound`, reservoir solvability, moving-port inventory across division, and field increment arithmetic.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 13 December 2026
+
+- **`visualizer` follow-up (`1088dbab1`), D499 docs sync (`9ef8d668c`), and pure-host 3D continuum Spatial Replay v2 exporter (`cbc5b97e5`) landed; `20261213` cold nightly green (D500):**
+  - **`visualizer` follow-up (`59a126fbc` → `1088dbab1`, `67` files strictly under `visualizer/`):** Engine map, Laws library & cards at `7813b80b9` (`351/351` files, `166` Lean claims), site replay packages (`256 MiB` public cap, private blocked), unlisted experiment link mode, view & reader speed rounds (`6` watched reader files, `check.js`/`contract.js` untouched), and `120 s` parity clock caps with deterministic count checks.
+  - **D499 docs sync (`c6447e96f` → `9ef8d668c`, `4` files strictly under `docs/`):** synced `FEATURE_REQUESTS.md` and `ROADMAP.md` through D499 (`179/179` links verified) plus 5 stale status/path catches in `LIVE_MOVING_FIELD_SESSION_DESIGN.md` and `MOVING_FIELD_EXCHANGE_DESIGN.md`.
+  - **3D continuum Spatial Replay v2 exporter (`b932a0ac0` → `cbc5b97e5`, `3` files, `0` new test files):** pure-host zero-JAX `src/cells/records/continuum_replay.py` + public `MIT` Wave 2 Demo A driver `validation/spatial_replay/wave2_coupled_swimmers.py` (Round 2 [review](/mnt/workspaces/Cells/continuum-replay-v2-review-20261211/REVIEW.md) **`APPROVE`**) + `+4` pure-host D224 unit tests (`0.86 s` cold 1-core) in `tests/unit/test_spatial_replay_recorder.py`.
+  - **[3-head Lane A full `src/` stack gate](/mnt/workspaces/Cells/stack-a-viz-docs-replay-20261212/out2/gate/gate.log) PASS (`done = 0`, `41.0 min`, `PRELOCK=lane`, all three trees `6af47faaa84e`/`7f593a9d4bc4`/`541bcc8b09d0` exact match):** `ruff` 0, IDs `12,274 → 12,278` (`+4`), pre-lock `8/8` + `60/60` Node parity (`fail 0`), `crossrev` `11/11` identical (`0` declared), Tiers 1+2 `527/527` `0 changed`, G1 `113/113` equal, cold `0`, privacy `0/0/0/0`.
+  - **Cold nightly `20261213`:** `/mnt/workspaces/Cells/nightly/20261213/verdict.json` **PASSED** on `7813b80b9` (`tiers_exit = 0`, `changed = []`, `map_verdict = "passed"`, `526` traced).
 
 ## 12 December 2026
 
