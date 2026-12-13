@@ -105,18 +105,26 @@ Refusals at the definition (§2.5): the cases above; a held-bath site; more than
 world (D150's cap: FR-43 / D315, 16 by FR-9 / D165); an identity that differs from a D150
 operator's; a turnover route on a (species, node) a reaction writes (one local-kinetics writer per
 row, §1.1); a cell route on a slot that cells.operator.scheduled_cell_replacement@1 replaces (§2.1); RK4 (§4.6);
-every provider or closer of the masks and outside anchors (CONFLICTS_VIEW: insertion@1 and @2, the
-partition and the bridge); and a volume changer other than water (the lumens, replacement@2 by its
-water: species_common.check_volume_changers, at every finite node it reads). The stationary
+every provider or closer of the outside masks and anchors (CONFLICTS_VIEW: insertion@1 and @2,
+and the lumens); the bridge (cells.operator.cytoplasmic_bridge_closure@1) and out-of-scope
+features beside cells.operator.isopotential_partition@1 (check_partition_composition: only
+equal-volume symmetric splits with mass_action or
+cells.species_reaction.ideal_detailed_balance_mass_action@1, and no templates, labels, rotors,
+buffers or initially_empty); and a volume changer other than water (the lumens, replacement@2 by
+its water: species_common.check_volume_changers, at every finite node it reads). The stationary
 analysis refuses the composite by its own ID check (§4.6).
 
-Volumes (FR-43 / D315; composition option A, D152 §7.3's volume door). The cell and outside volumes
-are current reads at the split (SCOPED_READS). Where water changes them, each half-step takes the
-view's volumes for its concentrations, rates, stage condition and bookings, held over the half-step,
-so a reacting row's dilution has its booked counterpart in water's dilution term and the energy
-ledger closes; the palindrome is second order for the coupled system. Water is declared before the
-network (C2's order rule). Where no operator changes the volumes, the part receives no view (C1's
-fallback) and its program is today's.
+Volumes and cell activity (FR-43 / D315; FR-90). The cell and outside volumes and the cell
+activity mask `active` are current reads at the split (SCOPED_READS; `active` is also a reference
+read at step end, C3). Where water changes volumes, each half-step takes the view's volumes for its
+concentrations, rates, stage condition and bookings, held over the half-step, so a reacting row's
+dilution has its booked counterpart in water's dilution term and the energy ledger closes; water is
+declared before the network (C2's order rule). Where `cells.operator.isopotential_partition@1`
+closes cells, each half-step reads `view.active`: pending daughter slots stay bitwise untouched and
+exempt from positivity/load checks before birth, retired parent slots freeze their extents and
+accumulators bitwise on retirement, and newly born daughters react from their split inventories.
+Where no operator changes a read field, C1's fallback keeps the declared layout and the program is
+0-diff.
 
 Benign padding (the lead's ruling Q11 (a)): padded nodes hold an amount of 1 and a volume of 1,
 padded factor slots K = 1 and n = 1 with kind 0, other laws' K_M 1, so every unused law branch and
@@ -164,7 +172,7 @@ from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one pre
 from cells.numerics.compensated_sum import add_total_term
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import species_common as common
-from cells.operators.contract import ConversionStages, Operator, Read, check_declarations
+from cells.operators.contract import ConversionStages, Operator, Read, check_declarations, reads_of
 from cells.operators.species_turnover import ROW_BARRIER, set_rows
 
 LAW_ID = "cells.operator.local_species_reactions@1"
@@ -175,10 +183,14 @@ PASSIVE_HEAT_TOL_PJ = 1e-12  # Explicit fail-closed rounding tolerance on passiv
 SERIES_BELOW = 1e-6  # |x| below which mu-bar's ratio (1 + x) log1p(x) / x takes its series.
 CONTROLS_KEY = "reaction_controls"
 TURNOVER_LAW = "cells.operator.scheduled_species_turnover@1"
+PARTITION_LAW = "cells.operator.isopotential_partition@1"
+BRIDGE_LAW = "cells.operator.cytoplasmic_bridge_closure@1"
+LABELS_LAW = "cells.operator.neutral_arrival_labels@1"
 PASSIVE_LAW = "cells.species_reaction.ideal_detailed_balance_mass_action@1"
 PASSIVE_SATURABLE_LAW = "cells.species_reaction.reversible_saturable_detailed_balance@1"
 PASSIVE_LAWS = (PASSIVE_LAW, PASSIVE_SATURABLE_LAW)
 MASS_ACTION, MICHAELIS_MENTEN = "mass_action", "michaelis_menten"
+PARTITION_ADMITTED_LAWS = (MASS_ACTION, PASSIVE_LAW)
 LAWS = (PASSIVE_LAW, PASSIVE_SATURABLE_LAW, MASS_ACTION, MICHAELIS_MENTEN)
 # Route law codes (layout) and factor kinds (layout; 0 pads a reaction's unused factor slots).
 PASSIVE, DRIVEN_MASS_ACTION, DRIVEN_MICHAELIS_MENTEN, PASSIVE_SATURABLE = range(4)
@@ -1115,6 +1127,18 @@ def row_volumes(op, view, model):
     return (np.asarray(view.volume), np.asarray(view.extracellular_volume))
 
 
+def row_active(op, view, model):
+    """The cell activity mask at an observed row: the view's where op reads it current and a
+    closer is in the composition (FR-90), else None: the declared mask (network())."""
+    if (
+        view is None
+        or op not in getattr(model, "view_readers", ())
+        or not getattr(model, "closers", ())
+    ):
+        return None
+    return np.asarray(view.active)
+
+
 def written(declaration):
     """{(species, node id): reaction id} of every row a reaction writes (net coefficient != 0)."""
     by_id = {r.id: r for r in declaration.reactions}
@@ -1183,6 +1207,58 @@ def _volume_read_nodes(spec, declaration):
         elif hasattr(buf_decl, "closure_rows"):
             buf_out = {index[n] for _, n in buf_decl.closure_rows if n in index}
     return tuple(sorted((((finite - cfe_neutral_ports) | buf_out) - cfe_buffered_ports) | routed_out))
+
+
+def check_partition_composition(spec, declaration):
+    """FR-90: fail-closed admission boundary for cells.operator.local_species_reactions@1 beside
+    cells.operator.isopotential_partition@1."""
+    entries = composite_spec.entries(spec)
+    laws = {op.LAW_ID for op, _, _ in entries}
+    if BRIDGE_LAW in laws:
+        raise ConfigError(
+            f"{LAW_ID} refuses {BRIDGE_LAW}: cytoplasmic bridge closure is not qualified beside "
+            "local species reactions"
+        )
+    partition_decl = next((d for op, d, _ in entries if op.LAW_ID == PARTITION_LAW), None)
+    if partition_decl is None:
+        return
+    if LABELS_LAW in laws:
+        raise ConfigError(
+            f"{LAW_ID} refuses {LABELS_LAW} beside {PARTITION_LAW}: arrival labels are not "
+            "qualified on dividing cells"
+        )
+    if declaration.templates:
+        raise ConfigError(
+            f"{LAW_ID}: cell-replacement templates are refused beside {PARTITION_LAW}"
+        )
+    if getattr(spec.model, "initially_empty", ()):
+        raise ConfigError(f"{LAW_ID}: initially_empty is refused beside {PARTITION_LAW}")
+    kinds = dict(getattr(spec.model, "kinds", ()))
+    for kind_id in ("cells.kind.rapid_proton_buffer@1", "cells.kind.transporter@1"):
+        if kind_id in kinds:
+            raise ConfigError(
+                f"{LAW_ID} refuses {kind_id} beside {PARTITION_LAW}: buffered proton closures "
+                "and transporters/rotors are not qualified on dividing cells"
+            )
+    for r in declaration.reactions:
+        if r.law not in PARTITION_ADMITTED_LAWS:
+            allowed = ", ".join(PARTITION_ADMITTED_LAWS)
+            raise ConfigError(
+                f"{LAW_ID}: reaction {r.id!r} uses {r.law}; beside {PARTITION_LAW} only "
+                f"{allowed} are admitted"
+            )
+    for d in partition_decl.divisions:
+        if d.volume_fraction != 0.5:
+            raise ConfigError(
+                f"{LAW_ID}: division {d.id!r} has volume_fraction {d.volume_fraction}; beside "
+                f"{PARTITION_LAW} only equal-volume divisions (volume_fraction == 0.5) are admitted"
+            )
+        if d.mismatch_carriers or any(k.fraction != 0.5 for k in d.patches):
+            raise ConfigError(
+                f"{LAW_ID}: division {d.id!r} declares asymmetric patch fractions or mismatch "
+                f"carriers; beside {PARTITION_LAW} only symmetric equal-volume divisions "
+                "(patch fraction == 0.5, no mismatch carriers) are admitted"
+            )
 
 
 def check_replaced_slots(spec, declaration):
@@ -1296,15 +1372,19 @@ class Network(NamedTuple):
     RT: object  # pJ/fmol.
 
 
-def network(p, multiplier, *, xp, volumes=None):
+def network(p, multiplier, *, xp, volumes=None, active=None):
     """volumes: (cell, outside) pL, the view's current volumes where an operator of the composition
     changes them (FR-43 / D315), else None: the declared ones bound at the definition (C1's
-    fallback, today's program)."""
+    fallback, today's program). active: the view's current cell activity mask where a closer
+    changes it (FR-90), else None: the declared mask (0-diff C1 fallback)."""
     n = p.active.shape[0]
     size = n + p.outside_active.shape[0]
     rows = p.reaction_rows.shape[0]
     node = xp.where(p.reaction_route_outside, n + p.reaction_route_node, p.reaction_route_node)
-    mask = xp.concatenate((p.active, p.outside_active & ~p.reservoir))
+    cell_active = p.active if active is None else active
+    mask = xp.concatenate((cell_active, p.outside_active & ~p.reservoir))
+    if active is not None:
+        multiplier = xp.where(mask[node], multiplier, 0.0)
     cell, outside = (p.volume, p.extracellular_volume) if volumes is None else volumes
     volume = xp.concatenate((cell, outside))
     route_volume = volume[node]
@@ -1340,7 +1420,7 @@ def network(p, multiplier, *, xp, volumes=None):
     )
 
 
-def node_amounts(state, p, *, xp):
+def node_amounts(state, p, *, xp, active=None):
     """[rows, node] the network's amounts, cells then outside nodes (1 where masked: benign)."""
     rows = p.reaction_rows
     amounts = xp.concatenate(
@@ -1350,7 +1430,8 @@ def node_amounts(state, p, *, xp):
         ),
         axis=1,
     )
-    mask = xp.concatenate((p.active, p.outside_active & ~p.reservoir))
+    cell_active = p.active if active is None else active
+    mask = xp.concatenate((cell_active, p.outside_active & ~p.reservoir))
     return xp.where(mask[None, :], amounts, 1.0)
 
 
@@ -1668,14 +1749,16 @@ class Step(NamedTuple):
     valid: object
 
 
-def half_step_terms(state, multiplier, h, p, *, xp, one_way=False, volumes=None, stages=False):
+def half_step_terms(
+    state, multiplier, h, p, *, xp, one_way=False, volumes=None, active=None, stages=False
+):
     """SSPRK(3,3) over h on the network (§4.2, Appendix A) and the bookings (§3.3): a Step; with
     one_way (FR-42, static) (Step, each stage's one-way rates); with stages too (FR-58, static)
     (Step, the one-way rates, (Y1, Y2, Y3) [rows, node] the stage amounts). volumes: network()'s,
     held fixed over the half-step: its concentrations, rates, stage condition and bookings take
-    them."""
-    net = network(p, multiplier, xp=xp, volumes=volumes)
-    n = node_amounts(state, p, xp=xp)
+    them. active: network()'s current cell activity mask (FR-90), else None."""
+    net = network(p, multiplier, xp=xp, volumes=volumes, active=active)
+    n = node_amounts(state, p, xp=xp, active=active)
     buf = _buffer_context(state, net, p, xp=xp)
     if buf is None:
         s1, ok1, l1, *g1 = stage_rates(n, net, p, h, xp=xp, one_way=one_way)
@@ -1889,21 +1972,32 @@ def _split(values, n):
 
 
 def reactions_half_step(
-    state, multiplier, h, p, *, xp=jnp, labels=None, volumes=None, stages=False
+    state, multiplier, h, p, *, xp=jnp, labels=None, volumes=None, active=None, stages=False
 ):
     """(state after h of the network, validity): the network's rows and the operator's own fields,
     each entry selected where a route with a positive multiplier writes it, else its start value
     (never offset by a computed zero, §4.5). With labels (FR-42, D289; static), also its one-way
     moves (one_way_moves); with stages too (FR-58, static), also its ConversionStages
-    (conversion_stages). volumes: the view's current volumes, or None (network())."""
+    (conversion_stages). volumes: the view's current volumes, or None (network()). active: the
+    view's current cell activity mask (FR-90), or None."""
     if labels is None:
-        step = half_step_terms(state, multiplier, h, p, xp=xp, volumes=volumes)
+        step = half_step_terms(state, multiplier, h, p, xp=xp, volumes=volumes, active=active)
     elif stages:
         step, gross, amounts = half_step_terms(
-            state, multiplier, h, p, xp=xp, one_way=True, volumes=volumes, stages=True
+            state,
+            multiplier,
+            h,
+            p,
+            xp=xp,
+            one_way=True,
+            volumes=volumes,
+            active=active,
+            stages=True,
         )
     else:
-        step, gross = half_step_terms(state, multiplier, h, p, xp=xp, one_way=True, volumes=volumes)
+        step, gross = half_step_terms(
+            state, multiplier, h, p, xp=xp, one_way=True, volumes=volumes, active=active
+        )
     rows = p.reaction_rows
     n = p.active.shape[0]
     cell_rows, outside_rows = _split(step.written, n)
@@ -1925,7 +2019,20 @@ def reactions_half_step(
             state.extracellular_amount_increment, outside_rows, outside_dn
         ),
         reaction_extent_fmol=xp.where(
-            multiplier > 0, state.reaction_extent_fmol + step.extent, state.reaction_extent_fmol
+            multiplier > 0
+            if active is None
+            else (
+                (multiplier > 0)
+                & xp.concatenate((active, p.outside_active & ~p.reservoir))[
+                    xp.where(
+                        p.reaction_route_outside,
+                        n + p.reaction_route_node,
+                        p.reaction_route_node,
+                    )
+                ]
+            ),
+            state.reaction_extent_fmol + step.extent,
+            state.reaction_extent_fmol,
         ),
         reaction_produced_fmol=rows_update(
             state.reaction_produced_fmol, cell_rows, xp.maximum(cell_dn, 0.0)
@@ -1963,7 +2070,7 @@ def reactions_half_step(
     valid = step.valid & _own_valid(new, p, xp=xp)
     if labels is None:
         return new, valid
-    moves = one_way_moves(gross, multiplier, h, p, labels, xp=xp)
+    moves = one_way_moves(gross, multiplier, h, p, labels, xp=xp, active=active)
     if not stages:
         return new, valid, moves
     return new, valid, moves, conversion_stages(gross, amounts, h, p, labels, xp=xp)
@@ -1983,7 +2090,7 @@ def conversion_stages(gross, amounts, h, p, labels, *, xp=jnp):
     return ConversionStages(held, forward, reverse)
 
 
-def one_way_moves(gross, multiplier, h, p, labels, *, xp=jnp):
+def one_way_moves(gross, multiplier, h, p, labels, *, xp=jnp, active=None):
     """(out [m, node], into [m, label, node], ()) of the labelled rows over a half-step h (FR-42's
     interface, operators/contract.py; the network's node axis, cells then outside nodes). Each
     route's one-way extents, forward and reverse, are the SSPRK(3,3) combination of its stages'
@@ -1992,7 +2099,7 @@ def one_way_moves(gross, multiplier, h, p, labels, *, xp=jnp):
     consumes max(-nu, 0) and makes max(nu, 0), the reverse the opposite, so a species on both
     sides of a route counts its net in each direction. Out is what they consume, into what they
     make, at the arrival label. Into minus out is each row's booked move, at rounding."""
-    net = network(p, multiplier, xp=xp)
+    net = network(p, multiplier, xp=xp, active=active)
     (f1, r1), (f2, r2), (f3, r3) = gross
     forward = h * (f1 + f2 + 4.0 * f3) / 6.0
     reverse = h * (r1 + r2 + 4.0 * r3) / 6.0
@@ -2008,17 +2115,18 @@ def one_way_moves(gross, multiplier, h, p, labels, *, xp=jnp):
     return out, arrival[:, :, None] * xp.where(own, made[at], 0.0)[:, None, :], ()
 
 
-def stage_report(state, control, p, dt, volumes=None):
+def stage_report(state, control, p, dt, volumes=None, active=None):
     """Host-side diagnosis of a refused step (§4.2): the largest h L over the three stages at this
     state and control (h = dt/2), the condition's verdict, and the largest dt that the start state's
     own rates admit (dt L <= 1 at the first stage; the later stages can bind sooner). volumes: the
-    row's current volumes where they change (network()), else the declared ones."""
+    row's current volumes where they change (network()), else the declared ones. active: the row's
+    current cell activity mask where a closer changes it (FR-90), else the declared mask."""
     if hasattr(p, "reaction_entry_km_mM"):
         return _extended_stage_report(state, control, p, dt, volumes=volumes)
     multiplier = np.asarray(control.reaction_multiplier)
-    step = half_step_terms(state, multiplier, 0.5 * dt, p, xp=np, volumes=volumes)
-    net = network(p, multiplier, xp=np, volumes=volumes)
-    n = node_amounts(state, p, xp=np)
+    step = half_step_terms(state, multiplier, 0.5 * dt, p, xp=np, volumes=volumes, active=active)
+    net = network(p, multiplier, xp=np, volumes=volumes, active=active)
+    n = node_amounts(state, p, xp=np, active=active)
     buf = _buffer_context(state, net, p, xp=np)
     if buf is None:
         rates = route_rates(n, net, p, xp=np)
@@ -2079,21 +2187,23 @@ class LocalSpeciesReactions(Operator):
     # so detailed balance is kept; docs/INVENTORY_COUPLING_DESIGN.md §2.1).
     ROUTABLE_CONTROLS = MappingProxyType({"reaction_multiplier": "rate"})
     EXPERIMENT_KEYS = (CONTROLS_KEY,)
-    # The volumes are current reads at the split (FR-43 / D315; composition option A, D152 §7.3's
-    # volume door): where water changes them, each half-step's concentrations, rates, stage
-    # condition and bookings take the view's, held over the half-step; where no operator changes
-    # them the part receives no view and reads the declared ones (C1's fallback, today's program).
-    # Water is the one changer admitted (species_common.check_volume_changers). A closer counts
-    # as a mask's provider (S5), and insertion@1 provides the outside mask and anchors (§1.4):
-    # refused.
-    CONFLICTS_VIEW = ("active", "outside_active", "extracellular_amount_reference")
-    VIEW_READS = ("volume", "extracellular_volume")
+    # The volumes and cell activity mask are current reads at the split (FR-43 / D315; FR-90):
+    # where water changes volumes or cells.operator.isopotential_partition@1 closes cells, each
+    # half-step reads the view's changed fields; unchanged fields fall back to the declared layout
+    # (C1, 0-diff). `active` is also a reference read at step end (C3): reactions_domain_valid
+    # checks declared slots so retired parents hold their frozen accumulators while padding stays
+    # zero. Water is the one volume changer admitted (species_common.check_volume_changers).
+    # Providers and closers of the outside mask and anchors (insertion@1, insertion@2, lumens)
+    # stay refused.
+    CONFLICTS_VIEW = ("outside_active", "extracellular_amount_reference")
+    VIEW_READS = ("volume", "extracellular_volume", "active")
     # Door S (docs/SCOPED_COMPOSITION_DESIGN.md §5): its outside reads are at finite nodes only
     # (node_amounts and reactions_domain_valid mask held baths), so a change at a held bath, such
     # as a bath dose, does not meet them.
     SCOPED_READS = {
         "volume": Read("current", "split"),
         "extracellular_volume": Read("current", "split", scoped=True),
+        "active": (Read("current", "split"), Read("reference", "end")),
         "outside_active": Read("fixed", "split", scoped=True),
         "extracellular_amount_reference": Read("fixed", "split", scoped=True),
     }
@@ -2252,13 +2362,16 @@ class LocalSpeciesReactions(Operator):
         check_turnover_rows(spec, declaration)
         common.check_volume_changers(spec, LAW_ID, _volume_read_nodes(spec, declaration))
         common.registry.check_shared_rows(spec, LAW_ID)
+        check_partition_composition(spec, declaration)
         check_replaced_slots(spec, declaration)
         route_tables(declaration, schedule, spec)  # FR-26: a founder's change after its death.
 
     def read_slots(self, spec, declaration):
         """Door S: every finite outside node (its domain reads them all; held baths are masked)."""
         finite = tuple(i for i, c in enumerate(spec.model.extracellular) if not c.reservoir)
-        return dict.fromkeys((k for k, r in self.SCOPED_READS.items() if r.scoped), finite)
+        return dict.fromkeys(
+            (k for k in self.SCOPED_READS if any(r.scoped for r in reads_of(self, k))), finite
+        )
 
     def species_identities(self, declaration):
         """The species identities it declares (registry/species_registry.py, D176)."""
@@ -2425,17 +2538,27 @@ class LocalSpeciesReactions(Operator):
     def half_step(self, state, h, control, p, *, xp, labels=None, view=None, stages=False):
         """labels (FR-42, D289; static): (rows, arrival); the call then also returns its one-way
         moves, and with stages (FR-58, static) its ConversionStages after them. view: the reader
-        view the composite passes where an operator changes the volumes (FR-43 / D315), whose
-        current volumes the half-step takes; without one (C1's fallback), today's call."""
+        view the composite passes where an operator changes volumes (FR-43 / D315) or cell
+        activity (FR-90); unchanged fields fall back to the declared layout (C1, 0-diff)."""
         m = control.reaction_multiplier
-        volumes = None if view is None else (view.volume, view.extracellular_volume)
+        if view is None:
+            volumes, active = None, None
+        else:
+            volumes = (
+                None
+                if (view.volume is p.volume and view.extracellular_volume is p.extracellular_volume)
+                else (view.volume, view.extracellular_volume)
+            )
+            active = None if view.active is p.active else view.active
         if labels is None:
-            return reactions_half_step(state, m, h, p, xp=xp, volumes=volumes)
+            return reactions_half_step(state, m, h, p, xp=xp, volumes=volumes, active=active)
         if stages:
             return reactions_half_step(
-                state, m, h, p, xp=xp, labels=labels, volumes=volumes, stages=True
+                state, m, h, p, xp=xp, labels=labels, volumes=volumes, active=active, stages=True
             )
-        return reactions_half_step(state, m, h, p, xp=xp, labels=labels, volumes=volumes)
+        return reactions_half_step(
+            state, m, h, p, xp=xp, labels=labels, volumes=volumes, active=active
+        )
 
     def label_conversions(self, declaration):
         """FR-58 (contract): one conversion per route, in route order: (route id, reaction,
@@ -2501,14 +2624,16 @@ class LocalSpeciesReactions(Operator):
     def observe(self, row, state, control, p, view, model, spec):
         columns = {k: getattr(state, k) for k in self.STATE_AXES}
         multiplier = np.asarray(control.reaction_multiplier)
-        net = network(p, multiplier, xp=np, volumes=row_volumes(self, view, model))
-        n = node_amounts(state, p, xp=np)
+        active = row_active(self, view, model)
+        net = network(p, multiplier, xp=np, volumes=row_volumes(self, view, model), active=active)
+        n = node_amounts(state, p, xp=np, active=active)
         buf = _buffer_context(state, net, p, xp=np)
         if buf is not None:
             n, _, _ = _free_proton_amounts(n, buf, net, xp=np)
         rates = route_rates(n, net, p, xp=np)
         columns["reaction_rate_fmol_per_s"] = np.asarray(rates.rate)
-        columns["reaction_affinity_RT"] = np.where(net.passive, rates.affinity, 0.0)
+        passive = net.passive if active is None else (net.passive & net.mask[net.node])
+        columns["reaction_affinity_RT"] = np.where(passive, rates.affinity, 0.0)
         return columns
 
     def magnitude_terms(self, magnitudes, row, p, *, xp):

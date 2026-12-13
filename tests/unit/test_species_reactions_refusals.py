@@ -656,23 +656,12 @@ REFUSED = {
         "reads outside_active as declared, but cells.operator.scheduled_membrane_insertion@2 "
         "closes it",
     ),
-    "partition": (
-        ("cells.operator.membrane_entity_state@1", "cells.operator.isopotential_partition@1"),
-        "reads active as declared, but cells.operator.isopotential_partition@1 closes it",
-    ),
-    "bridge": (
-        (
-            "cells.operator.membrane_entity_state@1",
-            "cells.operator.isopotential_partition@1",
-            "cells.operator.cytoplasmic_bridge_closure@1",
-        ),
-        "reads active as declared, but cells.operator.isopotential_partition@1 closes it",
-    ),
 }
 ADMITTED = (
     (),
     ("cells.operator.electrode_current_injection@1",),
     ("cells.operator.membrane_entity_state@1",),
+    ("cells.operator.membrane_entity_state@1", "cells.operator.isopotential_partition@1"),
     ("cells.operator.scheduled_cell_replacement@1",),
     ("cells.operator.scheduled_species_turnover@1",),
     ("cells.operator.scheduled_species_exchange@1",),
@@ -1612,3 +1601,164 @@ def test_fr89_admission_round_trip_parameters_and_fr68_loop_closure():
         ],
     )
     assert not planted_bad["ok"] and not planted_bad["joint_feasible"]
+
+
+# ------------------------------------------------------------------ FR-90 partition refusals
+
+
+def test_partition_composition_refusals():
+    """FR-90: fail-closed boundary for cells.operator.local_species_reactions@1 beside
+    cells.operator.isopotential_partition@1. Admits equal-volume symmetric splits (both operator
+    orders) with mass_action and cells.species_reaction.ideal_detailed_balance_mass_action@1;
+    refuses bridge closure, non-equal volume fractions, asymmetric patch fractions / mismatch
+    carriers, FR-89 saturable passive kinetics, michaelis_menten, templates, labels, proton
+    buffers, rotors, initially_empty, and all other mask providers."""
+    from tests import partition_fixtures as pfx
+
+    # Admitted in both orders (partition -> reactions and reactions -> partition).
+    spec_after = parse_spec(pfx.with_reactions(pfx.divided()))
+    spec_before = parse_spec(pfx.with_reactions(pfx.divided(), before_partition=True))
+    assert [d.law for d in spec_after.model.operators][-2:] == [pfx.PARTITION, LAW]
+    assert [d.law for d in spec_before.model.operators][-2:] == [LAW, pfx.PARTITION]
+
+    # 1. Cytoplasmic bridge closure refused in both orders.
+    for before in (False, True):
+        bridged = pfx.with_reactions(
+            pfx.divided(bridge=("linear", 0.001)), before_partition=before
+        )
+        with pytest.raises(ConfigError, match=re.escape(sr.BRIDGE_LAW)):
+            parse_spec(bridged)
+
+    # 2. Non-equal volume fraction refused.
+    unequal = pfx.with_reactions(pfx.divided(f=0.6))
+    with pytest.raises(ConfigError, match="equal-volume divisions"):
+        parse_spec(unequal)
+
+    # 3. Asymmetric patch fractions / mismatch carriers refused.
+    asym = pfx.with_reactions(
+        pfx.divided(f=0.5, area_fraction=0.6, carriers={"K": 0.5, "M": 0.5})
+    )
+    with pytest.raises(ConfigError, match="asymmetric patch fractions or mismatch carriers"):
+        parse_spec(asym)
+
+    # 4. FR-89 saturable passive kinetics refused.
+    fr89_part = pfx.with_reactions(
+        pfx.divided(),
+        reactions=[
+            _fr89_reaction(
+                rid="sat",
+                sites={"cells": "all"},
+                reactants={"A": 1},
+                products={"B": 1},
+                saturation_mM={"A": 0.5, "B": 0.5},
+            )
+        ],
+        controls=[("sat", None, [(0.0, 1.0)])],
+    )
+    with pytest.raises(ConfigError, match=re.escape(sr.PASSIVE_SATURABLE_LAW)):
+        parse_spec(fr89_part)
+
+    # 5. Michaelis-Menten refused.
+    mm_part = pfx.with_reactions(
+        pfx.divided(),
+        reactions=[rfx.michaelis_menten("mm", {"cells": "all"}, "A", {"B": 1}, 1.0, 0.5)],
+        controls=[("mm", None, [(0.0, 1.0)])],
+    )
+    with pytest.raises(ConfigError, match="michaelis_menten"):
+        parse_spec(mm_part)
+
+    # 6. Templates refused.
+    templated = pfx.with_reactions(pfx.divided())
+    block(templated)["templates"] = [dict(template_id="T", multipliers={"supply": 1.0})]
+    with pytest.raises(ConfigError, match="templates are refused beside"):
+        parse_spec(templated)
+
+    # 7. initially_empty refused (finite outside node grounded through a standalone cell).
+    empty_raw = pfx.with_reactions(
+        pfx.divided(),
+        reactions=[rfx.mass_action("supply", {"cells": "all"}, {}, {"A": 1}, 0.4)],
+        controls=[("supply", None, [(0.0, 1.0)])],
+    )
+    bath = empty_raw["model"]["extracellular"][0]
+    scale = 1.0 / bath["volume_pL"]
+    cell_extra = copy.deepcopy(empty_raw["model"]["cells"][0])
+    cell_extra["id"] = "cell_extra"
+    empty_raw["model"]["cells"].append(cell_extra)
+    empty_raw["execution"]["capacity"] += 1
+    empty_raw["model"]["extracellular"].append(
+        dict(
+            id="ecs_empty",
+            volume_pL=1.0,
+            initial_amount_fmol={
+                **{k: v * scale for k, v in bath["initial_amount_fmol"].items()},
+                "A": 0.0,
+            },
+            fixed_charge_equivalent_fmol=bath["fixed_charge_equivalent_fmol"] * scale,
+            initial_charge_C=0.0,
+            reservoir=False,
+            boundary_potential_V=0.0,
+        )
+    )
+    empty_raw["execution"]["extracellular_capacity"] += 1
+    for pid, out_id in (("mem_extra_bath", bath["id"]), ("mem_extra_empty", "ecs_empty")):
+        patch_tpl = copy.deepcopy(empty_raw["model"]["membranes"][0])
+        patch_tpl.update(
+            id=pid,
+            inside="cell_extra",
+            outside=out_id,
+            permeability_m_per_s={s["id"]: 0.0 for s in empty_raw["model"]["species"]},
+            capacitance_F=1e-12,
+            pump=None,
+        )
+        empty_raw["model"]["membranes"].append(patch_tpl)
+        empty_raw["execution"]["membrane_capacity"] += 1
+        empty_raw["experiment"]["membrane_controls"].append(
+            dict(membrane_id=pid, schedule=[dict(time=0.0, availability=1.0)])
+        )
+    empty_raw["model"]["initially_empty"] = {"ecs_empty": ["A"]}
+    with pytest.raises(ConfigError, match="initially_empty"):
+        parse_spec(empty_raw)
+
+    # 8. Arrival labels refused beside partition + reactions.
+    labelled = pfx.with_reactions(pfx.divided())
+    labelled["model"]["operators"].append(
+        dict(
+            law=sr.LABELS_LAW,
+            species=[dict(id="A", labels=["base", "tag"], initial=[1.0, 0.0])],
+        )
+    )
+    labelled["experiment"]["label_arrivals"] = []
+    with pytest.raises(
+        ConfigError, match=f"{re.escape(sr.LABELS_LAW)}|closer|cannot run with|arrival labels"
+    ):
+        parse_spec(labelled)
+
+    # 9. Rapid proton buffer / rapid binding, rotors/transporters, and initially_empty second wall.
+    from types import SimpleNamespace
+
+    parsed_ok = parse_spec(pfx.with_reactions(pfx.divided()))
+    rxn_decl = next(d for o, d, _ in cs.entries(parsed_ok) if o.LAW_ID == LAW)
+    fake_empty = SimpleNamespace(
+        model=SimpleNamespace(
+            operators=parsed_ok.model.operators,
+            initially_empty=(("ecs_empty", ("A",)),),
+            kinds=(),
+        ),
+        experiment=parsed_ok.experiment,
+    )
+    with pytest.raises(ConfigError, match="initially_empty is refused beside"):
+        sr.check_partition_composition(fake_empty, rxn_decl)
+    for kind_id in ("cells.kind.rapid_proton_buffer@1", "cells.kind.transporter@1"):
+        fake_model = SimpleNamespace(
+            operators=parsed_ok.model.operators,
+            initially_empty=(),
+            kinds=((kind_id, SimpleNamespace()),),
+        )
+        fake_spec = SimpleNamespace(model=fake_model, experiment=parsed_ok.experiment)
+        with pytest.raises(ConfigError, match=re.escape(kind_id)):
+            sr.check_partition_composition(fake_spec, rxn_decl)
+
+    # 10. Other mask providers (insertion@2 / lumen@2) remain refused alongside partition.
+    cleft_rxn = pfx.with_reactions(pfx.cleft_divided())
+    with pytest.raises(ConfigError, match="reads outside_active as declared"):
+        parse_spec(cleft_rxn)

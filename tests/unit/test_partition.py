@@ -530,3 +530,163 @@ def test_the_lineage_records_the_division():
     ]
     assert math.isclose(sum(r["volume_fraction"] for r in kids), 1.0)
     assert partition.lineage(spec, declaration, schedule, np.array([0]))[0]["death_s"] is None
+
+
+def test_reactions_beside_a_partition_close_every_ledger_and_freeze_retired_slots():
+    """FR-90 (host, NumPy): cells.operator.local_species_reactions@1 beside
+    cells.operator.isopotential_partition@1 across driven mass-action, passive
+    cells.species_reaction.ideal_detailed_balance_mass_action@1, and mixed networks:
+    * pending daughters stay bitwise idle before birth and exempt from positivity refusal in
+      half_step while inactive;
+    * division halves increments cleanly and leaves parent reaction extents/accumulators intact;
+    * after retirement the parent's reaction fields and extents stay bitwise frozen while
+      daughters react cleanly;
+    * every ledger (local, outside, total, partition_material, energy) closes to < 1e-14 before,
+      at, and after the split, and observe zeroes rates/affinities on inactive cell routes;
+    * an idle partition (0 divisions) beside reactions is bitwise identical to reactions alone."""
+    from cells.operators import species_reactions as sr
+    from validation.tissue import species_reactions_fixtures as rfx
+
+    coulombs = ("charge", "electrode", "global_charge")
+
+    def assert_ledgers_close(model, state, p, label):
+        for name, value in model.balances(state, p).items():
+            worst = float(np.max(np.abs(np.asarray(value)), initial=0.0))
+            assert worst <= (1e-25 if name in coulombs else 1e-14), (label, name, worst)
+
+    # 1. Mixed driven + passive network through pre-split, division, and post-split half-steps.
+    spec, model, state, p = bind(fx.with_reactions(fx.divided()))
+    rxn_op = next(op for op in model.operators if op.LAW_ID == sr.LAW_ID)
+    values = fx.cs.control_values(spec, [0.0])
+    control = model.CONTROL_TYPE(*(np.asarray(v[0]) for v in values))
+    rows = np.asarray(p.reaction_rows)
+    parent_routes = np.asarray(p.reaction_route_node) == 0
+    daughter_routes = np.asarray(p.reaction_route_node) > 0
+
+    assert_ledgers_close(model, state, p, "row 0")
+    current = state
+    with np.errstate(divide="raise", invalid="raise", over="raise"):
+        for _ in range(2):
+            view = model.reader_view(rxn_op, p, current, xp=np)
+            current, ok = rxn_op.half_step(current, 0.5 * fx.DT, control, p, xp=np, view=view)
+            assert ok
+        assert_ledgers_close(model, current, p, "pre-split")
+
+        # Pending daughters (slots 1, 2) strictly idle bitwise before birth.
+        assert not np.asarray(current.amount_increment)[:, 1:].any()
+        assert not np.asarray(current.reaction_extent_fmol)[daughter_routes].any()
+        assert np.asarray(current.reaction_extent_fmol)[parent_routes].any()
+        for field in sr.CELL_FIELDS:
+            arr = np.asarray(getattr(current, field))
+            assert not arr[..., 1:].any(), field
+        assert float(np.asarray(current.reaction_dissipated_energy_pJ)[0]) > 0.0
+
+        # Positivity exemption while pending: perturb daughter to 0 amount; half_step passes.
+        perturbed_inc = np.asarray(current.amount_increment).copy()
+        perturbed_inc[rows, 1] = -np.asarray(p.amount_reference)[rows, 1]
+        perturbed = current._replace(amount_increment=perturbed_inc)
+        after_pert, ok_pert = rxn_op.half_step(
+            perturbed,
+            0.5 * fx.DT,
+            control,
+            p,
+            xp=np,
+            view=model.reader_view(rxn_op, p, perturbed, xp=np),
+        )
+        assert ok_pert
+        assert np.array_equal(
+            np.asarray(after_pert.amount_increment)[:, 1], perturbed_inc[:, 1]
+        )
+
+        # Observe before split: pending daughter routes report 0 rate and 0 affinity.
+        obs_pre = rxn_op.observe(
+            0, current, control, p, model.view(p, current, xp=np), model, spec
+        )
+        assert not obs_pre["reaction_rate_fmol_per_s"][daughter_routes].any()
+        assert not obs_pre["reaction_affinity_RT"][daughter_routes].any()
+        assert obs_pre["reaction_rate_fmol_per_s"][parent_routes].any()
+
+        # Snapshot pre-split parent reaction fields and divide.
+        pre_parent_extent = np.asarray(current.reaction_extent_fmol)[parent_routes].copy()
+        pre_parent_fields = {
+            f: np.asarray(getattr(current, f))[..., 0].copy() for f in sr.CELL_FIELDS
+        }
+        pre_parent_inc = np.asarray(current.amount_increment)[:, 0].copy()
+
+        born, ok = divide(model, current, p)
+        assert ok
+        assert_ledgers_close(model, born, p, "at split")
+        assert not np.asarray(born.amount_increment)[:, 0].any()
+        assert np.array_equal(np.asarray(born.amount_increment)[:, 1], 0.5 * pre_parent_inc)
+        assert np.array_equal(np.asarray(born.amount_increment)[:, 2], 0.5 * pre_parent_inc)
+        assert np.array_equal(
+            np.asarray(born.reaction_extent_fmol)[parent_routes], pre_parent_extent
+        )
+
+        # Post-split half-steps: parent stays bitwise frozen, daughters react equally.
+        post = born
+        for _ in range(2):
+            view = model.reader_view(rxn_op, p, post, xp=np)
+            post, ok = rxn_op.half_step(post, 0.5 * fx.DT, control, p, xp=np, view=view)
+            assert ok
+        assert_ledgers_close(model, post, p, "post-split")
+        assert not np.asarray(post.amount_increment)[:, 0].any()
+        assert np.array_equal(
+            np.asarray(post.reaction_extent_fmol)[parent_routes], pre_parent_extent
+        )
+        for field, expected in pre_parent_fields.items():
+            assert np.array_equal(np.asarray(getattr(post, field))[..., 0], expected), field
+        assert np.asarray(post.reaction_extent_fmol)[daughter_routes].any()
+        assert np.array_equal(
+            np.asarray(post.amount_increment)[:, 1], np.asarray(post.amount_increment)[:, 2]
+        )
+
+        # Observe after split: retired parent routes report 0 rate and 0 affinity; daughters active.
+        obs_post = rxn_op.observe(0, post, control, p, model.view(p, post, xp=np), model, spec)
+        assert not obs_post["reaction_rate_fmol_per_s"][parent_routes].any()
+        assert not obs_post["reaction_affinity_RT"][parent_routes].any()
+        assert obs_post["reaction_rate_fmol_per_s"][daughter_routes].any()
+
+    # 2. Pure passive-only and pure driven-only networks each close ledgers with zero work / heat.
+    for kind, rxns in (
+        ("passive", [rfx.passive("convert", {"cells": "all"}, {"A": 1}, {"B": 1}, 20.0)]),
+        ("driven", [rfx.mass_action("supply", {"cells": "all"}, {}, {"A": 1}, 0.4)]),
+    ):
+        s_k, m_k, st_k, p_k = bind(fx.with_reactions(fx.divided(), reactions=rxns))
+        op_k = next(op for op in m_k.operators if op.LAW_ID == sr.LAW_ID)
+        ctrl_k = m_k.CONTROL_TYPE(*(np.asarray(v[0]) for v in fx.cs.control_values(s_k, [0.0])))
+        st_k, ok = op_k.half_step(
+            st_k, 0.5 * fx.DT, ctrl_k, p_k, xp=np, view=m_k.reader_view(op_k, p_k, st_k, xp=np)
+        )
+        assert ok
+        st_k, ok = divide(m_k, st_k, p_k)
+        assert ok
+        st_k, ok = op_k.half_step(
+            st_k, 0.5 * fx.DT, ctrl_k, p_k, xp=np, view=m_k.reader_view(op_k, p_k, st_k, xp=np)
+        )
+        assert ok
+        assert_ledgers_close(m_k, st_k, p_k, f"{kind} post-split")
+        if kind == "passive":
+            assert not np.asarray(st_k.reaction_work_pJ).any()
+            assert (np.asarray(st_k.reaction_dissipated_energy_pJ) > 0).all()
+        else:
+            assert not np.asarray(st_k.reaction_dissipated_energy_pJ).any()
+            assert np.asarray(st_k.reaction_work_pJ).any()
+
+    # 3. Idle partition (0 divisions) + reactions is bitwise identical to reactions without it.
+    s_idle, m_idle, st_idle, p_idle = bind(fx.with_reactions(fx.without_divisions()))
+    s_plain, m_plain, st_plain, p_plain = bind(fx.with_reactions(fx.without_partition()))
+    op_idle = next(op for op in m_idle.operators if op.LAW_ID == sr.LAW_ID)
+    op_plain = next(op for op in m_plain.operators if op.LAW_ID == sr.LAW_ID)
+    c_idle = m_idle.CONTROL_TYPE(*(np.asarray(v[0]) for v in fx.cs.control_values(s_idle, [0.0])))
+    c_plain = m_plain.CONTROL_TYPE(
+        *(np.asarray(v[0]) for v in fx.cs.control_values(s_plain, [0.0]))
+    )
+    idle_view = m_idle.reader_view(op_idle, p_idle, st_idle, xp=np)
+    st_idle, ok1 = op_idle.half_step(st_idle, 0.5 * fx.DT, c_idle, p_idle, xp=np, view=idle_view)
+    st_plain, ok2 = op_plain.half_step(st_plain, 0.5 * fx.DT, c_plain, p_plain, xp=np)
+    assert ok1 and ok2
+    for name in type(st_plain)._fields:
+        assert np.array_equal(
+            np.asarray(getattr(st_idle, name)), np.asarray(getattr(st_plain, name))
+        ), name
