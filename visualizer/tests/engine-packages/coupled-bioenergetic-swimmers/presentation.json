@@ -1,0 +1,146 @@
+{
+ "format": "cells.presentation@3",
+ "schema_version": "3.0.0",
+ "says": "Opens on the 3D continuum field, body-medium solute exchange, body trails, and focal cell card.",
+ "opening": {
+  "time_s": 0.001,
+  "camera_preset_id": "overview",
+  "fields": [
+   {
+    "field_id": "field-conc-Sugar",
+    "drawn": [
+     "volume"
+    ]
+   }
+  ],
+  "run_ids": [
+   "coupled-swimmers"
+  ],
+  "centre_on": "cell_0",
+  "select": "cell_0",
+  "trails_of": "cell_0",
+  "colour_by": {
+   "track_id": "sampled-conc-Sugar"
+  },
+  "exchange": {
+   "track_id": "exchange-Sugar"
+  }
+ },
+ "charts": [
+  {
+   "chart_id": "sampled-primary",
+   "label": "Sampled concentration",
+   "kind": "line",
+   "series": [
+    {
+     "track_id": "sampled-conc-Sugar"
+    }
+   ]
+  },
+  {
+   "chart_id": "ph-trace",
+   "label": "Extracellular and intracellular pH",
+   "kind": "line",
+   "series": [
+    {
+     "track_id": "sampled-pH"
+    },
+    {
+     "track_id": "cell-pH"
+    }
+   ]
+  },
+  {
+   "chart_id": "membrane-voltage-chart",
+   "label": "Membrane potential",
+   "kind": "line",
+   "series": [
+    {
+     "track_id": "membrane-voltage"
+    }
+   ]
+  },
+  {
+   "chart_id": "rotor-speed-chart",
+   "label": "Rotor angular speed",
+   "kind": "line",
+   "series": [
+    {
+     "track_id": "rotor-speed"
+    }
+   ]
+  },
+  {
+   "chart_id": "rotor-direction-chart",
+   "label": "Rotor drive direction",
+   "kind": "strip",
+   "series": [
+    {
+     "track_id": "rotor-direction"
+    }
+   ]
+  },
+  {
+   "chart_id": "body-speed-chart",
+   "label": "Body swimming speed",
+   "kind": "line",
+   "series": [
+    {
+     "track_id": "body-speed"
+    }
+   ]
+  },
+  {
+   "chart_id": "overlap-sigma-chart",
+   "label": "Law A* overlap scale",
+   "kind": "line",
+   "series": [
+    {
+     "track_id": "stage-volume-scale"
+    }
+   ]
+  }
+ ],
+ "camera_presets": [
+  {
+   "preset_id": "overview",
+   "label": "3D chamber overview",
+   "frame_id": "world",
+   "position": [
+    10.42159012611179,
+    -7.895453501482384,
+    9.009279563550024
+   ],
+   "target": [
+    3.0,
+    2.0,
+    2.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "preset_id": "top-xy",
+   "label": "Top XY view",
+   "frame_id": "world",
+   "position": [
+    3.0,
+    2.0,
+    15.193938001976514
+   ],
+   "target": [
+    3.0,
+    2.0,
+    2.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ]
+  }
+ ]
+}

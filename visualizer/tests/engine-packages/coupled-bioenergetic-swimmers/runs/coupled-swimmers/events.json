@@ -1,0 +1,1108 @@
+{
+ "run_id": "coupled-swimmers",
+ "events": [
+  {
+   "event_id": "port-update-1",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0001,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-2",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0002,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-3",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.00030000000000000003,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-4",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0004,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-5",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0005,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "control-set-6",
+   "kind": "cells.control_set",
+   "label": "Rotor control update (rot_a_0)",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0005,
+    "sequence": 1
+   },
+   "entity_ids": [
+    "rot_a_0"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.rotor_controls",
+    "says": "Live rotor control update staged on the session."
+   },
+   "state_change": {
+    "rot_a_0": {
+     "direction": {
+      "from": 1,
+      "to": -1
+     }
+    }
+   },
+   "continuity": [
+    {
+     "track_id": "rotor-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "rotor-direction",
+     "continuous": false
+    },
+    {
+     "track_id": "body-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "body-velocity",
+     "continuous": false
+    },
+    {
+     "track_id": "body-viscous-power",
+     "continuous": false
+    },
+    {
+     "track_id": "rot_a_0-angle",
+     "continuous": true
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "control-set-7",
+   "kind": "cells.control_set",
+   "label": "Rotor control update (rot_a_1)",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.00055,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "rot_a_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.rotor_controls",
+    "says": "Live rotor control update staged on the session."
+   },
+   "state_change": {
+    "rot_a_1": {
+     "direction": {
+      "from": 1,
+      "to": -1
+     }
+    }
+   },
+   "continuity": [
+    {
+     "track_id": "rotor-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "rotor-direction",
+     "continuous": false
+    },
+    {
+     "track_id": "body-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "body-velocity",
+     "continuous": false
+    },
+    {
+     "track_id": "body-viscous-power",
+     "continuous": false
+    },
+    {
+     "track_id": "rot_a_1-angle",
+     "continuous": true
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-8",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0006000000000000001,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "control-set-9",
+   "kind": "cells.control_set",
+   "label": "Rotor control update (rot_a_0, rot_a_1)",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0006000000000000001,
+    "sequence": 1
+   },
+   "entity_ids": [
+    "rot_a_0",
+    "rot_a_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.rotor_controls",
+    "says": "Live rotor control update staged on the session."
+   },
+   "state_change": {
+    "rot_a_0": {
+     "direction": {
+      "from": -1,
+      "to": 1
+     }
+    },
+    "rot_a_1": {
+     "direction": {
+      "from": -1,
+      "to": 1
+     }
+    }
+   },
+   "continuity": [
+    {
+     "track_id": "rotor-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "rotor-direction",
+     "continuous": false
+    },
+    {
+     "track_id": "body-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "body-velocity",
+     "continuous": false
+    },
+    {
+     "track_id": "body-viscous-power",
+     "continuous": false
+    },
+    {
+     "track_id": "rot_a_0-angle",
+     "continuous": true
+    },
+    {
+     "track_id": "rot_a_1-angle",
+     "continuous": true
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "wrap-10",
+   "kind": "continuum.periodic_wrap",
+   "label": "Periodic wrap of p_0",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0007,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0"
+   ],
+   "origin": {
+    "kind": "simulated",
+    "provider_ref": "cells.operator.continuum_field_exchange@1",
+    "says": "Periodic domain boundary crossing recorded by host boundary mapping."
+   },
+   "state_change": {
+    "port_id": "p_0",
+    "wrap_increments": [
+     0,
+     1,
+     0
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "reflect-11",
+   "kind": "continuum.wall_reflection",
+   "label": "Wall reflection of p_1",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0008,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "simulated",
+    "provider_ref": "cells.operator.continuum_field_exchange@1",
+    "says": "Reflecting box boundary contact recorded by host boundary mapping."
+   },
+   "state_change": {
+    "port_id": "p_1",
+    "reflection_increments": [
+     1,
+     0,
+     0
+    ],
+    "clamped_axes": [
+     false,
+     false,
+     false
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-12",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0009000000000000001,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "control-set-13",
+   "kind": "cells.control_set",
+   "label": "Rotor control update (rot_a_1)",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0009000000000000001,
+    "sequence": 1
+   },
+   "entity_ids": [
+    "rot_a_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.rotor_controls",
+    "says": "Live rotor control update staged on the session."
+   },
+   "state_change": {
+    "rot_a_1": {
+     "direction": {
+      "from": 1,
+      "to": -1
+     }
+    }
+   },
+   "continuity": [
+    {
+     "track_id": "rotor-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "rotor-direction",
+     "continuous": false
+    },
+    {
+     "track_id": "body-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "body-velocity",
+     "continuous": false
+    },
+    {
+     "track_id": "body-viscous-power",
+     "continuous": false
+    },
+    {
+     "track_id": "rot_a_1-angle",
+     "continuous": true
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-14",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.001,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "control-set-15",
+   "kind": "cells.control_set",
+   "label": "Rotor control update (rot_a_1)",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.001,
+    "sequence": 1
+   },
+   "entity_ids": [
+    "rot_a_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.rotor_controls",
+    "says": "Live rotor control update staged on the session."
+   },
+   "state_change": {
+    "rot_a_1": {
+     "direction": {
+      "from": -1,
+      "to": 1
+     }
+    }
+   },
+   "continuity": [
+    {
+     "track_id": "rotor-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "rotor-direction",
+     "continuous": false
+    },
+    {
+     "track_id": "body-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "body-velocity",
+     "continuous": false
+    },
+    {
+     "track_id": "body-viscous-power",
+     "continuous": false
+    },
+    {
+     "track_id": "rot_a_1-angle",
+     "continuous": true
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-16",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0011,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-17",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0012000000000000001,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-18",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0013000000000000002,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "control-set-19",
+   "kind": "cells.control_set",
+   "label": "Rotor control update (rot_a_0)",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0013000000000000002,
+    "sequence": 1
+   },
+   "entity_ids": [
+    "rot_a_0"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.rotor_controls",
+    "says": "Live rotor control update staged on the session."
+   },
+   "state_change": {
+    "rot_a_0": {
+     "direction": {
+      "from": 1,
+      "to": -1
+     }
+    }
+   },
+   "continuity": [
+    {
+     "track_id": "rotor-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "rotor-direction",
+     "continuous": false
+    },
+    {
+     "track_id": "body-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "body-velocity",
+     "continuous": false
+    },
+    {
+     "track_id": "body-viscous-power",
+     "continuous": false
+    },
+    {
+     "track_id": "rot_a_0-angle",
+     "continuous": true
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-20",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0014,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "control-set-21",
+   "kind": "cells.control_set",
+   "label": "Rotor control update (rot_a_0)",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0014,
+    "sequence": 1
+   },
+   "entity_ids": [
+    "rot_a_0"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.rotor_controls",
+    "says": "Live rotor control update staged on the session."
+   },
+   "state_change": {
+    "rot_a_0": {
+     "direction": {
+      "from": -1,
+      "to": 1
+     }
+    }
+   },
+   "continuity": [
+    {
+     "track_id": "rotor-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "rotor-direction",
+     "continuous": false
+    },
+    {
+     "track_id": "body-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "body-velocity",
+     "continuous": false
+    },
+    {
+     "track_id": "body-viscous-power",
+     "continuous": false
+    },
+    {
+     "track_id": "rot_a_0-angle",
+     "continuous": true
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-22",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0015,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-23",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0016,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "control-set-24",
+   "kind": "cells.control_set",
+   "label": "Rotor control update (rot_a_1)",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0016,
+    "sequence": 1
+   },
+   "entity_ids": [
+    "rot_a_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.rotor_controls",
+    "says": "Live rotor control update staged on the session."
+   },
+   "state_change": {
+    "rot_a_1": {
+     "direction": {
+      "from": 1,
+      "to": -1
+     }
+    }
+   },
+   "continuity": [
+    {
+     "track_id": "rotor-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "rotor-direction",
+     "continuous": false
+    },
+    {
+     "track_id": "body-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "body-velocity",
+     "continuous": false
+    },
+    {
+     "track_id": "body-viscous-power",
+     "continuous": false
+    },
+    {
+     "track_id": "rot_a_1-angle",
+     "continuous": true
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-25",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0017000000000000001,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "control-set-26",
+   "kind": "cells.control_set",
+   "label": "Rotor control update (rot_a_1)",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0017000000000000001,
+    "sequence": 1
+   },
+   "entity_ids": [
+    "rot_a_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.rotor_controls",
+    "says": "Live rotor control update staged on the session."
+   },
+   "state_change": {
+    "rot_a_1": {
+     "direction": {
+      "from": -1,
+      "to": 1
+     }
+    }
+   },
+   "continuity": [
+    {
+     "track_id": "rotor-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "rotor-direction",
+     "continuous": false
+    },
+    {
+     "track_id": "body-speed",
+     "continuous": false
+    },
+    {
+     "track_id": "body-velocity",
+     "continuous": false
+    },
+    {
+     "track_id": "body-viscous-power",
+     "continuous": false
+    },
+    {
+     "track_id": "rot_a_1-angle",
+     "continuous": true
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-27",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0018000000000000002,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  },
+  {
+   "event_id": "port-update-28",
+   "kind": "continuum.port_update",
+   "label": "Port position update",
+   "timing": {
+    "kind": "exact",
+    "time_s": 0.0019,
+    "sequence": 0
+   },
+   "entity_ids": [
+    "cell_0",
+    "cell_1"
+   ],
+   "origin": {
+    "kind": "prescribed",
+    "provider_ref": "experiment.continuum_field_trajectories",
+    "says": "Discrete port position update staged on the continuum domain."
+   },
+   "state_change": {
+    "port_ids": [
+     "p_0",
+     "p_1"
+    ]
+   },
+   "continuity": [
+    {
+     "track_id": "cell-pose",
+     "continuous": false
+    }
+   ],
+   "source_resolution_s": 5e-05
+  }
+ ]
+}

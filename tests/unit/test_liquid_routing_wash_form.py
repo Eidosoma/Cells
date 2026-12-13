@@ -114,6 +114,19 @@ def _internalising(raw):
     )  # fmt: skip
 
 
+def _with_well_flow(raw, rate=1.0):
+    """Add a balanced flow buffer -> well -> collector_k to a router-side well definition."""
+    out = copy.deepcopy(raw)
+    router = next(o for o in out["model"]["operators"] if o["law"] == lr.LAW_ID)
+    router["collectors"].append("collector_k")
+    router["links"].append({"from": "well", "to": "collector_k"})
+    out["experiment"][lr.FLOWS_KEY] = [
+        {"from": "buffer", "to": "well", "schedule": [dict(time=0.0, rate_pL_per_s=rate)]},
+        {"from": "well", "to": "collector_k", "schedule": [dict(time=0.0, rate_pL_per_s=rate)]},
+    ]
+    return out
+
+
 def _event(time=T_E, fraction=0.5, buffer=None, node="well"):
     return (time, node, fraction, {S: wfx.TRACE_mM} if buffer is None else buffer)
 
@@ -295,7 +308,7 @@ REFUSALS = {
         "by cells.kind.passive_routes@1 \\(cells.route.passive_neutral_permeation@1\\)",
     ),
     "a ligand internalised across the surface": (
-        lambda: washed(changed(wfx.well(), _internalising)),
+        lambda: _with_well_flow(washed(changed(wfx.well(), _internalising))),
         "by cells.operator.site_occupancy@1's internalisation specimen_sites",
     ),
     # D327, the fail-open fix: amendment T's export and outside degradation, each by name.
@@ -980,3 +993,490 @@ def test_exact_zero_neutral_inlet_balanced_partial_wash_and_sterile_rows():
     gpu["execution"]["backend"] = "gpu"
     with pytest.raises(ConfigError, match="cpu backend only"):
         parse_spec(gpu)
+
+
+# -------------------------------------------------------- FR-91: replacement + site internalisation
+
+FR91_V_WELL = 100.0  # pL
+FR91_V_CELL = 10.0  # pL
+FR91_CAPACITY = 0.05  # fmol
+FR91_K_ON = 2000.0  # per mM per s
+FR91_K_OFF = 2.0  # per s (K_d = 1e-3 mM)
+FR91_K_INT = 3.0  # per s
+FR91_TRACE_mM = 1e-12  # <= 1e-6 * K_d
+
+
+def fr91_world(
+    *,
+    c0_mM=2e-3,
+    c_cell_mM=1e-6,
+    theta0=0.6,
+    c_in_mM=1e-7,
+    fraction=0.9,
+    use_volume_pL=False,
+    t_ev=0.05,
+    dt=0.01,
+    end=0.10,
+    k_int=FR91_K_INT,
+    router_first=False,
+    include_router=True,
+    events=None,
+):
+    """Minimal FR-91 world: 1 cell, 1 finite well, 1 outward patch site population with binding
+    and internalisation, and events-only instantaneous equal-volume liquid replacement."""
+    from validation.tissue import site_occupancy_fixtures as sfx
+
+    raw = fx.world(
+        cells=(("specimen", FR91_V_CELL),),
+        nodes=(("well", FR91_V_WELL),),
+        baths=("bath",),
+        contacts=(("specimen_face", "specimen", "well"),),
+        faces=(),
+        dt=dt,
+        end=end,
+        observation_times=[round(k * dt, 12) for k in range(round(end / dt) + 1)],
+        trace_mM=FR91_TRACE_mM,
+        concentrations_mM={"well": c0_mM, "specimen": c_cell_mM},
+    )
+    pop = sfx.population(
+        "specimen_sites",
+        patch="specimen_face",
+        face="outside",
+        copies=FR91_CAPACITY * so.SITES_PER_FMOL,
+        sites_per_copy=1,
+        alpha=1.0,
+        k_on=FR91_K_ON,
+        k_off=FR91_K_OFF,
+        theta0=theta0,
+        k_int=k_int,
+        unit="specimen_site",
+    )
+    raw = sfx.with_site_occupancy(raw, [pop], ligands=[sfx.ligand(trace_mM=FR91_TRACE_mM)])
+    if not include_router:
+        return raw
+    router_block = dict(
+        law=lr.LAW_ID,
+        nodes=["well"],
+        inlets=["buffer"],
+        sinks=["sample"],
+        collectors=[],
+        links=[{"from": "well", "to": "sample"}, {"from": "buffer", "to": "well"}],
+        ions=lr.IONS_SAME,
+    )
+    if router_first:
+        raw["model"]["operators"].insert(0, router_block)
+    else:
+        raw["model"]["operators"].append(router_block)
+    raw["experiment"][lr.INLETS_KEY] = [
+        dict(inlet="buffer", species=S, schedule=[dict(time=0.0, concentration_mM=c_in_mM)])
+    ]
+    raw["experiment"][lr.FLOWS_KEY] = []
+    if events is None:
+        portion_amt = (
+            {"volume_pL": fraction * FR91_V_WELL} if use_volume_pL else {"fraction": fraction}
+        )
+        raw["experiment"][lr.EVENTS_KEY] = [
+            dict(
+                time=t_ev,
+                portions=[
+                    {"from": "well", "to": "sample", **portion_amt},
+                    {"from": "buffer", "to": "well", **portion_amt},
+                ],
+            )
+        ]
+    else:
+        raw["experiment"][lr.EVENTS_KEY] = list(events)
+    return raw
+
+
+def fr91_ode_reference(
+    times, *, c0_mM, c_cell_mM, theta0, c_in_mM, fraction, t_ev, k_int=FR91_K_INT
+):
+    """Independent SciPy DOP853 reference for (n_well, B, n_cell) with instantaneous equal-volume
+    replacement of free solute at t_ev preserving B and n_cell."""
+    from scipy.integrate import solve_ivp
+
+    def rhs(_t, y):
+        n_w, b, _n_c = y
+        r = FR91_CAPACITY - b
+        j = FR91_K_ON * (n_w / FR91_V_WELL) * r - FR91_K_OFF * b
+        u = k_int * b
+        return (-j, j - u, u)
+
+    times = np.asarray(times, dtype=float)
+    y0 = np.array([c0_mM * FR91_V_WELL, theta0 * FR91_CAPACITY, c_cell_mM * FR91_V_CELL])
+    pre_mask = times <= t_ev
+    pre_times = times[pre_mask]
+    sol_pre = solve_ivp(
+        rhs, (0.0, t_ev), y0, method="DOP853", t_eval=pre_times, rtol=1e-12, atol=1e-15
+    )
+    assert sol_pre.success
+    y_ev_minus = sol_pre.y[:, -1] if pre_times[-1] == t_ev else solve_ivp(
+        rhs, (0.0, t_ev), y0, method="DOP853", rtol=1e-12, atol=1e-15
+    ).y[:, -1]
+    y_ev_plus = np.array(
+        [
+            (1.0 - fraction) * y_ev_minus[0] + fraction * FR91_V_WELL * c_in_mM,
+            y_ev_minus[1],
+            y_ev_minus[2],
+        ]
+    )
+    post_mask = times > t_ev
+    post_times = times[post_mask]
+    out = np.empty((times.size, 3), dtype=float)
+    out[pre_mask] = sol_pre.y.T
+    if post_times.size:
+        sol_post = solve_ivp(
+            rhs,
+            (t_ev, float(times[-1])),
+            y_ev_plus,
+            method="DOP853",
+            t_eval=post_times,
+            rtol=1e-12,
+            atol=1e-15,
+        )
+        assert sol_post.success
+        out[post_mask] = sol_post.y.T
+    return out
+
+
+def _fr91_numpy_rollout(raw):
+    """Pure-NumPy step-by-step rollout (event + Strang site half-steps; zero ion/inner flux)."""
+    spec = parse_spec(raw)
+    model = get_model(spec.model)
+    state, p = model.initial_values(spec)
+    dt, end = spec.execution.dt, spec.experiment.end_time
+    n_steps = round(end / dt)
+    times = np.array([round(k * dt, 12) for k in range(n_steps + 1)], dtype=float)
+    controls = cs.control_values(spec, times[:-1])
+    router_op = next((op for op in model.events if op.LAW_ID == lr.LAW_ID), None)
+    site_op = next(op for op in model.splits if op.LAW_ID == so.LAW_ID)
+    rows = [state]
+    pre_post_event = None
+    for step_idx in range(n_steps):
+        ctrl = model.CONTROL_TYPE(*(v[step_idx] for v in controls))
+        before = state
+        if router_op is not None:
+            after_ev, ok = router_op.event(before, ctrl, p, xp=np)
+            assert ok is None or bool(ok)
+            if int(after_ev.routing_events_applied[0]) != int(before.routing_events_applied[0]):
+                pre_post_event = (before, after_ev)
+            state = after_ev
+        state, ok = site_op.half_step(state, 0.5 * dt, ctrl, p, xp=np)
+        assert bool(ok)
+        state, ok = site_op.half_step(state, 0.5 * dt, ctrl, p, xp=np)
+        assert bool(ok)
+        rows.append(state)
+    history = model.STATE_TYPE(
+        *(
+            np.stack([np.asarray(getattr(r, f)) for r in rows])
+            for f in model.STATE_TYPE._fields
+        )
+    )
+    return spec, model, p, times, history, pre_post_event
+
+
+def test_fr91_equal_volume_replacement_with_site_internalisation_host_and_refusals():
+    """FR-91 host qualification (NumPy + SciPy ODE reference, no compiled worlds):
+    1. Wash-down (partial f=0.9 & full f=1.0) and step-up replacement with active outward
+       cells.operator.site_occupancy@1 internalisation: bit-for-bit preservation of bound sites,
+       internalised material, intracellular stock, and ions across the replacement instant; clean
+       post-event dissociation/uptake & continued internalisation; < 1e-12 material and energy
+       closure at every step; independent SciPy DOP853 ODE agreement before and after t_ev (and
+       dt/2 order); round-trip, operator-order invariance, equal-volume volume_pL form, and
+       multi-site well.
+    2. Fail-closed planted refusals: flows, cells.operator.neutral_arrival_labels@1 (both orders),
+       charged ligand, unbalanced portions, compartment node, collector link, node-to-node link,
+       touching face (even under exact heat), and multi-inlet split.
+    3. D148 static-absence check on existing binding-only liquid_routing and internalising
+       site_occupancy worlds."""
+    # 1. Wash-down (f=0.9 and f=1.0), step-up (f=0.9), and volume_pL equal-volume form.
+    cases = (
+        dict(name="wash_down", c0_mM=2e-3, theta0=0.6, c_in_mM=1e-7, fraction=0.9),
+        dict(name="wash_down_full", c0_mM=2e-3, theta0=0.6, c_in_mM=1e-7, fraction=1.0),
+        dict(name="step_up", c0_mM=5e-5, theta0=0.05, c_in_mM=5e-3, fraction=0.9),
+        dict(
+            name="wash_down_vol",
+            c0_mM=2e-3,
+            theta0=0.6,
+            c_in_mM=1e-7,
+            fraction=0.9,
+            use_volume_pL=True,
+        ),
+    )
+    results = {}
+    for cfg in cases:
+        name = cfg.pop("name")
+        raw = fr91_world(**cfg)
+        spec, model, p, times, history, pre_post = _fr91_numpy_rollout(raw)
+        assert parse_spec(cs.to_dict(spec)) == spec, name
+        # Host checks on every accepted row (domain, @3 ledgers, site + routing own ledgers).
+        model.check_values(history, spec, steps=np.arange(times.size))
+        s_idx = list(spec.model.species_ids).index(S)
+        w_idx = [c.id for c in spec.model.extracellular].index("well")
+        c_idx = [c.id for c in spec.model.cells].index("specimen")
+        # Exact bit-for-bit preservation of site state, cell stock, and ions across t_ev.
+        before_ev, after_ev = pre_post
+        for field in so.STATE_AXES:
+            assert (
+                np.asarray(getattr(after_ev, field)).tobytes()
+                == np.asarray(getattr(before_ev, field)).tobytes()
+            ), (name, field)
+        assert (
+            np.asarray(after_ev.amount_increment).tobytes()
+            == np.asarray(before_ev.amount_increment).tobytes()
+        ), name
+        for i, z in enumerate(spec.model.valence):
+            if z != 0:
+                assert float(after_ev.extracellular_amount_increment[i, w_idx]) == float(
+                    before_ev.extracellular_amount_increment[i, w_idx]
+                ), (name, i)
+        # Material conservation & energy closure at EVERY step.
+        n_free = float(p.extracellular_amount_reference[s_idx, w_idx]) + np.asarray(
+            history.extracellular_amount_increment
+        )[:, s_idx, w_idx]
+        n_cell = float(p.amount_reference[s_idx, c_idx]) + np.asarray(
+            history.amount_increment
+        )[:, s_idx, c_idx]
+        bound = float(p.site_bound_anchor_fmol[0]) + np.asarray(
+            history.site_bound_increment_fmol
+        )[:, 0]
+        free_sites = float(p.site_free_anchor_fmol[0]) + np.asarray(
+            history.site_free_increment_fmol
+        )[:, 0]
+        internalised = np.asarray(history.site_internalised_fmol)[:, 0]
+        bound_net = np.asarray(history.site_bound_net_fmol)[:, 0]
+        sink = np.asarray(history.routing_sink_fmol)[:, s_idx, 0]
+        inlet = np.asarray(history.routing_inlet_supplied_fmol)[:, s_idx, 0]
+        assert np.max(np.abs(free_sites + bound - FR91_CAPACITY)) <= 1e-15, name
+        total = n_free + bound + n_cell + sink - inlet
+        assert np.max(np.abs(total - total[0])) <= 1e-12, name
+        for k in range(times.size):
+            row = model.STATE_TYPE(*(getattr(history, f)[k] for f in model.STATE_TYPE._fields))
+            res, lim, _ = energy(spec, model, row, p, steps=max(k, 1))
+            assert abs(res) <= lim and abs(res) <= 1e-12, (name, k, res, lim)
+        # Non-vacuous energy check: omitting site_work or routing energy term breaks the ledger.
+        last_row = model.STATE_TYPE(*(getattr(history, f)[-1] for f in model.STATE_TYPE._fields))
+        res_last, lim_last, own_routing = energy(spec, model, last_row, p, steps=times.size - 1)
+        assert abs(res_last - own_routing) > 100.0 * lim_last, name
+        assert abs(res_last + float(last_row.site_work_pJ[0])) > 10.0 * lim_last, name
+        # Independent SciPy ODE reference comparison before and after t_ev.
+        ref_cfg = {k: v for k, v in cfg.items() if k != "use_volume_pL"}
+        ref = fr91_ode_reference(times, c_cell_mM=1e-6, t_ev=0.05, **ref_cfg)
+        got = np.column_stack([n_free, bound, n_cell])
+        assert np.max(np.abs(got - ref)) <= 5e-7, (name, np.max(np.abs(got - ref)))
+        # Post-event physics: internalisation continues; wash-down dissociates, step-up binds.
+        k_ev = int(np.flatnonzero(times == 0.05)[0])
+        assert internalised[k_ev] > 0.0 and internalised[-1] > internalised[k_ev], name
+        assert n_cell[-1] > n_cell[k_ev] > n_cell[0], name
+        if name.startswith("wash_down"):
+            assert n_free[k_ev + 1] < 0.25 * n_free[k_ev], name
+            assert bound_net[-1] < bound_net[k_ev], name  # Net dissociation after wash-down.
+        else:
+            assert n_free[k_ev + 1] > 20.0 * n_free[k_ev], name
+            assert bound[-1] > bound[k_ev] and bound_net[-1] > bound_net[k_ev], name
+        results[name] = (got, history)
+
+    # Equal-volume volume_pL form matches fraction wash-form on physical trajectories.
+    np.testing.assert_allclose(
+        results["wash_down_vol"][0], results["wash_down"][0], rtol=1e-14, atol=1e-15
+    )
+
+    # dt/2 convergence against SciPy ODE reference (SSPRK(3,3) is 3rd-order -> ~8x error drop).
+    _, _, p_half, times_half, hist_half, _ = _fr91_numpy_rollout(
+        fr91_world(c0_mM=2e-3, theta0=0.6, c_in_mM=1e-7, fraction=0.9, dt=0.005)
+    )
+    ref_half = fr91_ode_reference(
+        times_half, c0_mM=2e-3, c_cell_mM=1e-6, theta0=0.6, c_in_mM=1e-7, fraction=0.9, t_ev=0.05
+    )
+    ref_coarse = fr91_ode_reference(
+        np.linspace(0.0, 0.10, 11),
+        c0_mM=2e-3,
+        c_cell_mM=1e-6,
+        theta0=0.6,
+        c_in_mM=1e-7,
+        fraction=0.9,
+        t_ev=0.05,
+    )
+    s_idx_h = list(parse_spec(fr91_world()).model.species_ids).index(S)
+    w_idx_h = [c.id for c in parse_spec(fr91_world()).model.extracellular].index("well")
+    c_idx_h = [c.id for c in parse_spec(fr91_world()).model.cells].index("specimen")
+    got_half = np.column_stack(
+        [
+            float(p_half.extracellular_amount_reference[s_idx_h, w_idx_h])
+            + np.asarray(hist_half.extracellular_amount_increment)[:, s_idx_h, w_idx_h],
+            float(p_half.site_bound_anchor_fmol[0])
+            + np.asarray(hist_half.site_bound_increment_fmol)[:, 0],
+            float(p_half.amount_reference[s_idx_h, c_idx_h])
+            + np.asarray(hist_half.amount_increment)[:, s_idx_h, c_idx_h],
+        ]
+    )
+    err_coarse = float(np.max(np.abs(results["wash_down"][0] - ref_coarse)))
+    err_half = float(np.max(np.abs(got_half - ref_half)))
+    assert err_half < err_coarse / 6.0, (err_coarse, err_half)
+
+    # Operator declaration order invariance: [router, sites] == [sites, router] bit for bit.
+    _, _, _, _, hist_rf, _ = _fr91_numpy_rollout(fr91_world(router_first=True))
+    for field in results["wash_down"][1]._fields:
+        assert (
+            np.asarray(getattr(hist_rf, field)).tobytes()
+            == np.asarray(getattr(results["wash_down"][1], field)).tobytes()
+        ), field
+
+    # Multi-population review well (internalising specimen_sites + binding-only wall_sites).
+    spec_w, model_w, p_w, times_w, hist_w, _ = _fr91_numpy_rollout(
+        washed(changed(wfx.well(dt=0.01, end=0.04), _internalising), events=[_event(time=0.02)])
+    )
+    model_w.check_values(hist_w, spec_w, steps=np.arange(times_w.size))
+    assert float(hist_w.site_internalised_fmol[-1, 0]) > 0.0
+    assert float(hist_w.site_internalised_fmol[-1, 1]) == 0.0
+
+    # 2. Planted refusals outside FR-91 qualified scope (fail closed).
+    # (a) Flows + outward internalisation -> lr.SURFACE.
+    with pytest.raises(ConfigError) as refused:
+        parse_spec(_with_well_flow(fr91_world(), rate=0.1))
+    assert lr.refusal_name(str(refused.value)) == lr.SURFACE
+
+    # (b) cells.operator.neutral_arrival_labels@1 + outward internalisation -> refused in BOTH
+    #     operator orders, even when labelling a second un-bound species Q.
+    from cells.registry.inventory_species import add_inventory_species
+
+    for router_first in (False, True):
+        labelled_s = _labelled(fr91_world(router_first=router_first), [S])
+        with pytest.raises(ConfigError):
+            parse_spec(labelled_s)
+        with_q = add_inventory_species(
+            fr91_world(router_first=router_first),
+            "Q",
+            trace_mM=1e-9,
+            diffusivity_m2_per_s=1e-10,
+            floor_fmol=1e-20,
+        )
+        with_q["experiment"][lr.INLETS_KEY].append(
+            dict(inlet="buffer", species="Q", schedule=[dict(time=0.0, concentration_mM=1e-9)])
+        )
+        labelled_q = _labelled(with_q, ["Q"])
+        with pytest.raises(ConfigError):
+            parse_spec(labelled_q)
+
+    # (c) Charged ligand in site_occupancy -> refused.
+    charged_raw = copy.deepcopy(fr91_world())
+    sites_op = next(o for o in charged_raw["model"]["operators"] if o["law"] == so.LAW_ID)
+    sites_op["species"][0]["id"] = "K"
+    sites_op["populations"][0]["ligand"] = "K"
+    with pytest.raises(ConfigError, match="neutral species only"):
+        parse_spec(charged_raw)
+
+    # (d) Unbalanced / non-equal-volume portions -> lr.UNBALANCED.
+    unbal = copy.deepcopy(fr91_world())
+    unbal["experiment"][lr.EVENTS_KEY][0]["portions"][1]["fraction"] = 0.5
+    with pytest.raises(ConfigError) as refused:
+        parse_spec(unbal)
+    assert lr.refusal_name(str(refused.value)) == lr.UNBALANCED
+
+    # (e) Compartment node -> refused (lr.COMPARTMENT_NODE when router runs first, site_occupancy
+    #     internalisation-from-compartment refusal when site_occupancy runs first).
+    comp = cfx.with_compartments(
+        fr91_world(router_first=True),
+        [cfx.compartment("endosome", node="well", patch="specimen_face", owner="specimen")],
+    )
+    with pytest.raises(ConfigError) as refused:
+        parse_spec(comp)
+    assert lr.refusal_name(str(refused.value)) == lr.COMPARTMENT_NODE
+    comp_sites_first = cfx.with_compartments(
+        fr91_world(router_first=False),
+        [cfx.compartment("endosome", node="well", patch="specimen_face", owner="specimen")],
+    )
+    with pytest.raises(ConfigError, match="internalises from compartment"):
+        parse_spec(comp_sites_first)
+
+    # (f) Collector link touching internalising node (events-only, no flows) -> lr.SURFACE.
+    col = copy.deepcopy(fr91_world())
+    col_op = next(o for o in col["model"]["operators"] if o["law"] == lr.LAW_ID)
+    col_op["sinks"] = []
+    col_op["collectors"] = ["sample_col"]
+    col_op["links"] = [{"from": "well", "to": "sample_col"}, {"from": "buffer", "to": "well"}]
+    col["experiment"][lr.EVENTS_KEY][0]["portions"][0]["to"] = "sample_col"
+    with pytest.raises(ConfigError) as refused:
+        parse_spec(col)
+    assert lr.refusal_name(str(refused.value)) == lr.SURFACE
+
+    # (g) Node-to-node link touching internalising node (events-only) -> lr.SURFACE.
+    n2n = _second_well(fr91_world())
+    n2n_op = next(o for o in n2n["model"]["operators"] if o["law"] == lr.LAW_ID)
+    n2n_op["nodes"] = ["well", "well_2"]
+    n2n_op["links"] = [
+        {"from": "buffer", "to": "well"},
+        {"from": "well", "to": "well_2"},
+        {"from": "well_2", "to": "sample"},
+    ]
+    n2n["experiment"][lr.EVENTS_KEY] = [
+        dict(
+            time=0.05,
+            portions=[
+                {"from": "buffer", "to": "well", "fraction": 0.5},
+                {"from": "well", "to": "well_2", "fraction": 0.5},
+                {"from": "well_2", "to": "sample", "fraction": 0.5},
+            ],
+        )
+    ]
+    with pytest.raises(ConfigError) as refused:
+        parse_spec(n2n)
+    assert lr.refusal_name(str(refused.value)) == lr.SURFACE
+
+    # (h) Diffusive face touching internalising node (even under exact heat) -> lr.SURFACE.
+    faced = _second_well(fr91_world())
+    faced["model"]["faces"] = [
+        dict(
+            id="face_w",
+            sender="well",
+            receiver="well_2",
+            area_m2=1e-11,
+            length_m=1e-5,
+            diffusivity_m2_per_s={
+                s["id"]: (1e-10 if s["id"] == S else 0.0) for s in faced["model"]["species"]
+            },
+            law="cells.route.logmean_electrodiffusion@1",
+        )
+    ]
+    faced["execution"]["face_capacity"] = 1
+    faced["model"]["heat_bookings"] = {"faces": lr.EXACT_HEAT}
+    with pytest.raises(ConfigError) as refused:
+        parse_spec(faced)
+    assert lr.refusal_name(str(refused.value)) == lr.SURFACE
+
+    # (i) Multi-inlet split into internalising node (events-only) -> lr.SURFACE.
+    split_in = copy.deepcopy(fr91_world())
+    s_op = next(o for o in split_in["model"]["operators"] if o["law"] == lr.LAW_ID)
+    s_op["inlets"] = ["buffer", "buffer_2"]
+    s_op["links"].append({"from": "buffer_2", "to": "well"})
+    split_in["experiment"][lr.INLETS_KEY].append(
+        dict(inlet="buffer_2", species=S, schedule=[dict(time=0.0, concentration_mM=1e-7)])
+    )
+    split_in["experiment"][lr.EVENTS_KEY] = [
+        dict(
+            time=0.05,
+            portions=[
+                {"from": "well", "to": "sample", "fraction": 0.6},
+                {"from": "buffer", "to": "well", "fraction": 0.3},
+                {"from": "buffer_2", "to": "well", "fraction": 0.3},
+            ],
+        )
+    ]
+    with pytest.raises(ConfigError) as refused:
+        parse_spec(split_in)
+    assert lr.refusal_name(str(refused.value)) == lr.SURFACE
+
+    # 3. D148 static-absence / bitwise check on existing worlds:
+    # (a) Existing binding-only liquid_routing world has zero admitted site internalisations.
+    plain_wash = parse_spec(washed())
+    decl_w, prog_w = lr._own_entry(plain_wash)
+    assert lr.admitted_site_internalisations(plain_wash, decl_w, prog_w) == []
+    # (b) Existing internalising site_occupancy world matches an idle-router twin bit for bit.
+    _, _, _, _, hist_no_router, _ = _fr91_numpy_rollout(fr91_world(include_router=False))
+    _, _, _, _, hist_idle_router, _ = _fr91_numpy_rollout(fr91_world(events=[]))
+    for field in hist_no_router._fields:
+        assert (
+            np.asarray(getattr(hist_no_router, field)).tobytes()
+            == np.asarray(getattr(hist_idle_router, field)).tobytes()
+        ), field

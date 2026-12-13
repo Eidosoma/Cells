@@ -473,3 +473,103 @@ def test_cpu_gpu_saved_fields():
             compare(gpu, cpu)
             count += sum(cpu[k].size for k in cpu)
     evidence("field-cpu-gpu", {"status": "passed", "physical_scalars": count, "tolerances": TOL})
+
+
+def _multi_gauge_surface_layout(
+    n_cells,
+    n_out,
+    mem_cell,
+    mem_out,
+    *,
+    pad_cells=0,
+    pad_out=0,
+    capacitances=None,
+):
+    from cells.numerics import surface_transport as surface
+
+    nc, no = n_cells + pad_cells, n_out + pad_out
+    nm = len(mem_cell)
+    caps = (
+        np.full(nm, 1e-11, dtype=float)
+        if capacitances is None
+        else np.asarray(capacitances, dtype=float)
+    )
+    return surface.Layout(
+        temperature=np.asarray(310.0),
+        valence=np.asarray([[1.0], [-1.0]]),
+        cell_active=np.arange(nc) < n_cells,
+        outside_active=np.arange(no) < n_out,
+        reservoir=np.zeros(no, dtype=bool),
+        membrane_active=np.ones(nm, dtype=bool),
+        membrane_cell=np.asarray(mem_cell, dtype=np.int64),
+        membrane_outside=np.asarray(mem_out, dtype=np.int64),
+        membrane_area=np.full(nm, 1e-9),
+        membrane_capacitance=caps,
+        membrane_permeability=np.zeros((2, nm)),
+        junction_active=np.zeros(0, dtype=bool),
+        junction_sender=np.zeros(0, dtype=np.int64),
+        junction_receiver=np.zeros(0, dtype=np.int64),
+        junction_area=np.zeros(0),
+        junction_permeability=np.zeros((2, 0)),
+        face_active=np.zeros(0, dtype=bool),
+        face_sender=np.zeros(0, dtype=np.int64),
+        face_receiver=np.zeros(0, dtype=np.int64),
+        face_factor=np.zeros((2, 0)),
+    )
+
+
+def test_is_decoupled_single_cell_multi_gauge_static_classification():
+    """FR-65/FR-73 Phase A0 static predicate: admits decoupled {cell_i, o_i} multi-gauge layouts
+    (including padding and parallel patches within one component) up to N=128 and refuses
+    reservoirs, single-gauge, floating, multi-cell components, and free outside nodes."""
+    # Positive: N=2 and N=128 decoupled single-cell grounded multi-gauge (plus padding)
+    for n, pad in ((2, 0), (128, 4)):
+        lay = _multi_gauge_surface_layout(
+            n, n, list(range(n)), list(range(n)), pad_cells=pad, pad_out=pad
+        )
+        gauge = np.arange(n + pad) < n
+        bound = model.bind(lay, gauge, solver=model.FACTORED_SOLVER_ID, multi_gauge=True)
+        assert model.is_multi_gauge(bound)
+        assert model.is_decoupled_single_cell_multi_gauge(bound)
+        assert not np.any(bound.offset_free)
+        assert np.array_equal(bound.gauge_mask, gauge)
+
+    # Positive: two parallel patches on cell 0 both facing its own grounded outside node o0
+    lay_par = _multi_gauge_surface_layout(2, 2, [0, 0, 1], [0, 0, 1])
+    bound_par = model.bind(
+        lay_par, np.array([True, True]), solver=model.FACTORED_SOLVER_ID, multi_gauge=True
+    )
+    assert model.is_decoupled_single_cell_multi_gauge(bound_par)
+
+    # Negative 1: reservoir-only and floating closed fixtures
+    for name in ("open", "closed", "anchored"):
+        bound_fx = fixtures.arrays(fixtures.definition(name))[-1]
+        assert not model.is_multi_gauge(bound_fx)
+        assert not model.is_decoupled_single_cell_multi_gauge(bound_fx)
+
+    # Negative 2: single-cell single-gauge (K=1, not multi_gauge)
+    lay_one = _multi_gauge_surface_layout(1, 1, [0], [0])
+    bound_one = model.bind(
+        lay_one, np.array([True]), solver=model.FACTORED_SOLVER_ID, multi_gauge=False
+    )
+    assert not model.is_multi_gauge(bound_one)
+    assert not model.is_decoupled_single_cell_multi_gauge(bound_one)
+
+    # Negative 3: multi-gauge where component 0 has TWO cells sharing o0
+    lay_two_cells = _multi_gauge_surface_layout(3, 2, [0, 1, 2], [0, 0, 1])
+    bound_two_cells = model.bind(
+        lay_two_cells, np.array([True, True]), solver=model.FACTORED_SOLVER_ID, multi_gauge=True
+    )
+    assert model.is_multi_gauge(bound_two_cells)
+    assert not model.is_decoupled_single_cell_multi_gauge(bound_two_cells)
+
+    # Negative 4: multi-gauge where each component holds a free non-gauge outside node (Phase 2a)
+    lay_free_out = _multi_gauge_surface_layout(2, 4, [0, 0, 1, 1], [0, 2, 1, 3])
+    bound_free_out = model.bind(
+        lay_free_out,
+        np.array([True, True, False, False]),
+        solver=model.FACTORED_SOLVER_ID,
+        multi_gauge=True,
+    )
+    assert model.is_multi_gauge(bound_free_out)
+    assert not model.is_decoupled_single_cell_multi_gauge(bound_free_out)

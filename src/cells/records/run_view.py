@@ -292,6 +292,7 @@ SUFFIX_UNITS = (
     ("_fmol_s", "fmol/s"),
     ("_pJ_s", "pJ/s"),
     ("_pL_s", "pL/s"),
+    ("_m2_s", "m2/s"),
     ("_V_s", "V/s"),
     ("_J_mol", "J/mol"),
     ("_per_s", "1/s"),

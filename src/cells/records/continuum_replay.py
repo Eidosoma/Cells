@@ -1,7 +1,7 @@
 """Opt-in, pure-host Spatial Replay v2 (@3 / 0.4.0) exporter for 3D continuum field exchange.
 
-Exports ``cells.operator.continuum_field_exchange@1`` (FR-84 Phases 1, 2a, 2b, and 2c)
-trajectories—both offline (``runner.run``, ``windows.iter_windows``) and online
+Exports ``cells.operator.continuum_field_exchange@1`` (FR-84 Phases 1, 2a, 2b, 2c, and 2d
+increment storage) trajectories—both offline (``runner.run``, ``windows.iter_windows``) and online
 (``LiveMotorSession``)—into checked ``cells.experiment_package@3`` (``schema_version = "3.0.0"``,
 ``level = "source"``) packages with ``field_grid@1``, ``field_exchange@1``, ``sampled_from``,
 optional child rotors (``cells.rotor``), ``body_model@1``, ``detail.physical_approximation``,
@@ -1306,6 +1306,8 @@ class _ParsedContinuumSpec:
     grid_spacing_m: tuple[float, float, float]
     voxel_volume_pL: float
     face_flux_readout: str
+    storage_mode: str
+    grid_baseline_amount_fmol: np.ndarray | None  # [S_g] when storage_mode == "increment"
     overlap_mode: str
     electrolyte: dict[str, Any] | None
     grid_species_ids: tuple[str, ...]
@@ -1364,6 +1366,122 @@ def _add_piece(out: list[tuple[str, str]], seen: set[str], piece_id: Any, role: 
         out.append((piece_id, role))
 
 
+def _extract_increment_baseline_amount_fmol(
+    species_raw: Sequence[Any],
+    shape_xyz: tuple[int, int, int],
+    low_m: tuple[float, float, float],
+    spacing_m: tuple[float, float, float],
+    v_vox: float,
+) -> np.ndarray:
+    """Pure-host FR-84 Phase 2d baseline inventory ``[S_g]`` (fmol) matching
+    ``continuum_field_exchange._evaluate_initial_increment_grid`` to 0 ULP, supporting both
+    explicit ``baseline_concentration_mM`` and implicit initial-form baselines."""
+    nx, ny, nz = shape_xyz
+    n_vox = nx * ny * nz
+    xc = low_m[0] + 0.5 * nx * spacing_m[0]
+    yc = low_m[1] + 0.5 * ny * spacing_m[1]
+    zc = low_m[2] + 0.5 * nz * spacing_m[2]
+    c_base = np.empty(len(species_raw), dtype=np.float64)
+    for i, entry in enumerate(species_raw):
+        if not isinstance(entry, Mapping):
+            raise RecordingRefused(f"species[{i}] must be a mapping")
+        sid = str(entry.get("id", f"#{i}"))
+        explicit = entry.get("baseline_concentration_mM")
+        if explicit is not None:
+            cb = _check_finite_real(explicit, f"species {sid!r}.baseline_concentration_mM")
+            if cb < 0.0:
+                raise RecordingRefused(
+                    f"species {sid!r}.baseline_concentration_mM must be non-negative, got {cb!r}"
+                )
+            c_base[i] = cb
+            continue
+        init = entry.get("initial")
+        if not isinstance(init, Mapping) or "form" not in init:
+            raise RecordingRefused(
+                f"species {sid!r} missing initial field declaration for increment storage baseline"
+            )
+        form = init["form"]
+        if form == "uniform":
+            cb = _check_finite_real(
+                init.get("concentration_mM"), f"species {sid!r}.initial.concentration_mM"
+            )
+        elif form == "gaussian_pulse":
+            cb = _check_finite_real(
+                init.get("baseline_mM"), f"species {sid!r}.initial.baseline_mM"
+            )
+        elif form == "linear_gradient":
+            base_mM = _check_finite_real(
+                init.get("base_mM"), f"species {sid!r}.initial.base_mM"
+            )
+            raw_grad = init.get("gradient_mM_per_m")
+            if (
+                not isinstance(raw_grad, Sequence)
+                or isinstance(raw_grad, (str, bytes))
+                or len(raw_grad) != 3
+            ):
+                raise RecordingRefused(
+                    f"species {sid!r}.initial.gradient_mM_per_m must be a 3-vector"
+                )
+            gx, gy, gz = (
+                _check_finite_real(c, f"species {sid!r}.initial.gradient_mM_per_m")
+                for c in raw_grad
+            )
+            raw_origin = init.get("origin_m")
+            if raw_origin is None:
+                ox, oy, oz = low_m
+            else:
+                if (
+                    not isinstance(raw_origin, Sequence)
+                    or isinstance(raw_origin, (str, bytes))
+                    or len(raw_origin) != 3
+                ):
+                    raise RecordingRefused(f"species {sid!r}.initial.origin_m must be a 3-vector")
+                ox, oy, oz = (
+                    _check_finite_real(c, f"species {sid!r}.initial.origin_m") for c in raw_origin
+                )
+            cb = float(((base_mM + gx * (xc - ox)) + gy * (yc - oy)) + gz * (zc - oz))
+        elif form == "explicit_array":
+            raw_vals = init.get("concentration_mM")
+            if not isinstance(raw_vals, Sequence) or isinstance(raw_vals, (str, bytes)):
+                raise RecordingRefused(
+                    f"species {sid!r}.initial.concentration_mM must be a numeric sequence"
+                )
+            try:
+                arr = np.asarray(raw_vals, dtype=np.float64)
+            except (TypeError, ValueError) as exc:
+                raise RecordingRefused(
+                    f"species {sid!r}.initial.concentration_mM must be numeric"
+                ) from exc
+            if arr.ndim == 1 and arr.shape == (n_vox,):
+                flat = arr
+            elif arr.ndim == 3 and arr.shape == (nz, ny, nx):
+                flat = arr.ravel()
+            else:
+                raise RecordingRefused(
+                    f"species {sid!r}.initial.concentration_mM shape {arr.shape} does not match "
+                    f"({nz}, {ny}, {nx}) or ({n_vox},)"
+                )
+            if not bool(np.all(np.isfinite(flat))):
+                raise RecordingRefused(
+                    f"species {sid!r}.initial.concentration_mM contains non-finite values"
+                )
+            cb = float(math.fsum(float(v) for v in flat) / n_vox)
+        else:
+            raise RecordingRefused(
+                f"species {sid!r} unsupported initial field form {form!r} for increment baseline"
+            )
+        if not math.isfinite(cb) or cb < 0.0:
+            raise RecordingRefused(
+                f"species {sid!r} increment baseline concentration must be finite and "
+                f"non-negative, got {cb!r}"
+            )
+        c_base[i] = cb
+    n_base = (c_base * v_vox).astype(np.float64)
+    if not bool(np.all(np.isfinite(n_base))) or not bool(np.all(n_base >= 0.0)):
+        raise RecordingRefused("computed increment baseline inventory is invalid")
+    return n_base
+
+
 def _extract_spec_info(spec: Any) -> _ParsedContinuumSpec:
     raw, fp = _spec_to_dict(spec)
     model = raw["model"]
@@ -1389,14 +1507,33 @@ def _extract_spec_info(spec: Any) -> _ParsedContinuumSpec:
     v_vox = _PL_PER_M3 * spacing_m[0] * spacing_m[1] * spacing_m[2]
     boundaries = {k: dict(v) for k, v in grid.get("boundaries", {}).items()}
     face_flux_readout = str(grid.get("face_flux_readout", "none"))
+    raw_storage_mode = grid.get("storage_mode", "total")
+    if type(raw_storage_mode) is not str or raw_storage_mode not in ("total", "increment"):
+        raise RecordingRefused(
+            f"unsupported grid.storage_mode {raw_storage_mode!r}; expected 'total' or 'increment'"
+        )
+    storage_mode = raw_storage_mode
     overlap_mode = str(cfe_op.get("overlap_mode", "disjoint_only"))
     electrolyte = (
         dict(cfe_op["electrolyte"]) if isinstance(cfe_op.get("electrolyte"), Mapping) else None
     )
 
-    grid_species_ids = tuple(str(sp["id"]) for sp in cfe_op.get("species", ()))
+    grid_species_raw = list(cfe_op.get("species", ()))
+    grid_species_ids = tuple(str(sp["id"]) for sp in grid_species_raw)
     if not grid_species_ids:
         raise RecordingRefused("continuum_field_exchange@1 declares no grid species")
+    if storage_mode == "increment":
+        grid_baseline_amount_fmol: np.ndarray | None = _extract_increment_baseline_amount_fmol(
+            grid_species_raw, (nx, ny, nz), low_m, spacing_m, v_vox
+        )
+    else:
+        for sp in grid_species_raw:
+            if isinstance(sp, Mapping) and sp.get("baseline_concentration_mM") is not None:
+                raise RecordingRefused(
+                    f"species {sp.get('id')!r}: baseline_concentration_mM requires "
+                    "grid.storage_mode == 'increment'"
+                )
+        grid_baseline_amount_fmol = None
     all_species_ids = tuple(str(sp["id"]) for sp in model.get("species", ()))
 
     ports = list(cfe_op.get("ports", ()))
@@ -1574,6 +1711,8 @@ def _extract_spec_info(spec: Any) -> _ParsedContinuumSpec:
         grid_spacing_m=(spacing_m[0], spacing_m[1], spacing_m[2]),
         voxel_volume_pL=v_vox,
         face_flux_readout=face_flux_readout,
+        storage_mode=storage_mode,
+        grid_baseline_amount_fmol=grid_baseline_amount_fmol,
         overlap_mode=overlap_mode,
         electrolyte=electrolyte,
         grid_species_ids=grid_species_ids,
@@ -2450,7 +2589,71 @@ class _RunBuilder:
             raise RecordingRefused("non-finite Phase 2c boundary face transfers")
         return bf
 
-    def _append_field_slice(self, time_s: float, state: Any, *, is_initial: bool) -> None:
+    def _grid_total_amount_fmol(self, state: Any) -> np.ndarray:
+        """Reconstruct total voxel inventories ``[S_g, Nz, Ny, Nx]`` (fmol) for display
+        concentration grids and Phase 1 slot-debit weight reconstruction in both ``total`` and
+        ``increment`` storage modes. Directly recorded debits and uptakes are never derived by
+        subtracting these reconstructed display totals."""
+        expected_shape = (len(self._parsed.grid_species_ids), *self._parsed.grid_cells_zyx)
+        if self._parsed.storage_mode == "increment":
+            if not hasattr(state, "field_amount_increment_fmol"):
+                raise RecordingRefused(
+                    "state is missing field_amount_increment_fmol for grid.storage_mode='increment'"
+                )
+            inc = np.asarray(state.field_amount_increment_fmol, dtype=np.float64)
+            if inc.shape != expected_shape:
+                raise RecordingRefused(
+                    f"field_amount_increment_fmol shape {inc.shape} != expected {expected_shape}"
+                )
+            if not bool(np.all(np.isfinite(inc))):
+                raise RecordingRefused(
+                    "field_amount_increment_fmol contains non-finite voxel increments"
+                )
+            base = self._parsed.grid_baseline_amount_fmol
+            assert base is not None
+            base_4d = base[:, None, None, None]
+            if self._grid_pos_rows and not bool(
+                np.all(inc[list(self._grid_pos_rows)] > -base_4d[list(self._grid_pos_rows)])
+            ):
+                raise RecordingRefused(
+                    "field_amount_increment_fmol violates positivity (d <= -baseline) on "
+                    "positive-stock species"
+                )
+            if self._grid_nonneg_rows and not bool(
+                np.all(inc[list(self._grid_nonneg_rows)] >= -base_4d[list(self._grid_nonneg_rows)])
+            ):
+                raise RecordingRefused(
+                    "field_amount_increment_fmol violates non-negativity (d < -baseline) on "
+                    "buffered binder species"
+                )
+            grid_amt = base_4d + inc
+            label = "reconstructed field_amount_fmol"
+        else:
+            if not hasattr(state, "field_amount_fmol"):
+                raise RecordingRefused(
+                    "state is missing field_amount_fmol for grid.storage_mode='total'"
+                )
+            grid_amt = np.asarray(state.field_amount_fmol, dtype=np.float64)
+            if grid_amt.shape != expected_shape:
+                raise RecordingRefused(
+                    f"field_amount_fmol shape {grid_amt.shape} != expected {expected_shape}"
+                )
+            label = "field_amount_fmol"
+        if not bool(np.all(np.isfinite(grid_amt))):
+            raise RecordingRefused(f"{label} contains non-finite voxel inventories")
+        if self._grid_pos_rows and not bool(np.all(grid_amt[list(self._grid_pos_rows)] > 0.0)):
+            raise RecordingRefused(
+                f"{label} contains non-positive voxel inventories on positive-stock species"
+            )
+        if self._grid_nonneg_rows and not bool(
+            np.all(grid_amt[list(self._grid_nonneg_rows)] >= 0.0)
+        ):
+            raise RecordingRefused(
+                f"{label} contains negative voxel inventories on buffered binder species"
+            )
+        return grid_amt
+
+    def _append_field_slice(self, time_s: float, state: Any, *, is_initial: bool) -> np.ndarray:
         # Proactive projected play-level 4 GiB cap guard BEFORE writing a single byte!
         next_proj = self._projected_fields_bytes + self._field_bytes_per_row
         if next_proj > self._effective_fields_budget:
@@ -2459,25 +2662,7 @@ class _RunBuilder:
                 f"({self._effective_fields_budget:,}; C.FIELDS_LIMIT={C.FIELDS_LIMIT:,})"
             )
 
-        grid_amt = np.asarray(state.field_amount_fmol, dtype=np.float64)
-        expected_shape = (len(self._parsed.grid_species_ids), *self._parsed.grid_cells_zyx)
-        if grid_amt.shape != expected_shape:
-            raise RecordingRefused(
-                f"field_amount_fmol shape {grid_amt.shape} != expected {expected_shape}"
-            )
-        if not bool(np.all(np.isfinite(grid_amt))):
-            raise RecordingRefused("field_amount_fmol contains non-finite voxel inventories")
-        if self._grid_pos_rows and not bool(np.all(grid_amt[list(self._grid_pos_rows)] > 0.0)):
-            raise RecordingRefused(
-                "field_amount_fmol contains non-positive voxel inventories on positive-stock "
-                "species"
-            )
-        if self._grid_nonneg_rows and not bool(
-            np.all(grid_amt[list(self._grid_nonneg_rows)] >= 0.0)
-        ):
-            raise RecordingRefused(
-                "field_amount_fmol contains negative voxel inventories on buffered binder species"
-            )
+        grid_amt = self._grid_total_amount_fmol(state)
         c_tot = grid_amt / self._parsed.voxel_volume_pL  # [S_g, Nz, Ny, Nx] in mM
         if not bool(np.all(np.isfinite(c_tot))):
             raise RecordingRefused("voxel total concentrations are non-finite")
@@ -2553,6 +2738,7 @@ class _RunBuilder:
                     bf = np.zeros((len(self._exported_species), 6), dtype=np.float64)
             self._bflux_rows.append(_norm_zero_array(bf))
             self._bflux_valid.append(0 if is_initial else 1)
+        return grid_amt
 
     def _validate_voxel_indices(self, idx: np.ndarray) -> np.ndarray:
         n_vox = math.prod(self._parsed.grid_shape_xyz)
@@ -2678,10 +2864,13 @@ class _RunBuilder:
                 self._bflux_stride_accum = bf_step.copy()
             else:
                 self._bflux_stride_accum = self._bflux_stride_accum + bf_step
+        grid_amt: np.ndarray | None = None
         if self._interval_index % self._options.field_stride_intervals == 0:
-            self._append_field_slice(time_s, state, is_initial=False)
+            grid_amt = self._append_field_slice(time_s, state, is_initial=False)
         self._ingest_exchange_interval(time_s, state)
-        self._prev_interval_grid = np.asarray(state.field_amount_fmol, dtype=np.float64).copy()
+        if grid_amt is None:
+            grid_amt = self._grid_total_amount_fmol(state)
+        self._prev_interval_grid = grid_amt.copy()
         self._last_field_step = step_count
         self._last_exch_boundary_time = float(time_s)
 
@@ -2771,9 +2960,9 @@ class _RunBuilder:
             propulsion=prop,
             rotor_speeds_override=rs_ovr,
         )
-        self._append_field_slice(t0, state, is_initial=True)
+        grid_amt = self._append_field_slice(t0, state, is_initial=True)
         self._append_exchange_initial(t0, state)
-        self._prev_interval_grid = np.asarray(state.field_amount_fmol, dtype=np.float64).copy()
+        self._prev_interval_grid = grid_amt.copy()
         self._last_field_step = init_step
         self._last_exch_boundary_time = t0
         if controls is not None:

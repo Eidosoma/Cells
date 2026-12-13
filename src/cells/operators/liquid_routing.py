@@ -77,6 +77,15 @@ node, FR-57's arm 6): the flow runs as P(h/2), @3's step, P(h/2), second order i
 the label owner it is refused by name (D327: no world qualifies the pair, and no registered world
 declares labels and a face together).
 
+**Site internalisation at an event-replaced node (FR-91).** Beside events-only instantaneous
+equal-volume inlet-to-node / node-to-sink replacement (no flows, no touching faces, no collectors
+or node-to-node links on the node, and no neutral arrival labels), a private outward-facing patch
+population under cells.operator.site_occupancy@1 may internalise a neutral ligand into its patch's
+cell (cells.site_internalisation.site_conserving_internalisation@1): each replacement event replaces
+only free extracellular solute in the finite node while preserving bound sites and previously
+internalised material bit for bit. Every other combination (flows, labels, faces, collectors,
+node-to-node links, charged ligands, compartment nodes, and other surface crossings) stays refused.
+
 P8's seams: event_heat and flow_heat, called by module attribute at trace time, return the booked
 heat; a host patch replacing one with zeros removes that booking and nothing else.
 
@@ -212,6 +221,10 @@ REFUSED = {
     "cells.operator.continuum_field_exchange@1": (
         "stages finite extracellular port nodes from a 3D continuum grid; refused beside liquid "
         "routing in Phase 1"
+    ),
+    "cells.operator.cell_growth@1": (
+        "expands cell volume, membrane area and capacitance; refused beside liquid routing in "
+        "FR-65 Phase A1"
     ),
 }
 INLETS_KEY = "liquid_routing_inlets"
@@ -1123,6 +1136,84 @@ def surface_crossings(spec, declaration, *, own=None):
     return found
 
 
+def _is_equal_volume_replacement_node(node, declaration, program, volumes):
+    """Whether every declared link and event touching `node` is a single-node equal-volume
+    inlet-to-node / node-to-sink replacement (FR-91): no node-to-node links, no collectors, and
+    every event touching `node` draws one portion to a sink and refills one portion of equal exact
+    rational volume (at most V_node) from an inlet."""
+    kind = holder_kinds(declaration)
+    for link in declaration.links:
+        if node in (link.source, link.destination):
+            pair = (kind[link.source], kind[link.destination])
+            if pair not in {("inlet", "node"), ("node", "sink")}:
+                return False
+    node_volume = Fraction(volumes[node])
+    for event in program.events:
+        touching = [p for p in event.portions if node in (p.source, p.destination)]
+        if not touching:
+            continue
+        if len(touching) != 2:
+            return False
+        out = [p for p in touching if p.source == node and kind[p.destination] == "sink"]
+        into = [p for p in touching if p.destination == node and kind[p.source] == "inlet"]
+        if len(out) != 1 or len(into) != 1:
+            return False
+        v_out = portion_volume(out[0], kind, volumes)
+        v_in = portion_volume(into[0], kind, volumes)
+        if v_out != v_in or v_out <= 0 or v_out > node_volume:
+            return False
+    return True
+
+
+def admitted_site_internalisations(spec, declaration, program):
+    """FR-91: outward-facing patch internalisation paths under cells.operator.site_occupancy@1
+    admitted beside events-only instantaneous equal-volume liquid replacement at a finite
+    well-mixed extracellular node.
+
+    Returns [(species, node, path)] matching surface_crossings' entries for qualified paths:
+    no declared flows, no cells.operator.neutral_arrival_labels@1, private outward-facing patch
+    population internalising a neutral ligand (valence == 0) into its patch's own cell
+    (destination == "cell"), facing a finite non-reservoir routed node with no touching faces and
+    with only single-node equal-volume inlet-to-node / node-to-sink links and replacement events."""
+    from cells.definitions import pump_composite_spec as composite_spec
+
+    if program.flows:
+        return []
+    entries = composite_spec.entries(spec)
+    if any(op.LAW_ID == LABELS_LAW for op, _, _ in entries):
+        return []
+    m = spec.model
+    valence = dict(zip(m.species_ids, m.valence, strict=True))
+    outside = {c.id: c for c in m.extracellular}
+    volumes = {c.id: c.volume_pL for c in m.extracellular}
+    patches = {p.id: p for p in m.membranes}
+    washed = set(declaration.nodes)
+    admitted = []
+    for op, other, _ in entries:
+        if op.LAW_ID != SITES or getattr(other, "site_sets", ()):
+            continue
+        for population in other.populations:
+            patch = patches.get(population.owner_id)
+            facing = patch.outside if patch is not None else None
+            if (
+                population.internalisation_rate is None
+                or population.owner_kind != "patch"
+                or population.facing != "outside"
+                or population.destination != "cell"
+                or population.site_set is not None
+                or facing not in washed
+                or outside[facing].reservoir
+                or valence.get(population.ligand) != 0
+                or faces_at(spec, facing)
+                or not _is_equal_volume_replacement_node(facing, declaration, program, volumes)
+            ):
+                continue
+            admitted.append(
+                (population.ligand, facing, f"{SITES}'s internalisation {population.id}")
+            )
+    return admitted
+
+
 def check_definition(spec, declaration, program):
     """The definition's refusals (module docstring), in order: options, partners, a compartment's
     node, what is admitted beside events only beside a flow, faces and the surface, ions across
@@ -1145,6 +1236,7 @@ def check_definition(spec, declaration, program):
     if program.flows:
         check_events_only(spec, entries)
     admitted = check_faces(spec, declaration, program)
+    admitted += admitted_site_internalisations(spec, declaration, program)
     found = [
         path for path in surface_crossings(spec, declaration, own=LAW_ID) if path not in admitted
     ]
@@ -1154,7 +1246,8 @@ def check_definition(spec, declaration, program):
         raise refusal(
             SURFACE,
             f"{species} may cross node {node}'s surface by {path}; a routed node's species cross "
-            "its surface by no declared path in version 1 but the lift's face (fail closed)" + also,
+            "its surface by no declared path in version 1 but the lift's face or a qualified "
+            "events-only site internalisation (fail closed)" + also,
         )
     check_ions(spec, declaration)
     if program.flows:
