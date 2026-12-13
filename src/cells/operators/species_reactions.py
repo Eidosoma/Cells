@@ -1391,9 +1391,11 @@ def route_rates(amounts, net, p, *, xp, one_way=False):
     log_vol = xp.log(net.route_volume)  # [route]
     entry_log_c = log_n[net.entry_row, node_col] - log_vol[:, None]  # [route, entry]
     # Passive: the kernel's net rate and affinity, unchanged; its unidirectional fluxes from the
-    # same activity logarithms, for the stage condition only. Inputs and exponents are masked to
-    # passive routes so driven-only routes with large delta_mu_RT never overflow exp or produce
-    # 0 * inf = NaN before xp.where(net.passive, ...) selects the driven branch.
+    # same activity logarithms, for the stage condition only. Log activities and standard-potential
+    # differences are masked to passive routes, and exponential inputs are further masked to active
+    # passive routes (passive_scale > 0) so driven routes and switched-off passive routes with
+    # large delta_mu_RT or extreme log activities never overflow exp or produce 0 * inf = NaN,
+    # while passive m == 0 affinities and every active passive route stay bit-for-bit unchanged.
     passive_amounts = xp.where(net.passive[:, None], amounts[net.entry_row, node_col], 1.0)
     passive_denom = xp.where(net.passive, net.route_volume, 1.0) * xp.where(
         net.passive, p.reaction_standard_concentration_mM, 1.0
@@ -1402,24 +1404,29 @@ def route_rates(amounts, net, p, *, xp, one_way=False):
         net.passive[:, None], xp.log(passive_amounts / passive_denom[:, None]), 0.0
     )
     passive_dmu = xp.where(net.passive, net.delta_mu_RT, 0.0)
-    passive_scale = xp.where(net.passive, net.passive_scale, 0.0)
-    net_rate, affinity = reversible_flux_entries(
-        entry_log_a, net.entry_alpha, net.entry_beta, passive_dmu, passive_scale, xp=xp
+    fwd_log = xp.where(
+        net.passive, species_sum(xp.moveaxis(net.entry_alpha * entry_log_a, 1, 0), xp=xp), 0.0
     )
-    forward = passive_scale * xp.exp(
-        xp.where(
-            net.passive,
-            species_sum(xp.moveaxis(net.entry_alpha * entry_log_a, 1, 0), xp=xp),
-            0.0,
-        )
+    rev_log = xp.where(
+        net.passive,
+        species_sum(xp.moveaxis(net.entry_beta * entry_log_a, 1, 0), xp=xp) + passive_dmu,
+        0.0,
     )
-    reverse = passive_scale * xp.exp(
-        xp.where(
-            net.passive,
-            species_sum(xp.moveaxis(net.entry_beta * entry_log_a, 1, 0), xp=xp) + passive_dmu,
-            0.0,
-        )
+    passive_active = net.passive & (net.passive_scale > 0.0)
+    passive_scale = xp.where(passive_active, net.passive_scale, 0.0)
+    active_rate, active_affinity = reversible_flux_entries(
+        xp.where(passive_active[:, None], entry_log_a, 0.0),
+        net.entry_alpha,
+        net.entry_beta,
+        xp.where(passive_active, passive_dmu, 0.0),
+        passive_scale,
+        xp=xp,
     )
+    affinity = xp.where(passive_active, active_affinity, fwd_log - rev_log)
+    idle_rate = xp.where(xp.isnan(affinity), affinity, xp.where(affinity < 0.0, -0.0, 0.0))
+    net_rate = xp.where(passive_active, active_rate, idle_rate)
+    forward = passive_scale * xp.exp(xp.where(passive_active, fwd_log, 0.0))
+    reverse = passive_scale * xp.exp(xp.where(passive_active, rev_log, 0.0))
     # Driven: m F k V prod c^alpha (mass action), m F k V c_E c_S / (K_M + c_S) (Michaelis-Menten,
     # with or without its catalyst), the factors in log space, evaluated at the declared factors'
     # slots only (the padding's ln f is 0, placed). One branch each: ln f = -logaddexp(0, s z)
@@ -1800,13 +1807,12 @@ def half_step_terms(state, multiplier, h, p, *, xp, one_way=False, volumes=None,
     end_log_a = xp.where(
         net.passive[:, None], xp.log(end_passive_amounts / end_passive_denom[:, None]), 0.0
     )
-    _, end_affinity = reversible_flux_entries(
-        end_log_a,
-        net.entry_alpha,
-        net.entry_beta,
-        xp.where(net.passive, net.delta_mu_RT, 0.0),
-        xp.where(net.passive, net.passive_scale, 0.0),
-        xp=xp,
+    end_passive_dmu = xp.where(net.passive, net.delta_mu_RT, 0.0)
+    end_affinity = xp.where(
+        net.passive,
+        species_sum(xp.moveaxis(net.entry_alpha * end_log_a, 1, 0), xp=xp)
+        - (species_sum(xp.moveaxis(net.entry_beta * end_log_a, 1, 0), xp=xp) + end_passive_dmu),
+        0.0,
     )
     sign = xp.sign(s1.rate)
     nonreversing = (
