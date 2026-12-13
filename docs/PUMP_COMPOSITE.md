@@ -143,7 +143,7 @@ fills from its source bath at the declared composition without declaring that re
 
 | # | Operator law | Requires | Provides | Closes | Reads as declared |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `cells.operator.ideal_osmosis_linear_compliance_water@1` |  | `volume`, `extracellular_volume` |  | `membrane_area` |
+| 1 | `cells.operator.ideal_osmosis_linear_compliance_water@1` |  | `volume`, `extracellular_volume` |  |  |
 | 2 | `cells.operator.k_anion_symport_mass_action@1` | 1 |  |  |  |
 | 3 | `cells.operator.scheduled_cell_replacement@1` |  | `channel_permeability`, `channel_abundance`, `membrane_permeability`, `pump_capacity`, `calcium_pump_capacity` |  | `volume`, `extracellular_volume`, `membrane_area` |
 | 4 | `cells.operator.scheduled_cell_replacement@2` | 1 | `channel_permeability`, `channel_abundance`, `membrane_permeability`, `pump_capacity`, `calcium_pump_capacity` |  | `membrane_area`, `membrane_capacitance`, `active`, `outside_active`, `membrane_active`, `channel_active`, `junction_active` |
@@ -176,17 +176,17 @@ Row: the earlier operator in the list; column: the later. ✓ admitted by the de
 
 | | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **1** | · | ✓ | R | ✓ | R | R | R | R | R | R | R | R | ✓ | R | ✓ | ✓ | ✓ | R | R | R | R | R | R | R | R | ✓ | ✓ | ✓ |
-| **2** | ✓ | · | R | ✓ | R | R | R | R | R | R | R | R | ✓ | R | ✓ | ✓ | ✓ | R | R | R | R | R | R | R | R | ✓ | ✓ | ✓ |
+| **1** | · | ✓ | R | ✓ | R | n | R | R | R | R | R | R | ✓ | R | ✓ | ✓ | ✓ | R | R | R | R | R | R | R | R | ✓ | ✓ | ✓ |
+| **2** | ✓ | · | R | ✓ | R | n | R | R | R | R | R | R | ✓ | R | ✓ | ✓ | ✓ | R | R | R | R | R | R | R | R | ✓ | ✓ | ✓ |
 | **3** | R | R | · | R | ✓ | R | R | R | R | R | R | R | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | d | ✓ | R | R | ✓ | ✓ | ✓ | ✓ |
 | **4** | ✓ | ✓ | R | · | R | R | R | R | R | R | R | R | ✓ | R | ✓ | ✓ | ✓ | R | R | R | R | R | R | R | R | d | ✓ | ✓ |
 | **5** | R | R | ✓ | R | · | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | d | d | ✓ | ✓ | d | ✓ | ✓ |
-| **6** | R | R | R | R | ✓ | · | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | d | ✓ | ✓ | ✓ | d | ✓ | ✓ | R | ✓ | ✓ | ✓ |
-| **7** | R | R | R | R | ✓ | ✓ | · | ✓ | R | R | R | R | ✓ | R | R | n | R | R | R | R | d | R | R | n | R | d | n | R |
+| **6** | ✓ | ✓ | R | R | ✓ | · | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | d | ✓ | ✓ | ✓ | d | ✓ | ✓ | R | ✓ | ✓ | ✓ |
+| **7** | ✓ | ✓ | R | R | ✓ | ✓ | · | ✓ | R | R | R | R | ✓ | R | R | n | R | R | R | R | d | R | R | n | R | d | n | R |
 | **8** | R | R | R | R | ✓ | ✓ | ✓ | · | R | R | R | R | ✓ | R | R | n | R | R | R | R | R | R | R | n | R | d | n | R |
 | **9** | R | R | R | R | ✓ | ✓ | R | R | · | ✓ | d | d | ✓ | R | R | R | R | R | R | ✓ | ✓ | d | R | R | R | d | R | R |
 | **10** | R | R | R | R | ✓ | ✓ | R | R | ✓ | · | d | d | ✓ | R | R | R | R | R | R | ✓ | ✓ | d | R | R | R | ✓ | R | R |
-| **11** | R | R | R | R | ✓ | ✓ | R | R | ✓ | ✓ | · | ✓ | ✓ | R | R | n | R | R | R | R | d | R | R | n | R | d | n | R |
+| **11** | ✓ | ✓ | R | R | ✓ | ✓ | R | R | ✓ | ✓ | · | ✓ | ✓ | R | R | n | R | R | R | R | d | R | R | n | R | d | n | R |
 | **12** | R | R | R | R | ✓ | ✓ | R | R | ✓ | ✓ | ✓ | · | ✓ | R | R | n | R | R | R | R | R | R | R | n | R | d | n | R |
 | **13** | R | R | ✓ | R | ✓ | ✓ | R | R | ✓ | ✓ | R | R | · | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | **14** | R | R | ✓ | R | ✓ | n | R | R | R | R | R | R | ✓ | · | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | R | n | ✓ | ✓ | ✓ | ✓ |
@@ -209,9 +209,13 @@ Row: the earlier operator in the list; column: the later. ✓ admitted by the de
 
 | Refusal | Pairs | Tag | Why |
 | --- | --- | --- | --- |
-| osmotic_water (1) reads `membrane_area` as declared; membrane_state (6) provides it | 54 | real | Water binds its conductance from the declared patch areas; insertion and the partition change areas through membrane state |
+| osmotic_water (1) reads the view `membrane_area` before membrane_state (6) changes it | 27 | nominal | Water's split part reads the patch areas, which membrane state never changes alone: its view is the declared area plus an increment only its writers write (membrane_state.area), so declared after membrane state it is admitted |
+| osmotic_water (1) reads the view `membrane_area` before membrane_insertion (7) changes it | 6 | real | Water's split part reads the patch areas before insertion's split part writes them through membrane state, a read lagged by half a step (C2's order rule); declared after insertion it is admitted |
 | osmotic_water (1) and restricted_lumen (8) both provide `extracellular_volume` | 6 | real | Both provide the lumen node's volume |
+| osmotic_water (1) reads the view `membrane_area` before membrane_insertion_v2 (11) changes it | 6 | real | Water's split part reads the patch areas before insertion's split part writes them through membrane state, a read lagged by half a step (C2's order rule); declared after insertion it is admitted |
 | osmotic_water (1) and restricted_lumen_v2 (12) both provide `extracellular_volume` | 6 | real | Both provide the lumen node's volume |
+| osmotic_water (1) reads the view `membrane_area` before membrane_trafficking (23) changes it | 3 | real | Water's split part reads the patch areas before trafficking's split part moves area between a plasma patch and a pool's, a read lagged by half a step (C2's order rule); trafficking's definition refuses water too (membrane_trafficking.REFUSED) |
+| osmotic_water (1) reads the view `membrane_area` before population_unit_turnover (24) changes it | 3 | nominal | Water's split part reads the patch areas (FR-65/FR-73 Phase A2), which no producer changes: the producer writes membrane state's population units only, never an area or a capacitance (unit_half_step), and C2 counts a writer of membrane state's accepted state as changing every field membrane state provides |
 | cell_replacement (3) reads `extracellular_volume`, `volume` as declared; osmotic_water (1) provides them | 12 | real | Templates are checked at the declared volumes, which water changes; replacement@2 is the version over water |
 | cell_replacement (3) and cell_replacement_v2 (4) are two versions of one law | 4 | real | Two versions of one law own the same state, columns and views; a composition uses one |
 | cell_replacement (3) and membrane_state (6) both provide `channel_abundance` | 36 | real | Both provide the abundance of the same populations: replacement its newcomers', membrane state every population's (not shown nominal) |
@@ -454,12 +458,12 @@ Not in the table: the rules above that hold under every solver (the species cap 
 | 4 | `cells.operator.scheduled_cell_replacement@2` | R1 | R1 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 5 | `cells.operator.electrode_current_injection@1` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 6 | `cells.operator.membrane_entity_state@1` | ✓ | ✓ | ✓ | ✓ | R4 | ✓ | ✓ | R4 | ✓ | ✓ |
-| 7 | `cells.operator.scheduled_membrane_insertion@1` | ✓ | ✓ | ✓ | ✓ | R4 | ✓ | ✓ | R4 | ✓ | ✓ |
-| 8 | `cells.operator.restricted_cleft_lumen@1` | ✓ | ✓ | ✓ | ✓ | R4 | ✓ | ✓ | R4 | ✓ | ✓ |
+| 7 | `cells.operator.scheduled_membrane_insertion@1` | c3 | c3 | ✓ | ✓ | R4 | ✓ | ✓ | R4 | ✓ | ✓ |
+| 8 | `cells.operator.restricted_cleft_lumen@1` | c3 | c3 | ✓ | ✓ | R4 | ✓ | ✓ | R4 | ✓ | ✓ |
 | 9 | `cells.operator.isopotential_partition@1` | ✓ | ✓ | ✓ | ✓ | R4 | ✓ | ✓ | R4 | ✓ | ✓ |
 | 10 | `cells.operator.cytoplasmic_bridge_closure@1` | ✓ | ✓ | ✓ | ✓ | R4 | ✓ | ✓ | R4 | ✓ | ✓ |
-| 11 | `cells.operator.scheduled_membrane_insertion@2` | ✓ | ✓ | ✓ | ✓ | R4 | ✓ | ✓ | R4 | ✓ | ✓ |
-| 12 | `cells.operator.restricted_cleft_lumen@2` | ✓ | ✓ | ✓ | ✓ | R4 | ✓ | ✓ | R4 | ✓ | ✓ |
+| 11 | `cells.operator.scheduled_membrane_insertion@2` | c3 | c3 | ✓ | ✓ | R4 | ✓ | ✓ | R4 | ✓ | ✓ |
+| 12 | `cells.operator.restricted_cleft_lumen@2` | c3 | c3 | ✓ | ✓ | R4 | ✓ | ✓ | R4 | ✓ | ✓ |
 | 13 | `cells.operator.scheduled_species_turnover@1` | c3 | c3 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 14 | `cells.operator.scheduled_species_exchange@1` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 15 | `cells.operator.local_species_reactions@1` | R8 | R8 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -480,8 +484,8 @@ Not in the table: the rules above that hold under every solver (the species cap 
 | Refusal | Operators | Refused | Rule | Check | Test |
 | --- | --- | --- | --- | --- | --- |
 | R1 | 4 | whatever the definition | an RK4 composition with a coupled operator holds no event maps, split-only parts or integer state | `src/cells/models/pump_composite.py::Composition.check_definition` | `tests/unit/test_pump_composite_rk4.py::test_each_condition_is_refused_beside_each_kind_of_coupled_operator` |
-| c2 | 1, 2 | beside species_turnover (13) or species_reactions (15) or species_regulated_availability (16) or bath_schedule (17) or species_regulated_availability (27) or templated_polymerisation (28) | an RK4 composition with a coupled operator holds no event maps, split-only parts or integer state | `src/cells/models/pump_composite.py::Composition.check_definition` | `tests/unit/test_pump_composite_rk4.py::test_each_condition_is_refused_beside_each_kind_of_coupled_operator` |
-| c3 | 13, 15, 16, 17, 27, 28 | beside osmotic_water (1) or k_anion_symport (2) | an RK4 composition with a coupled operator holds no event maps, split-only parts or integer state | `src/cells/models/pump_composite.py::Composition.check_definition` | `tests/unit/test_pump_composite_rk4.py::test_each_condition_is_refused_beside_each_kind_of_coupled_operator` |
+| c2 | 1, 2 | beside membrane_insertion (7) or membrane_insertion_v2 (11) or species_turnover (13) or species_reactions (15) or species_regulated_availability (16) or bath_schedule (17) or species_regulated_availability (27) or templated_polymerisation (28) | an RK4 composition with a coupled operator holds no event maps, split-only parts or integer state | `src/cells/models/pump_composite.py::Composition.check_definition` | `tests/unit/test_pump_composite_rk4.py::test_each_condition_is_refused_beside_each_kind_of_coupled_operator` |
+| c3 | 7, 11, 13, 15, 16, 17, 27, 28 | beside osmotic_water (1) or k_anion_symport (2) | an RK4 composition with a coupled operator holds no event maps, split-only parts or integer state | `src/cells/models/pump_composite.py::Composition.check_definition` | `tests/unit/test_pump_composite_rk4.py::test_each_condition_is_refused_beside_each_kind_of_coupled_operator` |
 | R4 | 6, 7, 9, 11 | whatever the definition | no operator that changes capacitances or activity masks under the sparse field solver | `src/cells/models/pump_composite_adapter.py::check_field_inputs` | `tests/unit/test_pump_composite_adapter.py::test_a_field_input_provider_is_refused_above_the_node_cap` |
 | c5 | 17 | where an event changes a scheduled bath's composition (a dose step) | a dose step runs only under a solver it was measured under, at a step size no larger than measured | `src/cells/operators/bath_schedule.py::refuse_unmeasured_steps` | none |
 | c6 | 17 | where an event changes a scheduled bath's composition (a dose step), at a step size above 1 ms | a dose step runs only under a solver it was measured under, at a step size no larger than measured | `src/cells/operators/bath_schedule.py::refuse_unmeasured_steps` | `tests/unit/test_bath_schedule_steps.py::test_steps_outside_the_measured_region_are_refused_with_the_reason` |

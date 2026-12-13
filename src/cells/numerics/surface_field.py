@@ -607,6 +607,85 @@ def check_neutral_components(charge_C, potential_V, p):
         )
 
 
+def is_multi_gauge(p):
+    """Host static predicate: True when `p` binds a multi-gauge closed topology (no reservoirs
+    and at least two active finite outside gauge nodes)."""
+    s = p.surface
+    reservoir = np.asarray(s.reservoir, dtype=bool)
+    gauge = np.asarray(p.gauge_mask, dtype=bool)
+    out_active = np.asarray(s.outside_active, dtype=bool)
+    return (
+        not np.any(reservoir)
+        and int(np.sum(gauge)) >= 2
+        and not np.any(gauge & ~out_active)
+    )
+
+
+def is_decoupled_single_cell_multi_gauge(p):
+    """Host static predicate for decoupled single-cell grounded multi-gauge topologies
+    (docs/GROWTH_DIVISION_MOVING_FIELD_DESIGN.md §2.1.2).
+
+    Returns True iff `p` is a multi-gauge layout (`is_multi_gauge(p)`) with:
+    - zero floating components (`offset_free` non-empty and all False),
+    - every active capacitor component holding exactly one active cell and one active grounded
+      outside node (no free outside nodes, no multi-cell components),
+    - every active cell and every active outside node partitioned cleanly across those components,
+      with every active membrane joining a cell to its own component's gauge outside node and
+      every active cell holding at least one active membrane,
+    - zero active junctions and zero active extracellular faces.
+
+    When True, the reduced free-node capacitance block K_ff is strictly diagonal over active cells
+    (and remains strictly diagonal under any subset closure of cells/outside nodes/membranes), so
+    field refresh reduces to an O(N) elementwise diagonal factor without dense O((2N)^3) Cholesky.
+    """
+    if not is_multi_gauge(p):
+        return False
+    s = p.surface
+    n = int(np.asarray(s.cell_active).size)
+    o = int(np.asarray(s.outside_active).size)
+    cell_active = np.asarray(s.cell_active, dtype=bool)
+    out_active = np.asarray(s.outside_active, dtype=bool)
+    gauge = np.asarray(p.gauge_mask, dtype=bool)
+    offset_free = np.asarray(p.offset_free, dtype=bool)
+    basis = np.asarray(p.floating_basis)
+    if offset_free.size < 2 or np.any(offset_free):
+        return False
+    if basis.shape != (n + o, offset_free.size):
+        return False
+    if not np.array_equal(out_active, gauge):
+        return False
+    in_comp = basis != 0
+    cell_in = in_comp[:n, :]
+    out_in = in_comp[n:, :]
+    if not (np.all(np.sum(cell_in, axis=0) == 1) and np.all(np.sum(out_in, axis=0) == 1)):
+        return False
+    cell_comp_counts = np.sum(cell_in, axis=1)
+    out_comp_counts = np.sum(out_in, axis=1)
+    if not (
+        np.array_equal(cell_comp_counts == 1, cell_active)
+        and np.array_equal(out_comp_counts == 1, out_active)
+        and np.all(cell_comp_counts <= 1)
+        and np.all(out_comp_counts <= 1)
+    ):
+        return False
+    if np.any(np.asarray(s.junction_active, dtype=bool)):
+        return False
+    if np.any(np.asarray(s.face_active, dtype=bool)):
+        return False
+    mem_active = np.asarray(s.membrane_active, dtype=bool)
+    if not np.any(mem_active):
+        return False
+    mc = np.asarray(s.membrane_cell)[mem_active]
+    mo = np.asarray(s.membrane_outside)[mem_active]
+    if not np.all(cell_active[mc] & gauge[mo]):
+        return False
+    if not np.array_equal(cell_in[mc, :], out_in[mo, :]):
+        return False
+    touched = np.zeros(n, dtype=bool)
+    touched[mc] = True
+    return bool(np.array_equal(touched, cell_active))
+
+
 def cholesky_solve(factor, rhs, *, xp):
     """Solve L L^T x = rhs with a lower factor; rhs may carry trailing columns."""
     if xp is not np:

@@ -243,10 +243,27 @@ CELL_MASK = {
 
 def _tags():
     tags = {
-        ("reads", WATER, STATE, "membrane_area"): (
+        # Water reads the patch areas current at its split part (FR-65/FR-73 Phase A2), so a
+        # change of them at split must precede it (C2's order rule).
+        ("order", WATER, STATE, "membrane_area"): (
+            NOMINAL,
+            "Water's split part reads the patch areas, which membrane state never changes alone: "
+            "its view is the declared area plus an increment only its writers write "
+            "(membrane_state.area), so declared after membrane state it is admitted",
+            (OPS + "membrane_state.py::area",),
+        ),
+        ("order", WATER, INSERTION_1, "membrane_area"): (
             REAL,
-            "Water binds its conductance from the declared patch areas; insertion and the "
-            "partition change areas through membrane state",
+            "Water's split part reads the patch areas before insertion's split part writes them "
+            "through membrane state, a read lagged by half a step (C2's order rule); declared "
+            "after insertion it is admitted",
+            (),
+        ),
+        ("order", WATER, TRAFFICKING, "membrane_area"): (
+            REAL,
+            "Water's split part reads the patch areas before trafficking's split part moves area "
+            "between a plasma patch and a pool's, a read lagged by half a step (C2's order rule); "
+            "trafficking's definition refuses water too (membrane_trafficking.REFUSED)",
             (),
         ),
         ("reads", REPLACEMENT_1, STATE, "membrane_area"): (
@@ -318,6 +335,9 @@ def _tags():
     ]
     tags[("providers", REPLACEMENT_2, STATE, "channel_abundance")] = tags[
         ("providers", REPLACEMENT_1, STATE, "channel_abundance")
+    ]
+    tags[("order", WATER, INSERTION_2, "membrane_area")] = tags[
+        ("order", WATER, INSERTION_1, "membrane_area")
     ]
     tags[("order", EXCHANGE, INSERTION_2, "membrane_area")] = tags[
         ("order", EXCHANGE, INSERTION_1, "membrane_area")
@@ -802,6 +822,12 @@ def _tags():
             + unit_writer,
             producer_code,
         )
+    tags[("order", WATER, PRODUCER, "membrane_area")] = (
+        NOMINAL,
+        "Water's split part reads the patch areas (FR-65/FR-73 Phase A2), which no producer "
+        "changes: " + unit_writer,
+        producer_code,
+    )
     tags[("order", EXCHANGE, PRODUCER, "membrane_area")] = (
         NOMINAL,
         "Exchange's split part reads the patch areas (D191), which no producer changes: "

@@ -682,6 +682,16 @@
    "entity_sum(xp.abs(dve), axis=None, xp=xp)"
   ],
   [
+   "operators/osmotic_water.py",
+   "magnitude_terms",
+   "entity_sum(xp.where(finite, mag_buf, 0.0), axis=None, xp=xp)"
+  ],
+  [
+   "operators/osmotic_water.py",
+   "water_ledgers",
+   "entity_sum(xp.where(finite, xp.where(ok_buf, psi_node, xp.nan), 0.0), axis=None, xp=xp)"
+  ],
+  [
    "operators/partition.py",
    "capacitor_state",
    "entity_sum(c * v * v, axis=None, xp=xp)"
