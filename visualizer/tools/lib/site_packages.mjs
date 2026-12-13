@@ -22,7 +22,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { MANIFEST_FILE } from "../../src/spatial/contract.js";
 import { checkPackage } from "../../src/spatial/package.js";
@@ -45,6 +45,9 @@ const FIXTURE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const CHECKER = path.join(ROOT, "tools", "check_replay_package.py");
 const PACKER = path.join(ROOT, "tools", "pack_replay.py");
 const MAKER = path.join(ROOT, "tools", "make_replay_fixtures.py");
+const TRACED = path.join(ROOT, "tools", "lib", "traced_run.py");
+/** The form of a kept package's record in the cache of made packages (makeSitePackages, `cache`). */
+export const CACHE_FORMAT = "cells.visualizer.site_package_kept@1";
 
 /** Whether a list's entry is listed: true unless it says `"listed": false`. */
 export const listedOf = (item) => item.listed !== false;
@@ -87,9 +90,12 @@ export function readPackageList(file = PACKAGE_LIST) {
   return { ...list, sha256: sha256(raw) };
 }
 
-/** Run a Python tool of the viewer's, isolated, and return its result; a tool that fails is refused with its own last words. */
-function python(args, { python: command = "python3", what }) {
-  const done = spawnSync(command, ["-I", ...args], { encoding: "utf8", maxBuffer: 1 << 28 });
+/**
+ * Run a Python tool of the viewer's, isolated, and return its result; a tool that fails is refused with its own last
+ * words. With `record`, it runs through tools/lib/traced_run.py, which writes there every file it read or imported.
+ */
+function python(args, { python: command = "python3", what, record = null }) {
+  const done = spawnSync(command, ["-I", ...(record ? [TRACED, record] : []), ...args], { encoding: "utf8", maxBuffer: 1 << 28 });
   if (done.status !== 0) fail(`${what}: ${(done.stderr || done.stdout || String(done.error ?? "")).trim().split("\n").slice(-3).join(" ").slice(0, 600)}`);
   return done;
 }
@@ -102,33 +108,139 @@ function python(args, { python: command = "python3", what }) {
  * else it leaves there (no package, two, a file beside it) is refused in words. `makers` is the folder that stands for
  * the checkout's tools/ (the checkout's own, but for a test's maker in its scratch). `out` must not exist yet, or be
  * empty: it then holds exactly the list's packages. Nothing is computed or filled in here. Returns [{ id, from, listed,
- * files, bytes }].
+ * files, bytes, kept }].
+ *
+ * `cache`, a folder the caller names (outside the tree), keeps each package once made, by what it was made from, so
+ * that a staging does not make again what nothing has changed: every file the maker, the fixtures' maker and the
+ * packager read or imported as they made it (each run through tools/lib/traced_run.py, which records them), with the
+ * source folder's files where the entry is made from one, each by its SHA-256, and the Python that ran them. Where every
+ * one of those files stands with the same bytes (and the source folder holds the same files), the package kept is copied
+ * into `out/<id>/` (`kept: true`); anything changed, added to the source folder or gone, and the package is made anew and
+ * kept in its place. Only the making is kept: what the staging holds a package to (sitePackages: its terms, the cap,
+ * both validators, its files) is held on every package each time, a kept one as a made one.
  */
-export async function makeSitePackages({ list = readPackageList(), out, work = `${out}.work`, root = ROOT, makers = path.join(root, "tools"), python: command = "python3", log = console.log }) {
+export async function makeSitePackages({ list = readPackageList(), out, work = `${out}.work`, root = ROOT, makers = path.join(root, "tools"), python: command = "python3", cache = null, log = console.log }) {
   if (existsSync(out) && (await readdir(out)).length) fail(`${path.basename(out)} is not empty: the packages are made into a folder of their own, which then holds exactly the list's`);
   if (existsSync(work) && (await readdir(work)).length) fail(`${path.basename(work)} is not empty: the fixtures are written into a folder of their own`);
   await mkdir(out, { recursive: true });
+  // What a kept package is made from is named relative to the folders it stands in, so that a clean tree of another
+  // revision, wherever it is, finds what an earlier one kept: the makers' folder, the root, the checkout's visualizer/,
+  // the checkout. A file read anywhere else (Python's own library) stands for the Python that ran, which is recorded.
+  const keeping = cache ? { cache: path.resolve(cache), bases: [["makers", makers], ["root", root], ["viewer", ROOT], ["checkout", path.dirname(ROOT)]], python: pythonOf(command), skip: [out, work, path.resolve(cache)] } : null;
+  if (keeping) await mkdir(keeping.cache, { recursive: true });
   const made = [];
   for (const item of list.packages) {
     const target = path.join(out, item.id);
-    let source;
+    const records = [];
+    const record = () => {
+      if (!keeping) return null;
+      const file = path.join(work, `${item.id}.read-${records.length}.json`);
+      records.push(file);
+      return file;
+    };
+    let source = null, kept = false;
     if (item.from.source) {
       source = path.join(root, item.from.source);
       if (!existsSync(path.join(source, MANIFEST_FILE))) fail(`the list's ${item.id} is made from ${item.from.source}, which holds no ${MANIFEST_FILE}`);
-    } else if (item.from.maker) {
-      source = await madeBy(item, { makers, work, command });
-    } else {
-      python([MAKER, work, "--only", item.from.fixture], { python: command, what: `the fixtures' maker could not write ${item.from.fixture}` });
-      source = path.join(work, item.from.fixture);
     }
-    python([PACKER, source, target], { python: command, what: `the packager could not pack ${item.id}` });
+    if (keeping && (await keptInto(item, target, source, keeping))) kept = true;
+    else {
+      if (keeping) await mkdir(work, { recursive: true });
+      if (item.from.maker) {
+        source = await madeBy(item, { makers, work, command, record: record() });
+      } else if (item.from.fixture) {
+        python([MAKER, work, "--only", item.from.fixture], { python: command, what: `the fixtures' maker could not write ${item.from.fixture}`, record: record() });
+        source = path.join(work, item.from.fixture);
+      }
+      python([PACKER, source, target], { python: command, what: `the packager could not pack ${item.id}`, record: record() });
+      if (keeping) await keep(item, target, item.from.source ? source : null, records, keeping);
+    }
     const files = await filesOf(target);
     const bytes = (await Promise.all(files.map(async (name) => (await stat(path.join(target, name))).size))).reduce((a, b) => a + b, 0);
-    made.push({ id: item.id, from: item.from, listed: listedOf(item), files: files.length, bytes });
-    log(`made ${item.id}: ${files.length} files, ${bytesOf(bytes)}, from ${item.from.source ?? (item.from.maker ? `what ${item.from.maker} wrote` : `the fixture ${item.from.fixture}`)}${listedOf(item) ? "" : " (carried and not listed)"}`);
+    made.push({ id: item.id, from: item.from, listed: listedOf(item), files: files.length, bytes, kept });
+    log(`made ${item.id}: ${files.length} files, ${bytesOf(bytes)}, from ${item.from.source ?? (item.from.maker ? `what ${item.from.maker} wrote` : `the fixture ${item.from.fixture}`)}${listedOf(item) ? "" : " (carried and not listed)"}${kept ? " (kept from an earlier make: nothing it is made from has changed)" : ""}`);
   }
   await rm(work, { recursive: true, force: true });
   return made;
+}
+
+/** The Python that runs the tools, as it says itself: its version and its program. */
+function pythonOf(command) {
+  const done = spawnSync(command, ["-I", "-c", "import sys; print(sys.version); print(sys.executable)"], { encoding: "utf8" });
+  if (done.status !== 0) fail(`${command} does not run: ${(done.stderr || "").trim().slice(0, 300)}`);
+  return done.stdout.trim();
+}
+
+/** The cache's place for a list's entry: its id, and the digest of what the entry says it is made from. */
+const keptPlace = (cache, item) => path.join(cache, `${item.id}.${sha256(JSON.stringify(item.from)).slice(0, 16)}`);
+
+/** A file's place as kept: { base, path } relative to the first base that holds it, or null where none does. */
+function placeOf(file, bases) {
+  for (const [base, folder] of bases) {
+    const relative = path.relative(folder, file);
+    if (relative && !relative.startsWith("..") && !path.isAbsolute(relative)) return { base, path: relative.split(path.sep).join("/") };
+  }
+  return null;
+}
+
+/**
+ * Keep a package just made: its folder copied into the cache, with a record of every file it was made from (each
+ * tool's own reads, the source folder's files) and the Python that ran. Written beside under another name and moved
+ * into place, so that a kept package is there whole or not at all.
+ */
+async function keep(item, target, source, records, keeping) {
+  const read = new Set();
+  for (const file of records) for (const name of JSON.parse(await readFile(file, "utf8")).read) read.add(name);
+  if (source) for (const name of await filesOf(source)) read.add(path.join(source, name));
+  const inside = (file, folder) => !path.relative(folder, file).startsWith("..") && !path.isAbsolute(path.relative(folder, file));
+  const from = [];
+  for (const file of [...read].sort()) {
+    if (keeping.skip.some((folder) => inside(file, folder))) continue;
+    const place = placeOf(file, keeping.bases);
+    if (place) from.push({ ...place, sha256: sha256(await readFile(file)) });
+  }
+  const place = keptPlace(keeping.cache, item), writing = `${place}.writing-${process.pid}`;
+  await rm(writing, { recursive: true, force: true });
+  await copyFolder(target, path.join(writing, "package"));
+  const record = { format: CACHE_FORMAT, id: item.id, from: item.from, python: keeping.python, source_files: source ? await filesOf(source) : null, made_from: from };
+  await writeFile(path.join(writing, "kept.json"), `${JSON.stringify(record, null, 1)}\n`);
+  await rm(place, { recursive: true, force: true });
+  await rename(writing, place);
+}
+
+/**
+ * Copy into `target` the package the cache keeps for `item`, where every file it was made from stands with the bytes it
+ * had, the source folder (where there is one) holds the same files, and the same Python runs; returns whether it did.
+ */
+async function keptInto(item, target, source, keeping) {
+  const place = keptPlace(keeping.cache, item);
+  let record = null;
+  try {
+    record = JSON.parse(await readFile(path.join(place, "kept.json"), "utf8"));
+  } catch {
+    return false;
+  }
+  if (record?.format !== CACHE_FORMAT || record.id !== item.id || JSON.stringify(record.from) !== JSON.stringify(item.from) || record.python !== keeping.python || !Array.isArray(record.made_from) || !record.made_from.length) return false;
+  if (source && JSON.stringify(record.source_files) !== JSON.stringify(await filesOf(source))) return false;
+  const bases = new Map(keeping.bases);
+  for (const one of record.made_from) {
+    const folder = bases.get(one.base);
+    if (!folder || typeof one.path !== "string" || one.path.split("/").includes("..")) return false;
+    const file = path.join(folder, ...one.path.split("/"));
+    if (!existsSync(file)) return false;
+    if (sha256(await readFile(file)) !== one.sha256) return false;
+  }
+  if (!existsSync(path.join(place, "package", MANIFEST_FILE))) return false;
+  await copyFolder(path.join(place, "package"), target);
+  return true;
+}
+
+/** Copy a folder's regular files, each written anew. */
+async function copyFolder(from, to) {
+  for (const name of await filesOf(from)) {
+    await mkdir(path.dirname(path.join(to, name)), { recursive: true });
+    await copyFile(path.join(from, name), path.join(to, name));
+  }
 }
 
 /**
@@ -136,13 +248,13 @@ export async function makeSitePackages({ list = readPackageList(), out, work = `
  * own under `work` (`<id>.made`, empty), and must leave there exactly one folder that holds a manifest, and nothing else.
  * Returns that folder.
  */
-async function madeBy(item, { makers, work, command }) {
+async function madeBy(item, { makers, work, command, record = null }) {
   const tool = path.join(makers, item.from.maker.slice("tools/".length));
   if (!existsSync(tool)) fail(`the list's ${item.id} is made by ${item.from.maker}, which is not there`);
   const into = path.join(work, `${item.id}.made`);
   if (existsSync(into) && (await readdir(into)).length) fail(`${path.basename(into)} is not empty: a maker writes into a folder of its own`);
   await mkdir(into, { recursive: true });
-  python([tool, into], { python: command, what: `${item.from.maker} could not make ${item.id}` });
+  python([tool, into], { python: command, what: `${item.from.maker} could not make ${item.id}`, record });
   const left = (await readdir(into, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1));
   const named = left.map((entry) => entry.name).join(", ");
   if (!left.length) fail(`${item.from.maker} wrote no package for ${item.id}: a maker writes exactly one source package, in a folder of its own, into the folder it is given`);
