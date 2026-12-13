@@ -22,10 +22,10 @@ import { ROOT, importClosure, namedPaths, pythonClosure, reaches, testMap } from
 
 const rel = (file) => path.relative(ROOT, file).split(path.sep).join("/");
 
-/** The browser check's scenarios as its runner lists them: [{ name, tool, release }]. */
+/** The browser check's scenarios as its runner lists the release set (every scenario): [{ name, tool, release }]. */
 export function scenarios() {
-  const listed = spawnSync(process.execPath, [path.join(ROOT, "tools", "check_all.mjs"), "--list"], { cwd: ROOT, encoding: "utf8" });
-  if (listed.status !== 0) throw new Error(`tools/check_all.mjs --list failed: ${listed.stderr}`);
+  const listed = spawnSync(process.execPath, [path.join(ROOT, "tools", "check_all.mjs"), "--list", "--release"], { cwd: ROOT, encoding: "utf8" });
+  if (listed.status !== 0) throw new Error(`tools/check_all.mjs --list --release failed: ${listed.stderr}`);
   return listed.stdout.trim().split("\n").filter(Boolean).map((line) => {
     const [, name, marks, tool] = /^(\S+)\s+((?:\[[^\]]*\]\s*)*)\(([^\s;)]+)/.exec(line) || [];
     return { name, tool: `tools/${tool}`, release: /\[release only\]/.test(marks || "") };

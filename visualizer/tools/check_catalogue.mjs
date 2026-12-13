@@ -36,6 +36,7 @@ import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_RUNS, DEFAULT_SCENE } from "./lib/build_page.mjs";
 import { within } from "./lib/measures.mjs";
+import { forRelease } from "./lib/check_tiers.mjs";
 
 const outDir = process.argv[2] ? path.resolve(process.argv[2]) : null;
 if (outDir) await mkdir(outDir, { recursive: true });
@@ -786,7 +787,8 @@ try {
         const box = root.querySelector(".switch").getBoundingClientRect(), pressed = root.querySelector('.switch [aria-pressed="true"]').getBoundingClientRect(), list = root.querySelector(".bar-end .pill-button");
         return { row: kids.every((a) => kids.every((b) => a.top < b.bottom - 1 && b.top < a.bottom - 1)), least: Math.min(...presses), seen: pressed.left >= box.left - 0.5 && pressed.right <= box.right + 0.5, list: list.scrollWidth <= list.clientWidth + 1 && list.getBoundingClientRect().right <= innerWidth, squeeze: root.querySelector(".bar").dataset.squeeze || "", sideways: document.documentElement.scrollWidth > innerWidth + 1, tabs: [...root.querySelectorAll(".switch button")].length };
       })()`);
-    for (const width of [360, 390, 400]) {
+    // The bar at 390 px, between the two phones the routine set keeps, is kept for the release check (tools/lib/check_tiers.mjs).
+    for (const width of [360, 390, 400].filter((width) => width !== 390 || forRelease("the bar at 390 px"))) {
       await size(width, 800);
       // A model system shown in the Experiments tab's place (example=gard): the bar is as tight there, and the List stays whole.
       await open("lens=experiments&example=gard", 2500);
@@ -1080,68 +1082,76 @@ try {
         first ??= spot; if (spot.id === ${JSON.stringify(id)} && top?.tagName === "CANVAS") return spot; }
       return { ...first, id: null, nothing: "no point over it reached the canvas and picked it" }; })()`);
     const twice = async (id) => { const now = await drawnAt(id); await sleep(3000); const later = await drawnAt(id); return { now, later, ok: now.drawn && now.inside && now.sized && later.drawn && later.inside }; };
-    const ways = {};
-    // Every way for four (two on the small organelles' plank, the centriole among them, and the reticulum on the shelf's); by the List
-    // and by a press at its own plank's stop for each of the others.
-    const every = ["organelle:mitochondrion", "organelle:lysosome", "organelle:centriole", "organelle:endoplasmic-reticulum"];
-    const others = organelleIds.filter((id) => !every.includes(id) && id !== "organelle:nucleus");
-    for (const id of others) {
-      await evaluate(`${V}.select(null)`);
-      await evaluate(`${V}.current.goToScale("bench", true)`);
-      await sleep(600);
-      await evaluate(`${V}.select(${JSON.stringify(id)}, { fly: true })`);
+    // The sweep is kept for the release check at 1280 by 720 and 390 by 844 (tools/lib/check_tiers.mjs); the routine set runs
+    // it at 1440 by 900 and 360 by 780. Where it is not run, the page is left as the sweep leaves it: opened by the address on
+    // the centriole.
+    if (!forRelease("the organelle sweep")) {
+      await open("lens=machines&entry=human&select=organelle:centriole");
       await settle();
-      ways[`${id} by the List`] = await twice(id);
-      await evaluate(`${V}.select(null)`);
-      await evaluate(`${V}.current.goToScale(${V}.current.plankOf(${JSON.stringify(id)}), true)`);
-      await sleep(900);
-      const spot = await spotOf(id);
-      if (spot.id === id) await click(spot.x, spot.y, 900);
+    } else {
+      const ways = {};
+      // Every way for four (two on the small organelles' plank, the centriole among them, and the reticulum on the shelf's); by the List
+      // and by a press at its own plank's stop for each of the others.
+      const every = ["organelle:mitochondrion", "organelle:lysosome", "organelle:centriole", "organelle:endoplasmic-reticulum"];
+      const others = organelleIds.filter((id) => !every.includes(id) && id !== "organelle:nucleus");
+      for (const id of others) {
+        await evaluate(`${V}.select(null)`);
+        await evaluate(`${V}.current.goToScale("bench", true)`);
+        await sleep(600);
+        await evaluate(`${V}.select(${JSON.stringify(id)}, { fly: true })`);
+        await settle();
+        ways[`${id} by the List`] = await twice(id);
+        await evaluate(`${V}.select(null)`);
+        await evaluate(`${V}.current.goToScale(${V}.current.plankOf(${JSON.stringify(id)}), true)`);
+        await sleep(900);
+        const spot = await spotOf(id);
+        if (spot.id === id) await click(spot.x, spot.y, 900);
+        await settle();
+        const pressedOne = await twice(id);
+        ways[`${id} by a press at its stop`] = { ...pressedOne, pressed: spot.id, ok: pressedOne.ok && spot.id === id };
+      }
+      for (const id of every) {
+        // By its name above the bench (a wide window shows every name; a phone only the first, so there the List's way stands in).
+        await evaluate(`${V}.select(null)`);
+        await evaluate(`${V}.current.goToScale("bench", true)`);
+        await sleep(900);
+        // No silent fall-back on a wide window (20 November 2026: a name not shown above the bench went unseen): its name must be there
+        // to press, and the press must choose it. A phone shows one name at the bench's stop; there the List's way stands in.
+        const name = narrow ? null : await placeOf(`root.querySelector('[data-label="${id}"]')`);
+        if (name?.x) await click(name.x, name.y, 900);
+        else await evaluate(`${V}.select(${JSON.stringify(id)}, { fly: true })`);
+        await settle();
+        const byName = await twice(id), chose = (await at()).selected === id;
+        ways[`${id} by its name`] = { ...byName, named: Boolean(name?.x), ok: byName.ok && (narrow || (Boolean(name?.x) && chose)) };
+        await evaluate(`${V}.select(null)`);
+        await sleep(900);
+        ways[`${id} after the panel closed`] = await twice(id);
+        // By the List (the page's select with a flight, as a row of the List does).
+        await evaluate(`${V}.current.goToScale("bench", true)`);
+        await sleep(600);
+        await evaluate(`${V}.select(${JSON.stringify(id)}, { fly: true })`);
+        await settle();
+        ways[`${id} by the List`] = await twice(id);
+        // By a real press on it at its own plank's stop.
+        await evaluate(`${V}.select(null)`);
+        await evaluate(`${V}.current.goToScale(${V}.current.plankOf(${JSON.stringify(id)}), true)`);
+        await sleep(900);
+        const spot = await spotOf(id);
+        if (spot.id === id) await click(spot.x, spot.y, 900);
+        await settle();
+        const pressedOne = await twice(id);
+        ways[`${id} by a press at its stop`] = { ...pressedOne, pressed: spot.id, ok: pressedOne.ok && spot.id === id };
+      }
+      // By the address.
+      await open("lens=machines&entry=human&select=organelle:mitochondrion");
       await settle();
-      const pressedOne = await twice(id);
-      ways[`${id} by a press at its stop`] = { ...pressedOne, pressed: spot.id, ok: pressedOne.ok && spot.id === id };
+      ways["organelle:mitochondrion by the address"] = await twice("organelle:mitochondrion");
+      await open("lens=machines&entry=human&select=organelle:centriole");
+      await settle();
+      ways["organelle:centriole by the address"] = await twice("organelle:centriole");
+      const failing = Object.entries(ways).filter(([, way]) => !way.ok);
+      check(`every organelle of the shelf, chosen, stays drawn, at its stated size and inside the picture's free area, at once and three seconds later: by its name above the bench, by the List, by a press on it at its own plank's stop (and after its panel is closed), and by the address (${Object.keys(ways).length} ways)`, failing.length === 0, JSON.stringify(failing.length ? Object.fromEntries(failing) : Object.keys(ways)));
     }
-    for (const id of every) {
-      // By its name above the bench (a wide window shows every name; a phone only the first, so there the List's way stands in).
-      await evaluate(`${V}.select(null)`);
-      await evaluate(`${V}.current.goToScale("bench", true)`);
-      await sleep(900);
-      // No silent fall-back on a wide window (20 November 2026: a name not shown above the bench went unseen): its name must be there
-      // to press, and the press must choose it. A phone shows one name at the bench's stop; there the List's way stands in.
-      const name = narrow ? null : await placeOf(`root.querySelector('[data-label="${id}"]')`);
-      if (name?.x) await click(name.x, name.y, 900);
-      else await evaluate(`${V}.select(${JSON.stringify(id)}, { fly: true })`);
-      await settle();
-      const byName = await twice(id), chose = (await at()).selected === id;
-      ways[`${id} by its name`] = { ...byName, named: Boolean(name?.x), ok: byName.ok && (narrow || (Boolean(name?.x) && chose)) };
-      await evaluate(`${V}.select(null)`);
-      await sleep(900);
-      ways[`${id} after the panel closed`] = await twice(id);
-      // By the List (the page's select with a flight, as a row of the List does).
-      await evaluate(`${V}.current.goToScale("bench", true)`);
-      await sleep(600);
-      await evaluate(`${V}.select(${JSON.stringify(id)}, { fly: true })`);
-      await settle();
-      ways[`${id} by the List`] = await twice(id);
-      // By a real press on it at its own plank's stop.
-      await evaluate(`${V}.select(null)`);
-      await evaluate(`${V}.current.goToScale(${V}.current.plankOf(${JSON.stringify(id)}), true)`);
-      await sleep(900);
-      const spot = await spotOf(id);
-      if (spot.id === id) await click(spot.x, spot.y, 900);
-      await settle();
-      const pressedOne = await twice(id);
-      ways[`${id} by a press at its stop`] = { ...pressedOne, pressed: spot.id, ok: pressedOne.ok && spot.id === id };
-    }
-    // By the address.
-    await open("lens=machines&entry=human&select=organelle:mitochondrion");
-    await settle();
-    ways["organelle:mitochondrion by the address"] = await twice("organelle:mitochondrion");
-    await open("lens=machines&entry=human&select=organelle:centriole");
-    await settle();
-    ways["organelle:centriole by the address"] = await twice("organelle:centriole");
-    const failing = Object.entries(ways).filter(([, way]) => !way.ok);
-    check(`every organelle of the shelf, chosen, stays drawn, at its stated size and inside the picture's free area, at once and three seconds later: by its name above the bench, by the List, by a press on it at its own plank's stop (and after its panel is closed), and by the address (${Object.keys(ways).length} ways)`, failing.length === 0, JSON.stringify(failing.length ? Object.fromEntries(failing) : Object.keys(ways)));
     // 6d. A group frames its tray (asked for on 20 November 2026): from the shelf's stop, a real press on a group's row of the legend (else
     // the card's Group) travels down and ends with that tray inside the picture's free area at the bench's scale; All groups, the bench.
     await evaluate(`${V}.select(null)`);

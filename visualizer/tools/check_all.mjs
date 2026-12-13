@@ -2,8 +2,15 @@
 // Runs every real-click check once, several at a time, and says what passed: the check that
 // stands before a publish, as one command.
 //
-//   node tools/check_all.mjs [--out DIR] [--jobs N] [--only PATTERN] [--limit MINUTES] [--list] [--suite FILE]
+//   node tools/check_all.mjs [--release] [--out DIR] [--jobs N] [--only PATTERN] [--limit MINUTES] [--list] [--suite FILE]
 //   node tools/check_all.mjs --spatial-rows DIR      (tools/references/spatial_rows.json written again from DIR's logs)
+//
+// Two sets (tools/lib/check_tiers.mjs). With no word, the routine set: what is run after a change and before a head leaves
+// the lane. With --release, the release set: every scenario and every row, before a release is staged. What only the
+// release set runs is declared where it stands: a scenario by `release` (with why) in the list below, a row by forRelease()
+// in its tool; each scenario is told its set (CELLS_CHECK_SET) and its name (CELLS_CHECK_SCENARIO), a row it leaves to the
+// release set is said in its log (`release  <row>`), and the summary names both. tests/check_all_list.test.mjs holds that
+// the release set is every scenario and the routine set the release set less those declared.
 //
 // Each scenario is one run of one of the check tools, with its own browser. A run takes
 // a place of the browser lock (tools/lib/browser_lock.mjs), so as many run at once as there
@@ -148,7 +155,7 @@ const SUITE = [
   { name: "look-views", tool: "check_look.mjs", args: ["views"], minutes: 2 },
   // `minutes` only orders the scenarios, the longest first; every scenario has the same limit (--limit, 40 minutes).
   // In software the three walks took 4.7 and 6.2 minutes beside other work (17 November 2026); on the card, 71 s.
-  { name: "look-loss", tool: "check_look.mjs", args: ["loss"], minutes: 6 },
+  { name: "look-loss", tool: "check_look.mjs", args: ["loss"], minutes: 6, release: "three walks of every view around a crashed graphics process (74 s); a lost context's recovery is held routinely by laws-main and origin-address" },
   // The Laws library (tools/check_laws.mjs): presses, keys, the card's search and Family, the Engine view's door and the way back, a lost context; the address, and what it leaves behind; a 360 px phone; no 3D.
   { name: "laws-main", tool: "check_laws.mjs", args: [pictures], env: { CASE: "main", NAME: "laws-main" }, minutes: 3 },
   { name: "laws-atlas", tool: "check_laws.mjs", args: [pictures], env: { CASE: "atlas" }, minutes: 1 },
@@ -231,9 +238,11 @@ if (args.includes("--spatial-rows")) {
 }
 const MADE = value("--suite") ? JSON.parse(readFileSync(path.resolve(value("--suite")), "utf8")) : null;
 const only = value("--only") ? new RegExp(value("--only")) : null;
-const chosen = (MADE || SUITE).filter((item) => !only || only.test(item.name));
+// The set: the routine set unless --release; a made-up suite (--suite) is run whole.
+const RELEASE = args.includes("--release") || Boolean(MADE);
+const chosen = (MADE || SUITE).filter((item) => (!only || only.test(item.name)) && (RELEASE || !item.release));
 if (args.includes("--list")) {
-  for (const item of chosen) console.log(`${item.name}${item.alone ? "  [alone, after the others]" : ""}  (${item.tool}${item.args?.length ? " " + item.args.map((word) => path.relative(ROOT, word) || word).join(" ") : ""}${Object.keys(item.env || {}).length ? "; " + Object.entries(item.env).map(([key, word]) => `${key}=${word}`).join(" ") : ""})`);
+  for (const item of chosen) console.log(`${item.name}${item.alone ? "  [alone, after the others]" : ""}${item.release ? "  [release only]" : ""}  (${item.tool}${item.args?.length ? " " + item.args.map((word) => path.relative(ROOT, word) || word).join(" ") : ""}${Object.keys(item.env || {}).length ? "; " + Object.entries(item.env).map(([key, word]) => `${key}=${word}`).join(" ") : ""})`);
   process.exit(0);
 }
 if (!chosen.length) {
@@ -288,7 +297,7 @@ if (chosen.some((item) => item.env?.SPATIAL_PACKAGES)) {
 }
 const slots = places().length;
 const jobs = Math.max(1, Math.min(Number(value("--jobs", slots)) || slots, slots));
-console.log(`${chosen.length} scenarios on ${revision ?? "an unknown revision"}${dirty ? " (with uncommitted changes)" : ""}, ${jobs} at a time; logs in ${path.relative(process.cwd(), out) || "."}`);
+console.log(`${chosen.length} scenarios of the ${RELEASE ? "release" : "routine"} set on ${revision ?? "an unknown revision"}${dirty ? " (with uncommitted changes)" : ""}, ${jobs} at a time; logs in ${path.relative(process.cwd(), out) || "."}`);
 
 // ---------------------------------------------------------------- the scenarios, a few at a time
 const began = Date.now();
@@ -307,7 +316,7 @@ function run(item, attempt = 1) {
     const stream = createWriteStream(log);
     const started = Date.now();
     // In a group of its own, so that a scenario over its time is stopped with the Chrome it started.
-    const env = { ...process.env, ...(item.env || {}) };
+    const env = { ...process.env, ...(item.env || {}), CELLS_CHECK_SET: RELEASE ? "release" : "routine", CELLS_CHECK_SCENARIO: item.name };
     delete env.CELLS_MEASURES; // set only here, never left over from the shell
     if (BESIDE && !item.alone && !item.sent) env.CELLS_MEASURES = "beside";
     const child = spawn(process.execPath, [path.resolve(ROOT, "tools", item.tool), ...(item.args || [])], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
@@ -350,6 +359,8 @@ function run(item, attempt = 1) {
         beside: env.CELLS_MEASURES === "beside",
         // Each bound on time the scenario held (tools/lib/measures.mjs): its value, unit and bound, and whether it stood within.
         measures: measuresIn(text),
+        // The rows it left to the release set (tools/lib/check_tiers.mjs, forRelease).
+        for_release: [...text.matchAll(/^release  (.*?): kept for the release check/gm)].map((match) => match[1]),
       });
     });
   });
@@ -437,10 +448,17 @@ const summary = {
   sent_alone: list.filter((result) => result.sent_alone).map((result) => ({ name: result.name, passed: good(result), measures: result.both })),
   checks: { passed: list.reduce((sum, result) => sum + (result.passed || 0), 0), of: list.reduce((sum, result) => sum + (result.checks || 0), 0) },
   spatial_rows: spatialRows,
+  // The set run, and what it left to the release set: scenarios (of those --only chose) and rows.
+  set: RELEASE ? "release" : "routine",
+  for_release: {
+    scenarios: RELEASE ? [] : (MADE || SUITE).filter((item) => item.release && (!only || only.test(item.name))).map((item) => item.name),
+    rows: list.flatMap((result) => (result.for_release || []).map((row) => `${result.name}: ${row}`)),
+  },
 };
 await writeFile(path.join(out, "summary.json"), JSON.stringify(summary, null, 1) + "\n");
 const minutes = (summary.seconds / 60).toFixed(1);
 if (bad.length) console.log(`${bad.length} of ${list.length} scenarios did not pass (${bad.map((result) => result.name).join(", ")}); ${summary.checks.passed} of ${summary.checks.of} checks passed; ${minutes} minutes`);
 else if (summary.skipped.length) console.log(`${summary.passed} scenarios passed and ${summary.skipped.length} skipped (${summary.skipped.join(", ")}): ${summary.checks.passed} of ${summary.checks.of} checks; ${minutes} minutes`);
 else console.log(`all ${list.length} scenarios passed: ${summary.checks.passed} of ${summary.checks.of} checks; ${minutes} minutes`);
+if (!RELEASE && (summary.for_release.scenarios.length || summary.for_release.rows.length)) console.log(`kept for the release check (--release): ${[...summary.for_release.scenarios, ...summary.for_release.rows].join("; ")}`);
 process.exit(bad.length || (spatialRows && !spatialRows.held) ? 1 : 0);

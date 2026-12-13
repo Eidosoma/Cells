@@ -1008,7 +1008,10 @@ npm run check:flux          # flux in the Cell view: nothing flows as the page o
 npm run check:origin        # the origin-of-life view on the page: playing, the levels, the timeline, the card, the legend's note (CASE=main|phone|address|pair)
 npm run check:laws          # Laws star atlas and flight (CASE=stars|stars-phone), bridges (atlas|atlas-phone), shelves and other entrances (main|address|phone|gone|text)
 npm run check:machine       # a machine's closer view: Look closer, the turn and its speed, a part's panel and door, the way back (CASE=main|address|reduced; WIDTH, HEIGHT, THEME, FRAMES=1)
-npm run check:all           # every real-click check once, four at a time, with a table of what passed and summary.json (--only PATTERN, --jobs N, --out DIR, --list, --spatial-rows DIR)
+npm run check:all           # the routine set of real-click checks, each once, four at a time, with a table of what passed and summary.json (--only PATTERN, --jobs N, --out DIR, --list, --spatial-rows DIR)
+                            # --release: the release set, every scenario and every row, before a release is staged; the
+                            # routine set leaves out what tools/lib/check_tiers.mjs and the list's `release` declare (each
+                            # with why), and its summary names what it left (summary.json, for_release)
 node tools/check_names.mjs --dirs BEFORE AFTER NAME...   # whether two runs of a scenario held the same checks (numbers set aside)
 npm run serve -- --no-proteins   # the page as it is when the species' own proteins are not published beside it
 npm run shot -- --out /tmp/shot.png --query "lens=engine&select=num.imex" --theme dark
