@@ -939,6 +939,28 @@ export class SpatialLens {
     this.placeNote();
   }
 
+  /**
+   * The words over the picture (that the numbers are invented, that a body is the viewer's model) wrap within the room the
+   * page's cards leave, never wider, so that none stands behind a card (VIEWER_AND_PACKAGER.md, section 19.12): set where
+   * that room changed, never at a frame otherwise.
+   */
+  fitNotes() {
+    if (!this.stage) return;
+    this.noteRoom = this.noteRoomOf();
+    const { width = 0, insets = {}, cardsLeft = 0 } = this.stage ?? {}, free = Math.max(200, width - Math.max(insets.left || 0, cardsLeft) - (insets.right || 0) - 24);
+    for (const tag of this.tags ?? []) {
+      if (!String(tag.kind ?? "").includes("label-region") || !tag.element) continue;
+      tag.element.style.maxWidth = `${Math.round(free)}px`;
+      tag.width = tag.element.offsetWidth;
+      tag.height = tag.element.offsetHeight;
+    }
+  }
+
+  /** What the words over the picture are fitted to: the room, and where the cards on the left end (the stage's `cardsLeft`). */
+  noteRoomOf() {
+    return `${this.room()}/${this.stage?.cardsLeft ?? 0}`;
+  }
+
   /** What the opening view is fitted to: the page's size and what its cards cover. */
   room() {
     const { width, height, insets = {} } = this.stage;
@@ -954,6 +976,7 @@ export class SpatialLens {
     const stage = this.stage, camera = stage?.camera;
     if (!camera || !this.built) return;
     if (this.fitted && this.fitted.room !== this.room() && Math.abs(stage.rig.distance - this.fitted.distance) < 1e-6 && stage.rig.azimuth === 0 && stage.rig.polar === 1.12) this.fit();
+    if (this.noteRoom !== this.noteRoomOf()) this.fitNotes();
     const p = camera.position, seen = this.seen;
     if (seen && seen[0] === p.x && seen[1] === p.y && seen[2] === p.z && seen[3] === camera.fov && seen[4] === stage.height) return;
     this.seen = [p.x, p.y, p.z, camera.fov, stage.height];
@@ -997,6 +1020,7 @@ export class SpatialLens {
     // Both then keep their place on the screen however near the camera comes (spatial_body.js, pin).
     const model = this.bodies.names(this.labels, new T.Vector3(0, this.noteRise(), 0));
     if (model) this.tags.push(model);
+    this.fitNotes(); // within the room the cards leave, from their first frame
     this.pinned = model ? [...this.tags] : null;
     this.seen = null;
     // Runs with no shape have nothing to draw: the picture says where their values are, and names no arm over nothing.

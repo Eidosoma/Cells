@@ -241,6 +241,11 @@ export class PresetCamera {
       else view.onChrome?.();
     }
     if (!before || !same(rig, before) || this.flight) stage.invalidate?.();
+    // The lens is told where the camera now stands, in this frame (VIEWER_AND_PACKAGER.md, section 19.12): its own step
+    // (watch) ran before this one, from where the camera stood before, and a preset placed without a flight draws no frame
+    // after this one. Without it every body stayed at the level the camera before had asked for (a large body seen
+    // from the preset drawn as a silhouette) until the next move.
+    view.watch?.();
   }
 
   /** The camera's up turned back to the page's, over UP_MS, about the rig's target. Returns whether it is still turning. */

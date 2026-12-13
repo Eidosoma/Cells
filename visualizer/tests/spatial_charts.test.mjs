@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { KINDS, ARM_WIDTHS, GUTTER, MARK_RADII, PAD, defaultKind, markRadius, niceTicks } from "../src/charts/kinds.js";
 import { formatCharts, parseCharts, readCharts, renumbered } from "../src/charts/request.js";
 import { DASHES, THEMES, svgOf, treeOf, wrap, writeSvg } from "../src/charts/scene.js";
-import { contextOf, csvOf, drawChart, drawSheet, envOf, offered, offeredMembers, sheetSvg, specOf, workedOf } from "../src/charts/sheet.js";
+import { contextOf, csvOf, drawAxis, drawChart, drawSheet, envOf, offered, offeredMembers, sheetSvg, specOf, workedOf } from "../src/charts/sheet.js";
 import { MEMBER_LIMIT, memberBytes, memberFits } from "../src/charts/members.js";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { CARD_STYLES } from "../src/lenses/spatial_card.js";
@@ -152,6 +152,19 @@ test("a number over time: saved samples joined, a held value as steps, and a lin
   assert.deepEqual([lines(only), [...only.dots], only.sampled, only.dense, only.samples, only.columns], [[[0.5, 7, 0.5, 9]], [1.5, 5], true, true, 8, 2]);
   // The same samples joined by their policy are one line through both columns, the second entered from the first.
   assert.equal(lines(trace(series([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], [1, 3, 2, 2, 5, 5, 5, 5]), { from: 0, to: 4, width: 2, yAt: 10, yPer: -1 })).length, 1);
+  // The events' numbers over the time axis never overlap (shots 01 and 17 of the demonstration: 21 events in 30 s,
+  // numbered 11 to 21 written over one another): one too close to the one before it stands a row higher, over its own
+  // time; a run too close for three rows is numbered once, as a range at its middle; every event is numbered, alone or
+  // in a range, and marked. Six events half a second apart (rows), then eleven 0.3 s apart (a range), on a chart 335
+  // pixels wide over 30 s. Planted: every number on one row, found.
+  const close = Array.from({ length: 17 }, (_, k) => ({ time: k < 6 ? 5 + k * 0.5 : 20 + (k - 6) * 0.3, label: `event ${k + 1}` }));
+  const numbersOf = (axis) => axis.items.filter((item) => item.cls === "ch-event-number").map((item) => ({ x: item.x, y: item.y, words: item.text, half: (item.text.length * 10.5 * 0.62) / 2 }));
+  const overlapping = (numbers) => numbers.filter((one, k) => numbers.some((other, m) => m !== k && other.y === one.y && Math.abs(other.x - one.x) < one.half + other.half)).length;
+  const covered = (numbers) => numbers.flatMap((one) => (one.words.includes("–") ? (([a, b]) => Array.from({ length: b - a + 1 }, (_, n) => a + n))(one.words.split("–").map(Number)) : [Number(one.words)]));
+  const axisDrawn = drawAxis(envOf({ arms: [], start: 0, end: 30, events: close, width: 335, theme: THEMES.light }));
+  const stacked = numbersOf(axisDrawn);
+  assert.deepEqual([overlapping(stacked), new Set(stacked.slice(0, 6).map((one) => one.y)).size > 1, stacked.at(-1).words, covered(stacked), axisDrawn.items.filter((item) => item.cls === "ch-event").length], [0, true, "7–17", Array.from({ length: 17 }, (_, n) => n + 1), 17]);
+  assert.ok(overlapping(stacked.map((one) => ({ ...one, y: 0 }))) > 0, "planted: every number on one row, found");
 });
 
 test("where samples outnumber the pixels, each column draws its least and its greatest saved value: a spike of one sample is drawn, and the chart says so", () => {

@@ -288,8 +288,35 @@ export function drawAxis(env, { lineup = null, most = Infinity } = {}) {
   }
   let y = 0;
   // The events stand over the axis by number, so that two close together are still told apart; their names follow below.
-  if (times.length) y += 13;
-  times.forEach((event, k) => items.push(text(x(event.time), y - 2, String(k + 1), theme.ink, { size: SMALL, weight: 600, anchor: "middle", cls: "ch-event-number" }), line(x(event.time), y, x(event.time), y + 6, theme.ink, { opacity: 0.5, cls: "ch-event" })));
+  // A number that would overlap one before it stands a row higher, over its own time (up to three rows); a run of events
+  // too close for that is numbered once, as a range ("11–21") at its middle, each still marked on the axis and named
+  // below. No number is written over another.
+  const numbers = [], ends = [], wide = (words) => words.length * SMALL * 0.62 + 4;
+  const place = (middle, words) => {
+    const half = wide(words) / 2, at = ends.findIndex((end) => middle - half >= end);
+    if (at < 0 && ends.length >= 3) return -1;
+    const row = at < 0 ? ends.length : at;
+    ends[row] = middle + half;
+    return row;
+  };
+  for (let k = 0; k < times.length; ) {
+    let m = k; // the run of events each too close to the one before to stand beside it
+    while (m + 1 < times.length && x(times[m + 1].time) - x(times[m].time) < wide(String(m + 2))) m += 1;
+    const kept = [...ends], rows = [];
+    for (let n = k; n <= m; n += 1) rows.push(place(x(times[n].time), String(n + 1)));
+    if (rows.every((row) => row >= 0)) rows.forEach((row, n) => numbers.push({ at: x(times[k + n].time), words: String(k + n + 1), row }));
+    else {
+      ends.splice(0, ends.length, ...kept);
+      const middle = (x(times[k].time) + x(times[m].time)) / 2, words = `${k + 1}–${m + 1}`;
+      let row = place(middle, words);
+      if (row < 0) (row = ends.indexOf(Math.min(...ends))), (ends[row] = middle + wide(words) / 2);
+      numbers.push({ at: middle, words, row });
+    }
+    k = m + 1;
+  }
+  if (times.length) y += 13 * ends.length;
+  for (const one of numbers) items.push(text(one.at, y - 2 - 13 * one.row, one.words, theme.ink, { size: SMALL, weight: 600, anchor: "middle", cls: "ch-event-number" }));
+  for (const event of times) items.push(line(x(event.time), y, x(event.time), y + 6, theme.ink, { opacity: 0.5, cls: "ch-event" }));
   for (const span of env.intervals) items.push(rect(x(Math.max(from, span.earliest)), y, Math.max(1, x(Math.min(to, span.latest)) - x(Math.max(from, span.earliest))), 6, theme.ink, { opacity: 0.1, cls: "ch-interval" }));
   items.push(line(GUTTER, y + 6, GUTTER + w, y + 6, theme.muted, { cls: "ch-axis" }));
   for (const tick of env.ticks) items.push(line(x(tick), y + 6, x(tick), y + 10, theme.muted, { cls: "ch-axis" }), text(x(tick), y + 22, number(tick), theme.muted, { size: SMALL, anchor: "middle", cls: "ch-tick" }));

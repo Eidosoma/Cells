@@ -911,7 +911,7 @@ with a model, the silhouette is drawn first and the whole cell follows. For the 
 
 | Level | From | What is drawn |
 | --- | --- | --- |
-| `far` | the start | A silhouette: the envelope's outside as one form in the membrane's tone, each thread a line one pixel wide |
+| `far` | the start | A silhouette: the envelope's outside as one form, in the tone of what fills the cell (its ribosomes', lighter) with a light rim, 19.12 (in the membrane's teal before), each thread a line one pixel wide |
 | `whole` | the rod 36 pixels long | The whole cell as the Scope view draws it to scale, uncut; each thread still a line |
 | `near` | the rod 125 pixels long, where a thread is about a pixel and a half wide | The whole cell, each thread a tube to scale |
 | `motor` | the machine's widest part 24 pixels across, at the body's nearest foot, for a body drawn whole whose entry names its organism (section 17.6) | The whole cell, each thread a tube to scale beginning where the machine ends, and at each foot the machine its species' file names, drawn from the machine's own file in place of the drum |
@@ -986,9 +986,11 @@ calls for, bent at its hook and in a bundle by rule, with the forms' hands and s
   `src/layers/machine_motion.js`). The model says what its thread sweeps; the view draws that as a swept body,
   and fades the thread into it by the lens's sharpness for that part's frame.
 - **A recorded state.** With nothing chosen under "Colour by", each thread takes the tone of its part's recorded
-  state, and the legend's key gives each tone its word.
+  state, and the legend's key gives each tone its word. A tone, never a repaint: half the state's colour over the
+  thread's own grey, and the key's tones are those drawn (19.12).
 - **Colour by value.** A quantity of the body tints the envelope: its outside as one surface in the
-  illustration's finish, with the look of no value where it has none. A quantity of the turning parts tints the
+  illustration's finish, with the look of no value where it has none; a see-through tint over the cell, which stays
+  drawn under it (19.12; the skin hid the cell before). A quantity of the turning parts tints the
   threads. What records none is faint glass, as for any shape.
 - **Following, a press, measuring, the chart.** A press on the rod chooses the run's own body, and a press on a
   thread its turning part, each by its instance, at every level of detail; a press on a hair, a foot's drum or a
@@ -2215,7 +2217,7 @@ listed where there are 64 or fewer; else the one chosen). **Member** chooses a m
 card says what is drawn now ("what every body together took and gave over (0, 0.75] s, its saved rows from 0 s to 0.75
 s: 506 cells marked") or why nothing is.
 
-- **One draw however many cells.** The marks are one `InstancedMesh` of boxes, each a share (0.62) of its cell, flat, in
+- **One draw however many cells.** The marks are one `InstancedMesh` of boxes, each a share of its cell (0.62; a third since 19.12), flat, in
   the colour of its sum; its two buffers are written only where the stretch's rows, whose, the member or the scale
   change. A frame between the same rows searches the saved times (about twenty steps) and asks the reader nothing. The
   exchange's saved times are read once, as the charts read a stream's (`exchangeTimes`, below).
@@ -5189,8 +5191,90 @@ bound of objects counts both, and the row now holds that a slot shows no more th
 
 **A whole cell drawn lighter at the whole level (point 3).** At the whole level (a body under 125 pixels long, so that a
 pixel is at least a 125th of the cell), what is finer than a pixel is drawn lighter (`RodBacterium.lightOf`): each
-ribosome four-faced at its own size and place (every one kept), the chromosome's tube with a quarter of its rings and
-three faces round, the messenger threads (a few nanometres across) not drawn; the near level draws the full cell. A
-whole cell there is 80,498 faces, not 1,020,428 (the Node test of 32 bodies by their models). Each lighter drawing is
-made with its slot, never at a frame, and chosen by its body's level. The counts in the browser at each level are the
-next step's.
+ribosome four-faced at its own place (every one kept), as large as covers as much of the screen as the ribosome on the
+mean over every way it is seen (its surface the ribosome's: a convex form's mean shadow is a quarter of its surface),
+so that the cell reads in the same tone (four-faced at the ribosome's own reach it read paler); the chromosome's tube
+with a quarter of its rings and three faces round; the messenger threads (a few nanometres across) not drawn. The near
+level draws the full cell. A whole cell there is 80,498 faces, not 1,020,428 (the Node test of 32 bodies by their
+models). Each lighter drawing is made with its slot, never at a frame, and chosen by its body's level; a slot holds the
+cell at both levels and shows one (the bodies' row 2).
+
+Counted in the browser (my picture tool with its count of a frame: the renderer's own draws and triangles, a frame's
+median and worst of 30), `medium-motors` (32 bodies of one form) and the 256-body medium, 1440 by 900, the machine
+loaded by other work (frame times only side by side). At 256 bodies the medium's spread never puts more than about ten
+bodies at the whole level's size at once; the bound of 64 is counted by asking every body for the whole level
+whatever its size (the slots fill to 64, the rest stay far).
+
+| | Staged (`da633c7f4`) | With the lighter whole level |
+| --- | ---: | ---: |
+| 32 far | 7 draws, 353,027 triangles, 40.0 ms | 7, 353,027, 28.8 ms |
+| 32 whole | 391 draws, 33,366,147 triangles, 57.5 ms (85) | 359, 3,288,387, 52.0 ms (102); asked whole: 42.4 ms (69) |
+| 25 near, 7 far | 309 draws, 26,575,427 triangles, 52.2 ms | 309, 26,575,427, 52.9 ms |
+| 4 at the machine, 28 far | 61 draws, 4,820,211 triangles, 28.9 ms | 61, 4,820,211, 30.1 ms |
+| 64 whole of 256 | 776 draws, 69,200,899 triangles, 67.7 ms | 712, 9,045,379, 58.8 ms |
+
+Before the bound of 64 (four bodies of a form whole, `c3cce1972`, 19.11): 56 draws, 4,501,571 triangles, 43.5 ms on a
+busier machine. A frame with every body asked whole, the staged tree and this one alternated, three rounds each (a
+frame's median of 30 in each): at 32 bodies 43.3, 43.3 and 41.0 ms before, 34.0, 33.8 and 33.3 ms after; at 64 whole
+of 256, 36.8, 38.6 and 48.1 ms before, 42.7, 40.8 and 60.2 ms after, no faster (what holds that frame is not the
+triangles). So: 32 whole bodies cost fewer triangles than four did, and their frame is about a fifth shorter; the
+draws are not brought down (about eleven a whole cell: its eight drawings shown at the whole level, each glass seen
+from both sides drawn in two passes, its back and its front), nor is the frame at 64 whole of 256. Each slot is a
+drawing of its own so that three.js orders each body's glass among the others'. Drawing every body's pieces of one
+kind in one instanced draw would bring the draws to a few, but three.js sorts a transparent object by its middle, once:
+one draw of every body's membrane would be drawn in the instances' order, not from far to near, and where two bodies
+overlap on the screen the nearer's glass would be drawn under the farther's. The opaque pieces (the ribosomes, the
+chromosome) could be one draw for all without that; the glass would stay a draw a body. Not built: the lead's to choose.
+
+**A far body, and a body seen from a preset (point 4).** A far body was one solid form in the membrane's teal beside
+glassy whole cells. It is still one form (the far level costs what it did: 7 draws and 353,027 triangles at 32 bodies),
+now in the tone of what fills a whole cell, its ribosomes' (`FAR_HUE`), a little lighter, with a light rim as the
+membrane's glass has: a pale lavender where it was teal. Whether it reads as the same cell is the lead's to judge from
+the pictures; a closer look, the membrane's own glass round an inside, doubled the far level's triangles (703,491 at 32
+bodies, 5,627,907 at 256) and was taken back. Held by the Node test of the levels (`tests/body_models.test.mjs`: the
+silhouette's tone; planted, the membrane's teal). And a large body seen from a
+package's preset was drawn far: a preset placed without a flight puts the camera in its own step of a frame, after the
+lens's own step (`watch`) has told each arm where the camera stood, and no frame follows, so every body kept the
+level the camera before had asked for. The preset now tells the lens where it put the camera (`PresetCamera.aim`,
+`view.watch`). Measured on the demonstration from its preset "The whole chamber, from above": every one of the 32
+bodies, each 40 to 49 pixels long there, at the whole level (before: 26 far, the six near swimmer 1 near, from the
+opening's camera). Held by the bodies' row 9b (the package's preset chosen at once, from a camera four times as far:
+every body at the level its size from the preset's camera asks, some whole); planted, the placing not told to the lens.
+
+**Hairs (point 5): not done.** The model's hairs are the Scope view's own (`cell_scenery.js`, `pilus`): the same glass
+(0.5 opaque), at most the same 120 of them, at the species' file's width (7 to 10 nm). The floor the Scope view keeps
+for a thread (0.035 of the cell's frame) is narrower than a hair in the model's frame (0.078): it changes nothing. On
+the model's whole and near levels a hair is about a pixel wide and draws as a dark line; in the Scope view's picture
+(its "Schematic" sizes by default, a cell some 1,200 pixels long) a hair is wider, and pale. Not measured: the Scope
+view at "To scale". Two ways, for the lead: hairs drawn wider than to scale where they are under a few pixels (the
+picture's own, said), or drawn there in the glass's pale tone without its darker rim.
+
+**A tint and a tone (point 6).** A quantity of the body colours its envelope as a see-through tint over the cell
+(`SEE.tint`, 0.45 opaque, drawn after the cell's own glass), the cell drawn under it; the skin was opaque, and the cell
+hidden. A recorded state on the threads is a tone over each thread's grey, half and half (`STATE_TONE`), never a
+repaint; the key's tones are those drawn (`stateKey`). Held by the models' rows (the envelope's colour, a tint over the
+cell, and the legend saying so: "On a body drawn by the viewer's model the colour is a see-through tint over its cell,
+which stays drawn under it: the cell's own tones show through the colour"; the state's tones the key's, not the
+states' full colours), each with its fault planted (the opaque skin over a hidden cell; the legend silent of the tint;
+the full colour), and the Node tests of the model (the same, planted the same).
+
+**Exchange marks (point 7).** A mark was a cube near two thirds of its cell's side, which walled the bodies in. It is
+a third of its cell's side (`MARK`), at its middle, the same for every mark, opaque in its colour, so that the bodies
+among the cells are seen between the marks; the legend says so ("A mark's size is the picture's own: a third of its
+cell's side, the same for every mark, so that the bodies are seen among them; it is no amount"). The exchanges' rows
+read each mark's colour at its cell's middle, as before.
+
+**A chosen motor (point 8): not done.** A press on a motor chooses its turning part, which is outlined as any
+part is: by the outline's band, a few pixels wide on the screen, about the part's own form, here the thread as it is
+drawn (its form's tube, `ownHull("thread")`). A thread is a pixel or two wide: the band is all that shows of it, a dark
+blue band along the whole thread (wider still where the camera is near). Any other part is wider than the band, and is
+seen inside it. To draw it as on another part: a band no wider than the part it outlines, or the part itself lit, for the
+lead to choose.
+
+**Small things (point 9).** The card's "Its numbers as it ran" keeps its value column at least nine letters wide
+beside a long name (a name's column at most 45%). The words over the picture (that the numbers are invented, that a
+body is the viewer's model) stand in the middle of the room the cards leave, the cards on the left counted (the stage's
+`cardsLeft`, set by the page), and wrap within it: they stood behind the left cards. A chart's event numbers over its
+time axis never overlap: a number too close to the one before stands a row higher, over its own time (three rows at
+most), and a run too close even for that is numbered once, as a range ("7–17") at its middle; every event is still
+marked and named below (`tests/spatial_charts.test.mjs`, planted: every number on one row).

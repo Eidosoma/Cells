@@ -78,6 +78,9 @@ const LINE_BASE = 0.85; // how opaque a thread drawn as a line is, as the Scope 
 // softly at its angle at that instant (never less than SOFT_THREAD of its opacity), so that a still at true speed reads
 // as a cell with its bundle behind it. Both the picture's own.
 const SHEATH_GLASS = 0.18;
+/** The tone a far body is drawn in (buildSilhouette): what fills a whole cell, its ribosomes', a little lighter. */
+export const FAR_HUE = "bioRibosome";
+const FAR_SHADE = 0.25;
 const SOFT_THREAD = 0.4;
 /** How many bodies of a form are drawn whole at once at most: the nearest of those whose size on the screen asks for it (the picture's own bound; 4 before section 19.11, which left 28 of 32 bodies of one length silhouettes). */
 export const WHOLE_SLOTS = 64;
@@ -123,6 +126,19 @@ function meanEdge(geometry) {
     n += 1;
   }
   return n ? sum / n : Infinity;
+}
+
+/** A geometry's surface, the sum of its faces' areas, in its own units. */
+function surfaceOf(geometry) {
+  const p = geometry.attributes.position, index = geometry.index, count = index ? index.count : p.count, a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
+  let sum = 0;
+  for (let k = 0; k + 2 < count; k += 3) {
+    a.fromBufferAttribute(p, index ? index.getX(k) : k);
+    b.fromBufferAttribute(p, index ? index.getX(k + 1) : k + 1);
+    c.fromBufferAttribute(p, index ? index.getX(k + 2) : k + 2);
+    sum += b.sub(a).cross(c.sub(a)).length() / 2;
+  }
+  return sum;
 }
 
 /** A capsule's axis, its middle and its half length, in the body's frame. */
@@ -353,7 +369,7 @@ export class RodBacterium extends BodyModel {
     this.beadCount = new Int8Array(P);
     this.beadRgb = new Float32Array(3 * P);
     this.beadClock = 0;
-    this.inners = []; // the groups that draw the cell under the envelope: not drawn while its skin is
+    this.inners = []; // the groups that draw the cell under the envelope: drawn under its skin too, which tints them
     this.lineMaterial = null;
     this.tubeMaterial = null;
     // Scratch a frame writes through: made here, once.
@@ -583,11 +599,10 @@ export class RodBacterium extends BodyModel {
     else if (name === "motors") this.buildMotors();
   }
 
-  /** A group that draws the cell under the envelope in a layer: hidden while a quantity colours the envelope's skin. */
+  /** A group that draws the cell under the envelope in a layer: drawn under the skin while a quantity colours it, tinted. */
   innerOf(name) {
     const group = new T.Group();
     this.layer(name).add(group);
-    group.visible = this.carrier !== "body";
     this.inners.push(group);
     return group;
   }
@@ -635,7 +650,9 @@ export class RodBacterium extends BodyModel {
    * What an object of a whole cell is drawn as at the whole level (VIEWER_AND_PACKAGER.md, section 19.12), where a body is
    * at most 125 pixels long, so that a pixel is at least a 125th of the cell's length: the same placings, material and
    * pieces, with fewer faces where its own are finer than the pixel. Many small pieces (the ribosomes: a few hundred
-   * and more) as a four-faced form of the piece's own size, a piece of about a pixel there (under two); a tube (the chromosome) with a quarter of
+   * and more) as a four-faced form at the piece's own middle that covers as much of the screen as the piece, on the
+   * mean over every way it is seen (its surface the piece's: a convex form's mean shadow is a quarter of its surface), a
+   * piece of about a pixel there (under two), so that the cell reads in the same tone; a tube (the chromosome) with a quarter of
    * its rings and three faces round, the tube at its own width and path; an object whose faces are all much finer than a
    * pixel (the messenger threads, a few nanometres across) not drawn ("fine"); anything else as it is (null). Each made
    * once with its slot, never at a frame; which of the two is shown follows the slot's body's level (placed).
@@ -649,7 +666,9 @@ export class RodBacterium extends BodyModel {
       const triangles = (g.index ? g.index.count : g.attributes.position.count) / 3;
       if (object.isInstancedMesh && object.count >= 300) {
         g.computeBoundingSphere();
-        light = new T.TetrahedronGeometry(g.boundingSphere.radius, 0);
+        const middle = g.boundingSphere.center;
+        // A regular four-faced form of circumradius R has a surface of 8 R^2 / sqrt(3): as large as the piece's.
+        light = new T.TetrahedronGeometry(Math.sqrt((surfaceOf(g) * Math.sqrt(3)) / 8), 0).translate(middle.x, middle.y, middle.z);
       } else if (object.isMesh && g.type === "TubeGeometry" && triangles > 4000) {
         const p = g.parameters;
         light = new T.TubeGeometry(p.path, Math.max(16, Math.round(p.tubularSegments / 4)), p.radius, 3, p.closed);
@@ -671,12 +690,17 @@ export class RodBacterium extends BodyModel {
   }
 
 
-  /** Far off: each envelope's outside as one solid form in the membrane's tone. */
+  /**
+   * Far off: each cell in the tone a whole cell reads in from afar, smaller (VIEWER_AND_PACKAGER.md, section 19.12): one
+   * solid form of its envelope's outside, as before, in the tone of what fills the cell (its ribosomes', FAR_HUE, lighter
+   * by FAR_SHADE) and with a light rim as the membrane's glass has, so that a far body and a whole one read as one cell
+   * at two sizes; no longer in the membrane's teal. One form a body, as before: the far level costs what it did.
+   */
   buildSilhouette() {
     const group = this.innerOf("silhouette");
     for (const form of this.forms) {
       const { zone, ctx } = this.cellZone(form, "silhouette"), membrane = ctx.part("membrane");
-      membrane.add(new T.Mesh(shellSolid(form.layout, form.outermost), membrane.material({ hue: "bioMembrane", roughness: 0.35, rim: 0.5 })));
+      membrane.add(new T.Mesh(shellSolid(form.layout, form.outermost), membrane.material({ hue: FAR_HUE, shade: FAR_SHADE, roughness: 0.35, rim: 0.6 })));
       this.drawMany(form, zone, group);
     }
     this.buildProxy();
@@ -1541,11 +1565,13 @@ export class RodBacterium extends BodyModel {
   /**
    * The envelopes while a quantity of the body colours them: each body's outside as one surface in the illustration's
    * finish (spatial_finish.js), which shows the colour as the legend gives it and, with no value, the look of no value.
-   * The cell under it is not drawn meanwhile: the skin is opaque. Made when first wanted, for each form.
+   * The cell under it is drawn meanwhile, seen through the skin, which tints it (SEE.tint). Made when first wanted, for each form.
    */
   wearSkin() {
     const shown = this.carrier === "body" && this.skinned;
-    for (const group of this.inners) group.visible = !shown;
+    // The cell stays drawn under its skin, which tints it (SEE.tint): the colour reads, and what is inside is seen through
+    // it (VIEWER_AND_PACKAGER.md, section 19.12; the skin was opaque, and hid the cell, before).
+    for (const group of this.inners) group.visible = true;
     for (const form of this.forms) {
       if (shown && !form.skins) form.skins = this.makeSkins(form);
       if (!form.skins) continue;
@@ -1564,7 +1590,8 @@ export class RodBacterium extends BodyModel {
         look[4 * v + 3] = spacing;
       }
       geometry.setAttribute("aSpLook", new T.BufferAttribute(look, 4));
-      const mesh = pressable(geometry, finishMaterial("illustrated", { numbers: this.dress.numbers ?? null, dark: this.dark }), form.bodies.length);
+      const mesh = pressable(geometry, finishMaterial("illustrated", { numbers: this.dress.numbers ?? null, dark: this.dark, see: "tint" }), form.bodies.length);
+      mesh.renderOrder = 8; // over the cell's own glass (its shells, 6 and 7), as a tint of it
       mesh.raycast = noRaycast;
       mesh.castShadow = mesh.receiveShadow = true;
       if (!blank) mesh.setColorAt(0, this.colour.set(0xffffff));
