@@ -5449,7 +5449,8 @@ picture of a thread too fast to follow (at 0.001 they were steadily the first, a
    0.005 of it), never switched in one frame, about half a second from one picture to the other: from sharp at a pause (a pause and a jump draw sharp at once, as before), so that the threads fade into their
    swept forms as play begins; a part seen again after it was left unread starts at its judgement. After: in 300 frames
    at 0.01 with the water, no thread changed side (each steadily in its own forms, as at 0.001); at 0.1 each thread
-   faded into the picture of a thread too fast to follow (116 changes of side among the 95 threads in the 300 frames).
+   faded into the picture of a thread too fast to follow (102 changes of side among the 95 threads in the 300 frames,
+   measured again on the tree as committed, with the fade of 0.12 s).
 3. **The whisper** (`rod_bacterium.js`, FAST). At true speed the bundle read as a solid shape behind a swimmer: each
    thread drawn at its angle at that instant at least 0.4 of its own opacity, inside a shell 0.18 opaque where the line
    of sight grazes it. It is now a whisper of motion: the thread at least a tenth of its opacity, the shell 0.06; the
@@ -5649,6 +5650,14 @@ most.
 All three ways and today's slice, level surface and plain volume stay one choice away; an opening's `drawn: volume`
 takes this rule; the page's address may name a way (`way=wakes`, `food`, `eaten`).
 
+**The bounds, as built** (13 December 2026, with the water of 20.10, whose power this rule now gives): at least three
+quarters of the first saved row at least half that row's most starts full (the 4th power); any other field's water
+follows the 2nd power, and the legend says it starts as a ramp where at least a quarter is so high and as a patch below
+(`WATER.opening`). A level rising evenly across the box has about half of it high and, at the 4th power, its low end
+was all but clear. Read by the view's own rule from the demonstration packages: the full tank 1.00 (full), the long
+box 0.92 (full, read at level 2), the wide tank 1.00 (full, at level 2), the gradient 0.50 (a ramp, at level 1), the
+patch 0.04 (a patch); `field-grid` at 128 cells an axis, 0.53, now a ramp.
+
 ### 20.7 The look
 
 Chosen by eye, on candidates shown to the lead before the rest is built (20.9): a cloud with depth to the eye, lit by
@@ -5700,8 +5709,10 @@ the even fog stays one choice away (the power 0, below). Wakes and Eaten (20.4) 
    used, the water at the 4th power is 32% as opaque, so that what is eaten clears.
 3. **The power, by how the field starts** (the opening rule of 20.6, which now gives the power). From the epoch's first
    saved row, read once at the reader's coarsest level (a rule of the picture, said in the legend): a field whose most is
-   nothing, or with at least half its cells at least half that row's most, starts full and its water follows the 4th
-   power; one high over less than half its box starts as a patch, at the 2nd (`WATER.powers`). That row is asked of the
+   nothing, or with at least three quarters of its cells at least half that row's most, starts full and its water
+   follows the 4th power; any other follows the 2nd (`WATER.powers`), said to start as a ramp where at least a quarter
+   of its cells are so high and as a patch below that (`WATER.opening`; until 13 December 2026 the line was at a half,
+   and a level rising evenly across the box, half of it high, opened at the 4th power, its low end all but clear). That row is asked of the
    run's whole check right after the playhead's own rows, and read once the check holds it; until then the volume draws
    the look of loading, said. A row that cannot be read leaves the 4th power, said. The visitor may set the power on the
    card ("Water": by how the field starts, the 4th, 2nd or 1st power, or even) and in the address (`power=0` to `8`).
@@ -5727,13 +5738,15 @@ the even fog stays one choice away (the power 0, below). Wakes and Eaten (20.4) 
 7. **The legend's lines.** "The water is drawn as opaque as its level to the power 4, its level a value's share of the
    scale's most, so that where it is used it clears: where a quarter is gone it is 32% as opaque. The power is the view's
    own for a field that starts full: 100% of its first saved row is at least half that row's most (read at level 0, a
-   rule of the picture); the picture's own, no amount." (or the visitor's, or a patch's), and the line of item 5.
+   rule of the picture); the picture's own, no amount." (or the visitor's, or a ramp's: "… for a field that starts as a
+   ramp: 50% of its first saved row …", or a patch's), and the line of item 5.
 8. **No hole blended in.** The march reads the slice's own smooth rule (19.11), which never lends a cell's stand-in to
    its neighbours: where a cell has no value the place takes the cell's own, or none. The two-number textures of 20.7
    (amount times validity and validity, blended by the card's filter and divided) are a measure of cost, and come with
    the march's costs (20.8).
-9. **Rows.** Node: the opening rule (full, patch, nothing, a row of no value, cells with no value not counted; planted:
-   the share's bound at a quarter), thin water's ends, the volume waiting for the rule, the scale's amber, the power from
+9. **Rows.** Node: the opening rule (full, a ramp of a third, an even ramp, a patch of a tenth, nothing, a row of no
+   value, cells with no value not counted; planted: the full bound put back at a half, which opens the even ramp at the
+   4th power), the legend's "as a ramp" and "as a patch", thin water's ends, the volume waiting for the rule, the scale's amber, the power from
    the card and the address and back, the legend's words, and the first saved row asked right after the playhead's.
    Browser (the grids part, on the whole picture's medium): the first saved row asked, read, and the power drawn by; two
    pictures at rest the same (planted: a picture changing at each draw); close up thinner and less over a body (planted:
