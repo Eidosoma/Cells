@@ -5514,6 +5514,8 @@ row })`, from the chunks' `value_min` and `value_max`, which carry `row_start` a
 | An opaque slice of the same field or another | yes | before: seen through the cloud in front of it, at most `OVER_BODY` |
 | A level surface marched on a grid (section 14) | yes, at its crossing | before, as a slice |
 | The cloud's own level surfaces (Food cloud) | no: they are crossings within the same march | in the cloud |
+| A body drawn as its recorded shape (no model), opaque | yes | before: dimmed, at most `OVER_BODY` (seen on the full tank) |
+| What is drawn see-through and by no model (a sheet's glass, a skin or a fill) | no | before: under the cloud's whole column, as before A |
 | The box's edges | no | after, over the cloud |
 | The box's floor (a faint see-through plane) | no: it lies on the box's own face, where the march ends | before, under the cloud |
 
@@ -5534,6 +5536,14 @@ row })`, from the chunks' `value_min` and `value_max`, which carry `row_start` a
    canvas smooths its edges and the depth does not: at a body's edge the cloud of a pixel is the one its middle finds, so
    an edge may carry a pixel's fringe of the cloud's whole column or of the held one, to be looked for on the close
    candidate at the screen's ratio 2.
+7. **What it costs, in counts** (13 December 2026; the times wait for cores no other job holds). The full tank (28
+   bodies, the box's preset): a frame with the volume was 142 draws and 2,244,719 triangles before, and is 153 draws and
+   2,398,051 with the depth's pass of 8 draws and 153,328 triangles more (the envelopes, drawn twice); the programs stay
+   18 frame after frame (no material is set up again for the pass's lights). At 256 bodies drawn by their model the
+   volume adds 3 draws and 1,401,870 triangles to the picture and 2 draws and 1,463,296 triangles in its pass: the
+   envelope solids (the press's forms, about 5,700 triangles a body) drawn twice. Two things to cut next: a lighter
+   solid of the envelope for the cloud alone, and the walk for what is thin made only where the lens's objects change,
+   not at every frame (the lens's cloud step was 2 ms of the processor's frame at 256, under load).
 
 ### 20.4 The three ways: one march, an amount for each
 
