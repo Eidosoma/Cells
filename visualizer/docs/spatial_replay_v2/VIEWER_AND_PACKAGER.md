@@ -913,7 +913,7 @@ with a model, the silhouette is drawn first and the whole cell follows. For the 
 | --- | --- | --- |
 | `far` | the start | A silhouette: the envelope's outside as one form, lit as the cell is, in the colour found so that it comes to the tone a whole cell comes to on the screen just above the size where the level changes (measured, 19.12; in the membrane's teal before), each thread a line one pixel wide |
 | `whole` | the rod 36 pixels long | The whole cell as the Scope view draws it to scale, uncut; each thread still a line |
-| `near` | the rod 125 pixels long, where a thread is about a pixel and a half wide | The whole cell, each thread a tube to scale |
+| `near` | the rod 125 pixels long, where a thread is about a pixel and a half wide | The whole cell, each part in the detail its size on the screen asks for (19.12: as at `whole` while small, the full cell from about 800 pixels), each thread a tube to scale |
 | `motor` | the machine's widest part 24 pixels across, at the body's nearest foot, for a body drawn whole whose entry names its organism (section 17.6) | The whole cell, each thread a tube to scale beginning where the machine ends, and at each foot the machine its species' file names, drawn from the machine's own file in place of the drum |
 
 A level holds its place until the size is clearly another's, by a tenth either way, so that a body at the edge of
@@ -5190,12 +5190,12 @@ bound of objects counts both, and the row now holds that a slot shows no more th
 `tools/references/spatial_rows.json` says each.
 
 **A whole cell drawn lighter at the whole level (point 3).** At the whole level (a body under 125 pixels long, so that a
-pixel is at least a 125th of the cell), what is finer than a pixel is drawn lighter (`RodBacterium.lightOf`): each
+pixel is at least a 125th of the cell), what is finer than a pixel is drawn lighter (`RodBacterium.detailOf`): each
 ribosome four-faced at its own place (every one kept), as large as covers as much of the screen as the ribosome on the
 mean over every way it is seen (its surface the ribosome's: a convex form's mean shadow is a quarter of its surface),
 so that the cell reads in the same tone (four-faced at the ribosome's own reach it read paler); the chromosome's tube
 with a quarter of its rings and three faces round; the messenger threads (a few nanometres across) not drawn. The near
-level draws the full cell. A whole cell there is 80,498 faces, not 1,020,428 (the Node test of 32 bodies by their
+level drew the full cell (now by size: below). A whole cell there is 80,498 faces, not 1,020,428 (the Node test of 32 bodies by their
 models). Each lighter drawing is made with its slot, never at a frame, and chosen by its body's level; a slot holds the
 cell at both levels and shows one (the bodies' row 2).
 
@@ -5226,6 +5226,60 @@ one draw of every body's membrane would be drawn in the instances' order, not fr
 overlap on the screen the nearer's glass would be drawn under the farther's. The opaque pieces (the ribosomes, the
 chromosome) could be one draw for all without that; the glass would stay a draw a body. Not built: the lead's to choose.
 
+**The near level by the size of each part on the screen (point 3, near).** A near body (from 125 pixels long) was the
+full cell, the Scope view's, about 1.03 million triangles a body: its ribosomes 870,400 (6,800 of each subunit, 80
+and 48 faces), its messenger threads 85,680, its chromosome's tube 45,000 (4,500 rings, five faces round), its
+envelope's three shells 16,428, its hairs 2,400 (120 of 20 faces), its threads' tubes and drums about 4,400. On the
+demonstration, whose camera opens following a swimmer, bodies go from `far` to `near` and seldom stand at `whole`:
+the levels' sizes as set (`whole` from 36 to 125 pixels long), the whole level's size band a narrow band of depth
+there. A body 150 pixels long cost what a body 2,000 pixels long does. Each part of a slot's cell now has its
+drawings, lightest first, each from the length of the cell on the screen from which it is shown (`detailOf`,
+`DETAIL`): a ribosome four-faced while it is under 2.5 pixels across, eight-faced under 5, twenty-faced under 8 (each
+of the piece's own surface, so of the same mean shadow), the full piece above; the chromosome's light tube while it is
+under 2 pixels wide; the messenger threads not drawn while their faces are under a pixel. The whole level shows the
+lightest, the motor level and a body no screen judged the full one, and the near level the one its size asks for, kept
+until the size is a tenth past the bound either way (`tierOf`, `showTiers`; at each frame `detail`, which touches a
+body only where its drawing changes). Every ribosome is drawn at every size. On the demonstration's followed body the
+ribosomes change at 232 and 259 pixels (four- to eight-faced, one subunit then the other), 458 and 544 (eight- to
+twenty-faced), 752 and 831 (to the full piece), the chromosome at 544 and the threads at 607; the motor level begins
+at 831. Through fourteen pictures from 184 to 831 pixels the middle of the body reads #597ea8 to #5b81aa, within two
+levels, and nothing is seen to change at any of those sizes (three runs of crops through the changes, with the
+hand-back of this part).
+
+| The demonstration, 1440 by 900 | `8f763b69e` | `a99b6d756` | With the near level by size |
+| --- | ---: | ---: | ---: |
+| Opening (7 near, 1 whole) | 121 draws, 7,764,975 triangles, 27.1 to 27.8 ms | 121, 7,764,975, 26.8 to 27.7 ms | 105, 1,008,505 (13%), 20.7 to 21.7 ms |
+| One zoom (`far` 0.5) | 62 draws, 3,486,857 triangles (3 near), 18.9 to 19.1 ms | 74, 4,535,753 (4 near), 20.3 to 21.7 ms | 61, 762,273 (17%), 17.9 to 19.1 ms |
+
+Frames alternated tree by tree, three rounds, the load about 9 to 10, a frame's median of 30. The 28.6 against 19.5 ms
+of the first round of measuring at the zoom, with the same draws and triangles, was the machine's load: alternated, the
+two trees' frames at the same draws stand within a millisecond. At the zoom `a99b6d756` has one body more near than
+`8f763b69e`: the camera's last turn after the move is now told to the lens (the words over the picture, point 9), and
+the body's level is judged from where the camera stands. The middle of the followed body: #4f72a0 before, #4f739e
+after at the opening; #4f759f and #50779f at the zoom. Held by the Node test of 32 bodies (a cell 150 pixels long as
+the whole level draws it, 500 pixels twenty-faced, 1,500 the full cell; the motor level full whatever its size; a
+drawing kept until the size is clearly another's; planted, the full cell at every size and level) and its count of a
+frame (a near body 150 pixels long adds 86,298 triangles, full 1,026,228).
+
+What a press finds a body and a thread's room by drew nothing, no colour and no depth, and was drawn every frame: 2
+draws and 177,792 triangles at 32 bodies in one form (on the demonstration's eight forms, 8 draws and 175,232
+triangles of the bodies' forms, and the rooms'). Its material is now not visible: the renderer leaves it out of every frame, and a press's ray still meets it
+(the bodies' row 3, a press on a body; the Node count, planted drawn again).
+
+How many bodies can be whole or near at once, and the public example (`bodies-in-medium`, its own opening, drawn by
+the viewer's model, 1440 by 900):
+
+| | origin/main `7813b80b9` | This tree |
+| --- | ---: | ---: |
+| At once whole or near: the demonstration (8 forms of 4) | 32 | 32 |
+| At once whole or near: the 256-body medium (one form) | 4 | 64 |
+| At once whole or near: `bodies-in-medium` (one form of 32) | 4 | 32 |
+| `bodies-in-medium`'s opening | 4 whole, 28 far: 10 draws, 361,552 triangles, 16.6 ms | 29 whole, 3 far: 328 draws, 3,176,846 triangles, 35.7 ms |
+
+The public example's opening asks 29 of its bodies for the whole level; on origin/main four of its one form could be,
+the rest drawn far. Its cost now is the whole level's draws, about eleven a body (step 3: one draw per kind across
+bodies).
+
 **A far body, and a body seen from a preset (point 4).** A far body was one solid form in the membrane's teal beside
 glassy whole cells, and a body changed colour as it crossed the size where the level changes. It is still one form (the
 far level costs what it did: 7 draws and 353,027 triangles at 32 bodies), now in the tone a whole cell comes to on the
@@ -5254,6 +5308,24 @@ within (`HAIR_LIFT`), in its pale tone. The Scope view "To scale", a cell some 3
 grey lines too, no paler. Held by the Node test of 32 bodies (the hairs' glass pale and without its rim; planted, the
 rim put back).
 
+A hair is a fraction of a pixel wide on a body 45 to 150 pixels long, and drawn at a whole pixel's strength there each
+one gathered with the others into a white halo stronger than the cell. Each slot's hairs therefore have a material of
+their own (`hairOf`), synced with the form's hairs, at an opacity of the hair's width on the screen, a whole one at
+most (`hairStrength`, set at each frame where it changed): a hair a third of a pixel wide is drawn at a third of its
+strength, so that the hairs fade with distance; their width stays the species' file's. Close up they are no brighter
+than the envelope's rim (a body 544 pixels long: the brightest hundredth of the hairs' pixels 153 to 159 in luminance,
+of the rim's 166 to 171). Held by the Node test of 32 bodies (a third of a pixel at a third of the strength, two pixels
+at the whole, a tenth at a tenth; planted, a whole pixel's strength at every width).
+
+The threads at `far` and `whole` are lines a pixel wide at 0.85, wider than a thread there is (0.35 to 0.48 pixels in
+the bodies rows): kept so, so that the bundle behind a swimmer is seen from the box view. A part's panel says so among
+the picture's own choices ("Until a thread to scale would be about a pixel and a half wide on the screen, it is drawn
+as a line one pixel wide, which is wider than it is"), and the legend says nothing otherwise. A clause in the
+legend's line of the threads' forms was tried and is not kept: on a phone's opened legend its note runs to one line
+more with as few as seven letters more ("..., width: ..."; "...; never under a pixel wide"), and the legend then stands
+over the picture's words at the window's top (the models' phone row, and its planted fault, found it: the legend's top
+at 138.7 pixels, not 156.1, over words that end at 146).
+
 **A tint and a tone (point 6).** A quantity of the body colours its envelope as a see-through tint over the cell
 (`SEE.tint`, 0.45 opaque, drawn after the cell's own glass), the cell drawn under it; the skin was opaque, and the cell
 hidden. A recorded state on the threads is a tone over each thread's grey, half and half (`STATE_TONE`), never a
@@ -5281,6 +5353,14 @@ outlined, not lit; found again as the camera moves the width across the band; pl
 so a thin thread banded) and by the bodies rows 3 and 15 (a thread pressed, 0.48 pixels wide, and one chosen before
 its motor's turning is read, 0.35 pixels wide, each lit in the ink with nothing of it outlined; planted, a thin thread
 banded).
+
+Lit alone, the chosen thread was so close to the others that it had to be looked for. The mark of a choice is the
+picture's own, and may be drawn stronger than the part: a thin thread chosen is also marked by its own form pushed out
+a pixel each side (`LIT_PIXELS`) in the outline's ink, so at least two pixels wide and never the band (its form where
+the model outlines one: in its forms, or at the machine's level; else its line as a tube to scale, the model's "mark").
+The rows say what is drawn: bodies row 3 ("lit in the outline's ink and marked in it two pixels wide at least, its
+room not outlined") and row 15 ("lit in the outline's ink and marked by its own form"); the Node test reads the mark,
+pushed out a pixel each side.
 
 **Small things (point 9).** The card's "Its numbers as it ran" keeps its value column at least nine letters wide
 beside a long name (a name's column at most 45%). The words over the picture (that the numbers are invented, that a

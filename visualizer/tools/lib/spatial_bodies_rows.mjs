@@ -375,16 +375,17 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
   await evaluate(`${VIEWER}.select(null)`);
   await press(front.part ?? { x: 0, y: 0 });
   // The thread chosen: thinner on the screen than the outline's band (its width the model's, threadPixels), it is lit in
-  // the outline's ink itself and its room is not outlined; wider, it is outlined by its one instance of the room's form
+  // the outline's ink itself and marked in it, its form pushed out a pixel each side (two pixels wide at least: `mark`,
+  // `markPx`), and its room is not outlined; wider, it is outlined by its one instance of the room's form
   // (VIEWER_AND_PACKAGER.md, section 19.12). What it sweeps where it turns too fast to follow is outlined as before.
   const threadChosen = () => evaluate(`(() => {
     const lens = ${LENS}, model = lens.arms[0].scene.body.model, entity = ${JSON.stringify(front.part?.entity ?? "")}, k = model.turning.findIndex((part) => part.entity === entity);
     const ink = lens.outline.uniforms.uInk.value, tint = k >= 0 ? [0, 1, 2].map((n) => model.tints.array[3 * k + n]) : null, across = (model.keptThreadPixels ?? model.threadPixels).call(model, entity), state = lens.outline.state();
-    return { selected: ${VIEWER}.state.selected, across, lit: Boolean(tint) && Math.abs(tint[0] - ink.r) < 1e-4 && Math.abs(tint[1] - ink.g) < 1e-4 && Math.abs(tint[2] - ink.b) < 1e-4, room: state.shown.some((hull) => hull.instances === 1 && hull.drawn), state };
+    return { selected: ${VIEWER}.state.selected, across, lit: Boolean(tint) && Math.abs(tint[0] - ink.r) < 1e-4 && Math.abs(tint[1] - ink.g) < 1e-4 && Math.abs(tint[2] - ink.b) < 1e-4, room: state.shown.some((hull) => hull.instances === 1 && hull.drawn), mark: state.shown.filter((hull) => hull.lit && hull.drawn).length, markPx: lens.outline.litUniforms.uPx.value, state };
   })()`);
-  const threadHolds = (found) => found.selected === `spatial:swimming:${front.part?.entity}` && found.across !== null && (found.across < 5 ? found.lit && !found.room : !found.lit && found.room);
+  const threadHolds = (found) => found.selected === `spatial:swimming:${front.part?.entity}` && found.across !== null && (found.across < 5 ? found.lit && !found.room && found.mark === 1 && found.across + 2 * found.markPx >= 2 : !found.lit && found.room && found.mark === 0);
   const partPressed = await threadChosen();
-  check("bodies: 3. a press on a thread, 4,000 nm out along it, chooses its turning part: thinner on the screen than the outline's band it is lit in the outline's ink, its room not outlined; wider, outlined by its one instance of the room's form", Boolean(front.part) && threadHolds(partPressed), JSON.stringify({ front: front.part, ...partPressed }));
+  check("bodies: 3. a press on a thread, 4,000 nm out along it, chooses its turning part: thinner on the screen than the outline's band it is lit in the outline's ink and marked in it two pixels wide at least, its room not outlined; wider, outlined by its one instance of the room's form", Boolean(front.part) && threadHolds(partPressed), JSON.stringify({ front: front.part, ...partPressed }));
   await caught("a thread thinner than the band banded, not lit (its width on the screen not known)", async () => threadHolds(await threadChosen()), `(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model; model.keptThreadPixels = model.threadPixels; model.threadPixels = () => null; lens.outline.key = null; lens.outlined(); lens.stage.invalidate(); return true; })()`, `(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model; model.threadPixels = model.keptThreadPixels; delete model.keptThreadPixels; lens.outline.key = null; lens.outlined(); lens.stage.invalidate(); return true; })()`);
   await evaluate(`${VIEWER}.select(null)`);
 
