@@ -59,10 +59,12 @@ import { drawnLeft, fieldWays } from "../spatial/presentation.js";
 import { BLANK } from "./spatial_finish.js";
 import { scaleOf } from "./spatial_colour.js";
 import { hasEnds } from "../spatial/range.js";
-import { fieldId as probeId } from "./spatial_ids.js";
+import { fieldId as probeId, parseId } from "./spatial_ids.js";
+import { exchangesWith } from "./spatial_exchange.js";
 import { number, stopped } from "./spatial_words.js";
 import { BUDGET, GRID_COMMON, GridSource, LEVEL_FRAGMENT, MARCH_COMMON, NONE, VOLUME_FRAGMENT, boxGeometry, gridBox, levelNote, levelWords, marchLevel } from "./spatial_field_grid.js";
 import { CLOUD_ORDER, OVER_BODY } from "./spatial_cloud.js";
+import { EATEN, EatenCells, exchangeOfField } from "./spatial_eaten.js";
 
 export const AXES = Object.freeze(["x", "y", "z"]);
 /** How far a slice may be turned from square across its axis, in degrees, either way. */
@@ -341,8 +343,10 @@ const BOX_EDGE = 0.3, BOX_FLOOR = 0.05;
  * own and said in the legend: amber from pale where there is little to orange where it is full (`stops`, low, half and
  * full), the same on the dark page, luminous there (`glow`); each step as opaque as the level there, a share of the
  * scale's most, to a power: 4 for a field that starts full and 2 for one that starts as a patch (`powers`, by the
- * opening rule); lit from one side (`light`, in the field's frame, `lit`); and, close up, thinner as the picture spans
- * less of the box (`near`: down to `floor` of its opaqueness, to `power`), with less over a body.
+ * opening rule); lit from one side (`light`, in the field's frame, `lit`); thinner near the eye (`near`: from `floor` of
+ * its opaqueness at the eye to all of it `length` of the box's thinnest side away), so that from inside the box the water
+ * further off keeps its structure while the cells near the eye stay clear; and, close up, less of it over a body (the
+ * picture's span against the box, to `power`, no less than `floor`), and no line of sight more than `most` of water.
  */
 export const WATER = Object.freeze({
   stops: Object.freeze({ light: ["#ffe0a0", "#ffb45c", "#ff8c1a"], dark: ["#ffe0a0", "#ffb45c", "#ff8c1a"] }),
@@ -350,17 +354,19 @@ export const WATER = Object.freeze({
   powers: Object.freeze({ full: 4, patch: 2 }),
   light: Object.freeze([0.3, -0.4, 0.87]),
   lit: 0.6,
-  near: Object.freeze({ floor: 0.1, power: 3 }),
+  near: Object.freeze({ floor: 0.1, power: 3, length: 0.5, most: 0.6 }),
 });
 
 /**
- * How thin the water is drawn for a picture that spans `span` of the box (its larger side against the box's longest, 1 or
- * more from the whole box): a share of its opaqueness, from 1 down to WATER.near.floor; and the most of the cloud over a
- * body, from OVER_BODY down to two fifths of it.
+ * How close the picture is, for a picture that spans `span` of the box (the camera's distance from the box's middle against
+ * the distance at which the box just fills it, 1 or more from the whole box): `near`, from 1 down to WATER.near.floor, and
+ * the most of the cloud over a body, from OVER_BODY down to two fifths of it, and the most water any line of sight is
+ * drawn with (`most`, from 0.98 down to about 64% at the closest). It thins no water: the march thins it by the distance
+ * from the eye (spatial_field_grid.js, uSpNearLength).
  */
 export function thinWater(span) {
   const s = Math.min(1, Math.max(0, span)), near = Math.max(WATER.near.floor, s ** WATER.near.power);
-  return { near, overBody: OVER_BODY * (0.4 + 0.6 * near) };
+  return { near, most: WATER.near.most + (0.98 - WATER.near.most) * near, overBody: OVER_BODY * (0.4 + 0.6 * near) };
 }
 
 /**
@@ -537,8 +543,16 @@ export class FieldVolume {
     const stops = { uSpDepth: { value: null }, uSpStops: { value: 0 }, uSpBuffer: { value: new T.Vector2(1, 1) }, uSpClipToGuest: { value: new T.Matrix4() }, uSpOverBody: { value: OVER_BODY } };
     // Water that clears (section 20.10, WATER): the level's share of the scale's most, its power, thin water close up, and
     // the light; until the power is known (the opening rule reads the first saved row), the look of loading.
-    const water = { uSpFull: { value: 1 }, uSpPower: { value: 0 }, uSpNear: { value: 1 }, uSpLit: { value: 0 }, uSpGlow: { value: 0 }, uSpLight: { value: new T.Vector3(...WATER.light).normalize() } };
-    this.box = new MarchedBox(guest, VOLUME_FRAGMENT, { uSpOpacity: { value: 0.1 }, uSpSteps: { value: 64 }, uSpMap: { value: new T.Vector2(0, 0.5) }, uSpTable: { value: this.table }, uSpLoading: { value: 0 }, ...stops, ...water }, { transparent: true });
+    const water = { uSpFull: { value: 1 }, uSpPower: { value: 0 }, uSpNearLength: { value: 1 }, uSpNearFloor: { value: WATER.near.floor }, uSpMost: { value: 0.98 }, uSpLit: { value: 0 }, uSpGlow: { value: 0 }, uSpLight: { value: new T.Vector3(...WATER.light).normalize() } };
+    // Eaten, as recorded (section 20.11, spatial_eaten.js): the way (0 water, 1 eaten), the sums' textures on the field's
+    // own grid and their scales, and the way's colours.
+    const linear = (hex) => new T.Color(hex);
+    const eaten = {
+      uSpWay: { value: 0 }, uSpEaten: { value: guest.source.empty }, uSpChosen: { value: guest.source.empty }, uSpEatLow: { value: new T.Vector3() }, uSpEatStep: { value: new T.Vector3(1, 1, 1) }, uSpEatSize: { value: new T.Vector3(1, 1, 1) },
+      uSpEatEnd: { value: 1 }, uSpChosenEnd: { value: 0 }, uSpEatPower: { value: EATEN.power }, uSpEatOthers: { value: EATEN.others },
+      uSpEatC0: { value: linear(EATEN.stops[0]) }, uSpEatC1: { value: linear(EATEN.stops[1]) }, uSpEatC2: { value: linear(EATEN.stops[2]) }, uSpEatMine: { value: linear(EATEN.chosen) },
+    };
+    this.box = new MarchedBox(guest, VOLUME_FRAGMENT, { uSpOpacity: { value: 0.1 }, uSpSteps: { value: 64 }, uSpMap: { value: new T.Vector2(0, 0.5) }, uSpTable: { value: this.table }, uSpLoading: { value: 0 }, ...stops, ...water, ...eaten }, { transparent: true });
     this.box.mesh.userData.unpickable = true; // a press names no depth in a see-through volume
     this.box.mesh.raycast = noRaycast;
     this.box.mesh.renderOrder = CLOUD_ORDER; // after every body and its glass (VIEWER_AND_PACKAGER.md, section 20.3)
@@ -553,8 +567,9 @@ export class FieldVolume {
       const radius = (size.length() / 2) * scale.setFromMatrixScale(m).x;
       const span = !(radius > 0) ? 1 : camera.isPerspectiveCamera ? (camera.position.distanceTo(centre) * Math.sin(Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.max(1, camera.aspect ?? 1)))) / ((camera.zoom || 1) * radius) : (camera.top - camera.bottom) / (camera.zoom || 1) / (2 * radius);
       this.thin = thinWater(span);
-      u.uSpNear.value = this.thin.near;
+      u.uSpMost.value = this.thin.most; // close up, no line of sight more than this much water
       u.uSpOverBody.value = this.thin.overBody;
+      u.uSpEatEnd.value = this.eatenEnd();
     };
     // The water's box (section 20.3, item 5): its twelve edges as thin lines and its floor (the least z) a faint plane, in
     // the page's ink, so that the box reads as water where the cloud is light; children of the cloud, shown with it.
@@ -581,6 +596,8 @@ export class FieldVolume {
     solid.dispose();
     this.floor.geometry.dispose();
     this.floor.geometry = new T.PlaneGeometry(size.x, size.y).translate(middle.x, middle.y, low.z);
+    // Thin near the eye: to its whole opaqueness over half the box's thinnest side (WATER.near.length).
+    this.box.uniforms.uSpNearLength.value = WATER.near.length * Math.min(size.x, size.y, size.z);
   }
 
   /**
@@ -627,6 +644,33 @@ export class FieldVolume {
     const power = this.power();
     u.uSpPower.value = power ?? 0;
     u.uSpLoading.value = this.drawn && power !== null ? 0 : 1;
+    // Eaten, as recorded: its sums and scales where the guest holds them; until it does, the look of loading.
+    const eaten = this.guest.way === "eaten" ? this.guest.eaten : null;
+    u.uSpWay.value = eaten ? 1 : 0;
+    if (eaten) {
+      u.uSpLoading.value = eaten.state.status === "drawn" ? 0 : 1;
+      if (eaten.grid && eaten.all) {
+        const grid = eaten.grid, base = this.guest.base;
+        u.uSpEaten.value = eaten.all.texture;
+        u.uSpChosen.value = eaten.own.texture;
+        u.uSpEatLow.value.set(grid.low[0] - base[0], grid.low[1] - base[1], grid.low[2] - base[2]);
+        u.uSpEatStep.value.fromArray(grid.spacing);
+        u.uSpEatSize.value.fromArray(grid.shape);
+      }
+      u.uSpChosenEnd.value = this.guest.eatenChoice?.chosen && eaten.ends?.own ? eaten.ends.own : 0;
+      u.uSpEatEnd.value = this.eatenEnd();
+    }
+  }
+
+  /**
+   * The end of Eaten's scale now: one body's (the middle of each body's most) where a body is chosen or the picture is
+   * close (its thinness under EATEN.close), so that one body's track is seen; else every body's together (the most any cell
+   * takes); 1 until the scales are read.
+   */
+  eatenEnd() {
+    const ends = this.guest.eaten?.ends;
+    if (!ends) return 1;
+    return this.guest.eatenChoice?.chosen || this.thin.near < EATEN.close ? ends.body : ends.group;
   }
 
   /** The power the water follows its level to now: the visitor's, else the opening rule's (FieldGuest.opening), else null (not read yet). */
@@ -778,6 +822,15 @@ export class FieldGuest {
     // reader's coarsest level: { status: "read", starts, most, share, power, time, level, factor }, or null until read.
     this.opening = null;
     this.openingRead = null; // the read in flight, or null
+    // How the volume is drawn (sections 20.10 and 20.11): "water" (water that clears) or "eaten" (Eaten, as recorded, from
+    // the field's exchange: EatenCells, made once it is asked for); Eaten's stretch, its length and the body chosen
+    // ({ stretch: "last" | "all", length, chosen }); the lens's charts' samples (for the exchange's saved times); and
+    // what tells the body chosen now, the lens's (a body of the exchange, or null).
+    this.way = "water";
+    this.eaten = null;
+    this.eatenChoice = { stretch: "last", length: EATEN.length, chosen: null };
+    this.series = null;
+    this.chosen = null;
     this.pose = { position: new T.Vector3(), quaternion: new T.Quaternion() };
     // An epoch on a grid (spatial_field_grid.js): the source of its values at the playhead, shared by every drawing, and
     // what to do once a read it asked for is done (the lens's: show the playhead again).
@@ -887,6 +940,17 @@ export class FieldGuest {
     if (epoch?.grid) {
       // A volume's water follows how the field starts: its first saved row read once, where it is not yet.
       if (this.drawings.has("volume") && !this.opening && !this.openingRead) this.readOpening(epoch);
+      // Eaten, as recorded: the exchange's sums by cell for the stretch at the playhead (EatenCells.update).
+      if (this.way === "eaten" && this.drawings.has("volume")) {
+        const track = this.eaten ? this.eaten.track : exchangeOfField(this.run, this.field.field_id);
+        if (track && !this.eaten && this.series) this.eaten = new EatenCells(this, track, this.series);
+        if (this.eaten) {
+          this.eatenChoice.chosen = this.chosen?.() ?? null;
+          const was = this.eaten.state.status, now = this.eaten.update(time, epoch, this.eatenChoice).status;
+          if (was !== now) queueMicrotask(() => this.onSaid?.());
+        }
+        this.drawings.get("volume")?.lay();
+      }
       const wanted = (this.wanted = this.source.want(epoch, time, side)), state = this.source.draw(wanted);
       // Being read: asked for. Being checked (or refused): nothing of the playhead's rows is read, only the newest saved row
       // at or before it that the check holds, where the card lacks it (`reads`: GridSource.behind); the check shows the
@@ -984,6 +1048,8 @@ export class FieldGuest {
   dispose() {
     for (const drawing of this.drawings.values()) drawing.dispose();
     this.drawings.clear();
+    this.eaten?.dispose();
+    this.eaten = null;
     this.source.dispose();
     this.group.removeFromParent();
   }
@@ -1019,6 +1085,9 @@ export function parseField(text) {
     else if (key === "along" && /^[A-Za-z0-9]+([._:-][A-Za-z0-9]+)*$/.test(words)) found.along = words;
     else if (key === "between" && (words === "cells" || words === "smooth")) found.between = words;
     else if (key === "power" && /^[0-8]$/.test(words)) found.power = Number(words);
+    else if (key === "way" && (words === "water" || words === "eaten")) found.way = words;
+    else if (key === "stretch" && (words === "last" || words === "all")) found.stretch = words;
+    else if (key === "last" && Number(words) > 0 && Number(words) <= 3600) found.last = Number(words);
     else found.unknown.push(item);
   }
   return found;
@@ -1053,6 +1122,12 @@ export class FieldChoice {
     // The power a volume's water follows its level to (section 20.10), the visitor's: 0 (even) to 8; null: the view's own,
     // by how the field starts (the opening rule: FieldGuest.opening).
     this.power = null;
+    // How the volume is drawn (sections 20.10, 20.11), the visitor's: "eaten" (Eaten, as recorded) or null (water that
+    // clears); Eaten's stretch ("all": the whole run so far; null: the last stretch, the view's own) and that stretch's
+    // length in seconds (null: EATEN.length).
+    this.way = null;
+    this.eatStretch = null;
+    this.eatLength = null;
     this.alongRead = null; // those workings out, by run, field, body and member: Map of promises, made once each
     this.guests = new Map(); // a run -> its FieldGuest
     this.scale = null; // the scale the field is drawn on, once a field is shown
@@ -1122,6 +1197,9 @@ export class FieldChoice {
         if (parsed.along != null) this.along = parsed.along;
         if (parsed.between != null) this.between = parsed.between;
         if (parsed.power != null) this.power = parsed.power;
+        if (parsed.way != null) this.way = parsed.way === "eaten" ? "eaten" : null;
+        if (parsed.stretch != null) this.eatStretch = parsed.stretch === "all" ? "all" : null;
+        if (parsed.last != null) this.eatLength = parsed.last;
         if (this.drawn.has("volume") && !this.volumeOffered()) this.drawn.delete("volume"), this.drawn.size || this.drawn.add("slice");
         if (parsed.unknown.length) this.refusal = `The address's ${parsed.unknown.map((item) => JSON.stringify(item)).join(", ")} ${parsed.unknown.length > 1 ? "are" : "is"} not read: the field is drawn as the view would draw it.`;
       }
@@ -1133,7 +1211,7 @@ export class FieldChoice {
   /** The runs shown are read (or others are shown): a field asked for meanwhile is taken up, and guests of runs no longer shown are let go. */
   settle() {
     for (const run of [...this.guests.keys()]) if (!this.view.arms.some((arm) => arm.run === run)) this.drop(run);
-    const wanted = this.wanted ?? (this.id ? { id: this.id, drawn: null, axis: null, at: null, turn: null, value: null, ends: null, of: null, opacity: null, factor: null, member: null, along: null, between: null, power: null, unknown: [] } : null);
+    const wanted = this.wanted ?? (this.id ? { id: this.id, drawn: null, axis: null, at: null, turn: null, value: null, ends: null, of: null, opacity: null, factor: null, member: null, along: null, between: null, power: null, way: null, stretch: null, last: null, unknown: [] } : null);
     this.wanted = null;
     this.id = null;
     if (wanted) this.choose(wanted, true);
@@ -1141,7 +1219,7 @@ export class FieldChoice {
 
   key() {
     // A grid's choices are keyed only where one is made: a rule's key is as it was.
-    const grid = this.opacity === null && this.factor === null && this.member === null && this.along === null && this.between === null && this.power === null ? "" : `|${this.opacity}|${this.factor}|${this.member}|${this.along}|${this.between}${this.power === null ? "" : `|${this.power}`}`;
+    const grid = this.opacity === null && this.factor === null && this.member === null && this.along === null && this.between === null && this.power === null && this.way === null ? "" : `|${this.opacity}|${this.factor}|${this.member}|${this.along}|${this.between}${this.power === null ? "" : `|${this.power}`}${this.way === null ? "" : `|${this.way}|${this.eatStretch}|${this.eatLength}`}`;
     return this.id ? `${this.id}|${[...this.drawn].join("+")}|${this.axis}|${this.at}|${this.turn}|${this.value}|${this.ends}|${this.whose}${grid}` : "";
   }
 
@@ -1222,6 +1300,15 @@ export class FieldChoice {
       guest.draw(this.drawnIn(arm)); // the ways chosen, or the viewer's default for one this arm's field cannot take
       guest.opacity = this.opacity ?? this.opacityFor(field);
       guest.power = this.power; // the visitor's power, or null: the opening rule's (FieldGuest.opening)
+      // How the volume is drawn: water that clears, or Eaten, as recorded, over its stretch, with the body chosen now.
+      guest.way = this.way === "eaten" && this.eatenOffered() ? "eaten" : "water";
+      guest.eatenChoice.stretch = this.eatStretch ?? "last";
+      guest.eatenChoice.length = this.eatLength ?? EATEN.length;
+      guest.series = view.series ?? null;
+      guest.chosen = () => {
+        const picked = parseId(view.selected), track = guest.eaten?.track;
+        return picked?.entityId && picked.runId === arm.run.id && track && exchangesWith(track, picked.entityId) ? picked.entityId : null;
+      };
       guest.source.asked = this.factor;
       guest.source.member = this.memberOf(field);
       guest.source.smooth = (this.between ?? "smooth") === "smooth"; // a grid of cells drawn smoothly, the view's own, unless the visitor asks for each cell's own
@@ -1241,7 +1328,7 @@ export class FieldChoice {
    * last standing while it is read): the lens is not at rest, though nothing waits for it (section 18.9). A row its run's check has not held yet is the check's to wait for (spatial_checks.js, `pending`).
    */
   get busy() {
-    for (const guest of this.guests.values()) if (guest.source.reading || guest.openingRead || ((guest.source.state.status === "loading" || guest.source.state.stale) && guest.source.state.why !== "checking")) return true;
+    for (const guest of this.guests.values()) if (guest.source.reading || guest.openingRead || guest.eaten?.reading || guest.eaten?.endsReading || ((guest.source.state.status === "loading" || guest.source.state.stale) && guest.source.state.why !== "checking")) return true;
     return false;
   }
 
@@ -1265,6 +1352,25 @@ export class FieldChoice {
   /** Whether any arm shown draws the field in a way (drawnIn): what the legend keys. */
   drawsAny(way) {
     return this.view.arms.some((arm) => this.fieldOf(arm) && this.drawnIn(arm).has(way));
+  }
+
+  /**
+   * The legend's scale (spatial_legend.js): the field's own, or, drawn as Eaten, as recorded, Eaten's: its warm bar from
+   * nothing to the end the cloud is drawn against now (every body's, or one body's: FieldVolume.eatenEnd), in the
+   * exchange's unit; until its scale is read, the bar with no ends, said.
+   */
+  legendScale() {
+    if (!(this.way === "eaten" && this.eatenOffered() && this.drawn.has("volume"))) return this.scale?.legend ?? null;
+    const guest = [...this.guests.values()].find((one) => one.eaten), eaten = guest?.eaten, track = eaten?.track;
+    const unit = track?.amount?.unit && track.amount.unit !== "1" ? track.amount.unit : "", end = guest?.drawings.get("volume")?.eatenEnd() ?? null;
+    const gradient = `linear-gradient(90deg, ${EATEN.stops[0]}, ${EATEN.stops[1]}, ${EATEN.stops[2]})`;
+    const label = `${track?.label ?? "Eaten, as recorded"}, summed by cell`;
+    return eaten?.ends && end ? { label, unit, gradient, ticks: [{ at: 0, text: "0" }, { at: 1, text: number(end) }], marks: [], said: "From nothing to the end of the scale the cloud is drawn against now: the reader's sums, nothing worked out." } : { label, unit, gradient, ticks: [], marks: [], said: "Its scale is being read." };
+  }
+
+  /** Whether the field shown can be drawn as Eaten, as recorded: some arm's run records an exchange of it (section 20.11). */
+  eatenOffered() {
+    return Boolean(this.id) && this.view.arms.some((arm) => exchangeOfField(arm.run, this.id));
   }
 
   /** Whether the field shown can be drawn as a volume: an epoch of it on a grid of values on more than one layer along every axis. */
@@ -1377,6 +1483,7 @@ export class FieldChoice {
     if (this.whose && this.view.comparing?.overlaid) words.push(`of=${this.whose}`);
     if (this.opacity !== null && this.drawn.has("volume")) words.push(`opacity=${this.opacity}`);
     if (this.power !== null && this.drawn.has("volume")) words.push(`power=${this.power}`);
+    if (this.way === "eaten" && this.drawn.has("volume")) words.push("way=eaten", ...(this.eatStretch === "all" ? ["stretch=all"] : this.eatLength !== null ? [`last=${this.eatLength}`] : []));
     if (this.factor !== null) words.push(`factor=${this.factor}`);
     if (this.member !== null) words.push(`member=${this.member}`);
     if (this.along !== null) words.push(`along=${this.along}`);
@@ -1481,7 +1588,29 @@ export function waterWords(fields, states) {
       ? `The water is drawn as opaque wherever it has a value, whatever its level (${why}).`
       : `The water is drawn as opaque as its level to the power ${power}, its level a value's share of the scale's most, so that where it is used it clears: where a quarter is gone it is ${Math.round(100 * 0.75 ** power)}% as opaque. The power is ${why}; the picture's own, no amount.`);
   }
-  lines.push(`Close up the water is drawn thinner, as the picture spans less of the box (to ${Math.round(100 * WATER.near.floor)}% of its opaqueness), and less of it lies over a body, so that the cells keep their own colours: the picture's own.`);
+  const field = states[0]?.guest.field, side = field ? fields.thinnestOf(field) : null, unit = states[0]?.arm.run.view?.coordinates?.length_unit ?? "";
+  const far = side ? ` ${number(WATER.near.length * side)} ${unit} away (half the box's thinnest side)` : " some way off";
+  lines.push(`Near the eye the water is drawn thinner, from ${Math.round(100 * WATER.near.floor)}% of its opaqueness at the eye to all of it${far}; close up, a line of sight takes less water, at the closest no more than ${Math.round(100 * thinWater(0).most)}%, and less of it lies over a body, so that the cells near the eye keep their own colours and the water further off its own: the picture's own.`);
+  return lines;
+}
+
+/**
+ * The legend's lines of Eaten, as recorded (section 20.11): what is summed, from what, over what stretch, on what scale,
+ * and how the chosen body's stands apart; or that it is being read. `states` as waterWords'.
+ */
+export function eatenWords(fields, states) {
+  const guests = states.map(({ guest }) => guest).filter((guest) => guest.eaten), guest = guests[0];
+  if (!guest) return ["Eaten, as recorded: the run's exchange of this field is being read."];
+  const track = guest.eaten.track, unit = track.amount?.unit && track.amount.unit !== "1" ? ` ${track.amount.unit}` : "", ends = guest.eaten.ends;
+  const way = track.amount?.positive === "from_field" ? "took from" : "gave to";
+  const over = guest.eatenChoice.stretch === "all" ? "the whole run so far" : `the last ${number(guest.eatenChoice.length)} s before the playhead`;
+  const lines = [`Eaten, as recorded: what every body ${way} the field, the exchange “${track.label ?? track.track_id}”, summed by cell over ${over}, from the run's own rows: nothing worked out and nothing spread; between two saved rows the picture holds.`];
+  if (!ends) lines.push(`Its scale is being read (the most any cell takes over ${guest.eatenChoice.stretch === "all" ? "the whole run" : "any such stretch"}, and the most one body takes): the cloud is drawn once it is.`);
+  else {
+    const stretch = guest.eatenChoice.stretch === "all" ? "the whole run" : "any such stretch";
+    lines.push(`How opaque and how deep a colour a cell is drawn follows its sum against the scale's end, to the power ${EATEN.power}: the most any cell takes over ${stretch}, every body together (${number(ends.group)}${unit}); with a body chosen or the picture close, the most one body takes (${number(ends.body)}${unit}, the middle of the ${ends.bodies} bodies' own), so that one body's track is seen. The picture's own, no amount.`);
+    if (guest.eatenChoice.chosen) lines.push(`The body chosen is drawn in blue on its own scale (${number(ends.own ?? 0)}${unit}), every other body's lighter, in the warm scale.`);
+  }
   return lines;
 }
 
@@ -1537,9 +1666,11 @@ function gridLegend(view, shown, first, grids, forms, everywhere) {
   const states = shown.map((arm) => ({ arm, guest: fields.of(arm) })).filter((item) => item.guest?.epoch?.grid);
   const cells = grids.some(({ epoch }) => epoch.grid.values_at === "cell"), linear = grids.some(({ epoch }) => epoch.grid.between === "linear"), nearest = grids.some(({ epoch }) => epoch.grid.values_at === "node" && epoch.grid.between !== "linear");
   const items = [
-    ...(fields.drawsAny("slice") ? [{ label: `${first.label}: a slice, coloured by its saved values${cells && (fields.between ?? "smooth") === "smooth" ? ", blended between the cells' middles" : ""}`, swatch: "sp-field-slice", passive: true }] : []),
-    ...(fields.drawn.has("volume") ? [{ label: "A see-through volume: how opaque is the picture's own, no amount", swatch: "sp-field-volume", passive: true }] : []),
-    ...(fields.drawn.has("level") ? [{ label: `Where it is ${number(fields.value ?? 0)}${unit}: a level surface${cells || nearest ? ", along cell faces" : ""}`, swatch: "sp-field-level", passive: true }] : []),
+    // The keys take the scale in use (sections 20.10, 20.11): the water's amber where the field is drawn as a volume (its
+    // slice and level surface with it), Eaten's warm scale for Eaten, the page's blue otherwise.
+    ...(fields.drawsAny("slice") ? [{ label: `${first.label}: a slice, coloured by its saved values${cells && (fields.between ?? "smooth") === "smooth" ? ", blended between the cells' middles" : ""}`, swatch: fields.drawsAny("volume") ? "sp-field-slice-water" : "sp-field-slice", passive: true }] : []),
+    ...(fields.drawn.has("volume") ? [fields.way === "eaten" && fields.eatenOffered() ? { label: "Eaten, as recorded: the bodies' uptake, summed by cell; how opaque is the picture's own", swatch: "sp-field-eaten", passive: true } : { label: "Water that clears: as opaque as its level to a power, the picture's own, no amount", swatch: "sp-field-water", passive: true }] : []),
+    ...(fields.drawn.has("level") ? [{ label: `Where it is ${number(fields.value ?? 0)}${unit}: a level surface${cells || nearest ? ", along cell faces" : ""}`, swatch: fields.drawsAny("volume") ? "sp-field-level-water" : "sp-field-level", passive: true }] : []),
     ...(view.colouring ? [] : [{ label: "No value here", swatch: "sp-blank", passive: true }]),
     ...(states.some((item) => item.guest.source.state.status === "loading" && item.guest.source.state.why !== "checking") ? [{ label: "Being read", swatch: "sp-field-loading", passive: true }] : []),
     // A saved row its run's whole check has not held yet (spatial_checks.js): the same look of loading, said so.
@@ -1562,7 +1693,7 @@ function gridLegend(view, shown, first, grids, forms, everywhere) {
     ...(states.some((item) => item.guest.source.state.why === "checking") ? ["A saved row is drawn only once the reader's whole check of its run has held it (its chunks read and finite, its mask, its least and most, its levels made again): until then the picture drawn last of rows it held stands there, said with the time it is of, or, where none was drawn, the look of loading (the volume and the level surface then draw nothing), never the look of no value; the bodies are placed meanwhile."] : []),
     ...(fields.drawn.has("volume") ? [`How opaque each value is drawn in the volume is the picture's own, ${number(fields.opacity ?? fields.opacityFor(first))} for each ${view.arms[0].run.view.coordinates.length_unit} of the line of sight, the visitor's to change: it is no amount, and no fog the run recorded. Nothing is probed in a volume.`] : []),
     // Water that clears (section 20.10): what was strengthened, by what power, and why that power; thin water close up.
-    ...(fields.drawn.has("volume") ? waterWords(fields, states) : []),
+    ...(fields.drawn.has("volume") ? (fields.way === "eaten" && fields.eatenOffered() ? eatenWords(fields, states) : waterWords(fields, states)) : []),
     // Cells in a cloud (section 20.3): what the picture changed so that the bodies are seen, said.
     ...(fields.drawn.has("volume") && (fields.drawn.has("slice") || fields.drawn.has("level") || view.arms.some((arm) => arm.scene?.body?.model)) ? [`What lies in the volume is seen in it: the cloud in front of a body, a slice or a level surface is held light, at most ${Math.round(100 * OVER_BODY)}% of it, each body's envelope taken as opaque, and the threads and hairs are drawn over the cloud. The picture's own, so that what lies in it is seen.`] : []),
     // Where the visitor sets none: what it is chosen by (section 19.11).
@@ -1577,6 +1708,10 @@ function gridLegend(view, shown, first, grids, forms, everywhere) {
 
 export const FIELD_STYLES = `
 .swatch-sp-field-volume{background:radial-gradient(circle at 40% 40%,color-mix(in srgb,#256abf 70%,transparent),color-mix(in srgb,#6da7ec 25%,transparent))}
+.swatch-sp-field-water{background:radial-gradient(circle at 40% 40%,color-mix(in srgb,#ff8c1a 80%,transparent),color-mix(in srgb,#ffe0a0 35%,transparent))}
+.swatch-sp-field-eaten{background:radial-gradient(circle at 40% 40%,color-mix(in srgb,#d4145a 75%,transparent),color-mix(in srgb,#ff9a2e 45%,transparent) 60%,color-mix(in srgb,#ffe7b0 25%,transparent))}
+.swatch-sp-field-slice-water{background:linear-gradient(90deg,#ffe0a0,#ffb45c,#ff8c1a)}
+.swatch-sp-field-level-water{background:linear-gradient(90deg,transparent 0 30%,var(--fg) 30% 36%,#ff8c1a 36% 100%)}
 .swatch-sp-field-loading{background:repeating-linear-gradient(45deg,#cdd2d8 0 3px,#eef1f4 3px 6px)}
 .swatch-sp-field-slice{background:linear-gradient(90deg,#6da7ec,#256abf,#0d366b)}
 .swatch-sp-field-level{background:linear-gradient(90deg,transparent 0 30%,var(--fg) 30% 36%,#256abf 36% 100%)}

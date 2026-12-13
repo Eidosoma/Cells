@@ -174,7 +174,7 @@ export function legendOf(view) {
   const colourScale = colouring ? { ...colouring.scale.legend, ...(modelledBy ? { select: entryCardId(modelledBy.arm.run.id, modelledBy.entry.id), selectWords: "How it is modelled" } : {}) } : null;
   // A field's scale says, in view under its title, while the field shown is not the playhead's: the time the picture is of, or
   // that its saved rows are being checked or read (VIEWER_AND_PACKAGER.md, section 19.12); nothing once the field is level.
-  const drawn = field ? { ...legend, scale: { ...view.fields.scale.legend, status: fieldStatus(view) } } : colouring ? { ...legend, scale: colourScale } : model?.scale ? { ...legend, scale: model.scale } : legend;
+  const drawn = field ? { ...legend, scale: { ...(view.fields.legendScale?.() ?? view.fields.scale.legend), status: fieldStatus(view) } } : colouring ? { ...legend, scale: colourScale } : model?.scale ? { ...legend, scale: model.scale } : legend;
   // The marks' scale, the amount's own: the legend's one where nothing else holds it, else a second under it.
   if (!marks?.scale) return drawn;
   return drawn.scale ? { ...drawn, scales: [marks.scale] } : { ...drawn, scale: marks.scale };
