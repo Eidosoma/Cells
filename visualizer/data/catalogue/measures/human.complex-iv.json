@@ -1,0 +1,1289 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "9I7U": {
+   "entry": "9I7U",
+   "title": "Cryo-EM structure of NDUFA4 bound complex IV within the respirasome complex",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.15",
+   "left_out": [],
+   "whole": {
+    "atoms": 29460,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     12.3,
+     10.1,
+     6.7
+    ],
+    "farthest_nm": [
+     13.5,
+     11.5,
+     7.7
+    ],
+    "middle_98_percent_nm": [
+     11.3,
+     9.4,
+     6.1
+    ],
+    "radius_of_gyration_nm": 3.86
+   },
+   "parts": {
+    "MT-CO1": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 8026,
+     "centre_nm": [
+      -0.35,
+      -0.12,
+      -0.41
+     ],
+     "axes": [
+      [
+       0.9646,
+       -0.2497,
+       -0.0847
+      ],
+      [
+       0.2614,
+       0.9477,
+       0.1833
+      ],
+      [
+       0.0345,
+       -0.199,
+       0.9794
+      ]
+     ],
+     "across_nm": [
+      7.2,
+      5.3,
+      5.0
+     ],
+     "farthest_nm": [
+      7.4,
+      5.3,
+      5.3
+     ],
+     "radius_of_gyration_nm": 2.29
+    },
+    "MT-CO2": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 3539,
+     "centre_nm": [
+      1.91,
+      -1.88,
+      0.51
+     ],
+     "axes": [
+      [
+       0.9346,
+       -0.0598,
+       -0.3506
+      ],
+      [
+       0.3555,
+       0.1342,
+       0.925
+      ],
+      [
+       -0.0082,
+       -0.9891,
+       0.1467
+      ]
+     ],
+     "across_nm": [
+      9.2,
+      4.4,
+      3.6
+     ],
+     "farthest_nm": [
+      8.7,
+      5.0,
+      4.0
+     ],
+     "radius_of_gyration_nm": 2.41
+    },
+    "MT-CO3": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 4167,
+     "centre_nm": [
+      0.85,
+      2.97,
+      -0.01
+     ],
+     "axes": [
+      [
+       0.9274,
+       -0.3291,
+       0.178
+      ],
+      [
+       0.0575,
+       0.5954,
+       0.8014
+      ],
+      [
+       -0.3697,
+       -0.7329,
+       0.5711
+      ]
+     ],
+     "across_nm": [
+      7.5,
+      5.1,
+      3.6
+     ],
+     "farthest_nm": [
+      7.8,
+      5.5,
+      3.9
+     ],
+     "radius_of_gyration_nm": 2.17
+    },
+    "COX4I1": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 2296,
+     "centre_nm": [
+      -1.94,
+      -2.21,
+      -0.71
+     ],
+     "axes": [
+      [
+       0.9216,
+       -0.3657,
+       -0.1298
+      ],
+      [
+       -0.0703,
+       -0.4865,
+       0.8708
+      ],
+      [
+       -0.3816,
+       -0.7935,
+       -0.4741
+      ]
+     ],
+     "across_nm": [
+      15.7,
+      4.6,
+      2.9
+     ],
+     "farthest_nm": [
+      10.6,
+      4.6,
+      3.6
+     ],
+     "radius_of_gyration_nm": 3.71
+    },
+    "COX5A": {
+     "by": "entities",
+     "ids": [
+      "5"
+     ],
+     "atoms": 1708,
+     "centre_nm": [
+      -4.7,
+      -1.44,
+      1.56
+     ],
+     "axes": [
+      [
+       0.1631,
+       0.7928,
+       0.5873
+      ],
+      [
+       0.8224,
+       -0.4381,
+       0.3629
+      ],
+      [
+       0.545,
+       0.4238,
+       -0.7235
+      ]
+     ],
+     "across_nm": [
+      4.2,
+      3.6,
+      2.8
+     ],
+     "farthest_nm": [
+      4.5,
+      3.8,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.39
+    },
+    "COX5B": {
+     "by": "entities",
+     "ids": [
+      "6"
+     ],
+     "atoms": 1471,
+     "centre_nm": [
+      -3.24,
+      2.32,
+      0.76
+     ],
+     "axes": [
+      [
+       0.5147,
+       0.8434,
+       -0.1543
+      ],
+      [
+       0.7245,
+       -0.3316,
+       0.6043
+      ],
+      [
+       0.4585,
+       -0.4228,
+       -0.7817
+      ]
+     ],
+     "across_nm": [
+      7.2,
+      3.3,
+      2.5
+     ],
+     "farthest_nm": [
+      6.9,
+      3.8,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.86
+    },
+    "COX6A1": {
+     "by": "entities",
+     "ids": [
+      "7"
+     ],
+     "atoms": 1206,
+     "centre_nm": [
+      3.02,
+      3.26,
+      0.08
+     ],
+     "axes": [
+      [
+       -0.5662,
+       0.5959,
+       0.5694
+      ],
+      [
+       0.824,
+       0.3926,
+       0.4085
+      ],
+      [
+       0.0199,
+       0.7005,
+       -0.7134
+      ]
+     ],
+     "across_nm": [
+      8.6,
+      3.9,
+      2.2
+     ],
+     "farthest_nm": [
+      6.3,
+      4.0,
+      2.5
+     ],
+     "radius_of_gyration_nm": 2.17
+    },
+    "COX6B1": {
+     "by": "entities",
+     "ids": [
+      "8"
+     ],
+     "atoms": 1321,
+     "centre_nm": [
+      4.62,
+      -0.17,
+      1.25
+     ],
+     "axes": [
+      [
+       -0.1477,
+       0.7216,
+       -0.6764
+      ],
+      [
+       0.9178,
+       0.3549,
+       0.1782
+      ],
+      [
+       0.3686,
+       -0.5945,
+       -0.7147
+      ]
+     ],
+     "across_nm": [
+      4.0,
+      3.7,
+      2.5
+     ],
+     "farthest_nm": [
+      4.1,
+      4.3,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    "COX6C": {
+     "by": "entities",
+     "ids": [
+      "9"
+     ],
+     "atoms": 1219,
+     "centre_nm": [
+      0.27,
+      -3.26,
+      1.34
+     ],
+     "axes": [
+      [
+       0.9472,
+       -0.1753,
+       -0.2683
+      ],
+      [
+       0.0714,
+       -0.7006,
+       0.7099
+      ],
+      [
+       -0.3124,
+       -0.6917,
+       -0.6511
+      ]
+     ],
+     "across_nm": [
+      13.0,
+      2.4,
+      1.9
+     ],
+     "farthest_nm": [
+      10.0,
+      3.0,
+      2.6
+     ],
+     "radius_of_gyration_nm": 2.99
+    },
+    "COX7A2": {
+     "by": "entities",
+     "ids": [
+      "10"
+     ],
+     "atoms": 907,
+     "centre_nm": [
+      -0.55,
+      3.1,
+      -2.12
+     ],
+     "axes": [
+      [
+       -0.5839,
+       0.7051,
+       0.4024
+      ],
+      [
+       0.8097,
+       0.4698,
+       0.3517
+      ],
+      [
+       0.0589,
+       0.5311,
+       -0.8452
+      ]
+     ],
+     "across_nm": [
+      8.5,
+      2.7,
+      1.7
+     ],
+     "farthest_nm": [
+      6.9,
+      3.7,
+      2.0
+     ],
+     "radius_of_gyration_nm": 2.03
+    },
+    "COX7B": {
+     "by": "entities",
+     "ids": [
+      "11"
+     ],
+     "atoms": 837,
+     "centre_nm": [
+      -0.65,
+      -3.28,
+      -1.65
+     ],
+     "axes": [
+      [
+       0.9635,
+       -0.2647,
+       0.041
+      ],
+      [
+       -0.0684,
+       -0.0952,
+       0.9931
+      ],
+      [
+       -0.259,
+       -0.9596,
+       -0.1098
+      ]
+     ],
+     "across_nm": [
+      10.4,
+      2.2,
+      1.5
+     ],
+     "farthest_nm": [
+      9.0,
+      2.6,
+      1.7
+     ],
+     "radius_of_gyration_nm": 2.4
+    },
+    "COX7C": {
+     "by": "entities",
+     "ids": [
+      "12"
+     ],
+     "atoms": 756,
+     "centre_nm": [
+      -0.96,
+      0.09,
+      -2.62
+     ],
+     "axes": [
+      [
+       0.9247,
+       -0.3482,
+       -0.1542
+      ],
+      [
+       0.3779,
+       0.7891,
+       0.4842
+      ],
+      [
+       -0.0469,
+       -0.506,
+       0.8612
+      ]
+     ],
+     "across_nm": [
+      7.3,
+      2.8,
+      1.5
+     ],
+     "farthest_nm": [
+      6.1,
+      3.3,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.77
+    },
+    "COX8A": {
+     "by": "entities",
+     "ids": [
+      "13"
+     ],
+     "atoms": 681,
+     "centre_nm": [
+      -1.04,
+      -1.17,
+      -2.81
+     ],
+     "axes": [
+      [
+       0.9586,
+       -0.0883,
+       -0.2707
+      ],
+      [
+       0.2836,
+       0.3824,
+       0.8794
+      ],
+      [
+       0.0259,
+       -0.9198,
+       0.3916
+      ]
+     ],
+     "across_nm": [
+      8.2,
+      2.4,
+      1.4
+     ],
+     "farthest_nm": [
+      6.6,
+      3.0,
+      1.8
+     ],
+     "radius_of_gyration_nm": 1.94
+    },
+    "COXFA4": {
+     "by": "entities",
+     "ids": [
+      "14"
+     ],
+     "atoms": 1326,
+     "centre_nm": [
+      1.7,
+      0.21,
+      2.42
+     ],
+     "axes": [
+      [
+       0.9926,
+       -0.121,
+       -0.014
+      ],
+      [
+       0.1138,
+       0.9625,
+       -0.2461
+      ],
+      [
+       0.0432,
+       0.2426,
+       0.9692
+      ]
+     ],
+     "across_nm": [
+      8.8,
+      3.9,
+      1.4
+     ],
+     "farthest_nm": [
+      7.5,
+      4.3,
+      1.7
+     ],
+     "radius_of_gyration_nm": 2.18
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Cytochrome c oxidase subunit 1",
+     "atoms": 8026,
+     "centre_nm": [
+      -0.35,
+      -0.12,
+      -0.41
+     ],
+     "axes": [
+      [
+       0.9646,
+       -0.2497,
+       -0.0847
+      ],
+      [
+       0.2614,
+       0.9477,
+       0.1833
+      ],
+      [
+       0.0345,
+       -0.199,
+       0.9794
+      ]
+     ],
+     "across_nm": [
+      7.2,
+      5.3,
+      5.0
+     ],
+     "farthest_nm": [
+      7.4,
+      5.3,
+      5.3
+     ],
+     "radius_of_gyration_nm": 2.29
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "Cytochrome c oxidase subunit 2",
+     "atoms": 3539,
+     "centre_nm": [
+      1.91,
+      -1.88,
+      0.51
+     ],
+     "axes": [
+      [
+       0.9346,
+       -0.0598,
+       -0.3506
+      ],
+      [
+       0.3555,
+       0.1342,
+       0.925
+      ],
+      [
+       -0.0082,
+       -0.9891,
+       0.1467
+      ]
+     ],
+     "across_nm": [
+      9.2,
+      4.4,
+      3.6
+     ],
+     "farthest_nm": [
+      8.7,
+      5.0,
+      4.0
+     ],
+     "radius_of_gyration_nm": 2.41
+    },
+    {
+     "chain": "C",
+     "entity": "3",
+     "description": "Cytochrome c oxidase subunit 3",
+     "atoms": 4167,
+     "centre_nm": [
+      0.85,
+      2.97,
+      -0.01
+     ],
+     "axes": [
+      [
+       0.9274,
+       -0.3291,
+       0.178
+      ],
+      [
+       0.0575,
+       0.5954,
+       0.8014
+      ],
+      [
+       -0.3697,
+       -0.7329,
+       0.5711
+      ]
+     ],
+     "across_nm": [
+      7.5,
+      5.1,
+      3.6
+     ],
+     "farthest_nm": [
+      7.8,
+      5.5,
+      3.9
+     ],
+     "radius_of_gyration_nm": 2.17
+    },
+    {
+     "chain": "D",
+     "entity": "4",
+     "description": "Cytochrome c oxidase subunit 4 isoform 1, mitochondrial",
+     "atoms": 2296,
+     "centre_nm": [
+      -1.94,
+      -2.21,
+      -0.71
+     ],
+     "axes": [
+      [
+       0.9216,
+       -0.3657,
+       -0.1298
+      ],
+      [
+       -0.0703,
+       -0.4865,
+       0.8708
+      ],
+      [
+       -0.3816,
+       -0.7935,
+       -0.4741
+      ]
+     ],
+     "across_nm": [
+      15.7,
+      4.6,
+      2.9
+     ],
+     "farthest_nm": [
+      10.6,
+      4.6,
+      3.6
+     ],
+     "radius_of_gyration_nm": 3.71
+    },
+    {
+     "chain": "E",
+     "entity": "5",
+     "description": "Cytochrome c oxidase subunit 5A, mitochondrial",
+     "atoms": 1708,
+     "centre_nm": [
+      -4.7,
+      -1.44,
+      1.56
+     ],
+     "axes": [
+      [
+       0.1631,
+       0.7928,
+       0.5873
+      ],
+      [
+       0.8224,
+       -0.4381,
+       0.3629
+      ],
+      [
+       0.545,
+       0.4238,
+       -0.7235
+      ]
+     ],
+     "across_nm": [
+      4.2,
+      3.6,
+      2.8
+     ],
+     "farthest_nm": [
+      4.5,
+      3.8,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.39
+    },
+    {
+     "chain": "F",
+     "entity": "6",
+     "description": "Cytochrome c oxidase subunit 5B, mitochondrial",
+     "atoms": 1471,
+     "centre_nm": [
+      -3.24,
+      2.32,
+      0.76
+     ],
+     "axes": [
+      [
+       0.5147,
+       0.8434,
+       -0.1543
+      ],
+      [
+       0.7245,
+       -0.3316,
+       0.6043
+      ],
+      [
+       0.4585,
+       -0.4228,
+       -0.7817
+      ]
+     ],
+     "across_nm": [
+      7.2,
+      3.3,
+      2.5
+     ],
+     "farthest_nm": [
+      6.9,
+      3.8,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.86
+    },
+    {
+     "chain": "G",
+     "entity": "7",
+     "description": "Cytochrome c oxidase subunit 6A1, mitochondrial",
+     "atoms": 1206,
+     "centre_nm": [
+      3.02,
+      3.26,
+      0.08
+     ],
+     "axes": [
+      [
+       -0.5662,
+       0.5959,
+       0.5694
+      ],
+      [
+       0.824,
+       0.3926,
+       0.4085
+      ],
+      [
+       0.0199,
+       0.7005,
+       -0.7134
+      ]
+     ],
+     "across_nm": [
+      8.6,
+      3.9,
+      2.2
+     ],
+     "farthest_nm": [
+      6.3,
+      4.0,
+      2.5
+     ],
+     "radius_of_gyration_nm": 2.17
+    },
+    {
+     "chain": "H",
+     "entity": "8",
+     "description": "Cytochrome c oxidase subunit 6B1",
+     "atoms": 1321,
+     "centre_nm": [
+      4.62,
+      -0.17,
+      1.25
+     ],
+     "axes": [
+      [
+       -0.1477,
+       0.7216,
+       -0.6764
+      ],
+      [
+       0.9178,
+       0.3549,
+       0.1782
+      ],
+      [
+       0.3686,
+       -0.5945,
+       -0.7147
+      ]
+     ],
+     "across_nm": [
+      4.0,
+      3.7,
+      2.5
+     ],
+     "farthest_nm": [
+      4.1,
+      4.3,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "I",
+     "entity": "9",
+     "description": "Cytochrome c oxidase subunit 6C",
+     "atoms": 1219,
+     "centre_nm": [
+      0.27,
+      -3.26,
+      1.34
+     ],
+     "axes": [
+      [
+       0.9472,
+       -0.1753,
+       -0.2683
+      ],
+      [
+       0.0714,
+       -0.7006,
+       0.7099
+      ],
+      [
+       -0.3124,
+       -0.6917,
+       -0.6511
+      ]
+     ],
+     "across_nm": [
+      13.0,
+      2.4,
+      1.9
+     ],
+     "farthest_nm": [
+      10.0,
+      3.0,
+      2.6
+     ],
+     "radius_of_gyration_nm": 2.99
+    },
+    {
+     "chain": "J",
+     "entity": "10",
+     "description": "Cytochrome c oxidase subunit 7A2, mitochondrial",
+     "atoms": 907,
+     "centre_nm": [
+      -0.55,
+      3.1,
+      -2.12
+     ],
+     "axes": [
+      [
+       -0.5839,
+       0.7051,
+       0.4024
+      ],
+      [
+       0.8097,
+       0.4698,
+       0.3517
+      ],
+      [
+       0.0589,
+       0.5311,
+       -0.8452
+      ]
+     ],
+     "across_nm": [
+      8.5,
+      2.7,
+      1.7
+     ],
+     "farthest_nm": [
+      6.9,
+      3.7,
+      2.0
+     ],
+     "radius_of_gyration_nm": 2.03
+    },
+    {
+     "chain": "K",
+     "entity": "11",
+     "description": "Cytochrome c oxidase subunit 7B, mitochondrial",
+     "atoms": 837,
+     "centre_nm": [
+      -0.65,
+      -3.28,
+      -1.65
+     ],
+     "axes": [
+      [
+       0.9635,
+       -0.2647,
+       0.041
+      ],
+      [
+       -0.0684,
+       -0.0952,
+       0.9931
+      ],
+      [
+       -0.259,
+       -0.9596,
+       -0.1098
+      ]
+     ],
+     "across_nm": [
+      10.4,
+      2.2,
+      1.5
+     ],
+     "farthest_nm": [
+      9.0,
+      2.6,
+      1.7
+     ],
+     "radius_of_gyration_nm": 2.4
+    },
+    {
+     "chain": "L",
+     "entity": "12",
+     "description": "Cytochrome c oxidase subunit 7C, mitochondrial",
+     "atoms": 756,
+     "centre_nm": [
+      -0.96,
+      0.09,
+      -2.62
+     ],
+     "axes": [
+      [
+       0.9247,
+       -0.3482,
+       -0.1542
+      ],
+      [
+       0.3779,
+       0.7891,
+       0.4842
+      ],
+      [
+       -0.0469,
+       -0.506,
+       0.8612
+      ]
+     ],
+     "across_nm": [
+      7.3,
+      2.8,
+      1.5
+     ],
+     "farthest_nm": [
+      6.1,
+      3.3,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.77
+    },
+    {
+     "chain": "M",
+     "entity": "13",
+     "description": "Cytochrome c oxidase subunit 8A, mitochondrial",
+     "atoms": 681,
+     "centre_nm": [
+      -1.04,
+      -1.17,
+      -2.81
+     ],
+     "axes": [
+      [
+       0.9586,
+       -0.0883,
+       -0.2707
+      ],
+      [
+       0.2836,
+       0.3824,
+       0.8794
+      ],
+      [
+       0.0259,
+       -0.9198,
+       0.3916
+      ]
+     ],
+     "across_nm": [
+      8.2,
+      2.4,
+      1.4
+     ],
+     "farthest_nm": [
+      6.6,
+      3.0,
+      1.8
+     ],
+     "radius_of_gyration_nm": 1.94
+    },
+    {
+     "chain": "N",
+     "entity": "14",
+     "description": "Cytochrome c oxidase subunit NDUFA4",
+     "atoms": 1326,
+     "centre_nm": [
+      1.7,
+      0.21,
+      2.42
+     ],
+     "axes": [
+      [
+       0.9926,
+       -0.121,
+       -0.014
+      ],
+      [
+       0.1138,
+       0.9625,
+       -0.2461
+      ],
+      [
+       0.0432,
+       0.2426,
+       0.9692
+      ]
+     ],
+     "across_nm": [
+      8.8,
+      3.9,
+      1.4
+     ],
+     "farthest_nm": [
+      7.5,
+      4.3,
+      1.7
+     ],
+     "radius_of_gyration_nm": 2.18
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Cytochrome c oxidase subunit 1",
+     "copies": 1,
+     "sequence_length": 513,
+     "residues_modelled_per_copy": 512.0,
+     "modelled_share": 0.998,
+     "atoms_per_modelled_residue": 15.68
+    },
+    {
+     "entity": "2",
+     "description": "Cytochrome c oxidase subunit 2",
+     "copies": 1,
+     "sequence_length": 227,
+     "residues_modelled_per_copy": 222.0,
+     "modelled_share": 0.978,
+     "atoms_per_modelled_residue": 15.94
+    },
+    {
+     "entity": "3",
+     "description": "Cytochrome c oxidase subunit 3",
+     "copies": 1,
+     "sequence_length": 261,
+     "residues_modelled_per_copy": 260.0,
+     "modelled_share": 0.996,
+     "atoms_per_modelled_residue": 16.03
+    },
+    {
+     "entity": "4",
+     "description": "Cytochrome c oxidase subunit 4 isoform 1, mitochondrial",
+     "copies": 1,
+     "sequence_length": 169,
+     "residues_modelled_per_copy": 139.0,
+     "modelled_share": 0.822,
+     "atoms_per_modelled_residue": 16.52
+    },
+    {
+     "entity": "5",
+     "description": "Cytochrome c oxidase subunit 5A, mitochondrial",
+     "copies": 1,
+     "sequence_length": 150,
+     "residues_modelled_per_copy": 105.0,
+     "modelled_share": 0.7,
+     "atoms_per_modelled_residue": 16.27
+    },
+    {
+     "entity": "6",
+     "description": "Cytochrome c oxidase subunit 5B, mitochondrial",
+     "copies": 1,
+     "sequence_length": 129,
+     "residues_modelled_per_copy": 98.0,
+     "modelled_share": 0.76,
+     "atoms_per_modelled_residue": 15.01
+    },
+    {
+     "entity": "7",
+     "description": "Cytochrome c oxidase subunit 6A1, mitochondrial",
+     "copies": 1,
+     "sequence_length": 109,
+     "residues_modelled_per_copy": 75.0,
+     "modelled_share": 0.688,
+     "atoms_per_modelled_residue": 16.08
+    },
+    {
+     "entity": "8",
+     "description": "Cytochrome c oxidase subunit 6B1",
+     "copies": 1,
+     "sequence_length": 86,
+     "residues_modelled_per_copy": 82.0,
+     "modelled_share": 0.953,
+     "atoms_per_modelled_residue": 16.11
+    },
+    {
+     "entity": "9",
+     "description": "Cytochrome c oxidase subunit 6C",
+     "copies": 1,
+     "sequence_length": 75,
+     "residues_modelled_per_copy": 72.0,
+     "modelled_share": 0.96,
+     "atoms_per_modelled_residue": 16.93
+    },
+    {
+     "entity": "10",
+     "description": "Cytochrome c oxidase subunit 7A2, mitochondrial",
+     "copies": 1,
+     "sequence_length": 83,
+     "residues_modelled_per_copy": 57.0,
+     "modelled_share": 0.687,
+     "atoms_per_modelled_residue": 15.91
+    },
+    {
+     "entity": "11",
+     "description": "Cytochrome c oxidase subunit 7B, mitochondrial",
+     "copies": 1,
+     "sequence_length": 80,
+     "residues_modelled_per_copy": 53.0,
+     "modelled_share": 0.662,
+     "atoms_per_modelled_residue": 15.79
+    },
+    {
+     "entity": "12",
+     "description": "Cytochrome c oxidase subunit 7C, mitochondrial",
+     "copies": 1,
+     "sequence_length": 63,
+     "residues_modelled_per_copy": 47.0,
+     "modelled_share": 0.746,
+     "atoms_per_modelled_residue": 16.09
+    },
+    {
+     "entity": "13",
+     "description": "Cytochrome c oxidase subunit 8A, mitochondrial",
+     "copies": 1,
+     "sequence_length": 69,
+     "residues_modelled_per_copy": 43.0,
+     "modelled_share": 0.623,
+     "atoms_per_modelled_residue": 15.84
+    },
+    {
+     "entity": "14",
+     "description": "Cytochrome c oxidase subunit NDUFA4",
+     "copies": 1,
+     "sequence_length": 81,
+     "residues_modelled_per_copy": 81.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 16.37
+    }
+   ]
+  }
+ }
+}

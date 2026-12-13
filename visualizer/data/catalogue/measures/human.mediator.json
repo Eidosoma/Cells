@@ -1,0 +1,2442 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "8TQW": {
+   "entry": "8TQW",
+   "title": "Structure of human transcriptional Mediator complex",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "8.2",
+   "left_out": [
+    {
+     "entity": "7",
+     "description": "Unknown Chain"
+    },
+    {
+     "entity": "16",
+     "description": "Mediator of RNA polymerase II transcription subunit 15"
+    }
+   ],
+   "whole": {
+    "atoms": 82479,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     64.0,
+     20.7,
+     13.0
+    ],
+    "farthest_nm": [
+     46.5,
+     22.1,
+     16.8
+    ],
+    "middle_98_percent_nm": [
+     43.5,
+     18.6,
+     12.4
+    ],
+    "radius_of_gyration_nm": 15.32
+   },
+   "parts": {
+    "MED27": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 2159,
+     "centre_nm": [
+      6.49,
+      2.99,
+      1.48
+     ],
+     "axes": [
+      [
+       0.8811,
+       0.4532,
+       0.1354
+      ],
+      [
+       -0.3388,
+       0.405,
+       0.8492
+      ],
+      [
+       0.33,
+       -0.7941,
+       0.5103
+      ]
+     ],
+     "across_nm": [
+      12.1,
+      5.9,
+      4.3
+     ],
+     "farthest_nm": [
+      10.2,
+      6.8,
+      6.2
+     ],
+     "radius_of_gyration_nm": 3.16
+    },
+    "MED28": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 817,
+     "centre_nm": [
+      6.26,
+      0.31,
+      3.95
+     ],
+     "axes": [
+      [
+       0.8554,
+       0.5072,
+       0.1054
+      ],
+      [
+       -0.4752,
+       0.8493,
+       -0.23
+      ],
+      [
+       -0.2062,
+       0.1466,
+       0.9675
+      ]
+     ],
+     "across_nm": [
+      9.8,
+      5.7,
+      2.0
+     ],
+     "farthest_nm": [
+      7.7,
+      5.1,
+      2.4
+     ],
+     "radius_of_gyration_nm": 2.59
+    },
+    "MED29": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 899,
+     "centre_nm": [
+      8.47,
+      5.8,
+      2.96
+     ],
+     "axes": [
+      [
+       0.8016,
+       0.3722,
+       -0.468
+      ],
+      [
+       -0.5648,
+       0.7282,
+       -0.3883
+      ],
+      [
+       0.1963,
+       0.5755,
+       0.7939
+      ]
+     ],
+     "across_nm": [
+      11.8,
+      4.7,
+      1.9
+     ],
+     "farthest_nm": [
+      8.9,
+      5.1,
+      2.3
+     ],
+     "radius_of_gyration_nm": 2.86
+    },
+    "MED30": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 1022,
+     "centre_nm": [
+      5.8,
+      0.11,
+      3.81
+     ],
+     "axes": [
+      [
+       0.611,
+       0.5541,
+       0.5654
+      ],
+      [
+       -0.5341,
+       0.8157,
+       -0.2223
+      ],
+      [
+       -0.5844,
+       -0.1662,
+       0.7943
+      ]
+     ],
+     "across_nm": [
+      8.7,
+      7.5,
+      2.9
+     ],
+     "farthest_nm": [
+      6.4,
+      6.8,
+      3.3
+     ],
+     "radius_of_gyration_nm": 2.64
+    },
+    "MED31": {
+     "by": "entities",
+     "ids": [
+      "5"
+     ],
+     "atoms": 986,
+     "centre_nm": [
+      -5.11,
+      -4.9,
+      2.08
+     ],
+     "axes": [
+      [
+       0.3596,
+       0.7711,
+       0.5254
+      ],
+      [
+       0.2161,
+       -0.6166,
+       0.757
+      ],
+      [
+       0.9077,
+       -0.1587,
+       -0.3884
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      4.4,
+      2.3
+     ],
+     "farthest_nm": [
+      6.3,
+      4.5,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.78
+    },
+    "MED1": {
+     "by": "entities",
+     "ids": [
+      "6"
+     ],
+     "atoms": 3578,
+     "centre_nm": [
+      8.25,
+      -6.82,
+      -3.21
+     ],
+     "axes": [
+      [
+       0.5174,
+       0.1057,
+       0.8492
+      ],
+      [
+       0.7345,
+       -0.5641,
+       -0.3773
+      ],
+      [
+       0.4391,
+       0.8189,
+       -0.3695
+      ]
+     ],
+     "across_nm": [
+      10.0,
+      6.5,
+      4.1
+     ],
+     "farthest_nm": [
+      10.2,
+      8.0,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.83
+    },
+    "MED4": {
+     "by": "entities",
+     "ids": [
+      "8"
+     ],
+     "atoms": 1268,
+     "centre_nm": [
+      -0.85,
+      -6.3,
+      -1.07
+     ],
+     "axes": [
+      [
+       0.7924,
+       0.0185,
+       -0.6098
+      ],
+      [
+       -0.1602,
+       0.9708,
+       -0.1786
+      ],
+      [
+       0.5887,
+       0.2392,
+       0.7722
+      ]
+     ],
+     "across_nm": [
+      22.4,
+      4.5,
+      2.7
+     ],
+     "farthest_nm": [
+      15.3,
+      4.2,
+      3.6
+     ],
+     "radius_of_gyration_nm": 5.15
+    },
+    "MED6": {
+     "by": "entities",
+     "ids": [
+      "9"
+     ],
+     "atoms": 1363,
+     "centre_nm": [
+      -7.46,
+      -0.89,
+      0.03
+     ],
+     "axes": [
+      [
+       0.9649,
+       -0.1876,
+       -0.1838
+      ],
+      [
+       0.2538,
+       0.4867,
+       0.8359
+      ],
+      [
+       -0.0674,
+       -0.8532,
+       0.5172
+      ]
+     ],
+     "across_nm": [
+      16.2,
+      5.3,
+      2.9
+     ],
+     "farthest_nm": [
+      12.5,
+      5.8,
+      3.4
+     ],
+     "radius_of_gyration_nm": 3.87
+    },
+    "MED7": {
+     "by": "entities",
+     "ids": [
+      "10"
+     ],
+     "atoms": 1348,
+     "centre_nm": [
+      -5.67,
+      -7.48,
+      2.62
+     ],
+     "axes": [
+      [
+       0.9089,
+       0.045,
+       -0.4146
+      ],
+      [
+       0.1865,
+       0.8454,
+       0.5006
+      ],
+      [
+       0.373,
+       -0.5323,
+       0.76
+      ]
+     ],
+     "across_nm": [
+      12.9,
+      7.9,
+      2.7
+     ],
+     "farthest_nm": [
+      12.0,
+      6.5,
+      3.5
+     ],
+     "radius_of_gyration_nm": 3.44
+    },
+    "MED8": {
+     "by": "entities",
+     "ids": [
+      "11"
+     ],
+     "atoms": 1422,
+     "centre_nm": [
+      -5.85,
+      0.64,
+      0.11
+     ],
+     "axes": [
+      [
+       0.7748,
+       0.6273,
+       -0.0778
+      ],
+      [
+       -0.3663,
+       0.5459,
+       0.7535
+      ],
+      [
+       0.5152,
+       -0.5554,
+       0.6528
+      ]
+     ],
+     "across_nm": [
+      12.5,
+      6.4,
+      4.3
+     ],
+     "farthest_nm": [
+      12.2,
+      5.8,
+      5.2
+     ],
+     "radius_of_gyration_nm": 3.29
+    },
+    "MED9": {
+     "by": "entities",
+     "ids": [
+      "12"
+     ],
+     "atoms": 605,
+     "centre_nm": [
+      2.12,
+      -6.63,
+      -3.29
+     ],
+     "axes": [
+      [
+       -0.4871,
+       -0.1991,
+       0.8504
+      ],
+      [
+       0.5738,
+       0.6611,
+       0.4834
+      ],
+      [
+       -0.6584,
+       0.7234,
+       -0.2077
+      ]
+     ],
+     "across_nm": [
+      11.7,
+      2.2,
+      2.0
+     ],
+     "farthest_nm": [
+      9.8,
+      2.4,
+      2.3
+     ],
+     "radius_of_gyration_nm": 2.69
+    },
+    "MED10": {
+     "by": "entities",
+     "ids": [
+      "13"
+     ],
+     "atoms": 840,
+     "centre_nm": [
+      -12.19,
+      -6.47,
+      3.0
+     ],
+     "axes": [
+      [
+       0.7258,
+       -0.6607,
+       -0.1915
+      ],
+      [
+       0.0995,
+       -0.1746,
+       0.9796
+      ],
+      [
+       -0.6807,
+       -0.73,
+       -0.061
+      ]
+     ],
+     "across_nm": [
+      13.5,
+      3.2,
+      1.7
+     ],
+     "farthest_nm": [
+      10.5,
+      3.4,
+      2.1
+     ],
+     "radius_of_gyration_nm": 3.12
+    },
+    "MED11": {
+     "by": "entities",
+     "ids": [
+      "14"
+     ],
+     "atoms": 879,
+     "centre_nm": [
+      -1.37,
+      1.04,
+      1.72
+     ],
+     "axes": [
+      [
+       0.8846,
+       -0.4616,
+       0.0665
+      ],
+      [
+       -0.2549,
+       -0.3592,
+       0.8978
+      ],
+      [
+       -0.3906,
+       -0.8111,
+       -0.4354
+      ]
+     ],
+     "across_nm": [
+      14.7,
+      4.8,
+      1.4
+     ],
+     "farthest_nm": [
+      11.3,
+      4.5,
+      1.8
+     ],
+     "radius_of_gyration_nm": 3.46
+    },
+    "MED14": {
+     "by": "entities",
+     "ids": [
+      "15"
+     ],
+     "atoms": 7772,
+     "centre_nm": [
+      3.97,
+      0.13,
+      1.29
+     ],
+     "axes": [
+      [
+       0.8471,
+       0.5093,
+       0.1517
+      ],
+      [
+       -0.4468,
+       0.5281,
+       0.7221
+      ],
+      [
+       0.2876,
+       -0.6795,
+       0.6749
+      ]
+     ],
+     "across_nm": [
+      33.5,
+      16.1,
+      5.4
+     ],
+     "farthest_nm": [
+      27.7,
+      14.2,
+      6.2
+     ],
+     "radius_of_gyration_nm": 8.4
+    },
+    "MED16": {
+     "by": "entities",
+     "ids": [
+      "17"
+     ],
+     "atoms": 5875,
+     "centre_nm": [
+      14.97,
+      3.7,
+      3.69
+     ],
+     "axes": [
+      [
+       -0.5486,
+       0.833,
+       0.0711
+      ],
+      [
+       -0.4081,
+       -0.341,
+       0.8469
+      ],
+      [
+       0.7297,
+       0.4356,
+       0.527
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      5.7,
+      5.2
+     ],
+     "farthest_nm": [
+      10.8,
+      6.4,
+      5.9
+     ],
+     "radius_of_gyration_nm": 3.07
+    },
+    "MED17": {
+     "by": "entities",
+     "ids": [
+      "18"
+     ],
+     "atoms": 4319,
+     "centre_nm": [
+      1.88,
+      -0.79,
+      0.71
+     ],
+     "axes": [
+      [
+       0.9917,
+       0.0877,
+       0.0937
+      ],
+      [
+       -0.0676,
+       0.9776,
+       -0.1994
+      ],
+      [
+       -0.1091,
+       0.1914,
+       0.9754
+      ]
+     ],
+     "across_nm": [
+      22.7,
+      9.0,
+      5.2
+     ],
+     "farthest_nm": [
+      20.5,
+      12.1,
+      6.3
+     ],
+     "radius_of_gyration_nm": 5.58
+    },
+    "MED18": {
+     "by": "entities",
+     "ids": [
+      "19"
+     ],
+     "atoms": 1532,
+     "centre_nm": [
+      0.64,
+      3.51,
+      -1.35
+     ],
+     "axes": [
+      [
+       0.6831,
+       0.6947,
+       -0.2252
+      ],
+      [
+       0.0844,
+       0.2312,
+       0.9692
+      ],
+      [
+       0.7255,
+       -0.6811,
+       0.0993
+      ]
+     ],
+     "across_nm": [
+      5.7,
+      4.5,
+      3.3
+     ],
+     "farthest_nm": [
+      5.3,
+      4.5,
+      3.5
+     ],
+     "radius_of_gyration_nm": 1.78
+    },
+    "MED19": {
+     "by": "entities",
+     "ids": [
+      "20"
+     ],
+     "atoms": 517,
+     "centre_nm": [
+      -12.43,
+      -6.4,
+      2.89
+     ],
+     "axes": [
+      [
+       -0.6812,
+       0.7151,
+       -0.157
+      ],
+      [
+       0.3278,
+       0.4897,
+       0.8079
+      ],
+      [
+       0.6546,
+       0.4989,
+       -0.568
+      ]
+     ],
+     "across_nm": [
+      12.5,
+      4.9,
+      2.8
+     ],
+     "farthest_nm": [
+      10.8,
+      4.8,
+      2.8
+     ],
+     "radius_of_gyration_nm": 3.06
+    },
+    "MED20": {
+     "by": "entities",
+     "ids": [
+      "21"
+     ],
+     "atoms": 1499,
+     "centre_nm": [
+      4.67,
+      2.97,
+      -2.62
+     ],
+     "axes": [
+      [
+       0.8343,
+       -0.5016,
+       0.2289
+      ],
+      [
+       -0.1824,
+       0.1406,
+       0.9731
+      ],
+      [
+       -0.5203,
+       -0.8536,
+       0.0259
+      ]
+     ],
+     "across_nm": [
+      5.9,
+      4.1,
+      3.0
+     ],
+     "farthest_nm": [
+      5.8,
+      4.6,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.74
+    },
+    "MED21": {
+     "by": "entities",
+     "ids": [
+      "22"
+     ],
+     "atoms": 918,
+     "centre_nm": [
+      -5.91,
+      -7.86,
+      1.29
+     ],
+     "axes": [
+      [
+       0.9976,
+       0.0333,
+       -0.0599
+      ],
+      [
+       0.0672,
+       -0.6486,
+       0.7582
+      ],
+      [
+       -0.0137,
+       -0.7604,
+       -0.6493
+      ]
+     ],
+     "across_nm": [
+      16.1,
+      4.6,
+      1.9
+     ],
+     "farthest_nm": [
+      12.9,
+      4.8,
+      2.2
+     ],
+     "radius_of_gyration_nm": 3.76
+    },
+    "MED22": {
+     "by": "entities",
+     "ids": [
+      "23"
+     ],
+     "atoms": 1063,
+     "centre_nm": [
+      -1.72,
+      1.0,
+      1.02
+     ],
+     "axes": [
+      [
+       0.9694,
+       -0.1319,
+       0.2069
+      ],
+      [
+       -0.2453,
+       -0.5271,
+       0.8136
+      ],
+      [
+       0.0018,
+       -0.8395,
+       -0.5434
+      ]
+     ],
+     "across_nm": [
+      16.9,
+      3.7,
+      1.9
+     ],
+     "farthest_nm": [
+      14.2,
+      3.8,
+      2.2
+     ],
+     "radius_of_gyration_nm": 3.9
+    },
+    "MED23": {
+     "by": "entities",
+     "ids": [
+      "24"
+     ],
+     "atoms": 10774,
+     "centre_nm": [
+      17.78,
+      1.12,
+      -3.42
+     ],
+     "axes": [
+      [
+       0.8747,
+       0.3491,
+       -0.3361
+      ],
+      [
+       -0.0387,
+       0.7417,
+       0.6696
+      ],
+      [
+       0.4831,
+       -0.5728,
+       0.6623
+      ]
+     ],
+     "across_nm": [
+      14.8,
+      9.0,
+      6.2
+     ],
+     "farthest_nm": [
+      15.9,
+      9.5,
+      7.0
+     ],
+     "radius_of_gyration_nm": 4.11
+    },
+    "MED24": {
+     "by": "entities",
+     "ids": [
+      "25"
+     ],
+     "atoms": 7061,
+     "centre_nm": [
+      16.26,
+      -2.17,
+      1.11
+     ],
+     "axes": [
+      [
+       0.9137,
+       0.3267,
+       0.2415
+      ],
+      [
+       -0.4059,
+       0.7599,
+       0.5077
+      ],
+      [
+       -0.0177,
+       -0.5619,
+       0.827
+      ]
+     ],
+     "across_nm": [
+      16.0,
+      6.6,
+      5.0
+     ],
+     "farthest_nm": [
+      14.2,
+      7.0,
+      6.0
+     ],
+     "radius_of_gyration_nm": 4.04
+    },
+    "CDK8": {
+     "by": "entities",
+     "ids": [
+      "26"
+     ],
+     "atoms": 2561,
+     "centre_nm": [
+      -20.75,
+      8.28,
+      -4.17
+     ],
+     "axes": [
+      [
+       0.77,
+       0.3012,
+       0.5625
+      ],
+      [
+       -0.6366,
+       0.4213,
+       0.6459
+      ],
+      [
+       -0.0424,
+       -0.8554,
+       0.5162
+      ]
+     ],
+     "across_nm": [
+      7.4,
+      5.0,
+      3.6
+     ],
+     "farthest_nm": [
+      7.5,
+      5.5,
+      3.8
+     ],
+     "radius_of_gyration_nm": 2.16
+    },
+    "CCNC": {
+     "by": "entities",
+     "ids": [
+      "27"
+     ],
+     "atoms": 2189,
+     "centre_nm": [
+      -20.69,
+      8.24,
+      -0.4
+     ],
+     "axes": [
+      [
+       0.4525,
+       0.8911,
+       0.0357
+      ],
+      [
+       0.0942,
+       -0.0876,
+       0.9917
+      ],
+      [
+       0.8868,
+       -0.4454,
+       -0.1236
+      ]
+     ],
+     "across_nm": [
+      6.3,
+      4.2,
+      3.9
+     ],
+     "farthest_nm": [
+      6.4,
+      4.4,
+      4.5
+     ],
+     "radius_of_gyration_nm": 1.91
+    },
+    "MED12": {
+     "by": "entities",
+     "ids": [
+      "28"
+     ],
+     "atoms": 11499,
+     "centre_nm": [
+      -18.62,
+      -3.05,
+      -0.41
+     ],
+     "axes": [
+      [
+       -0.254,
+       0.9403,
+       -0.2267
+      ],
+      [
+       0.8421,
+       0.3303,
+       0.4264
+      ],
+      [
+       0.4758,
+       -0.0826,
+       -0.8757
+      ]
+     ],
+     "across_nm": [
+      22.6,
+      7.8,
+      6.7
+     ],
+     "farthest_nm": [
+      21.0,
+      9.6,
+      8.5
+     ],
+     "radius_of_gyration_nm": 5.56
+    },
+    "MED13": {
+     "by": "entities",
+     "ids": [
+      "29"
+     ],
+     "atoms": 7714,
+     "centre_nm": [
+      -17.47,
+      3.05,
+      0.62
+     ],
+     "axes": [
+      [
+       0.295,
+       -0.5576,
+       0.7759
+      ],
+      [
+       -0.2274,
+       0.7478,
+       0.6238
+      ],
+      [
+       -0.928,
+       -0.3605,
+       0.0938
+      ]
+     ],
+     "across_nm": [
+      12.5,
+      6.7,
+      5.4
+     ],
+     "farthest_nm": [
+      12.6,
+      7.6,
+      6.4
+     ],
+     "radius_of_gyration_nm": 3.38
+    }
+   },
+   "chains": [
+    {
+     "chain": "0",
+     "entity": "1",
+     "description": "Mediator of RNA polymerase II transcription subunit 27",
+     "atoms": 2159,
+     "centre_nm": [
+      6.49,
+      2.99,
+      1.48
+     ],
+     "axes": [
+      [
+       0.8811,
+       0.4532,
+       0.1354
+      ],
+      [
+       -0.3388,
+       0.405,
+       0.8492
+      ],
+      [
+       0.33,
+       -0.7941,
+       0.5103
+      ]
+     ],
+     "across_nm": [
+      12.1,
+      5.9,
+      4.3
+     ],
+     "farthest_nm": [
+      10.2,
+      6.8,
+      6.2
+     ],
+     "radius_of_gyration_nm": 3.16
+    },
+    {
+     "chain": "1",
+     "entity": "2",
+     "description": "Mediator of RNA polymerase II transcription subunit 28",
+     "atoms": 817,
+     "centre_nm": [
+      6.26,
+      0.31,
+      3.95
+     ],
+     "axes": [
+      [
+       0.8554,
+       0.5072,
+       0.1054
+      ],
+      [
+       -0.4752,
+       0.8493,
+       -0.23
+      ],
+      [
+       -0.2062,
+       0.1466,
+       0.9675
+      ]
+     ],
+     "across_nm": [
+      9.8,
+      5.7,
+      2.0
+     ],
+     "farthest_nm": [
+      7.7,
+      5.1,
+      2.4
+     ],
+     "radius_of_gyration_nm": 2.59
+    },
+    {
+     "chain": "2",
+     "entity": "3",
+     "description": "Mediator of RNA polymerase II transcription subunit 29",
+     "atoms": 899,
+     "centre_nm": [
+      8.47,
+      5.8,
+      2.96
+     ],
+     "axes": [
+      [
+       0.8016,
+       0.3722,
+       -0.468
+      ],
+      [
+       -0.5648,
+       0.7282,
+       -0.3883
+      ],
+      [
+       0.1963,
+       0.5755,
+       0.7939
+      ]
+     ],
+     "across_nm": [
+      11.8,
+      4.7,
+      1.9
+     ],
+     "farthest_nm": [
+      8.9,
+      5.1,
+      2.3
+     ],
+     "radius_of_gyration_nm": 2.86
+    },
+    {
+     "chain": "3",
+     "entity": "4",
+     "description": "Mediator of RNA polymerase II transcription subunit 30",
+     "atoms": 1022,
+     "centre_nm": [
+      5.8,
+      0.11,
+      3.81
+     ],
+     "axes": [
+      [
+       0.611,
+       0.5541,
+       0.5654
+      ],
+      [
+       -0.5341,
+       0.8157,
+       -0.2223
+      ],
+      [
+       -0.5844,
+       -0.1662,
+       0.7943
+      ]
+     ],
+     "across_nm": [
+      8.7,
+      7.5,
+      2.9
+     ],
+     "farthest_nm": [
+      6.4,
+      6.8,
+      3.3
+     ],
+     "radius_of_gyration_nm": 2.64
+    },
+    {
+     "chain": "4",
+     "entity": "5",
+     "description": "Mediator of RNA polymerase II transcription subunit 31",
+     "atoms": 986,
+     "centre_nm": [
+      -5.11,
+      -4.9,
+      2.08
+     ],
+     "axes": [
+      [
+       0.3596,
+       0.7711,
+       0.5254
+      ],
+      [
+       0.2161,
+       -0.6166,
+       0.757
+      ],
+      [
+       0.9077,
+       -0.1587,
+       -0.3884
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      4.4,
+      2.3
+     ],
+     "farthest_nm": [
+      6.3,
+      4.5,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.78
+    },
+    {
+     "chain": "A",
+     "entity": "6",
+     "description": "Mediator of RNA polymerase II transcription subunit 1",
+     "atoms": 3578,
+     "centre_nm": [
+      8.25,
+      -6.82,
+      -3.21
+     ],
+     "axes": [
+      [
+       0.5174,
+       0.1057,
+       0.8492
+      ],
+      [
+       0.7345,
+       -0.5641,
+       -0.3773
+      ],
+      [
+       0.4391,
+       0.8189,
+       -0.3695
+      ]
+     ],
+     "across_nm": [
+      10.0,
+      6.5,
+      4.1
+     ],
+     "farthest_nm": [
+      10.2,
+      8.0,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.83
+    },
+    {
+     "chain": "D",
+     "entity": "8",
+     "description": "Mediator of RNA polymerase II transcription subunit 4",
+     "atoms": 1268,
+     "centre_nm": [
+      -0.85,
+      -6.3,
+      -1.07
+     ],
+     "axes": [
+      [
+       0.7924,
+       0.0185,
+       -0.6098
+      ],
+      [
+       -0.1602,
+       0.9708,
+       -0.1786
+      ],
+      [
+       0.5887,
+       0.2392,
+       0.7722
+      ]
+     ],
+     "across_nm": [
+      22.4,
+      4.5,
+      2.7
+     ],
+     "farthest_nm": [
+      15.3,
+      4.2,
+      3.6
+     ],
+     "radius_of_gyration_nm": 5.15
+    },
+    {
+     "chain": "F",
+     "entity": "9",
+     "description": "Mediator of RNA polymerase II transcription subunit 6",
+     "atoms": 1363,
+     "centre_nm": [
+      -7.46,
+      -0.89,
+      0.03
+     ],
+     "axes": [
+      [
+       0.9649,
+       -0.1876,
+       -0.1838
+      ],
+      [
+       0.2538,
+       0.4867,
+       0.8359
+      ],
+      [
+       -0.0674,
+       -0.8532,
+       0.5172
+      ]
+     ],
+     "across_nm": [
+      16.2,
+      5.3,
+      2.9
+     ],
+     "farthest_nm": [
+      12.5,
+      5.8,
+      3.4
+     ],
+     "radius_of_gyration_nm": 3.87
+    },
+    {
+     "chain": "G",
+     "entity": "10",
+     "description": "Mediator of RNA polymerase II transcription subunit 7",
+     "atoms": 1348,
+     "centre_nm": [
+      -5.67,
+      -7.48,
+      2.62
+     ],
+     "axes": [
+      [
+       0.9089,
+       0.045,
+       -0.4146
+      ],
+      [
+       0.1865,
+       0.8454,
+       0.5006
+      ],
+      [
+       0.373,
+       -0.5323,
+       0.76
+      ]
+     ],
+     "across_nm": [
+      12.9,
+      7.9,
+      2.7
+     ],
+     "farthest_nm": [
+      12.0,
+      6.5,
+      3.5
+     ],
+     "radius_of_gyration_nm": 3.44
+    },
+    {
+     "chain": "H",
+     "entity": "11",
+     "description": "Mediator of RNA polymerase II transcription subunit 8",
+     "atoms": 1422,
+     "centre_nm": [
+      -5.85,
+      0.64,
+      0.11
+     ],
+     "axes": [
+      [
+       0.7748,
+       0.6273,
+       -0.0778
+      ],
+      [
+       -0.3663,
+       0.5459,
+       0.7535
+      ],
+      [
+       0.5152,
+       -0.5554,
+       0.6528
+      ]
+     ],
+     "across_nm": [
+      12.5,
+      6.4,
+      4.3
+     ],
+     "farthest_nm": [
+      12.2,
+      5.8,
+      5.2
+     ],
+     "radius_of_gyration_nm": 3.29
+    },
+    {
+     "chain": "I",
+     "entity": "12",
+     "description": "Mediator of RNA polymerase II transcription subunit 9",
+     "atoms": 605,
+     "centre_nm": [
+      2.12,
+      -6.63,
+      -3.29
+     ],
+     "axes": [
+      [
+       -0.4871,
+       -0.1991,
+       0.8504
+      ],
+      [
+       0.5738,
+       0.6611,
+       0.4834
+      ],
+      [
+       -0.6584,
+       0.7234,
+       -0.2077
+      ]
+     ],
+     "across_nm": [
+      11.7,
+      2.2,
+      2.0
+     ],
+     "farthest_nm": [
+      9.8,
+      2.4,
+      2.3
+     ],
+     "radius_of_gyration_nm": 2.69
+    },
+    {
+     "chain": "J",
+     "entity": "13",
+     "description": "Mediator of RNA polymerase II transcription subunit 10",
+     "atoms": 840,
+     "centre_nm": [
+      -12.19,
+      -6.47,
+      3.0
+     ],
+     "axes": [
+      [
+       0.7258,
+       -0.6607,
+       -0.1915
+      ],
+      [
+       0.0995,
+       -0.1746,
+       0.9796
+      ],
+      [
+       -0.6807,
+       -0.73,
+       -0.061
+      ]
+     ],
+     "across_nm": [
+      13.5,
+      3.2,
+      1.7
+     ],
+     "farthest_nm": [
+      10.5,
+      3.4,
+      2.1
+     ],
+     "radius_of_gyration_nm": 3.12
+    },
+    {
+     "chain": "K",
+     "entity": "14",
+     "description": "Mediator of RNA polymerase II transcription subunit 11",
+     "atoms": 879,
+     "centre_nm": [
+      -1.37,
+      1.04,
+      1.72
+     ],
+     "axes": [
+      [
+       0.8846,
+       -0.4616,
+       0.0665
+      ],
+      [
+       -0.2549,
+       -0.3592,
+       0.8978
+      ],
+      [
+       -0.3906,
+       -0.8111,
+       -0.4354
+      ]
+     ],
+     "across_nm": [
+      14.7,
+      4.8,
+      1.4
+     ],
+     "farthest_nm": [
+      11.3,
+      4.5,
+      1.8
+     ],
+     "radius_of_gyration_nm": 3.46
+    },
+    {
+     "chain": "N",
+     "entity": "15",
+     "description": "Mediator of RNA polymerase II transcription subunit 14",
+     "atoms": 7772,
+     "centre_nm": [
+      3.97,
+      0.13,
+      1.29
+     ],
+     "axes": [
+      [
+       0.8471,
+       0.5093,
+       0.1517
+      ],
+      [
+       -0.4468,
+       0.5281,
+       0.7221
+      ],
+      [
+       0.2876,
+       -0.6795,
+       0.6749
+      ]
+     ],
+     "across_nm": [
+      33.5,
+      16.1,
+      5.4
+     ],
+     "farthest_nm": [
+      27.7,
+      14.2,
+      6.2
+     ],
+     "radius_of_gyration_nm": 8.4
+    },
+    {
+     "chain": "P",
+     "entity": "17",
+     "description": "Mediator of RNA polymerase II transcription subunit 16",
+     "atoms": 5875,
+     "centre_nm": [
+      14.97,
+      3.7,
+      3.69
+     ],
+     "axes": [
+      [
+       -0.5486,
+       0.833,
+       0.0711
+      ],
+      [
+       -0.4081,
+       -0.341,
+       0.8469
+      ],
+      [
+       0.7297,
+       0.4356,
+       0.527
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      5.7,
+      5.2
+     ],
+     "farthest_nm": [
+      10.8,
+      6.4,
+      5.9
+     ],
+     "radius_of_gyration_nm": 3.07
+    },
+    {
+     "chain": "Q",
+     "entity": "18",
+     "description": "Mediator of RNA polymerase II transcription subunit 17",
+     "atoms": 4319,
+     "centre_nm": [
+      1.88,
+      -0.79,
+      0.71
+     ],
+     "axes": [
+      [
+       0.9917,
+       0.0877,
+       0.0937
+      ],
+      [
+       -0.0676,
+       0.9776,
+       -0.1994
+      ],
+      [
+       -0.1091,
+       0.1914,
+       0.9754
+      ]
+     ],
+     "across_nm": [
+      22.7,
+      9.0,
+      5.2
+     ],
+     "farthest_nm": [
+      20.5,
+      12.1,
+      6.3
+     ],
+     "radius_of_gyration_nm": 5.58
+    },
+    {
+     "chain": "R",
+     "entity": "19",
+     "description": "Mediator of RNA polymerase II transcription subunit 18",
+     "atoms": 1532,
+     "centre_nm": [
+      0.64,
+      3.51,
+      -1.35
+     ],
+     "axes": [
+      [
+       0.6831,
+       0.6947,
+       -0.2252
+      ],
+      [
+       0.0844,
+       0.2312,
+       0.9692
+      ],
+      [
+       0.7255,
+       -0.6811,
+       0.0993
+      ]
+     ],
+     "across_nm": [
+      5.7,
+      4.5,
+      3.3
+     ],
+     "farthest_nm": [
+      5.3,
+      4.5,
+      3.5
+     ],
+     "radius_of_gyration_nm": 1.78
+    },
+    {
+     "chain": "S",
+     "entity": "20",
+     "description": "Mediator of RNA polymerase II transcription subunit 19",
+     "atoms": 517,
+     "centre_nm": [
+      -12.43,
+      -6.4,
+      2.89
+     ],
+     "axes": [
+      [
+       -0.6812,
+       0.7151,
+       -0.157
+      ],
+      [
+       0.3278,
+       0.4897,
+       0.8079
+      ],
+      [
+       0.6546,
+       0.4989,
+       -0.568
+      ]
+     ],
+     "across_nm": [
+      12.5,
+      4.9,
+      2.8
+     ],
+     "farthest_nm": [
+      10.8,
+      4.8,
+      2.8
+     ],
+     "radius_of_gyration_nm": 3.06
+    },
+    {
+     "chain": "T",
+     "entity": "21",
+     "description": "Mediator of RNA polymerase II transcription subunit 20",
+     "atoms": 1499,
+     "centre_nm": [
+      4.67,
+      2.97,
+      -2.62
+     ],
+     "axes": [
+      [
+       0.8343,
+       -0.5016,
+       0.2289
+      ],
+      [
+       -0.1824,
+       0.1406,
+       0.9731
+      ],
+      [
+       -0.5203,
+       -0.8536,
+       0.0259
+      ]
+     ],
+     "across_nm": [
+      5.9,
+      4.1,
+      3.0
+     ],
+     "farthest_nm": [
+      5.8,
+      4.6,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.74
+    },
+    {
+     "chain": "U",
+     "entity": "22",
+     "description": "Mediator of RNA polymerase II transcription subunit 21",
+     "atoms": 918,
+     "centre_nm": [
+      -5.91,
+      -7.86,
+      1.29
+     ],
+     "axes": [
+      [
+       0.9976,
+       0.0333,
+       -0.0599
+      ],
+      [
+       0.0672,
+       -0.6486,
+       0.7582
+      ],
+      [
+       -0.0137,
+       -0.7604,
+       -0.6493
+      ]
+     ],
+     "across_nm": [
+      16.1,
+      4.6,
+      1.9
+     ],
+     "farthest_nm": [
+      12.9,
+      4.8,
+      2.2
+     ],
+     "radius_of_gyration_nm": 3.76
+    },
+    {
+     "chain": "V",
+     "entity": "23",
+     "description": "Mediator of RNA polymerase II transcription subunit 22",
+     "atoms": 1063,
+     "centre_nm": [
+      -1.72,
+      1.0,
+      1.02
+     ],
+     "axes": [
+      [
+       0.9694,
+       -0.1319,
+       0.2069
+      ],
+      [
+       -0.2453,
+       -0.5271,
+       0.8136
+      ],
+      [
+       0.0018,
+       -0.8395,
+       -0.5434
+      ]
+     ],
+     "across_nm": [
+      16.9,
+      3.7,
+      1.9
+     ],
+     "farthest_nm": [
+      14.2,
+      3.8,
+      2.2
+     ],
+     "radius_of_gyration_nm": 3.9
+    },
+    {
+     "chain": "W",
+     "entity": "24",
+     "description": "Mediator of RNA polymerase II transcription subunit 23",
+     "atoms": 10774,
+     "centre_nm": [
+      17.78,
+      1.12,
+      -3.42
+     ],
+     "axes": [
+      [
+       0.8747,
+       0.3491,
+       -0.3361
+      ],
+      [
+       -0.0387,
+       0.7417,
+       0.6696
+      ],
+      [
+       0.4831,
+       -0.5728,
+       0.6623
+      ]
+     ],
+     "across_nm": [
+      14.8,
+      9.0,
+      6.2
+     ],
+     "farthest_nm": [
+      15.9,
+      9.5,
+      7.0
+     ],
+     "radius_of_gyration_nm": 4.11
+    },
+    {
+     "chain": "X",
+     "entity": "25",
+     "description": "Mediator of RNA polymerase II transcription subunit 24",
+     "atoms": 7061,
+     "centre_nm": [
+      16.26,
+      -2.17,
+      1.11
+     ],
+     "axes": [
+      [
+       0.9137,
+       0.3267,
+       0.2415
+      ],
+      [
+       -0.4059,
+       0.7599,
+       0.5077
+      ],
+      [
+       -0.0177,
+       -0.5619,
+       0.827
+      ]
+     ],
+     "across_nm": [
+      16.0,
+      6.6,
+      5.0
+     ],
+     "farthest_nm": [
+      14.2,
+      7.0,
+      6.0
+     ],
+     "radius_of_gyration_nm": 4.04
+    },
+    {
+     "chain": "a",
+     "entity": "26",
+     "description": "Cyclin-dependent kinase 8",
+     "atoms": 2561,
+     "centre_nm": [
+      -20.75,
+      8.28,
+      -4.17
+     ],
+     "axes": [
+      [
+       0.77,
+       0.3012,
+       0.5625
+      ],
+      [
+       -0.6366,
+       0.4213,
+       0.6459
+      ],
+      [
+       -0.0424,
+       -0.8554,
+       0.5162
+      ]
+     ],
+     "across_nm": [
+      7.4,
+      5.0,
+      3.6
+     ],
+     "farthest_nm": [
+      7.5,
+      5.5,
+      3.8
+     ],
+     "radius_of_gyration_nm": 2.16
+    },
+    {
+     "chain": "b",
+     "entity": "27",
+     "description": "Cyclin-C",
+     "atoms": 2189,
+     "centre_nm": [
+      -20.69,
+      8.24,
+      -0.4
+     ],
+     "axes": [
+      [
+       0.4525,
+       0.8911,
+       0.0357
+      ],
+      [
+       0.0942,
+       -0.0876,
+       0.9917
+      ],
+      [
+       0.8868,
+       -0.4454,
+       -0.1236
+      ]
+     ],
+     "across_nm": [
+      6.3,
+      4.2,
+      3.9
+     ],
+     "farthest_nm": [
+      6.4,
+      4.4,
+      4.5
+     ],
+     "radius_of_gyration_nm": 1.91
+    },
+    {
+     "chain": "c",
+     "entity": "28",
+     "description": "Mediator of RNA polymerase II transcription subunit 12",
+     "atoms": 11499,
+     "centre_nm": [
+      -18.62,
+      -3.05,
+      -0.41
+     ],
+     "axes": [
+      [
+       -0.254,
+       0.9403,
+       -0.2267
+      ],
+      [
+       0.8421,
+       0.3303,
+       0.4264
+      ],
+      [
+       0.4758,
+       -0.0826,
+       -0.8757
+      ]
+     ],
+     "across_nm": [
+      22.6,
+      7.8,
+      6.7
+     ],
+     "farthest_nm": [
+      21.0,
+      9.6,
+      8.5
+     ],
+     "radius_of_gyration_nm": 5.56
+    },
+    {
+     "chain": "d",
+     "entity": "29",
+     "description": "Mediator of RNA polymerase II transcription subunit 13",
+     "atoms": 7714,
+     "centre_nm": [
+      -17.47,
+      3.05,
+      0.62
+     ],
+     "axes": [
+      [
+       0.295,
+       -0.5576,
+       0.7759
+      ],
+      [
+       -0.2274,
+       0.7478,
+       0.6238
+      ],
+      [
+       -0.928,
+       -0.3605,
+       0.0938
+      ]
+     ],
+     "across_nm": [
+      12.5,
+      6.7,
+      5.4
+     ],
+     "farthest_nm": [
+      12.6,
+      7.6,
+      6.4
+     ],
+     "radius_of_gyration_nm": 3.38
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Mediator of RNA polymerase II transcription subunit 27",
+     "copies": 1,
+     "sequence_length": 311,
+     "residues_modelled_per_copy": 267.0,
+     "modelled_share": 0.859,
+     "atoms_per_modelled_residue": 8.09
+    },
+    {
+     "entity": "2",
+     "description": "Mediator of RNA polymerase II transcription subunit 28",
+     "copies": 1,
+     "sequence_length": 178,
+     "residues_modelled_per_copy": 99.0,
+     "modelled_share": 0.556,
+     "atoms_per_modelled_residue": 8.25
+    },
+    {
+     "entity": "3",
+     "description": "Mediator of RNA polymerase II transcription subunit 29",
+     "copies": 1,
+     "sequence_length": 200,
+     "residues_modelled_per_copy": 115.0,
+     "modelled_share": 0.575,
+     "atoms_per_modelled_residue": 7.82
+    },
+    {
+     "entity": "4",
+     "description": "Mediator of RNA polymerase II transcription subunit 30",
+     "copies": 1,
+     "sequence_length": 178,
+     "residues_modelled_per_copy": 122.0,
+     "modelled_share": 0.685,
+     "atoms_per_modelled_residue": 8.38
+    },
+    {
+     "entity": "5",
+     "description": "Mediator of RNA polymerase II transcription subunit 31",
+     "copies": 1,
+     "sequence_length": 131,
+     "residues_modelled_per_copy": 113.0,
+     "modelled_share": 0.863,
+     "atoms_per_modelled_residue": 8.73
+    },
+    {
+     "entity": "6",
+     "description": "Mediator of RNA polymerase II transcription subunit 1",
+     "copies": 1,
+     "sequence_length": 1581,
+     "residues_modelled_per_copy": 467.0,
+     "modelled_share": 0.295,
+     "atoms_per_modelled_residue": 7.66
+    },
+    {
+     "entity": "8",
+     "description": "Mediator of RNA polymerase II transcription subunit 4",
+     "copies": 1,
+     "sequence_length": 270,
+     "residues_modelled_per_copy": 158.0,
+     "modelled_share": 0.585,
+     "atoms_per_modelled_residue": 8.03
+    },
+    {
+     "entity": "9",
+     "description": "Mediator of RNA polymerase II transcription subunit 6",
+     "copies": 1,
+     "sequence_length": 246,
+     "residues_modelled_per_copy": 166.0,
+     "modelled_share": 0.675,
+     "atoms_per_modelled_residue": 8.21
+    },
+    {
+     "entity": "10",
+     "description": "Mediator of RNA polymerase II transcription subunit 7",
+     "copies": 1,
+     "sequence_length": 233,
+     "residues_modelled_per_copy": 161.0,
+     "modelled_share": 0.691,
+     "atoms_per_modelled_residue": 8.37
+    },
+    {
+     "entity": "11",
+     "description": "Mediator of RNA polymerase II transcription subunit 8",
+     "copies": 1,
+     "sequence_length": 268,
+     "residues_modelled_per_copy": 181.0,
+     "modelled_share": 0.675,
+     "atoms_per_modelled_residue": 7.86
+    },
+    {
+     "entity": "12",
+     "description": "Mediator of RNA polymerase II transcription subunit 9",
+     "copies": 1,
+     "sequence_length": 146,
+     "residues_modelled_per_copy": 73.0,
+     "modelled_share": 0.5,
+     "atoms_per_modelled_residue": 8.29
+    },
+    {
+     "entity": "13",
+     "description": "Mediator of RNA polymerase II transcription subunit 10",
+     "copies": 1,
+     "sequence_length": 135,
+     "residues_modelled_per_copy": 122.0,
+     "modelled_share": 0.904,
+     "atoms_per_modelled_residue": 6.89
+    },
+    {
+     "entity": "14",
+     "description": "Mediator of RNA polymerase II transcription subunit 11",
+     "copies": 1,
+     "sequence_length": 117,
+     "residues_modelled_per_copy": 112.0,
+     "modelled_share": 0.957,
+     "atoms_per_modelled_residue": 7.85
+    },
+    {
+     "entity": "15",
+     "description": "Mediator of RNA polymerase II transcription subunit 14",
+     "copies": 1,
+     "sequence_length": 1454,
+     "residues_modelled_per_copy": 1017.0,
+     "modelled_share": 0.699,
+     "atoms_per_modelled_residue": 7.64
+    },
+    {
+     "entity": "17",
+     "description": "Mediator of RNA polymerase II transcription subunit 16",
+     "copies": 1,
+     "sequence_length": 877,
+     "residues_modelled_per_copy": 753.0,
+     "modelled_share": 0.859,
+     "atoms_per_modelled_residue": 7.8
+    },
+    {
+     "entity": "18",
+     "description": "Mediator of RNA polymerase II transcription subunit 17",
+     "copies": 1,
+     "sequence_length": 651,
+     "residues_modelled_per_copy": 546.0,
+     "modelled_share": 0.839,
+     "atoms_per_modelled_residue": 7.91
+    },
+    {
+     "entity": "19",
+     "description": "Mediator of RNA polymerase II transcription subunit 18",
+     "copies": 1,
+     "sequence_length": 208,
+     "residues_modelled_per_copy": 191.0,
+     "modelled_share": 0.918,
+     "atoms_per_modelled_residue": 8.02
+    },
+    {
+     "entity": "20",
+     "description": "Mediator of RNA polymerase II transcription subunit 19",
+     "copies": 1,
+     "sequence_length": 244,
+     "residues_modelled_per_copy": 75.0,
+     "modelled_share": 0.307,
+     "atoms_per_modelled_residue": 6.89
+    },
+    {
+     "entity": "21",
+     "description": "Mediator of RNA polymerase II transcription subunit 20",
+     "copies": 1,
+     "sequence_length": 212,
+     "residues_modelled_per_copy": 193.0,
+     "modelled_share": 0.91,
+     "atoms_per_modelled_residue": 7.77
+    },
+    {
+     "entity": "22",
+     "description": "Mediator of RNA polymerase II transcription subunit 21",
+     "copies": 1,
+     "sequence_length": 144,
+     "residues_modelled_per_copy": 121.0,
+     "modelled_share": 0.84,
+     "atoms_per_modelled_residue": 7.59
+    },
+    {
+     "entity": "23",
+     "description": "Mediator of RNA polymerase II transcription subunit 22",
+     "copies": 1,
+     "sequence_length": 200,
+     "residues_modelled_per_copy": 130.0,
+     "modelled_share": 0.65,
+     "atoms_per_modelled_residue": 8.18
+    },
+    {
+     "entity": "24",
+     "description": "Mediator of RNA polymerase II transcription subunit 23",
+     "copies": 1,
+     "sequence_length": 1368,
+     "residues_modelled_per_copy": 1334.0,
+     "modelled_share": 0.975,
+     "atoms_per_modelled_residue": 8.08
+    },
+    {
+     "entity": "25",
+     "description": "Mediator of RNA polymerase II transcription subunit 24",
+     "copies": 1,
+     "sequence_length": 989,
+     "residues_modelled_per_copy": 897.0,
+     "modelled_share": 0.907,
+     "atoms_per_modelled_residue": 7.87
+    },
+    {
+     "entity": "26",
+     "description": "Cyclin-dependent kinase 8",
+     "copies": 1,
+     "sequence_length": 464,
+     "residues_modelled_per_copy": 313.0,
+     "modelled_share": 0.675,
+     "atoms_per_modelled_residue": 8.18
+    },
+    {
+     "entity": "27",
+     "description": "Cyclin-C",
+     "copies": 1,
+     "sequence_length": 283,
+     "residues_modelled_per_copy": 262.0,
+     "modelled_share": 0.926,
+     "atoms_per_modelled_residue": 8.35
+    },
+    {
+     "entity": "28",
+     "description": "Mediator of RNA polymerase II transcription subunit 12",
+     "copies": 1,
+     "sequence_length": 2177,
+     "residues_modelled_per_copy": 1452.0,
+     "modelled_share": 0.667,
+     "atoms_per_modelled_residue": 7.92
+    },
+    {
+     "entity": "29",
+     "description": "Mediator of RNA polymerase II transcription subunit 13",
+     "copies": 1,
+     "sequence_length": 2174,
+     "residues_modelled_per_copy": 969.0,
+     "modelled_share": 0.446,
+     "atoms_per_modelled_residue": 7.96
+    }
+   ]
+  }
+ }
+}

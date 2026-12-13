@@ -1,0 +1,936 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "9WV1": {
+   "entry": "9WV1",
+   "title": "Human TIM22 complex wtih substrate GGC1-sfGFP",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.10",
+   "left_out": [],
+   "whole": {
+    "atoms": 12538,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     18.1,
+     9.4,
+     7.6
+    ],
+    "farthest_nm": [
+     16.7,
+     9.9,
+     10.5
+    ],
+    "middle_98_percent_nm": [
+     15.2,
+     8.3,
+     8.7
+    ],
+    "radius_of_gyration_nm": 4.87
+   },
+   "parts": {
+    "TIMM22": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 1077,
+     "centre_nm": [
+      1.42,
+      -2.44,
+      2.18
+     ],
+     "axes": [
+      [
+       0.4789,
+       0.3967,
+       0.7831
+      ],
+      [
+       0.7108,
+       -0.6988,
+       -0.0807
+      ],
+      [
+       0.5152,
+       0.5953,
+       -0.6166
+      ]
+     ],
+     "across_nm": [
+      10.5,
+      4.3,
+      2.8
+     ],
+     "farthest_nm": [
+      9.6,
+      4.6,
+      3.4
+     ],
+     "radius_of_gyration_nm": 2.61
+    },
+    "AGK": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 2767,
+     "centre_nm": [
+      5.3,
+      1.89,
+      -0.11
+     ],
+     "axes": [
+      [
+       0.9384,
+       0.2975,
+       0.1757
+      ],
+      [
+       -0.1824,
+       -0.005,
+       0.9832
+      ],
+      [
+       0.2934,
+       -0.9547,
+       0.0495
+      ]
+     ],
+     "across_nm": [
+      7.2,
+      5.6,
+      3.8
+     ],
+     "farthest_nm": [
+      6.9,
+      6.2,
+      4.5
+     ],
+     "radius_of_gyration_nm": 2.21
+    },
+    "TIMM29": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 1700,
+     "centre_nm": [
+      -1.25,
+      0.83,
+      1.4
+     ],
+     "axes": [
+      [
+       0.8282,
+       -0.4792,
+       0.2906
+      ],
+      [
+       -0.4309,
+       -0.2129,
+       0.8769
+      ],
+      [
+       -0.3583,
+       -0.8515,
+       -0.3828
+      ]
+     ],
+     "across_nm": [
+      13.5,
+      7.8,
+      2.9
+     ],
+     "farthest_nm": [
+      13.4,
+      7.2,
+      3.4
+     ],
+     "radius_of_gyration_nm": 3.54
+    },
+    "TIMM9": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 2889,
+     "centre_nm": [
+      -2.73,
+      -0.5,
+      -0.29
+     ],
+     "axes": [
+      [
+       0.8781,
+       -0.4742,
+       -0.0637
+      ],
+      [
+       0.4292,
+       0.8395,
+       -0.3333
+      ],
+      [
+       0.2115,
+       0.2653,
+       0.9407
+      ]
+     ],
+     "across_nm": [
+      15.7,
+      6.3,
+      5.0
+     ],
+     "farthest_nm": [
+      11.7,
+      6.8,
+      5.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    "TIMM10": {
+     "by": "entities",
+     "ids": [
+      "5"
+     ],
+     "atoms": 3408,
+     "centre_nm": [
+      -2.09,
+      -0.58,
+      -0.61
+     ],
+     "axes": [
+      [
+       0.8988,
+       -0.4121,
+       -0.1494
+      ],
+      [
+       0.3623,
+       0.8902,
+       -0.276
+      ],
+      [
+       0.2467,
+       0.1939,
+       0.9495
+      ]
+     ],
+     "across_nm": [
+      15.7,
+      6.7,
+      5.0
+     ],
+     "farthest_nm": [
+      13.2,
+      7.4,
+      6.5
+     ],
+     "radius_of_gyration_nm": 3.98
+    },
+    "TIMM10B": {
+     "by": "entities",
+     "ids": [
+      "6"
+     ],
+     "atoms": 697,
+     "centre_nm": [
+      1.35,
+      -0.89,
+      -2.16
+     ],
+     "axes": [
+      [
+       0.7205,
+       -0.6497,
+       -0.2424
+      ],
+      [
+       0.5913,
+       0.3931,
+       0.7041
+      ],
+      [
+       -0.3622,
+       -0.6506,
+       0.6674
+      ]
+     ],
+     "across_nm": [
+      7.7,
+      4.1,
+      2.4
+     ],
+     "farthest_nm": [
+      6.8,
+      4.1,
+      2.5
+     ],
+     "radius_of_gyration_nm": 2.02
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim22",
+     "atoms": 1077,
+     "centre_nm": [
+      1.42,
+      -2.44,
+      2.18
+     ],
+     "axes": [
+      [
+       0.4789,
+       0.3967,
+       0.7831
+      ],
+      [
+       0.7108,
+       -0.6988,
+       -0.0807
+      ],
+      [
+       0.5152,
+       0.5953,
+       -0.6166
+      ]
+     ],
+     "across_nm": [
+      10.5,
+      4.3,
+      2.8
+     ],
+     "farthest_nm": [
+      9.6,
+      4.6,
+      3.4
+     ],
+     "radius_of_gyration_nm": 2.61
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "Acylglycerol kinase, mitochondrial",
+     "atoms": 2767,
+     "centre_nm": [
+      5.3,
+      1.89,
+      -0.11
+     ],
+     "axes": [
+      [
+       0.9384,
+       0.2975,
+       0.1757
+      ],
+      [
+       -0.1824,
+       -0.005,
+       0.9832
+      ],
+      [
+       0.2934,
+       -0.9547,
+       0.0495
+      ]
+     ],
+     "across_nm": [
+      7.2,
+      5.6,
+      3.8
+     ],
+     "farthest_nm": [
+      6.9,
+      6.2,
+      4.5
+     ],
+     "radius_of_gyration_nm": 2.21
+    },
+    {
+     "chain": "C",
+     "entity": "3",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim29",
+     "atoms": 1700,
+     "centre_nm": [
+      -1.25,
+      0.83,
+      1.4
+     ],
+     "axes": [
+      [
+       0.8282,
+       -0.4792,
+       0.2906
+      ],
+      [
+       -0.4309,
+       -0.2129,
+       0.8769
+      ],
+      [
+       -0.3583,
+       -0.8515,
+       -0.3828
+      ]
+     ],
+     "across_nm": [
+      13.5,
+      7.8,
+      2.9
+     ],
+     "farthest_nm": [
+      13.4,
+      7.2,
+      3.4
+     ],
+     "radius_of_gyration_nm": 3.54
+    },
+    {
+     "chain": "D",
+     "entity": "4",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim9",
+     "atoms": 572,
+     "centre_nm": [
+      -4.24,
+      2.08,
+      -0.63
+     ],
+     "axes": [
+      [
+       -0.6185,
+       0.6819,
+       0.3905
+      ],
+      [
+       0.6655,
+       0.1903,
+       0.7217
+      ],
+      [
+       0.4178,
+       0.7062,
+       -0.5716
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      2.8,
+      1.9
+     ],
+     "farthest_nm": [
+      6.5,
+      3.2,
+      2.1
+     ],
+     "radius_of_gyration_nm": 1.77
+    },
+    {
+     "chain": "E",
+     "entity": "4",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim9",
+     "atoms": 511,
+     "centre_nm": [
+      -6.89,
+      1.05,
+      0.28
+     ],
+     "axes": [
+      [
+       0.0227,
+       -0.6544,
+       0.7558
+      ],
+      [
+       -0.2276,
+       0.7328,
+       0.6413
+      ],
+      [
+       -0.9735,
+       -0.1865,
+       -0.1323
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      3.2,
+      1.8
+     ],
+     "farthest_nm": [
+      5.4,
+      3.2,
+      2.0
+     ],
+     "radius_of_gyration_nm": 1.59
+    },
+    {
+     "chain": "F",
+     "entity": "4",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim9",
+     "atoms": 536,
+     "centre_nm": [
+      -4.51,
+      -0.51,
+      0.24
+     ],
+     "axes": [
+      [
+       0.8605,
+       0.4479,
+       0.2427
+      ],
+      [
+       -0.1714,
+       -0.1941,
+       0.9659
+      ],
+      [
+       0.4797,
+       -0.8728,
+       -0.0903
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      3.0,
+      1.9
+     ],
+     "farthest_nm": [
+      5.6,
+      3.2,
+      2.0
+     ],
+     "radius_of_gyration_nm": 1.61
+    },
+    {
+     "chain": "G",
+     "entity": "5",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim10",
+     "atoms": 532,
+     "centre_nm": [
+      -3.71,
+      0.67,
+      -0.28
+     ],
+     "axes": [
+      [
+       0.0983,
+       0.941,
+       0.3239
+      ],
+      [
+       0.5397,
+       -0.3239,
+       0.7771
+      ],
+      [
+       0.8361,
+       0.0984,
+       -0.5397
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      3.1,
+      1.9
+     ],
+     "farthest_nm": [
+      5.5,
+      3.3,
+      2.3
+     ],
+     "radius_of_gyration_nm": 1.6
+    },
+    {
+     "chain": "H",
+     "entity": "5",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim10",
+     "atoms": 532,
+     "centre_nm": [
+      -5.96,
+      2.35,
+      -0.4
+     ],
+     "axes": [
+      [
+       -0.5841,
+       -0.1434,
+       0.7989
+      ],
+      [
+       0.3616,
+       0.8352,
+       0.4143
+      ],
+      [
+       -0.7267,
+       0.5309,
+       -0.436
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      3.1,
+      2.0
+     ],
+     "farthest_nm": [
+      5.6,
+      3.1,
+      2.2
+     ],
+     "radius_of_gyration_nm": 1.61
+    },
+    {
+     "chain": "I",
+     "entity": "5",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim10",
+     "atoms": 482,
+     "centre_nm": [
+      -6.0,
+      -0.33,
+      0.62
+     ],
+     "axes": [
+      [
+       0.8003,
+       -0.259,
+       0.5408
+      ],
+      [
+       -0.5612,
+       -0.0059,
+       0.8276
+      ],
+      [
+       -0.2112,
+       -0.9659,
+       -0.1501
+      ]
+     ],
+     "across_nm": [
+      5.7,
+      2.8,
+      2.0
+     ],
+     "farthest_nm": [
+      4.9,
+      2.8,
+      2.2
+     ],
+     "radius_of_gyration_nm": 1.49
+    },
+    {
+     "chain": "J",
+     "entity": "6",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim10 B",
+     "atoms": 697,
+     "centre_nm": [
+      1.35,
+      -0.89,
+      -2.16
+     ],
+     "axes": [
+      [
+       0.7205,
+       -0.6497,
+       -0.2424
+      ],
+      [
+       0.5913,
+       0.3931,
+       0.7041
+      ],
+      [
+       -0.3622,
+       -0.6506,
+       0.6674
+      ]
+     ],
+     "across_nm": [
+      7.7,
+      4.1,
+      2.4
+     ],
+     "farthest_nm": [
+      6.8,
+      4.1,
+      2.5
+     ],
+     "radius_of_gyration_nm": 2.02
+    },
+    {
+     "chain": "K",
+     "entity": "4",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim9",
+     "atoms": 632,
+     "centre_nm": [
+      -0.91,
+      -1.97,
+      -0.95
+     ],
+     "axes": [
+      [
+       0.1574,
+       -0.1792,
+       0.9711
+      ],
+      [
+       -0.1605,
+       0.9657,
+       0.2042
+      ],
+      [
+       -0.9744,
+       -0.188,
+       0.1232
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      3.6,
+      2.0
+     ],
+     "farthest_nm": [
+      6.4,
+      3.7,
+      2.2
+     ],
+     "radius_of_gyration_nm": 1.83
+    },
+    {
+     "chain": "L",
+     "entity": "4",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim9",
+     "atoms": 638,
+     "centre_nm": [
+      1.63,
+      -2.57,
+      -0.23
+     ],
+     "axes": [
+      [
+       0.6225,
+       0.7742,
+       -0.1149
+      ],
+      [
+       -0.156,
+       0.2665,
+       0.9511
+      ],
+      [
+       0.7669,
+       -0.5741,
+       0.2867
+      ]
+     ],
+     "across_nm": [
+      7.5,
+      3.8,
+      1.8
+     ],
+     "farthest_nm": [
+      7.0,
+      3.9,
+      2.0
+     ],
+     "radius_of_gyration_nm": 1.92
+    },
+    {
+     "chain": "M",
+     "entity": "5",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim10",
+     "atoms": 684,
+     "centre_nm": [
+      -0.32,
+      -2.92,
+      -0.21
+     ],
+     "axes": [
+      [
+       0.793,
+       0.3296,
+       0.5123
+      ],
+      [
+       -0.5803,
+       0.6645,
+       0.4708
+      ],
+      [
+       -0.1853,
+       -0.6707,
+       0.7183
+      ]
+     ],
+     "across_nm": [
+      8.0,
+      3.2,
+      2.1
+     ],
+     "farthest_nm": [
+      6.9,
+      3.1,
+      2.3
+     ],
+     "radius_of_gyration_nm": 1.99
+    },
+    {
+     "chain": "N",
+     "entity": "5",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim10",
+     "atoms": 606,
+     "centre_nm": [
+      2.27,
+      -1.46,
+      -1.38
+     ],
+     "axes": [
+      [
+       -0.2147,
+       0.9718,
+       0.0976
+      ],
+      [
+       0.4025,
+       -0.003,
+       0.9154
+      ],
+      [
+       0.8899,
+       0.2358,
+       -0.3905
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      3.3,
+      2.0
+     ],
+     "farthest_nm": [
+      6.1,
+      3.5,
+      2.3
+     ],
+     "radius_of_gyration_nm": 1.81
+    },
+    {
+     "chain": "O",
+     "entity": "5",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim10",
+     "atoms": 572,
+     "centre_nm": [
+      -0.43,
+      -0.94,
+      -1.82
+     ],
+     "axes": [
+      [
+       -0.4911,
+       0.2278,
+       0.8408
+      ],
+      [
+       0.2862,
+       0.9538,
+       -0.0912
+      ],
+      [
+       -0.8227,
+       0.1959,
+       -0.5336
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      3.8,
+      2.0
+     ],
+     "farthest_nm": [
+      6.0,
+      3.7,
+      2.2
+     ],
+     "radius_of_gyration_nm": 1.74
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim22",
+     "copies": 1,
+     "sequence_length": 217,
+     "residues_modelled_per_copy": 147.0,
+     "modelled_share": 0.677,
+     "atoms_per_modelled_residue": 7.33
+    },
+    {
+     "entity": "2",
+     "description": "Acylglycerol kinase, mitochondrial",
+     "copies": 1,
+     "sequence_length": 422,
+     "residues_modelled_per_copy": 355.0,
+     "modelled_share": 0.841,
+     "atoms_per_modelled_residue": 7.79
+    },
+    {
+     "entity": "3",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim29",
+     "copies": 1,
+     "sequence_length": 260,
+     "residues_modelled_per_copy": 213.0,
+     "modelled_share": 0.819,
+     "atoms_per_modelled_residue": 7.98
+    },
+    {
+     "entity": "4",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim9",
+     "copies": 5,
+     "sequence_length": 89,
+     "residues_modelled_per_copy": 68.8,
+     "modelled_share": 0.773,
+     "atoms_per_modelled_residue": 8.4
+    },
+    {
+     "entity": "5",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim10",
+     "copies": 6,
+     "sequence_length": 90,
+     "residues_modelled_per_copy": 71.2,
+     "modelled_share": 0.791,
+     "atoms_per_modelled_residue": 7.98
+    },
+    {
+     "entity": "6",
+     "description": "Mitochondrial import inner membrane translocase subunit Tim10 B",
+     "copies": 1,
+     "sequence_length": 103,
+     "residues_modelled_per_copy": 85.0,
+     "modelled_share": 0.825,
+     "atoms_per_modelled_residue": 8.2
+    }
+   ]
+  }
+ }
+}

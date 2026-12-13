@@ -1,0 +1,1415 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "5XTE": {
+   "entry": "5XTE",
+   "title": "Cryo-EM structure of human respiratory complex III (cytochrome bc1 complex)",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.4",
+   "left_out": [],
+   "whole": {
+    "atoms": 33208,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     18.7,
+     12.3,
+     10.2
+    ],
+    "farthest_nm": [
+     16.3,
+     14.0,
+     12.2
+    ],
+    "middle_98_percent_nm": [
+     14.2,
+     11.1,
+     9.6
+    ],
+    "radius_of_gyration_nm": 5.49
+   },
+   "parts": {
+    "UQCRQ": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 1381,
+     "centre_nm": [
+      -1.4,
+      0.0,
+      -0.02
+     ],
+     "axes": [
+      [
+       0.0163,
+       -0.5868,
+       0.8096
+      ],
+      [
+       0.9997,
+       0.0256,
+       -0.0016
+      ],
+      [
+       -0.0198,
+       0.8093,
+       0.587
+      ]
+     ],
+     "across_nm": [
+      17.7,
+      10.1,
+      6.5
+     ],
+     "farthest_nm": [
+      11.5,
+      9.0,
+      6.2
+     ],
+     "radius_of_gyration_nm": 4.79
+    },
+    "UQCRFS1": {
+     "by": "entities",
+     "ids": [
+      "2",
+      "3"
+     ],
+     "atoms": 3864,
+     "centre_nm": [
+      -2.48,
+      0.01,
+      0.0
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0037,
+       -0.0012
+      ],
+      [
+       -0.0019,
+       0.7174,
+       0.6966
+      ],
+      [
+       0.0034,
+       -0.6966,
+       0.7174
+      ]
+     ],
+     "across_nm": [
+      19.4,
+      12.4,
+      8.9
+     ],
+     "farthest_nm": [
+      13.9,
+      9.2,
+      8.8
+     ],
+     "radius_of_gyration_nm": 5.52
+    },
+    "UQCR10": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 1018,
+     "centre_nm": [
+      -2.76,
+      0.01,
+      0.01
+     ],
+     "axes": [
+      [
+       -0.003,
+       0.9931,
+       0.1176
+      ],
+      [
+       1.0,
+       0.0036,
+       -0.0048
+      ],
+      [
+       -0.0052,
+       0.1176,
+       -0.993
+      ]
+     ],
+     "across_nm": [
+      18.2,
+      8.7,
+      3.2
+     ],
+     "farthest_nm": [
+      11.6,
+      6.8,
+      3.5
+     ],
+     "radius_of_gyration_nm": 4.57
+    },
+    "UQCRH": {
+     "by": "entities",
+     "ids": [
+      "5"
+     ],
+     "atoms": 1160,
+     "centre_nm": [
+      -5.91,
+      -0.02,
+      0.0
+     ],
+     "axes": [
+      [
+       0.0052,
+       -0.6143,
+       0.7891
+      ],
+      [
+       -0.0109,
+       0.789,
+       0.6143
+      ],
+      [
+       -0.9999,
+       -0.0118,
+       -0.0026
+      ]
+     ],
+     "across_nm": [
+      22.3,
+      6.0,
+      3.1
+     ],
+     "farthest_nm": [
+      12.5,
+      5.5,
+      3.9
+     ],
+     "radius_of_gyration_nm": 5.21
+    },
+    "UQCRB": {
+     "by": "entities",
+     "ids": [
+      "6"
+     ],
+     "atoms": 1842,
+     "centre_nm": [
+      1.14,
+      0.0,
+      0.0
+     ],
+     "axes": [
+      [
+       0.0002,
+       -0.3718,
+       0.9283
+      ],
+      [
+       -0.0052,
+       0.9283,
+       0.3718
+      ],
+      [
+       -1.0,
+       -0.0049,
+       -0.0018
+      ]
+     ],
+     "across_nm": [
+      16.2,
+      5.6,
+      2.8
+     ],
+     "farthest_nm": [
+      12.4,
+      6.7,
+      3.2
+     ],
+     "radius_of_gyration_nm": 3.89
+    },
+    "UQCR11": {
+     "by": "entities",
+     "ids": [
+      "7"
+     ],
+     "atoms": 850,
+     "centre_nm": [
+      -1.47,
+      0.0,
+      -0.01
+     ],
+     "axes": [
+      [
+       -0.0087,
+       0.7976,
+       0.6031
+      ],
+      [
+       1.0,
+       0.0048,
+       0.0081
+      ],
+      [
+       0.0036,
+       0.6032,
+       -0.7976
+      ]
+     ],
+     "across_nm": [
+      16.7,
+      6.8,
+      4.3
+     ],
+     "farthest_nm": [
+      9.6,
+      5.1,
+      4.8
+     ],
+     "radius_of_gyration_nm": 4.14
+    },
+    "CYC1": {
+     "by": "entities",
+     "ids": [
+      "8"
+     ],
+     "atoms": 3848,
+     "centre_nm": [
+      -4.99,
+      -0.01,
+      0.01
+     ],
+     "axes": [
+      [
+       -0.0041,
+       0.8567,
+       -0.5159
+      ],
+      [
+       1.0,
+       0.0027,
+       -0.0034
+      ],
+      [
+       -0.0016,
+       -0.5159,
+       -0.8567
+      ]
+     ],
+     "across_nm": [
+      12.9,
+      10.1,
+      5.3
+     ],
+     "farthest_nm": [
+      8.9,
+      10.7,
+      6.3
+     ],
+     "radius_of_gyration_nm": 3.84
+    },
+    "MT-CYB": {
+     "by": "entities",
+     "ids": [
+      "9"
+     ],
+     "atoms": 6018,
+     "centre_nm": [
+      -2.22,
+      -0.01,
+      0.0
+     ],
+     "axes": [
+      [
+       0.0005,
+       -0.2721,
+       0.9623
+      ],
+      [
+       1.0,
+       0.0008,
+       -0.0003
+      ],
+      [
+       -0.0006,
+       0.9623,
+       0.2721
+      ]
+     ],
+     "across_nm": [
+      10.4,
+      7.3,
+      4.8
+     ],
+     "farthest_nm": [
+      9.9,
+      7.0,
+      6.4
+     ],
+     "radius_of_gyration_nm": 3.03
+    },
+    "UQCRC2": {
+     "by": "entities",
+     "ids": [
+      "10"
+     ],
+     "atoms": 6321,
+     "centre_nm": [
+      5.06,
+      0.01,
+      0.01
+     ],
+     "axes": [
+      [
+       -0.0033,
+       0.6412,
+       0.7674
+      ],
+      [
+       -0.0177,
+       0.7673,
+       -0.6411
+      ],
+      [
+       -0.9998,
+       -0.0157,
+       0.0088
+      ]
+     ],
+     "across_nm": [
+      12.1,
+      6.0,
+      5.7
+     ],
+     "farthest_nm": [
+      11.0,
+      6.5,
+      6.2
+     ],
+     "radius_of_gyration_nm": 3.28
+    },
+    "UQCRC1": {
+     "by": "entities",
+     "ids": [
+      "11"
+     ],
+     "atoms": 6906,
+     "centre_nm": [
+      3.03,
+      0.0,
+      -0.01
+     ],
+     "axes": [
+      [
+       -0.0025,
+       0.9881,
+       0.1536
+      ],
+      [
+       1.0,
+       0.0032,
+       -0.004
+      ],
+      [
+       -0.0044,
+       0.1536,
+       -0.9881
+      ]
+     ],
+     "across_nm": [
+      18.5,
+      6.7,
+      5.8
+     ],
+     "farthest_nm": [
+      13.8,
+      7.0,
+      7.5
+     ],
+     "radius_of_gyration_nm": 4.59
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Cytochrome b-c1 complex subunit 8",
+     "atoms": 694,
+     "centre_nm": [
+      -1.44,
+      2.39,
+      -2.93
+     ],
+     "axes": [
+      [
+       0.8236,
+       0.1591,
+       0.5443
+      ],
+      [
+       -0.1803,
+       0.9835,
+       -0.0146
+      ],
+      [
+       -0.5377,
+       -0.0861,
+       0.8387
+      ]
+     ],
+     "across_nm": [
+      12.3,
+      4.2,
+      2.6
+     ],
+     "farthest_nm": [
+      9.7,
+      4.4,
+      2.9
+     ],
+     "radius_of_gyration_nm": 2.96
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "Cytochrome b-c1 complex subunit Rieske, mitochondrial",
+     "atoms": 413,
+     "centre_nm": [
+      4.15,
+      2.32,
+      0.75
+     ],
+     "axes": [
+      [
+       0.8377,
+       -0.054,
+       0.5434
+      ],
+      [
+       -0.5422,
+       0.0374,
+       0.8394
+      ],
+      [
+       -0.0657,
+       -0.9978,
+       0.0021
+      ]
+     ],
+     "across_nm": [
+      4.2,
+      3.9,
+      2.5
+     ],
+     "farthest_nm": [
+      4.2,
+      3.7,
+      3.0
+     ],
+     "radius_of_gyration_nm": 1.41
+    },
+    {
+     "chain": "C",
+     "entity": "3",
+     "description": "Cytochrome b-c1 complex subunit Rieske, mitochondrial",
+     "atoms": 1521,
+     "centre_nm": [
+      -4.27,
+      1.94,
+      1.98
+     ],
+     "axes": [
+      [
+       0.8114,
+       0.3622,
+       -0.4588
+      ],
+      [
+       -0.4498,
+       0.8881,
+       -0.0945
+      ],
+      [
+       0.3732,
+       0.283,
+       0.8835
+      ]
+     ],
+     "across_nm": [
+      15.8,
+      3.6,
+      3.4
+     ],
+     "farthest_nm": [
+      11.9,
+      4.3,
+      3.7
+     ],
+     "radius_of_gyration_nm": 3.71
+    },
+    {
+     "chain": "D",
+     "entity": "4",
+     "description": "Cytochrome b-c1 complex subunit 9",
+     "atoms": 509,
+     "centre_nm": [
+      -2.77,
+      4.02,
+      0.49
+     ],
+     "axes": [
+      [
+       0.9759,
+       0.0229,
+       0.2171
+      ],
+      [
+       -0.1594,
+       -0.6045,
+       0.7805
+      ],
+      [
+       0.1491,
+       -0.7962,
+       -0.5863
+      ]
+     ],
+     "across_nm": [
+      8.8,
+      2.8,
+      2.0
+     ],
+     "farthest_nm": [
+      6.5,
+      3.2,
+      2.2
+     ],
+     "radius_of_gyration_nm": 2.12
+    },
+    {
+     "chain": "E",
+     "entity": "5",
+     "description": "Cytochrome b-c1 complex subunit 6, mitochondrial",
+     "atoms": 580,
+     "centre_nm": [
+      -5.94,
+      3.08,
+      -3.87
+     ],
+     "axes": [
+      [
+       -0.0161,
+       0.6519,
+       0.7582
+      ],
+      [
+       0.9776,
+       0.1693,
+       -0.1248
+      ],
+      [
+       -0.2097,
+       0.7392,
+       -0.64
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      3.2,
+      2.1
+     ],
+     "farthest_nm": [
+      5.5,
+      3.9,
+      2.2
+     ],
+     "radius_of_gyration_nm": 1.61
+    },
+    {
+     "chain": "F",
+     "entity": "6",
+     "description": "Cytochrome b-c1 complex subunit 7",
+     "atoms": 921,
+     "centre_nm": [
+      1.14,
+      1.22,
+      -3.27
+     ],
+     "axes": [
+      [
+       -0.2381,
+       0.9697,
+       -0.055
+      ],
+      [
+       0.1677,
+       0.0968,
+       0.9811
+      ],
+      [
+       0.9567,
+       0.2244,
+       -0.1856
+      ]
+     ],
+     "across_nm": [
+      5.9,
+      4.3,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      4.6,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.72
+    },
+    {
+     "chain": "G",
+     "entity": "7",
+     "description": "Cytochrome b-c1 complex subunit 10",
+     "atoms": 425,
+     "centre_nm": [
+      -1.5,
+      2.94,
+      2.25
+     ],
+     "axes": [
+      [
+       0.8657,
+       -0.3335,
+       0.3734
+      ],
+      [
+       0.4219,
+       0.8874,
+       -0.1856
+      ],
+      [
+       -0.2694,
+       0.3182,
+       0.9089
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.2,
+      1.8
+     ],
+     "farthest_nm": [
+      5.9,
+      2.3,
+      2.3
+     ],
+     "radius_of_gyration_nm": 1.86
+    },
+    {
+     "chain": "H",
+     "entity": "8",
+     "description": "Cytochrome c1, heme protein, mitochondrial",
+     "atoms": 1924,
+     "centre_nm": [
+      -5.0,
+      2.35,
+      -1.28
+     ],
+     "axes": [
+      [
+       0.9824,
+       0.1864,
+       -0.011
+      ],
+      [
+       0.009,
+       0.0119,
+       0.9999
+      ],
+      [
+       0.1865,
+       -0.9824,
+       0.0101
+      ]
+     ],
+     "across_nm": [
+      10.2,
+      5.6,
+      3.8
+     ],
+     "farthest_nm": [
+      10.9,
+      6.6,
+      4.3
+     ],
+     "radius_of_gyration_nm": 2.74
+    },
+    {
+     "chain": "J",
+     "entity": "9",
+     "description": "Cytochrome b",
+     "atoms": 3009,
+     "centre_nm": [
+      -2.23,
+      0.73,
+      -1.85
+     ],
+     "axes": [
+      [
+       0.9718,
+       0.2177,
+       -0.0908
+      ],
+      [
+       0.0239,
+       0.2922,
+       0.9561
+      ],
+      [
+       0.2347,
+       -0.9313,
+       0.2787
+      ]
+     ],
+     "across_nm": [
+      7.4,
+      5.9,
+      3.8
+     ],
+     "farthest_nm": [
+      7.4,
+      6.2,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.29
+    },
+    {
+     "chain": "K",
+     "entity": "10",
+     "description": "Cytochrome b-c1 complex subunit 2, mitochondrial",
+     "atoms": 3159,
+     "centre_nm": [
+      5.05,
+      1.68,
+      1.64
+     ],
+     "axes": [
+      [
+       -0.5789,
+       -0.1371,
+       0.8038
+      ],
+      [
+       0.4115,
+       0.8019,
+       0.4331
+      ],
+      [
+       -0.7039,
+       0.5815,
+       -0.4078
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      5.4,
+      3.8
+     ],
+     "farthest_nm": [
+      6.5,
+      5.5,
+      4.5
+     ],
+     "radius_of_gyration_nm": 2.3
+    },
+    {
+     "chain": "L",
+     "entity": "11",
+     "description": "Cytochrome b-c1 complex subunit 1, mitochondrial",
+     "atoms": 3453,
+     "centre_nm": [
+      3.02,
+      3.89,
+      0.62
+     ],
+     "axes": [
+      [
+       0.7804,
+       0.5992,
+       -0.1786
+      ],
+      [
+       0.0631,
+       0.2087,
+       0.9759
+      ],
+      [
+       0.622,
+       -0.7729,
+       0.1251
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      5.7,
+      4.0
+     ],
+     "farthest_nm": [
+      7.0,
+      6.4,
+      4.7
+     ],
+     "radius_of_gyration_nm": 2.36
+    },
+    {
+     "chain": "N",
+     "entity": "1",
+     "description": "Cytochrome b-c1 complex subunit 8",
+     "atoms": 687,
+     "centre_nm": [
+      -1.36,
+      -2.42,
+      2.91
+     ],
+     "axes": [
+      [
+       0.8191,
+       -0.1489,
+       -0.5541
+      ],
+      [
+       0.1697,
+       0.9854,
+       -0.0139
+      ],
+      [
+       0.548,
+       -0.0827,
+       0.8324
+      ]
+     ],
+     "across_nm": [
+      12.1,
+      4.2,
+      2.6
+     ],
+     "farthest_nm": [
+      9.5,
+      4.5,
+      2.9
+     ],
+     "radius_of_gyration_nm": 2.92
+    },
+    {
+     "chain": "O",
+     "entity": "2",
+     "description": "Cytochrome b-c1 complex subunit Rieske, mitochondrial",
+     "atoms": 409,
+     "centre_nm": [
+      4.2,
+      -2.24,
+      -0.77
+     ],
+     "axes": [
+      [
+       0.8112,
+       0.0216,
+       -0.5843
+      ],
+      [
+       0.5846,
+       -0.0466,
+       0.81
+      ],
+      [
+       -0.0097,
+       -0.9987,
+       -0.0504
+      ]
+     ],
+     "across_nm": [
+      4.2,
+      3.8,
+      2.5
+     ],
+     "farthest_nm": [
+      4.1,
+      3.8,
+      3.2
+     ],
+     "radius_of_gyration_nm": 1.4
+    },
+    {
+     "chain": "P",
+     "entity": "3",
+     "description": "Cytochrome b-c1 complex subunit Rieske, mitochondrial",
+     "atoms": 1521,
+     "centre_nm": [
+      -4.28,
+      -1.94,
+      -1.97
+     ],
+     "axes": [
+      [
+       0.8174,
+       -0.36,
+       0.4498
+      ],
+      [
+       0.4795,
+       0.8579,
+       -0.1847
+      ],
+      [
+       -0.3194,
+       0.3666,
+       0.8738
+      ]
+     ],
+     "across_nm": [
+      15.9,
+      3.6,
+      3.3
+     ],
+     "farthest_nm": [
+      11.9,
+      4.2,
+      3.6
+     ],
+     "radius_of_gyration_nm": 3.72
+    },
+    {
+     "chain": "Q",
+     "entity": "4",
+     "description": "Cytochrome b-c1 complex subunit 9",
+     "atoms": 509,
+     "centre_nm": [
+      -2.75,
+      -4.01,
+      -0.48
+     ],
+     "axes": [
+      [
+       0.9751,
+       -0.0233,
+       -0.2205
+      ],
+      [
+       0.1618,
+       -0.605,
+       0.7796
+      ],
+      [
+       -0.1516,
+       -0.7959,
+       -0.5861
+      ]
+     ],
+     "across_nm": [
+      9.0,
+      2.7,
+      1.8
+     ],
+     "farthest_nm": [
+      6.6,
+      3.0,
+      2.0
+     ],
+     "radius_of_gyration_nm": 2.13
+    },
+    {
+     "chain": "R",
+     "entity": "5",
+     "description": "Cytochrome b-c1 complex subunit 6, mitochondrial",
+     "atoms": 580,
+     "centre_nm": [
+      -5.88,
+      -3.11,
+      3.88
+     ],
+     "axes": [
+      [
+       -0.0042,
+       0.6473,
+       0.7623
+      ],
+      [
+       0.9761,
+       -0.1629,
+       0.1438
+      ],
+      [
+       0.2172,
+       0.7447,
+       -0.6311
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      3.0,
+      2.1
+     ],
+     "farthest_nm": [
+      5.3,
+      3.5,
+      2.3
+     ],
+     "radius_of_gyration_nm": 1.59
+    },
+    {
+     "chain": "S",
+     "entity": "6",
+     "description": "Cytochrome b-c1 complex subunit 7",
+     "atoms": 921,
+     "centre_nm": [
+      1.14,
+      -1.23,
+      3.26
+     ],
+     "axes": [
+      [
+       0.234,
+       0.9695,
+       -0.0725
+      ],
+      [
+       -0.1816,
+       0.1168,
+       0.9764
+      ],
+      [
+       0.9551,
+       -0.2154,
+       0.2034
+      ]
+     ],
+     "across_nm": [
+      5.9,
+      4.4,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      4.6,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.72
+    },
+    {
+     "chain": "T",
+     "entity": "7",
+     "description": "Cytochrome b-c1 complex subunit 10",
+     "atoms": 425,
+     "centre_nm": [
+      -1.44,
+      -2.94,
+      -2.26
+     ],
+     "axes": [
+      [
+       0.8676,
+       0.3322,
+       -0.3699
+      ],
+      [
+       -0.4185,
+       0.8897,
+       -0.1823
+      ],
+      [
+       0.2686,
+       0.313,
+       0.911
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.2,
+      1.8
+     ],
+     "farthest_nm": [
+      5.8,
+      2.4,
+      2.1
+     ],
+     "radius_of_gyration_nm": 1.86
+    },
+    {
+     "chain": "U",
+     "entity": "8",
+     "description": "Cytochrome c1, heme protein, mitochondrial",
+     "atoms": 1924,
+     "centre_nm": [
+      -4.98,
+      -2.36,
+      1.29
+     ],
+     "axes": [
+      [
+       0.9833,
+       -0.1821,
+       0.0058
+      ],
+      [
+       -0.0045,
+       0.0077,
+       1.0
+      ],
+      [
+       -0.1822,
+       -0.9832,
+       0.0067
+      ]
+     ],
+     "across_nm": [
+      10.3,
+      5.6,
+      3.8
+     ],
+     "farthest_nm": [
+      11.0,
+      6.6,
+      4.3
+     ],
+     "radius_of_gyration_nm": 2.75
+    },
+    {
+     "chain": "V",
+     "entity": "9",
+     "description": "Cytochrome b",
+     "atoms": 3009,
+     "centre_nm": [
+      -2.22,
+      -0.74,
+      1.85
+     ],
+     "axes": [
+      [
+       0.973,
+       -0.2151,
+       0.0836
+      ],
+      [
+       -0.0204,
+       0.2809,
+       0.9595
+      ],
+      [
+       -0.2299,
+       -0.9353,
+       0.2689
+      ]
+     ],
+     "across_nm": [
+      7.4,
+      5.9,
+      3.8
+     ],
+     "farthest_nm": [
+      7.3,
+      6.2,
+      5.0
+     ],
+     "radius_of_gyration_nm": 2.29
+    },
+    {
+     "chain": "W",
+     "entity": "10",
+     "description": "Cytochrome b-c1 complex subunit 2, mitochondrial",
+     "atoms": 3162,
+     "centre_nm": [
+      5.06,
+      -1.67,
+      -1.62
+     ],
+     "axes": [
+      [
+       0.5739,
+       -0.1383,
+       0.8071
+      ],
+      [
+       -0.4213,
+       0.7953,
+       0.4359
+      ],
+      [
+       -0.7022,
+       -0.5902,
+       0.3982
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      5.4,
+      3.8
+     ],
+     "farthest_nm": [
+      6.5,
+      5.5,
+      4.5
+     ],
+     "radius_of_gyration_nm": 2.3
+    },
+    {
+     "chain": "Y",
+     "entity": "11",
+     "description": "Cytochrome b-c1 complex subunit 1, mitochondrial",
+     "atoms": 3453,
+     "centre_nm": [
+      3.04,
+      -3.88,
+      -0.63
+     ],
+     "axes": [
+      [
+       0.7748,
+       -0.607,
+       0.1767
+      ],
+      [
+       -0.0578,
+       0.2103,
+       0.9759
+      ],
+      [
+       -0.6295,
+       -0.7664,
+       0.1278
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      5.7,
+      4.0
+     ],
+     "farthest_nm": [
+      7.0,
+      6.6,
+      4.6
+     ],
+     "radius_of_gyration_nm": 2.36
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Cytochrome b-c1 complex subunit 8",
+     "copies": 2,
+     "sequence_length": 81,
+     "residues_modelled_per_copy": 81.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.52
+    },
+    {
+     "entity": "2",
+     "description": "Cytochrome b-c1 complex subunit Rieske, mitochondrial",
+     "copies": 2,
+     "sequence_length": 57,
+     "residues_modelled_per_copy": 57.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.21
+    },
+    {
+     "entity": "3",
+     "description": "Cytochrome b-c1 complex subunit Rieske, mitochondrial",
+     "copies": 2,
+     "sequence_length": 196,
+     "residues_modelled_per_copy": 196.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.76
+    },
+    {
+     "entity": "4",
+     "description": "Cytochrome b-c1 complex subunit 9",
+     "copies": 2,
+     "sequence_length": 62,
+     "residues_modelled_per_copy": 62.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.21
+    },
+    {
+     "entity": "5",
+     "description": "Cytochrome b-c1 complex subunit 6, mitochondrial",
+     "copies": 2,
+     "sequence_length": 75,
+     "residues_modelled_per_copy": 74.0,
+     "modelled_share": 0.987,
+     "atoms_per_modelled_residue": 7.84
+    },
+    {
+     "entity": "6",
+     "description": "Cytochrome b-c1 complex subunit 7",
+     "copies": 2,
+     "sequence_length": 106,
+     "residues_modelled_per_copy": 106.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.69
+    },
+    {
+     "entity": "7",
+     "description": "Cytochrome b-c1 complex subunit 10",
+     "copies": 2,
+     "sequence_length": 51,
+     "residues_modelled_per_copy": 51.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.33
+    },
+    {
+     "entity": "8",
+     "description": "Cytochrome c1, heme protein, mitochondrial",
+     "copies": 2,
+     "sequence_length": 241,
+     "residues_modelled_per_copy": 241.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.98
+    },
+    {
+     "entity": "9",
+     "description": "Cytochrome b",
+     "copies": 2,
+     "sequence_length": 378,
+     "residues_modelled_per_copy": 378.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.96
+    },
+    {
+     "entity": "10",
+     "description": "Cytochrome b-c1 complex subunit 2, mitochondrial",
+     "copies": 2,
+     "sequence_length": 419,
+     "residues_modelled_per_copy": 419.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.54
+    },
+    {
+     "entity": "11",
+     "description": "Cytochrome b-c1 complex subunit 1, mitochondrial",
+     "copies": 2,
+     "sequence_length": 446,
+     "residues_modelled_per_copy": 446.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.74
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,321 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "7MR0": {
+   "entry": "7MR0",
+   "title": "Cryo-EM structure of RecBCD with docked RecBNuc and flexible RecD",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.7",
+   "left_out": [],
+   "whole": {
+    "atoms": 19282,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     14.1,
+     11.4,
+     8.2
+    ],
+    "farthest_nm": [
+     13.9,
+     12.2,
+     8.7
+    ],
+    "middle_98_percent_nm": [
+     12.0,
+     10.7,
+     7.4
+    ],
+    "radius_of_gyration_nm": 4.45
+   },
+   "parts": {
+    "recb": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 9247,
+     "centre_nm": [
+      0.35,
+      0.67,
+      -0.13
+     ],
+     "axes": [
+      [
+       0.7803,
+       0.5794,
+       -0.2353
+      ],
+      [
+       -0.4006,
+       0.752,
+       0.5234
+      ],
+      [
+       0.4802,
+       -0.3142,
+       0.8189
+      ]
+     ],
+     "across_nm": [
+      15.5,
+      9.2,
+      7.4
+     ],
+     "farthest_nm": [
+      13.7,
+      9.9,
+      8.8
+     ],
+     "radius_of_gyration_nm": 4.36
+    },
+    "recc": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 9078,
+     "centre_nm": [
+      -0.48,
+      -0.14,
+      0.21
+     ],
+     "axes": [
+      [
+       0.9263,
+       -0.3257,
+       0.1895
+      ],
+      [
+       0.0835,
+       0.6679,
+       0.7396
+      ],
+      [
+       -0.3674,
+       -0.6693,
+       0.6458
+      ]
+     ],
+     "across_nm": [
+      16.3,
+      8.8,
+      5.3
+     ],
+     "farthest_nm": [
+      13.4,
+      8.6,
+      6.4
+     ],
+     "radius_of_gyration_nm": 4.31
+    },
+    "recd": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 957,
+     "centre_nm": [
+      1.25,
+      -5.12,
+      -0.66
+     ],
+     "axes": [
+      [
+       0.8927,
+       -0.0851,
+       0.4425
+      ],
+      [
+       -0.3521,
+       0.4809,
+       0.8029
+      ],
+      [
+       -0.2811,
+       -0.8726,
+       0.3994
+      ]
+     ],
+     "across_nm": [
+      5.1,
+      3.4,
+      2.8
+     ],
+     "farthest_nm": [
+      5.3,
+      3.7,
+      3.1
+     ],
+     "radius_of_gyration_nm": 1.51
+    }
+   },
+   "chains": [
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "RecBCD enzyme subunit RecB",
+     "atoms": 9247,
+     "centre_nm": [
+      0.35,
+      0.67,
+      -0.13
+     ],
+     "axes": [
+      [
+       0.7803,
+       0.5794,
+       -0.2353
+      ],
+      [
+       -0.4006,
+       0.752,
+       0.5234
+      ],
+      [
+       0.4802,
+       -0.3142,
+       0.8189
+      ]
+     ],
+     "across_nm": [
+      15.5,
+      9.2,
+      7.4
+     ],
+     "farthest_nm": [
+      13.7,
+      9.9,
+      8.8
+     ],
+     "radius_of_gyration_nm": 4.36
+    },
+    {
+     "chain": "C",
+     "entity": "2",
+     "description": "RecBCD enzyme subunit RecC",
+     "atoms": 9078,
+     "centre_nm": [
+      -0.48,
+      -0.14,
+      0.21
+     ],
+     "axes": [
+      [
+       0.9263,
+       -0.3257,
+       0.1895
+      ],
+      [
+       0.0835,
+       0.6679,
+       0.7396
+      ],
+      [
+       -0.3674,
+       -0.6693,
+       0.6458
+      ]
+     ],
+     "across_nm": [
+      16.3,
+      8.8,
+      5.3
+     ],
+     "farthest_nm": [
+      13.4,
+      8.6,
+      6.4
+     ],
+     "radius_of_gyration_nm": 4.31
+    },
+    {
+     "chain": "D",
+     "entity": "3",
+     "description": "RecBCD enzyme subunit RecD",
+     "atoms": 957,
+     "centre_nm": [
+      1.25,
+      -5.12,
+      -0.66
+     ],
+     "axes": [
+      [
+       0.8927,
+       -0.0851,
+       0.4425
+      ],
+      [
+       -0.3521,
+       0.4809,
+       0.8029
+      ],
+      [
+       -0.2811,
+       -0.8726,
+       0.3994
+      ]
+     ],
+     "across_nm": [
+      5.1,
+      3.4,
+      2.8
+     ],
+     "farthest_nm": [
+      5.3,
+      3.7,
+      3.1
+     ],
+     "radius_of_gyration_nm": 1.51
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "RecBCD enzyme subunit RecB",
+     "copies": 1,
+     "sequence_length": 1180,
+     "residues_modelled_per_copy": 1156.0,
+     "modelled_share": 0.98,
+     "atoms_per_modelled_residue": 8.0
+    },
+    {
+     "entity": "2",
+     "description": "RecBCD enzyme subunit RecC",
+     "copies": 1,
+     "sequence_length": 1122,
+     "residues_modelled_per_copy": 1121.0,
+     "modelled_share": 0.999,
+     "atoms_per_modelled_residue": 8.1
+    },
+    {
+     "entity": "3",
+     "description": "RecBCD enzyme subunit RecD",
+     "copies": 1,
+     "sequence_length": 608,
+     "residues_modelled_per_copy": 123.0,
+     "modelled_share": 0.202,
+     "atoms_per_modelled_residue": 7.78
+    }
+   ]
+  }
+ }
+}

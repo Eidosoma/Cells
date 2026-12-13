@@ -1,0 +1,560 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y from the part clamp's centre to the part clamp-loader's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "9OYH": {
+   "entry": "9OYH",
+   "title": "Structure of the E. coli clamp loader DnaX-complex loading beta-clamp onto 10-nt gapped DNA in state 1 the DNA recognition state",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "2.54",
+   "left_out": [
+    {
+     "entity": "5",
+     "description": "10-nt gapped DNA template strand"
+    },
+    {
+     "entity": "6",
+     "description": "10-nt gapped DNA primer strand 1"
+    }
+   ],
+   "whole": {
+    "atoms": 21701,
+    "axes": [
+     [
+      -0.2307,
+      0.973,
+      0.0
+     ],
+     [
+      0.8566,
+      0.2031,
+      0.4743
+     ],
+     [
+      0.4615,
+      0.1095,
+      -0.8803
+     ]
+    ],
+    "across_nm": [
+     15.5,
+     11.3,
+     9.3
+    ],
+    "farthest_nm": [
+     15.9,
+     11.4,
+     9.9
+    ],
+    "middle_98_percent_nm": [
+     14.2,
+     9.3,
+     8.3
+    ],
+    "radius_of_gyration_nm": 4.77
+   },
+   "frame": {
+    "from": "clamp",
+    "to": "clamp-loader",
+    "between_centres_nm": 5.5
+   },
+   "parts": {
+    "clamp-loader": {
+     "by": "entities",
+     "ids": [
+      "1",
+      "2",
+      "3",
+      "7",
+      "8"
+     ],
+     "atoms": 16022,
+     "centre_nm": [
+      0.0,
+      1.44,
+      0.0
+     ],
+     "axes": [
+      [
+       -0.4773,
+       0.8763,
+       0.0655
+      ],
+      [
+       0.7249,
+       0.3505,
+       0.5931
+      ],
+      [
+       0.4968,
+       0.3305,
+       -0.8025
+      ]
+     ],
+     "across_nm": [
+      12.9,
+      10.8,
+      8.8
+     ],
+     "farthest_nm": [
+      13.2,
+      11.3,
+      9.2
+     ],
+     "radius_of_gyration_nm": 4.24
+    },
+    "clamp": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 5679,
+     "centre_nm": [
+      0.0,
+      -4.07,
+      0.0
+     ],
+     "axes": [
+      [
+       0.856,
+       -0.236,
+       0.46
+      ],
+      [
+       -0.4877,
+       -0.0735,
+       0.8699
+      ],
+      [
+       -0.1714,
+       -0.969,
+       -0.178
+      ]
+     ],
+     "across_nm": [
+      12.9,
+      9.8,
+      3.6
+     ],
+     "farthest_nm": [
+      10.5,
+      8.9,
+      4.2
+     ],
+     "radius_of_gyration_nm": 3.7
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "DNA polymerase III subunit delta",
+     "atoms": 2726,
+     "centre_nm": [
+      2.1,
+      -0.08,
+      2.6
+     ],
+     "axes": [
+      [
+       -0.3642,
+       0.879,
+       -0.3078
+      ],
+      [
+       0.8825,
+       0.2202,
+       -0.4155
+      ],
+      [
+       -0.2974,
+       -0.423,
+       -0.8559
+      ]
+     ],
+     "across_nm": [
+      8.8,
+      5.4,
+      3.8
+     ],
+     "farthest_nm": [
+      8.1,
+      5.8,
+      4.6
+     ],
+     "radius_of_gyration_nm": 2.46
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "DNA polymerase III subunit tau",
+     "atoms": 2840,
+     "centre_nm": [
+      2.58,
+      0.21,
+      -0.48
+     ],
+     "axes": [
+      [
+       -0.4692,
+       0.8623,
+       -0.1904
+      ],
+      [
+       -0.5874,
+       -0.1437,
+       0.7964
+      ],
+      [
+       0.6594,
+       0.4855,
+       0.574
+      ]
+     ],
+     "across_nm": [
+      9.7,
+      5.3,
+      3.6
+     ],
+     "farthest_nm": [
+      8.5,
+      5.8,
+      4.0
+     ],
+     "radius_of_gyration_nm": 2.61
+    },
+    {
+     "chain": "C",
+     "entity": "2",
+     "description": "DNA polymerase III subunit tau",
+     "atoms": 2865,
+     "centre_nm": [
+      0.25,
+      1.02,
+      -2.48
+     ],
+     "axes": [
+      [
+       -0.5359,
+       0.8423,
+       0.0573
+      ],
+      [
+       0.1987,
+       0.0598,
+       0.9782
+      ],
+      [
+       0.8206,
+       0.5356,
+       -0.1994
+      ]
+     ],
+     "across_nm": [
+      10.4,
+      4.8,
+      3.7
+     ],
+     "farthest_nm": [
+      9.5,
+      5.3,
+      4.1
+     ],
+     "radius_of_gyration_nm": 2.69
+    },
+    {
+     "chain": "D",
+     "entity": "2",
+     "description": "DNA polymerase III subunit tau",
+     "atoms": 2799,
+     "centre_nm": [
+      -2.55,
+      1.1,
+      -1.41
+     ],
+     "axes": [
+      [
+       -0.3206,
+       0.8271,
+       0.4616
+      ],
+      [
+       0.9096,
+       0.1329,
+       0.3936
+      ],
+      [
+       0.2642,
+       0.5461,
+       -0.795
+      ]
+     ],
+     "across_nm": [
+      9.6,
+      4.9,
+      3.7
+     ],
+     "farthest_nm": [
+      7.8,
+      5.4,
+      4.1
+     ],
+     "radius_of_gyration_nm": 2.55
+    },
+    {
+     "chain": "E",
+     "entity": "3",
+     "description": "DNA polymerase III subunit delta'",
+     "atoms": 2602,
+     "centre_nm": [
+      -2.73,
+      0.88,
+      1.25
+     ],
+     "axes": [
+      [
+       0.4515,
+       0.7736,
+       0.4447
+      ],
+      [
+       0.8288,
+       -0.1789,
+       -0.5302
+      ],
+      [
+       -0.3306,
+       0.6079,
+       -0.7219
+      ]
+     ],
+     "across_nm": [
+      8.7,
+      4.7,
+      3.3
+     ],
+     "farthest_nm": [
+      7.5,
+      4.8,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.34
+    },
+    {
+     "chain": "F",
+     "entity": "4",
+     "description": "Beta sliding clamp",
+     "atoms": 2835,
+     "centre_nm": [
+      2.41,
+      -4.66,
+      0.85
+     ],
+     "axes": [
+      [
+       0.0418,
+       -0.1851,
+       0.9818
+      ],
+      [
+       0.9875,
+       -0.1416,
+       -0.0687
+      ],
+      [
+       0.1518,
+       0.9725,
+       0.1769
+      ]
+     ],
+     "across_nm": [
+      10.3,
+      4.2,
+      3.6
+     ],
+     "farthest_nm": [
+      9.1,
+      4.9,
+      4.1
+     ],
+     "radius_of_gyration_nm": 2.62
+    },
+    {
+     "chain": "G",
+     "entity": "4",
+     "description": "Beta sliding clamp",
+     "atoms": 2844,
+     "centre_nm": [
+      -2.41,
+      -3.48,
+      -0.85
+     ],
+     "axes": [
+      [
+       -0.4786,
+       -0.0794,
+       0.8745
+      ],
+      [
+       0.8767,
+       -0.0993,
+       0.4708
+      ],
+      [
+       0.0495,
+       0.9919,
+       0.1171
+      ]
+     ],
+     "across_nm": [
+      10.2,
+      4.3,
+      3.6
+     ],
+     "farthest_nm": [
+      8.7,
+      5.1,
+      4.0
+     ],
+     "radius_of_gyration_nm": 2.6
+    },
+    {
+     "chain": "J",
+     "entity": "7",
+     "description": "DNA polymerase III subunit psi",
+     "atoms": 1024,
+     "centre_nm": [
+      0.24,
+      5.71,
+      -0.62
+     ],
+     "axes": [
+      [
+       0.317,
+       0.9293,
+       0.1897
+      ],
+      [
+       0.7282,
+       -0.1103,
+       -0.6765
+      ],
+      [
+       -0.6077,
+       0.3526,
+       -0.7116
+      ]
+     ],
+     "across_nm": [
+      5.3,
+      3.8,
+      3.1
+     ],
+     "farthest_nm": [
+      5.1,
+      4.0,
+      3.5
+     ],
+     "radius_of_gyration_nm": 1.62
+    },
+    {
+     "chain": "L",
+     "entity": "8",
+     "description": "DNA polymerase III subunit chi",
+     "atoms": 1166,
+     "centre_nm": [
+      0.19,
+      7.35,
+      2.35
+     ],
+     "axes": [
+      [
+       0.3978,
+       0.0206,
+       0.9172
+      ],
+      [
+       0.8923,
+       0.224,
+       -0.392
+      ],
+      [
+       -0.2136,
+       0.9744,
+       0.0707
+      ]
+     ],
+     "across_nm": [
+      4.6,
+      3.9,
+      2.9
+     ],
+     "farthest_nm": [
+      5.0,
+      3.7,
+      3.2
+     ],
+     "radius_of_gyration_nm": 1.49
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "DNA polymerase III subunit delta",
+     "copies": 1,
+     "sequence_length": 343,
+     "residues_modelled_per_copy": 343.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.95
+    },
+    {
+     "entity": "2",
+     "description": "DNA polymerase III subunit tau",
+     "copies": 3,
+     "sequence_length": 643,
+     "residues_modelled_per_copy": 364.3,
+     "modelled_share": 0.567,
+     "atoms_per_modelled_residue": 7.78
+    },
+    {
+     "entity": "3",
+     "description": "DNA polymerase III subunit delta'",
+     "copies": 1,
+     "sequence_length": 334,
+     "residues_modelled_per_copy": 334.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.79
+    },
+    {
+     "entity": "4",
+     "description": "Beta sliding clamp",
+     "copies": 2,
+     "sequence_length": 366,
+     "residues_modelled_per_copy": 365.5,
+     "modelled_share": 0.999,
+     "atoms_per_modelled_residue": 7.77
+    },
+    {
+     "entity": "7",
+     "description": "DNA polymerase III subunit psi",
+     "copies": 1,
+     "sequence_length": 137,
+     "residues_modelled_per_copy": 132.0,
+     "modelled_share": 0.964,
+     "atoms_per_modelled_residue": 7.76
+    },
+    {
+     "entity": "8",
+     "description": "DNA polymerase III subunit chi",
+     "copies": 1,
+     "sequence_length": 146,
+     "residues_modelled_per_copy": 146.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.99
+    }
+   ]
+  }
+ }
+}

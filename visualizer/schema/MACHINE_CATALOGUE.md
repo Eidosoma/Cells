@@ -122,6 +122,42 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   which the tool does not count among the subunits' chains). Where entries were compared, the
   measure's `chosen` says which was taken and why, as a dated decision (the overlay's alone; the
   page does not show it).
+- **A piece drawn for the whole, and another organism's structure** (13 December 2026). Where no entry holds a whole machine,
+  an entry that holds a piece of it may be measured, and the piece is drawn at its own size. Its measure's `note` then
+  begins by saying so ("a piece of the machine, not the whole", "one core signalling unit, not the array") and says
+  what of the machine is not in the entry and is not drawn; the species' entry takes a `label` that names the piece
+  ("DNA polymerase III (its clamp loader and clamp)"), and the measure's `chosen` says why that entry. On E. coli's
+  bench: the chemoreceptor array's one core unit, DNA polymerase III's clamp loader with a clamp, the Tat translocase's
+  TatB and TatC, FtsH's membrane part inside its HflK and HflC cage, the degradosome's RNase E catalytic core, and a piece
+  of the type 1 pilus's rod. Where no entry holds the species' own proteins together, a relative's complex may stand for
+  them, named in the label and by the measure's `of` (UvrA and UvrB, of Mycobacterium tuberculosis); the panel then says
+  whose structure it is, as under "Whose structure". A size is never scaled, joined or worked out from several entries.
+- **A relative's size for the planarian's machines** (the owner's decision of 13 December 2026; the overlay's `borrowed_sizes`,
+  which the catalogue's core carries). A machine the planarian's proteins make a candidate for by family may be drawn at the
+  size of the best-characterised relative's structure: the species' entry names that structure's measure (`size.measure`), as
+  its ribosome and its vault did before. Its panel says whose structure it is, as under "Whose structure", and adds the
+  overlay's sentence that the size is an approximation for this species, of which the Protein Data Bank holds no structure
+  (the gathering's search by its taxon, 17 November 2026). Its proteins stay candidates by family: for a dossier by family the
+  builder joins no chain or part of the measured structure to a protein of the species. `borrowed_sizes.before` keeps what
+  held until then (only the ribosome, the vault and five units took a relative's size); the organelles' rule for a general
+  figure is unchanged. The first eight are the machines the human's bench had measured already: the proteasome, the ATP
+  synthase, RNA polymerases I, II and III, complex I, the mitochondrial ribosome and the CMG helicase. With the twenty the
+  human's bench took the same day (below), 28 of its 30 machines by family are drawn so; the nuclear pore and the axonemal
+  dynein stay cards. The pore's card says why: the relative's structures, integrative models of the whole human pore
+  (7R5K, 7R5J and 5A9Q), make it a ring with an opening through its middle, which no drawing of the bench gives.
+- **The second round of 13 December 2026.** Twenty machines that were cards on the human's bench are measured from its
+  dossier's own picks with its dossier's calls, each as its whole and its chains (complexes II, III and IV, TRiC, the V-type
+  ATPase, Sec61, the oligosaccharyltransferase, the signal recognition particle, the EMC, the TOM and TIM22 complexes,
+  cytoplasmic dynein, dynactin, myosin II, the origin recognition complex, cohesin, condensin, the RNA exosome, Mediator and
+  the spliceosome); where the pick holds a piece (the gathering marks it as holding less than 70 per cent of its proteins'
+  residues, or the dossier's call leaves chains of the entry out), the measure's `note` says so, and four take a label that
+  names the piece (myosin II's heads, the spliceosome's core of one state, cohesin's and condensin's head ends). Eighteen more
+  units of the law inventory take a size from an entry that holds the human protein the unit names, chosen by hand from
+  a search by its UniProt accession (never a domain alone, and not always the best-resolved entry found;
+  `unit_sizes.units`); `unit_sizes.no_size` says, for each unit that stays a card, why (it names no single protein, or no
+  entry over 100 kDa holds the human protein it names, smaller entries not looked for), and the unit's panel gives that
+  sentence. E. coli's bench gains a tray, Dividing
+  the cell (the group `dividing`), with a four-subunit piece of an FtsZ filament, said to be a piece.
 - **Where its membrane lies.** A measure's spec may name its part in the membrane (`membrane`:
   the ATP synthase's ring), where its frame runs along the machine's axis (from the ring to the
   head). Chosen at its parts, the machine then stands in a thin, see-through slab, labelled an
@@ -130,7 +166,9 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   room of its tray round it. No entry holds a membrane: the slab says where the ring stands, not a
   membrane's measured thickness.
 - **The dossiers.** A machine a species' dossier names is on that species' bench, after the
-  overlay's own entries (E. coli 21, the human 32 beside its units). Where the overlay lists the
+  overlay's own entries (E. coli 21, the human 32 beside its units). Since 13 December 2026 E. coli's bench holds 23:
+  the rod of its type 1 pilus and its porins, which its species' file names and its dossier does not look for, are kinds of
+  the overlay's own. Where the overlay lists the
   machine too, its entry stands as decided, and the dossier adds what the overlay does not say:
   - *What names it*: the overlay's (a capability of the species' file, a record of the viewer)
     is "Named by", the dossier's sentence on the Gene Ontology and UniProt "Also named by"; where
@@ -155,7 +193,9 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
     own search, then its own reveal). The catalogue carries `by_protein` per species, and a protein
     of the atlas offers the machines its dossier makes it a part of, or names it with.
   - *A machine that stays a card* says why in one line (`no_size`, a dated decision): the human's
-    nuclear pore, whose entry is an integrative model holding about a third of its proteins.
+    nuclear pore, whose entry is an integrative model holding about a third of its proteins (and, since 13
+    December 2026, whose models of the whole pore make a ring with an opening, which no drawing of the bench
+    gives; the planarian's pore says the same).
 - **The eight dossiers** (since 18 November 2026: E. coli, the human, the mouse, the fruit fly and the
   thale cress by their own reviewed entries; the planarian, Syn3A and M. pneumoniae by family).
   What the panel says of each, each said as what it is and with its source:
@@ -272,11 +312,11 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   (`shapes/<name>.json`), whose it is, its entry and assembly, its definition and setting (a chain
   at 1.0 nm; a ribosome's subunits as solids at 1.6 nm; where a file was made coarser to hold its
   budget, both widths) and its triangles. Every measured machine and unit has one since 18
-  November 2026: E. coli's six, the human's nine (the vault's since 19 November 2026), and the animals' 80S and five units. The builder stops where
+  November 2026: E. coli's six (and seventeen more since 13 December 2026: every machine of its bench), the human's nine (the vault's since 19 November 2026; twenty more since 13 December 2026), and the animals' 80S and five units (eighteen more since 13 December 2026). The builder stops where
   the shape's entry is not the measured one, or a surface names a chain or part the size does not.
   The page asks for a shape file only where the size names one. On every bench, a chosen machine at
   Shape stays within the ceiling: the bench's cost plus its heaviest shape (the innexin channel's
-  11,680 triangles) is held by the tests.
+  11,680 triangles; on E. coli's, the chemoreceptor core unit's 11,760) is held by the tests.
 - **A label of the species' own.** Where a species' dossier names a machine by one term that adds a
   numeral to the kind's label, the species' entry takes it: the human's RNA polymerase is "RNA
   polymerase II" (the Gene Ontology's "RNA polymerase II, core complex"), beside I and III.

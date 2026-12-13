@@ -664,7 +664,10 @@ def build():
                 elif size.get("measure"):
                     entry["size"] = measured_from_file(overlay["measures"][size["measure"]], where, inputs, own_source)
             elif isinstance(size, dict) and "measure" in size:
-                entry["size"] = measured_from_file(overlay["measures"][size["measure"]], where, inputs, own_source, machine)
+                # A dossier by family names candidates, never the machine's parts: a size borrowed from a relative's structure
+                # joins none of that structure's proteins to the species' own (its parts and chains carry no protein).
+                own = machine if (dossier or {}).get("route") != "family" else None
+                entry["size"] = measured_from_file(overlay["measures"][size["measure"]], where, inputs, own_source, own)
             elif isinstance(size, dict) and "fact" in size:
                 found = fact(species_file, size["fact"], where)
                 numbers = [str(n) for n in size["long_nm"]]
@@ -731,7 +734,12 @@ def build():
                 if shape:
                     size["surface"] = shape
                 units.setdefault(unit, {})[finding] = size
-        unit_sizes = {"note": unit_sizes["note"], "species": unit_sizes["species"], "units": units}
+        # Why a unit has no size (the overlay's dated sentences), for the units that stay cards: never one that has a size.
+        no_size = unit_sizes.get("no_size") or {}
+        for unit in no_size:
+            if not re.fullmatch(r"unit\.U\d+", unit) or unit in units:
+                raise Breach(f"unit_sizes: {unit} has a size, or is no unit: it cannot say why it has none")
+        unit_sizes = {"note": unit_sizes["note"], "species": unit_sizes["species"], "units": units, **({"no_size": no_size} if no_size else {})}
     for key, source in sources.items():
         if source.get("class") not in ("permissive", "non-commercial", "no stated terms"):
             raise Breach(f"{key} has no class")
@@ -750,6 +758,8 @@ def build():
         "none_found": none_found,
         "structure_benches": structure_benches,
         **({"unit_sizes": unit_sizes} if unit_sizes else {}),
+        # A species whose machines may take a relative's size (the overlay's dated decision), with the words its panels add.
+        **({"borrowed_sizes": overlay["borrowed_sizes"]} if overlay.get("borrowed_sizes") else {}),
         "sources": dict(sorted(sources.items())),
     }
 

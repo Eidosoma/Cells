@@ -39,7 +39,7 @@ const chainItem = (chain) => ({ label: chain.label, detail: chain.organism, link
  * What a size says, in words, with what it rests on. `organism` is the organism of the species shown: where the
  * structure measured is of another, the words say so, and that none of the species' own is in hand.
  */
-export function sizeWords(catalogue, size, { organism = null } = {}) {
+export function sizeWords(catalogue, size, { organism = null, species = null } = {}) {
   if (!size) return null;
   if (size.dimension) return size.text;
   const source = size.sources?.map((key) => citeShort(catalogue.source(key))).join(", ");
@@ -49,6 +49,8 @@ export function sizeWords(catalogue, size, { organism = null } = {}) {
       `${by(size.whole.across_nm)} nm, the ellipsoid of the same spread as its atoms${size.whole.farthest_nm ? ` (its farthest atoms ${by(size.whole.farthest_nm)} nm)` : ""}.`,
       `The viewer's own measure from Protein Data Bank entry ${size.entry}, a structure of ${size.whose ? size.of : elsewhereWords(organism, size.of)}, with tools/measure_particle.py; the database states no size.`,
       size.whose || "", // the species' file's own words where the structure is another organism's
+      // A species whose machines may take a relative's size (the catalogue's dated decision): that the size is an approximation for it.
+      (!size.whose && organism && !sameOrganism(organism, size.of) && catalogue.raw?.borrowed_sizes?.species?.[species]?.says) || "",
       size.beside ? `Entry ${size.beside.entry} beside it: ${by(size.beside.across_nm)} nm.` : "",
       size.note ? `Of the entry: ${size.note}.` : "",
       size.modelled ? shareWords(size) : "",
@@ -520,7 +522,7 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
     // A unit of the law inventory: the Protein atlas's own panel of the unit, for this species, with the way into the atlas.
     const shown = inSpecies(item.unit, scene?.proteins, species);
     const base = { ...shown, eyebrow: `${group?.label || "Machines"} · ${item.unit.eyebrow || "unit"}`, doors: [...(shown.doors || []), ...doorsOf(item, scene, species)] };
-    if (!item.size) return { ...base, swatch: SWATCH.card, note: "A unit of the law inventory, and a protein assembly. The panel says what the inventory states of its laws, as the Protein atlas does. No size of it is in hand, so it is a card, not a shape." };
+    if (!item.size) return { ...base, swatch: SWATCH.card, note: `A unit of the law inventory, and a protein assembly. The panel says what the inventory states of its laws, as the Protein atlas does. No size of it is in hand, so it is a card, not a shape.${catalogue.unitSizes?.no_size?.[item.unit.id] ? ` ${catalogue.unitSizes.no_size[item.unit.id]}` : ""}` };
     // Measured from a structure: of its own kind, or, where the species' atlas finds it built from another family, of that family.
     const other = species !== catalogue.reference && item.unit.species?.[species]?.finding === "different family";
     const levels = levelsOf(item);
@@ -532,7 +534,7 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
       swatch: SWATCH.sized,
       chips: [...(base.chips || []), { label: "Drawn to scale", title: "An ellipsoid of each body at its measured size, from a structure: an illustration, not the structure" }],
       note: `A unit of the law inventory, and a protein assembly. The panel says what the inventory states of its laws, as the Protein atlas does. It is drawn to scale from the viewer's own measure of a structure${other ? ` of the family ${where}'s atlas finds it built from` : " of its own kind"}: an illustration, not the structure.`,
-      facts: [...(shown.facts || []), ["How big", sizeWords(catalogue, item.size, { organism: organismOf(scene, species) })], shapeFact(item, scene, species)].filter(Boolean),
+      facts: [...(shown.facts || []), ["How big", sizeWords(catalogue, item.size, { organism: organismOf(scene, species), species })], shapeFact(item, scene, species)].filter(Boolean),
       sections: [
         ...(shown.sections || []),
         levels ? { title: "How it is drawn", items: levels.map((value) => ({ label: `${value.id}. ${value.label}${value.id === level ? " (shown)" : ""}`, lines: [value.says] })) } : null,
@@ -559,7 +561,7 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
   else if (entry.per_cell?.length === 1) facts.push(["How many", perCellWords(catalogue, entry.per_cell[0])]);
   else if (entry.per_cell?.length) facts.push(["How many", `${entry.per_cell.length} numbers, each in its own condition (below); none is picked`]);
   else if (!entry.structures) facts.push(["How many", "No count in hand for this species"]);
-  const size = sizeWords(catalogue, item.size, { organism: organismOf(scene, species) });
+  const size = sizeWords(catalogue, item.size, { organism: organismOf(scene, species), species });
   if (entry.structures) facts.push(["Resolved span", `${entry.size.whole.farthest_nm.map((nm) => nm.toFixed(1)).join(" × ")} nm`]);
   else if (size) facts.push(["How big", size]);
   else if (entry.closer) facts.push(["How big", "As its closer view draws it: each part's size is in its own panel, with its paper"]);

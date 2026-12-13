@@ -1,0 +1,772 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "7Z7S": {
+   "entry": "7Z7S",
+   "title": "Complex I from E. coli, LMNG-purified, under Turnover at pH 6, Closed state",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "2.4",
+   "left_out": [],
+   "whole": {
+    "atoms": 37202,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     31.7,
+     11.7,
+     8.4
+    ],
+    "farthest_nm": [
+     27.4,
+     13.8,
+     10.8
+    ],
+    "middle_98_percent_nm": [
+     24.7,
+     11.2,
+     8.6
+    ],
+    "radius_of_gyration_nm": 7.79
+   },
+   "parts": {
+    "peripheral-arm": {
+     "by": "entities",
+     "ids": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+     ],
+     "atoms": 19533,
+     "centre_nm": [
+      -5.79,
+      -0.49,
+      -0.01
+     ],
+     "axes": [
+      [
+       0.9104,
+       0.3799,
+       0.1639
+      ],
+      [
+       0.0798,
+       -0.5501,
+       0.8313
+      ],
+      [
+       0.4059,
+       -0.7437,
+       -0.5311
+      ]
+     ],
+     "across_nm": [
+      15.0,
+      10.5,
+      6.8
+     ],
+     "farthest_nm": [
+      14.8,
+      11.5,
+      8.6
+     ],
+     "radius_of_gyration_nm": 4.37
+    },
+    "membrane-arm": {
+     "by": "entities",
+     "ids": [
+      "7",
+      "8",
+      "9",
+      "10",
+      "11",
+      "12",
+      "13"
+     ],
+     "atoms": 17669,
+     "centre_nm": [
+      6.4,
+      0.55,
+      0.01
+     ],
+     "axes": [
+      [
+       0.8289,
+       -0.5515,
+       -0.0934
+      ],
+      [
+       0.4767,
+       0.7838,
+       -0.3981
+      ],
+      [
+       0.2927,
+       0.2854,
+       0.9126
+      ]
+     ],
+     "across_nm": [
+      21.9,
+      6.8,
+      6.2
+     ],
+     "farthest_nm": [
+      19.4,
+      8.4,
+      8.1
+     ],
+     "radius_of_gyration_nm": 5.31
+    }
+   },
+   "chains": [
+    {
+     "chain": "F",
+     "entity": "1",
+     "description": "NADH-quinone oxidoreductase subunit F",
+     "atoms": 3407,
+     "centre_nm": [
+      -9.54,
+      -0.96,
+      -2.63
+     ],
+     "axes": [
+      [
+       0.6205,
+       0.7806,
+       0.075
+      ],
+      [
+       0.4869,
+       -0.4584,
+       0.7435
+      ],
+      [
+       0.6147,
+       -0.4249,
+       -0.6645
+      ]
+     ],
+     "across_nm": [
+      8.6,
+      5.3,
+      3.6
+     ],
+     "farthest_nm": [
+      9.2,
+      5.5,
+      4.3
+     ],
+     "radius_of_gyration_nm": 2.39
+    },
+    {
+     "chain": "E",
+     "entity": "2",
+     "description": "NADH dehydrogenase I subunit E",
+     "atoms": 1220,
+     "centre_nm": [
+      -10.3,
+      -0.09,
+      -0.58
+     ],
+     "axes": [
+      [
+       -0.19,
+       0.8145,
+       -0.5482
+      ],
+      [
+       -0.2726,
+       0.4926,
+       0.8264
+      ],
+      [
+       0.9432,
+       0.3065,
+       0.1285
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      3.4,
+      2.7
+     ],
+     "farthest_nm": [
+      5.3,
+      3.8,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.77
+    },
+    {
+     "chain": "G",
+     "entity": "3",
+     "description": "NADH-quinone oxidoreductase",
+     "atoms": 7017,
+     "centre_nm": [
+      -6.41,
+      -2.26,
+      1.49
+     ],
+     "axes": [
+      [
+       0.0618,
+       -0.3849,
+       0.9209
+      ],
+      [
+       0.8326,
+       0.5287,
+       0.1651
+      ],
+      [
+       -0.5504,
+       0.7565,
+       0.3531
+      ]
+     ],
+     "across_nm": [
+      9.0,
+      7.3,
+      5.3
+     ],
+     "farthest_nm": [
+      9.4,
+      8.5,
+      6.2
+     ],
+     "radius_of_gyration_nm": 2.85
+    },
+    {
+     "chain": "C",
+     "entity": "4",
+     "description": "NADH-quinone oxidoreductase subunit C/D",
+     "atoms": 4760,
+     "centre_nm": [
+      -2.53,
+      0.68,
+      -1.09
+     ],
+     "axes": [
+      [
+       0.9084,
+       -0.351,
+       0.2272
+      ],
+      [
+       0.3376,
+       0.9363,
+       0.0966
+      ],
+      [
+       -0.2466,
+       -0.011,
+       0.969
+      ]
+     ],
+     "across_nm": [
+      7.0,
+      6.6,
+      4.9
+     ],
+     "farthest_nm": [
+      8.5,
+      6.9,
+      6.4
+     ],
+     "radius_of_gyration_nm": 2.4
+    },
+    {
+     "chain": "B",
+     "entity": "5",
+     "description": "NADH-quinone oxidoreductase subunit B",
+     "atoms": 1693,
+     "centre_nm": [
+      -2.48,
+      2.02,
+      2.02
+     ],
+     "axes": [
+      [
+       0.593,
+       -0.066,
+       0.8025
+      ],
+      [
+       -0.4084,
+       0.8343,
+       0.3704
+      ],
+      [
+       -0.694,
+       -0.5474,
+       0.4678
+      ]
+     ],
+     "across_nm": [
+      5.8,
+      4.7,
+      3.8
+     ],
+     "farthest_nm": [
+      6.7,
+      5.1,
+      3.8
+     ],
+     "radius_of_gyration_nm": 1.87
+    },
+    {
+     "chain": "I",
+     "entity": "6",
+     "description": "NADH-quinone oxidoreductase subunit I",
+     "atoms": 1436,
+     "centre_nm": [
+      -4.72,
+      2.03,
+      0.6
+     ],
+     "axes": [
+      [
+       0.8891,
+       0.4067,
+       -0.21
+      ],
+      [
+       0.357,
+       -0.3292,
+       0.8742
+      ],
+      [
+       0.2864,
+       -0.8522,
+       -0.4379
+      ]
+     ],
+     "across_nm": [
+      11.4,
+      4.2,
+      3.1
+     ],
+     "farthest_nm": [
+      11.5,
+      5.2,
+      3.6
+     ],
+     "radius_of_gyration_nm": 2.8
+    },
+    {
+     "chain": "H",
+     "entity": "7",
+     "description": "NADH-quinone oxidoreductase subunit H",
+     "atoms": 2534,
+     "centre_nm": [
+      0.47,
+      4.01,
+      0.92
+     ],
+     "axes": [
+      [
+       0.4866,
+       0.8137,
+       -0.318
+      ],
+      [
+       -0.3068,
+       0.4999,
+       0.8099
+      ],
+      [
+       0.818,
+       -0.2966,
+       0.4929
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      5.3,
+      4.1
+     ],
+     "farthest_nm": [
+      6.8,
+      6.3,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.07
+    },
+    {
+     "chain": "A",
+     "entity": "8",
+     "description": "NADH-quinone oxidoreductase subunit A",
+     "atoms": 1037,
+     "centre_nm": [
+      1.37,
+      3.0,
+      0.57
+     ],
+     "axes": [
+      [
+       0.6278,
+       0.4933,
+       -0.6021
+      ],
+      [
+       0.1372,
+       0.6913,
+       0.7095
+      ],
+      [
+       0.7662,
+       -0.528,
+       0.3663
+      ]
+     ],
+     "across_nm": [
+      8.8,
+      7.6,
+      2.4
+     ],
+     "farthest_nm": [
+      7.8,
+      7.5,
+      3.7
+     ],
+     "radius_of_gyration_nm": 2.64
+    },
+    {
+     "chain": "L",
+     "entity": "9",
+     "description": "NADH dehydrogenase subunit L",
+     "atoms": 4558,
+     "centre_nm": [
+      11.16,
+      -3.07,
+      0.13
+     ],
+     "axes": [
+      [
+       0.7896,
+       -0.5981,
+       -0.1375
+      ],
+      [
+       0.5392,
+       0.7831,
+       -0.31
+      ],
+      [
+       0.293,
+       0.1706,
+       0.9408
+      ]
+     ],
+     "across_nm": [
+      10.6,
+      6.3,
+      5.5
+     ],
+     "farthest_nm": [
+      12.0,
+      6.5,
+      6.0
+     ],
+     "radius_of_gyration_nm": 3.02
+    },
+    {
+     "chain": "M",
+     "entity": "10",
+     "description": "NADH dehydrogenase I subunit M",
+     "atoms": 3953,
+     "centre_nm": [
+      8.78,
+      -0.4,
+      -1.04
+     ],
+     "axes": [
+      [
+       0.2119,
+       0.9431,
+       0.2564
+      ],
+      [
+       0.6205,
+       -0.3325,
+       0.7102
+      ],
+      [
+       0.755,
+       0.0086,
+       -0.6557
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      5.5,
+      4.2
+     ],
+     "farthest_nm": [
+      7.6,
+      6.3,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.21
+    },
+    {
+     "chain": "N",
+     "entity": "11",
+     "description": "NADH-quinone oxidoreductase subunit N",
+     "atoms": 3601,
+     "centre_nm": [
+      5.18,
+      1.92,
+      -0.58
+     ],
+     "axes": [
+      [
+       0.2931,
+       0.7536,
+       0.5884
+      ],
+      [
+       0.7217,
+       -0.578,
+       0.3809
+      ],
+      [
+       0.6271,
+       0.313,
+       -0.7133
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      5.5,
+      4.3
+     ],
+     "farthest_nm": [
+      7.0,
+      6.1,
+      5.0
+     ],
+     "radius_of_gyration_nm": 2.14
+    },
+    {
+     "chain": "K",
+     "entity": "12",
+     "description": "NADH-quinone oxidoreductase subunit K",
+     "atoms": 760,
+     "centre_nm": [
+      3.39,
+      2.32,
+      1.23
+     ],
+     "axes": [
+      [
+       0.2657,
+       0.9046,
+       0.3333
+      ],
+      [
+       0.2527,
+       -0.399,
+       0.8814
+      ],
+      [
+       0.9303,
+       -0.15,
+       -0.3346
+      ]
+     ],
+     "across_nm": [
+      6.8,
+      3.1,
+      2.0
+     ],
+     "farthest_nm": [
+      5.8,
+      2.8,
+      3.1
+     ],
+     "radius_of_gyration_nm": 1.74
+    },
+    {
+     "chain": "J",
+     "entity": "13",
+     "description": "NADH-quinone oxidoreductase subunit J",
+     "atoms": 1226,
+     "centre_nm": [
+      2.96,
+      2.71,
+      1.5
+     ],
+     "axes": [
+      [
+       0.3661,
+       0.928,
+       -0.069
+      ],
+      [
+       0.2775,
+       -0.0381,
+       0.96
+      ],
+      [
+       0.8882,
+       -0.3706,
+       -0.2715
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      5.5,
+      3.4
+     ],
+     "farthest_nm": [
+      5.5,
+      4.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 2.04
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "NADH-quinone oxidoreductase subunit F",
+     "copies": 1,
+     "sequence_length": 445,
+     "residues_modelled_per_copy": 439.0,
+     "modelled_share": 0.987,
+     "atoms_per_modelled_residue": 7.76
+    },
+    {
+     "entity": "2",
+     "description": "NADH dehydrogenase I subunit E",
+     "copies": 1,
+     "sequence_length": 166,
+     "residues_modelled_per_copy": 156.0,
+     "modelled_share": 0.94,
+     "atoms_per_modelled_residue": 7.82
+    },
+    {
+     "entity": "3",
+     "description": "NADH-quinone oxidoreductase",
+     "copies": 1,
+     "sequence_length": 908,
+     "residues_modelled_per_copy": 905.0,
+     "modelled_share": 0.997,
+     "atoms_per_modelled_residue": 7.75
+    },
+    {
+     "entity": "4",
+     "description": "NADH-quinone oxidoreductase subunit C/D",
+     "copies": 1,
+     "sequence_length": 596,
+     "residues_modelled_per_copy": 589.0,
+     "modelled_share": 0.988,
+     "atoms_per_modelled_residue": 8.08
+    },
+    {
+     "entity": "5",
+     "description": "NADH-quinone oxidoreductase subunit B",
+     "copies": 1,
+     "sequence_length": 220,
+     "residues_modelled_per_copy": 213.0,
+     "modelled_share": 0.968,
+     "atoms_per_modelled_residue": 7.95
+    },
+    {
+     "entity": "6",
+     "description": "NADH-quinone oxidoreductase subunit I",
+     "copies": 1,
+     "sequence_length": 180,
+     "residues_modelled_per_copy": 180.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.98
+    },
+    {
+     "entity": "7",
+     "description": "NADH-quinone oxidoreductase subunit H",
+     "copies": 1,
+     "sequence_length": 325,
+     "residues_modelled_per_copy": 322.0,
+     "modelled_share": 0.991,
+     "atoms_per_modelled_residue": 7.87
+    },
+    {
+     "entity": "8",
+     "description": "NADH-quinone oxidoreductase subunit A",
+     "copies": 1,
+     "sequence_length": 147,
+     "residues_modelled_per_copy": 131.0,
+     "modelled_share": 0.891,
+     "atoms_per_modelled_residue": 7.92
+    },
+    {
+     "entity": "9",
+     "description": "NADH dehydrogenase subunit L",
+     "copies": 1,
+     "sequence_length": 613,
+     "residues_modelled_per_copy": 598.0,
+     "modelled_share": 0.976,
+     "atoms_per_modelled_residue": 7.62
+    },
+    {
+     "entity": "10",
+     "description": "NADH dehydrogenase I subunit M",
+     "copies": 1,
+     "sequence_length": 509,
+     "residues_modelled_per_copy": 504.0,
+     "modelled_share": 0.99,
+     "atoms_per_modelled_residue": 7.84
+    },
+    {
+     "entity": "11",
+     "description": "NADH-quinone oxidoreductase subunit N",
+     "copies": 1,
+     "sequence_length": 485,
+     "residues_modelled_per_copy": 475.0,
+     "modelled_share": 0.979,
+     "atoms_per_modelled_residue": 7.58
+    },
+    {
+     "entity": "12",
+     "description": "NADH-quinone oxidoreductase subunit K",
+     "copies": 1,
+     "sequence_length": 100,
+     "residues_modelled_per_copy": 100.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.6
+    },
+    {
+     "entity": "13",
+     "description": "NADH-quinone oxidoreductase subunit J",
+     "copies": 1,
+     "sequence_length": 184,
+     "residues_modelled_per_copy": 162.0,
+     "modelled_share": 0.88,
+     "atoms_per_modelled_residue": 7.57
+    }
+   ]
+  }
+ }
+}

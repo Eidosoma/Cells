@@ -152,7 +152,9 @@ reads those options from the measure's own record, so a shape cannot be made in 
     each part's tones in its solid's place). The tool refuses past either (`--most-triangles`,
     `--most-bytes`).
   - A chain's surface is a few dozen to a few hundred triangles, up to about 3,000 for the largest
-    chains (the IP3 receptor's, 2,181 residues each, 2,764 triangles at most).
+    chains (the IP3 receptor's, 2,181 residues each, 2,764 triangles at most; the cytoplasmic
+    dynein's heavy chains, 4,646 residues each, are made at a coarser width to keep within it:
+    2,288 triangles at most).
   - The bench may draw 40 draws and 40,000 triangles in all; a chosen machine at this level is
     one draw.
 - Chains' surfaces may overlap one another where chains pack closely: each is drawn whole.
@@ -235,11 +237,21 @@ of 0.1 nm, with the grid as wide. The setting stays the default.
   | the IP3 receptor (four chains of 2,181 residues) | 13,092 | 1.1 nm |
   | the 80S ribosome | its tones 13,740, 397 KB | 2.0 nm; at 1.9, 254,650 bytes |
   | the mitochondrial ribosome | 331 KB | 1.8 nm; at 1.7, 287,326 bytes |
+  | E. coli's GroEL-GroES (28 chains; 13 December 2026) | 15,828 | 1.2 nm; at 1.1, 13,376 |
+  | E. coli's chemoreceptor core unit (20 chains; 13 December 2026) | 22,428 | 1.4 nm; at 1.3, 13,676 |
+  | E. coli's FtsH in its HflK and HflC cage (48 chains; 13 December 2026) | 18,692 | 1.3 nm; at 1.2, 13,044 |
+  | the human's TRiC (16 chains; 13 December 2026) | 13,720 | 1.1 nm |
+  | the human's V-type ATPase (32 chains; 13 December 2026) | 16,400 | 1.2 nm; at 1.1, 13,280 |
+  | the human's cytoplasmic dynein (12 chains; 13 December 2026) | 15,116 | 1.3 nm, for a chain's surface: at 1.1 its heavy chains (4,646 residues) took 3,692 and 4,240 triangles, at 1.2 one took 3,136 |
+  | the human's dynactin (18 chains; 13 December 2026) | 13,184 | 1.1 nm |
+  | the human's Mediator (27 chains; 13 December 2026) | 19,272 | 1.3 nm; at 1.2, 12,972 |
+  | the human's spliceosome core (60 chains; 13 December 2026) | 33,320 | 1.7 nm; at 1.6, 12,676 |
 
 The small Physarum proteins use widths of 0.32 to 0.48 nm. Their files report the finer width and keep the same triangle and file-size ceilings. The assembly IDs and widths are recorded in the Physarum bench and the shape regeneration table in `tests/machine_shapes.test.mjs`.
 
 **Each call** reads the measure's parts, frame and left-out entities from its record
-(`--measure`). E. coli's six give the same bytes as the explicit calls they were first made with.
+(`--measure`). E. coli's first six give the same bytes as the explicit calls they were first made with; its sixteen more
+(13 December 2026, when every machine of its bench took a size) were made by this call from the start.
 With `DATASETS` the folder of the downloads (each entry with its MANIFEST; the Protein Data Bank's
 files are CC0), from the visualizer's folder, each file is:
 
@@ -255,6 +267,61 @@ python3 -I tools/shape_particle.py DATASETS/ENTRY --measure MEASURE [OPTIONS] --
 | `ecoli.translocon.json` | `ecoli/wwpdb-translocon/9RBF.cif.gz` | `data/catalogue/measures/ecoli.translocon.json` | | 1,284 | 27,119 |
 | `ecoli.hslv.json` | `ecoli/wwpdb-hslv/1G4A-assembly1.cif.gz` | `data/catalogue/measures/ecoli.hslv.json` | | 8,136 | 143,130 |
 | `ecoli.lon.json` | `ecoli/wwpdb-lon/6U5Z.cif.gz` | `data/catalogue/measures/ecoli.lon.json` | | 5,512 | 99,640 |
+| `ecoli.chaperonin.json` | `ecoli/wwpdb-chaperonin-g/8BKZ.cif.gz` | `data/catalogue/measures/ecoli.chaperonin.json` | `--width 1.2` | 10,680 | 187,485 |
+| `ecoli.clpxp.json` | `ecoli/wwpdb-clpxp-g/8E91.cif.gz` | `data/catalogue/measures/ecoli.clpxp.json` |  | 9,476 | 166,933 |
+| `ecoli.complex-i.json` | `ecoli/wwpdb-complex-i-g/7Z7S.cif.gz` | `data/catalogue/measures/ecoli.complex-i.json` |  | 7,236 | 128,932 |
+| `ecoli.complex-ii.json` | `ecoli/wwpdb-complex-ii-g/2WDQ-assembly1.cif.gz` | `data/catalogue/measures/ecoli.complex-ii.json` |  | 1,852 | 33,062 |
+| `ecoli.cytochrome-bo3.json` | `ecoli/wwpdb-cytochrome-bo3-g/7N9Z.cif.gz` | `data/catalogue/measures/ecoli.cytochrome-bo3.json` |  | 2,048 | 36,549 |
+| `ecoli.bam-complex.json` | `ecoli/wwpdb-bam-complex-g/9H89.cif.gz` | `data/catalogue/measures/ecoli.bam-complex.json` |  | 2,992 | 53,857 |
+| `ecoli.recbcd.json` | `ecoli/wwpdb-recbcd-g/7MR0.cif.gz` | `data/catalogue/measures/ecoli.recbcd.json` |  | 3,736 | 68,233 |
+| `ecoli.signal-recognition-particle.json` | `ecoli/wwpdb-signal-recognition-particle-g/2XXA-assembly1.cif.gz` | `data/catalogue/measures/ecoli.signal-recognition-particle.json` |  | 1,472 | 27,195 |
+| `ecoli.chemoreceptor-array.json` | `ecoli/wwpdb-chemoreceptor-array-g/8C5V.cif.gz` | `data/catalogue/measures/ecoli.chemoreceptor-array.json` | `--width 1.4` | 11,760 | 212,649 |
+| `ecoli.dna-polymerase-iii.json` | `ecoli/wwpdb-dna-polymerase-iii-g/9OYH.cif.gz` | `data/catalogue/measures/ecoli.dna-polymerase-iii.json` |  | 5,384 | 96,021 |
+| `ecoli.tat-translocase.json` | `ecoli/wwpdb-tat-translocase-g/9DZZ.cif.gz` | `data/catalogue/measures/ecoli.tat-translocase.json` |  | 2,248 | 39,311 |
+| `ecoli.ftsh.json` | `ecoli/wwpdb-ftsh-g/7VHP.cif.gz` | `data/catalogue/measures/ecoli.ftsh.json` | `--width 1.3` | 11,288 | 195,125 |
+| `ecoli.degradosome.json` | `ecoli/wwpdb-degradosome-m/2C0B-assembly1.cif.gz` | `data/catalogue/measures/ecoli.degradosome.json` |  | 3,620 | 65,780 |
+| `mtuberculosis.uvrab.json` | `ecoli/wwpdb-uvrabc-m/9GA4.cif.gz` | `data/catalogue/measures/mtuberculosis.uvrab.json` |  | 4,420 | 80,587 |
+| `ecoli.type-1-pilus.json` | `ecoli/wwpdb-type-1-pilus-m/6C53.cif.gz` | `data/catalogue/measures/ecoli.type-1-pilus.json` |  | 3,588 | 61,516 |
+| `ecoli.porin.json` | `ecoli/wwpdb-porin-m/2OMF-assembly1.cif.gz` | `data/catalogue/measures/ecoli.porin.json` |  | 1,796 | 32,441 |
+| `human.complex-ii.json` | `human/wwpdb-complex-ii-g/9KC4.cif.gz` | `data/catalogue/measures/human.complex-ii.json` |  | 1,944 | 34,687 |
+| `human.complex-iii.json` | `human/wwpdb-complex-iii-g/5XTE.cif.gz` | `data/catalogue/measures/human.complex-iii.json` |  | 8,648 | 150,733 |
+| `human.complex-iv.json` | `human/wwpdb-complex-iv-g/9I7U.cif.gz` | `data/catalogue/measures/human.complex-iv.json` |  | 4,900 | 84,813 |
+| `human.protein-translocon.json` | `human/wwpdb-protein-translocon-g/8DNV.cif.gz` | `data/catalogue/measures/human.protein-translocon.json` |  | 1,240 | 22,335 |
+| `human.oligosaccharyltransferase.json` | `human/wwpdb-oligosaccharyltransferase-g/6S7O.cif.gz` | `data/catalogue/measures/human.oligosaccharyltransferase.json` |  | 4,416 | 79,062 |
+| `human.signal-recognition-particle.json` | `human/wwpdb-signal-recognition-particle-g/7NFX.cif.gz` | `data/catalogue/measures/human.signal-recognition-particle.json` |  | 3,468 | 65,129 |
+| `human.emc.json` | `human/wwpdb-emc-g/8J0N.cif.gz` | `data/catalogue/measures/human.emc.json` |  | 4,404 | 77,642 |
+| `human.tom-complex.json` | `human/wwpdb-tom-complex-g/7VBY.cif.gz` | `data/catalogue/measures/human.tom-complex.json` |  | 2,916 | 49,999 |
+| `human.tim22.json` | `human/wwpdb-tim22-g/9WV1.cif.gz` | `data/catalogue/measures/human.tim22.json` |  | 4,080 | 69,106 |
+| `human.cct.json` | `human/wwpdb-cct-g/9S72.cif.gz` | `data/catalogue/measures/human.cct.json` | `--width 1.1` | 11,384 | 204,086 |
+| `human.v-atpase.json` | `human/wwpdb-v-atpase-g/6WM2.cif.gz` | `data/catalogue/measures/human.v-atpase.json` | `--width 1.2` | 11,232 | 195,687 |
+| `human.cytoplasmic-dynein.json` | `human/wwpdb-cytoplasmic-dynein-g/9BLY.cif.gz` | `data/catalogue/measures/human.cytoplasmic-dynein.json` | `--width 1.3` | 6,648 | 123,320 |
+| `human.dynactin.json` | `human/wwpdb-dynactin-g/9B7J.cif.gz` | `data/catalogue/measures/human.dynactin.json` | `--width 1.1` | 10,596 | 191,828 |
+| `human.myosin-ii.json` | `human/wwpdb-myosin-ii-g/9Z4Q.cif.gz` | `data/catalogue/measures/human.myosin-ii.json` |  | 4,552 | 81,750 |
+| `human.origin-recognition-complex.json` | `human/wwpdb-origin-recognition-complex-g/8S0D.cif.gz` | `data/catalogue/measures/human.origin-recognition-complex.json` |  | 3,628 | 65,557 |
+| `human.cohesin.json` | `human/wwpdb-cohesin-g/6WG3.cif.gz` | `data/catalogue/measures/human.cohesin.json` |  | 4,472 | 82,328 |
+| `human.condensin.json` | `human/wwpdb-condensin-g/9TSZ.cif.gz` | `data/catalogue/measures/human.condensin.json` |  | 5,936 | 107,402 |
+| `human.rna-exosome.json` | `human/wwpdb-rna-exosome-g/6D6Q.cif.gz` | `data/catalogue/measures/human.rna-exosome.json` |  | 6,220 | 110,691 |
+| `human.mediator.json` | `human/wwpdb-mediator-g/8TQW.cif.gz` | `data/catalogue/measures/human.mediator.json` | `--width 1.3` | 10,776 | 192,043 |
+| `human.spliceosome.json` | `human/wwpdb-spliceosome-g/6FF7.cif.gz` | `data/catalogue/measures/human.spliceosome.json` | `--width 1.7` | 11,220 | 195,395 |
+| `animals.nav1-2.json` | `planarian/wwpdb-units-m/6J8E.cif.gz` | `data/catalogue/measures/animals.nav1-2.json` | | 1,804 | 33,341 |
+| `animals.nav1-3.json` | `planarian/wwpdb-units-m/7W77.cif.gz` | `data/catalogue/measures/animals.nav1-3.json` | | 2,048 | 37,191 |
+| `animals.nav1-6.json` | `planarian/wwpdb-units-m/25II.cif.gz` | `data/catalogue/measures/animals.nav1-6.json` | | 2,108 | 39,029 |
+| `animals.kv1-3.json` | `planarian/wwpdb-units-m/7SSX.cif.gz` | `data/catalogue/measures/animals.kv1-3.json` | | 3,536 | 64,502 |
+| `animals.kv2-1.json` | `planarian/wwpdb-units-m/9O10.cif.gz` | `data/catalogue/measures/animals.kv2-1.json` | | 2,424 | 43,172 |
+| `animals.kv3-1.json` | `planarian/wwpdb-units-m/7PHH.cif.gz` | `data/catalogue/measures/animals.kv3-1.json` | | 3,792 | 68,877 |
+| `animals.hcn1.json` | `planarian/wwpdb-units-m/5U6O.cif.gz` | `data/catalogue/measures/animals.hcn1.json` | | 3,732 | 67,877 |
+| `animals.hcn4.json` | `planarian/wwpdb-units-m/6GYN.cif.gz` | `data/catalogue/measures/animals.hcn4.json` | | 3,900 | 70,823 |
+| `animals.cav1-2.json` | `planarian/wwpdb-units-m/8WE6.cif.gz` | `data/catalogue/measures/animals.cav1-2.json` | | 3,552 | 65,081 |
+| `animals.cav1-3.json` | `planarian/wwpdb-units-m/7UHG.cif.gz` | `data/catalogue/measures/animals.cav1-3.json` | | 3,472 | 63,684 |
+| `animals.cav2-1.json` | `planarian/wwpdb-units-m/8X90.cif.gz` | `data/catalogue/measures/animals.cav2-1.json` | | 3,736 | 68,750 |
+| `animals.cav2-2.json` | `planarian/wwpdb-units-m/7MIY.cif.gz` | `data/catalogue/measures/animals.cav2-2.json` | | 3,608 | 66,170 |
+| `animals.cav2-3.json` | `planarian/wwpdb-units-m/7XLQ.cif.gz` | `data/catalogue/measures/animals.cav2-3.json` | | 3,428 | 62,639 |
+| `animals.cav3-1.json` | `planarian/wwpdb-units-m/6KZO.cif.gz` | `data/catalogue/measures/animals.cav3-1.json` | | 1,348 | 25,246 |
+| `animals.cav3-3.json` | `planarian/wwpdb-units-m/7WLI.cif.gz` | `data/catalogue/measures/animals.cav3-3.json` | | 1,500 | 28,173 |
+| `animals.pmca.json` | `planarian/wwpdb-units-m/6A69.cif.gz` | `data/catalogue/measures/animals.pmca.json` | | 1,856 | 34,184 |
+| `animals.ncx.json` | `planarian/wwpdb-units-m/8SGJ.cif.gz` | `data/catalogue/measures/animals.ncx.json` | | 1,252 | 23,549 |
+| `animals.kcc.json` | `planarian/wwpdb-units-m/6KKR.cif.gz` | `data/catalogue/measures/animals.kcc.json` | | 1,580 | 29,070 |
+| `ecoli.ftsz.json` | `ecoli/wwpdb-ftsz-m/9WSD.cif.gz` | `data/catalogue/measures/ecoli.ftsz.json` | | 1,980 | 35,293 |
 | `human.proteasome.json` | `human/wwpdb-proteasome-g/7QYB.cif.gz` | `data/catalogue/measures/human.proteasome.json` | `--width 1.5` | 10,896 | 184,515 |
 | `human.atp-synthase.json` | `human/wwpdb-atp-synthase-g/8H9T.cif.gz` | `data/catalogue/measures/human.atp-synthase.json` | | 11,280 | 197,004 |
 | `human.rna-polymerase.json` | `human/wwpdb-rna-polymerase-g/6DRD.cif.gz` | `data/catalogue/measures/human.rna-polymerase.json` | | 6,392 | 112,840 |
@@ -337,6 +404,6 @@ shape.recolour(row, chosenColour); // lit; shape.recolour(row) puts it back
 For a unit, `shapePath(null, null, size)` and `buildShape(data, { id: unit.id, ... })`.
 
 At this level a chosen machine costs 1 draw and the triangles in the table above.
-- The most are the innexin channel's 11,680 and the human ATP synthase's 11,280.
+- The most are E. coli's chemoreceptor core unit's 11,760 (since 13 December 2026), the innexin channel's 11,680 and the human ATP synthase's 11,280.
 - A ribosome is 3,944 to 4,836 triangles as its solids, and 7,820 to 8,256 in two tones.
 - `tests/machine_shape_drawing.test.mjs` notes each machine's cost.

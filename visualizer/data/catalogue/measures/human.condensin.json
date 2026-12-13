@@ -1,0 +1,497 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "9TSZ": {
+   "entry": "9TSZ",
+   "title": "Human condensin II bound to ADP-BeF3 in autoinhibited conformation",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "4.6",
+   "left_out": [],
+   "whole": {
+    "atoms": 24985,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     23.9,
+     19.1,
+     6.7
+    ],
+    "farthest_nm": [
+     21.3,
+     21.6,
+     8.7
+    ],
+    "middle_98_percent_nm": [
+     19.3,
+     18.4,
+     6.2
+    ],
+    "radius_of_gyration_nm": 7.0
+   },
+   "parts": {
+    "SMC2": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 4273,
+     "centre_nm": [
+      3.88,
+      -1.32,
+      -1.19
+     ],
+     "axes": [
+      [
+       0.3231,
+       0.9437,
+       0.0708
+      ],
+      [
+       0.8636,
+       -0.2634,
+       -0.43
+      ],
+      [
+       -0.3871,
+       0.2001,
+       -0.9001
+      ]
+     ],
+     "across_nm": [
+      23.3,
+      5.3,
+      3.8
+     ],
+     "farthest_nm": [
+      18.5,
+      6.8,
+      4.6
+     ],
+     "radius_of_gyration_nm": 5.41
+    },
+    "NCAPD3": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 9092,
+     "centre_nm": [
+      -5.85,
+      0.35,
+      0.04
+     ],
+     "axes": [
+      [
+       -0.1573,
+       0.9863,
+       0.0507
+      ],
+      [
+       0.8991,
+       0.1643,
+       -0.4058
+      ],
+      [
+       -0.4086,
+       -0.0182,
+       -0.9126
+      ]
+     ],
+     "across_nm": [
+      18.0,
+      9.9,
+      5.3
+     ],
+     "farthest_nm": [
+      16.2,
+      13.5,
+      6.5
+     ],
+     "radius_of_gyration_nm": 4.74
+    },
+    "NCAPH2": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 2128,
+     "centre_nm": [
+      2.31,
+      2.63,
+      -0.21
+     ],
+     "axes": [
+      [
+       0.9972,
+       -0.0616,
+       0.0415
+      ],
+      [
+       0.038,
+       0.9033,
+       0.4273
+      ],
+      [
+       -0.0638,
+       -0.4245,
+       0.9032
+      ]
+     ],
+     "across_nm": [
+      26.4,
+      9.0,
+      4.8
+     ],
+     "farthest_nm": [
+      19.7,
+      8.8,
+      6.2
+     ],
+     "radius_of_gyration_nm": 6.32
+    },
+    "NCAPG2": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 4859,
+     "centre_nm": [
+      1.44,
+      1.57,
+      0.1
+     ],
+     "axes": [
+      [
+       0.0691,
+       0.9209,
+       -0.3835
+      ],
+      [
+       0.826,
+       0.1627,
+       0.5397
+      ],
+      [
+       0.5594,
+       -0.3541,
+       -0.7494
+      ]
+     ],
+     "across_nm": [
+      15.0,
+      7.4,
+      4.0
+     ],
+     "farthest_nm": [
+      12.2,
+      7.8,
+      4.6
+     ],
+     "radius_of_gyration_nm": 3.84
+    },
+    "SMC4": {
+     "by": "entities",
+     "ids": [
+      "5"
+     ],
+     "atoms": 4633,
+     "centre_nm": [
+      5.31,
+      -2.32,
+      1.01
+     ],
+     "axes": [
+      [
+       0.5413,
+       0.8389,
+       0.0574
+      ],
+      [
+       0.8002,
+       -0.4929,
+       -0.3416
+      ],
+      [
+       -0.2582,
+       0.2308,
+       -0.9381
+      ]
+     ],
+     "across_nm": [
+      23.7,
+      5.4,
+      3.8
+     ],
+     "farthest_nm": [
+      19.8,
+      6.3,
+      5.2
+     ],
+     "radius_of_gyration_nm": 5.49
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Structural maintenance of chromosomes protein 2",
+     "atoms": 4273,
+     "centre_nm": [
+      3.88,
+      -1.32,
+      -1.19
+     ],
+     "axes": [
+      [
+       0.3231,
+       0.9437,
+       0.0708
+      ],
+      [
+       0.8636,
+       -0.2634,
+       -0.43
+      ],
+      [
+       -0.3871,
+       0.2001,
+       -0.9001
+      ]
+     ],
+     "across_nm": [
+      23.3,
+      5.3,
+      3.8
+     ],
+     "farthest_nm": [
+      18.5,
+      6.8,
+      4.6
+     ],
+     "radius_of_gyration_nm": 5.41
+    },
+    {
+     "chain": "D",
+     "entity": "2",
+     "description": "Condensin-2 complex subunit D3",
+     "atoms": 9092,
+     "centre_nm": [
+      -5.85,
+      0.35,
+      0.04
+     ],
+     "axes": [
+      [
+       -0.1573,
+       0.9863,
+       0.0507
+      ],
+      [
+       0.8991,
+       0.1643,
+       -0.4058
+      ],
+      [
+       -0.4086,
+       -0.0182,
+       -0.9126
+      ]
+     ],
+     "across_nm": [
+      18.0,
+      9.9,
+      5.3
+     ],
+     "farthest_nm": [
+      16.2,
+      13.5,
+      6.5
+     ],
+     "radius_of_gyration_nm": 4.74
+    },
+    {
+     "chain": "H",
+     "entity": "3",
+     "description": "Condensin-2 complex subunit H2",
+     "atoms": 2128,
+     "centre_nm": [
+      2.31,
+      2.63,
+      -0.21
+     ],
+     "axes": [
+      [
+       0.9972,
+       -0.0616,
+       0.0415
+      ],
+      [
+       0.038,
+       0.9033,
+       0.4273
+      ],
+      [
+       -0.0638,
+       -0.4245,
+       0.9032
+      ]
+     ],
+     "across_nm": [
+      26.4,
+      9.0,
+      4.8
+     ],
+     "farthest_nm": [
+      19.7,
+      8.8,
+      6.2
+     ],
+     "radius_of_gyration_nm": 6.32
+    },
+    {
+     "chain": "G",
+     "entity": "4",
+     "description": "Condensin-2 complex subunit G2",
+     "atoms": 4859,
+     "centre_nm": [
+      1.44,
+      1.57,
+      0.1
+     ],
+     "axes": [
+      [
+       0.0691,
+       0.9209,
+       -0.3835
+      ],
+      [
+       0.826,
+       0.1627,
+       0.5397
+      ],
+      [
+       0.5594,
+       -0.3541,
+       -0.7494
+      ]
+     ],
+     "across_nm": [
+      15.0,
+      7.4,
+      4.0
+     ],
+     "farthest_nm": [
+      12.2,
+      7.8,
+      4.6
+     ],
+     "radius_of_gyration_nm": 3.84
+    },
+    {
+     "chain": "B",
+     "entity": "5",
+     "description": "Structural maintenance of chromosomes protein 4",
+     "atoms": 4633,
+     "centre_nm": [
+      5.31,
+      -2.32,
+      1.01
+     ],
+     "axes": [
+      [
+       0.5413,
+       0.8389,
+       0.0574
+      ],
+      [
+       0.8002,
+       -0.4929,
+       -0.3416
+      ],
+      [
+       -0.2582,
+       0.2308,
+       -0.9381
+      ]
+     ],
+     "across_nm": [
+      23.7,
+      5.4,
+      3.8
+     ],
+     "farthest_nm": [
+      19.8,
+      6.3,
+      5.2
+     ],
+     "radius_of_gyration_nm": 5.49
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Structural maintenance of chromosomes protein 2",
+     "copies": 1,
+     "sequence_length": 1197,
+     "residues_modelled_per_copy": 537.0,
+     "modelled_share": 0.449,
+     "atoms_per_modelled_residue": 7.96
+    },
+    {
+     "entity": "2",
+     "description": "Condensin-2 complex subunit D3",
+     "copies": 1,
+     "sequence_length": 1498,
+     "residues_modelled_per_copy": 1129.0,
+     "modelled_share": 0.754,
+     "atoms_per_modelled_residue": 8.05
+    },
+    {
+     "entity": "3",
+     "description": "Condensin-2 complex subunit H2",
+     "copies": 1,
+     "sequence_length": 605,
+     "residues_modelled_per_copy": 263.0,
+     "modelled_share": 0.435,
+     "atoms_per_modelled_residue": 8.09
+    },
+    {
+     "entity": "4",
+     "description": "Condensin-2 complex subunit G2",
+     "copies": 1,
+     "sequence_length": 1143,
+     "residues_modelled_per_copy": 596.0,
+     "modelled_share": 0.521,
+     "atoms_per_modelled_residue": 8.15
+    },
+    {
+     "entity": "5",
+     "description": "Structural maintenance of chromosomes protein 4",
+     "copies": 1,
+     "sequence_length": 1288,
+     "residues_modelled_per_copy": 572.0,
+     "modelled_share": 0.444,
+     "atoms_per_modelled_residue": 8.1
+    }
+   ]
+  }
+ }
+}

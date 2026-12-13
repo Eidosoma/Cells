@@ -3,7 +3,8 @@
 // key input, through the DevTools protocol, in the manner of tools/check_laws.mjs:
 //
 //   main     lens=machines opens the second tab on the species shown; E. coli's bench has its
-//            trays, its shapes to scale and its cards; a real press on a card and on a shape's name
+//            trays and every machine drawn to scale (13 December 2026), no card and so no card mark,
+//            a planted card bringing both back; a real press on a shape and on a shape's name
 //            chooses it and its panel says what Cells models of it as the record does; the search
 //            finds a machine by a gene; the panel's door opens the Protein atlas on its proteins; the
 //            flagellar motor chosen shows its parts and, by the card's Detail, its subunits; a
@@ -182,19 +183,32 @@ try {
     check("the page opens on lens=machines with E. coli", await open("lens=machines&entry=ecoli", 3500));
     let s = await state();
     check("the switch offers six views, Machines second and pressed", s.views.length === 6 && s.views[1]?.id === "machines" && s.views[1].pressed === "true", JSON.stringify(s.views));
-    const layout = await evaluate(`(() => { const lens = ${L}; return { trays: lens.layout.trays.map((t) => t.group), shapes: lens.layout.items.filter((i) => i.type === "shape").map((i) => i.id), cards: lens.layout.items.filter((i) => i.type === "card").length, sized: lens.counts.sized, machines: lens.counts.machines, scale: Boolean(lens.scaleBar), measured: Object.keys(lens.measured), groups: lens.catalogue.counts("ecoli").groups }; })()`);
-    check("E. coli's bench: a tray for each of its groups; its machines measured from structures and the flagellar motor from its own file drawn to scale, the rest cards; the scale bar", layout.trays.length === layout.groups && layout.groups >= 8 && layout.shapes.includes("machine:flagellar-motor") && layout.shapes.length === layout.sized && layout.shapes.length + layout.cards === layout.machines && layout.shapes.length >= 7 && layout.scale && layout.measured.includes("machine:flagellar-motor"), JSON.stringify(layout));
-    const legend = await evaluate(`${L}.chrome().legend.items.map((item) => item.id)`);
-    check("the legend names the shape, the card and the choice, and each group", ["mach-sized", "mach-card", "mach-chosen"].every((id) => legend.includes(id)) && legend.filter((id) => id.startsWith("mach-g-")).length === (await evaluate(`${L}.catalogue.counts("ecoli").groups`)), legend.join(" "));
+    // What the bench lays out, and the legend's marks: read the same way for the bench as it is and for a planted fault.
+    const benchFacts = `(() => { const lens = ${L}; return { trays: lens.layout.trays.map((t) => t.group), shapes: lens.layout.items.filter((i) => i.type === "shape").map((i) => i.id), cards: lens.layout.items.filter((i) => i.type === "card").length, sized: lens.counts.sized, machines: lens.counts.machines, scale: Boolean(lens.scaleBar), measured: Object.keys(lens.measured), groups: lens.catalogue.counts(lens.species).groups, legend: lens.chrome().legend.items.map((item) => item.id) }; })()`;
+    // Since 13 December 2026 every machine of E. coli's bench is drawn to scale: no card. The legend's card mark stands
+    // where a bench has cards, and only there.
+    const allDrawn = (facts) => facts.cards === 0 && facts.shapes.length === facts.machines && facts.sized === facts.machines;
+    const cardMarkHeld = (facts) => facts.legend.includes("mach-card") === facts.cards > 0;
+    const layout = await evaluate(benchFacts);
+    check("E. coli's bench: a tray for each of its groups (Dividing the cell among them); every machine drawn to scale, measured from structures and the flagellar motor from its own file, and no card; the scale bar", allDrawn(layout) && layout.trays.length === layout.groups && layout.groups >= 10 && layout.trays.includes("dividing") && ["machine:flagellar-motor", "machine:ftsz"].every((id) => layout.shapes.includes(id)) && layout.machines >= 24 && layout.scale && layout.measured.includes("machine:flagellar-motor"), JSON.stringify(layout));
+    check("the legend names the shape and the choice, and each group; with no card on the bench, no card mark", ["mach-sized", "mach-chosen"].every((id) => layout.legend.includes(id)) && cardMarkHeld(layout) && !layout.legend.includes("mach-card") && layout.legend.filter((id) => id.startsWith("mach-g-")).length === layout.groups, layout.legend.join(" "));
     await shot(`${NAME}-bench`);
-    // A real press on a card.
+    // A planted fault: one machine's size taken away in the page, and the bench built again. Both rules above must see
+    // it: a card on the bench, so not every machine drawn, and the card mark back in the legend. Then put back.
+    const planted = await evaluate(`(() => { const lens = ${L}, c = lens.catalogue, entry = c.benchState("ecoli").entries.find((value) => value.id === "porin"), kept = entry.size;
+      const again = () => { c.cache.delete("ecoli"); lens.build(); if (lens.active) lens.afterBuild(true); };
+      entry.size = undefined; again(); const facts = ${benchFacts};
+      entry.size = kept; again(); return facts; })()`);
+    const restored = await evaluate(benchFacts);
+    check("a planted card on E. coli's bench (the porin's size taken away in the page) is caught: not every machine is drawn, and the card mark comes back; put back, the bench is whole again", !allDrawn(planted) && planted.cards === 1 && planted.legend.includes("mach-card") && cardMarkHeld(planted) && allDrawn(restored) && !restored.legend.includes("mach-card"), JSON.stringify([planted.cards, planted.legend, restored.cards, restored.legend]));
+    // A real press on a machine drawn to scale (the bench has no card since 13 December 2026; the thale cress's below).
     const card = await itemAt("machine:rna-polymerase");
     if (card) await click(card.x, card.y, 1500);
     s = await state();
     // The record's words are read from the catalogue the page carries, not written here.
     const records = await evaluate(`(() => { const c = ${L}.catalogue, own = c.kinds.get("atp-synthase").records.find((line) => typeof line === "object"); return { fr13: c.record("fr13").status, own: own ? { status: own.status, label: c.record(own.ref).label.split(",")[0] } : null }; })()`);
     const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    check("a real press on the RNA polymerase's card chooses it; its panel says what FR-13 states, and nothing is modelled", s.selected === "machine:rna-polymerase" && new RegExp(`What Cells models of it: FR-13: ${escaped(records.fr13)}`).test(s.panel) && !/(?<!not )modelled/i.test(s.panel), JSON.stringify([card, s.selected, records.fr13, s.panel.slice(0, 160)]));
+    check("a real press on the RNA polymerase chooses it; its panel says what FR-13 states, and nothing is modelled", s.selected === "machine:rna-polymerase" && new RegExp(`What Cells models of it: FR-13: ${escaped(records.fr13)}`).test(s.panel) && !/(?<!not )modelled/i.test(s.panel), JSON.stringify([card, s.selected, records.fr13, s.panel.slice(0, 160)]));
     check("its panel's door opens the Protein atlas on its 7 proteins", s.doors.some((door) => /Show its 7 proteins in the Protein atlas/.test(door)), JSON.stringify(s.doors));
     // The ATP synthase: "planned, first", on D209's line alone.
     await evaluate(`${V}.select("machine:atp-synthase", { fly: true })`);
@@ -284,19 +298,29 @@ try {
       return { frames: times.length, median: Math.round(times[Math.floor(times.length / 2)] * 100) / 100, most: Math.round(times.at(-1) * 100) / 100 };
     })()`);
     note(`while a card rises: ${JSON.stringify(rising)} (milliseconds of the view's update for each frame)`);
-    check(`${WIDTH} by ${HEIGHT}: while a chosen card rises, the view's update on each frame leaves room at 60 frames a second`, rising.frames > 1 && within(`${WIDTH} by ${HEIGHT}: the most of the view's update on a frame while a chosen card rises`, rising.most, 8), JSON.stringify(rising));
-    // Another species: the thale cress, its 80S drawn at the human's measure and its ER calcium pump at the human SERCA2b's.
+    check(`${WIDTH} by ${HEIGHT}: while a chosen machine rises, the view's update on each frame leaves room at 60 frames a second`, rising.frames > 1 && within(`${WIDTH} by ${HEIGHT}: the most of the view's update on a frame while a chosen card rises`, rising.most, 8), JSON.stringify(rising));
+    // Another species: the thale cress, its 80S drawn at the human's measure, and three units at the human structures of
+    // the proteins they name (its ER and plasma-membrane calcium pumps and the potassium-chloride cotransporter, since 13
+    // December 2026); its other machines are cards, and the legend holds the card mark.
     await evaluate(`${V}.setSpecies("thalecress")`);
     await sleep(1500);
-    const plant = await evaluate(`(() => { const lens = ${L}; return { cards: lens.layout.items.filter((i) => i.type === "card").length, shapes: lens.layout.items.filter((i) => i.type === "shape").map((i) => i.id).sort(), notice: lens.chrome().card.notice }; })()`);
-    check("the thale cress's bench: its ribosome and its ER calcium pump drawn to scale, the rest cards", JSON.stringify(plant.shapes) === JSON.stringify(["machine:ribosome", "unit.U41"]) && plant.cards >= 3 && !plant.notice, JSON.stringify(plant));
+    const plant = { ...(await evaluate(benchFacts)), notice: await evaluate(`${L}.chrome().card.notice`) };
+    check("the thale cress's bench: its ribosome and three units drawn to scale, the rest cards, and the card mark held in the legend", JSON.stringify([...plant.shapes].sort()) === JSON.stringify(["machine:ribosome", "unit.U40", "unit.U41", "unit.U44"]) && plant.cards >= 3 && plant.legend.includes("mach-card") && cardMarkHeld(plant) && !plant.notice, JSON.stringify(plant));
+    // A real press on one of its cards.
+    const plantCard = await itemAt("machine:rna-polymerase");
+    if (plantCard) await click(plantCard.x, plantCard.y, 1500);
+    s = await state();
+    check("a real press on the thale cress's RNA polymerase, a card, chooses it", s.selected === "machine:rna-polymerase" && (await evaluate(`${L}.layout.items.find((i) => i.id === "machine:rna-polymerase")?.type`)) === "card", JSON.stringify([plantCard, s.selected]));
     await shot(`${NAME}-thalecress`);
     await errorsAtEnd();
   } else if (CASE === "animals") {
     // ---------------------------------------------------------- the planarian's bench: the machines the animals share
     check("the page opens on lens=machines with the planarian", await open("lens=machines&entry=planarian", 3500));
-    const layout = await evaluate(`(() => { const lens = ${L}; return { shapes: lens.layout.items.filter((i) => i.type === "shape").map((i) => i.id).sort(), sized: lens.counts.sized, scale: Boolean(lens.scaleBar), outlines: lens.outlineItems.length }; })()`);
-    check("the planarian's bench: the eukaryotic ribosome, the vault (since 19 November 2026) and five units of the law inventory drawn to scale, all their outlines one instanced mesh, and the scale bar", JSON.stringify(layout.shapes) === JSON.stringify(["machine:ribosome", "machine:vault", "unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"]) && layout.sized === 7 && layout.scale && layout.outlines >= 6, JSON.stringify(layout));
+    const layout = await evaluate(`(() => { const lens = ${L}; return { shapes: lens.layout.items.filter((i) => i.type === "shape").map((i) => i.id).sort(), cards: lens.layout.items.filter((i) => i.type === "card").map((i) => i.id).sort(), sized: lens.counts.sized, scale: Boolean(lens.scaleBar), outlines: lens.outlineItems.length }; })()`);
+    // Since 13 December 2026 its machines by family take a relative's size (the overlay's borrowed_sizes), and eighteen more
+    // units a structure of the human protein they name: 30 of its 32 machines and 23 of its 39 units are drawn.
+    const drawn = (prefix) => layout.shapes.filter((id) => id.startsWith(prefix)).length;
+    check("the planarian's bench: 30 of its 32 machines drawn to scale at a relative's size (the nuclear pore and the axonemal dynein cards), 23 of its 39 units, all their outlines one instanced mesh, and the scale bar", layout.sized === 53 && layout.shapes.length === 53 && drawn("machine:") === 30 && drawn("unit.") === 23 && layout.cards.length === 18 && JSON.stringify(layout.cards.filter((id) => id.startsWith("machine:"))) === JSON.stringify(["machine:axonemal-dynein", "machine:nuclear-pore"]) && ["machine:ribosome", "machine:vault", "machine:proteasome", "unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"].every((id) => layout.shapes.includes(id)) && layout.scale && layout.outlines >= 6, JSON.stringify(layout));
     await shot(`${NAME}-bench`);
     // A real press on a unit's outline, at the middle of its box: the bench's instanced outlines are picked by their instance.
     const middleOf = (id) =>
@@ -529,19 +553,21 @@ try {
       return [...new Set(out)]; })()`);
     check(`${WIDTH} by ${HEIGHT}: the opening view cuts no tray at the screen's edge`, edges.length === 0, JSON.stringify(edges));
     await shot(`${NAME}-planarian`);
-    // A real press on a machine named by family: its panel says its proteins are candidates, and what was looked for.
+    // A real press on a machine named by family, drawn at the human structure's size since 13 December 2026: its panel says
+    // its proteins are candidates, and what was looked for.
     const card = await evaluate(`(() => { const v = ${V}, item = v.current.layout.items.find((value) => value.id === "machine:proteasome"); if (!item) return null; v.current.focus("machine:proteasome"); return true; })()`);
     await sleep(2000);
     const at = await evaluate(`(() => { const v = ${V}, item = v.current.layout.items.find((value) => value.id === "machine:proteasome"); const p = v.current.root.position.clone().set(item.x, item.y + item.h, item.z); const q = v.stage.project(p, p.clone()); const r = v.canvas.getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y }; })()`);
     if (card && at) await click(at.x, at.y, 1500);
     let s = await state();
-    check("a real press on the proteasome's card: its proteins are candidates by their family, not its parts, with what was looked for part by part (\"Looked for, by family\", not \"Named by\")", s.selected === "machine:proteasome" && /candidates by their family \(InterPro\) for parts of Human's machine: candidates, not the machine's parts/.test(s.panel) && /What was looked for, part by part/.test(s.panel) && /Looked for, by family/.test(s.panel) && !/Named by/.test(s.panel) && !/Its parts, held by the structure/.test(s.panel), JSON.stringify([at, s.selected, s.panel.slice(0, 200)]));
+    check("a real press on the proteasome (drawn at a relative's size): its proteins are candidates by their family, not its parts, with what was looked for part by part (\"Looked for, by family\", not \"Named by\")", s.selected === "machine:proteasome" && /candidates by their family \(InterPro\) for parts of Human's machine: candidates, not the machine's parts/.test(s.panel) && /What was looked for, part by part/.test(s.panel) && /Looked for, by family/.test(s.panel) && !/Named by/.test(s.panel) && !/Its parts, held by the structure/.test(s.panel), JSON.stringify([at, s.selected, s.panel.slice(0, 200)]));
     await shot(`${NAME}-planarian-proteasome`);
     // The planarian's bench by family: the machines its records name and the candidates by family, counted apart in the card.
     // Since the species' own scan (19 November 2026) every machine looked for has a candidate, myosin II among them, so none
-    // is listed apart (Syn3A's bench, below, holds that list); a candidate's card says so on its face.
-    const family = await evaluate(`(() => { const lens = ${L}, stats = Object.fromEntries(lens.chrome().card.stats.map(([value, label]) => [label, value])); return { stats, bench: lens.layout.items.filter((item) => !item.item.unit).length, none: lens.catalogue.noneFound("planarian").map((row) => row.id), myosin: lens.layout.items.some((item) => item.id === "machine:myosin-ii"), face: lens.plaques.some((plaque) => plaque.text === "candidates for 31 of 32 parts,"), list: [...${V}.shadowRoot.querySelectorAll(".mach-none-found summary")].map((el) => el.textContent) }; })()`);
-    check("the planarian's card counts 1 machine its records name and 31 candidates by family (the vault's one gene model among them, since 19 November 2026); myosin II has candidates and stands on the bench, and none is listed apart; the proteasome's card says its candidates on its face", family.stats["named by its own records"] === 1 && family.stats["candidates by family"] === 31 && family.bench === 32 && family.myosin && family.none.length === 0 && family.face && family.list.length === 0, JSON.stringify(family));
+    // is listed apart (Syn3A's bench, below, holds that list); a candidate's card says so on its face (the nuclear pore's, a
+    // card since 13 December 2026 left the proteasome drawn).
+    const family = await evaluate(`(() => { const lens = ${L}, stats = Object.fromEntries(lens.chrome().card.stats.map(([value, label]) => [label, value])); return { stats, bench: lens.layout.items.filter((item) => !item.item.unit).length, none: lens.catalogue.noneFound("planarian").map((row) => row.id), myosin: lens.layout.items.some((item) => item.id === "machine:myosin-ii"), face: lens.plaques.some((plaque) => plaque.text === "candidates for 24 of 35 parts,"), list: [...${V}.shadowRoot.querySelectorAll(".mach-none-found summary")].map((el) => el.textContent) }; })()`);
+    check("the planarian's card counts 1 machine its records name and 31 candidates by family (the vault's one gene model among them, since 19 November 2026); myosin II has candidates and stands on the bench, and none is listed apart; the nuclear pore's card says its candidates on its face", family.stats["named by its own records"] === 1 && family.stats["candidates by family"] === 31 && family.bench === 32 && family.myosin && family.none.length === 0 && family.face && family.list.length === 0, JSON.stringify(family));
     // The search finds a machine by a candidate's name.
     await evaluate(`(() => { const v = ${V}; v.select(null); v.current.setQuery("proteasome subunit alpha"); v.renderChrome(); })()`);
     await sleep(500);
@@ -635,7 +661,7 @@ try {
     const TOOL_WORDS = /gather\.json|\b(?:left_out|holds_more|structure_elsewhere|not_looked_for|no_structure|looked_for|by_protein|per_cell)\b|\((?:data|tools|schema|src)\//;
     for (const [species, id, what] of [
       ["human", "machine:ribosome", "a machine drawn to scale"],
-      ["planarian", "machine:proteasome", "a card; the planarian is the page's first species"],
+      ["planarian", "machine:proteasome", "a machine drawn at a relative's size; the planarian is the page's first species"],
       ["mouse", "unit.U39", "a unit drawn to scale"],
       ["thalecress", "machine:rna-polymerase", "a card"],
       ["human", "machine:proteasome:chain-U", "a chain of a machine drawn to scale"],
@@ -739,7 +765,7 @@ try {
     check("it says that 3D is not available", /3D drawing is not available/.test(said), said);
     const listed = await evaluate(`${V}.sections().map((section) => [section.label, section.entities.length])`);
     const groups = await evaluate(`${V}.views.find((view) => view.id === "machines")?.textSections?.(${V}.model.raw, "ecoli")?.length ?? null`);
-    check("the List holds E. coli's machines by group", listed.length === groups && listed.length >= 8 && listed.some(([label, n]) => label === "Moving, sensing and attaching" && n === 2), JSON.stringify(listed));
+    check("the List holds E. coli's machines by group", listed.length === groups && listed.length >= 8 && listed.some(([label, n]) => label === "Moving, sensing and attaching" && n === 3) && listed.some(([label, n]) => label === "Dividing the cell" && n === 1), JSON.stringify(listed));
     await evaluate(`${V}.select("machine:ribosome")`);
     await sleep(600);
     const s = await state();

@@ -1,0 +1,221 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "9WSD": {
+   "entry": "9WSD",
+   "title": "Cryo-EM structure of Escherichia coli FtsZ Filaments",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "4",
+   "left_out": [],
+   "whole": {
+    "atoms": 8470,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     23.1,
+     5.0,
+     4.0
+    ],
+    "farthest_nm": [
+     19.7,
+     5.4,
+     4.4
+    ],
+    "middle_98_percent_nm": [
+     18.0,
+     4.5,
+     3.5
+    ],
+    "radius_of_gyration_nm": 5.37
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Cell division protein FtsZ",
+     "atoms": 2103,
+     "centre_nm": [
+      -6.72,
+      0.21,
+      -0.12
+     ],
+     "axes": [
+      [
+       0.8957,
+       0.4446,
+       -0.0042
+      ],
+      [
+       -0.4444,
+       0.8956,
+       0.0214
+      ],
+      [
+       0.0132,
+       -0.0173,
+       0.9998
+      ]
+     ],
+     "across_nm": [
+      6.8,
+      4.1,
+      3.9
+     ],
+     "farthest_nm": [
+      6.5,
+      4.7,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.98
+    },
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "Cell division protein FtsZ",
+     "atoms": 2105,
+     "centre_nm": [
+      -2.24,
+      -0.01,
+      0.09
+     ],
+     "axes": [
+      [
+       0.8574,
+       0.5144,
+       -0.0136
+      ],
+      [
+       -0.4708,
+       0.7948,
+       0.3829
+      ],
+      [
+       0.2078,
+       -0.3219,
+       0.9237
+      ]
+     ],
+     "across_nm": [
+      6.8,
+      4.3,
+      3.8
+     ],
+     "farthest_nm": [
+      6.8,
+      5.2,
+      4.3
+     ],
+     "radius_of_gyration_nm": 1.99
+    },
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "Cell division protein FtsZ",
+     "atoms": 2145,
+     "centre_nm": [
+      2.21,
+      -0.06,
+      0.1
+     ],
+     "axes": [
+      [
+       0.8501,
+       0.5247,
+       -0.0458
+      ],
+      [
+       -0.3054,
+       0.562,
+       0.7687
+      ],
+      [
+       0.4291,
+       -0.6394,
+       0.638
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      4.2,
+      3.9
+     ],
+     "farthest_nm": [
+      6.3,
+      4.2,
+      4.5
+     ],
+     "radius_of_gyration_nm": 1.98
+    },
+    {
+     "chain": "D",
+     "entity": "1",
+     "description": "Cell division protein FtsZ",
+     "atoms": 2117,
+     "centre_nm": [
+      6.67,
+      -0.14,
+      -0.07
+     ],
+     "axes": [
+      [
+       0.8631,
+       0.4932,
+       -0.1085
+      ],
+      [
+       -0.3568,
+       0.7477,
+       0.56
+      ],
+      [
+       0.3573,
+       -0.4446,
+       0.8214
+      ]
+     ],
+     "across_nm": [
+      6.8,
+      4.2,
+      3.9
+     ],
+     "farthest_nm": [
+      6.9,
+      4.5,
+      4.4
+     ],
+     "radius_of_gyration_nm": 1.99
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Cell division protein FtsZ",
+     "copies": 4,
+     "sequence_length": 383,
+     "residues_modelled_per_copy": 302.5,
+     "modelled_share": 0.79,
+     "atoms_per_modelled_residue": 7.0
+    }
+   ]
+  }
+ }
+}

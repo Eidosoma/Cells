@@ -1,0 +1,152 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "6A69": {
+   "entry": "6A69",
+   "title": "Cryo-EM structure of a P-type ATPase",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "4.11",
+   "left_out": [],
+   "whole": {
+    "atoms": 7834,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     16.7,
+     6.8,
+     5.3
+    ],
+    "farthest_nm": [
+     15.0,
+     7.7,
+     6.6
+    ],
+    "middle_98_percent_nm": [
+     13.7,
+     6.4,
+     5.3
+    ],
+    "radius_of_gyration_nm": 4.2
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Plasma membrane calcium-transporting ATPase 1",
+     "atoms": 6839,
+     "centre_nm": [
+      0.82,
+      -0.11,
+      0.17
+     ],
+     "axes": [
+      [
+       0.9911,
+       0.061,
+       -0.1182
+      ],
+      [
+       -0.0379,
+       0.9813,
+       0.1885
+      ],
+      [
+       0.1275,
+       -0.1824,
+       0.9749
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      6.9,
+      4.8
+     ],
+     "farthest_nm": [
+      13.2,
+      7.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.72
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "Neuroplastin",
+     "atoms": 995,
+     "centre_nm": [
+      -5.63,
+      0.79,
+      -1.15
+     ],
+     "axes": [
+      [
+       0.8657,
+       0.5005,
+       0.0077
+      ],
+      [
+       -0.3998,
+       0.7006,
+       -0.591
+      ],
+      [
+       -0.3012,
+       0.5085,
+       0.8066
+      ]
+     ],
+     "across_nm": [
+      9.0,
+      3.1,
+      2.5
+     ],
+     "farthest_nm": [
+      8.7,
+      3.3,
+      3.1
+     ],
+     "radius_of_gyration_nm": 2.2
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Plasma membrane calcium-transporting ATPase 1",
+     "copies": 1,
+     "sequence_length": 1274,
+     "residues_modelled_per_copy": 911.0,
+     "modelled_share": 0.715,
+     "atoms_per_modelled_residue": 7.51
+    },
+    {
+     "entity": "2",
+     "description": "Neuroplastin",
+     "copies": 1,
+     "sequence_length": 282,
+     "residues_modelled_per_copy": 127.0,
+     "modelled_share": 0.45,
+     "atoms_per_modelled_residue": 7.83
+    }
+   ]
+  }
+ }
+}
