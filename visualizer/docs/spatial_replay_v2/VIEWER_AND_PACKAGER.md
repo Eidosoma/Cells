@@ -5814,7 +5814,7 @@ field and every swimmer, and on the cards at the left of every view.
 2. **The box under the pointer is outlined by its rim.** An outline is a hull of the shape drawn by its far side a
    few pixels wider behind it (section 15); an opaque shape hides all of it but the rim. A see-through shape writes no
    depth, so its hull showed through the whole of it: hovered, a box about the medium laid the ink over everything it
-   holds, and the picture "turned all blue". A see-through shape's hull is now drawn after everything else, after a
+   holds, the whole of it blue. A see-through shape's hull is now drawn after everything else, after a
    mask of the shape's own near side that writes the depth alone (`spatial_outline.js`, GLASS_VERTEX, GLASS_ORDER):
    inside the shape's outline the hull lies behind the mask, so only the rim shows, as an opaque shape's does. Seen
    from inside the shape (the eye within its box), neither is drawn: a shape has no outline to show from within. The

@@ -2218,7 +2218,7 @@ test("the playhead has a side, steps along saved samples through an event's left
     shown = shown.map((was, n) => was + (judged[n] - was) * (1 - Math.exp(-(ms / 1000) / SHARP.fade)));
     near(played.arms.map((arm) => arm.scene.sharp.get("shaft-frame")), shown, 1e-9);
   }
-  // Steady whatever the frames' lengths (the owner's 0.01 that blinked while a cloud lengthened some frames): frames of
+  // Steady whatever the frames' lengths (at 0.01 the threads blinked while a cloud lengthened some frames): frames of
   // 1/64 s and 1/16 s in turn, 32 of them, take drag-2's shaft (0.0796 and 0.318 of a turn a drawn frame, either side of
   // the line at a half) across no line and back: at most one crossing of a half by each shaft (drag-1's fade into its
   // swept form) and no frame's change more than the fade allows in its time (1 - exp(-dt / SHARP.fade)). Planted: the

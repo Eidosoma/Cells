@@ -83,8 +83,8 @@ const SHEATH_GLASS = 0.18;
  * How a thread too fast to be followed is drawn, by strength (section 19.13): `thread`, the least share of its own opacity
  * it is drawn with at its angle at that instant, and `shell`, how opaque the faint shell it turns in is where the line of
  * sight grazes it. `held` is the strength the view draws; the others are kept for a picture beside it. As before 13
- * December 2026 (0.4 and 0.18), the bundle at true speed read as a solid shape behind a swimmer; a whisper of motion is
- * the look asked for.
+ * December 2026 (0.4 and 0.18), the bundle at true speed read as a solid shape behind a swimmer; drawn as a whisper, it
+ * reads as motion behind the cell.
  */
 export const FAST = Object.freeze({
   before: Object.freeze({ thread: 0.4, shell: SHEATH_GLASS }),
