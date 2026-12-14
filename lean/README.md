@@ -6,23 +6,27 @@ Browse Cells engine laws by scientific topic. Each claim links its Lean proofs, 
 
 <!-- generated: claims-index -->
 
-Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [37 of 37 operators](COVERAGE.md#registered-operators).
+Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [38 of 38 operators](COVERAGE.md#registered-operators).
 
 | Category | Registered laws with proof | Claims with proof | Numerical checks | Claims with biological evidence |
 | --- | ---: | ---: | --- | ---: |
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 17 of 17 | 17 checked | 16 |
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 19 of 19 | 18 checked · 1 open | 19 |
-| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 25 of 25 | 23 checked · 1 failed · 1 open | 19 |
+| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 26 of 26 | 25 checked · 1 failed | 20 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 49 checked · 1 failed · 1 open | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 38 of 38 | 35 checked · 2 failed · 1 open | 27 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 42 of 42 | 40 checked · 2 failed | 29 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 4 of 4 | 3 checked · 1 open | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 63 of 166 claims. Across 93 comparisons, two independent studies support the stated assumption in 49 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 66 of 171 claims. Across 97 comparisons, two independent studies support the stated assumption in 51 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
 Each category opens its detailed claim table on GitHub. The counts describe the registry at this revision. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
+
+With all outside voltages fixed and positive capacitance at every free cell, the diagonal capacitor solve gives the unique solution of the full charge equations. A test with a free outside node shows why that condition matters. Forcing the shortcut missed by 31.25 mV. Cells selected the full solve. [Proof and assumptions](claims/grounded-capacitor.md) · [Voltage and charge checks](PROGRESS.md#grounded-capacitor)
+
+On D505, two equal daughters matched the continued parent’s stocks and cumulative reaction extents exactly. Doubling one daughter’s passive multiplier raised their total passive rate by 50% without changing affinity. Five independently located reaction-rate zeros closed two passive cycles. In the wash replay, release from occupied sites raised free ligand about 50-fold in 10 ms after complete liquid replacement. [Division replay](PROGRESS.md#d505-division) · [Cycle results](PROGRESS.md#passive-cycle-roots) · [Wash results](PROGRESS.md#division-and-wash) · [Sibling measurements](WET_LAB_EVIDENCE.md#pair-division-concentration-inheritance) · [Surface and intracellular label](WET_LAB_EVIDENCE.md#pair-wash-transferrin-pools)
 
 FR-89’s public saturable reaction law is declared inside the local species reaction operator. Its proof covers flux direction, equilibrium and dissipation across all eight affinity shares. After D499, both extreme-rate controls pass on CPU. The rate returns zero at equilibrium and the spectral check accepts the valid step. Independent rabbit-muscle measurements give equilibrium ratios of 0.298 and 0.300. The Wave 2 claims also cover finite-reservoir conservation and force-free motor power. [FR-89 proof and original failures](PROGRESS.md#fr89-saturable-kinetics) · [Repair and replay](PROGRESS.md#fr89-landed-replay) · [Paired equilibrium measurements](WET_LAB_EVIDENCE.md#pair-saturable-pgi-haldane-equilibrium) · [Reservoir face balance](claims/reservoir-face-balance.md) · [Force-free resistance](claims/force-free-shaft-resistance.md)
 
@@ -42,7 +46,11 @@ The finite-field exchange proof accounts for heat when a changed staging volume 
 
 On the published multi-port engine, two opposing transfers restored the shared 1 fmol voxel and released 0.337166 pJ at 310 K. All 32 ordinary and 12 trace-stock heat observations passed. All six three-port allocations matched across declaration orders. At the exact positive endpoint of 3 × 2⁻⁵⁵ fmol, both two-port orders refused and rolled back. [Landed replay](PROGRESS.md#fr84-landed-multiport) · [Allocation and conservation](claims/overlapping-field-exchange.md) · [Heat balance](claims/overlapping-field-heat.md) · [Experimental scope](WET_LAB_EVIDENCE.md#pair-overlapping-donors-field-budget)
 
-At a division boundary count the grid once. During an exchange subtract pending uptake from the cell and grid total. The neutral operator closed exactly over six prescribed steps in NumPy and compiled CPU JAX. Lean also covers a change of active ports at division. The combined division run and increment-grid implementation remain open. [Moving-port inventory](claims/moving-port-inventory.md) · [Increment arithmetic and rounding](claims/field-increment.md)
+At a division boundary count the grid once. During an exchange subtract pending uptake from the cell and grid total. The published increment grid preserved a 2⁻⁴⁰ fmol transfer over a 55,000 fmol background and matched all 17 signed energy references in each backend. A combined run with division and changing active ports remains open. [Moving-port inventory](claims/moving-port-inventory.md) · [Increment arithmetic and rounding](claims/field-increment.md)
+
+Both growth time grids recovered the same dilution work on D503 and D505. Rod heat and spherical electrical work matched fixed-charge predictions. Fixed radius fits steady elongation better than early widening. [Growth proof](claims/cell-growth-accounting.md) · [Growth results](PROGRESS.md#d503-growth) · [Rod widths](WET_LAB_EVIDENCE.md#pair-rod-width-growth-phase)
+
+On D505, NumPy and four compiled CPU JAX modes agreed on all 60 growth decisions and all 60 voxel volume fractions. Both storage modes accepted equality at 3/32 and refused one ULP above 10%. An optimization barrier preserved division when the compiler knew the voxel volume. [Proof](claims/growth-voxel-limit.md) · [D505 replay](PROGRESS.md#d505-growth) · [D503 failure and compiler controls](PROGRESS.md#d503-voxel-limit)
 
 When mixing conserves total ligand and buffer, Lean proves that equilibration of the chemical forms can only lower or preserve their ideal free energy. Eight cases passed across 22 NumPy and compiled CPU observations. Two independent labs measured ionization enthalpy and equilibrium constants. A direct measurement of the free-energy loss for a complete mixing event remains open. [Proof and replay](claims/buffered-field-mixing-heat.md) · [Paired experimental evidence](WET_LAB_EVIDENCE.md#pair-buffered-field-mixing-energy)
 
@@ -67,6 +75,8 @@ FR-38 follows a producer’s RNA through cell replacement. Lean bounds the origi
 ## Biological evidence
 
 Each row in the paired wet-lab register names the assumption, what each study measured and whether the groups collected independent data. The Cells replay column records what the law predicts for the shared observable, including fitted or missing inputs. The work lists show which claims have measurements ready to pair and which still need a second dataset. [Paired evidence](WET_LAB_EVIDENCE.md) · [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) · [Claims awaiting paired review](WET_LAB_EVIDENCE.md#awaiting-paired-review)
+
+Two independent labs measured net taurine loss from red cells recovering from swelling. Both measured amount per dry mass, so water uptake alone cannot explain the decline. Separate production and loss rates remain open. [Flounder and trout measurements](WET_LAB_EVIDENCE.md#pair-fish-taurine-recovery) · [Amount and water calculation](PROGRESS.md#fish-taurine-loss)
 
 A red-beet proton pump stopped producing measurable current near −147 mV. Using its reported fuel energy and one proton per ATP from a separate assay, Cells predicts −171.66 mV. The paper gives no uncertainty for that endpoint. [Charged and neutral cargo proof, replay and measurement](claims/atp-cargo-stall.md)
 
@@ -292,13 +302,16 @@ cells_python=${CELLS_PYTHON:-python}
 <details>
 <summary>Commands for individual comparisons</summary>
 
-Replay the reaction kinetics, the signed grid and reservoir transfers, or the force-free resistance reduction.
+Replay the reaction kinetics, symmetric division, signed grid and reservoir transfers, grounded capacitor voltages or force-free resistance reduction.
 
 ```bash
+"$cells_python" -B checks/passive_cycles.py
+"$cells_python" -B checks/reaction_division.py
 "$cells_python" -B checks/saturable_reaction.py
 "$cells_python" -B checks/saturable_reaction_range.py
 "$cells_python" -B checks/saturable_reaction_range.py --composite
 "$cells_python" -B checks/reservoir_faces.py
+"$cells_python" -B checks/grounded_capacitor.py
 "$cells_python" -B checks/grand_resistance.py
 ```
 
@@ -309,14 +322,14 @@ Run the connected-assembly traversal or replay CaV1.2 peak currents through each
 "$cells_python" -B checks/cav12_availability.py
 ```
 
-Replay the seven finite-field exchange cases and nine nearest-voxel depletion controls. The default exact-endpoint check exits 1. The float64 admission and rollback check exits 0 on the landed engine. [Endpoint details](PROGRESS.md#landed-field-depletion)
+Replay the seven finite-field exchange cases and nine nearest-voxel depletion controls. The default exact-endpoint check exits 1. The float64 admission and rollback check exits 0 on the landed engine. [Endpoint details](PROGRESS.md#d502-total-depletion)
 
 ```bash
 "$cells_python" -B checks/continuum_field_exchange.py
 "$cells_python" -B checks/continuum_field_exchange.py --fp64-boundary
 ```
 
-The shared-voxel driver runs six exact reference cases. On the published Phase 2a engine, `--port-order` checks the public admission decision, grid, named debits and three-port allocation and exits 0. The default also scores exact endpoint recovery and exits 1 on the deep-depletion control. Both engine modes exit 2 on revisions predating multi-port exchange.
+The shared-voxel driver runs six exact reference cases. On the published Phase 2a engine, `--port-order` checks the public admission decision, grid, named debits and three-port allocation and exits 0. The default also scores exact endpoint recovery and exits 1. Both orders refuse the deep-depletion control. The mixed-exchange result differs by one ULP across backends. [Total-storage results](PROGRESS.md#d502-total-depletion) Both engine modes exit 2 on revisions predating multi-port exchange.
 
 ```bash
 "$cells_python" -B checks/overlapping_field_exchange.py --reference-only
@@ -324,11 +337,21 @@ The shared-voxel driver runs six exact reference cases. On the published Phase 2
 "$cells_python" -B checks/overlapping_field_exchange.py
 ```
 
-Check the sign of pending uptake with the published field operator, then compare the proposed increment arithmetic against 100-digit endpoint energies. The second command reports the two near-unit sign discrepancies alongside the centered calculation. [Results](PROGRESS.md#moving-port-inventory)
+The growth driver checks geometry, electrical energy and dilution work. The separate volume-limit check runs NumPy and four CPU JAX variants with different inputs held fixed during compilation. It exits 0 on D505 and reproduces the [failure on D503](PROGRESS.md#d503-voxel-limit). [Growth and volume-limit replay](PROGRESS.md#d505-growth)
+
+```bash
+"$cells_python" -B checks/cell_growth_accounting.py
+"$cells_python" -B checks/cell_growth_accounting.py --voxel-cap
+```
+
+Replay the [published grid, buffered water and wash checks](PROGRESS.md#d502-replays). The second command keeps the original split-log sign failures as controls. The third checks the repaired grid and the initial frame in each storage mode.
 
 ```bash
 "$cells_python" -B checks/moving_port_inventory.py
 "$cells_python" -B checks/field_increment.py
+"$cells_python" -B checks/field_increment_native.py
+"$cells_python" -B checks/volume_gauge.py
+"$cells_python" -B checks/wash_uptake.py
 ```
 
 The heat replay compares six controls with an independent free-energy ledger. The respiratory replay checks both compiled laws and converts the oxidase measurements to outward equivalents per O₂. [Heat results](PROGRESS.md#fr84-shared-heat) · [Respiratory results](PROGRESS.md#fr82-respiratory-quinone)

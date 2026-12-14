@@ -169,6 +169,28 @@ theorem half_to_full_loss :
   refine ⟨?_, unshared_target _ _, by norm_num⟩
   convert h using 2 <;> norm_num
 
+/-- Unit volume and unit initial amount. A log residual of minus the signed
+change flips the sign no matter how small that change is. This implication
+assumes the residual and does not model a particular logarithm implementation. -/
+theorem unit_slope_error {d : ℝ} (hp : 0 < 1 + d) (hd : d ≠ 0) :
+    0 < relative (1 + d) 1 ∧ d * (-d) + relative (1 + d) 1 < 0 := by
+  have hn : 1 + d ≠ 1 := by simpa using hd
+  have hl := mul_lt_mul_of_pos_left (Real.log_lt_sub_one_of_pos hp hn) hp
+  have hm := unit_minimum zero_lt_one hp hn
+  rw [relative_expand (-1) hp zero_lt_one]
+  simp only [ideal, Real.log_one] at hm ⊢
+  constructor <;> linarith
+
+/-- Starting at exactly one, all decompositions with baseline between
+half and twice the volume fit the broader centered-log test. -/
+theorem centered_at_unit {base inc vol : ℝ} (hv : 0 < vol)
+    (lo : vol / 2 ≤ base) (hi : base ≤ 2 * vol) (unit : base + inc = vol) :
+    |inc| ≤ vol ∧ (base - vol) + inc = 0 ∧
+      Real.log (1 + ((base - vol) + inc) / vol) = 0 := by
+  have hz : (base - vol) + inc = 0 := by linarith
+  refine ⟨abs_le.mpr ⟨by linarith, by linarith⟩, hz, ?_⟩
+  simp [hz]
+
 end
 
 end CellsProofs.Tissue.FieldIncrement

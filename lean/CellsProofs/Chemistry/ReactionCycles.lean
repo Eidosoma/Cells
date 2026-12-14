@@ -1,4 +1,5 @@
 import Mathlib.Data.Matrix.Mul
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-! # Equilibrium constants around passive reaction cycles
@@ -60,6 +61,21 @@ theorem cycle_energy_one_offset [DecidableEq Reaction] (net : Matrix Species Rea
     (∑ r, (standardEnergy net mu r + if r = route then offset else 0) * extent r) =
       offset * extent route := by
   simp [add_mul, Finset.sum_add_distrib, cycle_energy_sum net mu extent closed, ite_mul]
+
+/-- Propagate independent bounds on the extracted log quotients to the
+signed log product. Bounds on each extraction are hypotheses. -/
+theorem log_cycle_bound (net : Matrix Species Reaction ℤ) (mu : Species → ℝ)
+    (extent : Reaction → ℝ) (closed : net.map (Int.castRingHom ℝ) *ᵥ extent = 0)
+    (q tol : Reaction → ℝ) (h : ∀ r, |q r + standardEnergy net mu r| ≤ tol r) :
+    |∑ r, q r * extent r| ≤ ∑ r, tol r * |extent r| := by
+  have same : (∑ r, (q r + standardEnergy net mu r) * extent r) =
+      ∑ r, q r * extent r := by
+    simp only [add_mul, Finset.sum_add_distrib, cycle_energy_sum net mu extent closed, add_zero]
+  rw [← same]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum ?_)
+  intro r _
+  rw [abs_mul]
+  exact mul_le_mul_of_nonneg_right (h r) (abs_nonneg _)
 
 /-- Repeated estimates for the same reaction admit one energy exactly when every
 lower endpoint is below or equal to every upper endpoint. Touching bands are allowed. -/

@@ -1,0 +1,31 @@
+{
+  "dataset_id": "fugelli1986_flounder_taurine@1",
+  "citation": "Fugelli and Thoroed (1986), Fig. 1 and abstract",
+  "doi": "10.1113/jphysiol.1986.sp016077",
+  "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC1182718/",
+  "figure": "https://cdn.ncbi.nlm.nih.gov/pmc/blobs/41ae/1182718/61c36d281fd1/jphysiol00553-0265.png",
+  "locator": "Fig. 1, p. 248. Squares show water relative to the normal medium. Circles show taurine per g dry cells. Filled markers denote controls. The abstract gives the net loss.",
+  "context": "Flounder erythrocytes in a sodium medium after a decrease from 330 to 255 mOsm. Both media contained 113 mM sodium.",
+  "uncertainty": "Three fish, means with SD. The endpoint values and SDs are approximate figure readings. No error for the reported net loss or covariance between the two readouts is supplied in Fig. 1.",
+  "assessment": "The cells lost 33 µmol taurine per g dry cells. At 240 min the graph shows about 34 µmol/g remaining and water near 106% of control. The decline in amount rules out dilution alone. Gross transport rates are unresolved.",
+  "bath_mOsm": [
+    330,
+    255
+  ],
+  "sodium_mM": 113,
+  "n_fish": 3,
+  "net_loss_umol_per_g_dry_cells": 33,
+  "figure_estimates": {
+    "control_taurine_umol_per_g_dry_cells": 67,
+    "endpoint_min": 240,
+    "endpoint_taurine_umol_per_g_dry_cells": {
+      "mean": 34,
+      "sd": 4
+    },
+    "endpoint_water_percent_of_control": {
+      "mean": 106,
+      "sd": 2
+    }
+  },
+  "scope": "The ratio (34/67)/1.06 uses rounded means. It is a derived estimate relative to the control, with no independent concentration measurement. The plotted water maximum occurs after the osmotic step. The ideal osmometer peak is a calculation."
+}

@@ -1,5 +1,133 @@
 # Cells proof comparisons
 
+<a id="d505-growth"></a>
+
+## 14 December 2026 · Growth at the voxel limit on D505
+
+The [published engine](https://github.com/Eidosoma/Cells/commit/6c43294ddd3bea7546c95227ff7fa4fbc21b6987) takes the largest assigned volume first. On JAX an optimization barrier keeps the compiler from replacing division by a constant with multiplication by its rounded reciprocal. The [volume-limit replay](checks/cell_growth_accounting.py) with `--voxel-cap` passed all 60 decisions and all 60 reported fractions against the exact ratios of the stored inputs, rounded once for the fraction comparison. NumPy and each of the [four CPU JAX modes](#d503-voxel-limit) accepted six proposals and refused six. In both total and increment storage, equality at 3/32 passed and one ULP above 0.10 failed as required.
+
+Every refusal restored every state field byte for byte. Both host and native checks accepted every returned state. The unprotected scalar control still misclassified four of twelve proposals in each of the three modes with a constant denominator. This resolves the [D503 failure](#d503-voxel-limit) for these operator half-steps. The [eight growth checks](#d503-growth) and [five buffered volumes](checks/volume_gauge.py) reproduced their D503 outputs byte for byte.
+
+<a id="d505-division"></a>
+
+## 14 December 2026 · Reactions across symmetric division on D505
+
+The [FR-90 replay](checks/reaction_division.py) on [D505](https://github.com/Eidosoma/Cells/commit/6c43294ddd3bea7546c95227ff7fa4fbc21b6987) reproduced the [development comparison](#division-and-wash) byte for byte. After four reaction half-steps of 0.5 ms, a single equal-volume split preserved concentrations and passive affinity. On the next half-step the summed live daughter stocks and cumulative extents including the retired parent matched the continued parent exactly in NumPy and compiled CPU JAX. The summed passive rate matched the parent and the driven rate differed by one ULP. Doubling one daughter’s passive multiplier gave exactly 1.5 times the parent rate with unchanged affinity. The [proof](claims/reaction-division.md) states the assumptions behind this comparison. The [sibling measurements](WET_LAB_EVIDENCE.md#pair-division-concentration-inheritance) do not measure these reaction rates.
+
+The [passive-cycle replay](checks/passive_cycles.py) reproduced the [earlier 30 roots and 12 products](#passive-cycle-roots) byte for byte after the D504 exponential guard and FR-90 activity masks. The largest product error was 3.33 × 10⁻¹⁶. The [D504 regression](https://github.com/Eidosoma/Cells/blob/6c43294ddd3bea7546c95227ff7fa4fbc21b6987/tests/unit/test_species_reactions.py#L1129) also passed for driven routes at ±1400 RT and disabled passive routes.
+
+<a id="d503-growth"></a>
+
+## 13 December 2026 · Published growth accounting
+
+On [Cells D503](https://github.com/Eidosoma/Cells/commit/084d8e720b901e74f87246e7f79a8c4b8728bfbc), the [growth comparison](checks/cell_growth_accounting.py) passed all four cases in NumPy and all four in compiled CPU JAX. At 1 pL and 282 fmol the 32 × 1 s and 2 × 16 s grids both gained 2⁻⁴⁹ pL and booked −1.291770288687572 × 10⁻¹² pJ. Both matched the fixed-stock reference and the separately evaluated endpoint gauge. The NumPy composite energy residual was zero on both grids. The [original fine grid](#cell-growth-accounting) had booked zero work.
+
+At fixed charge, rod expansion released 1.94995 × 10⁻⁵ pJ of heat and spherical expansion booked −0.00120322 pJ of electrical work. The largest absolute host composite residual across the four cases was 6.30 × 10⁻¹⁵ pJ. The [buffered water checks](checks/volume_gauge.py) reproduced the [five D502 volumes](#d502-replays) byte for byte. The [geometry and work proof](claims/cell-growth-accounting.md) uses exact arithmetic.
+
+<a id="d503-voxel-limit"></a>
+
+## 13 December 2026 · One rounding step changes growth admission
+
+The [growth driver](checks/cell_growth_accounting.py) with `--voxel-cap` exits 1 on [D503](https://github.com/Eidosoma/Cells/commit/084d8e720b901e74f87246e7f79a8c4b8728bfbc). It binds one cell and a single nearest-voxel port in a 2 × 2 × 2 grid. The initial cell volume is the proposed volume below minus 2⁻²¹ pL. A 2⁻¹¹ s growth half-step adds that difference. Each test scores the exact ratio of the binary64 input volumes against the declared limit. The directly rounded quotient preserves the exact decision in all cases.
+
+| Limit | Voxel spacing (m) | Proposed cell volume (pL) | Direct fraction and NumPy decision | Compiled CPU JAX fraction and decision |
+| --- | --- | --- | --- | --- |
+| 3/32 | 2⁻¹⁸ | 0.005204170427930421 | 0.09375, accept | 0.09375000000000001, refuse |
+| 0.10 | 3.2 × 10⁻⁶ | 0.0032768000000000003 | 0.10000000000000002, refuse | 0.1, accept |
+
+Total and increment storage gave the same two discrepancies. At the 0.10 limit the accepted JAX state passed the compiled growth validity check and failed that same check on the host. All refusals preserved the input field bytes. Halving the proposed gain or multiplying it by 1.5 gave the expected decisions throughout. Each of the four CPU JAX modes passed 8/12 admission checks. These are operator half-steps. Whether a complete run would publish an over-limit state remains open.
+
+The compiled CPU program for `max_voxel_volume_fraction` in JAX 0.11.1 took the reciprocal of the common voxel volume, multiplied the eight entries, then took their maximum. [Lean proves that taking the maximum before division is equivalent](claims/growth-voxel-limit.md) for equal positive voxel volumes over the reals.
+
+The driver scores the decision and the reported fraction separately. Each mode has 12 cases, from two storage modes, two limits and three step sizes. The reference divides the exact rational values of the stored binary64 volumes, then rounds once for the fraction comparison. The fraction, growth half-step and state checks compile separately. Combining them in one JIT call changed the old runtime decisions and masked the original failures.
+
+| Inputs fixed during compilation | D503 decisions and state checks | D503 fractions matching direct division | Plain scalar division decisions |
+| --- | ---: | ---: | ---: |
+| NumPy reference execution | 12/12 | 12/12 | 12/12 |
+| None | 8/12 | 2/12 | 12/12 |
+| Parameters | 8/12 | 2/12 | 8/12 |
+| All except state | 8/12 | 2/12 | 8/12 |
+| All | 8/12 | 2/12 | 8/12 |
+
+The plain scalar control takes the maximum first. When JAX knew the denominator at compile time, CPU instructions for the 3/32 case still multiplied by a reciprocal. This gave 0.09375000000000001. In a separate development check, placing an optimization barrier on the scalar denominator retained a division and gave 0.09375. The candidate matched all 60 decisions and reported fractions, and the eight ordinary growth results were unchanged. The [D505 replay](#d505-growth) confirmed the repair on the published engine.
+
+<a id="grounded-capacitor"></a>
+
+## 13 December 2026 · Grounded capacitor refresh
+
+The [Lean proof](CellsProofs/Tissue/GroundedCapacitor.lean) starts with the patch incidence matrix. Every patch has a held outside endpoint, and every free cell has positive active capacitance. Then the largest absolute matrix entry equals the largest diagonal entry, even when a held node supplies that maximum. Removing the held nodes leaves a diagonal free block. Lean proves the square-root factorization and the unique voltage correction for the full system with prescribed boundary voltages.
+
+The [driver](checks/grounded_capacitor.py) ran the field refresh and capacitor solve from [Cells f4996e40f](https://github.com/Eidosoma/Cells/commit/f4996e40fa39f083cf7c1632dd6acda6863bd80c) in NumPy and compiled CPU JAX with float64. It formed a separate incidence product, removed the fixed rows and columns and solved the unscaled charge equations directly. The four layouts had parallel patches with shared grounds, 33 grounded cells, the same 66 nodes with five cells deactivated, and a free outside node. Each layout also received a 62.5 mV shift at the linear solver boundary. The parsed gauge references were zero.
+
+Across the eight zero-reference solves the maximum voltage discrepancy was below 1.39 × 10⁻¹⁷ V. The largest charge residual was below 1.01 × 10⁻²⁸ C. All eight shifted solves matched within 2.78 × 10⁻¹⁷ V. The voltage and charge thresholds were 128 times float64 epsilon times the respective maximum absolute reference value.
+
+With a free outside node the forced diagonal approximation missed by 31.25 mV. Cells marked the shortcut ineligible and the dense solution passed. Both backends rejected an uncovered active cell and a negative patch whose parallel patch kept the total positive. These controls test the refreshed arrays and linear solve. The proof does not establish floating-point equality, dynamic admission for arbitrary topologies or the time cost of constructing the full matrix.
+
+<a id="fish-taurine-loss"></a>
+
+## 13 December 2026 · Net taurine loss during swelling
+
+[Fugelli and Thoroed, Fig. 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC1182718/) followed flounder red cells after a 330 to 255 mOsm step. Taurine content fell by 33 µmol/g dry cells. At 240 min water was still about 106% of control. The plotted group means imply a concentration ratio of roughly (34/67)/1.06 ≈ 0.48, compared with 1/1.06 ≈ 0.94 for dilution alone. These are calculations from the same measurements. [Values and reading limits](checks/data/fugelli1986_flounder_taurine.json)
+
+[Guizouarn et al., Fig. 1 and Table 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC2269780/) found a 42.97 ± 1.87 µmol/g dry solids loss in the trout sodium bath during the first hour. This is the [existing trout series](checks/data/guizouarn2000_water_solutes.json). The two laboratories agree on net loss. Different species, starting points and observation windows preclude a common rate from these endpoints. Neither amount series identifies gross production and loss separately. [Turnover assumptions](#fr65-swelling-turnover)
+
+<a id="d502-replays"></a>
+
+## 13 December 2026 · Published grid, water and wash checks
+
+All five drivers passed on [Cells f4996e40f](https://github.com/Eidosoma/Cells/commit/f4996e40fa39f083cf7c1632dd6acda6863bd80c) in NumPy and compiled CPU JAX with float64. The recorder check runs on the host. These are operator and arithmetic checks on prescribed inputs.
+
+- [Grid increments](checks/field_increment_native.py) matched the 100-digit reference in 17 of 17 signed energy cases per backend within 10⁻¹³ relative error. All six moving-port steps retained the 2⁻⁴⁰ fmol transfer over a 55,000 fmol baseline and had zero energy residual. The recorder wrote the initial frame for both total and increment storage.
+- [Arithmetic control](checks/field_increment.py) matched all seven references per backend with centering. Removing centering still reversed the two near-unit signs in the control. The published grid uses centering in this range. [Original discrepancy](#field-increment)
+- [Total storage](checks/moving_port_inventory.py) reproduced the [six-step ledger](#moving-port-inventory) with a 0.25 fmol grid loss. Reversing the pending-uptake sign deliberately gave errors of +0.25 and −0.125 fmol.
+- [Buffered work and pressure](checks/volume_gauge.py) matched independent 100-digit mixture calculations at five volumes from 0.5 to 2 pL. Maximum absolute errors were 8.89 × 10⁻¹⁶ pJ and 1.82 × 10⁻¹² Pa or less. The derivative of work agreed with negative osmotic pressure after conversion. Area factors of 1, 1.25 and 2 gave the same conductance factors. The [growth operator](#d503-growth) was published in D503.
+- [Wash and uptake](checks/wash_uptake.py) reproduced the [three-event series](#division-and-wash) below. The largest difference from the independent stage calculation was 3.08 × 10⁻¹⁷ fmol. After full replacement, release from occupied sites raised free ligand about 50-fold in 10 ms.
+
+<a id="d502-total-depletion"></a>
+
+## 13 December 2026 · Total storage near depletion
+
+The two strict endpoint comparisons still exit 1 on [Cells f4996e40f](https://github.com/Eidosoma/Cells/commit/f4996e40fa39f083cf7c1632dd6acda6863bd80c). They prescribe endpoints on the total-storage path. The [increment checks](#d502-replays) exercise a separate representation. Whether unforced trajectories reach these prescribed endpoints remains open.
+
+- [One port](checks/continuum_field_exchange.py) passed seven ordinary cases. In nine depletion cases the finite stage energy matched the 70-digit reference, and the admission decision and stored stock followed the float64 debit. Three recovered the exact target. Five refused and restored the input state byte for byte. Starting from 1 + 2⁻⁵² fmol with a target of 2⁻⁵³ fmol, rounding the debit left 2⁻⁵² fmol, twice the target. [Previous replay](#landed-field-depletion)
+- [Shared voxel](checks/overlapping_field_exchange.py) reproduced the [December 9 result](#fr84-landed-multiport) byte for byte. Changing port order preserved the decision, grid and named debits within each backend. With 0.60 and 0.35 fmol endpoints, NumPy returned 0.95 fmol and compiled CPU JAX returned 0.9500000000000001 fmol, one ULP higher. At 3 × 2⁻⁵⁵ fmol exact remainder both orders in both backends refused and restored the state. All six three-port orders produced the expected rounded allocation.
+
+<a id="passive-cycle-roots"></a>
+
+## 13 December 2026 · Five computed flux zeros on two passive cycles
+
+[Cells ab4b3e59a](https://github.com/Eidosoma/Cells/commit/ab4b3e59a84fd97b29ffb099a7f23c6e35d39615) exposes forward and reverse reaction terms determined by shared species potentials. The [driver](checks/passive_cycles.py) binds a finite cell with no transport faces. It finds the product activity that zeros each route’s net rate separately, keeping reactant activities fixed. It never supplies a shared equilibrium state. The measured values here are computed rate zeros in a synthetic network.
+
+In order, the routes are A ⇌ B, 2B ⇌ C, 2A ⇌ C, C ⇌ D and A + B ⇌ D. [Lean](checks/chemistry/PassiveCycle.lean) checks the signed traversals (2, 1, −1, 0, 0) and (−1, 0, 1, 1, −1) against all four species and rejects the first path with its third sign flipped. [The general result](claims/passive-reaction-cycles.md) applies to arbitrary shared potentials.
+
+- Bisect each log activity quotient over [−8, 8] for 56 iterations. Require flux and affinity to change sign across the extracted root at offsets ±2⁻²⁰. Compare each root with the negative standard reaction energy divided by RT computed separately at 80-digit precision.
+- For each route use a log tolerance of 64ε (1 + |ΔG°/RT|), with ε = 2⁻⁵². The sum weighted by absolute traversal counts bounds the signed log residual under those per-route assumptions. Test the direct product separately with the same numerical allowance. This is a float64 regression criterion.
+- NumPy and compiled CPU JAX passed all 30 root checks and 12 products. Across standard concentrations of 0.125, 4 and 1 mM the largest log-root error was 2.23 × 10⁻¹⁶ or less. The largest product error from one was 3.33 × 10⁻¹⁶. Subtracting 1/16 from just the first extracted log quotient shifted the two products to 0.882497 and 1.064494. Both failed closure in every case.
+
+The experiment tests the rate kernel. [Independent measurements of a complete cycle](WET_LAB_EVIDENCE.md#pair-atp-hydrolysis-route-closure) remain open.
+
+The same published revision passed the [five reference interval checks](checks/thermodynamic_reference_intervals.py). Both orderings of the conflicting triplet and the two incompatible extremes alone were rejected. The touching point at 0 and the overlap [0.25, 1] RT were accepted. This repeats the [9 December controls](#landed-reference-intervals) after the shared proof module changed.
+
+<a id="division-and-wash"></a>
+
+## 13 December 2026 · Chemistry across division and repeated washes
+
+The wash series passed on [published Cells](#d502-replays). The division results below came from a development branch and were reproduced on [published D505](#d505-division). Both comparisons use NumPy and compiled CPU JAX with float64.
+
+**Symmetric division.** [The driver](checks/reaction_division.py) lets a mother react before splitting, then compares the same reaction half-step on the continued mother and the two daughters. With common controls the summed daughter rates for A + B ⇌ C and driven 2A → C were 0.606106 and 0.446697 fmol/s. In both backends the largest stock and cumulative extent differences were zero. This counts only live stocks while retaining past extents on retired slots. Doubling the second daughter’s passive multiplier raised the instantaneous total to 1.5 times the parent rate without changing affinity. [Lean](claims/reaction-division.md) separates this rate condition from equality of the later stocks.
+
+[Sister-cell fluorescence measurements](WET_LAB_EVIDENCE.md#pair-division-concentration-inheritance) indicate why equal concentrations need to be an explicit assumption. One study normalizes by the two daughters’ totals, and the other finds a pole-age dependence. Neither measures simultaneous mother and daughter reaction rates at matched volumes.
+
+**Surface binding and uptake.** [The driver](checks/wash_uptake.py) replaces 75%, 100% and 90% of a 100 pL well at 20, 50 and 80 ms. After each event and site half-step it compares the native pools with an independent evaluation of the same three-stage update. The [inventory proof](claims/wash-uptake.md) counts ligand in the well, on sites, inside the cell and removed, minus the supply. The largest absolute inventory residual was 2.60 × 10⁻¹⁷ fmol or less. Capacity closed exactly. Site fields and cell stocks stayed byte-identical through each event.
+
+| Time | Free ligand immediately after wash (fmol) | Free ligand 10 ms later (fmol) |
+| --- | ---: | ---: |
+| 20 ms | 0.0498882 | 0.0502314 |
+| 50 ms | 0.0000100 | 0.0005035 |
+| 80 ms | 0.0001502 | 0.0005742 |
+
+The full wash leaves about 0.02536 fmol bound. Net release raises free ligand roughly 50-fold from the immediate post-wash value in 10 ms. A later reading alone cannot establish incomplete replacement. [Two transferrin studies](WET_LAB_EVIDENCE.md#pair-wash-transferrin-pools) distinguish surface from intracellular label after washing. Their timing, surface treatments and recycling prevent a quantitative test of this immediate event. [Study values and uncertainty](checks/data/division_and_wash.json)
+
 <a id="fr89-landed-replay"></a>
 
 ## 12 December 2026 · FR-89 float64 repair on published Cells
@@ -29,9 +157,28 @@ On [published Cells 3e5d73939](https://github.com/Eidosoma/Cells/commit/3e5d7393
 
 In separate zero-transfer kernel calls, one port, two disjoint ports and two coincident ports each left two 2 fmol voxels intact. Including the copies would give 6, 8 and 6 fmol. These calls exercise the accounting on each side of an activation. An integrated division event with changing active ports and matched experimental measurements remain open. [Replay](checks/moving_port_inventory.py)
 
+<a id="cell-growth-accounting"></a>
+
+## 13 December 2026 · Stored volumes, growth and grid increments
+
+The [growth proofs](claims/cell-growth-accounting.md) separate geometry, capacitor loss, osmotic pressure and work. At fixed stocks the energy differences telescope when adjacent steps use the same stored endpoint. With reactions, evaluate the volume correction at the current stocks. A bound ligand contributes to the energy but shares an osmotic particle with its site.
+
+**Growth replay.** On the repaired development branch, both time grids booked −1.291770288687572 × 10⁻¹² pJ with zero host composite residual. The [published replay](#d503-growth) confirmed the repair. The [published checks](#d502-replays) cover the grid repairs, buffered water and area scaling.
+
+**Original controls and failures**
+
+- [Growth](checks/cell_growth_accounting.py) starts at 1 pL with 282 fmol ideal solute at 310.15 K and adds 2⁻⁵⁴ pL/s for 32 s. Two 16 s half-steps booked −1.292 × 10⁻¹² pJ. Thirty-two 1 s half-steps booked zero despite the same 2⁻⁴⁹ pL gain. A host composite run accepted the fine grid with a −1.292 × 10⁻¹² pJ residual. The gauge recovered the expected work on both grids using volumes reconstructed from cumulative increments. The rod and sphere controls also checked area and capacitor accounting.
+- [Buffered volume](checks/volume_gauge.py) matched independent 100-digit mixture energies and pressures at five volumes from 0.5 to 2 pL. The derivative of work matched negative osmotic pressure after unit conversion. Hydraulic conductance scaled with area at factors 1, 1.25 and 2.
+- [Increment storage](checks/field_increment_native.py) preserved a 2⁻⁴⁰ fmol transfer over six steps as ports shared and separated on a 55,000 fmol background. All measured operator energy residuals were zero. A separate host recorder check failed at the initial frame because it requested a total-stock field absent in increment mode. Total storage recorded normally.
+- [Signed stage energy](claims/field-increment.md) passed the seven earlier controls. With a 1 pL voxel, a baseline of 173/256 fmol and an initial increment of 83/256 fmol, the next larger increment gave ΔF/RT of −1.54 × 10⁻³³ fmol against +1.54 × 10⁻³³. Each backend reversed four signs in ten selected near-unit cases. The wider centered log below matched all 17 references within 10⁻¹³ relative error per backend. The discrepancy was in the energy helper. No negative heat was observed.
+
+**Rod geometry.** [Taheri-Araghi et al., Fig. S4A and the accompanying table](https://jun.ucsd.edu/files/publications/Sizecontrol_CurrBiol.pdf#page=14) report a fitted width change of −0.026 µm over a steady glucose cycle. [Shi et al., Fig. 1d](https://www.nature.com/articles/s41467-021-22092-5#Fig1) tracked 146 cells leaving stationary phase. From minute 1 to 15 mean width increased 10.3% while mean length increased 0.6%. Fixed radius is a useful approximation for steady elongation and misses early widening. Both studies measure dimensions. Inferring both area and volume from those outlines cannot independently test their relation. [Measurements and workbook rows](checks/data/rod_growth_geometry.json) · [Paired evidence](WET_LAB_EVIDENCE.md#pair-rod-width-growth-phase)
+
 <a id="field-increment"></a>
 
 ## 11 December 2026 · Increment storage and a near-unit concentration control
+
+On 13 December, all seven centered arithmetic controls passed again on published Cells `ab4b3e59a` in both backends. The original split formula still missed two signs per backend. The [published grid replay](#d502-replays) checks the repaired helper separately.
 
 [Lean](CellsProofs/Tissue/FieldIncrement.lean) proves the exact relation between a sampled increment and a partitioned stock, both return formulas and the signed ideal free-energy difference at the effective volume. The logarithm uses the full positive stock when the baseline is zero or the increment exceeds half the baseline in magnitude. Mask both arguments in the unused split branch before evaluating it. With a baseline of 4 and increment of −3.5, replacing only the denominator with 1 causes an invalid `log1p` even when the correct branch is selected. Storing the target directly separates it from rounding of the booked difference. A previous increment of −27,500 fmol and target of 10⁻¹² fmol give a booked difference of 27,500 fmol in binary64. Adding it back gives zero. Lean proves the loss for nearest rounding at spacing 2⁻³⁸ fmol and bounds the error of a single booked difference by half a spacing.
 
@@ -42,7 +189,7 @@ In separate zero-transfer kernel calls, one port, two disjoint ports and two coi
 | 15/16 and 1/16 | up | +9.63 × 10⁻³⁵ | −9.63 × 10⁻³⁵ | +9.63 × 10⁻³⁵ |
 | 13/16 and 3/16 | down | +3.85 × 10⁻³⁴ | −3.85 × 10⁻³⁴ | +3.85 × 10⁻³⁴ |
 
-Here the rounded terms in `log(B/V) + log1p(d/B)` leave a small residual. On the small-increment branch with `V/2 ≤ B ≤ 2V` and `|(B − V) + d| ≤ V/2`, we also tested the equivalent `log1p(((B − V) + d)/V)` in the same numerical units. It restored the positive sign in both backends. These results apply to a signed stage term in the proposed arithmetic. The increment-grid operator and its full energy ledger await implementation.
+Here the rounded terms in `log(B/V) + log1p(d/B)` leave a small residual. On the small-increment branch with `V/2 ≤ B ≤ 2V` and `|(B − V) + d| ≤ V/2`, we also tested the equivalent `log1p(((B − V) + d)/V)` in the same numerical units. It restored the positive sign in both backends. These results apply to a signed stage term in the proposed arithmetic. The [published operator check](#d502-replays) covers the signed stage energy and a six-step sealed grid.
 
 <a id="fr84-reservoir-solvability"></a>
 

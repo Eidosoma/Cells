@@ -1,0 +1,62 @@
+{
+  "kaiser2018_siblings@1": {
+    "citation": "Kaiser et al. (2018)",
+    "doi": "10.1038/s41467-017-02505-0",
+    "locator": "Fig. 9b and Methods on partitioning at birth.",
+    "context": "E. coli in glucose after LacZ–GFP production stopped. Birth sizes use fitted length trajectories. Birth fluorescence is estimated with a decay correction.",
+    "sibling_pairs": 357,
+    "pearson_r": 0.44,
+    "uncertainty": "357 pairs. No confidence interval for this correlation in the reported comparison.",
+    "assessment": "The Pearson correlation between the sisters’ relative size and fluorescence shares was 0.44. Normalization by the sibling totals leaves mother-to-daughter recovery untested."
+  },
+  "shi2020_pole_pairs@1": {
+    "citation": "Shi et al. (2020)",
+    "doi": "10.1098/rspb.2020.0569",
+    "locator": "Fig. 3b, new-pole to old-pole daughter fluorescence ratio by mother class.",
+    "context": "E. coli expressing soluble GFP. The comparison separates mothers by inherited pole age.",
+    "new_mothers": {
+      "ratio": 1.04,
+      "sem": 0.008,
+      "pairs": 177
+    },
+    "old_mothers": {
+      "ratio": 1.12,
+      "sem": 0.009,
+      "pairs": 178
+    },
+    "uncertainty": "Mean ± SEM in 177 and 178 pairs from new and old mothers respectively.",
+    "assessment": "The ratio was 1.04 ± 0.008 for new mothers and 1.12 ± 0.009 for old mothers. Fluorescence asymmetry limits the use of exact proportional inheritance for a reporter."
+  },
+  "ghosh1995_surface_chase@1": {
+    "citation": "Ghosh and Maxfield (1995)",
+    "doi": "10.1083/jcb.128.4.549",
+    "locator": "Fig. 3, terminal surface strip and intracellular radioactivity.",
+    "context": "Labelled transferrin in HEp2 cells after an acidic surface wash and neutral rinse. The figure caption and Methods differ on labelling time (1 and 2 hours).",
+    "time_min": [
+      0,
+      5
+    ],
+    "approx_surface_percent_of_cell_label": [
+      2,
+      5
+    ],
+    "experiments": 4,
+    "uncertainty": "Four experiments, SEM bars. Fractions are approximate.",
+    "assessment": "Surface label rose from about 2% of remaining cell-associated label at chase start to 5% by 5 min. Intracellular label persisted. An acid strip can itself release bound ligand."
+  },
+  "zhang2012_tf_chase@1": {
+    "citation": "Zhang et al. (2012)",
+    "doi": "10.1186/1472-6750-12-92",
+    "locator": "Fig. 5A–B, native human transferrin and adjoining Results.",
+    "context": "Caco-2 cells after a 1 h pulse, a cold wash and 1 h of chase with excess unlabelled transferrin.",
+    "chase_min": 60,
+    "approx_percent_of_initially_endocytosed_label": {
+      "surface": 35,
+      "internal": 35,
+      "chase_medium": 30
+    },
+    "n": 3,
+    "uncertainty": "Means with SD bars, n = 3. The approximate fractions use the rounded text. The medium includes both intact and degraded label.",
+    "assessment": "Of the initially endocytosed label, about 35% was on the surface, 35% intracellular and 30% in chase medium. That medium excludes the original wash effluent."
+  }
+}

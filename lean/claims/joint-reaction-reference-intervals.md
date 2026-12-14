@@ -12,7 +12,7 @@ A nonempty finite family of estimates of one reaction free energy admits a commo
 
 **Proved**
 
-- [CellsProofs.Chemistry.ReactionCycles.common_reference_iff](../CellsProofs/Chemistry/ReactionCycles.lean#L66)
+- [CellsProofs.Chemistry.ReactionCycles.common_reference_iff](../CellsProofs/Chemistry/ReactionCycles.lean#L82)
 
 Proof sources [Mathlib maximum of a function on a finite nonempty set, specialized to the lower endpoints](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Max.lean#L507)
 
@@ -24,9 +24,9 @@ Uses [Passive equilibrium constants multiply to one around a closed reaction cyc
 
 **Engine** `cells.model.resolved_pump_composite@1`
 
-[Joint feasibility over rational coefficients](https://github.com/Eidosoma/Cells/blob/de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c/src/cells/registry/thermodynamic_consistency.py#L239) · [Public audit of parsed reaction references](https://github.com/Eidosoma/Cells/blob/de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c/src/cells/registry/thermodynamic_consistency.py#L1002) · [Species and reaction fixture](https://github.com/Eidosoma/Cells/blob/de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c/validation/tissue/species_reactions_fixtures.py#L50) · [Common interval characterization](https://github.com/Eidosoma/Cells/blob/2272788cefaa8e57b9ebcc0acf861fe1e19724e0/lean/CellsProofs/Chemistry/ReactionCycles.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/2272788cefaa8e57b9ebcc0acf861fe1e19724e0/lean/checks/thermodynamic_reference_intervals.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/2272788cefaa8e57b9ebcc0acf861fe1e19724e0/lean/PROGRESS.md#landed-reference-intervals)
+[Joint feasibility over rational coefficients](https://github.com/Eidosoma/Cells/blob/ab4b3e59a84fd97b29ffb099a7f23c6e35d39615/src/cells/registry/thermodynamic_consistency.py#L235) · [Public audit of parsed reaction references](https://github.com/Eidosoma/Cells/blob/ab4b3e59a84fd97b29ffb099a7f23c6e35d39615/src/cells/registry/thermodynamic_consistency.py#L1006) · [Species and reaction fixture](https://github.com/Eidosoma/Cells/blob/ab4b3e59a84fd97b29ffb099a7f23c6e35d39615/validation/tissue/species_reactions_fixtures.py#L50) · [Common interval characterization](https://github.com/Eidosoma/Cells/blob/277fe42e51906c81938ea02c54d57fc6f320b7a6/lean/CellsProofs/Chemistry/ReactionCycles.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/277fe42e51906c81938ea02c54d57fc6f320b7a6/lean/checks/thermodynamic_reference_intervals.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/277fe42e51906c81938ea02c54d57fc6f320b7a6/lean/PROGRESS.md#passive-cycle-roots)
 
-[Tested engine de9bfe8a617f](https://github.com/Eidosoma/Cells/commit/de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c) · [Evidence checkpoint 2272788cefaa](https://github.com/Eidosoma/Cells/commit/2272788cefaa8e57b9ebcc0acf861fe1e19724e0)
+[Tested engine ab4b3e59a84f](https://github.com/Eidosoma/Cells/commit/ab4b3e59a84fd97b29ffb099a7f23c6e35d39615) · [Evidence checkpoint 277fe42e5190](https://github.com/Eidosoma/Cells/commit/277fe42e51906c81938ea02c54d57fc6f320b7a6)
 
 ## Biological evidence
 

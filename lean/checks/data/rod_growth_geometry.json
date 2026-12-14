@@ -1,0 +1,39 @@
+{
+  "taheri2015_glucose_width@1": {
+    "citation": "Taheri-Araghi et al. (2015)",
+    "doi": "10.1016/j.cub.2014.12.009",
+    "supplement": "https://jun.ucsd.edu/files/publications/Sizecontrol_CurrBiol.pdf#page=14",
+    "locator": "Supplementary Fig. S4A and accompanying printed Table SII, glucose row.",
+    "context": "E. coli SJ202 (NCM3722 derivative), steady growth in glucose, 37 °C.",
+    "width_change_from_birth_to_division_um": -0.026,
+    "width_cv_percent": 5.03,
+    "uncertainty": "The width CV is 5.03%. No confidence interval is given for the fitted width change.",
+    "assessment": "The fitted mean width change over a cycle is −0.026 µm. Constant radius approximates this steady elongation regime."
+  },
+  "shi2021_outgrowth_width@1": {
+    "citation": "Shi et al. (2021)",
+    "doi": "10.1038/s41467-021-22092-5",
+    "source_data": "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-021-22092-5/MediaObjects/41467_2021_22092_MOESM5_ESM.xlsx",
+    "locator": "Fig. 1d, Source Data workbook, sheet Figure 1d, rows 4 and 18. Columns B–D give time, width and SD, F–H give time, length and SD.",
+    "context": "E. coli MG1655 leaving stationary phase on fresh LB agarose. Times refer to the recorded series.",
+    "cells": 146,
+    "measurements": [
+      {
+        "time_min": 1,
+        "width_um": 0.934348578,
+        "width_sd_um": 0.039516158,
+        "length_um": 2.061996484,
+        "length_sd_um": 0.304211352
+      },
+      {
+        "time_min": 15,
+        "width_um": 1.030575156,
+        "width_sd_um": 0.067333697,
+        "length_um": 2.075123752,
+        "length_sd_um": 0.361492896
+      }
+    ],
+    "uncertainty": "Mean ± SD across 146 tracked cells. The endpoint SDs do not determine the uncertainty of a paired change.",
+    "assessment": "From 1 to 15 minutes mean width rose from 0.934 to 1.031 µm (+10.3%) while mean length went from 2.062 to 2.075 µm. Fixed radius misses this widening."
+  }
+}
