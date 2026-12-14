@@ -49,7 +49,9 @@ every record, base64 arrays) and `tools/adapt_run.py` (one adapter for each expe
 - Rule 6: invented numbers carry "Invented numbers · no run of Cells' engine" on the picture and in the legend.
   Every synthetic fixture shown in the viewer carries it.
 - Rule 11: illustration carries "Illustration: not a run". A shape drawn for context with no state behind it
-  carries it.
+  carries it. In the replay, since 13 December 2026, its sense is said as "An illustration, not recorded by the run"
+  (and of a body drawn by the viewer's model, that its form is the model's and its places and motion the run's:
+  section 9), so that no reader takes the replay itself to be no run.
 - Rule 13: a machine's motion is illustration from papers until Cells models the machine; then its run's numbers
   replace the papers'. A recorded phase is such a run.
 - A lens's code names no species and no model (`tests/species_levels.test.mjs`). The v2 view is generic by this
@@ -5449,15 +5451,19 @@ picture of a thread too fast to follow (at 0.001 they were steadily the first, a
    0.005 of it), never switched in one frame, about half a second from one picture to the other: from sharp at a pause (a pause and a jump draw sharp at once, as before), so that the threads fade into their
    swept forms as play begins; a part seen again after it was left unread starts at its judgement. After: in 300 frames
    at 0.01 with the water, no thread changed side (each steadily in its own forms, as at 0.001); at 0.1 each thread
-   faded into the picture of a thread too fast to follow (116 changes of side among the 95 threads in the 300 frames).
+   faded into the picture of a thread too fast to follow (102 changes of side among the 95 threads in the 300 frames,
+   measured again on the tree as committed, with the fade of 0.12 s).
 3. **The whisper** (`rod_bacterium.js`, FAST). At true speed the bundle read as a solid shape behind a swimmer: each
    thread drawn at its angle at that instant at least 0.4 of its own opacity, inside a shell 0.18 opaque where the line
    of sight grazes it. It is now a whisper of motion: the thread at least a tenth of its opacity, the shell 0.06; the
    strength of before and a lighter one (0.22 and 0.11) are kept for a picture beside it (`setFast`). What a thread too
    fast to follow is drawn as is unchanged otherwise: nothing says a turning the run does not record, the change from
    followed to too fast does not jump (its share and its shell's change with the sharpness), a press meets the thread by
-   the room its helix turns in, and a thread chosen, under the pointer or kept in the middle is drawn no fainter than 0.4,
-   so that it is still found.
+   the room its helix turns in, and a thread the outline lights in its ink (chosen, under the pointer or marked by an
+   entry, where it is thinner on the screen than the outline's band) is drawn no fainter than 0.4, so that it is still
+   found; a wider one keeps the others' share and is outlined by its hull. A part kept in the middle and not chosen is
+   drawn as the others are: measured on the full tank at 15 s, the first thread of `swimmer-5` chosen drew at 0.4 from
+   the whole box and near it, and kept in the middle alone at 0.1.
 4. **Rows.** The browser check's frames stated at a speed (the models and pages parts) are now a second of frames, each a
    sixtieth of a second played at that speed, past the fade (planted, as before: a frame stated at true speed read as
    followed); the bodies part's count of a playing frame's draws plays forty frames before it counts, past the fade, and
@@ -5649,6 +5655,14 @@ most.
 All three ways and today's slice, level surface and plain volume stay one choice away; an opening's `drawn: volume`
 takes this rule; the page's address may name a way (`way=wakes`, `food`, `eaten`).
 
+**The bounds, as built** (13 December 2026, with the water of 20.10, whose power this rule now gives): at least three
+quarters of the first saved row at least half that row's most starts full (the 4th power); any other field's water
+follows the 2nd power, and the legend says it starts as a ramp where at least a quarter is so high and as a patch below
+(`WATER.opening`). A level rising evenly across the box has about half of it high and, at the 4th power, its low end
+was all but clear. Read by the view's own rule from the demonstration packages: the full tank 1.00 (full), the long
+box 0.92 (full, read at level 2), the wide tank 1.00 (full, at level 2), the gradient 0.50 (a ramp, at level 1), the
+patch 0.04 (a patch); `field-grid` at 128 cells an axis, 0.53, now a ramp.
+
 ### 20.7 The look
 
 Chosen by eye, on candidates shown to the lead before the rest is built (20.9): a cloud with depth to the eye, lit by
@@ -5700,8 +5714,10 @@ the even fog stays one choice away (the power 0, below). Wakes and Eaten (20.4) 
    used, the water at the 4th power is 32% as opaque, so that what is eaten clears.
 3. **The power, by how the field starts** (the opening rule of 20.6, which now gives the power). From the epoch's first
    saved row, read once at the reader's coarsest level (a rule of the picture, said in the legend): a field whose most is
-   nothing, or with at least half its cells at least half that row's most, starts full and its water follows the 4th
-   power; one high over less than half its box starts as a patch, at the 2nd (`WATER.powers`). That row is asked of the
+   nothing, or with at least three quarters of its cells at least half that row's most, starts full and its water
+   follows the 4th power; any other follows the 2nd (`WATER.powers`), said to start as a ramp where at least a quarter
+   of its cells are so high and as a patch below that (`WATER.opening`; until 13 December 2026 the line was at a half,
+   and a level rising evenly across the box, half of it high, opened at the 4th power, its low end all but clear). That row is asked of the
    run's whole check right after the playhead's own rows, and read once the check holds it; until then the volume draws
    the look of loading, said. A row that cannot be read leaves the 4th power, said. The visitor may set the power on the
    card ("Water": by how the field starts, the 4th, 2nd or 1st power, or even) and in the address (`power=0` to `8`).
@@ -5727,13 +5743,15 @@ the even fog stays one choice away (the power 0, below). Wakes and Eaten (20.4) 
 7. **The legend's lines.** "The water is drawn as opaque as its level to the power 4, its level a value's share of the
    scale's most, so that where it is used it clears: where a quarter is gone it is 32% as opaque. The power is the view's
    own for a field that starts full: 100% of its first saved row is at least half that row's most (read at level 0, a
-   rule of the picture); the picture's own, no amount." (or the visitor's, or a patch's), and the line of item 5.
+   rule of the picture); the picture's own, no amount." (or the visitor's, or a ramp's: "… for a field that starts as a
+   ramp: 50% of its first saved row …", or a patch's), and the line of item 5.
 8. **No hole blended in.** The march reads the slice's own smooth rule (19.11), which never lends a cell's stand-in to
    its neighbours: where a cell has no value the place takes the cell's own, or none. The two-number textures of 20.7
    (amount times validity and validity, blended by the card's filter and divided) are a measure of cost, and come with
    the march's costs (20.8).
-9. **Rows.** Node: the opening rule (full, patch, nothing, a row of no value, cells with no value not counted; planted:
-   the share's bound at a quarter), thin water's ends, the volume waiting for the rule, the scale's amber, the power from
+9. **Rows.** Node: the opening rule (full, a ramp of a third, an even ramp, a patch of a tenth, nothing, a row of no
+   value, cells with no value not counted; planted: the full bound put back at a half, which opens the even ramp at the
+   4th power), the legend's "as a ramp" and "as a patch", thin water's ends, the volume waiting for the rule, the scale's amber, the power from
    the card and the address and back, the legend's words, and the first saved row asked right after the playhead's.
    Browser (the grids part, on the whole picture's medium): the first saved row asked, read, and the power drawn by; two
    pictures at rest the same (planted: a picture changing at each draw); close up thinner and less over a body (planted:
@@ -5805,7 +5823,8 @@ middle", under the events and what the run models) on the tank, inside a box of 
    on a phone every value stands under its words, and the card takes the phone's width (at most 380 pixels). The words
    of a few values were made short for that, the whole words kept as the option's title: "The viewer's model of E.
    coli" (its whole name in the legend's note), "As their motors turn" and "Rigid", "Water that clears" and "Eaten, as
-   recorded", "The view's own" and "Level to the power 2", "Smooth: the picture's own" and "Each cell as saved",
+   recorded", "The view's own" (with how the field starts once its first row is read, by section 20.10's opening
+   rule: "The view's own, full", ", as a ramp" or ", as a patch") and "Level to the power 2", "Smooth: the picture's own" and "Each cell as saved",
    "Saved values at level 0", "By size and budget", "The last stretch", "The last seconds". What every choice does,
    and the word each keeps in the page's address, are as they were.
 2. **How the field is drawn** stays three checkboxes, "Slice", "Level surface" and "Volume", since the ways combine
@@ -5837,15 +5856,18 @@ middle", under the events and what the run models) on the tank, inside a box of 
 5. **The card's head** holds the experiment's name to two lines at most (the whole name in the first fold, and as the
    title's own title for a pointer's rest: `viewer.js`, `card`), with the subjects' line under it.
 6. **The column's foot.** The legend's blocks held at a wide column's foot (section 21) covered the card's lower
-   choices: at 813 pixels the colour bar, the key "Illustration: not a run" and an example's note took the window from
-   572 pixels down. The note now leaves the foot where it says only what stands in view elsewhere: that the numbers are
+   choices: at 813 pixels the colour bar, the model's key (then "Illustration: not a run", now "an illustration of the
+   form, not recorded by the run": section 9) and an example's note took the window from 572 pixels down. The note now leaves the foot where it says only what stands in view elsewhere: that the numbers are
    invented (the page's stamp and the picture's own words), that the model is an illustration and whose (the key held in
    view, and the picture), and that the run's own shapes are a press away (the card's "Drawn as"); it lies in its place
    at the legend's end. A note that says a mark standing nowhere else in view stays held (`held`, `spatial_legend.js`;
    `is-held`, `legend.js`; `liftCards`, `viewer.js`): a guess where the convention bound the run, the schematic mounts
    and where the model put the feet (section 9), a level or beads shown, and a path (section 10). The colour bar's block
-   stays held (section 19.12: what the picture is now, under the scale's title), and so does the key that an
-   illustration is not a run (section 9: the model's key read whole without scrolling, in both themes and on a phone).
+   stays held (section 19.12: what the picture is now, under the scale's title), and so does the model's key, that its
+   form is an illustration, not recorded by the run (section 9: the model's key read whole without scrolling, in both
+   themes and on a phone). With section 21's bound, one rule: the colour bar's block always held; the keys held in view;
+   a note only where it is held; together at most six tenths of the column, given in that order (`liftCards`). Its rows
+   (section 21's) hold a note marked as an example's and held for the row.
 7. **Measured after** (every fold closed, 1440 by 813, the column at its head): the card's whole height on the full tank
    931 pixels (11,987 before), its choices from 215 pixels ("Look from") to 625 (the foot of "Keep in the middle"), every
    one in the window above the blocks held at the column's foot (from 669); the patch 931 (9,734), its choices to 625;
@@ -5888,7 +5910,7 @@ field and every swimmer, and on the cards at the left of every view.
 2. **The box under the pointer is outlined by its rim.** An outline is a hull of the shape drawn by its far side a
    few pixels wider behind it (section 15); an opaque shape hides all of it but the rim. A see-through shape writes no
    depth, so its hull showed through the whole of it: hovered, a box about the medium laid the ink over everything it
-   holds, and the picture "turned all blue". A see-through shape's hull is now drawn after everything else, after a
+   holds, the whole of it blue. A see-through shape's hull is now drawn after everything else, after a
    mask of the shape's own near side that writes the depth alone (`spatial_outline.js`, GLASS_VERTEX, GLASS_ORDER):
    inside the shape's outline the hull lies behind the mask, so only the rim shows, as an opaque shape's does. Seen
    from inside the shape (the eye within its box), neither is drawn: a shape has no outline to show from within. The
@@ -5911,7 +5933,14 @@ field and every swimmer, and on the cards at the left of every view.
    it says a mark standing nowhere else in view); the rest of the legend scrolls with the card. For that the legend's box
    reaches up behind the card (`--cards-lift`, the card's height and the gap, set by the viewer as the card's height
    changes), its look drawn from its own first line down; scrolled to the column's end, the block stands in its place
-   under the card and covers none of it. On a phone the legend folds to its toggle with the line on it, as before.
+   under the card and covers none of it. What is pinned at the foot is together at most six tenths of the column's
+   height (`PINNED_MOST`), given to the colour bar first, then to the keys held in view, then to the example's note; a
+   block that would pass it stays in its place in the legend and scrolls with it. Measured at 1440 by 813 (a column of
+   605 pixels), the five demonstration packages pin all three, 268 pixels; at 1440 by 600 (392), the bar and the key,
+   147, the note scrolling with the legend; `medium-boxed`'s note of 1,304 pixels scrolls at both. (Until 13
+   December 2026 nothing bounded it: on `medium-boxed`, opened as its package suggests at 1440 by 813, the note of an
+   example's words, all its field's words in one, was 1,304 pixels tall in a column of 605, and pinned at the foot it
+   covered the card at every scroll.) On a phone the legend folds to its toggle with the line on it, as before.
 4. **The replay's bar clears the column.** The view's card (268 pixels) may now stand at the column's foot beside the
    bar, which began at 268 pixels; in a wide window the bar now begins at 300, past the column and its scroll bar, in
    every layout: as opened, with the charts open, with a part's panel open, and with both, down to 761 pixels.
@@ -5921,6 +5950,10 @@ field and every swimmer, and on the cards at the left of every view.
    opened as a visitor opens it, its field drawn as a volume): every body's middle on the screen gives its body, the box
    only where nothing else lies (planted: the box taking every press it meets); the box hovered changes a rim's few
    pixels (planted: no mask). The pages part: the card and the legend one column, nothing scrolling inside it, the colour bar
-   in view at the column's head and in its place at its end (planted: the card held to a height of its own); the grids
+   in view at the column's head and in its place at its end (planted: the card held to a height of its own), a note of
+   0.55 of the column in its place with the colour bar pinned in view, and one taller than the column likewise with the
+   card's head met at the column's head (the legend's last note marked as an example's for the row, since that
+   package's holds none there; planted: the long note pinned at the foot as before, and the note pinned before the bar,
+   the bar let go); the grids
    part's rows of the line under the field's scale, in view, unchanged; the bar's play button wholly seen and pressable in the four layouts, wide and
    at 761 pixels, with the column at its head and at its foot (planted: the bar at 268 pixels).

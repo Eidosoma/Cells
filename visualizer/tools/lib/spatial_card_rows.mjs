@@ -69,11 +69,11 @@ export async function cardRows(t) {
 
   // ---- 1b. What an example's note said at the column's foot stands in view elsewhere (section 20.12, point 6): the picture's
   // words that the numbers are invented and that the bodies are an illustration, the page's stamp, and the key held in view
-  // that an illustration is not a run, each drawn in the window.
+  // that the form is an illustration, not recorded by the run, each drawn in the window.
   const elsewhere = () =>
     evaluate(`(() => {
       const root = ${ROOT_}, shown = (el) => { if (!el || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false; const box = el.getBoundingClientRect(); return !el.classList.contains("is-off") && box.width > 0 && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth; };
-      const label = [...root.querySelectorAll(".label-example")].find((el) => /^Invented numbers/.test(el.textContent)), model = [...root.querySelectorAll(".label-model, .label-example")].find((el) => el.textContent.startsWith("Illustration: not a run")), key = [...root.querySelectorAll("cells-legend .legend-item.is-held")].find((el) => el.textContent.startsWith("Illustration: not a run")), stamp = root.querySelector(".stamp");
+      const label = [...root.querySelectorAll(".label-example")].find((el) => /^Invented numbers/.test(el.textContent)), model = [...root.querySelectorAll(".label-model")].find((el) => /an illustration/.test(el.textContent)), key = [...root.querySelectorAll("cells-legend .legend-item.is-held")].find((el) => /an illustration of the form, not recorded by the run/.test(el.textContent)), stamp = root.querySelector(".stamp");
       const note = root.querySelector("cells-legend .legend-note.is-marked");
       return { invented: shown(label), model: shown(model), key: shown(key), stamp: shown(stamp) && /invented numbers/i.test(stamp.textContent), noteLetGo: Boolean(note) && !note.classList.contains("is-held") };
     })()`);

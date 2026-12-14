@@ -883,6 +883,55 @@ try {
     await atRest();
     const freed = await column();
     check("a planted fault is caught: the card held to a height of its own, scrolling inside itself above the legend", !asOne(capped) && capped.card && asOne(freed), JSON.stringify({ capped, freed }));
+    // What is pinned at the column's foot is at most PINNED_MOST of its height, given to the colour bar and the keys held
+    // in view before an example's note (viewer.js, liftCards): a note of 0.55 of the column's height, which with the bar
+    // would pass it, stands in its place in the legend while the bar stays pinned in view; one taller than the column
+    // likewise, and the card's head is still met at the column's head. Planted: the long note pinned at the foot as
+    // before, over the card; the note pinned before the bar, the bar let go. This package's legend holds no such note
+    // here: its last note is marked as one for the row (or one is made), and let go after it. The note is held for the row
+    // too (`is-held`: one that says a mark standing nowhere else in view, section 20.12, point 6), since a note not held is
+    // never pinned.
+    const longNote = (share, plant = "") => evaluate(`(async () => {
+      const v = ${VIEWER}, root = v.shadowRoot, column = root.querySelector(".cards-left"), body = v.legend.querySelector(".legend-body"), bar = v.legend.querySelector(".legend-scale-block");
+      let note = v.legend.querySelector(".legend-note.is-marked"), marked = false, made = false;
+      if (!note) {
+        note = [...v.legend.querySelectorAll(".legend-note")].pop() ?? null;
+        if (note) {
+          note.classList.add("is-marked");
+          marked = true;
+        } else if (body) {
+          note = Object.assign(document.createElement("div"), { className: "legend-note legend-note-plain is-marked" });
+          body.append(note);
+          made = true;
+        }
+      }
+      if (!note || !bar) return { note: Boolean(note), bar: Boolean(bar) };
+      const held = !note.classList.contains("is-held");
+      if (held) note.classList.add("is-held");
+      const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      note.style.minHeight = Math.ceil(${share} * column.offsetHeight) + 6 + "px";
+      v.liftCards();
+      ${plant}
+      column.scrollTop = 0;
+      await frame();
+      const c = column.getBoundingClientRect(), card = v.viewCard.getBoundingClientRect(), b = bar.getBoundingClientRect(), hit = root.elementFromPoint(card.left + 40, Math.max(c.top, card.top) + 24);
+      const found = { note: true, bar: true, tall: note.offsetHeight > column.offsetHeight, met: Boolean(hit && v.viewCard.contains(hit)), position: getComputedStyle(note).position, barSeen: b.top >= c.top - 0.5 && b.bottom <= c.bottom + 0.5, barPosition: getComputedStyle(bar).position };
+      Object.assign(note.style, { minHeight: "", position: "" });
+      bar.style.position = "";
+      if (held) note.classList.remove("is-held");
+      if (marked) note.classList.remove("is-marked");
+      if (made) note.remove();
+      v.liftCards();
+      await frame();
+      return { ...found, marked, made };
+    })()`);
+    const halfFound = await longNote(0.55), longFound = await longNote(1.5);
+    const longPlanted = await longNote(1.5, 'note.style.position = "";'), orderPlanted = await longNote(0.55, 'note.style.position = ""; bar.style.position = "static";');
+    check("a note of an example's words yields to the colour bar and the keys held in view: at 0.55 of the column's height it stands in its place in the legend and the bar stays pinned in view; taller than the column, likewise, and the card's head is met at the column's head", halfFound.note && halfFound.bar && !halfFound.tall && halfFound.position === "static" && halfFound.barPosition === "sticky" && halfFound.barSeen && longFound.tall && longFound.met && longFound.position === "static" && longFound.barSeen, JSON.stringify({ halfFound, longFound }));
+    check("a planted fault is caught: a note taller than the column pinned at its foot as before, over the card", longPlanted.note && longPlanted.tall && !longPlanted.met && longPlanted.position === "sticky", JSON.stringify(longPlanted));
+    // (Caught as the row above would catch it: the bar no longer held, or out of view. With the experiments card's choices
+    // first and its long words folded, section 20.12, the card is short, and a bar let go stands in its place under it.)
+    check("a planted fault is caught: the note pinned before the colour bar, the bar let go out of view", orderPlanted.note && orderPlanted.position === "sticky" && !(orderPlanted.barPosition === "sticky" && orderPlanted.barSeen), JSON.stringify(orderPlanted));
     // The replay's bar clears the left column in every layout a wide window has: as opened, with the charts open, with a
     // part's panel open, and with both, at this window's size and at the narrowest that is still wide (761 pixels; at 760
     // and under the page takes the phone's layout): its play button wholly seen, inside the bar, right of the column, and

@@ -337,7 +337,7 @@ export class SpatialCard {
         "select",
         { class: "run-select", "aria-label": "Drawn as", onchange: (event) => view.setBody(event.target.value || null) },
         h("option", { value: "", selected: !view.bodies.id }, `The run's own recorded shapes`),
-        ...choices.map((choice) => h("option", { value: choice.id, selected: view.bodies.id === choice.id, disabled: !choice.offered, title: choice.why ? `This run cannot be drawn with it: ${choice.why}.` : `The viewer's model of ${choice.label}: an illustration, moved as the run recorded` }, `The viewer's model of ${short(choice)}${choice.offered ? "" : ": does not fit this run"}`))
+        ...choices.map((choice) => h("option", { value: choice.id, selected: view.bodies.id === choice.id, disabled: !choice.offered, title: choice.why ? `This run cannot be drawn with it: ${choice.why}.` : `The viewer's model of ${choice.label}: an illustration of the form, not recorded by the run` }, `The viewer's model of ${short(choice)}${choice.offered ? "" : ": does not fit this run"}`))
       )
     ), this.threadsControl(), view.bodies.id ? h("p", { class: "sp-drawn-says" }, "An illustration, moved by the run's recorded pose and angles. The legend says what is the run's.") : null, refused];
   }
@@ -568,10 +568,13 @@ export class SpatialCard {
     // more of the run's length unit; below, from a twentieth of it to fifty times, in twentieths (a chamber of microns in nm).
     const own = gridded && fields.drawn.has("volume") ? fields.opacityFor(first) : 0.1, fine = own < 0.002;
     const opacity = gridded && fields.drawn.has("volume") ? [slider("Opacity", "sp-field-opacity", { min: fine ? own / 20 : 0.001, max: fine ? own * 50 : 0.5, step: fine ? own / 20 : 0.001, value: fields.opacity ?? own, words: (value) => `${number(value)} each ${unit}: the picture's own`, set: (value, settled) => view.setFieldOpacity(value, settled) })] : [];
-    // The water's power (section 20.10): how opaque it is by its level, the view's own by how the field starts, or the visitor's.
+    // The water's power (section 20.10): how opaque it is by its level, the view's own by how the field starts (the opening
+    // rule: full, as a ramp or as a patch, once its first saved row is read), or the visitor's.
+    const opening = view.arms.map((arm) => fields.of(arm)?.opening).find((one) => one?.status === "read") ?? null;
+    const starts = { full: "full", ramp: "as a ramp", patch: "as a patch", nothing: "at nothing" }[opening?.starts] ?? null;
     const eating = fields.way === "eaten" && fields.eatenOffered();
     const power = gridded && fields.drawn.has("volume") && !eating
-      ? h("label", { class: "sp-choice sp-field-power" }, h("span", {}, "Water"), h("select", { class: "run-select", "aria-label": "How opaque the water is by its level", onchange: (event) => view.setFieldPower(event.target.value === "" ? null : Number(event.target.value)) }, h("option", { value: "", selected: fields.power === null, title: "By how the field starts: the view's own" }, "The view's own"), ...[4, 2, 1, 0].map((p) => h("option", { value: String(p), selected: fields.power === p, title: p === 0 ? "Even: every value as opaque" : `As its level to the power ${p}` }, p === 0 ? "Even" : `Level to the power ${p}`))))
+      ? h("label", { class: "sp-choice sp-field-power" }, h("span", {}, "Water"), h("select", { class: "run-select", "aria-label": "How opaque the water is by its level", onchange: (event) => view.setFieldPower(event.target.value === "" ? null : Number(event.target.value)) }, h("option", { value: "", selected: fields.power === null, title: `By how the field starts: the view's own${starts ? ` (it starts ${starts})` : ""}` }, `The view's own${starts ? `, ${starts}` : ""}`), ...[4, 2, 1, 0].map((p) => h("option", { value: String(p), selected: fields.power === p, title: p === 0 ? "Even: every value as opaque" : `As its level to the power ${p}` }, p === 0 ? "Even" : `Level to the power ${p}`))))
       : null;
     // How the volume is drawn (sections 20.10, 20.11): water that clears, or Eaten, as recorded, where the run records the
     // field's exchange; Eaten's stretch: the last seconds before the playhead (its length the visitor's), or the whole run so far.
