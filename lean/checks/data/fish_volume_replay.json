@@ -1,0 +1,21 @@
+{
+  "description": "Additional baselines for the two registered fish datasets. These are the same experiments, not additional studies.",
+  "flounder": {
+    "dataset_id": "fugelli1986_flounder_taurine@1",
+    "doi": "10.1113/jphysiol.1986.sp016077",
+    "locator": "Fig. 1, p. 248, first open circle and square. Approximate graphical means from three fish, after the hypotonic step. The time of the first open point is not used.",
+    "early_taurine_umol_per_g_dry_cells": 59,
+    "early_water_percent_of_control": 122
+  },
+  "trout": {
+    "dataset_id": "guizouarn2000_trout_water_solutes@1",
+    "doi": "10.1111/j.1469-7793.2000.t01-1-00147.x",
+    "locator": "Sodium arm only. Fig. 1 caption gives the initial taurine concentration, Results on Fig. 1A give the rounded swelling factor, and the discussion of Fig. 3A gives swollen water and chloride per g dry solids. Table 1 supplies the later changes.",
+    "pre_shock_taurine_mM": [52.9, 2.0],
+    "swollen_to_pre_shock_volume": 1.36,
+    "swollen_water_g_per_g_dry_cells": 2.36,
+    "swollen_chloride_umol_per_g_dry_cells": 115,
+    "endpoint_min": 60,
+    "scope": "The concentration is mean and SEM over 21 experiments. Estimate initial water by treating the rounded swelling factor as the water ratio. Assume 1 g water per mL, multiply the means, and condition the taurine estimate on no unmeasured loss during the initial swelling. No absolute taurine pool is assigned to the potassium arm."
+  }
+}
