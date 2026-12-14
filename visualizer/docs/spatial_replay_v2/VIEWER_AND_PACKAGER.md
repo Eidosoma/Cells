@@ -5953,17 +5953,19 @@ the same three blocks from 597 and "Path" and "Keep in the middle" covered; whil
 (its status line) without the column's foot placed again, so that its blocks lay over each other and the example's note
 (1,404 pixels) over the whole card.
 
-1. **One rule for the foot, in this precedence** (`viewer.js`, `liftCards`): the colour bar's block, always (section
-   19.12: what the picture is now, in view); the keys whose words stand nowhere else in view (that a shape drawn for
-   context is an illustration); the keys whose words the picture's own label says in view (the viewer's model: `held:
-   "said"`, `.is-said`); a note held. Each after the bar is held only while together they take at most six tenths of the
-   column and, where the card marks its choices (`[data-choices]`), leave every choice in view above them with the column
-   at its head (a gap of 8 pixels); one that would not stays in its place in the legend and scrolls with it. The kept
-   ones are stacked from the foot in the legend's order. The foot is placed again at every draw of the legend
+1. **One rule for the foot, in this precedence** (`viewer.js`, `liftCards`): the colour bar's block (section 19.12:
+   what the picture is now, in view); the keys whose words stand nowhere else in view (that a shape drawn for context is
+   an illustration); the keys whose words the picture's own label says in view (the viewer's model: `held: "said"`,
+   `.is-said`); a note held. Each is held only while together they take at most six tenths of the column and, where the
+   card marks its choices (`[data-choices]`), leave every choice in view above them with the column at its head (a gap of
+   8 pixels); the first that would not ends what is held, and it and those after it stay in their places in the legend
+   and scroll with it, so that nothing is held in the place of one before it and a note reads under every key above it.
+   The kept ones are stacked from the foot in the legend's order. The foot is placed again at every draw of the legend
    (`renderLegend`), not only at a fit of the cards.
-2. **What gives way, and what section 9 then holds.** The bar never gives way: section 19.12's line stands in view
-   (where the choices alone pass the column, the bar may then cover the last of them; no window the rows hold does so).
-   The model's key gives way before the key of a shape drawn for context, since the picture's own words say it in view
+2. **What gives way, and what section 9 then holds.** The bar gives way last, and only where the choices leave it no
+   room: at 1440 by 813 it is held on every package the rows hold, so section 19.12's line stands in view there; in a
+   window of 600 pixels the full tank's choices end at 517 and the bar, 77 pixels, would cover the last of them, so it
+   scrolls with the legend there. The model's key gives way before the key of a shape drawn for context, since the picture's own words say it in view
    for as long as a model is drawn. The key of a shape drawn for context gives way too where it would cover a choice:
    the picture still marks those shapes as an illustration by their finish (matte, with fine rings) in view, and its
    words are read in their place in the legend. A label of the picture's own for them would keep the words in view as

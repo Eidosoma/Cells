@@ -2239,14 +2239,14 @@ class CellsViewer extends HTMLElement {
    * width, which the legend takes, each pinned block's foot its height above the foot (stacked), and `--cards-foot` their
    * height together, above which the column brings what a press goes to. Found again where the card's height changes (a ResizeObserver) and at each fit.
    * One rule for what is pinned at the foot (VIEWER_AND_PACKAGER.md, sections 20.12 to 20.14), in this precedence:
-   * - the colour bar's block, always (section 19.12: what the picture is now, under the scale's title, in view);
+   * - the colour bar's block (section 19.12: what the picture is now, under the scale's title, in view);
    * - the keys whose words stand nowhere else in view (`.legend-item.is-held`: that a shape drawn for context is an
    *   illustration, not recorded by the run, section 9);
    * - the keys whose words the picture's own label says in view (`.is-said`: the viewer's model, section 9, "On the
    *   picture");
    * - a note held (`.legend-note.is-held`, legend.js: one that says a mark standing nowhere else in view; the spatial
    *   replay's note of words the stamp and the picture already say lies in its place: section 20.12, point 6).
-   * Each after the bar is held only while all of them together take at most PINNED_MOST of the column's height and, where
+   * Each is held only while all of them together take at most PINNED_MOST of the column's height and, where
    * the card marks its choices (`[data-choices]`, the experiments card), leave every choice in view above them with the
    * column at its head; one that would not stays in its place in the legend and scrolls with it (13 December 2026: a
    * conformance package's note was taller than the column and covered the card; 14 December: held keys covered the last
@@ -2276,11 +2276,11 @@ class CellsViewer extends HTMLElement {
     const kept = new Set(), choices = shown ? card.querySelector("[data-choices]") : null;
     let room = PINNED_MOST * column.offsetHeight;
     if (choices) room = Math.min(room, column.offsetHeight - (choices.getBoundingClientRect().bottom - column.getBoundingClientRect().top + column.scrollTop) - 8);
+    // In the precedence, each while it fits: the first that does not ends what is held, so that nothing is held in the place
+    // of one before it (a note then reads under every key above it, section 9).
     for (const element of ranked) {
       const takes = height.get(element) + 1;
-      if (takes > room && rank(element) > 0) continue; // the colour bar's block is always held
-      // A note reads under the keys held in view (section 9): held only with every key above it.
-      if (rank(element) === 3 && ranked.some((other) => (rank(other) === 1 || rank(other) === 2) && !kept.has(other))) continue;
+      if (takes > room) break;
       kept.add(element);
       room -= takes;
     }
