@@ -1941,3 +1941,73 @@ for this head.
 | Of what | What is asked | Why |
 | --- | --- | --- |
 | An opening (`cells.presentation@3`), two optional fields | `fields[].volume` (`water` or `eaten`) with `power` (1, 2 or 4) and, for `eaten`, the stretch (`last_s`, or the whole run so far): how a field's volume is drawn. | The picture chooses by a rule of its own from the field's first saved row (20.6), and the page's address can say otherwise; an opening cannot. A package whose field is a ramp or a patch by design could say so, where the rule reads it from a quarter and three quarters of one row. |
+
+### The fifth head: the Engine map at `6c43294dd`, a comparison's words on the card and the site check's package row, for the gate, 14 December 2026
+
+One push on main's `6c43294dd` (D505). It stands on the fourth head (`54fb4c5cc`), which is not merged as this is
+written, and holds it whole and unchanged: the two may be gated as one, or the fourth first. The lead is asked for a
+gate and a merge, and for no decision. Nothing outside `visualizer/` changes.
+
+**The owner's answer to the fourth head's question.** The fourth head said that in the Layers view, at 1400 by 900,
+the one column shows the card whole and leaves the last two rows of the legend's switches a scroll away, and that this
+was the owner's to weigh. The owner answered on 14 December 2026: it stays as it is. Nothing was changed for it.
+
+**The watched files that change: none more than the fourth head's one** (`visualizer/package.json`, as it stood
+there). After the fourth head 14 files change, all the view's own: ten data files of the map, the Laws library and the
+cards; `src/lenses/spatial.js` and `spatial_compare.js`; `tests/spatial_view.test.mjs`; and `tools/check_site.mjs`.
+
+**What it holds, each with where it is said.**
+
+| What | Where it is said |
+| --- | --- |
+| The Engine map, the Laws library and the cards at main `6c43294dd`, where they stood at `7813b80b9`: the refresh the fourth head said would follow. 354 of 354 engine files are placed, with no warning. The manifest has 119 pieces where it had 118 (75 laws, 6 kinds and 38 operators; and 14 models): the one new piece is `cells.operator.cell_growth@1` (D503), with its part, its file and its words, and the composite model lists it. FR-90 composes two operators the map had placed and adds no piece and no file; both entries now say so (D505). Each part's words follow D500 to D505, each from its decision. The page is 6,620,228 bytes (6,598,283 before), under its bound of 6,860,000. | `data/engine/README.md`, `data/engine/declarations.json`, `data/architecture/`, `data/laws/pieces.json`, `data/replays/` |
+| A comparison's words on the card. A comparison of models says how many the package states: of three, "three models" (two are shown at a time, by the card's two choices of runs), where it said "two models" whatever the number. And opened by an address that names another comparison than the package's first, the card no longer says that it opened on the first, with that one's runs. | `src/lenses/spatial_compare.js` (`kindWords`), `src/lenses/spatial.js` (`openingWords`); rows in `tests/spatial_view.test.mjs` |
+| The site check's package row, as wide as it was before the fourth head, with what the fourth head left open settled as far as the evidence goes (below). | `tools/check_site.mjs` |
+
+**The site check's package row.** The fourth head said that this row was narrower than it had been and still failed
+in three loaded runs of seven, and that which page sends the late file was not settled. Three commits since:
+
+- *It is as wide as it was.* The setting-apart of the fourth head is taken out. Before each package's visit the check
+  waits, on its own record, until every request its interception holds has been answered or has failed, then clears
+  the server's list, then opens the page (`a4bf9cf5f`). The row again counts every file of another package answered
+  while the page under test is open.
+- *Who asks is on the record.* For every request held the check keeps the Referer, the frame, the resource type and
+  the network's id (`6862e8133`). With that in place the late file came once in five whole runs: an XHR held 437 ms
+  after the next page's navigation began, its Referer the address of the release's page, left just before, where
+  the other package had been opened. The frame is the tab's and tells nothing; the Referer is written by the browser
+  from the document that asked.
+- *One rule on that evidence.* A file of another package is set apart only where every hold of it carries as its
+  Referer exactly the address of a document the check itself opened earlier in the run, and that address is not one
+  the page under test has had; it is then said in a note of the row, with its Referer and when it was held. A
+  Referer that is the page's own, none at all, or one the check does not know, counts (`ca8defe45`). Two faults are
+  planted and caught by the same watch: the page under test fetching another package's file, and the same with no
+  Referer.
+- *What is not shown yet.* In the four whole runs after the rule (240 of 240 each, at loads of 2 to 8) the late file
+  did not come, so the rule has not yet set a real one apart; when it does, the row's note will say so. And the wait
+  has a bound of two minutes, which three runs of twelve reached before the last commit (pictures of a landing left,
+  held with no network id and never ended by any event) and none of the four after it.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `588efffbe` (this head but for this note) | All 129 scenarios, 3,545 of 3,545 rows, 29.6 minutes, on a quiet machine (a load of about 2). |
+| `npm run test:release` at `588efffbe` | 1,191 tests: 1,185 passed, none failed, 6 skipped (the five that need the map's build, as on any lane head, and one that reads a folder given by hand). All twelve rebuilds ran. |
+| The site's own check on a staged copy of the view's tree at `588efffbe`, with the check as it now stands | 240 of 240 on its first run (the new plant among them). No file was set apart, and the wait did not reach its bound. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, said plainly.**
+
+- **The unsteady scenario of the fourth head is still not explained.** `layers-switch` has not failed that way again:
+  47 runs since the two that did, this whole run among them, of which one failed otherwise (the page not drawn, as
+  the fourth head said). Its row says what the page held behind the layer where it fails.
+- **One new engine file is placed but not grouped.** `src/cells/numerics/buffered_volume_gauge.py` stands in the
+  map's catch-all part of the numerics, not beside osmotic water and cell growth, which use it. A part of its own,
+  or a place in one of theirs, is the map's next round.
+- **What the fourth head said of the engine's run as it opens stands**: its exchange's marks, its opened charts and a
+  part's panel cover much of a run 0.002 s long. Nothing was built for it in this head.
+- **Seen and not mended, in the view's own handling of an opening:** a package's camera preset keeps its own distance
+  whatever the page's cards cover, so charts a package opens can stand over a part of the picture the preset frames;
+  and where an address names a comparison, a hint's preset frames the first of the two runs alone. Each is a
+  question of what a preset and a hint mean beside the page's cards (`PRESENTATION.md`), so nothing was changed; the
+  lane will bring a proposal.
