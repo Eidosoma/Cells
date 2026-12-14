@@ -1306,7 +1306,9 @@ link preview and no structured data. The page:
 - plays that package whether its manifest marks it private or public. The public page's refusal stays whole: a package
   marked private under a release's `packages/`, or reached by any address from a public page, is refused as before;
 - says what it is, first on its card: "An unlisted experiment, opened by its link: it is not part of the public site, and
-  nothing on the site leads to it", and the package's own visibility and licence as its manifest gives them. In the
+  nothing on the site leads to it", and the package's own visibility and licence as its manifest gives them (since 14
+  December 2026 in one line in view, "Unlisted, opened by its link", those whole words a press away under it, so that the
+  card's choices stand in the window: VIEWER_AND_PACKAGER.md, section 20.13). In the
   landing's place it says the same, offers that one experiment again, and lists nothing;
 - lists nothing: no unlisted experiment is named on the Experiments landing, in `packages/index.json`, `release.json`,
   the sitemap or `llms.txt`, and there is no list of them anywhere, on the page or on the server. An unlisted page cannot

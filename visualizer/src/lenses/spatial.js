@@ -2090,7 +2090,9 @@ export class SpatialLens {
     if (!this.unlisted) return null;
     const manifest = this.pkg?.manifest;
     const terms = manifest ? ` Its manifest marks it ${typeof manifest.visibility === "string" ? manifest.visibility : "with no visibility"}, and ${typeof manifest.licence === "string" && manifest.licence.trim() ? `states the licence ${manifest.licence}` : "states no licence"}.` : "";
-    return h("p", { class: "sp-unlisted", role: "note" }, `An unlisted experiment, opened by its link: it is not part of the public site, and nothing on the site leads to it.${terms}`);
+    // One line in view, first on the card; its whole words a press away under it (docs/HOSTING_AND_API.md, section 11), so
+    // that the card's choices stand in the window (VIEWER_AND_PACKAGER.md, section 20.13).
+    return h("details", { class: "sp-unlisted", role: "note" }, h("summary", {}, "Unlisted, opened by its link"), h("p", {}, `An unlisted experiment, opened by its link: it is not part of the public site, and nothing on the site leads to it.${terms}`));
   }
 
   /** What the page shows round the picture once it stands: the card, the legend (with a scale, where colour carries a quantity: src/ui/legend.js) and the timeline. */

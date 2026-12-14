@@ -110,7 +110,9 @@ export function legendOf(view) {
   // While colour carries a quantity the scale takes the legend's room: each key keeps to one short line there.
   const items = [
     ...(overlaid ? arms.map((arm, k) => ({ label: `${arm.label}: its tone`, swatch: `sp-arm-${k}`, passive: true })) : []),
-    ...(model ? model.items : []),
+    // The model's key held at a wide column's foot only above a note held there (one that says a mark standing nowhere else
+    // in view: noteHeld), which reads under it (section 9); else the picture's own words say it in view (section 20.13).
+    ...(model ? model.items.map((item) => (item.swatch === "sp-model" ? { ...item, held: noteHeld(model, path) } : item)) : []),
     ...(path ? path.items : []),
     ...(marks ? marks.items : []),
     ...(field ? field.items : []),
@@ -200,13 +202,20 @@ export function legendOf(view) {
     // page's stamp and on the picture, that the model is an illustration and whose in the key held in view and on the
     // picture, and the way back to the run's own shapes is the card's "Drawn as": a note of those alone is not held at the
     // foot of a wide window's column (viewer.js, liftCards), where it would cover the card's choices.
-    const held = Boolean(path) || (model ? model.stays.length > 2 : false);
+    const held = noteHeld(model, path);
     if (colouring && !path) return { text: every.join(" "), held };
     const models = model ? (path && colouring ? model.stays.slice(0, -1) : model.stays) : [];
     const inSight = [...first, ...models, ...(path?.stays ?? [])];
     return { text: inSight.join(" "), more: every.filter((words) => !inSight.includes(words)).join(" "), held };
   }
 }
+
+/**
+ * Whether the legend's note with a body model or a path is held at a wide column's foot: where it says a mark that stands
+ * nowhere else in view (a guess, the schematic mounts, a level or beads shown: the model's `stays` past its first and last
+ * words; a path), VIEWER_AND_PACKAGER.md, sections 9, 20.12 and 20.13.
+ */
+export const noteHeld = (model, path) => Boolean(path) || (model ? model.stays.length > 2 : false);
 
 export const LEGEND_STYLES = `
 .swatch-sp-simulated{background:radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--accent) 35%,#fff) 0 16%,var(--accent) 58%,color-mix(in srgb,var(--accent) 78%,#000))}

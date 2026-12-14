@@ -5893,6 +5893,50 @@ middle", under the events and what the run models) on the tank, inside a box of 
    plant that makes the note at the legend's foot tall enough to cover the model's key holds that note at the foot first
    (a note of an example's words alone is no longer held there).
 
+
+### 20.13 Every choice in view on a comparison opened by an unlisted link
+
+Found on 14 December 2026, on a two-run comparison with one field, whole cells, trails and an exchange opened by an
+unlisted link at 1440 by 813: the column shows 692 pixels (105 to 797), the colour bar and the held keys take its foot
+from about 597, and the card's head (the title, the subjects' line, the unlisted notice of 122 pixels) and, while the
+reader checks the runs, two lines of a check under way (92 pixels each) stood above the choices: they began at 543,
+almost none in view, and jumped up about 200 pixels when the check ended; after it six of fifteen stood under the foot.
+Measured on the lane's own fixture of the same kind, `medium-compared` (`tools/lib/spatial_card_packages.mjs`: the whole
+picture's medium in two runs, the second the first copied, under a comparison it opens on), opened as an unlisted
+experiment's: before, while checked, its 16 controls stood from 523 to 1,359 pixels, 13 under the foot (683, the colour
+bar taller by its line that the run is being checked); after the check from 322 to 1,159, 6 under the foot (721).
+
+1. **Under the choices, never above them:** each run's check under way, or one that refused, under the experiment's
+   standing (section 18.2 holds: the card's controls stay in sight, and the check's line stands under the standing); and
+   what the choices say (a refusal, the line that a model is an illustration, what the trails and the exchange hold, a
+   fallback, why no level surface is drawn), just under the choices (`choices`, `.sp-choice-words`). Nothing of these
+   is folded, and none moves a choice when it comes or goes. Above the choices stay only a run that stopped or failed, a
+   fetch waited for, a pick refused and the opening's words, there when something is wrong.
+2. **The unlisted notice in one line:** "Unlisted, opened by its link", first on the card, its whole words ("An unlisted
+   experiment, opened by its link: it is not part of the public site, and nothing on the site leads to it", with the
+   package's visibility and licence) a press away under it (`spatial.js`, `unlistedWords`; HOSTING_AND_API.md, section
+   11, says so).
+3. **The model's key is held at the column's foot only above a note held there:** where the note says a mark standing
+   nowhere else in view (a guess, the schematic mounts, a level or beads, a path: `noteHeld`, `spatial_legend.js`), the
+   key stays held and the note reads under it, as section 9 has it. Elsewhere the picture's own words say it in view for
+   as long as a model is drawn ("The bodies' form is the viewer's model of …, an illustration; …": section 9, "On the
+   picture"), so its key lies in its place in the legend and scrolls with it, as an example's note that says only what
+   stands in view elsewhere does (section 20.12, point 6). Section 9 then holds: the model is said to be an illustration
+   in view, on the picture always and in the legend's held key where a held note reads under it; the key read whole in
+   its place otherwise. The key that a shape drawn for context is an illustration (no words of the picture say it) stays
+   held, with the colour bar.
+4. **The choices closer:** a value under its words, or beside them where both fit (30 letters together); rows 3 pixels
+   apart; the card's empty line of numbers not drawn; "Look from" beside another run grouped by run, each place shown by
+   its own label (the run's name in the group and the option's words); "Trails (Body 1)"; what moved's stretch, whose and
+   member in a small fold under it, "Its stretch and whose", opened by itself where the address set one, as the field's
+   settings are.
+5. **Measured after,** on `medium-compared` opened as unlisted at 1440 by 813: every choice from 233 to 668 pixels while
+   the runs are checked (the foot at 683) and in the same places after (the foot at 721); nothing moves when the check
+   ends.
+6. **Rows** (the pages part): every choice in view while checked, the unlisted line in view (planted: the lines of a
+   check under way put back above the choices); once the checks ended, every choice where it stood (planted: the choices
+   moved down 120 pixels); the full tank's row of what an example's note said now holds the model's key in its place too.
+
 ## 21. A box about the whole medium, and the cards at the left
 
 Found on 13 December 2026 on a package whose medium has a see-through box as its own recorded shape, about its whole
