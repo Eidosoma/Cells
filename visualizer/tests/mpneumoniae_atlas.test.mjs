@@ -526,7 +526,7 @@ test("every source of the shelves states its terms, and the file makes no claim 
 // ---------------------------------------------------------------- rebuilding
 
 test("the build tool reproduces the species file, the atlas, the catalogue, the shelves and the README from the downloads", { skip: absent }, async (t) => {
-  // The quick sweep (npm run test:quick) skips it where it passed before on the same inputs; npm test always runs it.
+  // Skipped where it passed before on the same inputs, its tool, what it reads and its outputs (tests/lib/test_cache.mjs); npm run test:release always runs it.
   const { passedBefore } = await import("./lib/test_cache.mjs");
   if (await passedBefore(t, { downloads: [path.join(DATASETS, "*"), path.join(DATASETS, "..", "*", "*")], evidence: [EVIDENCE], env: ["MPNEUMONIAE_DATASETS", "MPNEUMONIAE_EVIDENCE"] })) return;
   const out = await mkdtemp(path.join(os.tmpdir(), "mpneumoniae-atlas-"));

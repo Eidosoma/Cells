@@ -988,10 +988,12 @@ npm run extract             # read the main checkout (or --repo PATH, or the one
 npm run import:proteins -- --inventory PATH/law_inventory_v2.json   # only when the inventory changes
 python3 -I tools/extract_law_port.py --inventory PATH/inventory.json  # only when the law-port inventory (D211) changes
 npm run serve               # http://127.0.0.1:4173/  (add -- --offline to load three.js locally)
-npm test                    # the whole sweep: every test, every time (what a hand-over and a gate mean by "npm test, exit 0"); no browser needed
-npm run test:quick          # the same files, with the rebuilds from saved downloads skipped where they passed before on the
-                            # same inputs (tests/lib/test_cache.mjs; records in out/test-cache or CELLS_TEST_CACHE;
-                            # CELLS_TEST_FORCE=1 runs them all); each skip says so, and the sweep's last lines count them
+npm test                    # the whole sweep, every test file; a rebuild from saved downloads runs only where its tool, what it
+                            # reads or its outputs changed since its last pass on this machine (tests/lib/test_cache.mjs;
+                            # records in out/test-cache or CELLS_TEST_CACHE), and says so where it is skipped; the sweep's
+                            # last lines count the skips; no browser needed
+npm run test:release        # every test, every time, the rebuilds among them: before a release, and wherever a gate asks
+                            # for "npm run test:release, exit 0" (CELLS_TEST_FORCE=1 runs the rebuilds and records them anew)
 npm run select              # what to run after a change: the Node test files and the browser check's scenarios the changed
                             # files can break, as commands to paste (tools/check_select.mjs: what is changed against HEAD,
                             # or -- A..B, or -- -- PATH ...; --why says which rule took each file). A file no rule knows,
