@@ -9,9 +9,9 @@
 /** The demonstration the rows open, as the check serves it. */
 export const FULL_TANK = "demo-full-tank";
 
-/** Run the rows. `t` is what the check gives: { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED_MEDIUM }. */
+/** Run the rows. `t` is what the check gives: { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED_MEDIUM, COMPARED_MODELS }. */
 export async function cardRows(t) {
-  const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED_MEDIUM } = t;
+  const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED_MEDIUM, COMPARED_MODELS } = t;
   const LENS = `${VIEWER}.current`, ROOT_ = `${VIEWER}.shadowRoot`;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const open = async (query) => {
@@ -46,10 +46,15 @@ export async function cardRows(t) {
       const column = card.closest(".cards-left"), scrolled = (column?.scrollTop ?? 0) + card.scrollTop;
       const folds = [...own.querySelectorAll(":scope > details.sp-fold")], first = folds[0] ?? null;
       const y = (el, edge) => el.getBoundingClientRect()[edge] + scrolled;
-      const held = [...root.querySelectorAll("cells-legend .legend-scale-block, cells-legend .legend-item.is-held, cells-legend .legend-note.is-held")].filter((el) => el.checkVisibility());
-      const foot = Math.min(innerHeight, ...held.map((el) => el.getBoundingClientRect().top));
-      const controls = [...own.querySelectorAll("select, input")].filter((el) => el.checkVisibility()).map((el) => ({ name: el.getAttribute("aria-label") || el.closest("label")?.textContent.trim().slice(0, 30) || el.className, top: Math.round(y(el, "top")), bottom: Math.round(y(el, "bottom")), chosen: group.contains(el), above: !first || y(el, "bottom") <= y(first, "top") }));
-      return { ok: true, controls, folds: folds.map((fold) => [fold.dataset.fold, fold.open]), foot: Math.round(foot), height: innerHeight, whole: card.scrollHeight };
+      // What stands held at the column's foot: every block of the legend whose place is sticky there, wherever the legend
+      // marks it; each choice is held against each of them by its box, and they against each other.
+      const legend = root.querySelector("cells-legend"), held = [...(legend?.querySelectorAll("*") ?? [])].filter((el) => getComputedStyle(el).position === "sticky" && el.checkVisibility());
+      const boxOf = (el) => el.getBoundingClientRect(), meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+      const foot = Math.min(innerHeight, ...held.map((el) => boxOf(el).top));
+      const blocks = held.map((el) => [String(el.className).split(" ").slice(0, 3).join("."), Math.round(boxOf(el).top), Math.round(boxOf(el).bottom)]);
+      const stacked = held.every((el, k) => held.every((other, j) => j <= k || el.contains(other) || other.contains(el) || !meet(boxOf(el), boxOf(other))));
+      const controls = [...own.querySelectorAll("select, input")].filter((el) => el.checkVisibility()).map((el) => ({ name: el.getAttribute("aria-label") || el.closest("label")?.textContent.trim().slice(0, 30) || el.className, top: Math.round(y(el, "top")), bottom: Math.round(y(el, "bottom")), chosen: group.contains(el), above: !first || y(el, "bottom") <= y(first, "top"), covered: held.some((block) => meet(boxOf(el), boxOf(block))) }));
+      return { ok: true, controls, folds: folds.map((fold) => [fold.dataset.fold, fold.open]), foot: Math.round(foot), blocks, stacked, height: innerHeight, whole: card.scrollHeight };
     })()`);
 
   // ---- 1. Every choice in the window of 813 pixels on the full tank, without scrolling the column, above the long words.
@@ -59,7 +64,7 @@ export async function cardRows(t) {
   const inWindow = async (wanted = WANTED) => {
     const found = await layout();
     const names = found.controls?.map((item) => item.name) ?? [];
-    const ok = found.ok && wanted.every((name) => names.includes(name)) && found.folds.length >= 4 && found.folds.every(([, open]) => !open) && found.controls.every((item) => item.chosen && item.above && item.top >= 0 && item.bottom <= found.foot);
+    const ok = found.ok && wanted.every((name) => names.includes(name)) && found.folds.length >= 4 && found.folds.every(([, open]) => !open) && found.stacked && found.controls.every((item) => item.chosen && item.above && !item.covered && item.top >= 0 && item.bottom <= found.foot);
     return { ok, found };
   };
   const tank = await inWindow();
@@ -67,50 +72,63 @@ export async function cardRows(t) {
   await picture("spatial-card-choices-tank");
   await caught("a choice held below the window (the choices pushed down by 400 pixels)", async () => (await inWindow()).ok, `(() => { ${ROOT_}.querySelector(".sp-choices").style.marginTop = "400px"; return true; })()`, `(() => { ${ROOT_}.querySelector(".sp-choices").style.marginTop = ""; return true; })()`);
 
-  // ---- 1b. What an example's note and the model's key said at the column's foot stands in view elsewhere (sections 20.12,
-  // point 6, and 20.13): the picture's words that the numbers are invented and that the bodies' form is the viewer's model,
-  // an illustration, and the page's stamp, each drawn in the window; the note and the key in their places in the legend.
+  // ---- 1b. What an example's note and the model's key say stands in view elsewhere (sections 20.12, point 6, 20.13 and
+  // 20.14): the picture's words that the numbers are invented and that the bodies' form is the viewer's model, an
+  // illustration, and the page's stamp, each drawn in the window; the note in its place in the legend (the key is held at
+  // the foot only where it leaves every choice in view).
   const elsewhere = () =>
     evaluate(`(() => {
       const root = ${ROOT_}, shown = (el) => { if (!el || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false; const box = el.getBoundingClientRect(); return !el.classList.contains("is-off") && box.width > 0 && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth; };
-      const label = [...root.querySelectorAll(".label-example")].find((el) => /^Invented numbers/.test(el.textContent)), model = [...root.querySelectorAll(".label-model")].find((el) => /an illustration/.test(el.textContent)), key = [...root.querySelectorAll("cells-legend .legend-item")].find((el) => /an illustration of the form, not recorded by the run/.test(el.textContent)), stamp = root.querySelector(".stamp");
+      const label = [...root.querySelectorAll(".label-example")].find((el) => /^Invented numbers/.test(el.textContent)), model = [...root.querySelectorAll(".label-model")].find((el) => /an illustration/.test(el.textContent)), stamp = root.querySelector(".stamp");
       const note = root.querySelector("cells-legend .legend-note.is-marked");
-      return { invented: shown(label), model: shown(model), stamp: shown(stamp) && /invented numbers/i.test(stamp.textContent), keyLetGo: Boolean(key) && !key.classList.contains("is-held"), noteLetGo: Boolean(note) && !note.classList.contains("is-held") };
+      return { invented: shown(label), model: shown(model), stamp: shown(stamp) && /invented numbers/i.test(stamp.textContent), noteLetGo: Boolean(note) && !note.classList.contains("is-held") };
     })()`);
   const said = await elsewhere();
-  check("card: on the full tank at 813 pixels the example's note and the model's key lie in their places in the legend, and what they say stands in view elsewhere: the picture's words that the numbers are invented and that the bodies' form is an illustration, and the stamp, each drawn in the window", Object.values(said).every(Boolean), JSON.stringify(said));
+  check("card: on the full tank at 813 pixels the example's note lies in its place in the legend, and what it and the model's key say stands in view elsewhere: the picture's words that the numbers are invented and that the bodies' form is an illustration, and the stamp, each drawn in the window", Object.values(said).every(Boolean), JSON.stringify(said));
   await caught("the picture's words that the numbers are invented hidden", async () => Object.values(await elsewhere()).every(Boolean), `(() => { const label = [...${ROOT_}.querySelectorAll(".label-example")].find((el) => /^Invented numbers/.test(el.textContent)); label.style.visibility = "hidden"; label.dataset.planted = "1"; return true; })()`, `(() => { const label = ${ROOT_}.querySelector('.label-example[data-planted="1"]'); label.style.visibility = ""; delete label.dataset.planted; return true; })()`);
 
-  // ---- 1c. The same on a two-run comparison opened as an unlisted experiment's (COMPARED_MEDIUM, the lens's `unlisted`, as
-  // an unlisted page opens its one package): every choice in the window of 813 pixels while the runs' checks are under way
-  // (each held at the checks' gate) and once they ended, and the choices standing where they stood (section 20.13).
-  const COMPARED_WANTED = ["Comparison", "Look from", "Field", "How the volume is drawn", "Colour by", "Drawn as", "Trails", "What moved", "Path", "Keep in the middle"];
+  // ---- 1c. The same on two-run comparisons opened as an unlisted experiment's (the lens's `unlisted`, as an unlisted page
+  // opens its one package): COMPARED_MEDIUM, and COMPARED_MODELS, its bodies drawn by the viewer's model with their
+  // threads and its walls drawn for context, so that the legend has keys to hold: every choice in the window of 813 pixels,
+  // none covered by what is held at the column's foot, while the runs' checks are under way (each held at the checks'
+  // gate) and once they ended, and the choices standing where they stood (sections 20.13 and 20.14).
   const pause = (ms) => evaluate(`new Promise((done) => setTimeout(() => done(true), ${ms}))`);
-  await open(`package=${FULL_TANK}`); // a lens, for the class its checks are made of
-  await evaluate(`(() => { const v = ${VIEWER}; window.cardHeld = []; v.current.checks.constructor.gate = () => new Promise((done) => window.cardHeld.push(done)); v.showPackage({ ...v.pagePackage(${JSON.stringify(COMPARED_MEDIUM)}), unlisted: true }); return true; })()`);
-  await until(`Boolean(${LENS}?.built && ${LENS}.unlisted && ${LENS}.arms.length === 2 && ${ROOT_}.querySelectorAll("#cells-view .sp-check-checking").length === 2)`, 120000);
-  await pause(2500);
-  const comparedFits = async () => {
-    const found = await inWindow(COMPARED_WANTED), unlistedLine = await evaluate(`(() => { const line = ${ROOT_}.querySelector("#cells-view .sp-unlisted"); return Boolean(line) && line.checkVisibility() && /^Unlisted/.test(line.querySelector("summary")?.textContent ?? ""); })()`);
-    return { ok: found.ok && unlistedLine, found, tops: found.found.controls?.map((item) => [item.name, item.top]) ?? [] };
-  };
-  const whileChecked = await comparedFits(), checking = await evaluate(`${ROOT_}.querySelectorAll("#cells-view .sp-check-checking").length`);
-  check("card: on a two-run comparison opened as an unlisted experiment's, in a window 813 pixels high, while its runs are being checked, every choice stands in the window above the legend's blocks held at the column's foot, without scrolling the column, the unlisted line in view", whileChecked.ok && checking === 2, JSON.stringify({ checking, ...whileChecked.found }).slice(0, 1500));
-  await picture("spatial-card-choices-unlisted-checking");
-  // Planted: the lines of a check under way put back above the choices, as they stood.
-  await evaluate(`(() => { const own = ${ROOT_}.querySelector("#cells-view .sp-controls"); own.prepend(...own.querySelectorAll(":scope > .sp-check")); return true; })()`);
-  const checkedAbove = await comparedFits();
-  await evaluate(`(${LENS}.onChrome(), true)`);
-  await pause(800);
-  const checkedAgain = await comparedFits();
-  check("card: a planted fault is caught: the lines of a check under way put back above the choices", !checkedAbove.ok && checkedAgain.ok, JSON.stringify({ failedWithTheFault: !checkedAbove.ok, heldAgain: checkedAgain.ok }));
-  await evaluate(`(() => { const v = ${VIEWER}; v.current.checks.constructor.gate = null; for (const done of window.cardHeld.splice(0)) done(); return true; })()`);
-  await until(`${LENS}.arms.every((arm) => ["sound", "refused", "error"].includes(arm.run.check?.state))`, 240000);
-  await atRest();
-  const ended = await comparedFits();
-  check("card: once the checks of that comparison ended, every choice still stands in the window above the held foot, each where it stood while they ran", ended.ok && same(ended.tops, checkedAgain.tops), JSON.stringify({ ended: ended.tops, before: checkedAgain.tops }).slice(0, 1500));
-  await picture("spatial-card-choices-unlisted");
-  await caught("the choices moved down when the checks ended (120 pixels)", async () => { const now = await comparedFits(); return now.ok && same(now.tops, checkedAgain.tops); }, `(() => { ${ROOT_}.querySelector(".sp-choices").style.marginTop = "120px"; return true; })()`, `(() => { ${ROOT_}.querySelector(".sp-choices").style.marginTop = ""; return true; })()`);
+  for (const [name, wanted, tag] of [[COMPARED_MEDIUM, ["Comparison", "Look from", "Field", "How the volume is drawn", "Colour by", "Drawn as", "Trails", "What moved", "Path", "Keep in the middle"], ""], [COMPARED_MODELS, ["Comparison", "Look from", "Field", "How the volume is drawn", "Colour by", "Drawn as", "Threads", "Trails", "What moved", "Path", "Keep in the middle"], " (its bodies drawn by the viewer's model, its walls for context)"]]) {
+    await open(`package=${FULL_TANK}`); // a lens, for the class its checks are made of
+    await evaluate(`(() => { const v = ${VIEWER}; window.cardHeld = []; v.current.checks.constructor.gate = () => new Promise((done) => window.cardHeld.push(done)); v.showPackage({ ...v.pagePackage(${JSON.stringify(name)}), unlisted: true }); return true; })()`);
+    await until(`Boolean(${LENS}?.built && ${LENS}.unlisted && ${LENS}.arms.length === 2 && ${ROOT_}.querySelectorAll("#cells-view .sp-check-checking").length === 2)`, 120000);
+    await pause(2500);
+    const comparedFits = async () => {
+      const found = await inWindow(wanted), unlistedLine = await evaluate(`(() => { const line = ${ROOT_}.querySelector("#cells-view .sp-unlisted"); return Boolean(line) && line.checkVisibility() && /^Unlisted/.test(line.querySelector("summary")?.textContent ?? ""); })()`);
+      return { ok: found.ok && unlistedLine, found, tops: found.found.controls?.map((item) => [item.name, item.top]) ?? [] };
+    };
+    const whileChecked = await comparedFits(), checking = await evaluate(`${ROOT_}.querySelectorAll("#cells-view .sp-check-checking").length`);
+    check(`card: on a two-run comparison opened as an unlisted experiment's${tag}, in a window 813 pixels high, while its runs are being checked, every choice stands in the window above the legend's blocks held at the column's foot, without scrolling the column, the unlisted line in view`, whileChecked.ok && checking === 2, JSON.stringify({ checking, ...whileChecked.found }).slice(0, 1500));
+    await picture(`spatial-card-choices-unlisted${name === COMPARED_MODELS ? "-models" : ""}-checking`);
+    // Planted: the lines of a check under way put back above the choices, as they stood.
+    await evaluate(`(() => { const own = ${ROOT_}.querySelector("#cells-view .sp-controls"); own.prepend(...own.querySelectorAll(":scope > .sp-check")); return true; })()`);
+    const checkedAbove = await comparedFits();
+    await evaluate(`(${LENS}.onChrome(), true)`);
+    await pause(800);
+    const checkedAgain = await comparedFits();
+    check(`card: a planted fault is caught: the lines of a check under way put back above the choices${tag}`, !checkedAbove.ok && checkedAgain.ok, JSON.stringify({ failedWithTheFault: !checkedAbove.ok, heldAgain: checkedAgain.ok }));
+    await evaluate(`(() => { const v = ${VIEWER}; v.current.checks.constructor.gate = null; for (const done of window.cardHeld.splice(0)) done(); return true; })()`);
+    await until(`${LENS}.arms.every((arm) => ["sound", "refused", "error"].includes(arm.run.check?.state))`, 240000);
+    await atRest();
+    const ended = await comparedFits();
+    check(`card: once the checks of that comparison${tag} ended, every choice still stands in the window above the held foot, each where it stood while they ran`, ended.ok && same(ended.tops, checkedAgain.tops), JSON.stringify({ ended: ended.tops, before: checkedAgain.tops, blocks: ended.found.blocks, foot: ended.found.foot }).slice(0, 1500));
+    await picture(`spatial-card-choices-unlisted${name === COMPARED_MODELS ? "-models" : ""}`);
+    await caught(`the choices moved down when the checks ended (120 pixels)${tag}`, async () => { const now = await comparedFits(); return now.ok && same(now.tops, checkedAgain.tops); }, `(() => { ${ROOT_}.querySelector(".sp-choices").style.marginTop = "120px"; return true; })()`, `(() => { ${ROOT_}.querySelector(".sp-choices").style.marginTop = ""; return true; })()`);
+    // The foot's rule (viewer.js, liftCards): nothing held there covers a choice. Planted: a key of the legend forced held
+    // just over the last choice, as a key held in spite of the room was.
+    if (name === COMPARED_MODELS)
+      await caught(
+        "a key forced held at the column's foot over a choice",
+        async () => (await comparedFits()).ok,
+        `(() => { const root = ${ROOT_}, column = root.querySelector(".cards-left"), last = [...root.querySelectorAll(".sp-choices select")].filter((el) => el.checkVisibility()).pop(), key = root.querySelector("cells-legend .legend-item"); key.dataset.planted = "1"; Object.assign(key.style, { position: "sticky", zIndex: "2", bottom: Math.round(column.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom + 6) + "px" }); return true; })()`,
+        `(() => { const key = ${ROOT_}.querySelector('cells-legend .legend-item[data-planted="1"]'); delete key.dataset.planted; Object.assign(key.style, { position: "", zIndex: "", bottom: "" }); ${VIEWER}.liftCards(); return true; })()`
+      );
+  }
   await open(`package=${FULL_TANK}`); // the rows that follow, on the full tank as before
 
   // ---- 2. A choice put back below the long words is caught: the card's choices are its first controls, all of them.

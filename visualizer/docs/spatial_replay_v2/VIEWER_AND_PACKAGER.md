@@ -5937,6 +5937,48 @@ bar taller by its line that the run is being checked); after the check from 322 
    check under way put back above the choices); once the checks ended, every choice where it stood (planted: the choices
    moved down 120 pixels); the full tank's row of what an example's note said now holds the model's key in its place too.
 
+
+### 20.14 Nothing held at the column's foot covers a choice
+
+Found on 14 December 2026, on a real two-run comparison opened by an unlisted link at 1440 by 813, its bodies drawn by
+the viewer's model with turning threads and a shape drawn for context: its choices ended at 645 pixels, and held at the
+column's foot stood the colour bar (597 to 673), the model's key (674 to 745) and the key that a shape drawn for context
+is an illustration (746 to 797), so that "Path" was half covered and "Keep in the middle" under the foot. Why the model's
+key was held: section 20.13 held it "only above a note held", and that was decided from the legend's words alone
+(`noteHeld`: a guess, schematic mounts, a display or a path), whether or not a note was in fact pinned under it; a run
+with no example's mark pins no note. Measured on the lane's own `medium-compared-models` (`tools/lib/spatial_card_packages.mjs`:
+`medium-compared` with each body drawn by the viewer's model of E. coli with its threads, its level met drawn as a level
+of the cytoplasm, and the medium's walls drawn for context, an illustration), opened as unlisted: before, once checked,
+the same three blocks from 597 and "Path" and "Keep in the middle" covered; while checked, the legend drawn again
+(its status line) without the column's foot placed again, so that its blocks lay over each other and the example's note
+(1,404 pixels) over the whole card.
+
+1. **One rule for the foot, in this precedence** (`viewer.js`, `liftCards`): the colour bar's block, always (section
+   19.12: what the picture is now, in view); the keys whose words stand nowhere else in view (that a shape drawn for
+   context is an illustration); the keys whose words the picture's own label says in view (the viewer's model: `held:
+   "said"`, `.is-said`); a note held. Each after the bar is held only while together they take at most six tenths of the
+   column and, where the card marks its choices (`[data-choices]`), leave every choice in view above them with the column
+   at its head (a gap of 8 pixels); one that would not stays in its place in the legend and scrolls with it. The kept
+   ones are stacked from the foot in the legend's order. The foot is placed again at every draw of the legend
+   (`renderLegend`), not only at a fit of the cards.
+2. **What gives way, and what section 9 then holds.** The bar never gives way: section 19.12's line stands in view
+   (where the choices alone pass the column, the bar may then cover the last of them; no window the rows hold does so).
+   The model's key gives way before the key of a shape drawn for context, since the picture's own words say it in view
+   for as long as a model is drawn. The key of a shape drawn for context gives way too where it would cover a choice:
+   the picture still marks those shapes as an illustration by their finish (matte, with fine rings) in view, and its
+   words are read in their place in the legend. A label of the picture's own for them would keep the words in view as
+   well; it would stand over the picture of every package with a shape drawn for context, the engine's rotor among them,
+   and is left for a decision of its own. Section 9 then holds: the model is an illustration, said in view on the
+   picture always, and its key read whole at the foot where it leaves every choice in view, else in its place; a note
+   that reads under the key is held only with the key above it.
+3. **Measured after,** on `medium-compared-models` opened as unlisted at 1440 by 813: every choice from 233 to 666
+   pixels while checked and after; held at the foot the colour bar alone, from 683 while checked and from 721 after,
+   the keys and the note in their places in the legend.
+4. **Rows** (the pages part): the 813 rows of section 20.13 on `medium-compared-models` too, while checked and after,
+   with their plants; every row of the card's 813 rows now holds each choice against each block held at the foot by
+   their boxes, and the held blocks against each other (none laid over another); planted: a key forced held at the foot
+   over the last choice, caught.
+
 ## 21. A box about the whole medium, and the cards at the left
 
 Found on 13 December 2026 on a package whose medium has a see-through box as its own recorded shape, about its whole

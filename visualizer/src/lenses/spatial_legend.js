@@ -110,9 +110,7 @@ export function legendOf(view) {
   // While colour carries a quantity the scale takes the legend's room: each key keeps to one short line there.
   const items = [
     ...(overlaid ? arms.map((arm, k) => ({ label: `${arm.label}: its tone`, swatch: `sp-arm-${k}`, passive: true })) : []),
-    // The model's key held at a wide column's foot only above a note held there (one that says a mark standing nowhere else
-    // in view: noteHeld), which reads under it (section 9); else the picture's own words say it in view (section 20.13).
-    ...(model ? model.items.map((item) => (item.swatch === "sp-model" ? { ...item, held: noteHeld(model, path) } : item)) : []),
+    ...(model ? model.items : []),
     ...(path ? path.items : []),
     ...(marks ? marks.items : []),
     ...(field ? field.items : []),

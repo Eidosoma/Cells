@@ -595,7 +595,7 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   // The run's entry names the one shape the model stands in place of (BODY_MODELS.md, point 7): the turning parts' own
   // pointers and marks stay drawn, and keep their keys after the model's.
   // (`held`: kept in view at the foot of a wide window's column, legend.js.)
-  assert.deepEqual(legend.items[0], { label: "The viewer's model of E. coli: an illustration of the form, not recorded by the run", swatch: "sp-model", passive: true, held: false });
+  assert.deepEqual(legend.items[0], { label: "The viewer's model of E. coli: an illustration of the form, not recorded by the run", swatch: "sp-model", passive: true, held: "said" });
   assert.ok(legend.items.slice(1).every((item) => ["sp-context", "sp-mark"].includes(item.swatch)), JSON.stringify(legend.items));
   assert.equal(legend.note.text, "Invented numbers · no run of Cells' engine. The body's form is the viewer's model of E. coli, an illustration; where it is and how it moves is the run's. The run's own recorded shapes are a press away: “Drawn as” on the card.");
   assert.ok(legend.note.more.startsWith("The viewer's model of E. coli, a rod-shaped bacterium with flagella: the cell its Scope view draws, whole and to scale. The run records"), legend.note.more);

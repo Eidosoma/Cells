@@ -2238,20 +2238,28 @@ class CellsViewer extends HTMLElement {
    * `--cards-lift` is the card's height and the gap under it (nothing where no card stands), `--cards-width` the card's
    * width, which the legend takes, each pinned block's foot its height above the foot (stacked), and `--cards-foot` their
    * height together, above which the column brings what a press goes to. Found again where the card's height changes (a ResizeObserver) and at each fit.
-   * One rule for what is pinned at the foot: the colour bar's block always (section 19.12: what the picture is now, under
-   * the scale's title); the keys a rule of the document holds in view (`.legend-item.is-held`: that an illustration is not
-   * recorded by the run, section 9); and an example's note only where it is held (`.legend-note.is-held`, legend.js: one
-   * that says a mark standing nowhere else in view; the spatial replay's note of words the stamp, the picture and the held
-   * key already say lies in its place: section 20.12, point 6). Together they take at most PINNED_MOST of the column's
-   * height, given in that order: a key or a note that would pass it stays in its place in the legend and scrolls with it
-   * (13 December 2026: a conformance package's note, all its field's words in one, was taller than the column; pinned at
-   * its foot, it covered the card at every scroll).
+   * One rule for what is pinned at the foot (VIEWER_AND_PACKAGER.md, sections 20.12 to 20.14), in this precedence:
+   * - the colour bar's block, always (section 19.12: what the picture is now, under the scale's title, in view);
+   * - the keys whose words stand nowhere else in view (`.legend-item.is-held`: that a shape drawn for context is an
+   *   illustration, not recorded by the run, section 9);
+   * - the keys whose words the picture's own label says in view (`.is-said`: the viewer's model, section 9, "On the
+   *   picture");
+   * - a note held (`.legend-note.is-held`, legend.js: one that says a mark standing nowhere else in view; the spatial
+   *   replay's note of words the stamp and the picture already say lies in its place: section 20.12, point 6).
+   * Each after the bar is held only while all of them together take at most PINNED_MOST of the column's height and, where
+   * the card marks its choices (`[data-choices]`, the experiments card), leave every choice in view above them with the
+   * column at its head; one that would not stays in its place in the legend and scrolls with it (13 December 2026: a
+   * conformance package's note was taller than the column and covered the card; 14 December: held keys covered the last
+   * choices of a comparison opened by an unlisted link). The kept ones are stacked from the foot in the legend's order.
    */
   liftCards() {
     const column = this.cardsLeft, wide = this.getBoundingClientRect().width >= 760;
     // In the legend's order: the colour bar's block, the keys held in view, a note held (an example's note that is not held
     // lies in its place at the legend's end: 13 December 2026, pinned it covered the experiments card's choices at 813 pixels).
     const pinned = [...this.legend.querySelectorAll(".legend-scale-block, .legend-item.is-held, .legend-note.is-marked.is-held")];
+    // In the precedence they are given the room: the bar, the keys said nowhere else, the keys the picture says, a note.
+    const rank = (element) => (element.matches(".legend-scale-block") ? 0 : element.matches(".legend-item.is-said") ? 2 : element.matches(".legend-item") ? 1 : 3);
+    const ranked = [...pinned].sort((a, b) => rank(a) - rank(b));
     if (!wide) {
       for (const name of ["--cards-lift", "--cards-width", "--cards-foot"]) column.style.removeProperty(name);
       for (const element of pinned) Object.assign(element.style, { bottom: "", position: "" });
@@ -2262,15 +2270,17 @@ class CellsViewer extends HTMLElement {
     // The legend as wide as the card, so that what is pinned at the foot covers the card's lines whole.
     if (shown) column.style.setProperty("--cards-width", `${card.offsetWidth}px`);
     else column.style.removeProperty("--cards-width");
-    // Which are pinned, in the legend's order (the colour bar, the keys held in view, the example's note) while they fit;
-    // then stacked from the foot up: the note lowest (its own foot, 6 pixels past the column's, is the styles'), the keys
-    // above it, the colour bar above them.
+    // Which are pinned, in the precedence, while they fit: at most six tenths of the column, and no more than lies under the
+    // card's last choice (its foot measured with the column at its head, and a gap of 8 pixels).
     const height = new Map(pinned.map((element) => [element, Math.ceil(element.offsetHeight)]));
-    const kept = new Set();
+    const kept = new Set(), choices = shown ? card.querySelector("[data-choices]") : null;
     let room = PINNED_MOST * column.offsetHeight;
-    for (const element of pinned) {
+    if (choices) room = Math.min(room, column.offsetHeight - (choices.getBoundingClientRect().bottom - column.getBoundingClientRect().top + column.scrollTop) - 8);
+    for (const element of ranked) {
       const takes = height.get(element) + 1;
-      if (takes > room && !element.matches(".legend-scale-block")) continue; // the colour bar's block is always held
+      if (takes > room && rank(element) > 0) continue; // the colour bar's block is always held
+      // A note reads under the keys held in view (section 9): held only with every key above it.
+      if (rank(element) === 3 && ranked.some((other) => (rank(other) === 1 || rank(other) === 2) && !kept.has(other))) continue;
       kept.add(element);
       room -= takes;
     }
@@ -2371,7 +2381,13 @@ class CellsViewer extends HTMLElement {
     this.placeFoot(); // longer words may now meet the caveat
   }
 
+  /** The legend drawn again, and what it pins at the column's foot placed again: a redraw makes its blocks anew (liftCards). */
   renderLegend() {
+    this.drawLegend();
+    this.liftCards();
+  }
+
+  drawLegend() {
     const chrome = this.current?.chrome?.() || {};
     const base = { isolate: this.state.isolate, open: this.state.legendOpen };
     // Without the 3D stage a replay draws nothing, so it has nothing to explain.

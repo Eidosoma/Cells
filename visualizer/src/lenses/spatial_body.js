@@ -1243,10 +1243,10 @@ export function bodyLegend(view) {
   const first = `${formWords(many, says.species)}.`, last = "The run's own recorded shapes are a press away: “Drawn as” on the card.";
   const guess = guessed ? `${GUESSED}.` : null, shown = scene.display ? [displayWords(scene.display, view.colouring)] : [];
   return {
-    // Held at a wide column's foot only above a note held there (spatial_legend.js, noteHeld): elsewhere the picture's own
-    // words say it in view for as long as a model is drawn (section 9, "On the picture"; formWords), and held it took the room
-    // of the card's choices (VIEWER_AND_PACKAGER.md, section 20.13).
-    items: [{ label: `The viewer's model of ${says.species}: an illustration of the form, not recorded by the run`, swatch: "sp-model", passive: true, held: false }],
+    // Held at a wide column's foot where the room under the card's choices allows, after the keys whose words stand nowhere
+    // else in view ("said": the picture's own words say it for as long as a model is drawn, section 9, "On the picture";
+    // formWords): viewer.js, liftCards; VIEWER_AND_PACKAGER.md, section 20.14.
+    items: [{ label: `The viewer's model of ${says.species}: an illustration of the form, not recorded by the run`, swatch: "sp-model", passive: true, held: "said" }],
     // A level or beads shown: what they stand for, and what is not drawn (these words stay in view with the colour's key).
     // The threads' forms and the bundle are said among the notes (section 19.6): the note at the legend's foot keeps to the marks.
     stays: [first, ...(guess ? [guess] : []), ...(says.mounts ? [says.mounts] : []), ...shown, last],
