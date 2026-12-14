@@ -5935,7 +5935,10 @@ field and every swimmer, and on the cards at the left of every view.
    changes), its look drawn from its own first line down; scrolled to the column's end, the block stands in its place
    under the card and covers none of it. What is pinned at the foot is together at most six tenths of the column's
    height (`PINNED_MOST`), given to the colour bar first, then to the keys held in view, then to the example's note; a
-   block that would pass it stays in its place in the legend and scrolls with it. Measured at 1440 by 813 (a column of
+   block that would pass it stays in its place in the legend and scrolls with it. A note held ends at the column's foot itself (its
+   own 6 pixels past its box's foot, from the legend that scrolled inside itself, cut the box's foot in the column; the
+   origin view's rows found it, 14 December 2026); the Scope view's rows read the legend as drawn, its look beginning
+   under the card, where its box reaches up behind it. Measured at 1440 by 813 (a column of
    605 pixels), the five demonstration packages pin all three, 268 pixels; at 1440 by 600 (392), the bar and the key,
    147, the note scrolling with the legend; `medium-boxed`'s note of 1,304 pixels scrolls at both. (Until 13
    December 2026 nothing bounded it: on `medium-boxed`, opened as its package suggests at 1440 by 813, the note of an

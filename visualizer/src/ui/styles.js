@@ -101,6 +101,7 @@ cells-legend { position: absolute; left: max(16px, env(safe-area-inset-left, 0px
   .frame .cards-left .legend-item.is-held { position: sticky; bottom: 0; z-index: 2; background: var(--bg-raised); box-shadow: 0 0 0 6px var(--bg-raised); }
   .frame .cards-left .legend-note.is-marked { z-index: 2; margin-left: -6px; margin-right: -6px; padding-left: 8px; padding-right: 8px; border-radius: 0 0 10px 10px; }
   .frame .cards-left .legend-note.is-marked:not(.is-held) { position: relative; bottom: auto; margin-bottom: 0; }
+  .frame .cards-left .legend-note.is-marked.is-held { margin-bottom: 0; padding-bottom: 6px; }
   .frame .cards-left > [hidden] { display: none; }
   /* A replay's timeline starts past the column, whose card (268 pixels and its scroll bar) may now reach the foot. */
   .frame cells-timeline { left: 300px; }

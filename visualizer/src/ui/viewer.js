@@ -2265,23 +2265,22 @@ class CellsViewer extends HTMLElement {
     // Which are pinned, in the legend's order (the colour bar, the keys held in view, the example's note) while they fit;
     // then stacked from the foot up: the note lowest (its own foot, 6 pixels past the column's, is the styles'), the keys
     // above it, the colour bar above them.
-    const isNote = (element) => element.matches(".legend-note.is-marked"), height = new Map(pinned.map((element) => [element, Math.ceil(element.offsetHeight)]));
+    const height = new Map(pinned.map((element) => [element, Math.ceil(element.offsetHeight)]));
     const kept = new Set();
     let room = PINNED_MOST * column.offsetHeight;
     for (const element of pinned) {
-      const takes = isNote(element) ? height.get(element) - 6 : height.get(element) + 1;
+      const takes = height.get(element) + 1;
       if (takes > room && !element.matches(".legend-scale-block")) continue; // the colour bar's block is always held
       kept.add(element);
       room -= takes;
     }
+    // Each kept one stacked from the column's foot up, the lowest at the foot itself: a held note's box ends there (its own
+    // foot 6 pixels past its box's, the styles', was for a legend that scrolled inside itself; in the column it cut the
+    // note's box, 14 December 2026).
     let below = 0;
     for (const element of pinned.reverse()) {
       Object.assign(element.style, { bottom: "", position: kept.has(element) ? "" : "static" });
       if (!kept.has(element)) continue;
-      if (isNote(element)) {
-        below = Math.max(0, height.get(element) - 6);
-        continue;
-      }
       element.style.bottom = `${below}px`;
       below += height.get(element) + 1;
     }
