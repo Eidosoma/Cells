@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-14 UTC (post-D505).
+Last updated: 2026-12-14 UTC (post-D506).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D505; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D506; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-14 (D505)
+## Active tracks as of 2026-12-14 (D506)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -29,12 +29,16 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A4:** Landed (`6b82af179`).
 - **Spatial replay v2 revision `2.0` (`@3` / `3.0.0`, recorder `0.4.0`, `da7a19d4f`, tag `spatial-replay-v2-rev20-landed-2026-12-11`; D499), `visualizer` follow-up (`1088dbab1`), & 3D continuum replay exporter (`cbc5b97e5`; D500) — LANDED ON `main` (D458–D494, D499–D500):**
   Breaking revision `2.0` (`@3`, `schema_version 3.0.0`, recorder `0.4.0`, refusing `@2` packages) landed at `da7a19d4f` (`tag spatial-replay-v2-rev20-landed-2026-12-11`, `60/60` automated Node parity in `gate.sh`, Milestone 0 re-recorded from a clean frozen snapshot), followed by `1088dbab1` (Engine map/Laws library/cards at `7813b80b9`, public site replay packages, unlisted experiment links, view & reader speed rounds, `120 s` parity clock caps) and `cbc5b97e5` (pure-host zero-JAX `src/cells/records/continuum_replay.py`, public `MIT` Wave 2 Demo A driver `validation/spatial_replay/wave2_coupled_swimmers.py`, and `+4` pure-host D224 unit tests). Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
-- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`, `3e5d73939`, `c20be5a24`, `67780b509`; D471, D480, D493, D494, D496, D498, D499, D501):**
-  Merged through `59ea2ea0c` (`67780b509`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`166`** verified claims (`63/166` with paired wet-lab evidence across `93` comparisons; **`75/75` standalone laws & `37/37` operators — 100% coverage**), now clearing both FR-89 extreme-range numerical failures after the published D499 CPU fix (`2fa76c45e`) alongside FR-84 Phase 2b/2c, FR-88 `GrandResistance`, reservoir solvability, moving-port inventory across division, and field increment arithmetic.
+- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`, `3e5d73939`, `c20be5a24`, `67780b509`, `1be032002`; D471, D480, D493, D494, D496, D498, D499, D501, D506):**
+  Merged through `beedb149b` (`1be032002`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`171`** verified claims (`164` numerical checked, `46` axiom checks; **`75/75` standalone laws & `38/38` operators — 100% coverage**), covering D502–D505 (increment grid, grounded capacitor, buffered volume gauge, FR-91 wash+uptake, FR-65 `cell_growth@1` + `60/60` voxel-cap fix, FR-90 reactions+partition) alongside FR-89, FR-84 Phase 2b/2c, FR-88 `GrandResistance`, and reservoir solvability.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 14 December 2026
+
+- **Lean D505 verification (`1be032002`) and `visualizer` head 4+5 (`500012722`) landed (D506):**
+  - **Lean D505 replay (`beedb149b` → `1be032002`, `37` `lean/`-only files):** passed 5/5 published D505 replays (`voxel_cap` `60/60`, `cell_growth_accounting` `8/8`, `volume_gauge` `5/5`, `reaction_division` `0.0 fmol` delta, `passive_cycles` `3.33e-16`), reaching **`171` claims** (`75/75` laws, `38/38` operators — 100%; `Lane B done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`).
+  - **`visualizer` head 4+5 (`d7ab91acd` incl. `54fb4c5cc` → `500012722`, `228` `visualizer/`-only files, `1` watched file `visualizer/package.json`):** 3D field volume view, 6 unlisted demo packages, scale Machines bench, Demo A listed in `data/site/packages.json`, Engine map refreshed at `6c43294dd` (`354/354` files, `119` pieces incl. `cell_growth@1`; Lean index reads `166` until next refresh), comparison card wording, and site-check Referer guard (`129/129` browser `3,545/3,545`, `1,191` `npm run test:release`, `240/240` site check). [Governed non-`src/` Lane A gate](/mnt/workspaces/Cells/gate-viz-d7ab91acd-20261214/out/gate/gate.log) **PASS (`done = 0`, `35.2 min`, `CHECKS=tiers`, exact tree `0bc475c77a1b`):** IDs `12,312 → 12,312`, `7/7` prelock + `60/60` Node parity (`fail 0`, `317.8 s`), full Tiers 1+2 `527/527` `0 changed` (`1,602 s`), cold `0`, privacy `0/0/0/0`.
 
 - **Engine Stack 3 landed — `cell_growth` 1-ULP voxel-cap fix (`468b1915d`) and FR-90 `local_species_reactions@1` + `isopotential_partition@1` composition (`0e567014f`) (D505):**
   - **`cell-growth-voxel-cap-fix` (`179818871` → `468b1915d`, `2` files, `0` new test files, `0` new IDs):** evaluates `xp.max(vox_vol) / denom` with `jax.lax.optimization_barrier(denom)` on JAX in `src/cells/operators/cell_growth.py` (and `np.max(vox_vol) / g.voxel_volume_pL` at host init), eliminating XLA:CPU 1-ULP reciprocal-division drift across all 5 NumPy/JAX compilation modes (`60/60` Lean verified in `/mnt/workspaces/Cells/lean-voxel-jit-20261213/`, plus regression in `tests/unit/test_pump_composite_writers.py`).
