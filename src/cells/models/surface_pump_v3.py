@@ -8110,6 +8110,11 @@ _STRUCTURE_CACHE_LIMIT = 128
 
 
 def _structure_cache_key(model):
+    if (
+        crossing_junctions is not _DEFAULT_CROSSING_JUNCTIONS
+        or first.floating_nodes is not _DEFAULT_FLOATING_NODES
+    ):
+        return None
     if not (
         is_dataclass(model)
         and getattr(model, "__dataclass_params__", None) is not None
@@ -8222,6 +8227,10 @@ def crossing_junctions(model):
             and (root(j.sender) not in fixed or root(j.receiver) not in fixed)
         )
     )
+
+
+_DEFAULT_CROSSING_JUNCTIONS = crossing_junctions
+_DEFAULT_FLOATING_NODES = first.floating_nodes
 
 
 def field_is_decoupled_single_cell_multi_gauge(p):
