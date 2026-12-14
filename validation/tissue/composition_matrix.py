@@ -235,7 +235,6 @@ OUTSIDE_MASK = {
 }
 CELL_MASK = {
     EXCHANGE: "Exchange acts on route cells, which the partition can retire (not shown nominal)",
-    REACTIONS: "D152's cell sites can be in a cell the partition retires (not shown nominal)",
     REPLACEMENT_2: "Replacement acts on cell slots, which the partition retires (not shown "
     "nominal)",
     COUPLING: "A coupling's source cell can retire: the partition moves its amounts to the "
@@ -379,8 +378,8 @@ def _tags():
             OUTSIDE_MASK[reader] + "; insertion@2 closes onset nodes until their onset",
             (),
         )
-        tags[("reads-closed", reader, PARTITION, "active")] = (REAL, CELL_MASK[reader], ())
     for reader in (EXCHANGE, REPLACEMENT_2):
+        tags[("reads-closed", reader, PARTITION, "active")] = (REAL, CELL_MASK[reader], ())
         acts = (
             "Exchange moves species across its route patches without reading the patch mask"
             if reader == EXCHANGE
@@ -1505,6 +1504,32 @@ RULES = (
         "newcomer without its template's multiplier, a donor copy there (version 1.1), a "
         "founder's change after its death, a template that is not a replacement template, and a "
         "multiplier for no route its newcomers take",
+    ),
+    dict(
+        rule="local species reactions refuse cytoplasmic bridge closure",
+        laws=(REACTIONS, BRIDGE),
+        level="law",
+        check=OPS + "species_reactions.py::check_partition_composition",
+        test=TESTS + "test_species_reactions_refusals.py::test_partition_composition_refusals",
+        tag=REAL,
+        why="FR-90 qualifies local species reactions beside equal-volume symmetric partitions "
+        "only; cytoplasmic bridge closure is refused fail-closed",
+        marks=((REACTIONS, BRIDGE), (BRIDGE, REACTIONS)),
+    ),
+    dict(
+        rule=f"beside {PARTITION}, local species reactions admit equal-volume symmetric "
+        "divisions with mass_action or "
+        "cells.species_reaction.ideal_detailed_balance_mass_action@1 only",
+        laws=(REACTIONS, PARTITION),
+        level="data",
+        check=OPS + "species_reactions.py::check_partition_composition",
+        test=TESTS + "test_species_reactions_refusals.py::test_partition_composition_refusals",
+        tag=REAL,
+        why="FR-90 reads view.active current at split (and p.active at end, C3), freezing retired "
+        "parent fields and keeping pending daughter slots idle; non-equal volume fractions, "
+        "asymmetric patch splits, mismatch carriers, FR-89 saturable passive kinetics, "
+        "michaelis_menten, templates, labels, proton buffers, rotors and initially_empty fail "
+        "closed",
     ),
     dict(
         rule="a slot of cells.operator.templated_polymerisation@1 that replacement@1 replaces takes each "

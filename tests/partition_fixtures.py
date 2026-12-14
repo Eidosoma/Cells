@@ -189,8 +189,68 @@ def with_turnover(raw, *, make=1e-4, clear=0.5, keyed="carriers"):
     return sfx.with_turnover(raw, routes, controls)
 
 
+def with_reactions(
+    raw,
+    *,
+    species_conc=(("A", 1.0), ("B", 0.25), ("C", 0.1)),
+    moieties=None,
+    mu=None,
+    reactions=None,
+    controls=None,
+    c0=1.0,
+    before_partition=False,
+):
+    """FR-90: raw (divided(), without_divisions(), or without_partition()) with neutral inventory
+    species and cells.operator.local_species_reactions@1. Daughter anchors follow partition.split
+    for any declared division (including non-0.5 refusal fixtures)."""
+    from cells.operators import partition
+    from validation.tissue import species_reactions_fixtures as rfx
+
+    out = raw
+    for name, conc in species_conc:
+        out = add_inventory_species(
+            out, name, trace_mM=conc, diffusivity_m2_per_s=1e-10, floor_fmol=1e-18
+        )
+    # Enforce exact partition.split on added species across declared divisions (handles f != 0.5).
+    by_id = {c["id"]: c for c in out["model"]["cells"]}
+    for block in out["model"].get("operators", ()):
+        if block.get("law") != PARTITION:
+            continue
+        for div in block["divisions"]:
+            parent = by_id[div["parent"]]
+            d1, d2 = (by_id[k] for k in div["daughters"])
+            f = div["volume_fraction"]
+            for name, _ in species_conc:
+                a, b = partition.split(parent["initial_amount_fmol"][name], f)
+                d1["initial_amount_fmol"][name] = a
+                d2["initial_amount_fmol"][name] = b
+    moieties = (
+        {"A": {"m": 1}, "B": {"m": 1}, "C": {"m": 2}} if moieties is None else dict(moieties)
+    )
+    mu = {"A": 0.6, "B": -0.4, "C": 0.0} if mu is None else dict(mu)
+    sp_decl = [
+        rfx.species(name, moieties=moieties.get(name), mu=mu.get(name, 0.0))
+        for name, _ in species_conc
+    ]
+    if reactions is None:
+        reactions = [
+            rfx.mass_action("supply", {"cells": "all"}, {}, {"A": 1}, 0.4),
+            rfx.passive("convert", {"cells": "all"}, {"A": 1}, {"B": 1}, 20.0),
+            rfx.mass_action("consume", {"cells": "all"}, {"A": 1, "B": 1}, {"C": 1}, 5.0),
+        ]
+    if controls is None:
+        controls = [(r["id"], None, [(0.0, 1.0)]) for r in reactions]
+    out = rfx.with_reactions(out, sp_decl, reactions, controls, c0=c0)
+    if before_partition:
+        ops = out["model"]["operators"]
+        rxn_block = ops.pop()
+        idx = next(i for i, b in enumerate(ops) if b["law"] == PARTITION)
+        ops.insert(idx, rxn_block)
+    return out
+
+
 def inject(raw, cell, current_A, start, *, stop=None):
-    """Append cells.operator.electrode_current_injection@1 into cell from start (until stop) (in place)."""
+    """Append cells.operator.electrode_current_injection@1 into cell from start (until stop)."""
     raw["model"]["operators"].append(
         dict(law=INJECTION, electrodes=[dict(cell_id=cell, carriers=dict(INJECTION_CARRIERS))])
     )

@@ -428,3 +428,257 @@ def test_a_bridge_closes_through_the_run_and_restarts_bitwise():
     resumed = run(spec, checkpoint)
     for a, b in zip(resumed.history, result.history, strict=True):
         assert np.array_equal(np.asarray(a), np.asarray(b)[checkpoint.step_index :])
+
+
+def _reactions_ode_reference(
+    c_start, t_span, t_eval, *, k_supply, k_f, dg0_rt, k_consume, m_supply, m_convert, m_consume
+):
+    """Independent SciPy DOP853 reference for the FR-90 driven + passive mass-action ODEs."""
+    from scipy.integrate import solve_ivp
+
+    k_r = k_f * np.exp(dg0_rt)
+
+    def rhs(_t, y):
+        c_a, c_b, _ = y
+        j_sup = m_supply * k_supply
+        j_conv = m_convert * (k_f * c_a - k_r * c_b)
+        j_cons = m_consume * k_consume * c_a * c_b
+        return [j_sup - j_conv - j_cons, j_conv - j_cons, j_cons]
+
+    sol = solve_ivp(rhs, t_span, c_start, t_eval=t_eval, method="DOP853", rtol=1e-13, atol=1e-15)
+    assert sol.success, sol.message
+    return sol.y.T  # [len(t_eval), 3]
+
+
+def _assert_all_ledgers_close(model, spec, result, *, material_tol=1e-14, energy_tol=1e-14):
+    """Explicit machine-precision closure on material, partition_material, and (when energy_tol is
+    given) full composite energy ledgers, plus reaction-subledger energy closure at every row."""
+    from cells.models import pump_composite_adapter as adapter
+
+    _, p = model.initial_values(spec)
+    h = result.history
+    rows = np.asarray(p.reaction_rows)
+    anchor = np.asarray(p.amount_reference)[rows]
+    vol = np.asarray(p.volume)
+    n_rows = len(result.times)
+    for i in range(n_rows):
+        row = model.STATE_TYPE(*(np.asarray(v[i]) for v in h))
+        bal = model.balances(row, p)
+        for name in ("local", "outside", "total", "partition_material"):
+            worst = float(np.max(np.abs(np.asarray(bal[name])), initial=0.0))
+            assert worst < material_tol, (i, name, worst)
+        if energy_tol is not None:
+            e_err = float(np.max(np.abs(np.asarray(bal["energy"])), initial=0.0))
+            assert e_err < energy_tol, (i, "energy", e_err)
+        # Reaction-subledger energy closure: dG_chem(rxn rows) + standard + heat - work == 0.
+        inc = np.asarray(row.amount_increment)[rows]
+        g_chem = float(
+            np.sum(
+                adapter.species_chemical_free_energy_pJ(
+                    anchor, inc, vol[None, :], p.temperature, xp=np
+                )
+            )
+        )
+        rxn_res = (
+            g_chem
+            + float(np.sum(row.reaction_standard_energy_pJ))
+            + float(np.sum(row.reaction_dissipated_energy_pJ))
+            - float(np.sum(row.reaction_work_pJ))
+        )
+        assert abs(rxn_res) < material_tol, (i, "reaction_energy_subledger", rxn_res)
+
+
+def test_reactions_one_generation_split_reference_ledgers_and_restart():
+    """FR-90 (1 -> 2 equal-volume split, partition -> reactions, live ion channels): driven
+    mass_action + passive cells.species_reaction.ideal_detailed_balance_mass_action@1 running
+    before and after split with distinct daughter multipliers (d1: 1.5x, d2: 0.5x). Verifies:
+    * independent SciPy DOP853 ODE reference on parent before split and on each daughter after;
+    * pending daughters bitwise untouched before birth, retired parent bitwise frozen after;
+    * observe reports 0 rate and 0 affinity on pending/retired cell routes;
+    * < 1e-14 closure on local, outside, total, partition_material ledgers and reaction-subledger
+      energy (and < 1e-9 full IMEX energy relative residual) at every row;
+    * exact bitwise checkpoint/restart parity right AT t_split (fx.EVENT).
+    Seconds and reason (D224): compiled CPU JAX guard for newly admitted partition + reactions."""
+    from cells.operators import species_reactions as sr
+    from validation.tissue import species_reactions_fixtures as rfx
+
+    reactions = [
+        rfx.mass_action("supply", {"cells": "all"}, {}, {"A": 1}, 0.4),
+        rfx.passive("convert", {"cells": "all"}, {"A": 1}, {"B": 1}, 20.0),
+        rfx.mass_action("consume", {"cells": "all"}, {"A": 1, "B": 1}, {"C": 1}, 5.0),
+    ]
+    controls = [
+        ("supply", None, [(0.0, 1.0)]),
+        ("supply", "d1", [(0.0, 1.5)]),
+        ("supply", "d2", [(0.0, 0.5)]),
+        ("convert", None, [(0.0, 1.0)]),
+        ("convert", "d1", [(0.0, 1.5)]),
+        ("convert", "d2", [(0.0, 0.5)]),
+        ("consume", None, [(0.0, 1.0)]),
+    ]
+    raw = fx.with_reactions(world(), reactions=reactions, controls=controls)
+    spec = parse_spec(raw)
+    model = get_model(spec.model)
+    result = run(spec)
+    _assert_all_ledgers_close(model, spec, result, energy_tol=None)
+    assert result.diagnostics["max_energy_balance_relative"] < 1e-9
+
+    _, p = model.initial_values(spec)
+    h, times = result.history, np.asarray(result.times)
+    rows = np.asarray(p.reaction_rows)  # [A, B, C]
+    vol = np.asarray(p.volume)
+    anchor = np.asarray(p.amount_reference)[rows]
+    inc = np.asarray(h.amount_increment)[:, rows]
+    conc = (anchor[None, :, :] + inc) / vol[None, None, :]  # [t, 3, cell]
+    born = times > fx.EVENT + 1e-12
+    split_idx = int(np.flatnonzero(born)[0]) - 1
+    assert np.isclose(times[split_idx], fx.EVENT)
+
+    parent_routes = np.asarray(p.reaction_route_node) == 0
+    daughter_routes = np.asarray(p.reaction_route_node) > 0
+    extent = np.asarray(h.reaction_extent_fmol)
+
+    # 1. Pending daughters strictly idle bitwise before birth.
+    assert not inc[~born, :, 1:].any()
+    assert not extent[~born][:, daughter_routes].any()
+    for field in sr.CELL_FIELDS:
+        arr = np.asarray(getattr(h, field))
+        assert not arr[~born, ..., 1:].any(), field
+
+    # 2. Retired parent bitwise frozen after split.
+    assert not inc[born, :, 0].any()
+    pre_extent = extent[split_idx, parent_routes]
+    post_extent = extent[born][:, parent_routes]
+    assert np.array_equal(post_extent, np.broadcast_to(pre_extent, post_extent.shape))
+    for field in sr.CELL_FIELDS:
+        arr = np.asarray(getattr(h, field))
+        held = arr[born, ..., 0]
+        assert np.array_equal(held, np.broadcast_to(arr[split_idx, ..., 0], held.shape)), field
+
+    # 3. Independent SciPy DOP853 reference for parent (<= t_split) and each daughter (> t_split).
+    c0 = np.array([1.0, 0.25, 0.1])
+    dg0_rt = -0.4 - 0.6  # mu_B - mu_A
+    ref_parent = _reactions_ode_reference(
+        c0, (0.0, fx.EVENT), times[~born],
+        k_supply=0.4, k_f=20.0, dg0_rt=dg0_rt, k_consume=5.0,
+        m_supply=1.0, m_convert=1.0, m_consume=1.0,
+    )
+    assert np.max(np.abs(conc[~born, :, 0] - ref_parent)) < 1e-8
+    c_at_split = ref_parent[-1]
+    for slot, mult in ((1, 1.5), (2, 0.5)):
+        ref_d = _reactions_ode_reference(
+            c_at_split, (fx.EVENT, END), times[born],
+            k_supply=0.4, k_f=20.0, dg0_rt=dg0_rt, k_consume=5.0,
+            m_supply=mult, m_convert=mult, m_consume=1.0,
+        )
+        assert np.max(np.abs(conc[born, :, slot] - ref_d)) < 1e-7, slot
+    # Daughters actually diverged due to distinct multipliers.
+    assert np.max(np.abs(conc[-1, :, 1] - conc[-1, :, 2])) > 1e-4
+
+    # 4. Observe zeroes rates and affinities on inactive cell routes.
+    obs_times = np.asarray(TIMES)
+    obs_born = obs_times > fx.EVENT + 1e-12
+    obs_rate = np.asarray(result.observations.reaction_rate_fmol_per_s)
+    obs_aff = np.asarray(result.observations.reaction_affinity_RT)
+    assert not obs_rate[~obs_born][:, daughter_routes].any()
+    assert not obs_aff[~obs_born][:, daughter_routes].any()
+    assert not obs_rate[obs_born][:, parent_routes].any()
+    assert not obs_aff[obs_born][:, parent_routes].any()
+    assert obs_rate[obs_born][:, daughter_routes].any()
+
+    # 5. Exact bit-for-bit checkpoint/restart parity right AT t_split.
+    checkpoint = result.checkpoint_at(fx.EVENT)
+    resumed = run(spec, checkpoint)
+    for a, b in zip(resumed.history, result.history, strict=True):
+        assert np.array_equal(np.asarray(a), np.asarray(b)[checkpoint.step_index :])
+
+
+def test_reactions_two_generation_split_passive_analytical_and_ledgers():
+    """FR-90 (1 -> 2 -> 4 equal-volume split, reactions -> partition reverse order): passive
+    cells.species_reaction.ideal_detailed_balance_mass_action@1 (A <-> B) active across all 3 live
+    generations (cell_0 -> d1, d2 -> g1..g4). Verifies:
+    * exact analytical closed form on every live cell and summed live amounts across generations;
+    * gen-0 frozen after t1, gen-1 idle before t1 and frozen after t2, gen-2 idle before t2;
+    * zero reaction work identically (pure passive) and < 1e-12 material + energy ledger closure.
+    Seconds and reason (D224): compiled CPU JAX guard for 2-generation splits + reverse order."""
+    from cells.operators import species_reactions as sr
+    from validation.tissue import species_reactions_fixtures as rfx
+
+    t1, t2, end = fx.EVENT, 0.003, 0.005
+    k_f, dg0_rt = 20.0, -1.0  # mu_A = 0.6, mu_B = -0.4 -> Delta g° = -1.0.
+    k_r = k_f * np.exp(dg0_rt)
+    raw = fx.with_reactions(
+        world(end=end, second=t2),
+        species_conc=(("A", 1.0), ("B", 0.25)),
+        moieties={"A": {"m": 1}, "B": {"m": 1}},
+        mu={"A": 0.6, "B": -0.4},
+        reactions=[rfx.passive("convert", {"cells": "all"}, {"A": 1}, {"B": 1}, k_f)],
+        controls=[("convert", None, [(0.0, 1.0)])],
+        before_partition=True,
+    )
+    # Quiescent membranes/channels so reactions + partition are the sole energy flows,
+    # verifying full composite energy ledger closure to machine precision (< 1e-14 pJ).
+    for ctrl in raw["experiment"]["membrane_controls"]:
+        ctrl["schedule"] = [dict(time=0.0, availability=0.0)]
+    for ctrl in raw["experiment"]["channel_controls"]:
+        ctrl["schedule"] = [dict(time=0.0, availability=0.0)]
+    spec = parse_spec(raw)
+    model = get_model(spec.model)
+    result = run(spec)
+    _assert_all_ledgers_close(model, spec, result, material_tol=1e-14, energy_tol=1e-14)
+    assert result.diagnostics["max_energy_balance_relative"] < 1e-14
+
+    _, p = model.initial_values(spec)
+    h, times = result.history, np.asarray(result.times)
+    rows = np.asarray(p.reaction_rows)  # [A, B]
+    vol = np.asarray(p.volume)
+    anchor = np.asarray(p.amount_reference)[rows]
+    inc = np.asarray(h.amount_increment)[:, rows]
+    amounts = anchor[None, :, :] + inc  # [t, 2, 7]
+    extent = np.asarray(h.reaction_extent_fmol)
+    route_cell = np.asarray(p.reaction_route_node)
+
+    gen0 = times <= t1 + 1e-12
+    gen1 = (times > t1 + 1e-12) & (times <= t2 + 1e-12)
+    gen2 = times > t2 + 1e-12
+    idx_t1 = int(np.flatnonzero(gen0)[-1])
+    idx_t2 = int(np.flatnonzero(gen1)[-1])
+
+    # Pure passive -> reaction_work_pJ == 0 everywhere; dissipation positive on all lived slots.
+    assert not np.asarray(h.reaction_work_pJ).any()
+    assert (np.asarray(h.reaction_dissipated_energy_pJ)[-1] > 0).all()
+
+    # Pending silence & retirement freeze across all 3 generations.
+    assert not inc[gen0, :, 1:].any()
+    assert not extent[gen0][:, route_cell > 0].any()
+    assert not inc[gen1, :, 3:].any()
+    assert not extent[gen1][:, route_cell >= 3].any()
+    assert not inc[~gen0, :, 0].any()
+    assert not inc[gen2, :, 1:3].any()
+    # Gen 0 frozen after t1; Gen 1 frozen after t2.
+    for slots, idx_freeze, after_mask in (
+        (slice(0, 1), idx_t1, ~gen0),
+        (slice(1, 3), idx_t2, gen2),
+    ):
+        rmask = (route_cell >= slots.start) & (route_cell < slots.stop)
+        held_ext = extent[idx_freeze, rmask]
+        after_ext = extent[after_mask][:, rmask]
+        assert np.array_equal(after_ext, np.broadcast_to(held_ext, after_ext.shape))
+        for field in sr.CELL_FIELDS:
+            arr = np.asarray(getattr(h, field))
+            ref = arr[idx_freeze, ..., slots]
+            after_arr = arr[after_mask, ..., slots]
+            assert np.array_equal(after_arr, np.broadcast_to(ref, after_arr.shape)), field
+
+    # Exact closed-form analytical solution for A <-> B at every live generation.
+    s_tot = 1.0 + 0.25
+    c_a_eq = s_tot * k_r / (k_f + k_r)
+    c_a_exact = c_a_eq + (1.0 - c_a_eq) * np.exp(-(k_f + k_r) * times)
+    c_b_exact = s_tot - c_a_exact
+    c_exact = np.stack((c_a_exact, c_b_exact), axis=1)  # [t, 2]
+    v0 = float(vol[0])
+    for mask, slots in ((gen0, slice(0, 1)), (gen1, slice(1, 3)), (gen2, slice(3, 7))):
+        live_c = amounts[mask, :, slots] / vol[None, None, slots]
+        assert np.max(np.abs(live_c - c_exact[mask, :, None])) < 1e-8
+        live_sum = np.sum(amounts[mask, :, slots], axis=2)
+        assert np.max(np.abs(live_sum - v0 * c_exact[mask])) < 1e-8 * v0
