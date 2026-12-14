@@ -517,12 +517,18 @@ try {
   await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
   let nextId = 1;
   const waiting = new Map(), hosts = [], outside = [], errors = [];
+  // Every request the tab's documents began, by the loader (the document) that began it: the package rows count only what
+  // the page under test asked for, so that a read of the page left behind that reaches the server late is not its own.
+  const begun = [], paused = [];
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
+    if (message.method === "Network.requestWillBeSent" && /^https?:/.test(message.params.request?.url || "")) begun.push({ loader: message.params.loaderId, path: new URL(message.params.request.url).pathname, document: message.params.documentURL, by: message.params.initiator?.type ?? null, at: Date.now() });
     // The site's requests go through. Stub the known analytics script and refuse every other external request.
     if (message.method === "Fetch.requestPaused") {
       const { requestId, request } = message.params;
       const own = request.url.startsWith(`${origin}/`);
+      // When the check's own interception held each request: one held before a page's navigation began is not that page's.
+      if (/^https?:/.test(request.url)) paused.push({ path: new URL(request.url).pathname, at: Date.now() });
       if (/^https?:/.test(request.url)) hosts.push(new URL(request.url).host);
       if (!own && /^https?:/.test(request.url)) outside.push(request.url);
       if (request.url === PLAUSIBLE_SCRIPT && request.method === "GET") {
@@ -720,7 +726,25 @@ try {
         const take = (name) => { try { looks[name] = ${LOOK}; } catch (error) { looks[name] = { error: String(error) }; } };
         const after = (name, ms) => { const wait = ms - performance.now(); if (wait > 0) setTimeout(() => after(name, ms), wait); else take(name); };
         const onCover = (name, ms) => { const began = document.getAnimations?.().find((item) => item.animationName === "cells-site-gone")?.startTime; if (began === undefined || began === null || began < 0) setTimeout(() => onCover(name, ms), 25); else after(name, began + ms); };
-        for (const [name, ms, from] of ${JSON.stringify(marks)}) (from === "cover" ? onCover : after)(name, ms);
+        // The first look, on the page's own frames and not on a count of milliseconds: the first frame after the cover's
+        // element stands, or the page's first paint where that comes first; it says which (by), when the cover stood
+        // (coverAt) and when the page first painted (paint), so that a paint before the cover is seen as one.
+        const onFirst = (name) => {
+          let done = false, coverAt = null;
+          const paintAt = () => performance.getEntriesByType("paint").find((entry) => entry.name === "first-paint")?.startTime ?? null;
+          const finish = (by) => {
+            if (done) return;
+            done = true;
+            take(name);
+            const paint = paintAt();
+            if (looks[name] && !looks[name].error) Object.assign(looks[name], { by, coverAt: coverAt === null ? null : Math.round(coverAt), paint: paint === null ? null : Math.round(paint) });
+          };
+          const standing = () => { const cover = document.getElementById("cells-cover"); return Boolean(cover && !cover.hidden); };
+          const watch = new MutationObserver(() => { if (coverAt === null && standing()) { coverAt = performance.now(); watch.disconnect(); requestAnimationFrame(() => finish("cover")); } });
+          watch.observe(document, { childList: true, subtree: true, attributes: true });
+          try { new PerformanceObserver((list) => { if (list.getEntries().some((entry) => entry.name === "first-paint")) finish("paint"); }).observe({ type: "paint", buffered: true }); } catch {}
+        };
+        for (const [name, ms, from] of ${JSON.stringify(marks)}) (from === "first" ? onFirst : from === "cover" ? onCover : after)(name, ms);
       })();`,
     })).identifier;
   /** The look the page took itself under `name`, once it has (or null after `until` ms). */
@@ -773,17 +797,21 @@ try {
   const middle = (seen) => seen?.ring && Math.abs(seen.ring.x - seen.window.width / 2) <= 2 && Math.abs(seen.ring.y - seen.window.height / 2) <= 2 && seen.ring.width >= 96 && seen.ring.width <= 160 && Math.abs(seen.ring.width - Math.min(160, Math.max(96, 0.16 * Math.min(seen.window.width, seen.window.height)))) <= 2 && seen.ring.width === seen.ring.height;
   const covers = (seen) => seen && !seen.drawn && seen.cover.seen && seen.ring?.seen && middle(seen) && !seen.text.seen && seen.text.visibility === "hidden" && seen.middle === "cover" && seen.cover.status;
   // The windows the two looks are held to, on the page's own clock.
-  const inFirst = (seen) => seen && seen.t <= 500, inSecond = (seen) => seen && seen.t >= 900 && seen.t <= 1600;
+  // The first look: taken on the first frame the cover stands in, with no paint of the page before it (a bare page or the
+  // text painted first would be one); the second, held to its window on the page's own clock.
+  const beforeAnyPaint = (seen) => Boolean(seen) && seen.by === "cover" && seen.coverAt !== null && (seen.paint === null || seen.paint >= seen.coverAt - 1);
+  const inSecond = (seen) => seen && seen.t >= 900 && seen.t <= 1600;
   /**
-   * One load of a page on the slow line, the page taking its own two looks (at 0.3 s and 1 s of its clock), a Tab press
+   * One load of a page on the slow line, the page taking its own two looks (on the first frame the cover stands in, or its
+   * first paint if that comes first; and at 1 s of its clock), a Tab press
    * once the second is taken, and the page then drawn on a fast line. `plant` is a fault planted in the page (a script
    * run first in each document of the site), for the row that shows the rule still catches one.
    */
   const coverRun = async (at, names, plant = "") => {
-    const script = await lookedAt([["0.3s", 300], ["1s", 1000]], plant);
+    const script = await lookedAt([["first", 0, "first"], ["1s", 1000]], plant);
     await startSlow(at, slow(128 * 1024));
     const looks = [];
-    for (const name of ["0.3s", "1s"]) {
+    for (const name of ["first", "1s"]) {
       const seen = await lookTaken(name);
       const keys = name === "1s" ? await tabbed() : null;
       if (names) await picture(`cover-${names}-${name}`);
@@ -800,7 +828,7 @@ try {
     let looks = await coverRun(at, `${short}-${size}-${theme}`);
     // A look the page took late (its own timer held up past the row's window, the machine under load) is taken again
     // once, the page loaded anew; the rows are held to the second load's looks, by the same rule.
-    const late = !inFirst(looks[0].seen) || !inSecond(looks[1].seen);
+    const late = !inSecond(looks[1].seen);
     const firstLoad = late ? looks : null;
     if (late) {
       note(`  ${label}: a look came late on the page's own clock (${looks.map((item) => `${item.name} at ${item.seen?.t ?? "none"} ms`).join(", ")}): loaded again, and judged by the second load`);
@@ -808,7 +836,7 @@ try {
       looks = await coverRun(at, `${short}-${size}-${theme}-again`);
     }
     const [first, second] = looks.map((item) => item.seen);
-    check(`${label}: within the first half second, before the page has drawn, the cover stands with its ring in the window's middle and a status, and no word of the text is seen`, covers(first) && inFirst(first), JSON.stringify(first));
+    check(`${label}: from the page's first paint, before the page has drawn, the cover stands with its ring in the window's middle and a status, nothing of the page painted before it, and no word of the text is seen`, covers(first) && beforeAnyPaint(first), JSON.stringify(first));
     check(`${label}: at about one second, still before the page has drawn, the same, and a Tab press reaches nothing of the text`, covers(second) && inSecond(second) && !looks[1].keys?.inText, JSON.stringify({ ...second, keys: looks[1].keys }));
     check(`${label}: from the first paint, the page's own ${theme} background and accent (not the light ones)`, first?.cover.background === rgb(own.bg) && first.cover.body === rgb(own.bg) && first.ring?.colour === rgb(own.accent), JSON.stringify({ background: first?.cover.background, body: first?.cover.body, ring: first?.ring?.colour, own }));
     if (still) check(`${label}: the ring does not turn (a slow fade)`, first?.ring?.animation === "cells-site-fade" && second?.ring?.animation === "cells-site-fade", JSON.stringify(first?.ring));
@@ -826,7 +854,7 @@ try {
     const plant = `new MutationObserver(() => { const c = document.getElementById("cells-cover"); if (c && !c.hidden) c.hidden = true; }).observe(document, { childList: true, subtree: true });`;
     const looks = await coverRun("/", null, plant);
     const [first, second] = looks.map((item) => item.seen);
-    check("planted, caught by the same rule: the cover taken away as it stands, its looks at 0.3 s and 1 s of the page's clock fail it", Boolean(first && second) && !covers(first) && !covers(second), JSON.stringify({ first, second }));
+    check("planted, caught by the same rule: the cover taken away as it stands, its looks at the page's first paint and at 1 s of its clock fail it", Boolean(first && second) && !covers(first) && !covers(second), JSON.stringify({ first, second }));
     await drawnAfter();
     record.cover.push({ page: "the root page, the cover taken away (planted)", looks });
   }
@@ -910,7 +938,8 @@ try {
       await tab("Page.navigate", { url: "about:blank" });
       await sleep(300);
       for (const list of [asked, hosts, outside, errors]) list.length = 0;
-      await tab("Page.navigate", { url: `${origin}${address}` });
+      const startedAt = Date.now();
+      const { loaderId: loader } = await tab("Page.navigate", { url: `${origin}${address}` });
       let first = null, state = null;
       const opened = Date.now();
       while (Date.now() - opened < until) {
@@ -930,7 +959,7 @@ try {
         } else if (Date.now() - since >= QUIET_MS) break;
         await sleep(250);
       }
-      return { state: await packageState(), first, end: asked.filter((row) => row.path !== "/favicon.ico").map((row) => ({ ...row })) };
+      return { state: await packageState(), first, end: asked.filter((row) => row.path !== "/favicon.ico").map((row) => ({ ...row })), loader, startedAt };
     };
     const packagePath = (id) => `/r/${ID}/${PACKAGES_FOLDER}/${id}/`;
 
@@ -969,6 +998,7 @@ try {
     // names an exchange, every body's trail only where it names one, a part chosen with its card only where it names one.
     const heldToHint = (w) => Boolean(w) && w.volume === true && (w.exchangeWanted !== null ? w.marks > 0 : w.marks === 0) && (w.trailsWanted ? w.trails > 0 : w.trails === 0) && w.selected === w.selectWanted && (w.selectWanted === null || w.card > 0);
     const wholes = [], fullWholes = [];
+    let foreignPlanted = false;
     for (const pack of carried) {
       const files = releaseFiles.files.filter((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${pack.id}/`)).map((file) => file.path.slice(`${PACKAGES_FOLDER}/${pack.id}/`.length));
       for (const [which, at] of pages) {
@@ -979,11 +1009,33 @@ try {
         const rows = visit.end, mine = rows.filter((row) => row.path.startsWith(packagePath(pack.id)));
         const fetched = new Map();
         for (const row of mine) fetched.set(row.path.slice(packagePath(pack.id).length), (fetched.get(row.path.slice(packagePath(pack.id).length)) ?? 0) + 1);
-        const foreign = rows.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`);
+        // A file of another package the server answered while this page was open: the page's own fault, unless only a page
+        // left before it had begun that request (a read-ahead of the package opened just before, held by the check's own
+        // interception as that page was left and sent on after: it reaches the server late, with no event of this page's).
+        // Begun by this page: its loader's request, or one held after its navigation began. A race between the two clocks
+        // can only count a request of the page left as this page's own (a false failure), never the other way.
+        const mine_ = (row) => begun.some((one) => one.loader === visit.loader && one.path === row.path) || paused.some((one) => one.path === row.path && one.at >= visit.startedAt);
+        const before_ = (row) => begun.some((one) => one.loader !== visit.loader && one.path === row.path) || paused.some((one) => one.path === row.path && one.at < visit.startedAt);
+        const leftOnly = (row) => !mine_(row) && before_(row);
+        const notThis = rows.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`);
+        const foreign = notThis.filter((row) => !leftOnly(row)), ofTheLeftPage = notThis.filter(leftOnly).map((row) => row.path);
+        if (ofTheLeftPage.length) note(`  ${label}: begun by the page left before it, answered while it was open, not counted as its own: ${ofTheLeftPage.join(", ")}`);
         // Every file a player reads: all of the package's but the packager's report (packaging_report.json), which the
         // staging's whole check reads and no player does.
         const played = files.filter((name) => name !== "packaging_report.json");
-        check(`${label}: every file of it a player reads fetched from the release's own folder${at === "/" ? " (through the root page's base address)" : ""}, nothing of another package, no file missing`, played.every((name) => fetched.has(name)) && [...fetched.keys()].every((name) => files.includes(name)) && !foreign.length && rows.every((row) => row.status === 200), JSON.stringify({ files: played.length, fetched: fetched.size, missing: played.filter((name) => !fetched.has(name)).slice(0, 3), foreign: foreign.slice(0, 3).map((row) => row.path), failed: rows.filter((row) => row.status !== 200).slice(0, 3).map((row) => `${row.status} ${row.path}`) }));
+        check(`${label}: every file of it a player reads fetched from the release's own folder${at === "/" ? " (through the root page's base address)" : ""}, nothing of another package, no file missing`, played.every((name) => fetched.has(name)) && [...fetched.keys()].every((name) => files.includes(name)) && !foreign.length && rows.every((row) => row.status === 200), JSON.stringify({ files: played.length, fetched: fetched.size, missing: played.filter((name) => !fetched.has(name)).slice(0, 3), foreign: foreign.slice(0, 3).map((row) => row.path), begunBy: foreign.slice(0, 3).map((row) => ({ events: begun.filter((one) => one.path === row.path).map((one) => ({ thisPage: one.loader === visit.loader, document: one.document, by: one.by })), held: paused.filter((one) => one.path === row.path).map((one) => one.at - visit.startedAt) })), failed: rows.filter((row) => row.status !== 200).slice(0, 3).map((row) => `${row.status} ${row.path}`) }));
+        // Planted once, caught by the same watch: the page under test itself fetching a file of another package is counted
+        // as its own (its loader is this page's), however the page left before it is set apart.
+        const other = carried.find((one) => one.id !== pack.id);
+        if (!foreignPlanted && other) {
+          foreignPlanted = true;
+          const otherFile = releaseFiles.files.find((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${other.id}/`) && !file.path.endsWith("packaging_report.json"));
+          const otherPath = `/r/${ID}/${otherFile.path}`;
+          const got = await evaluate(`fetch(${JSON.stringify(otherPath)}).then((reply) => reply.arrayBuffer()).then(() => true, () => false)`).catch(() => false);
+          const after = asked.filter((row) => row.path !== "/favicon.ico").map((row) => ({ ...row }));
+          const counted = after.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`).filter((row) => !leftOnly(row)).map((row) => row.path);
+          check(`planted, caught by the same watch: ${label}, its page fetching a file of another package (${other.id}) is counted as its own`, got && counted.includes(otherPath), JSON.stringify({ fetched: got, path: otherPath, counted: counted.slice(0, 3) }));
+        }
         const unexpected = outside.filter((url) => at !== "/" || url !== PLAUSIBLE_SCRIPT);
         check(`${label}: no host asked but the site's own, no console error and no exception`, !unexpected.length && !errors.length, [...unexpected, ...errors].slice(0, 3).join(" | "));
         // Played: the playhead moves, and the address the page writes names this package.
