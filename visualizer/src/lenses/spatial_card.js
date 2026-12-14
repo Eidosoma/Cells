@@ -203,7 +203,8 @@ export class SpatialCard {
    * reads whole. On a phone every value stands under its words, and the card takes the phone's width (CHOICE_STYLES).
    */
   choices(...items) {
-    const group = h("div", { class: "sp-choices", role: "group", "aria-label": "What is shown" }, ...items);
+    // Marked for the column's foot (viewer.js, liftCards: nothing held there covers a choice).
+    const group = h("div", { class: "sp-choices", role: "group", "aria-label": "What is shown", dataset: { choices: "" } }, ...items);
     // What the choices say (a refusal, the line that a model is an illustration, what the trails and the exchange hold, a
     // fallback, a level surface's why): in view just under the choices (own), so that every choice stands closer together
     // and none moves when one of these comes or goes.
