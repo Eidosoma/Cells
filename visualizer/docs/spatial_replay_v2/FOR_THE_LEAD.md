@@ -1870,16 +1870,24 @@ lead's gate runs neither (it runs the parity test alone), so nothing of the gate
   so that little of the two cells and the field is seen until a visitor closes something. Nothing drawn is wrong; a
   lighter way to draw the exchange's marks is the lane's to build, and the opening's own choices are the package's
   (the fields asked for of an opening, in the third head's table, would let it say them).
-- **One row of the site's own check still depends on the machine's speed; two more did and are mended.** On one
-  staged copy three rows failed at a load of about 23 and passed on the same files, byte for byte, at a load of about
-  14. Two were the cover's: its first look was taken at a set 0.3 s, before the cover stood on a slow machine. The
-  look is now taken on the first frame after the cover stands, or at the page's first paint where that comes first,
-  and the row holds that nothing of the page was painted before it; in seven whole runs at loads of 14 to 31 it
-  passed every time, its planted fault caught every time. The third is not mended: a package's row counts a fetch
-  of the package opened in the tab just before (in three of those seven runs). No page's own record shows that file
-  asked for; the watch now says which page began each request and when, and counts as the page's own whatever it
-  cannot set apart, so the row can only fail more. A mend that rests on no such judgement (every request held is
-  answered before the next visit begins) follows in a later head. No row is loosened.
+- **One row of the site's own check still depends on the machine's speed; two more did, and what they hold has
+  changed.** On one staged copy three rows failed at a load of about 23 and passed on the same files, byte for byte,
+  at a load of about 14 (`tools/check_site.mjs`, `025c05355`).
+  - *The cover's two rows hold an order where they held a time.* The first look was taken at a set 0.3 s and held
+    to the first half second of the page's clock; on a slow machine it came before the cover's element stood. It is
+    now taken on the first frame after the cover stands, or at the page's first paint where that comes first, and
+    the row holds that the cover stands and that nothing of the page was painted before it. The bound of half a
+    second is given up; the look at about one second keeps its window (0.9 to 1.6 s). In seven whole runs of the
+    site's check at loads of 14 to 31 these rows passed every time, their planted fault caught every time.
+  - *A package's row sets apart what the page left before it began, and is not mended.* It counted every file of
+    another package answered while the package's page was open, and so a late fetch of the package opened in the
+    tab just before. It now sets apart a request that no record shows this page beginning and that the check held
+    only before this page's navigation began, and says so in its log; whatever it cannot so set apart still counts
+    as the page's own. That is narrower than it was. A fault planted with it (the page under test itself fetching
+    another package's file) was caught in seven runs of seven. The row still failed in three of those seven: the
+    same file was held once more 293 ms after the navigation began, and counts. No page's own record shows that
+    file asked for, and which page sends it is not settled. A mend that rests on no such judgement (every request
+    held is answered before the next visit begins) follows in a later head.
 - **The whole check found four scenarios not level, none of them run since the card and the column changed.** The
   lane's builders had run the scenarios of their own views; the whole release set was first run at `193cd933b`.
   What changed after it is six files: a bound, three tools of the check, the site's check and five lines of the
@@ -1891,10 +1899,15 @@ lead's gate runs neither (it runs the parity test alone), so nothing of the gate
   - *A table in a fold.* The row that holds the table of 256 bodies' values while a run plays read a table that now
     stands in a fold, closed as the card opens: the page rightly wrote no row of it. The row opens the fold by a
     press first. With it open the page writes 21 of the 23 rows on the screen and none off it.
-  - *A fault of the page, found beside it.* When a field's saved rows were read with the run at rest, the legend was
-    drawn again but the card's lines of the field kept "shown as at 0.25 s, while the saved rows of the time shown
-    are being read" after the read had ended. They are now written again with the legend (`spatial_field.js`). The
-    row that found it waited on a look of the page where it should wait on the read; it waits on the read.
+  - *A row that read early, and a fault of the page found beside it by reading.* A row of the same scenario (the
+    chrome built again at rest says what the page says) passed in the whole run and failed in a run by itself: the
+    page said "shown as at 0.25 s, while the saved rows of the time shown are being read" where the chrome built
+    again said the rows' own words, and the legend's height differed too. The row waited on a look of the page
+    where it should wait on the read, and waits on the read now. Reading the code for it showed a fault no run was
+    made to show: when a field's saved rows are read with the run at rest, the legend is drawn again but nothing
+    writes the card's lines of the field again, so those words could stay on the card after the read had ended.
+    They are now written again with the legend (`spatial_field.js`, five lines). Whether the words the row caught
+    were the card's or the legend's is not known.
   - *The legend of the Layers view.* Two rows read the legend's box, which in the one column reaches up behind the
     card. They now read the legend as drawn: its top with the column at its head, its foot with the column scrolled
     to its end, and what is held at the column's foot. **One thing is worse for a visitor there and is not mended:**
@@ -1907,7 +1920,7 @@ lead's gate runs neither (it runs the parity test alone), so nothing of the gate
   Layers view fetched the junctions' gate and the layer never came on within 30 s; the row and three that read the
   drops failed. In 46 runs after, it did not happen again: 28 of the scenario by itself (14 at this head and 14 at
   `62bbacd49`, the last head merged) and 18 through the runner. Whether it is older than this head is not known: at
-  `62bbacd49` it has not been seen, in 15 runs. It is not set down to the load, since a press answered by a fetch and
+  `62bbacd49` it has not been seen, in 14 runs. It is not set down to the load, since a press answered by a fetch and
   no layer would be a fault a visitor meets. Where the row fails it now says what the page held behind the layer
   (the layer's error, whether the run drawn is the one pressed on, each fetch of the gate), so that the next time
   shows the cause. Among those 18 runs one failed otherwise: the page was not drawn within six minutes of opening,
