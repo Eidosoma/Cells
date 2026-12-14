@@ -48,6 +48,7 @@ import { clock } from "../src/replay/format.js";
 import { DWELL } from "../src/replay/tissue_play.js";
 import { within } from "./lib/measures.mjs";
 import { pageWaits } from "./lib/page_waits.mjs";
+import { forRelease } from "./lib/check_tiers.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CASE = process.env.CASE || "wide";
@@ -569,18 +570,22 @@ try {
   } else if (CASE === "play") {
     const pressed = await openByCard("lens=experiments");
     check("a real press on the tumour tissue's card shows the tissue, and a page that may move plays it, following the stated changes", Boolean(pressed) && (await until(shownPart(PART), 240)) && (await until(`${L}.player.playing`, 80)), "");
-    const { seen, total } = await watchPlay("line");
-    const spans = spansOf(seen);
-    const named = changeWords(ARMS);
-    const short = named.filter((name) => !((spans.get(name) || 0) >= DWELL - 0.3));
-    const watched = (seen.at(-1).at - seen[0].at) / 1000;
-    check(`the whole play takes about a minute or less (${Math.round(watched)} s of watching, the schedule ${Math.round(total)} s)`, watched <= 80 && Math.abs(watched - total) < 12, JSON.stringify([watched, total]));
-    check(`each stated change of the line's arms is on the screen, named under its cell, for its stretch (${DWELL} s) or more: ${named.length} names`, named.length > 0 && short.length === 0, JSON.stringify(short.map((name) => [name, spans.get(name) || 0])));
-    // The beads: each arm whose run declares routes draws what they carried at some time of the play; one with no routes, none.
-    const most = {};
-    for (const frame of seen) for (const [arm, beads] of Object.entries(frame.beads)) most[arm] = beads === null ? null : Math.max(most[arm] ?? 0, beads);
-    const quiet = LINE.runs.filter((slot) => !JSON.parse(readFileSync(path.join(runs, `${slot.id}.json`), "utf8")).view.sets.some((set) => set.id === "passive_route")).map((slot) => slot.arm);
-    check(`during the play the beads run on every arm whose run declares routes, and on none of the ${quiet.length} with no routes`, ARMS.every((arm) => (quiet.includes(arm) ? most[arm] === null : most[arm] > 0)), JSON.stringify(most));
+    // The whole play watched (45 s) is kept for the release check (tools/lib/check_tiers.mjs); the rows after it seek and play
+    // on their own.
+    if (forRelease("the line's play watched whole")) {
+      const { seen, total } = await watchPlay("line");
+      const spans = spansOf(seen);
+      const named = changeWords(ARMS);
+      const short = named.filter((name) => !((spans.get(name) || 0) >= DWELL - 0.3));
+      const watched = (seen.at(-1).at - seen[0].at) / 1000;
+      check(`the whole play takes about a minute or less (${Math.round(watched)} s of watching, the schedule ${Math.round(total)} s)`, watched <= 80 && Math.abs(watched - total) < 12, JSON.stringify([watched, total]));
+      check(`each stated change of the line's arms is on the screen, named under its cell, for its stretch (${DWELL} s) or more: ${named.length} names`, named.length > 0 && short.length === 0, JSON.stringify(short.map((name) => [name, spans.get(name) || 0])));
+      // The beads: each arm whose run declares routes draws what they carried at some time of the play; one with no routes, none.
+      const most = {};
+      for (const frame of seen) for (const [arm, beads] of Object.entries(frame.beads)) most[arm] = beads === null ? null : Math.max(most[arm] ?? 0, beads);
+      const quiet = LINE.runs.filter((slot) => !JSON.parse(readFileSync(path.join(runs, `${slot.id}.json`), "utf8")).view.sets.some((set) => set.id === "passive_route")).map((slot) => slot.arm);
+      check(`during the play the beads run on every arm whose run declares routes, and on none of the ${quiet.length} with no routes`, ARMS.every((arm) => (quiet.includes(arm) ? most[arm] === null : most[arm] > 0)), JSON.stringify(most));
+    }
     const cost = await frameCost();
     note(`the line's play: the view's work on a frame, labels with it: ${JSON.stringify(cost)} ms`);
     check("the view's own work on a frame of the play, the labels' layout with it, leaves room at 60 frames a second (a median under 8 ms)", within("the line's play: the view's work on a frame, the labels' layout with it (the median of 60 frames)", cost.median, 8), JSON.stringify(cost));
@@ -703,15 +708,18 @@ try {
     check("past the sheets' end the words over them say, once, that each shows its last record, its run's record ending at 2,000 s", s.over.length === 1 && /Past 33 min 20 s each sheet shows its last record/.test(s.over[0].text) && s.over[0].inside, JSON.stringify(s.over));
     // The sheet's own play: each stated change named on the picture for its stretch; the beads on every arm with routes.
     const sheetArms = (await evaluate(`${L}.runs.map((item) => item.slot.arm)`));
-    const { seen, total } = await watchPlay("sheet");
-    const spans = spansOf(seen);
-    const named = changeWords(sheetArms);
-    const short = named.filter((name) => !((spans.get(name) || 0) >= DWELL - 0.3));
-    note(`the sheet's play: ${named.length} names, ${Math.round(total)} s of watching; the sheets' changes: ${JSON.stringify(sheetArms.filter((arm) => SHEETS.runs.some((slot) => slot.arm === arm)).map((arm) => [arm, changeWords([arm]).length]))}`);
-    check(`the sheet's play takes about a minute or less, and each stated change in view is named on the picture for its stretch (${DWELL} s) or more: ${named.length} names, the cells of a record and kind together`, total <= 80 && named.length > 0 && short.length === 0, JSON.stringify(short.map((name) => [name, spans.get(name) || 0])));
-    const most = {};
-    for (const frame of seen) for (const [arm, beads] of Object.entries(frame.beads)) most[arm] = beads === null ? null : Math.max(most[arm] ?? 0, beads);
-    check("during the sheet's play the beads run on every arm in view", sheetArms.every((arm) => most[arm] > 0), JSON.stringify(most));
+    // The whole play watched (50 s) is kept for the release check (tools/lib/check_tiers.mjs).
+    if (forRelease("the sheet's play watched whole")) {
+      const { seen, total } = await watchPlay("sheet");
+      const spans = spansOf(seen);
+      const named = changeWords(sheetArms);
+      const short = named.filter((name) => !((spans.get(name) || 0) >= DWELL - 0.3));
+      note(`the sheet's play: ${named.length} names, ${Math.round(total)} s of watching; the sheets' changes: ${JSON.stringify(sheetArms.filter((arm) => SHEETS.runs.some((slot) => slot.arm === arm)).map((arm) => [arm, changeWords([arm]).length]))}`);
+      check(`the sheet's play takes about a minute or less, and each stated change in view is named on the picture for its stretch (${DWELL} s) or more: ${named.length} names, the cells of a record and kind together`, total <= 80 && named.length > 0 && short.length === 0, JSON.stringify(short.map((name) => [name, spans.get(name) || 0])));
+      const most = {};
+      for (const frame of seen) for (const [arm, beads] of Object.entries(frame.beads)) most[arm] = beads === null ? null : Math.max(most[arm] ?? 0, beads);
+      check("during the sheet's play the beads run on every arm in view", sheetArms.every((arm) => most[arm] > 0), JSON.stringify(most));
+    }
     const cost = await frameCost();
     note(`the sheet's play: the view's work on a frame, labels with it: ${JSON.stringify(cost)} ms`);
     check("the view's own work on a frame of the sheet's play, the labels' layout with it, leaves room at 60 frames a second (a median under 8 ms)", within("the sheet's play: the view's work on a frame, the labels' layout with it (the median of 60 frames)", cost.median, 8), JSON.stringify(cost));
