@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-14 UTC (post-D507).
+Last updated: 2026-12-14 UTC (post-D508).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D507; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D508; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-14 (D507)
+## Active tracks as of 2026-12-14 (D508)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,9 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 14 December 2026
+
+- **Tier-2 relocation of `test_rotary_load_free_rotors.py` to Tier 3 landed (`5309880ae`, D508):**
+  - Relocated `tests/unit/test_rotary_load_free_rotors.py` (`168.23 s` cold 1-CPU, `263–300 s` `strace`) from Tier 2 to Tier 3 in `tests/test_tiers.json` (`317 / 209 / 97`, `526` Tiers 1+2, `623/623` files) via direct non-`src/` [Lane A gate](/mnt/workspaces/Cells/gate-tier-relocate-20261214/out/gate.log) **PASS (`done = 0`, `22.5 min`, `CHECKS=tiers`, `SELECT=off`, exact tree `6e4699698144`):** `preflight` 0, IDs `12,312 → 12,312`, `7/7` prelock (`107 s`), full Tiers 1+2 `526/526` `0 changed` (`1,240 s`), cold `0`, privacy `0/0/0/0`.
 
 - **D506 docs sync (`2ca510ceb`) and `surface_pump_v3` `_STRUCTURE_CACHE` monkeypatch guard (`846d84d1a`) landed (D507):**
   - **`docs-sync-d506` (`50b2d666e` → `2ca510ceb`, `2` files):** synced `docs/FEATURE_REQUESTS.md` and `docs/ROADMAP.md` through D506 (`189/189` links, `48/48` SHAs, `11/11` tags, `33/33` paths, spelling `1/1`).

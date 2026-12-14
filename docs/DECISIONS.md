@@ -3194,6 +3194,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **2-head Lane A full `src/` stack gate (`/mnt/workspaces/Cells/stack-hygiene-docs-20261214/out/{stack.json,stack.log,gate/gate.log}`):**
   - **PASS (`done = 0`, `24.8 min` total, `PRELOCK=lane`, exact gated trial commits `2ca510ceb` [tree `7df71aa253a0`] and `846d84d1a` [tree `590050a42fc7`] landed bit-for-bit on `main` `342924a86`):** `preflight` 0, `ruff` 0 (`1` `.py` file), IDs `12,312 → 12,312` (`0` additions, `0` missing), pre-lock `7/7` (`108 s`, `cold 0`), `crossrev` **`11/11` identical** (`0` declared, `148 s`, `cold 0`), Tiers 1+2 **`527/527` `0 changed`** (`520` ran + `7` reused, `1,066 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `162 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D508: Tier-2 relocation of `test_rotary_load_free_rotors.py` to Tier 3 landed (`5309880ae`)
+
+2026-12-14.
+
+- **Tier-2/3 manifest hygiene (`tier-relocate-free-rotors` `223e81d3a` → `5309880ae`, `1` file `tests/test_tiers.json`, `+8 / -8`):**
+  - Relocates `tests/unit/test_rotary_load_free_rotors.py` (`168.23 s` cold 1-CPU baseline, `263–300 s` under `strace`, `2` timeouts in `3` recent nights) from Tier 2 to Tier 3 (`317` Tier 1 / `209` Tier 2 / `97` Tier 3; `526` Tiers 1+2, `623/623` files total, `0` IDs removed) ahead of the `02:30 UTC` `20261215` cold nightly so the nightly can pass cleanly and clear `selection-stopped`.
+  - Gated directly via non-`src/` `scripts/gates/gate.sh` (bypassing `stack-build`'s intentional `tests/test_tiers.json` reset at `scripts/gates/gate_steps.py:901` noted in D507).
+- **Direct non-`src/` Lane A gate (`/mnt/workspaces/Cells/gate-tier-relocate-20261214/out/gate.log`):**
+  - **PASS (`done = 0`, `22.5 min` total, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=off`, merge tree `6e4699698144` verified bit-for-bit identical to gated snapshot `223e81d3a` on `main` `6b3d71c01`):** `preflight` 0, IDs `12,312 → 12,312` (`0` additions, `0` missing), pre-lock `7/7` (`107 s`, `cold 0`), full Tiers 1+2 **`526/526` `0 changed`** (`519` ran + `7` reused, `1,240 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
 
 
