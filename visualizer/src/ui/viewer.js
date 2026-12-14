@@ -2237,9 +2237,10 @@ class CellsViewer extends HTMLElement {
    * `--cards-lift` is the card's height and the gap under it (nothing where no card stands), `--cards-width` the card's
    * width, which the legend takes, each pinned block's foot its height above the foot (stacked), and `--cards-foot` their
    * height together, above which the column brings what a press goes to. Found again where the card's height changes (a ResizeObserver) and at each fit.
-   * What is pinned is together at most PINNED_MOST of the column's height: a block that would pass it stays in its place
-   * in the legend and scrolls with it (13 December 2026: a conformance package's note, all its field's words in one, was
-   * taller than the column; pinned at its foot, it covered the card at every scroll).
+   * What is pinned is together at most PINNED_MOST of the column's height, given first to the colour bar, then to the keys
+   * held in view, then to the example's note: a block that would pass it stays in its place in the legend and scrolls with
+   * it (13 December 2026: a conformance package's note, all its field's words in one, was taller than the column; pinned
+   * at its foot, it covered the card at every scroll).
    */
   liftCards() {
     const column = this.cardsLeft, wide = this.getBoundingClientRect().width >= 760;
@@ -2254,20 +2255,28 @@ class CellsViewer extends HTMLElement {
     // The legend as wide as the card, so that what is pinned at the foot covers the card's lines whole.
     if (shown) column.style.setProperty("--cards-width", `${card.offsetWidth}px`);
     else column.style.removeProperty("--cards-width");
-    // What is pinned at the foot, stacked from the foot up in the legend's order: the example's note lowest (its own foot,
-    // 6 pixels past the column's, is the styles'), the keys held in view above it, the colour bar above them.
-    const most = PINNED_MOST * column.offsetHeight;
+    // Which are pinned, in the legend's order (the colour bar, the keys held in view, the example's note) while they fit;
+    // then stacked from the foot up: the note lowest (its own foot, 6 pixels past the column's, is the styles'), the keys
+    // above it, the colour bar above them.
+    const isNote = (element) => element.matches(".legend-note.is-marked"), height = new Map(pinned.map((element) => [element, Math.ceil(element.offsetHeight)]));
+    const kept = new Set();
+    let room = PINNED_MOST * column.offsetHeight;
+    for (const element of pinned) {
+      const takes = isNote(element) ? height.get(element) - 6 : height.get(element) + 1;
+      if (takes > room) continue;
+      kept.add(element);
+      room -= takes;
+    }
     let below = 0;
     for (const element of pinned.reverse()) {
-      const note = element.matches(".legend-note.is-marked"), height = Math.ceil(element.offsetHeight), loose = (note ? height - 6 : below + height) > most;
-      Object.assign(element.style, { bottom: "", position: loose ? "static" : "" });
-      if (loose) continue;
-      if (note) {
-        below = Math.max(0, height - 6);
+      Object.assign(element.style, { bottom: "", position: kept.has(element) ? "" : "static" });
+      if (!kept.has(element)) continue;
+      if (isNote(element)) {
+        below = Math.max(0, height.get(element) - 6);
         continue;
       }
       element.style.bottom = `${below}px`;
-      below += height + 1;
+      below += height.get(element) + 1;
     }
     column.style.setProperty("--cards-foot", `${below + 8}px`);
   }

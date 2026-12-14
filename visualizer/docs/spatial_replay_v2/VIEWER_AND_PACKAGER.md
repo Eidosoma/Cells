@@ -49,7 +49,9 @@ every record, base64 arrays) and `tools/adapt_run.py` (one adapter for each expe
 - Rule 6: invented numbers carry "Invented numbers · no run of Cells' engine" on the picture and in the legend.
   Every synthetic fixture shown in the viewer carries it.
 - Rule 11: illustration carries "Illustration: not a run". A shape drawn for context with no state behind it
-  carries it.
+  carries it. In the replay, since 13 December 2026, its sense is said as "An illustration, not recorded by the run"
+  (and of a body drawn by the viewer's model, that its form is the model's and its places and motion the run's:
+  section 9), so that no reader takes the replay itself to be no run.
 - Rule 13: a machine's motion is illustration from papers until Cells models the machine; then its run's numbers
   replace the papers'. A recorded phase is such a run.
 - A lens's code names no species and no model (`tests/species_levels.test.mjs`). The v2 view is generic by this
@@ -5840,7 +5842,10 @@ field and every swimmer, and on the cards at the left of every view.
    reaches up behind the card (`--cards-lift`, the card's height and the gap, set by the viewer as the card's height
    changes), its look drawn from its own first line down; scrolled to the column's end, the block stands in its place
    under the card and covers none of it. What is pinned at the foot is together at most six tenths of the column's
-   height (`PINNED_MOST`); a block that would pass it stays in its place in the legend and scrolls with it. (Until 13
+   height (`PINNED_MOST`), given to the colour bar first, then to the keys held in view, then to the example's note; a
+   block that would pass it stays in its place in the legend and scrolls with it. Measured at 1440 by 813 (a column of
+   605 pixels), the five demonstration packages pin all three, 268 pixels; at 1440 by 600 (392), the bar and the key,
+   147, the note scrolling with the legend; `medium-boxed`'s note of 1,304 pixels scrolls at both. (Until 13
    December 2026 nothing bounded it: on `medium-boxed`, opened as its package suggests at 1440 by 813, the note of an
    example's words, all its field's words in one, was 1,304 pixels tall in a column of 605, and pinned at the foot it
    covered the card at every scroll.) On a phone the legend folds to its toggle with the line on it, as before.
@@ -5853,8 +5858,10 @@ field and every swimmer, and on the cards at the left of every view.
    opened as a visitor opens it, its field drawn as a volume): every body's middle on the screen gives its body, the box
    only where nothing else lies (planted: the box taking every press it meets); the box hovered changes a rim's few
    pixels (planted: no mask). The pages part: the card and the legend one column, nothing scrolling inside it, the colour bar
-   in view at the column's head and in its place at its end (planted: the card held to a height of its own), a note
-   taller than the column in its place with the card's head met at the column's head (the legend's last note marked as
-   an example's for the row, since that package's holds none there; planted: the note pinned at the foot as before); the grids
+   in view at the column's head and in its place at its end (planted: the card held to a height of its own), a note of
+   0.55 of the column in its place with the colour bar pinned in view, and one taller than the column likewise with the
+   card's head met at the column's head (the legend's last note marked as an example's for the row, since that
+   package's holds none there; planted: the long note pinned at the foot as before, and the note pinned before the bar,
+   the bar let go); the grids
    part's rows of the line under the field's scale, in view, unchanged; the bar's play button wholly seen and pressable in the four layouts, wide and
    at 761 pixels, with the column at its head and at its foot (planted: the bar at 268 pixels).

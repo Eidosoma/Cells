@@ -205,7 +205,7 @@ export class SpatialCard {
         "select",
         { class: "run-select", "aria-label": "Drawn as", onchange: (event) => view.setBody(event.target.value || null) },
         h("option", { value: "", selected: !view.bodies.id }, `The run's own recorded shapes`),
-        ...choices.map((choice) => h("option", { value: choice.id, selected: view.bodies.id === choice.id, disabled: !choice.offered, title: choice.why ? `This run cannot be drawn with it: ${choice.why}.` : `The viewer's model of ${choice.label}: an illustration, moved as the run recorded` }, `The viewer's model of ${choice.label}${choice.offered ? "" : ": does not fit this run"}`))
+        ...choices.map((choice) => h("option", { value: choice.id, selected: view.bodies.id === choice.id, disabled: !choice.offered, title: choice.why ? `This run cannot be drawn with it: ${choice.why}.` : `The viewer's model of ${choice.label}: an illustration of the form, not recorded by the run` }, `The viewer's model of ${choice.label}${choice.offered ? "" : ": does not fit this run"}`))
       )
     ), view.bodies.id ? h("p", { class: "sp-drawn-says" }, "An illustration, moved by the run's recorded pose and angles. The legend says what is the run's.") : null, this.threadsControl(), refused];
   }
