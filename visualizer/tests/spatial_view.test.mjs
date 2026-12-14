@@ -2218,7 +2218,7 @@ test("the playhead has a side, steps along saved samples through an event's left
     shown = shown.map((was, n) => was + (judged[n] - was) * (1 - Math.exp(-(ms / 1000) / SHARP.fade)));
     near(played.arms.map((arm) => arm.scene.sharp.get("shaft-frame")), shown, 1e-9);
   }
-  // Steady whatever the frames' lengths (the owner's 0.01 that blinked while a cloud lengthened some frames): frames of
+  // Steady whatever the frames' lengths (at 0.01 the threads blinked while a cloud lengthened some frames): frames of
   // 1/64 s and 1/16 s in turn, 32 of them, take drag-2's shaft (0.0796 and 0.318 of a turn a drawn frame, either side of
   // the line at a half) across no line and back: at most one crossing of a half by each shaft (drag-1's fade into its
   // swept form) and no frame's change more than the fade allows in its time (1 - exp(-dt / SHARP.fade)). Planted: the
@@ -3348,17 +3348,21 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     assert.equal(floorAt(), false, "planted: the floor on the top, found");
     volume.floor.geometry.translate(0, 0, low.z - high.z);
   }
-  // Water that clears (VIEWER_AND_PACKAGER.md, section 20.10). The opening rule: a field high over at least half its first
-  // saved row starts full (the 4th power), one high over less starts as a patch (the 2nd), one at nothing starts full, a
-  // row of no value leaves the 4th; cells with no value are not counted. Planted: the share's bound at a quarter, found
-  // on a patch of a third. Thin water: 1 from the whole box, down to its floor close up, less over a body. The volume
-  // waits for the rule; the scale is the water's amber; the power is the visitor's where set, in the address and the
-  // legend, and back to the rule's.
+  // Water that clears (VIEWER_AND_PACKAGER.md, section 20.10). The opening rule: a field high over at least three quarters
+  // of its first saved row starts full (the 4th power); any other is drawn to the 2nd, said to start as a ramp where at
+  // least a quarter of it is high and as a patch below that; one at nothing starts full, a row of no value leaves the 4th;
+  // cells with no value are not counted. Planted: the full bound put back at a half, found on a ramp (a level rising evenly
+  // across the box, as a gradient's first row is: about half of it high), which then opens at the 4th power. Thin water:
+  // 1 from the whole box, down to its floor close up, less over a body. The volume waits for the rule; the scale is the
+  // water's amber; the power is the visitor's where set, in the address and the legend, and back to the rule's.
   {
-    const full = Float32Array.from({ length: 100 }, (_, k) => (k < 60 ? 1000 : 10)), patch = Float32Array.from({ length: 99 }, (_, k) => (k < 33 ? 900 : 5)), holed = Float32Array.from(full, (v, k) => (k >= 60 ? NONE : v));
-    assert.deepEqual([waterOpening(full).starts, waterOpening(full).power, waterOpening(patch).starts, waterOpening(patch).power, waterOpening(new Float32Array(9)).starts, waterOpening(new Float32Array(9)).power, waterOpening([]).power, waterOpening(holed).share], ["full", 4, "patch", 2, "nothing", 4, 4, 1]);
-    const bound = (values, share) => { const found = waterOpening(values); return found.share >= share ? "full" : "patch"; };
-    assert.notEqual(bound(patch, 0.25), waterOpening(patch).starts, "planted: the share's bound at a quarter, found");
+    const full = Float32Array.from({ length: 100 }, (_, k) => (k < 80 ? 1000 : 10)), third = Float32Array.from({ length: 99 }, (_, k) => (k < 33 ? 900 : 5)), patch = Float32Array.from({ length: 100 }, (_, k) => (k < 10 ? 900 : 5)), holed = Float32Array.from(full, (v, k) => (k >= 80 ? NONE : v));
+    const even = Float32Array.from({ length: 100 }, (_, k) => 20 + (980 * k) / 99); // a ramp from 20 to 1000
+    const opens = (values) => [waterOpening(values).starts, waterOpening(values).power];
+    assert.deepEqual([...opens(full), ...opens(third), ...opens(even), ...opens(patch), ...opens(new Float32Array(9)), waterOpening([]).power, waterOpening(holed).share], ["full", 4, "ramp", 2, "ramp", 2, "patch", 2, "nothing", 4, 4, 1]);
+    assert.ok(waterOpening(even).share > 0.5 && waterOpening(even).share < WATER.opening.full && waterOpening(patch).share < WATER.opening.ramp && WATER.opening.ramp <= waterOpening(third).share, JSON.stringify([full, third, even, patch].map((values) => waterOpening(values).share)));
+    const bound = (values, at) => (waterOpening(values).share >= at ? WATER.powers.full : WATER.powers.ramp);
+    assert.deepEqual([bound(even, WATER.opening.full), bound(even, 0.5)], [2, 4], "planted: the full bound put back at a half opens the ramp at the 4th power, found");
     const [whole, close, closest] = [1.4, 0.5, 0.01].map(thinWater);
     assert.ok(whole.near === 1 && whole.overBody === OVER_BODY && close.near < 1 && close.near > WATER.near.floor && close.overBody < OVER_BODY && closest.near === WATER.near.floor, JSON.stringify({ whole, close, closest }));
     // Close up, no line of sight more than `most` of water: 0.98 from the whole box, about 64% at the closest.
@@ -3369,7 +3373,7 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     guest.opening = null;
     volume.lay();
     assert.equal(u.uSpLoading.value, 1, "the volume waits for how the field starts");
-    guest.opening = { status: "read", ...waterOpening(patch), level: 0, factor: 1 };
+    guest.opening = { status: "read", ...waterOpening(third), level: 0, factor: 1 };
     volume.lay();
     assert.deepEqual([u.uSpLoading.value, u.uSpPower.value], [0, 2]);
     lens.setFieldPower(1);
@@ -3377,7 +3381,10 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     assert.equal(parseField("solved-level;drawn=volume;power=3").power, 3);
     lens.setFieldPower(null);
     assert.equal(u.uSpPower.value, 2);
-    assert.ok(lens.chrome().legend.note.text.some((line) => line.includes("for a field that starts as a patch: 33% of its first saved row")), "the legend says why the power");
+    assert.ok(lens.chrome().legend.note.text.some((line) => line.includes("for a field that starts as a ramp: 33% of its first saved row")), "the legend says why the power");
+    guest.opening = { status: "read", ...waterOpening(patch), level: 0, factor: 1 };
+    volume.lay();
+    assert.ok(u.uSpPower.value === 2 && lens.chrome().legend.note.text.some((line) => line.includes("for a field that starts as a patch: 10% of its first saved row")), "a patch said as a patch");
     assert.ok(lens.chrome().legend.items.some((item) => item.swatch === "sp-field-water" && item.label.startsWith("Water that clears")) && !lens.chrome().legend.items.some((item) => item.swatch === "sp-field-volume" || item.swatch === "sp-field-slice"), "the keys take the water's amber");
     guest.opening = opening;
     volume.lay();

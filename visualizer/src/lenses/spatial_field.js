@@ -342,8 +342,8 @@ const BOX_EDGE = 0.3, BOX_FLOOR = 0.05;
  * Water that clears (VIEWER_AND_PACKAGER.md, section 20.10), the way a field's volume is drawn, all of it the picture's
  * own and said in the legend: amber from pale where there is little to orange where it is full (`stops`, low, half and
  * full), the same on the dark page, luminous there (`glow`); each step as opaque as the level there, a share of the
- * scale's most, to a power: 4 for a field that starts full and 2 for one that starts as a patch (`powers`, by the
- * opening rule); lit from one side (`light`, in the field's frame, `lit`); thinner near the eye (`near`: from `floor` of
+ * scale's most, to a power: 4 for a field that starts full and 2 for one that starts as a ramp or a patch (`powers`, by
+ * the opening rule and its bounds, `opening`); lit from one side (`light`, in the field's frame, `lit`); thinner near the eye (`near`: from `floor` of
  * its opaqueness at the eye to all of it `length` of the box's thinnest side away), so that from inside the box the water
  * further off keeps its structure while the cells near the eye stay clear; and, close up, less of it over a body (the
  * picture's span against the box, to `power`, no less than `floor`), and no line of sight more than `most` of water.
@@ -351,7 +351,8 @@ const BOX_EDGE = 0.3, BOX_FLOOR = 0.05;
 export const WATER = Object.freeze({
   stops: Object.freeze({ light: ["#ffe0a0", "#ffb45c", "#ff8c1a"], dark: ["#ffe0a0", "#ffb45c", "#ff8c1a"] }),
   glow: Object.freeze({ light: 0.4, dark: 0.7 }),
-  powers: Object.freeze({ full: 4, patch: 2 }),
+  powers: Object.freeze({ full: 4, ramp: 2, patch: 2 }),
+  opening: Object.freeze({ full: 0.75, ramp: 0.25 }),
   light: Object.freeze([0.3, -0.4, 0.87]),
   lit: 0.6,
   near: Object.freeze({ floor: 0.1, power: 3, length: 0.5, most: 0.6 }),
@@ -372,8 +373,9 @@ export function thinWater(span) {
 /**
  * The opening rule (section 20.6, waterOpening): how a field starts, from its first saved row (`values`, NONE where a cell has no
  * value): its most, and the share of its cells with a value that are at least half that most. A field whose most is
- * nothing, or with at least half of its box high, starts full and its water follows the level to the 4th power; one
- * high over less than half its box starts as a patch, to the 2nd.
+ * nothing, or with at least three quarters of its box high (WATER.opening.full), starts full and its water follows the
+ * level to the 4th power; any other follows it to the 2nd, and is said to start as a ramp where at least a quarter of
+ * its box is high (WATER.opening.ramp), else as a patch.
  */
 export function waterOpening(values) {
   let most = -Infinity, valued = 0;
@@ -382,7 +384,7 @@ export function waterOpening(values) {
   if (!(most > 0)) return { starts: "nothing", most, share: null, power: WATER.powers.full };
   let high = 0;
   for (const value of values) if (value > -1e38 && value >= most / 2) high += 1;
-  const share = high / valued, starts = share >= 0.5 ? "full" : "patch";
+  const share = high / valued, starts = share >= WATER.opening.full ? "full" : share >= WATER.opening.ramp ? "ramp" : "patch";
   return { starts, most, share, power: WATER.powers[starts] };
 }
 
@@ -1579,8 +1581,8 @@ export function waterWords(fields, states) {
     const opening = fields.power === null ? volumes.find((volume) => volume.power() === power)?.guest.opening : null;
     const why = fields.power !== null
       ? "the visitor's"
-      : opening?.starts === "full" || opening?.starts === "patch"
-        ? `the view's own for a field that starts ${opening.starts === "full" ? "full" : "as a patch"}: ${Math.round(100 * opening.share)}% of its first saved row is at least half that row's most (read at ${opening.factor > 1 ? `level ${Math.log2(opening.factor)}, the coarsest the reader has` : "level 0"}, a rule of the picture)`
+      : opening?.starts === "full" || opening?.starts === "ramp" || opening?.starts === "patch"
+        ? `the view's own for a field that starts ${opening.starts === "full" ? "full" : opening.starts === "ramp" ? "as a ramp" : "as a patch"}: ${Math.round(100 * opening.share)}% of its first saved row is at least half that row's most (read at ${opening.factor > 1 ? `level ${Math.log2(opening.factor)}, the coarsest the reader has` : "level 0"}, a rule of the picture)`
         : opening?.starts === "nothing"
           ? "the view's own: the field starts at nothing"
           : `the view's own${opening?.why ? `, its first saved row unread (${opening.why})` : ""}`;

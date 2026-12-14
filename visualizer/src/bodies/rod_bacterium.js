@@ -83,8 +83,8 @@ const SHEATH_GLASS = 0.18;
  * How a thread too fast to be followed is drawn, by strength (section 19.13): `thread`, the least share of its own opacity
  * it is drawn with at its angle at that instant, and `shell`, how opaque the faint shell it turns in is where the line of
  * sight grazes it. `held` is the strength the view draws; the others are kept for a picture beside it. As before 13
- * December 2026 (0.4 and 0.18), the bundle at true speed read as a solid shape behind a swimmer; a whisper of motion is
- * the look asked for.
+ * December 2026 (0.4 and 0.18), the bundle at true speed read as a solid shape behind a swimmer; drawn as a whisper, it
+ * reads as motion behind the cell.
  */
 export const FAST = Object.freeze({
   before: Object.freeze({ thread: 0.4, shell: SHEATH_GLASS }),
@@ -309,8 +309,9 @@ export class RodBacterium extends BodyModel {
   constructor(options) {
     super(options);
     // A thread too fast to be followed (section 19.11): the least share it is drawn with, and its shell's opacity; and the
-    // threads the outline lights in its ink (BodyScene.light: chosen, under the pointer, kept in the middle), each drawn
-    // at least as SOFT_THREAD however faint the others, so that a chosen thread is found as before.
+    // threads the outline lights in its ink (BodyScene.light: chosen, under the pointer or marked, where thinner on the
+    // screen than its band; a wider one is outlined), each drawn at least as SOFT_THREAD however faint the others, so that
+    // a chosen thread is found as before.
     this.fast = { ...FAST[FAST.held] };
     const { params, bindings } = this, perMicron = this.perMicron, B = this.bodies, P = this.count;
     this.litPart = new Uint8Array(P);
