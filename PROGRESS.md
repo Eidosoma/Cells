@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-13 UTC (post-D504).
+Last updated: 2026-12-14 UTC (post-D505).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D504; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D505; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-13 (D504)
+## Active tracks as of 2026-12-14 (D505)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -33,6 +33,14 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   Merged through `59ea2ea0c` (`67780b509`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`166`** verified claims (`63/166` with paired wet-lab evidence across `93` comparisons; **`75/75` standalone laws & `37/37` operators — 100% coverage**), now clearing both FR-89 extreme-range numerical failures after the published D499 CPU fix (`2fa76c45e`) alongside FR-84 Phase 2b/2c, FR-88 `GrandResistance`, reservoir solvability, moving-port inventory across division, and field increment arithmetic.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 14 December 2026
+
+- **Engine Stack 3 landed — `cell_growth` 1-ULP voxel-cap fix (`468b1915d`) and FR-90 `local_species_reactions@1` + `isopotential_partition@1` composition (`0e567014f`) (D505):**
+  - **`cell-growth-voxel-cap-fix` (`179818871` → `468b1915d`, `2` files, `0` new test files, `0` new IDs):** evaluates `xp.max(vox_vol) / denom` with `jax.lax.optimization_barrier(denom)` on JAX in `src/cells/operators/cell_growth.py` (and `np.max(vox_vol) / g.voxel_volume_pL` at host init), eliminating XLA:CPU 1-ULP reciprocal-division drift across all 5 NumPy/JAX compilation modes (`60/60` Lean verified in `/mnt/workspaces/Cells/lean-voxel-jit-20261213/`, plus regression in `tests/unit/test_pump_composite_writers.py`).
+  - **FR-90 (`2650d68ff` → `0e567014f`, `9` files, `0` new test files):** admits `local_species_reactions@1` beside equal-volume (`0.5`) symmetric `isopotential_partition@1` divisions in either operator order (1-gen & 2-gen, driven & passive mass-action, frozen retired parent accumulators, idle pending daughters; independent review `0` scientific/D148 defects, `23/23` refusals, `5/5` D148 jaxprs).
+  - **[2-head Lane A full `src/` stack gate](/mnt/workspaces/Cells/stack-engine3-voxel-fr90-20261213/out/gate/gate.log) PASS (`done = 0`, `25.1 min`, `PRELOCK=lane`, exact trees `c7421b20df6e`/`43f9da88cfdd`):** `ruff` 0 (`9` files), IDs `12,309 → 12,312` (`+5` added, `2` declared lifted refusals `[bridge]`/`[partition]`), prelock `11/11` (`113 s`), `crossrev` `11/11` identical (`147 s`), Tiers 1+2 `527/527` `0 changed` (`1,070 s`), G1 `113/113` equal (`175 s`), cold `0`, privacy `0/0/0/0`.
+  - **Scheduled controls checked:** `nightly/20261214` (`b0a70fa56`) hit `5` `300 s` `strace` timeouts (`0` assertion failures, setting `selection-stopped`); `weekly/20261213` Tier 3 (`7813b80b9`) caught a test-only `_STRUCTURE_CACHE` monkeypatch interaction in `test_surface_pump_v3_gates_equivalence.py` (Item 5 cache populated before monkeypatching `crossing_junctions`, zero engine physics defect) plus `test_proton_buffer_kind.py` `18/19` at `1,800 s` cap.
 
 ## 13 December 2026
 

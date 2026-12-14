@@ -60,7 +60,8 @@ ports.
 | --- | --- | --- | --- | --- |
 | `volume` | Reads (current, at the split stage) | | pL | |
 | `extracellular_volume` | Reads (current, at the split stage) | | pL | |
-| `active` | Reads (fixed, at the split stage) | | 1 | |
+| `active` | Reads (current, at the split stage) | | 1 | |
+| `active` | Reads (reference, at the end stage) | | 1 | |
 | `outside_active` | Reads (fixed, at the split stage) | | 1 | |
 | `extracellular_amount_reference` | Reads (fixed, at the split stage) | | fmol | |
 | `reaction_extent_fmol` | Owns | reaction_route | fmol | From reactants to products: "a positive extent is net forward progress since the start: the route has turned its reactants into its products; a driven route's is zero or more" |
