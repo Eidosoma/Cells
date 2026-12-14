@@ -89,8 +89,8 @@ const SUITE = [
   ...Object.keys(PARTS).map((part) => ({ name: `spatial-${part}`, tool: "check_spatial.mjs", args: [pictures], env: { SPATIAL_PART: part, SPATIAL_PACKAGES: SPATIAL_PACKAGES }, minutes: PART_MINUTES[part] })),
   // The origin-of-life view on the map's page (tools/check_origin.mjs): wide in both themes, a phone, by address, and the pair of forms on a check-only scene.
   { name: "origin-main", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-main" }, minutes: 2 },
-  { name: "origin-dark", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-dark", THEME: "dark" }, minutes: 2 },
-  { name: "origin-short", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-short", WIDTH: "1040", HEIGHT: "640" }, minutes: 2 },
+  { name: "origin-dark", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-dark", THEME: "dark" }, minutes: 2, release: "its 40 rows are origin-main's at the same size, none reading a colour of the theme; the dark theme stays routine on origin-short, the view's tightest wide window" },
+  { name: "origin-short", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-short", WIDTH: "1040", HEIGHT: "640", THEME: "dark" }, minutes: 2 }, // dark since 13 December 2026: origin-dark's theme, routinely
   { name: "origin-phone", tool: "check_origin.mjs", args: [pictures], env: { CASE: "phone", NAME: "origin-phone" }, minutes: 2 },
   { name: "origin-vesicles", tool: "check_origin.mjs", args: [pictures], env: { CASE: "vesicle", NAME: "origin-vesicles" }, minutes: 1 },
   { name: "origin-vesicles-phone", tool: "check_origin.mjs", args: [pictures], env: { CASE: "vesicle", NAME: "origin-vesicles-phone", PHONE: "1", WIDTH: "390", HEIGHT: "844" }, minutes: 1 },
@@ -111,7 +111,7 @@ const SUITE = [
   { name: "cell-thalecress", tool: "check_input.mjs", env: { CHECK_ONLY: "cell", CHECK_SPECIES: "thalecress" }, minutes: 5 },
   { name: "cell-mouse", tool: "check_input.mjs", env: { CHECK_ONLY: "cell", CHECK_SPECIES: "mouse" }, minutes: 5 },
   { name: "look-look", tool: "check_look.mjs", args: ["look"], minutes: 5 },
-  flux("thalecress", { SPECIES: "thalecress" }, 5),
+  { ...flux("thalecress", { SPECIES: "thalecress" }, 5), release: "the same illustration path as flux-ecoli (a species with no run, schematic); the part it presses first (cap.water) is pressed by flux-syn3a-scale-cell; which parts a species allows is held by tests/flux.test.mjs" },
   flux("ecoli", { SPECIES: "ecoli" }, 5),
   // The junction network and a sweep's chart in the Experiments view, on check-only scenes (tools/check_junctions.mjs).
   { name: "junctions-network", tool: "check_junctions.mjs", args: [pictures], env: { CASE: "network", NAME: "junctions-network" }, minutes: 2 },
@@ -131,20 +131,20 @@ const SUITE = [
   // The export publishes what the landing's cards list, every experiment with a card: the case "with every experiment listed" (fetches-all) is this one since 18 November 2026.
   { name: "fetches", tool: "check_fetches.mjs", args: [pictures], env: { CASE: "listed", NAME: "fetches" }, minutes: 4 },
   // The Experiments tab's landing (tools/check_landing.mjs): at 1440 by 900, 1280 by 720, 400 by 860 and 360 by 780, each in both themes, and its cards' file held back, refused and given on "Try again".
-  { name: "landing-wide", tool: "check_landing.mjs", args: [pictures], env: { CASE: "wide", NAME: "landing-wide" }, minutes: 4 },
+  { name: "landing-wide", tool: "check_landing.mjs", args: [pictures], env: { CASE: "wide", NAME: "landing-wide" }, minutes: 4, release: "its size-free rows are landing-720's and landing-narrow's; 1280 by 720 is tighter in both directions, so its layout rows are kept for a release" },
   { name: "landing-720", tool: "check_landing.mjs", args: [pictures], env: { CASE: "720", NAME: "landing-720" }, minutes: 4 },
-  { name: "landing-phone", tool: "check_landing.mjs", args: [pictures], env: { CASE: "phone", NAME: "landing-phone" }, minutes: 4 },
+  { name: "landing-phone", tool: "check_landing.mjs", args: [pictures], env: { CASE: "phone", NAME: "landing-phone" }, minutes: 4, release: "its size-free rows are landing-720's and landing-narrow's; 360 by 780 is tighter in both directions (every recorded landing fault at a phone size failed there), so its layout rows are kept for a release" },
   { name: "landing-narrow", tool: "check_landing.mjs", args: [pictures], env: { CASE: "narrow", NAME: "landing-narrow" }, minutes: 4 },
   { name: "landing-retry", tool: "check_landing.mjs", args: [pictures], env: { CASE: "retry", NAME: "landing-retry" }, minutes: 1 },
   // The bacteria drawn to scale (17 November 2026): at the cell's stop and at the molecule stop, where the close-up's lanes take over.
-  flux("ecoli-scale-cell", { SPECIES: "ecoli", SIZE: "real", SCALE: "cell" }, 5),
+  { ...flux("ecoli-scale-cell", { SPECIES: "ecoli", SIZE: "real", SCALE: "cell" }, 5), release: "the bacterium to scale at the cell's stop runs routinely on Syn3A (flux-syn3a-scale-cell); E. coli stays at schematic and at the molecule stop" },
   flux("ecoli-scale-molecule", { SPECIES: "ecoli", SIZE: "real", SCALE: "molecule" }, 5),
   flux("syn3a-scale-cell", { SPECIES: "syn3a", SIZE: "real", SCALE: "cell" }, 5),
   flux("syn3a-scale-molecule", { SPECIES: "syn3a", SIZE: "real", SCALE: "molecule" }, 5),
   flux("moving", { MOVING: "1" }, 5),
   flux("light", {}),
-  flux("dark", { THEME: "dark" }),
-  flux("short", { WIDTH: "1040", HEIGHT: "640" }, 3),
+  { ...flux("dark", { THEME: "dark" }), release: "its 31 rows are flux-light's at the same size, none reading a colour of the theme; the dark theme stays routine on flux-short" },
+  flux("short", { WIDTH: "1040", HEIGHT: "640", THEME: "dark" }, 3), // dark since 13 December 2026: flux-dark's theme, routinely
   { name: "input-zoom", tool: "check_input.mjs", env: { CHECK_ONLY: "zoom" }, minutes: 3 },
   { name: "shelves-human", tool: "check_shelves.mjs", args: ["human"], minutes: 3 },
   { name: "input-atlas", tool: "check_input.mjs", env: { CHECK_ONLY: "atlas" }, minutes: 2 },
@@ -166,7 +166,7 @@ const SUITE = [
   { name: "laws-gone", tool: "check_laws.mjs", args: [pictures], env: { CASE: "gone", NAME: "laws-gone" }, minutes: 1 },
   // The Machines tab (tools/check_catalogue.mjs): wide in both themes, a phone, by address, with no 3D, and the six tabs' row on phones.
   { name: "catalogue-main", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "main", NAME: "catalogue-main" }, minutes: 2 },
-  { name: "catalogue-dark", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "main", NAME: "catalogue-dark", THEME: "dark" }, minutes: 2 },
+  { name: "catalogue-dark", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "main", NAME: "catalogue-dark", THEME: "dark" }, minutes: 2, release: "its rows are catalogue-main's at the same size; the dark theme on Machines stays routine in catalogue-shape-360 and catalogue-benches-360; its one row that reads the theme (the ribosome's two shades) is kept for a release" },
   { name: "catalogue-phone", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "phone", NAME: "catalogue-phone" }, minutes: 1 },
   { name: "catalogue-address", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "address", NAME: "catalogue-address" }, minutes: 2 },
   { name: "catalogue-text", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "text", NAME: "catalogue-text" }, minutes: 1 },
@@ -179,16 +179,16 @@ const SUITE = [
   { name: "catalogue-human-phone", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "human", NAME: "catalogue-human-phone", WIDTH: "390", HEIGHT: "844" }, minutes: 2 },
   // The Shape level on E. coli's machines: wide, at 1280 by 720 in the dark, and on phones of 400 and 360 px.
   { name: "catalogue-shape", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "shape", NAME: "catalogue-shape", WIDTH: "1440", HEIGHT: "900" }, minutes: 2 },
-  { name: "catalogue-shape-720", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "shape", NAME: "catalogue-shape-720", WIDTH: "1280", HEIGHT: "720", THEME: "dark" }, minutes: 2 },
-  { name: "catalogue-shape-phone", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "shape", NAME: "catalogue-shape-phone", WIDTH: "400", HEIGHT: "844" }, minutes: 2 },
+  { name: "catalogue-shape-720", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "shape", NAME: "catalogue-shape-720", WIDTH: "1280", HEIGHT: "720", THEME: "dark" }, minutes: 2, release: "its counts, words and ceiling are catalogue-shape's; its two layout rows lie between 1440 and 360, which stay" },
+  { name: "catalogue-shape-phone", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "shape", NAME: "catalogue-shape-phone", WIDTH: "400", HEIGHT: "844" }, minutes: 2, release: "its counts, words and ceiling are catalogue-shape's; its two layout rows lie between 1440 and 360, which stay" },
   { name: "catalogue-shape-360", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "shape", NAME: "catalogue-shape-360", WIDTH: "360", HEIGHT: "780", THEME: "dark" }, minutes: 2 },
   { name: "catalogue-vault", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "vault", NAME: "catalogue-vault", WIDTH: "1440", HEIGHT: "900" }, minutes: 4 },
   { name: "catalogue-vault-phone", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "vault", NAME: "catalogue-vault-phone", WIDTH: "400", HEIGHT: "844" }, minutes: 4 },
-  { name: "catalogue-human-720", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "human", NAME: "catalogue-human-720", WIDTH: "1280", HEIGHT: "720" }, minutes: 2 },
+  { name: "catalogue-human-720", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "human", NAME: "catalogue-human-720", WIDTH: "1280", HEIGHT: "720" }, minutes: 2, release: "its rows are catalogue-human's (1400 by 900) and catalogue-human-phone's; its one size row (no tray cut at the edge at 1280 by 720) is kept for a release" },
   // The benches read beside the page (the planarian's by family, the thale cress's with its machines of light, one that cannot be read).
   { name: "catalogue-benches", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "benches", NAME: "catalogue-benches", WIDTH: "1440", HEIGHT: "900" }, minutes: 3 },
-  { name: "catalogue-benches-720", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "benches", NAME: "catalogue-benches-720", WIDTH: "1280", HEIGHT: "720", THEME: "dark" }, minutes: 3 },
-  { name: "catalogue-benches-phone", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "benches", NAME: "catalogue-benches-phone", WIDTH: "400", HEIGHT: "844" }, minutes: 3 },
+  { name: "catalogue-benches-720", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "benches", NAME: "catalogue-benches-720", WIDTH: "1280", HEIGHT: "720", THEME: "dark" }, minutes: 3, release: "its server counts and bench data are catalogue-benches's; its cold addresses and held benches lie between 1440 and 360, which stay" },
+  { name: "catalogue-benches-phone", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "benches", NAME: "catalogue-benches-phone", WIDTH: "400", HEIGHT: "844" }, minutes: 3, release: "its server counts and bench data are catalogue-benches's; its cold addresses and held benches lie between 1440 and 360, which stay" },
   { name: "catalogue-benches-360", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "benches", NAME: "catalogue-benches-360", WIDTH: "360", HEIGHT: "780", THEME: "dark" }, minutes: 3 },
   // The shelf of organelles behind the human's bench and the scale rail between them (wide, at 1280 by 720, and on phones of 390 and 360 px).
   { name: "catalogue-shelf", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "shelf", NAME: "catalogue-shelf", WIDTH: "1440", HEIGHT: "900" }, minutes: 3 },

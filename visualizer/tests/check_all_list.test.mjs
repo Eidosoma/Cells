@@ -41,7 +41,8 @@ test("the release set is every scenario; the routine set is the release set less
   assert.equal(routine.status, 0, routine.stderr);
   const all = namesOf(listed.stdout), every = namesOf(routine.stdout);
   const text = readFileSync(path.join(ROOT, "tools", "check_all.mjs"), "utf8");
-  const declared = [...text.matchAll(/\{ name: "([^"]+)",[^\n]*\brelease: "([^"]+)"/g)].map((match) => [match[1], match[2]]);
+  // Declared as `{ name: "x", ..., release: "why" }`, or for a flux variant `{ ...flux("x", ...), release: "why" }`.
+  const declared = [...text.matchAll(/\{ (?:name: "([^"]+)"|\.\.\.flux\("([^"]+)")[^\n]*\brelease: "((?:[^"\\]|\\.)+)"/g)].map((match) => [match[1] || `flux-${match[2]}`, match[3]]);
   assert.ok(declared.every(([, why]) => why.length > 20), "each says why");
   const marked = listed.stdout.trim().split("\n").filter((line) => /\[release only\]/.test(line)).map((line) => line.split(/\s+/)[0]);
   assert.deepEqual(marked.sort(), declared.map(([name]) => name).sort(), "the list marks exactly those declared");
