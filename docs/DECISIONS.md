@@ -3182,6 +3182,19 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Only `1` watched file touched (`visualizer/package.json`, npm scripts only; zero format, schema, reader, or engine changes). Lane verified `129/129` release browser scenarios (`3,545/3,545` rows), `1,191` `npm run test:release` (`0` failed), `240/240` site check, privacy `0/0/0/0`.
   - **Governed non-`src/` Lane A gate (`/mnt/workspaces/Cells/gate-viz-d7ab91acd-20261214/out/{stack.json,stack.log,gate/gate.log}`, D223):** **PASS (`done = 0`, `35.2 min` total, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto` falling back to full tiers due to `nightly/20261214` `selection-stopped`, exact landing tree `0bc475c77a1b` verified identical to gated trial `100e44bd0edf` on `main` `1be032002`):** `preflight` 0, IDs `12,312 → 12,312` (`0` additions, `0` missing), pre-lock `7/7` + **`60/60` Node parity (`fail 0`, `317.8 s`)**, full Tiers 1+2 **`527/527` `0 changed`** (`520` ran + `7` reused, `1,602 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D507: D506 docs sync (`2ca510ceb`) and `surface_pump_v3` `_STRUCTURE_CACHE` monkeypatch guard (`846d84d1a`) landed
+
+2026-12-14.
+
+- **Head 1 — D506 documentation synchronization (`docs-sync-d506` `50b2d666e` → `2ca510ceb`, `2` files, `+69 / -35`):**
+  - Brings `docs/FEATURE_REQUESTS.md` and `docs/ROADMAP.md` level with `PROGRESS.md`, `docs/CURRENT_PLAN.md`, and `docs/DECISIONS.md` through D506 (`FR-11`, `FR-12`, `FR-65`, `FR-73`, `FR-84` Phase 2d `851c4feb9`, `FR-89` Bug #1 `036747b85`, new `FR-90` `0e567014f` and `FR-91` `3874113c8`, Demo A `d87680e85`, `visualizer` heads 2–5 `1088dbab1`/`ce46d7fde`/`500012722`, and Lean `171` claims / `75/75` laws / `38/38` operators at `1be032002`). Verified `189/189` relative/anchor links, `48/48` SHAs, `11/11` tags, `33/33` file paths, spelling guard `1/1`, privacy `0/0/0/0`.
+- **Head 2 — `surface_pump_v3` `_STRUCTURE_CACHE` monkeypatch guard (`tier-hygiene-cache-fix` `6d235bcfa` → `846d84d1a`, `1` file in gated tree, `+9 / -0`):**
+  - Resolves the `weekly/20261213` Tier-3 test-only failure in `tests/unit/test_surface_pump_v3_gates_equivalence.py::test_without_channels_reproduces_resolved_pump_tissue_2[ARS222]` by recording `_DEFAULT_CROSSING_JUNCTIONS` and `_DEFAULT_FLOATING_NODES` sentinels in `src/cells/models/surface_pump_v3.py` and returning `None` from `_structure_cache_key` whenever either helper is monkeypatched (preserving cache hits and exact `0-diff` JAXPR on unpatched runs; all 3 solver arms pass `3/3` in `78.48 s`, `test_surface_pump_step_checks.py` `47/47`).
+  - Note: `stack-build` (`scripts/gates/gate_steps.py:901`) intentionally preserves `main`'s `tests/test_tiers.json` unless `measured` fold files are supplied, so the `test_rotary_load_free_rotors.py` (`168.23 s` cold 1-CPU) Tier-2 → Tier-3 relocation is kept separate for a direct non-`src/` `gate.sh` run (`nightly/20261214` forensics confirmed the other 4 timeouts were normal `20–83 s` files caught on one contended physical core; `weekly/20261213` forensics confirmed `test_proton_buffer_kind.py` passed `#1–#18` in `1,501.5 s` before `#19` hit the `1,800 s` cap at `298.5 s`).
+- **2-head Lane A full `src/` stack gate (`/mnt/workspaces/Cells/stack-hygiene-docs-20261214/out/{stack.json,stack.log,gate/gate.log}`):**
+  - **PASS (`done = 0`, `24.8 min` total, `PRELOCK=lane`, exact gated trial commits `2ca510ceb` [tree `7df71aa253a0`] and `846d84d1a` [tree `590050a42fc7`] landed bit-for-bit on `main` `342924a86`):** `preflight` 0, `ruff` 0 (`1` `.py` file), IDs `12,312 → 12,312` (`0` additions, `0` missing), pre-lock `7/7` (`108 s`, `cold 0`), `crossrev` **`11/11` identical** (`0` declared, `148 s`, `cold 0`), Tiers 1+2 **`527/527` `0 changed`** (`520` ran + `7` reused, `1,066 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `162 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
 
 
