@@ -210,6 +210,12 @@ const began = Date.now();
 
 // ---------------------------------------------------------------- the site, served as a plain file server serves it
 const asked = [];
+// What the check's interception holds: each request it let through to the site's own server, until the server has it or the
+// browser says it failed (tools/check_site.mjs, before each package's visit: none held, then the server's list is cleared).
+const holding = new Map(); // the interception's request id -> { path, network: the network's id }
+const answered = (pathname) => {
+  for (const [id, held] of holding) if (held.path === pathname) return void holding.delete(id);
+};
 const encodings = new Set();
 const sizeOf = async (file) => (existsSync(file) ? (await stat(file)).size : null);
 const server = http.createServer(async (request, response) => {
@@ -223,6 +229,7 @@ const server = http.createServer(async (request, response) => {
   if (name.startsWith("/experiments/")) {
     const row = { path: url.pathname, query: url.search, status: 404, raw: 0, sent: 0, encoding: null, br: null, gz: null };
     asked.push(row);
+    answered(url.pathname);
     return serveUnlisted(request, response, name, row);
   }
   if (name.split("/").some((part) => part === ".." || part.startsWith(".")) || name.includes("\0")) return missing(response); // answered as any missing page
@@ -233,6 +240,7 @@ const server = http.createServer(async (request, response) => {
   const found = await stat(file).catch(() => null);
   const row = { path: url.pathname, query: url.search, status: 404, raw: 0, sent: 0, encoding: null, br: null, gz: null };
   asked.push(row);
+  answered(url.pathname);
   if (!found?.isFile()) return response.writeHead(404, { "content-type": "text/plain" }).end("not found");
   const accept = String(request.headers["accept-encoding"] || "");
   encodings.add(accept);
@@ -517,18 +525,21 @@ try {
   await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
   let nextId = 1;
   const waiting = new Map(), hosts = [], outside = [], errors = [];
-  // Every request the tab's documents began, by the loader (the document) that began it: the package rows count only what
-  // the page under test asked for, so that a read of the page left behind that reaches the server late is not its own.
-  const begun = [], paused = [];
+  // When the interception held each request (for the package rows' records).
+  const paused = [];
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
-    if (message.method === "Network.requestWillBeSent" && /^https?:/.test(message.params.request?.url || "")) begun.push({ loader: message.params.loaderId, path: new URL(message.params.request.url).pathname, document: message.params.documentURL, by: message.params.initiator?.type ?? null, at: Date.now() });
+    // A request the interception let through that the browser says ended without the server: no longer held.
+    if (message.method === "Network.loadingFailed" || message.method === "Network.loadingFinished") {
+      for (const [id, held] of holding) if (held.network === message.params.requestId) holding.delete(id);
+    }
     // The site's requests go through. Stub the known analytics script and refuse every other external request.
     if (message.method === "Fetch.requestPaused") {
       const { requestId, request } = message.params;
       const own = request.url.startsWith(`${origin}/`);
-      // When the check's own interception held each request: one held before a page's navigation began is not that page's.
       if (/^https?:/.test(request.url)) paused.push({ path: new URL(request.url).pathname, at: Date.now() });
+      // Let through to the site's own server: held on the record until the server has it or the browser says it failed.
+      if (own && request.url !== PLAUSIBLE_SCRIPT) holding.set(requestId, { path: new URL(request.url).pathname, network: message.params.networkId ?? null });
       if (/^https?:/.test(request.url)) hosts.push(new URL(request.url).host);
       if (!own && /^https?:/.test(request.url)) outside.push(request.url);
       if (request.url === PLAUSIBLE_SCRIPT && request.method === "GET") {
@@ -937,9 +948,14 @@ try {
     const openPackage = async (address, { until = 180000 } = {}) => {
       await tab("Page.navigate", { url: "about:blank" });
       await sleep(300);
+      // Every request the interception holds answered by the server or failed, on the record (a read-ahead of the page left
+      // reaches the server before the list is cleared, never after); then the list cleared, then the page opened.
+      const drainedFrom = Date.now();
+      while (holding.size && Date.now() - drainedFrom < 120000) await new Promise((done) => setTimeout(done, 25));
+      if (holding.size) note(`  ${address}: ${holding.size} request(s) still held after two minutes, the list cleared all the same: ${[...holding.values()].map((held) => held.path).slice(0, 3).join(", ")}`);
       for (const list of [asked, hosts, outside, errors]) list.length = 0;
       const startedAt = Date.now();
-      const { loaderId: loader } = await tab("Page.navigate", { url: `${origin}${address}` });
+      await tab("Page.navigate", { url: `${origin}${address}` });
       let first = null, state = null;
       const opened = Date.now();
       while (Date.now() - opened < until) {
@@ -959,7 +975,7 @@ try {
         } else if (Date.now() - since >= QUIET_MS) break;
         await sleep(250);
       }
-      return { state: await packageState(), first, end: asked.filter((row) => row.path !== "/favicon.ico").map((row) => ({ ...row })), loader, startedAt };
+      return { state: await packageState(), first, end: asked.filter((row) => row.path !== "/favicon.ico").map((row) => ({ ...row })), startedAt };
     };
     const packagePath = (id) => `/r/${ID}/${PACKAGES_FOLDER}/${id}/`;
 
@@ -1009,23 +1025,15 @@ try {
         const rows = visit.end, mine = rows.filter((row) => row.path.startsWith(packagePath(pack.id)));
         const fetched = new Map();
         for (const row of mine) fetched.set(row.path.slice(packagePath(pack.id).length), (fetched.get(row.path.slice(packagePath(pack.id).length)) ?? 0) + 1);
-        // A file of another package the server answered while this page was open: the page's own fault, unless only a page
-        // left before it had begun that request (a read-ahead of the package opened just before, held by the check's own
-        // interception as that page was left and sent on after: it reaches the server late, with no event of this page's).
-        // Begun by this page: its loader's request, or one held after its navigation began. A race between the two clocks
-        // can only count a request of the page left as this page's own (a false failure), never the other way.
-        const mine_ = (row) => begun.some((one) => one.loader === visit.loader && one.path === row.path) || paused.some((one) => one.path === row.path && one.at >= visit.startedAt);
-        const before_ = (row) => begun.some((one) => one.loader !== visit.loader && one.path === row.path) || paused.some((one) => one.path === row.path && one.at < visit.startedAt);
-        const leftOnly = (row) => !mine_(row) && before_(row);
+        // Every file of another package the server answered while this page was open counts: what the page left had asked for
+        // was answered before the list was cleared (openPackage).
         const notThis = rows.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`);
-        const foreign = notThis.filter((row) => !leftOnly(row)), ofTheLeftPage = notThis.filter(leftOnly).map((row) => row.path);
-        if (ofTheLeftPage.length) note(`  ${label}: begun by the page left before it, answered while it was open, not counted as its own: ${ofTheLeftPage.join(", ")}`);
+        const foreign = notThis;
         // Every file a player reads: all of the package's but the packager's report (packaging_report.json), which the
         // staging's whole check reads and no player does.
         const played = files.filter((name) => name !== "packaging_report.json");
-        check(`${label}: every file of it a player reads fetched from the release's own folder${at === "/" ? " (through the root page's base address)" : ""}, nothing of another package, no file missing`, played.every((name) => fetched.has(name)) && [...fetched.keys()].every((name) => files.includes(name)) && !foreign.length && rows.every((row) => row.status === 200), JSON.stringify({ files: played.length, fetched: fetched.size, missing: played.filter((name) => !fetched.has(name)).slice(0, 3), foreign: foreign.slice(0, 3).map((row) => row.path), begunBy: foreign.slice(0, 3).map((row) => ({ events: begun.filter((one) => one.path === row.path).map((one) => ({ thisPage: one.loader === visit.loader, document: one.document, by: one.by })), held: paused.filter((one) => one.path === row.path).map((one) => one.at - visit.startedAt) })), failed: rows.filter((row) => row.status !== 200).slice(0, 3).map((row) => `${row.status} ${row.path}`) }));
-        // Planted once, caught by the same watch: the page under test itself fetching a file of another package is counted
-        // as its own (its loader is this page's), however the page left before it is set apart.
+        check(`${label}: every file of it a player reads fetched from the release's own folder${at === "/" ? " (through the root page's base address)" : ""}, nothing of another package, no file missing`, played.every((name) => fetched.has(name)) && [...fetched.keys()].every((name) => files.includes(name)) && !foreign.length && rows.every((row) => row.status === 200), JSON.stringify({ files: played.length, fetched: fetched.size, missing: played.filter((name) => !fetched.has(name)).slice(0, 3), foreign: foreign.slice(0, 3).map((row) => row.path), held: foreign.slice(0, 3).map((row) => paused.filter((one) => one.path === row.path).map((one) => one.at - visit.startedAt)), failed: rows.filter((row) => row.status !== 200).slice(0, 3).map((row) => `${row.status} ${row.path}`) }));
+        // Planted once, caught by the same watch: the page under test itself fetching a file of another package is counted.
         const other = carried.find((one) => one.id !== pack.id);
         if (!foreignPlanted && other) {
           foreignPlanted = true;
@@ -1033,7 +1041,7 @@ try {
           const otherPath = `/r/${ID}/${otherFile.path}`;
           const got = await evaluate(`fetch(${JSON.stringify(otherPath)}).then((reply) => reply.arrayBuffer()).then(() => true, () => false)`).catch(() => false);
           const after = asked.filter((row) => row.path !== "/favicon.ico").map((row) => ({ ...row }));
-          const counted = after.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`).filter((row) => !leftOnly(row)).map((row) => row.path);
+          const counted = after.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`).map((row) => row.path);
           check(`planted, caught by the same watch: ${label}, its page fetching a file of another package (${other.id}) is counted as its own`, got && counted.includes(otherPath), JSON.stringify({ fetched: got, path: otherPath, counted: counted.slice(0, 3) }));
         }
         const unexpected = outside.filter((url) => at !== "/" || url !== PLAUSIBLE_SCRIPT);
