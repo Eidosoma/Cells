@@ -1127,6 +1127,19 @@ def row_volumes(op, view, model):
     return (np.asarray(view.volume), np.asarray(view.extracellular_volume))
 
 
+def row_outside_active(op, view, model):
+    """The outside activity mask at an observed row: the view's where op reads it current and a
+    closer is in the composition, else None: the declared mask (network())."""
+    if (
+        view is None
+        or op not in getattr(model, "view_readers", ())
+        or not getattr(model, "closers", ())
+        or "outside_active" not in getattr(op, "VIEW_READS", ())
+    ):
+        return None
+    return np.asarray(view.outside_active)
+
+
 def row_active(op, view, model):
     """The cell activity mask at an observed row: the view's where op reads it current and a
     closer is in the composition (FR-90), else None: the declared mask (network())."""
@@ -1372,18 +1385,20 @@ class Network(NamedTuple):
     RT: object  # pJ/fmol.
 
 
-def network(p, multiplier, *, xp, volumes=None, active=None):
+def network(p, multiplier, *, xp, volumes=None, active=None, outside_active=None):
     """volumes: (cell, outside) pL, the view's current volumes where an operator of the composition
     changes them (FR-43 / D315), else None: the declared ones bound at the definition (C1's
-    fallback, today's program). active: the view's current cell activity mask where a closer
-    changes it (FR-90), else None: the declared mask (0-diff C1 fallback)."""
+    fallback, today's program). active / outside_active: the view's current activity masks where a
+    closer changes them (FR-90 / FR-73 Phase B1), else None: the declared masks (0-diff C1
+    fallback)."""
     n = p.active.shape[0]
     size = n + p.outside_active.shape[0]
     rows = p.reaction_rows.shape[0]
     node = xp.where(p.reaction_route_outside, n + p.reaction_route_node, p.reaction_route_node)
     cell_active = p.active if active is None else active
-    mask = xp.concatenate((cell_active, p.outside_active & ~p.reservoir))
-    if active is not None:
+    out_active = p.outside_active if outside_active is None else outside_active
+    mask = xp.concatenate((cell_active, out_active & ~p.reservoir))
+    if active is not None or outside_active is not None:
         multiplier = xp.where(mask[node], multiplier, 0.0)
     cell, outside = (p.volume, p.extracellular_volume) if volumes is None else volumes
     volume = xp.concatenate((cell, outside))
@@ -1420,7 +1435,7 @@ def network(p, multiplier, *, xp, volumes=None, active=None):
     )
 
 
-def node_amounts(state, p, *, xp, active=None):
+def node_amounts(state, p, *, xp, active=None, outside_active=None):
     """[rows, node] the network's amounts, cells then outside nodes (1 where masked: benign)."""
     rows = p.reaction_rows
     amounts = xp.concatenate(
@@ -1431,7 +1446,8 @@ def node_amounts(state, p, *, xp, active=None):
         axis=1,
     )
     cell_active = p.active if active is None else active
-    mask = xp.concatenate((cell_active, p.outside_active & ~p.reservoir))
+    out_active = p.outside_active if outside_active is None else outside_active
+    mask = xp.concatenate((cell_active, out_active & ~p.reservoir))
     return xp.where(mask[None, :], amounts, 1.0)
 
 
@@ -1771,15 +1787,27 @@ class Step(NamedTuple):
 
 
 def half_step_terms(
-    state, multiplier, h, p, *, xp, one_way=False, volumes=None, active=None, stages=False
+    state,
+    multiplier,
+    h,
+    p,
+    *,
+    xp,
+    one_way=False,
+    volumes=None,
+    active=None,
+    outside_active=None,
+    stages=False,
 ):
     """SSPRK(3,3) over h on the network (§4.2, Appendix A) and the bookings (§3.3): a Step; with
     one_way (FR-42, static) (Step, each stage's one-way rates); with stages too (FR-58, static)
     (Step, the one-way rates, (Y1, Y2, Y3) [rows, node] the stage amounts). volumes: network()'s,
     held fixed over the half-step: its concentrations, rates, stage condition and bookings take
-    them. active: network()'s current cell activity mask (FR-90), else None."""
-    net = network(p, multiplier, xp=xp, volumes=volumes, active=active)
-    n = node_amounts(state, p, xp=xp, active=active)
+    them. active / outside_active: network()'s current activity masks, else None."""
+    net = network(
+        p, multiplier, xp=xp, volumes=volumes, active=active, outside_active=outside_active
+    )
+    n = node_amounts(state, p, xp=xp, active=active, outside_active=outside_active)
     buf = _buffer_context(state, net, p, xp=xp)
     if buf is None:
         s1, ok1, l1, *g1 = stage_rates(n, net, p, h, xp=xp, one_way=one_way)
@@ -1997,16 +2025,35 @@ def _split(values, n):
 
 
 def reactions_half_step(
-    state, multiplier, h, p, *, xp=jnp, labels=None, volumes=None, active=None, stages=False
+    state,
+    multiplier,
+    h,
+    p,
+    *,
+    xp=jnp,
+    labels=None,
+    volumes=None,
+    active=None,
+    outside_active=None,
+    stages=False,
 ):
     """(state after h of the network, validity): the network's rows and the operator's own fields,
     each entry selected where a route with a positive multiplier writes it, else its start value
     (never offset by a computed zero, §4.5). With labels (FR-42, D289; static), also its one-way
     moves (one_way_moves); with stages too (FR-58, static), also its ConversionStages
-    (conversion_stages). volumes: the view's current volumes, or None (network()). active: the
-    view's current cell activity mask (FR-90), or None."""
+    (conversion_stages). volumes: the view's current volumes, or None (network()). active /
+    outside_active: the view's current activity masks (FR-90 / FR-73 Phase B1), or None."""
     if labels is None:
-        step = half_step_terms(state, multiplier, h, p, xp=xp, volumes=volumes, active=active)
+        step = half_step_terms(
+            state,
+            multiplier,
+            h,
+            p,
+            xp=xp,
+            volumes=volumes,
+            active=active,
+            outside_active=outside_active,
+        )
     elif stages:
         step, gross, amounts = half_step_terms(
             state,
@@ -2017,11 +2064,20 @@ def reactions_half_step(
             one_way=True,
             volumes=volumes,
             active=active,
+            outside_active=outside_active,
             stages=True,
         )
     else:
         step, gross = half_step_terms(
-            state, multiplier, h, p, xp=xp, one_way=True, volumes=volumes, active=active
+            state,
+            multiplier,
+            h,
+            p,
+            xp=xp,
+            one_way=True,
+            volumes=volumes,
+            active=active,
+            outside_active=outside_active,
         )
     rows = p.reaction_rows
     n = p.active.shape[0]
@@ -2045,10 +2101,16 @@ def reactions_half_step(
         ),
         reaction_extent_fmol=xp.where(
             multiplier > 0
-            if active is None
+            if (active is None and outside_active is None)
             else (
                 (multiplier > 0)
-                & xp.concatenate((active, p.outside_active & ~p.reservoir))[
+                & xp.concatenate(
+                    (
+                        p.active if active is None else active,
+                        (p.outside_active if outside_active is None else outside_active)
+                        & ~p.reservoir,
+                    )
+                )[
                     xp.where(
                         p.reaction_route_outside,
                         n + p.reaction_route_node,
@@ -2095,7 +2157,9 @@ def reactions_half_step(
     valid = step.valid & _own_valid(new, p, xp=xp)
     if labels is None:
         return new, valid
-    moves = one_way_moves(gross, multiplier, h, p, labels, xp=xp, active=active)
+    moves = one_way_moves(
+        gross, multiplier, h, p, labels, xp=xp, active=active, outside_active=outside_active
+    )
     if not stages:
         return new, valid, moves
     return new, valid, moves, conversion_stages(gross, amounts, h, p, labels, xp=xp)
@@ -2115,7 +2179,7 @@ def conversion_stages(gross, amounts, h, p, labels, *, xp=jnp):
     return ConversionStages(held, forward, reverse)
 
 
-def one_way_moves(gross, multiplier, h, p, labels, *, xp=jnp, active=None):
+def one_way_moves(gross, multiplier, h, p, labels, *, xp=jnp, active=None, outside_active=None):
     """(out [m, node], into [m, label, node], ()) of the labelled rows over a half-step h (FR-42's
     interface, operators/contract.py; the network's node axis, cells then outside nodes). Each
     route's one-way extents, forward and reverse, are the SSPRK(3,3) combination of its stages'
@@ -2124,7 +2188,7 @@ def one_way_moves(gross, multiplier, h, p, labels, *, xp=jnp, active=None):
     consumes max(-nu, 0) and makes max(nu, 0), the reverse the opposite, so a species on both
     sides of a route counts its net in each direction. Out is what they consume, into what they
     make, at the arrival label. Into minus out is each row's booked move, at rounding."""
-    net = network(p, multiplier, xp=xp, active=active)
+    net = network(p, multiplier, xp=xp, active=active, outside_active=outside_active)
     (f1, r1), (f2, r2), (f3, r3) = gross
     forward = h * (f1 + f2 + 4.0 * f3) / 6.0
     reverse = h * (r1 + r2 + 4.0 * r3) / 6.0
@@ -2812,12 +2876,18 @@ class ExtendedNetwork(NamedTuple):
     RT: object
 
 
-def _extended_network(p, multiplier, *, xp, volumes=None):
+def _extended_network(p, multiplier, *, xp, volumes=None, active=None, outside_active=None):
     n = p.active.shape[0]
     size = n + p.outside_active.shape[0]
     rows = p.reaction_rows.shape[0]
     node = xp.where(p.reaction_route_outside, n + p.reaction_route_node, p.reaction_route_node)
-    mask = xp.concatenate((p.active, p.outside_active & ~p.reservoir))
+    if active is None and outside_active is None:
+        mask = xp.concatenate((p.active, p.outside_active & ~p.reservoir))
+    else:
+        cell_active = p.active if active is None else active
+        out_active = p.outside_active if outside_active is None else outside_active
+        mask = xp.concatenate((cell_active, out_active & ~p.reservoir))
+        multiplier = xp.where(mask[node], multiplier, 0.0)
     cell, outside = (p.volume, p.extracellular_volume) if volumes is None else volumes
     volume = xp.concatenate((cell, outside))
     route_volume = volume[node]
@@ -3297,10 +3367,22 @@ class ExtendedStep(NamedTuple):
 
 
 def _extended_half_step_terms(
-    state, multiplier, h, p, *, xp, one_way=False, volumes=None, stages=False
+    state,
+    multiplier,
+    h,
+    p,
+    *,
+    xp,
+    one_way=False,
+    volumes=None,
+    active=None,
+    outside_active=None,
+    stages=False,
 ):
-    net = _extended_network(p, multiplier, xp=xp, volumes=volumes)
-    n = node_amounts(state, p, xp=xp)
+    net = _extended_network(
+        p, multiplier, xp=xp, volumes=volumes, active=active, outside_active=outside_active
+    )
+    n = node_amounts(state, p, xp=xp, active=active, outside_active=outside_active)
     buf = _extended_buffer_context(state, net, p, xp=xp)
     extreme_h = (h < 1e-290) | (h > 1e290)
     h_stage = xp.where(extreme_h, 0.0, h)
@@ -3587,17 +3669,53 @@ def _extended_reactions_domain_valid(state, p, *, xp):
 
 
 def _extended_reactions_half_step(
-    state, multiplier, h, p, *, xp=jnp, labels=None, volumes=None, stages=False
+    state,
+    multiplier,
+    h,
+    p,
+    *,
+    xp=jnp,
+    labels=None,
+    volumes=None,
+    active=None,
+    outside_active=None,
+    stages=False,
 ):
     if labels is None:
-        step = _extended_half_step_terms(state, multiplier, h, p, xp=xp, volumes=volumes)
+        step = _extended_half_step_terms(
+            state,
+            multiplier,
+            h,
+            p,
+            xp=xp,
+            volumes=volumes,
+            active=active,
+            outside_active=outside_active,
+        )
     elif stages:
         step, gross, amounts = _extended_half_step_terms(
-            state, multiplier, h, p, xp=xp, one_way=True, volumes=volumes, stages=True
+            state,
+            multiplier,
+            h,
+            p,
+            xp=xp,
+            one_way=True,
+            volumes=volumes,
+            active=active,
+            outside_active=outside_active,
+            stages=True,
         )
     else:
         step, gross = _extended_half_step_terms(
-            state, multiplier, h, p, xp=xp, one_way=True, volumes=volumes
+            state,
+            multiplier,
+            h,
+            p,
+            xp=xp,
+            one_way=True,
+            volumes=volumes,
+            active=active,
+            outside_active=outside_active,
         )
     rows = p.reaction_rows
     n = p.active.shape[0]
@@ -3614,16 +3732,36 @@ def _extended_reactions_half_step(
 
     heat, work = _split(step.heat, n), _split(step.work, n)
     standard, magnitude = _split(step.standard, n), _split(step.magnitude, n)
+    route_on = (
+        multiplier > 0
+        if (active is None and outside_active is None)
+        else (
+            (multiplier > 0)
+            & xp.concatenate(
+                (
+                    p.active if active is None else active,
+                    (p.outside_active if outside_active is None else outside_active)
+                    & ~p.reservoir,
+                )
+            )[
+                xp.where(
+                    p.reaction_route_outside,
+                    n + p.reaction_route_node,
+                    p.reaction_route_node,
+                )
+            ]
+        )
+    )
     new = state._replace(
         amount_increment=rows_update(state.amount_increment, cell_rows, cell_dn),
         extracellular_amount_increment=rows_update(
             state.extracellular_amount_increment, outside_rows, outside_dn
         ),
         reaction_extent_fmol=xp.where(
-            multiplier > 0, state.reaction_extent_fmol + step.extent, state.reaction_extent_fmol
+            route_on, state.reaction_extent_fmol + step.extent, state.reaction_extent_fmol
         ),
         reaction_route_heat_pJ=xp.where(
-            multiplier > 0,
+            route_on,
             state.reaction_route_heat_pJ + step.route_heat,
             state.reaction_route_heat_pJ,
         ),
@@ -3663,15 +3801,19 @@ def _extended_reactions_half_step(
     valid = step.valid & _extended_own_valid(new, p, xp=xp)
     if labels is None:
         return new, valid
-    moves = _extended_one_way_moves(gross, multiplier, h, p, labels, xp=xp)
+    moves = _extended_one_way_moves(
+        gross, multiplier, h, p, labels, xp=xp, active=active, outside_active=outside_active
+    )
     if not stages:
         return new, valid, moves
     return new, valid, moves, conversion_stages(gross, amounts, h, p, labels, xp=xp)
 
 
-def _extended_one_way_moves(gross, multiplier, h, p, labels, *, xp=jnp):
+def _extended_one_way_moves(
+    gross, multiplier, h, p, labels, *, xp=jnp, active=None, outside_active=None
+):
     """Overflow-safe FR-89 counterpart of ``one_way_moves`` on large unidirectional fluxes."""
-    net = _extended_network(p, multiplier, xp=xp)
+    net = _extended_network(p, multiplier, xp=xp, active=active, outside_active=outside_active)
     (f1, r1), (f2, r2), (f3, r3) = gross
     extreme_h = (h < 1e-290) | (h > 1e290)
     f_big = (f1 > 1e300) | (f2 > 1e300) | (f3 > 1e300) | extreme_h
@@ -3823,14 +3965,26 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
 
     def half_step(self, state, h, control, p, *, xp, labels=None, view=None, stages=False):
         m = control.reaction_multiplier
-        volumes = None if view is None else (view.volume, view.extracellular_volume)
+        if view is None:
+            volumes, active = None, None
+        else:
+            volumes = (
+                None
+                if (view.volume is p.volume and view.extracellular_volume is p.extracellular_volume)
+                else (view.volume, view.extracellular_volume)
+            )
+            active = None if view.active is p.active else view.active
         if labels is None:
-            return _extended_reactions_half_step(state, m, h, p, xp=xp, volumes=volumes)
+            return _extended_reactions_half_step(
+                state, m, h, p, xp=xp, volumes=volumes, active=active
+            )
         if stages:
             return _extended_reactions_half_step(
-                state, m, h, p, xp=xp, labels=labels, volumes=volumes, stages=True
+                state, m, h, p, xp=xp, labels=labels, volumes=volumes, active=active, stages=True
             )
-        return _extended_reactions_half_step(state, m, h, p, xp=xp, labels=labels, volumes=volumes)
+        return _extended_reactions_half_step(
+            state, m, h, p, xp=xp, labels=labels, volumes=volumes, active=active
+        )
 
     def rate_checks(self, state, control, p, valid, *, xp):
         return valid & _extended_reactions_domain_valid(state, p, xp=xp)
@@ -3842,14 +3996,28 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
     def observe(self, row, state, control, p, view, model, spec):
         columns = {k: getattr(state, k) for k in self.STATE_AXES}
         multiplier = np.asarray(control.reaction_multiplier)
-        net = _extended_network(p, multiplier, xp=np, volumes=row_volumes(self, view, model))
-        n = node_amounts(state, p, xp=np)
+        active = row_active(self, view, model)
+        outside_active = row_outside_active(self, view, model)
+        net = _extended_network(
+            p,
+            multiplier,
+            xp=np,
+            volumes=row_volumes(self, view, model),
+            active=active,
+            outside_active=outside_active,
+        )
+        n = node_amounts(state, p, xp=np, active=active, outside_active=outside_active)
         buf = _extended_buffer_context(state, net, p, xp=np)
         if buf is not None:
             n, _, _ = _free_proton_amounts(n, buf, net, xp=np)
         rates, _ = _extended_route_rates(n, net, p, xp=np, include_consumption=False)
         rate = np.asarray(rates.rate)
-        affinity = np.where(net.passive, np.asarray(rates.affinity), 0.0)
+        passive_mask = (
+            net.passive
+            if (active is None and outside_active is None)
+            else (net.passive & net.mask[net.node])
+        )
+        affinity = np.where(passive_mask, np.asarray(rates.affinity), 0.0)
         columns["reaction_rate_fmol_per_s"] = rate
         columns["reaction_affinity_RT"] = affinity
         big_r = np.abs(rate) > 1e290
@@ -3863,6 +4031,158 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
 
 
 EXTENDED_OPERATOR = check_declarations(ExtendedLocalSpeciesReactions)()
+
+
+def uses_dormant_outside_active(model) -> bool:
+    """True iff ``cells.operator.moving_slot_division@1`` is declared beside
+    ``cells.operator.local_species_reactions@1``, enabling view-masked ``outside_active`` without
+    altering legacy, FR-89, or FR-90/partition worlds (D148 static absence)."""
+    return any(
+        getattr(decl, "law", None) == "cells.operator.moving_slot_division@1"
+        for decl in getattr(model, "operators", ())
+    )
+
+
+_DORMANT_SCOPED_READS = {
+    "volume": Read("current", "split"),
+    "extracellular_volume": Read("current", "split", scoped=True),
+    "active": (Read("current", "split"), Read("reference", "end")),
+    "outside_active": (Read("current", "split"), Read("reference", "end")),
+    "extracellular_amount_reference": Read("reference", "split", scoped=True),
+}
+
+
+class DormantLocalSpeciesReactions(LocalSpeciesReactions):
+    """Static subclass dispatched ONLY beside ``cells.operator.moving_slot_division@1``."""
+
+    CONFLICTS_VIEW = ()
+    VIEW_READS = ("volume", "extracellular_volume", "active", "outside_active")
+    SCOPED_READS = _DORMANT_SCOPED_READS
+
+    def half_step(self, state, h, control, p, *, xp, labels=None, view=None, stages=False):
+        m = control.reaction_multiplier
+        if view is None:
+            volumes, active, outside_active = None, None, None
+        else:
+            volumes = (
+                None
+                if (view.volume is p.volume and view.extracellular_volume is p.extracellular_volume)
+                else (view.volume, view.extracellular_volume)
+            )
+            active = None if view.active is p.active else view.active
+            outside_active = (
+                None if view.outside_active is p.outside_active else view.outside_active
+            )
+        if labels is None:
+            return reactions_half_step(
+                state, m, h, p, xp=xp, volumes=volumes, active=active, outside_active=outside_active
+            )
+        if stages:
+            return reactions_half_step(
+                state,
+                m,
+                h,
+                p,
+                xp=xp,
+                labels=labels,
+                volumes=volumes,
+                active=active,
+                outside_active=outside_active,
+                stages=True,
+            )
+        return reactions_half_step(
+            state,
+            m,
+            h,
+            p,
+            xp=xp,
+            labels=labels,
+            volumes=volumes,
+            active=active,
+            outside_active=outside_active,
+        )
+
+    def observe(self, row, state, control, p, view, model, spec):
+        columns = {k: getattr(state, k) for k in self.STATE_AXES}
+        multiplier = np.asarray(control.reaction_multiplier)
+        active = row_active(self, view, model)
+        outside_active = row_outside_active(self, view, model)
+        net = network(
+            p,
+            multiplier,
+            xp=np,
+            volumes=row_volumes(self, view, model),
+            active=active,
+            outside_active=outside_active,
+        )
+        n = node_amounts(state, p, xp=np, active=active, outside_active=outside_active)
+        buf = _buffer_context(state, net, p, xp=np)
+        if buf is not None:
+            n, _, _ = _free_proton_amounts(n, buf, net, xp=np)
+        rates = route_rates(n, net, p, xp=np)
+        columns["reaction_rate_fmol_per_s"] = np.asarray(rates.rate)
+        passive = (
+            net.passive
+            if (active is None and outside_active is None)
+            else (net.passive & net.mask[net.node])
+        )
+        columns["reaction_affinity_RT"] = np.where(passive, rates.affinity, 0.0)
+        return columns
+
+
+class DormantExtendedLocalSpeciesReactions(ExtendedLocalSpeciesReactions):
+    """Static FR-89 subclass dispatched ONLY beside ``cells.operator.moving_slot_division@1``."""
+
+    CONFLICTS_VIEW = ()
+    VIEW_READS = ("volume", "extracellular_volume", "active", "outside_active")
+    SCOPED_READS = _DORMANT_SCOPED_READS
+
+    def half_step(self, state, h, control, p, *, xp, labels=None, view=None, stages=False):
+        m = control.reaction_multiplier
+        if view is None:
+            volumes, active, outside_active = None, None, None
+        else:
+            volumes = (
+                None
+                if (view.volume is p.volume and view.extracellular_volume is p.extracellular_volume)
+                else (view.volume, view.extracellular_volume)
+            )
+            active = None if view.active is p.active else view.active
+            outside_active = (
+                None if view.outside_active is p.outside_active else view.outside_active
+            )
+        if labels is None:
+            return _extended_reactions_half_step(
+                state, m, h, p, xp=xp, volumes=volumes, active=active, outside_active=outside_active
+            )
+        if stages:
+            return _extended_reactions_half_step(
+                state,
+                m,
+                h,
+                p,
+                xp=xp,
+                labels=labels,
+                volumes=volumes,
+                active=active,
+                outside_active=outside_active,
+                stages=True,
+            )
+        return _extended_reactions_half_step(
+            state,
+            m,
+            h,
+            p,
+            xp=xp,
+            labels=labels,
+            volumes=volumes,
+            active=active,
+            outside_active=outside_active,
+        )
+
+
+DORMANT_OPERATOR = check_declarations(DormantLocalSpeciesReactions)()
+DORMANT_EXTENDED_OPERATOR = check_declarations(DormantExtendedLocalSpeciesReactions)()
 
 
 # Static subclass variant surfaced ONLY by cells.registry.declarations (cells.declarations@3);

@@ -145,6 +145,9 @@ def implementation(
     continuum_field_phase2c=None,
     extended_species_reactions=False,
     continuum_field_increment=None,
+    dormant_continuum_ports=False,
+    dormant_species_reactions=False,
+    moving_slot_division_variant=None,
 ):
     """The composite for one inner identity, ordered operator law tuple and, from a definition,
     the inner model's declared structure (I2: the composite then takes the inner protocol from
@@ -163,8 +166,10 @@ def implementation(
     ``continuum_field_increment`` is set (FR-84 Phase 2d increment-form grid storage),
     ``cells.operator.continuum_field_exchange@1`` uses its corresponding static variant; when
     ``extended_species_reactions`` is True (FR-89), ``cells.operator.local_species_reactions@1``
-    uses its extended reversible saturable variant; False/None leaves every other world's
-    composition identical."""
+    uses its extended reversible saturable variant; when ``dormant_continuum_ports``,
+    ``dormant_species_reactions``, or ``moving_slot_division_variant`` is set (FR-65/FR-73 Phase
+    B1), those operators select their dormant-slot / transporter / rotary static variants;
+    False/None leaves every other world's composition identical."""
     kinds = structure is not None and bool(structure.kinds)
     registry = kind_registry.active() if kinds else None
     return _implementation(
@@ -179,6 +184,9 @@ def implementation(
         continuum_field_phase2c,
         bool(extended_species_reactions),
         continuum_field_increment,
+        bool(dormant_continuum_ports),
+        bool(dormant_species_reactions),
+        moving_slot_division_variant,
     )
 
 
@@ -195,8 +203,17 @@ def _implementation(
     continuum_field_phase2c=None,
     extended_species_reactions=False,
     continuum_field_increment=None,
+    dormant_continuum_ports=False,
+    dormant_species_reactions=False,
+    moving_slot_division_variant=None,
 ):
-    from cells.operators import OPERATORS, bath_schedule, continuum_field_exchange, species_reactions
+    from cells.operators import (
+        OPERATORS,
+        bath_schedule,
+        continuum_field_exchange,
+        moving_slot_division,
+        species_reactions,
+    )
 
     if inner_model not in INNERS:
         raise ConfigError("Composite inner model must be one of " + ", ".join(INNERS))
@@ -209,14 +226,36 @@ def _implementation(
     ops = tuple(
         bath_schedule.BUFFERED_OPERATOR
         if buffered_bath_schedule and law == bath_schedule.LAW_ID
+        else (
+            moving_slot_division.ROTARY_OPERATOR
+            if moving_slot_division_variant == "rotary"
+            else moving_slot_division.TRANSPORTER_OPERATOR
+            if moving_slot_division_variant == "transporter"
+            else moving_slot_division.OPERATOR
+        )
+        if law == moving_slot_division.LAW_ID
         else continuum_field_exchange.increment_operator(*continuum_field_increment)
         if continuum_field_increment is not None and law == continuum_field_exchange.LAW_ID
         else continuum_field_exchange.phase2c_operator(*continuum_field_phase2c)
         if continuum_field_phase2c is not None and law == continuum_field_exchange.LAW_ID
+        else continuum_field_exchange.dormant_ports_operator(
+            "buffered"
+            if buffered_continuum_field
+            else "overlapping"
+            if overlapping_continuum_field
+            else "disjoint"
+        )
+        if dormant_continuum_ports and law == continuum_field_exchange.LAW_ID
         else continuum_field_exchange.BUFFERED_OPERATOR
         if buffered_continuum_field and law == continuum_field_exchange.LAW_ID
         else continuum_field_exchange.OVERLAP_OPERATOR
         if overlapping_continuum_field and law == continuum_field_exchange.LAW_ID
+        else (
+            species_reactions.DORMANT_EXTENDED_OPERATOR
+            if extended_species_reactions
+            else species_reactions.DORMANT_OPERATOR
+        )
+        if dormant_species_reactions and law == species_reactions.LAW_ID
         else species_reactions.EXTENDED_OPERATOR
         if extended_species_reactions and law == species_reactions.LAW_ID
         else OPERATORS[law]
@@ -226,7 +265,12 @@ def _implementation(
 
 
 def model_for(spec_model):
-    from cells.operators import bath_schedule, continuum_field_exchange, species_reactions
+    from cells.operators import (
+        bath_schedule,
+        continuum_field_exchange,
+        moving_slot_division,
+        species_reactions,
+    )
 
     inner = INNERS[spec_model.inner_model] if spec_model.inner_model in INNERS else None
     structure = None if inner is None else inner.inner_structure(spec_model)
@@ -258,6 +302,9 @@ def model_for(spec_model):
         continuum_field_phase2c=p2c_continuum,
         extended_species_reactions=species_reactions.uses_extended_passive_kinetics(spec_model),
         continuum_field_increment=inc_continuum,
+        dormant_continuum_ports=continuum_field_exchange.uses_dormant_ports(spec_model),
+        dormant_species_reactions=species_reactions.uses_dormant_outside_active(spec_model),
+        moving_slot_division_variant=moving_slot_division.variant_key(spec_model),
     )
 
 
@@ -321,6 +368,7 @@ SLOT_WRITERS = (
     "cells.operator.isopotential_partition@1",
     "cells.operator.scheduled_membrane_insertion@1",
     "cells.operator.scheduled_membrane_insertion@2",
+    "cells.operator.moving_slot_division@1",
 )
 
 
@@ -365,7 +413,12 @@ def rotor_errors(pairs, spec):
     buffered_proton_composition, guarded cells.operator.continuum_field_exchange@1 declarations,
     and guarded cells.operator.cell_growth@1 (+ required cells.operator.membrane_entity_state@1)
     declarations; [] without rotors."""
-    from cells.operators import cell_growth, continuum_field_exchange, membrane_state
+    from cells.operators import (
+        cell_growth,
+        continuum_field_exchange,
+        membrane_state,
+        moving_slot_division,
+    )
     from cells.registry import buffered_proton_composition as composition
 
     rotors = [
@@ -414,6 +467,15 @@ def rotor_errors(pairs, spec):
             )
             continue
         if op.LAW_ID == membrane_state.LAW_ID and declaration is not None and growth_admitted[0]:
+            continue
+        if op.LAW_ID == moving_slot_division.LAW_ID and declaration is not None:
+            admitted, reason = moving_slot_division.admitted_beside_rotors(spec, declaration)
+            if admitted:
+                continue
+            errors.append(
+                f"{op.LAW_ID} is refused beside the rotor(s) {rotors}: {reason} "
+                f"(FR-65, D327)"
+            )
             continue
         errors.append(
             f"{op.LAW_ID} is refused beside the rotor(s) {rotors} until a world qualifies the pair "
@@ -1066,6 +1128,8 @@ def structure_errors(inner, operators):
     padded = (*getattr(inner, "MASK_FIELDS", ()), *getattr(inner, "PADDED_FIELDS", ()))
     if closed:  # Propagation rewrites every mask and pads closed slots: no provider of them.
         for name in set(providers) & set(padded):
+            if name == "initial_cell_charge_C" and set(closed.values()) == {providers[name]}:
+                continue
             errors.append(
                 f"{name} has closers or a provider, never both ({providers[name]} provides it)"
             )
@@ -1205,6 +1269,11 @@ def structure_errors(inner, operators):
                 "until its lifecycle covers them (FR-50; fails closed)"
                 for kind_id, kind in bound.items()
                 if kind.one_way_records
+                and not (
+                    op.LAW_ID == "cells.operator.moving_slot_division@1"
+                    and not op.RETIRES
+                    and kind_id == "cells.kind.transporter@1"
+                )
             )
             if loops:
                 errors.append(

@@ -1186,3 +1186,856 @@ def test_cell_growth_reference2_buffered_dilution_vs_quad_decimal_and_plants(mon
                 assert bool(cg_op.own_valid(jax.tree.map(np.asarray, res_jc), p_cap, xp=np))
 
 
+# ------------------------------------------------------------------ FR-65/FR-73 Phase B1: moving_slot_division@1
+
+
+def _msd_phase2b_world(
+    *,
+    n_slots: int = 2,
+    n_init: int = 1,
+    v_cell: float = 4e-3,
+    area_m2: float = 2e-11,
+    cap_F: float = 2e-13,
+    v_m0: float = -0.060,
+    spacing_m: float = 1e-5,
+    grid_shape: tuple[int, int, int] = (2, 2, 2),
+    buffered_v1: bool = True,
+    with_channels: bool = False,
+    with_rotor: bool = False,
+    rotor_count: int = 2,
+    rotor_split_mode: str = "continuous",
+    allow_nonmotile_daughter: bool = False,
+    mismatch_carriers: list | None = None,
+    events: list | None = None,
+    volume_rate: float = 0.0,
+    port_positions: list | None = None,
+    port_trajectories: dict | None = None,
+    with_continuum: bool = True,
+    with_electrolyte: bool = True,
+    with_gauge: bool = True,
+    k_exch: int = 2,
+    dt: float = 1e-3,
+    end_time: float = 0.008,
+    neutral_conc_mM: float = 2.0,
+):
+    """Build an Option-2 multi-slot world (N_init live founders + N_slots - N_init dormant slots)
+    for FR-65/FR-73 Phase B1 moving_slot_division@1 unit & analytical reference checks."""
+    import math
+
+    from cells.definitions import pump_composite_spec as cs
+    from cells.kinds import proton_buffer, transporter
+    from cells.laws.cycles import ion_rotary_serial
+    from cells.laws.electrochemistry import CHARGE_PER_FMOL
+    from cells.numerics import surface_imex as imex
+    from cells.operators import cell_growth as cg_op
+    from cells.operators import continuum_field_exchange as cfe
+    from cells.operators import membrane_state as ms_op
+    from cells.operators import moving_slot_division as msd_op
+
+    c0_mM = 1000.0
+    ln10 = math.log(10.0)
+    v_vox = float(1e15 * (spacing_m**3))
+    q0 = cap_F * v_m0
+
+    if buffered_v1:
+        k1 = c0_mM * 10.0 ** (-6.8)
+        k2 = c0_mM * 10.0 ** (-7.4)
+        species = [
+            dict(id="K", valence=1, standard_mu_RT=0.0),
+            dict(id="Cl", valence=-1, standard_mu_RT=0.0),
+            dict(id="H", valence=1, standard_mu_RT=0.0),
+            dict(id="B1", valence=-1, standard_mu_RT=0.0, protonated_standard_mu_RT=-6.8 * ln10),
+            dict(id="B2", valence=-1, standard_mu_RT=0.0, protonated_standard_mu_RT=-7.4 * ln10),
+        ]
+        valences = {"K": 1, "Cl": -1, "H": 1, "B1": -1, "B2": -1}
+        h_c = c0_mM * 10.0 ** (-7.1)
+        b1_c, b2_c = 25.0, 15.0
+        h_tot_c = h_c + b1_c * h_c / (h_c + k1) + b2_c * h_c / (h_c + k2)
+        h_o = c0_mM * 10.0 ** (-6.5)
+        b1_o, b2_o = 2.0, 1.0
+        h_tot_o = h_o + b1_o * h_o / (h_o + k1) + b2_o * h_o / (h_o + k2)
+        cell_conc = {"K": 140.0, "Cl": 100.0, "H": h_tot_c, "B1": b1_c, "B2": b2_c}
+        port_conc = {"K": 140.0, "Cl": 140.0, "H": h_tot_o, "B1": b1_o, "B2": b2_o}
+    else:
+        species = [
+            dict(id="K", valence=1, standard_mu_RT=0.0),
+            dict(id="Cl", valence=-1, standard_mu_RT=0.0),
+            dict(id="S", valence=0, standard_mu_RT=0.0),
+        ]
+        valences = {"K": 1, "Cl": -1, "S": 0}
+        cell_conc = {"K": 140.0, "Cl": 140.0, "S": neutral_conc_mM}
+        port_conc = {"K": 140.0, "Cl": 140.0, "S": neutral_conc_mM}
+
+    dormant_cells = [f"cell_{i}" for i in range(n_init, n_slots)]
+    cells_list = []
+    ext_list = []
+    mem_list = []
+    ch_list = []
+    ch_pops = []
+    ch_ctrls = []
+    mem_ctrls = []
+    growth_cells = []
+    growth_ctrls = []
+    cm = cap_F / area_m2
+
+    for i in range(n_slots):
+        is_dormant = i >= n_init
+        qi = 0.0 if is_dormant else q0
+        v_i = 0.5 * v_cell if is_dormant else v_cell
+        a_i = 0.5 * area_m2 if is_dormant else area_m2
+        c_i = 0.5 * cap_F if is_dormant else cap_F
+        c_amts = {s: cell_conc[s] * v_i for s in valences}
+        o_amts = {s: port_conc[s] * v_vox for s in valences}
+        fix_c = (qi / CHARGE_PER_FMOL) - sum(valences[s] * c_amts[s] for s in valences)
+        fix_o = (-qi / CHARGE_PER_FMOL) - sum(valences[s] * o_amts[s] for s in valences)
+        cid, oid, mid = f"cell_{i}", f"port_{i}", f"m_{i}"
+        cells_list.append(
+            dict(
+                id=cid,
+                volume_pL=v_i,
+                initial_amount_fmol=c_amts,
+                fixed_charge_equivalent_fmol=fix_c,
+                initial_charge_C=qi,
+            )
+        )
+        ext_list.append(
+            dict(
+                id=oid,
+                volume_pL=v_vox,
+                initial_amount_fmol=o_amts,
+                fixed_charge_equivalent_fmol=fix_o,
+                initial_charge_C=-qi,
+                reservoir=False,
+                boundary_potential_V=0.0,
+            )
+        )
+        mem_list.append(
+            dict(
+                id=mid,
+                inside=cid,
+                outside=oid,
+                area_m2=a_i,
+                capacitance_F=c_i,
+                permeability_m_per_s=dict.fromkeys(valences, 0.0),
+                law="cells.route.constant_field@1",
+                pump=None,
+                calcium_pump=None,
+            )
+        )
+        mem_ctrls.append(dict(membrane_id=mid, schedule=[dict(time=0.0, availability=1.0)]))
+        growth_cells.append(
+            dict(
+                cell_id=cid,
+                area_coupling="explicit",
+                patches=[dict(membrane_id=mid, specific_capacitance_F_per_m2=cm)],
+            )
+        )
+        growth_ctrls.append(
+            dict(
+                cell_id=cid,
+                schedule=[dict(time=0.0, volume_rate_pL_per_s=volume_rate, area_rate_m2_per_s=0.0)],
+            )
+        )
+        if with_channels:
+            chid = f"ch_k_{i}"
+            ch_list.append(
+                dict(
+                    id=chid,
+                    membrane_id=mid,
+                    kinetic_law="cells.channel.kv1p5_mh@1",
+                    permeant_ions=[dict(species_id="K", relative_permeability=1.0)],
+                    max_permeability_m_per_s=1e-11,
+                    abundance=1.0,
+                    initial_gate=[0.25, 0.8] if not is_dormant else [0.0, 0.0],
+                )
+            )
+            ch_pops.append(
+                dict(
+                    channel_id=chid,
+                    functional_unit="Kv",
+                    catalogue=None,
+                    reference_density_per_m2=1e13,
+                )
+            )
+            ch_ctrls.append(dict(channel_id=chid, schedule=[dict(time=0.0, availability=1.0)]))
+
+    div_decl = dict(
+        law=msd_op.LAW_ID,
+        dormant_cells=dormant_cells,
+        rotor_split_mode=rotor_split_mode,
+        allow_nonmotile_daughter=allow_nonmotile_daughter,
+    )
+    if mismatch_carriers is not None:
+        div_decl["mismatch_carriers"] = mismatch_carriers
+
+    ops = [
+        dict(law=ms_op.LAW_ID, populations=ch_pops),
+        dict(
+            law=cg_op.LAW_ID,
+            cells=growth_cells,
+            capacitance_accounting="dissipated_heat",
+            max_dilute_volume_fraction=0.25,
+        ),
+        div_decl,
+    ]
+    exp_extra = {
+        cg_op.CONTROLS_KEY: growth_ctrls,
+        msd_op.EVENTS_KEY: [] if events is None else events,
+    }
+
+    if with_continuum:
+        if port_positions is None:
+            port_positions = [
+                [min((0.5 + i) * spacing_m, (grid_shape[0] - 0.5) * spacing_m), 0.5 * spacing_m, 0.5 * spacing_m]
+                for i in range(n_slots)
+            ]
+        if with_electrolyte:
+            grid_species = (
+                [
+                    dict(
+                        id="H",
+                        diffusivity_m2_per_s=1.6e-9,
+                        initial=dict(form="uniform", concentration_mM=port_conc["H"]),
+                        catalogue=None,
+                        evidence=None,
+                    ),
+                    dict(
+                        id="B1",
+                        diffusivity_m2_per_s=1e-10,
+                        initial=dict(form="uniform", concentration_mM=port_conc["B1"]),
+                        catalogue=None,
+                        evidence=None,
+                    ),
+                    dict(
+                        id="B2",
+                        diffusivity_m2_per_s=1e-10,
+                        initial=dict(form="uniform", concentration_mM=port_conc["B2"]),
+                        catalogue=None,
+                        evidence=None,
+                    ),
+                ]
+                if buffered_v1
+                else [
+                    dict(
+                        id="K",
+                        diffusivity_m2_per_s=1e-10,
+                        initial=dict(form="uniform", concentration_mM=port_conc["K"]),
+                        catalogue=None,
+                        evidence=None,
+                    )
+                ]
+            )
+            if with_channels and buffered_v1:
+                grid_species.append(
+                    dict(
+                        id="K",
+                        diffusivity_m2_per_s=1e-10,
+                        initial=dict(form="uniform", concentration_mM=port_conc["K"]),
+                        catalogue=None,
+                        evidence=None,
+                    )
+                )
+            electrolyte = dict(
+                counter_ion="Cl",
+                background_ionic_strength_mM=140.0,
+                max_liquid_junction_V=1e-3,
+            )
+        else:
+            grid_species = [
+                dict(
+                    id="S",
+                    diffusivity_m2_per_s=0.0,
+                    initial=dict(form="uniform", concentration_mM=port_conc["S"]),
+                    catalogue=None,
+                    evidence=None,
+                )
+            ]
+            electrolyte = None
+        ports_list = [
+            dict(
+                id=f"p_{i}",
+                outside_node=f"port_{i}",
+                footprint=dict(law="nearest"),
+                exchange_interval_steps=k_exch,
+                initial_position_m=port_positions[i],
+            )
+            for i in range(n_slots)
+        ]
+        grid_op = dict(
+            law=cfe.LAW_ID,
+            overlap_mode="volume_partitioned",
+            grid=dict(
+                shape=list(grid_shape),
+                low_m=[0.0, 0.0, 0.0],
+                spacing_m=[spacing_m, spacing_m, spacing_m],
+                boundaries={
+                    "x_low": {"kind": "neumann"},
+                    "x_high": {"kind": "neumann"},
+                    "y_low": {"kind": "neumann"},
+                    "y_high": {"kind": "neumann"},
+                    "z_low": {"kind": "neumann"},
+                    "z_high": {"kind": "neumann"},
+                },
+            ),
+            species=grid_species,
+            ports=ports_list,
+        )
+        if electrolyte is not None:
+            grid_op["electrolyte"] = electrolyte
+        ops.append(grid_op)
+        exp_extra[cfe.TRAJECTORIES_KEY] = (
+            port_trajectories
+            if port_trajectories is not None
+            else {f"p_{i}": [dict(time=0.0, position_m=port_positions[i])] for i in range(n_slots)}
+        )
+
+    model = dict(
+        id=cs.MODEL_ID,
+        inner_model="cells.model.resolved_pump_tissue@3",
+        operators=ops,
+        temperature_K=310.15,
+        standard_concentration_mM=c0_mM,
+        species=species,
+        cells=cells_list,
+        extracellular=ext_list,
+        closure=(
+            dict(
+                law="cells.field_closure.resolved_capacitor_components_current_continuity@1",
+                gauge_references=[f"port_{i}" for i in range(n_slots)],
+            )
+            if (with_gauge and n_slots > 1)
+            else dict(
+                law="cells.field_closure.resolved_capacitor_components_current_continuity@1",
+                gauge_reference=("port_0" if with_gauge else None),
+            )
+        ),
+        membranes=mem_list,
+        channels=ch_list,
+        junctions=[],
+        faces=[],
+    )
+    if buffered_v1:
+        buf_map = {f"cell_{i}": ["B1", "B2"] for i in range(n_slots)}
+        if with_continuum and with_electrolyte:
+            for i in range(n_slots):
+                buf_map[f"port_{i}"] = ["B1", "B2"]
+        model[proton_buffer.MODEL_KEY] = [
+            dict(
+                read_id=proton_buffer.KIND_ID,
+                proton_row="H",
+                buffers=buf_map,
+                k_on_per_mM_s={"B1": 1e9, "B2": 1e9},
+            )
+        ]
+
+    t_ctrls = []
+    if with_rotor:
+        pops, rots = [], []
+        for i in range(n_slots):
+            pops.append(
+                dict(
+                    id=f"rot_pop_{i}",
+                    host=f"m_{i}",
+                    law=ion_rotary_serial.DECLARED_ID,
+                    orientation={"N": "a"},
+                    capacity_fmol_s=2e-5,
+                    roles={"ion": "H"},
+                    parameters=dict(
+                        steps_per_turn=60,
+                        intermediate_energy_kT=3.0,
+                        inhibition_k_mM=1e-3,
+                    ),
+                    held_rows=[],
+                    one_way=True,
+                )
+            )
+            rots.append(
+                dict(
+                    id=f"r_{i}",
+                    host=f"m_{i}",
+                    count=rotor_count,
+                    drag=dict(value=0.85, per="rad_per_s"),
+                    turned_by=f"rot_pop_{i}",
+                )
+            )
+            t_ctrls.append(dict(transporter_id=f"rot_pop_{i}", schedule=[dict(time=0.0, availability=1.0)]))
+        model[transporter.MODEL_KEY] = dict(populations=pops, rotors=rots)
+        model["heat_bookings"] = {transporter.KIND_ID: transporter.TRAPEZOID_BOOKING}
+
+    exp = dict(
+        end_time=end_time,
+        observation_times=[0.0, end_time],
+        membrane_controls=mem_ctrls,
+        channel_controls=ch_ctrls,
+        pump_controls=[],
+        calcium_pump_controls=[],
+        junction_controls=[],
+        **exp_extra,
+    )
+    if t_ctrls:
+        exp["transporter_controls"] = t_ctrls
+
+    return dict(
+        schema_version=1,
+        model=model,
+        experiment=exp,
+        execution=dict(
+            backend="cpu",
+            solver=imex.ARS222_ID,
+            field_solver="cells.solver.capacitive_reduction_gauged_damped_newton@2",
+            precision="float64",
+            dt=dt,
+            max_steps=max(16, int(round(end_time / dt)) + 4),
+            capacity=n_slots,
+            extracellular_capacity=n_slots,
+            membrane_capacity=n_slots,
+            edge_capacity=0,
+            face_capacity=0,
+            channel_capacity=len(ch_list),
+            max_trace_bytes=1 << 26,
+            jit=False,
+            material_balance_atol_fmol=dict.fromkeys(valences, 1e-12),
+        ),
+    )
+
+
+def test_moving_slot_division_definition_refusals():
+    """FR-65/FR-73 Phase B1 fail-closed refusals, round-trip serialization, integer/nonmotile
+    rotor split guard, and D148 static-absence check."""
+    import numpy as np
+
+    from cells.execution.errors import NumericalError
+    from cells.laws.electrochemistry import CHARGE_PER_FMOL
+    from cells.operators import moving_slot_division as msd_op
+
+    # 1. Exact round-trip serialization (symmetric, asymmetric, integer rotor split).
+    raw_ok = _msd_phase2b_world(
+        mismatch_carriers=[{"species": "K", "weight": 0.5}, {"species": "Cl", "weight": 0.5}],
+        events=[
+            dict(
+                time=0.004,
+                mother="cell_0",
+                daughter="cell_1",
+                volume_fraction=0.4,
+                area_fraction=0.6,
+                rotor_fraction=0.5,
+            )
+        ],
+        rotor_split_mode="integer",
+        allow_nonmotile_daughter=True,
+    )
+    spec_ok = parse_spec(raw_ok)
+    assert parse_spec(spec_ok.to_dict()).to_dict() == spec_ok.to_dict()
+
+    # 2. Buffered mismatch carrier refused at definition time.
+    with pytest.raises(ConfigError, match="stage_read buffer|mismatch carrier"):
+        parse_spec(
+            _msd_phase2b_world(
+                mismatch_carriers=[{"species": "H", "weight": 1.0}],
+                events=[dict(time=0.004, mother="cell_0", daughter="cell_1", volume_fraction=0.4, area_fraction=0.6)],
+            )
+        )
+
+    # 3. Asymmetric split without mismatch_carriers refused at parse time.
+    with pytest.raises(ConfigError, match="mismatch_carriers"):
+        parse_spec(
+            _msd_phase2b_world(
+                mismatch_carriers=[],
+                events=[dict(time=0.004, mother="cell_0", daughter="cell_1", volume_fraction=0.4, area_fraction=0.6)],
+            )
+        )
+
+    # 4. Non-exchange-boundary division time (k_exch=2, t=0.003 -> step 3) refused.
+    with pytest.raises(ConfigError, match="exchange boundary"):
+        parse_spec(
+            _msd_phase2b_world(
+                k_exch=2,
+                dt=1e-3,
+                events=[dict(time=0.003, mother="cell_0", daughter="cell_1", volume_fraction=0.5)],
+            )
+        )
+
+    # 5. Non-neutral dormant cell anchor refused (keep component cell_1 + port_1 neutral so
+    #    @3's component neutrality passes and moving_slot_division's own dormant check triggers).
+    raw_bad_q = _msd_phase2b_world(events=[])
+    raw_bad_q["model"]["cells"][1]["initial_charge_C"] = 1e-18
+    raw_bad_q["model"]["cells"][1]["fixed_charge_equivalent_fmol"] += 1e-18 / CHARGE_PER_FMOL
+    raw_bad_q["model"]["extracellular"][1]["initial_charge_C"] = -1e-18
+    raw_bad_q["model"]["extracellular"][1]["fixed_charge_equivalent_fmol"] -= 1e-18 / CHARGE_PER_FMOL
+    with pytest.raises(ConfigError, match="electroneutral"):
+        parse_spec(raw_bad_q)
+
+    # 6. Floating capacitor component refused.
+    with pytest.raises(ConfigError, match="floating|gauge|return path"):
+        parse_spec(_msd_phase2b_world(with_continuum=False, with_gauge=False, events=[]))
+
+    # 7. RK4 solver refused.
+    raw_rk4 = _msd_phase2b_world(with_continuum=False, events=[])
+    raw_rk4["execution"]["solver"] = "rk4"
+    with pytest.raises(ConfigError, match="rk4|RK4|IMEX"):
+        parse_spec(raw_rk4)
+
+    # 8. Ordering: moving_slot_division@1 after continuum_field_exchange@1 refused.
+    raw_order = _msd_phase2b_world(events=[])
+    raw_order["model"]["operators"][2], raw_order["model"]["operators"][3] = (
+        raw_order["model"]["operators"][3],
+        raw_order["model"]["operators"][2],
+    )
+    with pytest.raises(ConfigError, match="before|precede|reads the view"):
+        parse_spec(raw_order)
+
+    # 9. Non-positive daughter amount at runtime (extreme mismatch carrier depletion) fails closed.
+    raw_dep = _msd_phase2b_world(
+        v_cell=1e-4,
+        area_m2=1e-9,
+        cap_F=1e-11,
+        v_m0=-0.200,
+        buffered_v1=False,
+        mismatch_carriers=[{"species": "K", "weight": 1.0}],
+        events=[dict(time=0.002, mother="cell_0", daughter="cell_1", volume_fraction=0.99, area_fraction=0.01)],
+        end_time=0.004,
+    )
+    # Force low intracellular K so mismatch carrier shift exceeds daughter K inventory.
+    raw_dep["model"]["cells"][0]["initial_amount_fmol"]["K"] = 1e-10
+    raw_dep["model"]["cells"][0]["fixed_charge_equivalent_fmol"] = (
+        raw_dep["model"]["cells"][0]["initial_charge_C"] / CHARGE_PER_FMOL
+        - (raw_dep["model"]["cells"][0]["initial_amount_fmol"]["K"] - raw_dep["model"]["cells"][0]["initial_amount_fmol"]["Cl"])
+    )
+    spec_dep = parse_spec(raw_dep)
+    with pytest.raises(NumericalError):
+        _cg_host_rollout(spec_dep, observe=False)
+
+    # 10. Integer rotor split of N_r = 1: refused when allow_nonmotile_daughter=False,
+    #     admitted & locks nonmotile daughter when allow_nonmotile_daughter=True.
+    raw_int_refuse = _msd_phase2b_world(
+        with_rotor=True,
+        rotor_count=1,
+        rotor_split_mode="integer",
+        allow_nonmotile_daughter=False,
+        events=[dict(time=0.002, mother="cell_0", daughter="cell_1", volume_fraction=0.5)],
+        end_time=0.004,
+    )
+    with pytest.raises(NumericalError):
+        _cg_host_rollout(parse_spec(raw_int_refuse), observe=False)
+
+    raw_int_allow = _msd_phase2b_world(
+        with_rotor=True,
+        rotor_count=1,
+        rotor_split_mode="integer",
+        allow_nonmotile_daughter=True,
+        events=[dict(time=0.002, mother="cell_0", daughter="cell_1", volume_fraction=0.5, rotor_fraction=1.0)],
+        end_time=0.004,
+    )
+    spec_nm = parse_spec(raw_int_allow)
+    st_nm, p_nm, _ = _cg_host_rollout(spec_nm, observe=False)
+    m_nm = get_model(spec_nm.model)
+    v_nm = m_nm.view(p_nm, st_nm, xp=np)
+    assert float(v_nm.rotor_count[0]) == 1.0 and float(v_nm.rotor_count[1]) == 0.0
+    assert bool(v_nm.rotor_present[0]) is True and bool(v_nm.rotor_present[1]) is False
+    assert float(st_nm.rotor_angle_rad[1]) == 0.0
+
+    # 11. D148 static absence: non-dividing worlds carry zero division_* fields and untouched operators.
+    from cells.operators import continuum_field_exchange as cfe_op
+
+    spec_ng = parse_spec(_cg_grounded_phase2b_world(with_continuum=True))
+    m_ng = get_model(spec_ng.model)
+    assert not any(f.startswith("division_") for f in m_ng.STATE_TYPE._fields)
+    assert not any(f.startswith("division_") for f in m_ng.LAYOUT_TYPE._fields)
+    assert any(op is cfe_op.OVERLAP_OPERATOR for op in m_ng.operators)
+    assert not any(op.LAW_ID == msd_op.LAW_ID for op in m_ng.operators)
+
+
+def test_moving_slot_division_reference4a_4b_and_zero_transfer_conservation():
+    """Design §4.3 Reference 4a (symmetric f=a=0.5), Reference 4b (asymmetric f=0.4, a=0.6 vs
+    closed-form unmixing work), and zero-transfer two-2-fmol-voxels exterior conservation control."""
+    import math
+    import numpy as np
+
+    from cells.laws.electrochemistry import CHARGE_PER_FMOL, R as R_GAS
+    from cells.models import pump_composite_adapter as adapter
+    from cells.numerics import continuum_grid as cg
+    from cells.operators import moving_slot_division as msd_op
+
+    # --- Reference 4a: Symmetric split (f = a = 0.5) on buffered charged cell + channels + Phase 2b grid.
+    raw_4a = _msd_phase2b_world(
+        n_slots=2,
+        n_init=1,
+        v_cell=4e-3,
+        area_m2=2e-11,
+        cap_F=2e-13,
+        v_m0=-0.060,
+        buffered_v1=True,
+        with_channels=True,
+        events=[dict(time=0.002, mother="cell_0", daughter="cell_1", volume_fraction=0.5, area_fraction=0.5)],
+        k_exch=2,
+        dt=1e-3,
+        end_time=0.004,
+    )
+    spec_4a = parse_spec(raw_4a)
+    model_4a = get_model(spec_4a.model)
+    st0_4a, p_4a = model_4a.initial_values(spec_4a)
+    # Apply exact division event directly on t=0 state to measure exact pre->post split invariance!
+    st_pre_4a = st0_4a
+    v_pre_4a = model_4a.view(p_4a, st_pre_4a, xp=np)
+    phi_pre_4a = adapter.node_potentials(st_pre_4a, v_pre_4a, xp=np)
+    vm_pre_4a = float(adapter.patch_voltages(phi_pre_4a, v_pre_4a, xp=np)[0])
+    payload_4a = msd_op.DivisionEventPayload(
+        mother_idx=0, daughter_idx=1, volume_fraction=0.5, area_fraction=0.5, rotor_fraction=0.5, do_divide=True
+    )
+    st_post_4a, ok_4a = msd_op.apply_division_event(st_pre_4a, p_4a, payload_4a, xp=np)
+    assert bool(ok_4a)
+    # Exact bitwise 0.0 intracellular unmixing work and zero division heat (H_div = 0.0).
+    assert msd_op.OPERATOR.HEAT_FIELDS == ()
+    # Check exact V_m1 == V_m2 == V_m_mother (< 1e-13 V) and Q_c + Q_o == 0 (< 1e-25 C).
+    v_post_4a = model_4a.view(p_4a, st_post_4a, xp=np)
+    phi_post_4a = adapter.node_potentials(st_post_4a, v_post_4a, xp=np)
+    vm_post_4a = np.asarray(adapter.patch_voltages(phi_post_4a, v_post_4a, xp=np), dtype=np.float64)
+    assert abs(float(vm_post_4a[0]) - vm_pre_4a) < 1e-13
+    assert abs(float(vm_post_4a[1]) - vm_pre_4a) < 1e-13
+    z_col = np.asarray(p_4a.valence, dtype=np.float64)
+    qc_4a = np.asarray(v_post_4a.initial_cell_charge_C) + CHARGE_PER_FMOL * np.sum(
+        z_col * np.asarray(st_post_4a.amount_increment), axis=0
+    )
+    qo_4a = np.asarray(v_post_4a.initial_outside_charge_C) + CHARGE_PER_FMOL * np.sum(
+        z_col * np.asarray(st_post_4a.extracellular_amount_increment), axis=0
+    )
+    assert float(np.max(np.abs(qc_4a + qo_4a))) < 1e-25
+    # Exact intracellular material conservation n'_m + n'_d == n_m and channel gate inheritance.
+    n_pre_m = np.asarray(p_4a.amount_reference[:, 0] + st_pre_4a.amount_increment[:, 0])
+    n_post_m = np.asarray(p_4a.amount_reference[:, 0] + st_post_4a.amount_increment[:, 0])
+    n_post_d = np.asarray(p_4a.amount_reference[:, 1] + st_post_4a.amount_increment[:, 1])
+    np.testing.assert_allclose(n_post_m + n_post_d, n_pre_m, rtol=0.0, atol=1e-15)
+    np.testing.assert_array_equal(
+        np.asarray(st_post_4a.channel_gate[:, 1]), np.asarray(st_post_4a.channel_gate[:, 0])
+    )
+    # Exact pH invariance across buffer speciation (< 1e-14 pH units).
+    h_obs_pre = model_4a.observe_history(
+        np.array([0.0]),
+        model_4a.STATE_TYPE(*(np.asarray(v)[None] for v in st_pre_4a)),
+        p_4a,
+        np.array([0.0]),
+        spec_4a,
+    )
+    h_obs_post = model_4a.observe_history(
+        np.array([0.0]),
+        model_4a.STATE_TYPE(*(np.asarray(v)[None] for v in st_post_4a)),
+        p_4a,
+        np.array([0.0]),
+        spec_4a,
+    )
+    assert abs(float(h_obs_post.pH[0, 0]) - float(h_obs_pre.pH[0, 0])) < 1e-14
+    assert abs(float(h_obs_post.pH[0, 1]) - float(h_obs_pre.pH[0, 0])) < 1e-14
+    # Full rollout across exchange boundary division passes every ledger (< 1e-12 pJ).
+    st_end_4a, p_end_4a, _ = _cg_host_rollout(spec_4a, observe=False)
+    bal_4a = model_4a.balances(st_end_4a, p_end_4a)
+    assert abs(float(bal_4a["energy"])) < 1e-12
+    assert float(np.max(np.abs(bal_4a["charge"]))) < 1e-25
+    assert float(np.max(np.abs(bal_4a["division_material_split"]))) < 1e-14
+    assert float(np.max(np.abs(bal_4a["division_geometry_split"]))) < 1e-14
+
+    # --- Reference 4b: Asymmetric split (f = 0.4, a = 0.6) vs independent closed-form unmixing work.
+    raw_4b = _msd_phase2b_world(
+        n_slots=2,
+        n_init=1,
+        v_cell=4e-3,
+        area_m2=2e-11,
+        cap_F=2e-13,
+        v_m0=-0.060,
+        buffered_v1=True,
+        mismatch_carriers=[{"species": "K", "weight": 0.5}, {"species": "Cl", "weight": 0.5}],
+        events=[dict(time=0.002, mother="cell_0", daughter="cell_1", volume_fraction=0.4, area_fraction=0.6)],
+        k_exch=2,
+        dt=1e-3,
+        end_time=0.004,
+    )
+    spec_4b = parse_spec(raw_4b)
+    model_4b = get_model(spec_4b.model)
+    st0_4b, p_4b = model_4b.initial_values(spec_4b)
+    payload_4b = msd_op.DivisionEventPayload(
+        mother_idx=0, daughter_idx=1, volume_fraction=0.4, area_fraction=0.6, rotor_fraction=0.6, do_divide=True
+    )
+    st_post_4b, ok_4b = msd_op.apply_division_event(st0_4b, p_4b, payload_4b, xp=np)
+    assert bool(ok_4b)
+
+    # Independent closed-form calculation of Delta F_cell,unmix + Delta F_ext,ci:
+    temp_K = float(p_4b.temperature)
+    rt = 1e-3 * R_GAS * temp_K
+    q_m = float(p_4b.initial_cell_charge_C[0])
+    f_val, a_val = 0.4, 0.6
+    dq_mis = (a_val - f_val) * q_m
+    df_cell_ref = 0.0
+    for s_idx, z_s, w_s in ((0, 1.0, 0.5), (1, -1.0, 0.5)):
+        n_s = float(p_4b.amount_reference[s_idx, 0])
+        dn_s = w_s * dq_mis / (z_s * CHARGE_PER_FMOL)
+        nm_new = f_val * n_s + dn_s
+        nd_new = (1.0 - f_val) * n_s - dn_s
+        df_cell_ref += rt * (
+            nm_new * math.log1p(dn_s / (f_val * n_s))
+            + nd_new * math.log1p(-dn_s / ((1.0 - f_val) * n_s))
+        )
+    assert df_cell_ref > 0.0
+    ci_row = int(p_4b.division_counter_ion_row)
+    ci_z = float(p_4b.division_counter_ion_valence)
+    delta_ci = -(1.0 - a_val) * q_m / (ci_z * CHARGE_PER_FMOL)
+    v_o = float(p_4b.extracellular_volume[0])
+    n_ci_m = float(p_4b.extracellular_amount_reference[ci_row, 0])
+    n_ci_d = float(p_4b.extracellular_amount_reference[ci_row, 1])
+    df_ext_ref = float(
+        cg.ideal_dF_endpoints_pJ(n_ci_m, n_ci_m - delta_ci, v_o, temp_K, xp=np)
+        + cg.ideal_dF_endpoints_pJ(n_ci_d, n_ci_d + delta_ci, v_o, temp_K, xp=np)
+    )
+    w_ref_4b = df_cell_ref + df_ext_ref
+    w_eng_4b = float(st_post_4b.division_split_work_pJ[0])
+    assert abs(w_eng_4b - w_ref_4b) < 1e-13
+
+    # Verify V_m1 == V_m2 == V_m_mother and Q_c + Q_o == 0 for asymmetric split too!
+    v_post_4b = model_4b.view(p_4b, st_post_4b, xp=np)
+    phi_post_4b = adapter.node_potentials(st_post_4b, v_post_4b, xp=np)
+    vm_post_4b = np.asarray(adapter.patch_voltages(phi_post_4b, v_post_4b, xp=np), dtype=np.float64)
+    assert abs(float(vm_post_4b[0]) - (-0.060)) < 1e-13
+    assert abs(float(vm_post_4b[1]) - (-0.060)) < 1e-13
+    st_end_4b, p_end_4b, _ = _cg_host_rollout(spec_4b, observe=False)
+    bal_4b = model_4b.balances(st_end_4b, p_end_4b)
+    assert abs(float(bal_4b["energy"])) < 1e-12
+    assert float(np.max(np.abs(bal_4b["charge"]))) < 1e-25
+
+    # --- Zero-transfer two-2-fmol-voxels boundary conservation control (physical exterior == 4.0 fmol).
+    # V_vox = (10 um)^3 = 1.0 pL, 2 voxels -> 2.0 mM => 2.0 fmol per voxel => 4.0 fmol total grid!
+    dx_zt = 1e-5
+    raw_zt = _msd_phase2b_world(
+        n_slots=2,
+        n_init=1,
+        v_cell=4e-3,
+        v_m0=0.0,
+        spacing_m=dx_zt,
+        grid_shape=(2, 1, 1),
+        buffered_v1=False,
+        with_continuum=True,
+        with_electrolyte=False,
+        neutral_conc_mM=2.0,
+        port_positions=[[0.5 * dx_zt, 0.5 * dx_zt, 0.5 * dx_zt], [1.5 * dx_zt, 0.5 * dx_zt, 0.5 * dx_zt]],
+        events=[dict(time=0.002, mother="cell_0", daughter="cell_1", volume_fraction=0.5)],
+        k_exch=2,
+        dt=1e-3,
+        end_time=0.004,
+    )
+    spec_zt = parse_spec(raw_zt)
+    st_zt, p_zt, _ = _cg_host_rollout(spec_zt, observe=False)
+    # Physical exterior inventory at boundary = sum(3D grid) == 4.0 fmol (exact 0-ULP match to
+    # initial grid total, never double-counting staged copies!).
+    grid_total_s = float(np.sum(st_zt.field_amount_fmol[0]))
+    grid_init_s = float(np.sum(p_zt.field_initial_amount_fmol[0]))
+    assert grid_total_s == grid_init_s
+    assert abs(grid_total_s - 4.0) <= 1e-14
+    assert float(np.sum(st_zt.field_interval_uptake_fmol)) == 0.0
+    # Active cells + physical exterior == initial active cell + 4.0 fmol exact.
+    s_row = list(spec_zt.model.species_ids).index("S")
+    act_cells_s = float(np.sum(p_zt.amount_reference[s_row] + st_zt.amount_increment[s_row]))
+    assert abs(act_cells_s - float(p_zt.amount_reference[s_row, 0])) < 1e-15
+
+
+def test_moving_slot_division_dormant_isolation_and_planted_failures():
+    """Design §4.3 dormant-slot 0-ULP 1-of-4 vs 1-of-1 isolation + Planted Failures 2 and 4."""
+    import numpy as np
+
+    from cells.execution.errors import NumericalError
+    from cells.numerics import continuum_grid as cg
+    from cells.operators import moving_slot_division as msd_op
+
+    # --- 1. 0-ULP 1-active-of-4 vs 1-active-of-1 isolation (dormant ports sit on the EXACT same
+    #        voxel as active port p_0; masking must keep sigma_0 == 1.0 and 0-ULP bitwise parity!).
+    dx = 1e-5
+    pos_same = [0.5 * dx, 0.5 * dx, 0.5 * dx]
+    raw_1 = _msd_phase2b_world(
+        n_slots=1,
+        n_init=1,
+        v_cell=4e-3,
+        v_m0=-0.060,
+        spacing_m=dx,
+        buffered_v1=True,
+        with_channels=True,
+        volume_rate=0.05,
+        port_positions=[pos_same],
+        events=[],
+        k_exch=2,
+        dt=1e-3,
+        end_time=0.006,
+    )
+    raw_4 = _msd_phase2b_world(
+        n_slots=4,
+        n_init=1,
+        v_cell=4e-3,
+        v_m0=-0.060,
+        spacing_m=dx,
+        buffered_v1=True,
+        with_channels=True,
+        volume_rate=0.05,
+        port_positions=[pos_same, pos_same, pos_same, pos_same],
+        events=[],
+        k_exch=2,
+        dt=1e-3,
+        end_time=0.006,
+    )
+    spec_1, spec_4 = parse_spec(raw_1), parse_spec(raw_4)
+    st_1, p_1, _ = _cg_host_rollout(spec_1, observe=False)
+    st_4, p_4, _ = _cg_host_rollout(spec_4, observe=False)
+
+    # Bitwise 0-ULP identity on active slot 0 & 3D grid across 3 full exchange intervals!
+    assert np.asarray(st_4.field_amount_fmol).tobytes() == np.asarray(st_1.field_amount_fmol).tobytes()
+    assert float(st_4.field_stage_volume_scale[0]) == float(st_1.field_stage_volume_scale[0]) == 1.0
+    assert np.asarray(st_4.amount_increment[:, 0]).tobytes() == np.asarray(st_1.amount_increment[:, 0]).tobytes()
+    assert np.asarray(st_4.extracellular_amount_increment[:, 0]).tobytes() == np.asarray(
+        st_1.extracellular_amount_increment[:, 0]
+    ).tobytes()
+    assert float(st_4.growth_volume_increment_pL[0]) == float(st_1.growth_volume_increment_pL[0])
+    assert np.asarray(st_4.field_debited_fmol[:, 0]).tobytes() == np.asarray(st_1.field_debited_fmol[:, 0]).tobytes()
+    assert np.asarray(st_4.field_diff_dissipated_energy_pJ).tobytes() == np.asarray(
+        st_1.field_diff_dissipated_energy_pJ
+    ).tobytes()
+    assert float(st_4.field_stencil_dissipated_energy_pJ[0]) == float(st_1.field_stencil_dissipated_energy_pJ[0])
+    # Dormant slots 1, 2, 3 remain bitwise 0.0 everywhere.
+    assert np.all(np.asarray(st_4.amount_increment[:, 1:]) == 0.0)
+    assert np.all(np.asarray(st_4.extracellular_amount_increment[:, 1:]) == 0.0)
+    assert np.all(np.asarray(st_4.field_stage_in_amount_fmol[:, 1:]) == 0.0)
+    assert np.all(np.asarray(st_4.field_anchored_weights[1:, :]) == 0.0)
+    assert np.all(np.asarray(st_4.field_stage_volume_scale[1:]) == 1.0)
+
+    # --- 2. Planted Failure 2: missing exterior counter-ion plate split trips charge ledger!
+    raw_pf2 = _msd_phase2b_world(
+        n_slots=2,
+        n_init=1,
+        v_cell=4e-3,
+        cap_F=2e-13,
+        v_m0=-0.060,
+        buffered_v1=True,
+        events=[dict(time=0.002, mother="cell_0", daughter="cell_1", volume_fraction=0.5)],
+    )
+    spec_pf2 = parse_spec(raw_pf2)
+    model_pf2 = get_model(spec_pf2.model)
+    st0_pf2, p_pf2 = model_pf2.initial_values(spec_pf2)
+    payload_pf2 = msd_op.DivisionEventPayload(
+        mother_idx=0, daughter_idx=1, volume_fraction=0.5, area_fraction=0.5, rotor_fraction=0.5, do_divide=True
+    )
+    st_bad_pf2, ok_pf2 = msd_op.apply_division_event(
+        st0_pf2, p_pf2, payload_pf2, xp=np, include_ext_plate_split=False
+    )
+    assert bool(ok_pf2)
+    bal_pf2 = model_pf2.balances(st_bad_pf2, p_pf2)
+    q_expected_err = abs(0.5 * float(p_pf2.initial_cell_charge_C[0]))  # 6e-15 C
+    assert abs(float(bal_pf2["charge"][2])) > 0.99 * q_expected_err
+    assert abs(float(bal_pf2["charge"][3])) > 0.99 * q_expected_err
+    with pytest.raises((NumericalError, AssertionError)):
+        model_pf2.check_values(st_bad_pf2, spec_pf2, steps=[1], layout=p_pf2)
+
+    # --- 3. Planted Failure 4: unmasked dormant-port stencil leak breaks 1-of-4 vs 1-of-1 invariance!
+    idx_raw = np.zeros((4, 1), dtype=np.int64)
+    w_raw = np.ones((4, 1), dtype=np.float64)
+    sig_unmasked, wvox_unmasked = cg.compute_overlap_partitions(idx_raw, w_raw, 8, xp=np)
+    assert float(wvox_unmasked[0]) == 4.0
+    assert float(sig_unmasked[0]) == 0.25  # 75% distortion vs true sigma_0 == 1.0!
+    w_masked = np.array([[1.0], [0.0], [0.0], [0.0]], dtype=np.float64)
+    sig_masked, wvox_masked = cg.compute_overlap_partitions(idx_raw, w_masked, 8, xp=np)
+    assert float(wvox_masked[0]) == 1.0 and float(sig_masked[0]) == 1.0
+
+
+

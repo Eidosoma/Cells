@@ -348,6 +348,10 @@ VIEW_FIELD_AXES = MappingProxyType(
         "junction_active": (("edge_slot",), "1"),
         "face_active": (("face_slot",), "1"),
         "extracellular_amount_reference": (("species", "extracellular_slot"), "fmol"),
+        "cycle_capacity_fmol_s": (("cycle_population",), "fmol/s"),
+        "rotor_count": (("cycle_rotor",), "1"),
+        "rotor_present": (("cycle_rotor",), "1"),
+        "cycle_rotor_scale": (("cycle_population",), "1/fmol"),
     }
 )
 # The inner model's axis names and the view's sets.

@@ -168,10 +168,18 @@ def operator_for(model, law):
     reversible saturable variant of ``cells.operator.local_species_reactions@1`` only when FR-89
     passive saturable kinetics are declared, leaving every other world's operator, state, control,
     and jaxpr unchanged under D148)."""
-    from cells.operators import OPERATORS, bath_schedule, continuum_field_exchange, species_reactions
+    from cells.operators import (
+        OPERATORS,
+        bath_schedule,
+        continuum_field_exchange,
+        moving_slot_division,
+        species_reactions,
+    )
 
     if law == bath_schedule.LAW_ID and bath_schedule.scheduled_buffered_baths(model):
         return bath_schedule.BUFFERED_OPERATOR
+    if law == moving_slot_division.LAW_ID:
+        return moving_slot_division.operator_for(model)
     if law == continuum_field_exchange.LAW_ID:
         inc = continuum_field_exchange.increment_variant_key(model)
         if inc is not None:
@@ -179,15 +187,27 @@ def operator_for(model, law):
         p2c = continuum_field_exchange.phase2c_variant_key(model)
         if p2c is not None:
             return continuum_field_exchange.phase2c_operator(*p2c)
+        if continuum_field_exchange.uses_dormant_ports(model):
+            if continuum_field_exchange.uses_buffered_staging(model):
+                return continuum_field_exchange.dormant_ports_operator("buffered")
+            if continuum_field_exchange.uses_overlapping_staging(model):
+                return continuum_field_exchange.dormant_ports_operator("overlapping")
+            return continuum_field_exchange.dormant_ports_operator("disjoint")
         if continuum_field_exchange.uses_buffered_staging(model):
             return continuum_field_exchange.BUFFERED_OPERATOR
         if continuum_field_exchange.uses_overlapping_staging(model):
             return continuum_field_exchange.OVERLAP_OPERATOR
-    if (
-        law == species_reactions.LAW_ID
-        and species_reactions.uses_extended_passive_kinetics(model)
-    ):
-        return species_reactions.EXTENDED_OPERATOR
+    if law == species_reactions.LAW_ID:
+        dormant = species_reactions.uses_dormant_outside_active(model)
+        extended = species_reactions.uses_extended_passive_kinetics(model)
+        if dormant:
+            return (
+                species_reactions.DORMANT_EXTENDED_OPERATOR
+                if extended
+                else species_reactions.DORMANT_OPERATOR
+            )
+        if extended:
+            return species_reactions.EXTENDED_OPERATOR
     return OPERATORS[law]
 
 
