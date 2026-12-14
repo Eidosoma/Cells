@@ -1100,6 +1100,38 @@ try {
       await settle();
     } else {
       const ways = {};
+      // A press on an organelle at its own plank's stop, real, and what it chose read from the page. On its drawn body where a
+      // point of it is free of every label (spotOf); where no point is, on its own name lying over its body. Since ddfd2ea57
+      // (13 December 2026) the reticulum on a 390 px phone has no free point at the shelf's stop: its few pixels lie under its
+      // name and the small organelles' mark, and a visitor presses its name. Each way says which it pressed (`by`).
+      const nameOver = (id) =>
+        evaluate(`(() => { const v = ${V}, root = v.shadowRoot, el = root.querySelector('[data-label="${id}"]'); if (!el) return null;
+          const r = el.getBoundingClientRect(), c = v.canvas.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null;
+          const e = v.current.shelf.layout.items.find((i) => i.id === ${JSON.stringify(id)}), p = v.current.root.position.clone();
+          const b = { min: [Infinity, Infinity], max: [-Infinity, -Infinity] };
+          for (const x of [e.x - e.w / 2, e.x + e.w / 2]) for (const y of [0, e.h]) for (const z of [e.z - e.d / 2, e.z + e.d / 2]) { const q = v.stage.project(p.set(x, y, z), p.clone()); b.min = [Math.min(b.min[0], c.left + q.x), Math.min(b.min[1], c.top + q.y)]; b.max = [Math.max(b.max[0], c.left + q.x), Math.max(b.max[1], c.top + q.y)]; }
+          const over = r.left < b.max[0] && b.min[0] < r.right && r.top < b.max[1] && b.min[1] < r.bottom;
+          for (const f of [0.5, 0.3, 0.7, 0.15, 0.85]) { const x = r.left + f * r.width, y = r.top + r.height / 2, top = root.elementFromPoint(x, y); if (top && (top === el || el.contains(top))) return { x, y, over, words: el.textContent.trim() }; }
+          return { over, covered: true, words: el.textContent.trim() }; })()`);
+      const pressAtStop = async (id, plant = null) => {
+        await evaluate(`${V}.select(null)`);
+        await evaluate(`${V}.current.goToScale(${V}.current.plankOf(${JSON.stringify(id)}), true)`);
+        await sleep(900);
+        await until(`!${L}.travel`, 80);
+        const spot = plant?.by === "name" ? { id: null } : await spotOf(id);
+        let by = null, where = null;
+        if (spot.id === id) (by = "body"), (where = spot);
+        else {
+          const name = await nameOver(id);
+          if (name?.x !== undefined && (name.over || plant?.by === "name")) (by = "name"), (where = name);
+        }
+        if (plant && by === plant.by) await evaluate(plant.fault);
+        if (where) await click(where.x, where.y, 900);
+        await settle();
+        const chosen = (await at()).selected;
+        if (plant && by === plant.by) await evaluate(plant.undo);
+        return { by, chosen, pressed: spot.id, ok: Boolean(by) && chosen === id };
+      };
       // Every way for four (two on the small organelles' plank, the centriole among them, and the reticulum on the shelf's); by the List
       // and by a press at its own plank's stop for each of the others.
       const every = ["organelle:mitochondrion", "organelle:lysosome", "organelle:centriole", "organelle:endoplasmic-reticulum"];
@@ -1111,15 +1143,9 @@ try {
         await evaluate(`${V}.select(${JSON.stringify(id)}, { fly: true })`);
         await settle();
         ways[`${id} by the List`] = await twice(id);
-        await evaluate(`${V}.select(null)`);
-        await evaluate(`${V}.current.goToScale(${V}.current.plankOf(${JSON.stringify(id)}), true)`);
-        await sleep(900);
-        await until(`!${L}.travel`, 80);
-        const spot = await spotOf(id);
-        if (spot.id === id) await click(spot.x, spot.y, 900);
-        await settle();
+        const press = await pressAtStop(id);
         const pressedOne = await twice(id);
-        ways[`${id} by a press at its stop`] = { ...pressedOne, pressed: spot.id, ok: pressedOne.ok && spot.id === id };
+        ways[`${id} by a press at its stop`] = { ...pressedOne, ...press, ok: pressedOne.ok && press.ok };
       }
       for (const id of every) {
         // By its name above the bench (a wide window shows every name; a phone only the first, so there the List's way stands in).
@@ -1143,17 +1169,28 @@ try {
         await evaluate(`${V}.select(${JSON.stringify(id)}, { fly: true })`);
         await settle();
         ways[`${id} by the List`] = await twice(id);
-        // By a real press on it at its own plank's stop.
-        await evaluate(`${V}.select(null)`);
-        await evaluate(`${V}.current.goToScale(${V}.current.plankOf(${JSON.stringify(id)}), true)`);
-        await sleep(900);
-        await until(`!${L}.travel`, 80);
-        const spot = await spotOf(id);
-        if (spot.id === id) await click(spot.x, spot.y, 900);
-        await settle();
+        // By a real press at its own plank's stop: on its body, or on its own name over it.
+        const press = await pressAtStop(id);
         const pressedOne = await twice(id);
-        ways[`${id} by a press at its stop`] = { ...pressedOne, pressed: spot.id, ok: pressedOne.ok && spot.id === id };
+        ways[`${id} by a press at its stop`] = { ...pressedOne, ...press, ok: pressedOne.ok && press.ok };
       }
+      // Planted, each caught by the press's own reading and held again with the fault taken away: on the body, the free point
+      // pressed picks another part (the stage's pick answers the nucleus there); on the name, its press chooses nothing (the
+      // label's mark of what it names taken away). The name's plant is planted on an organelle whose name lies over it where
+      // the sweep found one, else on the reticulum's name pressed as such.
+      const NUCLEUS = "organelle:nucleus";
+      const bodyFault = (id) => `(() => { const s = ${V}.stage, pick = s.pick; s.__pick = pick; s.pick = function (...a) { const hit = pick.apply(this, a); return hit && hit.id === ${JSON.stringify(id)} ? { ...hit, id: ${JSON.stringify(NUCLEUS)} } : hit; }; return true; })()`;
+      const bodyUndo = `(() => { const s = ${V}.stage; if (s.__pick) { s.pick = s.__pick; delete s.__pick; } return true; })()`;
+      const nameFault = (id) => `(() => { const el = ${V}.shadowRoot.querySelector('[data-label="${id}"]'); if (!el) return false; el.dataset.planted = el.dataset.label; delete el.dataset.label; return true; })()`;
+      const nameUndo = `(() => { const el = ${V}.shadowRoot.querySelector('[data-planted]'); if (!el) return false; el.dataset.label = el.dataset.planted; delete el.dataset.planted; return true; })()`;
+      const byBody = Object.entries(ways).find(([key, way]) => key.endsWith(" by a press at its stop") && way.by === "body")?.[0].replace(" by a press at its stop", "");
+      const byName = Object.entries(ways).find(([key, way]) => key.endsWith(" by a press at its stop") && way.by === "name")?.[0].replace(" by a press at its stop", "") || "organelle:endoplasmic-reticulum";
+      const plantedBody = byBody ? await pressAtStop(byBody, { by: "body", fault: bodyFault(byBody), undo: bodyUndo }) : null;
+      const bodyAgain = byBody ? await pressAtStop(byBody) : null;
+      check(`a planted fault is caught at a plank's stop, a press on a body: the free point pressed picks another part (${byBody || "no organelle had a free point"})`, Boolean(plantedBody) && plantedBody.by === "body" && !plantedBody.ok && plantedBody.chosen === NUCLEUS && bodyAgain.ok && bodyAgain.by === "body", JSON.stringify({ failedWithTheFault: plantedBody, heldAgain: bodyAgain }));
+      const plantedName = await pressAtStop(byName, { by: "name", fault: nameFault(byName), undo: nameUndo });
+      const nameAgain = await pressAtStop(byName, { by: "name", fault: "true", undo: "true" });
+      check(`a planted fault is caught at a plank's stop, a press on a name: its press chooses nothing (${byName})`, plantedName.by === "name" && !plantedName.ok && plantedName.chosen !== byName && nameAgain.by === "name" && nameAgain.ok, JSON.stringify({ failedWithTheFault: plantedName, heldAgain: nameAgain }));
       // By the address.
       await open("lens=machines&entry=human&select=organelle:mitochondrion");
       await settle();
@@ -1162,7 +1199,8 @@ try {
       await settle();
       ways["organelle:centriole by the address"] = await twice("organelle:centriole");
       const failing = Object.entries(ways).filter(([, way]) => !way.ok);
-      check(`every organelle of the shelf, chosen, stays drawn, at its stated size and inside the picture's free area, at once and three seconds later: by its name above the bench, by the List, by a press on it at its own plank's stop (and after its panel is closed), and by the address (${Object.keys(ways).length} ways)`, failing.length === 0, JSON.stringify(failing.length ? Object.fromEntries(failing) : Object.keys(ways)));
+      const pressedBy = Object.fromEntries(Object.entries(ways).filter(([key]) => key.endsWith(" by a press at its stop")).map(([key, way]) => [key.replace(" by a press at its stop", ""), way.by]));
+      check(`every organelle of the shelf, chosen, stays drawn, at its stated size and inside the picture's free area, at once and three seconds later: by its name above the bench, by the List, by a real press at its own plank's stop that chooses it (on its body where a point of it is free of every label, else on its own name over it; and after its panel is closed), and by the address (${Object.keys(ways).length} ways)`, failing.length === 0, JSON.stringify(failing.length ? Object.fromEntries(failing) : { ways: Object.keys(ways).length, pressedBy }));
     }
     // 6d. A group frames its tray (asked for on 20 November 2026): from the shelf's stop, a real press on a group's row of the legend (else
     // the card's Group) travels down and ends with that tray inside the picture's free area at the bench's scale; All groups, the bench.
