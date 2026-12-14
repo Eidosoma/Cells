@@ -1984,8 +1984,11 @@ in three loaded runs of seven, and that which page sends the late file was not s
   Referer.
 - *What is not shown yet.* In the four whole runs after the rule (240 of 240 each, at loads of 2 to 8) the late file
   did not come, so the rule has not yet set a real one apart; when it does, the row's note will say so. And the wait
-  has a bound of two minutes, which three runs of twelve reached before the last commit (pictures of a landing left,
-  held with no network id and never ended by any event) and none of the four after it.
+  is not mended: it has a bound of two minutes, which three runs of twelve reached before the last commit (pictures
+  of a landing left, held with no network id and ended by no event), none of the four after it, and the staging of
+  this head once. There the three pictures were each let on and named by the network's own id, and still no event
+  ended them: the check lost two minutes and no row failed. Nothing in the viewer's code names a Referer for a
+  fetch, which a script could; the rule rests on that too.
 
 **How the lane held it.**
 
@@ -1993,7 +1996,7 @@ in three loaded runs of seven, and that which page sends the late file was not s
 | --- | --- |
 | The whole browser check with `--release` on the graphics card, at `588efffbe` (this head but for this note) | All 129 scenarios, 3,545 of 3,545 rows, 29.6 minutes, on a quiet machine (a load of about 2). |
 | `npm run test:release` at `588efffbe` | 1,191 tests: 1,185 passed, none failed, 6 skipped (the five that need the map's build, as on any lane head, and one that reads a folder given by hand). All twelve rebuilds ran. |
-| The site's own check on a staged copy of the view's tree at `588efffbe`, with the check as it now stands | 240 of 240 on its first run (the new plant among them). No file was set apart, and the wait did not reach its bound. |
+| The site's own check on a staged copy of the view's tree at `588efffbe`, with the check as it now stands | 240 of 240 on its first run (the new plant among them). No file was set apart. The wait reached its bound once, before one page's visit (said above). |
 | The privacy scan against main | 0 for all four counts. |
 
 **What is not level, said plainly.**
