@@ -1316,7 +1316,10 @@ export class FieldChoice {
       guest.source.smooth = (this.between ?? "smooth") === "smooth"; // a grid of cells drawn smoothly, the view's own, unless the visitor asks for each cell's own
       guest.onRead = () => view.guestRead?.(); // the playhead shown again once a read is done (never waited for)
       // What the guest says of what it draws (a row being read, the time a picture is of) is the legend's: drawn again alone.
-      guest.onSaid = () => (view.onLegend ? view.onLegend() : view.onChrome?.());
+      // The field's words changed: the legend drawn again, and the card's lines of the field at the playhead written again
+      // (its readout's rest), which at rest no frame writes (14 December 2026: "shown as at …, while the saved rows of the
+      // time shown are being read" was left standing on the card once the read ended).
+      guest.onSaid = () => (view.card?.readoutRest?.(view, view.player?.side ?? "at"), view.onLegend ? view.onLegend() : view.onChrome?.());
       guest.checks = view.checks ?? null; // a saved row is drawn only once its run's whole check holds it (spatial_checks.js)
       guest.playing = () => Boolean(view.player?.playing); // a read in flight runs to its end while the page plays (GridSource.request)
       guest.set({ room: this.rooms.get(arm.run), point: this.pointFor(arm), normal: sliceNormal(this.axis, this.turn), value: this.value });

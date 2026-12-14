@@ -204,7 +204,22 @@ const state = () =>
       note: root.querySelector("cells-legend .legend-note")?.textContent ?? root.querySelector("cells-legend .legend-key-note")?.textContent ?? null,
       scale: root.querySelector("cells-legend .legend-scale-title")?.textContent ?? null,
       panel: (() => { const panel = root.querySelector("cells-panel"); return !panel || panel.hidden ? null : { title: panel.querySelector("h2")?.textContent ?? null, text: panel.textContent }; })(),
-      legendBox: (() => { const box = root.querySelector("cells-legend").getBoundingClientRect(); return [Math.round(box.top), Math.round(box.bottom)]; })(),
+      // The legend as drawn and as reached. In a wide window's column (styles.js, .cards-left) its box reaches up behind the
+      // view's card (--cards-lift) and the column scrolls: its top as drawn with the column at its head, its foot with the
+      // column scrolled to its end, and what it holds at the column's foot, each read in the window; the column then put
+      // back where it stood. On a phone, its own box.
+      legendBox: (() => {
+        const legend = root.querySelector("cells-legend"), column = legend.parentElement, style = column && getComputedStyle(column);
+        if (!column?.classList.contains("cards-left") || style.display === "contents") { const box = legend.getBoundingClientRect(); return [Math.round(box.top), Math.round(box.bottom)]; }
+        const kept = column.scrollTop, lift = parseFloat(style.getPropertyValue("--cards-lift")) || 0;
+        const held = () => [...legend.querySelectorAll("*")].filter((el) => getComputedStyle(el).position === "sticky" && el.getClientRects().length).map((el) => el.getBoundingClientRect());
+        column.scrollTop = 0;
+        const top = legend.getBoundingClientRect().top + lift, atHead = held();
+        column.scrollTop = column.scrollHeight;
+        const bottom = legend.getBoundingClientRect().bottom;
+        column.scrollTop = kept;
+        return [Math.round(Math.min(top, ...atHead.map((box) => box.top))), Math.round(Math.max(bottom, ...atHead.map((box) => box.bottom)))];
+      })(),
       drops: drops ? { ...drops.counts, full: drops.full } : null,
       bar: [...root.querySelectorAll(".label")].filter((el) => !el.classList.contains("is-off") && /^[\\d.]+ m?V$/.test(el.textContent)).map((el) => el.textContent),
       fetched: performance.getEntriesByType("resource").filter((entry) => /\\.junction-gate\\.json$/.test(entry.name)).length,

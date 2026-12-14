@@ -114,7 +114,9 @@ export async function speedRows(t) {
       // for up to 30 s; the comparison stays word for word, and a legend left unsaid after a read ends is still found.
       const rest = await evaluate(`(async () => {
         const v = ${VIEWER};
-        const reading = () => [...(v.current.fields?.guests?.values?.() ?? [])].some((guest) => guest.source?.state?.status === "loading");
+        // The page's own test of a field being read (spatial_field.js, busy): a read in flight, the look of loading, or the
+        // picture drawn last standing as at an earlier time while the rows of the time shown are read.
+        const reading = () => Boolean(v.current.fields?.busy);
         for (let k = 0; k < 3000 && (v.chromeLater || v.current.waiting || reading()); k += 1) await new Promise((resolve) => setTimeout(resolve, 10));
         for (let k = 0; k < 3; k += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
         const text = () => [...v.shadowRoot.querySelectorAll("cells-legend, cells-panel, .card")].map((element) => element.textContent).join("\\n");
