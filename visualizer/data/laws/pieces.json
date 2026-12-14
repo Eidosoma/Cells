@@ -2,12 +2,12 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main 7813b80b",
+  "read": "Read from the engine's declarations at main 6c43294d",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "7813b80b97baaff8c53555ad4c112ceb907eb836",
-   "short": "7813b80b",
+   "revision": "6c43294ddd3bea7546c95227ff7fa4fbc21b6987",
+   "short": "6c43294d",
    "dirty": false,
    "origin": "git checkout"
   },
@@ -12723,6 +12723,197 @@
    }
   },
   {
+   "id": "cells.operator.cell_growth@1",
+   "family": "split",
+   "where": "declared",
+   "box": null,
+   "declared": {
+    "changes": null,
+    "controls": [
+     "growth_volume_rate_pL_s",
+     "growth_area_rate_m2_s"
+    ],
+    "declared_host": "cells.model.resolved_pump_composite@1",
+    "declared_id": "cells.operator.cell_growth@1",
+    "doc": null,
+    "energy": {
+     "heat": [
+      "growth_cap_dissipated_energy_pJ"
+     ],
+     "work": [
+      "growth_volume_work_pJ",
+      "growth_cap_work_pJ"
+     ]
+    },
+    "family": "cells.model.resolved_pump_composite@1",
+    "fields": {
+     "class_name": "CellGrowth",
+     "closes": [],
+     "declaration_only": false,
+     "experiment_keys": [
+      "growth_controls"
+     ],
+     "parts": [
+      "split"
+     ],
+     "record_kinds": {
+      "growth_booked_volume_pL": "cumulative",
+      "growth_cap_dissipated_energy_pJ": "cumulative",
+      "growth_cap_electromechanical_work_equiv_pJ": "cumulative",
+      "growth_cap_energy_magnitude_pJ": "cumulative",
+      "growth_cap_heat_pJ": "cumulative",
+      "growth_cap_work_pJ": "cumulative",
+      "growth_cell_length_m": "level",
+      "growth_cell_volume_pL": "level",
+      "growth_energy_magnitude_pJ": "cumulative",
+      "growth_image_charge_C": "cumulative",
+      "growth_inserted_area_m2": "cumulative",
+      "growth_inserted_capacitance_F": "cumulative",
+      "growth_inserted_units": "cumulative",
+      "growth_volume_increment_pL": "amount",
+      "growth_volume_work_pJ": "cumulative",
+      "max_voxel_volume_fraction": "level"
+     },
+     "record_layers": {},
+     "retires": false,
+     "step_method": "exact_volume_area_growth_half_steps@1"
+    },
+    "host": "cells.model.resolved_pump_composite@1",
+    "id": "cells.operator.cell_growth@1",
+    "interface": "cells.operator@1",
+    "kernels": null,
+    "laws": null,
+    "ledgers": [
+     "growth_volume"
+    ],
+    "line": 1334,
+    "models": [
+     "cells.model.resolved_pump_composite@1"
+    ],
+    "module": "cells.operators.cell_growth",
+    "module_path": "src/cells/operators/cell_growth.py",
+    "name": "cell_growth",
+    "namespace": "cells",
+    "owns": {
+     "growth_booked_volume_pL": [
+      "cell_slot"
+     ],
+     "growth_cap_dissipated_energy_pJ": [
+      "membrane_slot"
+     ],
+     "growth_cap_energy_magnitude_pJ": [
+      "membrane_slot"
+     ],
+     "growth_cap_work_pJ": [
+      "membrane_slot"
+     ],
+     "growth_energy_magnitude_pJ": [
+      "cell_slot"
+     ],
+     "growth_image_charge_C": [
+      "extracellular_slot"
+     ],
+     "growth_inserted_area_m2": [
+      "membrane_slot"
+     ],
+     "growth_inserted_capacitance_F": [
+      "membrane_slot"
+     ],
+     "growth_inserted_units": [
+      "channel_slot"
+     ],
+     "growth_volume_increment_pL": [
+      "cell_slot"
+     ],
+     "growth_volume_work_pJ": [
+      "cell_slot"
+     ]
+    },
+    "piece": "operator",
+    "provenance": null,
+    "provides": [
+     "volume",
+     "growth_cell_volume_pL",
+     "growth_cell_length_m",
+     "growth_cap_heat_pJ",
+     "growth_cap_electromechanical_work_equiv_pJ",
+     "max_voxel_volume_fraction"
+    ],
+    "reads": [
+     {
+      "mode": "current",
+      "name": "membrane_area",
+      "scoped": false,
+      "stage": "split"
+     },
+     {
+      "mode": "current",
+      "name": "membrane_capacitance",
+      "scoped": false,
+      "stage": "split"
+     }
+    ],
+    "requires": {
+     "kinds": [],
+     "laws": [
+      "cells.operator.membrane_entity_state@1"
+     ]
+    },
+    "signs": {},
+    "status": null,
+    "status_source": null,
+    "test": null,
+    "units": {
+     "electrode_charge_transferred_C": "C",
+     "electrode_work_pJ": "pJ",
+     "growth_area_rate_m2_s": "m2/s",
+     "growth_booked_volume_pL": "pL",
+     "growth_cap_dissipated_energy_pJ": "pJ",
+     "growth_cap_electromechanical_work_equiv_pJ": "pJ",
+     "growth_cap_energy_magnitude_pJ": "pJ",
+     "growth_cap_heat_pJ": "pJ",
+     "growth_cap_work_pJ": "pJ",
+     "growth_cell_length_m": "m",
+     "growth_cell_volume_pL": "pL",
+     "growth_energy_magnitude_pJ": "pJ",
+     "growth_image_charge_C": "C",
+     "growth_inserted_area_m2": "m2",
+     "growth_inserted_capacitance_F": "F",
+     "growth_inserted_units": "units",
+     "growth_volume_increment_pL": "pL",
+     "growth_volume_rate_pL_s": "pL/s",
+     "growth_volume_work_pJ": "pJ",
+     "max_voxel_volume_fraction": "1",
+     "membrane_area": "m2",
+     "membrane_area_increment_m2": "m2",
+     "membrane_capacitance": "F",
+     "membrane_capacitance_increment_F": "F",
+     "population_abundance_increment": null,
+     "volume": "pL"
+    },
+    "version": 1,
+    "writes": {
+     "electrode_charge_transferred_C": [
+      "growth_image_charge_C"
+     ],
+     "electrode_work_pJ": [
+      "growth_cap_dissipated_energy_pJ",
+      "growth_cap_work_pJ",
+      "growth_cap_energy_magnitude_pJ"
+     ],
+     "membrane_area_increment_m2": [
+      "growth_inserted_area_m2"
+     ],
+     "membrane_capacitance_increment_F": [
+      "growth_inserted_capacitance_F"
+     ],
+     "population_abundance_increment": [
+      "growth_inserted_units"
+     ]
+    }
+   }
+  },
+  {
    "id": "cells.operator.cell_owned_compartments@1",
    "family": "no-part",
    "where": "declared",
@@ -12891,6 +13082,7 @@
      ],
      "record_kinds": {
       "field_amount_fmol": "amount",
+      "field_amount_increment_fmol": "amount",
       "field_anchored_voxels": "level",
       "field_anchored_weights": "level",
       "field_bc_sink_fmol": "cumulative",
@@ -12919,6 +13111,7 @@
       "field_restage_free_energy_pJ": "cumulative",
       "field_sampled_concentration_mM": "level",
       "field_stage_in_amount_fmol": "level",
+      "field_stage_in_increment_fmol": "level",
       "field_stage_inner_energy_pJ": "cumulative",
       "field_stage_volume_scale": "level",
       "field_stencil_dissipated_energy_pJ": "cumulative",
@@ -12939,7 +13132,7 @@
      "field_debit_sync",
      "field_grid_energy"
     ],
-    "line": 2760,
+    "line": 2949,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -12949,6 +13142,12 @@
     "namespace": "cells",
     "owns": {
      "field_amount_fmol": [
+      "field_species",
+      "field_z",
+      "field_y",
+      "field_x"
+     ],
+     "field_amount_increment_fmol": [
       "field_species",
       "field_z",
       "field_y",
@@ -13063,6 +13262,10 @@
       "field_species",
       "field_port"
      ],
+     "field_stage_in_increment_fmol": [
+      "field_species",
+      "field_port"
+     ],
      "field_stage_inner_energy_pJ": [
       "field_port"
      ],
@@ -13153,6 +13356,7 @@
      "extracellular_amount_reference": "fmol",
      "extracellular_volume": "pL",
      "field_amount_fmol": "fmol",
+     "field_amount_increment_fmol": "fmol",
      "field_anchored_voxels": "1",
      "field_anchored_weights": "1",
      "field_bc_sink_fmol": "fmol",
@@ -13184,6 +13388,7 @@
      "field_restage_free_energy_pJ": "pJ",
      "field_sampled_concentration_mM": "mM",
      "field_stage_in_amount_fmol": "fmol",
+     "field_stage_in_increment_fmol": "fmol",
      "field_stage_inner_energy_pJ": "pJ",
      "field_stage_volume_scale": "1",
      "field_stencil_dissipated_energy_pJ": "pJ",
@@ -13532,7 +13737,7 @@
      "water_total",
      "bath_water_work"
     ],
-    "line": 488,
+    "line": 886,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -13580,7 +13785,7 @@
     ],
     "reads": [
      {
-      "mode": "fixed",
+      "mode": "current",
       "name": "membrane_area",
       "scoped": false,
       "stage": "split"
@@ -14210,7 +14415,7 @@
      "routing_volume",
      "routing_ions"
     ],
-    "line": 2210,
+    "line": 2303,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -14487,7 +14692,7 @@
     "kernels": null,
     "laws": null,
     "ledgers": [],
-    "line": 2062,
+    "line": 2195,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -14564,10 +14769,16 @@
       "stage": "split"
      },
      {
-      "mode": "fixed",
+      "mode": "current",
       "name": "active",
       "scoped": false,
       "stage": "split"
+     },
+     {
+      "mode": "reference",
+      "name": "active",
+      "scoped": false,
+      "stage": "end"
      },
      {
       "mode": "fixed",
@@ -16132,7 +16343,7 @@
      "insertion_image_charge_C": "C",
      "insertion_open": null,
      "insertion_opened": null,
-     "insertion_rate_m2_s": "s",
+     "insertion_rate_m2_s": "m2/s",
      "membrane_active": "1",
      "membrane_area_increment_m2": "m2",
      "membrane_capacitance": "F",
@@ -16270,7 +16481,7 @@
      "insertion_image_charge_C": "C",
      "insertion_open": null,
      "insertion_opened": null,
-     "insertion_rate_m2_s": "s",
+     "insertion_rate_m2_s": "m2/s",
      "membrane_area_increment_m2": "m2",
      "membrane_capacitance": "F",
      "membrane_capacitance_increment_F": "F",
@@ -16500,8 +16711,8 @@
      "trafficking_image_charge_C": "C",
      "trafficking_internalised_units": "units",
      "trafficking_recycled_m2": "m2",
-     "trafficking_recycling_rate_m2_s": "s",
-     "trafficking_retrieval_rate_m2_s": "s",
+     "trafficking_recycling_rate_m2_s": "m2/s",
+     "trafficking_retrieval_rate_m2_s": "m2/s",
      "trafficking_retrieved_m2": "m2",
      "trafficking_units": "units",
      "trafficking_work_pJ": "pJ"
@@ -18712,6 +18923,13 @@
     "next_code": null,
     "rows": [
      {
+      "declared_id": "cells.operator.cell_growth@1",
+      "id": "cells.operator.cell_growth@1",
+      "piece": "operator",
+      "role": "operator",
+      "slot": null
+     },
+     {
       "declared_id": "cells.operator.cell_owned_compartments@1",
       "id": "cells.operator.cell_owned_compartments@1",
       "piece": "operator",
@@ -19503,7 +19721,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "7813b80b97baaff8c53555ad4c112ceb907eb836",
+  "revision": "6c43294ddd3bea7546c95227ff7fa4fbc21b6987",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",
@@ -20121,11 +20339,11 @@
   }
  },
  "counts": {
-  "pieces": 118,
+  "pieces": 119,
   "by_piece": {
    "kind": 6,
    "law": 75,
-   "operator": 37
+   "operator": 38
   },
   "by_interface": {
    "cells.assembly_geometry@1": 2,
@@ -20143,7 +20361,7 @@
    "cells.junction_law@1": 2,
    "cells.kind@1": 6,
    "cells.lineage_operator@1": 2,
-   "cells.operator@1": 28,
+   "cells.operator@1": 29,
    "cells.operator_representation@1": 1,
    "cells.population_structure@1": 1,
    "cells.rate_factor_law@1": 3,
@@ -20163,7 +20381,7 @@
    "regulation": 7,
    "law": 1,
    "kind": 6,
-   "split": 12,
+   "split": 13,
    "event-split": 9,
    "event": 3,
    "process": 1,
