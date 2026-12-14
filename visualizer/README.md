@@ -988,10 +988,17 @@ npm run extract             # read the main checkout (or --repo PATH, or the one
 npm run import:proteins -- --inventory PATH/law_inventory_v2.json   # only when the inventory changes
 python3 -I tools/extract_law_port.py --inventory PATH/inventory.json  # only when the law-port inventory (D211) changes
 npm run serve               # http://127.0.0.1:4173/  (add -- --offline to load three.js locally)
-npm test                    # the whole sweep: every test, every time (what a hand-over and a gate mean by "npm test, exit 0"); no browser needed
-npm run test:quick          # the same files, with the rebuilds from saved downloads skipped where they passed before on the
-                            # same inputs (tests/lib/test_cache.mjs; records in out/test-cache or CELLS_TEST_CACHE;
-                            # CELLS_TEST_FORCE=1 runs them all); each skip says so, and the sweep's last lines count them
+npm test                    # the whole sweep, every test file; a rebuild from saved downloads runs only where its tool, what it
+                            # reads or its outputs changed since its last pass on this machine (tests/lib/test_cache.mjs;
+                            # records in out/test-cache or CELLS_TEST_CACHE), and says so where it is skipped; the sweep's
+                            # last lines count the skips; no browser needed
+npm run test:release        # every test, every time, the rebuilds among them: before a release, and wherever a gate asks
+                            # for "npm run test:release, exit 0" (CELLS_TEST_FORCE=1 runs the rebuilds and records them anew)
+npm run select              # what to run after a change: the Node test files and the browser check's scenarios the changed
+                            # files can break, as commands to paste (tools/check_select.mjs: what is changed against HEAD,
+                            # or -- A..B, or -- -- PATH ...; --why says which rule took each file). A file no rule knows,
+                            # or one every view goes through, runs everything of its kind; the whole of both still runs
+                            # before anything leaves the lane
 npm run check:input         # real clicks, drags and wheel in headless Chrome (picking, the cut-away, zoom, the atlas, its species sides and its links)
 npm run check:species       # real clicks on the species switch: each species' levels, cell and wording, in every view; CASE=model: a model system in the switch, through every tab and back
 npm run check:shelves       # real clicks on a species' own proteins: a marker, a family opening, closing, the legend and the list; the trail, the search, the map, the colours as drawn, a gathering, the cost of a frame, the doors (syn3a by default; planarian, nofiles, human, ecoli; stack holds any species with several shelves to its own file, SPECIES=thalecress by default; twins: a reviewed entry found by the twin of its gene that is not shown, SPECIES=xenopus)
@@ -1003,7 +1010,10 @@ npm run check:flux          # flux in the Cell view: nothing flows as the page o
 npm run check:origin        # the origin-of-life view on the page: playing, the levels, the timeline, the card, the legend's note (CASE=main|phone|address|pair)
 npm run check:laws          # Laws star atlas and flight (CASE=stars|stars-phone), bridges (atlas|atlas-phone), shelves and other entrances (main|address|phone|gone|text)
 npm run check:machine       # a machine's closer view: Look closer, the turn and its speed, a part's panel and door, the way back (CASE=main|address|reduced; WIDTH, HEIGHT, THEME, FRAMES=1)
-npm run check:all           # every real-click check once, four at a time, with a table of what passed and summary.json (--only PATTERN, --jobs N, --out DIR, --list, --spatial-rows DIR)
+npm run check:all           # the routine set of real-click checks, each once, four at a time, with a table of what passed and summary.json (--only PATTERN, --jobs N, --out DIR, --list, --spatial-rows DIR)
+                            # --release: the release set, every scenario and every row, before a release is staged; the
+                            # routine set leaves out what tools/lib/check_tiers.mjs and the list's `release` declare (each
+                            # with why), and its summary names what it left (summary.json, for_release)
 node tools/check_names.mjs --dirs BEFORE AFTER NAME...   # whether two runs of a scenario held the same checks (numbers set aside)
 npm run serve -- --no-proteins   # the page as it is when the species' own proteins are not published beside it
 npm run shot -- --out /tmp/shot.png --query "lens=engine&select=num.imex" --theme dark

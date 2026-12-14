@@ -234,7 +234,7 @@ test("the files keep their limits, hold no machine path, and the notes give the 
 });
 
 test("the build tool reproduces the five files from the saved downloads", { skip: SAVED ? false : "the folders of saved downloads are not on this machine (set ECOLI_DATASETS)" }, async (t) => {
-  // The quick sweep (npm run test:quick) skips it where it passed before on the same inputs; npm test always runs it.
+  // Skipped where it passed before on the same inputs, its tool, what it reads and its outputs (tests/lib/test_cache.mjs); npm run test:release always runs it.
   const { passedBefore } = await import("./lib/test_cache.mjs");
   if (await passedBefore(t, { downloads: [path.join(DATASETS, "*", "*")], env: ["ECOLI_DATASETS"] })) return;
   const folder = await mkdtemp(path.join(os.tmpdir(), "ecoli-build-"));

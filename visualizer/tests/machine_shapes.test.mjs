@@ -473,9 +473,13 @@ test("every shape file holds to the contract and sits where its measure's bodies
 
 const DATASETS = process.env.CELLS_DATASETS || "/mnt/datasets/Cells";
 test("each shape file is the tool's shape of its entry, made again byte for byte by the contract's call", async (t) => {
-  // The quick sweep (npm run test:quick) skips it where it passed before on the same inputs, every entry here; npm test always runs it.
+  // Skipped where it passed before on the same inputs, every entry here, its tool and its outputs (tests/lib/test_cache.mjs); npm run test:release always runs it.
   const { passedBefore } = await import("./lib/test_cache.mjs");
-  if (await passedBefore(t, { downloads: Object.values(CALLS).map(([saved]) => path.join(DATASETS, path.dirname(saved))), files: Object.values(CALLS).map(([saved]) => path.join(DATASETS, saved)), env: ["CELLS_DATASETS"] })) return;
+  // Only the entries on this machine, as the test remakes only those (one that arrives later changes the fingerprint): each
+  // by its size, and each folder of them that keeps a manifest by its manifest.
+  const here = Object.values(CALLS).filter(([saved]) => existsSync(path.join(DATASETS, saved)));
+  const kept = [...new Set(here.map(([saved]) => path.join(DATASETS, path.dirname(saved))))].filter((folder) => existsSync(path.join(folder, "MANIFEST.json")));
+  if (await passedBefore(t, { downloads: kept, files: here.map(([saved]) => path.join(DATASETS, saved)), env: ["CELLS_DATASETS"] })) return;
   const folder = mkdtempSync(path.join(tmpdir(), "shape-"));
   // Two at a time: the largest takes about 13 s and 650 MB.
   const remake = ([name, [saved, measure, width, ...more]]) =>
