@@ -37,6 +37,7 @@ import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_RUNS, DEFAULT_SCENE } from "./lib/build_page.mjs";
 import { within } from "./lib/measures.mjs";
 import { forRelease } from "./lib/check_tiers.mjs";
+import { pageWaits } from "./lib/page_waits.mjs";
 
 const outDir = process.argv[2] ? path.resolve(process.argv[2]) : null;
 if (outDir) await mkdir(outDir, { recursive: true });
@@ -120,6 +121,8 @@ try {
     return reply.result.value;
   };
   const V = "document.querySelector('cells-viewer')", L = `${V}.current`;
+  // The page's own word that it is at rest (src/core/busy.js): what a readiness wait waits on, where it stands.
+  const waits = pageWaits({ evaluate, viewer: V });
   const mouse = (type, x, y, extra = {}) => page("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1, ...extra });
   const click = async (x, y, wait = 900) => {
     await mouse("mouseMoved", x, y, { button: "none", buttons: 0 });
@@ -791,14 +794,16 @@ try {
     for (const width of [360, 390, 400].filter((width) => width !== 390 || forRelease("the bar at 390 px"))) {
       await size(width, 800);
       // A model system shown in the Experiments tab's place (example=gard): the bar is as tight there, and the List stays whole.
-      await open("lens=experiments&example=gard", 2500);
+      await open("lens=experiments&example=gard", 0);
+      await waits.settled({ moving: "auto", most: 60000 });
       await until(`${V}.state.example === "gard" && Boolean(${V}.current)`, 60);
       if (await until(lettered, 40)) await evaluate(`${V}.renderChrome()`);
       const inTab = await barNow();
       const listShown = await evaluate(`(() => { const list = ${V}.shadowRoot.querySelector(".bar-end .pill-button"), end = list.parentElement.getBoundingClientRect(), box = list.getBoundingClientRect(); return box.left >= end.left - 0.5 && box.right <= end.right + 0.5 && box.right <= innerWidth; })()`);
       check(`${width} px, a model system shown in the Experiments tab: its tab is in sight, the bar on one row, every button at least 44 px, the List whole and not cut by the bar's end`, inTab.row && inTab.least >= 44 && inTab.seen && inTab.list && listShown && !inTab.sideways && inTab.tabs === 6, JSON.stringify({ ...inTab, listShown }));
       // A part of an example shown in the tab's place (the gap-junction example's tissue line), where its runs are packaged: the same.
-      await open("lens=experiments&part=gap-junction-tissue-line", 2500);
+      await open("lens=experiments&part=gap-junction-tissue-line", 0);
+      await waits.settled({ moving: "auto", most: 60000 });
       if (await until(`${V}.state.part === "gap-junction-tissue-line" && Boolean(${V}.current)`, 30)) {
         if (await until(lettered, 40)) await evaluate(`${V}.renderChrome()`);
         const part = await barNow();
@@ -807,13 +812,18 @@ try {
       } else note(`${width} px: the tissue line's runs are not packaged here, so its bar is not checked`);
       for (const entry of ["planarian", "gard"]) {
         for (const font of ["the page's own font", "the stand-in font"]) {
-          await open(`lens=cell&entry=${entry}`, 2500);
+          await open(`lens=cell&entry=${entry}`, 0);
+          await waits.settled({ moving: "auto", most: 60000 });
           if (font === "the stand-in font") await evaluate(`(async () => { document.querySelector('link[href*="fonts.googleapis"]')?.remove(); await new Promise((resolve) => setTimeout(resolve, 400)); ${V}.renderChrome(); })()`);
           else if (await until(lettered, 40)) await evaluate(`${V}.renderChrome()`);
           const seen = [];
           for (const lens of ["cell", "machines", "proteins", "engine", "laws", "experiments"]) {
             const at = await placeOf(`root.querySelector('.switch [data-lens="${lens}"]')`);
-            if (at) await click(at.x, at.y, 900);
+            if (at) {
+              await click(at.x, at.y, 0);
+              await until(`${V}.state.lens === ${JSON.stringify(lens)}`, 40);
+              await waits.settled({ moving: "auto", most: 60000 });
+            }
             const bar = await barNow();
             seen.push({ lens, pressed: await evaluate(`${V}.state.lens`), ...bar });
           }
@@ -1104,6 +1114,7 @@ try {
         await evaluate(`${V}.select(null)`);
         await evaluate(`${V}.current.goToScale(${V}.current.plankOf(${JSON.stringify(id)}), true)`);
         await sleep(900);
+        await until(`!${L}.travel`, 80);
         const spot = await spotOf(id);
         if (spot.id === id) await click(spot.x, spot.y, 900);
         await settle();
@@ -1136,6 +1147,7 @@ try {
         await evaluate(`${V}.select(null)`);
         await evaluate(`${V}.current.goToScale(${V}.current.plankOf(${JSON.stringify(id)}), true)`);
         await sleep(900);
+        await until(`!${L}.travel`, 80);
         const spot = await spotOf(id);
         if (spot.id === id) await click(spot.x, spot.y, 900);
         await settle();
