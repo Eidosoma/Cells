@@ -531,8 +531,21 @@ try {
   // The check's own calls that let a held request on (continued, fulfilled or failed), by the call's id: a call answered
   // with an error is for a request already gone (cancelled while held), which ends it on the record.
   const letOn = new Map(), networkSeen = new Set(), goneWhenLetOn = [];
+  // Every address the tab's main frame had, in order, with when: each document the check opened, and what its address
+  // became after a press (a page that writes its own address). A package row sets apart a late file only by these.
+  const addresses = [];
+  // The network's own id of each request it said it sent, by the request's address: for a held request the interception
+  // gave no network id, so that the network's word that it ended can end it on the record.
+  const sentBy = new Map(); // network id -> path
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
+    if (message.method === "Page.frameNavigated" && !message.params.frame?.parentId) addresses.push({ url: message.params.frame.url, at: Date.now() });
+    if (message.method === "Page.navigatedWithinDocument") addresses.push({ url: message.params.url, at: Date.now() });
+    if (message.method === "Network.requestWillBeSent" && /^https?:/.test(message.params.request?.url || "")) {
+      const path = new URL(message.params.request.url).pathname;
+      sentBy.set(message.params.requestId, path);
+      for (const held of holding.values()) if (held.network === null && held.path === path && !held.sentId) { held.sentId = message.params.requestId; break; }
+    }
     if (message.id !== undefined && letOn.has(message.id)) {
       const held = letOn.get(message.id);
       letOn.delete(message.id);
@@ -545,7 +558,7 @@ try {
     if (message.method?.startsWith("Network.") && message.params?.requestId) networkSeen.add(message.params.requestId);
     // A request the interception let through that the browser says ended without the server: no longer held.
     if (message.method === "Network.loadingFailed" || message.method === "Network.loadingFinished") {
-      for (const [id, held] of holding) if (held.network === message.params.requestId) holding.delete(id);
+      for (const [id, held] of holding) if (held.network === message.params.requestId || held.sentId === message.params.requestId) holding.delete(id);
     }
     // The site's requests go through. Stub the known analytics script and refuse every other external request.
     if (message.method === "Fetch.requestPaused") {
@@ -555,7 +568,12 @@ try {
       if (/^https?:/.test(request.url)) paused.push({ path: new URL(request.url).pathname, at: Date.now(), referer, frame: message.params.frameId ?? null, type: message.params.resourceType ?? null, network: message.params.networkId ?? null });
       // Let through to the site's own server: held on the record until the server has it, the browser says it ended, or
       // the call that lets it on is answered with an error (it was gone).
-      if (own && request.url !== PLAUSIBLE_SCRIPT) holding.set(requestId, { path: new URL(request.url).pathname, network: message.params.networkId ?? null, letOn: false });
+      if (own && request.url !== PLAUSIBLE_SCRIPT) {
+        const path = new URL(request.url).pathname;
+        // Where the interception gives no network id, the network's own id of a request it said it sent to that address.
+        const sentId = message.params.networkId ? null : [...sentBy].reverse().find(([id, sent]) => sent === path && ![...holding.values()].some((held) => held.sentId === id))?.[0] ?? null;
+        holding.set(requestId, { path, network: message.params.networkId ?? null, sentId, letOn: false });
+      }
       if (/^https?:/.test(request.url)) hosts.push(new URL(request.url).host);
       if (!own && /^https?:/.test(request.url)) outside.push(request.url);
       if (request.url === PLAUSIBLE_SCRIPT && request.method === "GET") {
@@ -970,7 +988,7 @@ try {
       // reaches the server before the list is cleared, never after); then the list cleared, then the page opened.
       const drainedFrom = Date.now();
       while (holding.size && Date.now() - drainedFrom < 120000) await new Promise((done) => setTimeout(done, 25));
-      if (holding.size) note(`  ${address}: ${holding.size} request(s) still held after two minutes, the list cleared all the same: ${JSON.stringify([...holding.values()].slice(0, 3).map((held) => ({ path: held.path, letOn: held.letOn, network: held.network, networkEvent: held.network !== null && networkSeen.has(held.network) })))}`);
+      if (holding.size) note(`  ${address}: ${holding.size} request(s) still held after two minutes, the list cleared all the same: ${JSON.stringify([...holding.values()].slice(0, 3).map((held) => ({ path: held.path, letOn: held.letOn, network: held.network ?? held.sentId ?? null, networkEvent: Boolean((held.network ?? held.sentId) && networkSeen.has(held.network ?? held.sentId)), sentEvent: [...sentBy.values()].includes(held.path) })))}`);
       if (goneWhenLetOn.length) note(`  ${address}: ${goneWhenLetOn.length} request(s) held and gone when let on (the call answered with an error), ended on the record: ${goneWhenLetOn.splice(0).slice(0, 3).join(", ")}`);
       for (const list of [asked, hosts, outside, errors]) list.length = 0;
       const startedAt = Date.now();
@@ -1048,7 +1066,18 @@ try {
         // Every file of another package the server answered while this page was open counts: what the page left had asked for
         // was answered before the list was cleared (openPackage).
         const notThis = rows.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`);
-        const foreign = notThis;
+        // The rule (the lane's lead, 14 December 2026): a late file of another package is the page left's, and set apart, only
+        // when every hold of it while this page was open carries as its Referer exactly the address of a document the check
+        // opened earlier in this run (or what that address became after a press), and that address is not one this page has
+        // had. The Referer is evidence where the hold times were not: the browser writes it from the document that asked, so
+        // it names the page that asked whatever the moment the request reached the interception. Everything else counts as
+        // this page's own: a Referer that is this page's address, no Referer, one the check does not know.
+        const before = new Set(addresses.filter((one) => one.at < visit.startedAt && !one.url.startsWith("about:")).map((one) => one.url));
+        const own = new Set(addresses.filter((one) => one.at >= visit.startedAt).map((one) => one.url));
+        const heldNow = (row) => paused.filter((one) => one.path === row.path && one.at >= visit.startedAt);
+        const leftPage = (row) => heldNow(row).length > 0 && heldNow(row).every((one) => one.referer && before.has(one.referer) && !own.has(one.referer));
+        const foreign = notThis.filter((row) => !leftPage(row));
+        for (const row of notThis.filter(leftPage)) note(`  ${label}: set apart, the page left's (its Referer an address the check opened before, not this page's): ${row.path}, ${JSON.stringify(heldNow(row).map((one) => ({ at: one.at - visit.startedAt, referer: one.referer })))}`);
         // Every file a player reads: all of the package's but the packager's report (packaging_report.json), which the
         // staging's whole check reads and no player does.
         const played = files.filter((name) => name !== "packaging_report.json");
@@ -1060,9 +1089,17 @@ try {
           const otherFile = releaseFiles.files.find((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${other.id}/`) && !file.path.endsWith("packaging_report.json"));
           const otherPath = `/r/${ID}/${otherFile.path}`;
           const got = await evaluate(`fetch(${JSON.stringify(otherPath)}).then((reply) => reply.arrayBuffer()).then(() => true, () => false)`).catch(() => false);
-          const after = asked.filter((row) => row.path !== "/favicon.ico").map((row) => ({ ...row }));
-          const counted = after.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`).map((row) => row.path);
+          const countedNow = () => asked.filter((row) => row.path !== "/favicon.ico" && row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`).filter((row) => !leftPage(row)).map((row) => row.path);
+          const counted = countedNow();
           check(`planted, caught by the same watch: ${label}, its page fetching a file of another package (${other.id}) is counted as its own`, got && counted.includes(otherPath), JSON.stringify({ fetched: got, path: otherPath, counted: counted.slice(0, 3) }));
+          // And the same fetch with no Referer at all: counted too (a Referer the check does not know, or none, is this page's).
+          const secondFile = releaseFiles.files.filter((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${other.id}/`) && !file.path.endsWith("packaging_report.json"))[1];
+          if (secondFile) {
+            const bare = `/r/${ID}/${secondFile.path}`;
+            const gotBare = await evaluate(`fetch(${JSON.stringify(bare)}, { referrer: "" }).then((reply) => reply.arrayBuffer()).then(() => true, () => false)`).catch(() => false);
+            const heldBare = paused.filter((one) => one.path === bare).map((one) => one.referer);
+            check(`planted, caught by the same watch: ${label}, its page fetching a file of another package (${other.id}) with no Referer is counted as its own`, gotBare && heldBare.length > 0 && heldBare.every((referer) => !referer) && countedNow().includes(bare), JSON.stringify({ fetched: gotBare, path: bare, referers: heldBare }));
+          }
         }
         const unexpected = outside.filter((url) => at !== "/" || url !== PLAUSIBLE_SCRIPT);
         check(`${label}: no host asked but the site's own, no console error and no exception`, !unexpected.length && !errors.length, [...unexpected, ...errors].slice(0, 3).join(" | "));
