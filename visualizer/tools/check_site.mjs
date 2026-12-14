@@ -525,10 +525,24 @@ try {
   await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
   let nextId = 1;
   const waiting = new Map(), hosts = [], outside = [], errors = [];
-  // When the interception held each request (for the package rows' records).
+  // When the interception held each request, and what the event says of who asked (for the package rows' records): its
+  // Referer, the frame, the resource type and the network's id.
   const paused = [];
+  // The check's own calls that let a held request on (continued, fulfilled or failed), by the call's id: a call answered
+  // with an error is for a request already gone (cancelled while held), which ends it on the record.
+  const letOn = new Map(), networkSeen = new Set(), goneWhenLetOn = [];
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
+    if (message.id !== undefined && letOn.has(message.id)) {
+      const held = letOn.get(message.id);
+      letOn.delete(message.id);
+      if (message.error) {
+        if (holding.has(held)) goneWhenLetOn.push(holding.get(held).path);
+        holding.delete(held);
+      } else if (holding.has(held)) holding.get(held).letOn = true;
+      return;
+    }
+    if (message.method?.startsWith("Network.") && message.params?.requestId) networkSeen.add(message.params.requestId);
     // A request the interception let through that the browser says ended without the server: no longer held.
     if (message.method === "Network.loadingFailed" || message.method === "Network.loadingFinished") {
       for (const [id, held] of holding) if (held.network === message.params.requestId) holding.delete(id);
@@ -537,15 +551,19 @@ try {
     if (message.method === "Fetch.requestPaused") {
       const { requestId, request } = message.params;
       const own = request.url.startsWith(`${origin}/`);
-      if (/^https?:/.test(request.url)) paused.push({ path: new URL(request.url).pathname, at: Date.now() });
-      // Let through to the site's own server: held on the record until the server has it or the browser says it failed.
-      if (own && request.url !== PLAUSIBLE_SCRIPT) holding.set(requestId, { path: new URL(request.url).pathname, network: message.params.networkId ?? null });
+      const headers = request.headers || {}, referer = headers.Referer ?? headers.referer ?? null;
+      if (/^https?:/.test(request.url)) paused.push({ path: new URL(request.url).pathname, at: Date.now(), referer, frame: message.params.frameId ?? null, type: message.params.resourceType ?? null, network: message.params.networkId ?? null });
+      // Let through to the site's own server: held on the record until the server has it, the browser says it ended, or
+      // the call that lets it on is answered with an error (it was gone).
+      if (own && request.url !== PLAUSIBLE_SCRIPT) holding.set(requestId, { path: new URL(request.url).pathname, network: message.params.networkId ?? null, letOn: false });
       if (/^https?:/.test(request.url)) hosts.push(new URL(request.url).host);
       if (!own && /^https?:/.test(request.url)) outside.push(request.url);
       if (request.url === PLAUSIBLE_SCRIPT && request.method === "GET") {
+        letOn.set(nextId, requestId);
         socket.send(JSON.stringify({ id: nextId++, method: "Fetch.fulfillRequest", params: { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "text/javascript" }], body: "" }, sessionId: message.sessionId }));
         return;
       }
+      letOn.set(nextId, requestId);
       socket.send(JSON.stringify({ id: nextId++, method: own || !/^https?:/.test(request.url) ? "Fetch.continueRequest" : "Fetch.failRequest", params: own || !/^https?:/.test(request.url) ? { requestId } : { requestId, errorReason: "BlockedByClient" }, sessionId: message.sessionId }));
       return;
     }
@@ -952,10 +970,12 @@ try {
       // reaches the server before the list is cleared, never after); then the list cleared, then the page opened.
       const drainedFrom = Date.now();
       while (holding.size && Date.now() - drainedFrom < 120000) await new Promise((done) => setTimeout(done, 25));
-      if (holding.size) note(`  ${address}: ${holding.size} request(s) still held after two minutes, the list cleared all the same: ${[...holding.values()].map((held) => held.path).slice(0, 3).join(", ")}`);
+      if (holding.size) note(`  ${address}: ${holding.size} request(s) still held after two minutes, the list cleared all the same: ${JSON.stringify([...holding.values()].slice(0, 3).map((held) => ({ path: held.path, letOn: held.letOn, network: held.network, networkEvent: held.network !== null && networkSeen.has(held.network) })))}`);
+      if (goneWhenLetOn.length) note(`  ${address}: ${goneWhenLetOn.length} request(s) held and gone when let on (the call answered with an error), ended on the record: ${goneWhenLetOn.splice(0).slice(0, 3).join(", ")}`);
       for (const list of [asked, hosts, outside, errors]) list.length = 0;
       const startedAt = Date.now();
-      await tab("Page.navigate", { url: `${origin}${address}` });
+      const { frameId } = await tab("Page.navigate", { url: `${origin}${address}` });
+      note(`  the page under test: frame ${frameId}, ${origin}${address}`);
       let first = null, state = null;
       const opened = Date.now();
       while (Date.now() - opened < until) {
@@ -975,7 +995,7 @@ try {
         } else if (Date.now() - since >= QUIET_MS) break;
         await sleep(250);
       }
-      return { state: await packageState(), first, end: asked.filter((row) => row.path !== "/favicon.ico").map((row) => ({ ...row })), startedAt };
+      return { state: await packageState(), first, end: asked.filter((row) => row.path !== "/favicon.ico").map((row) => ({ ...row })), startedAt, frameId };
     };
     const packagePath = (id) => `/r/${ID}/${PACKAGES_FOLDER}/${id}/`;
 
@@ -1032,7 +1052,7 @@ try {
         // Every file a player reads: all of the package's but the packager's report (packaging_report.json), which the
         // staging's whole check reads and no player does.
         const played = files.filter((name) => name !== "packaging_report.json");
-        check(`${label}: every file of it a player reads fetched from the release's own folder${at === "/" ? " (through the root page's base address)" : ""}, nothing of another package, no file missing`, played.every((name) => fetched.has(name)) && [...fetched.keys()].every((name) => files.includes(name)) && !foreign.length && rows.every((row) => row.status === 200), JSON.stringify({ files: played.length, fetched: fetched.size, missing: played.filter((name) => !fetched.has(name)).slice(0, 3), foreign: foreign.slice(0, 3).map((row) => row.path), held: foreign.slice(0, 3).map((row) => paused.filter((one) => one.path === row.path).map((one) => one.at - visit.startedAt)), failed: rows.filter((row) => row.status !== 200).slice(0, 3).map((row) => `${row.status} ${row.path}`) }));
+        check(`${label}: every file of it a player reads fetched from the release's own folder${at === "/" ? " (through the root page's base address)" : ""}, nothing of another package, no file missing`, played.every((name) => fetched.has(name)) && [...fetched.keys()].every((name) => files.includes(name)) && !foreign.length && rows.every((row) => row.status === 200), JSON.stringify({ files: played.length, fetched: fetched.size, missing: played.filter((name) => !fetched.has(name)).slice(0, 3), foreign: foreign.slice(0, 3).map((row) => row.path), held: foreign.slice(0, 3).map((row) => paused.filter((one) => one.path === row.path).map((one) => ({ at: one.at - visit.startedAt, referer: one.referer, frame: one.frame, thisFrame: one.frame === visit.frameId, type: one.type, network: one.network }))), failed: rows.filter((row) => row.status !== 200).slice(0, 3).map((row) => `${row.status} ${row.path}`) }));
         // Planted once, caught by the same watch: the page under test itself fetching a file of another package is counted.
         const other = carried.find((one) => one.id !== pack.id);
         if (!foreignPlanted && other) {
