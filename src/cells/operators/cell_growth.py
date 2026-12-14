@@ -674,8 +674,10 @@ def max_voxel_volume_fraction(state, volumes_c, active_c, p, *, xp):
     idx_flat = state.field_anchored_voxels.reshape(-1)
     contrib_flat = (state.field_anchored_weights * port_vol[:, None]).reshape(-1)
     vox_vol = scatter(contrib_flat, xp.zeros(n_vox, dtype=xp.float64), (idx_flat,), xp=xp)
-    phi_vol = vox_vol / p.field_voxel_volume_pL
-    return xp.max(phi_vol)
+    denom = xp.asarray(p.field_voxel_volume_pL, dtype=xp.float64)
+    if xp is jnp:
+        denom = jax.lax.optimization_barrier(denom)
+    return xp.max(vox_vol) / denom
 
 
 def check_dilute_volume_fraction_at_init(spec, growth_decl: CellGrowthDeclaration, field_decl):
@@ -729,7 +731,7 @@ def check_dilute_volume_fraction_at_init(spec, growth_decl: CellGrowthDeclaratio
     port_vol = weights @ vols
     vox_vol = np.zeros(n_vox, dtype=np.float64)
     np.add.at(vox_vol, idx.reshape(-1), (w * port_vol[:, None]).reshape(-1))
-    max_phi = float(np.max(vox_vol / g.voxel_volume_pL)) if n_vox > 0 else 0.0
+    max_phi = float(np.max(vox_vol) / g.voxel_volume_pL) if n_vox > 0 else 0.0
     if not math.isfinite(max_phi) or max_phi > cap:
         raise ConfigError(
             f"{LAW_ID}: initial voxel cellular volume fraction {max_phi:.6g} exceeds "
