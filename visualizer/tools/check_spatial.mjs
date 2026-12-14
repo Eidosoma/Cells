@@ -236,6 +236,7 @@ import { readsRows } from "./lib/spatial_reads_rows.mjs";
 import { writeBodyPackages } from "./lib/spatial_body_packages.mjs";
 import { hintsRows } from "./lib/spatial_hints_rows.mjs";
 import { FULL_TANK, cardRows } from "./lib/spatial_card_rows.mjs";
+import { COMPARED_MEDIUM, writeComparedMedium } from "./lib/spatial_card_packages.mjs";
 import { writeHintPackages } from "./lib/spatial_hints_packages.mjs";
 import { fetchRows } from "./lib/spatial_fetch_rows.mjs";
 import { speedRows } from "./lib/spatial_speed_rows.mjs";
@@ -323,6 +324,9 @@ if (!made) if (python(path.join(ROOT, "tools", "make_demo_full_tank.py"), demoSo
 // another package of the same name) and served as MEDIUM_PACKAGE.
 const mediumFixture = path.join(fixtures, "..", "medium-fixture");
 if (!made) if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), mediumFixture, "--only", "bodies-in-medium").status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(mediumFixture, "bodies-in-medium"), path.join(packages, MEDIUM_PACKAGE)).status !== 0) throw new Error("the fixture bodies-in-medium could not be packed");
+// The whole picture's medium in two runs under a comparison (tools/lib/spatial_card_packages.mjs), for the experiments card's
+// rows: opened as an unlisted experiment's, every choice in view (VIEWER_AND_PACKAGER.md, section 20.13).
+if (!made) writeComparedMedium(ROOT, path.join(mediumFixture, "bodies-in-medium"), path.join(scratch, "card-packages"), packages);
 // The body models' own variants (tools/lib/spatial_body_packages.mjs): a rod whose entry says otherwise than the
 // convention would guess, a taxon with no file, a population placed by a pose track, and one placed by its pose track
 // alone, from the fixtures; and from its own folder the whole picture with a body that does not fit, with a taxon the
@@ -400,7 +404,7 @@ if (MAKING_ONLY) {
   console.log(`the spatial check's packages are made in ${path.relative(process.cwd(), packages) || "."}`);
   process.exit(0);
 }
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...FETCH_VARIANTS.map(fetchPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, ...HINT_VARIANTS_SHOWN, "level-pair", EARLIER, FULL_TANK, ...(MANY ? [MANY] : [])].sort(); // what the server lists
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...FETCH_VARIANTS.map(fetchPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, ...HINT_VARIANTS_SHOWN, "level-pair", EARLIER, FULL_TANK, COMPARED_MEDIUM, ...(MANY ? [MANY] : [])].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -1190,7 +1194,7 @@ try {
   }
   // ---- the experiments card: the visitor's choices first, the long words folded (VIEWER_AND_PACKAGER.md, section 20.12):
   // its rows, in their own module, on the demonstration full tank and the whole picture's medium.
-  if (section("pages")) await cardRows({ page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE });
+  if (section("pages")) await cardRows({ page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE, COMPARED_MEDIUM });
 
   // ======== A body drawn by a model, a part's path, the phone's window (the part `models`'s section; tools/lib/spatial_parts.mjs).
   if (section("models")) {
