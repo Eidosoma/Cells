@@ -19,6 +19,22 @@ import { loadBeside } from "./protein_shelves.js";
 import { pageId } from "./machines_data.js";
 
 export const SHAPE_FORMAT = "cells.visualizer.machine-shape@1";
+/** A pack of shapes, as the page's shapes are published (schema/MACHINE_SHAPES.md, "Published in packs"). */
+export const SHAPE_PACK_FORMAT = "cells.visualizer.machine-shapes@1";
+// Each pack is asked for once, by the loader that asks (its `fetcher` where one is given), however many of its machines are
+// drawn, at once or later; one that could not be read is asked for again the next time.
+const PACKS = new WeakMap();
+function readPack(pack, load, options) {
+  const by = options.fetcher || load;
+  if (!PACKS.has(by)) PACKS.set(by, new Map());
+  const held = PACKS.get(by);
+  if (!held.has(pack)) {
+    const reading = Promise.resolve().then(() => load(pack, options));
+    held.set(pack, reading);
+    reading.catch(() => held.get(pack) === reading && held.delete(pack));
+  }
+  return held.get(pack);
+}
 // A machine's measure kept as a file of its own names its shape file; the ribosomes' measures are their species' files.
 const MEASURE_FILE = /^data\/catalogue\/measures\/([a-z0-9][a-z0-9_-]*\.[a-z0-9][a-z0-9_-]*)\.json$/;
 // The default look: as the page's measured machines (machines.js), a soft, slightly glossy surface.
@@ -56,19 +72,29 @@ export function shapeProblems(data) {
  * published for the machine (words say so plainly); "failed" where one could not be read or drawn (words say why).
  * A view learns that a machine has no shape only so: a page that carries its shapes inside it (a page for the disk)
  * and not this one has none; else the host answers the fetch with a client error (404, or any 4xx).
+ * With `pack` (the published file that holds the shape, as the page's map names it), the pack is read, once for all of
+ * its machines, and the shape is its member at `path`: a pack that does not hold it has none for it, and a pack that is
+ * not a pack of shapes, or cannot be read, is said so.
  */
-export async function loadShape(path, { load = loadBeside, ...options } = {}) {
+export async function loadShape(path, { load = loadBeside, pack = null, ...options } = {}) {
   const none = { status: "none", path, data: null, words: `No shape is published for this machine (${path}): it is drawn by its ellipsoids only.` };
   const root = "root" in options ? options.root : globalThis.document;
+  // Published in a pack (the page's map, `catalogue.shape_packs`, names it): the pack is what is asked for, or carried.
+  const asked = pack || path;
   const carried = root?.querySelectorAll?.('script[type="application/json"][data-file^="shapes/"]');
-  if (carried?.length && ![...carried].some((script) => script.dataset?.file === path || script.getAttribute?.("data-file") === path)) return none;
+  if (carried?.length && ![...carried].some((script) => script.dataset?.file === asked || script.getAttribute?.("data-file") === asked)) return none;
   let data;
   try {
-    data = await load(path, options);
+    if (pack) {
+      const read = await readPack(pack, load, options);
+      if (read?.format !== SHAPE_PACK_FORMAT || !read.shapes || typeof read.shapes !== "object") return { status: "failed", path, data: null, words: `The shape file ${path} cannot be drawn: ${pack}, the pack it is published in, is not a pack of shapes.` };
+      if (!Object.hasOwn(read.shapes, path)) return { ...none, words: `No shape is published for this machine (${path}: ${pack} does not hold it): it is drawn by its ellipsoids only.` };
+      data = read.shapes[path];
+    } else data = await load(path, options);
   } catch (error) {
     const message = String(error?.message || error);
     if (/ answered 4\d\d$/.test(message)) return none;
-    return { status: "failed", path, data: null, words: `The shape file ${path} could not be read (${message}).` };
+    return { status: "failed", path, data: null, words: `The shape file ${path} could not be read (${pack ? `in ${pack}: ` : ""}${message}).` };
   }
   const problems = shapeProblems(data);
   if (problems.length) return { status: "failed", path, data: null, words: `The shape file ${path} cannot be drawn: ${problems.join("; ")}.` };

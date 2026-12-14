@@ -1,9 +1,10 @@
-// The quick sweep's record of passes (tests/lib/test_cache.mjs), held on planted changes in a made-up tree: a made-up
+// The record of the rebuilds' passes (tests/lib/test_cache.mjs), held on planted changes in a made-up tree: a made-up
 // tool, output, test file, manifest of saved downloads, evidence folder and engine checkout, in a folder of its own on
-// disk under out/, removed after. One byte changed in each kind of input runs the test again; nothing changed skips it;
-// forced, it runs; a failing run records no pass; a record that cannot be read is no record; a missing input is a miss;
-// and where the cache was not asked for (npm test) nothing is read, skipped or written. No world is made and no
-// download is read. About a second, most of it the three made-up runs of node's test runner at the end.
+// disk under out/, removed after. One byte changed in each kind of input the test rests on runs it again; a change to
+// what it does not rest on (another tool, other data) does not; nothing changed skips it; forced, it runs; a failing run
+// records no pass; a record that cannot be read is no record; a missing input is a miss; and under the release word
+// nothing is read, skipped or written. No world is made and no download is read. About a second, most of it the three
+// made-up runs of node's test runner at the end.
 //
 //   node --test tests/test_cache.test.mjs
 import test from "node:test";
@@ -24,18 +25,29 @@ const put = (file, text) => {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, text);
 };
-put(at("tools", "made_tool.py"), "print('the same bytes every time')\n");
+put(at("tools", "made_tool.py"), "from lib.made_lib import VALUE\nprint('the same bytes every time')\n");
 put(at("tools", "lib", "made_lib.py"), "VALUE = 1\n");
+put(at("tools", "other_tool.py"), "print('a tool the made-up test does not start')\n");
 put(at("tests", "lib", "made_helper.mjs"), "export const helper = 1;\n");
-put(at("tests", "made.test.mjs"), "// a made-up rebuild test\n");
+// The made-up test names what it rests on as a test does: the helper it imports, the tools it starts, its outputs' folder.
+put(at("tests", "made.test.mjs"), [
+  "// a made-up rebuild test",
+  'import { helper } from "./lib/made_helper.mjs";',
+  'const TOOL = path.join(ROOT, "tools", "made_tool.py");',
+  'const RUNNER = path.join(ROOT, "tools", "made_runner.py");',
+  'const PAGE = path.join(ROOT, "tools", "made_page_tool.mjs");',
+  'const OUTPUTS = path.join(ROOT, "data", "made");',
+  "",
+].join("\n"));
 put(at("data", "made", "output.json"), '{"made": "output"}\n');
-// The page's modules a tool reaches: src/scene/ whole, a module a tool imports and what that imports, a folder a Python
-// tool names; and one that nothing reaches.
+put(at("data", "other", "unread.json"), '{"made": "unread"}\n');
+// The page's modules a tool reaches: a module a tool imports and what that imports, the folders a Python tool names; and
+// one that nothing reaches.
 put(at("src", "scene", "made_scene.js"), "export const scene = 1;\n");
 put(at("tools", "made_page_tool.mjs"), 'import { entry } from "../src/made/entry.js";\nexport default entry;\n');
 put(at("src", "made", "entry.js"), 'import { inner } from "./inner.js";\nexport const entry = inner;\n');
 put(at("src", "made", "inner.js"), "export const inner = 1;\n");
-put(at("tools", "made_runner.py"), 'STAGES = ROOT / "src" / "named" / "stages.js"\n');
+put(at("tools", "made_runner.py"), 'STAGES = ROOT / "src" / "named" / "stages.js"\nSCENE = ROOT / "src" / "scene"\n');
 put(at("src", "named", "stages.js"), "export const stages = 1;\n");
 put(at("src", "unreached", "alone.js"), "export const alone = 1;\n");
 put(at("node_modules", ".package-lock.json"), '{"packages": {"made": {"version": "1.0.0"}}}\n');
@@ -88,16 +100,31 @@ const swapped = (file, from, to) => {
   return [() => writeFileSync(file, kept.replace(from, to)), () => writeFileSync(file, kept)];
 };
 
-test("nothing changed, the same fingerprint; one byte changed in each kind of input, another", () => {
+/** A change made and undone that the test does not rest on: the fingerprint stays the same. */
+function stays(label, make, undo) {
+  const before = print();
+  make();
+  let during;
+  try {
+    during = print();
+  } finally {
+    undo();
+  }
+  assert.equal(during, before, `${label}: it does not rest on it, and the fingerprint changed`);
+}
+
+test("nothing changed, the same fingerprint; one byte changed in each kind of input it rests on, another; elsewhere, the same", () => {
   assert.equal(print(), print(), "read twice, the same");
-  changes("a tool", ...byte(at("tools", "made_tool.py")));
+  changes("a tool it starts", ...byte(at("tools", "made_tool.py")));
   changes("a tool's library", ...byte(at("tools", "lib", "made_lib.py")));
-  changes("a tool added", ...added(at("tools", "new_tool.py")));
-  changes("the helpers under tests/lib", ...byte(at("tests", "lib", "made_helper.mjs")));
+  stays("a tool it does not start", ...byte(at("tools", "other_tool.py")));
+  stays("a tool added that it does not name", ...added(at("tools", "new_tool.py")));
+  changes("a helper it imports", ...byte(at("tests", "lib", "made_helper.mjs")));
   changes("the test's own file", ...byte(at("tests", "made.test.mjs")));
   changes("an output in the data folder (a hand edit)", ...byte(at("data", "made", "output.json")));
-  changes("a file added to the data folder", ...added(at("data", "made", "more.json")));
-  changes("a module under src/scene/", ...byte(at("src", "scene", "made_scene.js")));
+  changes("a file added to the outputs' folder", ...added(at("data", "made", "more.json")));
+  stays("data it does not name", ...byte(at("data", "other", "unread.json")));
+  changes("a module in src/scene/, which a Python tool names", ...byte(at("src", "scene", "made_scene.js")));
   changes("a module of src/ a tool imports", ...byte(at("src", "made", "entry.js")));
   changes("a module that one imports in turn", ...byte(at("src", "made", "inner.js")));
   changes("a module in a folder of src/ a Python tool names", ...byte(at("src", "named", "stages.js")));
@@ -154,9 +181,13 @@ test("a missing input is a miss, never a pass", () => {
   missing("the test's own file", ...gone(at("tests", "made.test.mjs")));
   const kept = ENV.CELLS_ENGINE_REPO;
   missing("an engine checkout that is not there", () => (ENV.CELLS_ENGINE_REPO = path.join(HOME, "no-engine")), () => (ENV.CELLS_ENGINE_REPO = kept));
-  missing("a tool that imports a module it computes", ...added(at("tools", "computed.mjs"), "const name = \"x\";\nawait import(`../src/${name}.js`);\n"));
-  missing("a Python tool that joins src to a name it computes", ...added(at("tools", "computed.py"), "PAGE = ROOT / \"src\" / folder\n"));
-  missing("a module a tool imports that is not there", ...added(at("tools", "lost.mjs"), 'import "../src/made/lost.js";\n'));
+  const appended = (file, text) => {
+    const kept = readFileSync(file);
+    return [() => appendFileSync(file, text), () => writeFileSync(file, kept)];
+  };
+  missing("a tool it starts that imports a module it computes", ...appended(at("tools", "made_page_tool.mjs"), "const name = \"x\";\nawait import(`../src/${name}.js`);\n"));
+  missing("a Python tool it starts that joins src to a name it computes", ...appended(at("tools", "made_runner.py"), "PAGE = ROOT / \"src\" / folder\n"));
+  missing("a module a tool imports that is not there", ...appended(at("tools", "made_page_tool.mjs"), 'import "../src/made/lost.js";\n'));
   // A file the manifest lists as not fetched, and that is absent, is part of what it states: no miss.
   assert.ok(fingerprint(SPEC, OPTIONS()).lines.some((line) => line.endsWith("never.bin\tabsent, as listed")));
   // The interpreters as they are: node's and python3's own versions; a tool that imports a library not installed is a miss.
@@ -165,9 +196,17 @@ test("a missing input is a miss, never a pass", () => {
   assert.equal(runtime.node, process.version);
   assert.match(runtime.python.version, /^3\.\d+/);
   assert.deepEqual(runtime.python.libraries, {}, "the made-up tools import nothing outside Python's own");
-  put(at("tools", "uses_library.py"), "import made_up_library_not_installed\n");
+  const tool = readFileSync(at("tools", "made_tool.py"));
+  appendFileSync(at("tools", "made_tool.py"), "import made_up_library_not_installed\n");
   try {
     assert.throws(() => fingerprint(SPEC, { root: MADE, env: ENV }), /a library a tool imports is not installed \(made_up_library_not_installed\)/);
+  } finally {
+    writeFileSync(at("tools", "made_tool.py"), tool);
+  }
+  // A library imported by a tool the test does not start is not asked about.
+  put(at("tools", "uses_library.py"), "import made_up_library_not_installed\n");
+  try {
+    assert.doesNotThrow(() => fingerprint(SPEC, { root: MADE, env: ENV }));
   } finally {
     rmSync(at("tools", "uses_library.py"));
   }
@@ -189,7 +228,7 @@ const records = () => (existsSync(CACHE) ? readdirSync(CACHE).filter((name) => n
 
 test("cold it runs and records its pass; warm it is skipped, saying so; changed, forced, failed, or with a record that cannot be read, it runs", async () => {
   rmSync(CACHE, { recursive: true, force: true });
-  const env = { ...ENV, CELLS_TEST_QUICK: "1", CELLS_TEST_CACHE: CACHE };
+  const env = { ...ENV, CELLS_TEST_CACHE: CACHE };
   const run = async (more = {}, passed = true, t = context()) => {
     const skipped = await passedBefore(t, SPEC, OPTIONS({ ...env, ...more }));
     if (!skipped) t.end(passed);
@@ -206,10 +245,10 @@ test("cold it runs and records its pass; warm it is skipped, saying so; changed,
   assert.equal(record.result, "passed");
   assert.equal(record.test, "tests/made.test.mjs › rebuilds the made-up output");
   assert.ok(!readdirSync(CACHE).some((name) => name.endsWith(".part")), "no part-written file is left");
-  // Warm: skipped, its own line saying why and that npm test runs it.
+  // Warm: skipped, its own line saying why and what runs it.
   ({ skipped, t } = await run());
   assert.equal(skipped, true);
-  assert.ok(t.skipped.startsWith(SKIP_MARK) && /passed before on these same inputs/.test(t.skipped) && /npm test runs it/.test(t.skipped), t.skipped);
+  assert.ok(t.skipped.startsWith(SKIP_MARK) && /passed before on these same inputs/.test(t.skipped) && /npm run test:release runs it/.test(t.skipped), t.skipped);
   assert.equal(t.afters.length, 0, "skipped, nothing is recorded");
   // Another test of the same inputs has no record of its own.
   ({ skipped } = await run({}, true, context("another made-up test")));
@@ -243,7 +282,7 @@ test("cold it runs and records its pass; warm it is skipped, saying so; changed,
   t3.end(true);
   assert.equal(readRecord(CACHE, id, hash), null);
   assert.equal(readRecord(CACHE, id, print()), null, "changed while it ran, no pass on either fingerprint");
-  assert.ok(t3.notes.some((note) => /changed while it ran \(data data\/made\/output\.json\)/.test(note)), t3.notes.join(" | "));
+  assert.ok(t3.notes.some((note) => /changed while it ran \(rests data\/made\/output\.json\)/.test(note)), t3.notes.join(" | "));
   writeFileSync(at("data", "made", "output.json"), '{"made": "output"}\n');
   // A missing input: it runs, and records nothing.
   const kept = readFileSync(path.join(SAVED, "entry.bin"));
@@ -255,11 +294,11 @@ test("cold it runs and records its pass; warm it is skipped, saying so; changed,
   put(path.join(SAVED, "entry.bin"), kept);
 });
 
-test("where the cache was not asked for (npm test, or no switch), nothing is read, skipped or written", async () => {
+test("under the release word nothing is read, skipped or written: every rebuild runs", async () => {
   rmSync(CACHE, { recursive: true, force: true });
   const env = { ...ENV, CELLS_TEST_CACHE: CACHE };
   writeRecord(CACHE, testId(SPEC.file, "rebuilds the made-up output", MADE), print());
-  for (const [label, more] of [["no switch", {}], ["switched off", { CELLS_TEST_QUICK: "0" }], ["under npm test, the switch exported", { CELLS_TEST_QUICK: "1", npm_lifecycle_event: "test" }]]) {
+  for (const [label, more] of [["npm run test:release", { CELLS_TEST_RELEASE: "1", npm_lifecycle_event: "test:release" }], ["the word exported", { CELLS_TEST_RELEASE: "yes" }]]) {
     assert.equal(asked({ ...env, ...more }), false, label);
     const t = context();
     assert.equal(await passedBefore(t, SPEC, OPTIONS({ ...env, ...more })), false, `${label}: it runs`);
@@ -268,10 +307,10 @@ test("where the cache was not asked for (npm test, or no switch), nothing is rea
     assert.equal(t.notes.length, 0, `${label}: nothing said`);
   }
   assert.equal(records().length, 1, "only the planted record");
-  assert.equal(asked({ CELLS_TEST_QUICK: "1", npm_lifecycle_event: "test:quick" }), true, "npm run test:quick asks");
+  for (const [label, given] of [["npm test", { npm_lifecycle_event: "test" }], ["no word", {}], ["the word set to 0", { CELLS_TEST_RELEASE: "0" }]]) assert.equal(asked(given), true, `${label} reads the record`);
 });
 
-test("through node's own runner: a pass recorded, then skipped with its own line and counted by the quick sweep's summary; a failure records nothing", () => {
+test("through node's own runner: a pass recorded, then skipped with its own line and counted by the rebuilds' summary; a failure records nothing", () => {
   rmSync(CACHE, { recursive: true, force: true });
   const made = path.join(HOME, "made-run.test.mjs");
   const helper = pathToFileURL(path.join(ROOT, "tests", "lib", "test_cache.mjs")).href;
@@ -286,10 +325,10 @@ test("through node's own runner: a pass recorded, then skipped with its own line
     "});",
     "",
   ].join("\n"));
-  const env = { ...process.env, ...ENV, CELLS_TEST_QUICK: "1", CELLS_TEST_CACHE: CACHE };
-  delete env.npm_lifecycle_event; // this file runs under npm test, which never asks; the made-up run stands for test:quick
+  const env = { ...process.env, ...ENV, CELLS_TEST_CACHE: CACHE };
   delete env.NODE_TEST_CONTEXT; // set for this file by node's runner: the made-up run is a runner of its own
   delete env.CELLS_TEST_FORCE;
+  delete env.CELLS_TEST_RELEASE; // this file may run under the release word; the made-up run stands for npm test
   const node = (more = {}) => spawnSync(process.execPath, ["--test", "--test-reporter=spec", "--test-reporter-destination=stdout", `--test-reporter=${path.join(ROOT, "tests", "lib", "quick_summary.mjs")}`, "--test-reporter-destination=stdout", made], { cwd: HOME, env: { ...env, ...more }, encoding: "utf8" });
   const failed = node({ MADE_FAIL: "1" });
   assert.notEqual(failed.status, 0, failed.stdout);
@@ -297,10 +336,10 @@ test("through node's own runner: a pass recorded, then skipped with its own line
   const cold = node();
   assert.equal(cold.status, 0, cold.stdout + cold.stderr);
   assert.match(cold.stdout, /✔ rebuilds the made-up output/);
-  assert.match(cold.stdout, /no test skipped/);
+  assert.match(cold.stdout, /rebuild skipped: none/);
   assert.equal(records().length, 1, "its pass recorded");
   const warm = node();
   assert.equal(warm.status, 0, warm.stdout + warm.stderr);
-  assert.match(warm.stdout, /﹣ rebuilds the made-up output \([^)]*\) # quick sweep: passed before on these same inputs \(fingerprint [0-9a-f]{12}, recorded [^)]+\); npm test runs it/);
-  assert.match(warm.stdout, /quick sweep: 1 test skipped, each passed before on the same inputs; npm test runs it:\n.*made-run\.test\.mjs › rebuilds the made-up output/);
+  assert.match(warm.stdout, /﹣ rebuilds the made-up output \([^)]*\) # rebuild skipped: passed before on these same inputs, its tool, what it reads and its outputs \(fingerprint [0-9a-f]{12}, recorded [^)]+\); npm run test:release runs it/);
+  assert.match(warm.stdout, /rebuild skipped: 1 rebuild, each passed before on the same inputs; npm run test:release runs it:\n.*made-run\.test\.mjs › rebuilds the made-up output/);
 });

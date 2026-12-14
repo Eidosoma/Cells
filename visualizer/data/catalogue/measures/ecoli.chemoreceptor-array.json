@@ -1,0 +1,999 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y from the part chea's centre to the part receptors's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "8C5V": {
+   "entry": "8C5V",
+   "title": "Chemotaxis core signalling unit from E protein lysed E. coli cells",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "12",
+   "left_out": [],
+   "whole": {
+    "atoms": 59156,
+    "axes": [
+     [
+      0.0002,
+      1.0,
+      0.0005
+     ],
+     [
+      1.0,
+      -0.0002,
+      0.0
+     ],
+     [
+      0.0,
+      0.0005,
+      -1.0
+     ]
+    ],
+    "across_nm": [
+     51.9,
+     18.1,
+     9.1
+    ],
+    "farthest_nm": [
+     39.3,
+     17.7,
+     10.5
+    ],
+    "middle_98_percent_nm": [
+     37.0,
+     15.4,
+     8.0
+    ],
+    "radius_of_gyration_nm": 12.46
+   },
+   "frame": {
+    "from": "chea",
+    "to": "receptors",
+    "between_centres_nm": 20.3
+   },
+   "parts": {
+    "receptors": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 46716,
+     "centre_nm": [
+      0.0,
+      4.04,
+      0.0
+     ],
+     "axes": [
+      [
+       -0.0001,
+       1.0,
+       0.0008
+      ],
+      [
+       0.9998,
+       0.0001,
+       0.0217
+      ],
+      [
+       0.0217,
+       0.0008,
+       -0.9998
+      ]
+     ],
+     "across_nm": [
+      42.7,
+      18.8,
+      8.7
+     ],
+     "farthest_nm": [
+      32.7,
+      17.6,
+      9.5
+     ],
+     "radius_of_gyration_nm": 10.62
+    },
+    "chea": {
+     "by": "entities",
+     "ids": [
+      "1",
+      "2"
+     ],
+     "atoms": 8028,
+     "centre_nm": [
+      0.0,
+      -16.23,
+      0.0
+     ],
+     "axes": [
+      [
+       -0.5787,
+       0.0022,
+       0.8155
+      ],
+      [
+       -0.0006,
+       1.0,
+       -0.0031
+      ],
+      [
+       -0.8155,
+       -0.0023,
+       -0.5787
+      ]
+     ],
+     "across_nm": [
+      12.2,
+      10.5,
+      3.8
+     ],
+     "farthest_nm": [
+      11.2,
+      9.5,
+      4.8
+     ],
+     "radius_of_gyration_nm": 3.69
+    },
+    "chew": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 4412,
+     "centre_nm": [
+      -0.02,
+      -13.24,
+      -0.01
+     ],
+     "axes": [
+      [
+       0.9936,
+       0.0038,
+       0.1127
+      ],
+      [
+       -0.1127,
+       -0.0104,
+       0.9936
+      ],
+      [
+       0.005,
+       -0.9999,
+       -0.0099
+      ]
+     ],
+     "across_nm": [
+      23.8,
+      10.5,
+      3.3
+     ],
+     "farthest_nm": [
+      17.8,
+      9.9,
+      3.8
+     ],
+     "radius_of_gyration_nm": 5.87
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Chemotaxis protein CheA",
+     "atoms": 2972,
+     "centre_nm": [
+      -1.56,
+      -15.27,
+      2.18
+     ],
+     "axes": [
+      [
+       0.2055,
+       0.9749,
+       -0.086
+      ],
+      [
+       -0.5473,
+       0.1874,
+       0.8157
+      ],
+      [
+       0.8113,
+       -0.1206,
+       0.572
+      ]
+     ],
+     "across_nm": [
+      8.6,
+      6.5,
+      3.4
+     ],
+     "farthest_nm": [
+      7.8,
+      6.4,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.52
+    },
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "Chemotaxis protein CheA",
+     "atoms": 2972,
+     "centre_nm": [
+      1.55,
+      -15.28,
+      -2.17
+     ],
+     "axes": [
+      [
+       -0.1658,
+       0.9851,
+       0.0448
+      ],
+      [
+       -0.5166,
+       -0.1255,
+       0.847
+      ],
+      [
+       0.84,
+       0.1173,
+       0.5297
+      ]
+     ],
+     "across_nm": [
+      8.7,
+      6.6,
+      3.5
+     ],
+     "farthest_nm": [
+      7.7,
+      6.5,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.55
+    },
+    {
+     "chain": "C",
+     "entity": "2",
+     "description": "Chemotaxis protein CheA",
+     "atoms": 1042,
+     "centre_nm": [
+      -0.39,
+      -18.95,
+      1.07
+     ],
+     "axes": [
+      [
+       0.8589,
+       0.4924,
+       -0.1408
+      ],
+      [
+       0.3873,
+       -0.4448,
+       0.8076
+      ],
+      [
+       0.3351,
+       -0.7481,
+       -0.5727
+      ]
+     ],
+     "across_nm": [
+      5.3,
+      3.3,
+      2.6
+     ],
+     "farthest_nm": [
+      5.4,
+      3.7,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.52
+    },
+    {
+     "chain": "D",
+     "entity": "2",
+     "description": "Chemotaxis protein CheA",
+     "atoms": 1042,
+     "centre_nm": [
+      0.42,
+      -18.95,
+      -1.09
+     ],
+     "axes": [
+      [
+       0.8088,
+       -0.5763,
+       -0.1174
+      ],
+      [
+       0.3152,
+       0.2561,
+       0.9138
+      ],
+      [
+       -0.4965,
+       -0.7761,
+       0.3888
+      ]
+     ],
+     "across_nm": [
+      5.4,
+      3.3,
+      2.7
+     ],
+     "farthest_nm": [
+      5.7,
+      3.5,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.53
+    },
+    {
+     "chain": "E",
+     "entity": "3",
+     "description": "Chemotaxis protein CheW",
+     "atoms": 1103,
+     "centre_nm": [
+      1.92,
+      -13.15,
+      3.12
+     ],
+     "axes": [
+      [
+       0.9107,
+       -0.0919,
+       0.4028
+      ],
+      [
+       -0.3308,
+       0.4216,
+       0.8442
+      ],
+      [
+       -0.2474,
+       -0.9021,
+       0.3536
+      ]
+     ],
+     "across_nm": [
+      4.8,
+      3.3,
+      3.2
+     ],
+     "farthest_nm": [
+      4.9,
+      3.6,
+      3.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "F",
+     "entity": "3",
+     "description": "Chemotaxis protein CheW",
+     "atoms": 1103,
+     "centre_nm": [
+      -1.96,
+      -13.09,
+      -3.14
+     ],
+     "axes": [
+      [
+       0.9384,
+       0.0644,
+       0.3395
+      ],
+      [
+       0.0488,
+       0.948,
+       -0.3146
+      ],
+      [
+       -0.3421,
+       0.3118,
+       0.8864
+      ]
+     ],
+     "across_nm": [
+      4.8,
+      3.3,
+      3.3
+     ],
+     "farthest_nm": [
+      4.8,
+      3.8,
+      3.2
+     ],
+     "radius_of_gyration_nm": 1.49
+    },
+    {
+     "chain": "G",
+     "entity": "3",
+     "description": "Chemotaxis protein CheW",
+     "atoms": 1103,
+     "centre_nm": [
+      -7.15,
+      -13.4,
+      0.17
+     ],
+     "axes": [
+      [
+       0.2018,
+       -0.2414,
+       0.9492
+      ],
+      [
+       0.962,
+       0.231,
+       -0.1458
+      ],
+      [
+       -0.1841,
+       0.9425,
+       0.2788
+      ]
+     ],
+     "across_nm": [
+      4.9,
+      3.3,
+      3.1
+     ],
+     "farthest_nm": [
+      5.1,
+      3.4,
+      3.5
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "H",
+     "entity": "3",
+     "description": "Chemotaxis protein CheW",
+     "atoms": 1103,
+     "centre_nm": [
+      7.11,
+      -13.32,
+      -0.19
+     ],
+     "axes": [
+      [
+       0.2408,
+       0.2973,
+       0.9239
+      ],
+      [
+       0.9385,
+       -0.314,
+       -0.1435
+      ],
+      [
+       0.2475,
+       0.9017,
+       -0.3547
+      ]
+     ],
+     "across_nm": [
+      4.9,
+      3.4,
+      3.1
+     ],
+     "farthest_nm": [
+      4.9,
+      3.8,
+      3.6
+     ],
+     "radius_of_gyration_nm": 1.52
+    },
+    {
+     "chain": "I",
+     "entity": "4",
+     "description": "Methyl-accepting chemotaxis protein I",
+     "atoms": 3893,
+     "centre_nm": [
+      2.04,
+      4.02,
+      -2.06
+     ],
+     "axes": [
+      [
+       -0.028,
+       0.9991,
+       -0.0329
+      ],
+      [
+       0.9493,
+       0.0162,
+       -0.314
+      ],
+      [
+       -0.3132,
+       -0.04,
+       -0.9488
+      ]
+     ],
+     "across_nm": [
+      42.9,
+      3.1,
+      2.6
+     ],
+     "farthest_nm": [
+      32.5,
+      3.9,
+      3.6
+     ],
+     "radius_of_gyration_nm": 9.63
+    },
+    {
+     "chain": "J",
+     "entity": "4",
+     "description": "Methyl-accepting chemotaxis protein I",
+     "atoms": 3893,
+     "centre_nm": [
+      2.3,
+      4.02,
+      -1.53
+     ],
+     "axes": [
+      [
+       -0.0384,
+       0.9992,
+       0.015
+      ],
+      [
+       0.6094,
+       0.0116,
+       0.7928
+      ],
+      [
+       0.7919,
+       0.0395,
+       -0.6094
+      ]
+     ],
+     "across_nm": [
+      42.7,
+      3.3,
+      2.8
+     ],
+     "farthest_nm": [
+      32.7,
+      3.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 9.59
+    },
+    {
+     "chain": "K",
+     "entity": "4",
+     "description": "Methyl-accepting chemotaxis protein I",
+     "atoms": 3893,
+     "centre_nm": [
+      2.59,
+      4.11,
+      2.72
+     ],
+     "axes": [
+      [
+       -0.017,
+       0.9984,
+       0.0546
+      ],
+      [
+       0.6779,
+       -0.0286,
+       0.7346
+      ],
+      [
+       0.735,
+       0.0495,
+       -0.6763
+      ]
+     ],
+     "across_nm": [
+      42.9,
+      3.0,
+      2.6
+     ],
+     "farthest_nm": [
+      32.4,
+      3.8,
+      3.6
+     ],
+     "radius_of_gyration_nm": 9.63
+    },
+    {
+     "chain": "L",
+     "entity": "4",
+     "description": "Methyl-accepting chemotaxis protein I",
+     "atoms": 3893,
+     "centre_nm": [
+      2.93,
+      4.11,
+      2.24
+     ],
+     "axes": [
+      [
+       0.0277,
+       0.9988,
+       0.0394
+      ],
+      [
+       -0.5367,
+       -0.0184,
+       0.8436
+      ],
+      [
+       0.8433,
+       -0.0445,
+       0.5355
+      ]
+     ],
+     "across_nm": [
+      42.6,
+      3.5,
+      2.9
+     ],
+     "farthest_nm": [
+      32.6,
+      4.0,
+      3.3
+     ],
+     "radius_of_gyration_nm": 9.58
+    },
+    {
+     "chain": "M",
+     "entity": "4",
+     "description": "Methyl-accepting chemotaxis protein I",
+     "atoms": 3893,
+     "centre_nm": [
+      6.53,
+      3.96,
+      -0.27
+     ],
+     "axes": [
+      [
+       0.0586,
+       0.9983,
+       -0.0056
+      ],
+      [
+       -0.2787,
+       0.0217,
+       0.9601
+      ],
+      [
+       0.9586,
+       -0.0547,
+       0.2795
+      ]
+     ],
+     "across_nm": [
+      42.9,
+      3.0,
+      2.6
+     ],
+     "farthest_nm": [
+      32.4,
+      3.7,
+      3.6
+     ],
+     "radius_of_gyration_nm": 9.64
+    },
+    {
+     "chain": "N",
+     "entity": "4",
+     "description": "Methyl-accepting chemotaxis protein I",
+     "atoms": 3893,
+     "centre_nm": [
+      5.95,
+      3.99,
+      -0.38
+     ],
+     "axes": [
+      [
+       0.0235,
+       0.9991,
+       -0.0365
+      ],
+      [
+       0.9987,
+       -0.0251,
+       -0.0446
+      ],
+      [
+       -0.0455,
+       -0.0354,
+       -0.9983
+      ]
+     ],
+     "across_nm": [
+      42.7,
+      3.5,
+      2.9
+     ],
+     "farthest_nm": [
+      32.5,
+      3.8,
+      3.6
+     ],
+     "radius_of_gyration_nm": 9.61
+    },
+    {
+     "chain": "O",
+     "entity": "4",
+     "description": "Methyl-accepting chemotaxis protein I",
+     "atoms": 3893,
+     "centre_nm": [
+      -2.03,
+      4.03,
+      2.07
+     ],
+     "axes": [
+      [
+       0.0274,
+       0.999,
+       0.0346
+      ],
+      [
+       0.8982,
+       -0.0094,
+       -0.4395
+      ],
+      [
+       -0.4388,
+       0.0432,
+       -0.8976
+      ]
+     ],
+     "across_nm": [
+      42.8,
+      3.1,
+      2.6
+     ],
+     "farthest_nm": [
+      32.3,
+      3.7,
+      3.7
+     ],
+     "radius_of_gyration_nm": 9.61
+    },
+    {
+     "chain": "P",
+     "entity": "4",
+     "description": "Methyl-accepting chemotaxis protein I",
+     "atoms": 3893,
+     "centre_nm": [
+      -2.27,
+      4.07,
+      1.53
+     ],
+     "axes": [
+      [
+       0.0391,
+       0.9991,
+       -0.014
+      ],
+      [
+       0.5764,
+       -0.0111,
+       0.8171
+      ],
+      [
+       0.8162,
+       -0.04,
+       -0.5764
+      ]
+     ],
+     "across_nm": [
+      42.6,
+      3.3,
+      2.8
+     ],
+     "farthest_nm": [
+      32.6,
+      3.9,
+      3.4
+     ],
+     "radius_of_gyration_nm": 9.58
+    },
+    {
+     "chain": "Q",
+     "entity": "4",
+     "description": "Methyl-accepting chemotaxis protein I",
+     "atoms": 3893,
+     "centre_nm": [
+      -2.6,
+      4.12,
+      -2.74
+     ],
+     "axes": [
+      [
+       0.0157,
+       0.9984,
+       -0.055
+      ],
+      [
+       0.6844,
+       0.0294,
+       0.7285
+      ],
+      [
+       0.729,
+       -0.049,
+       -0.6828
+      ]
+     ],
+     "across_nm": [
+      42.9,
+      3.1,
+      2.6
+     ],
+     "farthest_nm": [
+      32.5,
+      3.8,
+      3.5
+     ],
+     "radius_of_gyration_nm": 9.64
+    },
+    {
+     "chain": "R",
+     "entity": "4",
+     "description": "Methyl-accepting chemotaxis protein I",
+     "atoms": 3893,
+     "centre_nm": [
+      -2.96,
+      4.15,
+      -2.23
+     ],
+     "axes": [
+      [
+       -0.0295,
+       0.9989,
+       -0.0377
+      ],
+      [
+       -0.4307,
+       0.0213,
+       0.9022
+      ],
+      [
+       0.902,
+       0.0429,
+       0.4296
+      ]
+     ],
+     "across_nm": [
+      42.7,
+      3.4,
+      2.8
+     ],
+     "farthest_nm": [
+      32.5,
+      4.0,
+      3.3
+     ],
+     "radius_of_gyration_nm": 9.61
+    },
+    {
+     "chain": "S",
+     "entity": "4",
+     "description": "Methyl-accepting chemotaxis protein I",
+     "atoms": 3893,
+     "centre_nm": [
+      -6.51,
+      3.92,
+      0.27
+     ],
+     "axes": [
+      [
+       -0.0571,
+       0.9983,
+       0.0078
+      ],
+      [
+       -0.2206,
+       -0.0203,
+       0.9752
+      ],
+      [
+       0.9737,
+       0.0539,
+       0.2214
+      ]
+     ],
+     "across_nm": [
+      43.0,
+      3.0,
+      2.6
+     ],
+     "farthest_nm": [
+      32.4,
+      3.7,
+      3.7
+     ],
+     "radius_of_gyration_nm": 9.65
+    },
+    {
+     "chain": "T",
+     "entity": "4",
+     "description": "Methyl-accepting chemotaxis protein I",
+     "atoms": 3893,
+     "centre_nm": [
+      -5.93,
+      3.97,
+      0.4
+     ],
+     "axes": [
+      [
+       -0.0234,
+       0.9989,
+       0.0399
+      ],
+      [
+       0.9965,
+       0.0265,
+       -0.0794
+      ],
+      [
+       -0.0804,
+       0.0379,
+       -0.996
+      ]
+     ],
+     "across_nm": [
+      42.8,
+      3.4,
+      2.9
+     ],
+     "farthest_nm": [
+      32.6,
+      3.8,
+      3.4
+     ],
+     "radius_of_gyration_nm": 9.62
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Chemotaxis protein CheA",
+     "copies": 2,
+     "sequence_length": 391,
+     "residues_modelled_per_copy": 391.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.6
+    },
+    {
+     "entity": "2",
+     "description": "Chemotaxis protein CheA",
+     "copies": 2,
+     "sequence_length": 131,
+     "residues_modelled_per_copy": 131.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.95
+    },
+    {
+     "entity": "3",
+     "description": "Chemotaxis protein CheW",
+     "copies": 4,
+     "sequence_length": 143,
+     "residues_modelled_per_copy": 143.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.71
+    },
+    {
+     "entity": "4",
+     "description": "Methyl-accepting chemotaxis protein I",
+     "copies": 12,
+     "sequence_length": 516,
+     "residues_modelled_per_copy": 516.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.54
+    }
+   ]
+  }
+ }
+}

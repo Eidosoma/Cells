@@ -13,18 +13,52 @@
    "data/catalogue/dossiers/syn3a.json",
    "data/catalogue/dossiers/thalecress.json",
    "data/catalogue/gather.json",
+   "data/catalogue/measures/animals.cav1-2.json",
+   "data/catalogue/measures/animals.cav1-3.json",
+   "data/catalogue/measures/animals.cav2-1.json",
+   "data/catalogue/measures/animals.cav2-2.json",
+   "data/catalogue/measures/animals.cav2-3.json",
+   "data/catalogue/measures/animals.cav3-1.json",
+   "data/catalogue/measures/animals.cav3-3.json",
    "data/catalogue/measures/animals.connexin-channel.json",
+   "data/catalogue/measures/animals.hcn1.json",
+   "data/catalogue/measures/animals.hcn4.json",
    "data/catalogue/measures/animals.innexin-channel.json",
    "data/catalogue/measures/animals.ip3r.json",
+   "data/catalogue/measures/animals.kcc.json",
    "data/catalogue/measures/animals.kv1-2.json",
+   "data/catalogue/measures/animals.kv1-3.json",
+   "data/catalogue/measures/animals.kv2-1.json",
+   "data/catalogue/measures/animals.kv3-1.json",
+   "data/catalogue/measures/animals.nav1-2.json",
+   "data/catalogue/measures/animals.nav1-3.json",
+   "data/catalogue/measures/animals.nav1-6.json",
+   "data/catalogue/measures/animals.ncx.json",
+   "data/catalogue/measures/animals.pmca.json",
    "data/catalogue/measures/animals.ribosome.json",
    "data/catalogue/measures/animals.serca.json",
    "data/catalogue/measures/animals.sodium-pump.json",
    "data/catalogue/measures/ecoli.atp-synthase.json",
+   "data/catalogue/measures/ecoli.bam-complex.json",
+   "data/catalogue/measures/ecoli.chaperonin.json",
+   "data/catalogue/measures/ecoli.chemoreceptor-array.json",
+   "data/catalogue/measures/ecoli.clpxp.json",
+   "data/catalogue/measures/ecoli.complex-i.json",
+   "data/catalogue/measures/ecoli.complex-ii.json",
+   "data/catalogue/measures/ecoli.cytochrome-bo3.json",
+   "data/catalogue/measures/ecoli.degradosome.json",
+   "data/catalogue/measures/ecoli.dna-polymerase-iii.json",
+   "data/catalogue/measures/ecoli.ftsh.json",
+   "data/catalogue/measures/ecoli.ftsz.json",
    "data/catalogue/measures/ecoli.hslv.json",
    "data/catalogue/measures/ecoli.lon.json",
+   "data/catalogue/measures/ecoli.porin.json",
+   "data/catalogue/measures/ecoli.recbcd.json",
    "data/catalogue/measures/ecoli.rna-polymerase.json",
+   "data/catalogue/measures/ecoli.signal-recognition-particle.json",
+   "data/catalogue/measures/ecoli.tat-translocase.json",
    "data/catalogue/measures/ecoli.translocon.json",
+   "data/catalogue/measures/ecoli.type-1-pilus.json",
    "data/catalogue/measures/haloferax.cetz1.json",
    "data/catalogue/measures/haloferax.cetz2.json",
    "data/catalogue/measures/haloferax.dihydrofolate-reductase.json",
@@ -44,14 +78,35 @@
    "data/catalogue/measures/haloferax.trm112-hvo0019.json",
    "data/catalogue/measures/haloferax.wor83.json",
    "data/catalogue/measures/human.atp-synthase.json",
+   "data/catalogue/measures/human.cct.json",
    "data/catalogue/measures/human.cmg-helicase.json",
+   "data/catalogue/measures/human.cohesin.json",
    "data/catalogue/measures/human.complex-i.json",
+   "data/catalogue/measures/human.complex-ii.json",
+   "data/catalogue/measures/human.complex-iii.json",
+   "data/catalogue/measures/human.complex-iv.json",
+   "data/catalogue/measures/human.condensin.json",
+   "data/catalogue/measures/human.cytoplasmic-dynein.json",
+   "data/catalogue/measures/human.dynactin.json",
+   "data/catalogue/measures/human.emc.json",
+   "data/catalogue/measures/human.mediator.json",
    "data/catalogue/measures/human.mitochondrial-ribosome.json",
+   "data/catalogue/measures/human.myosin-ii.json",
+   "data/catalogue/measures/human.oligosaccharyltransferase.json",
+   "data/catalogue/measures/human.origin-recognition-complex.json",
    "data/catalogue/measures/human.proteasome.json",
+   "data/catalogue/measures/human.protein-translocon.json",
+   "data/catalogue/measures/human.rna-exosome.json",
    "data/catalogue/measures/human.rna-polymerase-i.json",
    "data/catalogue/measures/human.rna-polymerase-iii.json",
    "data/catalogue/measures/human.rna-polymerase.json",
+   "data/catalogue/measures/human.signal-recognition-particle.json",
+   "data/catalogue/measures/human.spliceosome.json",
+   "data/catalogue/measures/human.tim22.json",
+   "data/catalogue/measures/human.tom-complex.json",
+   "data/catalogue/measures/human.v-atpase.json",
    "data/catalogue/measures/human.vault.json",
+   "data/catalogue/measures/mtuberculosis.uvrab.json",
    "data/catalogue/measures/physarum.actin-fragmin-complex.json",
    "data/catalogue/measures/physarum.actin-fragmin-kinase.json",
    "data/catalogue/measures/physarum.cbp40.json",
@@ -62,19 +117,53 @@
    "data/catalogue/measures/physarum.myosin-ii-regulatory-domain.json",
    "data/catalogue/measures/physarum.spherulin-3a.json",
    "data/catalogue/overlay.json",
+   "data/catalogue/shapes/animals.cav1-2.json",
+   "data/catalogue/shapes/animals.cav1-3.json",
+   "data/catalogue/shapes/animals.cav2-1.json",
+   "data/catalogue/shapes/animals.cav2-2.json",
+   "data/catalogue/shapes/animals.cav2-3.json",
+   "data/catalogue/shapes/animals.cav3-1.json",
+   "data/catalogue/shapes/animals.cav3-3.json",
    "data/catalogue/shapes/animals.connexin-channel.json",
+   "data/catalogue/shapes/animals.hcn1.json",
+   "data/catalogue/shapes/animals.hcn4.json",
    "data/catalogue/shapes/animals.innexin-channel.json",
    "data/catalogue/shapes/animals.ip3r.json",
+   "data/catalogue/shapes/animals.kcc.json",
    "data/catalogue/shapes/animals.kv1-2.json",
+   "data/catalogue/shapes/animals.kv1-3.json",
+   "data/catalogue/shapes/animals.kv2-1.json",
+   "data/catalogue/shapes/animals.kv3-1.json",
+   "data/catalogue/shapes/animals.nav1-2.json",
+   "data/catalogue/shapes/animals.nav1-3.json",
+   "data/catalogue/shapes/animals.nav1-6.json",
+   "data/catalogue/shapes/animals.ncx.json",
+   "data/catalogue/shapes/animals.pmca.json",
    "data/catalogue/shapes/animals.ribosome.json",
    "data/catalogue/shapes/animals.serca.json",
    "data/catalogue/shapes/animals.sodium-pump.json",
    "data/catalogue/shapes/ecoli.atp-synthase.json",
+   "data/catalogue/shapes/ecoli.bam-complex.json",
+   "data/catalogue/shapes/ecoli.chaperonin.json",
+   "data/catalogue/shapes/ecoli.chemoreceptor-array.json",
+   "data/catalogue/shapes/ecoli.clpxp.json",
+   "data/catalogue/shapes/ecoli.complex-i.json",
+   "data/catalogue/shapes/ecoli.complex-ii.json",
+   "data/catalogue/shapes/ecoli.cytochrome-bo3.json",
+   "data/catalogue/shapes/ecoli.degradosome.json",
+   "data/catalogue/shapes/ecoli.dna-polymerase-iii.json",
+   "data/catalogue/shapes/ecoli.ftsh.json",
+   "data/catalogue/shapes/ecoli.ftsz.json",
    "data/catalogue/shapes/ecoli.hslv.json",
    "data/catalogue/shapes/ecoli.lon.json",
+   "data/catalogue/shapes/ecoli.porin.json",
+   "data/catalogue/shapes/ecoli.recbcd.json",
    "data/catalogue/shapes/ecoli.ribosome.json",
    "data/catalogue/shapes/ecoli.rna-polymerase.json",
+   "data/catalogue/shapes/ecoli.signal-recognition-particle.json",
+   "data/catalogue/shapes/ecoli.tat-translocase.json",
    "data/catalogue/shapes/ecoli.translocon.json",
+   "data/catalogue/shapes/ecoli.type-1-pilus.json",
    "data/catalogue/shapes/haloferax.cetz1.json",
    "data/catalogue/shapes/haloferax.cetz2.json",
    "data/catalogue/shapes/haloferax.dihydrofolate-reductase.json",
@@ -94,14 +183,35 @@
    "data/catalogue/shapes/haloferax.trm112-hvo0019.json",
    "data/catalogue/shapes/haloferax.wor83.json",
    "data/catalogue/shapes/human.atp-synthase.json",
+   "data/catalogue/shapes/human.cct.json",
    "data/catalogue/shapes/human.cmg-helicase.json",
+   "data/catalogue/shapes/human.cohesin.json",
    "data/catalogue/shapes/human.complex-i.json",
+   "data/catalogue/shapes/human.complex-ii.json",
+   "data/catalogue/shapes/human.complex-iii.json",
+   "data/catalogue/shapes/human.complex-iv.json",
+   "data/catalogue/shapes/human.condensin.json",
+   "data/catalogue/shapes/human.cytoplasmic-dynein.json",
+   "data/catalogue/shapes/human.dynactin.json",
+   "data/catalogue/shapes/human.emc.json",
+   "data/catalogue/shapes/human.mediator.json",
    "data/catalogue/shapes/human.mitochondrial-ribosome.json",
+   "data/catalogue/shapes/human.myosin-ii.json",
+   "data/catalogue/shapes/human.oligosaccharyltransferase.json",
+   "data/catalogue/shapes/human.origin-recognition-complex.json",
    "data/catalogue/shapes/human.proteasome.json",
+   "data/catalogue/shapes/human.protein-translocon.json",
+   "data/catalogue/shapes/human.rna-exosome.json",
    "data/catalogue/shapes/human.rna-polymerase-i.json",
    "data/catalogue/shapes/human.rna-polymerase-iii.json",
    "data/catalogue/shapes/human.rna-polymerase.json",
+   "data/catalogue/shapes/human.signal-recognition-particle.json",
+   "data/catalogue/shapes/human.spliceosome.json",
+   "data/catalogue/shapes/human.tim22.json",
+   "data/catalogue/shapes/human.tom-complex.json",
+   "data/catalogue/shapes/human.v-atpase.json",
    "data/catalogue/shapes/human.vault.json",
+   "data/catalogue/shapes/mtuberculosis.uvrab.json",
    "data/catalogue/shapes/physarum.actin-fragmin-complex.json",
    "data/catalogue/shapes/physarum.actin-fragmin-kinase.json",
    "data/catalogue/shapes/physarum.cbp40.json",
@@ -181,6 +291,11 @@
    "id": "moving",
    "label": "Moving, sensing and attaching",
    "plain": "Machines that move the cell, steer it, or hold it to a surface."
+  },
+  {
+   "id": "dividing",
+   "label": "Dividing the cell",
+   "plain": "Filaments and enzymes that pinch a cell in two where it divides."
   },
   {
    "id": "surface",
@@ -456,6 +571,42 @@
    "group": "moving",
    "absent_as": "chemoreceptor array",
    "plain": "A lattice of receptor proteins in the membrane that senses chemicals and steers the cell's swimming toward food.",
+   "records": [
+    "fr13"
+   ],
+   "species": [
+    "ecoli"
+   ]
+  },
+  {
+   "id": "type-1-pilus",
+   "label": "Type 1 pilus",
+   "group": "moving",
+   "plain": "A thin, stiff hair that holds the cell to a surface by the sugars its tip binds.",
+   "records": [
+    "fr13"
+   ],
+   "species": [
+    "ecoli"
+   ]
+  },
+  {
+   "id": "porin",
+   "label": "Porins (OmpF and OmpC)",
+   "group": "surface",
+   "plain": "Barrels in the outer membrane, three together, each a water-filled pore that lets small molecules through.",
+   "records": [
+    "fr13"
+   ],
+   "species": [
+    "ecoli"
+   ]
+  },
+  {
+   "id": "ftsz",
+   "label": "FtsZ filament",
+   "group": "dividing",
+   "plain": "A filament of the protein FtsZ, which gathers in a ring where a bacterium divides.",
    "records": [
     "fr13"
    ],
@@ -3749,6 +3900,2717 @@
       "triangles": 11680
      }
     }
+   },
+   "unit.U01": {
+    "found": {
+     "shape": "measured",
+     "entry": "6J8E",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.nav1-2.json",
+     "whole": {
+      "across_nm": [
+       11.4,
+       9.6,
+       8.1
+      ],
+      "farthest_nm": [
+       14.5,
+       12.8,
+       9.5
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-C",
+       "label": "Sodium channel subunit beta-2, chain C",
+       "entity": "1",
+       "across_nm": [
+        5.0,
+        3.1,
+        2.6
+       ],
+       "centre_nm": [
+        4.74,
+        -1.17,
+        -1.33
+       ],
+       "axes": [
+        [
+         0.9919,
+         -0.1021,
+         0.0752
+        ],
+        [
+         0.0508,
+         0.8636,
+         0.5016
+        ],
+        [
+         -0.1161,
+         -0.4937,
+         0.8618
+        ]
+       ]
+      },
+      {
+       "id": "chain-A",
+       "label": "Sodium channel protein type 2 subunit alpha, chain A",
+       "entity": "2",
+       "across_nm": [
+        10.4,
+        9.4,
+        7.5
+       ],
+       "centre_nm": [
+        -0.51,
+        0.13,
+        0.14
+       ],
+       "axes": [
+        [
+         0.5962,
+         0.7902,
+         0.1419
+        ],
+        [
+         0.6177,
+         -0.5644,
+         0.5476
+        ],
+        [
+         0.5129,
+         -0.2388,
+         -0.8246
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 2,
+     "modelled": [
+      0.556,
+      1.0
+     ],
+     "beside": null,
+     "note": "NaV1.2 with one β2 subunit; the toxin bound in the entry is left out of the measure",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb6j8e"
+     ],
+     "surface": {
+      "file": "shapes/animals.nav1-2.json",
+      "of": "animals",
+      "entry": "6J8E",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 1804
+     }
+    }
+   },
+   "unit.U02": {
+    "found": {
+     "shape": "measured",
+     "entry": "7W77",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.nav1-3.json",
+     "whole": {
+      "across_nm": [
+       11.7,
+       9.8,
+       8.5
+      ],
+      "farthest_nm": [
+       12.5,
+       10.9,
+       11.1
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-B",
+       "label": "Sodium channel subunit beta-1, chain B",
+       "entity": "1",
+       "across_nm": [
+        10.4,
+        4.9,
+        2.5
+       ],
+       "centre_nm": [
+        -3.4,
+        2.21,
+        0.95
+       ],
+       "axes": [
+        [
+         0.483,
+         0.7876,
+         0.3826
+        ],
+        [
+         0.8746,
+         -0.4123,
+         -0.2552
+        ],
+        [
+         -0.0432,
+         0.4579,
+         -0.888
+        ]
+       ]
+      },
+      {
+       "id": "chain-C",
+       "label": "Sodium channel subunit beta-2, chain C",
+       "entity": "2",
+       "across_nm": [
+        5.0,
+        3.1,
+        2.9
+       ],
+       "centre_nm": [
+        4.0,
+        3.13,
+        0.32
+       ],
+       "axes": [
+        [
+         0.9089,
+         0.4138,
+         -0.0513
+        ],
+        [
+         -0.3849,
+         0.7854,
+         -0.4848
+        ],
+        [
+         -0.1603,
+         0.4604,
+         0.8731
+        ]
+       ]
+      },
+      {
+       "id": "chain-D",
+       "label": "Sodium channel protein type 3 subunit alpha, chain D",
+       "entity": "3",
+       "across_nm": [
+        10.1,
+        9.2,
+        7.2
+       ],
+       "centre_nm": [
+        0.09,
+        -0.69,
+        -0.18
+       ],
+       "axes": [
+        [
+         0.748,
+         -0.3834,
+         0.5418
+        ],
+        [
+         -0.6525,
+         -0.2752,
+         0.7061
+        ],
+        [
+         -0.1216,
+         -0.8816,
+         -0.456
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 3,
+     "modelled": [
+      0.567,
+      0.794
+     ],
+     "beside": null,
+     "note": "NaV1.3 with its β1 and β2 subunits",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb7w77"
+     ],
+     "surface": {
+      "file": "shapes/animals.nav1-3.json",
+      "of": "animals",
+      "entry": "7W77",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 2048
+     }
+    }
+   },
+   "unit.U03": {
+    "found": {
+     "shape": "measured",
+     "entry": "25II",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.nav1-6.json",
+     "whole": {
+      "across_nm": [
+       13.2,
+       8.9,
+       8.6
+      ],
+      "farthest_nm": [
+       14.1,
+       12.4,
+       10.6
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Sodium channel protein type 8 subunit alpha, chain A",
+       "entity": "1",
+       "across_nm": [
+        11.5,
+        9.4,
+        8.0
+       ],
+       "centre_nm": [
+        0.63,
+        0.0,
+        0.09
+       ],
+       "axes": [
+        [
+         0.9867,
+         0.0138,
+         -0.1622
+        ],
+        [
+         -0.0245,
+         0.9976,
+         -0.064
+        ],
+        [
+         0.1609,
+         0.0671,
+         0.9847
+        ]
+       ]
+      },
+      {
+       "id": "chain-C",
+       "label": "Sodium channel regulatory subunit beta-1, chain C",
+       "entity": "2",
+       "across_nm": [
+        10.7,
+        5.1,
+        2.5
+       ],
+       "centre_nm": [
+        -4.5,
+        0.01,
+        -0.67
+       ],
+       "axes": [
+        [
+         0.0937,
+         0.1139,
+         0.9891
+        ],
+        [
+         0.9878,
+         -0.1345,
+         -0.0781
+        ],
+        [
+         0.1241,
+         0.9844,
+         -0.1251
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 2,
+     "modelled": [
+      0.633,
+      0.794
+     ],
+     "beside": null,
+     "note": "NaV1.6 with one β subunit; the toxin bound in the entry is left out of the measure",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb25ii"
+     ],
+     "surface": {
+      "file": "shapes/animals.nav1-6.json",
+      "of": "animals",
+      "entry": "25II",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 2108
+     }
+    }
+   },
+   "unit.U07": {
+    "found": {
+     "shape": "measured",
+     "entry": "7SSX",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.kv1-3.json",
+     "whole": {
+      "across_nm": [
+       12.2,
+       9.0,
+       9.0
+      ],
+      "farthest_nm": [
+       10.4,
+       9.1,
+       9.1
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Potassium voltage-gated channel subfamily A member 3, Green fluorescent protein fusion, chain A",
+       "entity": "1",
+       "across_nm": [
+        12.2,
+        7.6,
+        3.0
+       ],
+       "centre_nm": [
+        0.01,
+        1.77,
+        1.22
+       ],
+       "axes": [
+        [
+         0.9951,
+         -0.0588,
+         0.0797
+        ],
+        [
+         -0.0451,
+         0.4481,
+         0.8929
+        ],
+        [
+         -0.0882,
+         -0.8921,
+         0.4432
+        ]
+       ]
+      },
+      {
+       "id": "chain-B",
+       "label": "Potassium voltage-gated channel subfamily A member 3, Green fluorescent protein fusion, chain B",
+       "entity": "1",
+       "across_nm": [
+        12.2,
+        7.6,
+        3.0
+       ],
+       "centre_nm": [
+        0.0,
+        1.23,
+        -1.76
+       ],
+       "axes": [
+        [
+         0.995,
+         0.0802,
+         0.0596
+        ],
+        [
+         -0.0454,
+         0.8942,
+         -0.4454
+        ],
+        [
+         -0.089,
+         0.4405,
+         0.8933
+        ]
+       ]
+      },
+      {
+       "id": "chain-C",
+       "label": "Potassium voltage-gated channel subfamily A member 3, Green fluorescent protein fusion, chain C",
+       "entity": "1",
+       "across_nm": [
+        12.2,
+        7.6,
+        3.0
+       ],
+       "centre_nm": [
+        -0.01,
+        -1.76,
+        -1.23
+       ],
+       "axes": [
+        [
+         0.995,
+         0.0566,
+         -0.0819
+        ],
+        [
+         0.0482,
+         0.4452,
+         0.8941
+        ],
+        [
+         0.0871,
+         -0.8936,
+         0.4403
+        ]
+       ]
+      },
+      {
+       "id": "chain-D",
+       "label": "Potassium voltage-gated channel subfamily A member 3, Green fluorescent protein fusion, chain D",
+       "entity": "1",
+       "across_nm": [
+        12.2,
+        7.6,
+        3.0
+       ],
+       "centre_nm": [
+        0.0,
+        -1.23,
+        1.76
+       ],
+       "axes": [
+        [
+         0.9948,
+         -0.084,
+         -0.0583
+        ],
+        [
+         0.0494,
+         0.8942,
+         -0.445
+        ],
+        [
+         0.0896,
+         0.4398,
+         0.8936
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 1,
+     "modelled": [
+      0.404,
+      0.404
+     ],
+     "beside": null,
+     "note": "the four Kv1.3 subunits",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb7ssx"
+     ],
+     "surface": {
+      "file": "shapes/animals.kv1-3.json",
+      "of": "animals",
+      "entry": "7SSX",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 3536
+     }
+    }
+   },
+   "unit.U11": {
+    "found": {
+     "shape": "measured",
+     "entry": "9O10",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.kv2-1.json",
+     "whole": {
+      "across_nm": [
+       9.7,
+       9.7,
+       6.0
+      ],
+      "farthest_nm": [
+       11.3,
+       11.0,
+       6.3
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-B",
+       "label": "Potassium voltage-gated channel subfamily B member 1, chain B",
+       "entity": "1",
+       "across_nm": [
+        8.9,
+        5.5,
+        3.3
+       ],
+       "centre_nm": [
+        -2.19,
+        -0.68,
+        0.0
+       ],
+       "axes": [
+        [
+         0.8961,
+         -0.2637,
+         0.3569
+        ],
+        [
+         -0.3908,
+         -0.0879,
+         0.9162
+        ],
+        [
+         -0.2103,
+         -0.9606,
+         -0.1819
+        ]
+       ]
+      },
+      {
+       "id": "chain-A",
+       "label": "Potassium voltage-gated channel subfamily B member 1, chain A",
+       "entity": "1",
+       "across_nm": [
+        8.9,
+        5.5,
+        3.4
+       ],
+       "centre_nm": [
+        0.68,
+        -2.19,
+        0.0
+       ],
+       "axes": [
+        [
+         0.261,
+         0.898,
+         0.3543
+        ],
+        [
+         0.093,
+         -0.3887,
+         0.9167
+        ],
+        [
+         0.9608,
+         -0.2063,
+         -0.185
+        ]
+       ]
+      },
+      {
+       "id": "chain-C",
+       "label": "Potassium voltage-gated channel subfamily B member 1, chain C",
+       "entity": "1",
+       "across_nm": [
+        8.9,
+        5.5,
+        3.3
+       ],
+       "centre_nm": [
+        -0.68,
+        2.18,
+        0.0
+       ],
+       "axes": [
+        [
+         0.2641,
+         0.8955,
+         -0.3582
+        ],
+        [
+         -0.0881,
+         0.3923,
+         0.9156
+        ],
+        [
+         0.9605,
+         -0.2103,
+         0.1825
+        ]
+       ]
+      },
+      {
+       "id": "chain-D",
+       "label": "Potassium voltage-gated channel subfamily B member 1, chain D",
+       "entity": "1",
+       "across_nm": [
+        8.9,
+        5.5,
+        3.4
+       ],
+       "centre_nm": [
+        2.18,
+        0.68,
+        0.0
+       ],
+       "axes": [
+        [
+         0.8981,
+         -0.2614,
+         -0.3536
+        ],
+        [
+         0.3877,
+         0.0913,
+         0.9173
+        ],
+        [
+         -0.2075,
+         -0.9609,
+         0.1833
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 1,
+     "modelled": [
+      0.304,
+      0.304
+     ],
+     "beside": null,
+     "note": "the four Kv2.1 subunits, as far as the entry holds them",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb9o10"
+     ],
+     "surface": {
+      "file": "shapes/animals.kv2-1.json",
+      "of": "animals",
+      "entry": "9O10",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 2424
+     }
+    }
+   },
+   "unit.U13": {
+    "found": {
+     "shape": "measured",
+     "entry": "7PHH",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.kv3-1.json",
+     "whole": {
+      "across_nm": [
+       12.1,
+       8.9,
+       8.8
+      ],
+      "farthest_nm": [
+       11.0,
+       9.3,
+       9.3
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Potassium voltage-gated channel, Shaw-related subfamily, member 1, chain A",
+       "entity": "1",
+       "across_nm": [
+        12.3,
+        8.0,
+        3.1
+       ],
+       "centre_nm": [
+        0.0,
+        -1.83,
+        -0.72
+       ],
+       "axes": [
+        [
+         0.9726,
+         0.0737,
+         0.2203
+        ],
+        [
+         -0.2314,
+         0.392,
+         0.8904
+        ],
+        [
+         -0.0208,
+         -0.917,
+         0.3983
+        ]
+       ]
+      },
+      {
+       "id": "chain-C",
+       "label": "Potassium voltage-gated channel, Shaw-related subfamily, member 1, chain C",
+       "entity": "1",
+       "across_nm": [
+        12.3,
+        8.0,
+        3.1
+       ],
+       "centre_nm": [
+        0.0,
+        1.84,
+        0.71
+       ],
+       "axes": [
+        [
+         0.9729,
+         -0.0725,
+         -0.2194
+        ],
+        [
+         0.2299,
+         0.4,
+         0.8872
+        ],
+        [
+         0.0235,
+         -0.9136,
+         0.4058
+        ]
+       ]
+      },
+      {
+       "id": "chain-B",
+       "label": "Potassium voltage-gated channel, Shaw-related subfamily, member 1, chain B",
+       "entity": "1",
+       "across_nm": [
+        12.3,
+        8.0,
+        3.1
+       ],
+       "centre_nm": [
+        0.0,
+        -0.72,
+        1.83
+       ],
+       "axes": [
+        [
+         0.9724,
+         0.2215,
+         -0.0732
+        ],
+        [
+         -0.2323,
+         0.8899,
+         -0.3927
+        ],
+        [
+         -0.0218,
+         0.3988,
+         0.9168
+        ]
+       ]
+      },
+      {
+       "id": "chain-D",
+       "label": "Potassium voltage-gated channel, Shaw-related subfamily, member 1, chain D",
+       "entity": "1",
+       "across_nm": [
+        12.3,
+        8.0,
+        3.1
+       ],
+       "centre_nm": [
+        0.0,
+        0.72,
+        -1.83
+       ],
+       "axes": [
+        [
+         0.9728,
+         -0.2198,
+         0.0727
+        ],
+        [
+         0.2305,
+         0.8903,
+         -0.3927
+        ],
+        [
+         0.0216,
+         0.3988,
+         0.9168
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 1,
+     "modelled": [
+      0.764,
+      0.764
+     ],
+     "beside": null,
+     "note": "the four Kv3.1 subunits, with nothing bound",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb7phh"
+     ],
+     "surface": {
+      "file": "shapes/animals.kv3-1.json",
+      "of": "animals",
+      "entry": "7PHH",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 3792
+     }
+    }
+   },
+   "unit.U20": {
+    "found": {
+     "shape": "measured",
+     "entry": "5U6O",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.hcn1.json",
+     "whole": {
+      "across_nm": [
+       11.8,
+       9.2,
+       9.2
+      ],
+      "farthest_nm": [
+       10.3,
+       10.5,
+       10.5
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Potassium/sodium hyperpolarization-activated cyclic nucleotide-gated channel 1, chain A",
+       "entity": "1",
+       "across_nm": [
+        14.1,
+        6.8,
+        2.9
+       ],
+       "centre_nm": [
+        0.0,
+        -0.29,
+        -1.66
+       ],
+       "axes": [
+        [
+         0.7974,
+         0.5716,
+         0.1934
+        ],
+        [
+         -0.5213,
+         0.4911,
+         0.6979
+        ],
+        [
+         0.304,
+         -0.6573,
+         0.6896
+        ]
+       ]
+      },
+      {
+       "id": "chain-B",
+       "label": "Potassium/sodium hyperpolarization-activated cyclic nucleotide-gated channel 1, chain B",
+       "entity": "1",
+       "across_nm": [
+        14.1,
+        6.8,
+        2.9
+       ],
+       "centre_nm": [
+        0.0,
+        1.66,
+        -0.29
+       ],
+       "axes": [
+        [
+         0.7972,
+         -0.1933,
+         0.5719
+        ],
+        [
+         0.5219,
+         0.6969,
+         -0.4919
+        ],
+        [
+         -0.3035,
+         0.6906,
+         0.6564
+        ]
+       ]
+      },
+      {
+       "id": "chain-C",
+       "label": "Potassium/sodium hyperpolarization-activated cyclic nucleotide-gated channel 1, chain C",
+       "entity": "1",
+       "across_nm": [
+        14.1,
+        6.8,
+        2.9
+       ],
+       "centre_nm": [
+        0.0,
+        0.29,
+        1.66
+       ],
+       "axes": [
+        [
+         0.7971,
+         -0.5722,
+         -0.1931
+        ],
+        [
+         0.5219,
+         0.4918,
+         0.697
+        ],
+        [
+         -0.3038,
+         -0.6563,
+         0.6906
+        ]
+       ]
+      },
+      {
+       "id": "chain-D",
+       "label": "Potassium/sodium hyperpolarization-activated cyclic nucleotide-gated channel 1, chain D",
+       "entity": "1",
+       "across_nm": [
+        14.1,
+        6.8,
+        2.9
+       ],
+       "centre_nm": [
+        0.0,
+        -1.66,
+        0.29
+       ],
+       "axes": [
+        [
+         0.7973,
+         0.1932,
+         -0.5718
+        ],
+        [
+         -0.5211,
+         0.6982,
+         -0.4908
+        ],
+        [
+         0.3045,
+         0.6893,
+         0.6574
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 1,
+     "modelled": [
+      0.73,
+      0.73
+     ],
+     "beside": null,
+     "note": "the four HCN1 subunits",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb5u6o"
+     ],
+     "surface": {
+      "file": "shapes/animals.hcn1.json",
+      "of": "animals",
+      "entry": "5U6O",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 3732
+     }
+    }
+   },
+   "unit.U22": {
+    "found": {
+     "shape": "measured",
+     "entry": "6GYN",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.hcn4.json",
+     "whole": {
+      "across_nm": [
+       12.3,
+       9.6,
+       9.6
+      ],
+      "farthest_nm": [
+       10.7,
+       11.7,
+       11.7
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Potassium/sodium hyperpolarization-activated cyclic nucleotide-gated channel 4, chain A",
+       "entity": "1",
+       "across_nm": [
+        14.8,
+        6.9,
+        3.0
+       ],
+       "centre_nm": [
+        0.0,
+        0.12,
+        -1.73
+       ],
+       "axes": [
+        [
+         0.7934,
+         0.5021,
+         0.3442
+        ],
+        [
+         -0.5407,
+         0.3213,
+         0.7775
+        ],
+        [
+         0.2798,
+         -0.8029,
+         0.5263
+        ]
+       ]
+      },
+      {
+       "id": "chain-B",
+       "label": "Potassium/sodium hyperpolarization-activated cyclic nucleotide-gated channel 4, chain B",
+       "entity": "1",
+       "across_nm": [
+        14.8,
+        6.9,
+        3.0
+       ],
+       "centre_nm": [
+        0.0,
+        1.73,
+        0.12
+       ],
+       "axes": [
+        [
+         0.793,
+         -0.3445,
+         0.5024
+        ],
+        [
+         0.5411,
+         0.7773,
+         -0.321
+        ],
+        [
+         -0.2799,
+         0.5264,
+         0.8028
+        ]
+       ]
+      },
+      {
+       "id": "chain-C",
+       "label": "Potassium/sodium hyperpolarization-activated cyclic nucleotide-gated channel 4, chain C",
+       "entity": "1",
+       "across_nm": [
+        14.8,
+        6.9,
+        3.0
+       ],
+       "centre_nm": [
+        0.0,
+        -0.12,
+        1.73
+       ],
+       "axes": [
+        [
+         0.7933,
+         -0.5023,
+         -0.3441
+        ],
+        [
+         0.5406,
+         0.3212,
+         0.7776
+        ],
+        [
+         -0.28,
+         -0.8029,
+         0.5263
+        ]
+       ]
+      },
+      {
+       "id": "chain-D",
+       "label": "Potassium/sodium hyperpolarization-activated cyclic nucleotide-gated channel 4, chain D",
+       "entity": "1",
+       "across_nm": [
+        14.8,
+        6.9,
+        3.0
+       ],
+       "centre_nm": [
+        0.0,
+        -1.73,
+        -0.12
+       ],
+       "axes": [
+        [
+         0.7936,
+         0.3442,
+         -0.5018
+        ],
+        [
+         -0.5405,
+         0.7775,
+         -0.3215
+        ],
+        [
+         0.2795,
+         0.5263,
+         0.803
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 1,
+     "modelled": [
+      0.95,
+      0.95
+     ],
+     "beside": null,
+     "note": "the four HCN4 subunits",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb6gyn"
+     ],
+     "surface": {
+      "file": "shapes/animals.hcn4.json",
+      "of": "animals",
+      "entry": "6GYN",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 3900
+     }
+    }
+   },
+   "unit.U24": {
+    "found": {
+     "shape": "measured",
+     "entry": "8WE6",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.cav1-2.json",
+     "whole": {
+      "across_nm": [
+       23.3,
+       10.4,
+       7.5
+      ],
+      "farthest_nm": [
+       22.0,
+       12.2,
+       10.4
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Voltage-dependent L-type calcium channel subunit alpha-1C, chain A",
+       "entity": "1",
+       "across_nm": [
+        10.4,
+        9.2,
+        8.3
+       ],
+       "centre_nm": [
+        -1.97,
+        -1.11,
+        -0.16
+       ],
+       "axes": [
+        [
+         0.3492,
+         0.9349,
+         -0.0631
+        ],
+        [
+         0.9264,
+         -0.3546,
+         -0.1264
+        ],
+        [
+         -0.1406,
+         -0.0143,
+         -0.99
+        ]
+       ]
+      },
+      {
+       "id": "chain-D",
+       "label": "Voltage-dependent calcium channel subunit alpha-2/delta-1, chain D",
+       "entity": "2",
+       "across_nm": [
+        11.9,
+        7.5,
+        4.7
+       ],
+       "centre_nm": [
+        5.54,
+        0.81,
+        0.16
+       ],
+       "axes": [
+        [
+         0.8423,
+         -0.5281,
+         -0.108
+        ],
+        [
+         -0.2564,
+         -0.5687,
+         0.7816
+        ],
+        [
+         -0.4741,
+         -0.6306,
+         -0.6144
+        ]
+       ]
+      },
+      {
+       "id": "chain-C",
+       "label": "Voltage-dependent L-type calcium channel subunit beta-3, chain C",
+       "entity": "3",
+       "across_nm": [
+        8.7,
+        5.5,
+        4.2
+       ],
+       "centre_nm": [
+        -8.52,
+        2.01,
+        0.15
+       ],
+       "axes": [
+        [
+         0.8902,
+         0.3475,
+         0.2947
+        ],
+        [
+         -0.2296,
+         -0.2166,
+         0.9489
+        ],
+        [
+         0.3936,
+         -0.9123,
+         -0.113
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 3,
+     "modelled": [
+      0.572,
+      0.859
+     ],
+     "beside": null,
+     "note": "CaV1.2 with its α2δ and β subunits",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb8we6"
+     ],
+     "surface": {
+      "file": "shapes/animals.cav1-2.json",
+      "of": "animals",
+      "entry": "8WE6",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 3552
+     }
+    }
+   },
+   "unit.U25": {
+    "found": {
+     "shape": "measured",
+     "entry": "7UHG",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.cav1-3.json",
+     "whole": {
+      "across_nm": [
+       23.3,
+       10.4,
+       7.5
+      ],
+      "farthest_nm": [
+       22.5,
+       12.0,
+       10.6
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-C",
+       "label": "Voltage-dependent L-type calcium channel subunit beta-3, chain C",
+       "entity": "1",
+       "across_nm": [
+        8.7,
+        5.5,
+        4.3
+       ],
+       "centre_nm": [
+        -8.65,
+        1.91,
+        0.12
+       ],
+       "axes": [
+        [
+         0.8905,
+         0.4013,
+         0.2143
+        ],
+        [
+         -0.1666,
+         -0.1508,
+         0.9744
+        ],
+        [
+         0.4234,
+         -0.9034,
+         -0.0674
+        ]
+       ]
+      },
+      {
+       "id": "chain-A",
+       "label": "Voltage-dependent L-type calcium channel subunit alpha-1D, chain A",
+       "entity": "2",
+       "across_nm": [
+        10.6,
+        8.8,
+        8.4
+       ],
+       "centre_nm": [
+        -1.92,
+        -1.09,
+        -0.16
+       ],
+       "axes": [
+        [
+         0.4224,
+         0.9046,
+         -0.0582
+        ],
+        [
+         0.862,
+         -0.4207,
+         -0.2828
+        ],
+        [
+         -0.2803,
+         0.0693,
+         -0.9574
+        ]
+       ]
+      },
+      {
+       "id": "chain-D",
+       "label": "Voltage-dependent calcium channel subunit alpha-2/delta-1, chain D",
+       "entity": "3",
+       "across_nm": [
+        11.9,
+        7.5,
+        4.7
+       ],
+       "centre_nm": [
+        5.45,
+        0.77,
+        0.16
+       ],
+       "axes": [
+        [
+         0.8174,
+         -0.5665,
+         -0.1046
+        ],
+        [
+         -0.2849,
+         -0.5553,
+         0.7814
+        ],
+        [
+         -0.5007,
+         -0.6089,
+         -0.6153
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 3,
+     "modelled": [
+      0.569,
+      0.859
+     ],
+     "beside": null,
+     "note": "CaV1.3 with its α2δ and β subunits",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb7uhg"
+     ],
+     "surface": {
+      "file": "shapes/animals.cav1-3.json",
+      "of": "animals",
+      "entry": "7UHG",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 3472
+     }
+    }
+   },
+   "unit.U28": {
+    "found": {
+     "shape": "measured",
+     "entry": "8X90",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.cav2-1.json",
+     "whole": {
+      "across_nm": [
+       23.6,
+       10.6,
+       7.9
+      ],
+      "farthest_nm": [
+       22.8,
+       12.8,
+       11.8
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Voltage-dependent P/Q-type calcium channel subunit alpha-1A, chain A",
+       "entity": "1",
+       "across_nm": [
+        11.1,
+        9.7,
+        8.7
+       ],
+       "centre_nm": [
+        -2.01,
+        0.98,
+        0.23
+       ],
+       "axes": [
+        [
+         -0.5856,
+         0.7796,
+         -0.2221
+        ],
+        [
+         0.7112,
+         0.6256,
+         0.3206
+        ],
+        [
+         0.3889,
+         0.0298,
+         -0.9208
+        ]
+       ]
+      },
+      {
+       "id": "chain-B",
+       "label": "Voltage-dependent calcium channel subunit alpha-2/delta-1, chain B",
+       "entity": "2",
+       "across_nm": [
+        12.2,
+        7.6,
+        4.7
+       ],
+       "centre_nm": [
+        5.79,
+        -0.75,
+        -0.26
+       ],
+       "axes": [
+        [
+         0.7974,
+         0.5945,
+         0.1039
+        ],
+        [
+         0.3103,
+         -0.5516,
+         0.7742
+        ],
+        [
+         0.5176,
+         -0.5851,
+         -0.6244
+        ]
+       ]
+      },
+      {
+       "id": "chain-C",
+       "label": "Voltage-dependent L-type calcium channel subunit beta-3, chain C",
+       "entity": "3",
+       "across_nm": [
+        8.7,
+        5.6,
+        4.2
+       ],
+       "centre_nm": [
+        -8.57,
+        -2.03,
+        -0.23
+       ],
+       "axes": [
+        [
+         0.9124,
+         -0.309,
+         -0.2683
+        ],
+        [
+         0.2051,
+         -0.2221,
+         0.9532
+        ],
+        [
+         -0.3541,
+         -0.9248,
+         -0.1392
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 3,
+     "modelled": [
+      0.54,
+      0.865
+     ],
+     "beside": null,
+     "note": "CaV2.1 with its α2δ and β subunits",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb8x90"
+     ],
+     "surface": {
+      "file": "shapes/animals.cav2-1.json",
+      "of": "animals",
+      "entry": "8X90",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 3736
+     }
+    }
+   },
+   "unit.U29": {
+    "found": {
+     "shape": "measured",
+     "entry": "7MIY",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.cav2-2.json",
+     "whole": {
+      "across_nm": [
+       23.5,
+       10.3,
+       7.6
+      ],
+      "farthest_nm": [
+       22.7,
+       12.5,
+       11.3
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Voltage-dependent N-type calcium channel subunit alpha-1B, chain A",
+       "entity": "1",
+       "across_nm": [
+        10.4,
+        9.8,
+        8.4
+       ],
+       "centre_nm": [
+        -1.94,
+        -0.99,
+        -0.13
+       ],
+       "axes": [
+        [
+         0.1035,
+         0.994,
+         -0.0366
+        ],
+        [
+         0.9818,
+         -0.108,
+         -0.1562
+        ],
+        [
+         -0.1592,
+         -0.0198,
+         -0.987
+        ]
+       ]
+      },
+      {
+       "id": "chain-C",
+       "label": "Voltage-dependent L-type calcium channel subunit beta-3, chain C",
+       "entity": "2",
+       "across_nm": [
+        8.7,
+        5.6,
+        4.2
+       ],
+       "centre_nm": [
+        -8.63,
+        1.76,
+        0.09
+       ],
+       "axes": [
+        [
+         0.8877,
+         0.3793,
+         0.2609
+        ],
+        [
+         -0.2105,
+         -0.1695,
+         0.9628
+        ],
+        [
+         0.4094,
+         -0.9096,
+         -0.0707
+        ]
+       ]
+      },
+      {
+       "id": "chain-D",
+       "label": "Voltage-dependent calcium channel subunit alpha-2/delta-1, chain D",
+       "entity": "3",
+       "across_nm": [
+        11.9,
+        7.5,
+        4.7
+       ],
+       "centre_nm": [
+        5.69,
+        0.8,
+        0.16
+       ],
+       "axes": [
+        [
+         0.8128,
+         -0.572,
+         -0.1109
+        ],
+        [
+         -0.2731,
+         -0.5421,
+         0.7947
+        ],
+        [
+         -0.5146,
+         -0.6156,
+         -0.5969
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 3,
+     "modelled": [
+      0.567,
+      0.859
+     ],
+     "beside": null,
+     "note": "CaV2.2 with its α2δ and β subunits",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb7miy"
+     ],
+     "surface": {
+      "file": "shapes/animals.cav2-2.json",
+      "of": "animals",
+      "entry": "7MIY",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 3608
+     }
+    }
+   },
+   "unit.U30": {
+    "found": {
+     "shape": "measured",
+     "entry": "7XLQ",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.cav2-3.json",
+     "whole": {
+      "across_nm": [
+       20.7,
+       10.3,
+       7.9
+      ],
+      "farthest_nm": [
+       18.7,
+       12.3,
+       11.4
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Voltage-dependent R-type calcium channel subunit alpha-1E, chain A",
+       "entity": "1",
+       "across_nm": [
+        10.5,
+        9.1,
+        8.6
+       ],
+       "centre_nm": [
+        -2.66,
+        -0.75,
+        -0.19
+       ],
+       "axes": [
+        [
+         0.5353,
+         0.8331,
+         -0.1396
+        ],
+        [
+         0.6317,
+         -0.5045,
+         -0.5886
+        ],
+        [
+         -0.5608,
+         0.2269,
+         -0.7963
+        ]
+       ]
+      },
+      {
+       "id": "chain-D",
+       "label": "Voltage-dependent calcium channel subunit alpha-2/delta-1, chain D",
+       "entity": "2",
+       "across_nm": [
+        11.8,
+        7.5,
+        4.8
+       ],
+       "centre_nm": [
+        4.94,
+        0.54,
+        0.19
+       ],
+       "axes": [
+        [
+         0.7845,
+         -0.6165,
+         -0.0669
+        ],
+        [
+         -0.3136,
+         -0.4875,
+         0.8149
+        ],
+        [
+         -0.535,
+         -0.6183,
+         -0.5757
+        ]
+       ]
+      },
+      {
+       "id": "chain-B",
+       "label": "Voltage-dependent L-type calcium channel subunit beta-1, chain B",
+       "entity": "3",
+       "across_nm": [
+        5.3,
+        3.8,
+        3.0
+       ],
+       "centre_nm": [
+        -7.47,
+        3.09,
+        0.43
+       ],
+       "axes": [
+        [
+         0.7362,
+         -0.3254,
+         0.5934
+        ],
+        [
+         -0.4182,
+         0.4707,
+         0.7769
+        ],
+        [
+         -0.5321,
+         -0.8201,
+         0.2105
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 3,
+     "modelled": [
+      0.271,
+      0.887
+     ],
+     "beside": null,
+     "note": "CaV2.3 with its α2δ and β subunits",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb7xlq"
+     ],
+     "surface": {
+      "file": "shapes/animals.cav2-3.json",
+      "of": "animals",
+      "entry": "7XLQ",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 3428
+     }
+    }
+   },
+   "unit.U31": {
+    "found": {
+     "shape": "measured",
+     "entry": "6KZO",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.cav3-1.json",
+     "whole": {
+      "across_nm": [
+       9.5,
+       8.8,
+       6.9
+      ],
+      "farthest_nm": [
+       11.3,
+       10.3,
+       8.3
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Voltage-dependent T-type calcium channel subunit alpha-1G, chain A",
+       "entity": "1",
+       "across_nm": [
+        9.5,
+        8.8,
+        6.9
+       ],
+       "centre_nm": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "axes": [
+        [
+         1.0,
+         0.0,
+         0.0
+        ],
+        [
+         0.0,
+         1.0,
+         0.0
+        ],
+        [
+         0.0,
+         0.0,
+         1.0
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 1,
+     "modelled": [
+      0.428,
+      0.428
+     ],
+     "beside": null,
+     "note": "CaV3.1, its one chain",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb6kzo"
+     ],
+     "surface": {
+      "file": "shapes/animals.cav3-1.json",
+      "of": "animals",
+      "entry": "6KZO",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 1348
+     }
+    }
+   },
+   "unit.U32": {
+    "found": {
+     "shape": "measured",
+     "entry": "7WLI",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.cav3-3.json",
+     "whole": {
+      "across_nm": [
+       9.9,
+       8.8,
+       7.9
+      ],
+      "farthest_nm": [
+       11.8,
+       10.6,
+       9.8
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Voltage-dependent T-type calcium channel subunit alpha-1I, chain A",
+       "entity": "1",
+       "across_nm": [
+        9.9,
+        8.8,
+        7.9
+       ],
+       "centre_nm": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "axes": [
+        [
+         1.0,
+         0.0,
+         0.0
+        ],
+        [
+         0.0,
+         1.0,
+         0.0
+        ],
+        [
+         0.0,
+         0.0,
+         1.0
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 1,
+     "modelled": [
+      0.511,
+      0.511
+     ],
+     "beside": null,
+     "note": "CaV3.3, its one chain",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb7wli"
+     ],
+     "surface": {
+      "file": "shapes/animals.cav3-3.json",
+      "of": "animals",
+      "entry": "7WLI",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 1500
+     }
+    }
+   },
+   "unit.U40": {
+    "found": {
+     "shape": "measured",
+     "entry": "6A69",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.pmca.json",
+     "whole": {
+      "across_nm": [
+       16.7,
+       6.8,
+       5.3
+      ],
+      "farthest_nm": [
+       15.0,
+       7.7,
+       6.6
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Plasma membrane calcium-transporting ATPase 1, chain A",
+       "entity": "1",
+       "across_nm": [
+        14.4,
+        6.9,
+        4.8
+       ],
+       "centre_nm": [
+        0.82,
+        -0.11,
+        0.17
+       ],
+       "axes": [
+        [
+         0.9911,
+         0.061,
+         -0.1182
+        ],
+        [
+         -0.0379,
+         0.9813,
+         0.1885
+        ],
+        [
+         0.1275,
+         -0.1824,
+         0.9749
+        ]
+       ]
+      },
+      {
+       "id": "chain-B",
+       "label": "Neuroplastin, chain B",
+       "entity": "2",
+       "across_nm": [
+        9.0,
+        3.1,
+        2.5
+       ],
+       "centre_nm": [
+        -5.63,
+        0.79,
+        -1.15
+       ],
+       "axes": [
+        [
+         0.8657,
+         0.5005,
+         0.0077
+        ],
+        [
+         -0.3998,
+         0.7006,
+         -0.591
+        ],
+        [
+         -0.3012,
+         0.5085,
+         0.8066
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 2,
+     "modelled": [
+      0.45,
+      0.715
+     ],
+     "beside": null,
+     "note": "PMCA1 with neuroplastin",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb6a69"
+     ],
+     "surface": {
+      "file": "shapes/animals.pmca.json",
+      "of": "animals",
+      "entry": "6A69",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 1856
+     }
+    }
+   },
+   "unit.U42": {
+    "found": {
+     "shape": "measured",
+     "entry": "8SGJ",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.ncx.json",
+     "whole": {
+      "across_nm": [
+       15.7,
+       6.6,
+       5.2
+      ],
+      "farthest_nm": [
+       13.9,
+       7.6,
+       6.6
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Sodium/calcium exchanger 1, chain A",
+       "entity": "1",
+       "across_nm": [
+        15.7,
+        6.6,
+        5.2
+       ],
+       "centre_nm": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "axes": [
+        [
+         1.0,
+         0.0,
+         0.0
+        ],
+        [
+         0.0,
+         1.0,
+         0.0
+        ],
+        [
+         0.0,
+         0.0,
+         1.0
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 1,
+     "modelled": [
+      0.765,
+      0.765
+     ],
+     "beside": null,
+     "note": "NCX1, its one chain; the antibody fragment bound in the entry is left out of the measure",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb8sgj"
+     ],
+     "surface": {
+      "file": "shapes/animals.ncx.json",
+      "of": "animals",
+      "entry": "8SGJ",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 1252
+     }
+    }
+   },
+   "unit.U44": {
+    "found": {
+     "shape": "measured",
+     "entry": "6KKR",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.kcc.json",
+     "whole": {
+      "across_nm": [
+       10.0,
+       9.4,
+       5.0
+      ],
+      "farthest_nm": [
+       9.2,
+       9.0,
+       5.8
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Solute carrier family 12 member 4, chain A",
+       "entity": "1",
+       "across_nm": [
+        9.5,
+        4.9,
+        4.5
+       ],
+       "centre_nm": [
+        -1.98,
+        0.0,
+        0.06
+       ],
+       "axes": [
+        [
+         0.0944,
+         0.9868,
+         0.1317
+        ],
+        [
+         0.3837,
+         -0.1581,
+         0.9098
+        ],
+        [
+         0.9186,
+         -0.0354,
+         -0.3935
+        ]
+       ]
+      },
+      {
+       "id": "chain-B",
+       "label": "Solute carrier family 12 member 4, chain B",
+       "entity": "1",
+       "across_nm": [
+        9.5,
+        4.9,
+        4.5
+       ],
+       "centre_nm": [
+        1.98,
+        0.0,
+        -0.06
+       ],
+       "axes": [
+        [
+         -0.0949,
+         0.9867,
+         -0.1317
+        ],
+        [
+         0.3839,
+         0.1583,
+         0.9097
+        ],
+        [
+         0.9185,
+         0.0358,
+         -0.3938
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 1,
+     "modelled": [
+      0.49,
+      0.49
+     ],
+     "beside": null,
+     "note": "KCC1, a pair of two chains",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb6kkr"
+     ],
+     "surface": {
+      "file": "shapes/animals.kcc.json",
+      "of": "animals",
+      "entry": "6KKR",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 1580
+     }
+    }
+   }
+  },
+  "no_size": {
+   "unit.U04": "It names no single protein (a current of a cell, or two kinds of channel not told apart), and by the rule of the units' sizes no unit takes another's size: it stays a card (13 December 2026).",
+   "unit.U17": "It names no single protein (a current of a cell, or two kinds of channel not told apart), and by the rule of the units' sizes no unit takes another's size: it stays a card (13 December 2026).",
+   "unit.U26": "It names no single protein (a current of a cell, or two kinds of channel not told apart), and by the rule of the units' sizes no unit takes another's size: it stays a card (13 December 2026).",
+   "unit.U27": "It names no single protein (a current of a cell, or two kinds of channel not told apart), and by the rule of the units' sizes no unit takes another's size: it stays a card (13 December 2026).",
+   "unit.U33": "It names no single protein (a current of a cell, or two kinds of channel not told apart), and by the rule of the units' sizes no unit takes another's size: it stays a card (13 December 2026).",
+   "unit.U05": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
+   "unit.U08": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
+   "unit.U09": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
+   "unit.U10": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
+   "unit.U12": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
+   "unit.U14": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
+   "unit.U15": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
+   "unit.U16": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
+   "unit.U37": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
+   "unit.U38": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
+   "unit.U21": "The one entry of the Protein Data Bank over 100 kDa that holds the human protein it names is a chimera of two channels (a search by its UniProt accession on 13 December 2026; smaller entries were not looked for), so no size is taken from it. It stays a card."
+  }
+ },
+ "borrowed_sizes": {
+  "decided": "Decided 13 December 2026, by the owner (\"yes sure\"): the planarian's machines may be drawn at sizes borrowed from other organisms, each panel saying plainly which organism the size comes from. A machine the planarian's proteins make a candidate for by family may take the size of the best-characterised relative's structure; its panel names that organism and entry and says that the size is an approximation for this species, of which the Protein Data Bank holds no structure (the gathering's search by its taxon, 17 November 2026: 0 entries). Its proteins stay candidates by family: no chain or part of the relative's structure is joined to one of them.",
+  "before": "Until then (17 to 19 November 2026) only the ribosome, which every cell has, and the vault took a relative's size on the planarian's bench, with five units of the law inventory by the rule of the units' sizes; its other machines, candidates by family, were cards. The organelles' rule for a general figure (20 November 2026), by which a figure reaches a species only as far as its reference's own qualifier, stands as it was: this decision is of the bench's machines.",
+  "species": {
+   "planarian": {
+    "says": "An approximation for this species: the Protein Data Bank holds no structure of Schmidtea mediterranea (a search by its taxon on 17 November 2026 found none), so the size is that of a relative's structure, the organism and entry named here (decided 13 December 2026)."
    }
   }
  },
@@ -3769,6 +6631,54 @@
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-hslv/1G4B-assembly1.cif.gz"
   },
+  "catalogue:pdb25ii": {
+   "text": "Protein Data Bank entry 25II: Cryo-EM structure of human Nav1.6 in complex with Iota-Conotoxin RXIA. Electron microscopy, 2.5 Å; Homo sapiens (the chains measured), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/25II",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/25II.cif.gz"
+  },
+  "catalogue:pdb2c0b": {
+   "text": "Protein Data Bank entry 2C0B: Catalytic domain of E. coli RNase E in complex with 13-mer RNA. X-ray diffraction, 3.18 Å; its first biological assembly; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/2C0B",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "ecoli/wwpdb-degradosome-m/2C0B-assembly1.cif.gz"
+  },
+  "catalogue:pdb2j1n": {
+   "text": "Protein Data Bank entry 2J1N: osmoporin OmpC. X-ray diffraction, 2.0 Å; its first biological assembly; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/2J1N",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "ecoli/wwpdb-porin-m/2J1N-assembly1.cif.gz"
+  },
+  "catalogue:pdb2omf": {
+   "text": "Protein Data Bank entry 2OMF: OmpF porin. X-ray diffraction, 2.4 Å; its first biological assembly; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/2OMF",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "ecoli/wwpdb-porin-m/2OMF-assembly1.cif.gz"
+  },
+  "catalogue:pdb2wdq": {
+   "text": "Protein Data Bank entry 2WDQ: E. coli succinate:quinone oxidoreductase (SQR) with carboxin bound. X-ray diffraction, 2.4 Å; its first biological assembly; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/2WDQ",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "ecoli/wwpdb-complex-ii-g/2WDQ-assembly1.cif.gz"
+  },
+  "catalogue:pdb2xxa": {
+   "text": "Protein Data Bank entry 2XXA: The Crystal Structure of the Signal Recognition Particle (SRP) in Complex with its Receptor(SR). X-ray diffraction, 3.94 Å; its first biological assembly; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/2XXA",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "ecoli/wwpdb-signal-recognition-particle-g/2XXA-assembly1.cif.gz"
+  },
   "catalogue:pdb3lut": {
    "text": "Protein Data Bank entry 3LUT: A Structural Model for the Full-length Shaker Potassium Channel Kv1.2. X-ray diffraction, 2.9 Å; its first biological assembly; Rattus norvegicus, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/3LUT",
@@ -3785,6 +6695,46 @@
    "accessed": "2026-11-17",
    "saved": "planarian/wwpdb-innexin-channel/5H1R.cif.gz"
   },
+  "catalogue:pdb5u6o": {
+   "text": "Protein Data Bank entry 5U6O: Structure of the human HCN1 hyperpolarization-activated cyclic nucleotide-gated ion channel. Electron microscopy, 3.50 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/5U6O",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/5U6O.cif.gz"
+  },
+  "catalogue:pdb5xte": {
+   "text": "Protein Data Bank entry 5XTE: Cryo-EM structure of human respiratory complex III (cytochrome bc1 complex). Electron microscopy, 3.4 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/5XTE",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-complex-iii-g/5XTE.cif.gz"
+  },
+  "catalogue:pdb6a69": {
+   "text": "Protein Data Bank entry 6A69: Cryo-EM structure of a P-type ATPase. Electron microscopy, 4.11 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6A69",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/6A69.cif.gz"
+  },
+  "catalogue:pdb6c53": {
+   "text": "Protein Data Bank entry 6C53: Cryo-EM structure of the Type 1 pilus rod. Electron microscopy, 4.2 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6C53",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "ecoli/wwpdb-type-1-pilus-m/6C53.cif.gz"
+  },
+  "catalogue:pdb6d6q": {
+   "text": "Protein Data Bank entry 6D6Q: Human nuclear exosome-MTR4 RNA complex - overall reconstruction. Electron microscopy, 3.45 Å; Homo sapiens (the chains measured), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6D6Q",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-rna-exosome-g/6D6Q.cif.gz"
+  },
   "catalogue:pdb6dqj": {
    "text": "Protein Data Bank entry 6DQJ: Human type 3 1,4,5-inositol trisphosphate receptor in a ligand-free state. Electron microscopy, 3.49 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/6DQJ",
@@ -3800,6 +6750,46 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-rna-polymerase-g/6DRD.cif.gz"
+  },
+  "catalogue:pdb6ff7": {
+   "text": "Protein Data Bank entry 6FF7: human Bact spliceosome core structure. Electron microscopy, 4.5 Å; Homo sapiens (the chains measured), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6FF7",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-spliceosome-g/6FF7.cif.gz"
+  },
+  "catalogue:pdb6gyn": {
+   "text": "Protein Data Bank entry 6GYN: Structure of human HCN4 hyperpolarization-activated cyclic nucleotide-gated ion channel. Electron microscopy, 3.4 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6GYN",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/6GYN.cif.gz"
+  },
+  "catalogue:pdb6j8e": {
+   "text": "Protein Data Bank entry 6J8E: Human Nav1.2-beta2-KIIIA ternary complex. Electron microscopy, 3.0 Å; Homo sapiens (the chains measured), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6J8E",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/6J8E.cif.gz"
+  },
+  "catalogue:pdb6kkr": {
+   "text": "Protein Data Bank entry 6KKR: human KCC1 structure determined in KCl and detergent GDN. Electron microscopy, 2.9 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6KKR",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/6KKR.cif.gz"
+  },
+  "catalogue:pdb6kzo": {
+   "text": "Protein Data Bank entry 6KZO: membrane protein. Electron microscopy, 3.3 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6KZO",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/6KZO.cif.gz"
   },
   "catalogue:pdb6lle": {
    "text": "Protein Data Bank entry 6LLE: CryoEM structure of SERCA2b WT in E1-2Ca2+-AMPPCP state. Electron microscopy, 2.9 Å; Homo sapiens, by the entry's own source records.",
@@ -3833,6 +6823,14 @@
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-rna-polymerase/6P1K.cif.gz"
   },
+  "catalogue:pdb6s7o": {
+   "text": "Protein Data Bank entry 6S7O: Cryo-EM structure of human oligosaccharyltransferase complex OST-A. Electron microscopy, 3.5 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6S7O",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-oligosaccharyltransferase-g/6S7O.cif.gz"
+  },
   "catalogue:pdb6u5z": {
    "text": "Protein Data Bank entry 6U5Z: Cryo-EM structure of E. coli LonA S679A. Electron microscopy, 3.5 Å; Escherichia coli, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/6U5Z",
@@ -3840,6 +6838,22 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-lon/6U5Z.cif.gz"
+  },
+  "catalogue:pdb6wg3": {
+   "text": "Protein Data Bank entry 6WG3: Cryo-EM structure of human Cohesin-NIPBL-DNA complex. Electron microscopy, 5.3 Å; Homo sapiens (the chains measured), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6WG3",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-cohesin-g/6WG3.cif.gz"
+  },
+  "catalogue:pdb6wm2": {
+   "text": "Protein Data Bank entry 6WM2: Human V-ATPase in state 1 with SidK and ADP. Electron microscopy, 3.1 Å; Homo sapiens (the chains measured), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6WM2",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-v-atpase-g/6WM2.cif.gz"
   },
   "catalogue:pdb6xtx": {
    "text": "Protein Data Bank entry 6XTX: CryoEM structure of human CMG bound to ATPgammaS and DNA. Electron microscopy, 3.29 Å; Homo sapiens, by the entry's own source records.",
@@ -3865,6 +6879,38 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-sodium-pump/7E1Z.cif.gz"
   },
+  "catalogue:pdb7miy": {
+   "text": "Protein Data Bank entry 7MIY: Human N-type voltage-gated calcium channel Cav2.2 at 3.1 Angstrom resolution. Electron microscopy, 3.1 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7MIY",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/7MIY.cif.gz"
+  },
+  "catalogue:pdb7mr0": {
+   "text": "Protein Data Bank entry 7MR0: Cryo-EM structure of RecBCD with docked RecBNuc and flexible RecD. Electron microscopy, 3.7 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7MR0",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "ecoli/wwpdb-recbcd-g/7MR0.cif.gz"
+  },
+  "catalogue:pdb7n9z": {
+   "text": "Protein Data Bank entry 7N9Z: E. coli cytochrome bo3 in MSP nanodisc. Electron microscopy, 2.19 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7N9Z",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "ecoli/wwpdb-cytochrome-bo3-g/7N9Z.cif.gz"
+  },
+  "catalogue:pdb7nfx": {
+   "text": "Protein Data Bank entry 7NFX: Mammalian ribosome nascent chain complex with SRP and SRP receptor in early state A. Electron microscopy, 3.2 Å; Homo sapiens (the chains measured), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7NFX",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-signal-recognition-particle-g/7NFX.cif.gz"
+  },
   "catalogue:pdb7oba": {
    "text": "Protein Data Bank entry 7OBA: Cryo-EM structure of human RNA Polymerase I in complex with RRN3. Electron microscopy, 3.1 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/7OBA",
@@ -3872,6 +6918,14 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-rna-polymerase-i-g/7OBA.cif.gz"
+  },
+  "catalogue:pdb7phh": {
+   "text": "Protein Data Bank entry 7PHH: Human voltage-gated potassium channel Kv3.1 (apo condition). Electron microscopy, 3.2 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7PHH",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/7PHH.cif.gz"
   },
   "catalogue:pdb7qyb": {
    "text": "Protein Data Bank entry 7QYB: Proteasome-ZFAND5 Complex Z-C state. Electron microscopy, 4.1 Å; Homo sapiens, by the entry's own source records.",
@@ -3881,6 +6935,62 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-proteasome-g/7QYB.cif.gz"
   },
+  "catalogue:pdb7ssx": {
+   "text": "Protein Data Bank entry 7SSX: Structure of human Kv1.3. Electron microscopy, 2.89 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7SSX",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/7SSX.cif.gz"
+  },
+  "catalogue:pdb7uhg": {
+   "text": "Protein Data Bank entry 7UHG: Human L-type voltage-gated calcium channel Cav1.3 at 3.0 Angstrom resolution. Electron microscopy, 3.0 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7UHG",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/7UHG.cif.gz"
+  },
+  "catalogue:pdb7vby": {
+   "text": "Protein Data Bank entry 7VBY: Tom core complex with Tom20 and Tom22 subunits. Electron microscopy, 2.54 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7VBY",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-tom-complex-g/7VBY.cif.gz"
+  },
+  "catalogue:pdb7vhp": {
+   "text": "Protein Data Bank entry 7VHP: Structural insights into the membrane microdomain organization by SPFH family proteins. Electron microscopy, 3.27 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7VHP",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "ecoli/wwpdb-ftsh-g/7VHP.cif.gz"
+  },
+  "catalogue:pdb7w77": {
+   "text": "Protein Data Bank entry 7W77: cryo-EM structure of human NaV1.3/beta1/beta2-bulleyaconitineA. Electron microscopy, 3.3 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7W77",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/7W77.cif.gz"
+  },
+  "catalogue:pdb7wli": {
+   "text": "Protein Data Bank entry 7WLI: CryoEM structure of human low-voltage activated T-type calcium channel CaV3.3 (apo). Electron microscopy, 3.3 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7WLI",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/7WLI.cif.gz"
+  },
+  "catalogue:pdb7xlq": {
+   "text": "Protein Data Bank entry 7XLQ: Structure of human R-type voltage-gated CaV2.3-alpha2/delta1-beta1 channel complex in the ligand-free (apo) state. Electron microscopy, 3.1 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7XLQ",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/7XLQ.cif.gz"
+  },
   "catalogue:pdb7z22": {
    "text": "Protein Data Bank entry 7Z22: Connexin43 gap junction channel structure in nanodisc. Electron microscopy, 2.95 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/7Z22",
@@ -3888,6 +6998,46 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-gap-junction-cx43/7Z22.cif.gz"
+  },
+  "catalogue:pdb7z7s": {
+   "text": "Protein Data Bank entry 7Z7S: Complex I from E. coli, LMNG-purified, under Turnover at pH 6, Closed state. Electron microscopy, 2.4 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7Z7S",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "ecoli/wwpdb-complex-i-g/7Z7S.cif.gz"
+  },
+  "catalogue:pdb8bkz": {
+   "text": "Protein Data Bank entry 8BKZ: GroEL:GroES-ATP complex under continuous turnover conditions. Electron microscopy, 2.3 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8BKZ",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "ecoli/wwpdb-chaperonin-g/8BKZ.cif.gz"
+  },
+  "catalogue:pdb8c5v": {
+   "text": "Protein Data Bank entry 8C5V: Chemotaxis core signalling unit from E protein lysed E. coli cells. Electron microscopy, 12.0 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8C5V",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "ecoli/wwpdb-chemoreceptor-array-g/8C5V.cif.gz"
+  },
+  "catalogue:pdb8dnv": {
+   "text": "Protein Data Bank entry 8DNV: Cryo-EM structure of the human Sec61 complex in a partially-open apo state (Class 1). Electron microscopy, 3.03 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8DNV",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-protein-translocon-g/8DNV.cif.gz"
+  },
+  "catalogue:pdb8e91": {
+   "text": "Protein Data Bank entry 8E91: Cryo-EM structure of substrate-free ClpX.ClpP. Electron microscopy, 2.57 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8E91",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "ecoli/wwpdb-clpxp-g/8E91.cif.gz"
   },
   "catalogue:pdb8h9t": {
    "text": "Protein Data Bank entry 8H9T: Human ATP synthase state 2 (combined). Electron microscopy, 2.77 Å; Homo sapiens, by the entry's own source records.",
@@ -3897,6 +7047,54 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-atp-synthase-g/8H9T.cif.gz"
   },
+  "catalogue:pdb8j0n": {
+   "text": "Protein Data Bank entry 8J0N: cryo-EM structure of human EMC. Electron microscopy, 3.47 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8J0N",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-emc-g/8J0N.cif.gz"
+  },
+  "catalogue:pdb8s0d": {
+   "text": "Protein Data Bank entry 8S0D: H. sapiens MCM bound to double stranded DNA and ORC1-6. Electron microscopy, 3.6 Å; Homo sapiens (the chains measured), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8S0D",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-origin-recognition-complex-g/8S0D.cif.gz"
+  },
+  "catalogue:pdb8sgj": {
+   "text": "Protein Data Bank entry 8SGJ: Cryo-EM structure of human NCX1 in apo inactivated state. Electron microscopy, 3.1 Å; Homo sapiens (the chains measured), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8SGJ",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/8SGJ.cif.gz"
+  },
+  "catalogue:pdb8tqw": {
+   "text": "Protein Data Bank entry 8TQW: Structure of human transcriptional Mediator complex. Electron microscopy, 8.2 Å; Homo sapiens (the chains measured), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8TQW",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-mediator-g/8TQW.cif.gz"
+  },
+  "catalogue:pdb8we6": {
+   "text": "Protein Data Bank entry 8WE6: Human L-type voltage-gated calcium channel Cav1.2 at 2.9 Angstrom resolution. Electron microscopy, 2.9 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8WE6",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/8WE6.cif.gz"
+  },
+  "catalogue:pdb8x90": {
+   "text": "Protein Data Bank entry 8X90: P/Q type calcium channel. Electron microscopy, 2.95 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8X90",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/8X90.cif.gz"
+  },
   "catalogue:pdb8yop": {
    "text": "Protein Data Bank entry 8YOP: Cryo-EM structure of the human 80S ribosome with 4 um Tigecycline. Electron microscopy, 2.2 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/8YOP",
@@ -3904,6 +7102,46 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-ribosome-80s-b/8YOP.cif.gz"
+  },
+  "catalogue:pdb9b7j": {
+   "text": "Protein Data Bank entry 9B7J: Cryo-EM structure of human dynactin complex bound to Chlamydia effector Dre1. Electron microscopy, 3.49 Å; Homo sapiens (the chains measured), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9B7J",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-dynactin-g/9B7J.cif.gz"
+  },
+  "catalogue:pdb9bly": {
+   "text": "Protein Data Bank entry 9BLY: Composite structure of full-length human dynein-1 in phi-particle conformation. Electron microscopy, 3.5 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9BLY",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-cytoplasmic-dynein-g/9BLY.cif.gz"
+  },
+  "catalogue:pdb9dzz": {
+   "text": "Protein Data Bank entry 9DZZ: Cryo-EM structure of a TatBC complex from Escherichia coli. Electron microscopy, 3.1 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9DZZ",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "ecoli/wwpdb-tat-translocase-g/9DZZ.cif.gz"
+  },
+  "catalogue:pdb9ga4": {
+   "text": "Protein Data Bank entry 9GA4: MtUvrA2UvrB2 bound to damaged oligonucleotide. Electron microscopy, 3.7 Å; its proteins of Mycobacterium tuberculosis, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9GA4",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "ecoli/wwpdb-uvrabc-m/9GA4.cif.gz"
+  },
+  "catalogue:pdb9h89": {
+   "text": "Protein Data Bank entry 9H89: BAM-hinge (LVPR) suppressor (T434A). Electron microscopy, 4.0 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9H89",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "ecoli/wwpdb-bam-complex-g/9H89.cif.gz"
   },
   "catalogue:pdb9i4i": {
    "text": "Protein Data Bank entry 9I4I: High resolution Cryo-EM structure of human complex I in mitochondria. Electron microscopy, 2.63 Å; Homo sapiens, by the entry's own source records.",
@@ -3913,6 +7151,22 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-complex-i-g/9I4I.cif.gz"
   },
+  "catalogue:pdb9i7u": {
+   "text": "Protein Data Bank entry 9I7U: Cryo-EM structure of NDUFA4 bound complex IV within the respirasome complex. Electron microscopy, 3.15 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9I7U",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-complex-iv-g/9I7U.cif.gz"
+  },
+  "catalogue:pdb9kc4": {
+   "text": "Protein Data Bank entry 9KC4: The Cryo-EM structure of human succinate dehydrogenase in complex with Benzovindiflupyr. Electron microscopy, 2.65 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9KC4",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-complex-ii-g/9KC4.cif.gz"
+  },
   "catalogue:pdb9mxv": {
    "text": "Protein Data Bank entry 9MXV: Human Vault Cage in complex with ADP. Electron microscopy, 2.68 Å; its first biological assembly; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/9MXV",
@@ -3920,6 +7174,22 @@
    "class": "permissive",
    "accessed": "2026-11-19",
    "saved": "vault/wwpdb-vault-9mxv-e1/9MXV-assembly1.cif.gz"
+  },
+  "catalogue:pdb9o10": {
+   "text": "Protein Data Bank entry 9O10: Kv2.1 with voltage sensor in the up conformation under high potassium. Electron microscopy, 3 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9O10",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "planarian/wwpdb-units-m/9O10.cif.gz"
+  },
+  "catalogue:pdb9oyh": {
+   "text": "Protein Data Bank entry 9OYH: Structure of the E. coli clamp loader DnaX-complex loading beta-clamp onto 10-nt gapped DNA in state 1 the DNA recognition state. Electron microscopy, 2.54 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9OYH",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "ecoli/wwpdb-dna-polymerase-iii-g/9OYH.cif.gz"
   },
   "catalogue:pdb9rbf": {
    "text": "Protein Data Bank entry 9RBF: Structure of a stalled E. coli 70S RNC-NuoK-86 in complex with the membrane protein insertase SecYEG-YidC. Electron microscopy, 2.44 Å; Escherichia coli, by the entry's own source records.",
@@ -3929,6 +7199,14 @@
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-translocon/9RBF.cif.gz"
   },
+  "catalogue:pdb9s72": {
+   "text": "Protein Data Bank entry 9S72: Human CCT in Closed Conformation. Electron microscopy, 2.71 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9S72",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-cct-g/9S72.cif.gz"
+  },
   "catalogue:pdb9s7c": {
    "text": "Protein Data Bank entry 9S7C: Structure of human mitochondrial COX1-translating ribosome nascent chain complex with tRNAs in initial hybrid state (H1). Electron microscopy, 3.2 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/9S7C",
@@ -3937,9 +7215,48 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-mitochondrial-ribosome-g/9S7C.cif.gz"
   },
+  "catalogue:pdb9tsz": {
+   "text": "Protein Data Bank entry 9TSZ: Human condensin II bound to ADP-BeF3 in autoinhibited conformation. Electron microscopy, 4.6 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9TSZ",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-condensin-g/9TSZ.cif.gz"
+  },
+  "catalogue:pdb9wsd": {
+   "text": "Protein Data Bank entry 9WSD: Cryo-EM structure of Escherichia coli FtsZ Filaments. Electron microscopy, 4.0 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9WSD",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13",
+   "saved": "ecoli/wwpdb-ftsz-m/9WSD.cif.gz"
+  },
+  "catalogue:pdb9wv1": {
+   "text": "Protein Data Bank entry 9WV1: Human TIM22 complex wtih substrate GGC1-sfGFP. Electron microscopy, 3.1 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9WV1",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-tim22-g/9WV1.cif.gz"
+  },
+  "catalogue:pdb9z4q": {
+   "text": "Protein Data Bank entry 9Z4Q: Cryo-EM structure of human nonmuscle myosin-2B, Class 3. Electron microscopy, 4.1 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9Z4Q",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "human/wwpdb-myosin-ii-g/9Z4Q.cif.gz"
+  },
   "ecoli:dvoriashyna2021": {
    "text": "Dvoriashyna M, Lauga E (2021) Hydrodynamics and direction change of tumbling bacteria. PloS one 16:e0254551.",
    "doi": "10.1371/journal.pone.0254551",
+   "licence": "CC BY",
+   "class": "permissive",
+   "accessed": "2026-11-15"
+  },
+  "ecoli:jahnke2016": {
+   "text": "Jahnke JP, Terrell JL, Smith AM, Cheng X, Stratis-Cullum DN (2016) Influences of Adhesion Variability on the \"Living\" Dynamics of Filamentous Bacteria in Microfluidic Channels. Molecules (Basel, Switzerland) 21:E985.",
+   "doi": "10.3390/molecules21080985",
    "licence": "CC BY",
    "class": "permissive",
    "accessed": "2026-11-15"
@@ -4049,18 +7366,6 @@
    "licence": "CC0 1.0",
    "class": "permissive"
   },
-  "gathered:ecoli:pdb2wdq": {
-   "text": "Protein Data Bank entry 2WDQ: E. coli succinate:quinone oxidoreductase (SQR) with carboxin bound. X-ray diffraction, 2.4 Å.",
-   "url": "https://www.rcsb.org/structure/2WDQ",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:ecoli:pdb2xxa": {
-   "text": "Protein Data Bank entry 2XXA: The Crystal Structure of the Signal Recognition Particle (SRP) in Complex with its Receptor(SR). X-ray diffraction, 3.94 Å.",
-   "url": "https://www.rcsb.org/structure/2XXA",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
   "gathered:ecoli:pdb6bu8": {
    "text": "Protein Data Bank entry 6BU8: 70S ribosome with S1 domains 1 and 2 (Class 1). Electron microscopy, 3.5 Å.",
    "url": "https://www.rcsb.org/structure/6BU8",
@@ -4079,69 +7384,9 @@
    "licence": "CC0 1.0",
    "class": "permissive"
   },
-  "gathered:ecoli:pdb7mr0": {
-   "text": "Protein Data Bank entry 7MR0: Cryo-EM structure of RecBCD with docked RecBNuc and flexible RecD. Electron microscopy, 3.7 Å.",
-   "url": "https://www.rcsb.org/structure/7MR0",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:ecoli:pdb7n9z": {
-   "text": "Protein Data Bank entry 7N9Z: E. coli cytochrome bo3 in MSP nanodisc. Electron microscopy, 2.19 Å.",
-   "url": "https://www.rcsb.org/structure/7N9Z",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:ecoli:pdb7vhp": {
-   "text": "Protein Data Bank entry 7VHP: Structural insights into the membrane microdomain organization by SPFH family proteins. Electron microscopy, 3.27 Å.",
-   "url": "https://www.rcsb.org/structure/7VHP",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
   "gathered:ecoli:pdb7vhq": {
    "text": "Protein Data Bank entry 7VHQ: Structural insights into the membrane microdomain organization by SPFH family proteins. Electron microscopy, 3.27 Å.",
    "url": "https://www.rcsb.org/structure/7VHQ",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:ecoli:pdb7z7s": {
-   "text": "Protein Data Bank entry 7Z7S: Complex I from E. coli, LMNG-purified, under Turnover at pH 6, Closed state. Electron microscopy, 2.4 Å.",
-   "url": "https://www.rcsb.org/structure/7Z7S",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:ecoli:pdb8bkz": {
-   "text": "Protein Data Bank entry 8BKZ: GroEL:GroES-ATP complex under continuous turnover conditions. Electron microscopy, 2.3 Å.",
-   "url": "https://www.rcsb.org/structure/8BKZ",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:ecoli:pdb8c5v": {
-   "text": "Protein Data Bank entry 8C5V: Chemotaxis core signalling unit from E protein lysed E. coli cells. Electron microscopy, 12.0 Å.",
-   "url": "https://www.rcsb.org/structure/8C5V",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:ecoli:pdb8e91": {
-   "text": "Protein Data Bank entry 8E91: Cryo-EM structure of substrate-free ClpX.ClpP. Electron microscopy, 2.57 Å.",
-   "url": "https://www.rcsb.org/structure/8E91",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:ecoli:pdb9dzz": {
-   "text": "Protein Data Bank entry 9DZZ: Cryo-EM structure of a TatBC complex from Escherichia coli. Electron microscopy, 3.1 Å.",
-   "url": "https://www.rcsb.org/structure/9DZZ",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:ecoli:pdb9h89": {
-   "text": "Protein Data Bank entry 9H89: BAM-hinge (LVPR) suppressor (T434A). Electron microscopy, 4.0 Å.",
-   "url": "https://www.rcsb.org/structure/9H89",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:ecoli:pdb9oyh": {
-   "text": "Protein Data Bank entry 9OYH: Structure of the E. coli clamp loader DnaX-complex loading beta-clamp onto 10-nt gapped DNA in state 1 the DNA recognition state. Electron microscopy, 2.54 Å.",
-   "url": "https://www.rcsb.org/structure/9OYH",
    "licence": "CC0 1.0",
    "class": "permissive"
   },
@@ -4268,135 +7513,15 @@
    "licence": "CC0 1.0",
    "class": "permissive"
   },
-  "gathered:human:pdb5xte": {
-   "text": "Protein Data Bank entry 5XTE: Cryo-EM structure of human respiratory complex III (cytochrome bc1 complex). Electron microscopy, 3.4 Å.",
-   "url": "https://www.rcsb.org/structure/5XTE",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb6d6q": {
-   "text": "Protein Data Bank entry 6D6Q: Human nuclear exosome-MTR4 RNA complex - overall reconstruction. Electron microscopy, 3.45 Å.",
-   "url": "https://www.rcsb.org/structure/6D6Q",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb6ff7": {
-   "text": "Protein Data Bank entry 6FF7: human Bact spliceosome core structure. Electron microscopy, 4.5 Å.",
-   "url": "https://www.rcsb.org/structure/6FF7",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb6s7o": {
-   "text": "Protein Data Bank entry 6S7O: Cryo-EM structure of human oligosaccharyltransferase complex OST-A. Electron microscopy, 3.5 Å.",
-   "url": "https://www.rcsb.org/structure/6S7O",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb6wg3": {
-   "text": "Protein Data Bank entry 6WG3: Cryo-EM structure of human Cohesin-NIPBL-DNA complex. Electron microscopy, 5.3 Å.",
-   "url": "https://www.rcsb.org/structure/6WG3",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb6wm2": {
-   "text": "Protein Data Bank entry 6WM2: Human V-ATPase in state 1 with SidK and ADP. Electron microscopy, 3.1 Å.",
-   "url": "https://www.rcsb.org/structure/6WM2",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb7nfx": {
-   "text": "Protein Data Bank entry 7NFX: Mammalian ribosome nascent chain complex with SRP and SRP receptor in early state A. Electron microscopy, 3.2 Å.",
-   "url": "https://www.rcsb.org/structure/7NFX",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb7vby": {
-   "text": "Protein Data Bank entry 7VBY: Tom core complex with Tom20 and Tom22 subunits.. Electron microscopy, 2.54 Å.",
-   "url": "https://www.rcsb.org/structure/7VBY",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb8dnv": {
-   "text": "Protein Data Bank entry 8DNV: Cryo-EM structure of the human Sec61 complex in a partially-open apo state (Class 1). Electron microscopy, 3.03 Å.",
-   "url": "https://www.rcsb.org/structure/8DNV",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
   "gathered:human:pdb8j07": {
    "text": "Protein Data Bank entry 8J07: 96nm repeat of human respiratory doublet microtubule and associated axonemal complexes. Electron microscopy, 4.1 Å.",
    "url": "https://www.rcsb.org/structure/8J07",
    "licence": "CC0 1.0",
    "class": "permissive"
   },
-  "gathered:human:pdb8j0n": {
-   "text": "Protein Data Bank entry 8J0N: cryo-EM structure of human EMC. Electron microscopy, 3.47 Å.",
-   "url": "https://www.rcsb.org/structure/8J0N",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb8s0d": {
-   "text": "Protein Data Bank entry 8S0D: H. sapiens MCM bound to double stranded DNA and ORC1-6. Electron microscopy, 3.6 Å.",
-   "url": "https://www.rcsb.org/structure/8S0D",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb8tqw": {
-   "text": "Protein Data Bank entry 8TQW: Structure of human transcriptional Mediator complex. Electron microscopy, 8.2 Å.",
-   "url": "https://www.rcsb.org/structure/8TQW",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
   "gathered:human:pdb9aav": {
    "text": "Protein Data Bank entry 9AAV: Integrative structure of the human nuclear pore complex nuclear basket. RCSB's record of the entry gives no experimental method and no resolution.",
    "url": "https://www.rcsb.org/structure/9AAV",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb9b7j": {
-   "text": "Protein Data Bank entry 9B7J: Cryo-EM structure of human dynactin complex bound to Chlamydia effector Dre1. Electron microscopy, 3.49 Å.",
-   "url": "https://www.rcsb.org/structure/9B7J",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb9bly": {
-   "text": "Protein Data Bank entry 9BLY: Composite structure of full-length human dynein-1 in phi-particle conformation. Electron microscopy, 3.5 Å.",
-   "url": "https://www.rcsb.org/structure/9BLY",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb9i7u": {
-   "text": "Protein Data Bank entry 9I7U: Cryo-EM structure of NDUFA4 bound complex IV within the respirasome complex. Electron microscopy, 3.15 Å.",
-   "url": "https://www.rcsb.org/structure/9I7U",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb9kc4": {
-   "text": "Protein Data Bank entry 9KC4: The Cryo-EM structure of human succinate dehydrogenase in complex with Benzovindiflupyr. Electron microscopy, 2.65 Å.",
-   "url": "https://www.rcsb.org/structure/9KC4",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb9s72": {
-   "text": "Protein Data Bank entry 9S72: Human CCT in Closed Conformation. Electron microscopy, 2.71 Å.",
-   "url": "https://www.rcsb.org/structure/9S72",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb9tsz": {
-   "text": "Protein Data Bank entry 9TSZ: Human condensin II bound to ADP-BeF3 in autoinhibited conformation. Electron microscopy, 4.6 Å.",
-   "url": "https://www.rcsb.org/structure/9TSZ",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb9wv1": {
-   "text": "Protein Data Bank entry 9WV1: Human TIM22 complex wtih substrate GGC1-sfGFP. Electron microscopy, 3.1 Å.",
-   "url": "https://www.rcsb.org/structure/9WV1",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:human:pdb9z4q": {
-   "text": "Protein Data Bank entry 9Z4Q: Cryo-EM structure of human nonmuscle myosin-2B, Class 3. Electron microscopy, 4.1 Å.",
-   "url": "https://www.rcsb.org/structure/9Z4Q",
    "licence": "CC0 1.0",
    "class": "permissive"
   },
@@ -5200,7 +8325,7 @@
   },
   "ecoli": {
    "file": "catalogue/ecoli.json",
-   "machines": 21
+   "machines": 24
   },
   "human": {
    "file": "catalogue/human.json",

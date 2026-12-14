@@ -217,6 +217,20 @@ fifteen files under `src/` changed (none added, removed or renamed): the host's 
 fix and the replay's recorder, which is not a declared piece. Its rename map is the same as the
 11 December one's.
 
+The 14 December refresh uses clean main revision `6c43294ddd3bea7546c95227ff7fa4fbc21b6987`, after
+D500 to D505. Its export lists 75 laws, six kinds, 38 operators and 14 active models: one operator
+was added, `cells.operator.cell_growth@1` (D503), which the composite model now lists among its
+rows. The continuum field exchange's entry owns two more state fields, the increment form's
+`field_amount_increment_fmol` and `field_stage_in_increment_fmol` (FR-84's Phase 2d, D502); the
+osmotic water operator reads `membrane_area` as it now stands rather than as fixed (D502); the
+shared-inventory reactions read `active` as it now stands and at the step's end; and the
+membrane insertion and trafficking operators' rates are given in m2/s where they were given in s.
+Four declaration lines moved (the exchange, osmotic water, liquid routing and the reactions). Three
+engine files are new: `src/cells/operators/cell_growth.py` (its operator's part),
+`src/cells/numerics/buffered_volume_gauge.py` (the map's other numerics) and
+`src/cells/records/continuum_replay.py` (the spatial replay recorder's part). Its rename map is the
+same as the 12 December one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.

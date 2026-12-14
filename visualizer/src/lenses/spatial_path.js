@@ -498,7 +498,7 @@ export function pathLegend(view) {
   const run = view.arms[0].run, label = partLabel(run, paths.entity), colouring = view.colouring;
   const track = colouring ? run.tracks.get(colouring.trackId) : null, coloured = Boolean(track && [...paths.trails.values()].some((held) => held.trail?.valued?.trackId === track.id));
   return {
-    items: [{ label: `The path of ${label}: its saved places, joined`, swatch: "sp-path", passive: true }],
+    items: [{ label: `The path of ${label}: its saved places, joined`, swatch: "sp-path", passive: true, held: true }], // held in view (legend.js)
     // The quantity's name, with the member's where one member of it colours the path.
     stays: [`The path is the run's saved places of ${label}, joined straight from each to the next.`, ...(coloured ? [`Its colour is the recorded ${track.members && colouring.member ? `${track.label}: ${colouring.member.label}` : track.label} where the body then was.`] : [])],
     coloured: coloured ? "Each stretch of the path takes the colour of the value at the saved place it ends at, read at that place's time by the quantity's own rule, and is grey where no value stands there." : null,

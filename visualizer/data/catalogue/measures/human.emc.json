@@ -1,0 +1,849 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "8J0N": {
+   "entry": "8J0N",
+   "title": "cryo-EM structure of human EMC",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.47",
+   "left_out": [],
+   "whole": {
+    "atoms": 18358,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     24.2,
+     9.3,
+     7.2
+    ],
+    "farthest_nm": [
+     21.0,
+     11.3,
+     8.2
+    ],
+    "middle_98_percent_nm": [
+     18.7,
+     9.0,
+     6.6
+    ],
+    "radius_of_gyration_nm": 6.03
+   },
+   "parts": {
+    "EMC1": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 7544,
+     "centre_nm": [
+      -4.52,
+      -0.59,
+      0.28
+     ],
+     "axes": [
+      [
+       0.9068,
+       0.4191,
+       0.0447
+      ],
+      [
+       -0.4009,
+       0.8905,
+       -0.2153
+      ],
+      [
+       -0.1301,
+       0.1773,
+       0.9755
+      ]
+     ],
+     "across_nm": [
+      12.7,
+      7.8,
+      6.6
+     ],
+     "farthest_nm": [
+      13.6,
+      9.3,
+      7.4
+     ],
+     "radius_of_gyration_nm": 3.65
+    },
+    "EMC2": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 2438,
+     "centre_nm": [
+      6.37,
+      -0.7,
+      -0.17
+     ],
+     "axes": [
+      [
+       0.5244,
+       0.7381,
+       0.4246
+      ],
+      [
+       -0.3013,
+       -0.3056,
+       0.9032
+      ],
+      [
+       0.7964,
+       -0.6016,
+       0.0622
+      ]
+     ],
+     "across_nm": [
+      9.2,
+      5.9,
+      3.2
+     ],
+     "farthest_nm": [
+      7.8,
+      6.4,
+      3.7
+     ],
+     "radius_of_gyration_nm": 2.55
+    },
+    "EMC3": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 1976,
+     "centre_nm": [
+      3.31,
+      0.53,
+      -1.03
+     ],
+     "axes": [
+      [
+       0.9788,
+       0.1798,
+       -0.098
+      ],
+      [
+       0.1181,
+       -0.1042,
+       0.9875
+      ],
+      [
+       0.1674,
+       -0.9782,
+       -0.1232
+      ]
+     ],
+     "across_nm": [
+      12.1,
+      6.2,
+      4.1
+     ],
+     "farthest_nm": [
+      9.0,
+      7.1,
+      5.1
+     ],
+     "radius_of_gyration_nm": 3.18
+    },
+    "EMC4": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 1222,
+     "centre_nm": [
+      2.8,
+      2.32,
+      -1.04
+     ],
+     "axes": [
+      [
+       0.9891,
+       -0.0938,
+       -0.1134
+      ],
+      [
+       0.0359,
+       -0.594,
+       0.8037
+      ],
+      [
+       -0.1427,
+       -0.799,
+       -0.5841
+      ]
+     ],
+     "across_nm": [
+      15.0,
+      5.4,
+      3.7
+     ],
+     "farthest_nm": [
+      15.3,
+      5.7,
+      4.5
+     ],
+     "radius_of_gyration_nm": 3.66
+    },
+    "MMGT1": {
+     "by": "entities",
+     "ids": [
+      "5"
+     ],
+     "atoms": 817,
+     "centre_nm": [
+      3.02,
+      -0.49,
+      1.15
+     ],
+     "axes": [
+      [
+       0.9248,
+       -0.2303,
+       -0.3028
+      ],
+      [
+       0.2689,
+       0.9588,
+       0.092
+      ],
+      [
+       0.2691,
+       -0.1665,
+       0.9486
+      ]
+     ],
+     "across_nm": [
+      13.5,
+      3.7,
+      2.3
+     ],
+     "farthest_nm": [
+      10.3,
+      4.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 3.18
+    },
+    "EMC6": {
+     "by": "entities",
+     "ids": [
+      "6"
+     ],
+     "atoms": 781,
+     "centre_nm": [
+      2.31,
+      0.95,
+      0.87
+     ],
+     "axes": [
+      [
+       0.9861,
+       0.166,
+       -0.0079
+      ],
+      [
+       -0.0926,
+       0.5888,
+       0.8029
+      ],
+      [
+       0.1379,
+       -0.791,
+       0.596
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      2.8,
+      2.2
+     ],
+     "farthest_nm": [
+      6.4,
+      3.1,
+      2.5
+     ],
+     "radius_of_gyration_nm": 1.69
+    },
+    "EMC7": {
+     "by": "entities",
+     "ids": [
+      "7"
+     ],
+     "atoms": 875,
+     "centre_nm": [
+      -4.77,
+      -0.28,
+      -2.7
+     ],
+     "axes": [
+      [
+       0.7278,
+       -0.6539,
+       0.2068
+      ],
+      [
+       0.6858,
+       0.6939,
+       -0.2196
+      ],
+      [
+       0.0001,
+       0.3016,
+       0.9534
+      ]
+     ],
+     "across_nm": [
+      5.2,
+      3.7,
+      2.7
+     ],
+     "farthest_nm": [
+      6.0,
+      3.9,
+      3.1
+     ],
+     "radius_of_gyration_nm": 1.55
+    },
+    "EMC8": {
+     "by": "entities",
+     "ids": [
+      "8"
+     ],
+     "atoms": 1559,
+     "centre_nm": [
+      8.35,
+      -1.65,
+      0.88
+     ],
+     "axes": [
+      [
+       0.7494,
+       0.4232,
+       -0.5091
+      ],
+      [
+       -0.3086,
+       0.9037,
+       0.297
+      ],
+      [
+       0.5858,
+       -0.0655,
+       0.8078
+      ]
+     ],
+     "across_nm": [
+      4.6,
+      4.3,
+      3.7
+     ],
+     "farthest_nm": [
+      5.1,
+      4.3,
+      4.4
+     ],
+     "radius_of_gyration_nm": 1.63
+    },
+    "EMC10": {
+     "by": "entities",
+     "ids": [
+      "9"
+     ],
+     "atoms": 1146,
+     "centre_nm": [
+      -3.95,
+      4.17,
+      0.86
+     ],
+     "axes": [
+      [
+       0.0573,
+       0.4006,
+       0.9145
+      ],
+      [
+       0.9859,
+       -0.1672,
+       0.0114
+      ],
+      [
+       0.1575,
+       0.9009,
+       -0.4045
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      4.1,
+      2.9
+     ],
+     "farthest_nm": [
+      7.9,
+      4.1,
+      3.2
+     ],
+     "radius_of_gyration_nm": 2.07
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "ER membrane protein complex subunit 1",
+     "atoms": 7544,
+     "centre_nm": [
+      -4.52,
+      -0.59,
+      0.28
+     ],
+     "axes": [
+      [
+       0.9068,
+       0.4191,
+       0.0447
+      ],
+      [
+       -0.4009,
+       0.8905,
+       -0.2153
+      ],
+      [
+       -0.1301,
+       0.1773,
+       0.9755
+      ]
+     ],
+     "across_nm": [
+      12.7,
+      7.8,
+      6.6
+     ],
+     "farthest_nm": [
+      13.6,
+      9.3,
+      7.4
+     ],
+     "radius_of_gyration_nm": 3.65
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "ER membrane protein complex subunit 2",
+     "atoms": 2438,
+     "centre_nm": [
+      6.37,
+      -0.7,
+      -0.17
+     ],
+     "axes": [
+      [
+       0.5244,
+       0.7381,
+       0.4246
+      ],
+      [
+       -0.3013,
+       -0.3056,
+       0.9032
+      ],
+      [
+       0.7964,
+       -0.6016,
+       0.0622
+      ]
+     ],
+     "across_nm": [
+      9.2,
+      5.9,
+      3.2
+     ],
+     "farthest_nm": [
+      7.8,
+      6.4,
+      3.7
+     ],
+     "radius_of_gyration_nm": 2.55
+    },
+    {
+     "chain": "C",
+     "entity": "3",
+     "description": "ER membrane protein complex subunit 3",
+     "atoms": 1976,
+     "centre_nm": [
+      3.31,
+      0.53,
+      -1.03
+     ],
+     "axes": [
+      [
+       0.9788,
+       0.1798,
+       -0.098
+      ],
+      [
+       0.1181,
+       -0.1042,
+       0.9875
+      ],
+      [
+       0.1674,
+       -0.9782,
+       -0.1232
+      ]
+     ],
+     "across_nm": [
+      12.1,
+      6.2,
+      4.1
+     ],
+     "farthest_nm": [
+      9.0,
+      7.1,
+      5.1
+     ],
+     "radius_of_gyration_nm": 3.18
+    },
+    {
+     "chain": "D",
+     "entity": "4",
+     "description": "ER membrane protein complex subunit 4",
+     "atoms": 1222,
+     "centre_nm": [
+      2.8,
+      2.32,
+      -1.04
+     ],
+     "axes": [
+      [
+       0.9891,
+       -0.0938,
+       -0.1134
+      ],
+      [
+       0.0359,
+       -0.594,
+       0.8037
+      ],
+      [
+       -0.1427,
+       -0.799,
+       -0.5841
+      ]
+     ],
+     "across_nm": [
+      15.0,
+      5.4,
+      3.7
+     ],
+     "farthest_nm": [
+      15.3,
+      5.7,
+      4.5
+     ],
+     "radius_of_gyration_nm": 3.66
+    },
+    {
+     "chain": "E",
+     "entity": "5",
+     "description": "ER membrane protein complex subunit 5",
+     "atoms": 817,
+     "centre_nm": [
+      3.02,
+      -0.49,
+      1.15
+     ],
+     "axes": [
+      [
+       0.9248,
+       -0.2303,
+       -0.3028
+      ],
+      [
+       0.2689,
+       0.9588,
+       0.092
+      ],
+      [
+       0.2691,
+       -0.1665,
+       0.9486
+      ]
+     ],
+     "across_nm": [
+      13.5,
+      3.7,
+      2.3
+     ],
+     "farthest_nm": [
+      10.3,
+      4.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 3.18
+    },
+    {
+     "chain": "F",
+     "entity": "6",
+     "description": "ER membrane protein complex subunit 6",
+     "atoms": 781,
+     "centre_nm": [
+      2.31,
+      0.95,
+      0.87
+     ],
+     "axes": [
+      [
+       0.9861,
+       0.166,
+       -0.0079
+      ],
+      [
+       -0.0926,
+       0.5888,
+       0.8029
+      ],
+      [
+       0.1379,
+       -0.791,
+       0.596
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      2.8,
+      2.2
+     ],
+     "farthest_nm": [
+      6.4,
+      3.1,
+      2.5
+     ],
+     "radius_of_gyration_nm": 1.69
+    },
+    {
+     "chain": "G",
+     "entity": "7",
+     "description": "ER membrane protein complex subunit 7",
+     "atoms": 875,
+     "centre_nm": [
+      -4.77,
+      -0.28,
+      -2.7
+     ],
+     "axes": [
+      [
+       0.7278,
+       -0.6539,
+       0.2068
+      ],
+      [
+       0.6858,
+       0.6939,
+       -0.2196
+      ],
+      [
+       0.0001,
+       0.3016,
+       0.9534
+      ]
+     ],
+     "across_nm": [
+      5.2,
+      3.7,
+      2.7
+     ],
+     "farthest_nm": [
+      6.0,
+      3.9,
+      3.1
+     ],
+     "radius_of_gyration_nm": 1.55
+    },
+    {
+     "chain": "H",
+     "entity": "8",
+     "description": "ER membrane protein complex subunit 8",
+     "atoms": 1559,
+     "centre_nm": [
+      8.35,
+      -1.65,
+      0.88
+     ],
+     "axes": [
+      [
+       0.7494,
+       0.4232,
+       -0.5091
+      ],
+      [
+       -0.3086,
+       0.9037,
+       0.297
+      ],
+      [
+       0.5858,
+       -0.0655,
+       0.8078
+      ]
+     ],
+     "across_nm": [
+      4.6,
+      4.3,
+      3.7
+     ],
+     "farthest_nm": [
+      5.1,
+      4.3,
+      4.4
+     ],
+     "radius_of_gyration_nm": 1.63
+    },
+    {
+     "chain": "J",
+     "entity": "9",
+     "description": "ER membrane protein complex subunit 10",
+     "atoms": 1146,
+     "centre_nm": [
+      -3.95,
+      4.17,
+      0.86
+     ],
+     "axes": [
+      [
+       0.0573,
+       0.4006,
+       0.9145
+      ],
+      [
+       0.9859,
+       -0.1672,
+       0.0114
+      ],
+      [
+       0.1575,
+       0.9009,
+       -0.4045
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      4.1,
+      2.9
+     ],
+     "farthest_nm": [
+      7.9,
+      4.1,
+      3.2
+     ],
+     "radius_of_gyration_nm": 2.07
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "ER membrane protein complex subunit 1",
+     "copies": 1,
+     "sequence_length": 993,
+     "residues_modelled_per_copy": 949.0,
+     "modelled_share": 0.956,
+     "atoms_per_modelled_residue": 7.95
+    },
+    {
+     "entity": "2",
+     "description": "ER membrane protein complex subunit 2",
+     "copies": 1,
+     "sequence_length": 297,
+     "residues_modelled_per_copy": 296.0,
+     "modelled_share": 0.997,
+     "atoms_per_modelled_residue": 8.24
+    },
+    {
+     "entity": "3",
+     "description": "ER membrane protein complex subunit 3",
+     "copies": 1,
+     "sequence_length": 261,
+     "residues_modelled_per_copy": 243.0,
+     "modelled_share": 0.931,
+     "atoms_per_modelled_residue": 8.13
+    },
+    {
+     "entity": "4",
+     "description": "ER membrane protein complex subunit 4",
+     "copies": 1,
+     "sequence_length": 183,
+     "residues_modelled_per_copy": 156.0,
+     "modelled_share": 0.852,
+     "atoms_per_modelled_residue": 7.83
+    },
+    {
+     "entity": "5",
+     "description": "ER membrane protein complex subunit 5",
+     "copies": 1,
+     "sequence_length": 131,
+     "residues_modelled_per_copy": 103.0,
+     "modelled_share": 0.786,
+     "atoms_per_modelled_residue": 7.93
+    },
+    {
+     "entity": "6",
+     "description": "ER membrane protein complex subunit 6",
+     "copies": 1,
+     "sequence_length": 110,
+     "residues_modelled_per_copy": 100.0,
+     "modelled_share": 0.909,
+     "atoms_per_modelled_residue": 7.81
+    },
+    {
+     "entity": "7",
+     "description": "ER membrane protein complex subunit 7",
+     "copies": 1,
+     "sequence_length": 242,
+     "residues_modelled_per_copy": 110.0,
+     "modelled_share": 0.455,
+     "atoms_per_modelled_residue": 7.95
+    },
+    {
+     "entity": "8",
+     "description": "ER membrane protein complex subunit 8",
+     "copies": 1,
+     "sequence_length": 210,
+     "residues_modelled_per_copy": 195.0,
+     "modelled_share": 0.929,
+     "atoms_per_modelled_residue": 7.99
+    },
+    {
+     "entity": "9",
+     "description": "ER membrane protein complex subunit 10",
+     "copies": 1,
+     "sequence_length": 207,
+     "residues_modelled_per_copy": 149.0,
+     "modelled_share": 0.72,
+     "atoms_per_modelled_residue": 7.69
+    }
+   ]
+  }
+ }
+}

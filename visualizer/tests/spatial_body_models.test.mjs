@@ -55,6 +55,7 @@ import { FootMachine } from "../src/bodies/foot_machine.js";
 import { MOTOR_LEVEL, byRod } from "../src/bodies/rod_bacterium.js";
 import { ownPartId } from "../src/lenses/spatial_body.js";
 import { spans } from "../src/lenses/machine_parts.js";
+import { CLOUD_ORDER, ENVELOPE_ORDER, OVER_CLOUD, cloudOrder, stopsCloud } from "../src/lenses/spatial_cloud.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 mkdirSync(path.join(ROOT, "out"), { recursive: true });
@@ -298,6 +299,36 @@ test("32 bodies with five turning parts each, drawn by their models: one drawing
   model.hairStrength = () => false;
   assert.ok(hairAt(1 / 3) > 0.9, "planted: the hairs at a whole pixel's strength whatever their width, found");
   delete model.hairStrength;
+  // Cells in a cloud (spatial_cloud.js, VIEWER_AND_PACKAGER.md section 20.3): while a cloud is drawn, each body's envelope
+  // writes its depth after the body's glass and before the cloud, drawing no colour; what is thin (threads, hairs) is put
+  // after the cloud, over it, and put back after; what is opaque stops the cloud, the glass and the thin do not. Planted:
+  // the hairs not marked thin, left under the cloud, found.
+  {
+    const glassOrders = model.root.children.flatMap((group) => { const found = []; group.traverse((o) => o.isMesh && o.material?.transparent && o.renderOrder >= 6 && o.renderOrder <= 8 && found.push(o.renderOrder)); return found; });
+    model.cloud(true);
+    const envelopes = model.envelopes;
+    assert.ok(envelopes.length >= 1 && envelopes.every((proxy) => proxy.renderOrder === ENVELOPE_ORDER && proxy.material.visible && proxy.material.transparent && proxy.material.depthWrite && proxy.material.colorWrite === false), "the envelopes write their depth, drawing no colour");
+    assert.ok(Math.max(...glassOrders, 8) < ENVELOPE_ORDER && ENVELOPE_ORDER < CLOUD_ORDER, "after every glass, before the cloud");
+    const hairMesh = form0.hairSlots[slot0].mesh, moved = cloudOrder([model.root], true);
+    assert.ok(moved > 0 && hairMesh.renderOrder > CLOUD_ORDER && model.lines.renderOrder > CLOUD_ORDER, `the thin after the cloud: ${moved} moved`);
+    const crowd = model.forms[0].crowds.values().next().value.mesh, shown = (mesh) => ({ isMesh: true, visible: true, material: mesh.material });
+    assert.ok(stopsCloud(shown(crowd)) && !stopsCloud(shown(hairMesh)) && !stopsCloud(envelopes[0]), "the opaque stops the cloud; the hairs and the envelopes (drawn apart) do not");
+    cloudOrder([model.root], false);
+    model.cloud(false);
+    assert.ok(hairMesh.renderOrder < CLOUD_ORDER && envelopes.every((proxy) => !proxy.material.visible && proxy.renderOrder === 0), "put back as they were");
+    hairMesh.userData.thin = false;
+    cloudOrder([model.root], true);
+    assert.ok(hairMesh.renderOrder < CLOUD_ORDER, "planted: the hairs left under the cloud, found");
+    cloudOrder([model.root], false);
+    hairMesh.userData.thin = true;
+    // A thin thing drawn opaque (a trail at full strength) is drawn before everything see-through whatever its order: it
+    // is drawn as see-through while a cloud is, and opaque again after.
+    const trail = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial()), group = new T.Group().add(trail);
+    cloudOrder([group], true);
+    assert.ok(trail.material.transparent && trail.renderOrder === OVER_CLOUD, "an opaque thin thing drawn after the cloud");
+    cloudOrder([group], false);
+    assert.ok(!trail.material.transparent && trail.renderOrder === 0, "and as it was after");
+  }
   // Planted: the full cell at every size and level (a part's lighter drawings never chosen), found at the near level's
   // smallest and at the whole level.
   model.tierOf = (entry) => entry.from.length - 1;

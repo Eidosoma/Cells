@@ -1,0 +1,1356 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y from the part groel-a's centre to the part groel-b's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "8BKZ": {
+   "entry": "8BKZ",
+   "title": "GroEL:GroES-ATP complex under continuous turnover conditions",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "2.3",
+   "left_out": [],
+   "whole": {
+    "atoms": 63908,
+    "axes": [
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -1.0
+     ]
+    ],
+    "across_nm": [
+     25.3,
+     14.4,
+     14.4
+    ],
+    "farthest_nm": [
+     24.6,
+     14.0,
+     14.0
+    ],
+    "middle_98_percent_nm": [
+     22.6,
+     11.9,
+     11.8
+    ],
+    "radius_of_gyration_nm": 7.26
+   },
+   "frame": {
+    "from": "groel-a",
+    "to": "groel-b",
+    "between_centres_nm": 7.3
+   },
+   "parts": {
+    "groel-a": {
+     "by": "chains",
+     "ids": [
+      "A",
+      "C",
+      "E",
+      "G",
+      "I",
+      "K",
+      "X"
+     ],
+     "atoms": 26955,
+     "centre_nm": [
+      0.0,
+      -3.64,
+      0.0
+     ],
+     "axes": [
+      [
+       0.9206,
+       0.0,
+       -0.3906
+      ],
+      [
+       0.3906,
+       0.0,
+       0.9206
+      ],
+      [
+       0.0,
+       -1.0,
+       0.0
+      ]
+     ],
+     "across_nm": [
+      15.2,
+      15.2,
+      10.5
+     ],
+     "farthest_nm": [
+      13.9,
+      14.0,
+      8.9
+     ],
+     "radius_of_gyration_nm": 5.35
+    },
+    "groes-a": {
+     "by": "chains",
+     "ids": [
+      "B",
+      "D",
+      "F",
+      "H",
+      "J",
+      "L",
+      "Y"
+     ],
+     "atoms": 4998,
+     "centre_nm": [
+      0.0,
+      -10.12,
+      0.0
+     ],
+     "axes": [
+      [
+       0.9977,
+       0.0,
+       0.0677
+      ],
+      [
+       -0.0677,
+       0.0,
+       0.9977
+      ],
+      [
+       0.0,
+       -1.0,
+       0.0
+      ]
+     ],
+     "across_nm": [
+      8.9,
+      8.9,
+      4.5
+     ],
+     "farthest_nm": [
+      8.9,
+      9.1,
+      4.5
+     ],
+     "radius_of_gyration_nm": 3.0
+    },
+    "groel-b": {
+     "by": "chains",
+     "ids": [
+      "BA",
+      "M",
+      "O",
+      "Q",
+      "S",
+      "V",
+      "Z"
+     ],
+     "atoms": 26957,
+     "centre_nm": [
+      0.0,
+      3.64,
+      0.0
+     ],
+     "axes": [
+      [
+       0.901,
+       0.0,
+       0.4338
+      ],
+      [
+       -0.4338,
+       0.0,
+       0.901
+      ],
+      [
+       0.0,
+       -1.0,
+       0.0
+      ]
+     ],
+     "across_nm": [
+      15.2,
+      15.2,
+      10.5
+     ],
+     "farthest_nm": [
+      13.9,
+      14.0,
+      8.9
+     ],
+     "radius_of_gyration_nm": 5.35
+    },
+    "groes-b": {
+     "by": "chains",
+     "ids": [
+      "AA",
+      "CA",
+      "N",
+      "P",
+      "R",
+      "T",
+      "W"
+     ],
+     "atoms": 4998,
+     "centre_nm": [
+      0.0,
+      10.12,
+      0.0
+     ],
+     "axes": [
+      [
+       0.9982,
+       0.0,
+       0.0601
+      ],
+      [
+       -0.0601,
+       0.0,
+       0.9982
+      ],
+      [
+       0.0,
+       -1.0,
+       0.0
+      ]
+     ],
+     "across_nm": [
+      8.9,
+      8.9,
+      4.5
+     ],
+     "farthest_nm": [
+      9.0,
+      9.1,
+      4.5
+     ],
+     "radius_of_gyration_nm": 3.0
+    }
+   },
+   "chains": [
+    {
+     "chain": "X",
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "atoms": 3851,
+     "centre_nm": [
+      4.2,
+      -3.64,
+      -1.57
+     ],
+     "axes": [
+      [
+       -0.0855,
+       0.9242,
+       -0.3723
+      ],
+      [
+       0.9782,
+       0.1488,
+       0.1448
+      ],
+      [
+       0.1892,
+       -0.3518,
+       -0.9168
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      4.9,
+      4.4
+     ],
+     "farthest_nm": [
+      9.4,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "Y",
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "atoms": 714,
+     "centre_nm": [
+      2.33,
+      -10.12,
+      1.15
+     ],
+     "axes": [
+      [
+       0.6541,
+       0.7492,
+       -0.1039
+      ],
+      [
+       -0.2318,
+       0.3293,
+       0.9153
+      ],
+      [
+       0.72,
+       -0.5746,
+       0.3891
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.9,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "atoms": 3851,
+     "centre_nm": [
+      1.39,
+      -3.64,
+      -4.26
+     ],
+     "axes": [
+      [
+       -0.3443,
+       0.9242,
+       -0.1653
+      ],
+      [
+       0.7232,
+       0.1488,
+       -0.6745
+      ],
+      [
+       -0.5987,
+       -0.3517,
+       -0.7196
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      4.9,
+      4.4
+     ],
+     "farthest_nm": [
+      9.4,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "atoms": 714,
+     "centre_nm": [
+      2.36,
+      -10.12,
+      -1.1
+     ],
+     "axes": [
+      [
+       0.3266,
+       0.7492,
+       -0.5762
+      ],
+      [
+       0.5711,
+       0.3293,
+       0.7519
+      ],
+      [
+       0.7531,
+       -0.5746,
+       -0.3203
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.9,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "atoms": 3849,
+     "centre_nm": [
+      -2.47,
+      -3.64,
+      -3.74
+     ],
+     "axes": [
+      [
+       -0.3437,
+       0.9243,
+       0.1662
+      ],
+      [
+       0.0762,
+       -0.149,
+       0.9859
+      ],
+      [
+       0.936,
+       0.3515,
+       -0.0192
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      4.9,
+      4.4
+     ],
+     "farthest_nm": [
+      9.4,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "D",
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "atoms": 714,
+     "centre_nm": [
+      0.61,
+      -10.12,
+      -2.53
+     ],
+     "axes": [
+      [
+       -0.2469,
+       0.7492,
+       -0.6146
+      ],
+      [
+       0.944,
+       0.3293,
+       0.0223
+      ],
+      [
+       0.2191,
+       -0.5746,
+       -0.7885
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.9,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "E",
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "atoms": 3851,
+     "centre_nm": [
+      -4.47,
+      -3.64,
+      -0.4
+     ],
+     "axes": [
+      [
+       -0.0845,
+       0.9242,
+       0.3725
+      ],
+      [
+       0.8185,
+       -0.1489,
+       0.5549
+      ],
+      [
+       0.5683,
+       0.3517,
+       -0.7439
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      4.9,
+      4.4
+     ],
+     "farthest_nm": [
+      9.4,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "F",
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "atoms": 714,
+     "centre_nm": [
+      -1.6,
+      -10.12,
+      -2.05
+     ],
+     "axes": [
+      [
+       -0.6344,
+       0.7493,
+       -0.1901
+      ],
+      [
+       -0.606,
+       -0.3293,
+       0.7241
+      ],
+      [
+       0.4799,
+       0.5746,
+       0.663
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.9,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "G",
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "atoms": 3851,
+     "centre_nm": [
+      -3.1,
+      -3.64,
+      3.24
+     ],
+     "axes": [
+      [
+       0.2386,
+       0.9242,
+       0.2983
+      ],
+      [
+       0.9442,
+       -0.1489,
+       -0.2939
+      ],
+      [
+       -0.2272,
+       0.3518,
+       -0.9081
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      4.9,
+      4.4
+     ],
+     "farthest_nm": [
+      9.4,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "H",
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "atoms": 714,
+     "centre_nm": [
+      -2.6,
+      -10.12,
+      -0.03
+     ],
+     "axes": [
+      [
+       -0.5442,
+       0.7493,
+       0.3774
+      ],
+      [
+       0.1883,
+       -0.3293,
+       0.9252
+      ],
+      [
+       0.8176,
+       0.5746,
+       0.0381
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.9,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "I",
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "atoms": 3851,
+     "centre_nm": [
+      0.6,
+      -3.64,
+      4.44
+     ],
+     "axes": [
+      [
+       0.382,
+       0.9242,
+       -0.0005
+      ],
+      [
+       -0.3589,
+       0.1488,
+       0.9215
+      ],
+      [
+       0.8517,
+       -0.3518,
+       0.3885
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      4.9,
+      4.4
+     ],
+     "farthest_nm": [
+      9.4,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "J",
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "atoms": 714,
+     "centre_nm": [
+      -1.64,
+      -10.12,
+      2.01
+     ],
+     "axes": [
+      [
+       -0.0442,
+       0.7492,
+       0.6608
+      ],
+      [
+       0.8408,
+       -0.3294,
+       0.4296
+      ],
+      [
+       0.5396,
+       0.5746,
+       -0.6154
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.9,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "K",
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "atoms": 3851,
+     "centre_nm": [
+      3.85,
+      -3.64,
+      2.3
+     ],
+     "axes": [
+      [
+       0.2378,
+       0.9242,
+       -0.299
+      ],
+      [
+       0.4967,
+       0.1488,
+       0.8551
+      ],
+      [
+       0.8347,
+       -0.3518,
+       -0.4236
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      4.9,
+      4.4
+     ],
+     "farthest_nm": [
+      9.4,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "L",
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "atoms": 714,
+     "centre_nm": [
+      0.55,
+      -10.12,
+      2.54
+     ],
+     "axes": [
+      [
+       0.4891,
+       0.7492,
+       0.4466
+      ],
+      [
+       0.8601,
+       -0.3294,
+       -0.3895
+      ],
+      [
+       -0.1447,
+       0.5746,
+       -0.8055
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.9,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "M",
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "atoms": 3851,
+     "centre_nm": [
+      1.17,
+      3.64,
+      4.33
+     ],
+     "axes": [
+      [
+       0.3521,
+       0.9242,
+       -0.148
+      ],
+      [
+       0.6889,
+       -0.1489,
+       0.7094
+      ],
+      [
+       0.6335,
+       -0.3518,
+       -0.6891
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      4.9,
+      4.4
+     ],
+     "farthest_nm": [
+      9.4,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "N",
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "atoms": 714,
+     "centre_nm": [
+      2.3,
+      10.12,
+      1.22
+     ],
+     "axes": [
+      [
+       -0.2977,
+       0.7493,
+       -0.5916
+      ],
+      [
+       -0.6075,
+       0.3293,
+       0.7228
+      ],
+      [
+       0.7364,
+       0.5746,
+       0.3571
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.9,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "O",
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "atoms": 3851,
+     "centre_nm": [
+      -2.65,
+      3.64,
+      3.62
+     ],
+     "axes": [
+      [
+       0.3353,
+       0.9242,
+       0.183
+      ],
+      [
+       -0.125,
+       -0.1488,
+       0.9809
+      ],
+      [
+       0.9338,
+       -0.3518,
+       0.0657
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      4.9,
+      4.4
+     ],
+     "farthest_nm": [
+      9.4,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "P",
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "atoms": 714,
+     "centre_nm": [
+      0.48,
+      10.12,
+      2.55
+     ],
+     "axes": [
+      [
+       0.2769,
+       0.7492,
+       -0.6016
+      ],
+      [
+       0.9439,
+       -0.3294,
+       0.0243
+      ],
+      [
+       -0.18,
+       -0.5746,
+       -0.7984
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.9,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "Q",
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "atoms": 3851,
+     "centre_nm": [
+      -4.48,
+      3.64,
+      0.18
+     ],
+     "axes": [
+      [
+       0.066,
+       0.9242,
+       0.3762
+      ],
+      [
+       0.8449,
+       0.1488,
+       -0.5138
+      ],
+      [
+       -0.5309,
+       0.3518,
+       -0.771
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      4.9,
+      4.4
+     ],
+     "farthest_nm": [
+      9.4,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "R",
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "atoms": 714,
+     "centre_nm": [
+      -1.7,
+      10.12,
+      1.97
+     ],
+     "axes": [
+      [
+       0.6431,
+       0.7492,
+       -0.1586
+      ],
+      [
+       0.5695,
+       -0.3294,
+       0.7531
+      ],
+      [
+       0.512,
+       -0.5746,
+       -0.6385
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.9,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "S",
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "atoms": 3851,
+     "centre_nm": [
+      -2.94,
+      3.64,
+      -3.39
+     ],
+     "axes": [
+      [
+       -0.253,
+       0.9242,
+       0.2862
+      ],
+      [
+       0.9285,
+       0.1488,
+       0.3402
+      ],
+      [
+       0.2718,
+       0.3518,
+       -0.8958
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      4.9,
+      4.4
+     ],
+     "farthest_nm": [
+      9.4,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "T",
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "atoms": 714,
+     "centre_nm": [
+      -2.6,
+      10.12,
+      -0.1
+     ],
+     "axes": [
+      [
+       0.5249,
+       0.7492,
+       0.4039
+      ],
+      [
+       -0.2338,
+       -0.3293,
+       0.9148
+      ],
+      [
+       0.8184,
+       -0.5746,
+       0.0023
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.9,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "V",
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "atoms": 3851,
+     "centre_nm": [
+      0.82,
+      3.64,
+      -4.41
+     ],
+     "axes": [
+      [
+       -0.3814,
+       0.9242,
+       -0.0194
+      ],
+      [
+       0.3129,
+       0.1488,
+       0.938
+      ],
+      [
+       0.8698,
+       0.3517,
+       -0.346
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      4.9,
+      4.4
+     ],
+     "farthest_nm": [
+      9.4,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "W",
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "atoms": 714,
+     "centre_nm": [
+      -1.54,
+      10.12,
+      -2.09
+     ],
+     "axes": [
+      [
+       0.0116,
+       0.7492,
+       0.6622
+      ],
+      [
+       0.861,
+       0.3293,
+       -0.3876
+      ],
+      [
+       -0.5085,
+       0.5746,
+       -0.6413
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.9,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "Z",
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "atoms": 3851,
+     "centre_nm": [
+      3.96,
+      3.64,
+      -2.11
+     ],
+     "axes": [
+      [
+       -0.2227,
+       0.9242,
+       -0.3103
+      ],
+      [
+       -0.5383,
+       0.1488,
+       0.8295
+      ],
+      [
+       0.8128,
+       0.3517,
+       0.4643
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      4.9,
+      4.4
+     ],
+     "farthest_nm": [
+      9.4,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "AA",
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "atoms": 714,
+     "centre_nm": [
+      0.68,
+      10.12,
+      -2.51
+     ],
+     "axes": [
+      [
+       -0.5105,
+       0.7492,
+       0.4219
+      ],
+      [
+       0.8399,
+       0.3293,
+       0.4315
+      ],
+      [
+       0.1844,
+       0.5746,
+       -0.7974
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.9,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "BA",
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "atoms": 3851,
+     "centre_nm": [
+      4.12,
+      3.64,
+      1.78
+     ],
+     "axes": [
+      [
+       0.1038,
+       0.9242,
+       -0.3676
+      ],
+      [
+       0.9842,
+       -0.1489,
+       -0.0963
+      ],
+      [
+       -0.1437,
+       -0.3518,
+       -0.925
+      ]
+     ],
+     "across_nm": [
+      11.3,
+      4.9,
+      4.4
+     ],
+     "farthest_nm": [
+      9.4,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "CA",
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "atoms": 714,
+     "centre_nm": [
+      2.39,
+      10.12,
+      -1.04
+     ],
+     "axes": [
+      [
+       -0.6481,
+       0.7493,
+       -0.1361
+      ],
+      [
+       0.1863,
+       0.3293,
+       0.9257
+      ],
+      [
+       0.7384,
+       0.5746,
+       -0.353
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.9,
+      2.4
+     ],
+     "farthest_nm": [
+      5.7,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.5
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Chaperonin GroEL",
+     "copies": 14,
+     "sequence_length": 548,
+     "residues_modelled_per_copy": 524.0,
+     "modelled_share": 0.956,
+     "atoms_per_modelled_residue": 7.35
+    },
+    {
+     "entity": "2",
+     "description": "Co-chaperonin GroES",
+     "copies": 14,
+     "sequence_length": 96,
+     "residues_modelled_per_copy": 96.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.44
+    }
+   ]
+  }
+ }
+}

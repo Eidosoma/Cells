@@ -25,7 +25,7 @@
 
 import { mkdir, readdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { buildPage, splitUnitEvidence, proteinFiles, machineFiles, modelFiles, shapeFiles, benchFiles, landingFiles, readReplays, readCards, publishedReplays, packageParts, partsTogether, wrap, ROOT, DEFAULT_SCENE, DEFAULT_RUNS, DEFAULT_OVERLAY, DEFAULT_CARDS } from "./lib/build_page.mjs";
+import { buildPage, splitUnitEvidence, proteinFiles, machineFiles, modelFiles, shapePacks, benchFiles, landingFiles, readReplays, readCards, publishedReplays, packageParts, partsTogether, wrap, ROOT, DEFAULT_SCENE, DEFAULT_RUNS, DEFAULT_OVERLAY, DEFAULT_CARDS } from "./lib/build_page.mjs";
 
 const args = process.argv.slice(2);
 const value = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -102,9 +102,20 @@ const machines = await machineFiles(scene);
 for (const problem of machines.problems) console.log(`machines: ${problem}: that foot is shown without a closer view`);
 if (inlineRuns && machines.files.length) console.log(`${machines.files.length} machine files are inside the page`);
 else for (const file of machines.files) await beside(file.path, file.source);
-// A machine's shape (schema/MACHINE_SHAPES.md), one file a machine, each beside the page at shapes/<species>.<machine>.json.
-const shapes = await shapeFiles();
-if (!inlineRuns) for (const file of shapes.files) await beside(file.path, file.source);
+// The machines' shapes (schema/MACHINE_SHAPES.md, "Published in packs"): gathered into packs (lib/build_page.mjs, shapePacks),
+// written beside the page in a folder of their own, <page's name>.shapes/, and published at shapes/pack-<source>-<group>.json.
+const shapes = await shapePacks();
+const shapesDir = path.join(path.dirname(out), `${path.basename(out, path.extname(out))}.shapes`);
+await rm(shapesDir, { recursive: true, force: true });
+if (!inlineRuns && shapes.files.length) {
+  await mkdir(shapesDir, { recursive: true });
+  for (const file of shapes.files) {
+    const written = path.join(shapesDir, path.basename(file.path));
+    await writeFile(written, file.text);
+    await beside(file.path, written);
+  }
+  console.log(`  ${Object.keys(shapes.map).length} shapes in ${shapes.files.length} packs`);
+}
 // Each species' bench of the Machines catalogue, beside the page at catalogue/<species>.json (inside it, for a file on disk).
 const benches = await benchFiles();
 if (!inlineRuns) for (const file of benches.files) await beside(file.path, file.source);

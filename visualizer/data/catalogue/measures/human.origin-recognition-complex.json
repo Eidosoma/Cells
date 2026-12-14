@@ -1,0 +1,618 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "8S0D": {
+   "entry": "8S0D",
+   "title": "H. sapiens MCM bound to double stranded DNA and ORC1-6",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.6",
+   "left_out": [
+    {
+     "entity": "2",
+     "description": "DNA replication licensing factor MCM2"
+    },
+    {
+     "entity": "3",
+     "description": "DNA replication licensing factor MCM3"
+    },
+    {
+     "entity": "4",
+     "description": "DNA replication licensing factor MCM4"
+    },
+    {
+     "entity": "5",
+     "description": "DNA replication licensing factor MCM5"
+    },
+    {
+     "entity": "6",
+     "description": "DNA replication licensing factor MCM6"
+    },
+    {
+     "entity": "7",
+     "description": "DNA replication licensing factor MCM7"
+    },
+    {
+     "entity": "8",
+     "description": "DNA (58-mer)"
+    },
+    {
+     "entity": "9",
+     "description": "DNA (58-mer)"
+    }
+   ],
+   "whole": {
+    "atoms": 14344,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     15.8,
+     9.0,
+     8.2
+    ],
+    "farthest_nm": [
+     14.7,
+     10.0,
+     9.4
+    ],
+    "middle_98_percent_nm": [
+     12.8,
+     8.3,
+     7.4
+    ],
+    "radius_of_gyration_nm": 4.46
+   },
+   "parts": {
+    "ORC6": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 1341,
+     "centre_nm": [
+      1.95,
+      -2.35,
+      2.87
+     ],
+     "axes": [
+      [
+       0.5436,
+       0.665,
+       0.5121
+      ],
+      [
+       -0.5658,
+       0.741,
+       -0.3616
+      ],
+      [
+       -0.62,
+       -0.0932,
+       0.7791
+      ]
+     ],
+     "across_nm": [
+      6.8,
+      3.5,
+      3.1
+     ],
+     "farthest_nm": [
+      5.9,
+      3.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    "ORC1": {
+     "by": "entities",
+     "ids": [
+      "10"
+     ],
+     "atoms": 890,
+     "centre_nm": [
+      -3.9,
+      0.59,
+      2.11
+     ],
+     "axes": [
+      [
+       -0.6344,
+       0.7707,
+       0.0597
+      ],
+      [
+       0.6893,
+       0.599,
+       -0.4075
+      ],
+      [
+       -0.3498,
+       -0.2174,
+       -0.9112
+      ]
+     ],
+     "across_nm": [
+      5.8,
+      3.3,
+      2.8
+     ],
+     "farthest_nm": [
+      5.6,
+      3.8,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.6
+    },
+    "ORC2": {
+     "by": "entities",
+     "ids": [
+      "11"
+     ],
+     "atoms": 1538,
+     "centre_nm": [
+      2.87,
+      2.67,
+      -0.09
+     ],
+     "axes": [
+      [
+       0.5478,
+       0.1592,
+       0.8213
+      ],
+      [
+       0.8199,
+       -0.2971,
+       -0.4893
+      ],
+      [
+       0.1662,
+       0.9415,
+       -0.2933
+      ]
+     ],
+     "across_nm": [
+      5.9,
+      4.0,
+      3.4
+     ],
+     "farthest_nm": [
+      5.7,
+      4.2,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.78
+    },
+    "ORC3": {
+     "by": "entities",
+     "ids": [
+      "12"
+     ],
+     "atoms": 4481,
+     "centre_nm": [
+      2.89,
+      0.14,
+      -0.99
+     ],
+     "axes": [
+      [
+       0.8735,
+       0.2034,
+       0.4422
+      ],
+      [
+       -0.4524,
+       0.6746,
+       0.5834
+      ],
+      [
+       -0.1796,
+       -0.7096,
+       0.6813
+      ]
+     ],
+     "across_nm": [
+      10.3,
+      9.6,
+      5.4
+     ],
+     "farthest_nm": [
+      9.7,
+      9.9,
+      6.1
+     ],
+     "radius_of_gyration_nm": 3.38
+    },
+    "ORC4": {
+     "by": "entities",
+     "ids": [
+      "13"
+     ],
+     "atoms": 3029,
+     "centre_nm": [
+      -4.05,
+      0.2,
+      0.29
+     ],
+     "axes": [
+      [
+       0.6826,
+       -0.6798,
+       0.2684
+      ],
+      [
+       0.6847,
+       0.7232,
+       0.0903
+      ],
+      [
+       -0.2555,
+       0.1222,
+       0.9591
+      ]
+     ],
+     "across_nm": [
+      10.6,
+      6.9,
+      3.6
+     ],
+     "farthest_nm": [
+      9.2,
+      6.9,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.95
+    },
+    "ORC5": {
+     "by": "entities",
+     "ids": [
+      "14"
+     ],
+     "atoms": 3065,
+     "centre_nm": [
+      -1.38,
+      -0.89,
+      -0.66
+     ],
+     "axes": [
+      [
+       0.9,
+       -0.0797,
+       0.4285
+      ],
+      [
+       -0.049,
+       0.9584,
+       0.2814
+      ],
+      [
+       -0.433,
+       -0.2742,
+       0.8586
+      ]
+     ],
+     "across_nm": [
+      11.1,
+      7.3,
+      3.6
+     ],
+     "farthest_nm": [
+      9.8,
+      7.6,
+      4.4
+     ],
+     "radius_of_gyration_nm": 3.08
+    }
+   },
+   "chains": [
+    {
+     "chain": "F",
+     "entity": "1",
+     "description": "Origin recognition complex subunit 6",
+     "atoms": 1341,
+     "centre_nm": [
+      1.95,
+      -2.35,
+      2.87
+     ],
+     "axes": [
+      [
+       0.5436,
+       0.665,
+       0.5121
+      ],
+      [
+       -0.5658,
+       0.741,
+       -0.3616
+      ],
+      [
+       -0.62,
+       -0.0932,
+       0.7791
+      ]
+     ],
+     "across_nm": [
+      6.8,
+      3.5,
+      3.1
+     ],
+     "farthest_nm": [
+      5.9,
+      3.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    {
+     "chain": "A",
+     "entity": "10",
+     "description": "Origin recognition complex subunit 1",
+     "atoms": 890,
+     "centre_nm": [
+      -3.9,
+      0.59,
+      2.11
+     ],
+     "axes": [
+      [
+       -0.6344,
+       0.7707,
+       0.0597
+      ],
+      [
+       0.6893,
+       0.599,
+       -0.4075
+      ],
+      [
+       -0.3498,
+       -0.2174,
+       -0.9112
+      ]
+     ],
+     "across_nm": [
+      5.8,
+      3.3,
+      2.8
+     ],
+     "farthest_nm": [
+      5.6,
+      3.8,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.6
+    },
+    {
+     "chain": "B",
+     "entity": "11",
+     "description": "Origin recognition complex subunit 2",
+     "atoms": 1538,
+     "centre_nm": [
+      2.87,
+      2.67,
+      -0.09
+     ],
+     "axes": [
+      [
+       0.5478,
+       0.1592,
+       0.8213
+      ],
+      [
+       0.8199,
+       -0.2971,
+       -0.4893
+      ],
+      [
+       0.1662,
+       0.9415,
+       -0.2933
+      ]
+     ],
+     "across_nm": [
+      5.9,
+      4.0,
+      3.4
+     ],
+     "farthest_nm": [
+      5.7,
+      4.2,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.78
+    },
+    {
+     "chain": "C",
+     "entity": "12",
+     "description": "Isoform 2 of Origin recognition complex subunit 3",
+     "atoms": 4481,
+     "centre_nm": [
+      2.89,
+      0.14,
+      -0.99
+     ],
+     "axes": [
+      [
+       0.8735,
+       0.2034,
+       0.4422
+      ],
+      [
+       -0.4524,
+       0.6746,
+       0.5834
+      ],
+      [
+       -0.1796,
+       -0.7096,
+       0.6813
+      ]
+     ],
+     "across_nm": [
+      10.3,
+      9.6,
+      5.4
+     ],
+     "farthest_nm": [
+      9.7,
+      9.9,
+      6.1
+     ],
+     "radius_of_gyration_nm": 3.38
+    },
+    {
+     "chain": "D",
+     "entity": "13",
+     "description": "Origin recognition complex subunit 4",
+     "atoms": 3029,
+     "centre_nm": [
+      -4.05,
+      0.2,
+      0.29
+     ],
+     "axes": [
+      [
+       0.6826,
+       -0.6798,
+       0.2684
+      ],
+      [
+       0.6847,
+       0.7232,
+       0.0903
+      ],
+      [
+       -0.2555,
+       0.1222,
+       0.9591
+      ]
+     ],
+     "across_nm": [
+      10.6,
+      6.9,
+      3.6
+     ],
+     "farthest_nm": [
+      9.2,
+      6.9,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.95
+    },
+    {
+     "chain": "E",
+     "entity": "14",
+     "description": "Origin recognition complex subunit 5",
+     "atoms": 3065,
+     "centre_nm": [
+      -1.38,
+      -0.89,
+      -0.66
+     ],
+     "axes": [
+      [
+       0.9,
+       -0.0797,
+       0.4285
+      ],
+      [
+       -0.049,
+       0.9584,
+       0.2814
+      ],
+      [
+       -0.433,
+       -0.2742,
+       0.8586
+      ]
+     ],
+     "across_nm": [
+      11.1,
+      7.3,
+      3.6
+     ],
+     "farthest_nm": [
+      9.8,
+      7.6,
+      4.4
+     ],
+     "radius_of_gyration_nm": 3.08
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Origin recognition complex subunit 6",
+     "copies": 1,
+     "sequence_length": 251,
+     "residues_modelled_per_copy": 175.0,
+     "modelled_share": 0.697,
+     "atoms_per_modelled_residue": 7.66
+    },
+    {
+     "entity": "10",
+     "description": "Origin recognition complex subunit 1",
+     "copies": 1,
+     "sequence_length": 861,
+     "residues_modelled_per_copy": 113.0,
+     "modelled_share": 0.131,
+     "atoms_per_modelled_residue": 7.88
+    },
+    {
+     "entity": "11",
+     "description": "Origin recognition complex subunit 2",
+     "copies": 1,
+     "sequence_length": 577,
+     "residues_modelled_per_copy": 186.0,
+     "modelled_share": 0.322,
+     "atoms_per_modelled_residue": 8.27
+    },
+    {
+     "entity": "12",
+     "description": "Isoform 2 of Origin recognition complex subunit 3",
+     "copies": 1,
+     "sequence_length": 712,
+     "residues_modelled_per_copy": 546.0,
+     "modelled_share": 0.767,
+     "atoms_per_modelled_residue": 8.21
+    },
+    {
+     "entity": "13",
+     "description": "Origin recognition complex subunit 4",
+     "copies": 1,
+     "sequence_length": 436,
+     "residues_modelled_per_copy": 370.0,
+     "modelled_share": 0.849,
+     "atoms_per_modelled_residue": 8.19
+    },
+    {
+     "entity": "14",
+     "description": "Origin recognition complex subunit 5",
+     "copies": 1,
+     "sequence_length": 435,
+     "residues_modelled_per_copy": 375.0,
+     "modelled_share": 0.862,
+     "atoms_per_modelled_residue": 8.17
+    }
+   ]
+  }
+ }
+}

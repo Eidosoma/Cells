@@ -54,6 +54,9 @@ import { AboutPart, ABOUT_CSS } from "./about.js";
 // "needs" says what the scene must hold for the view to be offered (it is given the page too: see the Experiments tab's).
 // From this width up the species switch stands in the bar; below it, in the view's card.
 const SPECIES_IN_BAR = 1000;
+// In a wide window's left column, what is pinned at its foot (liftCards) is together at most this share of the column's
+// height, so that the card above is never wholly covered.
+const PINNED_MOST = 0.6;
 
 // Whether the scene carries runs of the first replay path (src/lenses/replay.js) for the Experiments tab to show: a page
 // exported without that view keeps its runs, hidden, for the cell view's flux.
@@ -176,6 +179,15 @@ class CellsViewer extends HTMLElement {
     this.hint = h("p", { class: "hint" }, "Drag to turn · scroll to zoom · click a part");
     this.timeline = h("cells-timeline", { class: "card", hidden: true });
     this.fallback = h("p", { class: "fallback", hidden: true });
+    // The view's card and the legend, in one column at the left of a wide window that scrolls as one (fitCard; styles.js
+    // .cards-left); on a phone the column is no box of its own and each stands in its own place, as before.
+    this.cardsLeft = h("div", { class: "cards-left" }, this.viewCard, this.legend);
+    // The card's height changes with what it holds, between fits too (words, a table, the font); the legend's note is found
+    // again at each fit, after the legend is drawn. (The legend itself is not watched: the lift changes its height.)
+    if (typeof ResizeObserver === "function") {
+      this.cardsWatch = new ResizeObserver(() => this.liftCards());
+      this.cardsWatch.observe(this.viewCard);
+    }
     this.frame = h(
       "div",
       { class: "frame", style: "position:absolute;inset:0" },
@@ -188,11 +200,12 @@ class CellsViewer extends HTMLElement {
       this.railToggle,
       this.rail,
       this.viewToggle,
-      this.viewCard,
       this.backButton,
       this.sweepCard,
       this.scaleBar,
-      this.legend,
+      // Where the legend stood: on a phone it is painted over what comes before it, as before; the view's card is now
+      // after the way back, as it is read.
+      this.cardsLeft,
       this.index,
       this.panel,
       this.fallback
@@ -1927,7 +1940,8 @@ class CellsViewer extends HTMLElement {
         )
       : null;
     return [
-      h("p", { class: "card-title" }, heading),
+      // Its own title too, for a pointer's rest: a card may hold its head to a few lines (the experiments card: spatial_card.js).
+      h("p", { class: "card-title", title: typeof heading === "string" ? heading : null }, heading),
       // A search of what the view draws (the Laws library). Typing may redraw the card: the new field keeps the focus and the caret.
       find
         ? h("input", {
@@ -2196,41 +2210,91 @@ class CellsViewer extends HTMLElement {
   }
 
   /**
-   * The view's card sits above the legend; it takes the room the legend leaves and scrolls beyond that.
-   * The card keeps a least height, and the legend never lies over it: in a short window, or where the
-   * page's own font did not arrive and its words run longer, the legend scrolls within what is left.
+   * The view's card and the legend under it. In a wide window they stand in one column at the left that scrolls as one
+   * (styles.js, `.cards-left`): each is drawn whole, its own height, the legend at the column's foot where there is room,
+   * and where the two are taller than the window the column scrolls, never a box inside it (13 December 2026: held to a
+   * least height of its own, a view's card above a long legend stood as a small box with scroll bars of its own, its
+   * title, its question and its runs' choice cut). On a phone each keeps its own place (styles.js).
    */
   fitCard() {
     const card = this.viewCard;
     this.placeFoot();
+    card.style.maxHeight = "";
+    this.liftCards();
+    // And again once what the card fills in after it stands (its cells, its lines) has its height: a card that grew back to
+    // the height last watched would tell the watcher nothing.
+    globalThis.requestAnimationFrame?.(() => this.liftCards());
     if (this.clientWidth < 760) {
       // On a phone the cards keep their own heights (styles.js); the legend opens upward from where it stands, as far as the bar.
-      card.style.maxHeight = "";
       this.placeSheet();
       return;
     }
-    if (card.hidden) {
-      card.style.maxHeight = "";
-      this.legend.style.maxHeight = "";
+    this.legend.style.maxHeight = "";
+  }
+
+  /**
+   * In a wide window's column (styles.js, .cards-left), the legend's box reaches up behind the card, so that its colour bar,
+   * the keys it holds in view and an example's note may stick to the column's foot whatever the card's length:
+   * `--cards-lift` is the card's height and the gap under it (nothing where no card stands), `--cards-width` the card's
+   * width, which the legend takes, each pinned block's foot its height above the foot (stacked), and `--cards-foot` their
+   * height together, above which the column brings what a press goes to. Found again where the card's height changes (a ResizeObserver) and at each fit.
+   * One rule for what is pinned at the foot (VIEWER_AND_PACKAGER.md, sections 20.12 to 20.14), in this precedence:
+   * - the colour bar's block (section 19.12: what the picture is now, under the scale's title, in view);
+   * - the keys whose words stand nowhere else in view (`.legend-item.is-held`: that a shape drawn for context is an
+   *   illustration, not recorded by the run, section 9);
+   * - the keys whose words the picture's own label says in view (`.is-said`: the viewer's model, section 9, "On the
+   *   picture");
+   * - a note held (`.legend-note.is-held`, legend.js: one that says a mark standing nowhere else in view; the spatial
+   *   replay's note of words the stamp and the picture already say lies in its place: section 20.12, point 6).
+   * Each is held only while all of them together take at most PINNED_MOST of the column's height and, where
+   * the card marks its choices (`[data-choices]`, the experiments card), leave every choice in view above them with the
+   * column at its head; one that would not stays in its place in the legend and scrolls with it (13 December 2026: a
+   * conformance package's note was taller than the column and covered the card; 14 December: held keys covered the last
+   * choices of a comparison opened by an unlisted link). The kept ones are stacked from the foot in the legend's order.
+   */
+  liftCards() {
+    const column = this.cardsLeft, wide = this.getBoundingClientRect().width >= 760;
+    // In the legend's order: the colour bar's block, the keys held in view, a note held (an example's note that is not held
+    // lies in its place at the legend's end: 13 December 2026, pinned it covered the experiments card's choices at 813 pixels).
+    const pinned = [...this.legend.querySelectorAll(".legend-scale-block, .legend-item.is-held, .legend-note.is-marked.is-held")];
+    // In the precedence they are given the room: the bar, the keys said nowhere else, the keys the picture says, a note.
+    const rank = (element) => (element.matches(".legend-scale-block") ? 0 : element.matches(".legend-item.is-said") ? 2 : element.matches(".legend-item") ? 1 : 3);
+    const ranked = [...pinned].sort((a, b) => rank(a) - rank(b));
+    if (!wide) {
+      for (const name of ["--cards-lift", "--cards-width", "--cards-foot"]) column.style.removeProperty(name);
+      for (const element of pinned) Object.assign(element.style, { bottom: "", position: "" });
       return;
     }
-    // A replay's card keeps its head in view above the legend: the experiment's name, its parts and its run chooser (many runs),
-    // so that the runs are in sight.
-    const list = card.classList.contains("run-card") ? card.querySelector("#cells-run") : null;
-    // The Cell view's own card (its switches and the line on the size mode shown, the only card that is neither a view's card nor
-    // a run's) keeps the whole of what it holds: with the page's own font that is over the least height in some cells to scale and
-    // in a machine's closer view, and where the font has not arrived (a slow network) its words run longer; a card held to the
-    // least height then scrolled and cut its line.
-    // The legend, which scrolls already, gives way instead (9 December 2026; the species check's row on a bacterium's line).
-    // Measured to the last thing's bottom, rounded up, since a line's height is fractional and the card's scroll height is not; and
-    // measured uncapped, since under the last fit's cap a scrollbar narrows the card and its words wrap onto more lines.
-    const last = card.classList.contains("view-card") ? null : card.lastElementChild;
-    if (last) card.style.maxHeight = "";
-    const whole = last ? Math.ceil(last.getBoundingClientRect().bottom - card.getBoundingClientRect().top + card.scrollTop + parseFloat(getComputedStyle(card).paddingBottom || "0")) : 0;
-    const least = Math.max(150, whole, list ? list.getBoundingClientRect().bottom - card.getBoundingClientRect().top + card.scrollTop + 14 : 0);
-    this.legend.style.maxHeight = `${Math.max(120, this.clientHeight - card.offsetTop - least - 12 - 16)}px`;
-    const legend = this.legend.hidden ? 0 : this.legend.offsetHeight + 16;
-    card.style.maxHeight = `${Math.max(least, this.clientHeight - card.offsetTop - legend - 12)}px`;
+    const card = this.viewCard, shown = !card.hidden && card.getClientRects().length > 0;
+    column.style.setProperty("--cards-lift", `${shown ? Math.ceil(card.offsetHeight) + 12 : 0}px`);
+    // The legend as wide as the card, so that what is pinned at the foot covers the card's lines whole.
+    if (shown) column.style.setProperty("--cards-width", `${card.offsetWidth}px`);
+    else column.style.removeProperty("--cards-width");
+    // Which are pinned, in the precedence, while they fit: at most six tenths of the column, and no more than lies under the
+    // card's last choice (its foot measured with the column at its head, and a gap of 8 pixels).
+    const height = new Map(pinned.map((element) => [element, Math.ceil(element.offsetHeight)]));
+    const kept = new Set(), choices = shown ? card.querySelector("[data-choices]") : null;
+    let room = PINNED_MOST * column.offsetHeight;
+    if (choices) room = Math.min(room, column.offsetHeight - (choices.getBoundingClientRect().bottom - column.getBoundingClientRect().top + column.scrollTop) - 8);
+    // In the precedence, each while it fits: the first that does not ends what is held, so that nothing is held in the place
+    // of one before it (a note then reads under every key above it, section 9).
+    for (const element of ranked) {
+      const takes = height.get(element) + 1;
+      if (takes > room) break;
+      kept.add(element);
+      room -= takes;
+    }
+    // Each kept one stacked from the column's foot up, the lowest at the foot itself: a held note's box ends there (its own
+    // foot 6 pixels past its box's, the styles', was for a legend that scrolled inside itself; in the column it cut the
+    // note's box, 14 December 2026).
+    let below = 0;
+    for (const element of pinned.reverse()) {
+      Object.assign(element.style, { bottom: "", position: kept.has(element) ? "" : "static" });
+      if (!kept.has(element)) continue;
+      element.style.bottom = `${below}px`;
+      below += height.get(element) + 1;
+    }
+    column.style.setProperty("--cards-foot", `${below + 8}px`);
   }
 
   /**
@@ -2317,7 +2381,13 @@ class CellsViewer extends HTMLElement {
     this.placeFoot(); // longer words may now meet the caveat
   }
 
+  /** The legend drawn again, and what it pins at the column's foot placed again: a redraw makes its blocks anew (liftCards). */
   renderLegend() {
+    this.drawLegend();
+    this.liftCards();
+  }
+
+  drawLegend() {
     const chrome = this.current?.chrome?.() || {};
     const base = { isolate: this.state.isolate, open: this.state.legendOpen };
     // Without the 3D stage a replay draws nothing, so it has nothing to explain.

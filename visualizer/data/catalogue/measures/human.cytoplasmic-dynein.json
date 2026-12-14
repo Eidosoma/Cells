@@ -1,0 +1,819 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "9BLY": {
+   "entry": "9BLY",
+   "title": "Composite structure of full-length human dynein-1 in phi-particle conformation",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.5",
+   "left_out": [],
+   "whole": {
+    "atoms": 89163,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     67.4,
+     18.5,
+     11.9
+    ],
+    "farthest_nm": [
+     62.5,
+     20.1,
+     18.5
+    ],
+    "middle_98_percent_nm": [
+     58.8,
+     17.1,
+     12.8
+    ],
+    "radius_of_gyration_nm": 15.85
+   },
+   "parts": {
+    "DYNC1H1": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 73219,
+     "centre_nm": [
+      -2.82,
+      0.19,
+      0.37
+     ],
+     "axes": [
+      [
+       0.9998,
+       0.0077,
+       0.017
+      ],
+      [
+       -0.0065,
+       0.9975,
+       -0.0704
+      ],
+      [
+       -0.0175,
+       0.0703,
+       0.9974
+      ]
+     ],
+     "across_nm": [
+      66.9,
+      19.1,
+      10.7
+     ],
+     "farthest_nm": [
+      62.4,
+      20.0,
+      14.3
+     ],
+     "radius_of_gyration_nm": 15.74
+    },
+    "DYNC1I2": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 6224,
+     "centre_nm": [
+      18.88,
+      -0.11,
+      -0.38
+     ],
+     "axes": [
+      [
+       0.1498,
+       0.9466,
+       -0.2856
+      ],
+      [
+       0.6958,
+       0.1043,
+       0.7106
+      ],
+      [
+       0.7024,
+       -0.3052,
+       -0.643
+      ]
+     ],
+     "across_nm": [
+      13.3,
+      7.1,
+      5.6
+     ],
+     "farthest_nm": [
+      10.5,
+      8.1,
+      6.2
+     ],
+     "radius_of_gyration_nm": 3.59
+    },
+    "DYNC1LI2": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 5036,
+     "centre_nm": [
+      10.16,
+      -0.78,
+      0.26
+     ],
+     "axes": [
+      [
+       0.0676,
+       0.9961,
+       0.0565
+      ],
+      [
+       0.9548,
+       -0.081,
+       0.286
+      ],
+      [
+       0.2894,
+       0.0346,
+       -0.9566
+      ]
+     ],
+     "across_nm": [
+      20.7,
+      8.6,
+      4.9
+     ],
+     "farthest_nm": [
+      15.7,
+      11.4,
+      6.0
+     ],
+     "radius_of_gyration_nm": 5.13
+    },
+    "DYNLRB1": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 1484,
+     "centre_nm": [
+      16.75,
+      0.09,
+      -3.44
+     ],
+     "axes": [
+      [
+       -0.3193,
+       0.9469,
+       -0.0386
+      ],
+      [
+       -0.2771,
+       -0.0543,
+       0.9593
+      ],
+      [
+       0.9063,
+       0.317,
+       0.2797
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      3.5,
+      3.3
+     ],
+     "farthest_nm": [
+      5.7,
+      3.8,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.76
+    },
+    "DYNLL1": {
+     "by": "entities",
+     "ids": [
+      "5"
+     ],
+     "atoms": 1456,
+     "centre_nm": [
+      6.55,
+      -2.81,
+      -5.9
+     ],
+     "axes": [
+      [
+       0.0616,
+       0.0006,
+       0.9981
+      ],
+      [
+       0.9919,
+       0.1114,
+       -0.0613
+      ],
+      [
+       -0.1112,
+       0.9938,
+       0.0063
+      ]
+     ],
+     "across_nm": [
+      5.6,
+      3.5,
+      2.9
+     ],
+     "farthest_nm": [
+      5.4,
+      3.5,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.63
+    },
+    "DYNLT1": {
+     "by": "entities",
+     "ids": [
+      "6"
+     ],
+     "atoms": 1744,
+     "centre_nm": [
+      2.13,
+      -3.24,
+      -7.11
+     ],
+     "axes": [
+      [
+       0.8097,
+       0.0486,
+       0.5849
+      ],
+      [
+       -0.5868,
+       0.0496,
+       0.8082
+      ],
+      [
+       0.0103,
+       -0.9976,
+       0.0686
+      ]
+     ],
+     "across_nm": [
+      5.7,
+      5.2,
+      3.1
+     ],
+     "farthest_nm": [
+      5.5,
+      4.9,
+      3.8
+     ],
+     "radius_of_gyration_nm": 1.85
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Cytoplasmic dynein 1 heavy chain 1",
+     "atoms": 36692,
+     "centre_nm": [
+      -2.7,
+      -2.83,
+      1.02
+     ],
+     "axes": [
+      [
+       0.9997,
+       0.0235,
+       0.0069
+      ],
+      [
+       -0.0245,
+       0.9599,
+       0.2792
+      ],
+      [
+       -0.0001,
+       -0.2793,
+       0.9602
+      ]
+     ],
+     "across_nm": [
+      66.6,
+      13.7,
+      8.7
+     ],
+     "farthest_nm": [
+      62.3,
+      17.4,
+      10.8
+     ],
+     "radius_of_gyration_nm": 15.33
+    },
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "Cytoplasmic dynein 1 heavy chain 1",
+     "atoms": 36527,
+     "centre_nm": [
+      -2.95,
+      3.23,
+      -0.28
+     ],
+     "axes": [
+      [
+       0.9996,
+       -0.0047,
+       0.0265
+      ],
+      [
+       -0.0027,
+       0.9617,
+       0.274
+      ],
+      [
+       -0.0267,
+       -0.274,
+       0.9614
+      ]
+     ],
+     "across_nm": [
+      67.2,
+      13.5,
+      11.2
+     ],
+     "farthest_nm": [
+      60.7,
+      16.7,
+      13.5
+     ],
+     "radius_of_gyration_nm": 15.54
+    },
+    {
+     "chain": "C",
+     "entity": "2",
+     "description": "Cytoplasmic dynein 1 intermediate chain 2",
+     "atoms": 3112,
+     "centre_nm": [
+      18.47,
+      -2.71,
+      0.29
+     ],
+     "axes": [
+      [
+       0.1597,
+       -0.3417,
+       0.9261
+      ],
+      [
+       0.8076,
+       0.5847,
+       0.0765
+      ],
+      [
+       -0.5676,
+       0.7358,
+       0.3694
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      5.8,
+      5.1
+     ],
+     "farthest_nm": [
+      8.1,
+      5.9,
+      5.6
+     ],
+     "radius_of_gyration_nm": 2.46
+    },
+    {
+     "chain": "D",
+     "entity": "2",
+     "description": "Cytoplasmic dynein 1 intermediate chain 2",
+     "atoms": 3112,
+     "centre_nm": [
+      19.28,
+      2.49,
+      -1.06
+     ],
+     "axes": [
+      [
+       0.9021,
+       0.0593,
+       0.4274
+      ],
+      [
+       -0.3988,
+       0.493,
+       0.7732
+      ],
+      [
+       -0.1648,
+       -0.868,
+       0.4684
+      ]
+     ],
+     "across_nm": [
+      7.4,
+      5.4,
+      3.9
+     ],
+     "farthest_nm": [
+      8.7,
+      6.3,
+      4.6
+     ],
+     "radius_of_gyration_nm": 2.21
+    },
+    {
+     "chain": "E",
+     "entity": "3",
+     "description": "Cytoplasmic dynein 1 light intermediate chain 2",
+     "atoms": 2518,
+     "centre_nm": [
+      9.95,
+      -5.2,
+      0.04
+     ],
+     "axes": [
+      [
+       0.8806,
+       -0.3271,
+       0.3427
+      ],
+      [
+       0.26,
+       0.9384,
+       0.2275
+      ],
+      [
+       -0.3961,
+       -0.1112,
+       0.9115
+      ]
+     ],
+     "across_nm": [
+      9.1,
+      5.6,
+      4.1
+     ],
+     "farthest_nm": [
+      11.5,
+      6.4,
+      4.4
+     ],
+     "radius_of_gyration_nm": 2.56
+    },
+    {
+     "chain": "F",
+     "entity": "3",
+     "description": "Cytoplasmic dynein 1 light intermediate chain 2",
+     "atoms": 2518,
+     "centre_nm": [
+      10.38,
+      3.65,
+      0.48
+     ],
+     "axes": [
+      [
+       0.8877,
+       0.416,
+       0.1973
+      ],
+      [
+       -0.3141,
+       0.2337,
+       0.9202
+      ],
+      [
+       0.3367,
+       -0.8788,
+       0.3381
+      ]
+     ],
+     "across_nm": [
+      9.3,
+      5.7,
+      4.1
+     ],
+     "farthest_nm": [
+      11.8,
+      6.6,
+      4.7
+     ],
+     "radius_of_gyration_nm": 2.6
+    },
+    {
+     "chain": "G",
+     "entity": "4",
+     "description": "Dynein light chain roadblock-type 1",
+     "atoms": 742,
+     "centre_nm": [
+      17.11,
+      -0.92,
+      -3.56
+     ],
+     "axes": [
+      [
+       0.598,
+       -0.5561,
+       0.5772
+      ],
+      [
+       -0.0616,
+       0.6861,
+       0.7249
+      ],
+      [
+       -0.7991,
+       -0.4691,
+       0.3761
+      ]
+     ],
+     "across_nm": [
+      4.5,
+      3.2,
+      2.9
+     ],
+     "farthest_nm": [
+      4.2,
+      3.6,
+      3.0
+     ],
+     "radius_of_gyration_nm": 1.38
+    },
+    {
+     "chain": "H",
+     "entity": "4",
+     "description": "Dynein light chain roadblock-type 1",
+     "atoms": 742,
+     "centre_nm": [
+      16.38,
+      1.1,
+      -3.32
+     ],
+     "axes": [
+      [
+       0.2567,
+       0.855,
+       -0.4507
+      ],
+      [
+       -0.6083,
+       0.5053,
+       0.6121
+      ],
+      [
+       0.751,
+       0.1171,
+       0.6498
+      ]
+     ],
+     "across_nm": [
+      4.5,
+      3.2,
+      2.8
+     ],
+     "farthest_nm": [
+      4.2,
+      3.5,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.39
+    },
+    {
+     "chain": "I",
+     "entity": "5",
+     "description": "Dynein light chain 1, cytoplasmic",
+     "atoms": 728,
+     "centre_nm": [
+      6.49,
+      -2.85,
+      -6.98
+     ],
+     "axes": [
+      [
+       0.8137,
+       0.4437,
+       -0.3755
+      ],
+      [
+       -0.5788,
+       0.6785,
+       -0.4524
+      ],
+      [
+       0.0541,
+       0.5854,
+       0.8089
+      ]
+     ],
+     "across_nm": [
+      3.6,
+      2.9,
+      2.7
+     ],
+     "farthest_nm": [
+      3.5,
+      3.2,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.21
+    },
+    {
+     "chain": "J",
+     "entity": "5",
+     "description": "Dynein light chain 1, cytoplasmic",
+     "atoms": 728,
+     "centre_nm": [
+      6.62,
+      -2.76,
+      -4.82
+     ],
+     "axes": [
+      [
+       0.9536,
+       -0.1932,
+       0.2309
+      ],
+      [
+       0.2995,
+       0.6864,
+       -0.6627
+      ],
+      [
+       -0.0305,
+       0.7011,
+       0.7124
+      ]
+     ],
+     "across_nm": [
+      3.7,
+      2.9,
+      2.7
+     ],
+     "farthest_nm": [
+      3.5,
+      3.3,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.22
+    },
+    {
+     "chain": "K",
+     "entity": "6",
+     "description": "Dynein light chain Tctex-type 1",
+     "atoms": 872,
+     "centre_nm": [
+      2.67,
+      -3.32,
+      -7.91
+     ],
+     "axes": [
+      [
+       0.7294,
+       0.3604,
+       0.5814
+      ],
+      [
+       -0.3784,
+       -0.4955,
+       0.7818
+      ],
+      [
+       0.5699,
+       -0.7903,
+       -0.2251
+      ]
+     ],
+     "across_nm": [
+      5.9,
+      3.0,
+      2.4
+     ],
+     "farthest_nm": [
+      5.5,
+      3.2,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.58
+    },
+    {
+     "chain": "L",
+     "entity": "6",
+     "description": "Dynein light chain Tctex-type 1",
+     "atoms": 872,
+     "centre_nm": [
+      1.6,
+      -3.16,
+      -6.31
+     ],
+     "axes": [
+      [
+       0.834,
+       -0.2725,
+       0.4798
+      ],
+      [
+       -0.5465,
+       -0.5279,
+       0.6501
+      ],
+      [
+       0.0762,
+       -0.8044,
+       -0.5892
+      ]
+     ],
+     "across_nm": [
+      5.9,
+      3.0,
+      2.4
+     ],
+     "farthest_nm": [
+      5.5,
+      3.2,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.58
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Cytoplasmic dynein 1 heavy chain 1",
+     "copies": 2,
+     "sequence_length": 4646,
+     "residues_modelled_per_copy": 4531.5,
+     "modelled_share": 0.975,
+     "atoms_per_modelled_residue": 8.08
+    },
+    {
+     "entity": "2",
+     "description": "Cytoplasmic dynein 1 intermediate chain 2",
+     "copies": 2,
+     "sequence_length": 638,
+     "residues_modelled_per_copy": 394.0,
+     "modelled_share": 0.618,
+     "atoms_per_modelled_residue": 7.9
+    },
+    {
+     "entity": "3",
+     "description": "Cytoplasmic dynein 1 light intermediate chain 2",
+     "copies": 2,
+     "sequence_length": 492,
+     "residues_modelled_per_copy": 311.0,
+     "modelled_share": 0.632,
+     "atoms_per_modelled_residue": 8.1
+    },
+    {
+     "entity": "4",
+     "description": "Dynein light chain roadblock-type 1",
+     "copies": 2,
+     "sequence_length": 96,
+     "residues_modelled_per_copy": 93.0,
+     "modelled_share": 0.969,
+     "atoms_per_modelled_residue": 7.98
+    },
+    {
+     "entity": "5",
+     "description": "Dynein light chain 1, cytoplasmic",
+     "copies": 2,
+     "sequence_length": 89,
+     "residues_modelled_per_copy": 89.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.18
+    },
+    {
+     "entity": "6",
+     "description": "Dynein light chain Tctex-type 1",
+     "copies": 2,
+     "sequence_length": 113,
+     "residues_modelled_per_copy": 113.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.72
+    }
+   ]
+  }
+ }
+}

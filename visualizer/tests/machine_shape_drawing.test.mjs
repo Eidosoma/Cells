@@ -14,7 +14,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
-import { SHAPE_FORMAT, buildShape, loadShape, shapeColours, shapePath, shapeProblems } from "../src/lenses/machine_shape.js";
+import { SHAPE_FORMAT, SHAPE_PACK_FORMAT, buildShape, loadShape, shapeColours, shapePath, shapeProblems } from "../src/lenses/machine_shape.js";
+import { shapePacks, SHAPE_PACK_FORMAT as PUBLISHED_PACK_FORMAT } from "../tools/lib/build_page.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHAPES = path.join(ROOT, "data", "catalogue", "shapes");
@@ -202,21 +203,51 @@ test("a machine with no shape file is said to have none; a file that cannot be d
   let fetched = false;
   assert.equal((await loadShape("shapes/syn3a.ribosome.json", { root: carried, load: async () => { fetched = true; } })).status, "none");
   assert.equal(fetched, false);
-  // The page's own loader against the local server: a name it does not publish is none; one it does is found.
+  // The page's own loader against the local server, which answers the shapes as they are published, in packs: a name it does
+  // not publish is none, a machine's own path among them (the page asks for its pack); one in its pack is found there.
+  const packs = await shapePacks();
+  assert.equal(PUBLISHED_PACK_FORMAT, SHAPE_PACK_FORMAT, "the page reads the packs the export writes");
+  const pack = packs.map["shapes/ecoli.translocon.json"];
   const { createServer } = await import("../tools/serve.mjs");
   const server = createServer({ offline: true, log: () => {} });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
     const base = `http://127.0.0.1:${server.address().port}/`;
-    const fetcher = (where) => fetch(new URL(where, base));
+    const asked = [];
+    const fetcher = (where) => (asked.push(String(where)), fetch(new URL(where, base)));
     const absent = await loadShape("shapes/syn3a.ribosome.json", { fetcher, root: null });
     assert.equal(absent.status, "none", absent.words);
-    const served = await loadShape("shapes/ecoli.translocon.json", { fetcher, root: null });
+    assert.equal((await loadShape("shapes/ecoli.translocon.json", { fetcher, root: null })).status, "none", "a machine's own path is not published");
+    const served = await loadShape("shapes/ecoli.translocon.json", { fetcher, root: null, pack });
     assert.equal(served.status, "found", served.words);
     assert.equal(served.data.entry, "9RBF");
+    assert.deepEqual(served.data, json(path.join(SHAPES, "ecoli.translocon.json")), "the member is its file's own");
+    // Two more machines of that pack, asked for at once: the pack is asked for once in all.
+    const others = packs.files.find((file) => file.path === pack).members.filter((member) => member !== "shapes/ecoli.translocon.json");
+    asked.length = 0;
+    const more = await Promise.all(others.map((member) => loadShape(member, { fetcher, root: null, pack })));
+    assert.ok(more.length && more.every((read) => read.status === "found"), JSON.stringify(more.map((read) => read.words)));
+    assert.equal(asked.filter((where) => where.endsWith(pack)).length, 0, "a pack read once is kept");
+    // A pack the server does not publish is none.
+    assert.equal((await loadShape("shapes/ecoli.translocon.json", { fetcher, root: null, pack: "shapes/pack-none-such.json" })).status, "none");
   } finally {
     server.close();
   }
+  // A pack that does not hold the machine: none, and says which pack; a file that is no pack, or a pack that cannot be read: failed.
+  const notHeld = await loadShape("shapes/x.y.json", { pack: "shapes/pack-x-y.json", load: async () => ({ format: SHAPE_PACK_FORMAT, shapes: {} }) });
+  assert.equal(notHeld.status, "none");
+  assert.match(notHeld.words, /shapes\/pack-x-y\.json does not hold it/);
+  assert.equal((await loadShape("shapes/x.y.json", { pack: "shapes/pack-x-z.json", load: async () => ({ format: SHAPE_FORMAT, meshes: [] }) })).status, "failed");
+  let tries = 0;
+  const flaky = async () => { tries++; throw new Error("shapes/pack-x-w.json could not be fetched"); };
+  assert.equal((await loadShape("shapes/x.y.json", { pack: "shapes/pack-x-w.json", load: flaky })).status, "failed");
+  assert.equal((await loadShape("shapes/x.y.json", { pack: "shapes/pack-x-w.json", load: flaky })).status, "failed");
+  assert.equal(tries, 2, "a pack that could not be read is asked for again");
+  // A page for the disk carries the packs: a machine in a pack it carries is read from it; one in a pack it does not carry is none.
+  const inPage = { querySelectorAll: () => [{ getAttribute: () => pack }] };
+  const carriedPack = packs.files.find((file) => file.path === pack);
+  assert.equal((await loadShape("shapes/ecoli.translocon.json", { root: inPage, pack, load: async () => JSON.parse(carriedPack.text) })).status, "found");
+  assert.equal((await loadShape("shapes/ecoli.lon.json", { root: inPage, pack: packs.map["shapes/ecoli.lon.json"] === pack ? "shapes/pack-elsewhere.json" : packs.map["shapes/ecoli.lon.json"], load: async () => { throw new Error("not asked"); } })).status, "none");
   const broken = await loadShape("shapes/x.y.json", { load: async () => ({ format: "something else", meshes: [] }) });
   assert.equal(broken.status, "failed");
   assert.match(broken.words, /cannot be drawn: its format is something else/);

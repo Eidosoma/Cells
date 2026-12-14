@@ -1,0 +1,1126 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "6D6Q": {
+   "entry": "6D6Q",
+   "title": "Human nuclear exosome-MTR4 RNA complex - overall reconstruction",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.45",
+   "left_out": [
+    {
+     "entity": "13",
+     "description": "Exosome RNA helicase MTR4"
+    },
+    {
+     "entity": "14",
+     "description": "RNA (5'-R(*AP*GP*CP*AP*CP*CP*GP*UP*AP*AP*AP*GP*AP*CP*GP*C)-3')"
+    },
+    {
+     "entity": "15",
+     "description": "DNA/RNA (62-MER)"
+    }
+   ],
+   "whole": {
+    "atoms": 24718,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     16.1,
+     12.0,
+     9.2
+    ],
+    "farthest_nm": [
+     17.6,
+     13.2,
+     10.7
+    ],
+    "middle_98_percent_nm": [
+     14.2,
+     11.1,
+     8.8
+    ],
+    "radius_of_gyration_nm": 4.94
+   },
+   "parts": {
+    "EXOSC9": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 2264,
+     "centre_nm": [
+      0.65,
+      0.46,
+      -1.58
+     ],
+     "axes": [
+      [
+       0.6917,
+       -0.0021,
+       0.7222
+      ],
+      [
+       0.3486,
+       0.8768,
+       -0.3313
+      ],
+      [
+       -0.6325,
+       0.4809,
+       0.6072
+      ]
+     ],
+     "across_nm": [
+      7.5,
+      4.0,
+      3.8
+     ],
+     "farthest_nm": [
+      7.8,
+      5.0,
+      4.7
+     ],
+     "radius_of_gyration_nm": 2.09
+    },
+    "EXOSC4": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 1824,
+     "centre_nm": [
+      -0.92,
+      -2.07,
+      -1.51
+     ],
+     "axes": [
+      [
+       0.9483,
+       -0.3002,
+       -0.1031
+      ],
+      [
+       0.3137,
+       0.8365,
+       0.4493
+      ],
+      [
+       -0.0486,
+       -0.4584,
+       0.8874
+      ]
+     ],
+     "across_nm": [
+      6.3,
+      4.2,
+      3.8
+     ],
+     "farthest_nm": [
+      6.5,
+      5.2,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.88
+    },
+    "EXOSC8": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 2020,
+     "centre_nm": [
+      -0.68,
+      2.12,
+      2.62
+     ],
+     "axes": [
+      [
+       -0.6679,
+       0.6855,
+       -0.2899
+      ],
+      [
+       0.6019,
+       0.7266,
+       0.3313
+      ],
+      [
+       0.4378,
+       0.0468,
+       -0.8979
+      ]
+     ],
+     "across_nm": [
+      7.7,
+      3.7,
+      3.5
+     ],
+     "farthest_nm": [
+      8.4,
+      4.4,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.07
+    },
+    "EXOSC5": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 1566,
+     "centre_nm": [
+      -0.22,
+      3.02,
+      -0.02
+     ],
+     "axes": [
+      [
+       0.797,
+       0.2985,
+       0.525
+      ],
+      [
+       -0.3261,
+       -0.519,
+       0.7902
+      ],
+      [
+       0.5083,
+       -0.801,
+       -0.3163
+      ]
+     ],
+     "across_nm": [
+      5.7,
+      3.8,
+      3.5
+     ],
+     "farthest_nm": [
+      5.8,
+      4.5,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.72
+    },
+    "EXOSC7": {
+     "by": "entities",
+     "ids": [
+      "5"
+     ],
+     "atoms": 2194,
+     "centre_nm": [
+      -1.68,
+      -2.66,
+      1.54
+     ],
+     "axes": [
+      [
+       0.9962,
+       -0.0666,
+       0.0558
+      ],
+      [
+       0.001,
+       0.6509,
+       0.7591
+      ],
+      [
+       -0.0869,
+       -0.7562,
+       0.6485
+      ]
+     ],
+     "across_nm": [
+      7.7,
+      4.1,
+      3.7
+     ],
+     "farthest_nm": [
+      8.1,
+      4.9,
+      4.6
+     ],
+     "radius_of_gyration_nm": 2.12
+    },
+    "EXOSC6": {
+     "by": "entities",
+     "ids": [
+      "6"
+     ],
+     "atoms": 1859,
+     "centre_nm": [
+      -2.35,
+      -0.29,
+      3.01
+     ],
+     "axes": [
+      [
+       0.7938,
+       -0.4576,
+       0.4007
+      ],
+      [
+       -0.603,
+       -0.5061,
+       0.6166
+      ],
+      [
+       -0.0793,
+       -0.7311,
+       -0.6777
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      5.2,
+      3.6
+     ],
+     "farthest_nm": [
+      6.3,
+      6.1,
+      4.2
+     ],
+     "radius_of_gyration_nm": 1.97
+    },
+    "EXOSC3": {
+     "by": "entities",
+     "ids": [
+      "7"
+     ],
+     "atoms": 1806,
+     "centre_nm": [
+      -2.06,
+      3.09,
+      -2.68
+     ],
+     "axes": [
+      [
+       0.2096,
+       0.8218,
+       0.5298
+      ],
+      [
+       0.8538,
+       0.1103,
+       -0.5088
+      ],
+      [
+       -0.4765,
+       0.559,
+       -0.6786
+      ]
+     ],
+     "across_nm": [
+      6.9,
+      5.8,
+      3.0
+     ],
+     "farthest_nm": [
+      6.2,
+      6.1,
+      3.6
+     ],
+     "radius_of_gyration_nm": 2.12
+    },
+    "EXOSC2": {
+     "by": "entities",
+     "ids": [
+      "8"
+     ],
+     "atoms": 2263,
+     "centre_nm": [
+      -4.22,
+      -2.56,
+      -1.12
+     ],
+     "axes": [
+      [
+       -0.6211,
+       0.6532,
+       0.4331
+      ],
+      [
+       -0.1565,
+       -0.6448,
+       0.7482
+      ],
+      [
+       0.768,
+       0.3969,
+       0.5027
+      ]
+     ],
+     "across_nm": [
+      7.0,
+      6.3,
+      3.3
+     ],
+     "farthest_nm": [
+      6.6,
+      6.9,
+      4.3
+     ],
+     "radius_of_gyration_nm": 2.24
+    },
+    "EXOSC1": {
+     "by": "entities",
+     "ids": [
+      "9"
+     ],
+     "atoms": 1407,
+     "centre_nm": [
+      -4.64,
+      2.28,
+      0.94
+     ],
+     "axes": [
+      [
+       -0.2241,
+       -0.6672,
+       0.7104
+      ],
+      [
+       0.6502,
+       0.4406,
+       0.6189
+      ],
+      [
+       -0.7259,
+       0.6006,
+       0.3351
+      ]
+     ],
+     "across_nm": [
+      9.5,
+      3.4,
+      2.8
+     ],
+     "farthest_nm": [
+      7.8,
+      3.7,
+      3.6
+     ],
+     "radius_of_gyration_nm": 2.33
+    },
+    "EXOSC10": {
+     "by": "entities",
+     "ids": [
+      "10"
+     ],
+     "atoms": 86,
+     "centre_nm": [
+      -2.32,
+      0.93,
+      4.26
+     ],
+     "axes": [
+      [
+       0.4121,
+       0.7435,
+       -0.5267
+      ],
+      [
+       0.7685,
+       -0.5942,
+       -0.2375
+      ],
+      [
+       -0.4895,
+       -0.3069,
+       -0.8162
+      ]
+     ],
+     "across_nm": [
+      3.2,
+      1.5,
+      1.1
+     ],
+     "farthest_nm": [
+      2.4,
+      1.5,
+      1.1
+     ],
+     "radius_of_gyration_nm": 0.82
+    },
+    "DIS3": {
+     "by": "entities",
+     "ids": [
+      "11"
+     ],
+     "atoms": 6856,
+     "centre_nm": [
+      4.71,
+      -0.73,
+      -0.08
+     ],
+     "axes": [
+      [
+       0.4981,
+       0.8558,
+       0.14
+      ],
+      [
+       0.8266,
+       -0.4198,
+       -0.3748
+      ],
+      [
+       -0.262,
+       0.3024,
+       -0.9165
+      ]
+     ],
+     "across_nm": [
+      14.6,
+      6.6,
+      5.5
+     ],
+     "farthest_nm": [
+      13.1,
+      7.0,
+      6.6
+     ],
+     "radius_of_gyration_nm": 3.78
+    },
+    "MPHOSPH6": {
+     "by": "entities",
+     "ids": [
+      "12"
+     ],
+     "atoms": 573,
+     "centre_nm": [
+      -4.05,
+      3.61,
+      -2.93
+     ],
+     "axes": [
+      [
+       0.7552,
+       0.4467,
+       0.4796
+      ],
+      [
+       -0.6406,
+       0.348,
+       0.6845
+      ],
+      [
+       0.1389,
+       -0.8242,
+       0.549
+      ]
+     ],
+     "across_nm": [
+      9.4,
+      8.0,
+      1.9
+     ],
+     "farthest_nm": [
+      7.7,
+      6.5,
+      2.1
+     ],
+     "radius_of_gyration_nm": 2.79
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Exosome complex component RRP45",
+     "atoms": 2264,
+     "centre_nm": [
+      0.65,
+      0.46,
+      -1.58
+     ],
+     "axes": [
+      [
+       0.6917,
+       -0.0021,
+       0.7222
+      ],
+      [
+       0.3486,
+       0.8768,
+       -0.3313
+      ],
+      [
+       -0.6325,
+       0.4809,
+       0.6072
+      ]
+     ],
+     "across_nm": [
+      7.5,
+      4.0,
+      3.8
+     ],
+     "farthest_nm": [
+      7.8,
+      5.0,
+      4.7
+     ],
+     "radius_of_gyration_nm": 2.09
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "Exosome complex component RRP41",
+     "atoms": 1824,
+     "centre_nm": [
+      -0.92,
+      -2.07,
+      -1.51
+     ],
+     "axes": [
+      [
+       0.9483,
+       -0.3002,
+       -0.1031
+      ],
+      [
+       0.3137,
+       0.8365,
+       0.4493
+      ],
+      [
+       -0.0486,
+       -0.4584,
+       0.8874
+      ]
+     ],
+     "across_nm": [
+      6.3,
+      4.2,
+      3.8
+     ],
+     "farthest_nm": [
+      6.5,
+      5.2,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.88
+    },
+    {
+     "chain": "C",
+     "entity": "3",
+     "description": "Exosome complex component RRP43",
+     "atoms": 2020,
+     "centre_nm": [
+      -0.68,
+      2.12,
+      2.62
+     ],
+     "axes": [
+      [
+       -0.6679,
+       0.6855,
+       -0.2899
+      ],
+      [
+       0.6019,
+       0.7266,
+       0.3313
+      ],
+      [
+       0.4378,
+       0.0468,
+       -0.8979
+      ]
+     ],
+     "across_nm": [
+      7.7,
+      3.7,
+      3.5
+     ],
+     "farthest_nm": [
+      8.4,
+      4.4,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.07
+    },
+    {
+     "chain": "D",
+     "entity": "4",
+     "description": "Exosome complex component RRP46",
+     "atoms": 1566,
+     "centre_nm": [
+      -0.22,
+      3.02,
+      -0.02
+     ],
+     "axes": [
+      [
+       0.797,
+       0.2985,
+       0.525
+      ],
+      [
+       -0.3261,
+       -0.519,
+       0.7902
+      ],
+      [
+       0.5083,
+       -0.801,
+       -0.3163
+      ]
+     ],
+     "across_nm": [
+      5.7,
+      3.8,
+      3.5
+     ],
+     "farthest_nm": [
+      5.8,
+      4.5,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.72
+    },
+    {
+     "chain": "E",
+     "entity": "5",
+     "description": "Exosome complex component RRP42",
+     "atoms": 2194,
+     "centre_nm": [
+      -1.68,
+      -2.66,
+      1.54
+     ],
+     "axes": [
+      [
+       0.9962,
+       -0.0666,
+       0.0558
+      ],
+      [
+       0.001,
+       0.6509,
+       0.7591
+      ],
+      [
+       -0.0869,
+       -0.7562,
+       0.6485
+      ]
+     ],
+     "across_nm": [
+      7.7,
+      4.1,
+      3.7
+     ],
+     "farthest_nm": [
+      8.1,
+      4.9,
+      4.6
+     ],
+     "radius_of_gyration_nm": 2.12
+    },
+    {
+     "chain": "F",
+     "entity": "6",
+     "description": "Exosome complex component MTR3",
+     "atoms": 1859,
+     "centre_nm": [
+      -2.35,
+      -0.29,
+      3.01
+     ],
+     "axes": [
+      [
+       0.7938,
+       -0.4576,
+       0.4007
+      ],
+      [
+       -0.603,
+       -0.5061,
+       0.6166
+      ],
+      [
+       -0.0793,
+       -0.7311,
+       -0.6777
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      5.2,
+      3.6
+     ],
+     "farthest_nm": [
+      6.3,
+      6.1,
+      4.2
+     ],
+     "radius_of_gyration_nm": 1.97
+    },
+    {
+     "chain": "G",
+     "entity": "7",
+     "description": "Exosome complex component RRP40",
+     "atoms": 1806,
+     "centre_nm": [
+      -2.06,
+      3.09,
+      -2.68
+     ],
+     "axes": [
+      [
+       0.2096,
+       0.8218,
+       0.5298
+      ],
+      [
+       0.8538,
+       0.1103,
+       -0.5088
+      ],
+      [
+       -0.4765,
+       0.559,
+       -0.6786
+      ]
+     ],
+     "across_nm": [
+      6.9,
+      5.8,
+      3.0
+     ],
+     "farthest_nm": [
+      6.2,
+      6.1,
+      3.6
+     ],
+     "radius_of_gyration_nm": 2.12
+    },
+    {
+     "chain": "H",
+     "entity": "8",
+     "description": "Exosome complex component RRP4",
+     "atoms": 2263,
+     "centre_nm": [
+      -4.22,
+      -2.56,
+      -1.12
+     ],
+     "axes": [
+      [
+       -0.6211,
+       0.6532,
+       0.4331
+      ],
+      [
+       -0.1565,
+       -0.6448,
+       0.7482
+      ],
+      [
+       0.768,
+       0.3969,
+       0.5027
+      ]
+     ],
+     "across_nm": [
+      7.0,
+      6.3,
+      3.3
+     ],
+     "farthest_nm": [
+      6.6,
+      6.9,
+      4.3
+     ],
+     "radius_of_gyration_nm": 2.24
+    },
+    {
+     "chain": "I",
+     "entity": "9",
+     "description": "Exosome complex component CSL4",
+     "atoms": 1407,
+     "centre_nm": [
+      -4.64,
+      2.28,
+      0.94
+     ],
+     "axes": [
+      [
+       -0.2241,
+       -0.6672,
+       0.7104
+      ],
+      [
+       0.6502,
+       0.4406,
+       0.6189
+      ],
+      [
+       -0.7259,
+       0.6006,
+       0.3351
+      ]
+     ],
+     "across_nm": [
+      9.5,
+      3.4,
+      2.8
+     ],
+     "farthest_nm": [
+      7.8,
+      3.7,
+      3.6
+     ],
+     "radius_of_gyration_nm": 2.33
+    },
+    {
+     "chain": "J",
+     "entity": "10",
+     "description": "Exosome component 10",
+     "atoms": 86,
+     "centre_nm": [
+      -2.32,
+      0.93,
+      4.26
+     ],
+     "axes": [
+      [
+       0.4121,
+       0.7435,
+       -0.5267
+      ],
+      [
+       0.7685,
+       -0.5942,
+       -0.2375
+      ],
+      [
+       -0.4895,
+       -0.3069,
+       -0.8162
+      ]
+     ],
+     "across_nm": [
+      3.2,
+      1.5,
+      1.1
+     ],
+     "farthest_nm": [
+      2.4,
+      1.5,
+      1.1
+     ],
+     "radius_of_gyration_nm": 0.82
+    },
+    {
+     "chain": "K",
+     "entity": "11",
+     "description": "Exosome complex exonuclease RRP44",
+     "atoms": 6856,
+     "centre_nm": [
+      4.71,
+      -0.73,
+      -0.08
+     ],
+     "axes": [
+      [
+       0.4981,
+       0.8558,
+       0.14
+      ],
+      [
+       0.8266,
+       -0.4198,
+       -0.3748
+      ],
+      [
+       -0.262,
+       0.3024,
+       -0.9165
+      ]
+     ],
+     "across_nm": [
+      14.6,
+      6.6,
+      5.5
+     ],
+     "farthest_nm": [
+      13.1,
+      7.0,
+      6.6
+     ],
+     "radius_of_gyration_nm": 3.78
+    },
+    {
+     "chain": "L",
+     "entity": "12",
+     "description": "M-phase phosphoprotein 6",
+     "atoms": 573,
+     "centre_nm": [
+      -4.05,
+      3.61,
+      -2.93
+     ],
+     "axes": [
+      [
+       0.7552,
+       0.4467,
+       0.4796
+      ],
+      [
+       -0.6406,
+       0.348,
+       0.6845
+      ],
+      [
+       0.1389,
+       -0.8242,
+       0.549
+      ]
+     ],
+     "across_nm": [
+      9.4,
+      8.0,
+      1.9
+     ],
+     "farthest_nm": [
+      7.7,
+      6.5,
+      2.1
+     ],
+     "radius_of_gyration_nm": 2.79
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Exosome complex component RRP45",
+     "copies": 1,
+     "sequence_length": 473,
+     "residues_modelled_per_copy": 287.0,
+     "modelled_share": 0.607,
+     "atoms_per_modelled_residue": 7.89
+    },
+    {
+     "entity": "2",
+     "description": "Exosome complex component RRP41",
+     "copies": 1,
+     "sequence_length": 249,
+     "residues_modelled_per_copy": 241.0,
+     "modelled_share": 0.968,
+     "atoms_per_modelled_residue": 7.57
+    },
+    {
+     "entity": "3",
+     "description": "Exosome complex component RRP43",
+     "copies": 1,
+     "sequence_length": 278,
+     "residues_modelled_per_copy": 265.0,
+     "modelled_share": 0.953,
+     "atoms_per_modelled_residue": 7.62
+    },
+    {
+     "entity": "4",
+     "description": "Exosome complex component RRP46",
+     "copies": 1,
+     "sequence_length": 237,
+     "residues_modelled_per_copy": 208.0,
+     "modelled_share": 0.878,
+     "atoms_per_modelled_residue": 7.53
+    },
+    {
+     "entity": "5",
+     "description": "Exosome complex component RRP42",
+     "copies": 1,
+     "sequence_length": 293,
+     "residues_modelled_per_copy": 286.0,
+     "modelled_share": 0.976,
+     "atoms_per_modelled_residue": 7.67
+    },
+    {
+     "entity": "6",
+     "description": "Exosome complex component MTR3",
+     "copies": 1,
+     "sequence_length": 272,
+     "residues_modelled_per_copy": 252.0,
+     "modelled_share": 0.926,
+     "atoms_per_modelled_residue": 7.38
+    },
+    {
+     "entity": "7",
+     "description": "Exosome complex component RRP40",
+     "copies": 1,
+     "sequence_length": 277,
+     "residues_modelled_per_copy": 237.0,
+     "modelled_share": 0.856,
+     "atoms_per_modelled_residue": 7.62
+    },
+    {
+     "entity": "8",
+     "description": "Exosome complex component RRP4",
+     "copies": 1,
+     "sequence_length": 296,
+     "residues_modelled_per_copy": 289.0,
+     "modelled_share": 0.976,
+     "atoms_per_modelled_residue": 7.83
+    },
+    {
+     "entity": "9",
+     "description": "Exosome complex component CSL4",
+     "copies": 1,
+     "sequence_length": 197,
+     "residues_modelled_per_copy": 183.0,
+     "modelled_share": 0.929,
+     "atoms_per_modelled_residue": 7.69
+    },
+    {
+     "entity": "10",
+     "description": "Exosome component 10",
+     "copies": 1,
+     "sequence_length": 761,
+     "residues_modelled_per_copy": 11.0,
+     "modelled_share": 0.014,
+     "atoms_per_modelled_residue": 7.82
+    },
+    {
+     "entity": "11",
+     "description": "Exosome complex exonuclease RRP44",
+     "copies": 1,
+     "sequence_length": 960,
+     "residues_modelled_per_copy": 853.0,
+     "modelled_share": 0.889,
+     "atoms_per_modelled_residue": 8.04
+    },
+    {
+     "entity": "12",
+     "description": "M-phase phosphoprotein 6",
+     "copies": 1,
+     "sequence_length": 162,
+     "residues_modelled_per_copy": 68.0,
+     "modelled_share": 0.42,
+     "atoms_per_modelled_residue": 8.43
+    }
+   ]
+  }
+ }
+}

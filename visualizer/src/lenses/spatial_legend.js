@@ -115,7 +115,7 @@ export function legendOf(view) {
     ...(marks ? marks.items : []),
     ...(field ? field.items : []),
     ...(recorded ? [{ label: colouring ? "Recorded shape: glossy" : "A shape the run records: smooth and glossy", swatch: `sp-simulated${form}`, passive: true }] : []),
-    ...(drawnAs ? [{ label: colouring ? "Illustration: not a run" : "Illustration: not a run. Matte, with fine rings", swatch: `sp-context${form}`, passive: true }] : []),
+    ...(drawnAs ? [{ label: colouring ? "An illustration, not recorded by the run" : "An illustration, not recorded by the run: matte, with fine rings", swatch: `sp-context${form}`, passive: true, held: true }] : []),
     ...(all.some((shape) => shape.kind === "surface") ? [{ label: colouring ? "A surface: flat faces" : "A surface: flat faces between recorded vertices", swatch: `sp-surface${form}`, passive: true }] : []),
     ...(seeThrough ? [{ label: colouring ? "See-through: glass" : "See-through: glass, to show what lies inside", swatch: "sp-see", passive: true }] : []),
     ...(junctions ? [{ label: colouring ? "A junction: a band" : "A junction: a band on the edge two cells share", swatch: `sp-junction${form}`, passive: true }] : []),
@@ -174,7 +174,7 @@ export function legendOf(view) {
   const colourScale = colouring ? { ...colouring.scale.legend, ...(modelledBy ? { select: entryCardId(modelledBy.arm.run.id, modelledBy.entry.id), selectWords: "How it is modelled" } : {}) } : null;
   // A field's scale says, in view under its title, while the field shown is not the playhead's: the time the picture is of, or
   // that its saved rows are being checked or read (VIEWER_AND_PACKAGER.md, section 19.12); nothing once the field is level.
-  const drawn = field ? { ...legend, scale: { ...view.fields.scale.legend, status: fieldStatus(view) } } : colouring ? { ...legend, scale: colourScale } : model?.scale ? { ...legend, scale: model.scale } : legend;
+  const drawn = field ? { ...legend, scale: { ...(view.fields.legendScale?.() ?? view.fields.scale.legend), status: fieldStatus(view) } } : colouring ? { ...legend, scale: colourScale } : model?.scale ? { ...legend, scale: model.scale } : legend;
   // The marks' scale, the amount's own: the legend's one where nothing else holds it, else a second under it.
   if (!marks?.scale) return drawn;
   return drawn.scale ? { ...drawn, scales: [marks.scale] } : { ...drawn, scale: marks.scale };
@@ -195,12 +195,25 @@ export function legendOf(view) {
   function withBody(notes) {
     const first = pkg.example ? [notes[0]] : [], others = pkg.example ? notes.slice(1) : notes;
     const every = [...first, ...(model ? (colouring ? model.stays : model.notes) : []), ...(path ? [...path.stays, ...(path.coloured ? [path.coloured] : []), ...(colouring ? [] : path.notes)] : []), ...others];
-    if (colouring && !path) return { text: every.join(" ") };
+    // `held`: whether the note says a mark that stands nowhere else in view (VIEWER_AND_PACKAGER.md, sections 9 and 20.12):
+    // a guess, the schematic mounts, a level or beads shown, a path. The words that the numbers are invented stand in the
+    // page's stamp and on the picture, that the model is an illustration and whose in the key held in view and on the
+    // picture, and the way back to the run's own shapes is the card's "Drawn as": a note of those alone is not held at the
+    // foot of a wide window's column (viewer.js, liftCards), where it would cover the card's choices.
+    const held = noteHeld(model, path);
+    if (colouring && !path) return { text: every.join(" "), held };
     const models = model ? (path && colouring ? model.stays.slice(0, -1) : model.stays) : [];
     const inSight = [...first, ...models, ...(path?.stays ?? [])];
-    return { text: inSight.join(" "), more: every.filter((words) => !inSight.includes(words)).join(" ") };
+    return { text: inSight.join(" "), more: every.filter((words) => !inSight.includes(words)).join(" "), held };
   }
 }
+
+/**
+ * Whether the legend's note with a body model or a path is held at a wide column's foot: where it says a mark that stands
+ * nowhere else in view (a guess, the schematic mounts, a level or beads shown: the model's `stays` past its first and last
+ * words; a path), VIEWER_AND_PACKAGER.md, sections 9, 20.12 and 20.13.
+ */
+export const noteHeld = (model, path) => Boolean(path) || (model ? model.stays.length > 2 : false);
 
 export const LEGEND_STYLES = `
 .swatch-sp-simulated{background:radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--accent) 35%,#fff) 0 16%,var(--accent) 58%,color-mix(in srgb,var(--accent) 78%,#000))}

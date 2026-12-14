@@ -355,7 +355,7 @@ export async function fieldRows(t) {
   await evaluate(`${ROOT_}.querySelector(".view-toggle").click()`);
   await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
   await atRest();
-  const seen = `(selector) => { const found = ${ROOT_}.querySelector(selector); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }`;
+  const seen = `(selector) => { const found = ${ROOT_}.querySelector(selector); if (!found) return false; const fold = found.closest("details.sp-fold"); if (fold && !fold.open) fold.open = true; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }`;
   const narrow = await evaluate(`(() => { const seen = ${seen}; return { choice: seen('select[aria-label="Field"]'), now: seen(".sp-field-now"), drawn: seen(".sp-field-drawn"), place: seen(".sp-field-at"), turn: seen(".sp-field-turn"), level: seen(".sp-field-value"), ends: seen(".sp-field-ends"), dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
   check("fields: on a phone's window in the dark theme, the card's field section stands in the window, and the slice is the scale's colour in that theme", Object.values(narrow).every(Boolean) && valued(darkPixel), JSON.stringify({ narrow, darkPixel }));
   await picture("spatial-field-phone-card");

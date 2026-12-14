@@ -1,0 +1,761 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "6S7O": {
+   "entry": "6S7O",
+   "title": "Cryo-EM structure of human oligosaccharyltransferase complex OST-A",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.5",
+   "left_out": [],
+   "whole": {
+    "atoms": 17248,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     17.4,
+     11.1,
+     7.5
+    ],
+    "farthest_nm": [
+     18.1,
+     13.1,
+     8.8
+    ],
+    "middle_98_percent_nm": [
+     15.7,
+     10.9,
+     7.2
+    ],
+    "radius_of_gyration_nm": 4.91
+   },
+   "parts": {
+    "STT3A": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 5313,
+     "centre_nm": [
+      1.26,
+      -0.79,
+      -0.85
+     ],
+     "axes": [
+      [
+       0.9704,
+       -0.1916,
+       0.147
+      ],
+      [
+       0.2413,
+       0.7443,
+       -0.6227
+      ],
+      [
+       0.0099,
+       0.6398,
+       0.7685
+      ]
+     ],
+     "across_nm": [
+      10.4,
+      6.2,
+      5.0
+     ],
+     "farthest_nm": [
+      10.4,
+      7.2,
+      6.7
+     ],
+     "radius_of_gyration_nm": 2.94
+    },
+    "OST4": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 258,
+     "centre_nm": [
+      3.67,
+      0.88,
+      -1.78
+     ],
+     "axes": [
+      [
+       0.8914,
+       -0.4403,
+       0.1077
+      ],
+      [
+       0.0452,
+       0.3228,
+       0.9454
+      ],
+      [
+       -0.451,
+       -0.8378,
+       0.3077
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      1.4,
+      1.1
+     ],
+     "farthest_nm": [
+      5.2,
+      1.6,
+      1.3
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    "TMEM258": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 634,
+     "centre_nm": [
+      3.48,
+      2.6,
+      0.16
+     ],
+     "axes": [
+      [
+       0.7515,
+       -0.6478,
+       0.125
+      ],
+      [
+       0.2418,
+       0.4467,
+       0.8614
+      ],
+      [
+       -0.6138,
+       -0.6171,
+       0.4923
+      ]
+     ],
+     "across_nm": [
+      8.0,
+      2.8,
+      1.8
+     ],
+     "farthest_nm": [
+      7.7,
+      2.9,
+      2.1
+     ],
+     "radius_of_gyration_nm": 1.93
+    },
+    "DAD1": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 862,
+     "centre_nm": [
+      3.47,
+      -2.78,
+      2.02
+     ],
+     "axes": [
+      [
+       0.9757,
+       -0.1907,
+       -0.1083
+      ],
+      [
+       0.1705,
+       0.9702,
+       -0.1721
+      ],
+      [
+       0.1379,
+       0.1495,
+       0.9791
+      ]
+     ],
+     "across_nm": [
+      6.0,
+      4.6,
+      1.9
+     ],
+     "farthest_nm": [
+      5.2,
+      4.8,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.75
+    },
+    "RPN1": {
+     "by": "entities",
+     "ids": [
+      "5"
+     ],
+     "atoms": 4179,
+     "centre_nm": [
+      0.4,
+      3.22,
+      0.22
+     ],
+     "axes": [
+      [
+       0.9639,
+       -0.2621,
+       -0.046
+      ],
+      [
+       0.2488,
+       0.8264,
+       0.5051
+      ],
+      [
+       -0.0944,
+       -0.4983,
+       0.8618
+      ]
+     ],
+     "across_nm": [
+      17.6,
+      6.2,
+      4.4
+     ],
+     "farthest_nm": [
+      14.2,
+      7.6,
+      6.3
+     ],
+     "radius_of_gyration_nm": 4.28
+    },
+    "RPN2": {
+     "by": "entities",
+     "ids": [
+      "6"
+     ],
+     "atoms": 1919,
+     "centre_nm": [
+      -2.2,
+      -2.76,
+      0.93
+     ],
+     "axes": [
+      [
+       0.9155,
+       0.1881,
+       0.3557
+      ],
+      [
+       -0.1426,
+       0.9783,
+       -0.1505
+      ],
+      [
+       -0.3763,
+       0.087,
+       0.9224
+      ]
+     ],
+     "across_nm": [
+      22.8,
+      4.4,
+      3.1
+     ],
+     "farthest_nm": [
+      15.3,
+      4.9,
+      3.4
+     ],
+     "radius_of_gyration_nm": 5.24
+    },
+    "DDOST": {
+     "by": "entities",
+     "ids": [
+      "7"
+     ],
+     "atoms": 3238,
+     "centre_nm": [
+      -3.97,
+      -0.67,
+      0.96
+     ],
+     "axes": [
+      [
+       0.9339,
+       -0.1458,
+       0.3264
+      ],
+      [
+       0.1663,
+       0.9854,
+       -0.0356
+      ],
+      [
+       -0.3164,
+       0.0875,
+       0.9446
+      ]
+     ],
+     "across_nm": [
+      13.7,
+      4.6,
+      4.1
+     ],
+     "farthest_nm": [
+      14.3,
+      5.8,
+      4.5
+     ],
+     "radius_of_gyration_nm": 3.36
+    },
+    "OSTC": {
+     "by": "entities",
+     "ids": [
+      "8"
+     ],
+     "atoms": 845,
+     "centre_nm": [
+      3.02,
+      -1.49,
+      -3.13
+     ],
+     "axes": [
+      [
+       0.9957,
+       -0.0914,
+       0.0146
+      ],
+      [
+       0.0851,
+       0.8418,
+       -0.533
+      ],
+      [
+       0.0364,
+       0.532,
+       0.846
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      3.8,
+      2.0
+     ],
+     "farthest_nm": [
+      5.9,
+      4.2,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.76
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Dolichyl-diphosphooligosaccharide--protein glycosyltransferase subunit STT3A",
+     "atoms": 5313,
+     "centre_nm": [
+      1.26,
+      -0.79,
+      -0.85
+     ],
+     "axes": [
+      [
+       0.9704,
+       -0.1916,
+       0.147
+      ],
+      [
+       0.2413,
+       0.7443,
+       -0.6227
+      ],
+      [
+       0.0099,
+       0.6398,
+       0.7685
+      ]
+     ],
+     "across_nm": [
+      10.4,
+      6.2,
+      5.0
+     ],
+     "farthest_nm": [
+      10.4,
+      7.2,
+      6.7
+     ],
+     "radius_of_gyration_nm": 2.94
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "Dolichyl-diphosphooligosaccharide--protein glycosyltransferase subunit 4",
+     "atoms": 258,
+     "centre_nm": [
+      3.67,
+      0.88,
+      -1.78
+     ],
+     "axes": [
+      [
+       0.8914,
+       -0.4403,
+       0.1077
+      ],
+      [
+       0.0452,
+       0.3228,
+       0.9454
+      ],
+      [
+       -0.451,
+       -0.8378,
+       0.3077
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      1.4,
+      1.1
+     ],
+     "farthest_nm": [
+      5.2,
+      1.6,
+      1.3
+     ],
+     "radius_of_gyration_nm": 1.5
+    },
+    {
+     "chain": "C",
+     "entity": "3",
+     "description": "Transmembrane protein 258",
+     "atoms": 634,
+     "centre_nm": [
+      3.48,
+      2.6,
+      0.16
+     ],
+     "axes": [
+      [
+       0.7515,
+       -0.6478,
+       0.125
+      ],
+      [
+       0.2418,
+       0.4467,
+       0.8614
+      ],
+      [
+       -0.6138,
+       -0.6171,
+       0.4923
+      ]
+     ],
+     "across_nm": [
+      8.0,
+      2.8,
+      1.8
+     ],
+     "farthest_nm": [
+      7.7,
+      2.9,
+      2.1
+     ],
+     "radius_of_gyration_nm": 1.93
+    },
+    {
+     "chain": "D",
+     "entity": "4",
+     "description": "Dolichyl-diphosphooligosaccharide--protein glycosyltransferase subunit DAD1",
+     "atoms": 862,
+     "centre_nm": [
+      3.47,
+      -2.78,
+      2.02
+     ],
+     "axes": [
+      [
+       0.9757,
+       -0.1907,
+       -0.1083
+      ],
+      [
+       0.1705,
+       0.9702,
+       -0.1721
+      ],
+      [
+       0.1379,
+       0.1495,
+       0.9791
+      ]
+     ],
+     "across_nm": [
+      6.0,
+      4.6,
+      1.9
+     ],
+     "farthest_nm": [
+      5.2,
+      4.8,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.75
+    },
+    {
+     "chain": "E",
+     "entity": "5",
+     "description": "Dolichyl-diphosphooligosaccharide--protein glycosyltransferase subunit 1",
+     "atoms": 4179,
+     "centre_nm": [
+      0.4,
+      3.22,
+      0.22
+     ],
+     "axes": [
+      [
+       0.9639,
+       -0.2621,
+       -0.046
+      ],
+      [
+       0.2488,
+       0.8264,
+       0.5051
+      ],
+      [
+       -0.0944,
+       -0.4983,
+       0.8618
+      ]
+     ],
+     "across_nm": [
+      17.6,
+      6.2,
+      4.4
+     ],
+     "farthest_nm": [
+      14.2,
+      7.6,
+      6.3
+     ],
+     "radius_of_gyration_nm": 4.28
+    },
+    {
+     "chain": "F",
+     "entity": "6",
+     "description": "Dolichyl-diphosphooligosaccharide--protein glycosyltransferase subunit 2",
+     "atoms": 1919,
+     "centre_nm": [
+      -2.2,
+      -2.76,
+      0.93
+     ],
+     "axes": [
+      [
+       0.9155,
+       0.1881,
+       0.3557
+      ],
+      [
+       -0.1426,
+       0.9783,
+       -0.1505
+      ],
+      [
+       -0.3763,
+       0.087,
+       0.9224
+      ]
+     ],
+     "across_nm": [
+      22.8,
+      4.4,
+      3.1
+     ],
+     "farthest_nm": [
+      15.3,
+      4.9,
+      3.4
+     ],
+     "radius_of_gyration_nm": 5.24
+    },
+    {
+     "chain": "G",
+     "entity": "7",
+     "description": "Dolichyl-diphosphooligosaccharide--protein glycosyltransferase 48 kDa subunit",
+     "atoms": 3238,
+     "centre_nm": [
+      -3.97,
+      -0.67,
+      0.96
+     ],
+     "axes": [
+      [
+       0.9339,
+       -0.1458,
+       0.3264
+      ],
+      [
+       0.1663,
+       0.9854,
+       -0.0356
+      ],
+      [
+       -0.3164,
+       0.0875,
+       0.9446
+      ]
+     ],
+     "across_nm": [
+      13.7,
+      4.6,
+      4.1
+     ],
+     "farthest_nm": [
+      14.3,
+      5.8,
+      4.5
+     ],
+     "radius_of_gyration_nm": 3.36
+    },
+    {
+     "chain": "H",
+     "entity": "8",
+     "description": "Oligosaccharyltransferase complex subunit OSTC",
+     "atoms": 845,
+     "centre_nm": [
+      3.02,
+      -1.49,
+      -3.13
+     ],
+     "axes": [
+      [
+       0.9957,
+       -0.0914,
+       0.0146
+      ],
+      [
+       0.0851,
+       0.8418,
+       -0.533
+      ],
+      [
+       0.0364,
+       0.532,
+       0.846
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      3.8,
+      2.0
+     ],
+     "farthest_nm": [
+      5.9,
+      4.2,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.76
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Dolichyl-diphosphooligosaccharide--protein glycosyltransferase subunit STT3A",
+     "copies": 1,
+     "sequence_length": 705,
+     "residues_modelled_per_copy": 656.0,
+     "modelled_share": 0.93,
+     "atoms_per_modelled_residue": 8.1
+    },
+    {
+     "entity": "2",
+     "description": "Dolichyl-diphosphooligosaccharide--protein glycosyltransferase subunit 4",
+     "copies": 1,
+     "sequence_length": 37,
+     "residues_modelled_per_copy": 33.0,
+     "modelled_share": 0.892,
+     "atoms_per_modelled_residue": 7.82
+    },
+    {
+     "entity": "3",
+     "description": "Transmembrane protein 258",
+     "copies": 1,
+     "sequence_length": 79,
+     "residues_modelled_per_copy": 78.0,
+     "modelled_share": 0.987,
+     "atoms_per_modelled_residue": 8.13
+    },
+    {
+     "entity": "4",
+     "description": "Dolichyl-diphosphooligosaccharide--protein glycosyltransferase subunit DAD1",
+     "copies": 1,
+     "sequence_length": 113,
+     "residues_modelled_per_copy": 110.0,
+     "modelled_share": 0.973,
+     "atoms_per_modelled_residue": 7.84
+    },
+    {
+     "entity": "5",
+     "description": "Dolichyl-diphosphooligosaccharide--protein glycosyltransferase subunit 1",
+     "copies": 1,
+     "sequence_length": 607,
+     "residues_modelled_per_copy": 560.0,
+     "modelled_share": 0.923,
+     "atoms_per_modelled_residue": 7.46
+    },
+    {
+     "entity": "6",
+     "description": "Dolichyl-diphosphooligosaccharide--protein glycosyltransferase subunit 2",
+     "copies": 1,
+     "sequence_length": 631,
+     "residues_modelled_per_copy": 241.0,
+     "modelled_share": 0.382,
+     "atoms_per_modelled_residue": 7.96
+    },
+    {
+     "entity": "7",
+     "description": "Dolichyl-diphosphooligosaccharide--protein glycosyltransferase 48 kDa subunit",
+     "copies": 1,
+     "sequence_length": 456,
+     "residues_modelled_per_copy": 411.0,
+     "modelled_share": 0.901,
+     "atoms_per_modelled_residue": 7.88
+    },
+    {
+     "entity": "8",
+     "description": "Oligosaccharyltransferase complex subunit OSTC",
+     "copies": 1,
+     "sequence_length": 149,
+     "residues_modelled_per_copy": 108.0,
+     "modelled_share": 0.725,
+     "atoms_per_modelled_residue": 7.82
+    }
+   ]
+  }
+ }
+}

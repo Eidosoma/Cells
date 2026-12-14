@@ -1,0 +1,358 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "2OMF-assembly1": {
+   "entry": "2OMF",
+   "assembly": "1",
+   "title": "OMPF PORIN",
+   "method": "X-RAY DIFFRACTION",
+   "resolution_A": null,
+   "left_out": [],
+   "whole": {
+    "atoms": 7881,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     8.7,
+     8.7,
+     5.9
+    ],
+    "farthest_nm": [
+     7.9,
+     8.1,
+     5.8
+    ],
+    "middle_98_percent_nm": [
+     7.2,
+     7.1,
+     5.1
+    ],
+    "radius_of_gyration_nm": 3.05
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "MATRIX PORIN OUTER MEMBRANE PROTEIN F",
+     "atoms": 2627,
+     "centre_nm": [
+      0.54,
+      -2.17,
+      0.0
+     ],
+     "axes": [
+      [
+       -0.3766,
+       -0.321,
+       0.869
+      ],
+      [
+       0.9201,
+       -0.0205,
+       0.3911
+      ],
+      [
+       -0.1077,
+       0.9469,
+       0.303
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      5.3,
+      4.4
+     ],
+     "farthest_nm": [
+      6.5,
+      5.4,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.07
+    },
+    {
+     "chain": "A-2",
+     "entity": "1",
+     "description": "MATRIX PORIN OUTER MEMBRANE PROTEIN F",
+     "atoms": 2627,
+     "centre_nm": [
+      1.6,
+      1.55,
+      0.0
+     ],
+     "axes": [
+      [
+       0.4662,
+       -0.1656,
+       0.869
+      ],
+      [
+       -0.4423,
+       0.8071,
+       0.3911
+      ],
+      [
+       -0.7661,
+       -0.5667,
+       0.303
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      5.3,
+      4.4
+     ],
+     "farthest_nm": [
+      6.5,
+      5.4,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.07
+    },
+    {
+     "chain": "A-3",
+     "entity": "1",
+     "description": "MATRIX PORIN OUTER MEMBRANE PROTEIN F",
+     "atoms": 2627,
+     "centre_nm": [
+      -2.15,
+      0.61,
+      0.0
+     ],
+     "axes": [
+      [
+       -0.0897,
+       0.4866,
+       0.869
+      ],
+      [
+       0.4778,
+       0.7866,
+       -0.3911
+      ],
+      [
+       -0.8739,
+       0.3801,
+       -0.303
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      5.3,
+      4.4
+     ],
+     "farthest_nm": [
+      6.5,
+      5.4,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.07
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "MATRIX PORIN OUTER MEMBRANE PROTEIN F",
+     "copies": 3,
+     "sequence_length": 340,
+     "residues_modelled_per_copy": 340.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.73
+    }
+   ]
+  },
+  "2J1N-assembly1": {
+   "entry": "2J1N",
+   "assembly": "1",
+   "title": "osmoporin OmpC",
+   "method": "X-RAY DIFFRACTION",
+   "resolution_A": null,
+   "left_out": [],
+   "whole": {
+    "atoms": 8142,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     8.6,
+     8.6,
+     6.1
+    ],
+    "farthest_nm": [
+     7.8,
+     8.0,
+     6.0
+    ],
+    "middle_98_percent_nm": [
+     7.0,
+     7.1,
+     5.2
+    ],
+    "radius_of_gyration_nm": 3.04
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "OUTER MEMBRANE PROTEIN C",
+     "atoms": 2714,
+     "centre_nm": [
+      2.18,
+      -0.28,
+      0.0
+     ],
+     "axes": [
+      [
+       0.1642,
+       -0.267,
+       0.9496
+      ],
+      [
+       0.1287,
+       0.9602,
+       0.2477
+      ],
+      [
+       -0.978,
+       0.0816,
+       0.192
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      5.5,
+      4.5
+     ],
+     "farthest_nm": [
+      6.6,
+      5.3,
+      5.3
+     ],
+     "radius_of_gyration_nm": 2.1
+    },
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "OUTER MEMBRANE PROTEIN C",
+     "atoms": 2714,
+     "centre_nm": [
+      -0.85,
+      2.02,
+      0.0
+     ],
+     "axes": [
+      [
+       0.1356,
+       0.2756,
+       0.9517
+      ],
+      [
+       0.8896,
+       0.3889,
+       -0.2394
+      ],
+      [
+       -0.436,
+       0.8791,
+       -0.1925
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      5.4,
+      4.5
+     ],
+     "farthest_nm": [
+      6.5,
+      5.4,
+      5.4
+     ],
+     "radius_of_gyration_nm": 2.09
+    },
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "OUTER MEMBRANE PROTEIN C",
+     "atoms": 2714,
+     "centre_nm": [
+      -1.33,
+      -1.75,
+      0.0
+     ],
+     "axes": [
+      [
+       -0.3288,
+       0.0184,
+       0.9442
+      ],
+      [
+       0.7657,
+       -0.5801,
+       0.2779
+      ],
+      [
+       0.5529,
+       0.8143,
+       0.1766
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      5.5,
+      4.5
+     ],
+     "farthest_nm": [
+      6.6,
+      5.4,
+      5.3
+     ],
+     "radius_of_gyration_nm": 2.09
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "OUTER MEMBRANE PROTEIN C",
+     "copies": 3,
+     "sequence_length": 346,
+     "residues_modelled_per_copy": 346.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.84
+    }
+   ]
+  }
+ }
+}

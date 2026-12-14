@@ -145,13 +145,16 @@ export class RunChecks {
    * What a run's check is asked to hold first (`run.fieldRowsFirst`): the saved rows of the field shown at the playhead
    * (`shown`), then, at rest, at the field's saved time just after it and the one just before it (once its saved times are
    * read); while the page plays, the saved rows ahead of the playhead that the check can hold before the playhead reaches
-   * them (`aheadOf`, by the check's own pace and the play's: VIEWER_AND_PACKAGER.md, section 19.12).
+   * them (`aheadOf`, by the check's own pace and the play's: VIEWER_AND_PACKAGER.md, section 19.12). Where the field is
+   * drawn as a volume whose water follows how the field starts, its first saved row right after the playhead's
+   * (section 20.10): the opening rule reads it once the check holds it.
    */
   firstWants(run, shown) {
     const wants = [shown], found = this.timesOf(run, shown.fieldId), times = found?.times;
     const entry = this.of(run);
     if (entry) entry.ahead = null;
     if (!times?.length) return wants;
+    if (this.view.fields?.drawn?.has?.("volume") && times[0] !== shown.time) wants.push({ fieldId: shown.fieldId, time: times[0], side: "at" });
     const low = after(times, shown.time); // the first saved time after the playhead
     const playing = Boolean(this.view.player?.playing), speed = this.view.player?.speed;
     if (playing && speed > 0) {
@@ -267,6 +270,7 @@ export class RunChecks {
       wants = this.firstWants(run, shown);
       const plan = entry.ahead;
       key += plan ? `|ahead ${plan.from}+${plan.stride}x${plan.count}` : "|rest";
+      if (this.view.fields?.drawn?.has?.("volume")) key += "|first"; // the first saved row asked too (firstWants)
     }
     if (key === entry.asked) return;
     entry.asked = key;

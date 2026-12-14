@@ -8,6 +8,11 @@
    "why": "The engine's own run of Milestone 0, packed at staging time from the folder the lead records it into at promotion: the site carries whatever stands there then."
   },
   {
+   "id": "coupled-bioenergetic-swimmers",
+   "from": { "source": "tests/engine-packages/coupled-bioenergetic-swimmers" },
+   "why": "The engine's own run of two coupled bioenergetic swimmers in a buffered field in three dimensions, its first with a field on a grid, bodies drawn by the viewer's model and an exchange; packed at staging time from the folder the lead records it into: the site carries whatever stands there then."
+  },
+  {
    "id": "bodies-in-medium",
    "from": { "fixture": "bodies-in-medium" },
    "why": "The whole picture of revision 2.0 as the fixtures' maker writes it: 32 bodies in one medium, invented numbers, said to be an example by its own manifest."
@@ -17,6 +22,36 @@
    "from": { "maker": "tools/make_demo_swimmers.py" },
    "listed": false,
    "why": "A demonstration of the viewer's whole picture on many whole cells: 32 swimmers in a glucose field, every number invented and said to be by its own manifest (docs/spatial_replay_v2/DEMO_SWIMMERS.md). Carried and not listed, by the owner's decision of 12 December 2026: it plays by its address alone."
+  },
+  {
+   "id": "demo-patch",
+   "from": { "maker": "tools/make_demo_patch.py" },
+   "listed": false,
+   "why": "A demonstration of the viewer's ways to read a field in three dimensions: swimmers at a patch of glucose in a deep box, which they hollow in tracks, and the product they give off in their wakes, two fields on one grid; every number invented and said to be by its own manifest (docs/spatial_replay_v2/DEMO_SWIMMERS.md). Carried and not listed: it plays by its address alone."
+  },
+  {
+   "id": "demo-full-tank",
+   "from": { "maker": "tools/make_demo_full_tank.py" },
+   "listed": false,
+   "why": "A demonstration of the viewer's ways to read a field in three dimensions: a deep tank whose glucose is the same everywhere at the start, so that only what the swimmers eat tells one place from another; every number invented and said to be by its own manifest (docs/spatial_replay_v2/DEMO_SWIMMERS.md). Carried and not listed: it plays by its address alone."
+  },
+  {
+   "id": "demo-long-box",
+   "from": { "maker": "tools/make_demo_long_box.py" },
+   "listed": false,
+   "why": "A demonstration of the viewer's ways to read a field in three dimensions: a long box whose glucose falls steeply near one end, where the swimmers use it up so that the steep part moves along the box; every number invented and said to be by its own manifest (docs/spatial_replay_v2/DEMO_SWIMMERS.md). Carried and not listed: it plays by its address alone."
+  },
+  {
+   "id": "demo-wide-tank",
+   "from": { "maker": "tools/make_demo_wide_tank.py" },
+   "listed": false,
+   "why": "A demonstration of the viewer's ways to read a field in three dimensions: a wide tank whose glucose spreads as fast as in water, so that the swimmers' eating is one broad smooth fall and no single track can be told in the field; every number invented but that rate, a textbook figure, each said to be so by its own manifest (docs/spatial_replay_v2/DEMO_SWIMMERS.md). Carried and not listed: it plays by its address alone."
+  },
+  {
+   "id": "demo-gradient",
+   "from": { "maker": "tools/make_demo_gradient.py" },
+   "listed": false,
+   "why": "A demonstration of the viewer's ways to read a field in three dimensions: swimmers that climb a glucose ramp held at the ends of a box and gather at its high end, where their eating lowers it; every number invented but the rate the glucose spreads at, a textbook figure, each said to be so by its own manifest (docs/spatial_replay_v2/DEMO_SWIMMERS.md). Carried and not listed: it plays by its address alone."
   }
  ]
 }

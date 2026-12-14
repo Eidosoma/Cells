@@ -4723,7 +4723,7 @@
   {
    "id": "ftsh",
    "species": "ecoli",
-   "label": "FtsH protease",
+   "label": "FtsH protease (in its HflK and HflC cage)",
    "named": {
     "text": "Its own proteins hold ftsH (P0AAI3), named in its entry “ATP-dependent zinc metalloprotease FtsH”.",
     "word": "ftsH",
@@ -4740,6 +4740,1781 @@
      "gathered:ecoli:uniprot",
      "gathered:ecoli:pdb7vhq"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "7VHP",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.ftsh.json",
+    "whole": {
+     "across_nm": [
+      22.7,
+      22.6,
+      16.8
+     ],
+     "farthest_nm": [
+      23.3,
+      23.2,
+      16.0
+     ],
+     "axes": [
+      [
+       1.0,
+       -0.0006,
+       0.0
+      ],
+      [
+       0.0,
+       0.0002,
+       1.0
+      ],
+      [
+       -0.0006,
+       -1.0,
+       0.0002
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "hflk",
+      "label": "HflK, twelve: half of the cage",
+      "across_nm": [
+       23.2,
+       23.2,
+       17.1
+      ],
+      "centre_nm": [
+       0.0,
+       0.61,
+       0.0
+      ],
+      "axes": [
+       [
+        0.9973,
+        -0.0006,
+        -0.0731
+       ],
+       [
+        0.0731,
+        0.0001,
+        0.9973
+       ],
+       [
+        -0.0006,
+        -1.0,
+        0.0002
+       ]
+      ],
+      "farthest_nm": [
+       21.8,
+       21.8,
+       15.9
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioSignal",
+      "proteins": [
+       "P0ABC7"
+      ]
+     },
+     {
+      "id": "hflc",
+      "label": "HflC, twelve: half of the cage",
+      "across_nm": [
+       24.2,
+       24.2,
+       17.4
+      ],
+      "centre_nm": [
+       0.0,
+       0.68,
+       0.0
+      ],
+      "axes": [
+       [
+        1.0,
+        -0.0007,
+        0.0057
+       ],
+       [
+        -0.0057,
+        0.0003,
+        1.0
+       ],
+       [
+        -0.0007,
+        -1.0,
+        0.0003
+       ]
+      ],
+      "farthest_nm": [
+       23.3,
+       23.3,
+       15.9
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioWater",
+      "proteins": [
+       "P0ABC3"
+      ]
+     },
+     {
+      "id": "ftsh",
+      "label": "FtsH, the part in the membrane and the periplasm",
+      "across_nm": [
+       17.1,
+       17.0,
+       3.3
+      ],
+      "centre_nm": [
+       0.0,
+       -2.83,
+       0.0
+      ],
+      "axes": [
+       [
+        0.9939,
+        0.0001,
+        0.1105
+       ],
+       [
+        -0.1105,
+        0.0,
+        0.9939
+       ],
+       [
+        0.0001,
+        -1.0,
+        0.0
+       ]
+      ],
+      "farthest_nm": [
+       16.4,
+       16.4,
+       3.6
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioFuel",
+      "proteins": [
+       "P0AAI3"
+      ]
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain A",
+      "entity": "1",
+      "across_nm": [
+       3.1,
+       2.9,
+       2.5
+      ],
+      "centre_nm": [
+       -1.89,
+       -3.15,
+       -3.33
+      ],
+      "axes": [
+       [
+        -0.4552,
+        0.5039,
+        0.7341
+       ],
+       [
+        0.4824,
+        0.8325,
+        -0.2723
+       ],
+       [
+        -0.7484,
+        0.2302,
+        -0.6221
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-B",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain B",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.9,
+       2.5
+      ],
+      "centre_nm": [
+       -2.47,
+       -2.69,
+       -5.37
+      ],
+      "axes": [
+       [
+        0.8504,
+        -0.52,
+        -0.0807
+       ],
+       [
+        0.5127,
+        0.7842,
+        0.3494
+       ],
+       [
+        -0.1184,
+        -0.3385,
+        0.9335
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-C",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain C",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       0.23,
+       -3.31,
+       -2.8
+      ],
+      "axes": [
+       [
+        0.3655,
+        0.1848,
+        0.9123
+       ],
+       [
+        -0.0078,
+        0.9807,
+        -0.1955
+       ],
+       [
+        -0.9308,
+        0.0644,
+        0.3599
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-D",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain D",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       1.76,
+       -2.96,
+       -4.31
+      ],
+      "axes": [
+       [
+        0.8767,
+        0.4525,
+        0.1633
+       ],
+       [
+        -0.4654,
+        0.8837,
+        0.0498
+       ],
+       [
+        -0.1217,
+        -0.1197,
+        0.9853
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-E",
+      "label": "Protein HflK, chain E",
+      "entity": "2",
+      "across_nm": [
+       23.9,
+       4.1,
+       3.6
+      ],
+      "centre_nm": [
+       -2.34,
+       0.74,
+       -6.17
+      ],
+      "axes": [
+       [
+        -0.2313,
+        0.6833,
+        0.6925
+       ],
+       [
+        0.46,
+        0.7041,
+        -0.541
+       ],
+       [
+        -0.8573,
+        0.1934,
+        -0.4771
+       ]
+      ],
+      "protein": "P0ABC7"
+     },
+     {
+      "id": "chain-F",
+      "label": "Protein HflK, chain F",
+      "entity": "2",
+      "across_nm": [
+       23.0,
+       4.5,
+       3.8
+      ],
+      "centre_nm": [
+       -4.68,
+       0.53,
+       -3.61
+      ],
+      "axes": [
+       [
+        0.0978,
+        0.7444,
+        0.6606
+       ],
+       [
+        -0.1708,
+        -0.6413,
+        0.748
+       ],
+       [
+        0.9804,
+        -0.186,
+        0.0644
+       ]
+      ],
+      "protein": "P0ABC7"
+     },
+     {
+      "id": "chain-G",
+      "label": "Modulator of FtsH protease HflC, chain G",
+      "entity": "3",
+      "across_nm": [
+       24.5,
+       4.7,
+       4.3
+      ],
+      "centre_nm": [
+       -3.61,
+       0.62,
+       -4.97
+      ],
+      "axes": [
+       [
+        -0.0193,
+        0.7052,
+        0.7088
+       ],
+       [
+        -0.1179,
+        0.7023,
+        -0.702
+       ],
+       [
+        -0.9928,
+        -0.0971,
+        0.0695
+       ]
+      ],
+      "protein": "P0ABC3"
+     },
+     {
+      "id": "chain-H",
+      "label": "Modulator of FtsH protease HflC, chain H",
+      "entity": "3",
+      "across_nm": [
+       25.0,
+       4.5,
+       4.2
+      ],
+      "centre_nm": [
+       -0.74,
+       0.97,
+       -6.77
+      ],
+      "axes": [
+       [
+        -0.3604,
+        0.6458,
+        0.673
+       ],
+       [
+        0.1662,
+        0.7544,
+        -0.635
+       ],
+       [
+        -0.9179,
+        -0.117,
+        -0.3793
+       ]
+      ],
+      "protein": "P0ABC3"
+     },
+     {
+      "id": "chain-I",
+      "label": "Modulator of FtsH protease HflC, chain I",
+      "entity": "3",
+      "across_nm": [
+       24.4,
+       5.4,
+       4.4
+      ],
+      "centre_nm": [
+       2.31,
+       0.47,
+       -5.81
+      ],
+      "axes": [
+       [
+        -0.5929,
+        0.724,
+        0.3525
+       ],
+       [
+        0.669,
+        0.6865,
+        -0.2848
+       ],
+       [
+        -0.4482,
+        0.0669,
+        -0.8914
+       ]
+      ],
+      "protein": "P0ABC3"
+     },
+     {
+      "id": "chain-U",
+      "label": "Protein HflK, chain U",
+      "entity": "2",
+      "across_nm": [
+       23.1,
+       4.9,
+       3.6
+      ],
+      "centre_nm": [
+       0.69,
+       0.56,
+       -6.26
+      ],
+      "axes": [
+       [
+        -0.4971,
+        0.7346,
+        0.4619
+       ],
+       [
+        0.758,
+        0.6267,
+        -0.181
+       ],
+       [
+        -0.4224,
+        0.2601,
+        -0.8683
+       ]
+      ],
+      "protein": "P0ABC7"
+     },
+     {
+      "id": "chain-e",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain e",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       1.17,
+       -2.5,
+       -6.37
+      ],
+      "axes": [
+       [
+        -0.5354,
+        -0.5741,
+        0.6195
+       ],
+       [
+        -0.3695,
+        0.8188,
+        0.4394
+       ],
+       [
+        -0.7595,
+        0.0063,
+        -0.6504
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-f",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain f",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       -0.93,
+       -2.38,
+       -6.89
+      ],
+      "axes": [
+       [
+        0.3702,
+        -0.4961,
+        0.7854
+       ],
+       [
+        0.0126,
+        0.8481,
+        0.5297
+       ],
+       [
+        -0.9289,
+        -0.1863,
+        0.3202
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-W",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain W",
+      "entity": "1",
+      "across_nm": [
+       3.1,
+       2.9,
+       2.5
+      ],
+      "centre_nm": [
+       -3.36,
+       -3.16,
+       1.88
+      ],
+      "axes": [
+       [
+        0.736,
+        0.5006,
+        0.4557
+       ],
+       [
+        -0.2713,
+        0.8349,
+        -0.4789
+       ],
+       [
+        -0.6202,
+        0.2289,
+        0.7503
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-Y",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain Y",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.9,
+       2.5
+      ],
+      "centre_nm": [
+       -5.4,
+       -2.7,
+       2.46
+      ],
+      "axes": [
+       [
+        0.0834,
+        0.5167,
+        0.8521
+       ],
+       [
+        0.3502,
+        0.7853,
+        -0.5105
+       ],
+       [
+        -0.9329,
+        0.341,
+        -0.1155
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-a",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain a",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       -2.83,
+       -3.32,
+       -0.25
+      ],
+      "axes": [
+       [
+        0.912,
+        0.1841,
+        -0.3665
+       ],
+       [
+        -0.1934,
+        0.9811,
+        0.0117
+       ],
+       [
+        0.3617,
+        0.0602,
+        0.9304
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-c",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain c",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       -4.35,
+       -2.96,
+       -1.77
+      ],
+      "axes": [
+       [
+        -0.1627,
+        -0.4554,
+        0.8753
+       ],
+       [
+        0.0526,
+        0.8819,
+        0.4685
+       ],
+       [
+        -0.9853,
+        0.1223,
+        -0.1195
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-g",
+      "label": "Protein HflK, chain g",
+      "entity": "2",
+      "across_nm": [
+       23.9,
+       4.1,
+       3.6
+      ],
+      "centre_nm": [
+       -6.19,
+       0.73,
+       2.35
+      ],
+      "axes": [
+       [
+        0.6945,
+        0.6809,
+        0.2325
+       ],
+       [
+        -0.5404,
+        0.7069,
+        -0.4564
+       ],
+       [
+        -0.4751,
+        0.1913,
+        0.8589
+       ]
+      ],
+      "protein": "P0ABC7"
+     },
+     {
+      "id": "chain-i",
+      "label": "Protein HflK, chain i",
+      "entity": "2",
+      "across_nm": [
+       23.0,
+       4.5,
+       3.8
+      ],
+      "centre_nm": [
+       -3.62,
+       0.51,
+       4.69
+      ],
+      "axes": [
+       [
+        0.6622,
+        0.7431,
+        -0.0964
+       ],
+       [
+        0.7466,
+        -0.6435,
+        0.1689
+       ],
+       [
+        0.0635,
+        -0.1838,
+        -0.9809
+       ]
+      ],
+      "protein": "P0ABC7"
+     },
+     {
+      "id": "chain-k",
+      "label": "Modulator of FtsH protease HflC, chain k",
+      "entity": "3",
+      "across_nm": [
+       24.5,
+       4.7,
+       4.3
+      ],
+      "centre_nm": [
+       -4.99,
+       0.6,
+       3.62
+      ],
+      "axes": [
+       [
+        0.71,
+        0.7039,
+        0.0209
+       ],
+       [
+        -0.7017,
+        0.7047,
+        0.1053
+       ],
+       [
+        0.0594,
+        -0.0895,
+        0.9942
+       ]
+      ],
+      "protein": "P0ABC3"
+     },
+     {
+      "id": "chain-m",
+      "label": "Modulator of FtsH protease HflC, chain m",
+      "entity": "3",
+      "across_nm": [
+       25.0,
+       4.5,
+       4.2
+      ],
+      "centre_nm": [
+       -6.79,
+       0.97,
+       0.75
+      ],
+      "axes": [
+       [
+        0.6751,
+        0.6431,
+        0.3616
+       ],
+       [
+        -0.6336,
+        0.7564,
+        -0.1623
+       ],
+       [
+        -0.3778,
+        -0.1196,
+        0.9181
+       ]
+      ],
+      "protein": "P0ABC3"
+     },
+     {
+      "id": "chain-o",
+      "label": "Modulator of FtsH protease HflC, chain o",
+      "entity": "3",
+      "across_nm": [
+       24.4,
+       5.4,
+       4.4
+      ],
+      "centre_nm": [
+       -5.84,
+       0.48,
+       -2.3
+      ],
+      "axes": [
+       [
+        0.3551,
+        0.7213,
+        0.5947
+       ],
+       [
+        -0.2867,
+        0.6895,
+        -0.6651
+       ],
+       [
+        -0.8898,
+        0.0657,
+        0.4516
+       ]
+      ],
+      "protein": "P0ABC3"
+     },
+     {
+      "id": "chain-q",
+      "label": "Protein HflK, chain q",
+      "entity": "2",
+      "across_nm": [
+       23.1,
+       4.9,
+       3.6
+      ],
+      "centre_nm": [
+       -6.29,
+       0.56,
+       -0.68
+      ],
+      "axes": [
+       [
+        0.4644,
+        0.7317,
+        0.4989
+       ],
+       [
+        0.181,
+        -0.6298,
+        0.7553
+       ],
+       [
+        0.8669,
+        -0.2605,
+        -0.4249
+       ]
+      ],
+      "protein": "P0ABC7"
+     },
+     {
+      "id": "chain-s",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain s",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       -6.4,
+       -2.49,
+       -1.18
+      ],
+      "axes": [
+       [
+        0.6193,
+        -0.5774,
+        0.5321
+       ],
+       [
+        0.4419,
+        0.8165,
+        0.3716
+       ],
+       [
+        -0.649,
+        0.005,
+        0.7607
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-u",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain u",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       -6.92,
+       -2.39,
+       0.93
+      ],
+      "axes": [
+       [
+        0.7836,
+        -0.4964,
+        -0.3735
+       ],
+       [
+        0.5315,
+        0.847,
+        -0.0104
+       ],
+       [
+        0.3215,
+        -0.1903,
+        0.9276
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-X",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain X",
+      "entity": "1",
+      "across_nm": [
+       3.1,
+       2.9,
+       2.5
+      ],
+      "centre_nm": [
+       1.9,
+       -3.14,
+       3.33
+      ],
+      "axes": [
+       [
+        -0.4538,
+        -0.5039,
+        0.735
+       ],
+       [
+        -0.4818,
+        0.8326,
+        0.2734
+       ],
+       [
+        -0.7497,
+        -0.23,
+        -0.6205
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-Z",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain Z",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.9,
+       2.5
+      ],
+      "centre_nm": [
+       2.48,
+       -2.69,
+       5.37
+      ],
+      "axes": [
+       [
+        0.8503,
+        0.5198,
+        -0.0824
+       ],
+       [
+        -0.5133,
+        0.7844,
+        -0.3483
+       ],
+       [
+        -0.1164,
+        0.3384,
+        0.9338
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-b",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain b",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       -0.23,
+       -3.31,
+       2.8
+      ],
+      "axes": [
+       [
+        0.3674,
+        -0.185,
+        0.9115
+       ],
+       [
+        0.0083,
+        0.9806,
+        0.1957
+       ],
+       [
+        -0.93,
+        -0.0643,
+        0.3618
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-d",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain d",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       -1.76,
+       -2.96,
+       4.32
+      ],
+      "axes": [
+       [
+        0.877,
+        -0.4527,
+        0.1614
+       ],
+       [
+        0.4654,
+        0.8836,
+        -0.0507
+       ],
+       [
+        -0.1197,
+        0.1196,
+        0.9856
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-h",
+      "label": "Protein HflK, chain h",
+      "entity": "2",
+      "across_nm": [
+       23.9,
+       4.1,
+       3.6
+      ],
+      "centre_nm": [
+       2.35,
+       0.74,
+       6.17
+      ],
+      "axes": [
+       [
+        -0.2299,
+        -0.6834,
+        0.6929
+       ],
+       [
+        -0.4587,
+        0.7041,
+        0.5421
+       ],
+       [
+        -0.8583,
+        -0.1932,
+        -0.4754
+       ]
+      ],
+      "protein": "P0ABC7"
+     },
+     {
+      "id": "chain-j",
+      "label": "Protein HflK, chain j",
+      "entity": "2",
+      "across_nm": [
+       23.0,
+       4.5,
+       3.8
+      ],
+      "centre_nm": [
+       4.69,
+       0.53,
+       3.61
+      ],
+      "axes": [
+       [
+        -0.0986,
+        0.7444,
+        -0.6604
+       ],
+       [
+        -0.1875,
+        0.6378,
+        0.747
+       ],
+       [
+        0.9773,
+        0.1975,
+        0.0767
+       ]
+      ],
+      "protein": "P0ABC7"
+     },
+     {
+      "id": "chain-l",
+      "label": "Modulator of FtsH protease HflC, chain l",
+      "entity": "3",
+      "across_nm": [
+       24.5,
+       4.7,
+       4.3
+      ],
+      "centre_nm": [
+       3.62,
+       0.62,
+       4.97
+      ],
+      "axes": [
+       [
+        -0.0179,
+        -0.7054,
+        0.7086
+       ],
+       [
+        0.1191,
+        0.7022,
+        0.702
+       ],
+       [
+        -0.9927,
+        0.097,
+        0.0714
+       ]
+      ],
+      "protein": "P0ABC3"
+     },
+     {
+      "id": "chain-n",
+      "label": "Modulator of FtsH protease HflC, chain n",
+      "entity": "3",
+      "across_nm": [
+       25.0,
+       4.5,
+       4.2
+      ],
+      "centre_nm": [
+       0.75,
+       0.97,
+       6.77
+      ],
+      "axes": [
+       [
+        -0.3591,
+        -0.6459,
+        0.6737
+       ],
+       [
+        -0.1647,
+        0.7544,
+        0.6354
+       ],
+       [
+        -0.9186,
+        0.1172,
+        -0.3773
+       ]
+      ],
+      "protein": "P0ABC3"
+     },
+     {
+      "id": "chain-p",
+      "label": "Modulator of FtsH protease HflC, chain p",
+      "entity": "3",
+      "across_nm": [
+       24.4,
+       5.4,
+       4.4
+      ],
+      "centre_nm": [
+       -2.3,
+       0.47,
+       5.82
+      ],
+      "axes": [
+       [
+        0.5925,
+        0.7236,
+        -0.354
+       ],
+       [
+        -0.67,
+        0.6867,
+        0.282
+       ],
+       [
+        0.4472,
+        0.0701,
+        0.8917
+       ]
+      ],
+      "protein": "P0ABC3"
+     },
+     {
+      "id": "chain-r",
+      "label": "Protein HflK, chain r",
+      "entity": "2",
+      "across_nm": [
+       23.1,
+       4.9,
+       3.6
+      ],
+      "centre_nm": [
+       -0.68,
+       0.56,
+       6.27
+      ],
+      "axes": [
+       [
+        0.4962,
+        0.7346,
+        -0.4628
+       ],
+       [
+        0.7575,
+        -0.6268,
+        -0.1826
+       ],
+       [
+        -0.4242,
+        -0.2599,
+        -0.8674
+       ]
+      ],
+      "protein": "P0ABC7"
+     },
+     {
+      "id": "chain-t",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain t",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       -1.17,
+       -2.5,
+       6.38
+      ],
+      "axes": [
+       [
+        -0.534,
+        0.5741,
+        0.6207
+       ],
+       [
+        0.3687,
+        0.8188,
+        -0.4401
+       ],
+       [
+        -0.7609,
+        -0.0061,
+        -0.6488
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-v",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain v",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       0.94,
+       -2.38,
+       6.89
+      ],
+      "axes": [
+       [
+        0.3719,
+        0.4959,
+        0.7847
+       ],
+       [
+        -0.0135,
+        0.8482,
+        -0.5296
+       ],
+       [
+        -0.9282,
+        0.1864,
+        0.3222
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-J",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain J",
+      "entity": "1",
+      "across_nm": [
+       3.1,
+       2.9,
+       2.5
+      ],
+      "centre_nm": [
+       3.35,
+       -3.16,
+       -1.88
+      ],
+      "axes": [
+       [
+        0.7369,
+        -0.5008,
+        0.454
+       ],
+       [
+        0.2725,
+        0.8347,
+        0.4785
+       ],
+       [
+        -0.6187,
+        -0.2289,
+        0.7516
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-K",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain K",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.9,
+       2.5
+      ],
+      "centre_nm": [
+       5.39,
+       -2.7,
+       -2.47
+      ],
+      "axes": [
+       [
+        0.0851,
+        -0.5169,
+        0.8518
+       ],
+       [
+        -0.349,
+        0.7853,
+        0.5114
+       ],
+       [
+        -0.9332,
+        -0.3408,
+        -0.1136
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-L",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain L",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       2.83,
+       -3.32,
+       0.25
+      ],
+      "axes": [
+       [
+        0.9112,
+        -0.1842,
+        -0.3684
+       ],
+       [
+        0.1935,
+        0.981,
+        -0.012
+       ],
+       [
+        0.3636,
+        -0.0604,
+        0.9296
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-M",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain M",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       4.35,
+       -2.96,
+       1.77
+      ],
+      "axes": [
+       [
+        -0.1608,
+        0.4553,
+        0.8757
+       ],
+       [
+        -0.0535,
+        0.8819,
+        -0.4683
+       ],
+       [
+        -0.9855,
+        -0.1221,
+        -0.1175
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-N",
+      "label": "Protein HflK, chain N",
+      "entity": "2",
+      "across_nm": [
+       23.9,
+       4.1,
+       3.6
+      ],
+      "centre_nm": [
+       6.18,
+       0.73,
+       -2.35
+      ],
+      "axes": [
+       [
+        0.6948,
+        -0.6811,
+        0.2309
+       ],
+       [
+        0.5414,
+        0.7068,
+        0.4554
+       ],
+       [
+        -0.4734,
+        -0.1914,
+        0.8598
+       ]
+      ],
+      "protein": "P0ABC7"
+     },
+     {
+      "id": "chain-O",
+      "label": "Protein HflK, chain O",
+      "entity": "2",
+      "across_nm": [
+       23.0,
+       4.5,
+       3.8
+      ],
+      "centre_nm": [
+       3.61,
+       0.51,
+       -4.68
+      ],
+      "axes": [
+       [
+        -0.6617,
+        0.7434,
+        0.0975
+       ],
+       [
+        0.7464,
+        0.6408,
+        0.1796
+       ],
+       [
+        0.071,
+        0.1916,
+        -0.9789
+       ]
+      ],
+      "protein": "P0ABC7"
+     },
+     {
+      "id": "chain-P",
+      "label": "Modulator of FtsH protease HflC, chain P",
+      "entity": "3",
+      "across_nm": [
+       24.5,
+       4.7,
+       4.3
+      ],
+      "centre_nm": [
+       4.98,
+       0.6,
+       -3.62
+      ],
+      "axes": [
+       [
+        0.7101,
+        -0.7039,
+        0.0192
+       ],
+       [
+        0.7011,
+        0.7043,
+        -0.1115
+       ],
+       [
+        0.065,
+        0.0926,
+        0.9936
+       ]
+      ],
+      "protein": "P0ABC3"
+     },
+     {
+      "id": "chain-Q",
+      "label": "Modulator of FtsH protease HflC, chain Q",
+      "entity": "3",
+      "across_nm": [
+       25.0,
+       4.5,
+       4.2
+      ],
+      "centre_nm": [
+       6.79,
+       0.97,
+       -0.75
+      ],
+      "axes": [
+       [
+        0.6757,
+        -0.6432,
+        0.36
+       ],
+       [
+        0.6341,
+        0.7563,
+        0.161
+       ],
+       [
+        -0.3759,
+        0.1195,
+        0.9189
+       ]
+      ],
+      "protein": "P0ABC3"
+     },
+     {
+      "id": "chain-R",
+      "label": "Modulator of FtsH protease HflC, chain R",
+      "entity": "3",
+      "across_nm": [
+       24.4,
+       5.4,
+       4.4
+      ],
+      "centre_nm": [
+       5.84,
+       0.48,
+       2.3
+      ],
+      "axes": [
+       [
+        -0.3562,
+        0.7214,
+        -0.5938
+       ],
+       [
+        0.2854,
+        0.6892,
+        0.666
+       ],
+       [
+        0.8897,
+        0.0677,
+        -0.4514
+       ]
+      ],
+      "protein": "P0ABC3"
+     },
+     {
+      "id": "chain-S",
+      "label": "Protein HflK, chain S",
+      "entity": "2",
+      "across_nm": [
+       23.1,
+       4.9,
+       3.6
+      ],
+      "centre_nm": [
+       6.29,
+       0.56,
+       0.67
+      ],
+      "axes": [
+       [
+        -0.4653,
+        0.7319,
+        -0.4978
+       ],
+       [
+        0.1827,
+        0.6297,
+        0.7551
+       ],
+       [
+        0.8661,
+        0.2604,
+        -0.4267
+       ]
+      ],
+      "protein": "P0ABC7"
+     },
+     {
+      "id": "chain-T",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain T",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       6.4,
+       -2.49,
+       1.17
+      ],
+      "axes": [
+       [
+        0.6205,
+        0.5772,
+        0.5309
+       ],
+       [
+        -0.4425,
+        0.8166,
+        -0.3706
+       ],
+       [
+        -0.6474,
+        -0.005,
+        0.7621
+       ]
+      ],
+      "protein": "P0AAI3"
+     },
+     {
+      "id": "chain-V",
+      "label": "ATP-dependent zinc metalloprotease FtsH, chain V",
+      "entity": "1",
+      "across_nm": [
+       3.0,
+       2.8,
+       2.5
+      ],
+      "centre_nm": [
+       6.91,
+       -2.39,
+       -0.94
+      ],
+      "axes": [
+       [
+        0.7829,
+        0.4963,
+        -0.375
+       ],
+       [
+        -0.5314,
+        0.847,
+        0.0117
+       ],
+       [
+        0.3235,
+        0.1901,
+        0.9269
+       ]
+      ],
+      "protein": "P0AAI3"
+     }
+    ],
+    "between_nm": 3.5,
+    "kinds": 3,
+    "modelled": [
+     0.098,
+     0.895
+    ],
+    "beside": null,
+    "note": "FtsH inside the cage that HflK and HflC build round it, twelve of each; of FtsH's 24 chains only about a tenth of the sequence stands in the coordinates, the part in the membrane and the periplasm: its cytoplasmic part, which unfolds and cuts proteins, is in no entry found and is not drawn",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y from the part ftsh's centre to the part hflc's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb7vhp"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.ftsh.json",
+     "of": "ecoli",
+     "entry": "7VHP",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1.3 nm wide, on a grid 1.3 nm apart (coarser than the setting's 1 nm, to hold the budget); of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.3,
+     "by": "chains",
+     "setting_width_nm": 1.0,
+     "triangles": 11288
+    }
    },
    "gathered": {
     "proteins": [
@@ -4816,15 +6591,6 @@
       ]
      ],
      "source": "gathered:ecoli:complex_portal"
-    },
-    "pick": {
-     "entry": "7VHP",
-     "title": "Structural insights into the membrane microdomain organization by SPFH family proteins",
-     "resolution_A": 3.27,
-     "present": 3,
-     "wanted": 3,
-     "measurable": false,
-     "source": "gathered:ecoli:pdb7vhp"
     }
    }
   },
@@ -5281,7 +7047,7 @@
   {
    "id": "chemoreceptor-array",
    "species": "ecoli",
-   "label": "Chemoreceptor array",
+   "label": "Chemoreceptor array (one core unit)",
    "named": {
     "text": "Its assemblies are its ribosomes, RNA polymerase, the ATP synthase, its flagella and its chemoreceptor arrays.",
     "word": "chemoreceptor arrays",
@@ -5298,6 +7064,858 @@
      "gathered:ecoli:uniprot",
      "gathered:ecoli:go"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "8C5V",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.chemoreceptor-array.json",
+    "whole": {
+     "across_nm": [
+      51.9,
+      18.1,
+      9.1
+     ],
+     "farthest_nm": [
+      39.3,
+      17.7,
+      10.5
+     ],
+     "axes": [
+      [
+       0.0002,
+       1.0,
+       0.0005
+      ],
+      [
+       1.0,
+       -0.0002,
+       0.0
+      ],
+      [
+       0.0,
+       0.0005,
+       -1.0
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "receptors",
+      "label": "Receptors (Tsr), twelve chains",
+      "across_nm": [
+       42.7,
+       18.8,
+       8.7
+      ],
+      "centre_nm": [
+       0.0,
+       4.04,
+       0.0
+      ],
+      "axes": [
+       [
+        -0.0001,
+        1.0,
+        0.0008
+       ],
+       [
+        0.9998,
+        0.0001,
+        0.0217
+       ],
+       [
+        0.0217,
+        0.0008,
+        -0.9998
+       ]
+      ],
+      "farthest_nm": [
+       32.7,
+       17.6,
+       9.5
+      ],
+      "entities": [
+       "4"
+      ],
+      "hue": "bioMito",
+      "proteins": [
+       "P02942"
+      ]
+     },
+     {
+      "id": "chea",
+      "label": "CheA, the kinase",
+      "across_nm": [
+       12.2,
+       10.5,
+       3.8
+      ],
+      "centre_nm": [
+       0.0,
+       -16.23,
+       0.0
+      ],
+      "axes": [
+       [
+        -0.5787,
+        0.0022,
+        0.8155
+       ],
+       [
+        -0.0006,
+        1.0,
+        -0.0031
+       ],
+       [
+        -0.8155,
+        -0.0023,
+        -0.5787
+       ]
+      ],
+      "farthest_nm": [
+       11.2,
+       9.5,
+       4.8
+      ],
+      "entities": [
+       "1",
+       "2"
+      ],
+      "hue": "bioFuel",
+      "proteins": [
+       "P07363"
+      ]
+     },
+     {
+      "id": "chew",
+      "label": "CheW, the coupling protein",
+      "across_nm": [
+       23.8,
+       10.5,
+       3.3
+      ],
+      "centre_nm": [
+       -0.02,
+       -13.24,
+       -0.01
+      ],
+      "axes": [
+       [
+        0.9936,
+        0.0038,
+        0.1127
+       ],
+       [
+        -0.1127,
+        -0.0104,
+        0.9936
+       ],
+       [
+        0.005,
+        -0.9999,
+        -0.0099
+       ]
+      ],
+      "farthest_nm": [
+       17.8,
+       9.9,
+       3.8
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioSignal",
+      "proteins": [
+       "P0A964"
+      ]
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Chemotaxis protein CheA, chain A",
+      "entity": "1",
+      "across_nm": [
+       8.6,
+       6.5,
+       3.4
+      ],
+      "centre_nm": [
+       -1.56,
+       -15.27,
+       2.18
+      ],
+      "axes": [
+       [
+        0.2055,
+        0.9749,
+        -0.086
+       ],
+       [
+        -0.5473,
+        0.1874,
+        0.8157
+       ],
+       [
+        0.8113,
+        -0.1206,
+        0.572
+       ]
+      ],
+      "protein": "P07363"
+     },
+     {
+      "id": "chain-B",
+      "label": "Chemotaxis protein CheA, chain B",
+      "entity": "1",
+      "across_nm": [
+       8.7,
+       6.6,
+       3.5
+      ],
+      "centre_nm": [
+       1.55,
+       -15.28,
+       -2.17
+      ],
+      "axes": [
+       [
+        -0.1658,
+        0.9851,
+        0.0448
+       ],
+       [
+        -0.5166,
+        -0.1255,
+        0.847
+       ],
+       [
+        0.84,
+        0.1173,
+        0.5297
+       ]
+      ],
+      "protein": "P07363"
+     },
+     {
+      "id": "chain-C",
+      "label": "Chemotaxis protein CheA, chain C",
+      "entity": "2",
+      "across_nm": [
+       5.3,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       -0.39,
+       -18.95,
+       1.07
+      ],
+      "axes": [
+       [
+        0.8589,
+        0.4924,
+        -0.1408
+       ],
+       [
+        0.3873,
+        -0.4448,
+        0.8076
+       ],
+       [
+        0.3351,
+        -0.7481,
+        -0.5727
+       ]
+      ],
+      "protein": "P07363"
+     },
+     {
+      "id": "chain-D",
+      "label": "Chemotaxis protein CheA, chain D",
+      "entity": "2",
+      "across_nm": [
+       5.4,
+       3.3,
+       2.7
+      ],
+      "centre_nm": [
+       0.42,
+       -18.95,
+       -1.09
+      ],
+      "axes": [
+       [
+        0.8088,
+        -0.5763,
+        -0.1174
+       ],
+       [
+        0.3152,
+        0.2561,
+        0.9138
+       ],
+       [
+        -0.4965,
+        -0.7761,
+        0.3888
+       ]
+      ],
+      "protein": "P07363"
+     },
+     {
+      "id": "chain-E",
+      "label": "Chemotaxis protein CheW, chain E",
+      "entity": "3",
+      "across_nm": [
+       4.8,
+       3.3,
+       3.2
+      ],
+      "centre_nm": [
+       1.92,
+       -13.15,
+       3.12
+      ],
+      "axes": [
+       [
+        0.9107,
+        -0.0919,
+        0.4028
+       ],
+       [
+        -0.3308,
+        0.4216,
+        0.8442
+       ],
+       [
+        -0.2474,
+        -0.9021,
+        0.3536
+       ]
+      ],
+      "protein": "P0A964"
+     },
+     {
+      "id": "chain-F",
+      "label": "Chemotaxis protein CheW, chain F",
+      "entity": "3",
+      "across_nm": [
+       4.8,
+       3.3,
+       3.3
+      ],
+      "centre_nm": [
+       -1.96,
+       -13.09,
+       -3.14
+      ],
+      "axes": [
+       [
+        0.9384,
+        0.0644,
+        0.3395
+       ],
+       [
+        0.0488,
+        0.948,
+        -0.3146
+       ],
+       [
+        -0.3421,
+        0.3118,
+        0.8864
+       ]
+      ],
+      "protein": "P0A964"
+     },
+     {
+      "id": "chain-G",
+      "label": "Chemotaxis protein CheW, chain G",
+      "entity": "3",
+      "across_nm": [
+       4.9,
+       3.3,
+       3.1
+      ],
+      "centre_nm": [
+       -7.15,
+       -13.4,
+       0.17
+      ],
+      "axes": [
+       [
+        0.2018,
+        -0.2414,
+        0.9492
+       ],
+       [
+        0.962,
+        0.231,
+        -0.1458
+       ],
+       [
+        -0.1841,
+        0.9425,
+        0.2788
+       ]
+      ],
+      "protein": "P0A964"
+     },
+     {
+      "id": "chain-H",
+      "label": "Chemotaxis protein CheW, chain H",
+      "entity": "3",
+      "across_nm": [
+       4.9,
+       3.4,
+       3.1
+      ],
+      "centre_nm": [
+       7.11,
+       -13.32,
+       -0.19
+      ],
+      "axes": [
+       [
+        0.2408,
+        0.2973,
+        0.9239
+       ],
+       [
+        0.9385,
+        -0.314,
+        -0.1435
+       ],
+       [
+        0.2475,
+        0.9017,
+        -0.3547
+       ]
+      ],
+      "protein": "P0A964"
+     },
+     {
+      "id": "chain-I",
+      "label": "Methyl-accepting chemotaxis protein I, chain I",
+      "entity": "4",
+      "across_nm": [
+       42.9,
+       3.1,
+       2.6
+      ],
+      "centre_nm": [
+       2.04,
+       4.02,
+       -2.06
+      ],
+      "axes": [
+       [
+        -0.028,
+        0.9991,
+        -0.0329
+       ],
+       [
+        0.9493,
+        0.0162,
+        -0.314
+       ],
+       [
+        -0.3132,
+        -0.04,
+        -0.9488
+       ]
+      ],
+      "protein": "P02942"
+     },
+     {
+      "id": "chain-J",
+      "label": "Methyl-accepting chemotaxis protein I, chain J",
+      "entity": "4",
+      "across_nm": [
+       42.7,
+       3.3,
+       2.8
+      ],
+      "centre_nm": [
+       2.3,
+       4.02,
+       -1.53
+      ],
+      "axes": [
+       [
+        -0.0384,
+        0.9992,
+        0.015
+       ],
+       [
+        0.6094,
+        0.0116,
+        0.7928
+       ],
+       [
+        0.7919,
+        0.0395,
+        -0.6094
+       ]
+      ],
+      "protein": "P02942"
+     },
+     {
+      "id": "chain-K",
+      "label": "Methyl-accepting chemotaxis protein I, chain K",
+      "entity": "4",
+      "across_nm": [
+       42.9,
+       3.0,
+       2.6
+      ],
+      "centre_nm": [
+       2.59,
+       4.11,
+       2.72
+      ],
+      "axes": [
+       [
+        -0.017,
+        0.9984,
+        0.0546
+       ],
+       [
+        0.6779,
+        -0.0286,
+        0.7346
+       ],
+       [
+        0.735,
+        0.0495,
+        -0.6763
+       ]
+      ],
+      "protein": "P02942"
+     },
+     {
+      "id": "chain-L",
+      "label": "Methyl-accepting chemotaxis protein I, chain L",
+      "entity": "4",
+      "across_nm": [
+       42.6,
+       3.5,
+       2.9
+      ],
+      "centre_nm": [
+       2.93,
+       4.11,
+       2.24
+      ],
+      "axes": [
+       [
+        0.0277,
+        0.9988,
+        0.0394
+       ],
+       [
+        -0.5367,
+        -0.0184,
+        0.8436
+       ],
+       [
+        0.8433,
+        -0.0445,
+        0.5355
+       ]
+      ],
+      "protein": "P02942"
+     },
+     {
+      "id": "chain-M",
+      "label": "Methyl-accepting chemotaxis protein I, chain M",
+      "entity": "4",
+      "across_nm": [
+       42.9,
+       3.0,
+       2.6
+      ],
+      "centre_nm": [
+       6.53,
+       3.96,
+       -0.27
+      ],
+      "axes": [
+       [
+        0.0586,
+        0.9983,
+        -0.0056
+       ],
+       [
+        -0.2787,
+        0.0217,
+        0.9601
+       ],
+       [
+        0.9586,
+        -0.0547,
+        0.2795
+       ]
+      ],
+      "protein": "P02942"
+     },
+     {
+      "id": "chain-N",
+      "label": "Methyl-accepting chemotaxis protein I, chain N",
+      "entity": "4",
+      "across_nm": [
+       42.7,
+       3.5,
+       2.9
+      ],
+      "centre_nm": [
+       5.95,
+       3.99,
+       -0.38
+      ],
+      "axes": [
+       [
+        0.0235,
+        0.9991,
+        -0.0365
+       ],
+       [
+        0.9987,
+        -0.0251,
+        -0.0446
+       ],
+       [
+        -0.0455,
+        -0.0354,
+        -0.9983
+       ]
+      ],
+      "protein": "P02942"
+     },
+     {
+      "id": "chain-O",
+      "label": "Methyl-accepting chemotaxis protein I, chain O",
+      "entity": "4",
+      "across_nm": [
+       42.8,
+       3.1,
+       2.6
+      ],
+      "centre_nm": [
+       -2.03,
+       4.03,
+       2.07
+      ],
+      "axes": [
+       [
+        0.0274,
+        0.999,
+        0.0346
+       ],
+       [
+        0.8982,
+        -0.0094,
+        -0.4395
+       ],
+       [
+        -0.4388,
+        0.0432,
+        -0.8976
+       ]
+      ],
+      "protein": "P02942"
+     },
+     {
+      "id": "chain-P",
+      "label": "Methyl-accepting chemotaxis protein I, chain P",
+      "entity": "4",
+      "across_nm": [
+       42.6,
+       3.3,
+       2.8
+      ],
+      "centre_nm": [
+       -2.27,
+       4.07,
+       1.53
+      ],
+      "axes": [
+       [
+        0.0391,
+        0.9991,
+        -0.014
+       ],
+       [
+        0.5764,
+        -0.0111,
+        0.8171
+       ],
+       [
+        0.8162,
+        -0.04,
+        -0.5764
+       ]
+      ],
+      "protein": "P02942"
+     },
+     {
+      "id": "chain-Q",
+      "label": "Methyl-accepting chemotaxis protein I, chain Q",
+      "entity": "4",
+      "across_nm": [
+       42.9,
+       3.1,
+       2.6
+      ],
+      "centre_nm": [
+       -2.6,
+       4.12,
+       -2.74
+      ],
+      "axes": [
+       [
+        0.0157,
+        0.9984,
+        -0.055
+       ],
+       [
+        0.6844,
+        0.0294,
+        0.7285
+       ],
+       [
+        0.729,
+        -0.049,
+        -0.6828
+       ]
+      ],
+      "protein": "P02942"
+     },
+     {
+      "id": "chain-R",
+      "label": "Methyl-accepting chemotaxis protein I, chain R",
+      "entity": "4",
+      "across_nm": [
+       42.7,
+       3.4,
+       2.8
+      ],
+      "centre_nm": [
+       -2.96,
+       4.15,
+       -2.23
+      ],
+      "axes": [
+       [
+        -0.0295,
+        0.9989,
+        -0.0377
+       ],
+       [
+        -0.4307,
+        0.0213,
+        0.9022
+       ],
+       [
+        0.902,
+        0.0429,
+        0.4296
+       ]
+      ],
+      "protein": "P02942"
+     },
+     {
+      "id": "chain-S",
+      "label": "Methyl-accepting chemotaxis protein I, chain S",
+      "entity": "4",
+      "across_nm": [
+       43.0,
+       3.0,
+       2.6
+      ],
+      "centre_nm": [
+       -6.51,
+       3.92,
+       0.27
+      ],
+      "axes": [
+       [
+        -0.0571,
+        0.9983,
+        0.0078
+       ],
+       [
+        -0.2206,
+        -0.0203,
+        0.9752
+       ],
+       [
+        0.9737,
+        0.0539,
+        0.2214
+       ]
+      ],
+      "protein": "P02942"
+     },
+     {
+      "id": "chain-T",
+      "label": "Methyl-accepting chemotaxis protein I, chain T",
+      "entity": "4",
+      "across_nm": [
+       42.8,
+       3.4,
+       2.9
+      ],
+      "centre_nm": [
+       -5.93,
+       3.97,
+       0.4
+      ],
+      "axes": [
+       [
+        -0.0234,
+        0.9989,
+        0.0399
+       ],
+       [
+        0.9965,
+        0.0265,
+        -0.0794
+       ],
+       [
+        -0.0804,
+        0.0379,
+        -0.996
+       ]
+      ],
+      "protein": "P02942"
+     }
+    ],
+    "between_nm": 20.3,
+    "kinds": 4,
+    "modelled": [
+     1.0,
+     1.0
+    ],
+    "beside": null,
+    "note": "one core signalling unit, not the array: twelve chains of the serine receptor Tsr with CheA and CheW at their far end, fitted in a map at 12 Å; an array, many such units side by side in the membrane, is not drawn",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y from the part chea's centre to the part receptors's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb8c5v"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.chemoreceptor-array.json",
+     "of": "ecoli",
+     "entry": "8C5V",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1.4 nm wide, on a grid 1.4 nm apart (coarser than the setting's 1 nm, to hold the budget); of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.4,
+     "by": "chains",
+     "setting_width_nm": 1.0,
+     "triangles": 11760
+    }
    },
    "gathered": {
     "proteins": [
@@ -5366,15 +7984,6 @@
       ]
      ],
      "source": "gathered:ecoli:paxdb"
-    },
-    "pick": {
-     "entry": "8C5V",
-     "title": "Chemotaxis core signalling unit from E protein lysed E. coli cells",
-     "resolution_A": 12.0,
-     "present": 3,
-     "wanted": 7,
-     "measurable": true,
-     "source": "gathered:ecoli:pdb8c5v"
     }
    },
    "proteins": {
@@ -5421,7 +8030,7 @@
   {
    "id": "tat-translocase",
    "species": "ecoli",
-   "label": "Tat translocase",
+   "label": "Tat translocase (TatB and TatC)",
    "named": {
     "text": "4 of the species' reviewed UniProt entries carry the Gene Ontology's term TAT protein transport complex (GO:0033281) or a narrower one.",
     "by": "Gene Ontology",
@@ -5429,6 +8038,351 @@
      "gathered:ecoli:uniprot",
      "gathered:ecoli:go"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "9DZZ",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.tat-translocase.json",
+    "whole": {
+     "across_nm": [
+      8.3,
+      8.3,
+      7.3
+     ],
+     "farthest_nm": [
+      9.2,
+      8.5,
+      7.5
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "tatc",
+      "label": "TatC, three",
+      "across_nm": [
+       8.7,
+       8.7,
+       6.2
+      ],
+      "centre_nm": [
+       0.0,
+       0.0,
+       0.5
+      ],
+      "axes": [
+       [
+        0.9701,
+        0.2428,
+        -0.0004
+       ],
+       [
+        -0.2428,
+        0.9701,
+        0.0008
+       ],
+       [
+        0.0006,
+        -0.0007,
+        1.0
+       ]
+      ],
+      "farthest_nm": [
+       8.8,
+       9.0,
+       6.6
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioEr",
+      "proteins": [
+       "P69423"
+      ]
+     },
+     {
+      "id": "tatb",
+      "label": "TatB, three",
+      "across_nm": [
+       6.9,
+       6.9,
+       4.5
+      ],
+      "centre_nm": [
+       0.0,
+       0.0,
+       -1.85
+      ],
+      "axes": [
+       [
+        0.9591,
+        -0.283,
+        0.0012
+       ],
+       [
+        0.283,
+        0.9591,
+        0.002
+       ],
+       [
+        -0.0017,
+        -0.0016,
+        1.0
+       ]
+      ],
+      "farthest_nm": [
+       6.7,
+       6.3,
+       4.0
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioFuel",
+      "proteins": [
+       "P69425"
+      ]
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Sec-independent protein translocase protein TatC, chain A",
+      "entity": "1",
+      "across_nm": [
+       7.0,
+       5.6,
+       3.2
+      ],
+      "centre_nm": [
+       -2.08,
+       -0.77,
+       0.5
+      ],
+      "axes": [
+       [
+        0.5098,
+        0.1369,
+        0.8494
+       ],
+       [
+        -0.2588,
+        0.9659,
+        -0.0004
+       ],
+       [
+        -0.8205,
+        -0.2196,
+        0.5278
+       ]
+      ],
+      "protein": "P69423"
+     },
+     {
+      "id": "chain-B",
+      "label": "Sec-independent protein translocase protein TatB, chain B",
+      "entity": "2",
+      "across_nm": [
+       8.7,
+       3.0,
+       1.3
+      ],
+      "centre_nm": [
+       -1.08,
+       -0.51,
+       -1.85
+      ],
+      "axes": [
+       [
+        -0.4412,
+        0.7869,
+        -0.4314
+       ],
+       [
+        0.2885,
+        0.5795,
+        0.7622
+       ],
+       [
+        0.8498,
+        0.2118,
+        -0.4827
+       ]
+      ],
+      "protein": "P69425"
+     },
+     {
+      "id": "chain-E",
+      "label": "Sec-independent protein translocase protein TatC, chain E",
+      "entity": "1",
+      "across_nm": [
+       7.0,
+       5.6,
+       3.2
+      ],
+      "centre_nm": [
+       1.7,
+       -1.42,
+       0.5
+      ],
+      "axes": [
+       [
+        -0.3764,
+        0.3689,
+        0.8499
+       ],
+       [
+        0.7053,
+        0.7089,
+        0.0047
+       ],
+       [
+        -0.6007,
+        0.6012,
+        -0.527
+       ]
+      ],
+      "protein": "P69423"
+     },
+     {
+      "id": "chain-C",
+      "label": "Sec-independent protein translocase protein TatC, chain C",
+      "entity": "1",
+      "across_nm": [
+       7.0,
+       5.6,
+       3.2
+      ],
+      "centre_nm": [
+       0.38,
+       2.18,
+       0.5
+      ],
+      "axes": [
+       [
+        -0.1345,
+        -0.5131,
+        0.8477
+       ],
+       [
+        0.9664,
+        -0.2572,
+        -0.0024
+       ],
+       [
+        0.2192,
+        0.8189,
+        0.5304
+       ]
+      ],
+      "protein": "P69423"
+     },
+     {
+      "id": "chain-F",
+      "label": "Sec-independent protein translocase protein TatB, chain F",
+      "entity": "2",
+      "across_nm": [
+       8.7,
+       3.0,
+       1.3
+      ],
+      "centre_nm": [
+       0.99,
+       -0.67,
+       -1.85
+      ],
+      "axes": [
+       [
+        0.4611,
+        0.7729,
+        0.4359
+       ],
+       [
+        -0.6494,
+        -0.0408,
+        0.7594
+       ],
+       [
+        0.6047,
+        -0.6332,
+        0.4831
+       ]
+      ],
+      "protein": "P69425"
+     },
+     {
+      "id": "chain-D",
+      "label": "Sec-independent protein translocase protein TatB, chain D",
+      "entity": "2",
+      "across_nm": [
+       8.7,
+       3.0,
+       1.3
+      ],
+      "centre_nm": [
+       0.09,
+       1.19,
+       -1.85
+      ],
+      "axes": [
+       [
+        0.9016,
+        -0.0119,
+        -0.4324
+       ],
+       [
+        0.3567,
+        -0.5451,
+        0.7587
+       ],
+       [
+        -0.2448,
+        -0.8383,
+        -0.4872
+       ]
+      ],
+      "protein": "P69425"
+     }
+    ],
+    "between_nm": null,
+    "kinds": 2,
+    "modelled": [
+     0.368,
+     0.868
+    ],
+    "beside": null,
+    "note": "a piece of the machine, not the whole: TatB and TatC, three of each (about a third of TatB's sequence stands in its coordinates); TatA and TatE, which its dossier names with the machine too, are not in the entry and are not drawn",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb9dzz"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.tat-translocase.json",
+     "of": "ecoli",
+     "entry": "9DZZ",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 2248
+    }
    },
    "gathered": {
     "proteins": [
@@ -5483,16 +8437,7 @@
        "Each of TatA, TatB and TatC are able to interact in pairs without the third partner; TatB also forms homooligomers."
       ]
      ]
-    ],
-    "pick": {
-     "entry": "9DZZ",
-     "title": "Cryo-EM structure of a TatBC complex from Escherichia coli",
-     "resolution_A": 3.1,
-     "present": 2,
-     "wanted": 4,
-     "measurable": false,
-     "source": "gathered:ecoli:pdb9dzz"
-    }
+    ]
    }
   },
   {
@@ -5506,6 +8451,447 @@
      "gathered:ecoli:uniprot",
      "gathered:ecoli:go"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "9H89",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.bam-complex.json",
+    "whole": {
+     "across_nm": [
+      14.5,
+      9.5,
+      7.8
+     ],
+     "farthest_nm": [
+      12.3,
+      11.0,
+      8.9
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "bama",
+      "label": "BamA, the barrel in the outer membrane",
+      "across_nm": [
+       12.1,
+       7.3,
+       5.8
+      ],
+      "centre_nm": [
+       -1.15,
+       -1.02,
+       0.18
+      ],
+      "axes": [
+       [
+        0.7896,
+        0.6013,
+        0.1223
+       ],
+       [
+        -0.3332,
+        0.2527,
+        0.9084
+       ],
+       [
+        0.5153,
+        -0.758,
+        0.3999
+       ]
+      ],
+      "farthest_nm": [
+       10.3,
+       8.2,
+       6.1
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioEr",
+      "proteins": [
+       "P0A940"
+      ]
+     },
+     {
+      "id": "bamb",
+      "label": "BamB",
+      "across_nm": [
+       5.9,
+       5.6,
+       4.4
+      ],
+      "centre_nm": [
+       4.66,
+       -0.44,
+       0.14
+      ],
+      "axes": [
+       [
+        -0.1591,
+        -0.2303,
+        0.96
+       ],
+       [
+        0.0177,
+        0.9716,
+        0.236
+       ],
+       [
+        -0.9871,
+        0.0546,
+        -0.1505
+       ]
+      ],
+      "farthest_nm": [
+       6.2,
+       5.2,
+       5.9
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioFuel",
+      "proteins": [
+       "P77774"
+      ]
+     },
+     {
+      "id": "bamc",
+      "label": "BamC",
+      "across_nm": [
+       7.8,
+       3.9,
+       2.3
+      ],
+      "centre_nm": [
+       -2.52,
+       2.78,
+       -1.81
+      ],
+      "axes": [
+       [
+        -0.3913,
+        0.3866,
+        0.8351
+       ],
+       [
+        0.7277,
+        0.6855,
+        0.0236
+       ],
+       [
+        -0.5634,
+        0.6169,
+        -0.5496
+       ]
+      ],
+      "farthest_nm": [
+       6.8,
+       4.0,
+       2.7
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioSignal",
+      "proteins": [
+       "P0A903"
+      ]
+     },
+     {
+      "id": "bamd",
+      "label": "BamD",
+      "across_nm": [
+       9.4,
+       3.6,
+       2.7
+      ],
+      "centre_nm": [
+       -1.97,
+       2.24,
+       -1.3
+      ],
+      "axes": [
+       [
+        -0.6075,
+        0.0913,
+        0.789
+       ],
+       [
+        0.1968,
+        0.9797,
+        0.0382
+       ],
+       [
+        -0.7695,
+        0.1785,
+        -0.6132
+       ]
+      ],
+      "farthest_nm": [
+       8.3,
+       4.2,
+       3.2
+      ],
+      "entities": [
+       "4"
+      ],
+      "hue": "bioIon",
+      "proteins": [
+       "P0AC02"
+      ]
+     },
+     {
+      "id": "bame",
+      "label": "BamE",
+      "across_nm": [
+       6.0,
+       2.7,
+       2.2
+      ],
+      "centre_nm": [
+       -2.69,
+       2.41,
+       2.45
+      ],
+      "axes": [
+       [
+        0.3865,
+        0.914,
+        0.1231
+       ],
+       [
+        0.6359,
+        -0.3608,
+        0.6822
+       ],
+       [
+        0.668,
+        -0.1854,
+        -0.7207
+       ]
+      ],
+      "farthest_nm": [
+       5.5,
+       3.5,
+       2.5
+      ],
+      "entities": [
+       "5"
+      ],
+      "hue": "edge",
+      "proteins": [
+       "P0A937"
+      ]
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Outer membrane protein assembly factor BamA, chain A",
+      "entity": "1",
+      "across_nm": [
+       12.1,
+       7.3,
+       5.8
+      ],
+      "centre_nm": [
+       -1.15,
+       -1.02,
+       0.18
+      ],
+      "axes": [
+       [
+        0.7896,
+        0.6013,
+        0.1223
+       ],
+       [
+        -0.3332,
+        0.2527,
+        0.9084
+       ],
+       [
+        0.5153,
+        -0.758,
+        0.3999
+       ]
+      ],
+      "protein": "P0A940"
+     },
+     {
+      "id": "chain-B",
+      "label": "Outer membrane protein assembly factor BamB, chain B",
+      "entity": "2",
+      "across_nm": [
+       5.9,
+       5.6,
+       4.4
+      ],
+      "centre_nm": [
+       4.66,
+       -0.44,
+       0.14
+      ],
+      "axes": [
+       [
+        -0.1591,
+        -0.2303,
+        0.96
+       ],
+       [
+        0.0177,
+        0.9716,
+        0.236
+       ],
+       [
+        -0.9871,
+        0.0546,
+        -0.1505
+       ]
+      ],
+      "protein": "P77774"
+     },
+     {
+      "id": "chain-C",
+      "label": "Outer membrane protein assembly factor BamC, chain C",
+      "entity": "3",
+      "across_nm": [
+       7.8,
+       3.9,
+       2.3
+      ],
+      "centre_nm": [
+       -2.52,
+       2.78,
+       -1.81
+      ],
+      "axes": [
+       [
+        -0.3913,
+        0.3866,
+        0.8351
+       ],
+       [
+        0.7277,
+        0.6855,
+        0.0236
+       ],
+       [
+        -0.5634,
+        0.6169,
+        -0.5496
+       ]
+      ],
+      "protein": "P0A903"
+     },
+     {
+      "id": "chain-D",
+      "label": "Outer membrane protein assembly factor BamD, chain D",
+      "entity": "4",
+      "across_nm": [
+       9.4,
+       3.6,
+       2.7
+      ],
+      "centre_nm": [
+       -1.97,
+       2.24,
+       -1.3
+      ],
+      "axes": [
+       [
+        -0.6075,
+        0.0913,
+        0.789
+       ],
+       [
+        0.1968,
+        0.9797,
+        0.0382
+       ],
+       [
+        -0.7695,
+        0.1785,
+        -0.6132
+       ]
+      ],
+      "protein": "P0AC02"
+     },
+     {
+      "id": "chain-E",
+      "label": "Outer membrane protein assembly factor BamE, chain E",
+      "entity": "5",
+      "across_nm": [
+       6.0,
+       2.7,
+       2.2
+      ],
+      "centre_nm": [
+       -2.69,
+       2.41,
+       2.45
+      ],
+      "axes": [
+       [
+        0.3865,
+        0.914,
+        0.1231
+       ],
+       [
+        0.6359,
+        -0.3608,
+        0.6822
+       ],
+       [
+        0.668,
+        -0.1854,
+        -0.7207
+       ]
+      ],
+      "protein": "P0A937"
+     }
+    ],
+    "between_nm": null,
+    "kinds": 5,
+    "modelled": [
+     0.209,
+     0.995
+    ],
+    "beside": null,
+    "note": "BamA to BamE, one of each; a variant of BamA made to study its hinge (the entry's title: BAM-hinge (LVPR) suppressor (T434A)), at 4.0 Å",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb9h89"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.bam-complex.json",
+     "of": "ecoli",
+     "entry": "9H89",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 2992
+    }
    },
    "gathered": {
     "proteins": [
@@ -5609,15 +8995,6 @@
       ]
      ],
      "source": "gathered:ecoli:complex_portal"
-    },
-    "pick": {
-     "entry": "9H89",
-     "title": "BAM-hinge (LVPR) suppressor (T434A)",
-     "resolution_A": 4.0,
-     "present": 5,
-     "wanted": 5,
-     "measurable": true,
-     "source": "gathered:ecoli:pdb9h89"
     }
    }
   },
@@ -5632,6 +9009,216 @@
      "gathered:ecoli:uniprot",
      "gathered:ecoli:go"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "2XXA-assembly1",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.signal-recognition-particle.json",
+    "whole": {
+     "across_nm": [
+      15.5,
+      7.8,
+      4.6
+     ],
+     "farthest_nm": [
+      14.3,
+      7.2,
+      6.7
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "ffh",
+      "label": "Ffh, the protein",
+      "across_nm": [
+       14.6,
+       5.9,
+       3.3
+      ],
+      "centre_nm": [
+       -0.09,
+       1.25,
+       0.17
+      ],
+      "axes": [
+       [
+        0.9948,
+        -0.1001,
+        0.021
+       ],
+       [
+        -0.0685,
+        -0.4993,
+        0.8637
+       ],
+       [
+        -0.076,
+        -0.8606,
+        -0.5036
+       ]
+      ],
+      "farthest_nm": [
+       12.2,
+       6.1,
+       4.3
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioEr",
+      "proteins": [
+       "P0AGD7"
+      ]
+     },
+     {
+      "id": "rna",
+      "label": "4.5S RNA",
+      "across_nm": [
+       17.0,
+       2.9,
+       2.6
+      ],
+      "centre_nm": [
+       0.13,
+       -1.79,
+       -0.24
+      ],
+      "axes": [
+       [
+        0.9917,
+        0.1281,
+        -0.0104
+       ],
+       [
+        -0.0684,
+        0.5943,
+        0.8013
+       ],
+       [
+        0.1088,
+        -0.7939,
+        0.5982
+       ]
+      ],
+      "farthest_nm": [
+       14.2,
+       3.8,
+       3.1
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioRibosome"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "SIGNAL RECOGNITION PARTICLE PROTEIN, chain A",
+      "entity": "1",
+      "across_nm": [
+       14.6,
+       5.9,
+       3.3
+      ],
+      "centre_nm": [
+       -0.09,
+       1.25,
+       0.17
+      ],
+      "axes": [
+       [
+        0.9948,
+        -0.1001,
+        0.021
+       ],
+       [
+        -0.0685,
+        -0.4993,
+        0.8637
+       ],
+       [
+        -0.076,
+        -0.8606,
+        -0.5036
+       ]
+      ],
+      "protein": "P0AGD7"
+     },
+     {
+      "id": "chain-G",
+      "label": "4.5S RNA, chain G",
+      "entity": "3",
+      "across_nm": [
+       17.0,
+       2.9,
+       2.6
+      ],
+      "centre_nm": [
+       0.13,
+       -1.79,
+       -0.24
+      ],
+      "axes": [
+       [
+        0.9917,
+        0.1281,
+        -0.0104
+       ],
+       [
+        -0.0684,
+        0.5943,
+        0.8013
+       ],
+       [
+        0.1088,
+        -0.7939,
+        0.5982
+       ]
+      ]
+     }
+    ],
+    "between_nm": null,
+    "kinds": 2,
+    "modelled": [
+     0.956,
+     0.962
+    ],
+    "beside": null,
+    "note": "the protein Ffh with the 4.5S RNA, the crystal's first biological assembly; the particle's receptor FtsY, bound in the entry, is left out of the measure",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb2xxa"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.signal-recognition-particle.json",
+     "of": "ecoli",
+     "entry": "2XXA",
+     "assembly": "1",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 1472
+    }
    },
    "gathered": {
     "proteins": [
@@ -5654,15 +9241,6 @@
       ]
      ],
      "source": "gathered:ecoli:paxdb"
-    },
-    "pick": {
-     "entry": "2XXA",
-     "title": "The Crystal Structure of the Signal Recognition Particle (SRP) in Complex with its Receptor(SR)",
-     "resolution_A": 3.94,
-     "present": 1,
-     "wanted": 1,
-     "measurable": true,
-     "source": "gathered:ecoli:pdb2xxa"
     }
    }
   },
@@ -5677,6 +9255,1188 @@
      "gathered:ecoli:uniprot",
      "gathered:ecoli:go"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "8BKZ",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.chaperonin.json",
+    "whole": {
+     "across_nm": [
+      25.3,
+      14.4,
+      14.4
+     ],
+     "farthest_nm": [
+      24.6,
+      14.0,
+      14.0
+     ],
+     "axes": [
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -1.0
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "groel-a",
+      "label": "GroEL ring of seven",
+      "across_nm": [
+       15.2,
+       15.2,
+       10.5
+      ],
+      "centre_nm": [
+       0.0,
+       -3.64,
+       0.0
+      ],
+      "axes": [
+       [
+        0.9206,
+        0.0,
+        -0.3906
+       ],
+       [
+        0.3906,
+        0.0,
+        0.9206
+       ],
+       [
+        0.0,
+        -1.0,
+        0.0
+       ]
+      ],
+      "farthest_nm": [
+       13.9,
+       14.0,
+       8.9
+      ],
+      "chains": [
+       "chain-A",
+       "chain-C",
+       "chain-E",
+       "chain-G",
+       "chain-I",
+       "chain-K",
+       "chain-X"
+      ],
+      "hue": "bioProtein",
+      "proteins": [
+       "P0A6F5"
+      ]
+     },
+     {
+      "id": "groes-a",
+      "label": "GroES cap of seven",
+      "across_nm": [
+       8.9,
+       8.9,
+       4.5
+      ],
+      "centre_nm": [
+       0.0,
+       -10.12,
+       0.0
+      ],
+      "axes": [
+       [
+        0.9977,
+        0.0,
+        0.0677
+       ],
+       [
+        -0.0677,
+        0.0,
+        0.9977
+       ],
+       [
+        0.0,
+        -1.0,
+        0.0
+       ]
+      ],
+      "farthest_nm": [
+       8.9,
+       9.1,
+       4.5
+      ],
+      "chains": [
+       "chain-B",
+       "chain-D",
+       "chain-F",
+       "chain-H",
+       "chain-J",
+       "chain-L",
+       "chain-Y"
+      ],
+      "hue": "bioFuel",
+      "proteins": [
+       "P0A6F9"
+      ]
+     },
+     {
+      "id": "groel-b",
+      "label": "GroEL ring of seven, the other",
+      "across_nm": [
+       15.2,
+       15.2,
+       10.5
+      ],
+      "centre_nm": [
+       0.0,
+       3.64,
+       0.0
+      ],
+      "axes": [
+       [
+        0.901,
+        0.0,
+        0.4338
+       ],
+       [
+        -0.4338,
+        0.0,
+        0.901
+       ],
+       [
+        0.0,
+        -1.0,
+        0.0
+       ]
+      ],
+      "farthest_nm": [
+       13.9,
+       14.0,
+       8.9
+      ],
+      "chains": [
+       "chain-BA",
+       "chain-M",
+       "chain-O",
+       "chain-Q",
+       "chain-S",
+       "chain-V",
+       "chain-Z"
+      ],
+      "hue": "bioWater",
+      "proteins": [
+       "P0A6F5"
+      ]
+     },
+     {
+      "id": "groes-b",
+      "label": "GroES cap of seven, the other",
+      "across_nm": [
+       8.9,
+       8.9,
+       4.5
+      ],
+      "centre_nm": [
+       0.0,
+       10.12,
+       0.0
+      ],
+      "axes": [
+       [
+        0.9982,
+        0.0,
+        0.0601
+       ],
+       [
+        -0.0601,
+        0.0,
+        0.9982
+       ],
+       [
+        0.0,
+        -1.0,
+        0.0
+       ]
+      ],
+      "farthest_nm": [
+       9.0,
+       9.1,
+       4.5
+      ],
+      "chains": [
+       "chain-AA",
+       "chain-CA",
+       "chain-N",
+       "chain-P",
+       "chain-R",
+       "chain-T",
+       "chain-W"
+      ],
+      "hue": "bioSignal",
+      "proteins": [
+       "P0A6F9"
+      ]
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-X",
+      "label": "Chaperonin GroEL, chain X",
+      "entity": "1",
+      "across_nm": [
+       11.3,
+       4.9,
+       4.4
+      ],
+      "centre_nm": [
+       4.2,
+       -3.64,
+       -1.57
+      ],
+      "axes": [
+       [
+        -0.0855,
+        0.9242,
+        -0.3723
+       ],
+       [
+        0.9782,
+        0.1488,
+        0.1448
+       ],
+       [
+        0.1892,
+        -0.3518,
+        -0.9168
+       ]
+      ],
+      "protein": "P0A6F5"
+     },
+     {
+      "id": "chain-Y",
+      "label": "Co-chaperonin GroES, chain Y",
+      "entity": "2",
+      "across_nm": [
+       5.5,
+       2.9,
+       2.4
+      ],
+      "centre_nm": [
+       2.33,
+       -10.12,
+       1.15
+      ],
+      "axes": [
+       [
+        0.6541,
+        0.7492,
+        -0.1039
+       ],
+       [
+        -0.2318,
+        0.3293,
+        0.9153
+       ],
+       [
+        0.72,
+        -0.5746,
+        0.3891
+       ]
+      ],
+      "protein": "P0A6F9"
+     },
+     {
+      "id": "chain-A",
+      "label": "Chaperonin GroEL, chain A",
+      "entity": "1",
+      "across_nm": [
+       11.3,
+       4.9,
+       4.4
+      ],
+      "centre_nm": [
+       1.39,
+       -3.64,
+       -4.26
+      ],
+      "axes": [
+       [
+        -0.3443,
+        0.9242,
+        -0.1653
+       ],
+       [
+        0.7232,
+        0.1488,
+        -0.6745
+       ],
+       [
+        -0.5987,
+        -0.3517,
+        -0.7196
+       ]
+      ],
+      "protein": "P0A6F5"
+     },
+     {
+      "id": "chain-B",
+      "label": "Co-chaperonin GroES, chain B",
+      "entity": "2",
+      "across_nm": [
+       5.5,
+       2.9,
+       2.4
+      ],
+      "centre_nm": [
+       2.36,
+       -10.12,
+       -1.1
+      ],
+      "axes": [
+       [
+        0.3266,
+        0.7492,
+        -0.5762
+       ],
+       [
+        0.5711,
+        0.3293,
+        0.7519
+       ],
+       [
+        0.7531,
+        -0.5746,
+        -0.3203
+       ]
+      ],
+      "protein": "P0A6F9"
+     },
+     {
+      "id": "chain-C",
+      "label": "Chaperonin GroEL, chain C",
+      "entity": "1",
+      "across_nm": [
+       11.3,
+       4.9,
+       4.4
+      ],
+      "centre_nm": [
+       -2.47,
+       -3.64,
+       -3.74
+      ],
+      "axes": [
+       [
+        -0.3437,
+        0.9243,
+        0.1662
+       ],
+       [
+        0.0762,
+        -0.149,
+        0.9859
+       ],
+       [
+        0.936,
+        0.3515,
+        -0.0192
+       ]
+      ],
+      "protein": "P0A6F5"
+     },
+     {
+      "id": "chain-D",
+      "label": "Co-chaperonin GroES, chain D",
+      "entity": "2",
+      "across_nm": [
+       5.5,
+       2.9,
+       2.4
+      ],
+      "centre_nm": [
+       0.61,
+       -10.12,
+       -2.53
+      ],
+      "axes": [
+       [
+        -0.2469,
+        0.7492,
+        -0.6146
+       ],
+       [
+        0.944,
+        0.3293,
+        0.0223
+       ],
+       [
+        0.2191,
+        -0.5746,
+        -0.7885
+       ]
+      ],
+      "protein": "P0A6F9"
+     },
+     {
+      "id": "chain-E",
+      "label": "Chaperonin GroEL, chain E",
+      "entity": "1",
+      "across_nm": [
+       11.3,
+       4.9,
+       4.4
+      ],
+      "centre_nm": [
+       -4.47,
+       -3.64,
+       -0.4
+      ],
+      "axes": [
+       [
+        -0.0845,
+        0.9242,
+        0.3725
+       ],
+       [
+        0.8185,
+        -0.1489,
+        0.5549
+       ],
+       [
+        0.5683,
+        0.3517,
+        -0.7439
+       ]
+      ],
+      "protein": "P0A6F5"
+     },
+     {
+      "id": "chain-F",
+      "label": "Co-chaperonin GroES, chain F",
+      "entity": "2",
+      "across_nm": [
+       5.5,
+       2.9,
+       2.4
+      ],
+      "centre_nm": [
+       -1.6,
+       -10.12,
+       -2.05
+      ],
+      "axes": [
+       [
+        -0.6344,
+        0.7493,
+        -0.1901
+       ],
+       [
+        -0.606,
+        -0.3293,
+        0.7241
+       ],
+       [
+        0.4799,
+        0.5746,
+        0.663
+       ]
+      ],
+      "protein": "P0A6F9"
+     },
+     {
+      "id": "chain-G",
+      "label": "Chaperonin GroEL, chain G",
+      "entity": "1",
+      "across_nm": [
+       11.3,
+       4.9,
+       4.4
+      ],
+      "centre_nm": [
+       -3.1,
+       -3.64,
+       3.24
+      ],
+      "axes": [
+       [
+        0.2386,
+        0.9242,
+        0.2983
+       ],
+       [
+        0.9442,
+        -0.1489,
+        -0.2939
+       ],
+       [
+        -0.2272,
+        0.3518,
+        -0.9081
+       ]
+      ],
+      "protein": "P0A6F5"
+     },
+     {
+      "id": "chain-H",
+      "label": "Co-chaperonin GroES, chain H",
+      "entity": "2",
+      "across_nm": [
+       5.5,
+       2.9,
+       2.4
+      ],
+      "centre_nm": [
+       -2.6,
+       -10.12,
+       -0.03
+      ],
+      "axes": [
+       [
+        -0.5442,
+        0.7493,
+        0.3774
+       ],
+       [
+        0.1883,
+        -0.3293,
+        0.9252
+       ],
+       [
+        0.8176,
+        0.5746,
+        0.0381
+       ]
+      ],
+      "protein": "P0A6F9"
+     },
+     {
+      "id": "chain-I",
+      "label": "Chaperonin GroEL, chain I",
+      "entity": "1",
+      "across_nm": [
+       11.3,
+       4.9,
+       4.4
+      ],
+      "centre_nm": [
+       0.6,
+       -3.64,
+       4.44
+      ],
+      "axes": [
+       [
+        0.382,
+        0.9242,
+        -0.0005
+       ],
+       [
+        -0.3589,
+        0.1488,
+        0.9215
+       ],
+       [
+        0.8517,
+        -0.3518,
+        0.3885
+       ]
+      ],
+      "protein": "P0A6F5"
+     },
+     {
+      "id": "chain-J",
+      "label": "Co-chaperonin GroES, chain J",
+      "entity": "2",
+      "across_nm": [
+       5.5,
+       2.9,
+       2.4
+      ],
+      "centre_nm": [
+       -1.64,
+       -10.12,
+       2.01
+      ],
+      "axes": [
+       [
+        -0.0442,
+        0.7492,
+        0.6608
+       ],
+       [
+        0.8408,
+        -0.3294,
+        0.4296
+       ],
+       [
+        0.5396,
+        0.5746,
+        -0.6154
+       ]
+      ],
+      "protein": "P0A6F9"
+     },
+     {
+      "id": "chain-K",
+      "label": "Chaperonin GroEL, chain K",
+      "entity": "1",
+      "across_nm": [
+       11.3,
+       4.9,
+       4.4
+      ],
+      "centre_nm": [
+       3.85,
+       -3.64,
+       2.3
+      ],
+      "axes": [
+       [
+        0.2378,
+        0.9242,
+        -0.299
+       ],
+       [
+        0.4967,
+        0.1488,
+        0.8551
+       ],
+       [
+        0.8347,
+        -0.3518,
+        -0.4236
+       ]
+      ],
+      "protein": "P0A6F5"
+     },
+     {
+      "id": "chain-L",
+      "label": "Co-chaperonin GroES, chain L",
+      "entity": "2",
+      "across_nm": [
+       5.5,
+       2.9,
+       2.4
+      ],
+      "centre_nm": [
+       0.55,
+       -10.12,
+       2.54
+      ],
+      "axes": [
+       [
+        0.4891,
+        0.7492,
+        0.4466
+       ],
+       [
+        0.8601,
+        -0.3294,
+        -0.3895
+       ],
+       [
+        -0.1447,
+        0.5746,
+        -0.8055
+       ]
+      ],
+      "protein": "P0A6F9"
+     },
+     {
+      "id": "chain-M",
+      "label": "Chaperonin GroEL, chain M",
+      "entity": "1",
+      "across_nm": [
+       11.3,
+       4.9,
+       4.4
+      ],
+      "centre_nm": [
+       1.17,
+       3.64,
+       4.33
+      ],
+      "axes": [
+       [
+        0.3521,
+        0.9242,
+        -0.148
+       ],
+       [
+        0.6889,
+        -0.1489,
+        0.7094
+       ],
+       [
+        0.6335,
+        -0.3518,
+        -0.6891
+       ]
+      ],
+      "protein": "P0A6F5"
+     },
+     {
+      "id": "chain-N",
+      "label": "Co-chaperonin GroES, chain N",
+      "entity": "2",
+      "across_nm": [
+       5.5,
+       2.9,
+       2.4
+      ],
+      "centre_nm": [
+       2.3,
+       10.12,
+       1.22
+      ],
+      "axes": [
+       [
+        -0.2977,
+        0.7493,
+        -0.5916
+       ],
+       [
+        -0.6075,
+        0.3293,
+        0.7228
+       ],
+       [
+        0.7364,
+        0.5746,
+        0.3571
+       ]
+      ],
+      "protein": "P0A6F9"
+     },
+     {
+      "id": "chain-O",
+      "label": "Chaperonin GroEL, chain O",
+      "entity": "1",
+      "across_nm": [
+       11.3,
+       4.9,
+       4.4
+      ],
+      "centre_nm": [
+       -2.65,
+       3.64,
+       3.62
+      ],
+      "axes": [
+       [
+        0.3353,
+        0.9242,
+        0.183
+       ],
+       [
+        -0.125,
+        -0.1488,
+        0.9809
+       ],
+       [
+        0.9338,
+        -0.3518,
+        0.0657
+       ]
+      ],
+      "protein": "P0A6F5"
+     },
+     {
+      "id": "chain-P",
+      "label": "Co-chaperonin GroES, chain P",
+      "entity": "2",
+      "across_nm": [
+       5.5,
+       2.9,
+       2.4
+      ],
+      "centre_nm": [
+       0.48,
+       10.12,
+       2.55
+      ],
+      "axes": [
+       [
+        0.2769,
+        0.7492,
+        -0.6016
+       ],
+       [
+        0.9439,
+        -0.3294,
+        0.0243
+       ],
+       [
+        -0.18,
+        -0.5746,
+        -0.7984
+       ]
+      ],
+      "protein": "P0A6F9"
+     },
+     {
+      "id": "chain-Q",
+      "label": "Chaperonin GroEL, chain Q",
+      "entity": "1",
+      "across_nm": [
+       11.3,
+       4.9,
+       4.4
+      ],
+      "centre_nm": [
+       -4.48,
+       3.64,
+       0.18
+      ],
+      "axes": [
+       [
+        0.066,
+        0.9242,
+        0.3762
+       ],
+       [
+        0.8449,
+        0.1488,
+        -0.5138
+       ],
+       [
+        -0.5309,
+        0.3518,
+        -0.771
+       ]
+      ],
+      "protein": "P0A6F5"
+     },
+     {
+      "id": "chain-R",
+      "label": "Co-chaperonin GroES, chain R",
+      "entity": "2",
+      "across_nm": [
+       5.5,
+       2.9,
+       2.4
+      ],
+      "centre_nm": [
+       -1.7,
+       10.12,
+       1.97
+      ],
+      "axes": [
+       [
+        0.6431,
+        0.7492,
+        -0.1586
+       ],
+       [
+        0.5695,
+        -0.3294,
+        0.7531
+       ],
+       [
+        0.512,
+        -0.5746,
+        -0.6385
+       ]
+      ],
+      "protein": "P0A6F9"
+     },
+     {
+      "id": "chain-S",
+      "label": "Chaperonin GroEL, chain S",
+      "entity": "1",
+      "across_nm": [
+       11.3,
+       4.9,
+       4.4
+      ],
+      "centre_nm": [
+       -2.94,
+       3.64,
+       -3.39
+      ],
+      "axes": [
+       [
+        -0.253,
+        0.9242,
+        0.2862
+       ],
+       [
+        0.9285,
+        0.1488,
+        0.3402
+       ],
+       [
+        0.2718,
+        0.3518,
+        -0.8958
+       ]
+      ],
+      "protein": "P0A6F5"
+     },
+     {
+      "id": "chain-T",
+      "label": "Co-chaperonin GroES, chain T",
+      "entity": "2",
+      "across_nm": [
+       5.5,
+       2.9,
+       2.4
+      ],
+      "centre_nm": [
+       -2.6,
+       10.12,
+       -0.1
+      ],
+      "axes": [
+       [
+        0.5249,
+        0.7492,
+        0.4039
+       ],
+       [
+        -0.2338,
+        -0.3293,
+        0.9148
+       ],
+       [
+        0.8184,
+        -0.5746,
+        0.0023
+       ]
+      ],
+      "protein": "P0A6F9"
+     },
+     {
+      "id": "chain-V",
+      "label": "Chaperonin GroEL, chain V",
+      "entity": "1",
+      "across_nm": [
+       11.3,
+       4.9,
+       4.4
+      ],
+      "centre_nm": [
+       0.82,
+       3.64,
+       -4.41
+      ],
+      "axes": [
+       [
+        -0.3814,
+        0.9242,
+        -0.0194
+       ],
+       [
+        0.3129,
+        0.1488,
+        0.938
+       ],
+       [
+        0.8698,
+        0.3517,
+        -0.346
+       ]
+      ],
+      "protein": "P0A6F5"
+     },
+     {
+      "id": "chain-W",
+      "label": "Co-chaperonin GroES, chain W",
+      "entity": "2",
+      "across_nm": [
+       5.5,
+       2.9,
+       2.4
+      ],
+      "centre_nm": [
+       -1.54,
+       10.12,
+       -2.09
+      ],
+      "axes": [
+       [
+        0.0116,
+        0.7492,
+        0.6622
+       ],
+       [
+        0.861,
+        0.3293,
+        -0.3876
+       ],
+       [
+        -0.5085,
+        0.5746,
+        -0.6413
+       ]
+      ],
+      "protein": "P0A6F9"
+     },
+     {
+      "id": "chain-Z",
+      "label": "Chaperonin GroEL, chain Z",
+      "entity": "1",
+      "across_nm": [
+       11.3,
+       4.9,
+       4.4
+      ],
+      "centre_nm": [
+       3.96,
+       3.64,
+       -2.11
+      ],
+      "axes": [
+       [
+        -0.2227,
+        0.9242,
+        -0.3103
+       ],
+       [
+        -0.5383,
+        0.1488,
+        0.8295
+       ],
+       [
+        0.8128,
+        0.3517,
+        0.4643
+       ]
+      ],
+      "protein": "P0A6F5"
+     },
+     {
+      "id": "chain-AA",
+      "label": "Co-chaperonin GroES, chain AA",
+      "entity": "2",
+      "across_nm": [
+       5.5,
+       2.9,
+       2.4
+      ],
+      "centre_nm": [
+       0.68,
+       10.12,
+       -2.51
+      ],
+      "axes": [
+       [
+        -0.5105,
+        0.7492,
+        0.4219
+       ],
+       [
+        0.8399,
+        0.3293,
+        0.4315
+       ],
+       [
+        0.1844,
+        0.5746,
+        -0.7974
+       ]
+      ],
+      "protein": "P0A6F9"
+     },
+     {
+      "id": "chain-BA",
+      "label": "Chaperonin GroEL, chain BA",
+      "entity": "1",
+      "across_nm": [
+       11.3,
+       4.9,
+       4.4
+      ],
+      "centre_nm": [
+       4.12,
+       3.64,
+       1.78
+      ],
+      "axes": [
+       [
+        0.1038,
+        0.9242,
+        -0.3676
+       ],
+       [
+        0.9842,
+        -0.1489,
+        -0.0963
+       ],
+       [
+        -0.1437,
+        -0.3518,
+        -0.925
+       ]
+      ],
+      "protein": "P0A6F5"
+     },
+     {
+      "id": "chain-CA",
+      "label": "Co-chaperonin GroES, chain CA",
+      "entity": "2",
+      "across_nm": [
+       5.5,
+       2.9,
+       2.4
+      ],
+      "centre_nm": [
+       2.39,
+       10.12,
+       -1.04
+      ],
+      "axes": [
+       [
+        -0.6481,
+        0.7493,
+        -0.1361
+       ],
+       [
+        0.1863,
+        0.3293,
+        0.9257
+       ],
+       [
+        0.7384,
+        0.5746,
+        -0.353
+       ]
+      ],
+      "protein": "P0A6F9"
+     }
+    ],
+    "between_nm": 7.3,
+    "kinds": 2,
+    "modelled": [
+     0.956,
+     1.0
+    ],
+    "beside": null,
+    "note": "GroEL's two rings of seven with a GroES cap of seven on each, the form capped at both ends, with ATP",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y from the part groel-a's centre to the part groel-b's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb8bkz"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.chaperonin.json",
+     "of": "ecoli",
+     "entry": "8BKZ",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1.2 nm wide, on a grid 1.2 nm apart (coarser than the setting's 1 nm, to hold the budget); of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.2,
+     "by": "chains",
+     "setting_width_nm": 1.0,
+     "triangles": 10680
+    }
    },
    "gathered": {
     "proteins": [
@@ -5754,15 +10514,6 @@
       ]
      ],
      "source": "gathered:ecoli:complex_portal"
-    },
-    "pick": {
-     "entry": "8BKZ",
-     "title": "GroEL:GroES-ATP complex under continuous turnover conditions",
-     "resolution_A": 2.3,
-     "present": 2,
-     "wanted": 2,
-     "measurable": true,
-     "source": "gathered:ecoli:pdb8bkz"
     }
    }
   },
@@ -5777,6 +10528,813 @@
      "gathered:ecoli:uniprot",
      "gathered:ecoli:go"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "8E91",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.clpxp.json",
+    "whole": {
+     "across_nm": [
+      20.4,
+      11.3,
+      11.2
+     ],
+     "farthest_nm": [
+      18.2,
+      13.6,
+      12.8
+     ],
+     "axes": [
+      [
+       0.0057,
+       0.9999,
+       -0.0107
+      ],
+      [
+       1.0,
+       -0.0057,
+       0.0
+      ],
+      [
+       -0.0001,
+       -0.0107,
+       -0.9999
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "clpp",
+      "label": "ClpP, the barrel of fourteen",
+      "across_nm": [
+       12.5,
+       10.5,
+       10.5
+      ],
+      "centre_nm": [
+       0.0,
+       -3.45,
+       0.0
+      ],
+      "axes": [
+       [
+        0.0292,
+        0.9919,
+        0.124
+       ],
+       [
+        -0.0147,
+        -0.1236,
+        0.9922
+       ],
+       [
+        0.9995,
+        -0.0308,
+        0.011
+       ]
+      ],
+      "farthest_nm": [
+       11.9,
+       10.1,
+       10.2
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioSignal",
+      "proteins": [
+       "P0A6G7"
+      ]
+     },
+     {
+      "id": "clpx",
+      "label": "ClpX, the ring of six",
+      "across_nm": [
+       12.3,
+       12.2,
+       6.1
+      ],
+      "centre_nm": [
+       0.0,
+       4.49,
+       0.0
+      ],
+      "axes": [
+       [
+        0.9735,
+        0.0474,
+        -0.2236
+       ],
+       [
+        0.2279,
+        -0.1275,
+        0.9653
+       ],
+       [
+        0.0173,
+        -0.9907,
+        -0.135
+       ]
+      ],
+      "farthest_nm": [
+       12.9,
+       13.3,
+       9.1
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioFuel",
+      "proteins": [
+       "P0A6H1"
+      ]
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "ATP-dependent Clp protease ATP-binding subunit ClpX, chain A",
+      "entity": "1",
+      "across_nm": [
+       8.4,
+       5.6,
+       4.3
+      ],
+      "centre_nm": [
+       -2.75,
+       4.91,
+       -1.74
+      ],
+      "axes": [
+       [
+        -0.0962,
+        0.4384,
+        0.8936
+       ],
+       [
+        -0.0805,
+        0.8914,
+        -0.4459
+       ],
+       [
+        -0.9921,
+        -0.1149,
+        -0.0505
+       ]
+      ],
+      "protein": "P0A6H1"
+     },
+     {
+      "id": "chain-B",
+      "label": "ATP-dependent Clp protease ATP-binding subunit ClpX, chain B",
+      "entity": "1",
+      "across_nm": [
+       8.2,
+       5.8,
+       4.1
+      ],
+      "centre_nm": [
+       0.19,
+       4.81,
+       -3.26
+      ],
+      "axes": [
+       [
+        0.8342,
+        -0.3697,
+        -0.4091
+       ],
+       [
+        0.2637,
+        0.9191,
+        -0.2928
+       ],
+       [
+        0.4843,
+        0.1364,
+        0.8642
+       ]
+      ],
+      "protein": "P0A6H1"
+     },
+     {
+      "id": "chain-C",
+      "label": "ATP-dependent Clp protease ATP-binding subunit ClpX, chain C",
+      "entity": "1",
+      "across_nm": [
+       8.2,
+       5.9,
+       4.1
+      ],
+      "centre_nm": [
+       2.91,
+       4.74,
+       -1.45
+      ],
+      "axes": [
+       [
+        0.8257,
+        -0.2613,
+        0.4999
+       ],
+       [
+        0.2493,
+        0.964,
+        0.0921
+       ],
+       [
+        -0.506,
+        0.0486,
+        0.8612
+       ]
+      ],
+      "protein": "P0A6H1"
+     },
+     {
+      "id": "chain-D",
+      "label": "ATP-dependent Clp protease ATP-binding subunit ClpX, chain D",
+      "entity": "1",
+      "across_nm": [
+       8.1,
+       6.0,
+       4.1
+      ],
+      "centre_nm": [
+       2.74,
+       4.52,
+       1.77
+      ],
+      "axes": [
+       [
+        0.0131,
+        -0.2832,
+        0.959
+       ],
+       [
+        -0.1171,
+        0.952,
+        0.2828
+       ],
+       [
+        -0.993,
+        -0.116,
+        -0.0207
+       ]
+      ],
+      "protein": "P0A6H1"
+     },
+     {
+      "id": "chain-E",
+      "label": "ATP-dependent Clp protease ATP-binding subunit ClpX, chain E",
+      "entity": "1",
+      "across_nm": [
+       8.2,
+       5.9,
+       4.2
+      ],
+      "centre_nm": [
+       -0.12,
+       3.98,
+       3.24
+      ],
+      "axes": [
+       [
+        0.8436,
+        0.1607,
+        -0.5124
+       ],
+       [
+        -0.2284,
+        0.9709,
+        -0.0715
+       ],
+       [
+        0.486,
+        0.1774,
+        0.8558
+       ]
+      ],
+      "protein": "P0A6H1"
+     },
+     {
+      "id": "chain-F",
+      "label": "ATP-dependent Clp protease ATP-binding subunit ClpX, chain F",
+      "entity": "1",
+      "across_nm": [
+       8.0,
+       5.8,
+       3.9
+      ],
+      "centre_nm": [
+       -3.09,
+       3.97,
+       1.48
+      ],
+      "axes": [
+       [
+        0.8213,
+        0.2021,
+        0.5335
+       ],
+       [
+        -0.0926,
+        0.97,
+        -0.2248
+       ],
+       [
+        -0.5629,
+        0.1353,
+        0.8154
+       ]
+      ],
+      "protein": "P0A6H1"
+     },
+     {
+      "id": "chain-H",
+      "label": "ATP-dependent Clp protease proteolytic subunit, chain H",
+      "entity": "2",
+      "across_nm": [
+       6.6,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       -2.92,
+       -0.85,
+       -0.15
+      ],
+      "axes": [
+       [
+        0.4384,
+        0.8852,
+        -0.1558
+       ],
+       [
+        0.5534,
+        -0.1293,
+        0.8228
+       ],
+       [
+        0.7082,
+        -0.4469,
+        -0.5465
+       ]
+      ],
+      "protein": "P0A6G7"
+     },
+     {
+      "id": "chain-I",
+      "label": "ATP-dependent Clp protease proteolytic subunit, chain I",
+      "entity": "2",
+      "across_nm": [
+       6.6,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       -1.42,
+       -0.62,
+       -2.31
+      ],
+      "axes": [
+       [
+        0.4898,
+        0.831,
+        0.2637
+       ],
+       [
+        -0.3114,
+        -0.1157,
+        0.9432
+       ],
+       [
+        0.8143,
+        -0.5441,
+        0.2021
+       ]
+      ],
+      "protein": "P0A6G7"
+     },
+     {
+      "id": "chain-J",
+      "label": "ATP-dependent Clp protease proteolytic subunit, chain J",
+      "entity": "2",
+      "across_nm": [
+       6.6,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       1.21,
+       -0.67,
+       -2.48
+      ],
+      "axes": [
+       [
+        0.1919,
+        0.8,
+        0.5684
+       ],
+       [
+        0.9354,
+        0.0262,
+        -0.3527
+       ],
+       [
+        -0.297,
+        0.5994,
+        -0.7433
+       ]
+      ],
+      "protein": "P0A6G7"
+     },
+     {
+      "id": "chain-K",
+      "label": "ATP-dependent Clp protease proteolytic subunit, chain K",
+      "entity": "2",
+      "across_nm": [
+       6.6,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       2.98,
+       -0.97,
+       -0.55
+      ],
+      "axes": [
+       [
+        -0.2316,
+        0.8181,
+        0.5263
+       ],
+       [
+        0.8574,
+        -0.0839,
+        0.5077
+       ],
+       [
+        0.4595,
+        0.5689,
+        -0.6821
+       ]
+      ],
+      "protein": "P0A6G7"
+     },
+     {
+      "id": "chain-L",
+      "label": "ATP-dependent Clp protease proteolytic subunit, chain L",
+      "entity": "2",
+      "across_nm": [
+       6.6,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       2.55,
+       -1.3,
+       2.04
+      ],
+      "axes": [
+       [
+        -0.4663,
+        0.8648,
+        0.1864
+       ],
+       [
+        0.1415,
+        -0.1351,
+        0.9807
+       ],
+       [
+        0.8732,
+        0.4837,
+        -0.0594
+       ]
+      ],
+      "protein": "P0A6G7"
+     },
+     {
+      "id": "chain-M",
+      "label": "ATP-dependent Clp protease proteolytic subunit, chain M",
+      "entity": "2",
+      "across_nm": [
+       6.7,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       0.26,
+       -1.4,
+       3.31
+      ],
+      "axes": [
+       [
+        -0.3208,
+        0.9159,
+        -0.2412
+       ],
+       [
+        -0.6816,
+        -0.0464,
+        0.7303
+       ],
+       [
+        0.6577,
+        0.3987,
+        0.6392
+       ]
+      ],
+      "protein": "P0A6G7"
+     },
+     {
+      "id": "chain-N",
+      "label": "ATP-dependent Clp protease proteolytic subunit, chain N",
+      "entity": "2",
+      "across_nm": [
+       6.7,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       -2.17,
+       -1.21,
+       2.34
+      ],
+      "axes": [
+       [
+        0.0783,
+        0.9224,
+        -0.3783
+       ],
+       [
+        0.995,
+        -0.0485,
+        0.0877
+       ],
+       [
+        0.0625,
+        -0.3832,
+        -0.9215
+       ]
+      ],
+      "protein": "P0A6G7"
+     },
+     {
+      "id": "chain-h",
+      "label": "ATP-dependent Clp protease proteolytic subunit, chain h",
+      "entity": "2",
+      "across_nm": [
+       6.6,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       -3.03,
+       -5.73,
+       -0.95
+      ],
+      "axes": [
+       [
+        -0.265,
+        0.9216,
+        -0.2836
+       ],
+       [
+        0.8157,
+        0.0575,
+        -0.5756
+       ],
+       [
+        -0.5142,
+        -0.3839,
+        -0.767
+       ]
+      ],
+      "protein": "P0A6G7"
+     },
+     {
+      "id": "chain-i",
+      "label": "ATP-dependent Clp protease proteolytic subunit, chain i",
+      "entity": "2",
+      "across_nm": [
+       6.6,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       -1.41,
+       -5.51,
+       -3.01
+      ],
+      "axes": [
+       [
+        0.1616,
+        0.9192,
+        -0.359
+       ],
+       [
+        0.958,
+        -0.0588,
+        0.2807
+       ],
+       [
+        0.2369,
+        -0.3893,
+        -0.8901
+       ]
+      ],
+      "protein": "P0A6G7"
+     },
+     {
+      "id": "chain-j",
+      "label": "ATP-dependent Clp protease proteolytic subunit, chain j",
+      "entity": "2",
+      "across_nm": [
+       6.6,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       1.22,
+       -5.58,
+       -3.04
+      ],
+      "axes": [
+       [
+        0.4775,
+        0.8751,
+        -0.0781
+       ],
+       [
+        0.3724,
+        -0.121,
+        0.9202
+       ],
+       [
+        0.7958,
+        -0.4685,
+        -0.3837
+       ]
+      ],
+      "protein": "P0A6G7"
+     },
+     {
+      "id": "chain-k",
+      "label": "ATP-dependent Clp protease proteolytic subunit, chain k",
+      "entity": "2",
+      "across_nm": [
+       6.6,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       2.88,
+       -5.88,
+       -1.02
+      ],
+      "axes": [
+       [
+        0.4581,
+        0.8193,
+        0.3447
+       ],
+       [
+        -0.4931,
+        -0.0884,
+        0.8654
+       ],
+       [
+        0.7396,
+        -0.5665,
+        0.3636
+       ]
+      ],
+      "protein": "P0A6G7"
+     },
+     {
+      "id": "chain-l",
+      "label": "ATP-dependent Clp protease proteolytic subunit, chain l",
+      "entity": "2",
+      "across_nm": [
+       6.6,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       2.32,
+       -6.21,
+       1.53
+      ],
+      "axes": [
+       [
+        0.1117,
+        0.7968,
+        0.5938
+       ],
+       [
+        0.9863,
+        -0.0161,
+        -0.1639
+       ],
+       [
+        -0.1211,
+        0.604,
+        -0.7877
+       ]
+      ],
+      "protein": "P0A6G7"
+     },
+     {
+      "id": "chain-m",
+      "label": "ATP-dependent Clp protease proteolytic subunit, chain m",
+      "entity": "2",
+      "across_nm": [
+       6.6,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       -0.04,
+       -6.29,
+       2.69
+      ],
+      "axes": [
+       [
+        -0.3047,
+        0.8232,
+        0.479
+       ],
+       [
+        0.7392,
+        -0.1127,
+        0.664
+       ],
+       [
+        0.6006,
+        0.5564,
+        -0.5742
+       ]
+      ],
+      "protein": "P0A6G7"
+     },
+     {
+      "id": "chain-n",
+      "label": "ATP-dependent Clp protease proteolytic subunit, chain n",
+      "entity": "2",
+      "across_nm": [
+       6.6,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       -2.42,
+       -6.08,
+       1.59
+      ],
+      "axes": [
+       [
+        -0.4692,
+        0.8783,
+        0.0923
+       ],
+       [
+        -0.0676,
+        -0.14,
+        0.9878
+       ],
+       [
+        0.8805,
+        0.4572,
+        0.1251
+       ]
+      ],
+      "protein": "P0A6G7"
+     }
+    ],
+    "between_nm": 7.9,
+    "kinds": 2,
+    "modelled": [
+     0.824,
+     0.928
+    ],
+    "beside": null,
+    "note": "ClpP's barrel of fourteen with one ClpX ring of six and no substrate; ClpA, which its dossier names with the protease too, is not in the entry",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y from the part clpp's centre to the part clpx's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb8e91"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.clpxp.json",
+     "of": "ecoli",
+     "entry": "8E91",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 9476
+    }
    },
    "gathered": {
     "proteins": [
@@ -5865,15 +11423,6 @@
       ]
      ],
      "source": "gathered:ecoli:complex_portal"
-    },
-    "pick": {
-     "entry": "8E91",
-     "title": "Cryo-EM structure of substrate-free ClpX.ClpP",
-     "resolution_A": 2.57,
-     "present": 2,
-     "wanted": 3,
-     "measurable": true,
-     "source": "gathered:ecoli:pdb8e91"
     }
    }
   },
@@ -5888,6 +11437,604 @@
      "gathered:ecoli:uniprot",
      "gathered:ecoli:go"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "7Z7S",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.complex-i.json",
+    "whole": {
+     "across_nm": [
+      31.7,
+      11.7,
+      8.4
+     ],
+     "farthest_nm": [
+      27.4,
+      13.8,
+      10.8
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "peripheral-arm",
+      "label": "Peripheral arm, in the cytoplasm",
+      "across_nm": [
+       15.0,
+       10.5,
+       6.8
+      ],
+      "centre_nm": [
+       -5.79,
+       -0.49,
+       -0.01
+      ],
+      "axes": [
+       [
+        0.9104,
+        0.3799,
+        0.1639
+       ],
+       [
+        0.0798,
+        -0.5501,
+        0.8313
+       ],
+       [
+        0.4059,
+        -0.7437,
+        -0.5311
+       ]
+      ],
+      "farthest_nm": [
+       14.8,
+       11.5,
+       8.6
+      ],
+      "entities": [
+       "1",
+       "2",
+       "3",
+       "4",
+       "5",
+       "6"
+      ],
+      "hue": "bioFuel",
+      "proteins": [
+       "P0AFC7",
+       "P0AFD1",
+       "P0AFD6",
+       "P31979",
+       "P33599",
+       "P33602"
+      ]
+     },
+     {
+      "id": "membrane-arm",
+      "label": "Membrane arm",
+      "across_nm": [
+       21.9,
+       6.8,
+       6.2
+      ],
+      "centre_nm": [
+       6.4,
+       0.55,
+       0.01
+      ],
+      "axes": [
+       [
+        0.8289,
+        -0.5515,
+        -0.0934
+       ],
+       [
+        0.4767,
+        0.7838,
+        -0.3981
+       ],
+       [
+        0.2927,
+        0.2854,
+        0.9126
+       ]
+      ],
+      "farthest_nm": [
+       19.4,
+       8.4,
+       8.1
+      ],
+      "entities": [
+       "7",
+       "8",
+       "9",
+       "10",
+       "11",
+       "12",
+       "13"
+      ],
+      "hue": "bioMembrane",
+      "proteins": [
+       "P0AFC3",
+       "P0AFD4",
+       "P0AFE0",
+       "P0AFE4",
+       "P0AFE8",
+       "P0AFF0",
+       "P33607"
+      ]
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-F",
+      "label": "NADH-quinone oxidoreductase subunit F, chain F",
+      "entity": "1",
+      "across_nm": [
+       8.6,
+       5.3,
+       3.6
+      ],
+      "centre_nm": [
+       -9.54,
+       -0.96,
+       -2.63
+      ],
+      "axes": [
+       [
+        0.6205,
+        0.7806,
+        0.075
+       ],
+       [
+        0.4869,
+        -0.4584,
+        0.7435
+       ],
+       [
+        0.6147,
+        -0.4249,
+        -0.6645
+       ]
+      ],
+      "protein": "P31979"
+     },
+     {
+      "id": "chain-E",
+      "label": "NADH dehydrogenase I subunit E, chain E",
+      "entity": "2",
+      "across_nm": [
+       6.6,
+       3.4,
+       2.7
+      ],
+      "centre_nm": [
+       -10.3,
+       -0.09,
+       -0.58
+      ],
+      "axes": [
+       [
+        -0.19,
+        0.8145,
+        -0.5482
+       ],
+       [
+        -0.2726,
+        0.4926,
+        0.8264
+       ],
+       [
+        0.9432,
+        0.3065,
+        0.1285
+       ]
+      ],
+      "protein": "P0AFD1"
+     },
+     {
+      "id": "chain-G",
+      "label": "NADH-quinone oxidoreductase, chain G",
+      "entity": "3",
+      "across_nm": [
+       9.0,
+       7.3,
+       5.3
+      ],
+      "centre_nm": [
+       -6.41,
+       -2.26,
+       1.49
+      ],
+      "axes": [
+       [
+        0.0618,
+        -0.3849,
+        0.9209
+       ],
+       [
+        0.8326,
+        0.5287,
+        0.1651
+       ],
+       [
+        -0.5504,
+        0.7565,
+        0.3531
+       ]
+      ],
+      "protein": "P33602"
+     },
+     {
+      "id": "chain-C",
+      "label": "NADH-quinone oxidoreductase subunit C/D, chain C",
+      "entity": "4",
+      "across_nm": [
+       7.0,
+       6.6,
+       4.9
+      ],
+      "centre_nm": [
+       -2.53,
+       0.68,
+       -1.09
+      ],
+      "axes": [
+       [
+        0.9084,
+        -0.351,
+        0.2272
+       ],
+       [
+        0.3376,
+        0.9363,
+        0.0966
+       ],
+       [
+        -0.2466,
+        -0.011,
+        0.969
+       ]
+      ],
+      "protein": "P33599"
+     },
+     {
+      "id": "chain-B",
+      "label": "NADH-quinone oxidoreductase subunit B, chain B",
+      "entity": "5",
+      "across_nm": [
+       5.8,
+       4.7,
+       3.8
+      ],
+      "centre_nm": [
+       -2.48,
+       2.02,
+       2.02
+      ],
+      "axes": [
+       [
+        0.593,
+        -0.066,
+        0.8025
+       ],
+       [
+        -0.4084,
+        0.8343,
+        0.3704
+       ],
+       [
+        -0.694,
+        -0.5474,
+        0.4678
+       ]
+      ],
+      "protein": "P0AFC7"
+     },
+     {
+      "id": "chain-I",
+      "label": "NADH-quinone oxidoreductase subunit I, chain I",
+      "entity": "6",
+      "across_nm": [
+       11.4,
+       4.2,
+       3.1
+      ],
+      "centre_nm": [
+       -4.72,
+       2.03,
+       0.6
+      ],
+      "axes": [
+       [
+        0.8891,
+        0.4067,
+        -0.21
+       ],
+       [
+        0.357,
+        -0.3292,
+        0.8742
+       ],
+       [
+        0.2864,
+        -0.8522,
+        -0.4379
+       ]
+      ],
+      "protein": "P0AFD6"
+     },
+     {
+      "id": "chain-H",
+      "label": "NADH-quinone oxidoreductase subunit H, chain H",
+      "entity": "7",
+      "across_nm": [
+       6.4,
+       5.3,
+       4.1
+      ],
+      "centre_nm": [
+       0.47,
+       4.01,
+       0.92
+      ],
+      "axes": [
+       [
+        0.4866,
+        0.8137,
+        -0.318
+       ],
+       [
+        -0.3068,
+        0.4999,
+        0.8099
+       ],
+       [
+        0.818,
+        -0.2966,
+        0.4929
+       ]
+      ],
+      "protein": "P0AFD4"
+     },
+     {
+      "id": "chain-A",
+      "label": "NADH-quinone oxidoreductase subunit A, chain A",
+      "entity": "8",
+      "across_nm": [
+       8.8,
+       7.6,
+       2.4
+      ],
+      "centre_nm": [
+       1.37,
+       3.0,
+       0.57
+      ],
+      "axes": [
+       [
+        0.6278,
+        0.4933,
+        -0.6021
+       ],
+       [
+        0.1372,
+        0.6913,
+        0.7095
+       ],
+       [
+        0.7662,
+        -0.528,
+        0.3663
+       ]
+      ],
+      "protein": "P0AFC3"
+     },
+     {
+      "id": "chain-L",
+      "label": "NADH dehydrogenase subunit L, chain L",
+      "entity": "9",
+      "across_nm": [
+       10.6,
+       6.3,
+       5.5
+      ],
+      "centre_nm": [
+       11.16,
+       -3.07,
+       0.13
+      ],
+      "axes": [
+       [
+        0.7896,
+        -0.5981,
+        -0.1375
+       ],
+       [
+        0.5392,
+        0.7831,
+        -0.31
+       ],
+       [
+        0.293,
+        0.1706,
+        0.9408
+       ]
+      ],
+      "protein": "P33607"
+     },
+     {
+      "id": "chain-M",
+      "label": "NADH dehydrogenase I subunit M, chain M",
+      "entity": "10",
+      "across_nm": [
+       7.1,
+       5.5,
+       4.2
+      ],
+      "centre_nm": [
+       8.78,
+       -0.4,
+       -1.04
+      ],
+      "axes": [
+       [
+        0.2119,
+        0.9431,
+        0.2564
+       ],
+       [
+        0.6205,
+        -0.3325,
+        0.7102
+       ],
+       [
+        0.755,
+        0.0086,
+        -0.6557
+       ]
+      ],
+      "protein": "P0AFE8"
+     },
+     {
+      "id": "chain-N",
+      "label": "NADH-quinone oxidoreductase subunit N, chain N",
+      "entity": "11",
+      "across_nm": [
+       6.5,
+       5.5,
+       4.3
+      ],
+      "centre_nm": [
+       5.18,
+       1.92,
+       -0.58
+      ],
+      "axes": [
+       [
+        0.2931,
+        0.7536,
+        0.5884
+       ],
+       [
+        0.7217,
+        -0.578,
+        0.3809
+       ],
+       [
+        0.6271,
+        0.313,
+        -0.7133
+       ]
+      ],
+      "protein": "P0AFF0"
+     },
+     {
+      "id": "chain-K",
+      "label": "NADH-quinone oxidoreductase subunit K, chain K",
+      "entity": "12",
+      "across_nm": [
+       6.8,
+       3.1,
+       2.0
+      ],
+      "centre_nm": [
+       3.39,
+       2.32,
+       1.23
+      ],
+      "axes": [
+       [
+        0.2657,
+        0.9046,
+        0.3333
+       ],
+       [
+        0.2527,
+        -0.399,
+        0.8814
+       ],
+       [
+        0.9303,
+        -0.15,
+        -0.3346
+       ]
+      ],
+      "protein": "P0AFE4"
+     },
+     {
+      "id": "chain-J",
+      "label": "NADH-quinone oxidoreductase subunit J, chain J",
+      "entity": "13",
+      "across_nm": [
+       6.5,
+       5.5,
+       3.4
+      ],
+      "centre_nm": [
+       2.96,
+       2.71,
+       1.5
+      ],
+      "axes": [
+       [
+        0.3661,
+        0.928,
+        -0.069
+       ],
+       [
+        0.2775,
+        -0.0381,
+        0.96
+       ],
+       [
+        0.8882,
+        -0.3706,
+        -0.2715
+       ]
+      ],
+      "protein": "P0AFE0"
+     }
+    ],
+    "between_nm": null,
+    "kinds": 13,
+    "modelled": [
+     0.88,
+     1.0
+    ],
+    "beside": null,
+    "note": "all thirteen subunits, purified in detergent; its membrane arm is the seven subunits the species' own proteins place in the inner membrane (NuoA, H, J, K, L, M and N), its peripheral arm the six others (NuoB, C, E, F, G and I)",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb7z7s"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.complex-i.json",
+     "of": "ecoli",
+     "entry": "7Z7S",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 7236
+    }
    },
    "gathered": {
     "proteins": [
@@ -6153,15 +12300,6 @@
       ]
      ],
      "source": "gathered:ecoli:complex_portal"
-    },
-    "pick": {
-     "entry": "7Z7S",
-     "title": "Complex I from E. coli, LMNG-purified, under Turnover at pH 6, Closed state",
-     "resolution_A": 2.4,
-     "present": 13,
-     "wanted": 13,
-     "measurable": true,
-     "source": "gathered:ecoli:pdb7z7s"
     }
    }
   },
@@ -6176,6 +12314,290 @@
      "gathered:ecoli:uniprot",
      "gathered:ecoli:go"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "2WDQ-assembly1",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.complex-ii.json",
+    "whole": {
+     "across_nm": [
+      12.4,
+      6.1,
+      5.6
+     ],
+     "farthest_nm": [
+      12.4,
+      6.9,
+      6.6
+     ],
+     "axes": [
+      [
+       0.0045,
+       0.9999,
+       -0.0132
+      ],
+      [
+       1.0,
+       -0.0045,
+       0.0
+      ],
+      [
+       -0.0001,
+       -0.0132,
+       -0.9999
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "head",
+      "label": "Head: the flavoprotein SdhA and the iron-sulfur protein SdhB",
+      "across_nm": [
+       7.4,
+       6.6,
+       5.9
+      ],
+      "centre_nm": [
+       0.0,
+       1.19,
+       0.0
+      ],
+      "axes": [
+       [
+        0.1623,
+        0.9832,
+        -0.084
+       ],
+       [
+        0.9822,
+        -0.1528,
+        0.1096
+       ],
+       [
+        0.0949,
+        -0.1003,
+        -0.9904
+       ]
+      ],
+      "farthest_nm": [
+       8.1,
+       7.0,
+       6.7
+      ],
+      "entities": [
+       "1",
+       "2"
+      ],
+      "hue": "bioFuel",
+      "proteins": [
+       "P07014",
+       "P0AC41"
+      ]
+     },
+     {
+      "id": "anchor",
+      "label": "Anchor in the membrane: SdhC and SdhD",
+      "across_nm": [
+       6.6,
+       4.4,
+       3.7
+      ],
+      "centre_nm": [
+       0.0,
+       -4.29,
+       0.0
+      ],
+      "axes": [
+       [
+        -0.1625,
+        0.9865,
+        -0.0202
+       ],
+       [
+        -0.5236,
+        -0.0689,
+        0.8492
+       ],
+       [
+        0.8363,
+        0.1485,
+        0.5278
+       ]
+      ],
+      "farthest_nm": [
+       7.3,
+       4.5,
+       4.1
+      ],
+      "entities": [
+       "3",
+       "4"
+      ],
+      "hue": "bioMembrane",
+      "proteins": [
+       "P0AC44",
+       "P69054"
+      ]
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "SUCCINATE DEHYDROGENASE FLAVOPROTEIN SUBUNIT, chain A",
+      "entity": "1",
+      "across_nm": [
+       7.1,
+       5.5,
+       5.0
+      ],
+      "centre_nm": [
+       0.1,
+       2.01,
+       0.03
+      ],
+      "axes": [
+       [
+        0.8651,
+        -0.0256,
+        -0.501
+       ],
+       [
+        0.4771,
+        -0.266,
+        0.8376
+       ],
+       [
+        -0.1547,
+        -0.9636,
+        -0.2179
+       ]
+      ],
+      "protein": "P0AC41"
+     },
+     {
+      "id": "chain-B",
+      "label": "SUCCINATE DEHYDROGENASE IRON-SULFUR SUBUNIT, chain B",
+      "entity": "2",
+      "across_nm": [
+       7.8,
+       4.1,
+       3.1
+      ],
+      "centre_nm": [
+       -0.25,
+       -0.79,
+       -0.08
+      ],
+      "axes": [
+       [
+        0.7051,
+        -0.1884,
+        0.6837
+       ],
+       [
+        0.5802,
+        0.7076,
+        -0.4034
+       ],
+       [
+        -0.4078,
+        0.681,
+        0.6082
+       ]
+      ],
+      "protein": "P07014"
+     },
+     {
+      "id": "chain-C",
+      "label": "SUCCINATE DEHYDROGENASE CYTOCHROME B556 SUBUNIT, chain C",
+      "entity": "3",
+      "across_nm": [
+       7.1,
+       4.0,
+       2.8
+      ],
+      "centre_nm": [
+       -0.13,
+       -3.94,
+       -0.62
+      ],
+      "axes": [
+       [
+        0.0885,
+        0.9955,
+        -0.0354
+       ],
+       [
+        0.9736,
+        -0.0939,
+        -0.208
+       ],
+       [
+        -0.2104,
+        -0.0161,
+        -0.9775
+       ]
+      ],
+      "protein": "P69054"
+     },
+     {
+      "id": "chain-D",
+      "label": "SUCCINATE DEHYDROGENASE HYDROPHOBIC MEMBRANE ANCHOR SUBUNIT, chain D",
+      "entity": "4",
+      "across_nm": [
+       6.4,
+       3.2,
+       2.4
+      ],
+      "centre_nm": [
+       0.14,
+       -4.68,
+       0.7
+      ],
+      "axes": [
+       [
+        -0.4526,
+        0.8164,
+        0.3587
+       ],
+       [
+        0.7974,
+        0.5506,
+        -0.247
+       ],
+       [
+        -0.3991,
+        0.1742,
+        -0.9002
+       ]
+      ],
+      "protein": "P0AC44"
+     }
+    ],
+    "between_nm": 5.5,
+    "kinds": 4,
+    "modelled": [
+     0.913,
+     1.0
+    ],
+    "beside": null,
+    "note": "one each of SdhA, SdhB, SdhC and SdhD, the crystal's first biological assembly, with the inhibitor carboxin bound, which is no polymer and is not measured",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y from the part anchor's centre to the part head's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb2wdq"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.complex-ii.json",
+     "of": "ecoli",
+     "entry": "2WDQ",
+     "assembly": "1",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 1852
+    }
    },
    "gathered": {
     "proteins": [
@@ -6286,15 +12708,6 @@
       ]
      ],
      "source": "gathered:ecoli:complex_portal"
-    },
-    "pick": {
-     "entry": "2WDQ",
-     "title": "E. coli succinate:quinone oxidoreductase (SQR) with carboxin bound",
-     "resolution_A": 2.4,
-     "present": 4,
-     "wanted": 4,
-     "measurable": true,
-     "source": "gathered:ecoli:pdb2wdq"
     }
    }
   },
@@ -6309,6 +12722,371 @@
      "gathered:ecoli:uniprot",
      "gathered:ecoli:go"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "7N9Z",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.cytochrome-bo3.json",
+    "whole": {
+     "across_nm": [
+      9.5,
+      8.3,
+      5.8
+     ],
+     "farthest_nm": [
+      10.4,
+      8.7,
+      7.1
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "cyob",
+      "label": "Subunit I (CyoB)",
+      "across_nm": [
+       7.8,
+       6.1,
+       5.0
+      ],
+      "centre_nm": [
+       -0.71,
+       -0.78,
+       -0.44
+      ],
+      "axes": [
+       [
+        0.9302,
+        0.2569,
+        -0.2622
+       ],
+       [
+        0.3667,
+        -0.6178,
+        0.6957
+       ],
+       [
+        0.0168,
+        -0.7432,
+        -0.6688
+       ]
+      ],
+      "farthest_nm": [
+       7.7,
+       6.6,
+       5.5
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioFuel",
+      "proteins": [
+       "P0ABI8"
+      ]
+     },
+     {
+      "id": "cyoa",
+      "label": "Subunit II (CyoA)",
+      "across_nm": [
+       10.0,
+       3.9,
+       3.5
+      ],
+      "centre_nm": [
+       2.53,
+       -0.77,
+       0.57
+      ],
+      "axes": [
+       [
+        0.7809,
+        0.4618,
+        -0.4206
+       ],
+       [
+        0.5879,
+        -0.3159,
+        0.7447
+       ],
+       [
+        0.2111,
+        -0.8288,
+        -0.5182
+       ]
+      ],
+      "farthest_nm": [
+       8.8,
+       4.4,
+       4.0
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioIon",
+      "proteins": [
+       "P0ABJ1"
+      ]
+     },
+     {
+      "id": "cyoc",
+      "label": "Subunit III (CyoC)",
+      "across_nm": [
+       6.7,
+       3.5,
+       2.7
+      ],
+      "centre_nm": [
+       -0.8,
+       2.69,
+       0.03
+      ],
+      "axes": [
+       [
+        0.9952,
+        0.095,
+        0.0249
+       ],
+       [
+        -0.0847,
+        0.959,
+        -0.2706
+       ],
+       [
+        -0.0495,
+        0.2672,
+        0.9624
+       ]
+      ],
+      "farthest_nm": [
+       6.1,
+       3.6,
+       3.0
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioMembrane",
+      "proteins": [
+       "P0ABJ3"
+      ]
+     },
+     {
+      "id": "cyod",
+      "label": "Subunit IV (CyoD)",
+      "across_nm": [
+       6.5,
+       5.0,
+       1.6
+      ],
+      "centre_nm": [
+       -0.27,
+       2.31,
+       1.48
+      ],
+      "axes": [
+       [
+        0.9391,
+        -0.3311,
+        -0.0919
+       ],
+       [
+        0.34,
+        0.9341,
+        0.1089
+       ],
+       [
+        0.0498,
+        -0.1336,
+        0.9898
+       ]
+      ],
+      "farthest_nm": [
+       6.6,
+       4.8,
+       1.9
+      ],
+      "entities": [
+       "4"
+      ],
+      "hue": "edge",
+      "proteins": [
+       "P0ABJ6"
+      ]
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-F",
+      "label": "Cytochrome o ubiquinol oxidase, subunit I, chain F",
+      "entity": "1",
+      "across_nm": [
+       7.8,
+       6.1,
+       5.0
+      ],
+      "centre_nm": [
+       -0.71,
+       -0.78,
+       -0.44
+      ],
+      "axes": [
+       [
+        0.9302,
+        0.2569,
+        -0.2622
+       ],
+       [
+        0.3667,
+        -0.6178,
+        0.6957
+       ],
+       [
+        0.0168,
+        -0.7432,
+        -0.6688
+       ]
+      ],
+      "protein": "P0ABI8"
+     },
+     {
+      "id": "chain-G",
+      "label": "Ubiquinol oxidase subunit 2, chain G",
+      "entity": "2",
+      "across_nm": [
+       10.0,
+       3.9,
+       3.5
+      ],
+      "centre_nm": [
+       2.53,
+       -0.77,
+       0.57
+      ],
+      "axes": [
+       [
+        0.7809,
+        0.4618,
+        -0.4206
+       ],
+       [
+        0.5879,
+        -0.3159,
+        0.7447
+       ],
+       [
+        0.2111,
+        -0.8288,
+        -0.5182
+       ]
+      ],
+      "protein": "P0ABJ1"
+     },
+     {
+      "id": "chain-H",
+      "label": "Cytochrome o ubiquinol oxidase, chain H",
+      "entity": "3",
+      "across_nm": [
+       6.7,
+       3.5,
+       2.7
+      ],
+      "centre_nm": [
+       -0.8,
+       2.69,
+       0.03
+      ],
+      "axes": [
+       [
+        0.9952,
+        0.095,
+        0.0249
+       ],
+       [
+        -0.0847,
+        0.959,
+        -0.2706
+       ],
+       [
+        -0.0495,
+        0.2672,
+        0.9624
+       ]
+      ],
+      "protein": "P0ABJ3"
+     },
+     {
+      "id": "chain-I",
+      "label": "Cytochrome o ubiquinol oxidase, subunit IV, chain I",
+      "entity": "4",
+      "across_nm": [
+       6.5,
+       5.0,
+       1.6
+      ],
+      "centre_nm": [
+       -0.27,
+       2.31,
+       1.48
+      ],
+      "axes": [
+       [
+        0.9391,
+        -0.3311,
+        -0.0919
+       ],
+       [
+        0.34,
+        0.9341,
+        0.1089
+       ],
+       [
+        0.0498,
+        -0.1336,
+        0.9898
+       ]
+      ],
+      "protein": "P0ABJ6"
+     }
+    ],
+    "between_nm": null,
+    "kinds": 4,
+    "modelled": [
+     0.832,
+     0.992
+    ],
+    "beside": null,
+    "note": "its four subunits, one of each, held in a nanodisc",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb7n9z"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.cytochrome-bo3.json",
+     "of": "ecoli",
+     "entry": "7N9Z",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 2048
+    }
    },
    "gathered": {
     "proteins": [
@@ -6387,22 +13165,13 @@
       ]
      ],
      "source": "gathered:ecoli:complex_portal"
-    },
-    "pick": {
-     "entry": "7N9Z",
-     "title": "E. coli cytochrome bo3 in MSP nanodisc",
-     "resolution_A": 2.19,
-     "present": 4,
-     "wanted": 4,
-     "measurable": true,
-     "source": "gathered:ecoli:pdb7n9z"
     }
    }
   },
   {
    "id": "dna-polymerase-iii",
    "species": "ecoli",
-   "label": "DNA polymerase III",
+   "label": "DNA polymerase III (its clamp loader and clamp)",
    "named": {
     "text": "9 of the species' reviewed UniProt entries carry the Gene Ontology's term DNA polymerase III complex (GO:0009360) or a narrower one.",
     "by": "Gene Ontology",
@@ -6410,6 +13179,458 @@
      "gathered:ecoli:uniprot",
      "gathered:ecoli:go"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "9OYH",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.dna-polymerase-iii.json",
+    "whole": {
+     "across_nm": [
+      15.5,
+      11.3,
+      9.3
+     ],
+     "farthest_nm": [
+      15.9,
+      11.4,
+      9.9
+     ],
+     "axes": [
+      [
+       -0.2307,
+       0.973,
+       0.0
+      ],
+      [
+       0.8566,
+       0.2031,
+       0.4743
+      ],
+      [
+       0.4615,
+       0.1095,
+       -0.8803
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "clamp-loader",
+      "label": "Clamp loader",
+      "across_nm": [
+       12.9,
+       10.8,
+       8.8
+      ],
+      "centre_nm": [
+       0.0,
+       1.44,
+       0.0
+      ],
+      "axes": [
+       [
+        -0.4773,
+        0.8763,
+        0.0655
+       ],
+       [
+        0.7249,
+        0.3505,
+        0.5931
+       ],
+       [
+        0.4968,
+        0.3305,
+        -0.8025
+       ]
+      ],
+      "farthest_nm": [
+       13.2,
+       11.3,
+       9.2
+      ],
+      "entities": [
+       "1",
+       "2",
+       "3",
+       "7",
+       "8"
+      ],
+      "hue": "bioGolgi",
+      "proteins": [
+       "P06710",
+       "P28630",
+       "P28631",
+       "P28632",
+       "P28905"
+      ]
+     },
+     {
+      "id": "clamp",
+      "label": "Sliding clamp (two of dnaN)",
+      "across_nm": [
+       12.9,
+       9.8,
+       3.6
+      ],
+      "centre_nm": [
+       0.0,
+       -4.07,
+       0.0
+      ],
+      "axes": [
+       [
+        0.856,
+        -0.236,
+        0.46
+       ],
+       [
+        -0.4877,
+        -0.0735,
+        0.8699
+       ],
+       [
+        -0.1714,
+        -0.969,
+        -0.178
+       ]
+      ],
+      "farthest_nm": [
+       10.5,
+       8.9,
+       4.2
+      ],
+      "entities": [
+       "4"
+      ],
+      "hue": "bioFuel",
+      "proteins": [
+       "P0A988"
+      ]
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "DNA polymerase III subunit delta, chain A",
+      "entity": "1",
+      "across_nm": [
+       8.8,
+       5.4,
+       3.8
+      ],
+      "centre_nm": [
+       2.1,
+       -0.08,
+       2.6
+      ],
+      "axes": [
+       [
+        -0.3642,
+        0.879,
+        -0.3078
+       ],
+       [
+        0.8825,
+        0.2202,
+        -0.4155
+       ],
+       [
+        -0.2974,
+        -0.423,
+        -0.8559
+       ]
+      ],
+      "protein": "P28630"
+     },
+     {
+      "id": "chain-B",
+      "label": "DNA polymerase III subunit tau, chain B",
+      "entity": "2",
+      "across_nm": [
+       9.7,
+       5.3,
+       3.6
+      ],
+      "centre_nm": [
+       2.58,
+       0.21,
+       -0.48
+      ],
+      "axes": [
+       [
+        -0.4692,
+        0.8623,
+        -0.1904
+       ],
+       [
+        -0.5874,
+        -0.1437,
+        0.7964
+       ],
+       [
+        0.6594,
+        0.4855,
+        0.574
+       ]
+      ],
+      "protein": "P06710"
+     },
+     {
+      "id": "chain-C",
+      "label": "DNA polymerase III subunit tau, chain C",
+      "entity": "2",
+      "across_nm": [
+       10.4,
+       4.8,
+       3.7
+      ],
+      "centre_nm": [
+       0.25,
+       1.02,
+       -2.48
+      ],
+      "axes": [
+       [
+        -0.5359,
+        0.8423,
+        0.0573
+       ],
+       [
+        0.1987,
+        0.0598,
+        0.9782
+       ],
+       [
+        0.8206,
+        0.5356,
+        -0.1994
+       ]
+      ],
+      "protein": "P06710"
+     },
+     {
+      "id": "chain-D",
+      "label": "DNA polymerase III subunit tau, chain D",
+      "entity": "2",
+      "across_nm": [
+       9.6,
+       4.9,
+       3.7
+      ],
+      "centre_nm": [
+       -2.55,
+       1.1,
+       -1.41
+      ],
+      "axes": [
+       [
+        -0.3206,
+        0.8271,
+        0.4616
+       ],
+       [
+        0.9096,
+        0.1329,
+        0.3936
+       ],
+       [
+        0.2642,
+        0.5461,
+        -0.795
+       ]
+      ],
+      "protein": "P06710"
+     },
+     {
+      "id": "chain-E",
+      "label": "DNA polymerase III subunit delta', chain E",
+      "entity": "3",
+      "across_nm": [
+       8.7,
+       4.7,
+       3.3
+      ],
+      "centre_nm": [
+       -2.73,
+       0.88,
+       1.25
+      ],
+      "axes": [
+       [
+        0.4515,
+        0.7736,
+        0.4447
+       ],
+       [
+        0.8288,
+        -0.1789,
+        -0.5302
+       ],
+       [
+        -0.3306,
+        0.6079,
+        -0.7219
+       ]
+      ],
+      "protein": "P28631"
+     },
+     {
+      "id": "chain-F",
+      "label": "Beta sliding clamp, chain F",
+      "entity": "4",
+      "across_nm": [
+       10.3,
+       4.2,
+       3.6
+      ],
+      "centre_nm": [
+       2.41,
+       -4.66,
+       0.85
+      ],
+      "axes": [
+       [
+        0.0418,
+        -0.1851,
+        0.9818
+       ],
+       [
+        0.9875,
+        -0.1416,
+        -0.0687
+       ],
+       [
+        0.1518,
+        0.9725,
+        0.1769
+       ]
+      ],
+      "protein": "P0A988"
+     },
+     {
+      "id": "chain-G",
+      "label": "Beta sliding clamp, chain G",
+      "entity": "4",
+      "across_nm": [
+       10.2,
+       4.3,
+       3.6
+      ],
+      "centre_nm": [
+       -2.41,
+       -3.48,
+       -0.85
+      ],
+      "axes": [
+       [
+        -0.4786,
+        -0.0794,
+        0.8745
+       ],
+       [
+        0.8767,
+        -0.0993,
+        0.4708
+       ],
+       [
+        0.0495,
+        0.9919,
+        0.1171
+       ]
+      ],
+      "protein": "P0A988"
+     },
+     {
+      "id": "chain-J",
+      "label": "DNA polymerase III subunit psi, chain J",
+      "entity": "7",
+      "across_nm": [
+       5.3,
+       3.8,
+       3.1
+      ],
+      "centre_nm": [
+       0.24,
+       5.71,
+       -0.62
+      ],
+      "axes": [
+       [
+        0.317,
+        0.9293,
+        0.1897
+       ],
+       [
+        0.7282,
+        -0.1103,
+        -0.6765
+       ],
+       [
+        -0.6077,
+        0.3526,
+        -0.7116
+       ]
+      ],
+      "protein": "P28632"
+     },
+     {
+      "id": "chain-L",
+      "label": "DNA polymerase III subunit chi, chain L",
+      "entity": "8",
+      "across_nm": [
+       4.6,
+       3.9,
+       2.9
+      ],
+      "centre_nm": [
+       0.19,
+       7.35,
+       2.35
+      ],
+      "axes": [
+       [
+        0.3978,
+        0.0206,
+        0.9172
+       ],
+       [
+        0.8923,
+        0.224,
+        -0.392
+       ],
+       [
+        -0.2136,
+        0.9744,
+        0.0707
+       ]
+      ],
+      "protein": "P28905"
+     }
+    ],
+    "between_nm": 5.5,
+    "kinds": 6,
+    "modelled": [
+     0.567,
+     1.0
+    ],
+    "beside": null,
+    "note": "a piece of the machine, not the whole: the clamp loader (the products of holA, holB, holC and holD and three of dnaX) with one sliding clamp (two of dnaN), on a piece of DNA that is left out of the measure; the polymerase itself (the products of dnaE, dnaQ and holE) is not in the entry and is not drawn",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y from the part clamp's centre to the part clamp-loader's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb9oyh"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.dna-polymerase-iii.json",
+     "of": "ecoli",
+     "entry": "9OYH",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 5384
+    }
    },
    "gathered": {
     "proteins": [
@@ -6589,22 +13810,13 @@
       ]
      ],
      "source": "gathered:ecoli:complex_portal"
-    },
-    "pick": {
-     "entry": "9OYH",
-     "title": "Structure of the E. coli clamp loader DnaX-complex loading beta-clamp onto 10-nt gapped DNA in state 1 the DNA recognition state",
-     "resolution_A": 2.54,
-     "present": 6,
-     "wanted": 9,
-     "measurable": true,
-     "source": "gathered:ecoli:pdb9oyh"
     }
    }
   },
   {
    "id": "uvrabc",
    "species": "ecoli",
-   "label": "UvrABC excinuclease",
+   "label": "UvrABC excinuclease (UvrA and UvrB of another bacterium)",
    "named": {
     "text": "4 of the species' reviewed UniProt entries carry the Gene Ontology's term excinuclease repair complex (GO:0009380) or a narrower one.",
     "by": "Gene Ontology",
@@ -6612,6 +13824,275 @@
      "gathered:ecoli:uniprot",
      "gathered:ecoli:go"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "9GA4",
+    "of": "Mycobacterium tuberculosis",
+    "from": "data/catalogue/measures/mtuberculosis.uvrab.json",
+    "whole": {
+     "across_nm": [
+      25.0,
+      9.7,
+      8.8
+     ],
+     "farthest_nm": [
+      21.6,
+      10.5,
+      9.7
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "uvra",
+      "label": "UvrA, two",
+      "across_nm": [
+       14.7,
+       10.3,
+       7.9
+      ],
+      "centre_nm": [
+       -0.01,
+       0.25,
+       -0.8
+      ],
+      "axes": [
+       [
+        0.9715,
+        -0.2273,
+        -0.0678
+       ],
+       [
+        0.2352,
+        0.9597,
+        0.1536
+       ],
+       [
+        0.0302,
+        -0.1651,
+        0.9858
+       ]
+      ],
+      "farthest_nm": [
+       12.5,
+       11.9,
+       8.7
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioGolgi"
+     },
+     {
+      "id": "uvrb",
+      "label": "UvrB, two",
+      "across_nm": [
+       35.4,
+       8.1,
+       6.8
+      ],
+      "centre_nm": [
+       0.02,
+       -0.38,
+       1.2
+      ],
+      "axes": [
+       [
+        0.9995,
+        0.0307,
+        0.0099
+       ],
+       [
+        -0.0315,
+        0.9947,
+        0.0977
+       ],
+       [
+        -0.0069,
+        -0.098,
+        0.9952
+       ]
+      ],
+      "farthest_nm": [
+       21.6,
+       8.7,
+       7.6
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioFuel"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "UvrABC system protein A, chain A",
+      "entity": "1",
+      "across_nm": [
+       12.7,
+       7.3,
+       6.2
+      ],
+      "centre_nm": [
+       -1.89,
+       1.81,
+       -0.38
+      ],
+      "axes": [
+       [
+        0.882,
+        0.2467,
+        0.4015
+       ],
+       [
+        -0.4588,
+        0.2553,
+        0.8511
+       ],
+       [
+        0.1075,
+        -0.9349,
+        0.3384
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "UvrABC system protein A, chain B",
+      "entity": "1",
+      "across_nm": [
+       13.0,
+       7.8,
+       6.0
+      ],
+      "centre_nm": [
+       1.86,
+       -1.31,
+       -1.22
+      ],
+      "axes": [
+       [
+        0.8472,
+        0.4611,
+        -0.2638
+       ],
+       [
+        -0.5265,
+        0.6627,
+        -0.5326
+       ],
+       [
+        -0.0708,
+        0.5901,
+        0.8042
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "UvrABC system protein B, chain C",
+      "entity": "2",
+      "across_nm": [
+       9.1,
+       6.4,
+       4.9
+      ],
+      "centre_nm": [
+       -7.77,
+       -0.76,
+       1.1
+      ],
+      "axes": [
+       [
+        -0.5199,
+        0.5953,
+        0.6127
+       ],
+       [
+        0.0438,
+        0.7349,
+        -0.6768
+       ],
+       [
+        -0.8531,
+        -0.325,
+        -0.4081
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "UvrABC system protein B, chain D",
+      "entity": "2",
+      "across_nm": [
+       9.7,
+       6.0,
+       4.7
+      ],
+      "centre_nm": [
+       7.79,
+       0.01,
+       1.31
+      ],
+      "axes": [
+       [
+        -0.5122,
+        0.8185,
+        -0.2604
+       ],
+       [
+        0.1266,
+        0.3718,
+        0.9196
+       ],
+       [
+        0.8495,
+        0.4381,
+        -0.294
+       ]
+      ]
+     }
+    ],
+    "between_nm": null,
+    "kinds": 2,
+    "modelled": [
+     0.819,
+     0.919
+    ],
+    "beside": null,
+    "note": "a piece of the machine, and of another bacterium: two UvrA and two UvrB of Mycobacterium tuberculosis on a damaged piece of DNA, which is left out of the measure; UvrC, which makes the cuts, is in no entry found with them and is not drawn",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb9ga4"
+    ],
+    "surface": {
+     "file": "shapes/mtuberculosis.uvrab.json",
+     "of": "mtuberculosis",
+     "entry": "9GA4",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 4420
+    }
    },
    "gathered": {
     "proteins": [
@@ -6661,6 +14142,295 @@
      "gathered:ecoli:uniprot",
      "gathered:ecoli:go"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "7MR0",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.recbcd.json",
+    "whole": {
+     "across_nm": [
+      14.1,
+      11.4,
+      8.2
+     ],
+     "farthest_nm": [
+      13.9,
+      12.2,
+      8.7
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "recb",
+      "label": "RecB",
+      "across_nm": [
+       15.5,
+       9.2,
+       7.4
+      ],
+      "centre_nm": [
+       0.35,
+       0.67,
+       -0.13
+      ],
+      "axes": [
+       [
+        0.7803,
+        0.5794,
+        -0.2353
+       ],
+       [
+        -0.4006,
+        0.752,
+        0.5234
+       ],
+       [
+        0.4802,
+        -0.3142,
+        0.8189
+       ]
+      ],
+      "farthest_nm": [
+       13.7,
+       9.9,
+       8.8
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioGolgi",
+      "proteins": [
+       "P08394"
+      ]
+     },
+     {
+      "id": "recc",
+      "label": "RecC",
+      "across_nm": [
+       16.3,
+       8.8,
+       5.3
+      ],
+      "centre_nm": [
+       -0.48,
+       -0.14,
+       0.21
+      ],
+      "axes": [
+       [
+        0.9263,
+        -0.3257,
+        0.1895
+       ],
+       [
+        0.0835,
+        0.6679,
+        0.7396
+       ],
+       [
+        -0.3674,
+        -0.6693,
+        0.6458
+       ]
+      ],
+      "farthest_nm": [
+       13.4,
+       8.6,
+       6.4
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioFuel",
+      "proteins": [
+       "P07648"
+      ]
+     },
+     {
+      "id": "recd",
+      "label": "RecD (the part with coordinates)",
+      "across_nm": [
+       5.1,
+       3.4,
+       2.8
+      ],
+      "centre_nm": [
+       1.25,
+       -5.12,
+       -0.66
+      ],
+      "axes": [
+       [
+        0.8927,
+        -0.0851,
+        0.4425
+       ],
+       [
+        -0.3521,
+        0.4809,
+        0.8029
+       ],
+       [
+        -0.2811,
+        -0.8726,
+        0.3994
+       ]
+      ],
+      "farthest_nm": [
+       5.3,
+       3.7,
+       3.1
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "edge",
+      "proteins": [
+       "P04993"
+      ]
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-B",
+      "label": "RecBCD enzyme subunit RecB, chain B",
+      "entity": "1",
+      "across_nm": [
+       15.5,
+       9.2,
+       7.4
+      ],
+      "centre_nm": [
+       0.35,
+       0.67,
+       -0.13
+      ],
+      "axes": [
+       [
+        0.7803,
+        0.5794,
+        -0.2353
+       ],
+       [
+        -0.4006,
+        0.752,
+        0.5234
+       ],
+       [
+        0.4802,
+        -0.3142,
+        0.8189
+       ]
+      ],
+      "protein": "P08394"
+     },
+     {
+      "id": "chain-C",
+      "label": "RecBCD enzyme subunit RecC, chain C",
+      "entity": "2",
+      "across_nm": [
+       16.3,
+       8.8,
+       5.3
+      ],
+      "centre_nm": [
+       -0.48,
+       -0.14,
+       0.21
+      ],
+      "axes": [
+       [
+        0.9263,
+        -0.3257,
+        0.1895
+       ],
+       [
+        0.0835,
+        0.6679,
+        0.7396
+       ],
+       [
+        -0.3674,
+        -0.6693,
+        0.6458
+       ]
+      ],
+      "protein": "P07648"
+     },
+     {
+      "id": "chain-D",
+      "label": "RecBCD enzyme subunit RecD, chain D",
+      "entity": "3",
+      "across_nm": [
+       5.1,
+       3.4,
+       2.8
+      ],
+      "centre_nm": [
+       1.25,
+       -5.12,
+       -0.66
+      ],
+      "axes": [
+       [
+        0.8927,
+        -0.0851,
+        0.4425
+       ],
+       [
+        -0.3521,
+        0.4809,
+        0.8029
+       ],
+       [
+        -0.2811,
+        -0.8726,
+        0.3994
+       ]
+      ],
+      "protein": "P04993"
+     }
+    ],
+    "between_nm": null,
+    "kinds": 3,
+    "modelled": [
+     0.202,
+     0.999
+    ],
+    "beside": null,
+    "note": "RecB, RecC and RecD, one of each, with no DNA; only about a fifth of RecD's sequence stands in its coordinates",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb7mr0"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.recbcd.json",
+     "of": "ecoli",
+     "entry": "7MR0",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 3736
+    }
    },
    "gathered": {
     "proteins": [
@@ -6728,22 +14498,13 @@
       ]
      ],
      "source": "gathered:ecoli:complex_portal"
-    },
-    "pick": {
-     "entry": "7MR0",
-     "title": "Cryo-EM structure of RecBCD with docked RecBNuc and flexible RecD",
-     "resolution_A": 3.7,
-     "present": 3,
-     "wanted": 3,
-     "measurable": true,
-     "source": "gathered:ecoli:pdb7mr0"
     }
    }
   },
   {
    "id": "degradosome",
    "species": "ecoli",
-   "label": "RNA degradosome",
+   "label": "RNA degradosome (the catalytic core of RNase E)",
    "named": {
     "text": "4 of the species' reviewed UniProt entries carry the Gene Ontology's term bacterial degradosome (GO:1990061) or a narrower one.",
     "by": "Gene Ontology",
@@ -6751,6 +14512,195 @@
      "gathered:ecoli:uniprot",
      "gathered:ecoli:go"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "2C0B-assembly1",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.degradosome.json",
+    "whole": {
+     "across_nm": [
+      15.1,
+      10.9,
+      7.2
+     ],
+     "farthest_nm": [
+      12.0,
+      9.6,
+      8.6
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [],
+    "chains": [
+     {
+      "id": "chain-L",
+      "label": "RIBONUCLEASE E, chain L",
+      "entity": "1",
+      "across_nm": [
+       10.5,
+       6.5,
+       4.7
+      ],
+      "centre_nm": [
+       3.02,
+       -1.3,
+       -0.73
+      ],
+      "axes": [
+       [
+        -0.522,
+        0.851,
+        0.0583
+       ],
+       [
+        0.1361,
+        0.0156,
+        0.9906
+       ],
+       [
+        0.842,
+        0.525,
+        -0.124
+       ]
+      ]
+     },
+     {
+      "id": "chain-L-2",
+      "label": "RIBONUCLEASE E, chain L-2",
+      "entity": "1",
+      "across_nm": [
+       10.5,
+       6.5,
+       4.7
+      ],
+      "centre_nm": [
+       -3.02,
+       -1.3,
+       0.73
+      ],
+      "axes": [
+       [
+        0.522,
+        0.851,
+        -0.0583
+       ],
+       [
+        0.1361,
+        -0.0156,
+        0.9906
+       ],
+       [
+        0.842,
+        -0.525,
+        -0.1239
+       ]
+      ]
+     },
+     {
+      "id": "chain-L-3",
+      "label": "RIBONUCLEASE E, chain L-3",
+      "entity": "1",
+      "across_nm": [
+       10.5,
+       6.5,
+       4.7
+      ],
+      "centre_nm": [
+       3.02,
+       1.3,
+       0.73
+      ],
+      "axes": [
+       [
+        0.522,
+        0.851,
+        0.0583
+       ],
+       [
+        -0.1361,
+        0.0156,
+        0.9906
+       ],
+       [
+        0.842,
+        -0.525,
+        0.1239
+       ]
+      ]
+     },
+     {
+      "id": "chain-L-4",
+      "label": "RIBONUCLEASE E, chain L-4",
+      "entity": "1",
+      "across_nm": [
+       10.5,
+       6.5,
+       4.7
+      ],
+      "centre_nm": [
+       -3.02,
+       1.3,
+       -0.73
+      ],
+      "axes": [
+       [
+        -0.522,
+        0.851,
+        -0.0583
+       ],
+       [
+        -0.1361,
+        -0.0156,
+        0.9906
+       ],
+       [
+        0.842,
+        0.525,
+        0.1239
+       ]
+      ]
+     }
+    ],
+    "between_nm": null,
+    "kinds": 1,
+    "modelled": [
+     0.944,
+     0.944
+    ],
+    "beside": null,
+    "note": "a piece of the machine, not the whole: the catalytic domain of RNase E as a tetramer, the crystal's first biological assembly (its RNA is left out of the measure): 517 of the 1,061 residues of each RNase E chain; the rest of RNase E, to which its dossier's other proteins (the helicase RhlB, enolase and PNPase) are said to bind, is in no entry found, and none of the three is drawn",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb2c0b"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.degradosome.json",
+     "of": "ecoli",
+     "entry": "2C0B",
+     "assembly": "1",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 3620
+    }
    },
    "gathered": {
     "proteins": [
@@ -6822,6 +14772,820 @@
      "wanted": 4,
      "measurable": false,
      "source": "gathered:ecoli:pdb2fym"
+    }
+   }
+  },
+  {
+   "id": "type-1-pilus",
+   "species": "ecoli",
+   "label": "Type 1 pilus (a piece of its rod)",
+   "named": {
+    "text": "Its own proteins hold fimA (P04128), named in its entry “Type-1 fimbrial protein, A chain”.",
+    "word": "fimA",
+    "protein": "P04128",
+    "file": "data/proteins/ecoli/proteins.tsv",
+    "sources": [
+     "ecoli:uniprot"
+    ]
+   },
+   "count": {
+    "label": "Type 1 fimbriae",
+    "text": "200 to 500 on a cell by one paper's summary, each up to 1 µm long and about 7 to 10 nm wide, standing out from the outer membrane",
+    "sources": [
+     "ecoli:jahnke2016"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "6C53",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.type-1-pilus.json",
+    "whole": {
+     "across_nm": [
+      11.3,
+      7.6,
+      7.5
+     ],
+     "farthest_nm": [
+      10.8,
+      7.1,
+      7.1
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Type-1 fimbrial protein, A chain, chain A",
+      "entity": "1",
+      "across_nm": [
+       6.1,
+       4.7,
+       2.6
+      ],
+      "centre_nm": [
+       -0.02,
+       -0.1,
+       -1.88
+      ],
+      "axes": [
+       [
+        -0.0426,
+        0.9395,
+        -0.3398
+       ],
+       [
+        -0.4235,
+        0.291,
+        0.8579
+       ],
+       [
+        0.9049,
+        0.1804,
+        0.3855
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "Type-1 fimbrial protein, A chain, chain B",
+      "entity": "1",
+      "across_nm": [
+       6.1,
+       4.7,
+       2.6
+      ],
+      "centre_nm": [
+       -0.74,
+       -1.52,
+       0.62
+      ],
+      "axes": [
+       [
+        0.0165,
+        0.7056,
+        0.7084
+       ],
+       [
+        -0.4434,
+        0.6402,
+        -0.6274
+       ],
+       [
+        -0.8962,
+        -0.3038,
+        0.3234
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "Type-1 fimbrial protein, A chain, chain C",
+      "entity": "1",
+      "across_nm": [
+       6.1,
+       4.7,
+       2.6
+      ],
+      "centre_nm": [
+       0.74,
+       1.58,
+       0.44
+      ],
+      "axes": [
+       [
+        -0.0119,
+        -0.0891,
+        0.996
+       ],
+       [
+        0.4106,
+        0.9077,
+        0.0861
+       ],
+       [
+        -0.9117,
+        0.41,
+        0.0258
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "Type-1 fimbrial protein, A chain, chain D",
+      "entity": "1",
+      "across_nm": [
+       6.1,
+       4.7,
+       2.6
+      ],
+      "centre_nm": [
+       -1.55,
+       1.32,
+       0.85
+      ],
+      "axes": [
+       [
+        -0.0078,
+        -0.3447,
+        0.9387
+       ],
+       [
+        0.4137,
+        0.8535,
+        0.3169
+       ],
+       [
+        -0.9104,
+        0.3908,
+        0.136
+       ]
+      ]
+     },
+     {
+      "id": "chain-E",
+      "label": "Type-1 fimbrial protein, A chain, chain E",
+      "entity": "1",
+      "across_nm": [
+       6.1,
+       4.7,
+       2.6
+      ],
+      "centre_nm": [
+       1.57,
+       -1.22,
+       0.96
+      ],
+      "axes": [
+       [
+        0.0117,
+        0.8655,
+        0.5008
+       ],
+       [
+        0.4414,
+        -0.4539,
+        0.774
+       ],
+       [
+        0.8972,
+        0.212,
+        -0.3873
+       ]
+      ]
+     },
+     {
+      "id": "chain-F",
+      "label": "Type-1 fimbrial protein, A chain, chain F",
+      "entity": "1",
+      "across_nm": [
+       6.1,
+       4.7,
+       2.6
+      ],
+      "centre_nm": [
+       -2.33,
+       0.3,
+       -1.82
+      ],
+      "axes": [
+       [
+        -0.0413,
+        0.9956,
+        -0.0838
+       ],
+       [
+        -0.4189,
+        0.0589,
+        0.9061
+       ],
+       [
+        0.9071,
+        0.0725,
+        0.4146
+       ]
+      ]
+     },
+     {
+      "id": "chain-G",
+      "label": "Type-1 fimbrial protein, A chain, chain G",
+      "entity": "1",
+      "across_nm": [
+       6.1,
+       4.7,
+       2.6
+      ],
+      "centre_nm": [
+       2.3,
+       -0.5,
+       -1.82
+      ],
+      "axes": [
+       [
+        -0.0426,
+        0.8189,
+        -0.5724
+       ],
+       [
+        -0.4283,
+        0.5026,
+        0.751
+       ],
+       [
+        0.9027,
+        0.2771,
+        0.3293
+       ]
+      ]
+     },
+     {
+      "id": "chain-H",
+      "label": "Type-1 fimbrial protein, A chain, chain H",
+      "entity": "1",
+      "across_nm": [
+       6.1,
+       4.7,
+       2.6
+      ],
+      "centre_nm": [
+       -3.04,
+       -1.72,
+       0.23
+      ],
+      "axes": [
+       [
+        0.0217,
+        0.4973,
+        0.8673
+       ],
+       [
+        -0.4442,
+        0.782,
+        -0.4373
+       ],
+       [
+        -0.8957,
+        -0.3758,
+        0.2378
+       ]
+      ]
+     },
+     {
+      "id": "chain-I",
+      "label": "Type-1 fimbrial protein, A chain, chain I",
+      "entity": "1",
+      "across_nm": [
+       6.1,
+       4.7,
+       2.6
+      ],
+      "centre_nm": [
+       3.04,
+       1.73,
+       -0.01
+      ],
+      "axes": [
+       [
+        -0.0167,
+        0.1727,
+        0.9848
+       ],
+       [
+        0.4086,
+        0.9002,
+        -0.1509
+       ],
+       [
+        -0.9126,
+        0.3999,
+        -0.0856
+       ]
+      ]
+     },
+     {
+      "id": "chain-J",
+      "label": "Type-1 fimbrial protein, A chain, chain J",
+      "entity": "1",
+      "across_nm": [
+       6.1,
+       4.7,
+       2.6
+      ],
+      "centre_nm": [
+       -3.85,
+       0.97,
+       1.19
+      ],
+      "axes": [
+       [
+        -0.0048,
+        -0.5768,
+        0.8169
+       ],
+       [
+        0.4177,
+        0.7411,
+        0.5257
+       ],
+       [
+        -0.9086,
+        0.3437,
+        0.2374
+       ]
+      ]
+     },
+     {
+      "id": "chain-K",
+      "label": "Type-1 fimbrial protein, A chain, chain K",
+      "entity": "1",
+      "across_nm": [
+       6.1,
+       4.7,
+       2.6
+      ],
+      "centre_nm": [
+       3.87,
+       -0.84,
+       1.22
+      ],
+      "axes": [
+       [
+        0.0077,
+        0.9659,
+        0.2588
+       ],
+       [
+        0.4383,
+        -0.2359,
+        0.8673
+       ],
+       [
+        0.8988,
+        0.1068,
+        -0.4252
+       ]
+      ]
+     }
+    ],
+    "between_nm": null,
+    "kinds": 1,
+    "modelled": [
+     0.981,
+     0.981
+    ],
+    "beside": null,
+    "note": "a piece of the rod, not a whole pilus: eleven FimA subunits, about 11 nm of a hair that is up to a thousand nanometres long; the tip that binds sugars and the usher in the outer membrane that the rod grows through are not in the entry and are not drawn",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb6c53"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.type-1-pilus.json",
+     "of": "ecoli",
+     "entry": "6C53",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 3588
+    }
+   }
+  },
+  {
+   "id": "porin",
+   "species": "ecoli",
+   "label": "Porins (OmpF and OmpC)",
+   "named": {
+    "text": "Some of its proteins are stated to be secreted, and porins and transporters carry molecules across its two membranes.",
+    "word": "porins",
+    "capability": "cap.secretion",
+    "file": "data/species/ecoli.json",
+    "sources": [
+     "ecoli:uniprot"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "2OMF-assembly1",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.porin.json",
+    "whole": {
+     "across_nm": [
+      8.7,
+      8.7,
+      5.9
+     ],
+     "farthest_nm": [
+      7.9,
+      8.1,
+      5.8
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "MATRIX PORIN OUTER MEMBRANE PROTEIN F, chain A",
+      "entity": "1",
+      "across_nm": [
+       6.2,
+       5.3,
+       4.4
+      ],
+      "centre_nm": [
+       0.54,
+       -2.17,
+       0.0
+      ],
+      "axes": [
+       [
+        -0.3766,
+        -0.321,
+        0.869
+       ],
+       [
+        0.9201,
+        -0.0205,
+        0.3911
+       ],
+       [
+        -0.1077,
+        0.9469,
+        0.303
+       ]
+      ]
+     },
+     {
+      "id": "chain-A-2",
+      "label": "MATRIX PORIN OUTER MEMBRANE PROTEIN F, chain A-2",
+      "entity": "1",
+      "across_nm": [
+       6.2,
+       5.3,
+       4.4
+      ],
+      "centre_nm": [
+       1.6,
+       1.55,
+       0.0
+      ],
+      "axes": [
+       [
+        0.4662,
+        -0.1656,
+        0.869
+       ],
+       [
+        -0.4423,
+        0.8071,
+        0.3911
+       ],
+       [
+        -0.7661,
+        -0.5667,
+        0.303
+       ]
+      ]
+     },
+     {
+      "id": "chain-A-3",
+      "label": "MATRIX PORIN OUTER MEMBRANE PROTEIN F, chain A-3",
+      "entity": "1",
+      "across_nm": [
+       6.2,
+       5.3,
+       4.4
+      ],
+      "centre_nm": [
+       -2.15,
+       0.61,
+       0.0
+      ],
+      "axes": [
+       [
+        -0.0897,
+        0.4866,
+        0.869
+       ],
+       [
+        0.4778,
+        0.7866,
+        -0.3911
+       ],
+       [
+        -0.8739,
+        0.3801,
+        -0.303
+       ]
+      ]
+     }
+    ],
+    "between_nm": null,
+    "kinds": 1,
+    "modelled": [
+     1.0,
+     1.0
+    ],
+    "beside": {
+     "entry": "2J1N",
+     "across_nm": [
+      8.6,
+      8.6,
+      6.1
+     ]
+    },
+    "note": "the OmpF trimer, three barrels, the crystal's first biological assembly; the OmpC trimer (entry 2J1N) is measured beside it",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb2omf",
+     "catalogue:pdb2j1n"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.porin.json",
+     "of": "ecoli",
+     "entry": "2OMF",
+     "assembly": "1",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 1796
+    }
+   }
+  },
+  {
+   "id": "ftsz",
+   "species": "ecoli",
+   "label": "FtsZ (a piece of a filament)",
+   "named": {
+    "text": "It divides as a single cell: its proteome names the cell division protein FtsZ.",
+    "word": "FtsZ",
+    "capability": "cap.division",
+    "file": "data/species/ecoli.json",
+    "sources": [
+     "ecoli:uniprot"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "9WSD",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.ftsz.json",
+    "whole": {
+     "across_nm": [
+      23.1,
+      5.0,
+      4.0
+     ],
+     "farthest_nm": [
+      19.7,
+      5.4,
+      4.4
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Cell division protein FtsZ, chain A",
+      "entity": "1",
+      "across_nm": [
+       6.8,
+       4.1,
+       3.9
+      ],
+      "centre_nm": [
+       -6.72,
+       0.21,
+       -0.12
+      ],
+      "axes": [
+       [
+        0.8957,
+        0.4446,
+        -0.0042
+       ],
+       [
+        -0.4444,
+        0.8956,
+        0.0214
+       ],
+       [
+        0.0132,
+        -0.0173,
+        0.9998
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "Cell division protein FtsZ, chain B",
+      "entity": "1",
+      "across_nm": [
+       6.8,
+       4.3,
+       3.8
+      ],
+      "centre_nm": [
+       -2.24,
+       -0.01,
+       0.09
+      ],
+      "axes": [
+       [
+        0.8574,
+        0.5144,
+        -0.0136
+       ],
+       [
+        -0.4708,
+        0.7948,
+        0.3829
+       ],
+       [
+        0.2078,
+        -0.3219,
+        0.9237
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "Cell division protein FtsZ, chain C",
+      "entity": "1",
+      "across_nm": [
+       6.7,
+       4.2,
+       3.9
+      ],
+      "centre_nm": [
+       2.21,
+       -0.06,
+       0.1
+      ],
+      "axes": [
+       [
+        0.8501,
+        0.5247,
+        -0.0458
+       ],
+       [
+        -0.3054,
+        0.562,
+        0.7687
+       ],
+       [
+        0.4291,
+        -0.6394,
+        0.638
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "Cell division protein FtsZ, chain D",
+      "entity": "1",
+      "across_nm": [
+       6.8,
+       4.2,
+       3.9
+      ],
+      "centre_nm": [
+       6.67,
+       -0.14,
+       -0.07
+      ],
+      "axes": [
+       [
+        0.8631,
+        0.4932,
+        -0.1085
+       ],
+       [
+        -0.3568,
+        0.7477,
+        0.56
+       ],
+       [
+        0.3573,
+        -0.4446,
+        0.8214
+       ]
+      ]
+     }
+    ],
+    "between_nm": null,
+    "kinds": 1,
+    "modelled": [
+     0.79,
+     0.79
+    ],
+    "beside": null,
+    "note": "a piece of one filament, not the ring: four FtsZ subunits end to end, about 20 nm; the ring that such filaments make where the cell divides is not drawn",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb9wsd"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.ftsz.json",
+     "of": "ecoli",
+     "entry": "9WSD",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 1980
     }
    }
   }

@@ -1,0 +1,940 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y from the part clpp's centre to the part clpx's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "8E91": {
+   "entry": "8E91",
+   "title": "Cryo-EM structure of substrate-free ClpX.ClpP",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "2.57",
+   "left_out": [],
+   "whole": {
+    "atoms": 74649,
+    "axes": [
+     [
+      0.0057,
+      0.9999,
+      -0.0107
+     ],
+     [
+      1.0,
+      -0.0057,
+      0.0
+     ],
+     [
+      -0.0001,
+      -0.0107,
+      -0.9999
+     ]
+    ],
+    "across_nm": [
+     20.4,
+     11.3,
+     11.2
+    ],
+    "farthest_nm": [
+     18.2,
+     13.6,
+     12.8
+    ],
+    "middle_98_percent_nm": [
+     15.5,
+     10.0,
+     9.8
+    ],
+    "radius_of_gyration_nm": 5.78
+   },
+   "frame": {
+    "from": "clpp",
+    "to": "clpx",
+    "between_centres_nm": 7.9
+   },
+   "parts": {
+    "clpp": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 42224,
+     "centre_nm": [
+      0.0,
+      -3.45,
+      0.0
+     ],
+     "axes": [
+      [
+       0.0292,
+       0.9919,
+       0.124
+      ],
+      [
+       -0.0147,
+       -0.1236,
+       0.9922
+      ],
+      [
+       0.9995,
+       -0.0308,
+       0.011
+      ]
+     ],
+     "across_nm": [
+      12.5,
+      10.5,
+      10.5
+     ],
+     "farthest_nm": [
+      11.9,
+      10.1,
+      10.2
+     ],
+     "radius_of_gyration_nm": 4.34
+    },
+    "clpx": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 32425,
+     "centre_nm": [
+      0.0,
+      4.49,
+      0.0
+     ],
+     "axes": [
+      [
+       0.9735,
+       0.0474,
+       -0.2236
+      ],
+      [
+       0.2279,
+       -0.1275,
+       0.9653
+      ],
+      [
+       0.0173,
+       -0.9907,
+       -0.135
+      ]
+     ],
+     "across_nm": [
+      12.3,
+      12.2,
+      6.1
+     ],
+     "farthest_nm": [
+      12.9,
+      13.3,
+      9.1
+     ],
+     "radius_of_gyration_nm": 4.1
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "ATP-dependent Clp protease ATP-binding subunit ClpX",
+     "atoms": 5424,
+     "centre_nm": [
+      -2.75,
+      4.91,
+      -1.74
+     ],
+     "axes": [
+      [
+       -0.0962,
+       0.4384,
+       0.8936
+      ],
+      [
+       -0.0805,
+       0.8914,
+       -0.4459
+      ],
+      [
+       -0.9921,
+       -0.1149,
+       -0.0505
+      ]
+     ],
+     "across_nm": [
+      8.4,
+      5.6,
+      4.3
+     ],
+     "farthest_nm": [
+      7.9,
+      7.3,
+      5.5
+     ],
+     "radius_of_gyration_nm": 2.47
+    },
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "ATP-dependent Clp protease ATP-binding subunit ClpX",
+     "atoms": 5433,
+     "centre_nm": [
+      0.19,
+      4.81,
+      -3.26
+     ],
+     "axes": [
+      [
+       0.8342,
+       -0.3697,
+       -0.4091
+      ],
+      [
+       0.2637,
+       0.9191,
+       -0.2928
+      ],
+      [
+       0.4843,
+       0.1364,
+       0.8642
+      ]
+     ],
+     "across_nm": [
+      8.2,
+      5.8,
+      4.1
+     ],
+     "farthest_nm": [
+      7.7,
+      7.5,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.43
+    },
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "ATP-dependent Clp protease ATP-binding subunit ClpX",
+     "atoms": 5441,
+     "centre_nm": [
+      2.91,
+      4.74,
+      -1.45
+     ],
+     "axes": [
+      [
+       0.8257,
+       -0.2613,
+       0.4999
+      ],
+      [
+       0.2493,
+       0.964,
+       0.0921
+      ],
+      [
+       -0.506,
+       0.0486,
+       0.8612
+      ]
+     ],
+     "across_nm": [
+      8.2,
+      5.9,
+      4.1
+     ],
+     "farthest_nm": [
+      7.5,
+      7.5,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.43
+    },
+    {
+     "chain": "D",
+     "entity": "1",
+     "description": "ATP-dependent Clp protease ATP-binding subunit ClpX",
+     "atoms": 5441,
+     "centre_nm": [
+      2.74,
+      4.52,
+      1.77
+     ],
+     "axes": [
+      [
+       0.0131,
+       -0.2832,
+       0.959
+      ],
+      [
+       -0.1171,
+       0.952,
+       0.2828
+      ],
+      [
+       -0.993,
+       -0.116,
+       -0.0207
+      ]
+     ],
+     "across_nm": [
+      8.1,
+      6.0,
+      4.1
+     ],
+     "farthest_nm": [
+      7.3,
+      7.9,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.44
+    },
+    {
+     "chain": "E",
+     "entity": "1",
+     "description": "ATP-dependent Clp protease ATP-binding subunit ClpX",
+     "atoms": 5442,
+     "centre_nm": [
+      -0.12,
+      3.98,
+      3.24
+     ],
+     "axes": [
+      [
+       0.8436,
+       0.1607,
+       -0.5124
+      ],
+      [
+       -0.2284,
+       0.9709,
+       -0.0715
+      ],
+      [
+       0.486,
+       0.1774,
+       0.8558
+      ]
+     ],
+     "across_nm": [
+      8.2,
+      5.9,
+      4.2
+     ],
+     "farthest_nm": [
+      7.3,
+      7.5,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.45
+    },
+    {
+     "chain": "F",
+     "entity": "1",
+     "description": "ATP-dependent Clp protease ATP-binding subunit ClpX",
+     "atoms": 5244,
+     "centre_nm": [
+      -3.09,
+      3.97,
+      1.48
+     ],
+     "axes": [
+      [
+       0.8213,
+       0.2021,
+       0.5335
+      ],
+      [
+       -0.0926,
+       0.97,
+       -0.2248
+      ],
+      [
+       -0.5629,
+       0.1353,
+       0.8154
+      ]
+     ],
+     "across_nm": [
+      8.0,
+      5.8,
+      3.9
+     ],
+     "farthest_nm": [
+      7.5,
+      7.3,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.37
+    },
+    {
+     "chain": "H",
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "atoms": 3016,
+     "centre_nm": [
+      -2.92,
+      -0.85,
+      -0.15
+     ],
+     "axes": [
+      [
+       0.4384,
+       0.8852,
+       -0.1558
+      ],
+      [
+       0.5534,
+       -0.1293,
+       0.8228
+      ],
+      [
+       0.7082,
+       -0.4469,
+       -0.5465
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      4.1,
+      3.1
+     ],
+     "farthest_nm": [
+      6.9,
+      4.5,
+      3.9
+     ],
+     "radius_of_gyration_nm": 1.88
+    },
+    {
+     "chain": "I",
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "atoms": 3016,
+     "centre_nm": [
+      -1.42,
+      -0.62,
+      -2.31
+     ],
+     "axes": [
+      [
+       0.4898,
+       0.831,
+       0.2637
+      ],
+      [
+       -0.3114,
+       -0.1157,
+       0.9432
+      ],
+      [
+       0.8143,
+       -0.5441,
+       0.2021
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      4.1,
+      3.1
+     ],
+     "farthest_nm": [
+      6.9,
+      4.6,
+      4.0
+     ],
+     "radius_of_gyration_nm": 1.88
+    },
+    {
+     "chain": "J",
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "atoms": 3016,
+     "centre_nm": [
+      1.21,
+      -0.67,
+      -2.48
+     ],
+     "axes": [
+      [
+       0.1919,
+       0.8,
+       0.5684
+      ],
+      [
+       0.9354,
+       0.0262,
+       -0.3527
+      ],
+      [
+       -0.297,
+       0.5994,
+       -0.7433
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      4.1,
+      3.1
+     ],
+     "farthest_nm": [
+      6.9,
+      4.7,
+      4.0
+     ],
+     "radius_of_gyration_nm": 1.88
+    },
+    {
+     "chain": "K",
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "atoms": 3016,
+     "centre_nm": [
+      2.98,
+      -0.97,
+      -0.55
+     ],
+     "axes": [
+      [
+       -0.2316,
+       0.8181,
+       0.5263
+      ],
+      [
+       0.8574,
+       -0.0839,
+       0.5077
+      ],
+      [
+       0.4595,
+       0.5689,
+       -0.6821
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      4.1,
+      3.1
+     ],
+     "farthest_nm": [
+      6.9,
+      4.7,
+      3.9
+     ],
+     "radius_of_gyration_nm": 1.88
+    },
+    {
+     "chain": "L",
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "atoms": 3016,
+     "centre_nm": [
+      2.55,
+      -1.3,
+      2.04
+     ],
+     "axes": [
+      [
+       -0.4663,
+       0.8648,
+       0.1864
+      ],
+      [
+       0.1415,
+       -0.1351,
+       0.9807
+      ],
+      [
+       0.8732,
+       0.4837,
+       -0.0594
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      4.1,
+      3.1
+     ],
+     "farthest_nm": [
+      6.9,
+      4.6,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.88
+    },
+    {
+     "chain": "M",
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "atoms": 3016,
+     "centre_nm": [
+      0.26,
+      -1.4,
+      3.31
+     ],
+     "axes": [
+      [
+       -0.3208,
+       0.9159,
+       -0.2412
+      ],
+      [
+       -0.6816,
+       -0.0464,
+       0.7303
+      ],
+      [
+       0.6577,
+       0.3987,
+       0.6392
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      4.1,
+      3.1
+     ],
+     "farthest_nm": [
+      7.0,
+      4.6,
+      3.9
+     ],
+     "radius_of_gyration_nm": 1.88
+    },
+    {
+     "chain": "N",
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "atoms": 3016,
+     "centre_nm": [
+      -2.17,
+      -1.21,
+      2.34
+     ],
+     "axes": [
+      [
+       0.0783,
+       0.9224,
+       -0.3783
+      ],
+      [
+       0.995,
+       -0.0485,
+       0.0877
+      ],
+      [
+       0.0625,
+       -0.3832,
+       -0.9215
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      4.1,
+      3.1
+     ],
+     "farthest_nm": [
+      7.0,
+      4.6,
+      4.0
+     ],
+     "radius_of_gyration_nm": 1.89
+    },
+    {
+     "chain": "h",
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "atoms": 3016,
+     "centre_nm": [
+      -3.03,
+      -5.73,
+      -0.95
+     ],
+     "axes": [
+      [
+       -0.265,
+       0.9216,
+       -0.2836
+      ],
+      [
+       0.8157,
+       0.0575,
+       -0.5756
+      ],
+      [
+       -0.5142,
+       -0.3839,
+       -0.767
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      4.1,
+      3.1
+     ],
+     "farthest_nm": [
+      6.9,
+      4.7,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.88
+    },
+    {
+     "chain": "i",
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "atoms": 3016,
+     "centre_nm": [
+      -1.41,
+      -5.51,
+      -3.01
+     ],
+     "axes": [
+      [
+       0.1616,
+       0.9192,
+       -0.359
+      ],
+      [
+       0.958,
+       -0.0588,
+       0.2807
+      ],
+      [
+       0.2369,
+       -0.3893,
+       -0.8901
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      4.1,
+      3.1
+     ],
+     "farthest_nm": [
+      6.9,
+      4.7,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.88
+    },
+    {
+     "chain": "j",
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "atoms": 3016,
+     "centre_nm": [
+      1.22,
+      -5.58,
+      -3.04
+     ],
+     "axes": [
+      [
+       0.4775,
+       0.8751,
+       -0.0781
+      ],
+      [
+       0.3724,
+       -0.121,
+       0.9202
+      ],
+      [
+       0.7958,
+       -0.4685,
+       -0.3837
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      4.1,
+      3.1
+     ],
+     "farthest_nm": [
+      6.9,
+      4.7,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.88
+    },
+    {
+     "chain": "k",
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "atoms": 3016,
+     "centre_nm": [
+      2.88,
+      -5.88,
+      -1.02
+     ],
+     "axes": [
+      [
+       0.4581,
+       0.8193,
+       0.3447
+      ],
+      [
+       -0.4931,
+       -0.0884,
+       0.8654
+      ],
+      [
+       0.7396,
+       -0.5665,
+       0.3636
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      4.1,
+      3.1
+     ],
+     "farthest_nm": [
+      6.9,
+      4.7,
+      4.0
+     ],
+     "radius_of_gyration_nm": 1.88
+    },
+    {
+     "chain": "l",
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "atoms": 3016,
+     "centre_nm": [
+      2.32,
+      -6.21,
+      1.53
+     ],
+     "axes": [
+      [
+       0.1117,
+       0.7968,
+       0.5938
+      ],
+      [
+       0.9863,
+       -0.0161,
+       -0.1639
+      ],
+      [
+       -0.1211,
+       0.604,
+       -0.7877
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      4.1,
+      3.1
+     ],
+     "farthest_nm": [
+      6.9,
+      4.7,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.88
+    },
+    {
+     "chain": "m",
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "atoms": 3016,
+     "centre_nm": [
+      -0.04,
+      -6.29,
+      2.69
+     ],
+     "axes": [
+      [
+       -0.3047,
+       0.8232,
+       0.479
+      ],
+      [
+       0.7392,
+       -0.1127,
+       0.664
+      ],
+      [
+       0.6006,
+       0.5564,
+       -0.5742
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      4.1,
+      3.1
+     ],
+     "farthest_nm": [
+      6.9,
+      4.7,
+      4.0
+     ],
+     "radius_of_gyration_nm": 1.88
+    },
+    {
+     "chain": "n",
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "atoms": 3016,
+     "centre_nm": [
+      -2.42,
+      -6.08,
+      1.59
+     ],
+     "axes": [
+      [
+       -0.4692,
+       0.8783,
+       0.0923
+      ],
+      [
+       -0.0676,
+       -0.14,
+       0.9878
+      ],
+      [
+       0.8805,
+       0.4572,
+       0.1251
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      4.1,
+      3.1
+     ],
+     "farthest_nm": [
+      6.9,
+      4.7,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.88
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "ATP-dependent Clp protease ATP-binding subunit ClpX",
+     "copies": 6,
+     "sequence_length": 424,
+     "residues_modelled_per_copy": 349.2,
+     "modelled_share": 0.824,
+     "atoms_per_modelled_residue": 15.48
+    },
+    {
+     "entity": "2",
+     "description": "ATP-dependent Clp protease proteolytic subunit",
+     "copies": 14,
+     "sequence_length": 207,
+     "residues_modelled_per_copy": 192.0,
+     "modelled_share": 0.928,
+     "atoms_per_modelled_residue": 15.71
+    }
+   ]
+  }
+ }
+}

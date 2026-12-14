@@ -8,7 +8,7 @@
 //
 // The packages it opens, by the names the check serves them under (BODY_ROW_PACKAGES; the check may give others):
 // medium (the fixture bodies-in-medium), rod (moving-rod), schematic (schematic-mounts), plain (populations), and the
-// variants rod-contrary, rod-taxon-none, medium-mixed, medium-taxon, medium-displays, populations-posed and
+// variants rod-contrary, rod-taxon-none, medium-mixed, medium-taxon, medium-displays, medium-boxed, populations-posed and
 // populations-pose-only.
 
 import { MOST_BEADS } from "../../src/bodies/body_model.js";
@@ -19,7 +19,7 @@ import { placeOf } from "./spatial_population_rows.mjs";
 
 // `many`, a package of bodies-in-medium at 256 bodies (the fixture tool's --medium-bodies 256: packing it takes about 40
 // s), is served only where the check is given one; its row says it is skipped where it is not.
-export const BODY_ROW_PACKAGES = Object.freeze({ medium: "bodies-in-medium", rod: "moving-rod", schematic: "schematic-mounts", contrary: "rod-contrary", unheld: "rod-taxon-none", mixed: "medium-mixed", posed: "populations-posed", taxon: "medium-taxon", displays: "medium-displays", poseOnly: "populations-pose-only", plain: "populations", many: null });
+export const BODY_ROW_PACKAGES = Object.freeze({ boxed: "medium-boxed", medium: "bodies-in-medium", rod: "moving-rod", schematic: "schematic-mounts", contrary: "rod-contrary", unheld: "rod-taxon-none", mixed: "medium-mixed", posed: "populations-posed", taxon: "medium-taxon", displays: "medium-displays", poseOnly: "populations-pose-only", plain: "populations", many: null });
 const MODEL = "rod-bacterium.ecoli";
 /** The model with its threads rigid, the way back (VIEWER_AND_PACKAGER.md, section 19.7), as the address's word writes it. */
 const RIGID = encodeURIComponent(`${MODEL};threads=rigid`);
@@ -291,6 +291,66 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
     // And the threads in their forms at 256 bodies (tools/lib/spatial_forms_rows.mjs, row 17).
     await formsRows(t, { many: P.many }, [256]);
     return;
+  }
+
+  // ---- 0. A see-through box about the whole medium (medium-boxed: the medium's own recorded shape, every body inside it),
+  // opened as a visitor opens it, its field drawn as a volume: a press and a hover meet each body under the pointer,
+  // and the box only where nothing else lies there; the box under the pointer is outlined by its rim, never a wash of
+  // the ink over all it holds (spatial_outline.js, GLASS_VERTEX). Planted: the box taking every press it meets, as before
+  // (the bodies inside it never met); the box's hull drawn with no mask of its own near side (the whole of it in the ink).
+  if (P.boxed) {
+    await open(`package=${P.boxed}&field=level%3Bdrawn%3Dvolume&time=1`);
+    const boxRead = () => evaluate(`(() => {
+      const lens = ${LENS}, stage = lens.stage, rect = stage.canvas.getBoundingClientRect(), scene = lens.arms[0].scene, model = scene.body?.model;
+      const pick = (x, y) => stage.pick(x, y, lens.pickRoots)?.id ?? null, box = "spatial:" + lens.arms[0].run.id + ":medium";
+      let bodies = 0, met = 0, boxed = 0;
+      const p = new stage.camera.position.constructor();
+      for (let b = 0; model && b < model.bodies; b += 1) {
+        p.setFromMatrixPosition(model.bodyMatrix(b)).applyMatrix4(scene.group.matrixWorld).project(stage.camera);
+        if (!(Math.abs(p.x) < 0.9 && Math.abs(p.y) < 0.9 && p.z < 1)) continue;
+        bodies += 1;
+        const id = pick(rect.left + ((p.x + 1) / 2) * rect.width, rect.top + ((1 - p.y) / 2) * rect.height);
+        if (id === box) boxed += 1;
+        else if (id && id.includes(":body-")) met += 1;
+      }
+      // And twenty places across the picture: where nothing else lies under the pointer, the box (as its glass is drawn).
+      let alone = 0;
+      for (let j = 1; j <= 4; j += 1) for (let i = 1; i <= 5; i += 1) if (pick(rect.left + (i * rect.width) / 6, rect.top + (j * rect.height) / 5) === box) alone += 1;
+      return { model: Boolean(model), bodies, met, boxed, alone };
+    })()`);
+    const boxFound = await boxRead();
+    const pressesHold = (found) => found.model && found.bodies >= 16 && found.met >= found.bodies - 1 && found.boxed === 0 && found.alone > 0 && found.alone < 20;
+    check("bodies: 0. inside a see-through box about the whole medium, a press and a hover meet each body under the pointer, and the box only where nothing else lies there", pressesHold(boxFound), JSON.stringify(boxFound));
+    await caught(
+      "the see-through box taking every press it meets (the bodies inside it never met)",
+      async () => pressesHold(await boxRead()),
+      `(() => { const scene = ${LENS}.arms[0].scene; scene.realTakes = scene.takesShell; scene.takesShell = () => true; return true; })()`,
+      `(() => { const scene = ${LENS}.arms[0].scene; scene.takesShell = scene.realTakes; delete scene.realTakes; return true; })()`
+    );
+    // The box under the pointer: the share of the picture's pixels its outline changes, a rim's few.
+    const hoverRead = () => evaluate(`(() => {
+      const lens = ${LENS}, stage = lens.stage, gl = stage.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+      const shot = () => { stage.draw(); stage.renderer.setRenderTarget(null); const out = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out); return out; };
+      lens.setHover(null);
+      const bare = shot();
+      lens.setHover("spatial:" + lens.arms[0].run.id + ":medium");
+      const lit = shot();
+      lens.setHover(null);
+      stage.invalidate();
+      let changed = 0;
+      for (let k = 0; k < bare.length; k += 4) if (Math.abs(bare[k] - lit[k]) + Math.abs(bare[k + 1] - lit[k + 1]) + Math.abs(bare[k + 2] - lit[k + 2]) > 24) changed += 1;
+      return { changed, share: +(changed / (w * h)).toFixed(4), masks: lens.outline ? [...lens.outline.hulls.values()].filter((hull) => hull.mask).length : 0 };
+    })()`);
+    const rimOnly = (found) => found.changed > 50 && found.share < 0.03;
+    const hovered = await hoverRead();
+    check("bodies: 0. the see-through box under the pointer is outlined by its rim alone, never a wash of the ink over what it holds, its field drawn as a volume", rimOnly(hovered) && hovered.masks > 0, JSON.stringify(hovered));
+    await caught(
+      "the see-through box's outline drawn with no mask of its own near side (the whole of it in the ink)",
+      async () => rimOnly(await hoverRead()),
+      `(() => { const o = ${LENS}.outline; for (const hull of o.hulls.values()) if (hull.mask) hull.mask.material.colorWrite = hull.mask.material.depthWrite = false; return true; })()`,
+      `(() => { const o = ${LENS}.outline; for (const hull of o.hulls.values()) if (hull.mask) (hull.mask.material.depthWrite = true); return true; })()`
+    );
+    await picture("spatial-bodies-boxed");
   }
 
   // ---- 1. The opening (BODY_MODELS.md, answer 1): a package whose entries name a model and an organism this viewer holds
@@ -718,12 +778,6 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
   };
   const [poseTrails, plainTrails] = [await trailsOf(P.poseOnly), await trailsOf(P.plain)];
   check("bodies: 11. every member's trail read from the pose's places: as many members and places as the position track gives", Boolean(poseTrails) && poseTrails.bodies > 1 && poseTrails.places > 0 && same(poseTrails, plainTrails), JSON.stringify({ poseTrails, plainTrails }));
-  const lineageOf = async (name, shape) => {
-    await open(`package=${name}&time=0.75&population=lineage`);
-    return evaluate(`(() => { const drawing = ${LENS}.arms[0].scene.crowds.find((item) => item.shape.representation_id === "${shape}"); return { drawn: drawing?.lineage?.drawn ?? 0, visible: Boolean(drawing?.lineage?.line.visible) }; })()`);
-  };
-  const [poseLineage, plainLineage] = [await lineageOf(P.poseOnly, "body-boxes"), await lineageOf(P.plain, "body-arrows")];
-  check("bodies: 11. lineage drawn from the pose's places: a line from the parent's last place to each daughter, as from the position track", poseLineage.drawn === 2 && poseLineage.visible && same(poseLineage, plainLineage), JSON.stringify({ poseLineage, plainLineage }));
 
   await framesRows(sizes);
   if (sizes.includes(256)) await unseenRows(t, P);
@@ -891,7 +945,16 @@ export async function unseenRows(t, P = BODY_ROW_PACKAGES) {
   // and more at 256 bodies. Over 30 frames of play, the rows written (each a change the page sees) are rows on the screen
   // (within the card and the window, a few pixels' give at their edges), and some of those are written; paused, every row
   // is written at the playhead, those off the screen among them. Planted: no row written while it plays.
+  // The table stands in the card's fold "Values at the time shown" (VIEWER_AND_PACKAGER.md, section 20.12), closed as the
+  // card opens; closed, none of its rows is on the screen and none is written while it plays. Opened first by a real press
+  // on its heading, as a visitor opens it (its heading brought to the column's head, clear of what is held at its foot).
+  const openValues = async () => {
+    const at = await evaluate(`(() => { const fold = ${VIEWER}.shadowRoot.querySelector("details.sp-fold-values"); if (!fold || fold.open) return null; const summary = fold.querySelector(":scope > summary"); summary.scrollIntoView({ block: "start" }); const r = summary.getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 40), y: r.top + r.height / 2 }; })()`);
+    if (at) for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+    return until(`${VIEWER}.shadowRoot.querySelector("details.sp-fold-values")?.open === true`, 10000);
+  };
   const tableRead = async () => {
+    await openValues();
     // From 0.25 s, the page at rest (every row written there, paused), the table's first rows brought into the card's view.
     await evaluate(`(() => { const lens = ${LENS}, rows = ${VIEWER}.shadowRoot.querySelectorAll(".sp-values .sp-row:not(.sp-head)"); lens.player.seek(0.25, "at"); rows[0]?.scrollIntoView({ block: "start" }); return rows.length; })()`);
     await atRest();

@@ -1,0 +1,321 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "8DNV": {
+   "entry": "8DNV",
+   "title": "Cryo-EM structure of the human Sec61 complex in a partially-open apo state (Class 1)",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.03",
+   "left_out": [],
+   "whole": {
+    "atoms": 4157,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     7.8,
+     6.4,
+     5.1
+    ],
+    "farthest_nm": [
+     8.9,
+     7.1,
+     5.9
+    ],
+    "middle_98_percent_nm": [
+     7.2,
+     6.0,
+     4.8
+    ],
+    "radius_of_gyration_nm": 2.52
+   },
+   "parts": {
+    "SEC61G": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 486,
+     "centre_nm": [
+      -0.62,
+      0.68,
+      0.65
+     ],
+     "axes": [
+      [
+       0.8872,
+       -0.3124,
+       0.3395
+      ],
+      [
+       -0.3685,
+       -0.0373,
+       0.9289
+      ],
+      [
+       -0.2775,
+       -0.9492,
+       -0.1482
+      ]
+     ],
+     "across_nm": [
+      9.6,
+      4.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.9,
+      4.2,
+      1.7
+     ],
+     "radius_of_gyration_nm": 2.37
+    },
+    "SEC61B": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 251,
+     "centre_nm": [
+      2.0,
+      -1.77,
+      0.64
+     ],
+     "axes": [
+      [
+       0.912,
+       0.4015,
+       -0.0839
+      ],
+      [
+       -0.1716,
+       0.5594,
+       0.811
+      ],
+      [
+       0.3726,
+       -0.7252,
+       0.5791
+      ]
+     ],
+     "across_nm": [
+      5.9,
+      1.7,
+      1.1
+     ],
+     "farthest_nm": [
+      4.8,
+      1.9,
+      1.2
+     ],
+     "radius_of_gyration_nm": 1.39
+    },
+    "SEC61A1": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 3420,
+     "centre_nm": [
+      -0.06,
+      0.03,
+      -0.14
+     ],
+     "axes": [
+      [
+       0.8831,
+       0.4636,
+       -0.0722
+      ],
+      [
+       -0.43,
+       0.8612,
+       0.271
+      ],
+      [
+       0.1878,
+       -0.2083,
+       0.9599
+      ]
+     ],
+     "across_nm": [
+      7.6,
+      6.1,
+      4.9
+     ],
+     "farthest_nm": [
+      8.2,
+      6.2,
+      5.8
+     ],
+     "radius_of_gyration_nm": 2.45
+    }
+   },
+   "chains": [
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "Protein transport protein Sec61 subunit gamma",
+     "atoms": 486,
+     "centre_nm": [
+      -0.62,
+      0.68,
+      0.65
+     ],
+     "axes": [
+      [
+       0.8872,
+       -0.3124,
+       0.3395
+      ],
+      [
+       -0.3685,
+       -0.0373,
+       0.9289
+      ],
+      [
+       -0.2775,
+       -0.9492,
+       -0.1482
+      ]
+     ],
+     "across_nm": [
+      9.6,
+      4.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.9,
+      4.2,
+      1.7
+     ],
+     "radius_of_gyration_nm": 2.37
+    },
+    {
+     "chain": "C",
+     "entity": "2",
+     "description": "Protein transport protein Sec61 subunit beta",
+     "atoms": 251,
+     "centre_nm": [
+      2.0,
+      -1.77,
+      0.64
+     ],
+     "axes": [
+      [
+       0.912,
+       0.4015,
+       -0.0839
+      ],
+      [
+       -0.1716,
+       0.5594,
+       0.811
+      ],
+      [
+       0.3726,
+       -0.7252,
+       0.5791
+      ]
+     ],
+     "across_nm": [
+      5.9,
+      1.7,
+      1.1
+     ],
+     "farthest_nm": [
+      4.8,
+      1.9,
+      1.2
+     ],
+     "radius_of_gyration_nm": 1.39
+    },
+    {
+     "chain": "A",
+     "entity": "3",
+     "description": "Protein transport protein Sec61 subunit alpha isoform 1",
+     "atoms": 3420,
+     "centre_nm": [
+      -0.06,
+      0.03,
+      -0.14
+     ],
+     "axes": [
+      [
+       0.8831,
+       0.4636,
+       -0.0722
+      ],
+      [
+       -0.43,
+       0.8612,
+       0.271
+      ],
+      [
+       0.1878,
+       -0.2083,
+       0.9599
+      ]
+     ],
+     "across_nm": [
+      7.6,
+      6.1,
+      4.9
+     ],
+     "farthest_nm": [
+      8.2,
+      6.2,
+      5.8
+     ],
+     "radius_of_gyration_nm": 2.45
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Protein transport protein Sec61 subunit gamma",
+     "copies": 1,
+     "sequence_length": 68,
+     "residues_modelled_per_copy": 61.0,
+     "modelled_share": 0.897,
+     "atoms_per_modelled_residue": 7.97
+    },
+    {
+     "entity": "2",
+     "description": "Protein transport protein Sec61 subunit beta",
+     "copies": 1,
+     "sequence_length": 96,
+     "residues_modelled_per_copy": 32.0,
+     "modelled_share": 0.333,
+     "atoms_per_modelled_residue": 7.84
+    },
+    {
+     "entity": "3",
+     "description": "Protein transport protein Sec61 subunit alpha isoform 1",
+     "copies": 1,
+     "sequence_length": 476,
+     "residues_modelled_per_copy": 442.0,
+     "modelled_share": 0.929,
+     "atoms_per_modelled_residue": 7.74
+    }
+   ]
+  }
+ }
+}

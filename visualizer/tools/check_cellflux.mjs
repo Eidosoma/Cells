@@ -163,7 +163,9 @@ try {
         hint: root.querySelector("cells-legend .layer-hint")?.textContent ?? null,
         keys: [...root.querySelectorAll("cells-legend .legend-key")].map((p) => p.textContent),
         cannot: [...root.querySelectorAll("cells-legend .layer-cannot")].map((p) => p.textContent),
-        legendBox: box(root.querySelector("cells-legend")),
+        // The legend as drawn: in a wide window's column its box reaches up behind the view's card (styles.js, .cards-left;
+        // --cards-lift), and its look begins under the card; on a phone it has a box of its own.
+        legendBox: (() => { const legend = root.querySelector("cells-legend"), b = box(legend), lift = parseFloat(getComputedStyle(legend.parentElement).getPropertyValue("--cards-lift")) || 0; return [b[0], b[1] + lift, b[2], b[3]]; })(),
         // The legend is capped and scrolls: the switch must be in sight without scrolling.
         switchBox: (() => { const button = root.querySelector('cells-legend .layer-row[data-channel="motion"] button[data-layer="flux"]'); return button && button.getBoundingClientRect().height > 0 ? box(button) : null; })(),
         legendScroll: root.querySelector("cells-legend").scrollTop,

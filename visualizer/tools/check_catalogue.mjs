@@ -3,7 +3,8 @@
 // key input, through the DevTools protocol, in the manner of tools/check_laws.mjs:
 //
 //   main     lens=machines opens the second tab on the species shown; E. coli's bench has its
-//            trays, its shapes to scale and its cards; a real press on a card and on a shape's name
+//            trays and every machine drawn to scale (13 December 2026), no card and so no card mark,
+//            a planted card bringing both back; a real press on a shape and on a shape's name
 //            chooses it and its panel says what Cells models of it as the record does; the search
 //            finds a machine by a gene; the panel's door opens the Protein atlas on its proteins; the
 //            flagellar motor chosen shows its parts and, by the card's Detail, its subunits; a
@@ -35,6 +36,8 @@ import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_RUNS, DEFAULT_SCENE } from "./lib/build_page.mjs";
 import { within } from "./lib/measures.mjs";
+import { forRelease } from "./lib/check_tiers.mjs";
+import { pageWaits } from "./lib/page_waits.mjs";
 
 const outDir = process.argv[2] ? path.resolve(process.argv[2]) : null;
 if (outDir) await mkdir(outDir, { recursive: true });
@@ -118,6 +121,8 @@ try {
     return reply.result.value;
   };
   const V = "document.querySelector('cells-viewer')", L = `${V}.current`;
+  // The page's own word that it is at rest (src/core/busy.js): what a readiness wait waits on, where it stands.
+  const waits = pageWaits({ evaluate, viewer: V });
   const mouse = (type, x, y, extra = {}) => page("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1, ...extra });
   const click = async (x, y, wait = 900) => {
     await mouse("mouseMoved", x, y, { button: "none", buttons: 0 });
@@ -182,19 +187,32 @@ try {
     check("the page opens on lens=machines with E. coli", await open("lens=machines&entry=ecoli", 3500));
     let s = await state();
     check("the switch offers six views, Machines second and pressed", s.views.length === 6 && s.views[1]?.id === "machines" && s.views[1].pressed === "true", JSON.stringify(s.views));
-    const layout = await evaluate(`(() => { const lens = ${L}; return { trays: lens.layout.trays.map((t) => t.group), shapes: lens.layout.items.filter((i) => i.type === "shape").map((i) => i.id), cards: lens.layout.items.filter((i) => i.type === "card").length, sized: lens.counts.sized, machines: lens.counts.machines, scale: Boolean(lens.scaleBar), measured: Object.keys(lens.measured), groups: lens.catalogue.counts("ecoli").groups }; })()`);
-    check("E. coli's bench: a tray for each of its groups; its machines measured from structures and the flagellar motor from its own file drawn to scale, the rest cards; the scale bar", layout.trays.length === layout.groups && layout.groups >= 8 && layout.shapes.includes("machine:flagellar-motor") && layout.shapes.length === layout.sized && layout.shapes.length + layout.cards === layout.machines && layout.shapes.length >= 7 && layout.scale && layout.measured.includes("machine:flagellar-motor"), JSON.stringify(layout));
-    const legend = await evaluate(`${L}.chrome().legend.items.map((item) => item.id)`);
-    check("the legend names the shape, the card and the choice, and each group", ["mach-sized", "mach-card", "mach-chosen"].every((id) => legend.includes(id)) && legend.filter((id) => id.startsWith("mach-g-")).length === (await evaluate(`${L}.catalogue.counts("ecoli").groups`)), legend.join(" "));
+    // What the bench lays out, and the legend's marks: read the same way for the bench as it is and for a planted fault.
+    const benchFacts = `(() => { const lens = ${L}; return { trays: lens.layout.trays.map((t) => t.group), shapes: lens.layout.items.filter((i) => i.type === "shape").map((i) => i.id), cards: lens.layout.items.filter((i) => i.type === "card").length, sized: lens.counts.sized, machines: lens.counts.machines, scale: Boolean(lens.scaleBar), measured: Object.keys(lens.measured), groups: lens.catalogue.counts(lens.species).groups, legend: lens.chrome().legend.items.map((item) => item.id) }; })()`;
+    // Since 13 December 2026 every machine of E. coli's bench is drawn to scale: no card. The legend's card mark stands
+    // where a bench has cards, and only there.
+    const allDrawn = (facts) => facts.cards === 0 && facts.shapes.length === facts.machines && facts.sized === facts.machines;
+    const cardMarkHeld = (facts) => facts.legend.includes("mach-card") === facts.cards > 0;
+    const layout = await evaluate(benchFacts);
+    check("E. coli's bench: a tray for each of its groups (Dividing the cell among them); every machine drawn to scale, measured from structures and the flagellar motor from its own file, and no card; the scale bar", allDrawn(layout) && layout.trays.length === layout.groups && layout.groups >= 10 && layout.trays.includes("dividing") && ["machine:flagellar-motor", "machine:ftsz"].every((id) => layout.shapes.includes(id)) && layout.machines >= 24 && layout.scale && layout.measured.includes("machine:flagellar-motor"), JSON.stringify(layout));
+    check("the legend names the shape and the choice, and each group; with no card on the bench, no card mark", ["mach-sized", "mach-chosen"].every((id) => layout.legend.includes(id)) && cardMarkHeld(layout) && !layout.legend.includes("mach-card") && layout.legend.filter((id) => id.startsWith("mach-g-")).length === layout.groups, layout.legend.join(" "));
     await shot(`${NAME}-bench`);
-    // A real press on a card.
+    // A planted fault: one machine's size taken away in the page, and the bench built again. Both rules above must see
+    // it: a card on the bench, so not every machine drawn, and the card mark back in the legend. Then put back.
+    const planted = await evaluate(`(() => { const lens = ${L}, c = lens.catalogue, entry = c.benchState("ecoli").entries.find((value) => value.id === "porin"), kept = entry.size;
+      const again = () => { c.cache.delete("ecoli"); lens.build(); if (lens.active) lens.afterBuild(true); };
+      entry.size = undefined; again(); const facts = ${benchFacts};
+      entry.size = kept; again(); return facts; })()`);
+    const restored = await evaluate(benchFacts);
+    check("a planted card on E. coli's bench (the porin's size taken away in the page) is caught: not every machine is drawn, and the card mark comes back; put back, the bench is whole again", !allDrawn(planted) && planted.cards === 1 && planted.legend.includes("mach-card") && cardMarkHeld(planted) && allDrawn(restored) && !restored.legend.includes("mach-card"), JSON.stringify([planted.cards, planted.legend, restored.cards, restored.legend]));
+    // A real press on a machine drawn to scale (the bench has no card since 13 December 2026; the thale cress's below).
     const card = await itemAt("machine:rna-polymerase");
     if (card) await click(card.x, card.y, 1500);
     s = await state();
     // The record's words are read from the catalogue the page carries, not written here.
     const records = await evaluate(`(() => { const c = ${L}.catalogue, own = c.kinds.get("atp-synthase").records.find((line) => typeof line === "object"); return { fr13: c.record("fr13").status, own: own ? { status: own.status, label: c.record(own.ref).label.split(",")[0] } : null }; })()`);
     const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    check("a real press on the RNA polymerase's card chooses it; its panel says what FR-13 states, and nothing is modelled", s.selected === "machine:rna-polymerase" && new RegExp(`What Cells models of it: FR-13: ${escaped(records.fr13)}`).test(s.panel) && !/(?<!not )modelled/i.test(s.panel), JSON.stringify([card, s.selected, records.fr13, s.panel.slice(0, 160)]));
+    check("a real press on the RNA polymerase chooses it; its panel says what FR-13 states, and nothing is modelled", s.selected === "machine:rna-polymerase" && new RegExp(`What Cells models of it: FR-13: ${escaped(records.fr13)}`).test(s.panel) && !/(?<!not )modelled/i.test(s.panel), JSON.stringify([card, s.selected, records.fr13, s.panel.slice(0, 160)]));
     check("its panel's door opens the Protein atlas on its 7 proteins", s.doors.some((door) => /Show its 7 proteins in the Protein atlas/.test(door)), JSON.stringify(s.doors));
     // The ATP synthase: "planned, first", on D209's line alone.
     await evaluate(`${V}.select("machine:atp-synthase", { fly: true })`);
@@ -284,19 +302,29 @@ try {
       return { frames: times.length, median: Math.round(times[Math.floor(times.length / 2)] * 100) / 100, most: Math.round(times.at(-1) * 100) / 100 };
     })()`);
     note(`while a card rises: ${JSON.stringify(rising)} (milliseconds of the view's update for each frame)`);
-    check(`${WIDTH} by ${HEIGHT}: while a chosen card rises, the view's update on each frame leaves room at 60 frames a second`, rising.frames > 1 && within(`${WIDTH} by ${HEIGHT}: the most of the view's update on a frame while a chosen card rises`, rising.most, 8), JSON.stringify(rising));
-    // Another species: the thale cress, its 80S drawn at the human's measure and its ER calcium pump at the human SERCA2b's.
+    check(`${WIDTH} by ${HEIGHT}: while a chosen machine rises, the view's update on each frame leaves room at 60 frames a second`, rising.frames > 1 && within(`${WIDTH} by ${HEIGHT}: the most of the view's update on a frame while a chosen card rises`, rising.most, 8), JSON.stringify(rising));
+    // Another species: the thale cress, its 80S drawn at the human's measure, and three units at the human structures of
+    // the proteins they name (its ER and plasma-membrane calcium pumps and the potassium-chloride cotransporter, since 13
+    // December 2026); its other machines are cards, and the legend holds the card mark.
     await evaluate(`${V}.setSpecies("thalecress")`);
     await sleep(1500);
-    const plant = await evaluate(`(() => { const lens = ${L}; return { cards: lens.layout.items.filter((i) => i.type === "card").length, shapes: lens.layout.items.filter((i) => i.type === "shape").map((i) => i.id).sort(), notice: lens.chrome().card.notice }; })()`);
-    check("the thale cress's bench: its ribosome and its ER calcium pump drawn to scale, the rest cards", JSON.stringify(plant.shapes) === JSON.stringify(["machine:ribosome", "unit.U41"]) && plant.cards >= 3 && !plant.notice, JSON.stringify(plant));
+    const plant = { ...(await evaluate(benchFacts)), notice: await evaluate(`${L}.chrome().card.notice`) };
+    check("the thale cress's bench: its ribosome and three units drawn to scale, the rest cards, and the card mark held in the legend", JSON.stringify([...plant.shapes].sort()) === JSON.stringify(["machine:ribosome", "unit.U40", "unit.U41", "unit.U44"]) && plant.cards >= 3 && plant.legend.includes("mach-card") && cardMarkHeld(plant) && !plant.notice, JSON.stringify(plant));
+    // A real press on one of its cards.
+    const plantCard = await itemAt("machine:rna-polymerase");
+    if (plantCard) await click(plantCard.x, plantCard.y, 1500);
+    s = await state();
+    check("a real press on the thale cress's RNA polymerase, a card, chooses it", s.selected === "machine:rna-polymerase" && (await evaluate(`${L}.layout.items.find((i) => i.id === "machine:rna-polymerase")?.type`)) === "card", JSON.stringify([plantCard, s.selected]));
     await shot(`${NAME}-thalecress`);
     await errorsAtEnd();
   } else if (CASE === "animals") {
     // ---------------------------------------------------------- the planarian's bench: the machines the animals share
     check("the page opens on lens=machines with the planarian", await open("lens=machines&entry=planarian", 3500));
-    const layout = await evaluate(`(() => { const lens = ${L}; return { shapes: lens.layout.items.filter((i) => i.type === "shape").map((i) => i.id).sort(), sized: lens.counts.sized, scale: Boolean(lens.scaleBar), outlines: lens.outlineItems.length }; })()`);
-    check("the planarian's bench: the eukaryotic ribosome, the vault (since 19 November 2026) and five units of the law inventory drawn to scale, all their outlines one instanced mesh, and the scale bar", JSON.stringify(layout.shapes) === JSON.stringify(["machine:ribosome", "machine:vault", "unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"]) && layout.sized === 7 && layout.scale && layout.outlines >= 6, JSON.stringify(layout));
+    const layout = await evaluate(`(() => { const lens = ${L}; return { shapes: lens.layout.items.filter((i) => i.type === "shape").map((i) => i.id).sort(), cards: lens.layout.items.filter((i) => i.type === "card").map((i) => i.id).sort(), sized: lens.counts.sized, scale: Boolean(lens.scaleBar), outlines: lens.outlineItems.length }; })()`);
+    // Since 13 December 2026 its machines by family take a relative's size (the overlay's borrowed_sizes), and eighteen more
+    // units a structure of the human protein they name: 30 of its 32 machines and 23 of its 39 units are drawn.
+    const drawn = (prefix) => layout.shapes.filter((id) => id.startsWith(prefix)).length;
+    check("the planarian's bench: 30 of its 32 machines drawn to scale at a relative's size (the nuclear pore and the axonemal dynein cards), 23 of its 39 units, all their outlines one instanced mesh, and the scale bar", layout.sized === 53 && layout.shapes.length === 53 && drawn("machine:") === 30 && drawn("unit.") === 23 && layout.cards.length === 18 && JSON.stringify(layout.cards.filter((id) => id.startsWith("machine:"))) === JSON.stringify(["machine:axonemal-dynein", "machine:nuclear-pore"]) && ["machine:ribosome", "machine:vault", "machine:proteasome", "unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"].every((id) => layout.shapes.includes(id)) && layout.scale && layout.outlines >= 6, JSON.stringify(layout));
     await shot(`${NAME}-bench`);
     // A real press on a unit's outline, at the middle of its box: the bench's instanced outlines are picked by their instance.
     const middleOf = (id) =>
@@ -529,19 +557,21 @@ try {
       return [...new Set(out)]; })()`);
     check(`${WIDTH} by ${HEIGHT}: the opening view cuts no tray at the screen's edge`, edges.length === 0, JSON.stringify(edges));
     await shot(`${NAME}-planarian`);
-    // A real press on a machine named by family: its panel says its proteins are candidates, and what was looked for.
+    // A real press on a machine named by family, drawn at the human structure's size since 13 December 2026: its panel says
+    // its proteins are candidates, and what was looked for.
     const card = await evaluate(`(() => { const v = ${V}, item = v.current.layout.items.find((value) => value.id === "machine:proteasome"); if (!item) return null; v.current.focus("machine:proteasome"); return true; })()`);
     await sleep(2000);
     const at = await evaluate(`(() => { const v = ${V}, item = v.current.layout.items.find((value) => value.id === "machine:proteasome"); const p = v.current.root.position.clone().set(item.x, item.y + item.h, item.z); const q = v.stage.project(p, p.clone()); const r = v.canvas.getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y }; })()`);
     if (card && at) await click(at.x, at.y, 1500);
     let s = await state();
-    check("a real press on the proteasome's card: its proteins are candidates by their family, not its parts, with what was looked for part by part (\"Looked for, by family\", not \"Named by\")", s.selected === "machine:proteasome" && /candidates by their family \(InterPro\) for parts of Human's machine: candidates, not the machine's parts/.test(s.panel) && /What was looked for, part by part/.test(s.panel) && /Looked for, by family/.test(s.panel) && !/Named by/.test(s.panel) && !/Its parts, held by the structure/.test(s.panel), JSON.stringify([at, s.selected, s.panel.slice(0, 200)]));
+    check("a real press on the proteasome (drawn at a relative's size): its proteins are candidates by their family, not its parts, with what was looked for part by part (\"Looked for, by family\", not \"Named by\")", s.selected === "machine:proteasome" && /candidates by their family \(InterPro\) for parts of Human's machine: candidates, not the machine's parts/.test(s.panel) && /What was looked for, part by part/.test(s.panel) && /Looked for, by family/.test(s.panel) && !/Named by/.test(s.panel) && !/Its parts, held by the structure/.test(s.panel), JSON.stringify([at, s.selected, s.panel.slice(0, 200)]));
     await shot(`${NAME}-planarian-proteasome`);
     // The planarian's bench by family: the machines its records name and the candidates by family, counted apart in the card.
     // Since the species' own scan (19 November 2026) every machine looked for has a candidate, myosin II among them, so none
-    // is listed apart (Syn3A's bench, below, holds that list); a candidate's card says so on its face.
-    const family = await evaluate(`(() => { const lens = ${L}, stats = Object.fromEntries(lens.chrome().card.stats.map(([value, label]) => [label, value])); return { stats, bench: lens.layout.items.filter((item) => !item.item.unit).length, none: lens.catalogue.noneFound("planarian").map((row) => row.id), myosin: lens.layout.items.some((item) => item.id === "machine:myosin-ii"), face: lens.plaques.some((plaque) => plaque.text === "candidates for 31 of 32 parts,"), list: [...${V}.shadowRoot.querySelectorAll(".mach-none-found summary")].map((el) => el.textContent) }; })()`);
-    check("the planarian's card counts 1 machine its records name and 31 candidates by family (the vault's one gene model among them, since 19 November 2026); myosin II has candidates and stands on the bench, and none is listed apart; the proteasome's card says its candidates on its face", family.stats["named by its own records"] === 1 && family.stats["candidates by family"] === 31 && family.bench === 32 && family.myosin && family.none.length === 0 && family.face && family.list.length === 0, JSON.stringify(family));
+    // is listed apart (Syn3A's bench, below, holds that list); a candidate's card says so on its face (the nuclear pore's, a
+    // card since 13 December 2026 left the proteasome drawn).
+    const family = await evaluate(`(() => { const lens = ${L}, stats = Object.fromEntries(lens.chrome().card.stats.map(([value, label]) => [label, value])); return { stats, bench: lens.layout.items.filter((item) => !item.item.unit).length, none: lens.catalogue.noneFound("planarian").map((row) => row.id), myosin: lens.layout.items.some((item) => item.id === "machine:myosin-ii"), face: lens.plaques.some((plaque) => plaque.text === "candidates for 24 of 35 parts,"), list: [...${V}.shadowRoot.querySelectorAll(".mach-none-found summary")].map((el) => el.textContent) }; })()`);
+    check("the planarian's card counts 1 machine its records name and 31 candidates by family (the vault's one gene model among them, since 19 November 2026); myosin II has candidates and stands on the bench, and none is listed apart; the nuclear pore's card says its candidates on its face", family.stats["named by its own records"] === 1 && family.stats["candidates by family"] === 31 && family.bench === 32 && family.myosin && family.none.length === 0 && family.face && family.list.length === 0, JSON.stringify(family));
     // The search finds a machine by a candidate's name.
     await evaluate(`(() => { const v = ${V}; v.select(null); v.current.setQuery("proteasome subunit alpha"); v.renderChrome(); })()`);
     await sleep(500);
@@ -635,7 +665,7 @@ try {
     const TOOL_WORDS = /gather\.json|\b(?:left_out|holds_more|structure_elsewhere|not_looked_for|no_structure|looked_for|by_protein|per_cell)\b|\((?:data|tools|schema|src)\//;
     for (const [species, id, what] of [
       ["human", "machine:ribosome", "a machine drawn to scale"],
-      ["planarian", "machine:proteasome", "a card; the planarian is the page's first species"],
+      ["planarian", "machine:proteasome", "a machine drawn at a relative's size; the planarian is the page's first species"],
       ["mouse", "unit.U39", "a unit drawn to scale"],
       ["thalecress", "machine:rna-polymerase", "a card"],
       ["human", "machine:proteasome:chain-U", "a chain of a machine drawn to scale"],
@@ -739,7 +769,7 @@ try {
     check("it says that 3D is not available", /3D drawing is not available/.test(said), said);
     const listed = await evaluate(`${V}.sections().map((section) => [section.label, section.entities.length])`);
     const groups = await evaluate(`${V}.views.find((view) => view.id === "machines")?.textSections?.(${V}.model.raw, "ecoli")?.length ?? null`);
-    check("the List holds E. coli's machines by group", listed.length === groups && listed.length >= 8 && listed.some(([label, n]) => label === "Moving, sensing and attaching" && n === 2), JSON.stringify(listed));
+    check("the List holds E. coli's machines by group", listed.length === groups && listed.length >= 8 && listed.some(([label, n]) => label === "Moving, sensing and attaching" && n === 3) && listed.some(([label, n]) => label === "Dividing the cell" && n === 1), JSON.stringify(listed));
     await evaluate(`${V}.select("machine:ribosome")`);
     await sleep(600);
     const s = await state();
@@ -760,17 +790,20 @@ try {
         const box = root.querySelector(".switch").getBoundingClientRect(), pressed = root.querySelector('.switch [aria-pressed="true"]').getBoundingClientRect(), list = root.querySelector(".bar-end .pill-button");
         return { row: kids.every((a) => kids.every((b) => a.top < b.bottom - 1 && b.top < a.bottom - 1)), least: Math.min(...presses), seen: pressed.left >= box.left - 0.5 && pressed.right <= box.right + 0.5, list: list.scrollWidth <= list.clientWidth + 1 && list.getBoundingClientRect().right <= innerWidth, squeeze: root.querySelector(".bar").dataset.squeeze || "", sideways: document.documentElement.scrollWidth > innerWidth + 1, tabs: [...root.querySelectorAll(".switch button")].length };
       })()`);
-    for (const width of [360, 390, 400]) {
+    // The bar at 390 px, between the two phones the routine set keeps, is kept for the release check (tools/lib/check_tiers.mjs).
+    for (const width of [360, 390, 400].filter((width) => width !== 390 || forRelease("the bar at 390 px"))) {
       await size(width, 800);
       // A model system shown in the Experiments tab's place (example=gard): the bar is as tight there, and the List stays whole.
-      await open("lens=experiments&example=gard", 2500);
+      await open("lens=experiments&example=gard", 0);
+      await waits.settled({ moving: "auto", most: 60000 });
       await until(`${V}.state.example === "gard" && Boolean(${V}.current)`, 60);
       if (await until(lettered, 40)) await evaluate(`${V}.renderChrome()`);
       const inTab = await barNow();
       const listShown = await evaluate(`(() => { const list = ${V}.shadowRoot.querySelector(".bar-end .pill-button"), end = list.parentElement.getBoundingClientRect(), box = list.getBoundingClientRect(); return box.left >= end.left - 0.5 && box.right <= end.right + 0.5 && box.right <= innerWidth; })()`);
       check(`${width} px, a model system shown in the Experiments tab: its tab is in sight, the bar on one row, every button at least 44 px, the List whole and not cut by the bar's end`, inTab.row && inTab.least >= 44 && inTab.seen && inTab.list && listShown && !inTab.sideways && inTab.tabs === 6, JSON.stringify({ ...inTab, listShown }));
       // A part of an example shown in the tab's place (the gap-junction example's tissue line), where its runs are packaged: the same.
-      await open("lens=experiments&part=gap-junction-tissue-line", 2500);
+      await open("lens=experiments&part=gap-junction-tissue-line", 0);
+      await waits.settled({ moving: "auto", most: 60000 });
       if (await until(`${V}.state.part === "gap-junction-tissue-line" && Boolean(${V}.current)`, 30)) {
         if (await until(lettered, 40)) await evaluate(`${V}.renderChrome()`);
         const part = await barNow();
@@ -779,13 +812,18 @@ try {
       } else note(`${width} px: the tissue line's runs are not packaged here, so its bar is not checked`);
       for (const entry of ["planarian", "gard"]) {
         for (const font of ["the page's own font", "the stand-in font"]) {
-          await open(`lens=cell&entry=${entry}`, 2500);
+          await open(`lens=cell&entry=${entry}`, 0);
+          await waits.settled({ moving: "auto", most: 60000 });
           if (font === "the stand-in font") await evaluate(`(async () => { document.querySelector('link[href*="fonts.googleapis"]')?.remove(); await new Promise((resolve) => setTimeout(resolve, 400)); ${V}.renderChrome(); })()`);
           else if (await until(lettered, 40)) await evaluate(`${V}.renderChrome()`);
           const seen = [];
           for (const lens of ["cell", "machines", "proteins", "engine", "laws", "experiments"]) {
             const at = await placeOf(`root.querySelector('.switch [data-lens="${lens}"]')`);
-            if (at) await click(at.x, at.y, 900);
+            if (at) {
+              await click(at.x, at.y, 0);
+              await until(`${V}.state.lens === ${JSON.stringify(lens)}`, 40);
+              await waits.settled({ moving: "auto", most: 60000 });
+            }
             const bar = await barNow();
             seen.push({ lens, pressed: await evaluate(`${V}.state.lens`), ...bar });
           }
@@ -1054,68 +1092,116 @@ try {
         first ??= spot; if (spot.id === ${JSON.stringify(id)} && top?.tagName === "CANVAS") return spot; }
       return { ...first, id: null, nothing: "no point over it reached the canvas and picked it" }; })()`);
     const twice = async (id) => { const now = await drawnAt(id); await sleep(3000); const later = await drawnAt(id); return { now, later, ok: now.drawn && now.inside && now.sized && later.drawn && later.inside }; };
-    const ways = {};
-    // Every way for four (two on the small organelles' plank, the centriole among them, and the reticulum on the shelf's); by the List
-    // and by a press at its own plank's stop for each of the others.
-    const every = ["organelle:mitochondrion", "organelle:lysosome", "organelle:centriole", "organelle:endoplasmic-reticulum"];
-    const others = organelleIds.filter((id) => !every.includes(id) && id !== "organelle:nucleus");
-    for (const id of others) {
-      await evaluate(`${V}.select(null)`);
-      await evaluate(`${V}.current.goToScale("bench", true)`);
-      await sleep(600);
-      await evaluate(`${V}.select(${JSON.stringify(id)}, { fly: true })`);
+    // The sweep is kept for the release check at 1280 by 720 and 390 by 844 (tools/lib/check_tiers.mjs); the routine set runs
+    // it at 1440 by 900 and 360 by 780. Where it is not run, the page is left as the sweep leaves it: opened by the address on
+    // the centriole.
+    if (!forRelease("the organelle sweep")) {
+      await open("lens=machines&entry=human&select=organelle:centriole");
       await settle();
-      ways[`${id} by the List`] = await twice(id);
-      await evaluate(`${V}.select(null)`);
-      await evaluate(`${V}.current.goToScale(${V}.current.plankOf(${JSON.stringify(id)}), true)`);
-      await sleep(900);
-      const spot = await spotOf(id);
-      if (spot.id === id) await click(spot.x, spot.y, 900);
+    } else {
+      const ways = {};
+      // A press on an organelle at its own plank's stop, real, and what it chose read from the page. On its drawn body where a
+      // point of it is free of every label (spotOf); where no point is, on its own name lying over its body. Since ddfd2ea57
+      // (13 December 2026) the reticulum on a 390 px phone has no free point at the shelf's stop: its few pixels lie under its
+      // name and the small organelles' mark, and a visitor presses its name. Each way says which it pressed (`by`).
+      const nameOver = (id) =>
+        evaluate(`(() => { const v = ${V}, root = v.shadowRoot, el = root.querySelector('[data-label="${id}"]'); if (!el) return null;
+          const r = el.getBoundingClientRect(), c = v.canvas.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null;
+          const e = v.current.shelf.layout.items.find((i) => i.id === ${JSON.stringify(id)}), p = v.current.root.position.clone();
+          const b = { min: [Infinity, Infinity], max: [-Infinity, -Infinity] };
+          for (const x of [e.x - e.w / 2, e.x + e.w / 2]) for (const y of [0, e.h]) for (const z of [e.z - e.d / 2, e.z + e.d / 2]) { const q = v.stage.project(p.set(x, y, z), p.clone()); b.min = [Math.min(b.min[0], c.left + q.x), Math.min(b.min[1], c.top + q.y)]; b.max = [Math.max(b.max[0], c.left + q.x), Math.max(b.max[1], c.top + q.y)]; }
+          const over = r.left < b.max[0] && b.min[0] < r.right && r.top < b.max[1] && b.min[1] < r.bottom;
+          for (const f of [0.5, 0.3, 0.7, 0.15, 0.85]) { const x = r.left + f * r.width, y = r.top + r.height / 2, top = root.elementFromPoint(x, y); if (top && (top === el || el.contains(top))) return { x, y, over, words: el.textContent.trim() }; }
+          return { over, covered: true, words: el.textContent.trim() }; })()`);
+      const pressAtStop = async (id, plant = null) => {
+        await evaluate(`${V}.select(null)`);
+        await evaluate(`${V}.current.goToScale(${V}.current.plankOf(${JSON.stringify(id)}), true)`);
+        await sleep(900);
+        await until(`!${L}.travel`, 80);
+        const spot = plant?.by === "name" ? { id: null } : await spotOf(id);
+        let by = null, where = null;
+        if (spot.id === id) (by = "body"), (where = spot);
+        else {
+          const name = await nameOver(id);
+          if (name?.x !== undefined && (name.over || plant?.by === "name")) (by = "name"), (where = name);
+        }
+        if (plant && by === plant.by) await evaluate(plant.fault);
+        if (where) await click(where.x, where.y, 900);
+        await settle();
+        const chosen = (await at()).selected;
+        if (plant && by === plant.by) await evaluate(plant.undo);
+        return { by, chosen, pressed: spot.id, ok: Boolean(by) && chosen === id };
+      };
+      // Every way for four (two on the small organelles' plank, the centriole among them, and the reticulum on the shelf's); by the List
+      // and by a press at its own plank's stop for each of the others.
+      const every = ["organelle:mitochondrion", "organelle:lysosome", "organelle:centriole", "organelle:endoplasmic-reticulum"];
+      const others = organelleIds.filter((id) => !every.includes(id) && id !== "organelle:nucleus");
+      for (const id of others) {
+        await evaluate(`${V}.select(null)`);
+        await evaluate(`${V}.current.goToScale("bench", true)`);
+        await sleep(600);
+        await evaluate(`${V}.select(${JSON.stringify(id)}, { fly: true })`);
+        await settle();
+        ways[`${id} by the List`] = await twice(id);
+        const press = await pressAtStop(id);
+        const pressedOne = await twice(id);
+        ways[`${id} by a press at its stop`] = { ...pressedOne, ...press, ok: pressedOne.ok && press.ok };
+      }
+      for (const id of every) {
+        // By its name above the bench (a wide window shows every name; a phone only the first, so there the List's way stands in).
+        await evaluate(`${V}.select(null)`);
+        await evaluate(`${V}.current.goToScale("bench", true)`);
+        await sleep(900);
+        // No silent fall-back on a wide window (20 November 2026: a name not shown above the bench went unseen): its name must be there
+        // to press, and the press must choose it. A phone shows one name at the bench's stop; there the List's way stands in.
+        const name = narrow ? null : await placeOf(`root.querySelector('[data-label="${id}"]')`);
+        if (name?.x) await click(name.x, name.y, 900);
+        else await evaluate(`${V}.select(${JSON.stringify(id)}, { fly: true })`);
+        await settle();
+        const byName = await twice(id), chose = (await at()).selected === id;
+        ways[`${id} by its name`] = { ...byName, named: Boolean(name?.x), ok: byName.ok && (narrow || (Boolean(name?.x) && chose)) };
+        await evaluate(`${V}.select(null)`);
+        await sleep(900);
+        ways[`${id} after the panel closed`] = await twice(id);
+        // By the List (the page's select with a flight, as a row of the List does).
+        await evaluate(`${V}.current.goToScale("bench", true)`);
+        await sleep(600);
+        await evaluate(`${V}.select(${JSON.stringify(id)}, { fly: true })`);
+        await settle();
+        ways[`${id} by the List`] = await twice(id);
+        // By a real press at its own plank's stop: on its body, or on its own name over it.
+        const press = await pressAtStop(id);
+        const pressedOne = await twice(id);
+        ways[`${id} by a press at its stop`] = { ...pressedOne, ...press, ok: pressedOne.ok && press.ok };
+      }
+      // Planted, each caught by the press's own reading and held again with the fault taken away: on the body, the free point
+      // pressed picks another part (the stage's pick answers the nucleus there); on the name, its press chooses nothing (the
+      // label's mark of what it names taken away). The name's plant is planted on an organelle whose name lies over it where
+      // the sweep found one, else on the reticulum's name pressed as such.
+      const NUCLEUS = "organelle:nucleus";
+      const bodyFault = (id) => `(() => { const s = ${V}.stage, pick = s.pick; s.__pick = pick; s.pick = function (...a) { const hit = pick.apply(this, a); return hit && hit.id === ${JSON.stringify(id)} ? { ...hit, id: ${JSON.stringify(NUCLEUS)} } : hit; }; return true; })()`;
+      const bodyUndo = `(() => { const s = ${V}.stage; if (s.__pick) { s.pick = s.__pick; delete s.__pick; } return true; })()`;
+      const nameFault = (id) => `(() => { const el = ${V}.shadowRoot.querySelector('[data-label="${id}"]'); if (!el) return false; el.dataset.planted = el.dataset.label; delete el.dataset.label; return true; })()`;
+      const nameUndo = `(() => { const el = ${V}.shadowRoot.querySelector('[data-planted]'); if (!el) return false; el.dataset.label = el.dataset.planted; delete el.dataset.planted; return true; })()`;
+      const byBody = Object.entries(ways).find(([key, way]) => key.endsWith(" by a press at its stop") && way.by === "body")?.[0].replace(" by a press at its stop", "");
+      const byName = Object.entries(ways).find(([key, way]) => key.endsWith(" by a press at its stop") && way.by === "name")?.[0].replace(" by a press at its stop", "") || "organelle:endoplasmic-reticulum";
+      const plantedBody = byBody ? await pressAtStop(byBody, { by: "body", fault: bodyFault(byBody), undo: bodyUndo }) : null;
+      const bodyAgain = byBody ? await pressAtStop(byBody) : null;
+      check(`a planted fault is caught at a plank's stop, a press on a body: the free point pressed picks another part (${byBody || "no organelle had a free point"})`, Boolean(plantedBody) && plantedBody.by === "body" && !plantedBody.ok && plantedBody.chosen === NUCLEUS && bodyAgain.ok && bodyAgain.by === "body", JSON.stringify({ failedWithTheFault: plantedBody, heldAgain: bodyAgain }));
+      const plantedName = await pressAtStop(byName, { by: "name", fault: nameFault(byName), undo: nameUndo });
+      const nameAgain = await pressAtStop(byName, { by: "name", fault: "true", undo: "true" });
+      check(`a planted fault is caught at a plank's stop, a press on a name: its press chooses nothing (${byName})`, plantedName.by === "name" && !plantedName.ok && plantedName.chosen !== byName && nameAgain.by === "name" && nameAgain.ok, JSON.stringify({ failedWithTheFault: plantedName, heldAgain: nameAgain }));
+      // By the address.
+      await open("lens=machines&entry=human&select=organelle:mitochondrion");
       await settle();
-      const pressedOne = await twice(id);
-      ways[`${id} by a press at its stop`] = { ...pressedOne, pressed: spot.id, ok: pressedOne.ok && spot.id === id };
+      ways["organelle:mitochondrion by the address"] = await twice("organelle:mitochondrion");
+      await open("lens=machines&entry=human&select=organelle:centriole");
+      await settle();
+      ways["organelle:centriole by the address"] = await twice("organelle:centriole");
+      const failing = Object.entries(ways).filter(([, way]) => !way.ok);
+      const pressedBy = Object.fromEntries(Object.entries(ways).filter(([key]) => key.endsWith(" by a press at its stop")).map(([key, way]) => [key.replace(" by a press at its stop", ""), way.by]));
+      check(`every organelle of the shelf, chosen, stays drawn, at its stated size and inside the picture's free area, at once and three seconds later: by its name above the bench, by the List, by a real press at its own plank's stop that chooses it (on its body where a point of it is free of every label, else on its own name over it; and after its panel is closed), and by the address (${Object.keys(ways).length} ways)`, failing.length === 0, JSON.stringify(failing.length ? Object.fromEntries(failing) : { ways: Object.keys(ways).length, pressedBy }));
     }
-    for (const id of every) {
-      // By its name above the bench (a wide window shows every name; a phone only the first, so there the List's way stands in).
-      await evaluate(`${V}.select(null)`);
-      await evaluate(`${V}.current.goToScale("bench", true)`);
-      await sleep(900);
-      // No silent fall-back on a wide window (20 November 2026: a name not shown above the bench went unseen): its name must be there
-      // to press, and the press must choose it. A phone shows one name at the bench's stop; there the List's way stands in.
-      const name = narrow ? null : await placeOf(`root.querySelector('[data-label="${id}"]')`);
-      if (name?.x) await click(name.x, name.y, 900);
-      else await evaluate(`${V}.select(${JSON.stringify(id)}, { fly: true })`);
-      await settle();
-      const byName = await twice(id), chose = (await at()).selected === id;
-      ways[`${id} by its name`] = { ...byName, named: Boolean(name?.x), ok: byName.ok && (narrow || (Boolean(name?.x) && chose)) };
-      await evaluate(`${V}.select(null)`);
-      await sleep(900);
-      ways[`${id} after the panel closed`] = await twice(id);
-      // By the List (the page's select with a flight, as a row of the List does).
-      await evaluate(`${V}.current.goToScale("bench", true)`);
-      await sleep(600);
-      await evaluate(`${V}.select(${JSON.stringify(id)}, { fly: true })`);
-      await settle();
-      ways[`${id} by the List`] = await twice(id);
-      // By a real press on it at its own plank's stop.
-      await evaluate(`${V}.select(null)`);
-      await evaluate(`${V}.current.goToScale(${V}.current.plankOf(${JSON.stringify(id)}), true)`);
-      await sleep(900);
-      const spot = await spotOf(id);
-      if (spot.id === id) await click(spot.x, spot.y, 900);
-      await settle();
-      const pressedOne = await twice(id);
-      ways[`${id} by a press at its stop`] = { ...pressedOne, pressed: spot.id, ok: pressedOne.ok && spot.id === id };
-    }
-    // By the address.
-    await open("lens=machines&entry=human&select=organelle:mitochondrion");
-    await settle();
-    ways["organelle:mitochondrion by the address"] = await twice("organelle:mitochondrion");
-    await open("lens=machines&entry=human&select=organelle:centriole");
-    await settle();
-    ways["organelle:centriole by the address"] = await twice("organelle:centriole");
-    const failing = Object.entries(ways).filter(([, way]) => !way.ok);
-    check(`every organelle of the shelf, chosen, stays drawn, at its stated size and inside the picture's free area, at once and three seconds later: by its name above the bench, by the List, by a press on it at its own plank's stop (and after its panel is closed), and by the address (${Object.keys(ways).length} ways)`, failing.length === 0, JSON.stringify(failing.length ? Object.fromEntries(failing) : Object.keys(ways)));
     // 6d. A group frames its tray (asked for on 20 November 2026): from the shelf's stop, a real press on a group's row of the legend (else
     // the card's Group) travels down and ends with that tray inside the picture's free area at the bench's scale; All groups, the bench.
     await evaluate(`${V}.select(null)`);

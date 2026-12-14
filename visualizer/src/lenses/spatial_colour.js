@@ -144,7 +144,7 @@ const oneByOne = (linear) => (values, width, valid, count, out, blank, member = 
  * reader's limit of bytes, its quantity's, which a range's note says and the legend repeats), and the legend names it.
  * A range counts where it has ends (hasEnds), whether its values were read or its index gave them.
  */
-export function scaleOf(track, ranges, { dark = false, palette = null, arms = [], member = null } = {}) {
+export function scaleOf(track, ranges, { dark = false, palette = null, arms = [], member = null, stops = null } = {}) {
   const counted = ranges.filter(hasEnds);
   const low = Math.min(...counted.map((range) => range.low)), high = Math.max(...counted.map((range) => range.high));
   const unit = unitOf(track), label = member ? `${track.label}: ${member.label}` : track.label;
@@ -198,7 +198,8 @@ export function scaleOf(track, ranges, { dark = false, palette = null, arms = []
       legend: { label, unit, gradient: ramp.css(), ticks: [{ at: 0, text: number(-most) }, { at: 0.5, text: "0" }, { at: 1, text: number(most) }], marks: [], said: [`Centred on zero${track.directed ? ": positive is the way each junction's arrow points" : ""}. Saved samples of ${many}: ${span}.`, behind, ...lacking].filter(Boolean).join(" ") },
     };
   }
-  const ramp = rgb(sequenceStops(palette, dark)), flat = high === low;
+  // A magnitude's ramp: the page's (--seq-0 to --seq-4), or the stops a drawing asks for (a field's water, WATER).
+  const ramp = rgb(stops ?? sequenceStops(palette, dark)), flat = high === low;
   const at = (value, out) => ramp.at(flat ? 0.5 : (value - low) / (high - low), out);
   return {
     kind: "sequential",

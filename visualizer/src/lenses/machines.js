@@ -31,7 +31,8 @@ import { organelleModels, simpleModel, placeModel, scaleFor, drawnSize, paintMod
 export const MACHINES_LOOK = { rich: true, filmic: true, exposure: 1.04, contact: true, reach: 0.5, shade: 0.55 };
 /** Each group's colour: a token of the page's palette (page.css), one for each thing the machines do. */
 // Each group's own colour, told apart in both themes: the three groups the dossiers brought take colours no other tray has.
-export const GROUP_HUE = { proteins: "bioRibosome", genes: "bioNucleus", dna: "bioGolgi", light: "bioChloroplast", atp: "bioFuel", ions: "bioIon", membranes: "bioEr", folding: "bioProtein", breaking: "bioSignal", moving: "bioMito", surface: "bioCell", tagging: "bioSignal", metabolism: "bioFuel", binding: "bioMembrane", redox: "bioWater", cleavage: "bioPump", traffic: "bioWound", unknown: "bioCyto" };
+// Dividing the cell (E. coli's FtsZ, 13 December 2026) shares traffic's colour: the two stand on no bench together.
+export const GROUP_HUE = { proteins: "bioRibosome", genes: "bioNucleus", dna: "bioGolgi", light: "bioChloroplast", atp: "bioFuel", ions: "bioIon", membranes: "bioEr", folding: "bioProtein", breaking: "bioSignal", moving: "bioMito", dividing: "bioWound", surface: "bioCell", tagging: "bioSignal", metabolism: "bioFuel", binding: "bioMembrane", redox: "bioWater", cleavage: "bioPump", traffic: "bioWound", unknown: "bioCyto" };
 /** What each role of a machine file's part wears (as its closer view, machine_view.js, dresses it). */
 const ROLE_HUE = { membrane: ["bioMembrane", 0.32, true], wall: ["ghost", 0.36, true], rotor: ["bioProtein", 1], stator: ["bioMito", 1], bearing: ["edge", 1], export: ["bioIon", 1], mark: ["fg", 1], swept: ["fg", 0.3, true], arrow: ["fg", 1] };
 const VIEW = { azimuth: 0.12, polar: 0.98 };
@@ -802,7 +803,7 @@ export class MachinesLens {
    * Where the file cannot be read, the ellipsoids stay and the panel says why.
    */
   async drawSurface(entry, built, surface) {
-    const found = await (this.surfaces ??= new Map()).get(surface.file) || (await loadShape(surface.file));
+    const found = await (this.surfaces ??= new Map()).get(surface.file) || (await loadShape(surface.file, { pack: this.catalogue.shapePack(surface.file) }));
     if (found.status === "found") this.surfaces.set(surface.file, found);
     if (this.built.get(entry.id) !== built || this.disposed) return; // chosen otherwise meanwhile
     if (found.status !== "found") {

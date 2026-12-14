@@ -1,32 +1,30 @@
-// The quick sweep's record of passes: a test that makes tracked files again from saved downloads ("the same bytes
-// every time") is skipped by `npm run test:quick` where a run with the same fingerprint of everything it rests on has
-// passed before. `npm test` never asks: there every such test runs, every time.
+// The record of the rebuilds' passes: a test that makes tracked files again from saved downloads ("the same bytes every
+// time") runs when anything it rests on changed since its last pass on this machine, and is skipped otherwise, saying so
+// in its own line. Under the release word (CELLS_TEST_RELEASE=1, what `npm run test:release` sets) every such test runs,
+// every time, and records its pass anew; so does CELLS_TEST_FORCE=1. The tests that check the tracked outputs themselves
+// are not rebuilds and run every time.
 //
-// What a fingerprint covers (coarse on purpose: too much costs one more run, too little is a false pass shared between
-// checkouts), read when the test runs, from contents and never from times:
-//   - every file under tools/ and under tests/lib/, and the test's own file (each by its path in the tree); every file
-//     under src/scene/, and every other file under src/ that a file under tools/ imports, with what it imports in turn
-//     (pageModules below);
-//   - every file under data/, the tracked folders the rebuilds read and compare against (a hand edit of an output
-//     runs the test again);
+// What a fingerprint covers, read when the test runs, from contents and never from times:
+//   - what the test file rests on, as the selection by change reads it (tools/lib/test_map.mjs): the test, the modules it
+//     imports, the files and folders it names (its expected outputs among them: a hand edit of an output runs it again),
+//     and the tools it starts, with what a Python tool imports and names; each file by its bytes, each folder by every
+//     file in it. A tool's module that imports one it computes is a miss; a module of the page that does takes all of
+//     src/; a Python tool that joins "src" to a name it computes is a miss;
 //   - the saved downloads the test reads: each folder's MANIFEST.json as it stands, the size of each file it lists
 //     (one it lists as not fetched, `ok: false`, and that is absent, as absent), and the name and size of each other
 //     file beside it; an evidence folder (spec.evidence) by its requests.json and the path and size of every file in
 //     it; a file named alone (spec.files) by its size;
 //   - node's version and the versions of the installed node packages (node_modules/.package-lock.json); python3's
-//     version and place, and the version of every library outside Python's own that a tool under tools/ imports;
+//     version and place, and the version of every library outside Python's own that a Python file it rests on imports;
 //   - each environment variable the test reads (spec.env), every PYTHON* variable, and CELLS_ENGINE_REPO with the
 //     revision of the checkout it names and what is uncommitted there.
-// A missing input (a folder, a manifest, a file a manifest lists as fetched, a library, the engine's checkout) is a
-// miss, never a pass: the test runs.
+// A missing input (a file it rests on, a folder, a manifest, a file a manifest lists as fetched, a library, the engine's
+// checkout) is a miss, never a pass: the test runs.
 //
 // The records are small files in CELLS_TEST_CACHE (out/test-cache under the checkout unless set), each written whole
 // and moved into place, so that several checkouts may share one folder. A record says which test, which fingerprint
 // and when; it holds no result but "passed". It is a cache of test results on one machine, never a statement about a
 // run, and is never tracked.
-//
-// Switched on by CELLS_TEST_QUICK=1 (what `npm run test:quick` sets) and never under `npm test`, whatever the shell
-// has exported. CELLS_TEST_FORCE=1 runs every such test (and records its pass anew).
 //
 // In a test, at the head of its body (the test takes its context, `t`):
 //   const { passedBefore } = await import("./lib/test_cache.mjs");
@@ -37,20 +35,20 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { mapAt } from "../../tools/lib/test_map.mjs";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const FORMAT = "cells.visualizer.test_pass@1";
-/** How a skip by the quick sweep starts its line: tests/lib/quick_summary.mjs counts the skips by it. */
-export const SKIP_MARK = "quick sweep:";
+export const FORMAT = "cells.visualizer.test_pass@2";
+/** How a rebuild's skip starts its line: tests/lib/quick_summary.mjs counts the skips by it. */
+export const SKIP_MARK = "rebuild skipped:";
 const SKIPPED_NAMES = new Set(["__pycache__", ".pytest_cache", ".DS_Store"]);
 
 /** Thrown where an input the fingerprint names is not there: the test runs. */
 export class Missing extends Error {}
 
-/** Whether the cache was asked for: CELLS_TEST_QUICK set, and not under `npm test`. */
+/** Whether the record of passes is read: always, but under the release word, where every rebuild runs. */
 export function asked(env = process.env) {
-  if (env.npm_lifecycle_event === "test") return false;
-  return Boolean(env.CELLS_TEST_QUICK) && env.CELLS_TEST_QUICK !== "0";
+  return !(Boolean(env.CELLS_TEST_RELEASE) && env.CELLS_TEST_RELEASE !== "0");
 }
 
 /** The folder the records are kept in. */
@@ -166,85 +164,23 @@ function evidenceOf(folder, lines) {
   walk(folder);
 }
 
-// ---------------------------------------------------------------- the page's modules the tools reach
-// A tool may run a module of the page (the scene's build reads src/scene/ through node, from 19 November 2026): every
-// file under src/scene/ is taken whole, and every other file under src/ that a file under tools/ imports, with what that
-// imports in turn, is found by reading the import lines. A tool's import whose target cannot be read from its line (a
-// computed one) is a miss; inside src/ such an import takes all of src/. A Python tool that names a folder of src/ by
-// its words ("src" / "scene", "src/ui/…") takes that folder whole; one that joins "src" to a name it computes is a miss.
+// A module's imports as its lines write them; one whose import names what it computes cannot be followed from its lines.
 const JS_IMPORT = /\b(?:import|export)\b[^;'"`]*?\bfrom\s*(["'])([^"'\n]+)\1|\bimport\s*(["'])([^"'\n]+)\3|\bimport\(\s*(["'])([^"'\n]+)\5\s*\)/g;
 const JS_COMPUTED = /\bimport\(\s*(?![\s"'])|\bimport\(\s*`/;
 const strip = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
 
-function filesUnder(folder, out = []) {
-  let entries = [];
-  try {
-    entries = readdirSync(folder, { withFileTypes: true });
-  } catch {
-    return out;
-  }
-  for (const entry of entries) {
-    if (SKIPPED_NAMES.has(entry.name) || entry.name.endsWith(".pyc")) continue;
-    const at = path.join(folder, entry.name);
-    if (entry.isDirectory()) filesUnder(at, out);
-    else out.push(at);
-  }
-  return out;
-}
-
-/** The files under src/ the tools reach: src/scene/ whole, and what tools/ imports from src/, through its own imports. */
-export function pageModules(root) {
-  const src = path.join(root, "src"), inSrc = (file) => file.startsWith(src + path.sep);
-  const reached = new Set(filesUnder(path.join(src, "scene")));
-  const folders = new Set();
-  let everything = false;
-  const queue = [];
-  const follow = (from, specifier) => {
-    if (!specifier.startsWith(".")) return; // a package (covered by its version) or node's own
-    const target = path.resolve(path.dirname(from), specifier.split("?")[0]);
-    if (!inSrc(target)) return;
-    if (!existsSync(target)) throw new Missing(`${path.relative(root, from)} imports ${specifier}, which is not there`);
-    if (!reached.has(target)) (reached.add(target), queue.push(target));
-  };
-  for (const file of filesUnder(path.join(root, "tools"))) {
-    if (/\.m?js$/.test(file)) {
-      const text = strip(readFileSync(file, "utf8"));
-      if (JS_COMPUTED.test(text)) throw new Missing(`${path.relative(root, file)} imports a module it computes, which cannot be read from its line`);
-      for (const match of text.matchAll(JS_IMPORT)) follow(file, match[2] || match[4] || match[6]);
-    } else if (file.endsWith(".py")) {
-      const text = readFileSync(file, "utf8");
-      for (const match of text.matchAll(/["']src["']\s*[,/]\s*([^\s,)]+)/g)) {
-        const named = match[1].match(/^["']([A-Za-z0-9_.-]+)["']/);
-        if (!named) throw new Missing(`${path.relative(root, file)} joins "src" to a name it computes`);
-        if (existsSync(path.join(src, named[1]))) folders.add(path.join(src, named[1]));
-      }
-      for (const match of text.matchAll(/["'`/]src\/([A-Za-z0-9_.-]+)/g)) if (existsSync(path.join(src, match[1]))) folders.add(path.join(src, match[1]));
-    }
-  }
-  while (queue.length) {
-    const file = queue.shift();
-    if (!/\.m?js$/.test(file)) continue;
-    const text = strip(readFileSync(file, "utf8"));
-    if (JS_COMPUTED.test(text)) everything = true;
-    for (const match of text.matchAll(JS_IMPORT)) follow(file, match[2] || match[4] || match[6]);
-  }
-  if (everything) folders.add(src);
-  for (const folder of folders) for (const file of statSync(folder).isDirectory() ? filesUnder(folder) : [folder]) reached.add(file);
-  return [...reached].sort();
-}
-
-/** python3's version and place, and the version of each library outside Python's own that a tool under tools/ imports. */
-function pythonOf(root, python = "python3") {
+/** python3's version and place, and the version of each library outside Python's own that the Python files `files` import. */
+function pythonOf(root, files, python = "python3") {
   // Every import a tool's text holds (a line of prose that reads like one only adds a name, and costs a run).
   const script = [
     "import ast, importlib.metadata as M, json, pathlib, re, sys",
     "tools = pathlib.Path(sys.argv[1])",
     "local = {p.stem for p in tools.rglob('*.py')} | {p.name for p in tools.rglob('*') if p.is_dir()}",
+    "files = [pathlib.Path(one) for one in json.loads(sys.argv[2])]",
     "FROM = re.compile(r'^[ \\t]*from[ \\t]+([A-Za-z_]\\w*)[\\w.]*[ \\t]+import\\b', re.M)",
     "IMPORT = re.compile(r'^[ \\t]*import[ \\t]+[^\\n]+', re.M)",
     "found = set()",
-    "for p in sorted(tools.rglob('*.py')):",
-    "    if '__pycache__' in p.parts: continue",
+    "for p in sorted(files):",
     "    text = p.read_text(encoding='utf-8', errors='replace')",
     "    found.update(FROM.findall(text))",
     "    for line in IMPORT.findall(text):",
@@ -260,7 +196,7 @@ function pythonOf(root, python = "python3") {
     "        except Exception: versions[n] = None",
     "print(json.dumps({'version': sys.version, 'executable': sys.executable, 'libraries': versions}))",
   ].join("\n");
-  const run = spawnSync(python, ["-I", "-c", script, path.join(root, "tools")], { encoding: "utf8" });
+  const run = spawnSync(python, ["-I", "-c", script, path.join(root, "tools"), JSON.stringify(files)], { encoding: "utf8" });
   if (run.status !== 0) throw new Missing(`python3 did not say its version (${(run.stderr || run.error?.message || "").trim().slice(0, 200)})`);
   const found = JSON.parse(run.stdout);
   const none = Object.entries(found.libraries).filter(([, version]) => version === null).map(([name]) => name);
@@ -288,12 +224,41 @@ function engineOf(env) {
  */
 export function fingerprint(spec, { root = ROOT, env = process.env, runtime = null, python = "python3" } = {}) {
   const lines = [];
-  tree(path.join(root, "tools"), root, lines, "tool");
-  tree(path.join(root, "tests", "lib"), root, lines, "helper");
-  tree(path.join(root, "data"), root, lines, "data");
-  for (const file of pageModules(root)) lines.push(`page\t${path.relative(root, file)}\t${sha(readFileSync(file))}`);
   if (!spec.file || !existsSync(spec.file)) throw new Missing(`the test's own file is not there (${spec.file})`);
-  lines.push(`test\t${path.relative(root, spec.file)}\t${sha(readFileSync(spec.file))}`);
+  const own = path.relative(root, spec.file).split(path.sep).join("/");
+  const rests = new Set(mapAt(root).testRestsOn(own)), pythons = [];
+  for (const one of [...rests].sort()) {
+    const at = path.join(root, one);
+    let stats;
+    try {
+      stats = statSync(at);
+    } catch {
+      throw new Missing(`${one}, which the test rests on, is not there`);
+    }
+    if (stats.isDirectory()) {
+      tree(at, root, lines, "rests");
+      continue;
+    }
+    const bytes = readFileSync(at);
+    lines.push(`rests\t${one}\t${sha(bytes)}`);
+    if (/\.m?js$/.test(one)) {
+      const text = strip(bytes.toString("utf8"));
+      if (JS_COMPUTED.test(text)) {
+        if (one.startsWith("tools/")) throw new Missing(`${one} imports a module it computes, which cannot be read from its line`);
+        if (one.startsWith("src/") && !rests.has("src")) (rests.add("src"), tree(path.join(root, "src"), root, lines, "rests"));
+      }
+      for (const match of text.matchAll(JS_IMPORT)) {
+        const specifier = match[2] || match[4] || match[6];
+        if (specifier.startsWith(".") && !existsSync(path.resolve(path.dirname(at), specifier.split("?")[0]))) throw new Missing(`${one} imports ${specifier}, which is not there`);
+      }
+    }
+    if (one.endsWith(".py")) {
+      pythons.push(at);
+      for (const match of bytes.toString("utf8").matchAll(/["']src["']\s*[,/]\s*([^\s,)]+)/g)) {
+        if (!/^["']([A-Za-z0-9_.-]+)["']/.test(match[1])) throw new Missing(`${one} joins "src" to a name it computes`);
+      }
+    }
+  }
   for (const pattern of spec.downloads || []) {
     const folders = expand(pattern).filter((folder) => existsSync(path.join(folder, "MANIFEST.json")));
     if (!folders.length) throw new Missing(`no saved downloads where ${pattern} points`);
@@ -320,7 +285,7 @@ export function fingerprint(spec, { root = ROOT, env = process.env, runtime = nu
     throw new Missing("node_modules/.package-lock.json is not there (the node packages are not installed)");
   }
   lines.push(`packages\t${packages}`);
-  lines.push(`runtime\t${JSON.stringify(runtime ? runtime() : { node: process.version, python: pythonOf(root, python) })}`);
+  lines.push(`runtime\t${JSON.stringify(runtime ? runtime() : { node: process.version, python: pythonOf(root, pythons, python) })}`);
   return { hash: sha(lines.join("\n")), lines };
 }
 
@@ -363,9 +328,9 @@ export function writeRecord(folder, id, hash, when = new Date()) {
 }
 
 /**
- * At the head of a rebuild test: true where the quick sweep skips it (it has said so, through `t.skip`, and the test
- * returns); false where it runs. Where the cache was asked for and the test runs, its pass is recorded when it ends
- * passed and nothing it rests on changed while it ran. Where the cache was not asked for, nothing is read or written.
+ * At the head of a rebuild test: true where it is skipped (it has said so, through `t.skip`, and the test returns); false
+ * where it runs. Where it runs, its pass is recorded when it ends passed and nothing it rests on changed while it ran.
+ * Under the release word nothing is read or written: it runs.
  * `options` (root, env, runtime, python) stand in for the checkout, the environment and the interpreters in a test.
  */
 export async function passedBefore(t, spec = {}, options = {}) {
@@ -391,7 +356,7 @@ export async function passedBefore(t, spec = {}, options = {}) {
   const force = Boolean(env.CELLS_TEST_FORCE) && env.CELLS_TEST_FORCE !== "0";
   const record = force ? null : readRecord(folder, id, first.hash);
   if (record) {
-    t.skip(`${SKIP_MARK} passed before on these same inputs (fingerprint ${first.hash.slice(0, 12)}, recorded ${record.when}); npm test runs it`);
+    t.skip(`${SKIP_MARK} passed before on these same inputs, its tool, what it reads and its outputs (fingerprint ${first.hash.slice(0, 12)}, recorded ${record.when}); npm run test:release runs it`);
     return true;
   }
   say(force ? "runs (CELLS_TEST_FORCE)" : `runs: no pass recorded on these inputs (fingerprint ${first.hash.slice(0, 12)})`);

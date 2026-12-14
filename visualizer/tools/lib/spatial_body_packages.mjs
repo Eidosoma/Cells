@@ -35,6 +35,9 @@
 //                      part 2 alone back to 0.75 s (one reversed while the others run); all back to 1 s; all standing still
 //                      to 1.25 s; all forwards again from there. (The fixture itself has bodies reversed while others run.)
 //                      Its drive's setting and its parts' state are the fixture's, unbound, as for rod-motors
+//   medium-boxed       medium-taxon, the medium given a see-through box as its own recorded shape, about its whole field's
+//                      grid and so about every body: a press and a hover meet each body inside it, the box only where
+//                      nothing else lies under the pointer, and the box under the pointer is outlined by its rim alone
 //   populations-posed  populations, with a pose track of its bodies (`poses`: each member's place, the fixture's own,
 //                      and a turn about the world's z by (k + 1)(n + 1)/5 of a half turn for member k at saved sample n
 //                      of its epoch, written with w below naught for each odd member) and a box of the population
@@ -61,6 +64,7 @@ export const BODY_VARIANTS = Object.freeze({
   "medium-displays": "bodies-in-medium",
   "rod-motors": "moving-rod",
   "medium-motors": "bodies-in-medium",
+  "medium-boxed": "bodies-in-medium",
   "populations-posed": "populations",
   "populations-pose-only": "populations",
 });
@@ -232,6 +236,13 @@ const EDITS = {
       return mediumMotor(b, k, time) * 2 * Math.PI * (4 + k) * (1 / 16);
     });
   },
+  "medium-boxed": (view) => {
+    view.body_models.forEach((model) => (model.taxon = 83333));
+    // The medium's own shape: a see-through box about its whole field's grid, every body inside it.
+    const grid = view.fields.find((field) => field.entity_id === "medium").epochs[0].grid, high = grid.low.map((low, k) => low + grid.shape[k] * grid.spacing[k]);
+    view.representations.push({ representation_id: "medium-box", entity_id: "medium", frame_id: "world", kind: "box", size: high.map((h, k) => h - grid.low[k]), position: high.map((h, k) => (h + grid.low[k]) / 2), see_through: true, origin: { kind: "simulated", provider_ref: "fixture", says: "Invented numbers: the walls of the chamber the medium fills." } });
+    if (!view.required_capabilities.includes("shape_forms@1")) view.required_capabilities.push("shape_forms@1");
+  },
   "populations-posed": (view, run, folder) => posed(view, run, folder),
   "populations-pose-only": (view, run, folder) => {
     posed(view, run, folder);
@@ -301,7 +312,7 @@ export function writeBodyPackages(root, fixtures, work, packages, names = Object
     if (!existsSync(unpacked)) {
       cpSync(path.join(fixtures, base), unpacked, { recursive: true });
       const manifest = editViews(unpacked, EDITS[name]);
-      if (name.startsWith("populations-pose") && !manifest.required_capabilities.includes("shape_forms@1")) manifest.required_capabilities.push("shape_forms@1");
+      if ((name.startsWith("populations-pose") || name === "medium-boxed") && !manifest.required_capabilities.includes("shape_forms@1")) manifest.required_capabilities.push("shape_forms@1");
       manifest.experiment = { ...manifest.experiment, id: `${manifest.experiment.id}-${name}`, title: `${manifest.experiment.title}: ${name} (a check's own package)` };
       writeJson(path.join(unpacked, MANIFEST), manifest);
     }

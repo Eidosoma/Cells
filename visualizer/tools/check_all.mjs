@@ -2,8 +2,15 @@
 // Runs every real-click check once, several at a time, and says what passed: the check that
 // stands before a publish, as one command.
 //
-//   node tools/check_all.mjs [--out DIR] [--jobs N] [--only PATTERN] [--limit MINUTES] [--list] [--suite FILE]
+//   node tools/check_all.mjs [--release] [--out DIR] [--jobs N] [--only PATTERN] [--limit MINUTES] [--list] [--suite FILE]
 //   node tools/check_all.mjs --spatial-rows DIR      (tools/references/spatial_rows.json written again from DIR's logs)
+//
+// Two sets (tools/lib/check_tiers.mjs). With no word, the routine set: what is run after a change and before a head leaves
+// the lane. With --release, the release set: every scenario and every row, before a release is staged. What only the
+// release set runs is declared where it stands: a scenario by `release` (with why) in the list below, a row by forRelease()
+// in its tool; each scenario is told its set (CELLS_CHECK_SET) and its name (CELLS_CHECK_SCENARIO), a row it leaves to the
+// release set is said in its log (`release  <row>`), and the summary names both. tests/check_all_list.test.mjs holds that
+// the release set is every scenario and the routine set the release set less those declared.
 //
 // Each scenario is one run of one of the check tools, with its own browser. A run takes
 // a place of the browser lock (tools/lib/browser_lock.mjs), so as many run at once as there
@@ -82,8 +89,8 @@ const SUITE = [
   ...Object.keys(PARTS).map((part) => ({ name: `spatial-${part}`, tool: "check_spatial.mjs", args: [pictures], env: { SPATIAL_PART: part, SPATIAL_PACKAGES: SPATIAL_PACKAGES }, minutes: PART_MINUTES[part] })),
   // The origin-of-life view on the map's page (tools/check_origin.mjs): wide in both themes, a phone, by address, and the pair of forms on a check-only scene.
   { name: "origin-main", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-main" }, minutes: 2 },
-  { name: "origin-dark", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-dark", THEME: "dark" }, minutes: 2 },
-  { name: "origin-short", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-short", WIDTH: "1040", HEIGHT: "640" }, minutes: 2 },
+  { name: "origin-dark", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-dark", THEME: "dark" }, minutes: 2, release: "its 40 rows are origin-main's at the same size, none reading a colour of the theme; the dark theme stays routine on origin-short, the view's tightest wide window" },
+  { name: "origin-short", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-short", WIDTH: "1040", HEIGHT: "640", THEME: "dark" }, minutes: 2 }, // dark since 13 December 2026: origin-dark's theme, routinely
   { name: "origin-phone", tool: "check_origin.mjs", args: [pictures], env: { CASE: "phone", NAME: "origin-phone" }, minutes: 2 },
   { name: "origin-vesicles", tool: "check_origin.mjs", args: [pictures], env: { CASE: "vesicle", NAME: "origin-vesicles" }, minutes: 1 },
   { name: "origin-vesicles-phone", tool: "check_origin.mjs", args: [pictures], env: { CASE: "vesicle", NAME: "origin-vesicles-phone", PHONE: "1", WIDTH: "390", HEIGHT: "844" }, minutes: 1 },
@@ -104,7 +111,7 @@ const SUITE = [
   { name: "cell-thalecress", tool: "check_input.mjs", env: { CHECK_ONLY: "cell", CHECK_SPECIES: "thalecress" }, minutes: 5 },
   { name: "cell-mouse", tool: "check_input.mjs", env: { CHECK_ONLY: "cell", CHECK_SPECIES: "mouse" }, minutes: 5 },
   { name: "look-look", tool: "check_look.mjs", args: ["look"], minutes: 5 },
-  flux("thalecress", { SPECIES: "thalecress" }, 5),
+  { ...flux("thalecress", { SPECIES: "thalecress" }, 5), release: "the same illustration path as flux-ecoli (a species with no run, schematic); the part it presses first (cap.water) is pressed by flux-syn3a-scale-cell; which parts a species allows is held by tests/flux.test.mjs" },
   flux("ecoli", { SPECIES: "ecoli" }, 5),
   // The junction network and a sweep's chart in the Experiments view, on check-only scenes (tools/check_junctions.mjs).
   { name: "junctions-network", tool: "check_junctions.mjs", args: [pictures], env: { CASE: "network", NAME: "junctions-network" }, minutes: 2 },
@@ -124,20 +131,20 @@ const SUITE = [
   // The export publishes what the landing's cards list, every experiment with a card: the case "with every experiment listed" (fetches-all) is this one since 18 November 2026.
   { name: "fetches", tool: "check_fetches.mjs", args: [pictures], env: { CASE: "listed", NAME: "fetches" }, minutes: 4 },
   // The Experiments tab's landing (tools/check_landing.mjs): at 1440 by 900, 1280 by 720, 400 by 860 and 360 by 780, each in both themes, and its cards' file held back, refused and given on "Try again".
-  { name: "landing-wide", tool: "check_landing.mjs", args: [pictures], env: { CASE: "wide", NAME: "landing-wide" }, minutes: 4 },
+  { name: "landing-wide", tool: "check_landing.mjs", args: [pictures], env: { CASE: "wide", NAME: "landing-wide" }, minutes: 4, release: "its size-free rows are landing-720's and landing-narrow's; 1280 by 720 is tighter in both directions, so its layout rows are kept for a release" },
   { name: "landing-720", tool: "check_landing.mjs", args: [pictures], env: { CASE: "720", NAME: "landing-720" }, minutes: 4 },
-  { name: "landing-phone", tool: "check_landing.mjs", args: [pictures], env: { CASE: "phone", NAME: "landing-phone" }, minutes: 4 },
+  { name: "landing-phone", tool: "check_landing.mjs", args: [pictures], env: { CASE: "phone", NAME: "landing-phone" }, minutes: 4, release: "its size-free rows are landing-720's and landing-narrow's; 360 by 780 is tighter in both directions (every recorded landing fault at a phone size failed there), so its layout rows are kept for a release" },
   { name: "landing-narrow", tool: "check_landing.mjs", args: [pictures], env: { CASE: "narrow", NAME: "landing-narrow" }, minutes: 4 },
   { name: "landing-retry", tool: "check_landing.mjs", args: [pictures], env: { CASE: "retry", NAME: "landing-retry" }, minutes: 1 },
   // The bacteria drawn to scale (17 November 2026): at the cell's stop and at the molecule stop, where the close-up's lanes take over.
-  flux("ecoli-scale-cell", { SPECIES: "ecoli", SIZE: "real", SCALE: "cell" }, 5),
+  { ...flux("ecoli-scale-cell", { SPECIES: "ecoli", SIZE: "real", SCALE: "cell" }, 5), release: "the bacterium to scale at the cell's stop runs routinely on Syn3A (flux-syn3a-scale-cell); E. coli stays at schematic and at the molecule stop" },
   flux("ecoli-scale-molecule", { SPECIES: "ecoli", SIZE: "real", SCALE: "molecule" }, 5),
   flux("syn3a-scale-cell", { SPECIES: "syn3a", SIZE: "real", SCALE: "cell" }, 5),
   flux("syn3a-scale-molecule", { SPECIES: "syn3a", SIZE: "real", SCALE: "molecule" }, 5),
   flux("moving", { MOVING: "1" }, 5),
   flux("light", {}),
-  flux("dark", { THEME: "dark" }),
-  flux("short", { WIDTH: "1040", HEIGHT: "640" }, 3),
+  { ...flux("dark", { THEME: "dark" }), release: "its 31 rows are flux-light's at the same size, none reading a colour of the theme; the dark theme stays routine on flux-short" },
+  flux("short", { WIDTH: "1040", HEIGHT: "640", THEME: "dark" }, 3), // dark since 13 December 2026: flux-dark's theme, routinely
   { name: "input-zoom", tool: "check_input.mjs", env: { CHECK_ONLY: "zoom" }, minutes: 3 },
   { name: "shelves-human", tool: "check_shelves.mjs", args: ["human"], minutes: 3 },
   { name: "input-atlas", tool: "check_input.mjs", env: { CHECK_ONLY: "atlas" }, minutes: 2 },
@@ -148,7 +155,7 @@ const SUITE = [
   { name: "look-views", tool: "check_look.mjs", args: ["views"], minutes: 2 },
   // `minutes` only orders the scenarios, the longest first; every scenario has the same limit (--limit, 40 minutes).
   // In software the three walks took 4.7 and 6.2 minutes beside other work (17 November 2026); on the card, 71 s.
-  { name: "look-loss", tool: "check_look.mjs", args: ["loss"], minutes: 6 },
+  { name: "look-loss", tool: "check_look.mjs", args: ["loss"], minutes: 6, release: "three walks of every view around a crashed graphics process (74 s); a lost context's recovery is held routinely by laws-main and origin-address" },
   // The Laws library (tools/check_laws.mjs): presses, keys, the card's search and Family, the Engine view's door and the way back, a lost context; the address, and what it leaves behind; a 360 px phone; no 3D.
   { name: "laws-main", tool: "check_laws.mjs", args: [pictures], env: { CASE: "main", NAME: "laws-main" }, minutes: 3 },
   { name: "laws-atlas", tool: "check_laws.mjs", args: [pictures], env: { CASE: "atlas" }, minutes: 1 },
@@ -159,7 +166,7 @@ const SUITE = [
   { name: "laws-gone", tool: "check_laws.mjs", args: [pictures], env: { CASE: "gone", NAME: "laws-gone" }, minutes: 1 },
   // The Machines tab (tools/check_catalogue.mjs): wide in both themes, a phone, by address, with no 3D, and the six tabs' row on phones.
   { name: "catalogue-main", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "main", NAME: "catalogue-main" }, minutes: 2 },
-  { name: "catalogue-dark", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "main", NAME: "catalogue-dark", THEME: "dark" }, minutes: 2 },
+  { name: "catalogue-dark", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "main", NAME: "catalogue-dark", THEME: "dark" }, minutes: 2, release: "its rows are catalogue-main's at the same size; the dark theme on Machines stays routine in catalogue-shape-360 and catalogue-benches-360; its one row that reads the theme (the ribosome's two shades) is kept for a release" },
   { name: "catalogue-phone", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "phone", NAME: "catalogue-phone" }, minutes: 1 },
   { name: "catalogue-address", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "address", NAME: "catalogue-address" }, minutes: 2 },
   { name: "catalogue-text", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "text", NAME: "catalogue-text" }, minutes: 1 },
@@ -172,16 +179,16 @@ const SUITE = [
   { name: "catalogue-human-phone", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "human", NAME: "catalogue-human-phone", WIDTH: "390", HEIGHT: "844" }, minutes: 2 },
   // The Shape level on E. coli's machines: wide, at 1280 by 720 in the dark, and on phones of 400 and 360 px.
   { name: "catalogue-shape", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "shape", NAME: "catalogue-shape", WIDTH: "1440", HEIGHT: "900" }, minutes: 2 },
-  { name: "catalogue-shape-720", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "shape", NAME: "catalogue-shape-720", WIDTH: "1280", HEIGHT: "720", THEME: "dark" }, minutes: 2 },
-  { name: "catalogue-shape-phone", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "shape", NAME: "catalogue-shape-phone", WIDTH: "400", HEIGHT: "844" }, minutes: 2 },
+  { name: "catalogue-shape-720", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "shape", NAME: "catalogue-shape-720", WIDTH: "1280", HEIGHT: "720", THEME: "dark" }, minutes: 2, release: "its counts, words and ceiling are catalogue-shape's; its two layout rows lie between 1440 and 360, which stay" },
+  { name: "catalogue-shape-phone", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "shape", NAME: "catalogue-shape-phone", WIDTH: "400", HEIGHT: "844" }, minutes: 2, release: "its counts, words and ceiling are catalogue-shape's; its two layout rows lie between 1440 and 360, which stay" },
   { name: "catalogue-shape-360", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "shape", NAME: "catalogue-shape-360", WIDTH: "360", HEIGHT: "780", THEME: "dark" }, minutes: 2 },
   { name: "catalogue-vault", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "vault", NAME: "catalogue-vault", WIDTH: "1440", HEIGHT: "900" }, minutes: 4 },
   { name: "catalogue-vault-phone", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "vault", NAME: "catalogue-vault-phone", WIDTH: "400", HEIGHT: "844" }, minutes: 4 },
-  { name: "catalogue-human-720", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "human", NAME: "catalogue-human-720", WIDTH: "1280", HEIGHT: "720" }, minutes: 2 },
+  { name: "catalogue-human-720", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "human", NAME: "catalogue-human-720", WIDTH: "1280", HEIGHT: "720" }, minutes: 2, release: "its rows are catalogue-human's (1400 by 900) and catalogue-human-phone's; its one size row (no tray cut at the edge at 1280 by 720) is kept for a release" },
   // The benches read beside the page (the planarian's by family, the thale cress's with its machines of light, one that cannot be read).
   { name: "catalogue-benches", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "benches", NAME: "catalogue-benches", WIDTH: "1440", HEIGHT: "900" }, minutes: 3 },
-  { name: "catalogue-benches-720", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "benches", NAME: "catalogue-benches-720", WIDTH: "1280", HEIGHT: "720", THEME: "dark" }, minutes: 3 },
-  { name: "catalogue-benches-phone", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "benches", NAME: "catalogue-benches-phone", WIDTH: "400", HEIGHT: "844" }, minutes: 3 },
+  { name: "catalogue-benches-720", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "benches", NAME: "catalogue-benches-720", WIDTH: "1280", HEIGHT: "720", THEME: "dark" }, minutes: 3, release: "its server counts and bench data are catalogue-benches's; its cold addresses and held benches lie between 1440 and 360, which stay" },
+  { name: "catalogue-benches-phone", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "benches", NAME: "catalogue-benches-phone", WIDTH: "400", HEIGHT: "844" }, minutes: 3, release: "its server counts and bench data are catalogue-benches's; its cold addresses and held benches lie between 1440 and 360, which stay" },
   { name: "catalogue-benches-360", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "benches", NAME: "catalogue-benches-360", WIDTH: "360", HEIGHT: "780", THEME: "dark" }, minutes: 3 },
   // The shelf of organelles behind the human's bench and the scale rail between them (wide, at 1280 by 720, and on phones of 390 and 360 px).
   { name: "catalogue-shelf", tool: "check_catalogue.mjs", args: [pictures], env: { CASE: "shelf", NAME: "catalogue-shelf", WIDTH: "1440", HEIGHT: "900" }, minutes: 3 },
@@ -231,9 +238,11 @@ if (args.includes("--spatial-rows")) {
 }
 const MADE = value("--suite") ? JSON.parse(readFileSync(path.resolve(value("--suite")), "utf8")) : null;
 const only = value("--only") ? new RegExp(value("--only")) : null;
-const chosen = (MADE || SUITE).filter((item) => !only || only.test(item.name));
+// The set: the routine set unless --release; a made-up suite (--suite) is run whole.
+const RELEASE = args.includes("--release") || Boolean(MADE);
+const chosen = (MADE || SUITE).filter((item) => (!only || only.test(item.name)) && (RELEASE || !item.release));
 if (args.includes("--list")) {
-  for (const item of chosen) console.log(`${item.name}${item.alone ? "  [alone, after the others]" : ""}  (${item.tool}${item.args?.length ? " " + item.args.map((word) => path.relative(ROOT, word) || word).join(" ") : ""}${Object.keys(item.env || {}).length ? "; " + Object.entries(item.env).map(([key, word]) => `${key}=${word}`).join(" ") : ""})`);
+  for (const item of chosen) console.log(`${item.name}${item.alone ? "  [alone, after the others]" : ""}${item.release ? "  [release only]" : ""}  (${item.tool}${item.args?.length ? " " + item.args.map((word) => path.relative(ROOT, word) || word).join(" ") : ""}${Object.keys(item.env || {}).length ? "; " + Object.entries(item.env).map(([key, word]) => `${key}=${word}`).join(" ") : ""})`);
   process.exit(0);
 }
 if (!chosen.length) {
@@ -288,7 +297,7 @@ if (chosen.some((item) => item.env?.SPATIAL_PACKAGES)) {
 }
 const slots = places().length;
 const jobs = Math.max(1, Math.min(Number(value("--jobs", slots)) || slots, slots));
-console.log(`${chosen.length} scenarios on ${revision ?? "an unknown revision"}${dirty ? " (with uncommitted changes)" : ""}, ${jobs} at a time; logs in ${path.relative(process.cwd(), out) || "."}`);
+console.log(`${chosen.length} scenarios on ${revision ?? "an unknown revision"}${dirty ? " (with uncommitted changes)" : ""}, ${jobs} at a time, the ${RELEASE ? "release" : "routine"} set; logs in ${path.relative(process.cwd(), out) || "."}`);
 
 // ---------------------------------------------------------------- the scenarios, a few at a time
 const began = Date.now();
@@ -307,7 +316,7 @@ function run(item, attempt = 1) {
     const stream = createWriteStream(log);
     const started = Date.now();
     // In a group of its own, so that a scenario over its time is stopped with the Chrome it started.
-    const env = { ...process.env, ...(item.env || {}) };
+    const env = { ...process.env, ...(item.env || {}), CELLS_CHECK_SET: RELEASE ? "release" : "routine", CELLS_CHECK_SCENARIO: item.name };
     delete env.CELLS_MEASURES; // set only here, never left over from the shell
     if (BESIDE && !item.alone && !item.sent) env.CELLS_MEASURES = "beside";
     const child = spawn(process.execPath, [path.resolve(ROOT, "tools", item.tool), ...(item.args || [])], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
@@ -350,6 +359,8 @@ function run(item, attempt = 1) {
         beside: env.CELLS_MEASURES === "beside",
         // Each bound on time the scenario held (tools/lib/measures.mjs): its value, unit and bound, and whether it stood within.
         measures: measuresIn(text),
+        // The rows it left to the release set (tools/lib/check_tiers.mjs, forRelease).
+        for_release: [...text.matchAll(/^release  (.*?): kept for the release check/gm)].map((match) => match[1]),
       });
     });
   });
@@ -437,10 +448,17 @@ const summary = {
   sent_alone: list.filter((result) => result.sent_alone).map((result) => ({ name: result.name, passed: good(result), measures: result.both })),
   checks: { passed: list.reduce((sum, result) => sum + (result.passed || 0), 0), of: list.reduce((sum, result) => sum + (result.checks || 0), 0) },
   spatial_rows: spatialRows,
+  // The set run, and what it left to the release set: scenarios (of those --only chose) and rows.
+  set: RELEASE ? "release" : "routine",
+  for_release: {
+    scenarios: RELEASE ? [] : (MADE || SUITE).filter((item) => item.release && (!only || only.test(item.name))).map((item) => item.name),
+    rows: list.flatMap((result) => (result.for_release || []).map((row) => `${result.name}: ${row}`)),
+  },
 };
 await writeFile(path.join(out, "summary.json"), JSON.stringify(summary, null, 1) + "\n");
 const minutes = (summary.seconds / 60).toFixed(1);
 if (bad.length) console.log(`${bad.length} of ${list.length} scenarios did not pass (${bad.map((result) => result.name).join(", ")}); ${summary.checks.passed} of ${summary.checks.of} checks passed; ${minutes} minutes`);
 else if (summary.skipped.length) console.log(`${summary.passed} scenarios passed and ${summary.skipped.length} skipped (${summary.skipped.join(", ")}): ${summary.checks.passed} of ${summary.checks.of} checks; ${minutes} minutes`);
 else console.log(`all ${list.length} scenarios passed: ${summary.checks.passed} of ${summary.checks.of} checks; ${minutes} minutes`);
+if (!RELEASE && (summary.for_release.scenarios.length || summary.for_release.rows.length)) console.log(`kept for the release check (--release): ${[...summary.for_release.scenarios, ...summary.for_release.rows].join("; ")}`);
 process.exit(bad.length || (spatialRows && !spatialRows.held) ? 1 : 0);

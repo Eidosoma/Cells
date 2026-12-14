@@ -2,7 +2,7 @@
 // The site's own release of the viewer (docs/HOSTING_AND_API.md, sections 9 and 10), made from the folder staged for the
 // artifact (tools/stage_publish.py), which it only reads. One build, two targets: the artifact's page stays as it is.
 //
-//   node tools/stage_site.mjs --staged out/publish-v49 --site SITE --id v49 (--packages DIR | --no-packages) [--compress] [--files LIST] [--date YYYY-MM-DD] [--viewer-commit SHA]
+//   node tools/stage_site.mjs --staged out/publish-v49 --site SITE --id v49 (--packages DIR | --no-packages) [--compress [--compress-cache DIR]] [--files LIST] [--date YYYY-MM-DD] [--viewer-commit SHA]
 //   node tools/stage_site.mjs --site SITE --id v49 --release     the pointer (SITE/index.html) is moved to that release
 //   node tools/stage_site.mjs --site SITE --id v49 --unlisted    the unlisted page's pointer (SITE/.unlisted.html) is moved to it
 //   node tools/stage_site.mjs --site SITE --retain 3 [--remove]  the releases beyond the newest three, never the pointer's
@@ -53,7 +53,9 @@
 //   release.json  what the release is (cells.visualizer.release@1): every file with its bytes, SHA-256 and, for JSON, the
 //                 format it names; no path of this machine.
 //   --compress    a .br and a .gz copy beside each HTML, JSON, JavaScript and CSS file and each package's binary resource,
-//                 where it is smaller, for a server to send as they are.
+//                 where it is smaller, for a server to send as they are. --compress-cache DIR keeps each file's copies
+//                 there by its SHA-256 and the compressors' settings (COMPRESSION), so that a file whose bytes were
+//                 compressed before takes its copies from there, each unpacked first and held to the file's bytes.
 // --viewer-commit SHA: where the staging runs in a clean tree that is no repository (made by `git archive` of a commit), the
 // commit it was made from, which release.json then records (clean, by how the tree was made). In a checkout it must be the
 // checkout's own commit, or the staging is refused.
@@ -73,7 +75,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
-import { ROOT, wrap } from "./lib/build_page.mjs";
+import { ROOT, SHAPE_PACK, wrap } from "./lib/build_page.mjs";
 import { changedLines } from "./lib/git_state.mjs";
 import { PACKAGES_FOLDER, PACKAGE_CAP_BYTES, PACKAGE_LIST, RELEASE_PACKAGES_CAP_BYTES, readPackageList, sitePackages } from "./lib/site_packages.mjs";
 import { listPackages } from "./serve.mjs";
@@ -121,7 +123,9 @@ const PUBLISHED = [
   /^runs\/[a-z0-9][a-z0-9._-]*\.json$/,
   /^proteins\/[a-z0-9][a-z0-9_-]*\/(?:shelves|names|members-\d+|unit-evidence)\.json$/,
   /^machines\/[a-z0-9][a-z0-9_-]*\.[a-z0-9][a-z0-9_-]*\.json$/,
-  /^shapes\/[a-z0-9][a-z0-9_-]*\.[a-z0-9][a-z0-9_-]*\.json$/,
+  // The machines' shapes, in the packs the export publishes them in (lib/build_page.mjs, shapePacks), and not one file a
+  // machine: those are the tree's, and no export since 13 December 2026 publishes them.
+  SHAPE_PACK,
   /^catalogue\/[a-z0-9][a-z0-9_-]*\.json$/,
   /^models\/[a-z0-9-]+\/[a-z0-9_.-]+\.json$/,
   /^cards\.json$/,
@@ -629,13 +633,52 @@ export async function verifyRelease(folder) {
   return problems;
 }
 
+/** Whether a file is compressed as text (brotli's text mode) or as anything else. */
+const textMode = (name) => name.endsWith(".json") || name.endsWith(".html") || name.endsWith(".css") || name.endsWith(".js");
+/**
+ * The settings compressed copies are made with, and the compressors that make them (Node's own zlib and brotli, by
+ * version): a copy kept in a cache of compressed copies is used only under the same.
+ */
+export const COMPRESSION = JSON.stringify({ gzip: { level: 9 }, brotli: { quality: 11, size_hint: "the file's bytes", mode: "text for .json, .html, .css, .js; generic else" }, zlib: process.versions.zlib, brotli: process.versions.brotli });
+
 /** Compressed copies of `bytes`: gzip at level 9, brotli at quality 11, each kept only where it is smaller. */
-async function compressed(bytes, name) {
+async function compressedAnew(bytes, name) {
   const gzip = await promisify(zlib.gzip)(bytes, { level: 9 });
   const brotli = await promisify(zlib.brotliCompress)(bytes, {
-    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length, [zlib.constants.BROTLI_PARAM_MODE]: name.endsWith(".json") || name.endsWith(".html") || name.endsWith(".css") || name.endsWith(".js") ? zlib.constants.BROTLI_MODE_TEXT : zlib.constants.BROTLI_MODE_GENERIC },
+    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length, [zlib.constants.BROTLI_PARAM_MODE]: textMode(name) ? zlib.constants.BROTLI_MODE_TEXT : zlib.constants.BROTLI_MODE_GENERIC },
   });
   return { gz: gzip.length < bytes.length ? gzip : null, br: brotli.length < bytes.length ? brotli : null };
+}
+
+/**
+ * Compressed copies of `bytes` (as compressedAnew makes them), from `cache` where it keeps them: a folder the caller
+ * names, holding each file's copies once made, by the file's SHA-256, its mode and the settings (COMPRESSION), so that
+ * a file whose bytes were compressed before is not compressed again. A kept copy is used only where it unpacks to the
+ * file's own bytes (each is unpacked and its digest held); anything else is made anew and kept in its place. Returns
+ * { gz, br, kept }.
+ */
+async function compressed(bytes, name, cache = null) {
+  if (!cache) return { ...(await compressedAnew(bytes, name)), kept: false };
+  const digest = sha256(bytes), mode = textMode(name) ? "text" : "generic";
+  const place = path.join(cache, sha256(COMPRESSION).slice(0, 16), digest.slice(0, 2), `${digest}.${mode}`);
+  const keptOf = async (kind) => {
+    if (existsSync(`${place}.${kind}.none`)) return { found: true, copy: null };
+    if (!existsSync(`${place}.${kind}`)) return { found: false };
+    const copy = await readFile(`${place}.${kind}`);
+    const unpacked = await promisify(kind === "gz" ? zlib.gunzip : zlib.brotliDecompress)(copy).catch(() => null);
+    return unpacked && unpacked.length === bytes.length && sha256(unpacked) === digest && copy.length < bytes.length ? { found: true, copy } : { found: false };
+  };
+  const [gz, br] = [await keptOf("gz"), await keptOf("br")];
+  if (gz.found && br.found) return { gz: gz.copy, br: br.copy, kept: true };
+  const made = await compressedAnew(bytes, name);
+  await mkdir(path.dirname(place), { recursive: true });
+  for (const kind of ["gz", "br"]) {
+    const writing = `${place}.${kind}.writing-${process.pid}`;
+    await writeFile(writing, made[kind] ?? "");
+    await rm(`${place}.${kind}${made[kind] ? ".none" : ""}`, { force: true });
+    await rename(writing, made[kind] ? `${place}.${kind}` : `${place}.${kind}.none`);
+  }
+  return { ...made, kept: false };
 }
 
 /** Run `work` over `items`, `width` at a time. */
@@ -649,7 +692,7 @@ async function pool(items, width, work) {
 const megabytes = (bytes) => `${(bytes / 1e6).toFixed(2)} MB`;
 
 /** Stage one release; returns what it wrote. */
-export async function stageRelease({ staged, site, id, compress = false, files: listPath = null, date = new Date().toISOString().slice(0, 10), three = path.join(ROOT, "node_modules", "three"), fonts = path.join(ROOT, "vendor", "fonts"), share: sharePaths = {}, packages = null, packageList = PACKAGE_LIST, packageCap = PACKAGE_CAP_BYTES, packagesCap = RELEASE_PACKAGES_CAP_BYTES, python = "python3", viewerCommit = null, log = console.log }) {
+export async function stageRelease({ staged, site, id, compress = false, compressCache = null, files: listPath = null, date = new Date().toISOString().slice(0, 10), three = path.join(ROOT, "node_modules", "three"), fonts = path.join(ROOT, "vendor", "fonts"), share: sharePaths = {}, packages = null, packageList = PACKAGE_LIST, packageCap = PACKAGE_CAP_BYTES, packagesCap = RELEASE_PACKAGES_CAP_BYTES, python = "python3", viewerCommit = null, log = console.log }) {
   if (!ID.test(id || "")) fail(`a release's id is a short name of small letters, digits, dots and dashes (v49), not ${JSON.stringify(id)}`);
   // The viewer's commit the release records: the checkout's own, or the one a clean tree with no repository was made from.
   const viewerHere = viewerState();
@@ -787,8 +830,11 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
     if (compress) {
       const began = Date.now();
       const worth = entries.filter((entry) => COMPRESSIBLE.test(entry.path));
+      let keptCount = 0;
+      if (compressCache) await mkdir(compressCache, { recursive: true });
       await pool(worth, Math.max(1, Math.min(4, os.availableParallelism?.() || 4)), async (entry) => {
-        const made = await compressed(await readFile(path.join(writing, entry.path)), entry.path);
+        const made = await compressed(await readFile(path.join(writing, entry.path)), entry.path, compressCache);
+        if (made.kept) keptCount += 1;
         for (const kind of ["br", "gz"]) {
           if (!made[kind]) continue;
           await put(`${entry.path}.${kind}`, made[kind]);
@@ -796,7 +842,7 @@ export async function stageRelease({ staged, site, id, compress = false, files: 
           added[kind] += made[kind].length;
         }
       });
-      log(`compressed copies beside ${worth.length} files: brotli ${megabytes(added.br)}, gzip ${megabytes(added.gz)} more on disk (${((Date.now() - began) / 1000).toFixed(0)} s)`);
+      log(`compressed copies beside ${worth.length} files: brotli ${megabytes(added.br)}, gzip ${megabytes(added.gz)} more on disk (${((Date.now() - began) / 1000).toFixed(0)} s${compressCache ? `; ${keptCount} files' copies kept from an earlier staging, ${worth.length - keptCount} compressed` : ""})`);
     }
     const scene = sceneOf(content);
     const record = {
@@ -988,6 +1034,7 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
       if (!value("--staged")) fail("--staged names the folder staged for the artifact (tools/stage_publish.py)");
       // The packages: the folder tools/make_site_packages.mjs made, or none, said either way where the list names some.
       if (value("--packages") && args.includes("--no-packages")) fail("--packages and --no-packages say two things: give one");
+      if (value("--compress-cache") && !args.includes("--compress")) fail("--compress-cache keeps the compressed copies of --compress: give --compress with it");
       const listPathGiven = value("--package-list") ? path.resolve(value("--package-list")) : PACKAGE_LIST;
       if (!value("--packages") && !args.includes("--no-packages") && readPackageList(listPathGiven).packages.length) fail("the site's list names replay packages: give --packages DIR (the folder tools/make_site_packages.mjs made), or --no-packages for a release that carries none");
       await stageRelease({
@@ -997,6 +1044,7 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
         site: path.resolve(site),
         id: value("--id"),
         compress: args.includes("--compress"),
+        compressCache: value("--compress-cache") ? path.resolve(value("--compress-cache")) : null,
         files: value("--files") ? path.resolve(value("--files")) : null,
         date: value("--date") || undefined,
         three: value("--three") ? path.resolve(value("--three")) : undefined,

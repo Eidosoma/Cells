@@ -12,7 +12,7 @@ const NOTE_FIRST = 4;
 class CellsLegend extends HTMLElement {
   /**
    * title    the block's name, shown on the toggle of a narrow screen
-   * items    [{ id, label, description, count, swatch }]
+   * items    [{ id, label, description, count, swatch, held }] (`held`: a key a wide window's column keeps in view at its foot)
    * isolate  the id shown alone, or null
    * filter   { title, unit, items: [{ id, label, title, count }], active, folded } or null; folded: the block
    *          starts closed under its title, to leave room (it opens on a press, or while it filters)
@@ -115,7 +115,9 @@ class CellsLegend extends HTMLElement {
         item.passive ? "div" : "button",
         {
           // A key with no count (a model system's view, src/ui/entry_views.js) is neither empty nor counted.
-          class: "legend-item" + (!item.passive && isolate === item.id ? " is-on" : "") + (item.count || item.count === undefined ? "" : " is-empty"),
+          // A key held in view (`held`: one that says what of the picture is an illustration) stands pinned with the colour bar at the
+          // foot of a wide window's column (styles.js, .cards-left).
+          class: "legend-item" + (!item.passive && isolate === item.id ? " is-on" : "") + (item.count || item.count === undefined ? "" : " is-empty") + (item.held ? " is-held" : "") + (item.held === "said" ? " is-said" : ""),
           type: item.passive ? null : "button",
           title: item.description,
           "aria-pressed": item.passive ? null : String(isolate === item.id),
@@ -126,7 +128,9 @@ class CellsLegend extends HTMLElement {
         item.count === undefined ? null : h("span", { class: "legend-count" }, String(item.count))
       )
     );
-    const body = h("div", { class: "legend-body" }, lead ? h("p", { class: "legend-lead" }, lead) : null, chooser, chooser ? h("p", { class: "legend-title legend-colour-title" }, title) : null, scale ? this.scale(scale) : null, ...scales.map((more) => h("div", { class: "legend-scale-more-block" }, this.scale(more))), rows);
+    // The colour bar's block (its title, the line of what the picture is now, the bar, its ends and words) in one element: in
+    // a wide window's column it stands pinned at the column's foot while the rest of the legend scrolls (styles.js, .cards-left).
+    const body = h("div", { class: "legend-body" }, lead ? h("p", { class: "legend-lead" }, lead) : null, chooser, chooser ? h("p", { class: "legend-title legend-colour-title" }, title) : null, ...(scale ? this.scaleBlock(scale) : []), ...scales.map((more) => h("div", { class: "legend-scale-more-block" }, this.scale(more))), rows);
     if (layers?.rows?.length || layers?.cannot?.length) {
       const block = this.layers(layers);
       if (layersFirst) body.prepend(block);
@@ -185,13 +189,15 @@ class CellsLegend extends HTMLElement {
     }
     // A note that carries an example's words (`example`, the view's mark) stays in the legend's view, at its foot, however
     // long the keys above it run (styles.js .legend-note.is-marked): the mark is never below the legend's fold. A list of
-    // notes (an array) is drawn as its own lines and is not marked.
+    // notes (an array) is drawn as its own lines and is not marked. In a wide window's column it is held at the foot
+    // (`is-held`) unless its view says it need not be (`held: false`: the spatial replay's note of words that stand in view
+    // elsewhere, spatial_legend.js).
     const marked = Boolean(example && typeof note?.text === "string" && note.text.includes(example));
     // A view's further words beside a paragraph (`note.more`) stand above the note and scroll with the keys: only the
     // note itself stays in view. (Its class is `legend-note-rest`: `legend-note-more` is the disclosure of a list of notes.)
     const rest = typeof note?.text === "string" && note.more ? note.more : null;
     if (rest && !(folded && lines.length)) body.append(h("p", { class: "legend-note legend-note-plain legend-note-rest" }, rest));
-    if (note && !(folded && lines.length)) body.append(Array.isArray(note.text) ? this.notes(note) : h("p", { class: `${note.swatch ? "legend-note" : "legend-note legend-note-plain"}${marked ? " is-marked" : ""}` }, note.swatch ? statusSwatch(note.swatch) : null, note.text));
+    if (note && !(folded && lines.length)) body.append(Array.isArray(note.text) ? this.notes(note) : h("p", { class: `${note.swatch ? "legend-note" : "legend-note legend-note-plain"}${marked ? " is-marked" : ""}${marked && note.held !== false ? " is-held" : ""}` }, note.swatch ? statusSwatch(note.swatch) : null, note.text));
     else if (note) body.querySelector(".legend-keys")?.append(...[].concat(note.text, rest ?? []).map((text) => h("p", { class: "legend-key legend-key-note" }, text)));
     this.append(
       h(
@@ -217,6 +223,16 @@ CellsLegend.prototype.notes = function ({ swatch, text }) {
   const shown = text.length > NOTE_LINES ? text.slice(0, NOTE_FIRST) : text, rest = text.slice(shown.length);
   const more = rest.length ? h("details", { class: "legend-note-more", open: this.notesOpen === true, ontoggle: () => (this.notesOpen = more.open) }, h("summary", {}, `${rest.length} more notes`), h("div", { class: "legend-note-lines" }, rest.map(line))) : null;
   return h("div", { class: swatch ? "legend-note" : "legend-note legend-note-plain" }, swatch ? statusSwatch(swatch) : null, h("div", { class: "legend-note-lines" }, shown.map(line), more));
+};
+
+/**
+ * The main scale: its title, the line of what the picture is now, the colours and their ends in one block (`legend-scale-block`,
+ * which a wide window's column pins at its foot: styles.js, .cards-left), and its marks and words after it.
+ */
+CellsLegend.prototype.scaleBlock = function (scale) {
+  const nodes = this.scale(scale), held = /^(legend-scale-title|legend-scale-status|ramp|ramp-ticks|ramp-steps)$/;
+  const first = nodes.filter((node) => held.test(node.className)), rest = nodes.filter((node) => !held.test(node.className));
+  return [h("div", { class: "legend-scale-block" }, first), ...rest];
 };
 
 /** The ramp of a magnitude: the colours, the limits in the shown unit, and any marked value. */

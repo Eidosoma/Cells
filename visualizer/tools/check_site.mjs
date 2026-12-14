@@ -33,8 +33,13 @@
 //     reached by a Tab press; once the page has drawn, cover and text are both put away. Where less motion is asked for
 //     the ring does not turn. On a line slow enough that the page cannot draw in COVER_WAIT seconds, the cover lets the
 //     About words through at that time (its links pressed and reached), and when the page then draws, both are put away.
+//     Each look is taken by the page itself at that time of its own clock (a script given to the browser for each new
+//     document sets the page's own timers), so that the way from here to the page, slow under load, does not move it;
+//     a look the page itself took late, past its row's window, is taken again once on a new load, and the rows are held to
+//     that load by the same rule. Planted, caught: the cover taken away as it stands fails the rule at both looks.
 //     Pictures of each look go to DIR/pictures (the root page also on a phone of 360 px, and with script off).
 //     --no-pictures keeps every check and clock threshold when a software screenshot stalls the next sample.
+//     --rows cover runs the cover's rows alone (and what the site says of itself), for a change to them.
 //   - the root files, served as --release will put them at the root (the release's own, before the pointer moves):
 //     robots.txt lets every reader read everything and never closes /r/, and names the sitemap; the sitemap lists the
 //     root; llms.txt names the release's files, its cards, the contracts and the source.
@@ -106,6 +111,14 @@ const CREDIT = JSON.parse(await readFile(path.join(ROOT, "data", "site", "about.
 const args = process.argv.slice(2);
 const savePictures = !args.includes("--no-pictures");
 const value = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+// --rows cover: the cover's rows alone (with what the site says of itself, which needs no browser), for a change to them
+// to be held without the whole check; the site's check is every row, as before, unless it is given.
+const ROWS = value("--rows", null);
+if (ROWS !== null && ROWS !== "cover") {
+  console.error(`--rows names the rows run alone: cover (not ${JSON.stringify(ROWS)})`);
+  process.exit(2);
+}
+const everyRow = ROWS === null;
 const SITE_DIR = value("--site") ? path.resolve(value("--site")) : null;
 if (!SITE_DIR || !existsSync(path.join(SITE_DIR, "r"))) {
   console.error("usage: node tools/check_site.mjs --site SITE [--id ID] [--out DIR]  (SITE holds r/<id>/, and index.html once a pointer is moved)");
@@ -197,6 +210,12 @@ const began = Date.now();
 
 // ---------------------------------------------------------------- the site, served as a plain file server serves it
 const asked = [];
+// What the check's interception holds: each request it let through to the site's own server, until the server has it or the
+// browser says it failed (tools/check_site.mjs, before each package's visit: none held, then the server's list is cleared).
+const holding = new Map(); // the interception's request id -> { path, network: the network's id }
+const answered = (pathname) => {
+  for (const [id, held] of holding) if (held.path === pathname) return void holding.delete(id);
+};
 const encodings = new Set();
 const sizeOf = async (file) => (existsSync(file) ? (await stat(file)).size : null);
 const server = http.createServer(async (request, response) => {
@@ -210,6 +229,7 @@ const server = http.createServer(async (request, response) => {
   if (name.startsWith("/experiments/")) {
     const row = { path: url.pathname, query: url.search, status: 404, raw: 0, sent: 0, encoding: null, br: null, gz: null };
     asked.push(row);
+    answered(url.pathname);
     return serveUnlisted(request, response, name, row);
   }
   if (name.split("/").some((part) => part === ".." || part.startsWith(".")) || name.includes("\0")) return missing(response); // answered as any missing page
@@ -220,6 +240,7 @@ const server = http.createServer(async (request, response) => {
   const found = await stat(file).catch(() => null);
   const row = { path: url.pathname, query: url.search, status: 404, raw: 0, sent: 0, encoding: null, br: null, gz: null };
   asked.push(row);
+  answered(url.pathname);
   if (!found?.isFile()) return response.writeHead(404, { "content-type": "text/plain" }).end("not found");
   const accept = String(request.headers["accept-encoding"] || "");
   encodings.add(accept);
@@ -332,7 +353,7 @@ const rewrite = async (file, bytes) => {
   await writeFile(file, bytes);
 };
 const manifestOf = async (folder) => JSON.parse(await readFile(path.join(folder, MANIFEST_FILE), "utf8"));
-if (carried.length) {
+if (carried.length && everyRow) {
   const index = await fetch(`${origin}/r/${ID}/${PACKAGES_FOLDER}/index.json`);
   const served = index.status === 200 ? await index.json().catch(() => null) : null;
   const own = await listPackages(path.join(RELEASE_DIR, PACKAGES_FOLDER), { notListed: carried.filter((pack) => pack.listed === false).map((pack) => pack.id) });
@@ -504,18 +525,63 @@ try {
   await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
   let nextId = 1;
   const waiting = new Map(), hosts = [], outside = [], errors = [];
+  // When the interception held each request, and what the event says of who asked (for the package rows' records): its
+  // Referer, the frame, the resource type and the network's id.
+  const paused = [];
+  // The check's own calls that let a held request on (continued, fulfilled or failed), by the call's id: a call answered
+  // with an error is for a request already gone (cancelled while held), which ends it on the record.
+  const letOn = new Map(), networkSeen = new Set(), goneWhenLetOn = [];
+  // Every address the tab's main frame had, in order, with when: each document the check opened, and what its address
+  // became after a press (a page that writes its own address). A package row sets apart a late file only by these.
+  const addresses = [];
+  // The network's own id of each request it said it sent, by the request's address: for a held request the interception
+  // gave no network id, so that the network's word that it ended can end it on the record.
+  const sentBy = new Map(); // network id -> path
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
+    if (message.method === "Page.frameNavigated" && !message.params.frame?.parentId) addresses.push({ url: message.params.frame.url, at: Date.now() });
+    if (message.method === "Page.navigatedWithinDocument") addresses.push({ url: message.params.url, at: Date.now() });
+    if (message.method === "Network.requestWillBeSent" && /^https?:/.test(message.params.request?.url || "")) {
+      const path = new URL(message.params.request.url).pathname;
+      sentBy.set(message.params.requestId, path);
+      for (const held of holding.values()) if (held.network === null && held.path === path && !held.sentId) { held.sentId = message.params.requestId; break; }
+    }
+    if (message.id !== undefined && letOn.has(message.id)) {
+      const held = letOn.get(message.id);
+      letOn.delete(message.id);
+      if (message.error) {
+        if (holding.has(held)) goneWhenLetOn.push(holding.get(held).path);
+        holding.delete(held);
+      } else if (holding.has(held)) holding.get(held).letOn = true;
+      return;
+    }
+    if (message.method?.startsWith("Network.") && message.params?.requestId) networkSeen.add(message.params.requestId);
+    // A request the interception let through that the browser says ended without the server: no longer held.
+    if (message.method === "Network.loadingFailed" || message.method === "Network.loadingFinished") {
+      for (const [id, held] of holding) if (held.network === message.params.requestId || held.sentId === message.params.requestId) holding.delete(id);
+    }
     // The site's requests go through. Stub the known analytics script and refuse every other external request.
     if (message.method === "Fetch.requestPaused") {
       const { requestId, request } = message.params;
       const own = request.url.startsWith(`${origin}/`);
+      const headers = request.headers || {}, referer = headers.Referer ?? headers.referer ?? null;
+      if (/^https?:/.test(request.url)) paused.push({ path: new URL(request.url).pathname, at: Date.now(), referer, frame: message.params.frameId ?? null, type: message.params.resourceType ?? null, network: message.params.networkId ?? null });
+      // Let through to the site's own server: held on the record until the server has it, the browser says it ended, or
+      // the call that lets it on is answered with an error (it was gone).
+      if (own && request.url !== PLAUSIBLE_SCRIPT) {
+        const path = new URL(request.url).pathname;
+        // Where the interception gives no network id, the network's own id of a request it said it sent to that address.
+        const sentId = message.params.networkId ? null : [...sentBy].reverse().find(([id, sent]) => sent === path && ![...holding.values()].some((held) => held.sentId === id))?.[0] ?? null;
+        holding.set(requestId, { path, network: message.params.networkId ?? null, sentId, letOn: false });
+      }
       if (/^https?:/.test(request.url)) hosts.push(new URL(request.url).host);
       if (!own && /^https?:/.test(request.url)) outside.push(request.url);
       if (request.url === PLAUSIBLE_SCRIPT && request.method === "GET") {
+        letOn.set(nextId, requestId);
         socket.send(JSON.stringify({ id: nextId++, method: "Fetch.fulfillRequest", params: { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "text/javascript" }], body: "" }, sessionId: message.sessionId }));
         return;
       }
+      letOn.set(nextId, requestId);
       socket.send(JSON.stringify({ id: nextId++, method: own || !/^https?:/.test(request.url) ? "Fetch.continueRequest" : "Fetch.failRequest", params: own || !/^https?:/.test(request.url) ? { requestId } : { requestId, errorReason: "BlockedByClient" }, sessionId: message.sessionId }));
       return;
     }
@@ -585,7 +651,7 @@ try {
   await sleep(6000);
   const pages = [["the root page", "/"], ["the release's page", `/r/${ID}/`]];
   const queries = ["", "?lens=machines&species=human", "?lens=experiments"];
-  for (const [which, at] of pages) {
+  for (const [which, at] of everyRow ? pages : []) {
     for (const query of queries) {
       const address = `${at}${query}`;
       const ready = await open(address);
@@ -627,6 +693,7 @@ try {
     }
   }
   // Old shared links could carry both routes. Refreshing and moving the same element must keep the chosen tab.
+  if (everyRow) {
   await open("/?lens=machines&species=human#engine");
   check("the fragment wins on a conflicting shared link", await evaluate(`${V}.state.lens === "engine"`));
   await tab("Page.reload");
@@ -651,6 +718,7 @@ try {
   const part = await evaluate(`${V}.model.inLens("engine")[0].id`);
   await open(`/?select=${encodeURIComponent(part)}`);
   check("a link that names only a part keeps its selection when its tab opens", await evaluate(`${V}.state.lens === "engine" && ${V}.state.selected === new URL(location.href).searchParams.get("select") && ${V}.state.selected === ${JSON.stringify(part)}`));
+  }
   // ---------------------------------------------------------------- the cover while the page loads
   const pictures = path.join(OUT, "pictures");
   if (savePictures) await mkdir(pictures, { recursive: true });
@@ -667,8 +735,9 @@ try {
   const setMedia = (dark, still = false) => tab("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }, { name: "prefers-reduced-motion", value: still ? "reduce" : "no-preference" }] });
   // What the window shows, read in one go with the page's own clock: the cover, its ring, the text, what stands under the
   // window's middle and under the text's first link, and whether the page has drawn (it puts the cover away as it draws).
-  const look = () =>
-    evaluate(`(() => {
+  // The same reading serves a look taken from here (look) and one the page takes itself at a time of its own clock
+  // (lookedAt, below).
+  const LOOK = `(() => {
       const cover = document.getElementById("cells-cover"), text = document.getElementById("cells-text"), ring = cover?.querySelector(".cells-ring");
       const seen = (element) => { if (!element) return false; const style = getComputedStyle(element), r = element.getBoundingClientRect(); return style.display !== "none" && style.visibility === "visible" && r.width > 0 && r.height > 0; };
       const box = (element) => { const r = element?.getBoundingClientRect(); return r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), width: Math.round(r.width), height: Math.round(r.height) } : null; };
@@ -685,7 +754,56 @@ try {
         middle: middle ? (cover?.contains(middle) ? "cover" : text?.contains(middle) ? "text" : middle.tagName.toLowerCase()) : null,
         link: under ? (link === under || link?.contains(under) ? "the text's link" : cover?.contains(under) ? "cover" : under.tagName.toLowerCase()) : null,
       };
-    })()`);
+    })()`;
+  const look = () => evaluate(LOOK);
+  /**
+   * Looks the page takes itself, each at a time of its own clock, as it loads: a script given to the browser for every
+   * new document of the site (Page.addScriptToEvaluateOnNewDocument), which sets the page's own timers and, as each
+   * fires, reads the window as `look` does into window.__cellsLooks[name]. Each mark is [name, ms] (ms on the page's
+   * clock) or [name, ms, "cover"] (ms after the cover's animation began, on the page's clock). So a look is taken when the
+   * page's clock says, however slow the way from here to the page is under load; its `t` says when it was taken, and
+   * the rows hold it to their windows as before. Returns the script's identifier, to take it away again.
+   */
+  const lookedAt = async (marks, plant = "") =>
+    (await tab("Page.addScriptToEvaluateOnNewDocument", {
+      source: `(() => {
+        if (location.origin !== ${JSON.stringify(origin)}) return;
+        ${plant}
+        const looks = (window.__cellsLooks = {});
+        const take = (name) => { try { looks[name] = ${LOOK}; } catch (error) { looks[name] = { error: String(error) }; } };
+        const after = (name, ms) => { const wait = ms - performance.now(); if (wait > 0) setTimeout(() => after(name, ms), wait); else take(name); };
+        const onCover = (name, ms) => { const began = document.getAnimations?.().find((item) => item.animationName === "cells-site-gone")?.startTime; if (began === undefined || began === null || began < 0) setTimeout(() => onCover(name, ms), 25); else after(name, began + ms); };
+        // The first look, on the page's own frames and not on a count of milliseconds: the first frame after the cover's
+        // element stands, or the page's first paint where that comes first; it says which (by), when the cover stood
+        // (coverAt) and when the page first painted (paint), so that a paint before the cover is seen as one.
+        const onFirst = (name) => {
+          let done = false, coverAt = null;
+          const paintAt = () => performance.getEntriesByType("paint").find((entry) => entry.name === "first-paint")?.startTime ?? null;
+          const finish = (by) => {
+            if (done) return;
+            done = true;
+            take(name);
+            const paint = paintAt();
+            if (looks[name] && !looks[name].error) Object.assign(looks[name], { by, coverAt: coverAt === null ? null : Math.round(coverAt), paint: paint === null ? null : Math.round(paint) });
+          };
+          const standing = () => { const cover = document.getElementById("cells-cover"); return Boolean(cover && !cover.hidden); };
+          const watch = new MutationObserver(() => { if (coverAt === null && standing()) { coverAt = performance.now(); watch.disconnect(); requestAnimationFrame(() => finish("cover")); } });
+          watch.observe(document, { childList: true, subtree: true, attributes: true });
+          try { new PerformanceObserver((list) => { if (list.getEntries().some((entry) => entry.name === "first-paint")) finish("paint"); }).observe({ type: "paint", buffered: true }); } catch {}
+        };
+        for (const [name, ms, from] of ${JSON.stringify(marks)}) (from === "first" ? onFirst : from === "cover" ? onCover : after)(name, ms);
+      })();`,
+    })).identifier;
+  /** The look the page took itself under `name`, once it has (or null after `until` ms). */
+  const lookTaken = async (name, until = 8000) => {
+    const start = Date.now();
+    while (Date.now() - start < until) {
+      const seen = await evaluate(`window.__cellsLooks?.[${JSON.stringify(name)}] ?? null`).catch(() => null);
+      if (seen) return seen;
+      await sleep(40);
+    }
+    return null;
+  };
   /** A real Tab press from the top of the document: where the keyboard lands (in the text or not). */
   const tabbed = async () => {
     await evaluate("(document.activeElement?.blur?.(), true)");
@@ -701,17 +819,6 @@ try {
     for (const list of [asked, hosts, outside, errors]) list.length = 0;
     await tab("Network.emulateNetworkConditions", conditions);
     tab("Page.navigate", { url: `${origin}${address}` }).catch(() => null);
-  };
-  /** Looks at about `ms` of the page's own clock (the first one that comes), with the page not yet drawn. */
-  const lookAt = async (ms, until = 8000, elapsed = (seen) => seen.t) => {
-    const start = Date.now();
-    let seen = null;
-    while (Date.now() - start < until) {
-      seen = await look().catch(() => null);
-      if (seen?.here && elapsed(seen) >= ms) return seen;
-      await sleep(40);
-    }
-    return seen;
   };
   /** After the line is fast again: the page drawn, its view ready. */
   const drawnAfter = async () => {
@@ -734,44 +841,93 @@ try {
     ["the release's page", `/r/${ID}/`, "release", "wide", true, true],
   ];
   record.cover = [];
+  const middle = (seen) => seen?.ring && Math.abs(seen.ring.x - seen.window.width / 2) <= 2 && Math.abs(seen.ring.y - seen.window.height / 2) <= 2 && seen.ring.width >= 96 && seen.ring.width <= 160 && Math.abs(seen.ring.width - Math.min(160, Math.max(96, 0.16 * Math.min(seen.window.width, seen.window.height)))) <= 2 && seen.ring.width === seen.ring.height;
+  const covers = (seen) => seen && !seen.drawn && seen.cover.seen && seen.ring?.seen && middle(seen) && !seen.text.seen && seen.text.visibility === "hidden" && seen.middle === "cover" && seen.cover.status;
+  // The windows the two looks are held to, on the page's own clock.
+  // The first look: taken on the first frame the cover stands in, with no paint of the page before it (a bare page or the
+  // text painted first would be one); the second, held to its window on the page's own clock.
+  const beforeAnyPaint = (seen) => Boolean(seen) && seen.by === "cover" && seen.coverAt !== null && (seen.paint === null || seen.paint >= seen.coverAt - 1);
+  const inSecond = (seen) => seen && seen.t >= 900 && seen.t <= 1600;
+  /**
+   * One load of a page on the slow line, the page taking its own two looks (on the first frame the cover stands in, or its
+   * first paint if that comes first; and at 1 s of its clock), a Tab press
+   * once the second is taken, and the page then drawn on a fast line. `plant` is a fault planted in the page (a script
+   * run first in each document of the site), for the row that shows the rule still catches one.
+   */
+  const coverRun = async (at, names, plant = "") => {
+    const script = await lookedAt([["first", 0, "first"], ["1s", 1000]], plant);
+    await startSlow(at, slow(128 * 1024));
+    const looks = [];
+    for (const name of ["first", "1s"]) {
+      const seen = await lookTaken(name);
+      const keys = name === "1s" ? await tabbed() : null;
+      if (names) await picture(`cover-${names}-${name}`);
+      looks.push({ name, seen, keys });
+    }
+    await tab("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
+    return looks;
+  };
   for (const [which, at, short, size, dark, still] of coverRuns) {
     const theme = dark ? "dark" : "light", own = colours[theme];
     const label = `${which}, ${size === "phone" ? "a phone of 360 px" : `${WIDTH} by ${HEIGHT}`}, ${theme}${still ? ", less motion asked for" : ""}`;
     if (size === "phone") await setSize(360, 780, true);
     await setMedia(dark, still);
-    await startSlow(at, slow(128 * 1024));
-    const looks = [];
-    for (const [ms, name] of [[300, "0.3s"], [1000, "1s"]]) {
-      const seen = await lookAt(ms);
-      const keys = name === "1s" ? await tabbed() : null;
-      await picture(`cover-${short}-${size}-${theme}-${name}`);
-      looks.push({ name, seen, keys });
+    let looks = await coverRun(at, `${short}-${size}-${theme}`);
+    // A look the page took late (its own timer held up past the row's window, the machine under load) is taken again
+    // once, the page loaded anew; the rows are held to the second load's looks, by the same rule.
+    const late = !inSecond(looks[1].seen);
+    const firstLoad = late ? looks : null;
+    if (late) {
+      note(`  ${label}: a look came late on the page's own clock (${looks.map((item) => `${item.name} at ${item.seen?.t ?? "none"} ms`).join(", ")}): loaded again, and judged by the second load`);
+      await drawnAfter();
+      looks = await coverRun(at, `${short}-${size}-${theme}-again`);
     }
     const [first, second] = looks.map((item) => item.seen);
-    const middle = (seen) => seen?.ring && Math.abs(seen.ring.x - seen.window.width / 2) <= 2 && Math.abs(seen.ring.y - seen.window.height / 2) <= 2 && seen.ring.width >= 96 && seen.ring.width <= 160 && Math.abs(seen.ring.width - Math.min(160, Math.max(96, 0.16 * Math.min(seen.window.width, seen.window.height)))) <= 2 && seen.ring.width === seen.ring.height;
-    const covers = (seen) => seen && !seen.drawn && seen.cover.seen && seen.ring?.seen && middle(seen) && !seen.text.seen && seen.text.visibility === "hidden" && seen.middle === "cover" && seen.cover.status;
-    check(`${label}: within the first half second, before the page has drawn, the cover stands with its ring in the window's middle and a status, and no word of the text is seen`, covers(first) && first.t <= 500, JSON.stringify(first));
-    check(`${label}: at about one second, still before the page has drawn, the same, and a Tab press reaches nothing of the text`, covers(second) && second.t >= 900 && second.t <= 1600 && !looks[1].keys?.inText, JSON.stringify({ ...second, keys: looks[1].keys }));
+    check(`${label}: from the page's first paint, before the page has drawn, the cover stands with its ring in the window's middle and a status, nothing of the page painted before it, and no word of the text is seen`, covers(first) && beforeAnyPaint(first), JSON.stringify(first));
+    check(`${label}: at about one second, still before the page has drawn, the same, and a Tab press reaches nothing of the text`, covers(second) && inSecond(second) && !looks[1].keys?.inText, JSON.stringify({ ...second, keys: looks[1].keys }));
     check(`${label}: from the first paint, the page's own ${theme} background and accent (not the light ones)`, first?.cover.background === rgb(own.bg) && first.cover.body === rgb(own.bg) && first.ring?.colour === rgb(own.accent), JSON.stringify({ background: first?.cover.background, body: first?.cover.body, ring: first?.ring?.colour, own }));
     if (still) check(`${label}: the ring does not turn (a slow fade)`, first?.ring?.animation === "cells-site-fade" && second?.ring?.animation === "cells-site-fade", JSON.stringify(first?.ring));
     const ready = await drawnAfter();
     const after = await look().catch((error) => ({ error: error.message }));
     await picture(`cover-${short}-${size}-${theme}-drawn`);
     check(`${label}: once the page has drawn, the cover and the text are both put away`, ready && after?.drawn && !after.cover.seen && !after.text.seen && after.middle !== "cover" && after.middle !== "text", JSON.stringify(after));
-    record.cover.push({ page: which, size, theme, still, looks, after });
+    record.cover.push({ page: which, size, theme, still, looks, ...(firstLoad ? { late_first_load: firstLoad } : {}), after });
     if (size === "phone") await setSize(WIDTH, HEIGHT);
+  }
+  // Planted: the cover taken away as soon as it stands, in the root page's first document: the looks the page takes
+  // itself find no cover, and the rule above fails them, in either window.
+  {
+    await setMedia(false);
+    const plant = `new MutationObserver(() => { const c = document.getElementById("cells-cover"); if (c && !c.hidden) c.hidden = true; }).observe(document, { childList: true, subtree: true });`;
+    const looks = await coverRun("/", null, plant);
+    const [first, second] = looks.map((item) => item.seen);
+    check("planted, caught by the same rule: the cover taken away as it stands, its looks at the page's first paint and at 1 s of its clock fail it", Boolean(first && second) && !covers(first) && !covers(second), JSON.stringify({ first, second }));
+    await drawnAfter();
+    record.cover.push({ page: "the root page, the cover taken away (planted)", looks });
   }
   // Never a spinner for ever: on a line too slow for the page to draw in COVER_WAIT seconds, the cover lets the words
   // through at that time, by the sheet alone; then the line is fast again, the page draws, and both are put away.
   {
     const label = `the root page, on a line too slow to draw in ${COVER_WAIT} s`;
     await setMedia(false);
-    await startSlow("/", slow(12 * 1024));
-    // The wait is counted from the cover's first style (its animation's start, on the page's clock).
-    const elapsedOnCover = (seen) => seen.waited >= 0 ? seen.t - seen.waited : -1;
-    const before = await lookAt(COVER_WAIT * 1000 - 1500, (COVER_WAIT + 30) * 1000, elapsedOnCover);
-    const through = await lookAt(COVER_WAIT * 1000 + 500, 15000, elapsedOnCover);
-    const keys = await tabbed();
+    // The wait is counted from the cover's first style (its animation's start, on the page's clock): the page takes its
+    // own looks 1.5 s before the wait ends and 0.5 s after. One the page took late (past the wait's end, for the look
+    // before it) is taken again once, the page loaded anew, and the rows are held to the second load.
+    const slowRun = async () => {
+      const script = await lookedAt([["before", COVER_WAIT * 1000 - 1500, "cover"], ["through", COVER_WAIT * 1000 + 500, "cover"]]);
+      await startSlow("/", slow(12 * 1024));
+      const before = await lookTaken("before", (COVER_WAIT + 30) * 1000);
+      const through = await lookTaken("through", 15000);
+      const keys = await tabbed();
+      await tab("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
+      return { before, through, keys };
+    };
+    let { before, through, keys } = await slowRun();
+    if (before && before.waited >= 0 && before.t >= before.waited + COVER_WAIT * 1000) {
+      note(`  ${label}: the look before the wait's end came late on the page's own clock (${before.t - before.waited} ms after the cover began): loaded again, and judged by the second load`);
+      await drawnAfter();
+      ({ before, through, keys } = await slowRun());
+    }
     await picture(`cover-root-wide-light-${COVER_WAIT}s`);
     check(`${label}: just before, the cover still stands, and the page has not drawn`, before && !before.drawn && before.state === "loading" && before.cover.seen && !before.text.seen && before.waited >= 0 && before.t < before.waited + COVER_WAIT * 1000, JSON.stringify(before));
     check(`${label}: after, still not drawn, the cover is gone and the About words stand, their first link under its own place and the keyboard reaching it`, through && !through.drawn && through.state === "loading" && !through.cover.seen && through.text.seen && through.link === "the text's link" && keys.inText && keys.tag === "a", JSON.stringify({ ...through, keys }));
@@ -784,7 +940,7 @@ try {
   await setMedia(false);
 
   // The text a reader with no script gets: whole, as HTML, with nothing fetched from another host; and with script, put away once the page has drawn.
-  for (const [which, at] of pages) {
+  for (const [which, at] of everyRow ? pages : []) {
     await tab("Emulation.setScriptExecutionDisabled", { value: true });
     await tab("Page.navigate", { url: "about:blank" });
     await sleep(300);
@@ -816,7 +972,7 @@ try {
     record.text.push({ page: which, address: at, without_script: text, with_script: away });
   }
   // ---------------------------------------------------------------- the play packages, in the browser
-  if (carried.length) {
+  if (carried.length && everyRow) {
     const LENS = `${V}.current`;
     const listed = carried.filter((pack) => pack.listed !== false).map((pack) => pack.id).sort(), notListed = carried.filter((pack) => pack.listed === false).map((pack) => pack.id);
     const sumOf = (rows, key) => rows.reduce((total, row) => total + (row[key] ?? 0), 0);
@@ -828,8 +984,16 @@ try {
     const openPackage = async (address, { until = 180000 } = {}) => {
       await tab("Page.navigate", { url: "about:blank" });
       await sleep(300);
+      // Every request the interception holds answered by the server or failed, on the record (a read-ahead of the page left
+      // reaches the server before the list is cleared, never after); then the list cleared, then the page opened.
+      const drainedFrom = Date.now();
+      while (holding.size && Date.now() - drainedFrom < 120000) await new Promise((done) => setTimeout(done, 25));
+      if (holding.size) note(`  ${address}: ${holding.size} request(s) still held after two minutes, the list cleared all the same: ${JSON.stringify([...holding.values()].slice(0, 3).map((held) => ({ path: held.path, letOn: held.letOn, network: held.network ?? held.sentId ?? null, networkEvent: Boolean((held.network ?? held.sentId) && networkSeen.has(held.network ?? held.sentId)), sentEvent: [...sentBy.values()].includes(held.path) })))}`);
+      if (goneWhenLetOn.length) note(`  ${address}: ${goneWhenLetOn.length} request(s) held and gone when let on (the call answered with an error), ended on the record: ${goneWhenLetOn.splice(0).slice(0, 3).join(", ")}`);
       for (const list of [asked, hosts, outside, errors]) list.length = 0;
-      await tab("Page.navigate", { url: `${origin}${address}` });
+      const startedAt = Date.now();
+      const { frameId } = await tab("Page.navigate", { url: `${origin}${address}` });
+      note(`  the page under test: frame ${frameId}, ${origin}${address}`);
       let first = null, state = null;
       const opened = Date.now();
       while (Date.now() - opened < until) {
@@ -849,7 +1013,7 @@ try {
         } else if (Date.now() - since >= QUIET_MS) break;
         await sleep(250);
       }
-      return { state: await packageState(), first, end: asked.filter((row) => row.path !== "/favicon.ico").map((row) => ({ ...row })) };
+      return { state: await packageState(), first, end: asked.filter((row) => row.path !== "/favicon.ico").map((row) => ({ ...row })), startedAt, frameId };
     };
     const packagePath = (id) => `/r/${ID}/${PACKAGES_FOLDER}/${id}/`;
 
@@ -888,6 +1052,7 @@ try {
     // names an exchange, every body's trail only where it names one, a part chosen with its card only where it names one.
     const heldToHint = (w) => Boolean(w) && w.volume === true && (w.exchangeWanted !== null ? w.marks > 0 : w.marks === 0) && (w.trailsWanted ? w.trails > 0 : w.trails === 0) && w.selected === w.selectWanted && (w.selectWanted === null || w.card > 0);
     const wholes = [], fullWholes = [];
+    let foreignPlanted = false;
     for (const pack of carried) {
       const files = releaseFiles.files.filter((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${pack.id}/`)).map((file) => file.path.slice(`${PACKAGES_FOLDER}/${pack.id}/`.length));
       for (const [which, at] of pages) {
@@ -898,11 +1063,44 @@ try {
         const rows = visit.end, mine = rows.filter((row) => row.path.startsWith(packagePath(pack.id)));
         const fetched = new Map();
         for (const row of mine) fetched.set(row.path.slice(packagePath(pack.id).length), (fetched.get(row.path.slice(packagePath(pack.id).length)) ?? 0) + 1);
-        const foreign = rows.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`);
+        // Every file of another package the server answered while this page was open counts: what the page left had asked for
+        // was answered before the list was cleared (openPackage).
+        const notThis = rows.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`);
+        // The rule (the lane's lead, 14 December 2026): a late file of another package is the page left's, and set apart, only
+        // when every hold of it while this page was open carries as its Referer exactly the address of a document the check
+        // opened earlier in this run (or what that address became after a press), and that address is not one this page has
+        // had. The Referer is evidence where the hold times were not: the browser writes it from the document that asked, so
+        // it names the page that asked whatever the moment the request reached the interception. Everything else counts as
+        // this page's own: a Referer that is this page's address, no Referer, one the check does not know.
+        const before = new Set(addresses.filter((one) => one.at < visit.startedAt && !one.url.startsWith("about:")).map((one) => one.url));
+        const own = new Set(addresses.filter((one) => one.at >= visit.startedAt).map((one) => one.url));
+        const heldNow = (row) => paused.filter((one) => one.path === row.path && one.at >= visit.startedAt);
+        const leftPage = (row) => heldNow(row).length > 0 && heldNow(row).every((one) => one.referer && before.has(one.referer) && !own.has(one.referer));
+        const foreign = notThis.filter((row) => !leftPage(row));
+        for (const row of notThis.filter(leftPage)) note(`  ${label}: set apart, the page left's (its Referer an address the check opened before, not this page's): ${row.path}, ${JSON.stringify(heldNow(row).map((one) => ({ at: one.at - visit.startedAt, referer: one.referer })))}`);
         // Every file a player reads: all of the package's but the packager's report (packaging_report.json), which the
         // staging's whole check reads and no player does.
         const played = files.filter((name) => name !== "packaging_report.json");
-        check(`${label}: every file of it a player reads fetched from the release's own folder${at === "/" ? " (through the root page's base address)" : ""}, nothing of another package, no file missing`, played.every((name) => fetched.has(name)) && [...fetched.keys()].every((name) => files.includes(name)) && !foreign.length && rows.every((row) => row.status === 200), JSON.stringify({ files: played.length, fetched: fetched.size, missing: played.filter((name) => !fetched.has(name)).slice(0, 3), foreign: foreign.slice(0, 3).map((row) => row.path), failed: rows.filter((row) => row.status !== 200).slice(0, 3).map((row) => `${row.status} ${row.path}`) }));
+        check(`${label}: every file of it a player reads fetched from the release's own folder${at === "/" ? " (through the root page's base address)" : ""}, nothing of another package, no file missing`, played.every((name) => fetched.has(name)) && [...fetched.keys()].every((name) => files.includes(name)) && !foreign.length && rows.every((row) => row.status === 200), JSON.stringify({ files: played.length, fetched: fetched.size, missing: played.filter((name) => !fetched.has(name)).slice(0, 3), foreign: foreign.slice(0, 3).map((row) => row.path), held: foreign.slice(0, 3).map((row) => paused.filter((one) => one.path === row.path).map((one) => ({ at: one.at - visit.startedAt, referer: one.referer, frame: one.frame, thisFrame: one.frame === visit.frameId, type: one.type, network: one.network }))), failed: rows.filter((row) => row.status !== 200).slice(0, 3).map((row) => `${row.status} ${row.path}`) }));
+        // Planted once, caught by the same watch: the page under test itself fetching a file of another package is counted.
+        const other = carried.find((one) => one.id !== pack.id);
+        if (!foreignPlanted && other) {
+          foreignPlanted = true;
+          const otherFile = releaseFiles.files.find((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${other.id}/`) && !file.path.endsWith("packaging_report.json"));
+          const otherPath = `/r/${ID}/${otherFile.path}`;
+          const got = await evaluate(`fetch(${JSON.stringify(otherPath)}).then((reply) => reply.arrayBuffer()).then(() => true, () => false)`).catch(() => false);
+          const countedNow = () => asked.filter((row) => row.path !== "/favicon.ico" && row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`).filter((row) => !leftPage(row)).map((row) => row.path);
+          const counted = countedNow();
+          check(`planted, caught by the same watch: ${label}, its page fetching a file of another package (${other.id}) is counted as its own`, got && counted.includes(otherPath), JSON.stringify({ fetched: got, path: otherPath, counted: counted.slice(0, 3) }));
+          // And the same fetch with no Referer at all: counted too (a Referer the check does not know, or none, is this page's).
+          const secondFile = releaseFiles.files.filter((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${other.id}/`) && !file.path.endsWith("packaging_report.json"))[1];
+          if (secondFile) {
+            const bare = `/r/${ID}/${secondFile.path}`;
+            const gotBare = await evaluate(`fetch(${JSON.stringify(bare)}, { referrer: "" }).then((reply) => reply.arrayBuffer()).then(() => true, () => false)`).catch(() => false);
+            const heldBare = paused.filter((one) => one.path === bare).map((one) => one.referer);
+            check(`planted, caught by the same watch: ${label}, its page fetching a file of another package (${other.id}) with no Referer is counted as its own`, gotBare && heldBare.length > 0 && heldBare.every((referer) => !referer) && countedNow().includes(bare), JSON.stringify({ fetched: gotBare, path: bare, referers: heldBare }));
+          }
+        }
         const unexpected = outside.filter((url) => at !== "/" || url !== PLAUSIBLE_SCRIPT);
         check(`${label}: no host asked but the site's own, no console error and no exception`, !unexpected.length && !errors.length, [...unexpected, ...errors].slice(0, 3).join(" | "));
         // Played: the playhead moves, and the address the page writes names this package.

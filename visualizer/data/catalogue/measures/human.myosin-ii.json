@@ -1,0 +1,438 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "9Z4Q": {
+   "entry": "9Z4Q",
+   "title": "Cryo-EM structure of human nonmuscle myosin-2B, Class 3",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "4.1",
+   "left_out": [],
+   "whole": {
+    "atoms": 27472,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     26.5,
+     15.5,
+     7.2
+    ],
+    "farthest_nm": [
+     30.1,
+     15.7,
+     8.5
+    ],
+    "middle_98_percent_nm": [
+     27.0,
+     13.2,
+     6.9
+    ],
+    "radius_of_gyration_nm": 7.06
+   },
+   "parts": {
+    "MYH10": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 22535,
+     "centre_nm": [
+      -1.24,
+      -0.33,
+      -0.05
+     ],
+     "axes": [
+      [
+       0.9958,
+       -0.0913,
+       -0.0011
+      ],
+      [
+       0.0911,
+       0.9944,
+       -0.0542
+      ],
+      [
+       0.006,
+       0.0539,
+       0.9985
+      ]
+     ],
+     "across_nm": [
+      25.8,
+      15.1,
+      7.5
+     ],
+     "farthest_nm": [
+      30.0,
+      14.8,
+      8.6
+     ],
+     "radius_of_gyration_nm": 6.89
+    },
+    "MYL6": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 2340,
+     "centre_nm": [
+      4.0,
+      0.58,
+      0.63
+     ],
+     "axes": [
+      [
+       -0.3008,
+       0.91,
+       0.2853
+      ],
+      [
+       0.869,
+       0.1382,
+       0.4752
+      ],
+      [
+       0.393,
+       0.3909,
+       -0.8323
+      ]
+     ],
+     "across_nm": [
+      20.0,
+      6.3,
+      3.2
+     ],
+     "farthest_nm": [
+      12.9,
+      5.6,
+      3.9
+     ],
+     "radius_of_gyration_nm": 4.73
+    },
+    "MYL12B": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 2597,
+     "centre_nm": [
+      7.17,
+      2.37,
+      -0.15
+     ],
+     "axes": [
+      [
+       -0.2015,
+       0.9651,
+       -0.1674
+      ],
+      [
+       0.971,
+       0.1743,
+       -0.1639
+      ],
+      [
+       -0.129,
+       -0.1955,
+       -0.9722
+      ]
+     ],
+     "across_nm": [
+      10.0,
+      6.3,
+      3.4
+     ],
+     "farthest_nm": [
+      9.0,
+      5.8,
+      4.0
+     ],
+     "radius_of_gyration_nm": 2.75
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Myosin-10",
+     "atoms": 11231,
+     "centre_nm": [
+      -0.25,
+      -2.09,
+      0.25
+     ],
+     "axes": [
+      [
+       0.9998,
+       -0.0088,
+       -0.0175
+      ],
+      [
+       0.0055,
+       0.9842,
+       -0.1772
+      ],
+      [
+       0.0188,
+       0.1771,
+       0.984
+      ]
+     ],
+     "across_nm": [
+      25.5,
+      10.2,
+      6.7
+     ],
+     "farthest_nm": [
+      30.1,
+      10.2,
+      7.7
+     ],
+     "radius_of_gyration_nm": 6.32
+    },
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "Myosin-10",
+     "atoms": 11304,
+     "centre_nm": [
+      -2.23,
+      1.41,
+      -0.34
+     ],
+     "axes": [
+      [
+       0.9999,
+       -0.0146,
+       -0.0076
+      ],
+      [
+       0.0151,
+       0.9973,
+       0.0723
+      ],
+      [
+       0.0066,
+       -0.0724,
+       0.9974
+      ]
+     ],
+     "across_nm": [
+      25.3,
+      15.4,
+      7.9
+     ],
+     "farthest_nm": [
+      29.6,
+      15.4,
+      8.5
+     ],
+     "radius_of_gyration_nm": 6.84
+    },
+    {
+     "chain": "C",
+     "entity": "2",
+     "description": "Myosin light polypeptide 6",
+     "atoms": 1170,
+     "centre_nm": [
+      5.35,
+      -3.39,
+      -0.62
+     ],
+     "axes": [
+      [
+       0.8802,
+       -0.1119,
+       0.4612
+      ],
+      [
+       -0.4237,
+       0.2524,
+       0.8699
+      ],
+      [
+       -0.2138,
+       -0.9611,
+       0.1748
+      ]
+     ],
+     "across_nm": [
+      6.8,
+      3.4,
+      2.9
+     ],
+     "farthest_nm": [
+      5.5,
+      3.6,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.82
+    },
+    {
+     "chain": "D",
+     "entity": "3",
+     "description": "Myosin regulatory light chain 12B",
+     "atoms": 1311,
+     "centre_nm": [
+      7.53,
+      0.5,
+      0.24
+     ],
+     "axes": [
+      [
+       0.7609,
+       0.6433,
+       -0.0848
+      ],
+      [
+       -0.4392,
+       0.6069,
+       0.6624
+      ],
+      [
+       0.4776,
+       -0.4667,
+       0.7444
+      ]
+     ],
+     "across_nm": [
+      7.0,
+      4.0,
+      3.2
+     ],
+     "farthest_nm": [
+      5.8,
+      4.7,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.93
+    },
+    {
+     "chain": "E",
+     "entity": "3",
+     "description": "Myosin regulatory light chain 12B",
+     "atoms": 1286,
+     "centre_nm": [
+      6.79,
+      4.28,
+      -0.54
+     ],
+     "axes": [
+      [
+       0.9097,
+       -0.4043,
+       -0.0946
+      ],
+      [
+       0.259,
+       0.7308,
+       -0.6315
+      ],
+      [
+       0.3245,
+       0.55,
+       0.7696
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      3.7,
+      3.0
+     ],
+     "farthest_nm": [
+      5.6,
+      4.0,
+      3.0
+     ],
+     "radius_of_gyration_nm": 1.92
+    },
+    {
+     "chain": "F",
+     "entity": "2",
+     "description": "Myosin light polypeptide 6",
+     "atoms": 1170,
+     "centre_nm": [
+      2.65,
+      4.55,
+      1.87
+     ],
+     "axes": [
+      [
+       0.6433,
+       0.6306,
+       0.4342
+      ],
+      [
+       -0.3593,
+       0.7494,
+       -0.5562
+      ],
+      [
+       -0.6761,
+       0.2018,
+       0.7086
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      3.4,
+      2.9
+     ],
+     "farthest_nm": [
+      5.3,
+      3.9,
+      3.1
+     ],
+     "radius_of_gyration_nm": 1.78
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Myosin-10",
+     "copies": 2,
+     "sequence_length": 1976,
+     "residues_modelled_per_copy": 1381.0,
+     "modelled_share": 0.699,
+     "atoms_per_modelled_residue": 8.16
+    },
+    {
+     "entity": "2",
+     "description": "Myosin light polypeptide 6",
+     "copies": 2,
+     "sequence_length": 151,
+     "residues_modelled_per_copy": 149.0,
+     "modelled_share": 0.987,
+     "atoms_per_modelled_residue": 7.85
+    },
+    {
+     "entity": "3",
+     "description": "Myosin regulatory light chain 12B",
+     "copies": 2,
+     "sequence_length": 172,
+     "residues_modelled_per_copy": 160.5,
+     "modelled_share": 0.933,
+     "atoms_per_modelled_residue": 8.09
+    }
+   ]
+  }
+ }
+}

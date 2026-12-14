@@ -69,6 +69,7 @@ import { CONVENTION } from "./binding.js";
 import { filamentOf, newThreadState } from "./filament_forms.js";
 import { FootMachine, MOTOR_DETAIL, machineProblems } from "./foot_machine.js";
 import { ThreadForms } from "./thread_forms.js";
+import { ENVELOPE_ORDER } from "../lenses/spatial_cloud.js";
 
 const X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0);
 const LINE_BASE = 0.85; // how opaque a thread drawn as a line is, as the Scope view's neutral line
@@ -79,6 +80,19 @@ const LINE_BASE = 0.85; // how opaque a thread drawn as a line is, as the Scope 
 // as a cell with its bundle behind it. Both the picture's own.
 const SHEATH_GLASS = 0.18;
 /**
+ * How a thread too fast to be followed is drawn, by strength (section 19.13): `thread`, the least share of its own opacity
+ * it is drawn with at its angle at that instant, and `shell`, how opaque the faint shell it turns in is where the line of
+ * sight grazes it. `held` is the strength the view draws; the others are kept for a picture beside it. As before 13
+ * December 2026 (0.4 and 0.18), the bundle at true speed read as a solid shape behind a swimmer; drawn as a whisper, it
+ * reads as motion behind the cell.
+ */
+export const FAST = Object.freeze({
+  before: Object.freeze({ thread: 0.4, shell: SHEATH_GLASS }),
+  lighter: Object.freeze({ thread: 0.22, shell: 0.11 }),
+  whisper: Object.freeze({ thread: 0.1, shell: 0.06 }),
+  held: "whisper",
+});
+/**
  * The colour a far body is drawn in (buildSilhouette), in each theme, the picture's own, lit as the cell is: found so
  * that on the screen it comes to what a whole cell comes to just above the size where the level changes, so that a
  * body keeps its tone as it crosses that size (VIEWER_AND_PACKAGER.md, section 19.12: measured on the demonstration,
@@ -86,7 +100,7 @@ const SHEATH_GLASS = 0.18;
  * dark, the far bodies beside them within a level of it; lit, so that it follows the light as the cell does).
  */
 export const FAR_TONE = { light: "#6d92ba", dark: "#7fa2cc" };
-const SOFT_THREAD = 0.4;
+export const SOFT_THREAD = 0.4;
 /** How many bodies of a form are drawn whole at once at most: the nearest of those whose size on the screen asks for it (the picture's own bound; 4 before section 19.11, which left 28 of 32 bodies of one length silhouettes). */
 export const WHOLE_SLOTS = 64;
 /** The level that draws the machine at each foot (its number among `levels`). */
@@ -294,7 +308,13 @@ export class RodBacterium extends BodyModel {
 
   constructor(options) {
     super(options);
+    // A thread too fast to be followed (section 19.11): the least share it is drawn with, and its shell's opacity; and the
+    // threads the outline lights in its ink (BodyScene.light: chosen, under the pointer or marked, where thinner on the
+    // screen than its band; a wider one is outlined), each drawn at least as SOFT_THREAD however faint the others, so that
+    // a chosen thread is found as before.
+    this.fast = { ...FAST[FAST.held] };
     const { params, bindings } = this, perMicron = this.perMicron, B = this.bodies, P = this.count;
+    this.litPart = new Uint8Array(P);
     // Each body's form: the cell membrane's shape. Bodies of one form share one layout and one drawing of each part.
     this.forms = [];
     this.formOf = new Int32Array(B);
@@ -871,6 +891,7 @@ export class RodBacterium extends BodyModel {
     const cell = form.layout.frame.long * new T.Vector3().setFromMatrixScale(zone.root.matrixWorld).x, scale = new T.Vector3().setFromMatrixScale(object.matrixWorld).x;
     const g = object.geometry, radius = g.parameters?.radiusTop ?? (g.computeBoundingBox(), Math.min(g.boundingBox.max.x - g.boundingBox.min.x, g.boundingBox.max.z - g.boundingBox.min.z) / 2);
     (form.hairSlots ??= [])[slot] = { mesh: many, from, across: (2 * radius * scale) / cell, strength: 1 };
+    many.userData.thin = true; // drawn over a cloud (spatial_cloud.js)
   }
 
   /**
@@ -1028,8 +1049,8 @@ export class RodBacterium extends BodyModel {
     geometry.setAttribute("aSpTint", this.sheathTints);
     geometry.setAttribute("aSpShare", this.sheathShares);
     geometry.setAttribute("aSpPart", this.sheathPart);
-    const material = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0, transparent: true, opacity: SHEATH_GLASS, depthWrite: false, side: T.DoubleSide });
-    material.userData.base = SHEATH_GLASS;
+    const material = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0, transparent: true, opacity: this.fast.shell, depthWrite: false, side: T.DoubleSide });
+    material.userData.base = this.fast.shell;
     // A thin wall: seen most where the line of sight grazes it, a fifth of that where it looks straight through.
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", "float spFacing = abs(dot(normalize(normal), normalize(vViewPosition)));\ndiffuseColor.a *= mix(0.2, 1.0, pow(1.0 - spFacing, 2.0));\n#include <opaque_fragment>");
@@ -1042,6 +1063,7 @@ export class RodBacterium extends BodyModel {
     mesh.frustumCulled = false;
     mesh.raycast = noRaycast;
     mesh.visible = false;
+    mesh.userData.thin = true; // drawn over a cloud (spatial_cloud.js)
     this.sheaths = mesh;
     this.root.add(mesh);
   }
@@ -1063,6 +1085,7 @@ export class RodBacterium extends BodyModel {
     tubes.count = 0;
     tubes.frustumCulled = false;
     tubes.raycast = noRaycast;
+    tubes.userData.thin = true; // drawn over a cloud (spatial_cloud.js)
     this.tubes = tubes;
     this.layer("tubes").add(tubes);
     // And each thread in its form, a tube to scale moved onto it on the graphics card: the same rows (its foot's frame), its
@@ -1084,6 +1107,7 @@ export class RodBacterium extends BodyModel {
       formTubes.frustumCulled = false;
       formTubes.raycast = noRaycast;
       formTubes.visible = false;
+      formTubes.userData.thin = true; // drawn over a cloud (spatial_cloud.js)
       this.formTubes = formTubes;
       this.layer("tubes").add(formTubes);
     }
@@ -1135,8 +1159,10 @@ export class RodBacterium extends BodyModel {
     // visible is left out of every frame, and a press's ray still meets it): drawn with no colour and no depth, it cost
     // 8 draws and 175,232 triangles a frame at 32 bodies for no mark (VIEWER_AND_PACKAGER.md, section 19.12).
     const unseen = (this.unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, visible: false }));
+    // The bodies' envelopes in a material of their own: while a cloud is drawn they write their depth (cloud).
+    const envelope = (this.unseenBody = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, visible: false }));
     for (const form of this.forms) {
-      const proxy = pressable(shellSolid(form.layout, form.outermost), unseen, form.bodies.length);
+      const proxy = pressable(shellSolid(form.layout, form.outermost), envelope, form.bodies.length);
       proxy.userData.pick = (hit) => (Number.isInteger(hit?.instanceId) && hit.instanceId < form.bodies.length ? (this.pick?.(this.bindings[form.bodies[hit.instanceId]].body.entity) ?? null) : null);
       // A machine drawn at a foot is seen through the envelope's glass: where a press's ray meets it, the envelope gives way.
       proxy.userData.pickFilter = (hit) => !(Number.isInteger(hit?.instanceId) && this.motorAhead(hit, form.bodies[hit.instanceId]));
@@ -1811,12 +1837,26 @@ export class RodBacterium extends BodyModel {
       tints[3 * p] = from ? from.r : this.tintRgb[3 * p];
       tints[3 * p + 1] = from ? from.g : this.tintRgb[3 * p + 1];
       tints[3 * p + 2] = from ? from.b : this.tintRgb[3 * p + 2];
-      // A thread in its forms too fast to be followed stays drawn softly at its angle at that instant, in its shell (section 19.11).
-      shares[p] = this.formsLive && this.threadForm ? Math.max(this.partShare[p], SOFT_THREAD) : this.partShare[p];
+      // A thread in its forms too fast to be followed stays drawn softly at its angle at that instant, in its shell (section
+      // 19.11); a thread lit in the outline's ink, no fainter than SOFT_THREAD.
+      shares[p] = this.formsLive && this.threadForm ? Math.max(this.partShare[p], this.litPart[p] ? SOFT_THREAD : this.fast.thread) : this.partShare[p];
     }
     this.tints.needsUpdate = true;
     this.shares.needsUpdate = true;
     this.wearSkin();
+  }
+
+  /**
+   * How a thread too fast to be followed is drawn (FAST): a strength by its name, or { thread, shell }; the shell's opacity
+   * and each thread's least share are written at once (wear, painted), nothing made.
+   */
+  setFast(strength) {
+    const given = typeof strength === "string" ? FAST[strength] : strength;
+    if (!given) return;
+    this.fast = { thread: given.thread, shell: given.shell };
+    if (this.sheathMaterial) this.sheathMaterial.userData.base = this.fast.shell;
+    this.wear();
+    this.painted();
   }
 
   /** The threads' materials as the port's share has it, and the tones of their own dress and of no value, from the palette. */
@@ -2119,6 +2159,26 @@ export class RodBacterium extends BodyModel {
     return what === "foot" && this.drumGeometry && this.turning.some((part) => part.entity === entity) ? { geometry: this.drumGeometry, most: 1 } : null;
   }
 
+  /** Each form's envelope as a press finds it (buildProxy): what a cloud stops at for every body of the form (spatial_cloud.js). */
+  get envelopes() {
+    return this.forms.map((form) => form.proxy).filter(Boolean);
+  }
+
+  /**
+   * While a cloud of a field is drawn (`on`, VIEWER_AND_PACKAGER.md, section 20.3): each body's envelope writes its depth,
+   * after the body's own glass and before the cloud (ENVELOPE_ORDER), drawing no colour, so that what is drawn after
+   * the cloud (the threads, the hairs) stays behind a body where it lies behind it; put back as it was after.
+   */
+  cloud(on) {
+    const material = this.unseenBody;
+    if (!material || material.visible === on) return;
+    material.visible = on;
+    material.transparent = on;
+    material.depthWrite = on;
+    material.needsUpdate = true;
+    for (const proxy of this.envelopes) proxy.renderOrder = on ? ENVELOPE_ORDER : 0;
+  }
+
   /**
    * How wide a turning part's thread is on the screen at its body, in the page's pixels (its diameter as the species'
    * file gives it, by the body's own size there, `bodyPixels`); null where the model has no such part. The outline asks
@@ -2206,6 +2266,7 @@ export class RodBacterium extends BodyModel {
 
   dispose() {
     this.unseen?.dispose();
+    this.unseenBody?.dispose();
     this.threadForm?.dispose();
     this.hullTube?.dispose();
     this.markTube?.dispose();

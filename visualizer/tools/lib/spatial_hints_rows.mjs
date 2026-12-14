@@ -43,8 +43,10 @@ export async function hintsRows(t) {
   const section = () =>
     evaluate(`(() => {
       const box = ${ROOT_}.querySelector(".sp-hints"), text = (selector) => [...(box?.querySelectorAll(selector) ?? [])].map((item) => item.textContent);
-      return box ? { status: box.dataset.status, declined: box.dataset.declined, head: text(".sp-hint-head")[0] ?? null, says: text(".sp-hint-says q")[0] ?? null, kept: text(".sp-hint-kept")[0] ?? null, left: text(".sp-hint-left"), listed: text(".sp-hint-listed"), note: text(".sp-hint-note")[0] ?? null, problems: text(".sp-hint-problems li"), own: Boolean(box.querySelector(".sp-hint-own")), presets: [...box.querySelectorAll(".sp-hint-preset")].map((button) => [button.dataset.preset, button.textContent, button.getAttribute("aria-pressed")]), camera: text(".sp-hint-camera")[0] ?? null } : null;
+      return box ? { status: box.dataset.status, declined: box.dataset.declined, head: text(".sp-hint-head")[0] ?? null, says: text(".sp-hint-says q")[0] ?? null, kept: text(".sp-hint-kept")[0] ?? null, left: text(".sp-hint-left"), listed: text(".sp-hint-listed"), note: text(".sp-hint-note")[0] ?? null, problems: text(".sp-hint-problems li"), own: Boolean(box.querySelector(".sp-hint-own")), presets: [...${ROOT_}.querySelectorAll('select[aria-label="Look from"] option[data-preset]')].map((option) => [option.dataset.preset, option.textContent, String(option.selected)]), camera: ${ROOT_}.querySelector(".sp-hint-camera")?.textContent ?? null } : null;
     })()`);
+  /** A preset chosen on the card's "Look from", as the visitor chooses it (it was a press on its button until 13 December 2026). */
+  const lookFrom = (id) => evaluate(`(() => { const select = ${ROOT_}.querySelector('select[aria-label="Look from"]'); select.value = ${JSON.stringify(id)}; select.dispatchEvent(new Event("change")); return select.value; })()`);
   /** The package's own document of hints, as the reader read it in the page (never a copy). */
   const documentOf = () => evaluate(`JSON.parse(JSON.stringify(${LENS}.pkg.presentation?.document ?? null))`);
   /** What the view holds that a hint may set. */
@@ -132,7 +134,7 @@ export async function hintsRows(t) {
     const left = await section(), up = await evaluate(`[${VIEWER}.stage.camera.up.x, ${VIEWER}.stage.camera.up.y, ${VIEWER}.stage.camera.up.z]`), preset = doc.camera_presets.find((item) => item.preset_id === presetId);
     check("hints: a drag by the visitor leaves the preset: the card says the camera no longer looks from it, no preset stands pressed, and the camera's up is the page's again", left.camera === `The camera no longer looks from “${preset.label}”: the camera was moved.` && left.presets.every(([, , pressed]) => pressed === "false") && same(up, [0, 1, 0]), JSON.stringify({ camera: left.camera, presets: left.presets, up }));
     // Pressed on the card: the camera is placed there again, and the card marks it.
-    await evaluate(`${ROOT_}.querySelector('.sp-hint-preset[data-preset="${arms[1][0]}/${presetId}"]').click()`);
+    await lookFrom(`${arms[1][0]}/${presetId}`);
     await atRest();
     const again = await section(), there = await evaluate(`(() => { const lens = ${LENS}; return { arm: lens.hints.camera.chosen?.arm.run.id ?? null, up: [lens.stage.camera.up.x, lens.stage.camera.up.y, lens.stage.camera.up.z] }; })()`);
     check("hints: a preset pressed on the card is looked from again, in the run it is offered for, and the card marks it pressed", there.arm === arms[1][0] && same(there.up, preset.up) && again.presets.find(([id]) => id === `${arms[1][0]}/${presetId}`)?.[2] === "true", JSON.stringify({ there, presets: again.presets }));
@@ -145,7 +147,7 @@ export async function hintsRows(t) {
       await open(`package=${COMPARED}`);
       await drag();
       const keptBefore = await evaluate(`${LENS}.follow`);
-      await evaluate(`${ROOT_}.querySelector('.sp-hint-preset[data-preset="${arms[0][0]}/${presetId}"]').click()`);
+      await lookFrom(`${arms[0][0]}/${presetId}`);
       await atRest();
       const now = await section(), follow = await evaluate(`${LENS}.follow`), placed = await cameraHeld(presetId);
       return { ok: Boolean(keptBefore) && follow === null && placed.ok && /the part kept in the middle was let go/.test(now.camera ?? ""), keptBefore, follow, placed: placed.ok, camera: now.camera };
@@ -156,7 +158,7 @@ export async function hintsRows(t) {
       await open(`package=${COMPARED}`);
       await evaluate(`(() => { const lens = ${LENS}; lens.keptSetFollow = lens.setFollow; lens.setFollow = () => {}; return true; })()`);
       await drag();
-      await evaluate(`${ROOT_}.querySelector('.sp-hint-preset[data-preset="${arms[0][0]}/${presetId}"]').click()`);
+      await lookFrom(`${arms[0][0]}/${presetId}`);
       await atRest();
       const follow = await evaluate(`${LENS}.follow`), placed = await cameraHeld(presetId);
       return { ok: follow === null && placed.ok };
@@ -445,7 +447,7 @@ export async function hintsRows(t) {
     await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
     const standing = (selector) =>
-      evaluate(`(() => { const root = ${ROOT_}, toggle = root.querySelector(".view-toggle"); if (toggle && toggle.getAttribute("aria-expanded") !== "true") toggle.click(); return [...root.querySelectorAll(${JSON.stringify(selector)})].map((found) => { found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(), top = root.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 8)); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight && Boolean(top) && found.contains(top); }); })()`);
+      evaluate(`(() => { const root = ${ROOT_}, toggle = root.querySelector(".view-toggle"); if (toggle && toggle.getAttribute("aria-expanded") !== "true") toggle.click(); return [...root.querySelectorAll(${JSON.stringify(selector)})].map((found) => { const fold = found.closest("details.sp-fold"); if (fold && !fold.open) fold.open = true; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(), top = root.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 8)); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight && Boolean(top) && found.contains(top); }); })()`);
     await open(`package=${MEDIUM}`);
     await readied();
     const phoneHead = await standing(".sp-hint-head"), dark = await evaluate(`matchMedia("(prefers-color-scheme: dark)").matches`);
@@ -508,7 +510,7 @@ export async function hintsRows(t) {
     await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
     const fits = () =>
-      evaluate(`(() => { const root = ${ROOT_}, seen = (selector) => [...root.querySelectorAll(selector)].map((found) => { found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(), top = root.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 8)); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight && Boolean(top) && found.contains(top); }); return { head: seen(".sp-hint-head"), says: seen(".sp-hint-says"), left: seen(".sp-hint-left"), own: seen(".sp-hint-own"), presets: seen(".sp-hint-preset"), note: seen(".sp-hint-note"), dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
+      evaluate(`(() => { const root = ${ROOT_}, seen = (selector) => [...root.querySelectorAll(selector)].map((found) => { const fold = found.closest("details.sp-fold"); if (fold && !fold.open) fold.open = true; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(), top = root.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 8)); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight && Boolean(top) && found.contains(top); }); return { head: seen(".sp-hint-head"), says: seen(".sp-hint-says"), left: seen(".sp-hint-left"), own: seen(".sp-hint-own"), presets: seen('select[aria-label="Look from"]'), note: seen(".sp-hint-note"), dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
     const unfold = async () => {
       if ((await evaluate(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded")`)) === "true") return;
       await evaluate(`${ROOT_}.querySelector(".view-toggle")?.click()`);

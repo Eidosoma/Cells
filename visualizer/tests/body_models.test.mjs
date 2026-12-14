@@ -594,9 +594,10 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   const legend = lens.chrome().legend;
   // The run's entry names the one shape the model stands in place of (BODY_MODELS.md, point 7): the turning parts' own
   // pointers and marks stay drawn, and keep their keys after the model's.
-  assert.deepEqual(legend.items[0], { label: "Illustration: not a run. The viewer's model of E. coli", swatch: "sp-model", passive: true });
+  // (`held`: kept in view at the foot of a wide window's column, legend.js.)
+  assert.deepEqual(legend.items[0], { label: "The viewer's model of E. coli: an illustration of the form, not recorded by the run", swatch: "sp-model", passive: true, held: "said" });
   assert.ok(legend.items.slice(1).every((item) => ["sp-context", "sp-mark"].includes(item.swatch)), JSON.stringify(legend.items));
-  assert.equal(legend.note.text, "Invented numbers · no run of Cells' engine. Illustration: not a run. The body is the viewer's model of E. coli, moved as the run recorded. The run's own recorded shapes are a press away: “Drawn as” on the card.");
+  assert.equal(legend.note.text, "Invented numbers · no run of Cells' engine. The body's form is the viewer's model of E. coli, an illustration; where it is and how it moves is the run's. The run's own recorded shapes are a press away: “Drawn as” on the card.");
   assert.ok(legend.note.more.startsWith("The viewer's model of E. coli, a rod-shaped bacterium with flagella: the cell its Scope view draws, whole and to scale. The run records"), legend.note.more);
   assert.ok(!/schematic/.test(JSON.stringify(legend)), "its mounts are recorded: nothing is said of schematic ones");
   assert.match(legend.note.more, /The run records where the rod is and how it is turned, and the angle and the state of each of its 5 turning parts: each thread is turned by its part's angle, by the amount recorded and no more\. The rod's length and width are the run's too: its declared capsule\. The rest is the model's: its other sizes are the species' file's, from \d+ sources \(Volkmer and Heinemann 2011; Urich and others 2008; and others\), which a part's panel lists with the picture's own choices\./);
@@ -680,9 +681,9 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   assert.ok(!/smooth and glossy/.test(JSON.stringify(legend.items)), "no key of the declared capsule the model stands in place of");
   // A part's panel: what it is drawn as, that it is an illustration, what the run records of it, each size with its source.
   const panel = lens.describe("spatial:rates-1:part-1"), fact = (name) => panel.facts.find(([label]) => label === name)?.[1];
-  assert.equal(fact("Drawn as"), "The viewer's model of E. coli, a rod-shaped bacterium with flagella: an illustration, not a run. The run's own shapes (capsule (an illustration), marker (an illustration)) are a press away, under “Drawn as” on the card.");
+  assert.equal(fact("Drawn as"), "The viewer's model of E. coli, a rod-shaped bacterium with flagella: an illustration of the form, not recorded by the run. The run's own shapes (capsule (an illustration), marker (an illustration)) are a press away, under “Drawn as” on the card.");
   assert.equal(panel.plain, "Invented numbers · no run of Cells' engine. Nothing here is a finding.");
-  assert.equal(panel.sections[0].title, "The model drawn · Illustration: not a run");
+  assert.equal(panel.sections[0].title, "The model drawn · An illustration, not recorded by the run");
   assert.deepEqual(panel.sections[0].items.map((item) => item.label), ["What it is", "What the run records of it", "What the run's entry binds", "The rod", "Its envelope", "Its flagella", "Type 1 fimbriae", "Its ribosomes", "Its chromosome", "Its threads' forms", "What the run does not record", "The picture's own choices", "Sources of its sizes"]);
   assert.equal(panel.sections[0].items[2].lines[0], "The run's entry “rod-0-model” binds this part: a flagellum, its frame “part-1-frame”, leaving along +axis, its foot on its mount, its state the track “part-state”.");
   assert.match(panel.sections[0].items[1].lines[0], /^This part's angle and its state:/);
@@ -724,7 +725,7 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   assert.ok(colourOf(second).sub(mixed).toArray().every((value) => Math.abs(value) < 0.02));
   // The threads have no value of it: faint glass, and the legend's keys say so.
   // The rod's own mark, drawn beside the model (its entry names the capsule alone), keeps its key: a point.
-  assert.deepEqual(lens.chrome().legend.items.map((item) => item.label), ["Illustration: not a run. The viewer's model of E. coli", "A point: no size in the run", "No value at this time", "Glass: not recorded here"]);
+  assert.deepEqual(lens.chrome().legend.items.map((item) => item.label), ["The viewer's model of E. coli: an illustration of the form, not recorded by the run", "A point: no size in the run", "No value at this time", "Glass: not recorded here"]);
   assert.match(lens.chrome().legend.note.text, /A coloured illustration: its colour is the recorded quantity, its form an illustration\./);
   assert.equal(lens.chrome().legend.scale.label, "Level");
   assert.equal(first.shareOf("turning"), FAINT);
@@ -784,10 +785,10 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   const said = loose.chrome().legend;
   // The fixture's entry says each part's foot is the model's to place (foot: "placed"), on frames the run declares
   // illustrations: the legend says that its mounts are schematic.
-  assert.equal(said.note.text, "Invented numbers · no run of Cells' engine. Illustration: not a run. The body is the viewer's model of E. coli, moved as the run recorded. The run's mounts are schematic: the model puts each such thread's foot on the rod's surface, at the point nearest its mount. The run's own recorded shapes are a press away: “Drawn as” on the card.");
+  assert.equal(said.note.text, "Invented numbers · no run of Cells' engine. The body's form is the viewer's model of E. coli, an illustration; where it is and how it moves is the run's. The run's mounts are schematic: the model puts each such thread's foot on the rod's surface, at the point nearest its mount. The run's own recorded shapes are a press away: “Drawn as” on the card.");
   assert.ok(!/schematic/.test(said.note.more) && said.note.more.startsWith("The viewer's model of E. coli, a rod-shaped bacterium with flagella:"), said.note.more);
   await loose.setColour("rod-level");
-  assert.ok(loose.chrome().legend.note.text.startsWith("Invented numbers · no run of Cells' engine. Illustration: not a run. The body is the viewer's model of E. coli, moved as the run recorded. The run's mounts are schematic: the model puts each such thread's foot on the rod's surface, at the point nearest its mount. The run's own recorded shapes are a press away: “Drawn as” on the card."), loose.chrome().legend.note.text);
+  assert.ok(loose.chrome().legend.note.text.startsWith("Invented numbers · no run of Cells' engine. The body's form is the viewer's model of E. coli, an illustration; where it is and how it moves is the run's. The run's mounts are schematic: the model puts each such thread's foot on the rod's surface, at the point nearest its mount. The run's own recorded shapes are a press away: “Drawn as” on the card."), loose.chrome().legend.note.text);
   await loose.setColour(null);
   assert.equal(loose.describe("spatial:rates-1:part-3").sections[0].items[1].lines[0], "This part's angle and its state: its thread turns as the part's own frame turns, by the amount recorded and no more. Where the thread stands is not the run's: see below.");
   const footSaid = loose.describe("spatial:rates-1:part-3").sections[0].items.find((item) => item.label === "Where its foot stands");
@@ -840,7 +841,7 @@ test("a model among shapes of every kind: it stands in place of its own entity's
   near(scene().at[at("rod-band")].toArray(), scene().at[at("rod-shape")].toArray(), 1e-12);
   // The panels: the rod's names the run's own shapes the model stands in place of, the ring among them; the shell's is as it was.
   const fact = (id, name) => lens.describe(`spatial:rates-1:${id}`).facts.find(([label]) => label === name)?.[1];
-  assert.equal(fact("rod-0", "Drawn as"), "The viewer's model of E. coli, a rod-shaped bacterium with flagella: an illustration, not a run. The run's own shapes (capsule, marker (an illustration), ring (an illustration)) are a press away, under “Drawn as” on the card.");
+  assert.equal(fact("rod-0", "Drawn as"), "The viewer's model of E. coli, a rod-shaped bacterium with flagella: an illustration of the form, not recorded by the run. The run's own shapes (capsule, marker (an illustration), ring (an illustration)) are a press away, under “Drawn as” on the card.");
   assert.equal(fact("shell-0", "Drawn as"), "ellipsoid (an illustration)");
   // The legend keeps the keys of what is still drawn of the run beside the model's: a shape that is no illustration
   // (the plate), an illustration (the shell, the block), the surface and the glass.

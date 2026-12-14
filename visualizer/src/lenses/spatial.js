@@ -111,7 +111,7 @@ import { Series } from "./spatial_chart.js";
 import { SpatialInspector } from "./spatial_inspector.js";
 import { SpatialWorkbench } from "./spatial_workbench.js";
 import { LEGEND_STYLES, legendOf } from "./spatial_legend.js";
-import { COMPARE_STYLES, ComparisonChoice } from "./spatial_compare.js";
+import { COMPARE_STYLES, ComparisonChoice, kindWords } from "./spatial_compare.js";
 import { FIELD_STYLES, FieldChoice, ROOM, SIGHT } from "./spatial_field.js";
 import { gridBox } from "./spatial_field_grid.js";
 import { MARK, charts, seconds } from "./spatial_words.js";
@@ -126,6 +126,7 @@ import { RunChecks } from "./spatial_checks.js";
 import { FETCH_STYLES, FetchLine } from "./spatial_fetch.js";
 import { SpatialChart } from "./spatial_chart.js";
 import { MODELLED_STYLES, entryOf, markedBy, parseEntryId } from "./spatial_modelled.js";
+import { CloudDepth, cloudOrder } from "./spatial_cloud.js";
 import { h, emit } from "../ui/dom.js";
 
 const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
@@ -149,6 +150,16 @@ const TURN = 2 * Math.PI;
  * slower still).
  */
 const MOST_SAVED = 4;
+/**
+ * How a turning part's sharpness is judged while the run plays (VIEWER_AND_PACKAGER.md, section 19.13): by the turns its
+ * recorded phase makes in a frame of the page's nominal length (`frame`, in seconds of the visitor's time: the run's
+ * recorded rate over the drawn frame's stretch, times the play's speed, times this), never by one drawn frame's own
+ * length, which varies from frame to frame (a frame with a cloud drawn takes two to six times as long) and carried a
+ * thread across the line between "followed" and "too fast" and back, frame by frame; and the picture shown follows that
+ * judgement over time, never switched in one frame (`fade`, the seconds of the visitor's time in which it covers about
+ * two thirds of the way; within `snap` of it, at it, so that a thread is wholly swept, or wholly itself, once it is).
+ */
+export const SHARP = Object.freeze({ frame: 1 / 60, fade: 0.12, snap: 0.005 });
 /** A junction's band where nothing colours it, pale against the cells; and the arrow of its way, in the page's ink (--fg). */
 const JUNCTION = { light: "#eef3f6", dark: "#d4dde3" };
 const WAY = { light: "#12283a", dark: "#e6edf3" };
@@ -326,9 +337,13 @@ export class SpatialLens {
     if (this.opening?.unread) return ["The package's first comparison cannot be read as one (the reader's problems below say why), so it opens on no run: choose the runs to show."];
     const comparison = this.opening?.comparison;
     if (!comparison) return [];
+    // Said only while that comparison is the one shown: where the address or the visitor chose another, the card's own
+    // choice says which (14 December 2026: opened by an address that named the second comparison, the card still said
+    // it had opened on the first).
+    if (this.comparing.id !== comparison.comparison_id) return [];
     const label = typeof comparison.label === "string" ? comparison.label : comparison.comparison_id;
     const arm = (item) => (item.run_id !== null ? `“${this.runs.find((run) => run.id === item.run_id)?.label ?? item.run_id}”` : `${item.case_id}, a pick a check refused before it ran, which is no run and is not shown`);
-    return [`Opened on the package's first comparison, “${label}” (a ${comparison.kind}): ${this.opening.arms.map(arm).join(", and ")}.`];
+    return [`Opened on the package's first comparison, “${label}” (${kindWords(comparison)}): ${this.opening.arms.map(arm).join(", and ")}.`];
   }
 
   /**
@@ -830,6 +845,7 @@ export class SpatialLens {
     this.workbench.rest();
     stage.dress?.({ rich: false }); // the other views keep the look they had
     stage.scene.remove(this.root);
+    if (this.cloudDraw) stage.beforeDraw?.delete(this.cloudDraw); // drawn again by the first cloud frame on coming back
     if (stage.scene) stage.scene.environment = null;
     const sun = stage.sun, before = this.sunBefore;
     if (sun && before) {
@@ -864,6 +880,8 @@ export class SpatialLens {
     this.exchanges.dispose();
     this.trails.dispose();
     this.outline?.dispose();
+    if (this.cloudDraw) this.stage?.beforeDraw?.delete(this.cloudDraw);
+    this.cloudDepth?.dispose();
     this.studio?.dispose?.();
     this.environment?.dispose?.();
   }
@@ -1184,21 +1202,36 @@ export class SpatialLens {
     // The run's turning frames, found once for the arm.
     const turned = (arm.turned ??= [...run.frames].filter(([, found]) => found.frame.phase_attachment).map(([id]) => id));
     for (const id of turned) {
-      if (scene.wantsSharpness && !scene.wantsSharpness(id)) scene.skipSharpness(id);
-      else scene.setSharpness(id, this.sharpOf(arm, id));
+      if (scene.wantsSharpness && !scene.wantsSharpness(id)) {
+        scene.skipSharpness(id);
+        arm.sharpShown?.delete(id); // seen again, it starts where its judgement then stands
+      } else scene.setSharpness(id, this.sharpOf(arm, id));
     }
   }
 
   /**
    * How sharply one turning frame of an arm is drawn over the stretch the arm's reading holds (sharpen): 1 where the frame
-   * does not move. Each frame's last reading is kept from the frame before (`arm.phases`): where play goes on, this frame's
-   * stretch starts where that one ended, and its first reading is that one's last.
+   * does not move (a pause, a jump), at once. While the run plays, the judgement is the sharpness of the turns the frame's
+   * recorded phase makes in a frame of the page's nominal length (SHARP.frame), at the run's recorded rate over the drawn
+   * frame's stretch and the play's speed; and what is drawn moves toward it over the visitor's time (SHARP.fade), from
+   * where it stood (`arm.sharpShown`: 1 after a pause, so that the threads fade into their swept forms as play begins; a
+   * frame seen again after it was left unread starts at its judgement). Each frame's last reading is kept from the frame
+   * before (`arm.phases`): where play goes on, this frame's stretch starts where that one ended, and its first reading is
+   * that one's last.
    */
   sharpOf(arm, id) {
-    const reading = arm.reading, attachment = arm.run.frames.get(id)?.frame.phase_attachment;
-    if (!reading?.moving || !attachment) return 1;
-    const kept = (arm.phases ??= new Map());
-    return sharpness(this.sweptTurns(arm.run, attachment.track_id, reading.from, reading.to, kept.get(id) ?? kept.set(id, { time: NaN, value: NaN, segment: null }).get(id)), 1);
+    const reading = arm.reading, attachment = arm.run.frames.get(id)?.frame.phase_attachment, shown = (arm.sharpShown ??= new Map());
+    if (!reading?.moving || !attachment) {
+      shown.set(id, 1);
+      return 1;
+    }
+    const kept = (arm.phases ??= new Map()), span = reading.to - reading.from, speed = Math.abs(this.player?.speed ?? 1) || 1;
+    const turns = this.sweptTurns(arm.run, attachment.track_id, reading.from, reading.to, kept.get(id) ?? kept.set(id, { time: NaN, value: NaN, segment: null }).get(id));
+    const judged = sharpness(span > 0 ? (turns / span) * speed * SHARP.frame : 0, 1), was = shown.get(id);
+    // The visitor's time the drawn frame took: its stretch of the run at the play's speed.
+    const eased = was === undefined ? judged : was + (judged - was) * (1 - Math.exp(-span / speed / SHARP.fade)), now = Math.abs(judged - eased) < SHARP.snap ? judged : eased;
+    shown.set(id, now);
+    return now;
   }
 
   /**
@@ -1286,7 +1319,56 @@ export class SpatialLens {
       this.stage?.invalidate?.();
     }
     this.watch();
+    this.cloudFrame();
     return this.player.playing || Boolean(this.waiting && !this.fetches?.held) || Boolean(this.ease);
+  }
+
+  /**
+   * Cells in a cloud (spatial_cloud.js, VIEWER_AND_PACKAGER.md section 20.3), at each frame a field's volume is drawn:
+   * the bodies' envelopes write their depth after their glass, what is thin is drawn after the cloud, and the depth of
+   * what the cloud stops at is drawn before the picture, from where the camera stands now, for each volume's march (a
+   * model's envelopes stand for its group, whose pieces lie inside them). Where no volume is drawn, all is as before.
+   */
+  cloudFrame() {
+    // Where no field is shown and none was clouded, nothing at all.
+    if (!this.fields.guests.size && !this.clouded) return;
+    const volumes = (this.cloudVolumes ??= []);
+    volumes.length = 0;
+    for (const guest of this.fields.guests.values()) {
+      const volume = guest.drawings.get("volume");
+      if (volume?.mesh.visible) volumes.push(volume);
+    }
+    const on = volumes.length > 0 && Boolean(this.stage?.renderer);
+    if (!on && !this.clouded) return;
+    const models = this.arms.map((arm) => arm.scene?.body?.model).filter(Boolean);
+    for (const model of models) model.cloud?.(on);
+    this.cloudDraw ??= () => this.cloudDepthNow();
+    if (!on) {
+      this.clouded = false;
+      cloudOrder([this.root], false);
+      this.stage?.beforeDraw?.delete(this.cloudDraw);
+      return;
+    }
+    this.clouded = true;
+    cloudOrder([this.root], true);
+    // The depth is drawn just before each picture, from the camera as it then stands: what ticks after this one (a
+    // preset's aim) moves the camera after the lens's step, and a depth drawn here would lag it by a frame.
+    if (this.stage.beforeDraw) this.stage.beforeDraw.add(this.cloudDraw);
+    else this.cloudDepthNow();
+  }
+
+  /** The depth of what each volume shown stops at, drawn now (cloudFrame), and given to each. */
+  cloudDepthNow() {
+    const volumes = [];
+    for (const guest of this.fields.guests.values()) {
+      const volume = guest.drawings.get("volume");
+      if (volume?.mesh.visible) volumes.push(volume);
+    }
+    if (!volumes.length) return;
+    const models = this.arms.map((arm) => arm.scene?.body?.model).filter((model) => model?.cloud);
+    this.cloudDepth ??= new CloudDepth(this.stage);
+    const texture = this.cloudDepth.draw([this.root], models.flatMap((model) => model.envelopes), models.map((model) => model.root));
+    for (const volume of volumes) volume.stops(texture);
   }
 
   /** Go to a time of the run, paused. Asked before the package is read, it is made once the run is there. */
@@ -1719,6 +1801,35 @@ export class SpatialLens {
   }
 
   /**
+   * The power a volume's water follows its level to (VIEWER_AND_PACKAGER.md, section 20.10): a number from 0 (even, every
+   * value as opaque) to 8, the visitor's, or null (the view's own, by how the field starts: the opening rule).
+   */
+  setFieldPower(value) {
+    this.fields.power = Number.isInteger(value) && value >= 0 && value <= 8 ? value : null;
+    for (const guest of this.fields.guests.values()) (guest.power = this.fields.power), guest.drawings.get("volume")?.lay();
+    this.stage?.invalidate?.();
+    this.onAddress?.();
+    this.onChrome?.();
+  }
+
+  /**
+   * How the volume is drawn (VIEWER_AND_PACKAGER.md, sections 20.10 and 20.11): "eaten" (Eaten, as recorded, from the
+   * field's exchange) or anything else for water that clears; and Eaten's stretch: `stretch` "all" (the whole run so far)
+   * or "last" (the last `length` seconds before the playhead), each left as it was where not given.
+   */
+  setFieldWay(way, { stretch, length } = {}) {
+    const fields = this.fields;
+    fields.way = way === "eaten" ? "eaten" : null;
+    if (stretch !== undefined) fields.eatStretch = stretch === "all" ? "all" : null;
+    if (length !== undefined) fields.eatLength = Number.isFinite(length) && length > 0 ? length : null;
+    this.fields.prepare();
+    this.show(true);
+    this.stage?.invalidate?.();
+    this.onAddress?.();
+    this.onChrome?.();
+  }
+
+  /**
    * How a grid of cells is drawn between the cells' middles (VIEWER_AND_PACKAGER.md, section 19.11): "cells" (each cell its
    * own value, as saved), "smooth" (blended between the cells' middles, the picture's own), or null (the view's own:
    * smoothly). The number a press gives is the reader's own either way.
@@ -1983,7 +2094,9 @@ export class SpatialLens {
     if (!this.unlisted) return null;
     const manifest = this.pkg?.manifest;
     const terms = manifest ? ` Its manifest marks it ${typeof manifest.visibility === "string" ? manifest.visibility : "with no visibility"}, and ${typeof manifest.licence === "string" && manifest.licence.trim() ? `states the licence ${manifest.licence}` : "states no licence"}.` : "";
-    return h("p", { class: "sp-unlisted", role: "note" }, `An unlisted experiment, opened by its link: it is not part of the public site, and nothing on the site leads to it.${terms}`);
+    // One line in view, first on the card; its whole words a press away under it (docs/HOSTING_AND_API.md, section 11), so
+    // that the card's choices stand in the window (VIEWER_AND_PACKAGER.md, section 20.13).
+    return h("details", { class: "sp-unlisted", role: "note" }, h("summary", {}, "Unlisted, opened by its link"), h("p", {}, `An unlisted experiment, opened by its link: it is not part of the public site, and nothing on the site leads to it.${terms}`));
   }
 
   /** What the page shows round the picture once it stands: the card, the legend (with a scale, where colour carries a quantity: src/ui/legend.js) and the timeline. */

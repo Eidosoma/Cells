@@ -1,0 +1,143 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "6KKR": {
+   "entry": "6KKR",
+   "title": "human KCC1 structure determined in KCl and detergent GDN",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "2.9",
+   "left_out": [],
+   "whole": {
+    "atoms": 8136,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     10.0,
+     9.4,
+     5.0
+    ],
+    "farthest_nm": [
+     9.2,
+     9.0,
+     5.8
+    ],
+    "middle_98_percent_nm": [
+     8.1,
+     8.1,
+     4.5
+    ],
+    "radius_of_gyration_nm": 3.26
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Solute carrier family 12 member 4",
+     "atoms": 4068,
+     "centre_nm": [
+      -1.98,
+      0.0,
+      0.06
+     ],
+     "axes": [
+      [
+       0.0944,
+       0.9868,
+       0.1317
+      ],
+      [
+       0.3837,
+       -0.1581,
+       0.9098
+      ],
+      [
+       0.9186,
+       -0.0354,
+       -0.3935
+      ]
+     ],
+     "across_nm": [
+      9.5,
+      4.9,
+      4.5
+     ],
+     "farthest_nm": [
+      9.3,
+      5.2,
+      5.5
+     ],
+     "radius_of_gyration_nm": 2.59
+    },
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "Solute carrier family 12 member 4",
+     "atoms": 4068,
+     "centre_nm": [
+      1.98,
+      0.0,
+      -0.06
+     ],
+     "axes": [
+      [
+       -0.0949,
+       0.9867,
+       -0.1317
+      ],
+      [
+       0.3839,
+       0.1583,
+       0.9097
+      ],
+      [
+       0.9185,
+       0.0358,
+       -0.3938
+      ]
+     ],
+     "across_nm": [
+      9.5,
+      4.9,
+      4.5
+     ],
+     "farthest_nm": [
+      9.3,
+      5.2,
+      5.5
+     ],
+     "radius_of_gyration_nm": 2.59
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Solute carrier family 12 member 4",
+     "copies": 2,
+     "sequence_length": 1095,
+     "residues_modelled_per_copy": 537.0,
+     "modelled_share": 0.49,
+     "atoms_per_modelled_residue": 7.58
+    }
+   ]
+  }
+ }
+}

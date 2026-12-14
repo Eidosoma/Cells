@@ -49,7 +49,9 @@ every record, base64 arrays) and `tools/adapt_run.py` (one adapter for each expe
 - Rule 6: invented numbers carry "Invented numbers · no run of Cells' engine" on the picture and in the legend.
   Every synthetic fixture shown in the viewer carries it.
 - Rule 11: illustration carries "Illustration: not a run". A shape drawn for context with no state behind it
-  carries it.
+  carries it. In the replay, since 13 December 2026, its sense is said as "An illustration, not recorded by the run"
+  (and of a body drawn by the viewer's model, that its form is the model's and its places and motion the run's:
+  section 9), so that no reader takes the replay itself to be no run.
 - Rule 13: a machine's motion is illustration from papers until Cells models the machine; then its run's numbers
   replace the papers'. A recorded phase is such a run.
 - A lens's code names no species and no model (`tests/species_levels.test.mjs`). The v2 view is generic by this
@@ -936,8 +938,14 @@ view's own builders, with no size of its own.
 **What is illustration, and how it is marked.** Everything of a model that the run did not record
 (`schema/QUANTITY_LAYERS.md`, rule 11):
 
-- **On the picture:** "Illustration: not a run · the body is the viewer's model of …, moved as the run recorded",
-  for as long as a model is drawn. While one is, those words and the words that the numbers are invented keep one
+- **On the picture:** "The body's form is the viewer's model of …, an illustration; where it is and how it moves is
+  the run's" ("The bodies' form …; where they are and how they move …" for many), for as long as a model is drawn.
+  (Until 13 December 2026 "Illustration: not a run · the body is the viewer's model of …, moved as the run recorded",
+  which read as if the replay itself were no run; rule 11's sense is kept: the form is the model's, an illustration
+  not recorded by the run, and its places and motion the run's. The legend's key now reads "The viewer's model of …:
+  an illustration of the form, not recorded by the run", the first of its notes as the picture's words, and a part's
+  panel "Its form is the viewer's model of …, an illustration not recorded by the run; where it is and how it moves is
+  the run's". A shape a package draws for context keys as "An illustration, not recorded by the run".) While one is, those words and the words that the numbers are invented keep one
   place on the screen, since the camera may come near. On a phone's window, which is narrower than the words are
   long, they wrap inside it and are held that much lower, clear of the page's controls.
 - **In the legend:** its own key, whose model it is, what of it is the run's, where its sizes come from, and that
@@ -5423,3 +5431,620 @@ most), and a run too close even for that is numbered once, as a range ("7–17")
 marked and named below (`tests/spatial_charts.test.mjs`, planted: every number on one row). The bar's stamp over an
 example's picture (a replay's "Demonstration with invented numbers: ...") stands on the plate the page's other words
 over the picture have, so that it reads over a dark field.
+
+### 19.13 A thread too fast to follow: judged by the run's rate, faded over time, and drawn as a whisper
+
+Found on 13 December 2026: at a speed of 0.01 the threads flipped, frame by frame, between their own forms and the
+picture of a thread too fast to follow (at 0.001 they were steadily the first, at 0.1 steadily the second).
+
+1. **The cause.** How sharply a turning part is drawn was the turns its recorded phase made over one drawn frame's
+   stretch of the run (13.4). That stretch is the frame's own length times the play's speed, and a frame with a cloud
+   drawn takes two to six times as long as one without and varies from frame to frame (on the full tank with its water:
+   37 ms at the middle, 64 ms at nine in ten, 183 ms at the most): at 0.01 a drawn frame covered 0.3 ms of the run at
+   the middle and up to 2 ms, and a thread turning on the order of a hundred times a second crossed the line between
+   "followed" and "too fast" (a sixteenth to an eighth of a turn a frame) and back: in 300 frames playing at 0.01 on the full tank with its water, 92 of its 95 threads
+   changed side 1,186 times; without the water, none.
+2. **The mend** (`spatial.js`, SHARP, `sharpOf`). The judgement is the turns at the run's recorded rate over the drawn
+   frame's stretch, in a frame of the page's nominal length (a sixtieth of a second) at the play's speed: by the run's
+   speed and the thread's recorded turning rate, never by one frame's own length. And what is drawn moves toward that
+   judgement over the visitor's time, by 1 - exp(-dt / 0.12 s) of the way at a frame of dt seconds (and at it once within
+   0.005 of it), never switched in one frame, about half a second from one picture to the other: from sharp at a pause (a pause and a jump draw sharp at once, as before), so that the threads fade into their
+   swept forms as play begins; a part seen again after it was left unread starts at its judgement. After: in 300 frames
+   at 0.01 with the water, no thread changed side (each steadily in its own forms, as at 0.001); at 0.1 each thread
+   faded into the picture of a thread too fast to follow (102 changes of side among the 95 threads in the 300 frames,
+   measured again on the tree as committed, with the fade of 0.12 s).
+3. **The whisper** (`rod_bacterium.js`, FAST). At true speed the bundle read as a solid shape behind a swimmer: each
+   thread drawn at its angle at that instant at least 0.4 of its own opacity, inside a shell 0.18 opaque where the line
+   of sight grazes it. It is now a whisper of motion: the thread at least a tenth of its opacity, the shell 0.06; the
+   strength of before and a lighter one (0.22 and 0.11) are kept for a picture beside it (`setFast`). What a thread too
+   fast to follow is drawn as is unchanged otherwise: nothing says a turning the run does not record, the change from
+   followed to too fast does not jump (its share and its shell's change with the sharpness), a press meets the thread by
+   the room its helix turns in, and a thread the outline lights in its ink (chosen, under the pointer or marked by an
+   entry, where it is thinner on the screen than the outline's band) is drawn no fainter than 0.4, so that it is still
+   found; a wider one keeps the others' share and is outlined by its hull. A part kept in the middle and not chosen is
+   drawn as the others are: measured on the full tank at 15 s, the first thread of `swimmer-5` chosen drew at 0.4 from
+   the whole box and near it, and kept in the middle alone at 0.1.
+4. **Rows.** The browser check's frames stated at a speed (the models and pages parts) are now a second of frames, each a
+   sixtieth of a second played at that speed, past the fade (planted, as before: a frame stated at true speed read as
+   followed); the bodies part's count of a playing frame's draws plays forty frames before it counts, past the fade, and
+   the modelled part's 32 rods played count their frames once every part stands wholly at its judgement (sixty at most).
+   Node: the played shaft's sharpness at frames of 1/64 and 1/128 s by the rate and the fade; 32 frames of
+   1/64 and 1/16 s in turn cross no line and back, no frame's change past what the fade allows in its time (planted: the
+   judgement on each drawn frame's own length, 20 crossings and more, found); the whisper held, the strength of before set
+   and written at once, the thread never fading to nothing (planted), a thread lit no fainter than 0.4 (planted: the lit
+   mark lost).
+
+## 20. A field read in three dimensions: a cloud with whole cells in it
+
+Designed on 13 December 2026 on the branch `visualizer-field-3d`, made from the lane's head `62bbacd49`, before the
+code. Nothing of the format changes: no field of a package, no call of the reader, no validator; a package that plays
+today plays the same. The owner chose on 13 December 2026 three ways to draw a field in depth (Wakes, Food cloud,
+Eaten as recorded) and how they look: "lush 3D, impressive and also directionally scientifically accurate even some
+things are estimated and modified for a 'better understanding' effect". For a field's picture the rule is eased
+accordingly: the picture may strengthen, smooth and estimate so that what happens is understood, as long as its
+direction is the run's (more is drawn where the run has more, a loss where and when the run lost); nothing is moved in
+time, no change is drawn where the run has none, no body or event is made up, and what was strengthened or estimated
+is said in one plain line of the legend. Every number the page gives (a probe, a readout, a chart, the ends of a colour
+bar) stays the reader's, or is said to be worked out. The bodies, their places and their turning stay as recorded.
+
+### 20.1 What part 0 found
+
+Looked at on the demonstration (its glucose on 56 by 40 by 2 cells), on the fixture `bodies-in-medium` made with 32
+bodies on 128 cells an axis (one field, 1.986 to 2.0 uM: much the same everywhere, a small loss in a high level), on
+`field-grid` at 128 cells an axis, and on the first demonstration package with a deep field (a patch of glucose in a box
+of 48 by 32 by 24 cells, and a product that starts at nothing).
+
+- **The volume** (section 14) is its box drawn by its far faces, see-through, in the order 5, tested against the depth
+  and writing none, marched from where the ray enters the box to where it leaves it, whatever lies between. Where an
+  opaque piece of a body (the ribosomes, the chromosome, a drum) lies in front of the box's far face, the whole pixel
+  fails the depth test: no fog is drawn there, not even the fog between the camera and the body. A body inside the
+  cloud is drawn over it whole, never dimmed. The envelope's glass (the orders 6 and 7) is drawn after the volume and
+  over it, never dimmed: a body behind the cloud has its inside dimmed and its glass bright on top of the fog.
+- **The level surface** is opaque and writes its own depth at its crossing: it sorts rightly with the bodies' opaque
+  parts and their glass.
+- **The slice** is an opaque plane writing depth: at the floor it is right; through the middle it hides every body
+  below it.
+- **Cost** (a frame's median of 30, the cores shared with another's jobs at the time, so as differences only): at pixel
+  ratio 1 the volume's march is lost in the noise; at pixel ratio 2 it adds about 15 to 25 ms over the slice on a field
+  of 128 cells an axis. The march's cost follows the pixels.
+
+### 20.2 The third row: the reader gives it
+
+The epoch's first saved row, held beside the playhead's one or two, needs nothing under `src/spatial/`: `fieldTimes`
+gives the saved times and the segments (the epoch's first saved time, and its segment and row); `fieldNeeds` and
+`prepareField` at that time read its resources (a saved time needs one row); `fieldRow(id, segment, row, { level, box,
+into })` writes it into an array the lens keeps; before each read for the playhead, `releaseField(id, { keep })` is
+given the union of both wants' resources, and the store never lets go of what a field holds (`grid_reader.js`, `prepare`
+and `keepOnly`). The lens counts the three rows against the budget itself (`prepareField` checks only its own call's
+bytes), so the level read is chosen by their sum; a row the run's whole check has not held is never drawn, the first
+row too, and the first row is put among the rows the lens asks the check for first (18.15's `fieldRowsFirst`), so that
+Wakes does not wait for the check's end; at a change of epoch the first row is the new epoch's, said. The reader gives
+no field's least and most by row (only the run's, `fieldRange`); where a way needs the first row's most, it is the most
+of that row's own saved values, read from the row (a small head for the reader: `fieldRange(id, { level, segment,
+row })`, from the chunks' `value_min` and `value_max`, which carry `row_start` and `row_count`).
+
+### 20.3 Cells in a cloud (A): the bodies seen, the cloud in front of them, and no more
+
+1. **A depth of what the cloud stops at** (`src/lenses/spatial_cloud.js`, `CloudDepth`). At each frame a volume is
+   drawn, just before the picture (the stage's `beforeDraw`, `src/core/stage.js`: from the camera as it stands once
+   every tick has moved it; drawn in the lens's own step it lagged a preset's aim, which ticks after it, by a frame, and
+   each body's held patch of cloud sat beside the body when seen close), one pass draws the depth of what stops the
+   cloud into a texture of the drawing buffer's size: each body's envelope (the forms a press finds the bodies by: one instanced draw a form for every body, placed
+   at every frame already, otherwise drawn in no pass), which stands for every piece of the body, since they all lie
+   inside it, and every other opaque thing under the lens (an opaque slice, a level surface marched on a grid, the
+   exchange's marks, a body no model draws). The body models' own groups are left out of the pass: their envelopes stand
+   for them, so the pass costs one draw a form, not the crowds again. The scene's lights are drawn with the pass, so
+   that no lit material is set up again for a pass without them. Its layer is 28, which no other pass uses (the finish's
+   are 29 and 30).
+2. **The cloud drawn after every body and its glass** (order 9.5, after the shells at 6 and 7 and their tint at 8),
+   not tested against the picture's depth but marching from where the ray enters the box to the nearer of where it
+   leaves and that depth: the fog in front of a body is composited over it, so the body is dimmed by what lies
+   between; behind a body the march stops at its envelope (a whole cell lets 3% of what lies behind it through, 19.12,
+   so the envelope is taken as opaque, and the legend says so). While a cloud is drawn the envelopes also write their
+   depth into the picture itself, after the glass and before the cloud (order 9, drawing no colour), so that what is
+   drawn over the cloud stays behind a body where it lies behind it.
+3. **What lies in the cloud wins.** A swimmer takes from the cell at its own middle, so the strongest change sits on it
+   and its bundle: a cloud composited rightly would wrap every swimmer in its own glow and bury one in a patch's core.
+   How much cloud may lie over whatever stops the march (a body, a slice, a level surface) is limited (`OVER_BODY`, 35%
+   for now, to be chosen by eye on the candidates of 20.9): the same colour, held lighter. The legend's line says so:
+   "What lies in the volume is seen in it: the cloud in front of a body, a slice or a level surface is held light, at
+   most 35% of it, each body's envelope taken as opaque, and the threads and hairs are drawn over the cloud." Where the
+   march ends on the box's far face (nothing stops it), it is drawn whole.
+4. **What the march does at each thing drawn:**
+
+| Drawn | In the depth the cloud stops at | Drawn before or after the cloud |
+| --- | --- | --- |
+| A body's opaque pieces (ribosomes, chromosome, drums, a machine) | by its envelope | before: dimmed by the cloud in front, at most `OVER_BODY` |
+| A body's envelope (its three shells of glass) | yes, by the press forms | before: as its pieces |
+| A far body (one form) | by its envelope | before |
+| The threads (lines and tubes) and the hairs | no (a pixel or less, see-through) | after, over the cloud, tested against the envelopes' depth, so that a thread behind a body stays behind it; never dimmed, said in the legend's line |
+| The trails, a body's path | no | after, over the cloud, as the threads |
+| The exchange's marks | yes (opaque) | before |
+| The outline of what is chosen or pointed at | no | after, over the cloud: a choice is always seen |
+| An opaque slice of the same field or another | yes | before: seen through the cloud in front of it, at most `OVER_BODY` |
+| A level surface marched on a grid (section 14) | yes, at its crossing | before, as a slice |
+| The cloud's own level surfaces (Food cloud) | no: they are crossings within the same march | in the cloud |
+| A body drawn as its recorded shape (no model), opaque | yes | before: dimmed, at most `OVER_BODY` (seen on the full tank) |
+| What is drawn see-through and by no model (a sheet's glass, a skin or a fill) | no | before: under the cloud's whole column, as before A |
+| The box's edges | no | after, over the cloud |
+| The box's floor (a faint see-through plane) | no: it lies on the box's own face, where the march ends | before, under the cloud |
+
+   What is thin (a line, dots, or a mesh marked `thin`) has its order raised past the cloud's only while a cloud is
+   drawn, and an opaque thin thing (a trail at full strength, the outline) is drawn as see-through meanwhile at its own
+   opacity, since what is opaque is drawn before everything see-through whatever its order; all of it is put back once
+   no cloud is drawn, so that nothing else changes.
+5. **The water before anything is gone.** Wakes at 0 s would be an empty page. The box reads as water from the first
+   frame: its twelve edges drawn as thin lines and its floor a faint plane, in the page's ink (30% and 5%, the picture's
+   own), drawn with every volume; and, in Wakes, the water a faint even body (the picture's own, said), so that a wake
+   reads as a change in it (built with Wakes, 20.4).
+6. **What was measured, and what is left.** A row of the grids part reads it on the whole picture's medium (32 bodies,
+   each drawn by its model, in a level on a grid four cells deep), its pixels drawn with the cloud, without it, and with
+   neither: most of the bodies' pixels are dimmed, and no more than a twentieth are dimmed past the limit (on 13 December
+   2026, 90% dimmed and 0.4% to 0.7% past it in the blue scale, 2.6% in the water's amber of 20.10; those are bodies
+   behind the box, rightly seen through its whole column, and bodies' edges). Planted, the march not stopping at the bodies (as before: nothing dimmed) and no limit to the cloud over a body
+   (14% past it) are each caught. Node rows hold the orders, the envelopes' depth and the box's edges and floor. The
+   canvas smooths its edges and the depth does not: at a body's edge the cloud of a pixel is the one its middle finds, so
+   an edge may carry a pixel's fringe of the cloud's whole column or of the held one, to be looked for on the close
+   candidate at the screen's ratio 2.
+7. **What it costs, in counts** (13 December 2026; the times wait for cores no other job holds). The full tank (28
+   bodies, the box's preset): a frame with the volume was 142 draws and 2,244,719 triangles before, and is 153 draws and
+   2,398,051 with the depth's pass of 8 draws and 153,328 triangles more (the envelopes, drawn twice); the programs stay
+   18 frame after frame (no material is set up again for the pass's lights). At 256 bodies drawn by their model the
+   volume adds 3 draws and 1,401,870 triangles to the picture and 2 draws and 1,463,296 triangles in its pass: the
+   envelope solids (the press's forms, about 5,700 triangles a body) drawn twice. Two things to cut next: a lighter
+   solid of the envelope for the cloud alone, and the walk for what is thin made only where the lens's objects change,
+   not at every frame (the lens's cloud step was 2 ms of the processor's frame at 256, under load).
+
+### 20.4 The three ways: one march, an amount for each
+
+Each step of the march reads an amount from textures the lens writes when a saved row is read, once a row and never at
+a frame; the amount is turned into how opaque the step is by a curve, and into a colour by the way's own ramp, then lit
+(20.7). Between saved times the two rows' amounts are blended by the reader's weight, so nothing is moved in time.
+
+| Way | The amount | Recorded | Worked out |
+| --- | --- | --- | --- |
+| **Wakes** | where the level has fallen since the epoch's first saved row, by how much; where it has risen, by how much, in a colour of its own (a rise is never hidden) | the first row and the playhead's rows | the difference, on the processor in 32 bits from the reader's rows |
+| **Food cloud** | the level itself, clear where it is near nothing, and two or three see-through level surfaces one inside another at set parts of the first saved row's most (where that row is nothing everywhere, at parts of the run's most, said) | the playhead's rows, the first row's most | how opaque, by a curve; the surfaces' places |
+| **Eaten, as recorded** | the exchange's rows summed by grid cell over the run so far; for every body, or the chosen body's in one colour and all the others' in another. An exchange that gives to the field is drawn as **Given off, as recorded** | the exchange's rows (the reader's sums, `exchangeCells`, as the marks read them, section 16) | nothing but the sums' look; no spreading in it |
+
+Wakes mixes what the bodies took with what spread, and its legend says so; Eaten is eating (or giving) alone.
+
+### 20.5 The scales: locked for the whole run
+
+A scale that grows with the amount would cancel the growth (a cloud as strong at 5 s as at 30 s), and pictures at
+different times could not be compared: every way's scale is locked for the run, as the level's is.
+
+- **Wakes.** Its end is the first saved row's most less the run's least: the run's least is the index's
+  (`fieldRange`), the first row's most is read from the row. Where the start is much the same everywhere and nothing
+  rises above it, that is the run's largest loss (the cell that started at the most and ends at the least); where the
+  start is not even, it bounds the largest loss from above, by no more than the first row's own spread, and the legend
+  says it is a bound. A rise's end is the run's most less the first row's least, the same way.
+- **Food cloud.** The run's range, as today (`fieldRange` at level 0).
+- **Eaten.** The whole run's sums by cell, read once after the first picture and never in a frame (`exchangeCells` over
+  the run); their most is the end. Until it is read, the cloud waits, said.
+- **By the logarithm**, one choice away for every way (for Wakes by default): it needs a lower end chosen on purpose,
+  below which the water is clear, or the least spreading turns the whole tank to haze. It is chosen by eye on the full
+  tank at 30 s, away from every track, and said; until that package is here, a thousandth of the end is the proposal.
+- **What never changes in a run normalises the textures.** The amounts written are normalised by the run's own range
+  (for Wakes the end above, for Food cloud the run's range, for Eaten the whole run's most), and the scale's ends are
+  given to the card as numbers, so that a scale set by hand rewrites nothing. The ends of every colour bar are the
+  reader's numbers, or are said to be worked out.
+
+### 20.6 Which way a field opens as
+
+Least against most does not tell a full tank from a patch (a field that starts at nothing everywhere would open as
+Wakes and a loss floored at 0 would draw nothing; a box high over most of its length would open as a patch, and its
+cloud would be fog). How much of the box starts high does: from the first saved row (at the coarsest level the reader
+has, a rule of the picture, said on the card), the share of its cells with a value that are at least half that row's
+most.
+
+- The first row is nothing everywhere (its most is 0): **Wakes**, whose rises carry it (the product that is given off).
+- At least half the box starts high: **Wakes** (a full tank, a long box high over most of its length).
+- Less than half: **Food cloud** (a patch, a plume).
+
+| Field | Its first saved row | Share starting high | Opens as |
+| --- | --- | ---: | --- |
+| The demonstration's glucose (56 by 40 by 2) | 1,000 to 1,199.5 uM | 1.00 | Wakes |
+| `bodies-in-medium`, 128 cells an axis, `level` | 2 uM everywhere | 1.00 | Wakes |
+| `field-grid`, 128 cells an axis, `solved-level` | 1.06 to 14.66 | 0.53 | Wakes (a slope; Food cloud one choice away) |
+| The patch's glucose (48 by 32 by 24) | 5 to 988.5 uM, mean 61 | 0.04 | Food cloud |
+| The patch's product | 0 everywhere | (nothing) | Wakes (its rises) |
+| The full tank | (to be read when packed) | about 1, as described | Wakes |
+| The long box | (to be read when packed) | over half, as described | Wakes |
+
+All three ways and today's slice, level surface and plain volume stay one choice away; an opening's `drawn: volume`
+takes this rule; the page's address may name a way (`way=wakes`, `food`, `eaten`).
+
+**The bounds, as built** (13 December 2026, with the water of 20.10, whose power this rule now gives): at least three
+quarters of the first saved row at least half that row's most starts full (the 4th power); any other field's water
+follows the 2nd power, and the legend says it starts as a ramp where at least a quarter is so high and as a patch below
+(`WATER.opening`). A level rising evenly across the box has about half of it high and, at the 4th power, its low end
+was all but clear. Read by the view's own rule from the demonstration packages: the full tank 1.00 (full), the long
+box 0.92 (full, read at level 2), the wide tank 1.00 (full, at level 2), the gradient 0.50 (a ramp, at level 1), the
+patch 0.04 (a patch); `field-grid` at 128 cells an axis, 0.53, now a ramp.
+
+### 20.7 The look
+
+Chosen by eye, on candidates shown to the lead before the rest is built (20.9): a cloud with depth to the eye, lit by
+the amount's own gradient or softly from one side, a glow where it is strongest, smooth between the cells' middles and
+between saved times, colours that read on the dark and the light page and beside the cells' own tones; the level
+surfaces with a rim that shows their curve.
+
+- **Still when still.** The march's start is jittered by the pixel alone (a hash of its place, the same at every
+  frame), so that no band shows and a paused page draws one picture; nothing is hashed by the frame.
+- **The level surfaces' crossings refined,** as section 14's level surface refines its own (found between two steps,
+  then halved), never left at a step.
+- **Smooth, and no hole blended in.** The amounts are written as two numbers a cell, the amount times whether there is
+  a value and whether there is one, so that the card's linear filter blends both and the march divides: a cell with no
+  value (masked, not present, a brick not read) never lends its stand-in number to its neighbours, and where too little
+  of a step's neighbourhood has a value the step is no value. Cells' middles lie at the texture's texel centres and
+  nodes at theirs, so the filter blends between them as 19.11's slice does. A row of the checks with a planted hole
+  holds it.
+
+### 20.8 Smooth on a lighter card: what the march costs
+
+- **How fine the march:** steps a cell (a half, one, one and a half, two), a choice and in the address (`march=`).
+- **The cloud marched at the page's own pixels or fewer,** whatever the screen's ratio, into a picture of its own, and
+  composited at the screen's pixels against the bodies' depth, choosing for each pixel the cloud's sample whose depth is
+  nearest its own, so that no edge of a body bleeds.
+- **A gradient stored or read at each step:** the gradient written with the amount when a row is written (three numbers
+  more a cell) against one worked out at each step (six reads more a step), both measured.
+- The defaults by counts at pixel ratio 1 and 2 with 32 whole cells in the box while playing, measured on cores no other
+  job holds; until then, one step a cell, the page's own pixels, and the gradient stored.
+
+### 20.9 Order
+
+This section first; then A (20.3); then two or three candidates of the look (20.7), the first one swimmer close with its
+bundle seen inside its own wake, then the patch and the full tank, shown to the lead before the rest of 20.4 to 20.8 is
+built. The planes that follow a body, the readouts, coloured trails, charts and presets wait for the lead's word.
+
+### 20.10 Water that clears: how a field's volume is drawn
+
+Chosen on 13 December 2026 from rounds of examples on the four demonstration packages (a full tank, a patch, a long box
+and a wide tank that spreads as fast as glucose in water). It replaces the even fog as the way a field's volume is drawn;
+the even fog stays one choice away (the power 0, below). Wakes and Eaten (20.4) come after it as further ways.
+
+1. **The water.** Amber, from pale where there is little to orange where it is full (`WATER.stops`: #ffe0a0, #ffb45c,
+   #ff8c1a), the same on the dark page, luminous there (`WATER.glow`, 0.4 on the light page and 0.7 on the dark, by the
+   page's theme, nothing to remember). Drawn as a volume, the field's scale is the water's (its slice and its level
+   surface with it); the colour bar's ends are the reader's least and most, as before.
+2. **How opaque, by the level.** Each step of the march is as opaque as the volume's opacity (the visitor's, or two over
+   the box's thinnest side, 19.11) times its level to a power, times the thinness near the eye (item 5). The level is a
+   value's share of the scale's most (of the larger end for a field of both signs): where a quarter of what was there is
+   used, the water at the 4th power is 32% as opaque, so that what is eaten clears.
+3. **The power, by how the field starts** (the opening rule of 20.6, which now gives the power). From the epoch's first
+   saved row, read once at the reader's coarsest level (a rule of the picture, said in the legend): a field whose most is
+   nothing, or with at least three quarters of its cells at least half that row's most, starts full and its water
+   follows the 4th power; any other follows the 2nd (`WATER.powers`), said to start as a ramp where at least a quarter
+   of its cells are so high and as a patch below that (`WATER.opening`; until 13 December 2026 the line was at a half,
+   and a level rising evenly across the box, half of it high, opened at the 4th power, its low end all but clear). That row is asked of the
+   run's whole check right after the playhead's own rows, and read once the check holds it; until then the volume draws
+   the look of loading, said. A row that cannot be read leaves the 4th power, said. The visitor may set the power on the
+   card ("Water": by how the field starts, the 4th, 2nd or 1st power, or even) and in the address (`power=0` to `8`).
+4. **Lit, keeping the hue.** Each step is lit by how its level falls toward one side (`WATER.light`, strength
+   `WATER.lit` 0.6): the lit side moves a little toward white, the shaded side toward its own colour's deeper tone (its
+   square), never toward black; and a step is deeper where more water lies toward the light. A warm colour so stays warm.
+5. **Thin water near the eye, and less of it close up.** Each step's opaqueness is multiplied by its distance from the
+   eye, smoothly, from a tenth at the eye to all of it at half the box's thinnest side (`WATER.near.floor`,
+   `WATER.near.length`): the cells just in front of the eye are a soft haze, and the water further off keeps its whole
+   opaqueness, so that from inside the box its structure is still seen. The picture's span (the camera's distance from
+   the box's middle against the distance at which the box's bounding sphere just fills the picture across its wider side,
+   1 or more from the whole box) to the 3rd power, no less than a tenth, is its closeness (`thinWater`): it thins no water,
+   but no line of sight takes more than 0.6 + 0.38 times it of water (0.98 from the whole box, about 64% at the closest),
+   and the cloud over a body is at most `OVER_BODY` times (0.4 + 0.6 times it). At the box's preset nothing changes;
+   close up among the cells the water is a soft amber haze in which they keep their own blue-grey. An earlier rule thinned
+   all the water by the span alone; measured from the box's middle, it drove the water to a tenth from inside the box,
+   where the gradient then seemed to vanish. The legend says it: "Near the eye the water is drawn thinner, from 10% of its
+   opaqueness at the eye to all of it … µm away (half the box's thinnest side); close up, a line of sight takes less
+   water, at the closest no more than 64%, and less of it lies over a body, so that the cells near the eye keep their own
+   colours and the water further off its own: the picture's own."
+6. **Still when still.** The march's start within its first step is jittered by the pixel alone, the same at every
+   frame: no band shows, and a paused page draws one picture.
+7. **The legend's lines.** "The water is drawn as opaque as its level to the power 4, its level a value's share of the
+   scale's most, so that where it is used it clears: where a quarter is gone it is 32% as opaque. The power is the view's
+   own for a field that starts full: 100% of its first saved row is at least half that row's most (read at level 0, a
+   rule of the picture); the picture's own, no amount." (or the visitor's, or a ramp's: "… for a field that starts as a
+   ramp: 50% of its first saved row …", or a patch's), and the line of item 5.
+8. **No hole blended in.** The march reads the slice's own smooth rule (19.11), which never lends a cell's stand-in to
+   its neighbours: where a cell has no value the place takes the cell's own, or none. The two-number textures of 20.7
+   (amount times validity and validity, blended by the card's filter and divided) are a measure of cost, and come with
+   the march's costs (20.8).
+9. **Rows.** Node: the opening rule (full, a ramp of a third, an even ramp, a patch of a tenth, nothing, a row of no
+   value, cells with no value not counted; planted: the full bound put back at a half, which opens the even ramp at the
+   4th power), the legend's "as a ramp" and "as a patch", thin water's ends, the volume waiting for the rule, the scale's amber, the power from
+   the card and the address and back, the legend's words, and the first saved row asked right after the playhead's.
+   Browser (the grids part, on the whole picture's medium): the first saved row asked, read, and the power drawn by; two
+   pictures at rest the same (planted: a picture changing at each draw); close up thinner and less over a body (planted:
+   as thick close up as from the whole box); from inside the box, the eye at its middle, the water further off still
+   plainly seen, the mean change the cloud makes to a pixel over 40 of 255 (planted: the water thinned everywhere).
+
+### 20.11 Eaten, as recorded: a second way to draw the volume
+
+Where a run records an exchange of the field (section 16), the card offers the volume drawn as what the bodies took from
+the field, or gave to it: "Volume: Eaten, as recorded: the bodies' uptake". On a field that spreads as fast as glucose in
+water a body's own track is gone from the field within a second (the wide tank of 20.10's examples), and only the
+exchange's rows still hold it; on a field that spreads slowly it is the same track the water's tunnels show, told apart
+from what spread.
+
+1. **What is summed** (`src/lenses/spatial_eaten.js`, EatenCells). Each cell's sum of the exchange's saved rows over a
+   stretch (from, to], the reader's own (`exchangeCells`), at the reader's cell number on the field's own grid (level 0):
+   nothing worked out and nothing spread; between two saved rows the picture holds. The stretch is the last seconds before
+   the playhead (the view's own, 2 s, `EATEN.length`; the visitor sets the length on the card and in the address,
+   `last=`), or the whole run so far (`stretch=all`): a busy tank fills with the whole run's tracks, the last seconds
+   never do.
+2. **The scales**, read once in the background after the first picture, the cloud waiting meanwhile, said: the most any
+   cell takes over any such stretch ending at a saved time, every body together (or over the whole run); and the most one
+   body takes, each body's own most so and their middle. The cloud is drawn against every body's scale, and against one
+   body's where a body is chosen or the picture is close (its closeness under a half, 20.10 item 5), so that one body's
+   track is seen and not drowned in the group's. A population's members, never named one by one, have no body scale; the
+   group's stands for it.
+3. **The body chosen** stands apart: its own sums in blue (`EATEN.chosen`) on its own scale (its own most), every other
+   body's lighter (half the opacity) in the warm scale.
+4. **The look.** A warm scale from pale to deep rose (`EATEN.stops`: #ffe7b0, #ff9a2e, #d4145a) on clear water; each step
+   as opaque as its sum's share of the end, to the power 0.5, with the water's opacity, its thinness near the eye and its
+   cap on a line of sight close up (20.10 item 5), and the page's glow; no light from one side (the sums are no surface). The colour bar is Eaten's own: from nothing to the end
+   drawn against now, in the exchange's unit, the reader's sums.
+5. **The legend's lines.** "Eaten, as recorded: what every body took from the field, the exchange “…”, summed by cell
+   over the last 2 s before the playhead, from the run's own rows: nothing worked out and nothing spread; between two
+   saved rows the picture holds." Then the scale's two ends and when each is used, and, with a body chosen, its colour;
+   and that near the eye the cloud is drawn thinner and close up capped, as the water is ("Near the eye the cloud is
+   drawn thinner, as the water is, from 10% of its opaqueness at the eye to all of it … away; close up, a line of sight
+   takes less of it, at the closest no more than 64%: the picture's own.").
+6. **What a frame costs.** A search among the exchange's saved times for the stretch's first and last row; where they are
+   the rows the textures hold, nothing more. Where they changed, the reader sums the rows and the two textures are written
+   once. The scales cost a sum for each stretch and each body once (on the full tank, 61 stretches and 28 bodies), a body
+   at a time between frames; a quicker way (the reader's running sums) waits for the costs of (c).
+7. **Rows.** Node, on the many bodies' exchange: each cell the reader's own sum from the run's start and over the last
+   half second; the scales (every body's the most any cell takes over the whole run; one body's the middle of 32); the
+   body chosen apart on its own scale; one body's scale close up and every body's from afar; the address, the legend, and
+   water again (planted: sums written a cell off). Browser (the grids part, on the whole picture's medium): offered on the
+   card, each cell the reader's own sum over the last seconds, the cloud drawn, the address carrying it (planted: the sums
+   left at nothing, every body's and the chosen body's both: the medium opens with a body chosen, and its own sums,
+   drawn apart, alone still draw its track, so a plant that empties every body's sums alone is not caught).
+
+### 20.12 The experiments card: the visitor's choices first, the long words folded
+
+Found on 13 December 2026: the experiments page's card held everything about the experiment in one run of words and
+controls, and its choices could not be found in it. Measured at 1440 by 813 at the opening, with the card's whole
+height (its scroll height): the full tank 11,987 pixels (15,738 on a phone), the patch 9,734 (12,372) and the fixture
+`bodies-in-medium` 10,530 (13,842). What made it long: on the tank the values at the time shown (3,892 pixels, a row for
+each motor's angle), the events (5,219), what the run models (836), the package's words on its opening (336) and the
+field's lines at the time shown (162); on the patch the events (4,732) and the values (2,020); on `bodies-in-medium` the
+values (6,179) and the events (1,536). Its choices stood from 645 pixels down ("Drawn as") to 11,915 ("Keep in the
+middle", under the events and what the run models) on the tank, inside a box of 150 pixels that scrolled.
+
+1. **The choices stand first, together** (`spatial_card.js`: `own`, `choices`), in the order the visitor reaches for
+   them: the runs (a comparison, its arms, lining them up), "Look from" (the package's camera presets, once buttons in
+   the hints' section, now a select whose first entry, while none is chosen, is "Where the camera stands"), the field
+   and how it is drawn with its settings, "Colour by", "Drawn as" with "Threads", the trails, what moved with its
+   stretch, whose and its member, the path, "Keep in the middle", and a population's own choices (its histogram, and
+   lineage, a checkbox). Each is a select with its words, on one line where its words and its longest value fit there
+   (28 letters together), else its value under its words at the card's full width, so that the value taken reads whole;
+   on a phone every value stands under its words, and the card takes the phone's width (at most 380 pixels). The words
+   of a few values were made short for that, the whole words kept as the option's title: "The viewer's model of E.
+   coli" (its whole name in the legend's note), "As their motors turn" and "Rigid", "Water that clears" and "Eaten, as
+   recorded", "The view's own" (with how the field starts once its first row is read, by section 20.10's opening
+   rule: "The view's own, full", ", as a ramp" or ", as a patch") and "Level to the power 2", "Smooth: the picture's own" and "Each cell as saved",
+   "Saved values at level 0", "By size and budget", "The last stretch", "The last seconds". What every choice does,
+   and the word each keeps in the page's address, are as they were.
+2. **How the field is drawn** stays three checkboxes, "Slice", "Level surface" and "Volume", since the ways combine
+   (`drawn=slice+level`); the last way drawn is not offered to be cleared, since the field is drawn one way at least.
+   The volume's way ("Water that clears" or "Eaten, as recorded") is a select shown while the volume is drawn. The
+   field's finer settings (its opacity, the water's power, between cells, the level read and the scale) stand in a
+   small fold, "The field's settings", under the volume's way, and Eaten's stretch in one of its own under Eaten: each
+   closed at first and opened by itself where the address (or the visitor, before) set one of what it holds, so that a
+   link that says `power=2` shows what it set, until the visitor opens or closes it.
+3. **The long words are folded below the choices**, each fold the browser's own `details`, closed at first, its state
+   kept across the card's builds (`fold`): the experiment's whole name and its question; how the package opened (the
+   package's own words on it, what was applied, kept and left, and the press to the viewer's own opening); a
+   comparison's own words and its lines; the values at the time shown (the table, the chart, the workbench's door and
+   the steps); the field at the time shown (each arm's epoch and the field along a path); a population's words (its
+   count, what the run records over it, the member chosen and finding one by its number); the events; the run's check
+   ended sound; what the runs model and what made the package. Nothing is removed. Opened, a fold's values are written
+   at once.
+4. **What stays in view, never folded.** A pick a check refused, a run that stopped or failed with its stretches, a
+   check under way or one that refused (section 18.2), a fetch waited for (18.10), the opening's words, and the hints'
+   section itself where its document could not be read or was dropped or the address names an opening this viewer does
+   not read: above the choices, and there only when something is wrong or under way. Under its control: what of a
+   package's opening fell back for a choice, a field's way that fell back for an arm, a choice's own refusal, a slice's
+   place, a level surface's value and why none is drawn, the line that a body model is an illustration (section 9),
+   the trails' and the exchange's words. Under the choices: the camera's line (section 19.11: a part let go for a
+   preset is said there), "Shown just before the event", measuring from a part chosen, the traces where nothing is drawn
+   (they are the view), and the experiment's standing, where a demonstration says its numbers are invented. The line
+   that an experiment is unlisted stays first on the card (`spatial.js`, `unlistedWords`). The line in view of what a
+   field's picture is of while its rows are checked or read is the legend's (section 19.12), not the card's folded lines.
+5. **The card's head** holds the experiment's name to two lines at most (the whole name in the first fold, and as the
+   title's own title for a pointer's rest: `viewer.js`, `card`), with the subjects' line under it.
+6. **The column's foot.** The legend's blocks held at a wide column's foot (section 21) covered the card's lower
+   choices: at 813 pixels the colour bar, the model's key (then "Illustration: not a run", now "an illustration of the
+   form, not recorded by the run": section 9) and an example's note took the window from 572 pixels down. The note now leaves the foot where it says only what stands in view elsewhere: that the numbers are
+   invented (the page's stamp and the picture's own words), that the model is an illustration and whose (the key held in
+   view, and the picture), and that the run's own shapes are a press away (the card's "Drawn as"); it lies in its place
+   at the legend's end. A note that says a mark standing nowhere else in view stays held (`held`, `spatial_legend.js`;
+   `is-held`, `legend.js`; `liftCards`, `viewer.js`): a guess where the convention bound the run, the schematic mounts
+   and where the model put the feet (section 9), a level or beads shown, and a path (section 10). The colour bar's block
+   stays held (section 19.12: what the picture is now, under the scale's title), and so does the model's key, that its
+   form is an illustration, not recorded by the run (section 9: the model's key read whole without scrolling, in both
+   themes and on a phone). With section 21's bound, one rule: the colour bar's block always held; the keys held in view;
+   a note only where it is held; together at most six tenths of the column, given in that order (`liftCards`). Its rows
+   (section 21's) hold a note marked as an example's and held for the row.
+7. **Measured after** (every fold closed, 1440 by 813, the column at its head): the card's whole height on the full tank
+   931 pixels (11,987 before), its choices from 215 pixels ("Look from") to 625 (the foot of "Keep in the middle"), every
+   one in the window above the blocks held at the column's foot (from 669); the patch 931 (9,734), its choices to 625;
+   `bodies-in-medium` 1,213 (10,530), its choices to 885, a refusal of the model and the trails' words among them, so
+   that "What moved" and those after it are a scroll of the column away. On a phone (390 by 844, the card opened) the
+   full tank and the patch 1,330 pixels (15,738 and 12,372 before), `bodies-in-medium` 1,619 (13,842). Every value taken
+   reads whole in its select on each, wide and on the phone. The values' fold opened, the full tank's card is 5,006
+   pixels, the patch's 3,160 and `bodies-in-medium`'s 7,439.
+8. **Rows.** Browser (the pages part, `tools/lib/spatial_card_rows.mjs`, on the full tank packed by the check and on
+   `bodies-in-medium`): every choice in the window of 813 pixels on the full tank without scrolling the column, above
+   the blocks held at its foot, among the choices and above the long words, each fold closed (planted: the choices
+   pushed down 400 pixels); a choice put back below the long words is caught (planted: "Path" after the last fold); each
+   fold closed at first, opened by a press on its heading with its words shown, kept open when the card is built again,
+   closed by a second press (planted: a card that forgets its folds); the address carries every choice made on the card
+   and a link opens the card on them (planted: an address that lost its colour); every value taken reads whole in its
+   select on a wide window and on a phone's (planted: a select of 60 pixels). Rows brought level: the hints' presets are
+   read and chosen from "Look from" and the camera's line from the card; the models part's "Drawn as" offers the model
+   by its short name; the pages part's head of the values is the heading of their fold, the engine's run's standing is
+   read by its own class (it stands under the choices now), and the server's list of packages holds the full tank; a
+   check's press on a control in
+   a fold opens the fold first, as a visitor does; the phone's rows of the field's, the grid's, the population's, the
+   sheet's, the hints' and the comparison's sections open the fold that holds what they look for; the models part's
+   plant that makes the note at the legend's foot tall enough to cover the model's key holds that note at the foot first
+   (a note of an example's words alone is no longer held there).
+
+
+### 20.13 Every choice in view on a comparison opened by an unlisted link
+
+Found on 14 December 2026, on a two-run comparison with one field, whole cells, trails and an exchange opened by an
+unlisted link at 1440 by 813: the column shows 692 pixels (105 to 797), the colour bar and the held keys take its foot
+from about 597, and the card's head (the title, the subjects' line, the unlisted notice of 122 pixels) and, while the
+reader checks the runs, two lines of a check under way (92 pixels each) stood above the choices: they began at 543,
+almost none in view, and jumped up about 200 pixels when the check ended; after it six of fifteen stood under the foot.
+Measured on the lane's own fixture of the same kind, `medium-compared` (`tools/lib/spatial_card_packages.mjs`: the whole
+picture's medium in two runs, the second the first copied, under a comparison it opens on), opened as an unlisted
+experiment's: before, while checked, its 16 controls stood from 523 to 1,359 pixels, 13 under the foot (683, the colour
+bar taller by its line that the run is being checked); after the check from 322 to 1,159, 6 under the foot (721).
+
+1. **Under the choices, never above them:** each run's check under way, or one that refused, under the experiment's
+   standing (section 18.2 holds: the card's controls stay in sight, and the check's line stands under the standing); and
+   what the choices say (a refusal, the line that a model is an illustration, what the trails and the exchange hold, a
+   fallback, why no level surface is drawn), just under the choices (`choices`, `.sp-choice-words`). Nothing of these
+   is folded, and none moves a choice when it comes or goes. Above the choices stay only a run that stopped or failed, a
+   fetch waited for, a pick refused and the opening's words, there when something is wrong.
+2. **The unlisted notice in one line:** "Unlisted, opened by its link", first on the card, its whole words ("An unlisted
+   experiment, opened by its link: it is not part of the public site, and nothing on the site leads to it", with the
+   package's visibility and licence) a press away under it (`spatial.js`, `unlistedWords`; HOSTING_AND_API.md, section
+   11, says so).
+3. **The model's key is held at the column's foot only above a note held there:** where the note says a mark standing
+   nowhere else in view (a guess, the schematic mounts, a level or beads, a path: `noteHeld`, `spatial_legend.js`), the
+   key stays held and the note reads under it, as section 9 has it. Elsewhere the picture's own words say it in view for
+   as long as a model is drawn ("The bodies' form is the viewer's model of …, an illustration; …": section 9, "On the
+   picture"), so its key lies in its place in the legend and scrolls with it, as an example's note that says only what
+   stands in view elsewhere does (section 20.12, point 6). Section 9 then holds: the model is said to be an illustration
+   in view, on the picture always and in the legend's held key where a held note reads under it; the key read whole in
+   its place otherwise. The key that a shape drawn for context is an illustration (no words of the picture say it) stays
+   held, with the colour bar.
+4. **The choices closer:** a value under its words, or beside them where both fit (30 letters together); rows 3 pixels
+   apart; the card's empty line of numbers not drawn; "Look from" beside another run grouped by run, each place shown by
+   its own label (the run's name in the group and the option's words); "Trails (Body 1)"; what moved's stretch, whose and
+   member in a small fold under it, "Its stretch and whose", opened by itself where the address set one, as the field's
+   settings are.
+5. **Measured after,** on `medium-compared` opened as unlisted at 1440 by 813: every choice from 233 to 668 pixels while
+   the runs are checked (the foot at 683) and in the same places after (the foot at 721); nothing moves when the check
+   ends.
+6. **Rows** (the pages part): every choice in view while checked, the unlisted line in view (planted: the lines of a
+   check under way put back above the choices); once the checks ended, every choice where it stood (planted: the choices
+   moved down 120 pixels); the full tank's row of what an example's note said now holds the model's key in its place too.
+
+
+### 20.14 Nothing held at the column's foot covers a choice
+
+Found on 14 December 2026, on a real two-run comparison opened by an unlisted link at 1440 by 813, its bodies drawn by
+the viewer's model with turning threads and a shape drawn for context: its choices ended at 645 pixels, and held at the
+column's foot stood the colour bar (597 to 673), the model's key (674 to 745) and the key that a shape drawn for context
+is an illustration (746 to 797), so that "Path" was half covered and "Keep in the middle" under the foot. Why the model's
+key was held: section 20.13 held it "only above a note held", and that was decided from the legend's words alone
+(`noteHeld`: a guess, schematic mounts, a display or a path), whether or not a note was in fact pinned under it; a run
+with no example's mark pins no note. Measured on the lane's own `medium-compared-models` (`tools/lib/spatial_card_packages.mjs`:
+`medium-compared` with each body drawn by the viewer's model of E. coli with its threads, its level met drawn as a level
+of the cytoplasm, and the medium's walls drawn for context, an illustration), opened as unlisted: before, once checked,
+the same three blocks from 597 and "Path" and "Keep in the middle" covered; while checked, the legend drawn again
+(its status line) without the column's foot placed again, so that its blocks lay over each other and the example's note
+(1,404 pixels) over the whole card.
+
+1. **One rule for the foot, in this precedence** (`viewer.js`, `liftCards`): the colour bar's block (section 19.12:
+   what the picture is now, in view); the keys whose words stand nowhere else in view (that a shape drawn for context is
+   an illustration); the keys whose words the picture's own label says in view (the viewer's model: `held: "said"`,
+   `.is-said`); a note held. Each is held only while together they take at most six tenths of the column and, where the
+   card marks its choices (`[data-choices]`), leave every choice in view above them with the column at its head (a gap of
+   8 pixels); the first that would not ends what is held, and it and those after it stay in their places in the legend
+   and scroll with it, so that nothing is held in the place of one before it and a note reads under every key above it.
+   The kept ones are stacked from the foot in the legend's order. The foot is placed again at every draw of the legend
+   (`renderLegend`), not only at a fit of the cards.
+2. **What gives way, and what section 9 then holds.** The bar gives way last, and only where the choices leave it no
+   room: at 1440 by 813 it is held on every package the rows hold, so section 19.12's line stands in view there; in a
+   window of 600 pixels the full tank's choices end at 517 and the bar, 77 pixels, would cover the last of them, so it
+   scrolls with the legend there. The model's key gives way before the key of a shape drawn for context, since the picture's own words say it in view
+   for as long as a model is drawn. The key of a shape drawn for context gives way too where it would cover a choice:
+   the picture still marks those shapes as an illustration by their finish (matte, with fine rings) in view, and its
+   words are read in their place in the legend. A label of the picture's own for them would keep the words in view as
+   well; it would stand over the picture of every package with a shape drawn for context, the engine's rotor among them,
+   and is left for a decision of its own. Section 9 then holds: the model is an illustration, said in view on the
+   picture always, and its key read whole at the foot where it leaves every choice in view, else in its place; a note
+   that reads under the key is held only with the key above it.
+3. **Measured after,** on `medium-compared-models` opened as unlisted at 1440 by 813: every choice from 233 to 666
+   pixels while checked and after; held at the foot the colour bar alone, from 683 while checked and from 721 after,
+   the keys and the note in their places in the legend.
+4. **Rows** (the pages part): the 813 rows of section 20.13 on `medium-compared-models` too, while checked and after,
+   with their plants; every row of the card's 813 rows now holds each choice against each block held at the foot by
+   their boxes, and the held blocks against each other (none laid over another); planted: a key forced held at the foot
+   over the last choice, caught.
+
+## 21. A box about the whole medium, and the cards at the left
+
+Found on 13 December 2026 on a package whose medium has a see-through box as its own recorded shape, about its whole
+field and every swimmer, and on the cards at the left of every view.
+
+1. **A press meets the bodies inside the box.** A press on a see-through shape takes what lies inside it, the shape
+   only where nothing there can be chosen (SHAPES.md, "As built"; `takesShell`). But while the picture is coloured by a quantity a
+   shape does not record (a package's opening colours its bodies by the level each met), that shape is drawn as faint
+   glass, in one form with the others and its two sides not apart, and as such it took every press it met: the box,
+   met first, swallowed every press and hover on the swimmers inside it (all 23 bodies' middles on the screen gave the
+   box). A see-through shape drawn as faint glass now lets a press through as its near side would (`spatial_scene.js`,
+   `fadedExit`, its parts' far sides found from inside): the 23 give their bodies or their parts, and the box is chosen
+   where nothing else lies under the pointer (6 of 20 places across the picture). Seen from inside the box, a press
+   meets what lies in front of the eye first, as before.
+2. **The box under the pointer is outlined by its rim.** An outline is a hull of the shape drawn by its far side a
+   few pixels wider behind it (section 15); an opaque shape hides all of it but the rim. A see-through shape writes no
+   depth, so its hull showed through the whole of it: hovered, a box about the medium laid the ink over everything it
+   holds, the whole of it blue. A see-through shape's hull is now drawn after everything else, after a
+   mask of the shape's own near side that writes the depth alone (`spatial_outline.js`, GLASS_VERTEX, GLASS_ORDER):
+   inside the shape's outline the hull lies behind the mask, so only the rim shows, as an opaque shape's does. Seen
+   from inside the shape (the eye within its box), neither is drawn: a shape has no outline to show from within. The
+   mask and the hull stop no cloud's march, and the mask's depth, written last, hides nothing drawn.
+3. **The cards at the left are one column.** In a wide window the view's card and the legend stand in one column
+   that scrolls as one (`viewer.js`, fitCard; `styles.js`, `.cards-left`): each card is drawn whole at its own height,
+   the legend under the card and at the column's foot where there is room, and where the two are taller than the
+   window the column scrolls, never a box inside it. Before, the card was held to a least height of its own above a
+   long legend and stood as a small box with scroll bars both ways, its title, question and runs' choice cut. The
+   column lets the pointer through between its cards, to the picture. On a phone each card keeps its own place, as
+   before (the column is no box there). Every view's cards are the same two, so the Machines view, Scope, Proteins,
+   the Engine and Laws take the column with the experiments page. Measured at 1440 by 813, the card's height in the box
+   it scrolled in, before, against its content's: the experiments page 150 of 12,007 pixels (the full tank), the
+   Machines view 150 of 536 (the planarian) and 179 of 295 (E. coli), Proteins 423 of 668 (the planarian); after, every
+   card and legend whole, none scrolling inside itself, nothing past an edge sideways. A window of 761 pixels or more is
+   wide; at 760 and under the page takes the phone's layout. **The colour bar stays in view** (section 19.12 holds as it
+   is): the legend's colour bar block (its title, the line of what the picture is now, the bar, its ends and words;
+   `legend.js`, `.legend-scale-block`) sticks to the column's foot while the legend lies below the window, and an
+   example's note sticks under it as before (since section 20.12, point 6, the spatial replay's note does so only where
+   it says a mark standing nowhere else in view); the rest of the legend scrolls with the card. For that the legend's box
+   reaches up behind the card (`--cards-lift`, the card's height and the gap, set by the viewer as the card's height
+   changes), its look drawn from its own first line down; scrolled to the column's end, the block stands in its place
+   under the card and covers none of it. What is pinned at the foot is together at most six tenths of the column's
+   height (`PINNED_MOST`), given to the colour bar first, then to the keys held in view, then to the example's note; a
+   block that would pass it stays in its place in the legend and scrolls with it. A note held ends at the column's foot itself (its
+   own 6 pixels past its box's foot, from the legend that scrolled inside itself, cut the box's foot in the column; the
+   origin view's rows found it, 14 December 2026); the Scope view's rows read the legend as drawn, its look beginning
+   under the card, where its box reaches up behind it. Measured at 1440 by 813 (a column of
+   605 pixels), the five demonstration packages pin all three, 268 pixels; at 1440 by 600 (392), the bar and the key,
+   147, the note scrolling with the legend; `medium-boxed`'s note of 1,304 pixels scrolls at both. (Until 13
+   December 2026 nothing bounded it: on `medium-boxed`, opened as its package suggests at 1440 by 813, the note of an
+   example's words, all its field's words in one, was 1,304 pixels tall in a column of 605, and pinned at the foot it
+   covered the card at every scroll.) On a phone the legend folds to its toggle with the line on it, as before.
+4. **The replay's bar clears the column.** The view's card (268 pixels) may now stand at the column's foot beside the
+   bar, which began at 268 pixels; in a wide window the bar now begins at 300, past the column and its scroll bar, in
+   every layout: as opened, with the charts open, with a part's panel open, and with both, down to 761 pixels.
+5. **Rows.** Node: faint glass under a colour lets a press through as glass does (the kernel, the inner, the outer;
+   planted: faint glass taking every press); a see-through shape's outline its mask before its hull, after everything
+   else, stopping no cloud (planted: no mask). Browser: the bodies part on `medium-boxed` (the medium with its box,
+   opened as a visitor opens it, its field drawn as a volume): every body's middle on the screen gives its body, the box
+   only where nothing else lies (planted: the box taking every press it meets); the box hovered changes a rim's few
+   pixels (planted: no mask). The pages part: the card and the legend one column, nothing scrolling inside it, the colour bar
+   in view at the column's head and in its place at its end (planted: the card held to a height of its own), a note of
+   0.55 of the column in its place with the colour bar pinned in view, and one taller than the column likewise with the
+   card's head met at the column's head (the legend's last note marked as an example's for the row, since that
+   package's holds none there; planted: the long note pinned at the foot as before, and the note pinned before the bar,
+   the bar let go); the grids
+   part's rows of the line under the field's scale, in view, unchanged; the bar's play button wholly seen and pressable in the four layouts, wide and
+   at 761 pixels, with the column at its head and at its foot (planted: the bar at 268 pixels).

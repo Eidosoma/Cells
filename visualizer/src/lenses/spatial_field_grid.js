@@ -763,6 +763,14 @@ bool spEnter(vec3 o, vec3 d, out float t0, out float t1) {
  * steps; the diagonal's marches as many as before (section 18.23). Each step's opacity is that of its own length, so a
  * ray's whole opacity is the same however many steps it takes; its colour, the values' mean along it, moves by the march's
  * sum alone.
+ *
+ * Water that clears (VIEWER_AND_PACKAGER.md, section 20.10): each step's opacity follows the level there, a share of the
+ * scale's most (uSpFull: one over it), to a power (uSpPower; 0: even, as before), so that eaten water clears; thinner
+ * near the eye (uSpNearFloor of it at the eye, all of it uSpNearLength away), and close up no line of sight more than
+ * uSpMost of water; lit by how the level falls toward one side
+ * (uSpLit), each colour toward its own deeper tone and never toward black, deeper where more water lies toward the light;
+ * glowing where the level is high (uSpGlow, the dark page's luminous water). The march starts at a place jittered by the
+ * pixel alone, the same at every frame: no band, and a paused page draws one picture.
  */
 export const VOLUME_FRAGMENT = `
 uniform float uSpOpacity;
@@ -770,6 +778,63 @@ uniform int uSpSteps;
 uniform vec2 uSpMap;
 uniform sampler2D uSpTable;
 uniform float uSpLoading;
+uniform float uSpFull;
+uniform float uSpPower;
+uniform float uSpNearLength; // thin water near the eye: from uSpNearFloor of the opaqueness at the eye to all of it this far off
+uniform float uSpNearFloor;
+uniform float uSpMost; // the most water a line of sight is drawn with: less close up
+uniform float uSpLit;
+uniform float uSpGlow;
+uniform vec3 uSpLight;
+// The level at a value: its share of the scale's most, 0 to 1 (a field of both signs by its size).
+float spLevel(float value) {
+  return clamp(abs(value) * uSpFull, 0.0, 1.0);
+}
+// How far from a place to the box's face toward the light, along the light.
+float spToLight(vec3 p) {
+  vec3 inv = 1.0 / uSpLight, a = (uSpBoxLow - p) * inv, b = (uSpBoxHigh - p) * inv, hi = max(a, b);
+  return max(0.0, min(min(hi.x, hi.y), hi.z));
+}
+// Eaten, as recorded (section 20.11, spatial_eaten.js): the exchange's sums by cell on the field's own grid (level 0:
+// uSpEatLow, uSpEatStep, uSpEatSize), every body's (uSpEaten) and the chosen body's (uSpChosen), blended between the cells'
+// middles; each over its scale's end; drawn in a warm scale (uSpEatC0 to uSpEatC2), the chosen body's in its own colour.
+uniform int uSpWay;
+uniform highp sampler3D uSpEaten;
+uniform highp sampler3D uSpChosen;
+uniform vec3 uSpEatLow;
+uniform vec3 uSpEatStep;
+uniform ivec3 uSpEatSize;
+uniform float uSpEatEnd;
+uniform float uSpChosenEnd;
+uniform float uSpEatPower;
+uniform float uSpEatOthers;
+uniform vec3 uSpEatC0;
+uniform vec3 uSpEatC1;
+uniform vec3 uSpEatC2;
+uniform vec3 uSpEatMine;
+float spEatAt(highp sampler3D cells, vec3 p) {
+  vec3 m = (p - uSpEatLow) / uSpEatStep - 0.5;
+  ivec3 last = uSpEatSize - 1, i0 = clamp(ivec3(floor(m)), ivec3(0), max(ivec3(0), last - 1));
+  vec3 f = clamp(m - vec3(i0), 0.0, 1.0);
+  float v = 0.0;
+  for (int n = 0; n < 8; n++) {
+    ivec3 o = ivec3(n & 1, (n >> 1) & 1, (n >> 2) & 1);
+    vec3 w = mix(vec3(1.0) - f, f, vec3(o));
+    v += w.x * w.y * w.z * texelFetch(cells, min(i0 + o, last), 0).r;
+  }
+  return v;
+}
+vec3 spEatRamp(float a) {
+  return a < 0.5 ? mix(uSpEatC0, uSpEatC1, a * 2.0) : mix(uSpEatC1, uSpEatC2, a * 2.0 - 1.0);
+}
+// What the march stops at (spatial_cloud.js, VIEWER_AND_PACKAGER.md section 20.3): the depth of every opaque thing and
+// each body's envelope, drawn before the cloud at the drawing buffer's size (uSpBuffer), read back into the guest's frame
+// (uSpClipToGuest); where the march ends at one, the cloud over it is at most uSpOverBody.
+uniform sampler2D uSpDepth;
+uniform float uSpStops;
+uniform vec2 uSpBuffer;
+uniform mat4 uSpClipToGuest;
+uniform float uSpOverBody;
 vec3 spRamp(float value) {
   float t = clamp(uSpMap.x * value + uSpMap.y, 0.0, 1.0);
   float x = t * 3072.0;
@@ -780,19 +845,77 @@ void main() {
   vec3 o = uSpEye, d = normalize(vSpRay - uSpEye);
   float t0, t1;
   if (uSpLoading > 0.5 || !spEnter(o, d, t0, t1)) discard;
+  // The march ends at the nearest thing that stops it, where one lies within the box along this ray.
+  bool stopped = false;
+  if (uSpStops > 0.5) {
+    vec2 uv = gl_FragCoord.xy / uSpBuffer;
+    float z = texture2D(uSpDepth, uv).r;
+    if (z < 1.0) {
+      vec4 at = uSpClipToGuest * vec4(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+      float ts = dot(at.xyz / at.w - o, d);
+      if (ts < t1) {
+        t1 = ts;
+        stopped = true;
+      }
+    }
+  }
+  if (t1 <= t0) discard;
   int steps = min(uSpSteps, max(1, int(ceil(1.5 * length(abs(d) * (t1 - t0) / uSpGridStep)))));
   float dt = (t1 - t0) / float(steps);
   vec3 colour = vec3(0.0);
   float alpha = 0.0;
+  // Where the march starts within its first step: by the pixel alone, the same at every frame.
+  float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+  float h = min(uSpGridStep.x, min(uSpGridStep.y, uSpGridStep.z));
   for (int s = 0; s < 2048; s++) {
     if (s >= steps || alpha > 0.98) break;
-    vec3 p = o + d * (t0 + (float(s) + 0.5) * dt);
+    float along = t0 + (float(s) + jitter) * dt;
+    vec3 p = o + d * along;
+    // Thin near the eye (the march starts at the eye, so "along" is the distance from it): the cells in front of the eye
+    // in a soft haze, the water further off at its whole opaqueness.
+    float opacity = uSpOpacity * mix(uSpNearFloor, 1.0, smoothstep(0.0, uSpNearLength, along));
+    if (uSpWay == 1) {
+      // Eaten, as recorded: every body's sum over its end; the chosen body's on its own end, its own colour, the others lighter.
+      float every = spEatAt(uSpEaten, p), own = uSpChosenEnd > 0.0 ? spEatAt(uSpChosen, p) : 0.0;
+      float mine = uSpChosenEnd > 0.0 ? clamp(own / uSpChosenEnd, 0.0, 1.0) : 0.0, rest = clamp(max(every - own, 0.0) / uSpEatEnd, 0.0, 1.0);
+      float dm = opacity * pow(mine, uSpEatPower), dr = opacity * (uSpChosenEnd > 0.0 ? uSpEatOthers : 1.0) * pow(rest, uSpEatPower), dd = dm + dr;
+      float ea = 1.0 - exp(-dd * dt);
+      if (ea < 1.0e-5) continue;
+      vec3 ec = dd > 0.0 ? (dm * uSpEatMine + dr * spEatRamp(rest)) / dd : spEatRamp(rest);
+      ec = min(ec * (1.0 + uSpGlow * max(mine, rest)), vec3(1.0));
+      colour += (1.0 - alpha) * ea * ec;
+      alpha += (1.0 - alpha) * ea;
+      continue;
+    }
     bool ok;
     float v = spGrid(p, ok);
     if (!ok) continue;
-    float a = 1.0 - exp(-uSpOpacity * dt);
-    colour += (1.0 - alpha) * a * spRamp(v);
+    float level = spLevel(v), a = 1.0 - exp(-opacity * (uSpPower > 0.0 ? pow(level, uSpPower) : 1.0) * dt);
+    if (a < 1.0e-5) continue;
+    vec3 c = spRamp(v);
+    if (uSpLit > 0.0) {
+      bool lit;
+      float toward = spGrid(p + uSpLight * h, lit);
+      if (lit) {
+        float side = clamp(uSpLit * (level - spLevel(toward)) * 3.0, -1.0, 1.0);
+        c = side > 0.0 ? mix(c, vec3(1.0), 0.3 * side) : mix(c, c * c, -0.6 * side);
+      }
+      c = mix(c, c * c, 0.28 * (1.0 - exp(-uSpOpacity * spToLight(p) * 0.5)));
+    }
+    c = min(c * (1.0 + uSpGlow * level), vec3(1.0)); // a glow no brighter than the page can show: the limit over a body holds
+    colour += (1.0 - alpha) * a * c;
     alpha += (1.0 - alpha) * a;
+  }
+  // Over a body, at most uSpOverBody of cloud: the same colour, held lighter.
+  if (stopped && alpha > uSpOverBody) {
+    colour *= uSpOverBody / alpha;
+    alpha = uSpOverBody;
+  }
+  // Close up, no line of sight more than uSpMost of water: a soft haze where the water is full, its colour kept, and what
+  // was used, lighter than that, still told from it.
+  if (alpha > uSpMost) {
+    colour *= uSpMost / alpha;
+    alpha = uSpMost;
   }
   if (alpha < 0.004) discard;
   // The scale's colours are linear: the page's, as every material of the view gives them.

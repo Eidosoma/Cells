@@ -1,0 +1,1131 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "9B7J": {
+   "entry": "9B7J",
+   "title": "Cryo-EM structure of human dynactin complex bound to Chlamydia effector Dre1",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.49",
+   "left_out": [
+    {
+     "entity": "2",
+     "description": "Actin, cytoplasmic 1"
+    },
+    {
+     "entity": "7",
+     "description": "F-actin-capping protein subunit alpha-1"
+    },
+    {
+     "entity": "8",
+     "description": "F-actin-capping protein subunit beta"
+    },
+    {
+     "entity": "11",
+     "description": "Dynactin subunit 1"
+    },
+    {
+     "entity": "12",
+     "description": "Dynactin subunit 1, p150-glued"
+    },
+    {
+     "entity": "13",
+     "description": "Dynactin subunit 2, p50 dynamitin"
+    },
+    {
+     "entity": "14",
+     "description": "Dynactin subunit 1"
+    }
+   ],
+   "whole": {
+    "atoms": 90577,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     40.4,
+     12.7,
+     10.8
+    ],
+    "farthest_nm": [
+     35.2,
+     15.0,
+     15.1
+    ],
+    "middle_98_percent_nm": [
+     32.2,
+     12.3,
+     12.1
+    ],
+    "radius_of_gyration_nm": 9.77
+   },
+   "parts": {
+    "ACTR1A": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 47331,
+     "centre_nm": [
+      -2.47,
+      -1.49,
+      0.01
+     ],
+     "axes": [
+      [
+       0.9794,
+       0.0871,
+       0.1821
+      ],
+      [
+       -0.1319,
+       0.9589,
+       0.251
+      ],
+      [
+       -0.1527,
+       -0.2699,
+       0.9507
+      ]
+     ],
+     "across_nm": [
+      32.0,
+      8.1,
+      6.4
+     ],
+     "farthest_nm": [
+      29.5,
+      10.0,
+      7.5
+     ],
+     "radius_of_gyration_nm": 7.53
+    },
+    "ACTR10": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 6140,
+     "centre_nm": [
+      12.42,
+      -0.88,
+      -0.02
+     ],
+     "axes": [
+      [
+       0.4558,
+       -0.5492,
+       0.7005
+      ],
+      [
+       0.8482,
+       0.5065,
+       -0.1549
+      ],
+      [
+       -0.2697,
+       0.6648,
+       0.6967
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      6.1,
+      3.5
+     ],
+     "farthest_nm": [
+      7.7,
+      6.6,
+      4.4
+     ],
+     "radius_of_gyration_nm": 2.35
+    },
+    "DCTN4": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 5895,
+     "centre_nm": [
+      13.95,
+      0.71,
+      -2.13
+     ],
+     "axes": [
+      [
+       0.3118,
+       0.9485,
+       -0.0567
+      ],
+      [
+       0.9002,
+       -0.2758,
+       0.337
+      ],
+      [
+       0.304,
+       -0.1561,
+       -0.9398
+      ]
+     ],
+     "across_nm": [
+      11.8,
+      6.4,
+      5.0
+     ],
+     "farthest_nm": [
+      9.6,
+      7.7,
+      5.5
+     ],
+     "radius_of_gyration_nm": 3.2
+    },
+    "DCTN5": {
+     "by": "entities",
+     "ids": [
+      "5"
+     ],
+     "atoms": 2846,
+     "centre_nm": [
+      16.82,
+      0.7,
+      -2.36
+     ],
+     "axes": [
+      [
+       0.394,
+       0.9066,
+       0.1511
+      ],
+      [
+       0.9189,
+       -0.3851,
+       -0.0856
+      ],
+      [
+       -0.0194,
+       0.1726,
+       -0.9848
+      ]
+     ],
+     "across_nm": [
+      5.4,
+      4.3,
+      2.8
+     ],
+     "farthest_nm": [
+      6.7,
+      4.4,
+      3.4
+     ],
+     "radius_of_gyration_nm": 1.67
+    },
+    "DCTN6": {
+     "by": "entities",
+     "ids": [
+      "6"
+     ],
+     "atoms": 2408,
+     "centre_nm": [
+      17.34,
+      -1.36,
+      -0.75
+     ],
+     "axes": [
+      [
+       0.927,
+       0.2745,
+       -0.2556
+      ],
+      [
+       0.091,
+       0.4965,
+       0.8632
+      ],
+      [
+       0.3638,
+       -0.8235,
+       0.4353
+      ]
+     ],
+     "across_nm": [
+      4.8,
+      4.0,
+      2.7
+     ],
+     "farthest_nm": [
+      4.9,
+      4.7,
+      3.0
+     ],
+     "radius_of_gyration_nm": 1.53
+    },
+    "DCTN2": {
+     "by": "entities",
+     "ids": [
+      "9"
+     ],
+     "atoms": 20266,
+     "centre_nm": [
+      -5.04,
+      2.5,
+      1.04
+     ],
+     "axes": [
+      [
+       0.9968,
+       0.0458,
+       0.0649
+      ],
+      [
+       -0.0266,
+       -0.5771,
+       0.8162
+      ],
+      [
+       0.0748,
+       -0.8154,
+       -0.5741
+      ]
+     ],
+     "across_nm": [
+      19.3,
+      16.0,
+      10.3
+     ],
+     "farthest_nm": [
+      24.9,
+      14.6,
+      12.5
+     ],
+     "radius_of_gyration_nm": 6.07
+    },
+    "DCTN3": {
+     "by": "entities",
+     "ids": [
+      "10"
+     ],
+     "atoms": 5691,
+     "centre_nm": [
+      -5.12,
+      3.89,
+      -0.1
+     ],
+     "axes": [
+      [
+       0.7968,
+       0.3303,
+       -0.506
+      ],
+      [
+       0.569,
+       -0.128,
+       0.8123
+      ],
+      [
+       0.2035,
+       -0.9352,
+       -0.2899
+      ]
+     ],
+     "across_nm": [
+      15.4,
+      12.9,
+      7.2
+     ],
+     "farthest_nm": [
+      14.8,
+      12.9,
+      7.5
+     ],
+     "radius_of_gyration_nm": 4.78
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Alpha-centractin",
+     "atoms": 5907,
+     "centre_nm": [
+      -12.46,
+      -1.14,
+      -2.38
+     ],
+     "axes": [
+      [
+       -0.3277,
+       0.9105,
+       0.2521
+      ],
+      [
+       0.9212,
+       0.2487,
+       0.2993
+      ],
+      [
+       0.2098,
+       0.3303,
+       -0.9203
+      ]
+     ],
+     "across_nm": [
+      6.9,
+      6.3,
+      3.3
+     ],
+     "farthest_nm": [
+      7.3,
+      7.6,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.22
+    },
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "Alpha-centractin",
+     "atoms": 5907,
+     "centre_nm": [
+      -9.73,
+      -3.69,
+      -0.2
+     ],
+     "axes": [
+      [
+       0.0402,
+       0.8509,
+       0.5238
+      ],
+      [
+       0.9984,
+       -0.0131,
+       -0.0554
+      ],
+      [
+       -0.0403,
+       0.5251,
+       -0.8501
+      ]
+     ],
+     "across_nm": [
+      6.9,
+      6.3,
+      3.3
+     ],
+     "farthest_nm": [
+      7.2,
+      7.5,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.22
+    },
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "Alpha-centractin",
+     "atoms": 5982,
+     "centre_nm": [
+      -7.02,
+      -0.41,
+      -1.06
+     ],
+     "axes": [
+      [
+       -0.3661,
+       0.6965,
+       0.6171
+      ],
+      [
+       0.9155,
+       0.1507,
+       0.373
+      ],
+      [
+       0.1668,
+       0.7015,
+       -0.6928
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      6.3,
+      3.3
+     ],
+     "farthest_nm": [
+      7.8,
+      7.6,
+      4.4
+     ],
+     "radius_of_gyration_nm": 2.25
+    },
+    {
+     "chain": "D",
+     "entity": "1",
+     "description": "Alpha-centractin",
+     "atoms": 5907,
+     "centre_nm": [
+      -4.06,
+      -3.53,
+      -0.28
+     ],
+     "axes": [
+      [
+       0.0116,
+       0.5361,
+       0.8441
+      ],
+      [
+       0.9942,
+       0.0844,
+       -0.0673
+      ],
+      [
+       -0.1074,
+       0.8399,
+       -0.532
+      ]
+     ],
+     "across_nm": [
+      6.9,
+      6.3,
+      3.3
+     ],
+     "farthest_nm": [
+      7.2,
+      7.5,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.22
+    },
+    {
+     "chain": "E",
+     "entity": "1",
+     "description": "Alpha-centractin",
+     "atoms": 5907,
+     "centre_nm": [
+      -1.53,
+      -0.07,
+      0.29
+     ],
+     "axes": [
+      [
+       -0.2856,
+       0.3148,
+       0.9052
+      ],
+      [
+       0.9547,
+       0.0108,
+       0.2975
+      ],
+      [
+       0.0839,
+       0.9491,
+       -0.3036
+      ]
+     ],
+     "across_nm": [
+      6.9,
+      6.3,
+      3.3
+     ],
+     "farthest_nm": [
+      7.2,
+      7.5,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.22
+    },
+    {
+     "chain": "F",
+     "entity": "1",
+     "description": "Alpha-centractin",
+     "atoms": 5907,
+     "centre_nm": [
+      1.56,
+      -3.01,
+      -0.37
+     ],
+     "axes": [
+      [
+       -0.0109,
+       0.1131,
+       0.9935
+      ],
+      [
+       0.9837,
+       0.1796,
+       -0.0096
+      ],
+      [
+       -0.1795,
+       0.9772,
+       -0.1132
+      ]
+     ],
+     "across_nm": [
+      6.9,
+      6.3,
+      3.3
+     ],
+     "farthest_nm": [
+      7.2,
+      7.5,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.22
+    },
+    {
+     "chain": "G",
+     "entity": "1",
+     "description": "Alpha-centractin",
+     "atoms": 5907,
+     "centre_nm": [
+      3.99,
+      0.03,
+      1.57
+     ],
+     "axes": [
+      [
+       -0.2115,
+       -0.13,
+       0.9687
+      ],
+      [
+       0.9772,
+       -0.0455,
+       0.2073
+      ],
+      [
+       0.0172,
+       0.9905,
+       0.1366
+      ]
+     ],
+     "across_nm": [
+      6.9,
+      6.3,
+      3.4
+     ],
+     "farthest_nm": [
+      7.2,
+      7.5,
+      4.4
+     ],
+     "radius_of_gyration_nm": 2.23
+    },
+    {
+     "chain": "I",
+     "entity": "1",
+     "description": "Alpha-centractin",
+     "atoms": 5907,
+     "centre_nm": [
+      9.56,
+      -0.08,
+      2.55
+     ],
+     "axes": [
+      [
+       -0.0883,
+       -0.5422,
+       0.8356
+      ],
+      [
+       0.9949,
+       -0.0886,
+       0.0477
+      ],
+      [
+       0.0481,
+       0.8356,
+       0.5472
+      ]
+     ],
+     "across_nm": [
+      6.9,
+      6.3,
+      3.4
+     ],
+     "farthest_nm": [
+      7.3,
+      7.1,
+      4.3
+     ],
+     "radius_of_gyration_nm": 2.22
+    },
+    {
+     "chain": "J",
+     "entity": "3",
+     "description": "Actin-related protein 10",
+     "atoms": 6140,
+     "centre_nm": [
+      12.42,
+      -0.88,
+      -0.02
+     ],
+     "axes": [
+      [
+       0.4558,
+       -0.5492,
+       0.7005
+      ],
+      [
+       0.8482,
+       0.5065,
+       -0.1549
+      ],
+      [
+       -0.2697,
+       0.6648,
+       0.6967
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      6.1,
+      3.5
+     ],
+     "farthest_nm": [
+      7.7,
+      6.6,
+      4.4
+     ],
+     "radius_of_gyration_nm": 2.35
+    },
+    {
+     "chain": "K",
+     "entity": "4",
+     "description": "Dynactin subunit 4",
+     "atoms": 5895,
+     "centre_nm": [
+      13.95,
+      0.71,
+      -2.13
+     ],
+     "axes": [
+      [
+       0.3118,
+       0.9485,
+       -0.0567
+      ],
+      [
+       0.9002,
+       -0.2758,
+       0.337
+      ],
+      [
+       0.304,
+       -0.1561,
+       -0.9398
+      ]
+     ],
+     "across_nm": [
+      11.8,
+      6.4,
+      5.0
+     ],
+     "farthest_nm": [
+      9.6,
+      7.7,
+      5.5
+     ],
+     "radius_of_gyration_nm": 3.2
+    },
+    {
+     "chain": "L",
+     "entity": "5",
+     "description": "Dynactin subunit 5",
+     "atoms": 2846,
+     "centre_nm": [
+      16.82,
+      0.7,
+      -2.36
+     ],
+     "axes": [
+      [
+       0.394,
+       0.9066,
+       0.1511
+      ],
+      [
+       0.9189,
+       -0.3851,
+       -0.0856
+      ],
+      [
+       -0.0194,
+       0.1726,
+       -0.9848
+      ]
+     ],
+     "across_nm": [
+      5.4,
+      4.3,
+      2.8
+     ],
+     "farthest_nm": [
+      6.7,
+      4.4,
+      3.4
+     ],
+     "radius_of_gyration_nm": 1.67
+    },
+    {
+     "chain": "M",
+     "entity": "6",
+     "description": "Dynactin subunit 6",
+     "atoms": 2408,
+     "centre_nm": [
+      17.34,
+      -1.36,
+      -0.75
+     ],
+     "axes": [
+      [
+       0.927,
+       0.2745,
+       -0.2556
+      ],
+      [
+       0.091,
+       0.4965,
+       0.8632
+      ],
+      [
+       0.3638,
+       -0.8235,
+       0.4353
+      ]
+     ],
+     "across_nm": [
+      4.8,
+      4.0,
+      2.7
+     ],
+     "farthest_nm": [
+      4.9,
+      4.7,
+      3.0
+     ],
+     "radius_of_gyration_nm": 1.53
+    },
+    {
+     "chain": "P",
+     "entity": "9",
+     "description": "Dynactin subunit 2",
+     "atoms": 5411,
+     "centre_nm": [
+      -2.99,
+      3.58,
+      1.86
+     ],
+     "axes": [
+      [
+       0.9727,
+       -0.1988,
+       0.1196
+      ],
+      [
+       -0.213,
+       -0.5611,
+       0.7999
+      ],
+      [
+       -0.0919,
+       -0.8035,
+       -0.5881
+      ]
+     ],
+     "across_nm": [
+      24.2,
+      13.2,
+      6.0
+     ],
+     "farthest_nm": [
+      23.7,
+      12.0,
+      7.1
+     ],
+     "radius_of_gyration_nm": 6.3
+    },
+    {
+     "chain": "Q",
+     "entity": "9",
+     "description": "Dynactin subunit 2",
+     "atoms": 4436,
+     "centre_nm": [
+      -4.3,
+      3.24,
+      1.99
+     ],
+     "axes": [
+      [
+       0.727,
+       -0.4561,
+       0.5132
+      ],
+      [
+       0.6722,
+       0.3205,
+       -0.6674
+      ],
+      [
+       0.14,
+       0.8302,
+       0.5396
+      ]
+     ],
+     "across_nm": [
+      22.0,
+      15.1,
+      10.5
+     ],
+     "farthest_nm": [
+      15.5,
+      13.5,
+      11.0
+     ],
+     "radius_of_gyration_nm": 6.42
+    },
+    {
+     "chain": "R",
+     "entity": "10",
+     "description": "Dynactin subunit 3",
+     "atoms": 2905,
+     "centre_nm": [
+      -5.82,
+      4.98,
+      0.14
+     ],
+     "axes": [
+      [
+       0.9395,
+       0.3177,
+       -0.1284
+      ],
+      [
+       0.2708,
+       -0.4587,
+       0.8463
+      ],
+      [
+       0.2099,
+       -0.8299,
+       -0.517
+      ]
+     ],
+     "across_nm": [
+      19.8,
+      7.3,
+      4.8
+     ],
+     "farthest_nm": [
+      16.2,
+      6.8,
+      5.2
+     ],
+     "radius_of_gyration_nm": 4.84
+    },
+    {
+     "chain": "p",
+     "entity": "9",
+     "description": "Dynactin subunit 2",
+     "atoms": 5107,
+     "centre_nm": [
+      -6.27,
+      1.8,
+      0.23
+     ],
+     "axes": [
+      [
+       -0.4527,
+       -0.5692,
+       0.6864
+      ],
+      [
+       0.8901,
+       -0.2425,
+       0.3859
+      ],
+      [
+       -0.0532,
+       0.7856,
+       0.6164
+      ]
+     ],
+     "across_nm": [
+      17.1,
+      11.1,
+      10.2
+     ],
+     "farthest_nm": [
+      14.4,
+      10.0,
+      11.5
+     ],
+     "radius_of_gyration_nm": 5.09
+    },
+    {
+     "chain": "q",
+     "entity": "9",
+     "description": "Dynactin subunit 2",
+     "atoms": 5312,
+     "centre_nm": [
+      -6.56,
+      1.45,
+      0.21
+     ],
+     "axes": [
+      [
+       0.6889,
+       0.4072,
+       -0.5996
+      ],
+      [
+       0.6817,
+       -0.0829,
+       0.7269
+      ],
+      [
+       0.2463,
+       -0.9096,
+       -0.3347
+      ]
+     ],
+     "across_nm": [
+      19.0,
+      10.4,
+      7.2
+     ],
+     "farthest_nm": [
+      16.1,
+      10.8,
+      8.3
+     ],
+     "radius_of_gyration_nm": 5.12
+    },
+    {
+     "chain": "r",
+     "entity": "10",
+     "description": "Dynactin subunit 3",
+     "atoms": 2786,
+     "centre_nm": [
+      -4.39,
+      2.76,
+      -0.35
+     ],
+     "axes": [
+      [
+       0.0008,
+       -0.2386,
+       0.9711
+      ],
+      [
+       0.9811,
+       0.1882,
+       0.0454
+      ],
+      [
+       -0.1937,
+       0.9527,
+       0.2343
+      ]
+     ],
+     "across_nm": [
+      17.9,
+      6.1,
+      3.5
+     ],
+     "farthest_nm": [
+      14.6,
+      6.0,
+      4.4
+     ],
+     "radius_of_gyration_nm": 4.3
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Alpha-centractin",
+     "copies": 8,
+     "sequence_length": 376,
+     "residues_modelled_per_copy": 370.6,
+     "modelled_share": 0.986,
+     "atoms_per_modelled_residue": 15.96
+    },
+    {
+     "entity": "3",
+     "description": "Actin-related protein 10",
+     "copies": 1,
+     "sequence_length": 417,
+     "residues_modelled_per_copy": 387.0,
+     "modelled_share": 0.928,
+     "atoms_per_modelled_residue": 15.87
+    },
+    {
+     "entity": "4",
+     "description": "Dynactin subunit 4",
+     "copies": 1,
+     "sequence_length": 460,
+     "residues_modelled_per_copy": 361.0,
+     "modelled_share": 0.785,
+     "atoms_per_modelled_residue": 16.33
+    },
+    {
+     "entity": "5",
+     "description": "Dynactin subunit 5",
+     "copies": 1,
+     "sequence_length": 182,
+     "residues_modelled_per_copy": 182.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 15.64
+    },
+    {
+     "entity": "6",
+     "description": "Dynactin subunit 6",
+     "copies": 1,
+     "sequence_length": 190,
+     "residues_modelled_per_copy": 156.0,
+     "modelled_share": 0.821,
+     "atoms_per_modelled_residue": 15.44
+    },
+    {
+     "entity": "9",
+     "description": "Dynactin subunit 2",
+     "copies": 4,
+     "sequence_length": 401,
+     "residues_modelled_per_copy": 320.0,
+     "modelled_share": 0.798,
+     "atoms_per_modelled_residue": 15.83
+    },
+    {
+     "entity": "10",
+     "description": "Dynactin subunit 3",
+     "copies": 2,
+     "sequence_length": 186,
+     "residues_modelled_per_copy": 174.5,
+     "modelled_share": 0.938,
+     "atoms_per_modelled_residue": 16.31
+    }
+   ]
+  }
+ }
+}

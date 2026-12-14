@@ -1,0 +1,200 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "7UHG": {
+   "entry": "7UHG",
+   "title": "Human L-type voltage-gated calcium channel Cav1.3 at 3.0 Angstrom resolution",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.0",
+   "left_out": [],
+   "whole": {
+    "atoms": 20045,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     23.3,
+     10.4,
+     7.5
+    ],
+    "farthest_nm": [
+     22.5,
+     12.0,
+     10.6
+    ],
+    "middle_98_percent_nm": [
+     20.1,
+     9.7,
+     8.4
+    ],
+    "radius_of_gyration_nm": 5.95
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "Voltage-dependent L-type calcium channel subunit beta-3",
+     "atoms": 2575,
+     "centre_nm": [
+      -8.65,
+      1.91,
+      0.12
+     ],
+     "axes": [
+      [
+       0.8905,
+       0.4013,
+       0.2143
+      ],
+      [
+       -0.1666,
+       -0.1508,
+       0.9744
+      ],
+      [
+       0.4234,
+       -0.9034,
+       -0.0674
+      ]
+     ],
+     "across_nm": [
+      8.7,
+      5.5,
+      4.3
+     ],
+     "farthest_nm": [
+      8.7,
+      6.1,
+      5.5
+     ],
+     "radius_of_gyration_nm": 2.49
+    },
+    {
+     "chain": "A",
+     "entity": "2",
+     "description": "Voltage-dependent L-type calcium channel subunit alpha-1D",
+     "atoms": 9900,
+     "centre_nm": [
+      -1.92,
+      -1.09,
+      -0.16
+     ],
+     "axes": [
+      [
+       0.4224,
+       0.9046,
+       -0.0582
+      ],
+      [
+       0.862,
+       -0.4207,
+       -0.2828
+      ],
+      [
+       -0.2803,
+       0.0693,
+       -0.9574
+      ]
+     ],
+     "across_nm": [
+      10.6,
+      8.8,
+      8.4
+     ],
+     "farthest_nm": [
+      11.5,
+      10.9,
+      10.9
+     ],
+     "radius_of_gyration_nm": 3.61
+    },
+    {
+     "chain": "D",
+     "entity": "3",
+     "description": "Voltage-dependent calcium channel subunit alpha-2/delta-1",
+     "atoms": 7570,
+     "centre_nm": [
+      5.45,
+      0.77,
+      0.16
+     ],
+     "axes": [
+      [
+       0.8174,
+       -0.5665,
+       -0.1046
+      ],
+      [
+       -0.2849,
+       -0.5553,
+       0.7814
+      ],
+      [
+       -0.5007,
+       -0.6089,
+       -0.6153
+      ]
+     ],
+     "across_nm": [
+      11.9,
+      7.5,
+      4.7
+     ],
+     "farthest_nm": [
+      10.0,
+      8.1,
+      5.4
+     ],
+     "radius_of_gyration_nm": 3.33
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Voltage-dependent L-type calcium channel subunit beta-3",
+     "copies": 1,
+     "sequence_length": 484,
+     "residues_modelled_per_copy": 324.0,
+     "modelled_share": 0.669,
+     "atoms_per_modelled_residue": 7.95
+    },
+    {
+     "entity": "2",
+     "description": "Voltage-dependent L-type calcium channel subunit alpha-1D",
+     "copies": 1,
+     "sequence_length": 2161,
+     "residues_modelled_per_copy": 1230.0,
+     "modelled_share": 0.569,
+     "atoms_per_modelled_residue": 8.05
+    },
+    {
+     "entity": "3",
+     "description": "Voltage-dependent calcium channel subunit alpha-2/delta-1",
+     "copies": 1,
+     "sequence_length": 1103,
+     "residues_modelled_per_copy": 948.0,
+     "modelled_share": 0.859,
+     "atoms_per_modelled_residue": 7.99
+    }
+   ]
+  }
+ }
+}

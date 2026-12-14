@@ -26,6 +26,63 @@ const CALLS = {
   "ecoli.translocon.json": ["ecoli/wwpdb-translocon/9RBF.cif.gz", "data/catalogue/measures/ecoli.translocon.json"],
   "ecoli.hslv.json": ["ecoli/wwpdb-hslv/1G4A-assembly1.cif.gz", "data/catalogue/measures/ecoli.hslv.json"],
   "ecoli.lon.json": ["ecoli/wwpdb-lon/6U5Z.cif.gz", "data/catalogue/measures/ecoli.lon.json"],
+  // E. coli's bench drawn to scale throughout (13 December 2026): three are coarser than the setting, to hold the budget.
+  "ecoli.chaperonin.json": ["ecoli/wwpdb-chaperonin-g/8BKZ.cif.gz", "data/catalogue/measures/ecoli.chaperonin.json", 1.2],
+  "ecoli.clpxp.json": ["ecoli/wwpdb-clpxp-g/8E91.cif.gz", "data/catalogue/measures/ecoli.clpxp.json"],
+  "ecoli.complex-i.json": ["ecoli/wwpdb-complex-i-g/7Z7S.cif.gz", "data/catalogue/measures/ecoli.complex-i.json"],
+  "ecoli.complex-ii.json": ["ecoli/wwpdb-complex-ii-g/2WDQ-assembly1.cif.gz", "data/catalogue/measures/ecoli.complex-ii.json"],
+  "ecoli.cytochrome-bo3.json": ["ecoli/wwpdb-cytochrome-bo3-g/7N9Z.cif.gz", "data/catalogue/measures/ecoli.cytochrome-bo3.json"],
+  "ecoli.bam-complex.json": ["ecoli/wwpdb-bam-complex-g/9H89.cif.gz", "data/catalogue/measures/ecoli.bam-complex.json"],
+  "ecoli.recbcd.json": ["ecoli/wwpdb-recbcd-g/7MR0.cif.gz", "data/catalogue/measures/ecoli.recbcd.json"],
+  "ecoli.signal-recognition-particle.json": ["ecoli/wwpdb-signal-recognition-particle-g/2XXA-assembly1.cif.gz", "data/catalogue/measures/ecoli.signal-recognition-particle.json"],
+  "ecoli.chemoreceptor-array.json": ["ecoli/wwpdb-chemoreceptor-array-g/8C5V.cif.gz", "data/catalogue/measures/ecoli.chemoreceptor-array.json", 1.4],
+  "ecoli.dna-polymerase-iii.json": ["ecoli/wwpdb-dna-polymerase-iii-g/9OYH.cif.gz", "data/catalogue/measures/ecoli.dna-polymerase-iii.json"],
+  "ecoli.tat-translocase.json": ["ecoli/wwpdb-tat-translocase-g/9DZZ.cif.gz", "data/catalogue/measures/ecoli.tat-translocase.json"],
+  "ecoli.ftsh.json": ["ecoli/wwpdb-ftsh-g/7VHP.cif.gz", "data/catalogue/measures/ecoli.ftsh.json", 1.3],
+  "ecoli.degradosome.json": ["ecoli/wwpdb-degradosome-m/2C0B-assembly1.cif.gz", "data/catalogue/measures/ecoli.degradosome.json"],
+  "mtuberculosis.uvrab.json": ["ecoli/wwpdb-uvrabc-m/9GA4.cif.gz", "data/catalogue/measures/mtuberculosis.uvrab.json"],
+  "ecoli.type-1-pilus.json": ["ecoli/wwpdb-type-1-pilus-m/6C53.cif.gz", "data/catalogue/measures/ecoli.type-1-pilus.json"],
+  "ecoli.porin.json": ["ecoli/wwpdb-porin-m/2OMF-assembly1.cif.gz", "data/catalogue/measures/ecoli.porin.json"],
+  // The human picks that were cards, and the units with a structure of the protein they name (13 December 2026).
+  "human.complex-ii.json": ["human/wwpdb-complex-ii-g/9KC4.cif.gz", "data/catalogue/measures/human.complex-ii.json"],
+  "human.complex-iii.json": ["human/wwpdb-complex-iii-g/5XTE.cif.gz", "data/catalogue/measures/human.complex-iii.json"],
+  "human.complex-iv.json": ["human/wwpdb-complex-iv-g/9I7U.cif.gz", "data/catalogue/measures/human.complex-iv.json"],
+  "human.protein-translocon.json": ["human/wwpdb-protein-translocon-g/8DNV.cif.gz", "data/catalogue/measures/human.protein-translocon.json"],
+  "human.oligosaccharyltransferase.json": ["human/wwpdb-oligosaccharyltransferase-g/6S7O.cif.gz", "data/catalogue/measures/human.oligosaccharyltransferase.json"],
+  "human.signal-recognition-particle.json": ["human/wwpdb-signal-recognition-particle-g/7NFX.cif.gz", "data/catalogue/measures/human.signal-recognition-particle.json"],
+  "human.emc.json": ["human/wwpdb-emc-g/8J0N.cif.gz", "data/catalogue/measures/human.emc.json"],
+  "human.tom-complex.json": ["human/wwpdb-tom-complex-g/7VBY.cif.gz", "data/catalogue/measures/human.tom-complex.json"],
+  "human.tim22.json": ["human/wwpdb-tim22-g/9WV1.cif.gz", "data/catalogue/measures/human.tim22.json"],
+  "human.cct.json": ["human/wwpdb-cct-g/9S72.cif.gz", "data/catalogue/measures/human.cct.json", 1.1],
+  "human.v-atpase.json": ["human/wwpdb-v-atpase-g/6WM2.cif.gz", "data/catalogue/measures/human.v-atpase.json", 1.2],
+  "human.cytoplasmic-dynein.json": ["human/wwpdb-cytoplasmic-dynein-g/9BLY.cif.gz", "data/catalogue/measures/human.cytoplasmic-dynein.json", 1.3],
+  "human.dynactin.json": ["human/wwpdb-dynactin-g/9B7J.cif.gz", "data/catalogue/measures/human.dynactin.json", 1.1],
+  "human.myosin-ii.json": ["human/wwpdb-myosin-ii-g/9Z4Q.cif.gz", "data/catalogue/measures/human.myosin-ii.json"],
+  "human.origin-recognition-complex.json": ["human/wwpdb-origin-recognition-complex-g/8S0D.cif.gz", "data/catalogue/measures/human.origin-recognition-complex.json"],
+  "human.cohesin.json": ["human/wwpdb-cohesin-g/6WG3.cif.gz", "data/catalogue/measures/human.cohesin.json"],
+  "human.condensin.json": ["human/wwpdb-condensin-g/9TSZ.cif.gz", "data/catalogue/measures/human.condensin.json"],
+  "human.rna-exosome.json": ["human/wwpdb-rna-exosome-g/6D6Q.cif.gz", "data/catalogue/measures/human.rna-exosome.json"],
+  "human.mediator.json": ["human/wwpdb-mediator-g/8TQW.cif.gz", "data/catalogue/measures/human.mediator.json", 1.3],
+  "human.spliceosome.json": ["human/wwpdb-spliceosome-g/6FF7.cif.gz", "data/catalogue/measures/human.spliceosome.json", 1.7],
+  "animals.nav1-2.json": ["planarian/wwpdb-units-m/6J8E.cif.gz", "data/catalogue/measures/animals.nav1-2.json"],
+  "animals.nav1-3.json": ["planarian/wwpdb-units-m/7W77.cif.gz", "data/catalogue/measures/animals.nav1-3.json"],
+  "animals.nav1-6.json": ["planarian/wwpdb-units-m/25II.cif.gz", "data/catalogue/measures/animals.nav1-6.json"],
+  "animals.kv1-3.json": ["planarian/wwpdb-units-m/7SSX.cif.gz", "data/catalogue/measures/animals.kv1-3.json"],
+  "animals.kv2-1.json": ["planarian/wwpdb-units-m/9O10.cif.gz", "data/catalogue/measures/animals.kv2-1.json"],
+  "animals.kv3-1.json": ["planarian/wwpdb-units-m/7PHH.cif.gz", "data/catalogue/measures/animals.kv3-1.json"],
+  "animals.hcn1.json": ["planarian/wwpdb-units-m/5U6O.cif.gz", "data/catalogue/measures/animals.hcn1.json"],
+  "animals.hcn4.json": ["planarian/wwpdb-units-m/6GYN.cif.gz", "data/catalogue/measures/animals.hcn4.json"],
+  "animals.cav1-2.json": ["planarian/wwpdb-units-m/8WE6.cif.gz", "data/catalogue/measures/animals.cav1-2.json"],
+  "animals.cav1-3.json": ["planarian/wwpdb-units-m/7UHG.cif.gz", "data/catalogue/measures/animals.cav1-3.json"],
+  "animals.cav2-1.json": ["planarian/wwpdb-units-m/8X90.cif.gz", "data/catalogue/measures/animals.cav2-1.json"],
+  "animals.cav2-2.json": ["planarian/wwpdb-units-m/7MIY.cif.gz", "data/catalogue/measures/animals.cav2-2.json"],
+  "animals.cav2-3.json": ["planarian/wwpdb-units-m/7XLQ.cif.gz", "data/catalogue/measures/animals.cav2-3.json"],
+  "animals.cav3-1.json": ["planarian/wwpdb-units-m/6KZO.cif.gz", "data/catalogue/measures/animals.cav3-1.json"],
+  "animals.cav3-3.json": ["planarian/wwpdb-units-m/7WLI.cif.gz", "data/catalogue/measures/animals.cav3-3.json"],
+  "animals.pmca.json": ["planarian/wwpdb-units-m/6A69.cif.gz", "data/catalogue/measures/animals.pmca.json"],
+  "animals.ncx.json": ["planarian/wwpdb-units-m/8SGJ.cif.gz", "data/catalogue/measures/animals.ncx.json"],
+  "animals.kcc.json": ["planarian/wwpdb-units-m/6KKR.cif.gz", "data/catalogue/measures/animals.kcc.json"],
+  "ecoli.ftsz.json": ["ecoli/wwpdb-ftsz-m/9WSD.cif.gz", "data/catalogue/measures/ecoli.ftsz.json"],
   "human.proteasome.json": ["human/wwpdb-proteasome-g/7QYB.cif.gz", "data/catalogue/measures/human.proteasome.json", 1.5],
   "human.atp-synthase.json": ["human/wwpdb-atp-synthase-g/8H9T.cif.gz", "data/catalogue/measures/human.atp-synthase.json"],
   "human.rna-polymerase.json": ["human/wwpdb-rna-polymerase-g/6DRD.cif.gz", "data/catalogue/measures/human.rna-polymerase.json"],
@@ -416,9 +473,13 @@ test("every shape file holds to the contract and sits where its measure's bodies
 
 const DATASETS = process.env.CELLS_DATASETS || "/mnt/datasets/Cells";
 test("each shape file is the tool's shape of its entry, made again byte for byte by the contract's call", async (t) => {
-  // The quick sweep (npm run test:quick) skips it where it passed before on the same inputs, every entry here; npm test always runs it.
+  // Skipped where it passed before on the same inputs, every entry here, its tool and its outputs (tests/lib/test_cache.mjs); npm run test:release always runs it.
   const { passedBefore } = await import("./lib/test_cache.mjs");
-  if (await passedBefore(t, { downloads: Object.values(CALLS).map(([saved]) => path.join(DATASETS, path.dirname(saved))), files: Object.values(CALLS).map(([saved]) => path.join(DATASETS, saved)), env: ["CELLS_DATASETS"] })) return;
+  // Only the entries on this machine, as the test remakes only those (one that arrives later changes the fingerprint): each
+  // by its size, and each folder of them that keeps a manifest by its manifest.
+  const here = Object.values(CALLS).filter(([saved]) => existsSync(path.join(DATASETS, saved)));
+  const kept = [...new Set(here.map(([saved]) => path.join(DATASETS, path.dirname(saved))))].filter((folder) => existsSync(path.join(folder, "MANIFEST.json")));
+  if (await passedBefore(t, { downloads: kept, files: here.map(([saved]) => path.join(DATASETS, saved)), env: ["CELLS_DATASETS"] })) return;
   const folder = mkdtempSync(path.join(tmpdir(), "shape-"));
   // Two at a time: the largest takes about 13 s and 650 MB.
   const remake = ([name, [saved, measure, width, ...more]]) =>

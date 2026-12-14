@@ -17,7 +17,8 @@ import { fileURLToPath } from "node:url";
 import { readPlaces } from "../src/spatial/places.js";
 import { sourceOf } from "../src/lenses/spatial_path.js";
 import * as T from "three";
-import { DRAWS, SpatialLens } from "../src/lenses/spatial.js";
+import { DRAWS, SHARP, SpatialLens } from "../src/lenses/spatial.js";
+import { sharpness } from "../src/layers/machine_motion.js";
 import { MARK, markPlace, stretchRows, wayOf } from "../src/lenses/spatial_exchange.js";
 import { SpatialCard, endSide } from "../src/lenses/spatial_card.js";
 import { charts, lineupWords, valueWords } from "../src/lenses/spatial_words.js";
@@ -36,15 +37,18 @@ import { armsOf, casesOf, openingOf, pairedTrack } from "../src/spatial/comparis
 import { LIMITS, differenceOf, differenceRefusal, sweepModel, sweepPlace, sweepScene } from "../src/charts/compare.js";
 import { THEMES, svgOf } from "../src/charts/scene.js";
 import { Series } from "../src/spatial/series.js";
-import { lengthFactor } from "../src/lenses/spatial_compare.js";
+import { kindWords, lengthFactor } from "../src/lenses/spatial_compare.js";
 import { fieldStatus, legendOf as legendOfView } from "../src/lenses/spatial_legend.js";
 import { FIRST_PER_ROW, aheadOf } from "../src/lenses/spatial_checks.js";
 import { writeComparisonPackages } from "../tools/lib/spatial_compare_packages.mjs";
 import { writeFieldPackages } from "../tools/lib/spatial_field_packages.mjs";
 import { writeModelledPackages } from "../tools/lib/spatial_modelled_packages.mjs";
 import { listOf as listOfModels, sourceOf as madeFrom } from "../src/lenses/spatial_modelled.js";
-import { cutBox, levelOf, parseField, sliceNormal } from "../src/lenses/spatial_field.js";
-import { BUDGET, gridBox, levelNote, marchLevel } from "../src/lenses/spatial_field_grid.js";
+import { WATER, cutBox, levelOf, parseField, sliceNormal, thinWater, waterOpening } from "../src/lenses/spatial_field.js";
+import { CLOUD_ORDER, OVER_BODY, OVER_CLOUD, stopsCloud } from "../src/lenses/spatial_cloud.js";
+import { GLASS_ORDER, Outline } from "../src/lenses/spatial_outline.js";
+import { EATEN } from "../src/lenses/spatial_eaten.js";
+import { BUDGET, MODES, NONE, gridBox, gridRule, levelNote, marchLevel } from "../src/lenses/spatial_field_grid.js";
 import { workedAlong } from "../src/lenses/spatial_field_path.js";
 import { fieldId, parseId } from "../src/lenses/spatial_ids.js";
 import { sampledName } from "../src/spatial/fields.js";
@@ -961,6 +965,24 @@ test("a see-through shape is glass in its finish, in order from every direction,
   [id, point] = press([0, 0, -30], [0, 0, 0]);
   assert.equal(id, "spatial:forms-a:body-0");
   near(point, [0, 0, -3], 2e-2);
+  // Outlined under the pointer, a see-through shape shows its rim only, never a wash of the ink over what it holds
+  // (spatial_outline.js, GLASS_VERTEX): its hull is drawn after everything else, after a mask of its own near side that
+  // writes the depth alone, so that inside its outline the hull lies behind the mask; an opaque shape's hull is as before.
+  // Planted: the glass's hull drawn as an opaque shape's, with no mask (the whole of it in the ink), found.
+  {
+    const outline = new Outline({ palette: {} }, new T.Group());
+    outline.set([{ run, scene: pressed }], { hover: "spatial:forms-a:body-0", chosen: "spatial:forms-a:core-0", marked: null });
+    const others = Math.max(...[...pressed.forms.values()].map((form) => form.mesh.renderOrder));
+    // (Neither the mask nor the hull stops a cloud's march: spatial_cloud.js, stopsCloud.)
+    const rim = (hull) => Boolean(hull.mask) && hull.mask.parent === hull.mesh && hull.mask.material.colorWrite === false && hull.mask.material.depthWrite === true && hull.mask.material.side === T.FrontSide && hull.mask.instanceMatrix === hull.mesh.instanceMatrix && hull.mask.renderOrder === GLASS_ORDER && hull.mesh.renderOrder > GLASS_ORDER && GLASS_ORDER > others + OVER_CLOUD && !stopsCloud(hull.mask) && !stopsCloud(hull.mesh);
+    const isGlass = (hull) => hull.target?.material?.userData?.see === "front", glassHull = outline.shown.find(isGlass);
+    assert.ok(glassHull && outline.shown.length > 1 && outline.shown.every((hull) => (isGlass(hull) ? rim(hull) : !hull.mask && hull.mesh.renderOrder === 1)), JSON.stringify(outline.shown.map((hull) => ({ glass: isGlass(hull), mask: Boolean(hull.mask), order: hull.mesh.renderOrder }))));
+    const mask = glassHull.mask;
+    glassHull.mask = null;
+    assert.equal(rim(glassHull), false, "planted: the glass's hull with no mask, found");
+    glassHull.mask = mask;
+    outline.dispose();
+  }
   pressed.dispose();
 
   // Two see-through bodies one inside the other, and a solid one inside the inner one; another body, solid, behind the
@@ -987,6 +1009,27 @@ test("a see-through shape is glass in its finish, in order from every direction,
   };
   assert.deepEqual([take(0), take(1), take(3)], ["spatial:made:kernel", "spatial:made:inner", "spatial:made:outer"]);
   nested.dispose();
+  // The same, the picture coloured by a quantity none of them records: each is drawn as faint glass, one form with the
+  // others and its sides not apart, and a press is let through the see-through ones all the same (spatial_scene.js,
+  // fadedExit): the kernel, the inner, the outer. Planted: faint glass taking every press it meets, as before 13 December
+  // 2026 (a box about a whole medium, faded under a colour, swallowed every press on the bodies inside it), found.
+  const faded = new ArmScene(stand([ball("outer", 4, [0, 0, 0], true), ball("inner", 2, [0, 0, 0], true), ball("kernel", 0.5, [0, 0, 0], false), ball("behind", 1, [3, 0, -10], false)]), { scale: 1, colours: COLOURS, colouring: { trackId: "none", scale: null } });
+  faded.place(0);
+  const fadedTake = (x) => {
+    camera.position.set(x, 0, 30);
+    camera.lookAt(new T.Vector3(x, 0, 0));
+    camera.updateMatrixWorld(true);
+    faded.setView({ camera, height: W });
+    faded.group.updateMatrixWorld(true);
+    return Stage.prototype.pick.call(caster, W / 2, W / 2, [faded.group])?.id ?? null;
+  };
+  assert.ok([...faded.forms.values()].every((form) => form.finish === "faded" && !form.side), JSON.stringify([...faded.forms.keys()]));
+  assert.deepEqual([fadedTake(0), fadedTake(1), fadedTake(3)], ["spatial:made:kernel", "spatial:made:inner", "spatial:made:outer"]);
+  const filters = [...faded.forms.values()].map((form) => [form, form.mesh.userData.pickFilter]);
+  for (const [form] of filters) delete form.mesh.userData.pickFilter;
+  assert.equal(fadedTake(0), "spatial:made:outer", "planted: faint glass taking every press it meets, found");
+  for (const [form, filter] of filters) if (filter) form.mesh.userData.pickFilter = filter;
+  faded.dispose();
 
   // A see-through capsule along +z, 10 long and 2 round, about the origin, a solid ball 0.5 round at its middle and a
   // see-through ellipsoid of radii (4, 1, 1) inside it. A press straight down its axis enters by one cap and leaves by
@@ -1451,7 +1494,7 @@ test("colour by value: the quantities offered, the range of each over both runs,
   // How the quantity that colours is modelled: a press in the scale's head opens the first run's entry of it.
   assert.deepEqual([legend.scale.select, legend.scale.selectWords], ["spatial-entry:drag-1:speed-rule", "How it is modelled"]);
   assert.ok(legend.note.text.includes("A coloured illustration: its colour is the recorded quantity, its form an illustration."), legend.note.text.join(" | "));
-  assert.deepEqual(legend.items.map((item) => item.label), ["Illustration: not a run", "A turning mark", "No value at this time", "Glass: not recorded here"]);
+  assert.deepEqual(legend.items.map((item) => item.label), ["An illustration, not recorded by the run", "A turning mark", "No value at this time", "Glass: not recorded here"]);
   await lens.setColour(null);
   assert.equal(lens.chrome().legend.scale, undefined);
   lens.dispose();
@@ -2147,11 +2190,13 @@ test("the playhead has a side, steps along saved samples through an event's left
   assert.deepEqual([player.playing, player.time, player.side], [false, 2, "before"]);
 
   // Played for real: the lens measures the stretch of each frame it draws. It is given its clock as the page's stage gives
-  // it, each drawn frame's length in milliseconds (`update`), and nothing here calls its rule (`sharpen`). By hand, at true
-  // speed from 0.5 s: a frame of 1/64 s, 15.625 ms, covers 0.5 to 0.515625 s of each run's own time, over which drag-1's
-  // shaft turns 64 x 1/64 = 1 rad, 1 / 2 pi of a turn (past an eighth: swept, sharpness 0), and drag-2's 0.5 rad, 0.0796 of
-  // a turn (between a sixteenth and an eighth: 1 - s^2 (3 - 2 s), s = 16 x 0.0796 - 1); then a frame of 1/128 s covers
-  // 0.515625 to 0.5234375 s, drag-1's 0.5 rad and drag-2's 0.25 rad (under a sixteenth: sharp).
+  // it, each drawn frame's length in milliseconds (`update`), and nothing here calls its rule (`sharpen`). Its judgement
+  // (VIEWER_AND_PACKAGER.md, section 19.13) is the turns at the run's recorded rate over the frame's stretch in a frame of
+  // the page's nominal length (SHARP.frame, 1/60 s) at the play's speed, whatever the drawn frame's own length: at true
+  // speed drag-1's shaft turns 64 rad/s, 64 / 2 pi / 60 = 0.1698 of a turn a nominal frame (past an eighth: swept,
+  // sharpness 0), drag-2's 32 rad/s, 0.0849 (between a sixteenth and an eighth: 1 - s^2 (3 - 2 s), s = 16 x 0.0849 - 1);
+  // and what is drawn moves toward it over the visitor's time, from 1 at the pause, by 1 - exp(-dt / SHARP.fade) of the
+  // way at a frame of dt seconds. From 0.5 s: a frame of 1/64 s covers 0.5 to 0.515625 s, then one of 1/128 s to 0.5234375.
   const stage = { ...standInStage({ reducedMotion: false }), scene: new T.Scene() };
   const played = new SpatialLens(stage, { add: (spec) => ({ ...spec }), clear() {} }, { resolver: folderResolver(path.join(packages, "driven-shaft")), document: null, autoplay: false });
   await played.ready;
@@ -2164,13 +2209,49 @@ test("the playhead has a side, steps along saved samples through an event's left
     const s = Math.min(1, Math.max(0, 16 * turns - 1));
     return 1 - s * s * (3 - 2 * s);
   };
+  const judged = [64, 32].map((rate) => sharpAt((rate / (2 * Math.PI)) * SHARP.frame));
+  let shown = [1, 1];
   for (const [ms, from, to] of [[15.625, 0.5, 0.515625], [7.8125, 0.515625, 0.5234375]]) {
     await Promise.all(played.arms.map((arm) => arm.run.prepare(to)));
     played.update(ms, 0, ms);
     assert.deepEqual([played.waiting, played.player.playing, played.player.time, played.stretch.from, played.stretch.to], [false, true, to, from, to]);
-    near(played.arms.map((arm) => arm.scene.sharp.get("shaft-frame")), [64, 32].map((rate) => sharpAt((rate * (to - from)) / (2 * Math.PI))), 1e-9);
+    shown = shown.map((was, n) => was + (judged[n] - was) * (1 - Math.exp(-(ms / 1000) / SHARP.fade)));
+    near(played.arms.map((arm) => arm.scene.sharp.get("shaft-frame")), shown, 1e-9);
   }
-  near(played.arms.map((arm) => arm.scene.sharp.get("shaft-frame")), [sharpAt(0.25 / Math.PI), 1], 1e-9);
+  // Steady whatever the frames' lengths (at 0.01 the threads blinked while a cloud lengthened some frames): frames of
+  // 1/64 s and 1/16 s in turn, 32 of them, take drag-2's shaft (0.0796 and 0.318 of a turn a drawn frame, either side of
+  // the line at a half) across no line and back: at most one crossing of a half by each shaft (drag-1's fade into its
+  // swept form) and no frame's change more than the fade allows in its time (1 - exp(-dt / SHARP.fade)). Planted: the
+  // judgement put back on each drawn frame's own length (the rule before 13 December 2026), found by the count of crossings.
+  const crossings = async () => {
+    const last = played.arms.map((arm) => arm.scene.sharp.get("shaft-frame")), count = [0, 0];
+    let over = 0;
+    for (let k = 0; k < 32; k += 1) {
+      const ms = k % 2 ? 62.5 : 15.625, to = played.player.time + ms / 1000, fade = 1 - Math.exp(-(ms / 1000) / SHARP.fade);
+      await Promise.all(played.arms.map((arm) => arm.run.prepare(to)));
+      played.update(ms, 0, ms);
+      played.arms.forEach((arm, n) => {
+        const now = arm.scene.sharp.get("shaft-frame");
+        if ((now >= 0.5) !== (last[n] >= 0.5)) count[n] += 1;
+        if (Math.abs(now - last[n]) > fade + 1e-9) over += 1;
+        last[n] = now;
+      });
+    }
+    return { count, over, time: played.player.time };
+  };
+  const steady = await crossings();
+  assert.ok(steady.count.every((n) => n <= 1) && steady.over === 0 && steady.time < 2, JSON.stringify(steady));
+  played.realSharpOf = played.sharpOf;
+  played.sharpOf = function (arm, id) {
+    const reading = arm.reading, attachment = arm.run.frames.get(id)?.frame.phase_attachment, kept = (arm.phases ??= new Map());
+    if (!reading?.moving || !attachment) return 1;
+    return sharpness(this.sweptTurns(arm.run, attachment.track_id, reading.from, reading.to, kept.get(id) ?? kept.set(id, { time: NaN, value: NaN, segment: null }).get(id)), 1);
+  };
+  played.seek(0.5);
+  played.player.play();
+  const blinking = await crossings();
+  assert.ok(blinking.count[1] >= 20 && blinking.over > 0, `planted: the judgement on each drawn frame's own length, found: ${JSON.stringify(blinking)}`);
+  played.sharpOf = played.realSharpOf;
   played.dispose();
 });
 
@@ -2754,12 +2835,19 @@ test("a comparison's view: its list and the opening's rule, what was changed, re
   await rested(asked);
   assert.deepEqual([asked.arms.map((arm) => arm.run.id), asked.comparing.id], [["setting-held", "as-set-0"], "held-against-changed"]);
   assert.match(asked.comparing.refusal, /^The address asks for the comparison “no-such”, which this package does not state: it states “held-against-changed”, “across-drag”, “two-models”\. It opens as it always does\.$/);
+  // Opened as it always does, on the first comparison, the card says so.
+  assert.equal(asked.openingWords().length, 1);
   asked.dispose();
   const byAddress = new SpatialLens(null, null, { resolver: folderResolver(packed), local: true, document: null, autoplay: false });
   byAddress.setComparison("two-models");
   await byAddress.ready;
   await rested(byAddress);
   assert.deepEqual([byAddress.arms.map((arm) => arm.run.id), byAddress.address().compare], [["as-set-0", "with-inertia"], "two-models"]);
+  // Opened by an address that names another comparison than the package's first, the card does not say that it opened on
+  // the first (14 December 2026: it did); its list names the comparison shown, of models by how many the package states.
+  assert.deepEqual(byAddress.openingWords(), []);
+  assert.match(byAddress.comparing.shown().heading(), / · two models$/);
+  assert.deepEqual([kindWords({ kind: "control" }), kindWords({ kind: "sweep" }), kindWords({ kind: "models", cases: ["a", "b"] }), kindWords({ kind: "models", cases: ["a", "b", "c"] }), kindWords({ kind: "models" })], ["a control", "a sweep", "two models", "three models", "two models"]);
   byAddress.dispose();
   // 9. The limits: a case of 40 repeats beside the control. One chart holds 32 runs: 16 to an arm, the one in space and
   // 15 others, and it says which; the next ones are a press away. A sweep of 41 runs charts 32 of them and says so.
@@ -3252,6 +3340,74 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     lens.fields.opacityFor = own;
     assert.ok(lens.chrome().legend.note.text.some((line) => line.includes(`Unless the visitor sets it, it is two over the box's thinnest side, `)), "the legend says what the volume's own opacity is chosen by");
   }
+  // Cells in a cloud (VIEWER_AND_PACKAGER.md, section 20.3): the cloud drawn after every body's glass; the water's box
+  // with it, its twelve edges thin (over the cloud) and its floor a faint plane on the box's least z, under every glass;
+  // the legend says what lies in the volume is seen in it, held light. Planted: the floor put on the box's top, found.
+  {
+    const volume = guest.drawings.get("volume"), u = volume.box.uniforms, low = u.uSpBoxLow.value, high = u.uSpBoxHigh.value;
+    volume.edges.geometry.computeBoundingBox();
+    const edges = volume.edges.geometry.boundingBox, floorAt = () => { const p = volume.floor.geometry.attributes.position; return [...Array(p.count).keys()].every((k) => Math.abs(p.getZ(k) - low.z) < 1e-3); };
+    assert.ok(volume.mesh.renderOrder === CLOUD_ORDER && volume.edges.parent === volume.mesh && volume.floor.parent === volume.mesh, "the cloud after the glass, its box with it");
+    assert.ok(volume.edges.geometry.attributes.position.count === 24 && edges.min.distanceTo(low) < 1e-3 && edges.max.distanceTo(high) < 1e-3 && volume.edges.userData.thin, `twelve edges on the box, over the cloud: ${JSON.stringify({ n: volume.edges.geometry.attributes.position.count, edges, low, high })}`);
+    assert.ok(floorAt() && volume.floor.renderOrder < 6 && volume.floor.material.transparent && !volume.floor.material.depthWrite, "a faint floor on the least z, under the glass");
+    assert.ok(lens.chrome().legend.note.text.some((line) => line.startsWith("What lies in the volume is seen in it: the cloud in front of a body, a slice or a level surface is held light, at most 35% of it")), "the legend says so");
+    volume.floor.geometry.translate(0, 0, high.z - low.z);
+    assert.equal(floorAt(), false, "planted: the floor on the top, found");
+    volume.floor.geometry.translate(0, 0, low.z - high.z);
+  }
+  // Water that clears (VIEWER_AND_PACKAGER.md, section 20.10). The opening rule: a field high over at least three quarters
+  // of its first saved row starts full (the 4th power); any other is drawn to the 2nd, said to start as a ramp where at
+  // least a quarter of it is high and as a patch below that; one at nothing starts full, a row of no value leaves the 4th;
+  // cells with no value are not counted. Planted: the full bound put back at a half, found on a ramp (a level rising evenly
+  // across the box, as a gradient's first row is: about half of it high), which then opens at the 4th power. Thin water:
+  // 1 from the whole box, down to its floor close up, less over a body. The volume waits for the rule; the scale is the
+  // water's amber; the power is the visitor's where set, in the address and the legend, and back to the rule's.
+  {
+    const full = Float32Array.from({ length: 100 }, (_, k) => (k < 80 ? 1000 : 10)), third = Float32Array.from({ length: 99 }, (_, k) => (k < 33 ? 900 : 5)), patch = Float32Array.from({ length: 100 }, (_, k) => (k < 10 ? 900 : 5)), holed = Float32Array.from(full, (v, k) => (k >= 80 ? NONE : v));
+    const even = Float32Array.from({ length: 100 }, (_, k) => 20 + (980 * k) / 99); // a ramp from 20 to 1000
+    const opens = (values) => [waterOpening(values).starts, waterOpening(values).power];
+    assert.deepEqual([...opens(full), ...opens(third), ...opens(even), ...opens(patch), ...opens(new Float32Array(9)), waterOpening([]).power, waterOpening(holed).share], ["full", 4, "ramp", 2, "ramp", 2, "patch", 2, "nothing", 4, 4, 1]);
+    assert.ok(waterOpening(even).share > 0.5 && waterOpening(even).share < WATER.opening.full && waterOpening(patch).share < WATER.opening.ramp && WATER.opening.ramp <= waterOpening(third).share, JSON.stringify([full, third, even, patch].map((values) => waterOpening(values).share)));
+    const bound = (values, at) => (waterOpening(values).share >= at ? WATER.powers.full : WATER.powers.ramp);
+    assert.deepEqual([bound(even, WATER.opening.full), bound(even, 0.5)], [2, 4], "planted: the full bound put back at a half opens the ramp at the 4th power, found");
+    const [whole, close, closest] = [1.4, 0.5, 0.01].map(thinWater);
+    assert.ok(whole.near === 1 && whole.overBody === OVER_BODY && close.near < 1 && close.near > WATER.near.floor && close.overBody < OVER_BODY && closest.near === WATER.near.floor, JSON.stringify({ whole, close, closest }));
+    // Close up, no line of sight more than `most` of water: 0.98 from the whole box, about 64% at the closest.
+    assert.ok(whole.most === 0.98 && close.most < 0.98 && close.most > closest.most && Math.abs(closest.most - 0.638) < 1e-9, JSON.stringify({ whole, close, closest }));
+    const volume = guest.drawings.get("volume"), u = volume.box.uniforms;
+    assert.deepEqual(lens.fields.scale.legend.gradient.match(/#[0-9a-f]{6}/gi)?.map((hex) => hex.toLowerCase()) ?? lens.fields.scale.legend.gradient, WATER.stops.light, "the field's scale is the water's amber");
+    const opening = guest.opening;
+    guest.opening = null;
+    volume.lay();
+    assert.equal(u.uSpLoading.value, 1, "the volume waits for how the field starts");
+    guest.opening = { status: "read", ...waterOpening(third), level: 0, factor: 1 };
+    volume.lay();
+    assert.deepEqual([u.uSpLoading.value, u.uSpPower.value], [0, 2]);
+    lens.setFieldPower(1);
+    assert.deepEqual([u.uSpPower.value, lens.address().field.includes("power=1"), lens.chrome().legend.note.text.some((line) => line.startsWith("The water is drawn as opaque as its level to the power 1,") && line.includes("The power is the visitor's"))], [1, true, true]);
+    assert.equal(parseField("solved-level;drawn=volume;power=3").power, 3);
+    lens.setFieldPower(null);
+    assert.equal(u.uSpPower.value, 2);
+    assert.ok(lens.chrome().legend.note.text.some((line) => line.includes("for a field that starts as a ramp: 33% of its first saved row")), "the legend says why the power");
+    guest.opening = { status: "read", ...waterOpening(patch), level: 0, factor: 1 };
+    volume.lay();
+    assert.ok(u.uSpPower.value === 2 && lens.chrome().legend.note.text.some((line) => line.includes("for a field that starts as a patch: 10% of its first saved row")), "a patch said as a patch");
+    assert.ok(lens.chrome().legend.items.some((item) => item.swatch === "sp-field-water" && item.label.startsWith("Water that clears")) && !lens.chrome().legend.items.some((item) => item.swatch === "sp-field-volume" || item.swatch === "sp-field-slice"), "the keys take the water's amber");
+    guest.opening = opening;
+    volume.lay();
+    // No hole blended in (item 8): the rule the march and the slice share (gridRule, the shader's spGridSmooth), between
+    // the cells' middles about a cell with no value, never lends its stand-in to a neighbour: every place takes a value
+    // between the valid cells' own, or none in the hole itself. Planted: the stand-in fetched as a number, found.
+    const box = { low: [0, 0, 0], size: [4, 4, 4] }, cells = Float32Array.from({ length: 64 }, (_, k) => 10 + (k % 7)), hole = 2 + 4 * (2 + 4 * 2);
+    cells[hole] = NONE;
+    const at = (strict) => (c) => { const k = c[0] + 4 * (c[1] + 4 * c[2]), v = cells[k]; return strict && v < -1e38 ? null : v; };
+    const around = [];
+    for (let x = 1.05; x < 3.95; x += 0.3) for (let y = 1.05; y < 3.95; y += 0.3) around.push(gridRule([x, y, 2.5], MODES.smooth, box, at(true)));
+    assert.ok(around.every((v) => v === null || (v >= 10 && v <= 16)) && around.includes(null), "a hole stays a hole, its stand-in lent to none");
+    const lent = [];
+    for (let x = 1.05; x < 3.95; x += 0.3) lent.push(gridRule([x, 2.5, 2.5], MODES.smooth, box, at(false)));
+    assert.ok(lent.some((v) => v !== null && v < 10), "planted: the stand-in blended in, found");
+  }
   // A field's read never holds the bodies (VIEWER_AND_PACKAGER.md, section 18.9): its rows let go and their reads made
   // slow, a later time is placed at once, its bodies' rows read, while the field shows the picture drawn at 0.25 s, said so.
   {
@@ -3415,6 +3571,12 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     assert.ok([slow, quick, slowed].every((plan) => plan.from % plan.stride === 0 && reachedAfter(plan, 9.3)));
     assert.equal(aheadOf(times, 9.3, { speed: 1 }).perRow, FIRST_PER_ROW);
     const runOf = { fieldTimes: () => ({ status: "times", times, segments: [{ segment: "s0", rows: 241 }] }) }, shown = { fieldId: "f", time: 9.3, side: "at" };
+    // A volume whose water follows how the field starts (section 20.10): its first saved row is asked right after the
+    // playhead's own, at rest and while playing; drawn as a slice alone, it is not.
+    const drawnWas = lens.fields.drawn;
+    lens.fields.drawn = new Set(["volume"]);
+    assert.deepEqual(lens.checks.firstWants(runOf, shown).map((want) => want.time).slice(0, 2), [9.3, 0], "the first saved row asked right after the playhead's");
+    lens.fields.drawn = new Set(["slice"]);
     const speedWas = lens.player.speed;
     lens.player.playing = true;
     lens.player.speed = 1;
@@ -3428,6 +3590,7 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     assert.deepEqual([playing[0], playing.length, playing[1], playing.slice(1 + plan.count), resting], [9.3, 1 + plan.count + 3, 10.5, [9.375, 9.75, 10.125], [9.3, 9.375, 9.25]]);
     const atRestPlayed = { from: 75, stride: 1, count: 2, perRow: FIRST_PER_ROW, speed: 1 };
     assert.equal(reachedAfter(atRestPlayed, 9.3), false, "planted: the rows at rest asked while the page plays, found");
+    lens.fields.drawn = drawnWas;
   }
   // Never more than the budget: with nothing held and a budget of 100 bytes, nothing is read and it says where it stopped.
   run.releaseField("solved-level", { budget: 0 });
@@ -3858,6 +4021,68 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
   assert.deepEqual([trails.bodies.length, trails.drawn(5), trails.drawn(7), trails.drawn(0)], [32, [[0, 1], [1, 2], [6, 7], [7, 8]], [[3, 4], [6, 7], [7, 8]], [[0, 1], [1, 2], [2, 3], [3, 4], [6, 7], [7, 8]]]);
   assert.deepEqual([trails.own.drawRange.start, trails.own.drawRange.count], [2 * trails.pairStart[5], 8]);
   assert.match(many.trails.words(), /^The trails of 32 bodies of the kind of Body 6: each whole path, 288 saved places in one draw/);
+  // Eaten, as recorded (VIEWER_AND_PACKAGER.md, section 20.11): the field's volume drawn from its exchange, each cell the
+  // reader's own sum over the stretch (the whole run so far, or the last seconds), written at the reader's cell number;
+  // the scales the most any cell takes and the middle of each body's own most; the body chosen apart, on its own scale;
+  // the address, the card and the legend say it; water again one choice away. Planted: sums written a cell off, found.
+  {
+    many.setSelection(null); // none chosen: every body together
+    many.setField("level;drawn=volume");
+    many.setFieldWay("eaten", { stretch: "all" });
+    const fieldArm = many.arms[0], run = fieldArm.run, eatenOf = () => many.fields.of(fieldArm)?.eaten;
+    const ready = async (time) => {
+      for (let k = 0; k < 600; k += 1) {
+        many.player.seek(time, "at");
+        many.show(true);
+        if (eatenOf()?.state.status === "drawn" && !eatenOf().endsReading) break;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+    };
+    await ready(0.75);
+    const fguest = many.fields.of(fieldArm);
+    assert.ok(fguest, JSON.stringify({ id: many.fields.id, refusal: many.fields.refusal, arms: many.arms.map((one) => one.run.id), drawn: [...many.fields.drawn], overlaid: Boolean(many.comparing?.overlaid), whose: many.fields.ofRun() }));
+    const eaten = fguest.eaten, volume = fguest.drawings.get("volume"), u = volume.box.uniforms;
+    const sums = (from, to, entity = null) => {
+      const found = run.exchangeCells("uptake", from, to, { entity }), out = new Float32Array(eaten.all.data.length);
+      for (let k = 0; k < found.cells.length; k += 1) out[found.cells[k]] += found.amounts[k];
+      return out;
+    };
+    const same = (a, b) => a.length === b.length && a.every((value, k) => Math.abs(value - b[k]) <= 1e-6 * Math.max(1, Math.abs(b[k])));
+    const whole = sums(run.start - 1, 0.75), end = sums(run.start - 1, run.end);
+    assert.ok(fguest.way === "eaten" && eaten.state.status === "drawn" && u.uSpWay.value === 1 && u.uSpLoading.value === 0 && u.uSpEaten.value === eaten.all.texture, JSON.stringify(eaten.state));
+    assert.ok(same(eaten.all.data, whole), "every cell the reader's own sum from the run's start");
+    assert.ok(Math.abs(eaten.ends.group - Math.max(...end)) <= 1e-6 * Math.max(...end), "the scale: the most any cell takes over the whole run");
+    assert.ok(eaten.ends.body > 0 && eaten.ends.body <= eaten.ends.group && eaten.ends.bodies === 32);
+    assert.ok(many.address().field.includes("way=eaten;stretch=all"));
+    assert.ok(many.chrome().legend.note.text.some((line) => line.startsWith("Eaten, as recorded: what every body took from the field") && line.includes("the whole run so far")));
+    assert.ok(many.chrome().legend.note.text.some((line) => line.startsWith("Near the eye the cloud is drawn thinner, as the water is, from 10% of its opaqueness at the eye") && line.includes("at the closest no more than 64%")), "Eaten's legend says it is thinned and capped as the water is");
+    assert.ok(many.chrome().legend.items.some((item) => item.swatch === "sp-field-eaten" && item.label.startsWith("Eaten, as recorded")), "the key takes Eaten's scale");
+    const shifted = new Float32Array(whole.length);
+    for (let k = 0; k + 1 < whole.length; k += 1) shifted[k + 1] = whole[k];
+    assert.equal(same(shifted, whole), false, "planted: sums written a cell off, found");
+    // The last half second before the playhead: the rows after 0.25 s, at or before 0.75 s.
+    many.setFieldWay("eaten", { stretch: "last", length: 0.5 });
+    eaten.key = null;
+    await ready(0.75);
+    assert.ok(same(eaten.all.data, sums(0.25, 0.75)) && many.address().field.includes("way=eaten;last=0.5"));
+    // Close up, one body's scale; from the whole box, every body's together. Planted: the switch at no closeness, found.
+    const thinWas = volume.thin;
+    volume.thin = thinWater(0.2);
+    const closeEnd = volume.eatenEnd();
+    volume.thin = thinWater(2);
+    assert.deepEqual([closeEnd, volume.eatenEnd()], [eaten.ends.body, eaten.ends.group]);
+    assert.ok(thinWater(0.2).near < EATEN.close && !(thinWater(0.2).near < 0), "planted: no closeness ever switches the scale, found");
+    volume.thin = thinWas;
+    // A body chosen: its own sums apart, on its own scale, the others' on one body's.
+    many.setSelection("spatial:side-by-side:body-0");
+    eaten.key = null;
+    await ready(0.75);
+    assert.ok(fguest.eatenChoice.chosen === "body-0" && same(eaten.own.data, sums(0.25, 0.75, "body-0")) && eaten.ends.own > 0 && u.uSpChosenEnd.value === eaten.ends.own && volume.eatenEnd() === eaten.ends.body);
+    many.setSelection(null);
+    many.setFieldWay(null);
+    many.show(true);
+    assert.equal(many.fields.of(fieldArm).drawings.get("volume").box.uniforms.uSpWay.value, 0, "water again");
+  }
   many.dispose();
 });
 

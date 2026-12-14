@@ -1,0 +1,422 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "6WG3": {
+   "entry": "6WG3",
+   "title": "Cryo-EM structure of human Cohesin-NIPBL-DNA complex",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "5.3",
+   "left_out": [
+    {
+     "entity": "5",
+     "description": "Nipped-B-like protein"
+    },
+    {
+     "entity": "6",
+     "description": "DNA (51-MER)"
+    },
+    {
+     "entity": "7",
+     "description": "DNA (51-MER)"
+    }
+   ],
+   "whole": {
+    "atoms": 19665,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     25.3,
+     14.1,
+     9.8
+    ],
+    "farthest_nm": [
+     21.4,
+     14.7,
+     11.7
+    ],
+    "middle_98_percent_nm": [
+     19.6,
+     13.0,
+     9.3
+    ],
+    "radius_of_gyration_nm": 6.83
+   },
+   "parts": {
+    "SMC1A": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 4458,
+     "centre_nm": [
+      -3.79,
+      -1.94,
+      -1.09
+     ],
+     "axes": [
+      [
+       0.9956,
+       -0.0876,
+       -0.0322
+      ],
+      [
+       0.0911,
+       0.8354,
+       0.5421
+      ],
+      [
+       -0.0206,
+       -0.5426,
+       0.8397
+      ]
+     ],
+     "across_nm": [
+      29.2,
+      9.1,
+      5.0
+     ],
+     "farthest_nm": [
+      19.0,
+      9.5,
+      6.0
+     ],
+     "radius_of_gyration_nm": 6.94
+    },
+    "SMC3": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 5636,
+     "centre_nm": [
+      -0.12,
+      -1.98,
+      0.48
+     ],
+     "axes": [
+      [
+       0.9482,
+       -0.2722,
+       -0.1638
+      ],
+      [
+       0.1237,
+       0.7913,
+       -0.5988
+      ],
+      [
+       0.2926,
+       0.5475,
+       0.784
+      ]
+     ],
+     "across_nm": [
+      28.5,
+      9.8,
+      3.8
+     ],
+     "farthest_nm": [
+      19.1,
+      9.5,
+      5.0
+     ],
+     "radius_of_gyration_nm": 6.79
+    },
+    "RAD21": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 1991,
+     "centre_nm": [
+      -2.64,
+      0.47,
+      0.91
+     ],
+     "axes": [
+      [
+       0.9919,
+       0.072,
+       -0.1046
+      ],
+      [
+       -0.0959,
+       0.9648,
+       -0.245
+      ],
+      [
+       0.0833,
+       0.2531,
+       0.9638
+      ]
+     ],
+     "across_nm": [
+      22.4,
+      11.6,
+      7.2
+     ],
+     "farthest_nm": [
+      15.9,
+      12.5,
+      8.3
+     ],
+     "radius_of_gyration_nm": 5.86
+    },
+    "STAG1": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 7580,
+     "centre_nm": [
+      3.01,
+      2.49,
+      0.05
+     ],
+     "axes": [
+      [
+       0.6047,
+       -0.4318,
+       0.6693
+      ],
+      [
+       0.0136,
+       0.8458,
+       0.5334
+      ],
+      [
+       -0.7963,
+       -0.3134,
+       0.5173
+      ]
+     ],
+     "across_nm": [
+      15.1,
+      10.1,
+      4.8
+     ],
+     "farthest_nm": [
+      13.9,
+      10.5,
+      5.7
+     ],
+     "radius_of_gyration_nm": 4.21
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Structural maintenance of chromosomes protein 1A",
+     "atoms": 4458,
+     "centre_nm": [
+      -3.79,
+      -1.94,
+      -1.09
+     ],
+     "axes": [
+      [
+       0.9956,
+       -0.0876,
+       -0.0322
+      ],
+      [
+       0.0911,
+       0.8354,
+       0.5421
+      ],
+      [
+       -0.0206,
+       -0.5426,
+       0.8397
+      ]
+     ],
+     "across_nm": [
+      29.2,
+      9.1,
+      5.0
+     ],
+     "farthest_nm": [
+      19.0,
+      9.5,
+      6.0
+     ],
+     "radius_of_gyration_nm": 6.94
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "Structural maintenance of chromosomes protein 3",
+     "atoms": 5636,
+     "centre_nm": [
+      -0.12,
+      -1.98,
+      0.48
+     ],
+     "axes": [
+      [
+       0.9482,
+       -0.2722,
+       -0.1638
+      ],
+      [
+       0.1237,
+       0.7913,
+       -0.5988
+      ],
+      [
+       0.2926,
+       0.5475,
+       0.784
+      ]
+     ],
+     "across_nm": [
+      28.5,
+      9.8,
+      3.8
+     ],
+     "farthest_nm": [
+      19.1,
+      9.5,
+      5.0
+     ],
+     "radius_of_gyration_nm": 6.79
+    },
+    {
+     "chain": "C",
+     "entity": "3",
+     "description": "Double-strand-break repair protein rad21 homolog",
+     "atoms": 1991,
+     "centre_nm": [
+      -2.64,
+      0.47,
+      0.91
+     ],
+     "axes": [
+      [
+       0.9919,
+       0.072,
+       -0.1046
+      ],
+      [
+       -0.0959,
+       0.9648,
+       -0.245
+      ],
+      [
+       0.0833,
+       0.2531,
+       0.9638
+      ]
+     ],
+     "across_nm": [
+      22.4,
+      11.6,
+      7.2
+     ],
+     "farthest_nm": [
+      15.9,
+      12.5,
+      8.3
+     ],
+     "radius_of_gyration_nm": 5.86
+    },
+    {
+     "chain": "D",
+     "entity": "4",
+     "description": "Cohesin subunit SA-1",
+     "atoms": 7580,
+     "centre_nm": [
+      3.01,
+      2.49,
+      0.05
+     ],
+     "axes": [
+      [
+       0.6047,
+       -0.4318,
+       0.6693
+      ],
+      [
+       0.0136,
+       0.8458,
+       0.5334
+      ],
+      [
+       -0.7963,
+       -0.3134,
+       0.5173
+      ]
+     ],
+     "across_nm": [
+      15.1,
+      10.1,
+      4.8
+     ],
+     "farthest_nm": [
+      13.9,
+      10.5,
+      5.7
+     ],
+     "radius_of_gyration_nm": 4.21
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Structural maintenance of chromosomes protein 1A",
+     "copies": 1,
+     "sequence_length": 1233,
+     "residues_modelled_per_copy": 561.0,
+     "modelled_share": 0.455,
+     "atoms_per_modelled_residue": 7.95
+    },
+    {
+     "entity": "2",
+     "description": "Structural maintenance of chromosomes protein 3",
+     "copies": 1,
+     "sequence_length": 1217,
+     "residues_modelled_per_copy": 693.0,
+     "modelled_share": 0.569,
+     "atoms_per_modelled_residue": 8.13
+    },
+    {
+     "entity": "3",
+     "description": "Double-strand-break repair protein rad21 homolog",
+     "copies": 1,
+     "sequence_length": 631,
+     "residues_modelled_per_copy": 248.0,
+     "modelled_share": 0.393,
+     "atoms_per_modelled_residue": 8.03
+    },
+    {
+     "entity": "4",
+     "description": "Cohesin subunit SA-1",
+     "copies": 1,
+     "sequence_length": 1272,
+     "residues_modelled_per_copy": 932.0,
+     "modelled_share": 0.733,
+     "atoms_per_modelled_residue": 8.13
+    }
+   ]
+  }
+ }
+}

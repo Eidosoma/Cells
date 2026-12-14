@@ -204,10 +204,30 @@ const state = () =>
       note: root.querySelector("cells-legend .legend-note")?.textContent ?? root.querySelector("cells-legend .legend-key-note")?.textContent ?? null,
       scale: root.querySelector("cells-legend .legend-scale-title")?.textContent ?? null,
       panel: (() => { const panel = root.querySelector("cells-panel"); return !panel || panel.hidden ? null : { title: panel.querySelector("h2")?.textContent ?? null, text: panel.textContent }; })(),
-      legendBox: (() => { const box = root.querySelector("cells-legend").getBoundingClientRect(); return [Math.round(box.top), Math.round(box.bottom)]; })(),
+      // The legend as drawn and as reached. In a wide window's column (styles.js, .cards-left) its box reaches up behind the
+      // view's card (--cards-lift) and the column scrolls: its top as drawn with the column at its head, its foot with the
+      // column scrolled to its end, and what it holds at the column's foot, each read in the window; the column then put
+      // back where it stood. On a phone, its own box.
+      legendBox: (() => {
+        const legend = root.querySelector("cells-legend"), column = legend.parentElement, style = column && getComputedStyle(column);
+        if (!column?.classList.contains("cards-left") || style.display === "contents") { const box = legend.getBoundingClientRect(); return [Math.round(box.top), Math.round(box.bottom)]; }
+        const kept = column.scrollTop, lift = parseFloat(style.getPropertyValue("--cards-lift")) || 0;
+        const held = () => [...legend.querySelectorAll("*")].filter((el) => getComputedStyle(el).position === "sticky" && el.getClientRects().length).map((el) => el.getBoundingClientRect());
+        column.scrollTop = 0;
+        const top = legend.getBoundingClientRect().top + lift, atHead = held();
+        column.scrollTop = column.scrollHeight;
+        const bottom = legend.getBoundingClientRect().bottom;
+        column.scrollTop = kept;
+        return [Math.round(Math.min(top, ...atHead.map((box) => box.top))), Math.round(Math.max(bottom, ...atHead.map((box) => box.bottom)))];
+      })(),
       drops: drops ? { ...drops.counts, full: drops.full } : null,
       bar: [...root.querySelectorAll(".label")].filter((el) => !el.classList.contains("is-off") && /^[\\d.]+ m?V$/.test(el.textContent)).map((el) => el.textContent),
       fetched: performance.getEntriesByType("resource").filter((entry) => /\\.junction-gate\\.json$/.test(entry.name)).length,
+      // What the page holds behind a layer that did not come on (the switch scenario's row on the drops says it where it
+      // fails): the layer's error, whether the run drawn is the one that stood at the press, how many times the run's own
+      // file was fetched, each fetch of the gate (when it began, how long it took, its bytes and its answer), what is still
+      // on its way and what the layer is offered as.
+      behind: { error: lens.layerError?.text ?? null, opened: lens.token, sameRun: globalThis.runAtPress ? lens.run === globalThis.runAtPress : null, runFiles: performance.getEntriesByType("resource").filter((entry) => /--seed\\d+\\.json$/.test(entry.name)).length, gates: performance.getEntriesByType("resource").filter((entry) => /\\.junction-gate\\.json$/.test(entry.name)).map((entry) => [Math.round(entry.startTime), Math.round(entry.duration), entry.transferSize, entry.responseStatus]), fetching: [...lens.fetching], wanted: [...lens.wanted], offer: (() => { const offer = lens.offer("junction-drops"); return offer ? { ok: offer.ok, parts: offer.parts } : null; })(), at: Math.round(performance.now()) },
       ions: performance.getEntriesByType("resource").filter((entry) => /\\.concentration-[a-z0-9-]+\\.json$/.test(entry.name)).length,
       hint: root.querySelector("cells-legend .layer-hint")?.textContent ?? null,
       // What flows: the spaces outside, the picture's own statements, and the page's numbers behind each bead and each glow.
@@ -324,13 +344,18 @@ try {
     await sleep(400); // (b) a window: "no record ... has been fetched" below watches over it (the press's pause was it)
     s = await state();
     check("before the drops are switched on, no record of their own has been fetched", s.fetched === 0, String(s.fetched));
+    await evaluate(`(globalThis.runAtPress = ${L}.run, true)`);
     await press(option("links", "junction-drops"));
     for (let tries = 0; tries < 120; tries++) {
       if (await evaluate(`${L}.switch.isOn("junction-drops") && ${L}.fetching.size === 0`)) break;
       await sleep(250);
     }
     s = await state();
-    check("Voltage drops on the junctions row fetches the junctions' gate and draws a sign on each junction that carries a drop", s.on.includes("junction-drops") && s.fetched === 1 && s.drops && s.drops.solid + s.drops.hollow + s.drops.break > 0, JSON.stringify([s.on, s.fetched, s.drops]));
+    // 14 December 2026: in two of six runs through the whole check's runner (at loads of 27 and of 10) the gate was fetched
+    // and its layer never came on, and in none of 44 runs after; where the row fails it now says what the page held behind
+    // the layer (`behind`, above).
+    const dropsOn = Boolean(s.on.includes("junction-drops") && s.fetched === 1 && s.drops && s.drops.solid + s.drops.hollow + s.drops.break > 0);
+    check("Voltage drops on the junctions row fetches the junctions' gate and draws a sign on each junction that carries a drop", dropsOn, JSON.stringify(dropsOn ? [s.on, s.fetched, s.drops] : [s.on, s.fetched, s.drops, s.behind]));
     check("the other layers stay on beside it: one layer on each channel", s.on.includes("voltage-tint") && s.on.includes("voltage-relief"), JSON.stringify(s.on));
     check("the legend shows the wedge, with what a hollow one and two bars mean", s.keys.includes("wedge") && s.keys.includes("wedge-hollow") && s.keys.includes("break"), JSON.stringify(s.keys));
     note(`drops at ${s.time.toFixed(0)} s: ${JSON.stringify(s.drops)}; a frame: ${s.frame} ms`);

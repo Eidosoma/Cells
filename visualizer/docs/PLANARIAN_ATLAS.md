@@ -323,6 +323,14 @@ no InterPro entries and are kept as counts only. Every added entry keeps the dat
 found it, so that the entries NCBIfam alone or CDD alone found can be counted or taken out
 without a new scan.
 
+**Sizes on the Machines bench (the owner's decision of 13 December 2026).** No structure of *Schmidtea mediterranea* is in the
+Protein Data Bank (the gathering's search by its taxon on 17 November 2026 found none), so a machine its proteins make a
+candidate for by family may be drawn at the size of the best-characterised relative's structure, its panel saying which
+organism and entry the size is from and that it is an approximation for this species
+(`data/catalogue/overlay.json`, `borrowed_sizes`; `schema/MACHINE_CATALOGUE.md`). Until then only its ribosome, its vault and
+five units of the law inventory took a relative's size, and its other machines were cards. The candidates stay candidates:
+nothing of the relative's structure is joined to a protein of this table.
+
 **How the machine dossiers read it: two rules side by side.** A dossier looks for each part of
 a human machine by its narrowest InterPro families (`schema/MACHINE_DOSSIERS.md`). The scan's
 entries count as carried by the line they were found on. They are kept out of the number rule

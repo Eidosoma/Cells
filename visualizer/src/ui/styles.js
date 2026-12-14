@@ -73,6 +73,39 @@ cells-legend.card, .view.card, .panel-body, .tl-speeds, .index-list, .species-li
 }
 
 cells-legend { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: 236px; padding: 6px; overflow-y: auto; }
+/* The view's card and the legend under it: on a phone no box of their own, each in its own place (below); in a wide window
+   one column at the left that scrolls as one, each card drawn whole at its own height and none a scrolling box inside it,
+   the legend under the card (viewer.js, fitCard). The column lets the pointer through between its cards, to the picture;
+   its cards take it.
+   The legend's colour bar block (its title, the line of what the picture is now, the bar: legend.js, .legend-scale-block)
+   stays in view, pinned at the column's foot while the legend lies below the window, with the keys that say what
+   is an illustration (.legend-item.is-held) and a held note of an example's words under them (.legend-note.is-held,
+   one that says a mark standing nowhere else in view; another lies in its place at the legend's end), together at most six
+   tenths of the column, given in that order (viewer.js, liftCards) (each one's foot set by
+   the viewer, liftCards; what the column brings into view by a press stands above them, --cards-foot): each sticks to the foot of the column within the legend's box, which therefore reaches up to the column's head,
+   behind the card (--cards-lift, the card's height and the gap, set by the viewer), its look drawn from the legend's own
+   first line down (::before); where the column is scrolled to its end the block stands in its place under the card,
+   covering none of it. */
+.cards-left { display: contents; }
+@media (min-width: 761px) {
+  .frame .cards-left { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; position: absolute; z-index: 0; left: calc(max(16px, env(safe-area-inset-left, 0px)) - 2px); top: 63px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; pointer-events: none; padding: 1px 2px 0; scrollbar-width: thin; scroll-padding-bottom: var(--cards-foot, 0px); }
+  .frame.has-back .cards-left { top: 105px; }
+  .frame .cards-left > .view.card, .frame .cards-left > cells-legend.card { position: relative; inset: auto; flex: none; max-height: none; overflow: visible; pointer-events: auto; }
+  .frame .cards-left > .view.card { z-index: 1; }
+  .frame .cards-left > cells-legend.card { width: var(--cards-width, 236px); margin-top: calc(-1 * var(--cards-lift, 0px)); background: none; box-shadow: none; display: grid; gap: 1px; align-content: start; }
+  /* Its room behind the card: inside its own content box, so that what sticks to the column's foot may rise there. */
+  .frame .cards-left > cells-legend.card::after { content: ""; order: -1; height: max(0px, calc(var(--cards-lift, 0px) - 1px)); }
+  .frame .cards-left > cells-legend.card::before { content: ""; position: absolute; inset: var(--cards-lift, 0px) 0 0 0; z-index: -1; border-radius: 12px; background: color-mix(in srgb, var(--bg-raised) 96%, transparent); box-shadow: 0 0 0 1px var(--line), 0 10px 30px -18px rgb(0 0 0 / .45); }
+  .frame .cards-left > cells-legend > .legend-body { display: contents; }
+  .frame .cards-left .legend-scale-block { position: sticky; bottom: 0; z-index: 2; display: grid; gap: 1px; margin: 0 -6px; padding: 5px 8px 6px; border-radius: 10px; background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line); }
+  .frame .cards-left .legend-item.is-held { position: sticky; bottom: 0; z-index: 2; background: var(--bg-raised); box-shadow: 0 0 0 6px var(--bg-raised); }
+  .frame .cards-left .legend-note.is-marked { z-index: 2; margin-left: -6px; margin-right: -6px; padding-left: 8px; padding-right: 8px; border-radius: 0 0 10px 10px; }
+  .frame .cards-left .legend-note.is-marked:not(.is-held) { position: relative; bottom: auto; margin-bottom: 0; }
+  .frame .cards-left .legend-note.is-marked.is-held { margin-bottom: 0; padding-bottom: 6px; }
+  .frame .cards-left > [hidden] { display: none; }
+  /* A replay's timeline starts past the column, whose card (268 pixels and its scroll bar) may now reach the foot. */
+  .frame cells-timeline { left: 300px; }
+}
 .legend-toggle { display: none; width: 100%; justify-content: space-between; align-items: center; padding: 6px 8px; font-family: var(--font-display); font-weight: 600; }
 .legend-toggle-status { display: block; margin-top: 2px; font-family: var(--font-body, inherit); font-size: 12px; font-weight: 500; line-height: 1.3; text-align: left; }
 .chevron { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-135deg); transition: transform .15s; }

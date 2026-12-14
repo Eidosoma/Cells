@@ -45,6 +45,11 @@ export class Catalogue {
     if (this.raw.entries) for (const name of new Set(this.raw.entries.map((entry) => entry.species))) this.benches.set(name, { status: "found", entries: this.raw.entries.filter((entry) => entry.species === name), byProtein: this.raw.by_protein?.[name] || {}, noneFound: this.raw.none_found?.[name] || [], organelles: (this.raw.organelles || []).filter((entry) => entry.species === name) });
   }
 
+  /** The pack a machine's shape file is published in (schema/MACHINE_SHAPES.md, "Published in packs"), where the page's map names one. */
+  shapePack(file) {
+    return this.raw.shape_packs?.[file] || null;
+  }
+
   /** Whether a species' bench is in hand (read, or carried whole). */
   hasBench(species) {
     return this.benches.get(species)?.status === "found";

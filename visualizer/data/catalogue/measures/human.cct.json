@@ -1,0 +1,1073 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "9S72": {
+   "entry": "9S72",
+   "title": "Human CCT in Closed Conformation",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "2.71",
+   "left_out": [],
+   "whole": {
+    "atoms": 130609,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     17.0,
+     16.6,
+     16.5
+    ],
+    "farthest_nm": [
+     16.4,
+     16.4,
+     17.1
+    ],
+    "middle_98_percent_nm": [
+     14.5,
+     13.8,
+     13.7
+    ],
+    "radius_of_gyration_nm": 6.47
+   },
+   "parts": {
+    "TCP1": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 16508,
+     "centre_nm": [
+      0.0,
+      1.25,
+      -0.01
+     ],
+     "axes": [
+      [
+       -0.67,
+       0.0073,
+       0.7423
+      ],
+      [
+       0.7423,
+       0.0019,
+       0.67
+      ],
+      [
+       0.0035,
+       1.0,
+       -0.0067
+      ]
+     ],
+     "across_nm": [
+      25.5,
+      10.7,
+      6.1
+     ],
+     "farthest_nm": [
+      16.4,
+      13.0,
+      7.0
+     ],
+     "radius_of_gyration_nm": 6.33
+    },
+    "CCT2": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 15971,
+     "centre_nm": [
+      -0.01,
+      -4.62,
+      0.04
+     ],
+     "axes": [
+      [
+       0.9603,
+       -0.0048,
+       -0.2789
+      ],
+      [
+       0.0038,
+       1.0,
+       -0.0043
+      ],
+      [
+       0.2789,
+       0.0031,
+       0.9603
+      ]
+     ],
+     "across_nm": [
+      18.5,
+      7.3,
+      4.8
+     ],
+     "farthest_nm": [
+      15.7,
+      8.3,
+      5.6
+     ],
+     "radius_of_gyration_nm": 4.57
+    },
+    "CCT3": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 16540,
+     "centre_nm": [
+      0.01,
+      4.13,
+      -0.03
+     ],
+     "axes": [
+      [
+       0.9341,
+       -0.0039,
+       -0.357
+      ],
+      [
+       0.357,
+       0.0042,
+       0.9341
+      ],
+      [
+       -0.0022,
+       -1.0,
+       0.0053
+      ]
+     ],
+     "across_nm": [
+      18.6,
+      10.7,
+      6.2
+     ],
+     "farthest_nm": [
+      14.2,
+      10.6,
+      7.8
+     ],
+     "radius_of_gyration_nm": 5.0
+    },
+    "CCT4": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 16026,
+     "centre_nm": [
+      -0.01,
+      -2.44,
+      0.01
+     ],
+     "axes": [
+      [
+       0.7405,
+       -0.0071,
+       -0.672
+      ],
+      [
+       0.672,
+       0.01,
+       0.7405
+      ],
+      [
+       0.0014,
+       -0.9999,
+       0.0122
+      ]
+     ],
+     "across_nm": [
+      24.3,
+      9.0,
+      7.6
+     ],
+     "farthest_nm": [
+      16.9,
+      10.8,
+      7.9
+     ],
+     "radius_of_gyration_nm": 6.04
+    },
+    "CCT5": {
+     "by": "entities",
+     "ids": [
+      "5"
+     ],
+     "atoms": 16626,
+     "centre_nm": [
+      -0.01,
+      -4.07,
+      0.03
+     ],
+     "axes": [
+      [
+       0.8301,
+       0.0019,
+       0.5576
+      ],
+      [
+       -0.5576,
+       0.0081,
+       0.8301
+      ],
+      [
+       -0.0029,
+       -1.0,
+       0.0078
+      ]
+     ],
+     "across_nm": [
+      18.5,
+      10.9,
+      6.6
+     ],
+     "farthest_nm": [
+      14.4,
+      10.4,
+      8.5
+     ],
+     "radius_of_gyration_nm": 5.02
+    },
+    "CCT6A": {
+     "by": "entities",
+     "ids": [
+      "6"
+     ],
+     "atoms": 16365,
+     "centre_nm": [
+      0.01,
+      4.62,
+      -0.04
+     ],
+     "axes": [
+      [
+       0.8623,
+       0.0021,
+       0.5065
+      ],
+      [
+       0.0012,
+       1.0,
+       -0.0063
+      ],
+      [
+       -0.5065,
+       0.0061,
+       0.8622
+      ]
+     ],
+     "across_nm": [
+      18.9,
+      7.6,
+      4.6
+     ],
+     "farthest_nm": [
+      16.6,
+      8.8,
+      5.6
+     ],
+     "radius_of_gyration_nm": 4.66
+    },
+    "CCT7": {
+     "by": "entities",
+     "ids": [
+      "7"
+     ],
+     "atoms": 16325,
+     "centre_nm": [
+      0.0,
+      -1.33,
+      0.01
+     ],
+     "axes": [
+      [
+       0.4514,
+       0.005,
+       0.8923
+      ],
+      [
+       0.8923,
+       -0.0037,
+       -0.4514
+      ],
+      [
+       0.0011,
+       1.0,
+       -0.0061
+      ]
+     ],
+     "across_nm": [
+      25.0,
+      10.8,
+      6.4
+     ],
+     "farthest_nm": [
+      17.8,
+      13.2,
+      7.4
+     ],
+     "radius_of_gyration_nm": 6.25
+    },
+    "CCT8": {
+     "by": "entities",
+     "ids": [
+      "8"
+     ],
+     "atoms": 16248,
+     "centre_nm": [
+      0.01,
+      2.32,
+      -0.01
+     ],
+     "axes": [
+      [
+       0.5137,
+       0.0045,
+       0.8579
+      ],
+      [
+       0.858,
+       -0.005,
+       -0.5137
+      ],
+      [
+       0.0019,
+       1.0,
+       -0.0064
+      ]
+     ],
+     "across_nm": [
+      24.1,
+      8.6,
+      7.7
+     ],
+     "farthest_nm": [
+      16.2,
+      11.3,
+      8.2
+     ],
+     "radius_of_gyration_nm": 5.97
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "T-complex protein 1 subunit alpha",
+     "atoms": 8254,
+     "centre_nm": [
+      -3.76,
+      1.29,
+      4.11
+     ],
+     "axes": [
+      [
+       0.6941,
+       -0.3167,
+       0.6465
+      ],
+      [
+       -0.2788,
+       0.7097,
+       0.647
+      ],
+      [
+       -0.6637,
+       -0.6293,
+       0.4043
+      ]
+     ],
+     "across_nm": [
+      11.2,
+      5.9,
+      4.2
+     ],
+     "farthest_nm": [
+      10.6,
+      7.3,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.98
+    },
+    {
+     "chain": "b",
+     "entity": "2",
+     "description": "T-complex protein 1 subunit beta",
+     "atoms": 7997,
+     "centre_nm": [
+      3.33,
+      -4.63,
+      -0.81
+     ],
+     "axes": [
+      [
+       0.8369,
+       0.4656,
+       -0.2876
+      ],
+      [
+       -0.2057,
+       0.7546,
+       0.6232
+      ],
+      [
+       0.5072,
+       -0.4624,
+       0.7273
+      ]
+     ],
+     "across_nm": [
+      11.1,
+      6.2,
+      4.0
+     ],
+     "farthest_nm": [
+      10.0,
+      7.3,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.99
+    },
+    {
+     "chain": "C",
+     "entity": "3",
+     "description": "T-complex protein 1 subunit gamma",
+     "atoms": 8281,
+     "centre_nm": [
+      -3.5,
+      4.15,
+      1.86
+     ],
+     "axes": [
+      [
+       0.6885,
+       0.1452,
+       0.7106
+      ],
+      [
+       -0.1839,
+       0.9827,
+       -0.0226
+      ],
+      [
+       -0.7016,
+       -0.1151,
+       0.7033
+      ]
+     ],
+     "across_nm": [
+      11.4,
+      6.1,
+      4.0
+     ],
+     "farthest_nm": [
+      10.8,
+      7.8,
+      4.8
+     ],
+     "radius_of_gyration_nm": 3.02
+    },
+    {
+     "chain": "D",
+     "entity": "4",
+     "description": "T-complex protein 1 subunit delta",
+     "atoms": 8002,
+     "centre_nm": [
+      -3.71,
+      -2.4,
+      3.72
+     ],
+     "axes": [
+      [
+       0.7579,
+       -0.5938,
+       0.2701
+      ],
+      [
+       -0.2715,
+       0.0893,
+       0.9583
+      ],
+      [
+       -0.5932,
+       -0.7996,
+       -0.0935
+      ]
+     ],
+     "across_nm": [
+      11.7,
+      5.5,
+      3.9
+     ],
+     "farthest_nm": [
+      11.2,
+      6.1,
+      4.6
+     ],
+     "radius_of_gyration_nm": 3.01
+    },
+    {
+     "chain": "e",
+     "entity": "5",
+     "description": "T-complex protein 1 subunit epsilon",
+     "atoms": 8313,
+     "centre_nm": [
+      2.89,
+      -4.06,
+      2.69
+     ],
+     "axes": [
+      [
+       0.8618,
+       0.038,
+       -0.5058
+      ],
+      [
+       -0.1228,
+       0.9831,
+       -0.1355
+      ],
+      [
+       0.4922,
+       0.1789,
+       0.8519
+      ]
+     ],
+     "across_nm": [
+      11.6,
+      6.6,
+      3.9
+     ],
+     "farthest_nm": [
+      10.6,
+      8.6,
+      4.9
+     ],
+     "radius_of_gyration_nm": 3.11
+    },
+    {
+     "chain": "F",
+     "entity": "6",
+     "description": "T-complex protein 1 subunit zeta",
+     "atoms": 8184,
+     "centre_nm": [
+      -3.09,
+      4.61,
+      -1.76
+     ],
+     "axes": [
+      [
+       0.7272,
+       0.5217,
+       0.4461
+      ],
+      [
+       -0.1128,
+       0.7318,
+       -0.6721
+      ],
+      [
+       -0.6771,
+       0.4384,
+       0.5911
+      ]
+     ],
+     "across_nm": [
+      11.5,
+      5.9,
+      4.0
+     ],
+     "farthest_nm": [
+      10.6,
+      6.9,
+      4.7
+     ],
+     "radius_of_gyration_nm": 3.02
+    },
+    {
+     "chain": "g",
+     "entity": "7",
+     "description": "T-complex protein 1 subunit eta",
+     "atoms": 8153,
+     "centre_nm": [
+      2.49,
+      -1.31,
+      4.87
+     ],
+     "axes": [
+      [
+       0.8347,
+       -0.3663,
+       -0.4112
+      ],
+      [
+       0.0785,
+       -0.66,
+       0.7472
+      ],
+      [
+       -0.5451,
+       -0.6559,
+       -0.5222
+      ]
+     ],
+     "across_nm": [
+      11.4,
+      6.2,
+      3.9
+     ],
+     "farthest_nm": [
+      10.7,
+      8.0,
+      4.4
+     ],
+     "radius_of_gyration_nm": 3.03
+    },
+    {
+     "chain": "h",
+     "entity": "8",
+     "description": "T-complex protein 1 subunit theta",
+     "atoms": 8129,
+     "centre_nm": [
+      2.47,
+      2.34,
+      4.49
+     ],
+     "axes": [
+      [
+       0.7862,
+       -0.6179,
+       -0.0013
+      ],
+      [
+       0.0503,
+       0.0619,
+       0.9968
+      ],
+      [
+       -0.6159,
+       -0.7838,
+       0.0797
+      ]
+     ],
+     "across_nm": [
+      11.4,
+      6.4,
+      3.9
+     ],
+     "farthest_nm": [
+      10.7,
+      7.6,
+      4.3
+     ],
+     "radius_of_gyration_nm": 3.05
+    },
+    {
+     "chain": "a",
+     "entity": "1",
+     "description": "T-complex protein 1 subunit alpha",
+     "atoms": 8254,
+     "centre_nm": [
+      3.77,
+      1.21,
+      -4.13
+     ],
+     "axes": [
+      [
+       0.6965,
+       0.3216,
+       0.6415
+      ],
+      [
+       0.279,
+       0.7022,
+       -0.655
+      ],
+      [
+       -0.6611,
+       0.6352,
+       0.3993
+      ]
+     ],
+     "across_nm": [
+      11.2,
+      5.9,
+      4.2
+     ],
+     "farthest_nm": [
+      10.4,
+      7.3,
+      5.0
+     ],
+     "radius_of_gyration_nm": 2.98
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "T-complex protein 1 subunit beta",
+     "atoms": 7974,
+     "centre_nm": [
+      -3.36,
+      -4.6,
+      0.89
+     ],
+     "axes": [
+      [
+       0.8327,
+       -0.4797,
+       -0.2765
+      ],
+      [
+       0.2158,
+       0.741,
+       -0.6359
+      ],
+      [
+       0.5099,
+       0.4699,
+       0.7206
+      ]
+     ],
+     "across_nm": [
+      11.1,
+      6.2,
+      4.0
+     ],
+     "farthest_nm": [
+      10.0,
+      7.2,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.99
+    },
+    {
+     "chain": "c",
+     "entity": "3",
+     "description": "T-complex protein 1 subunit gamma",
+     "atoms": 8259,
+     "centre_nm": [
+      3.53,
+      4.11,
+      -1.92
+     ],
+     "axes": [
+      [
+       0.6894,
+       -0.1395,
+       0.7109
+      ],
+      [
+       0.1913,
+       0.9815,
+       0.0071
+      ],
+      [
+       -0.6987,
+       0.1311,
+       0.7033
+      ]
+     ],
+     "across_nm": [
+      11.4,
+      6.0,
+      4.1
+     ],
+     "farthest_nm": [
+      10.8,
+      7.9,
+      4.8
+     ],
+     "radius_of_gyration_nm": 3.02
+    },
+    {
+     "chain": "d",
+     "entity": "4",
+     "description": "T-complex protein 1 subunit delta",
+     "atoms": 8024,
+     "centre_nm": [
+      3.68,
+      -2.48,
+      -3.68
+     ],
+     "axes": [
+      [
+       0.7634,
+       0.5943,
+       0.2529
+      ],
+      [
+       -0.2624,
+       -0.0723,
+       0.9622
+      ],
+      [
+       0.5902,
+       -0.801,
+       0.1008
+      ]
+     ],
+     "across_nm": [
+      11.7,
+      5.5,
+      3.9
+     ],
+     "farthest_nm": [
+      11.6,
+      6.1,
+      4.7
+     ],
+     "radius_of_gyration_nm": 3.02
+    },
+    {
+     "chain": "E",
+     "entity": "5",
+     "description": "T-complex protein 1 subunit epsilon",
+     "atoms": 8313,
+     "centre_nm": [
+      -2.91,
+      -4.08,
+      -2.63
+     ],
+     "axes": [
+      [
+       0.8616,
+       -0.0506,
+       -0.505
+      ],
+      [
+       0.1295,
+       0.984,
+       0.1222
+      ],
+      [
+       0.4908,
+       -0.1707,
+       0.8544
+      ]
+     ],
+     "across_nm": [
+      11.6,
+      6.6,
+      4.0
+     ],
+     "farthest_nm": [
+      10.6,
+      8.6,
+      5.0
+     ],
+     "radius_of_gyration_nm": 3.11
+    },
+    {
+     "chain": "f",
+     "entity": "6",
+     "description": "T-complex protein 1 subunit zeta",
+     "atoms": 8181,
+     "centre_nm": [
+      3.12,
+      4.63,
+      1.69
+     ],
+     "axes": [
+      [
+       0.7249,
+       -0.5203,
+       0.4515
+      ],
+      [
+       0.1199,
+       0.7407,
+       0.661
+      ],
+      [
+       -0.6784,
+       -0.425,
+       0.5993
+      ]
+     ],
+     "across_nm": [
+      11.5,
+      5.9,
+      4.0
+     ],
+     "farthest_nm": [
+      10.6,
+      6.9,
+      4.7
+     ],
+     "radius_of_gyration_nm": 3.02
+    },
+    {
+     "chain": "G",
+     "entity": "7",
+     "description": "T-complex protein 1 subunit eta",
+     "atoms": 8172,
+     "centre_nm": [
+      -2.49,
+      -1.36,
+      -4.85
+     ],
+     "axes": [
+      [
+       0.8376,
+       0.3599,
+       -0.411
+      ],
+      [
+       0.0781,
+       0.6657,
+       0.7421
+      ],
+      [
+       0.5407,
+       -0.6537,
+       0.5295
+      ]
+     ],
+     "across_nm": [
+      11.4,
+      6.3,
+      3.9
+     ],
+     "farthest_nm": [
+      10.6,
+      8.2,
+      4.3
+     ],
+     "radius_of_gyration_nm": 3.04
+    },
+    {
+     "chain": "H",
+     "entity": "8",
+     "description": "T-complex protein 1 subunit theta",
+     "atoms": 8119,
+     "centre_nm": [
+      -2.46,
+      2.29,
+      -4.53
+     ],
+     "axes": [
+      [
+       0.7888,
+       0.6145,
+       -0.0132
+      ],
+      [
+       0.0512,
+       -0.0442,
+       0.9977
+      ],
+      [
+       0.6125,
+       -0.7877,
+       -0.0663
+      ]
+     ],
+     "across_nm": [
+      11.4,
+      6.3,
+      3.9
+     ],
+     "farthest_nm": [
+      10.7,
+      7.5,
+      4.3
+     ],
+     "radius_of_gyration_nm": 3.04
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "T-complex protein 1 subunit alpha",
+     "copies": 2,
+     "sequence_length": 556,
+     "residues_modelled_per_copy": 533.0,
+     "modelled_share": 0.959,
+     "atoms_per_modelled_residue": 15.49
+    },
+    {
+     "entity": "2",
+     "description": "T-complex protein 1 subunit beta",
+     "copies": 2,
+     "sequence_length": 535,
+     "residues_modelled_per_copy": 526.0,
+     "modelled_share": 0.983,
+     "atoms_per_modelled_residue": 15.18
+    },
+    {
+     "entity": "3",
+     "description": "T-complex protein 1 subunit gamma",
+     "copies": 2,
+     "sequence_length": 545,
+     "residues_modelled_per_copy": 523.5,
+     "modelled_share": 0.961,
+     "atoms_per_modelled_residue": 15.8
+    },
+    {
+     "entity": "4",
+     "description": "T-complex protein 1 subunit delta",
+     "copies": 2,
+     "sequence_length": 539,
+     "residues_modelled_per_copy": 517.5,
+     "modelled_share": 0.96,
+     "atoms_per_modelled_residue": 15.48
+    },
+    {
+     "entity": "5",
+     "description": "T-complex protein 1 subunit epsilon",
+     "copies": 2,
+     "sequence_length": 541,
+     "residues_modelled_per_copy": 536.0,
+     "modelled_share": 0.991,
+     "atoms_per_modelled_residue": 15.51
+    },
+    {
+     "entity": "6",
+     "description": "T-complex protein 1 subunit zeta",
+     "copies": 2,
+     "sequence_length": 531,
+     "residues_modelled_per_copy": 525.0,
+     "modelled_share": 0.989,
+     "atoms_per_modelled_residue": 15.59
+    },
+    {
+     "entity": "7",
+     "description": "T-complex protein 1 subunit eta",
+     "copies": 2,
+     "sequence_length": 543,
+     "residues_modelled_per_copy": 524.5,
+     "modelled_share": 0.966,
+     "atoms_per_modelled_residue": 15.56
+    },
+    {
+     "entity": "8",
+     "description": "T-complex protein 1 subunit theta",
+     "copies": 2,
+     "sequence_length": 548,
+     "residues_modelled_per_copy": 528.5,
+     "modelled_share": 0.964,
+     "atoms_per_modelled_residue": 15.37
+    }
+   ]
+  }
+ }
+}

@@ -71,6 +71,41 @@ void main() {
 const FRAGMENT = /* glsl */ `
 uniform vec3 uInk;
 void main() { gl_FragColor = vec4(uInk, 1.0); }`;
+/**
+ * A see-through shape's hull and its mask (GLASS_ORDER): a shape drawn as glass writes no depth, so its hull's far side
+ * would show through the whole of it, a wash of the ink over everything inside (13 December 2026: a box about a whole
+ * medium, under the pointer, turned the picture blue). Its own near side is drawn first, into the depth alone and pushed
+ * out by nothing (the mask), and the hull after it, tested against that depth: inside the shape's outline the hull lies
+ * behind the mask and is not drawn, so only its rim shows, as an opaque shape's does. An instance whose box (`uLow`,
+ * `uHigh`, its geometry's own) holds the eye draws neither: seen from inside, a shape has no outline to show.
+ */
+const GLASS_VERTEX = /* glsl */ `${PROJECT}
+uniform vec3 uLow;
+uniform vec3 uHigh;
+void main() {
+  mat4 world = modelMatrix;
+#ifdef USE_INSTANCING
+  world = modelMatrix * instanceMatrix;
+#endif
+  vec3 eye = (inverse(world) * vec4(cameraPosition, 1.0)).xyz;
+  if (all(greaterThan(eye, uLow)) && all(lessThan(eye, uHigh))) {
+    gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+    return;
+  }
+  vec3 p = position, n = normal;
+#ifdef USE_INSTANCING
+  p = (instanceMatrix * vec4(p, 1.0)).xyz;
+  n = mat3(instanceMatrix) * n;
+#endif
+  gl_Position = spOut(p, n);
+}`;
+/** The order a see-through shape's mask and hull are drawn at: after everything else, so that the mask's depth hides nothing drawn. */
+export const GLASS_ORDER = 1000;
+/**
+ * Whether a mesh draws a see-through shape as glass: its near side (spatial_scene.js: its material's `see`, "front"), or
+ * faint glass that a press passes into as it would (`shellExit`: a see-through shape faded under a colour).
+ */
+const seeThrough = (mesh) => Boolean(mesh.userData?.shellExit) || [mesh.material].flat().some((material) => material?.userData?.see === "front");
 
 export class Outline {
   /** `stage` gives the page's theme and its drawing buffer's size; `root` is where the hulls stand (the lens's root). */
@@ -93,6 +128,21 @@ export class Outline {
     const material = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader: FRAGMENT, side: T.BackSide, depthWrite: false, toneMapped: false });
     material.userData.noContact = true;
     return material;
+  }
+
+  /**
+   * A see-through shape's hull and its mask (GLASS_VERTEX), for its form's geometry: the hull pushed out as every hull
+   * is, its far side, tested against the depth; the mask its near side pushed out by nothing, into the depth alone. Both
+   * in the transparent pass, after everything else (GLASS_ORDER).
+   */
+  glass(geometry) {
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const bounds = { uLow: { value: geometry.boundingBox.min.clone() }, uHigh: { value: geometry.boundingBox.max.clone() } };
+    const hull = this.material(GLASS_VERTEX, { ...this.uniforms, ...bounds });
+    hull.transparent = true;
+    const mask = this.material(GLASS_VERTEX, { ...this.uniforms, uPx: { value: 0 }, ...bounds });
+    Object.assign(mask, { side: T.FrontSide, transparent: true, colorWrite: false, depthWrite: true });
+    return { hull, mask };
   }
 
   /** The hull of one mesh (or of a part a body model draws that no port binds, `own`): made the first time it is outlined, then kept. */
@@ -121,18 +171,46 @@ export class Outline {
       hull.head = new T.InterleavedBufferAttribute(buffer, 3, 3);
       hull.turn = new T.InterleavedBufferAttribute(buffer, 4, 7);
     } else if (mesh.isInstancedMesh) {
-      const count = mesh.instanceMatrix.count;
-      hull = { mesh: new T.InstancedMesh(mesh.geometry, this.plain, Math.max(1, count)), rows: new Int32Array(Math.max(1, count)), n: 0 };
+      const count = mesh.instanceMatrix.count, glass = seeThrough(mesh) ? this.glass(mesh.geometry) : null;
+      hull = { mesh: new T.InstancedMesh(mesh.geometry, glass?.hull ?? this.plain, Math.max(1, count)), rows: new Int32Array(Math.max(1, count)), n: 0, glass };
       hull.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    } else hull = { mesh: new T.Mesh(mesh.geometry, this.plain) };
+      if (glass) {
+        // Its mask: the same instances, its own near side into the depth alone, just before it.
+        hull.mask = new T.InstancedMesh(mesh.geometry, glass.mask, Math.max(1, count));
+        hull.mask.instanceMatrix = hull.mesh.instanceMatrix;
+      }
+    } else {
+      const glass = seeThrough(mesh) ? this.glass(mesh.geometry) : null;
+      hull = { mesh: new T.Mesh(mesh.geometry, glass?.hull ?? this.plain), glass };
+      if (glass) hull.mask = new T.Mesh(mesh.geometry, glass.mask);
+    }
     const target = (hull.target = own ? (hull.target ?? own.model.ownProxy) : mesh);
     hull.mesh.frustumCulled = false;
     hull.mesh.matrixAutoUpdate = false;
     hull.mesh.matrixWorldAutoUpdate = false;
     hull.mesh.userData.unpickable = true;
     hull.mesh.renderOrder = 1;
+    hull.mesh.userData.thin = true; // over a cloud, while one is drawn: a choice is always seen (spatial_cloud.js)
     hull.mesh.visible = false;
     const size = this.size;
+    if (hull.mask) {
+      // A see-through shape's: its mask, then its hull, after everything else (GLASS_ORDER); the mask shown with its hull
+      // (its child), placed as it is, just before it is drawn.
+      const mask = hull.mask;
+      hull.mesh.renderOrder = GLASS_ORDER + 1;
+      mask.renderOrder = GLASS_ORDER;
+      mask.frustumCulled = false;
+      mask.matrixAutoUpdate = false;
+      mask.matrixWorldAutoUpdate = false;
+      mask.userData.unpickable = true;
+      mask.onBeforeRender = (renderer) => {
+        renderer.getDrawingBufferSize(size);
+        mask.matrixWorld.copy(target.matrixWorld);
+        if (mask.geometry !== mesh.geometry) mask.geometry = mesh.geometry;
+        if (hull.rows) mask.count = hull.mesh.count;
+      };
+      hull.mesh.add(mask);
+    }
     hull.mesh.onBeforeRender = (renderer) => {
       renderer.getDrawingBufferSize(size);
       hull.mesh.matrixWorld.copy(target.matrixWorld);
@@ -346,6 +424,7 @@ export class Outline {
       this.root.remove(hull.mesh);
       if (hull.crowd) (hull.one.dispose(), hull.mesh.material.dispose());
       hull.material?.dispose();
+      if (hull.glass) (hull.glass.hull.dispose(), hull.glass.mask.dispose());
     }
     this.plain.dispose();
     this.plainLit.dispose();

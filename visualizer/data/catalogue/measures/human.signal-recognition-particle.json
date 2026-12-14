@@ -1,0 +1,866 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "7NFX": {
+   "entry": "7NFX",
+   "title": "Mammalian ribosome nascent chain complex with SRP and SRP receptor in early state A",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.2",
+   "left_out": [
+    {
+     "entity": "2",
+     "description": "28S ribosomal RNA"
+    },
+    {
+     "entity": "3",
+     "description": "5S ribosomal RNA"
+    },
+    {
+     "entity": "4",
+     "description": "5.8S ribosomal RNA"
+    },
+    {
+     "entity": "5",
+     "description": "uL2"
+    },
+    {
+     "entity": "6",
+     "description": "uL3"
+    },
+    {
+     "entity": "7",
+     "description": "60S ribosomal protein L4"
+    },
+    {
+     "entity": "8",
+     "description": "60S ribosomal protein L5"
+    },
+    {
+     "entity": "9",
+     "description": "60S ribosomal protein L6"
+    },
+    {
+     "entity": "10",
+     "description": "uL30"
+    },
+    {
+     "entity": "11",
+     "description": "60S ribosomal protein L7a"
+    },
+    {
+     "entity": "12",
+     "description": "60S ribosomal protein L9"
+    },
+    {
+     "entity": "13",
+     "description": "60S ribosomal protein L10"
+    },
+    {
+     "entity": "14",
+     "description": "Ribosomal protein L11"
+    },
+    {
+     "entity": "15",
+     "description": "60S ribosomal protein L13"
+    },
+    {
+     "entity": "16",
+     "description": "60S ribosomal protein L14"
+    },
+    {
+     "entity": "17",
+     "description": "Ribosomal protein L15"
+    },
+    {
+     "entity": "18",
+     "description": "uL13"
+    },
+    {
+     "entity": "19",
+     "description": "uL22"
+    },
+    {
+     "entity": "20",
+     "description": "eL18"
+    },
+    {
+     "entity": "21",
+     "description": "60S RIBOSOMAL PROTEIN EL19"
+    },
+    {
+     "entity": "22",
+     "description": "eL20"
+    },
+    {
+     "entity": "23",
+     "description": "eL21"
+    },
+    {
+     "entity": "24",
+     "description": "Ribosomal protein L22"
+    },
+    {
+     "entity": "25",
+     "description": "Ribosomal protein L23"
+    },
+    {
+     "entity": "26",
+     "description": "Ribosomal protein L24"
+    },
+    {
+     "entity": "27",
+     "description": "uL23"
+    },
+    {
+     "entity": "28",
+     "description": "Ribosomal protein L26"
+    },
+    {
+     "entity": "29",
+     "description": "60S ribosomal protein L27"
+    },
+    {
+     "entity": "30",
+     "description": "uL15"
+    },
+    {
+     "entity": "31",
+     "description": "60S ribosomal protein L29"
+    },
+    {
+     "entity": "32",
+     "description": "eL30"
+    },
+    {
+     "entity": "33",
+     "description": "eL31"
+    },
+    {
+     "entity": "34",
+     "description": "eL32"
+    },
+    {
+     "entity": "35",
+     "description": "eL33"
+    },
+    {
+     "entity": "36",
+     "description": "60S ribosomal protein L34"
+    },
+    {
+     "entity": "37",
+     "description": "uL29"
+    },
+    {
+     "entity": "38",
+     "description": "eL36"
+    },
+    {
+     "entity": "39",
+     "description": "Ribosomal protein L37"
+    },
+    {
+     "entity": "40",
+     "description": "eL38"
+    },
+    {
+     "entity": "41",
+     "description": "eL39"
+    },
+    {
+     "entity": "42",
+     "description": "60S RIBOSOMAL PROTEIN EL40"
+    },
+    {
+     "entity": "43",
+     "description": "60s ribosomal protein l41"
+    },
+    {
+     "entity": "44",
+     "description": "eL42"
+    },
+    {
+     "entity": "45",
+     "description": "eL43"
+    },
+    {
+     "entity": "47",
+     "description": "eL28"
+    },
+    {
+     "entity": "48",
+     "description": "Signal Sequence"
+    },
+    {
+     "entity": "51",
+     "description": "Signal recognition particle receptor subunit beta"
+    },
+    {
+     "entity": "54",
+     "description": "Signal recognition particle receptor subunit alpha"
+    }
+   ],
+   "whole": {
+    "atoms": 12527,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     33.8,
+     15.3,
+     6.4
+    ],
+    "farthest_nm": [
+     25.4,
+     15.4,
+     8.2
+    ],
+    "middle_98_percent_nm": [
+     23.3,
+     13.6,
+     6.5
+    ],
+    "radius_of_gyration_nm": 8.42
+   },
+   "parts": {
+    "rna": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 5341,
+     "centre_nm": [
+      2.76,
+      1.19,
+      0.3
+     ],
+     "axes": [
+      [
+       0.9869,
+       -0.16,
+       0.0224
+      ],
+      [
+       0.1552,
+       0.9,
+       -0.4074
+      ],
+      [
+       0.045,
+       0.4055,
+       0.913
+      ]
+     ],
+     "across_nm": [
+      34.9,
+      9.9,
+      3.7
+     ],
+     "farthest_nm": [
+      24.0,
+      9.8,
+      4.6
+     ],
+     "radius_of_gyration_nm": 8.14
+    },
+    "SRP19": {
+     "by": "entities",
+     "ids": [
+      "46"
+     ],
+     "atoms": 842,
+     "centre_nm": [
+      -7.55,
+      0.55,
+      2.52
+     ],
+     "axes": [
+      [
+       0.9858,
+       -0.1542,
+       0.0672
+      ],
+      [
+       0.0805,
+       0.7831,
+       0.6167
+      ],
+      [
+       -0.1477,
+       -0.6025,
+       0.7843
+      ]
+     ],
+     "across_nm": [
+      4.5,
+      3.2,
+      2.7
+     ],
+     "farthest_nm": [
+      4.4,
+      3.1,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.37
+    },
+    "SRP14": {
+     "by": "entities",
+     "ids": [
+      "49"
+     ],
+     "atoms": 693,
+     "centre_nm": [
+      11.31,
+      -2.85,
+      -0.54
+     ],
+     "axes": [
+      [
+       0.8962,
+       -0.1681,
+       -0.4107
+      ],
+      [
+       0.4414,
+       0.2435,
+       0.8636
+      ],
+      [
+       -0.0452,
+       -0.9552,
+       0.2924
+      ]
+     ],
+     "across_nm": [
+      5.1,
+      3.3,
+      2.4
+     ],
+     "farthest_nm": [
+      5.1,
+      3.6,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.46
+    },
+    "SRP68": {
+     "by": "entities",
+     "ids": [
+      "50"
+     ],
+     "atoms": 1637,
+     "centre_nm": [
+      -1.92,
+      4.93,
+      -0.44
+     ],
+     "axes": [
+      [
+       0.5842,
+       -0.3928,
+       0.7102
+      ],
+      [
+       0.5549,
+       0.8319,
+       0.0037
+      ],
+      [
+       -0.5923,
+       0.3919,
+       0.704
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      4.7,
+      3.4
+     ],
+     "farthest_nm": [
+      5.9,
+      5.1,
+      3.6
+     ],
+     "radius_of_gyration_nm": 1.78
+    },
+    "SRP9": {
+     "by": "entities",
+     "ids": [
+      "52"
+     ],
+     "atoms": 617,
+     "centre_nm": [
+      11.02,
+      -1.54,
+      -1.19
+     ],
+     "axes": [
+      [
+       0.8001,
+       -0.1063,
+       -0.5904
+      ],
+      [
+       0.4045,
+       0.8223,
+       0.4002
+      ],
+      [
+       0.443,
+       -0.559,
+       0.7009
+      ]
+     ],
+     "across_nm": [
+      4.2,
+      2.8,
+      2.5
+     ],
+     "farthest_nm": [
+      4.4,
+      3.1,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.27
+    },
+    "SRP54": {
+     "by": "entities",
+     "ids": [
+      "53"
+     ],
+     "atoms": 3236,
+     "centre_nm": [
+      -6.31,
+      -3.83,
+      -0.58
+     ],
+     "axes": [
+      [
+       0.6228,
+       0.5679,
+       0.5382
+      ],
+      [
+       -0.3359,
+       0.8153,
+       -0.4716
+      ],
+      [
+       -0.7066,
+       0.113,
+       0.6985
+      ]
+     ],
+     "across_nm": [
+      9.1,
+      7.5,
+      3.7
+     ],
+     "farthest_nm": [
+      8.2,
+      7.8,
+      4.4
+     ],
+     "radius_of_gyration_nm": 2.75
+    },
+    "SRP72": {
+     "by": "entities",
+     "ids": [
+      "55"
+     ],
+     "atoms": 161,
+     "centre_nm": [
+      3.46,
+      2.74,
+      -0.19
+     ],
+     "axes": [
+      [
+       0.8439,
+       0.4777,
+       0.2443
+      ],
+      [
+       -0.5364,
+       0.7413,
+       0.4033
+      ],
+      [
+       0.0116,
+       -0.4714,
+       0.8819
+      ]
+     ],
+     "across_nm": [
+      3.9,
+      1.8,
+      1.2
+     ],
+     "farthest_nm": [
+      2.9,
+      1.7,
+      1.2
+     ],
+     "radius_of_gyration_nm": 1.0
+    }
+   },
+   "chains": [
+    {
+     "chain": "1",
+     "entity": "1",
+     "description": "SRP RNA 7SL",
+     "atoms": 5341,
+     "centre_nm": [
+      2.76,
+      1.19,
+      0.3
+     ],
+     "axes": [
+      [
+       0.9869,
+       -0.16,
+       0.0224
+      ],
+      [
+       0.1552,
+       0.9,
+       -0.4074
+      ],
+      [
+       0.045,
+       0.4055,
+       0.913
+      ]
+     ],
+     "across_nm": [
+      34.9,
+      9.9,
+      3.7
+     ],
+     "farthest_nm": [
+      24.0,
+      9.8,
+      4.6
+     ],
+     "radius_of_gyration_nm": 8.14
+    },
+    {
+     "chain": "q",
+     "entity": "46",
+     "description": "Signal recognition particle 19 kDa protein",
+     "atoms": 842,
+     "centre_nm": [
+      -7.55,
+      0.55,
+      2.52
+     ],
+     "axes": [
+      [
+       0.9858,
+       -0.1542,
+       0.0672
+      ],
+      [
+       0.0805,
+       0.7831,
+       0.6167
+      ],
+      [
+       -0.1477,
+       -0.6025,
+       0.7843
+      ]
+     ],
+     "across_nm": [
+      4.5,
+      3.2,
+      2.7
+     ],
+     "farthest_nm": [
+      4.4,
+      3.1,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.37
+    },
+    {
+     "chain": "t",
+     "entity": "49",
+     "description": "Signal recognition particle 14 kDa protein",
+     "atoms": 693,
+     "centre_nm": [
+      11.31,
+      -2.85,
+      -0.54
+     ],
+     "axes": [
+      [
+       0.8962,
+       -0.1681,
+       -0.4107
+      ],
+      [
+       0.4414,
+       0.2435,
+       0.8636
+      ],
+      [
+       -0.0452,
+       -0.9552,
+       0.2924
+      ]
+     ],
+     "across_nm": [
+      5.1,
+      3.3,
+      2.4
+     ],
+     "farthest_nm": [
+      5.1,
+      3.6,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.46
+    },
+    {
+     "chain": "u",
+     "entity": "50",
+     "description": "Signal recognition particle subunit SRP68",
+     "atoms": 1637,
+     "centre_nm": [
+      -1.92,
+      4.93,
+      -0.44
+     ],
+     "axes": [
+      [
+       0.5842,
+       -0.3928,
+       0.7102
+      ],
+      [
+       0.5549,
+       0.8319,
+       0.0037
+      ],
+      [
+       -0.5923,
+       0.3919,
+       0.704
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      4.7,
+      3.4
+     ],
+     "farthest_nm": [
+      5.9,
+      5.1,
+      3.6
+     ],
+     "radius_of_gyration_nm": 1.78
+    },
+    {
+     "chain": "w",
+     "entity": "52",
+     "description": "Signal recognition particle 9 kDa protein",
+     "atoms": 617,
+     "centre_nm": [
+      11.02,
+      -1.54,
+      -1.19
+     ],
+     "axes": [
+      [
+       0.8001,
+       -0.1063,
+       -0.5904
+      ],
+      [
+       0.4045,
+       0.8223,
+       0.4002
+      ],
+      [
+       0.443,
+       -0.559,
+       0.7009
+      ]
+     ],
+     "across_nm": [
+      4.2,
+      2.8,
+      2.5
+     ],
+     "farthest_nm": [
+      4.4,
+      3.1,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.27
+    },
+    {
+     "chain": "x",
+     "entity": "53",
+     "description": "Signal recognition particle 54 kDa protein",
+     "atoms": 3236,
+     "centre_nm": [
+      -6.31,
+      -3.83,
+      -0.58
+     ],
+     "axes": [
+      [
+       0.6228,
+       0.5679,
+       0.5382
+      ],
+      [
+       -0.3359,
+       0.8153,
+       -0.4716
+      ],
+      [
+       -0.7066,
+       0.113,
+       0.6985
+      ]
+     ],
+     "across_nm": [
+      9.1,
+      7.5,
+      3.7
+     ],
+     "farthest_nm": [
+      8.2,
+      7.8,
+      4.4
+     ],
+     "radius_of_gyration_nm": 2.75
+    },
+    {
+     "chain": "z",
+     "entity": "55",
+     "description": "Signal recognition particle subunit SRP72",
+     "atoms": 161,
+     "centre_nm": [
+      3.46,
+      2.74,
+      -0.19
+     ],
+     "axes": [
+      [
+       0.8439,
+       0.4777,
+       0.2443
+      ],
+      [
+       -0.5364,
+       0.7413,
+       0.4033
+      ],
+      [
+       0.0116,
+       -0.4714,
+       0.8819
+      ]
+     ],
+     "across_nm": [
+      3.9,
+      1.8,
+      1.2
+     ],
+     "farthest_nm": [
+      2.9,
+      1.7,
+      1.2
+     ],
+     "radius_of_gyration_nm": 1.0
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "SRP RNA 7SL",
+     "copies": 1,
+     "sequence_length": 299,
+     "residues_modelled_per_copy": 249.0,
+     "modelled_share": 0.833,
+     "atoms_per_modelled_residue": 21.45
+    },
+    {
+     "entity": "46",
+     "description": "Signal recognition particle 19 kDa protein",
+     "copies": 1,
+     "sequence_length": 144,
+     "residues_modelled_per_copy": 104.0,
+     "modelled_share": 0.722,
+     "atoms_per_modelled_residue": 8.1
+    },
+    {
+     "entity": "49",
+     "description": "Signal recognition particle 14 kDa protein",
+     "copies": 1,
+     "sequence_length": 136,
+     "residues_modelled_per_copy": 88.0,
+     "modelled_share": 0.647,
+     "atoms_per_modelled_residue": 7.88
+    },
+    {
+     "entity": "50",
+     "description": "Signal recognition particle subunit SRP68",
+     "copies": 1,
+     "sequence_length": 627,
+     "residues_modelled_per_copy": 196.0,
+     "modelled_share": 0.313,
+     "atoms_per_modelled_residue": 8.35
+    },
+    {
+     "entity": "52",
+     "description": "Signal recognition particle 9 kDa protein",
+     "copies": 1,
+     "sequence_length": 86,
+     "residues_modelled_per_copy": 75.0,
+     "modelled_share": 0.872,
+     "atoms_per_modelled_residue": 8.23
+    },
+    {
+     "entity": "53",
+     "description": "Signal recognition particle 54 kDa protein",
+     "copies": 1,
+     "sequence_length": 504,
+     "residues_modelled_per_copy": 417.0,
+     "modelled_share": 0.827,
+     "atoms_per_modelled_residue": 7.76
+    },
+    {
+     "entity": "55",
+     "description": "Signal recognition particle subunit SRP72",
+     "copies": 1,
+     "sequence_length": 671,
+     "residues_modelled_per_copy": 19.0,
+     "modelled_share": 0.028,
+     "atoms_per_modelled_residue": 8.47
+    }
+   ]
+  }
+ }
+}
