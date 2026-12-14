@@ -111,7 +111,7 @@ import { Series } from "./spatial_chart.js";
 import { SpatialInspector } from "./spatial_inspector.js";
 import { SpatialWorkbench } from "./spatial_workbench.js";
 import { LEGEND_STYLES, legendOf } from "./spatial_legend.js";
-import { COMPARE_STYLES, ComparisonChoice } from "./spatial_compare.js";
+import { COMPARE_STYLES, ComparisonChoice, kindWords } from "./spatial_compare.js";
 import { FIELD_STYLES, FieldChoice, ROOM, SIGHT } from "./spatial_field.js";
 import { gridBox } from "./spatial_field_grid.js";
 import { MARK, charts, seconds } from "./spatial_words.js";
@@ -337,9 +337,13 @@ export class SpatialLens {
     if (this.opening?.unread) return ["The package's first comparison cannot be read as one (the reader's problems below say why), so it opens on no run: choose the runs to show."];
     const comparison = this.opening?.comparison;
     if (!comparison) return [];
+    // Said only while that comparison is the one shown: where the address or the visitor chose another, the card's own
+    // choice says which (14 December 2026: opened by an address that named the second comparison, the card still said
+    // it had opened on the first).
+    if (this.comparing.id !== comparison.comparison_id) return [];
     const label = typeof comparison.label === "string" ? comparison.label : comparison.comparison_id;
     const arm = (item) => (item.run_id !== null ? `“${this.runs.find((run) => run.id === item.run_id)?.label ?? item.run_id}”` : `${item.case_id}, a pick a check refused before it ran, which is no run and is not shown`);
-    return [`Opened on the package's first comparison, “${label}” (a ${comparison.kind}): ${this.opening.arms.map(arm).join(", and ")}.`];
+    return [`Opened on the package's first comparison, “${label}” (${kindWords(comparison)}): ${this.opening.arms.map(arm).join(", and ")}.`];
   }
 
   /**

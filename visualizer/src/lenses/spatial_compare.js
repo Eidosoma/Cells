@@ -42,7 +42,18 @@ export function lengthFactor(from, to) {
 }
 
 /** The words of a kind, as the card names it after a comparison's label. */
-const KIND_WORDS = Object.freeze({ control: "a control", sweep: "a sweep", models: "two models" });
+const KIND_WORDS = Object.freeze({ control: "a control", sweep: "a sweep" });
+const COUNT_WORDS = Object.freeze(["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]);
+/**
+ * A comparison's kind in words. Of models, how many the package states for it: two are shown at a time, whichever the
+ * card's two choices of runs name, so a comparison of three says three (14 December 2026: it said "two models" of
+ * three).
+ */
+export function kindWords(comparison) {
+  if (comparison?.kind !== "models") return KIND_WORDS[comparison?.kind] ?? String(comparison?.kind);
+  const count = Array.isArray(comparison.cases) ? new Set(comparison.cases).size : 2;
+  return `${count > 2 ? (COUNT_WORDS[count] ?? String(count)) : "two"} models`;
+}
 const quoted = (words) => `“${String(words).replace(/\s+$/, "")}”`;
 /** A parameter's value in words: a number as the view writes numbers, words as they are, true or false. */
 const valueWords = (value) => (typeof value === "number" ? number(value) : typeof value === "boolean" ? String(value) : String(value));
@@ -66,7 +77,7 @@ class Shown {
 
   /** Its name on the card's list: its label, the package's words, with its kind. */
   heading() {
-    return `${this.comparison.label} · ${KIND_WORDS[this.comparison.kind] ?? this.comparison.kind}`;
+    return `${this.comparison.label} · ${kindWords(this.comparison)}`;
   }
 
   /** Each arm in words: its run, or a refused pick with its reason, never as an empty run. */

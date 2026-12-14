@@ -37,7 +37,7 @@ import { armsOf, casesOf, openingOf, pairedTrack } from "../src/spatial/comparis
 import { LIMITS, differenceOf, differenceRefusal, sweepModel, sweepPlace, sweepScene } from "../src/charts/compare.js";
 import { THEMES, svgOf } from "../src/charts/scene.js";
 import { Series } from "../src/spatial/series.js";
-import { lengthFactor } from "../src/lenses/spatial_compare.js";
+import { kindWords, lengthFactor } from "../src/lenses/spatial_compare.js";
 import { fieldStatus, legendOf as legendOfView } from "../src/lenses/spatial_legend.js";
 import { FIRST_PER_ROW, aheadOf } from "../src/lenses/spatial_checks.js";
 import { writeComparisonPackages } from "../tools/lib/spatial_compare_packages.mjs";
@@ -2835,12 +2835,19 @@ test("a comparison's view: its list and the opening's rule, what was changed, re
   await rested(asked);
   assert.deepEqual([asked.arms.map((arm) => arm.run.id), asked.comparing.id], [["setting-held", "as-set-0"], "held-against-changed"]);
   assert.match(asked.comparing.refusal, /^The address asks for the comparison “no-such”, which this package does not state: it states “held-against-changed”, “across-drag”, “two-models”\. It opens as it always does\.$/);
+  // Opened as it always does, on the first comparison, the card says so.
+  assert.equal(asked.openingWords().length, 1);
   asked.dispose();
   const byAddress = new SpatialLens(null, null, { resolver: folderResolver(packed), local: true, document: null, autoplay: false });
   byAddress.setComparison("two-models");
   await byAddress.ready;
   await rested(byAddress);
   assert.deepEqual([byAddress.arms.map((arm) => arm.run.id), byAddress.address().compare], [["as-set-0", "with-inertia"], "two-models"]);
+  // Opened by an address that names another comparison than the package's first, the card does not say that it opened on
+  // the first (14 December 2026: it did); its list names the comparison shown, of models by how many the package states.
+  assert.deepEqual(byAddress.openingWords(), []);
+  assert.match(byAddress.comparing.shown().heading(), / · two models$/);
+  assert.deepEqual([kindWords({ kind: "control" }), kindWords({ kind: "sweep" }), kindWords({ kind: "models", cases: ["a", "b"] }), kindWords({ kind: "models", cases: ["a", "b", "c"] }), kindWords({ kind: "models" })], ["a control", "a sweep", "two models", "three models", "two models"]);
   byAddress.dispose();
   // 9. The limits: a case of 40 repeats beside the control. One chart holds 32 runs: 16 to an arm, the one in space and
   // 15 others, and it says which; the next ones are a press away. A sweep of 41 runs charts 32 of them and says so.
