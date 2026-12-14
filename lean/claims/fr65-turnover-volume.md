@@ -31,6 +31,7 @@ Uses [Production and first-order clearance preserve a positive pool and account 
 
 - [Hypo-osmotic swelling suppresses protein breakdown in rat liver preparations across amino-acid conditions.](../WET_LAB_EVIDENCE.md#pair-liver-swelling-proteolysis) · Different experimental results
 - [Swelling changes the gross production and loss rates of the measured intracellular solute.](../WET_LAB_EVIDENCE.md#pair-swelling-solute-gross-turnover) · Comparison unresolved
+- [During recovery from hypotonic swelling in sodium media, flounder and trout red cells lose taurine per g dry cells.](../WET_LAB_EVIDENCE.md#pair-fish-taurine-recovery) · Supported by both studies
 
 **Unit** solute amount or released amino acid per g dry cells, water per g dry cells, or fractional change against each experiment’s baseline
 
@@ -63,5 +64,15 @@ Perfused livers from fed rats at 37 °C. The perfusate contained 0.1 mM unlabell
 Water space and labelled leucine release were measured in separate liver series under matched protocols. Fig. 1 gives SEM with 3–15 experiments per point across conditions and includes some earlier same-group values.
 
 Lowering perfusate osmolarity increased intracellular water and reduced labelled leucine release relative to baseline. The observable is protein breakdown in this preparation. [Dataset manifest](../checks/data/liver_swelling_turnover.json) · [Comparison verdict](../PROGRESS.md#fr65-swelling-turnover)
+
+### fugelli1986_flounder_taurine@1
+
+Flounder erythrocytes in a sodium medium after a decrease from 330 to 255 mOsm. Both media contained 113 mM sodium. Fig. 1, p. 248. Squares show water relative to the normal medium. Circles show taurine per g dry cells. Filled markers denote controls. The abstract gives the net loss. [Fugelli and Thoroed (1986), Fig. 1 and abstract](https://doi.org/10.1113/jphysiol.1986.sp016077)
+
+- **Evidence role** descriptive
+
+Three fish, means with SD. The endpoint values and SDs are approximate figure readings. No error for the reported net loss or covariance between the two readouts is supplied in Fig. 1.
+
+The cells lost 33 µmol taurine per g dry cells. At 240 min the graph shows about 34 µmol/g remaining and water near 106% of control. The decline in amount rules out dilution alone. Gross transport rates are unresolved. [Dataset manifest](../checks/data/fugelli1986_flounder_taurine.json) · [Comparison verdict](../PROGRESS.md#fish-taurine-loss)
 
 [Claim index](../README.md#proof-index) · [Editable register](../claims.json)

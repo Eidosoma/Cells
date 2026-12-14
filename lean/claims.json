@@ -42,6 +42,33 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "passive-cycle-roots": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "6c43294ddd3bea7546c95227ff7fa4fbc21b6987",
+      "record_revision": "277fe42e51906c81938ea02c54d57fc6f320b7a6",
+      "sources": {
+        "Species potentials to route energies": "src/cells/operators/species_reactions.py#L1398",
+        "Passive route rates": "src/cells/operators/species_reactions.py#L1444",
+        "Signed flux and affinity": "src/cells/laws/reactions/mass_action.py#L33",
+        "Reaction fixture": "validation/tissue/species_reactions_fixtures.py#L123",
+        "Mask unused passive exponentials": "src/cells/operators/species_reactions.py#L1496"
+      },
+      "record_inputs": {
+        "Signed log error and exact cycle law": "lean/CellsProofs/Chemistry/ReactionCycles.lean",
+        "Five stoichiometric columns and both traversals": "lean/checks/chemistry/PassiveCycle.lean"
+      },
+      "driver": "lean/checks/passive_cycles.py",
+      "record": "lean/PROGRESS.md#d505-division"
+    },
     "fr89-repaired-reaction-parity": {
       "kind": "engine",
       "models": [
@@ -168,28 +195,28 @@
       "operators": [
         "cells.operator.continuum_field_exchange@1"
       ],
-      "engine_revision": "3e5d73939b752fededc3cee89dc75f74eef877db",
-      "record_revision": "5ba9abf44c3513c73a718dacf2a239a80626d947",
+      "engine_revision": "f4996e40fa39f083cf7c1632dd6acda6863bd80c",
+      "record_revision": "277fe42e51906c81938ea02c54d57fc6f320b7a6",
       "sources": {
         "Sampling the active footprints": "src/cells/numerics/continuum_grid.py#L2237",
         "Simultaneous grid return": "src/cells/numerics/continuum_grid.py#L2246",
-        "Interval restaging": "src/cells/operators/continuum_field_exchange.py#L2435",
-        "Sign and timing of pending uptake": "src/cells/operators/continuum_field_exchange.py#L2591",
-        "Field material and debit ledgers": "src/cells/operators/continuum_field_exchange.py#L3069",
+        "Interval restaging": "src/cells/operators/continuum_field_exchange.py#L2584",
+        "Sign and timing of pending uptake": "src/cells/operators/continuum_field_exchange.py#L2740",
+        "Field material and debit ledgers": "src/cells/operators/continuum_field_exchange.py#L3217",
         "Neutral exchange fixture": "tests/unit/test_species_exchange.py#L300"
       },
       "record_inputs": {
         "Inventory identities": "lean/CellsProofs/Tissue/MovingPortInventory.lean"
       },
       "driver": "lean/checks/moving_port_inventory.py",
-      "record": "lean/PROGRESS.md#moving-port-inventory"
+      "record": "lean/PROGRESS.md#d502-replays"
     },
     "fr84-increment-arithmetic": {
       "kind": "engine",
       "models": [],
       "laws": [],
-      "engine_revision": "3e5d73939b752fededc3cee89dc75f74eef877db",
-      "record_revision": "5ba9abf44c3513c73a718dacf2a239a80626d947",
+      "engine_revision": "f4996e40fa39f083cf7c1632dd6acda6863bd80c",
+      "record_revision": "277fe42e51906c81938ea02c54d57fc6f320b7a6",
       "sources": {
         "Logarithm of a positive ratio": "src/cells/numerics/continuum_grid.py#L131",
         "Ideal mixing function": "src/cells/numerics/ideal_mixing.py#L29"
@@ -198,7 +225,211 @@
         "Increment identities and rounding model": "lean/CellsProofs/Tissue/FieldIncrement.lean"
       },
       "driver": "lean/checks/field_increment.py",
-      "record": "lean/PROGRESS.md#field-increment"
+      "record": "lean/PROGRESS.md#d502-replays"
+    },
+    "fr84-increment-grid": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "engine_revision": "f4996e40fa39f083cf7c1632dd6acda6863bd80c",
+      "record_revision": "277fe42e51906c81938ea02c54d57fc6f320b7a6",
+      "sources": {
+        "Centered concentration logarithm": "src/cells/numerics/continuum_grid.py#L5330",
+        "Signed stage energy": "src/cells/numerics/continuum_grid.py#L5423",
+        "Partitioned return in increments": "src/cells/numerics/continuum_grid.py#L6558",
+        "Restaging increment ports": "src/cells/operators/continuum_field_exchange.py#L5740",
+        "Returning pending transfers": "src/cells/operators/continuum_field_exchange.py#L6007",
+        "Increment energy residual": "src/cells/operators/continuum_field_exchange.py#L6476",
+        "Initial frame in increment storage": "src/cells/records/continuum_replay.py#L2598",
+        "Recorder metadata": "tests/unit/test_spatial_replay_recorder.py#L3440",
+        "Neutral exchange fixture": "tests/unit/test_species_exchange.py#L300"
+      },
+      "record_inputs": {
+        "Increment and energy identities": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+        "Arithmetic controls and independent reference": "lean/checks/field_increment.py",
+        "Moving footprints": "lean/checks/moving_port_inventory.py"
+      },
+      "driver": "lean/checks/field_increment_native.py",
+      "record": "lean/PROGRESS.md#d502-replays"
+    },
+    "grounded-capacitor-solve": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [],
+      "engine_revision": "f4996e40fa39f083cf7c1632dd6acda6863bd80c",
+      "record_revision": "277fe42e51906c81938ea02c54d57fc6f320b7a6",
+      "sources": {
+        "Active patch matrix": "src/cells/models/pump_composite_adapter.py#L769",
+        "Dense and diagonal scale and factors": "src/cells/models/pump_composite_adapter.py#L792",
+        "Diagonal eligibility and invalid inputs": "src/cells/models/pump_composite_adapter.py#L802",
+        "Choice of field reduction": "src/cells/models/pump_composite_adapter.py#L829",
+        "Refresh on changed inputs": "src/cells/models/pump_composite_adapter.py#L883",
+        "Admission for changing field inputs": "src/cells/models/pump_composite_adapter.py#L910",
+        "Static check for the large grounded case": "src/cells/numerics/surface_field.py#L624",
+        "Solve for voltage relative to fixed nodes": "src/cells/numerics/surface_field.py#L708",
+        "Field layout": "src/cells/models/surface_tissue.py#L135",
+        "Bound tissue layout": "tests/unit/test_pump_composite_adapter.py#L36",
+        "Grounded tissue fixture": "tests/unit/test_pump_composite_adapter.py#L147"
+      },
+      "record_inputs": {
+        "Grounded matrix and charge identities": "lean/CellsProofs/Tissue/GroundedCapacitor.lean"
+      },
+      "driver": "lean/checks/grounded_capacitor.py",
+      "record": "lean/PROGRESS.md#grounded-capacitor"
+    },
+    "fr65-growth-accounting": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "engine_revision": "6c43294ddd3bea7546c95227ff7fa4fbc21b6987",
+      "record_revision": "277fe42e51906c81938ea02c54d57fc6f320b7a6",
+      "driver": "lean/checks/cell_growth_accounting.py",
+      "operators": [
+        "cells.operator.cell_growth@1"
+      ],
+      "sources": {
+        "Growth half-step": "src/cells/operators/cell_growth.py#L1118",
+        "Stored volume endpoint": "src/cells/operators/cell_growth.py#L1164",
+        "Area from volume": "src/cells/operators/cell_growth.py#L1174",
+        "Chemical work at fixed stocks": "src/cells/operators/cell_growth.py#L1238",
+        "Capacitance relaxation": "src/cells/operators/cell_growth.py#L1055",
+        "Heat or electrical work": "src/cells/operators/cell_growth.py#L1257",
+        "Composite energy accounting": "src/cells/operators/cell_growth.py#L1537",
+        "Equilibrium volume correction": "src/cells/numerics/buffered_volume_gauge.py#L351",
+        "Grounded fixture": "tests/unit/test_pump_composite_writers.py#L258",
+        "Host composite rollout": "tests/unit/test_pump_composite_writers.py#L759"
+      },
+      "record_inputs": {
+        "Growth identities": "lean/CellsProofs/Tissue/CellGrowth.lean"
+      },
+      "record": "lean/PROGRESS.md#d505-growth"
+    },
+    "fr65-growth-voxel-limit": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "engine_revision": "6c43294ddd3bea7546c95227ff7fa4fbc21b6987",
+      "record_revision": "277fe42e51906c81938ea02c54d57fc6f320b7a6",
+      "driver": "lean/checks/cell_growth_accounting.py",
+      "operators": [
+        "cells.operator.cell_growth@1",
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Cell shares across ports": "src/cells/operators/cell_growth.py#L637",
+        "Both grid storage modes": "src/cells/operators/cell_growth.py#L660",
+        "JAX denominator barrier": "src/cells/operators/cell_growth.py#L679",
+        "Largest assigned volume divided once": "src/cells/operators/cell_growth.py#L680",
+        "Initial fraction check": "src/cells/operators/cell_growth.py#L734",
+        "Half-step cap": "src/cells/operators/cell_growth.py#L1269",
+        "Refusal and state selection": "src/cells/operators/cell_growth.py#L1290",
+        "State validity": "src/cells/operators/cell_growth.py#L1319",
+        "Storage declaration": "src/cells/operators/continuum_field_exchange.py#L900",
+        "Common voxel volume": "src/cells/operators/continuum_field_exchange.py#L473",
+        "Grid fixture": "tests/unit/test_pump_composite_writers.py#L258"
+      },
+      "record_inputs": {
+        "Volume assignment and fraction limit": "lean/CellsProofs/Tissue/VoxelVolumeFraction.lean"
+      },
+      "record": "lean/PROGRESS.md#d505-growth"
+    },
+    "fr65-buffered-volume-work": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.ideal_osmosis_linear_compliance_water@1"
+      ],
+      "engine_revision": "6c43294ddd3bea7546c95227ff7fa4fbc21b6987",
+      "record_revision": "277fe42e51906c81938ea02c54d57fc6f320b7a6",
+      "sources": {
+        "Area-dependent conductance": "src/cells/operators/osmotic_water.py#L136",
+        "Buffered pressure": "src/cells/operators/osmotic_water.py#L256",
+        "Work at fixed ligand and binder stocks": "src/cells/operators/osmotic_water.py#L291",
+        "Equilibrium volume work": "src/cells/numerics/buffered_volume_gauge.py#L351",
+        "Equilibrium osmotic pressure": "src/cells/numerics/buffered_volume_gauge.py#L526",
+        "Changing area fixture": "tests/unit/test_pump_composite_water.py#L347"
+      },
+      "record_inputs": {
+        "Pressure, buffer and conductance identities": "lean/CellsProofs/Tissue/CellGrowth.lean"
+      },
+      "driver": "lean/checks/volume_gauge.py",
+      "record": "lean/PROGRESS.md#d505-growth"
+    },
+    "fr90-reaction-division": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1",
+        "cells.operator.isopotential_partition@1"
+      ],
+      "engine_revision": "6c43294ddd3bea7546c95227ff7fa4fbc21b6987",
+      "record_revision": "277fe42e51906c81938ea02c54d57fc6f320b7a6",
+      "sources": {
+        "Admitted reactions at equal partition": "src/cells/operators/species_reactions.py#L1212",
+        "Partition map": "src/cells/operators/partition.py#L885",
+        "Partition event": "src/cells/operators/partition.py#L1274",
+        "Live routes": "src/cells/operators/species_reactions.py#L1384",
+        "Amounts from stock increments": "src/cells/operators/species_reactions.py#L1423",
+        "Instantaneous and one-way rates": "src/cells/operators/species_reactions.py#L1444",
+        "Historical extent on retired slots": "src/cells/operators/species_reactions.py#L2046",
+        "Reaction half-step with live view": "src/cells/operators/species_reactions.py#L2568",
+        "Observable masks": "src/cells/operators/species_reactions.py#L2654",
+        "Division fixture": "tests/partition_fixtures.py#L192",
+        "Passive route fixture": "validation/tissue/species_reactions_fixtures.py#L105",
+        "Driven route fixture": "validation/tissue/species_reactions_fixtures.py#L77"
+      },
+      "record_inputs": {
+        "Equal-volume reaction scaling": "lean/CellsProofs/Chemistry/ReactionDivision.lean"
+      },
+      "driver": "lean/checks/reaction_division.py",
+      "record": "lean/PROGRESS.md#d505-division"
+    },
+    "fr91-wash-uptake": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.liquid_routing@1",
+        "cells.operator.site_occupancy@1"
+      ],
+      "engine_revision": "f4996e40fa39f083cf7c1632dd6acda6863bd80c",
+      "record_revision": "277fe42e51906c81938ea02c54d57fc6f320b7a6",
+      "sources": {
+        "Equal-volume replacement test": "src/cells/operators/liquid_routing.py#L1135",
+        "Admission beside uptake": "src/cells/operators/liquid_routing.py#L1164",
+        "Instantaneous liquid transfer": "src/cells/operators/liquid_routing.py#L2069",
+        "Site half-step": "src/cells/operators/site_occupancy.py#L1803",
+        "Event controls": "src/cells/definitions/pump_composite_spec.py#L629",
+        "Finite well and site parameters": "tests/unit/test_liquid_routing_wash_form.py#L1009",
+        "Well construction": "validation/tissue/secreted_species_fixtures.py#L95",
+        "Site population": "validation/tissue/site_occupancy_fixtures.py#L27"
+      },
+      "record_inputs": {
+        "Replacement and uptake identities": "lean/CellsProofs/Tissue/WashUptake.lean"
+      },
+      "driver": "lean/checks/wash_uptake.py",
+      "record": "lean/PROGRESS.md#division-and-wash"
     },
     "fr84-finite-reservoir-faces": {
       "kind": "engine",
@@ -320,23 +551,23 @@
       "models": [
         "cells.model.resolved_pump_composite@1"
       ],
-      "engine_revision": "f8d84c32ea94dfa1e3b969fc342a221cb7998c3a",
-      "record_revision": "f4024db9f204c852fce946d48ebac8f3f5502b8f",
+      "engine_revision": "f4996e40fa39f083cf7c1632dd6acda6863bd80c",
+      "record_revision": "277fe42e51906c81938ea02c54d57fc6f320b7a6",
       "laws": [],
       "operators": [
         "cells.operator.continuum_field_exchange@1"
       ],
       "sources": {
-        "Simultaneous allocation": "src/cells/numerics/continuum_grid.py#L1154",
-        "Canonical grid return": "src/cells/numerics/continuum_grid.py#L1190",
-        "Public overlap operator and rollback": "src/cells/operators/continuum_field_exchange.py#L2441",
+        "Simultaneous allocation": "src/cells/numerics/continuum_grid.py#L2210",
+        "Canonical grid return": "src/cells/numerics/continuum_grid.py#L2246",
+        "Public overlap operator and rollback": "src/cells/operators/continuum_field_exchange.py#L2688",
         "Moving field host fixture": "tests/unit/test_species_exchange.py#L300"
       },
       "record_inputs": {
         "Exact shared-voxel return and positivity": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean"
       },
       "driver": "lean/checks/overlapping_field_exchange.py",
-      "record": "lean/PROGRESS.md#fr84-landed-multiport"
+      "record": "lean/PROGRESS.md#d502-total-depletion"
     },
     "landed-shared-field-mixing-heat": {
       "kind": "engine",
@@ -527,15 +758,15 @@
         "cells.model.resolved_pump_composite@1"
       ],
       "laws": [],
-      "engine_revision": "de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c",
-      "record_revision": "2272788cefaa8e57b9ebcc0acf861fe1e19724e0",
+      "engine_revision": "ab4b3e59a84fd97b29ffb099a7f23c6e35d39615",
+      "record_revision": "277fe42e51906c81938ea02c54d57fc6f320b7a6",
       "sources": {
-        "Joint feasibility over rational coefficients": "src/cells/registry/thermodynamic_consistency.py#L239",
-        "Public audit of parsed reaction references": "src/cells/registry/thermodynamic_consistency.py#L1002",
+        "Joint feasibility over rational coefficients": "src/cells/registry/thermodynamic_consistency.py#L235",
+        "Public audit of parsed reaction references": "src/cells/registry/thermodynamic_consistency.py#L1006",
         "Species and reaction fixture": "validation/tissue/species_reactions_fixtures.py#L50"
       },
       "driver": "lean/checks/thermodynamic_reference_intervals.py",
-      "record": "lean/PROGRESS.md#landed-reference-intervals",
+      "record": "lean/PROGRESS.md#passive-cycle-roots",
       "record_inputs": {
         "Common interval characterization": "lean/CellsProofs/Chemistry/ReactionCycles.lean"
       }
@@ -549,16 +780,17 @@
       "operators": [
         "cells.operator.continuum_field_exchange@1"
       ],
-      "engine_revision": "de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c",
-      "record_revision": "2272788cefaa8e57b9ebcc0acf861fe1e19724e0",
+      "engine_revision": "f4996e40fa39f083cf7c1632dd6acda6863bd80c",
+      "record_revision": "277fe42e51906c81938ea02c54d57fc6f320b7a6",
       "sources": {
-        "Finite endpoint-energy change": "src/cells/numerics/continuum_grid.py#L120",
-        "Finite port debit": "src/cells/numerics/continuum_grid.py#L926",
-        "Public admission and rollback": "src/cells/operators/continuum_field_exchange.py#L1514",
-        "Depletion and nonfinite controls": "tests/unit/test_species_exchange.py#L1390"
+        "Finite endpoint-energy change": "src/cells/numerics/continuum_grid.py#L181",
+        "Finite port debit": "src/cells/numerics/continuum_grid.py#L1953",
+        "Admission and rollback": "src/cells/operators/continuum_field_exchange.py#L2492",
+        "Prescribed endpoint fixture": "tests/unit/test_species_exchange.py#L300",
+        "Depletion and nonfinite controls": "tests/unit/test_species_exchange.py#L1402"
       },
       "driver": "lean/checks/continuum_field_exchange.py",
-      "record": "lean/PROGRESS.md#landed-field-depletion",
+      "record": "lean/PROGRESS.md#d502-total-depletion",
       "record_inputs": {
         "Finite-port identity": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean"
       }
@@ -7157,15 +7389,213 @@
       }
     },
     {
+      "id": "grounded-capacitor",
+      "category": "tissue-and-conservation",
+      "title": "A diagonal solve gives the full grounded capacitor voltages",
+      "statement": "When every patch has a fixed outside endpoint, the free cells have no off-diagonal coupling. The largest absolute entry of the full capacitance matrix equals its largest diagonal entry. The diagonal square-root factor reproduces the scaled dense reduction, and the resulting voltage correction is the unique solution of the original free charge equations with the prescribed fixed potentials.",
+      "assumptions": [
+        "Use finitely many cells, outside nodes and oriented patches. Each patch joins distinct endpoints and contributes C times its signed incidence vector times its transpose. Capacitances are nonnegative in F. Inactive patches contribute zero.",
+        "Fix outside voltages, including the gauge references. At least one cell is free. Every free cell touches at least one active patch of positive capacitance. Parallel patches and shared fixed nodes are allowed in the proof.",
+        "Scale by the maximum absolute entry before removing fixed rows and columns. Include inactive nodes among the fixed nodes. The right-hand side subtracts the charge due to the prescribed boundary vector before scaling.",
+        "Charges are in C and potentials in V. The theorem concerns a single exact real solve. Engine admission is narrower above 64 nodes and requires decoupled components with one cell per gauge. Floating components and the sparse solver are outside this comparison."
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.GroundedCapacitor.entry_bound": "lean/CellsProofs/Tissue/GroundedCapacitor.lean",
+          "CellsProofs.Tissue.GroundedCapacitor.scale_eq": "lean/CellsProofs/Tissue/GroundedCapacitor.lean",
+          "CellsProofs.Tissue.GroundedCapacitor.free_offdiag": "lean/CellsProofs/Tissue/GroundedCapacitor.lean",
+          "CellsProofs.Tissue.GroundedCapacitor.free_positive": "lean/CellsProofs/Tissue/GroundedCapacitor.lean",
+          "CellsProofs.Tissue.GroundedCapacitor.reduced_eq": "lean/CellsProofs/Tissue/GroundedCapacitor.lean",
+          "CellsProofs.Tissue.GroundedCapacitor.weight_pos": "lean/CellsProofs/Tissue/GroundedCapacitor.lean",
+          "CellsProofs.Tissue.GroundedCapacitor.factor_correct": "lean/CellsProofs/Tissue/GroundedCapacitor.lean",
+          "CellsProofs.Tissue.GroundedCapacitor.pinned_iff": "lean/CellsProofs/Tissue/GroundedCapacitor.lean",
+          "CellsProofs.Tissue.GroundedCapacitor.solve_iff": "lean/CellsProofs/Tissue/GroundedCapacitor.lean",
+          "CellsProofs.Tissue.GroundedCapacitor.grounded_refresh": "lean/CellsProofs/Tissue/GroundedCapacitor.lean"
+        },
+        "sources": {
+          "Imported Mathlib absolute sum bound for the scale proof": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L234",
+          "Imported Mathlib positive definiteness of a diagonal matrix": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L362",
+          "Imported Mathlib diagonal product for the factorization": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Matrix/Mul.lean#L402",
+          "Imported Mathlib real square-root identity": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Real/Sqrt.lean#L128",
+          "Imported Mathlib diagonal matrix-vector product for the local voltage formula": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Matrix/Mul.lean#L653"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "grounded-capacitor-solve"
+        ],
+        "result": "Four layouts in NumPy and compiled CPU JAX agreed with independent unscaled charge solves within 1.39 × 10⁻¹⁷ V. A 62.5 mV reference shift agreed within 2.78 × 10⁻¹⁷ V. A free outside node made the forced diagonal approximation wrong by 31.25 mV. Cells chose the dense solve. Both backends flagged an uncovered cell and a negative patch hidden by a positive parallel patch."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "The equivalence of two solutions to the same electrical equations is mathematical. Testing the underlying capacitor model would require independent charges, capacitances and membrane voltages.",
+        "unit": "F, C and V",
+        "evidence": []
+      }
+    },
+    {
+      "id": "growth-voxel-limit",
+      "category": "tissue-and-conservation",
+      "title": "Maximum cell volume fraction on a uniform grid",
+      "statement": "With normalized shares, assigning cell volumes to voxels preserves their sum. Dividing the largest assigned volume by the common voxel volume gives the largest local fraction. This fraction is at most the limit exactly when each assigned volume is at most the limit times the voxel volume.",
+      "assumptions": [
+        "Use a nonempty finite grid with the same positive volume in pL at every voxel. Each active cell has nonnegative shares across its ports and their stencils that sum to one. Supply zero volume for inactive cells.",
+        "Only equality of the voxel volumes and their positivity are needed to move the division. Equality with the cap is allowed. The proof uses real arithmetic.",
+        "The replay uses one active cell, one nearest-voxel port and a 2 × 2 × 2 grid. The decision applies to one growth half-step. Physical displacement of exterior fluid and the accuracy of a chosen dilution limit are separate questions."
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.VoxelVolumeFraction.assigned_total": "lean/CellsProofs/Tissue/VoxelVolumeFraction.lean",
+          "CellsProofs.Tissue.VoxelVolumeFraction.peak_fraction": "lean/CellsProofs/Tissue/VoxelVolumeFraction.lean",
+          "CellsProofs.Tissue.VoxelVolumeFraction.admit_iff": "lean/CellsProofs/Tissue/VoxelVolumeFraction.lean"
+        },
+        "about": [
+          "cells.operator.cell_growth@1"
+        ],
+        "sources": {
+          "Imported Mathlib Finset.sum_comm generated from prod_comm": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Sigma.lean#L117",
+          "Imported Mathlib Finset.sum_mul": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L48",
+          "Imported Mathlib division of a finite supremum by a positive constant": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Finset.lean#L52",
+          "Imported Mathlib upper bound on a finite supremum": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L721",
+          "Imported Mathlib positive-denominator inequality": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1072"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "fr65-growth-voxel-limit"
+        ],
+        "result": "On D505, `--voxel-cap` passed 60/60 decisions and 60/60 rounded fractions across NumPy and four compiled CPU JAX modes. Both storage modes admitted equality at 3/32 and refused one ULP above 0.10. Every refusal preserved the input state byte for byte. Without the barrier the scalar control still missed four decisions per fixed-denominator mode. [D503 failure](../PROGRESS.md#d503-voxel-limit)"
+      },
+      "biology": {
+        "status": "open",
+        "observable": "A concentration field and cell volumes measured at known local packing fractions would help determine where ignoring fluid displacement changes the predicted concentrations.",
+        "unit": "Cell volume per voxel volume, dimensionless",
+        "evidence": []
+      }
+    },
+    {
+      "id": "cell-growth-accounting",
+      "category": "tissue-and-conservation",
+      "title": "Area, capacitance and dilution work during cell growth",
+      "statement": "For a rod of fixed radius or a sphere, the area increment follows from the volume change. Normalized patch shares preserve that increment. Fixed-charge capacitor loss can be booked as heat or signed work. At fixed solute stocks the sum of volume work equals the endpoint energy difference when adjoining steps use the same stored volumes.",
+      "assumptions": [
+        "Use positive volumes in pL, lengths in m, areas in m², stocks in fmol and energy in pJ. A rod has two hemispherical caps, radius r > 0 and tip-to-tip length at least 2r. Its area gain is 2ΔV/r with ΔV converted to m³. The sphere has nonnegative volume gain.",
+        "Hydraulic permeability per unit area stays fixed. The electrical identity uses the insertion balance condition. The single-patch case holds charge fixed and has no external electrode work.",
+        "For dilution use positive ideal stocks at fixed temperature. For a monoprotic buffer, each occupied site binds one ligand at equilibrium. Use positive concentrations relative to 1 mM. Count free ligand and each site once for osmotic pressure. Recompute the volume correction at the current stocks after a chemical step.",
+        "The rounding proof considers a fixed local lattice and a step strictly below half a spacing. The endpoint sum uses exact arithmetic on the stored volumes. Floating-point evaluation and summation still require tests."
+      ],
+      "uses": [
+        "cell-replacement-water",
+        "membrane-insertion-heat",
+        "buffered-field-mixing-heat"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.CellGrowth.rod_increment": "lean/CellsProofs/Tissue/CellGrowth.lean",
+          "CellsProofs.Tissue.CellGrowth.sphere_increment": "lean/CellsProofs/Tissue/CellGrowth.lean",
+          "CellsProofs.Tissue.CellGrowth.patch_area": "lean/CellsProofs/Tissue/CellGrowth.lean",
+          "CellsProofs.Tissue.CellGrowth.water_conductance": "lean/CellsProofs/Tissue/CellGrowth.lean",
+          "CellsProofs.Tissue.CellGrowth.fixed_charge_loss": "lean/CellsProofs/Tissue/CellGrowth.lean",
+          "CellsProofs.Tissue.CellGrowth.capacitor_booking": "lean/CellsProofs/Tissue/CellGrowth.lean",
+          "CellsProofs.Tissue.CellGrowth.ideal_dilution": "lean/CellsProofs/Tissue/CellGrowth.lean",
+          "CellsProofs.Tissue.CellGrowth.volume_bridge": "lean/CellsProofs/Tissue/CellGrowth.lean",
+          "CellsProofs.Tissue.CellGrowth.telescope": "lean/CellsProofs/Tissue/CellGrowth.lean",
+          "CellsProofs.Tissue.CellGrowth.osmotic_excess": "lean/CellsProofs/Tissue/CellGrowth.lean",
+          "CellsProofs.Tissue.CellGrowth.buffer_endpoint": "lean/CellsProofs/Tissue/CellGrowth.lean",
+          "CellsProofs.Tissue.CellGrowth.buffer_change": "lean/CellsProofs/Tissue/CellGrowth.lean",
+          "CellsProofs.Tissue.CellGrowth.lost_growth": "lean/CellsProofs/Tissue/CellGrowth.lean",
+          "CellsProofs.Tissue.CellGrowth.endpoint_booking": "lean/CellsProofs/Tissue/CellGrowth.lean",
+          "CellsProofs.Tissue.CellGrowth.dilution_gap": "lean/CellsProofs/Tissue/CellGrowth.lean"
+        },
+        "about": [
+          "cells.operator.ideal_osmosis_linear_compliance_water@1",
+          "cells.operator.cell_growth@1"
+        ],
+        "sources": {
+          "Imported Cells volume identity": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/CellReplacement.lean#L75",
+          "Imported Cells bound-state potential": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/BufferedFieldMixing.lean#L105",
+          "Imported Cells insertion heat identity": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/MembraneInsertion.lean#L46",
+          "Imported Mathlib Real.mul_rpow": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Pow/Real.lean#L458",
+          "Imported Mathlib Real.rpow_def_of_pos": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Pow/Real.lean#L46",
+          "Imported Mathlib Finset.sum_range_sub generated by to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L862",
+          "Imported Mathlib round_add_intCast": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Round.lean#L61",
+          "Imported Mathlib round_eq_zero_iff": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Round.lean#L186"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "fr65-buffered-volume-work",
+          "fr65-growth-accounting"
+        ],
+        "result": "Both time grids booked the same dilution work with zero host composite residual on D505. Rod heat and spherical electrical work matched independent fixed-charge energies in NumPy and compiled CPU JAX. Buffered work and pressure passed at five volumes. The [voxel volume limit](growth-voxel-limit.md) passed separately. [Earlier growth results](../PROGRESS.md#cell-growth-accounting)"
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Does a rod maintain approximately constant width while it grows, and can its area gain be predicted from an independently measured volume gain?",
+        "unit": "Width and tip-to-tip length in µm",
+        "finding": "The two imaging studies sample different growth phases. Surface area and volume reconstructed from the same outlines would share the imposed geometry. The area law, osmotic pressure and energy ledger still need independent measurements.",
+        "evidence": [
+          {
+            "dataset_id": "taheri2015_glucose_width@1",
+            "manifest": "lean/checks/data/rod_growth_geometry.json",
+            "citation": "Taheri-Araghi et al. (2015)",
+            "doi": "10.1016/j.cub.2014.12.009",
+            "locator": "Supplementary Fig. S4A and accompanying printed Table SII, glucose row.",
+            "context": "E. coli SJ202 (NCM3722 derivative), steady growth in glucose, 37 °C.",
+            "role": "descriptive",
+            "uncertainty": "The width CV is 5.03%. No confidence interval is given for the fitted width change.",
+            "assessment": "The fitted mean width change over a cycle is −0.026 µm. Constant radius approximates this steady elongation regime.",
+            "report": "lean/PROGRESS.md#cell-growth-accounting"
+          },
+          {
+            "dataset_id": "shi2021_outgrowth_width@1",
+            "manifest": "lean/checks/data/rod_growth_geometry.json",
+            "citation": "Shi et al. (2021)",
+            "doi": "10.1038/s41467-021-22092-5",
+            "locator": "Fig. 1d, Source Data workbook, sheet Figure 1d, rows 4 and 18. Columns B–D give time, width and SD, F–H give time, length and SD.",
+            "context": "E. coli MG1655 leaving stationary phase on fresh LB agarose. Times refer to the recorded series.",
+            "role": "descriptive",
+            "uncertainty": "Mean ± SD across 146 tracked cells. The endpoint SDs do not determine the uncertainty of a paired change.",
+            "assessment": "From 1 to 15 minutes mean width rose from 0.934 to 1.031 µm (+10.3%) while mean length went from 2.062 to 2.075 µm. Fixed radius misses this widening.",
+            "report": "lean/PROGRESS.md#cell-growth-accounting"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "rod-width-growth-phase",
+            "assumption": "A fixed radius can describe both steady rod elongation and early outgrowth.",
+            "datasets": [
+              "taheri2015_glucose_width@1",
+              "shi2021_outgrowth_width@1"
+            ],
+            "outcome": "different_results",
+            "comparison": "In steady glucose growth, the fitted width change was −0.026 µm from birth to division. During recovery on fresh medium, mean width rose by 0.096 µm in 14 minutes while length changed by 0.013 µm. The experiments delimit when a fixed radius is useful.",
+            "independence": "Separate imaging datasets and author groups, with different strains and growth conditions. Shi cites the earlier study and acknowledges strain contributions.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "The measurements address the fixed-radius assumption. They leave an independent area-versus-volume test open."
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "field-increment",
       "category": "tissue-and-conservation",
       "title": "Field increments preserve sampled stocks and ideal stage energy in exact arithmetic",
-      "statement": "With a uniform baseline, the partitioned sample, pending transfer, uptake and secretion parcels and signed ideal stage energy can all be expressed in increments. Nearest rounding of a restage difference can erase a small target on reconstruction. Storing the target directly avoids that reconstruction.",
+      "statement": "With a uniform baseline, the partitioned sample, pending transfer, uptake and secretion parcels and signed ideal stage energy can all be expressed in increments. Nearest rounding of a restage difference can erase a small target on reconstruction. Storing the target directly avoids that reconstruction. At unit stock and volume, a log error equal to the negative of a nonzero stock change reverses the sign of the exact ideal energy difference.",
       "assumptions": [
         "Use one conserved quantity with normalized geometric weights and a positive partition scale. Amounts are in fmol and volumes in pL. The baseline is spatially uniform. The port reference stays fixed during an interval.",
         "The stage has positive initial and final stocks and fixed effective volume. Its ideal energy divided by RT is n (ln(n/V) − 1) with concentration expressed numerically in mM. The minimum at 1 mM is specific to this convention.",
         "The logarithm splits only for a positive baseline and an increment of magnitude at most half that baseline. The centered expression is an exact alternative near unit concentration.",
-        "The rounding result models one nearest rounding on a locally uniform grid. The strict half-spacing bound avoids ties. It gives no error bound for a sequence of accumulated entries."
+        "The rounding result models one nearest rounding on a locally uniform grid. The strict half-spacing bound avoids ties. It gives no error bound for a sequence of accumulated entries.",
+        "The sign theorem takes the log error as a hypothesis. The centered expression is zero at unit concentration when the baseline lies between half and twice the numerical volume. Neither proof assumes a particular implementation of log."
       ],
       "uses": [
         "overlapping-field-exchange",
@@ -7187,22 +7617,29 @@
           "CellsProofs.Tissue.FieldIncrement.unit_minimum": "lean/CellsProofs/Tissue/FieldIncrement.lean",
           "CellsProofs.Tissue.FieldIncrement.booked_error": "lean/CellsProofs/Tissue/FieldIncrement.lean",
           "CellsProofs.Tissue.FieldIncrement.rounded_restage_loss": "lean/CellsProofs/Tissue/FieldIncrement.lean",
-          "CellsProofs.Tissue.FieldIncrement.half_to_full_loss": "lean/CellsProofs/Tissue/FieldIncrement.lean"
+          "CellsProofs.Tissue.FieldIncrement.half_to_full_loss": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.unit_slope_error": "lean/CellsProofs/Tissue/FieldIncrement.lean",
+          "CellsProofs.Tissue.FieldIncrement.centered_at_unit": "lean/CellsProofs/Tissue/FieldIncrement.lean"
         },
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
         "sources": {
           "Imported Cells relative entropy expansion": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/ContinuumFieldExchange.lean#L67",
           "Imported Cells single-rounding bound": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/ChargeAnchor.lean#L11",
           "Imported Mathlib Real.log_mul and Real.log_div": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L125",
           "Imported Mathlib klFun minimum and equality case": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L145",
-          "Imported Mathlib round_sub_intCast and round_eq_zero_iff": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Round.lean#L73"
+          "Imported Mathlib round_sub_intCast and round_eq_zero_iff": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Round.lean#L73",
+          "Imported Mathlib Real.log_lt_sub_one_of_pos": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L242"
         }
       },
       "numerical": {
-        "status": "open",
+        "status": "checked",
         "comparisons": [
+          "fr84-increment-grid",
           "fr84-increment-arithmetic"
         ],
-        "result": "The replay combines published log and mixing helpers with proposed increment formulas. Two single-step perturbations at 1 mM reversed the sign of a very small stage energy change using split logs. A centered log matched a 100-digit calculation on all seven cases in NumPy and compiled CPU JAX. The full increment-grid implementation and ledger remain open."
+        "result": "The published increment grid matched all 17 signed energy references per backend. The 2⁻⁴⁰ fmol transfer survived six steps over a 55,000 fmol baseline with zero energy residual. The host recorder accepted both storage modes. The uncentered control still reverses two near-unit signs per backend. [Original failure and repair](../PROGRESS.md#cell-growth-accounting)"
       },
       "biology": {
         "status": "open",
@@ -7261,7 +7698,7 @@
           "buffered-field-speciation-heat",
           "shared-voxel-rational-return"
         ],
-        "result": "On the published engine NumPy and compiled CPU JAX agreed in all port orders. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded."
+        "result": "Within each backend, changing port order preserved the decision, grid and named debits. For mixed exchange NumPy returned 0.95 fmol and compiled CPU JAX returned one ULP more. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded."
       },
       "biology": {
         "status": "not_assessable",
@@ -8151,6 +8588,18 @@
             "uncertainty": "Water space and labelled leucine release were measured in separate liver series under matched protocols. Fig. 1 gives SEM with 3–15 experiments per point across conditions and includes some earlier same-group values.",
             "assessment": "Lowering perfusate osmolarity increased intracellular water and reduced labelled leucine release relative to baseline. The observable is protein breakdown in this preparation.",
             "report": "lean/PROGRESS.md#fr65-swelling-turnover"
+          },
+          {
+            "dataset_id": "fugelli1986_flounder_taurine@1",
+            "citation": "Fugelli and Thoroed (1986), Fig. 1 and abstract",
+            "doi": "10.1113/jphysiol.1986.sp016077",
+            "locator": "Fig. 1, p. 248. Squares show water relative to the normal medium. Circles show taurine per g dry cells. Filled markers denote controls. The abstract gives the net loss.",
+            "context": "Flounder erythrocytes in a sodium medium after a decrease from 330 to 255 mOsm. Both media contained 113 mM sodium.",
+            "uncertainty": "Three fish, means with SD. The endpoint values and SDs are approximate figure readings. No error for the reported net loss or covariance between the two readouts is supplied in Fig. 1.",
+            "assessment": "The cells lost 33 µmol taurine per g dry cells. At 240 min the graph shows about 34 µmol/g remaining and water near 106% of control. The decline in amount rules out dilution alone. Gross transport rates are unresolved.",
+            "manifest": "lean/checks/data/fugelli1986_flounder_taurine.json",
+            "role": "descriptive",
+            "report": "lean/PROGRESS.md#fish-taurine-loss"
           }
         ],
         "pairs": [
@@ -8182,6 +8631,21 @@
             "replay": {
               "status": "pending",
               "assessment": "The proved identities relate concentration to the net amount and water volume. A joint compiled replay and independent gross-rate observations of the same solute remain open."
+            }
+          },
+          {
+            "id": "fish-taurine-recovery",
+            "assumption": "During recovery from hypotonic swelling in sodium media, flounder and trout red cells lose taurine per g dry cells.",
+            "datasets": [
+              "fugelli1986_flounder_taurine@1",
+              "guizouarn2000_trout_water_solutes@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Separate laboratories studied flounder and rainbow trout. The trout series also appears in the osmotic water comparison and is counted once in this pair.",
+            "comparison": "Flounder red cells lost 33 µmol/g after the 330 to 255 mOsm step. Trout cells lost 42.97 ± 1.87 µmol/g over 60 min after swelling (SEM, 21 experiments). Both changes are in amount per dry mass, so dilution alone cannot explain them. The protocols do not establish a common rate.",
+            "replay": {
+              "status": "pending",
+              "assessment": "A matched engine prediction needs independent transport rates and volume histories. The concentration ratio reconstructed from amount and water is a derived quantity. Gross production and loss remain unresolved."
             }
           }
         ]
@@ -15424,6 +15888,193 @@
       "biology": {"status": "open", "observable": "Amount of a specified conserved chemical group across all its species at a closed site.", "finding": "The measured G6P + F6P pool fell 0.613357 mM (7.31%) in the first of five time courses. The raw acquisition lists 0.950 mL and different timing from the workbook. Volumes, shared calibration and unobserved pools limit the amount balance. [Eicher et al., Fig. 5](https://www.mdpi.com/2218-1989/2/4/818) · [Publisher’s workbook](https://mdpi-res.com/metabolites/metabolites-02-00818/article_deploy/metabolites-02-00818-s001.zip)", "unit": "fmol for the target inventory, mM for the measured soluble pool", "evidence": []}
     },
     {
+      "id": "reaction-division",
+      "category": "reactions-and-binding",
+      "title": "Local chemistry at symmetric division",
+      "statement": "Halving every amount and the volume preserves concentrations and the passive stall condition. For the same local rate law, each live daughter gets half of each instantaneous rate. One full SSPRK(3,3) reaction update commutes with the split. Summing the two live daughters gives the continued parent’s stock for every species.",
+      "assumptions": [
+        "Positive volume in pL and amounts in fmol. The exact split sends half of each amount and half of the volume to each daughter. No mismatch carriers, asymmetric membranes or bridge closure enter this comparison.",
+        "Every species derivative has the form V F(n/V) at fixed volume. Both daughters and the continued parent use the same F, step duration, standard state, factors and controls throughout the accepted reaction step. Other exchanges are held fixed.",
+        "For one nonzero rate, matching the average of the two multipliers to the parent multiplier preserves its instantaneous sum. With unequal multipliers this does not imply identical later concentrations.",
+        "Only live cells contribute. Recorded historical extents remain with retired cells. The proof assumes the split and evaluates the chemistry in exact arithmetic."
+      ],
+      "uses": [
+        "isopotential-division",
+        "rate-equation-flux",
+        "passive-reaction-cycles"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Chemistry.ReactionDivision.conc_scale": "lean/CellsProofs/Chemistry/ReactionDivision.lean",
+          "CellsProofs.Chemistry.ReactionDivision.total_rate": "lean/CellsProofs/Chemistry/ReactionDivision.lean",
+          "CellsProofs.Chemistry.ReactionDivision.passive_stall": "lean/CellsProofs/Chemistry/ReactionDivision.lean",
+          "CellsProofs.Chemistry.ReactionDivision.multiplier_condition": "lean/CellsProofs/Chemistry/ReactionDivision.lean",
+          "CellsProofs.Chemistry.ReactionDivision.slope_scale": "lean/CellsProofs/Chemistry/ReactionDivision.lean",
+          "CellsProofs.Chemistry.ReactionDivision.step_scale": "lean/CellsProofs/Chemistry/ReactionDivision.lean",
+          "CellsProofs.Chemistry.ReactionDivision.daughters_step": "lean/CellsProofs/Chemistry/ReactionDivision.lean"
+        },
+        "about": [
+          "cells.operator.isopotential_partition@1",
+          "cells.operator.local_species_reactions@1"
+        ],
+        "sources": {
+          "Imported Mathlib mul_div_mul_left": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Units/Basic.lean#L419",
+          "Imported Mathlib mul_right_cancel₀": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Defs.lean#L65",
+          "Imported Cells direction and stall with ΔG/RT equal to minus affinity": "https://github.com/Eidosoma/Cells/blob/ab4b3e59a84fd97b29ffb099a7f23c6e35d39615/lean/CellsProofs/Chemistry/RateEquations.lean#L24"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "fr90-reaction-division"
+        ],
+        "result": "On D505 the summed live daughter stocks and the extents including the retired parent matched the continued parent exactly after one reaction half-step in NumPy and compiled CPU JAX. The passive rate sum matched exactly and the driven sum differed by one ULP. Doubling one daughter’s passive multiplier raised the summed passive rate to 1.5 times the parent rate without changing affinity."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure volume, soluble species amounts and local reaction rates in the same mother and both daughters across a symmetric split.",
+        "unit": "Ratios of fluorescence or sibling shares, dimensionless",
+        "finding": "Sibling shares and pole-dependent fluorescence constrain proportional inheritance. Neither measurement supplies calibrated concentrations and reaction rates before and after the same division.",
+        "evidence": [
+          {
+            "dataset_id": "kaiser2018_siblings@1",
+            "manifest": "lean/checks/data/division_and_wash.json",
+            "citation": "Kaiser et al. (2018)",
+            "doi": "10.1038/s41467-017-02505-0",
+            "locator": "Fig. 9b and Methods on partitioning at birth.",
+            "context": "E. coli in glucose after LacZ–GFP production stopped. Birth sizes use fitted length trajectories. Birth fluorescence is estimated with a decay correction.",
+            "role": "descriptive",
+            "uncertainty": "357 pairs. No confidence interval for this correlation in the reported comparison.",
+            "assessment": "The Pearson correlation between the sisters’ relative size and fluorescence shares was 0.44. Normalization by the sibling totals leaves mother-to-daughter recovery untested.",
+            "report": "lean/PROGRESS.md#division-and-wash"
+          },
+          {
+            "dataset_id": "shi2020_pole_pairs@1",
+            "manifest": "lean/checks/data/division_and_wash.json",
+            "citation": "Shi et al. (2020)",
+            "doi": "10.1098/rspb.2020.0569",
+            "locator": "Fig. 3b, new-pole to old-pole daughter fluorescence ratio by mother class.",
+            "context": "E. coli expressing soluble GFP. The comparison separates mothers by inherited pole age.",
+            "role": "descriptive",
+            "uncertainty": "Mean ± SEM in 177 and 178 pairs from new and old mothers respectively.",
+            "assessment": "The ratio was 1.04 ± 0.008 for new mothers and 1.12 ± 0.009 for old mothers. Fluorescence asymmetry limits the use of exact proportional inheritance for a reporter.",
+            "report": "lean/PROGRESS.md#division-and-wash"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "division-concentration-inheritance",
+            "assumption": "Soluble reporter amounts divide in exact proportion to volume at symmetric division.",
+            "datasets": [
+              "kaiser2018_siblings@1",
+              "shi2020_pole_pairs@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Different groups and imaging datasets. One follows LacZ–GFP and the other soluble GFP.",
+            "comparison": "In 357 pairs, size and reporter shares correlated at r = 0.44. In the other experiment new-pole daughters had 4% or 12% higher fluorescence depending on mother class. Neither conditioned on measured equal daughter volumes. Exact proportionality is unresolved.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "The split test supplies equal concentrations. The measurements cannot check the summed reaction rate or all three volumes."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "wash-uptake",
+      "category": "tissue-and-conservation",
+      "title": "Liquid replacement during binding and uptake",
+      "statement": "A well-mixed equal-volume exchange samples only free ligand. Through any sequence of such events and outward-site uptake intervals, the well, surface, cell and collected amounts minus the supply preserve the initial ligand total. The site and cell amounts persist through a complete replacement.",
+      "assumptions": [
+        "At each instantaneous event a fraction f of the well goes to a sink and the same volume enters from a supply. The incoming concentration times the full well volume gives b in fmol. No continuous flow, other transport, degradation or recycling is included.",
+        "The net amount bound is binding less release. Internalisation moves ligand from occupied sites into the cell and is counted only once. No site stripping occurs during replacement.",
+        "The positivity result uses 0 < f ≤ 1, positive initial and inlet amounts and the three local loss guards. Inventory conservation itself is algebraic. The event-order comparison holds the binding increment fixed."
+      ],
+      "uses": [
+        "compartment-wash",
+        "site-occupancy-stages"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.WashUptake.replace_total": "lean/CellsProofs/Tissue/WashUptake.lean",
+          "CellsProofs.Tissue.WashUptake.sites_total": "lean/CellsProofs/Tissue/WashUptake.lean",
+          "CellsProofs.Tissue.WashUptake.history_total": "lean/CellsProofs/Tissue/WashUptake.lean",
+          "CellsProofs.Tissue.WashUptake.whole_replacement": "lean/CellsProofs/Tissue/WashUptake.lean",
+          "CellsProofs.Tissue.WashUptake.order_difference": "lean/CellsProofs/Tissue/WashUptake.lean",
+          "CellsProofs.Tissue.WashUptake.two_washes": "lean/CellsProofs/Tissue/WashUptake.lean",
+          "CellsProofs.Tissue.WashUptake.protected_gain": "lean/CellsProofs/Tissue/WashUptake.lean",
+          "CellsProofs.Tissue.WashUptake.positive_after_step": "lean/CellsProofs/Tissue/WashUptake.lean"
+        },
+        "about": [
+          "cells.operator.liquid_routing@1",
+          "cells.operator.site_occupancy@1"
+        ],
+        "sources": {
+          "Imported Cells fixed-volume inventory": "https://github.com/Eidosoma/Cells/blob/ab4b3e59a84fd97b29ffb099a7f23c6e35d39615/lean/CellsProofs/Tissue/CompartmentWash.lean#L18",
+          "Imported Cells positive mixing and whole wash": "https://github.com/Eidosoma/Cells/blob/ab4b3e59a84fd97b29ffb099a7f23c6e35d39615/lean/CellsProofs/Tissue/CompartmentWash.lean#L32",
+          "Imported Cells guarded SSPRK(3,3) bound": "https://github.com/Eidosoma/Cells/blob/ab4b3e59a84fd97b29ffb099a7f23c6e35d39615/lean/CellsProofs/Chemistry/SiteOccupancy.lean#L41"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "fr91-wash-uptake"
+        ],
+        "result": "On published Cells, 75%, 100% and 90% liquid replacements left site fields and cell stocks unchanged at each event. The largest inventory residual was below 2.60 × 10⁻¹⁷ fmol and site capacity closed exactly. After full replacement, release from occupied sites raised free ligand about 50-fold in 10 ms. [Event and uptake results](../PROGRESS.md#division-and-wash)"
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Resolve free well, removed, supplied, surface and intracellular ligand at the event and during subsequent uptake.",
+        "unit": "Percent of the stated study-specific label pool",
+        "finding": "Both assays resolve surface and intracellular transferrin after washing. Their denominators and chase times differ. Neither isolates an instantaneous, lossless exchange of the free solution.",
+        "evidence": [
+          {
+            "dataset_id": "ghosh1995_surface_chase@1",
+            "manifest": "lean/checks/data/division_and_wash.json",
+            "citation": "Ghosh and Maxfield (1995)",
+            "doi": "10.1083/jcb.128.4.549",
+            "locator": "Fig. 3, terminal surface strip and intracellular radioactivity.",
+            "context": "Labelled transferrin in HEp2 cells after an acidic surface wash and neutral rinse. The figure caption and Methods differ on labelling time (1 and 2 hours).",
+            "role": "descriptive",
+            "uncertainty": "Four experiments, SEM bars. Fractions are approximate.",
+            "assessment": "Surface label rose from about 2% of remaining cell-associated label at chase start to 5% by 5 min. Intracellular label persisted. An acid strip can itself release bound ligand.",
+            "report": "lean/PROGRESS.md#division-and-wash"
+          },
+          {
+            "dataset_id": "zhang2012_tf_chase@1",
+            "manifest": "lean/checks/data/division_and_wash.json",
+            "citation": "Zhang et al. (2012)",
+            "doi": "10.1186/1472-6750-12-92",
+            "locator": "Fig. 5A–B, native human transferrin and adjoining Results.",
+            "context": "Caco-2 cells after a 1 h pulse, a cold wash and 1 h of chase with excess unlabelled transferrin.",
+            "role": "descriptive",
+            "uncertainty": "Means with SD bars, n = 3. The approximate fractions use the rounded text. The medium includes both intact and degraded label.",
+            "assessment": "Of the initially endocytosed label, about 35% was on the surface, 35% intracellular and 30% in chase medium. That medium excludes the original wash effluent.",
+            "report": "lean/PROGRESS.md#division-and-wash"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "wash-transferrin-pools",
+            "assumption": "Surface and intracellular transferrin are both detectable after removal of the labelled medium.",
+            "datasets": [
+              "ghosh1995_surface_chase@1",
+              "zhang2012_tf_chase@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Independent groups using HEp2 and Caco-2 cells, with distinct washes and chase media.",
+            "comparison": "In one assay about 2% of remaining cell label was on the surface immediately after the wash. In the other, about 35% of initially endocytosed label was on the surface and 35% inside after an hour. Both pools were detected. The percentages have different denominators.",
+            "replay": {
+              "status": "partial",
+              "assessment": "Cells separates the two pools. Surface stripping, recycling and missing original effluent amounts prevent an event-level comparison."
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "passive-reaction-cycles",
       "category": "reactions-and-binding",
       "title": "Passive equilibrium constants multiply to one around a closed reaction cycle",
@@ -15431,16 +16082,20 @@
       "assumptions": [
         "At one site each passive route uses the products-minus-reactants column of a finite integer stoichiometric matrix. Each species has one dimensionless standard potential μ°/(RT). All routes use the same temperature and standard concentration. The cycle balances every species, including any explicitly represented ligand.",
         "For positive activities, the equilibrium constant is the product-to-reactant activity quotient at zero affinity, exp(−ΔG°/RT). The Cells rate uses the reciprocal as its reverse multiplier. A negative traversal uses the reciprocal equilibrium constant. The cycle has no external work or chemostat exchange.",
-        "The proof uses exact arithmetic and holds for any values of the shared potentials. Determining their accuracy requires independent equilibrium measurements."
+        "The proof uses exact arithmetic and holds for any values of the shared potentials. Determining their accuracy requires independent equilibrium measurements.",
+        "If the absolute error in each extracted log quotient is bounded by its tolerance, the signed log product is bounded in magnitude by the sum of those tolerances weighted by absolute traversal counts. Per-route tolerances and the direct product check are numerical tests."
       ],
       "formal": {
         "status": "proved",
-        "about": ["cells.operator.local_species_reactions@1"],
+        "about": [
+          "cells.operator.local_species_reactions@1"
+        ],
         "theorems": {
           "CellsProofs.Chemistry.ReactionCycles.zero_affinity_iff_quotient": "lean/CellsProofs/Chemistry/ReactionCycles.lean",
           "CellsProofs.Chemistry.ReactionCycles.cycle_energy_sum": "lean/CellsProofs/Chemistry/ReactionCycles.lean",
           "CellsProofs.Chemistry.ReactionCycles.wegscheider_product": "lean/CellsProofs/Chemistry/ReactionCycles.lean",
-          "CellsProofs.Chemistry.ReactionCycles.cycle_energy_one_offset": "lean/CellsProofs/Chemistry/ReactionCycles.lean"
+          "CellsProofs.Chemistry.ReactionCycles.cycle_energy_one_offset": "lean/CellsProofs/Chemistry/ReactionCycles.lean",
+          "CellsProofs.Chemistry.ReactionCycles.log_cycle_bound": "lean/CellsProofs/Chemistry/ReactionCycles.lean"
         },
         "sources": {
           "Cells stoichiometric columns and shared species potentials": "https://github.com/Eidosoma/Cells/blob/75e67d81b14d3328be0625603ffa533b6c16b075/src/cells/operators/species_reactions.py#L1035-L1056",
@@ -15449,13 +16104,16 @@
           "Mathlib exponential of a finite sum, imported for the cycle product": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L214-L216",
           "Mathlib exponential and integer powers, imported for reverse traversals": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Pow/Real.lean#L49-L55",
           "crnt-lean’s integer cycle product for paired channels, reviewed on its 4.34 pin. Cells proves the signed-route version locally": "https://github.com/marpaia/crnt-lean/blob/7386777488a41efd92e6abc2bccf889fb611660e/CRNT/Equilibria/WegscheiderGenerators.lean#L99-L149",
-          "Cells three-route cycle, direction and energy-offset checks in Lean": "lean/checks/chemistry/PassiveCycle.lean"
+          "Cells three-route cycle, direction and energy-offset checks in Lean": "lean/checks/chemistry/PassiveCycle.lean",
+          "Imported Mathlib Finset.abs_sum_le_sum_abs for the signed log bound": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L234"
         }
       },
       "numerical": {
-        "status": "open",
-        "comparisons": [],
-        "result": "A compiled comparison would need the equilibrium quotients for all routes in one closed passive loop and a roundoff allowance for their product."
+        "status": "checked",
+        "comparisons": [
+          "passive-cycle-roots"
+        ],
+        "result": "Five independent flux-zero searches per case on published Cells gave two closed paths. Across three parameter sets on NumPy and compiled CPU JAX, the largest absolute product error from one was 3.33 × 10⁻¹⁶. Shifting the first extracted log quotient by −1/16 gave products near 0.8825 and 1.0645. Both controls failed the closure test as intended."
       },
       "biology": {
         "status": "open",
