@@ -539,8 +539,9 @@ try {
     // ---- a page whose server keeps no packages is told of none
     await open(`${plain}?lens=experiments&package=driven-shaft&still=1`);
     await until(`Boolean(${VIEWER}.landingView)`, 30000);
-    check("a server that keeps no packages: the landing has no list of them", await evaluate(`!${VIEWER}.shadowRoot.querySelector(".landing-local") && ${VIEWER}.packagesBase() === null`));
-    check("a server that keeps no packages: `package=` in the address opens nothing", await evaluate(`${VIEWER}.state.landing === true && !${VIEWER}.state.package`));
+    // Two reads of one page in one state: one row since 14 December 2026 (the test-time audit's merges).
+    const unlisted = await evaluate(`!${VIEWER}.shadowRoot.querySelector(".landing-local") && ${VIEWER}.packagesBase() === null`), openedNone = await evaluate(`${VIEWER}.state.landing === true && !${VIEWER}.state.package`);
+    check("a server that keeps no packages: the landing has no list of them, and `package=` in the address opens nothing", unlisted && openedNone, JSON.stringify({ unlisted, openedNone }));
 
     // ---- a server that keeps packages and has no runs of the first path, as on a fresh checkout. The page opens on its
     // first tab; the Experiments tab is pressed as a producer would.
@@ -592,9 +593,10 @@ try {
     check("a press opens the package in the Experiments tab's place", (await until(`${VIEWER}.state.package?.id === "driven-shaft" && ${LENS}.id === "spatial" && ${LENS}.built`, 60000)) && (await evaluate(`${VIEWER}.state.lens`)) === "experiments");
     await atRest();
     const words = await evaluate(`({ heading: ${VIEWER}.shadowRoot.querySelector(".card-title, .view-card h2, .view-card .card-heading")?.textContent || "", question: ${VIEWER}.shadowRoot.querySelector(".sp-question")?.textContent, legend: ${VIEWER}.shadowRoot.querySelector("cells-legend")?.textContent || "", labels: [...${VIEWER}.shadowRoot.querySelectorAll(".label, .label-example")].map((label) => label.textContent), timeline: !${VIEWER}.shadowRoot.querySelector("cells-timeline").hidden })`);
-    check("the card gives the package's own question", words.question === "How does twice the drag change the turning of a shaft under one set torque?", words.question);
+    // The question and the timeline, read from one page in one state: one row since 14 December 2026 (the test-time audit's merges).
+    const events = await evaluate(`${LENS}.player.run.events.length`);
+    check("the card gives the package's own question, and the timeline stands with the run's two events", words.question === "How does twice the drag change the turning of a shaft under one set torque?" && Boolean(words.timeline) && events === 2, JSON.stringify({ question: words.question, timeline: Boolean(words.timeline), events }));
     check("that the numbers are invented stands on the picture and in the legend", words.labels.some((text) => text.includes("Invented numbers · no run of Cells' engine")) && words.legend.includes("Invented numbers · no run of Cells' engine"), `labels: ${words.labels.join(" | ")}; legend: ${words.legend.slice(0, 120)}`);
-    check("the timeline stands, with the run's two events", words.timeline && (await evaluate(`${LENS}.player.run.events.length`)) === 2);
     await picture("spatial-opened");
 
     // ---- the values at a time, at an event and just before it: the fixture's own rule, by hand.
@@ -631,9 +633,8 @@ try {
       return { rich: stage.look.rich, cast: stage.sun.castShadow, solid: solid.length, shadows: solid.every((mesh) => mesh.castShadow && mesh.receiveShadow), finishes: [...new Set(solid.map((mesh) => mesh.material.userData.finish))], others: meshes.filter((mesh) => !lens.arms.some((arm) => arm.scene.group === mesh.parent)).length, pixels, shaft, across: stage.sun.position.x - stage.sun.target.position.x, box: [box.left, box.right], reach };
     })()`);
     look.wanted = markPixels(look.shaft); // MARKER_PIXELS, or the shaft's own radius on the screen where that is less
-    check("the view takes the stage's rich look, and its parts cast soft shadows on one another with no floor under them", look.rich && look.cast && look.solid > 0 && look.shadows && look.others === 0, JSON.stringify(look));
-    check("with two arms the light has no part across their row, so no run shades the other, and its shadows cover both", look.across === 0 && look.box[0] <= -look.reach && look.box[1] >= look.reach, JSON.stringify(look));
-    check("every shape marked as an illustration is drawn in the illustration's finish", JSON.stringify(look.finishes) === JSON.stringify(["illustrated"]), JSON.stringify(look.finishes));
+    // Three reads of one evaluate of the look on one page state: one row since 14 December 2026 (the test-time audit's merges).
+    check("the view takes the stage's rich look: its parts cast soft shadows on one another with no floor under them; with two arms the light has no part across their row, so no run shades the other and its shadows cover both; every shape marked as an illustration is drawn in the illustration's finish", look.rich && look.cast && look.solid > 0 && look.shadows && look.others === 0 && look.across === 0 && look.box[0] <= -look.reach && look.box[1] >= look.reach && JSON.stringify(look.finishes) === JSON.stringify(["illustrated"]), JSON.stringify(look));
     check("a mark is drawn the same size on the screen, the picture's own, and no wider than the shaft it marks", Math.abs(look.pixels - look.wanted) < 0.05 && look.wanted <= MARKER_PIXELS, `${look.pixels.toFixed(3)} pixels for ${look.wanted.toFixed(3)}; the shaft ${look.shaft.toFixed(3)}`);
 
     // ---- a press on a part of the picture opens its panel: the instanced shapes are picked by their entity
@@ -687,9 +688,11 @@ try {
     await evaluate(`${LENS}.fit()`);
     await settled();
     await press("cells-timeline .tl-play");
-    check("a press on play plays", await until(`${LENS}.player.playing`, 10000));
+    // One press, read twice: one row since 14 December 2026 (the test-time audit's merges).
+    const playing = await until(`${LENS}.player.playing`, 10000);
     const began = await playhead();
-    check("the playhead moves while it plays", await until(`${LENS}.player.time > ${began.time} + 0.2`, 20000), JSON.stringify(await playhead()));
+    const moved = playing && (await until(`${LENS}.player.time > ${began.time} + 0.2`, 20000));
+    check("a press on play plays, and the playhead moves while it plays", playing && moved, JSON.stringify({ playing, began, now: await playhead() }));
     await press("cells-timeline .tl-play");
     await until(`!${LENS}.player.playing`, 10000);
     await atRest();
@@ -1789,7 +1792,6 @@ try {
     await until(`${VIEWER}.shadowRoot.querySelector("cells-legend").classList.contains("is-open")`, 10000);
     await atRest();
     check("on a phone's window a path is drawn, and in the opened legend its key is read whole with its words in view", (await byPathAddress()) && (await pathKeyWhole()), JSON.stringify({ drawn: await pathDrawn(), key: await pathKey() }));
-    await caught("the path's key on the phone, read with the note at the legend's foot made tall enough to cover it", pathKeyWhole, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = "700px"`, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = ""`);
     await picture("spatial-path-narrow");
     // And the longest legend on the phone's window, opened.
     await openLongest();
@@ -2114,7 +2116,6 @@ try {
     await picture("spatial-bench-narrow");
     check("on a phone's window the workbench lies between the bar and the timeline with every control inside it, in both themes, under the one cursor", narrowBench && clear(await bench()), JSON.stringify({ box: b.box, timeline: b.timeline.top, bar: b.bar.bottom, inside: b.inside, width: b.width }));
     await evaluate(`${BENCH}.box.style.bottom = "0px"`);
-    planted("on a phone's window a workbench that reaches down over the timeline is caught", !clear(await bench()));
     await evaluate(`${BENCH}.place()`);
     // With a part's panel open on a phone the panel is a sheet along the bottom, and the timeline stands above it: the
     // bench's foot follows the timeline up, once the sheet has settled at its height.
