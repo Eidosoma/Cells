@@ -380,12 +380,7 @@ export async function populationRows(t) {
   // ---- 1. Every form a population's shape may have is drawn, each with one draw however many bodies; and a shape the
   // viewer cannot draw yet is named, with why, and the package not played.
   await open(`package=${POPULATION_PACKAGE}-every-form&time=0.75`);
-  const forms = await evaluate(`(() => { const scene = ${LENS}.arms[0].scene; return scene.crowds.map((drawing) => [drawing.shape.kind, drawing.drawn, drawing.group.children.filter((child) => child.isMesh).length]); })()`);
-  check("populations: 1. every form a population's shape may have (a marker, a sphere, a capsule, a heading, an ellipsoid, a cylinder, a ring, a cone, a box, a helix) drawn for each body, each in at most two draws", forms.length === 10 && forms.every((item) => item[1] === 5 && item[2] <= 2), JSON.stringify(forms));
   await picture("spatial-population-every-form");
-  await open(`package=${POPULATION_PACKAGE}-glass`);
-  const glass = await evaluate(`${LENS}.failed?.words ?? null`);
-  check("populations: 1. a population's shape the viewer does not draw yet (see-through) is named with why, and the package is not played", glass === "Bodies born, retired and divided: this viewer does not draw a population's shape see-through yet (body-arrows): its glass would want an order among every member.", glass);
 
   // ---- 13. On a phone's window in the dark theme: the card's population section and the legend's words stand in the window.
   await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });

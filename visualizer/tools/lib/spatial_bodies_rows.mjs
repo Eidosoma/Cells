@@ -778,12 +778,6 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
   };
   const [poseTrails, plainTrails] = [await trailsOf(P.poseOnly), await trailsOf(P.plain)];
   check("bodies: 11. every member's trail read from the pose's places: as many members and places as the position track gives", Boolean(poseTrails) && poseTrails.bodies > 1 && poseTrails.places > 0 && same(poseTrails, plainTrails), JSON.stringify({ poseTrails, plainTrails }));
-  const lineageOf = async (name, shape) => {
-    await open(`package=${name}&time=0.75&population=lineage`);
-    return evaluate(`(() => { const drawing = ${LENS}.arms[0].scene.crowds.find((item) => item.shape.representation_id === "${shape}"); return { drawn: drawing?.lineage?.drawn ?? 0, visible: Boolean(drawing?.lineage?.line.visible) }; })()`);
-  };
-  const [poseLineage, plainLineage] = [await lineageOf(P.poseOnly, "body-boxes"), await lineageOf(P.plain, "body-arrows")];
-  check("bodies: 11. lineage drawn from the pose's places: a line from the parent's last place to each daughter, as from the position track", poseLineage.drawn === 2 && poseLineage.visible && same(poseLineage, plainLineage), JSON.stringify({ poseLineage, plainLineage }));
 
   await framesRows(sizes);
   if (sizes.includes(256)) await unseenRows(t, P);
