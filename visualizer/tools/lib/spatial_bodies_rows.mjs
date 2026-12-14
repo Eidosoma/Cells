@@ -945,7 +945,16 @@ export async function unseenRows(t, P = BODY_ROW_PACKAGES) {
   // and more at 256 bodies. Over 30 frames of play, the rows written (each a change the page sees) are rows on the screen
   // (within the card and the window, a few pixels' give at their edges), and some of those are written; paused, every row
   // is written at the playhead, those off the screen among them. Planted: no row written while it plays.
+  // The table stands in the card's fold "Values at the time shown" (VIEWER_AND_PACKAGER.md, section 20.12), closed as the
+  // card opens; closed, none of its rows is on the screen and none is written while it plays. Opened first by a real press
+  // on its heading, as a visitor opens it (its heading brought to the column's head, clear of what is held at its foot).
+  const openValues = async () => {
+    const at = await evaluate(`(() => { const fold = ${VIEWER}.shadowRoot.querySelector("details.sp-fold-values"); if (!fold || fold.open) return null; const summary = fold.querySelector(":scope > summary"); summary.scrollIntoView({ block: "start" }); const r = summary.getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 40), y: r.top + r.height / 2 }; })()`);
+    if (at) for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+    return until(`${VIEWER}.shadowRoot.querySelector("details.sp-fold-values")?.open === true`, 10000);
+  };
   const tableRead = async () => {
+    await openValues();
     // From 0.25 s, the page at rest (every row written there, paused), the table's first rows brought into the card's view.
     await evaluate(`(() => { const lens = ${LENS}, rows = ${VIEWER}.shadowRoot.querySelectorAll(".sp-values .sp-row:not(.sp-head)"); lens.player.seek(0.25, "at"); rows[0]?.scrollIntoView({ block: "start" }); return rows.length; })()`);
     await atRest();
