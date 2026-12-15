@@ -1,5 +1,93 @@
 # Cells proof comparisons
 
+<a id="d508-operator-checks"></a>
+
+## 15 December 2026 · Reaction and field checks on D508
+
+The [D508 engine](https://github.com/Eidosoma/Cells/commit/22af73fcef1e754d98f67995a91d497ce642df77) missed eight checks reconstructed from the review. These are eight numerical comparisons, including one recorder check. The proof count describes exact properties. Each comparison below tests whether the relevant code realizes that property in one particular setting. None adds a wet-lab verdict.
+
+Both drivers use `cells.model.resolved_pump_composite@1`. A [frozen copy of the drivers](https://github.com/Eidosoma/Cells/commit/b5d673eceeb296ae4170c75d3cf367f1bfa65af5) ran against the unmodified engine on CPU with float64 and compilation caching disabled. [Run individual checks](README.md#replaying-the-d508-checks). Each command prints JSON and exits 1 for a missed expectation. The reaction checks took 88 seconds and the five field checks 219 seconds including compilation. The original reports remain tied to D508 when a later replay supersedes them.
+
+| Review item and driver argument | Rows meeting expectations | What the comparison isolates |
+| --- | ---: | --- |
+| [4 · `heat`](#d508-ideal-mixed-heat) | 0/2 | Heat booked for the passive route and node |
+| [11 · `scale`](#d508-ideal-positive-rate) | 4/6 | A positive prefactor versus an explicit switch-off |
+| [12 · `tangent`](#d508-ideal-extent-tangent) | 2/3 | Derivative of extent through the implemented step |
+| [2 · `gaussian`](#d508-gaussian-single-layer) | 0/4 | Normalization and support on an anisotropic grid |
+| [9 · `trace`](#d508-explicit-field-baseline) | 2/4 | Initial trace concentration at a declared zero baseline |
+| [10 · `diffusion`](#d508-two-voxel-decay) | 6/8 | Diffusion of a signed increment and the integrated face transfer |
+| [5 · `cap`](#d508-moving-voxel-limit) | 6/8 | Volume-limit enforcement when the stencil changes |
+| [6 · `concentration`](#d508-growth-replay-concentration) | 1/2 | Amount reconstructed from saved concentration and current volume |
+
+The counts include controls and repeated observations of the same example. They are useful for locating a failing branch, with no statistical interpretation.
+
+<a id="d508-ideal-mixed-heat"></a>
+
+### Mixed-node heat before division
+
+[Ideal reaction driver](checks/ideal_reaction_limits.py) · [Proofs](CellsProofs/Chemistry/IdealReactionLimits.lean)
+
+In `cells.operator.local_species_reactions@1` the ideal path chose the endpoint share whenever the sampled signs agreed. [FR-89’s extended path](claims/mixed-reaction-stage-heat.md) also tests that share for nonnegativity. The example uses `cells.operator.isopotential_partition@1`, but the first 500 µs precede any split. Its result leaves the [FR-90 stock and extent tests](#d508-lineage) intact.
+
+Use the [four-species concentrations and conversion matrix](checks/data/saturable_reaction.json) from `mixed_node` in the division fixture. Treat the four input numbers as mM at a standard concentration of 1 mM. Set the passive coefficient to 2/s and multiply the driven rates by 2,000 to keep the reference step times each coefficient fixed. At 310 K in 0.75052225 pL, NumPy and compiled CPU JAX both accepted a passive heat of **−1.17674 × 10⁻⁵ pJ**. The full first step had positive heat and the complete run’s maximum relative energy residual was 3.08 × 10⁻¹³. Adding the same change to booked work and heat leaves their difference unchanged.
+
+For the reference ODE, j = 2(AB − exp(−3.15)CD) and the signed stoichiometric column is (−1, −1, 1, 1). Integrate the driven matrix action plus this column times j, accumulating RTV j ln(j₊/j₋) in pJ. DOP853 and RK45 use separate step limits of 50 and 2 µs. They agree on two zero crossings near 1.99424 and 326.50272 µs. All three discrete stage rates and the endpoint affinity were positive. The agreement of sampled signs therefore missed both reversals.
+
+| First half-step calculation | Heat (pJ) |
+| --- | ---: |
+| Coarse stage quadrature | 0.0000160112 |
+| Native operator, 2 equal substeps | 0.000174649 |
+| Native operator, 8 equal substeps | 0.000193755 |
+| Native operator, 64 equal substeps | 0.000196538 |
+| Native operator, 256 equal substeps | 0.000196626 |
+| Independent continuous integral | 0.000196633 |
+
+The stage rule restores the sign at this coarse step and recovers only 8.14% of the reference heat. Check the guarded allocation within 10⁻¹⁴ pJ and separately require relative error below 5 × 10⁻⁵ at 256 substeps. The latter was 3.75 × 10⁻⁵. These are regression tolerances for this example.
+
+<a id="d508-ideal-positive-rate"></a>
+
+### Positive factors at extreme scales
+
+For unit activities, unit volume and unit standard concentration, combine the input rate, multiplier and reverse exponential at 60 decimal digits. With two factors of 10⁻²⁰⁰ and reverse drive 400 ln 10, the signed reference is about −1 fmol/s. NumPy and compiled CPU JAX returned zero on an enabled route. Both agreed within 2 × 10⁻¹² relative error for factors of 10⁻¹⁰⁰ and drive 200 ln 10. An explicit zero multiplier correctly gave zero even at the larger drive.
+
+<a id="d508-ideal-extent-tangent"></a>
+
+### Derivative at equilibrium
+
+For A ⇌ B with both rates 1/s, fixed B = 1 fmol and h = 0.05 s, the [three-stage extent](CellsProofs/Chemistry/ReactionSpectralBound.lean) gives slope h − h² + 2h³/3 = 0.04758333 in these units. Centered differences at spacing 10⁻⁵ fmol agreed within 10⁻¹⁰ at all three inputs. JAX reverse differentiation agreed within 10⁻¹² for A = 0.99 and 1.01 fmol. At A = 1 fmol it returned zero despite the correct zero extent.
+
+<a id="d508-gaussian-single-layer"></a>
+
+### Gaussian sampling in one layer
+
+[Field and replay driver](checks/field_observations.py) · [Proofs](CellsProofs/Tissue/FieldObservations.lean)
+
+With `cells.operator.continuum_field_exchange@1`, each row of a 3 × 3 × 1 grid was [1, 2, 3] mM. Spacings were 1, 1 and 50 µm, width 0.5 µm. With fixed x and y, eliminate the common z term before computing the nine reference weights. At z = 25 µm the sample was 2 mM. At z = 1 µm a common log factor of −1152 collapsed nine positive weights to one at voxel zero, giving 1 mM. Both CPU kernels and the two host trajectories with total and increment storage reproduced this. Require the nine-voxel support and errors below 10⁻¹² in weight and mM.
+
+<a id="d508-explicit-field-baseline"></a>
+
+### Trace concentrations on initialization
+
+With one 1 mM neighbor, total storage preserved both positive trace concentrations within 10⁻¹⁴ relative error. Increment storage with an explicit zero baseline first subtracted the mean. It recovered 5.55112 × 10⁻¹⁷ instead of 3 × 10⁻¹⁷ mM and refused the 10⁻¹⁸ mM input. The test checks the initial stock before any transport.
+
+<a id="d508-two-voxel-decay"></a>
+
+### Diffusion amplitude and face transfer
+
+For two equal reflecting voxels with equal diffusivities, the free and bound forms add to one linear total-binder equation. Two sweeps with r = 0.1 retain 4/9 of the initial difference. At increments ±5 × 10⁻¹⁷ fmol, the buffered path retained 0.694444 and transferred 1.52778 × 10⁻¹⁷ fmol across the interior face. The expected transfer is 2.77778 × 10⁻¹⁷ fmol. Both discrete balances closed exactly. The neutral control and both paths at ±5 × 10⁻⁴ fmol agreed on both CPU backends. Compare the gain, face transfer and residual at tolerance 10⁻¹¹ after scaling by the initial perturbation.
+
+<a id="d508-moving-voxel-limit"></a>
+
+### Motion under a fixed volume cap
+
+A 0.02 pL cell moved from a junction of eight 0.125 pL voxels to one center. With a 10% cap the local fraction rose from 2% to 16%. The standalone field accepted this. Adding `cells.operator.cell_growth@1` at zero rate refused the interval from 2 to 3 ms. The 0.0125 pL control ended exactly at the cap and passed in all four combinations of storage and growth. The [D505 growth comparison](#d505-growth) checked fixed weights at a growth half-step.
+
+<a id="d508-growth-replay-concentration"></a>
+
+### Concentration read back from a finalized package
+
+A constant 0.004 fmol of S occupied 0.002, 0.003 and 0.004 pL at 0, 1 and 2 ms. Both the static control and growing package passed the structure checker. The binary array at `cell-conc-S` held [2, 2, 2] mM in each package. Multiplying by current volume reconstructed twice the actual final stock in the growing cell. The acceptance threshold is eight machine epsilons of the stored type in relative amount. The [turnover observer](#d508-turnover) and the package recorder are separate readouts. This check scores S only.
+
 <a id="d508-lineage"></a>
 
 ## 15 December 2026 · Reaction history across two generations
