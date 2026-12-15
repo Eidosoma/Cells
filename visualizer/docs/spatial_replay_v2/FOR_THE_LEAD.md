@@ -2014,3 +2014,111 @@ in three loaded runs of seven, and that which page sends the late file was not s
   and where an address names a comparison, a hint's preset frames the first of the two runs alone. Each is a
   question of what a preset and a hint mean beside the page's cards (`PRESENTATION.md`), so nothing was changed; the
   lane will bring a proposal.
+
+### The sixth head: a review's three findings in Eaten, as recorded, and an address that says the view, for the gate, 15 December 2026
+
+One push on main's `3dec903ee` (D509). Main has held the fifth head since `22af73fce` (D508), where the review read
+it and this head's work began. The lead is asked for a gate and a merge, and for no decision. Nothing outside
+`visualizer/` changes, and no file the gate watches: nothing under `visualizer/src/spatial/`, no schema, no
+packager, not the parity test, not `visualizer/package.json`.
+
+**A review's three findings, each held on reading and mended** (the review of main at `22af73fce`, findings 16, 17
+and 18; one commit, `7299a0ab3`; section 20.11 of `VIEWER_AND_PACKAGER.md` says each with its numbers). None touches a
+package's bytes or the reader: the reader's sums were right and the view asked for them, or placed them, wrongly.
+
+| Finding | What was wrong | The mend | The row that fails without it |
+| --- | --- | --- | --- |
+| 16. A body chosen with the run paused left the last body's Eaten picture standing. | Eaten took the body chosen only where the playhead was placed; at rest nothing places it after a choice, so its sums, the blue overlay's scale and the legend's words stood on the body chosen before until the camera or the clock moved. | The selection's own handler tells the field (`FieldChoice.chosenChanged`; one line in `spatial.js`, `setSelection`), which brings Eaten to the time last placed (`FieldGuest.takeEaten`, the one way a frame takes it too). The chosen body's scale, once read, is drawn with no other frame placed. | Node, in the exchange's test: a body chosen, another, and none, through the selection's handler with the run paused, nothing shown or sought again. Browser, the grids part: the same through the page's own choice. Planted in both: the choice not told to the field. |
+| 17. Of a quantity with members, the member chosen was ignored. | The view asked the reader with no member (the reader's default is the first), in the sums, the chosen body's sums and the scales, and neither of its two keys held the member. Member m1 was drawn with m0's 16 amol, its most 1.25. | The member drawn is in every question to the reader, in both keys and both scales; the legend's lines and the colour bar's title name it. Member m1 is drawn with its own 32 amol, its most 2.5. The address carried the member already, so a link opens the same one. | Node: a package opened with m1 named in the address; every node m1's sum, the scale's end 2.5, the legend, the bar and the address m1's; m0's sums another's. Planted: the member left out of the questions. |
+| 18. A grid of nodes was drawn half a spacing off. | Eaten's sampler took half a step off on every axis whatever the grid's `values_at`, so that a node's sum was drawn between nodes and blended with its neighbours': m0's node 28 at [20, -10, 0] nm, 1.25 amol, came to 0.25. | One rule for where a grid's values stand (`valueOffset`, by `values_at`: a cell's middle, or a node itself), used by the sampler's offset (a uniform, `uSpEatHalf`), by an exchange's marks and by the sampler's rule written for the processor (`eatenAt`). | Node: node 28 read through the volume's own uniforms gives the reader's sum; the middle of a cell on a grid of cells gives that cell's; the shader's text holds the same offset. Planted: the half step put on the grid of nodes. |
+
+What was looked at beside each, by reading: every way a part is chosen (a press, the card, the keys, the choice
+cleared) reaches the one handler; the exchange's marks have a "whose" of their own and do not follow the choice; the
+water, the slice, the level surface, a press and the exchange's marks already placed values by `values_at`. Only
+Eaten's sampler was off. **One limit, said plainly:** for finding 18 no pixel was read back from the graphics card on
+a grid of nodes. The row holds the sampler's rule on the processor, the uniform the volume sets and the shader's
+text, not the card's own number. The rows' package for 17 and 18 (`field-exchange-drawn`) is the fixture
+`field-exchange` with one sphere drawn for context, made by a helper of the tests
+(`tools/lib/spatial_test_packages.py`), since the fixture records no shape and the view draws no field where none
+is.
+
+**Found by the lane beside finding 16, and mended** (`e69353de7`). With finding 16 mended a body chosen at rest was
+taken up at once, and the cloud then went away at every choice, and again where the choice was cleared, for as long
+as the first read of Eaten's scales takes. Every scale was kept under a key that held the body chosen, so each choice
+read the group's scale, every body's and the chosen body's anew (a question to the reader for each saved time and
+each body), and no cloud was drawn while any was being read. The same wait had stood before at the first frame
+placed after a choice. Now the group's scale and the bodies' middle are kept by the stretch and the member and read
+once; a body's own scale is read the first time it is chosen and kept; and a choice never takes the cloud away:
+every body's cloud stays on the scales held, and the chosen body's blue is drawn on one body's scale, said in the
+legend, until its own is read. On the full tank (481 saved times, 28 bodies), opened paused: the first read is
+13,951 questions to the reader, 3.9 s; a body chosen the first time now asks 483, 0.1 s; the same body again 2;
+none 1. The rows count the reader's questions and hold no time; planted: the scales dropped at a choice.
+
+**An address that says the view** (sections 18.26 and 18.27; `fa6b1a6ba`, `f2d4bc857`, `d3b6f3a36`, `07804cd59`,
+`2e2ded6d5`). A link copied from the experiments page did not open what its sender saw. An audit of the card's
+choices against the address found, not carried: the charts' bench closed over charts a hint opens, the part kept in
+the middle, runs and repeats chosen by hand, the camera, the time where no part is chosen, and a colour chosen (it
+reached the address only with the next choice). Now:
+
+- *Words of the address, each read and written:* `charts=none` (the whole value; written only where a bench that a
+  hint opens was closed), `centre=<entity id>` and `centre=origin` (the second only where a hint would keep a part in
+  the middle), `runs=<id>[,<id>]` (only where the runs shown are not what the rest of the address opens on), and for
+  the camera `target=x,y,z` and `up=x,y,z` beside the three it had. Each keeps its item of a hint from being applied,
+  as the address's other words do; an id no run shown declares is said under the choices and not applied. A colour
+  chosen on the card is written at once.
+- *"Copy link", in the card's head.* It writes a link with `opening=viewer` and every choice stated outright, the
+  time and the camera among them, so that nothing a hint set and the visitor let go of comes back. Opened cold it
+  gives the same runs, comparison and space, time, body model, field, colour, exchange, trails, path, part kept in the
+  middle, part chosen, charts and camera (where it stands, what it looks at, its up, each to the number): held by
+  rows on three packages, with the camera's words left out as the planted fault.
+- *Nothing of a hint's meaning changes.* How a hint's camera preset is applied, the distance a preset stands at
+  whatever the cards cover, and that a comparison is drawn in one space only with the runs' own shapes are as they
+  were; what the fifth head said of them stands.
+
+**The site check's first look, mended a second time** (`d0969faf2`, `tools/check_site.mjs`). The fifth head's rule
+for the cover's first look (the first frame after the cover's element stands) failed on one staged build of this
+head: 236 of 240, the four rows of the first look, the cover seen with its ring and no status. The cover's lines were
+those of the build before, byte for byte at the same place; a page's text arrives in pieces, and on that build the
+first piece ended after the cover's element and before its status's words, on every load. The look now waits until
+the cover is whole and records when its element stood and when it was whole (0 to 19 ms apart there); a first paint
+ends the look only while no cover stands. The row still holds that nothing of the page is painted before the cover's
+element stands, and its planted fault is caught. On the same staged files: 240 of 240.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, on this head's tree but for two paragraphs of prose in `VIEWER_AND_PACKAGER.md` reworded after, the merge of main and this note | All 129 scenarios, 3,571 of 3,571 rows, 33.8 minutes, at a load of 10 rising to 25 (another job on the machine). |
+| `npm run test:release` on that tree | 1,191 tests: 1,185 passed, none failed, 6 skipped (the five that need the map's build, as on any lane head, and one that reads a folder given by hand). All twelve rebuilds ran. |
+| The site's own check on a staged copy of that tree | 240 of 240 on its first run, at a load of about 25. The cover was whole within a millisecond of its element standing on every load of this build. The late file of the fifth head's note came once, and the rule set it apart, for the first time on a real one: held 113 ms after the next page's navigation began, its Referer the release's page left just before, said in the row's note. The wait did not reach its bound. |
+| The same two, before the last two mends (the tree at `e6d852005`, but for one of those paragraphs) | All 129 scenarios, 3,570 of 3,570 rows; 1,191 tests, none failed. |
+| `npm run test:release` again with main `3dec903ee` merged, which changes no file under `visualizer/` | 1,191 tests: 1,185 passed, none failed, 6 skipped. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, said plainly.**
+
+- **What a copied link cannot carry**, each said on the card under the link: how the runs are lined up; a camera
+  preset by its name (the link carries where the camera stands, so a preset in a moving frame no longer follows it);
+  a path's view brought to the body; the charts laid wide; what the steps stop at; the card's own chart; measuring
+  from a part; and the charts a closed bench keeps. The page's own address, as against the copied link, still loses
+  a field, a colour, an exchange, trails or a part that a hint set and the visitor let go of.
+- **On a public package the subjects' line gives room to "Copy link"**: its words are held to one row and cut, their
+  whole standing in the line's title and in the card's first fold. On a phone that line is 26 px taller there.
+- **Eaten's first read of its scales grows with the run**: a question to the reader for every saved time and every
+  body (13,951 on the full tank, 3.9 s; more on a longer run of more bodies), read a few hundred at a time between
+  frames, the cloud waiting for it once, said. One pass along the saved rows for every body at once would be far
+  cheaper; it needs each row's amounts body by body, which the reader gives only inside its own pass, so it is a new
+  call of the reader's and is asked below, not built.
+- **The unsteady scenario of the fourth head** (`layers-switch`) has not failed that way again: 49 runs
+  since the two that did, this head's two whole runs among them, of which one failed otherwise, as the fourth head
+  said. Its cause is still not found.
+- **The Engine map stands at `6c43294dd`, and main has moved on.** Since then (D506 to D509) 15 engine files changed,
+  one of them new: `src/cells/operators/moving_slot_division.py`, the operator `cells.operator.moving_slot_division@1`
+  of D509, which the map does not place and the Laws library does not list. The map's Lean index reads 166 claims,
+  fewer than main holds. The refresh follows as a head of its own.
+
+**Asked of a later revision of the reader, built nowhere.** One call: for a track of an exchange and a stretch of
+saved rows, each row's amounts body by body in one pass (or the sums over a window that slides along the rows), so
+that a view can find the most any cell takes over any stretch for every body without a question for each stretch and
+each body. Nothing of a package changes for it.
+
