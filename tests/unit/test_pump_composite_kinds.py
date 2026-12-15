@@ -313,6 +313,7 @@ def test_replacement_at_2_is_refused_beside_a_kind_in_a_composition():
 
 SLOT_CHANGERS = (
     "cells.operator.isopotential_partition@1",  # CLOSES cells, RETIRES their history.
+    "cells.operator.moving_slot_division@1",  # CLOSES cells and outside nodes until division.
     "cells.operator.scheduled_membrane_insertion@1",  # Provides activity masks.
     "cells.operator.scheduled_membrane_insertion@2",  # CLOSES patches and outside nodes until their onsets.
 )
