@@ -138,3 +138,63 @@ def test_verify_pinned_caches_handles_detects_unpinned_and_fails_closed(monkeypa
         patch.setattr(threadpoolctl, "threadpool_info", wrapped_bad_info)
         with pytest.raises(ConfigError, match="D190"):
             blas_threads.verify_pinned("unit-wrapped-d190")
+
+    # Fail closed to unpatched require_pinned when _dl_generation reports unsupported (None).
+    assert blas_threads.verify_pinned("unit-warm-dlgen") == first
+    assert blas_threads._CACHED_DL_GENERATION is not None
+    dlgen_calls = []
+    with monkeypatch.context() as patch:
+        patch.setattr(blas_threads, "_dl_generation", lambda: dlgen_calls.append(1) or None)
+        assert blas_threads.verify_pinned("unit-no-dlgen") == first
+    assert len(dlgen_calls) == 2
+    assert blas_threads._CACHED_BLAS_CONTROLLERS is None
+    assert blas_threads._CACHED_TCTL_IDENTITY is None
+    assert blas_threads._CACHED_DL_GENERATION is None
+
+
+def test_verify_pinned_detects_newly_dlopened_openblas_library(tmp_path):
+    """Finding 15 regression: caching NumPy/SciPy OpenBLAS handles must still detect a later
+    dlopen'd third OpenBLAS library set to 3 threads and restore all loaded libraries to 1."""
+    import subprocess
+    import sys
+
+    script = """
+import ctypes, json, os, shutil, sys
+import threadpoolctl
+from cells.execution import blas_threads
+
+first = blas_threads.verify_pinned("dlopen-first")
+assert blas_threads._CACHED_BLAS_CONTROLLERS and blas_threads._CACHED_DL_GENERATION is not None
+openblas_path = next(
+    i["filepath"] for i in threadpoolctl.threadpool_info() if i.get("user_api") == "blas"
+)
+dup_path = os.path.join(sys.argv[1], "libopenblas_third_test.so")
+shutil.copy2(openblas_path, dup_path)
+lib3 = ctypes.CDLL(dup_path)
+for lc in threadpoolctl.ThreadpoolController().lib_controllers:
+    if lc.filepath == dup_path:
+        lc.set_num_threads(3)
+live_before = [lib["num_threads"] for lib in blas_threads.libraries()]
+checked = [lib["num_threads"] for lib in blas_threads.verify_pinned("dlopen-after")]
+live_after = [lib["num_threads"] for lib in blas_threads.libraries()]
+print(json.dumps({
+    "initial_count": len(first),
+    "live_before": live_before,
+    "checked": checked,
+    "live_after": live_after,
+}))
+"""
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+    proc = subprocess.run(
+        [sys.executable, "-B", "-c", script, str(tmp_path)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    out = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert len(out["live_before"]) == out["initial_count"] + 1
+    assert 3 in out["live_before"], out
+    assert out["checked"] == [1] * len(out["live_before"]), out
+    assert out["live_after"] == [1] * len(out["live_before"]), out

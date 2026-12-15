@@ -570,3 +570,87 @@ def test_piecewise_control_table_parity_and_fail_closed_guards(monkeypatch):
             [],
             window_execution=runner._WindowExecution(specs[1], 7),
         )
+
+
+def test_window_control_table_respects_remaining_max_trace_bytes_budget():
+    """Finding 8 regression: a 4-step checkpoint window whose padded control table would exceed
+    the remaining max_trace_bytes budget rejects the table BEFORE allocation and falls back to
+    window-specific controls with exact 0-ULP parity on both initial run and late restart."""
+    import tracemalloc
+
+    from cells.execution import schedule
+    from cells.execution.state import Checkpoint, initialise
+    from cells.execution.windows import _plan_windows_metadata
+
+    # 1. Exact 1-edge / edge_capacity=1024 / 1000-change / 2 MiB world: pre-check rejects before
+    # allocating the 8,192,000-byte padded table on both initial run and late restart (step 996).
+    raw_big = short_spec("reaction_transport_pair", 1.0).to_dict()
+    raw_big["execution"].update(
+        dt=0.001, edge_capacity=1024, max_trace_bytes=2 * 1024 * 1024, max_steps=2000
+    )
+    raw_big["experiment"].update(end_time=1.0, observation_times=[0.0, 1.0])
+    raw_big["experiment"]["contact"]["schedule"] = [
+        {"time": round(i * 0.001, 6), "open_fractions": [0.5 + 0.25 * (i % 2)]}
+        for i in range(1000)
+    ]
+    spec_big = parse_spec(raw_big)
+    pol = WindowPolicy(4, "checkpoints")
+    meta_init = _plan_windows_metadata(spec_big, pol, energy_check=True)
+    assert meta_init.estimated_working_bytes == 1_971_840 <= spec_big.execution.max_trace_bytes
+    cp0_big = initialise(spec_big)
+    cp996_big = Checkpoint(cp0_big.state, cp0_big.layout, 0.996, 996, 996)
+    meta_late = _plan_windows_metadata(spec_big, pol, checkpoint=cp996_big, energy_check=True)
+    for meta, cp_item in ((meta_init, cp0_big), (meta_late, cp996_big)):
+        remaining = spec_big.execution.max_trace_bytes - meta.estimated_working_bytes
+        tracemalloc.start()
+        try:
+            table = schedule.prepare_control_table(spec_big, max_bytes=remaining)
+            _, peak_bytes = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        assert table is None and peak_bytes < 10_000
+        we = runner._WindowExecution(spec_big, 4, control_table_budget=remaining)
+        runner._bind_window_execution(we, spec_big, cp_item)
+        assert we.control_table is None and we.max_const_dev_controls == 0
+
+    # 2. Live compiled iter_windows initial run & late restart under tight remaining budget:
+    # falls back cleanly (control_table=None) with exact 0-ULP parity against roomy table path.
+    raw_hi = short_spec("reaction_transport_pair", 0.06).to_dict()
+    raw_hi["execution"].update(
+        dt=0.001, edge_capacity=32, max_trace_bytes=128 * 1024 * 1024, max_steps=200
+    )
+    raw_hi["experiment"].update(end_time=0.06, observation_times=[0.0, 0.06])
+    raw_hi["experiment"]["contact"]["schedule"] = [
+        {"time": round(i * 0.001, 6), "open_fractions": [0.5 + 0.25 * (i % 2)]}
+        for i in range(60)
+    ]
+    spec_hi = parse_spec(raw_hi)
+    est = plan_windows(spec_hi, pol).estimated_working_bytes
+    raw_lo = short_spec("reaction_transport_pair", 0.06).to_dict()
+    raw_lo["execution"].update(
+        dt=0.001, edge_capacity=32, max_trace_bytes=est + 4096, max_steps=200
+    )
+    raw_lo["experiment"] = raw_hi["experiment"]
+    spec_lo = parse_spec(raw_lo)
+    # One roomy-budget run compiles once and gives reference window 0 and late window (steps 56..60).
+    it_hi = iter_windows(spec_hi, pol)
+    try:
+        hi_windows = []
+        for idx, w in enumerate(it_hi):
+            if idx == 0:
+                assert it_hi.gi_frame.f_locals["execution"].control_table is not None
+            hi_windows.append(w)
+    finally:
+        it_hi.close()
+    cp56 = hi_windows[-2].final
+    assert cp56.step_index == 56
+    for cp, ref_win in ((None, hi_windows[0]), (cp56, hi_windows[-1])):
+        it_lo = iter_windows(spec_lo, pol, checkpoint=cp)
+        try:
+            w_lo = next(it_lo)
+            exec_lo = it_lo.gi_frame.f_locals["execution"]
+            assert exec_lo.control_table is None and not exec_lo.const_dev_controls
+        finally:
+            it_lo.close()
+        for a, b in zip(w_lo.final.state, ref_win.final.state, strict=True):
+            assert np.asarray(a).tobytes() == np.asarray(b).tobytes()

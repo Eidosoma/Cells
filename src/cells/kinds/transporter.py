@@ -3929,11 +3929,22 @@ def _host_eval_key(read, potentials, control, p):
     )
 
 
+def _freeze_arrays(obj):
+    """Mark freshly owned NumPy arrays read-only so cached host evaluations cannot be mutated."""
+    if isinstance(obj, np.ndarray):
+        if obj.flags.owndata:
+            obj.setflags(write=False)
+    elif isinstance(obj, tuple):
+        for item in obj:
+            _freeze_arrays(item)
+
+
 def _population_rates(state, potentials, control, p, *, xp):
     from cells.modules import KindRates
 
     e = _evaluate(state, potentials, control, p, xp=xp)
     if xp is np:
+        _freeze_arrays(e)
         _HOST_EVAL_LOCAL.last = (_host_eval_key(state, potentials, control, p), e)
     n, o = p.active.size, p.outside_active.size
     species = state.amount_increment.shape[0]
@@ -3956,7 +3967,7 @@ def _population_rates(state, potentials, control, p, *, xp):
         crossing, xp.zeros((species, p.membrane_active.size)), (p.cycle_row_species, hosts), xp=xp
     )
     derivatives = dict(
-        cycle_count=e.j,
+        cycle_count=e.j.copy() if xp is np else e.j,
         cycle_dissipated_energy_pJ=heat,
         cycle_metabolic_work_pJ=work,
         cycle_supplied_fmol=supply,
