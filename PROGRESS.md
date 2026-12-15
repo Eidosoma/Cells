@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-15 UTC (post-D510).
+Last updated: 2026-12-15 UTC (post-D511).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D510; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D511; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-15 (D510)
+## Active tracks as of 2026-12-15 (D511)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,10 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 15 December 2026
+
+- **`visualizer` head 6 (`8d966a80e` → `383585ebf`, External Review Findings 16–18, cached Eaten scales, self-contained view links, site-check cover wait) landed (D511):**
+  - `23` files strictly under `visualizer/` (`0` `src/` files, `0` watched files): closes External Review Findings 16 (paused Eaten selection refresh), 17 (multi-member reader query & cache keys), and 18 (cell-centred-only half-spacing offset), caches Eaten scales, adds `"Copy link"` + view URL parameters, and fixes `check_site.mjs` cover wait (`129/129` browser `3,571/3,571`, `1,191` `npm run test:release`, `240/240` site check).
+  - **[Governed non-`src/` Lane B gate](/mnt/workspaces/Cells/gate-viz-8d966a80e-20261215/out/gate/gate.log) PASS (`done = 0`, `20.8 min`, `CHECKS=tiers`, exact tree `89687153e180`):** `preflight` 0, IDs `12,328 → 12,328`, `7/7` pre-lock (`128 s`), full Tiers 1+2 `526/526` `0 changed` (`1,082 s`), cold `0`, privacy `0/0/0/0`.
 
 - **External review Live Session fixes (`cc39c7353`, Findings 1, 3, 13) and Host Execution fixes (`6c6c381ca`, Findings 7, 8, 14, 15) landed (D510):**
   - **Live Session fixes (`c6a839fb9` → `cc39c7353`, `3` files, `+0` IDs, `0` new test files):** Tirado $p = L/(2R)$ on `[2, 30]` + exact Stokes sphere at $L = 2R$ + fail-closed outside (Finding 1, 60-digit `Decimal` test `atol=0.0`), realized-schedule `bind_step_checks` validation with atomic rollback & 0-ULP offline replay parity (Finding 3), and `EventGrid.exact_index` for restored off-grid growth step indices (Finding 13; Round 1 [REVIEW.md](/mnt/workspaces/Cells/review-live-session-audit-20261215/REVIEW.md) **`APPROVE`**).

@@ -3242,6 +3242,20 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **2-head Lane B full `src/` stack gate (`/mnt/workspaces/Cells/stack-review-wave2-20261215/out/{stack.json,stack.log,gate/gate.log}`):**
   - **PASS (`done = 0`, `37.5 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commits `cc39c7353` [tree `f0727e52daed`] and `6c6c381ca` [tree `64c2c8f1983f`] landed bit-for-bit on `main` `3dec903ee`):** `preflight` 0, `ruff` 0 (`12` `.py` files), IDs `12,325 → 12,328` (`+3` exact additions, `0` missing), pre-lock `11/11` (`306 s`, `cold 0`), `crossrev` **`11/11` identical** (`0` declared, `210 s`, `cold 0`), Tiers 1+2 **`526/526` `0 changed`** (`515` ran + `11` reused, `1,442 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `228 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D511: `visualizer` head 6 (`8d966a80e` → `383585ebf`, External Review Findings 16–18, cached Eaten scales, self-contained view links, site-check cover wait) landed
+
+2026-12-15.
+
+- **`visualizer` head 6 (`origin/visualizer` `8d966a80ef59` → `383585ebf8e1`, `23` files strictly under `visualizer/`, `0` `src/` files, `0` watched files):**
+  - **External Review Findings 16–18 (`7299a0ab3`, zero package-byte or reader changes):**
+    - Finding 16: `setSelection` notifies the field (`FieldChoice.chosenChanged`) so switching or clearing a body while paused refreshes the Eaten overlay, scale, and legend immediately.
+    - Finding 17: passes the selected field member through every reader query and both cache keys so multi-member packages (e.g. `field-exchange` `m1`) draw their own totals (`32 amol`, max `2.5`) instead of defaulting to `m0`.
+    - Finding 18: shared `valueOffset` rule applies the half-spacing offset (`uSpEatHalf`) only to cell-centred grids, keeping node-grid values anchored on nodes (e.g. node `28` `1.25 amol`).
+  - **Cached Eaten scales (`e69353de7`), self-contained view links (`fa6b1a6ba`–`2e2ded6d5`), and site-check cover wait (`d0969faf2`):** caches shared and per-body Eaten scales without hiding the cloud during selection changes; adds `charts=none`, `centre=`, `runs=`, `target=`, `up=` URL parameters and a `"Copy link"` control; waits for parsed cover status words in `visualizer/tools/check_site.mjs`.
+  - **Lane verification:** `129/129` release browser scenarios (`3,571/3,571` rows), `1,191` `npm run test:release` (`0` failed, re-run after merging `3dec903ee`), `240/240` staged site check, privacy scan `0/0/0/0`. Engine map refresh will follow as a single head once `review-species-reactions-fixes` and FR-65/FR-73 Phase B2 land.
+- **Governed non-`src/` Lane B gate (`/mnt/workspaces/Cells/gate-viz-8d966a80e-20261215/out/{stack.json,stack.log,gate/gate.log}`, D223):**
+  - **PASS (`done = 0`, `20.8 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto` falling back to full tiers due to `selection-stopped`, exact gated trial commit `383585ebf8e1` [tree `89687153e180`] landed bit-for-bit on `main` `9314bb875`):** `preflight` 0, IDs `12,328 → 12,328` (`0` additions, `0` missing), pre-lock `7/7` (`128 s`, `cold 0`), full Tiers 1+2 **`526/526` `0 changed`** (`519` ran + `7` reused, `1,082 s`, `cold 0`), privacy scan `0/0/0/0`.
+
 
 
 
