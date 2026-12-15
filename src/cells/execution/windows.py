@@ -269,6 +269,9 @@ def _iter_windows(plan, checkpoint, *, defer_host_history=False):
                 and plan.policy.recording != "full"
                 and _can_defer_host_history(spec, model)
             ),
+            control_table_budget=max(
+                0, spec.execution.max_trace_bytes - plan.estimated_working_bytes
+            ),
         )
         if spec.execution.jit and remaining
         else None

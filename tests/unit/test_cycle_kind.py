@@ -8434,6 +8434,15 @@ def test_host_observe_single_evaluate_empty_fastpath_and_coupled_fixed_point(mon
     for a, b in zip(after_mut, fresh_mut, strict=True):
         assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
     assert after_mut[-2].tobytes() != direct_cols[-2].tobytes()
+    # Finding 14 regression: mutating returned cycle_count derivative in place must NOT alias
+    # _HOST_EVAL_LOCAL or corrupt the next independent host readout.
+    transporter._HOST_EVAL_LOCAL.last = None
+    kr5 = transporter.rates(state5, volts, ctrl5, p5, xp=np)
+    assert not transporter._HOST_EVAL_LOCAL.last[1].j.flags.writeable
+    kr5.derivatives["cycle_count"] *= 2.0
+    after_deriv_mut = transporter.readouts(state5, state5, volts, ctrl5, p5, xp=np)
+    for a, b in zip(after_deriv_mut, direct_cols, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
 
 
 def test_live_session_padded_dev_input_cache_and_vectorized_segment_times():

@@ -321,6 +321,8 @@ class _WindowExecution:
     compiled: Any = None
     row_checks: Any = None
     defer_host_history: bool = False
+    control_table_budget: int | None = None
+    max_const_dev_controls: int = 8
     model: Any = None
     device: Any = None
     step_fn: Any = _UNSET
@@ -361,9 +363,25 @@ def _bind_window_execution(window_execution, spec, checkpoint):
         window_execution.change_times = (
             tuple(float(c.time) for c in changes) if changes is not None else None
         )
-        window_execution.control_table = (
-            prepare_control_table(spec) if control_values is _DEFAULT_CONTROL_VALUES else None
+        budget = (
+            spec.execution.max_trace_bytes
+            if window_execution.control_table_budget is None
+            else max(0, window_execution.control_table_budget)
         )
+        table = (
+            prepare_control_table(spec, max_bytes=budget)
+            if control_values is _DEFAULT_CONTROL_VALUES
+            else None
+        )
+        window_execution.control_table = table
+        if table is not None:
+            rem = max(0, budget - table.nbytes)
+            entry_bytes = window_execution.width * table.row_nbytes
+            window_execution.max_const_dev_controls = (
+                8 if entry_bytes == 0 else min(8, rem // entry_bytes)
+            )
+        else:
+            window_execution.max_const_dev_controls = 0
     model = window_execution.model
     device = window_execution.device
     if (
@@ -581,11 +599,15 @@ def _segment(spec, checkpoint, times, requested, record, *, started=None, window
                     else:
                         host_ctrl = table.constant_padded(regime, real_steps, width)
                         steps, controls = jax.device_put((padded_steps, host_ctrl), device)
-                        if len(window_execution.const_dev_controls) >= 8:
-                            del window_execution.const_dev_controls[
-                                next(iter(window_execution.const_dev_controls))
-                            ]
-                        window_execution.const_dev_controls[cache_key] = controls
+                        if window_execution.max_const_dev_controls > 0:
+                            if (
+                                len(window_execution.const_dev_controls)
+                                >= window_execution.max_const_dev_controls
+                            ):
+                                del window_execution.const_dev_controls[
+                                    next(iter(window_execution.const_dev_controls))
+                                ]
+                            window_execution.const_dev_controls[cache_key] = controls
                 else:
                     host_ctrl = table.slice_padded(step_times, width)
                     if host_ctrl is not None:

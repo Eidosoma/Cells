@@ -360,6 +360,26 @@ def occupant_event_times(spec):
     }
 
 
+def _departing_step_starts(spec, departing_times):
+    """Start time of the actual accepted integration step ending at each departing event time.
+
+    Reads EventGrid(spec) directly instead of subtracting nominal dt, so consecutive events
+    (e.g. a schedule change at 10 ms followed by replacement at 11 ms where 0.011 - 0.001 < 0.010
+    in binary64), off-grid splits, fine windows, deferred-history slices, and window/restart
+    boundaries all resolve to the exact controls held over the preceding interval.
+    """
+    from cells.execution.grid import EventGrid
+
+    grid = EventGrid(spec)
+    starts = []
+    for t in departing_times:
+        idx = grid.exact_index(t)
+        if idx <= 0:
+            raise ConfigError(f"Occupant event at {t!r} has no preceding integration step")
+        starts.append(float(grid[idx - 1]))
+    return starts
+
+
 # FR-51's follow-up (D327's operator gap), widened by FR-64 to every declared voltage shift. These
 # operators repopulate, move or open channel slots: they rewrite a slot's law, permeability, patch
 # or activity, never the block's or the shift's per-slot fields (channel_block_*, channel_shift_*).
@@ -3317,7 +3337,8 @@ class Composition:
           (_routed_control), so an exported rate is the one the step ran at, not the scheduled
           one (finding 1: a receptor-routed reaction exported its unrouted rate);
         - **at an occupant event's row** (a time replacement@1's events land on, OCCUPANT_EVENTS)
-          the controls held over the step that ended there, at t - dt. The row's state is that
+          the controls held over the step that ended there (the actual preceding EventGrid boundary,
+          never `t - dt` subtraction). The row's state is that
           step's end, before the event, the departing occupant's, so state and controls are one
           occupant's; the newcomer appears from the next row on (finding 2: the event row mixed
           the departing cell's substrate with the newcomer's multiplier).
@@ -3350,10 +3371,13 @@ class Composition:
         ):
             raise ConfigError("Composite observation controls must match requested times")
         events = occupant_event_times(spec)
-        departing = [j for j, t in enumerate(requested) if float(t) in events]
+        departing = {
+            j: k for k, j in enumerate(j for j, t in enumerate(requested) if float(t) in events)
+        }
         held = (
             composite_spec.control_values(
-                spec, [float(requested[j]) - spec.execution.dt for j in departing]
+                spec,
+                _departing_step_starts(spec, [float(requested[j]) for j in departing]),
             )
             if departing
             else None
@@ -3364,7 +3388,7 @@ class Composition:
             state = self.STATE_TYPE(*(np.asarray(v[i]) for v in history))
             control = self.CONTROL_TYPE(*(v[j] for v in controls))
             if j in departing:
-                k = departing.index(j)
+                k = departing[j]
                 operator_control = self.CONTROL_TYPE(*(v[k] for v in held))
             else:
                 operator_control = control
